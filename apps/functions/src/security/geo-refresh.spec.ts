@@ -9,9 +9,9 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@maxmind/geoip2-node', () => ({ Reader: { openBuffer: h.openBuffer } }));
-vi.mock('firebase-admin/storage', () => ({
-  getStorage: () => ({ bucket: () => ({ file: () => ({ getMetadata: h.getMetadata, save: h.save }) }) }),
-}));
+// the GeoLite2 files live in the private bucket only (EULA: no redistribution; the default bucket is public via imgix)
+vi.mock('firebase-admin/storage', () => ({ getStorage: () => { throw new Error('default bucket must not be used'); } }));
+vi.mock('../_storage/private-bucket', () => ({ privateBucket: () => ({ file: () => ({ getMetadata: h.getMetadata, save: h.save }) }) }));
 vi.mock('firebase-functions/params', () => ({
   defineSecret: (name: string) => ({ name, value: () => `${name}-value` }),
 }));

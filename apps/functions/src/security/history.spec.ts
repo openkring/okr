@@ -95,23 +95,23 @@ describe('verifyHistory', () => {
 
   it('detects an edited entry', async () => {
     db.tamper(`${EVENT}/history/000002`, { text: 'geändert' });
-    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 1 });
+    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 2 });
   });
 
   it('detects an edited entry whose hash was recomputed (the next link breaks)', async () => {
     const path = `${EVENT}/history/000002`;
     const e = { ...(db.dump(path) as unknown as SecurityEventHistoryEntry), text: 'geändert' };
     db.tamper(path, { text: e.text, hash: createHash('sha256').update(canonicalHistoryEntry(e)).digest('hex') });
-    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 2 });
+    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 3 });
   });
 
   it('detects a deleted middle entry', async () => {
     db.remove(`${EVENT}/history/000002`);
-    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 1 });
+    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 2 });
   });
 
   it('detects a deleted last entry via the head stored on the event', async () => {
     db.remove(`${EVENT}/history/000003`);
-    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 2 });
+    expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 3 });
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { KnownNetworksCollection, SecurityActivityCollection, SecurityEventCollection } from '@okr/shared-models';
+import { KnownNetworksCollection, SecurityActivityCollection, SecurityCountersCollection, SecurityEventCollection } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { FakeFirestore } from './testing/firestore-fake';
 
@@ -7,7 +7,7 @@ const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { MAX_READS_PER_RUN, runSecurityRetention } from './retention';
+import { MAX_READS_PER_RUN, MAX_WRITES_PER_RUN, runSecurityRetention, watermarkIdOf } from './retention';
 
 const NOW = '2026-12-14T03:00:00.000Z';
 const DAY = 24 * 60 * 60 * 1000;
@@ -88,6 +88,31 @@ describe('runSecurityRetention', () => {
     await runSecurityRetention(NOW);
     expect(db.dump(`${SecurityActivityCollection}/z`)).toMatchObject({ ip: '', userAgent: '' });
     expect(MAX_READS_PER_RUN).toBeGreaterThan(900);
+  });
+
+  it('a cleared band of 1000 docs does not stop a newly aged doc (watermark)', async () => {
+    for (let i = 0; i < 1000; i++) db.seed(`${SecurityActivityCollection}/c${String(i).padStart(4, '0')}`, activity(ago(100 + (i % 200))));
+    db.seed(`${SecurityActivityCollection}/fresh`, activity(ago(89)));
+    await runSecurityRetention(NOW);
+    expect(db.dump(`${SecurityActivityCollection}/fresh`)).toMatchObject({ ip: '1.2.3.4' });
+    // two days later: `fresh` is 91 days old; a read cap far below the cleared band still reaches it
+    const later = new Date(Date.parse(NOW) + 2 * DAY).toISOString();
+    await runSecurityRetention(later, { reads: 50, writes: MAX_WRITES_PER_RUN });
+    expect(db.dump(`${SecurityActivityCollection}/fresh`)).toMatchObject({ ip: '', userAgent: '' });
+  });
+
+  it('advances the watermark to the cutoff, or to the last processed doc when capped', async () => {
+    for (let i = 0; i < 100; i++) db.seed(`${SecurityActivityCollection}/a${String(i).padStart(3, '0')}`, activity(ago(200 - i)));
+    db.seed(`${SecurityEventCollection}/e`, event(storeAgo(120)));
+    const mark = (c: string) => db.dump(`${SecurityCountersCollection}/${watermarkIdOf(c)}`) as { cutoff: string } | undefined;
+    await runSecurityRetention(NOW, { reads: 50, writes: MAX_WRITES_PER_RUN });
+    expect(mark(SecurityActivityCollection)?.cutoff).toBe(ago(200 - 49));
+    expect(db.dump(`${SecurityActivityCollection}/a049`)).toMatchObject({ ip: '' });
+    expect(db.dump(`${SecurityActivityCollection}/a050`)).toMatchObject({ ip: '1.2.3.4' });
+    await runSecurityRetention(NOW);
+    expect(mark(SecurityActivityCollection)?.cutoff).toBe(ago(90));
+    expect(mark(SecurityEventCollection)?.cutoff).toBe(storeAgo(90));
+    expect(db.children(SecurityActivityCollection).every(([, s]) => s.data['ip'] === '')).toBe(true);
   });
 
   it('known-networks older than 90 days are dropped', async () => {

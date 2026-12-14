@@ -56,9 +56,10 @@ export async function appendHistory(eventKey: string, entry: HistoryInput, event
 }
 
 /**
- * Recomputes the chain. `brokenAt` is the 0-based index of the first entry whose hash does not
- * match its content or whose prevHash does not link to its predecessor; a missing tail (the head
- * on the event differs from the last entry) reports the index after the last entry.
+ * Recomputes the chain. `brokenAt` is the 1-based number of the first entry (as the page shows it, and
+ * as in its id 000001…) whose hash does not match its content or whose prevHash does not link to its
+ * predecessor; a missing tail (the head on the event differs from the last entry) reports the number
+ * after the last entry.
  */
 export async function verifyHistory(eventKey: string): Promise<{ ok: boolean; brokenAt?: number }> {
   const db = getFirestore();
@@ -73,11 +74,11 @@ export async function verifyHistory(eventKey: string): Promise<{ ok: boolean; br
   let prev = '';
   for (const [i, doc] of entries.docs.entries()) {
     const e = doc.data() as SecurityEventHistoryEntry;
-    if (doc.id !== historyId(i + 1) || e.prevHash !== prev || e.hash !== hashOf(e)) return { ok: false, brokenAt: i };
+    if (doc.id !== historyId(i + 1) || e.prevHash !== prev || e.hash !== hashOf(e)) return { ok: false, brokenAt: i + 1 };
     prev = e.hash;
   }
   const headHash = String(event.get('historyHash') ?? '');
   const headCount = Number(event.get('historyCount')) || 0;
-  if (prev !== headHash || headCount !== entries.size) return { ok: false, brokenAt: entries.size };
+  if (prev !== headHash || headCount !== entries.size) return { ok: false, brokenAt: entries.size + 1 };
   return { ok: true };
 }

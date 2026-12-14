@@ -73,7 +73,7 @@ describe('handleSecurityEvent', () => {
     await appendHistory(EVENT, { by: 'system:test', kind: 'pushSent', text: 'push', details: {} });
     expect(await processSecurityEvent(call('verify'))).toEqual({ ok: true });
     db.tamper(`${eventPath}/${SecurityEventHistoryCollection}/000001`, { text: 'geändert' });
-    expect(await processSecurityEvent(call('verify'))).toEqual({ ok: false, brokenAt: 0 });
+    expect(await processSecurityEvent(call('verify'))).toEqual({ ok: false, brokenAt: 1 }); // 1-based: the first entry
     expect(history()).toHaveLength(2); // verify only reads
   });
 
@@ -192,6 +192,25 @@ describe('handleSecurityEvent', () => {
     expect(held()).toEqual([]);
     expect(event()['legalHold']).toBe(false);
     expect(history().map((h) => [h.kind, h.details['hold']])).toEqual([['legalHold', 'set'], ['legalHold', 'released']]);
+  });
+
+  it('releaseHold of an event older than 90 days blanks ip/userAgent of it and its old activities', async () => {
+    db.tamper(eventPath, { createdAt: '20260801120000', userAgent: 'UA' });
+    db.seed(`${SecurityActivityCollection}/a1`, { at: '2026-08-01T10:00:00.000Z', uid: 'u1', ip: '203.0.113.5', userAgent: 'UA', type: 'sessionStart', hold: false });
+    db.seed(`${SecurityActivityCollection}/a3`, { at: '2026-12-10T10:00:00.000Z', uid: 'u1', ip: '203.0.113.5', userAgent: 'UA', type: 'sessionStart', hold: false });
+    await processSecurityEvent(call('legalHold'));
+    expect(held()).toEqual(['a1', 'a3']);
+    await processSecurityEvent(call('releaseHold'));
+    expect(held()).toEqual([]);
+    expect(db.dump(`${SecurityActivityCollection}/a1`)).toMatchObject({ ip: '', userAgent: '', hold: false });
+    expect(db.dump(`${SecurityActivityCollection}/a3`)).toMatchObject({ ip: '203.0.113.5', userAgent: 'UA' });
+    expect(event()).toMatchObject({ legalHold: false, ip: '', userAgent: '' });
+  });
+
+  it('releaseHold of a recent event keeps its ip', async () => {
+    await processSecurityEvent(call('legalHold'));
+    await processSecurityEvent(call('releaseHold'));
+    expect(event()['ip']).toBe('203.0.113.5');
   });
 
   it('releaseHold keeps activities another held event still covers', async () => {

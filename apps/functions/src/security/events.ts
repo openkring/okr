@@ -25,6 +25,8 @@ export interface RaiseEventInput {
 }
 
 const BY = 'system:raiseEvent';
+/** activityKeys kept on one event (the newest; `count` keeps counting): bounds the doc size of a long burst */
+export const MAX_ACTIVITY_KEYS = 200;
 
 /** `subject|type|yyyyMMddHH`, the hour in UTC. */
 export function dedupeKeyOf(subject: string, type: SecurityEventType, now: Date): string {
@@ -70,6 +72,7 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
       const count = (prev.count ?? 1) + 1;
       const activityKeys = [...(prev.activityKeys ?? [])];
       if (!activityKeys.includes(input.activityKey)) activityKeys.push(input.activityKey);
+      if (activityKeys.length > MAX_ACTIVITY_KEYS) activityKeys.splice(0, activityKeys.length - MAX_ACTIVITY_KEYS);
       const rules = [...new Set([...(prev.rules ?? []), ...input.rules])];
       tx.update(target, { count, score, severity, activityKeys, rules });
       return { eventKey: target.id, created: false, severity, prevCount: prev.count ?? 1, prevScore: prev.score ?? 0, count, score };

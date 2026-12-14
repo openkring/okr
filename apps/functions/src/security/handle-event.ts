@@ -26,6 +26,7 @@ import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken, isOperatorUserData } from '@okr/shared-util-functions';
 import { appendHistory, verifyHistory } from './history';
 import { rememberNetwork } from './known-networks';
+import { CLEAR_AFTER_MS } from './retention';
 import { zurichStoreDateTimeToIso } from './register-session';
 
 const CF_NAME = 'handleSecurityEvent';
@@ -239,7 +240,12 @@ export async function processSecurityEvent(request: HandleSecurityEventCall): Pr
     }
     if (req.action === 'note') patch['note'] = req.note ?? '';
     if (req.action === 'legalHold' && applied) patch['legalHold'] = true; // a partial hold still freezes the event
-    if (req.action === 'releaseHold' && outcome === 'ok') patch['legalHold'] = false;
+    if (req.action === 'releaseHold' && outcome === 'ok') {
+      patch['legalHold'] = false;
+      // past the clear pass's watermark: a released event older than 90 days loses ip/userAgent now
+      const createdIso = zurichStoreDateTimeToIso(String(current['createdAt'] ?? ''));
+      if (createdIso && Date.parse(createdIso) < now.getTime() - CLEAR_AFTER_MS) Object.assign(patch, { ip: '', userAgent: '' });
+    }
     if (outcome !== 'ok') text = `${text} (${outcome === 'partial' ? 'teilweise ausgeführt' : 'fehlgeschlagen'})`;
     return { patch, entry: { text, details: extra } };
   });
@@ -301,7 +307,12 @@ async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventMo
         others.some((o) => ((o.uid && o.uid === h.uid) || (o.ip && o.ip === h.ip)) && h.at >= o.from);
       const release = (await activitiesInWindow(uid, ip, from, nowIso)).filter((h) => h.hold && !stillNeeded(h));
       steps['activities'] = String(release.length);
-      await updateAll(release.map((h) => h.ref), { hold: false }, steps);
+      // the nightly clear pass has moved past a held doc (its watermark), so a released activity older
+      // than 90 days loses ip/userAgent here, in the same write (spec 1.228 §7)
+      const clearBefore = new Date(now.getTime() - CLEAR_AFTER_MS).toISOString();
+      const oldRefs = new Set(release.filter((h) => h.at < clearBefore).map((h) => h.ref.path));
+      steps['activitiesCleared'] = String(oldRefs.size);
+      await updateAll(release.map((h) => h.ref), (ref) => (oldRefs.has(ref.path) ? { hold: false, ip: '', userAgent: '' } : { hold: false }), steps);
       return;
     }
     default:

@@ -4,12 +4,20 @@
 // `legalHold`) exempts a doc from all of it. The case history of an event is never edited: it is
 // either kept whole or deleted whole together with its event.
 //
-// One pass per collection over `ts < now − 90 d` (a single-field range, no composite index), paged by
-// cursor; hold is filtered in memory. Capped per run; the next night continues where this one stopped.
-import { getFirestore, type DocumentSnapshot, type Firestore, type Query } from 'firebase-admin/firestore';
+// Two passes per collection, each over a single-field range (no composite index), paged by cursor,
+// hold filtered in memory, capped per run:
+// - delete pass over `ts < now − 1 y`: held docs are skipped (and re-read each night, they are few);
+// - clear pass over `watermark ≤ ts < now − 90 d`: the watermark (`security-counters/retention_<collection>`,
+//   server-only, the last cleared cutoff in the collection's time format) keeps already-cleared docs out of
+//   the range, so they never starve newly aged ones. It advances to the cutoff when the pass finished
+//   within the caps, else to the last timestamp processed. No watermark yet: the pass starts at the delete
+//   cutoff (older docs are deleted anyway). A held doc the pass skipped is cleared when its hold is released
+//   (handle-event `releaseHold`), since the watermark has moved past it by then.
+import { getFirestore, type DocumentSnapshot, type Firestore, type Query, type WriteBatch } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import {
   KnownNetworksCollection,
+  SecurityCountersCollection,
   SecurityActivityCollection,
   SecurityEventCollection,
   SecurityEventHistoryCollection,
@@ -51,60 +59,115 @@ async function deleteAll(db: Firestore, query: Query): Promise<void> {
   }
 }
 
-async function sweep(db: Firestore, plan: Plan, now: string): Promise<{ cleared: number; deleted: number }> {
-  const clearCutoff = plan.cutoff(Date.parse(now) - CLEAR_AFTER_MS);
-  const deleteCutoff = plan.cutoff(Date.parse(now) - DELETE_AFTER_MS);
-  const base = db.collection(plan.collection).where(plan.timeField, '<', clearCutoff).orderBy(plan.timeField);
-  let cleared = 0;
-  let deleted = 0;
+export interface RetentionCaps {
+  reads: number;
+  writes: number;
+}
+const DEFAULT_CAPS: RetentionCaps = { reads: MAX_READS_PER_RUN, writes: MAX_WRITES_PER_RUN };
+
+/** Server-only watermark doc of the clear pass. */
+export const watermarkIdOf = (collection: string): string => `retention_${collection}`;
+
+class Writer {
+  private batch: WriteBatch;
+  private pending = 0;
+  public constructor(private readonly db: Firestore) { this.batch = db.batch(); }
+  public get raw(): WriteBatch { return this.batch; }
+  public async added(): Promise<void> { if (++this.pending >= BATCH_SIZE) await this.flush(); }
+  public async flush(): Promise<void> {
+    if (!this.pending) return;
+    await this.batch.commit();
+    this.batch = this.db.batch();
+    this.pending = 0;
+  }
+}
+
+/**
+ * Pages `base` (ordered by the time field) until it is exhausted or a cap is hit; `visit` returns true
+ * when it wrote the doc. Returns whether the range was exhausted and the last timestamp read.
+ */
+async function page(
+  base: Query, plan: Plan, caps: RetentionCaps, visit: (doc: DocumentSnapshot) => Promise<boolean>,
+): Promise<{ done: boolean; last: string }> {
   let reads = 0;
   let writes = 0;
   let cursor: DocumentSnapshot | undefined;
-  let batch = db.batch();
-  let pending = 0;
-  const flush = async (): Promise<void> => {
-    if (!pending) return;
-    await batch.commit();
-    batch = db.batch();
-    pending = 0;
-  };
-  while (reads < MAX_READS_PER_RUN && writes < MAX_WRITES_PER_RUN) {
-    const page = await (cursor ? base.startAfter(cursor) : base).limit(BATCH_SIZE).get();
-    if (page.empty) break;
-    for (const doc of page.docs) {
-      reads++;
-      if (doc.get(plan.holdField) === true) continue;
-      if (String(doc.get(plan.timeField)) < deleteCutoff) {
-        if (plan.history) {
-          await flush(); // history first: a crash leaves an event without history, never the reverse
-          await deleteAll(db, doc.ref.collection(plan.history));
-        }
-        batch.delete(doc.ref);
-        deleted++;
-      } else if (doc.get('ip') || doc.get('userAgent')) {
-        batch.update(doc.ref, { ip: '', userAgent: '' });
-        cleared++;
-      } else continue;
-      writes++;
-      if (++pending >= BATCH_SIZE) await flush();
+  let last = '';
+  for (;;) {
+    if (reads >= caps.reads || writes >= caps.writes) {
+      if (writes >= caps.writes) logger.warn(`runSecurityRetention: ${plan.collection} hit the write cap of ${caps.writes} docs, the next run continues`);
+      if (reads >= caps.reads) logger.warn(`runSecurityRetention: ${plan.collection} hit the read cap of ${caps.reads} docs, the next run continues`);
+      return { done: false, last };
     }
-    cursor = page.docs[page.docs.length - 1];
-    if (page.size < BATCH_SIZE) break;
+    const size = Math.min(BATCH_SIZE, caps.reads - reads);
+    const snap = await (cursor ? base.startAfter(cursor) : base).limit(size).get();
+    for (const doc of snap.docs) {
+      reads++;
+      last = String(doc.get(plan.timeField));
+      if (await visit(doc)) writes++;
+    }
+    if (snap.size < size) return { done: true, last };
+    cursor = snap.docs[snap.docs.length - 1];
   }
-  await flush();
-  if (writes >= MAX_WRITES_PER_RUN) logger.warn(`runSecurityRetention: ${plan.collection} hit the write cap of ${MAX_WRITES_PER_RUN} docs, the next run continues`);
-  if (reads >= MAX_READS_PER_RUN) logger.warn(`runSecurityRetention: ${plan.collection} hit the read cap of ${MAX_READS_PER_RUN} docs, the next run continues`);
+}
+
+async function deletePass(db: Firestore, plan: Plan, deleteCutoff: string, caps: RetentionCaps): Promise<number> {
+  const base = db.collection(plan.collection).where(plan.timeField, '<', deleteCutoff).orderBy(plan.timeField);
+  const writer = new Writer(db);
+  let deleted = 0;
+  await page(base, plan, caps, async (doc) => {
+    if (doc.get(plan.holdField) === true) return false;
+    if (plan.history) {
+      await writer.flush(); // history first: a crash leaves an event without history, never the reverse
+      await deleteAll(db, doc.ref.collection(plan.history));
+    }
+    writer.raw.delete(doc.ref);
+    deleted++;
+    await writer.added();
+    return true;
+  });
+  await writer.flush();
+  return deleted;
+}
+
+async function clearPass(db: Firestore, plan: Plan, deleteCutoff: string, clearCutoff: string, caps: RetentionCaps): Promise<number> {
+  const markRef = db.collection(SecurityCountersCollection).doc(watermarkIdOf(plan.collection));
+  const stored = String((await markRef.get()).get('cutoff') ?? '');
+  const from = stored || deleteCutoff;
+  const base = db.collection(plan.collection).where(plan.timeField, '>=', from).where(plan.timeField, '<', clearCutoff).orderBy(plan.timeField);
+  const writer = new Writer(db);
+  let cleared = 0;
+  const { done, last } = await page(base, plan, caps, async (doc) => {
+    if (doc.get(plan.holdField) === true) return false;
+    if (!doc.get('ip') && !doc.get('userAgent')) return false;
+    writer.raw.update(doc.ref, { ip: '', userAgent: '' });
+    cleared++;
+    await writer.added();
+    return true;
+  });
+  await writer.flush();
+  const next = done ? clearCutoff : last || from;
+  if (next > from || !stored) await markRef.set({ cutoff: next, collection: plan.collection, updatedAt: new Date().toISOString() });
+  return cleared;
+}
+
+async function sweep(db: Firestore, plan: Plan, now: string, caps: RetentionCaps): Promise<{ cleared: number; deleted: number }> {
+  const clearCutoff = plan.cutoff(Date.parse(now) - CLEAR_AFTER_MS);
+  const deleteCutoff = plan.cutoff(Date.parse(now) - DELETE_AFTER_MS);
+  const deleted = await deletePass(db, plan, deleteCutoff, caps);
+  const cleared = await clearPass(db, plan, deleteCutoff, clearCutoff, caps);
   return { cleared, deleted };
 }
 
 /** NIGHTLY job: see the file header. */
-export async function runSecurityRetention(now: string = new Date().toISOString()): Promise<void> {
+export async function runSecurityRetention(now: string = new Date().toISOString(), caps: RetentionCaps = DEFAULT_CAPS): Promise<void> {
   const db = getFirestore();
-  const activities = await sweep(db, { collection: SecurityActivityCollection, timeField: 'at', holdField: 'hold', cutoff: isoCutoff }, now);
+  const activities = await sweep(db, { collection: SecurityActivityCollection, timeField: 'at', holdField: 'hold', cutoff: isoCutoff }, now, caps);
   const events = await sweep(
     db,
     { collection: SecurityEventCollection, timeField: 'createdAt', holdField: 'legalHold', cutoff: storeCutoff, history: SecurityEventHistoryCollection },
     now,
+    caps,
   );
   // known-networks: rememberNetwork prunes entries on every write, so a doc whose last write is older
   // than 90 days holds nothing but expired entries

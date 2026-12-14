@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
   class AddressNotFoundError extends Error {}
@@ -15,12 +15,12 @@ vi.mock('@maxmind/geoip2-node', () => ({
   AddressNotFoundError: h.AddressNotFoundError,
   Reader: { openBuffer: h.openBuffer },
 }));
-vi.mock('firebase-admin/storage', () => ({
-  getStorage: () => ({ bucket: () => ({ file: () => ({ download: h.download }) }) }),
-}));
+// the GeoLite2 files live in the private bucket only (EULA: no redistribution; the default bucket is public via imgix)
+vi.mock('firebase-admin/storage', () => ({ getStorage: () => { throw new Error('default bucket must not be used'); } }));
+vi.mock('../_storage/private-bucket', () => ({ privateBucket: () => ({ file: (path: string) => ({ download: () => h.download(path) }) }) }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { EMPTY_GEO, clientIpOf, geoLookup, resetGeoCache } from './geo';
+import { EMPTY_GEO, GEO_COUNTRY_PATH, GEO_LOAD_TIMEOUT_MS, clientIpOf, geoLookup, resetGeoCache } from './geo';
 
 beforeEach(() => {
   resetGeoCache();
@@ -100,5 +100,30 @@ describe('geoLookup', () => {
     const calls = h.download.mock.calls.length;
     await geoLookup('203.0.113.8');
     expect(h.download).toHaveBeenCalledTimes(calls);
+  });
+
+  it('reads the databases from the private bucket', async () => {
+    h.country.mockReturnValue({ country: { isoCode: 'CH' } });
+    h.asn.mockReturnValue({});
+    expect((await geoLookup('203.0.113.7')).country).toBe('CH');
+    expect(h.download).toHaveBeenCalledWith(GEO_COUNTRY_PATH);
+  });
+
+  describe('slow download', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('fails open after the timeout and retries on the next call', async () => {
+      vi.useFakeTimers();
+      h.download.mockReturnValue(new Promise(() => undefined)); // never settles
+      const first = geoLookup('203.0.113.7');
+      await vi.advanceTimersByTimeAsync(GEO_LOAD_TIMEOUT_MS);
+      expect(await first).toEqual(EMPTY_GEO);
+      expect(h.download).toHaveBeenCalledTimes(2);
+      h.download.mockResolvedValue([Buffer.from('mmdb')]);
+      h.country.mockReturnValue({ country: { isoCode: 'CH' } });
+      h.asn.mockReturnValue({});
+      expect((await geoLookup('203.0.113.7')).country).toBe('CH');
+      expect(h.download).toHaveBeenCalledTimes(4);
+    });
   });
 });

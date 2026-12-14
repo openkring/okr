@@ -23,7 +23,10 @@ export interface HandleSecurityEventRequest {
   note?: string;
 }
 
-/** `{ ok: true }`; for `verify` `{ ok, brokenAt? }` (brokenAt = 1-based index of the first bad entry). */
+/**
+ * `{ ok: true }`; for `verify` `{ ok, brokenAt? }`: brokenAt is the 1-based number of the first bad entry
+ * (as in its id 000001…); a missing tail reports the number after the last entry.
+ */
 export interface HandleSecurityEventResponse {
   ok: boolean;
   brokenAt?: number;

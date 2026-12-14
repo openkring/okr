@@ -6,7 +6,7 @@ import { FakeFirestore } from './testing/firestore-fake';
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
 
-import { dedupeKeyOf, raiseEvent } from './events';
+import { MAX_ACTIVITY_KEYS, dedupeKeyOf, raiseEvent } from './events';
 import type { RaiseEventInput } from './events';
 import { verifyHistory } from './history';
 
@@ -167,5 +167,20 @@ describe('raiseEvent', () => {
     expect(all).toHaveLength(1);
     expect(all[0].count).toBe(2);
     expect(await verifyHistory(a.eventKey)).toEqual({ ok: true });
+  });
+});
+
+describe('raiseEvent activityKeys cap', () => {
+  it('keeps the newest 200 activityKeys while count keeps counting', async () => {
+    const r = await raiseEvent(input({ activityKey: 'a0000' }));
+    const seeded = Array.from({ length: MAX_ACTIVITY_KEYS }, (_, i) => `a${String(i).padStart(4, '0')}`);
+    db.tamper(`${SecurityEventCollection}/${r.eventKey}`, { activityKeys: seeded, count: MAX_ACTIVITY_KEYS });
+    await raiseEvent(input({ activityKey: 'new1' }));
+    await raiseEvent(input({ activityKey: 'new2' }));
+    const [e] = events();
+    expect(e.activityKeys).toHaveLength(MAX_ACTIVITY_KEYS);
+    expect(e.activityKeys.slice(-2)).toEqual(['new1', 'new2']);
+    expect(e.activityKeys[0]).toBe('a0002');
+    expect(e.count).toBe(MAX_ACTIVITY_KEYS + 2);
   });
 });

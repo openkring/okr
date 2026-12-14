@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppConfigCollection, PersonCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
+import { AppConfigCollection, PersonCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventModel, SecuritySeverity } from '@okr/shared-models';
 import { FakeFirestore } from './testing/firestore-fake';
 
@@ -8,7 +8,7 @@ vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }
 const pushMock = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('../srv/push', () => ({ pushToPersons: pushMock.fn }));
 
-import { notifyOperators, pushBodyOf } from './operator-push';
+import { notifyOperators, pushBodyOf, pushClaimIdOf } from './operator-push';
 
 let db: FakeFirestore;
 const EV = `${SecurityEventCollection}/e1`;
@@ -20,7 +20,7 @@ const event = (over: Partial<SecurityEventModel> = {}): SecurityEventModel =>
 beforeEach(() => {
   db = new FakeFirestore();
   dbRef.current = db;
-  pushMock.fn.mockReset().mockResolvedValue(undefined);
+  pushMock.fn.mockReset().mockResolvedValue({ recipients: 1, sent: 1, failed: 0 });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
   db.seed(`${UserCollection}/op1`, { tenants: ['bka'], roles: { admin: true }, personKey: 'op-person' });
@@ -52,7 +52,8 @@ describe('notifyOperators', () => {
     expect(payload).toMatchObject({ type: 'security', tenantId: 'bka', title: 'Sicherheitshinweis', channelId: 'security-e1', url: '/operator/security/e1' });
     expect(db.dump(EV)).toMatchObject({ lastPushAt: '2026-12-14T10:15:00.000Z' });
     const h = db.dump(`${EV}/history/000001`) as { kind: string; by: string; details: Record<string, string> };
-    expect(h).toMatchObject({ kind: 'pushSent', by: 'system:notifyOperators', details: { recipients: '1' } });
+    expect(h).toMatchObject({ kind: 'pushSent', by: 'system:notifyOperators', details: { recipients: '1', sent: '1' } });
+    expect(db.dump(`${SecurityCountersCollection}/${pushClaimIdOf('u1|signInForeign')}`)).toEqual({ lastPushAt: '2026-12-14T10:15:00.000Z', type: 'signInForeign' });
   });
 
   it('respects a tenant threshold of low', async () => {
@@ -70,6 +71,28 @@ describe('notifyOperators', () => {
     vi.setSystemTime(new Date('2026-12-14T16:16:00.000Z'));
     expect(await notifyOperators(event())).toBe(true);
     expect(pushMock.fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('de-duplicates per subject and type across hourly events', async () => {
+    const hourly = (okey: string, hour: string, type: SecurityEventModel['type'] = 'signInForeign') => {
+      const e = event({ okey, type, dedupeKey: `u1|${type}|20261214${hour}` });
+      db.seed(`${SecurityEventCollection}/${okey}`, { ...e, historyCount: 0, historyHash: '' });
+      return e;
+    };
+    expect(await notifyOperators(hourly('h10', '10'))).toBe(true);
+    vi.setSystemTime(new Date('2026-12-14T11:20:00.000Z'));
+    expect(await notifyOperators(hourly('h11', '11'))).toBe(false);
+    vi.setSystemTime(new Date('2026-12-14T16:20:00.000Z'));
+    expect(await notifyOperators(hourly('h16', '16'))).toBe(true);
+    expect(pushMock.fn).toHaveBeenCalledTimes(2);
+    // another type of the same subject has its own window
+    expect(await notifyOperators(hourly('t16', '16', 'impossibleTravel'))).toBe(true);
+  });
+
+  it('records pushSent only when a device was reached', async () => {
+    pushMock.fn.mockResolvedValue({ recipients: 1, sent: 0, failed: 1 });
+    expect(await run()).toBe(false);
+    expect(db.ids(`${EV}/history`)).toEqual([]);
   });
 
   it('claims atomically: two concurrent calls send once', async () => {

@@ -1,11 +1,12 @@
-// Nightly job (spec 1.228): keeps the MaxMind GeoLite2 Country and ASN databases in the default bucket
-// fresh. It acts only when a file is older than 30 days (MaxMind publishes twice a week; the licence
-// asks for regular refreshes, not daily downloads).
-import { getStorage } from 'firebase-admin/storage';
+// Nightly job (spec 1.228): keeps the MaxMind GeoLite2 Country and ASN databases in the PRIVATE bucket
+// fresh (never the default bucket: imgix serves it publicly, and the GeoLite2 EULA forbids
+// redistribution). It acts only when a file is older than 30 days (MaxMind publishes twice a week; the
+// licence asks for regular refreshes, not daily downloads).
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import { Reader } from '@maxmind/geoip2-node';
 import { gunzipSync } from 'zlib';
+import { privateBucket } from '../_storage/private-bucket';
 import { GEO_ASN_PATH, GEO_COUNTRY_PATH } from './geo';
 
 export const maxmindAccountId = defineSecret('MAXMIND_ACCOUNT_ID');
@@ -38,7 +39,7 @@ export function extractMmdb(gz: Buffer): Buffer | undefined {
 
 async function isFresh(path: string): Promise<boolean> {
   try {
-    const [meta] = await getStorage().bucket().file(path).getMetadata();
+    const [meta] = await privateBucket().file(path).getMetadata();
     const updated = Date.parse(String(meta.updated ?? ''));
     return !Number.isNaN(updated) && Date.now() - updated < MAX_AGE_MS;
   } catch {
@@ -56,7 +57,7 @@ async function refreshOne(edition: string, path: string): Promise<void> {
   const mmdb = extractMmdb(Buffer.from(await res.arrayBuffer()));
   if (!mmdb) throw new Error(`${edition}: archive holds no .mmdb file`);
   Reader.openBuffer(mmdb); // throws on a truncated or foreign file, so nothing broken is uploaded
-  await getStorage().bucket().file(path).save(mmdb, { contentType: 'application/octet-stream' });
+  await privateBucket().file(path).save(mmdb, { contentType: 'application/octet-stream' });
   logger.info(`refreshGeoDatabases: ${edition} updated (${mmdb.length} bytes)`);
 }
 

@@ -1,9 +1,10 @@
 // Geo lookup of a client IP (spec 1.228): country + autonomous system, from the MaxMind GeoLite2
-// databases that refreshGeoDatabases keeps in the default bucket. Fail-open by design: a missing
-// database, a private address or a corrupt file yields EMPTY_GEO, never an exception.
+// databases that refreshGeoDatabases keeps in the PRIVATE bucket (the GeoLite2 EULA forbids
+// redistribution; the default bucket is served publicly through imgix). Fail-open by design: a missing
+// database, a slow download, a private address or a corrupt file yields EMPTY_GEO, never an exception.
 import { AddressNotFoundError, Reader, type ReaderModel } from '@maxmind/geoip2-node';
-import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions/v2';
+import { privateBucket } from '../_storage/private-bucket';
 import { trustedClientIp } from '../forms/client-ip';
 
 export interface Geo {
@@ -19,6 +20,8 @@ export const GEO_ASN_PATH = 'security/geoip/GeoLite2-ASN.mmdb';
 
 /** after a failed load, wait this long before asking storage again */
 const RETRY_AFTER_MS = 10 * 60 * 1000;
+/** a session never waits longer than this for the databases; the next call tries again */
+export const GEO_LOAD_TIMEOUT_MS = 5_000;
 
 /**
  * The client IP for the security rules: the rightmost PUBLIC X-Forwarded-For hop (the leftmost is
@@ -39,7 +42,7 @@ let failedAt = 0;
 
 async function openReader(path: string): Promise<ReaderModel | undefined> {
   try {
-    const [buffer] = await getStorage().bucket().file(path).download();
+    const [buffer] = await privateBucket().file(path).download();
     return Reader.openBuffer(buffer);
   } catch (e) {
     logger.warn(`geoLookup: ${path} not available`, { error: e instanceof Error ? e.message : String(e) });
@@ -76,7 +79,15 @@ export function resetGeoCache(): void {
 /** Country and ASN of `ip`; EMPTY_GEO (or the half that is known) when it cannot be resolved. Never throws. */
 export async function geoLookup(ip: string): Promise<Geo> {
   try {
-    const r = await getReaders();
+    const pending = getReaders();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), GEO_LOAD_TIMEOUT_MS); });
+    const r = await Promise.race([pending, timeout]).finally(() => clearTimeout(timer));
+    if (r === 'timeout') {
+      if (readers === pending) resetGeoCache(); // the next call starts a fresh download
+      logger.warn(`geoLookup: databases not loaded within ${GEO_LOAD_TIMEOUT_MS} ms`);
+      return EMPTY_GEO;
+    }
     if (!r) return EMPTY_GEO;
     const geo: Geo = { ...EMPTY_GEO };
     try {
