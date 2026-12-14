@@ -11,7 +11,7 @@ import {
 
 import {
   CityLocation, ReporterRows, bfsNumbersToFetch, buildEnergyPatch, collectReporterRows, currentBfsFromLookup,
-  hasCoordinates, isBlockedByStatus, nextBfsStatus, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
+  energyLocationRefs, EnergySectionRef, hasCoordinates, isBlockedByStatus, nextBfsStatus, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
 } from './energy.util';
 
 const IDENTIFY_URL = 'https://api3.geo.admin.ch/rest/services/api/MapServer/identify';
@@ -189,12 +189,33 @@ export async function runEnergyFiguresFetch(): Promise<void> {
   const db = admin.firestore();
   const now = new Date();
 
-  const snap = await db.collection('locations').where('isArchived', '==', false).where('type', '==', 'city').get();
-  const locations: CityDoc[] = snap.docs.map((d) => ({ ...(d.data() as CityDoc), okey: d.id }));
+  // Only the municipalities an energy section shows or compares are fetched (1.229 §10); their tenants are the
+  // tenants of those sections. A referenced location that is missing or archived is skipped.
+  const sectionSnap = await db.collection('sections').where('type', '==', 'energy').where('isArchived', '==', false).get();
+  const refs = energyLocationRefs(
+    sectionSnap.docs.map((d) => {
+      const data = d.data() as { tenants?: string[]; properties?: { locationKey?: string; compareKeys?: string[] } };
+      return {
+        tenants: data.tenants ?? [],
+        properties: { locationKey: data.properties?.locationKey ?? '', compareKeys: data.properties?.compareKeys ?? [] },
+      } satisfies EnergySectionRef;
+    }),
+  );
+  const locations: CityDoc[] = [];
+  const refKeys = [...refs.keys()];
+  for (let i = 0; i < refKeys.length; i += 100) {
+    const docs = await db.getAll(...refKeys.slice(i, i + 100).map((key) => db.collection('locations').doc(key)));
+    for (const d of docs) {
+      if (!d.exists) continue;
+      const data = d.data() as CityDoc & { isArchived?: boolean };
+      if (data.isArchived === true) continue;
+      locations.push({ ...data, okey: d.id });
+    }
+  }
 
   await fillBfsNumbers(db, locations);
 
-  const tenants = tenantsPerBfs(locations);
+  const tenants = tenantsPerBfs(locations, refs);
   const existing = await readExisting(db);
   const fetchedAt = existing.fetchedAt;
 
@@ -210,7 +231,7 @@ export async function runEnergyFiguresFetch(): Promise<void> {
     }
   }
   if (locations.length === 0) {
-    logger.info(`energyFiguresFetch: no city locations, ${tenantsSynced} tenant lists synced`);
+    logger.info(`energyFiguresFetch: no referenced city locations, ${tenantsSynced} tenant lists synced`);
     return;
   }
 

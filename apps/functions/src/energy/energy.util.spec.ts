@@ -8,7 +8,7 @@ import type { EnergyTariff } from '@okr/shared-models';
 
 import {
   CityLocation, ENERGY_REPORTER_COLUMNS, assertEnergyReporterHeader, bfsNumbersToFetch, buildEnergyPatch, collectReporterRows, currentBfsFromLookup,
-  hasCoordinates, isBlockedByStatus, nextBfsStatus, parseCsvLine, parseHeader, rowToMonth, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
+  energyLocationRefs, hasCoordinates, isBlockedByStatus, nextBfsStatus, parseCsvLine, parseHeader, rowToMonth, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
 } from './energy.util';
 import elcomFixture from './elcom.fixture.json';
 import lookupFixture from './bfs-lookup.fixture.json';
@@ -155,11 +155,31 @@ describe('ElCom tariffs', () => {
 });
 
 describe('tenants and planning', () => {
-  it('unions and sorts the tenants of locations that share a BFS number', () => {
-    const map = tenantsPerBfs([city('a', '158', ['scs', 'elab']), city('b', '158', ['scs']), city('c', '155', ['kring']), city('d')]);
+  it('takes the tenants of a location from the sections that reference it, not from the location', () => {
+    const refs = new Map([['ch-158', ['elab']]]);
+    const loc: CityLocation = { okey: 'ch-158', tenants: ['system'], properties: [{ key: 'bfsNr', value: '158' }] };
+    const map = tenantsPerBfs([loc], refs);
+    expect(map.get(158)).toEqual(['elab']);
+  });
+
+  it('unions and sorts the tenants of referenced locations that share a BFS number, and leaves out unreferenced ones', () => {
+    const refs = new Map([['a', ['scs', 'elab']], ['b', ['scs']], ['c', ['kring']]]);
+    const map = tenantsPerBfs([city('a', '158'), city('b', '158'), city('c', '155'), city('d', '160'), city('e')], refs);
     expect(map.get(158)).toEqual(['elab', 'scs']);
     expect(map.get(155)).toEqual(['kring']);
     expect(map.size).toBe(2);
+  });
+
+  it('collects sorted tenants per referenced location key', () => {
+    const section = (tenants: string[], locationKey: string, compareKeys: string[] = []) => ({ tenants, properties: { locationKey, compareKeys } });
+    const refs = energyLocationRefs([
+      section(['elab'], 'ch-158'),
+      section(['bka'], 'ch-158', ['ch-155', ' ', '']),
+      section(['kring'], '', ['ch-155']),
+    ]);
+    expect(refs.get('ch-158')).toEqual(['bka', 'elab']);
+    expect(refs.get('ch-155')).toEqual(['bka', 'kring']);
+    expect(refs.size).toBe(2);
   });
 
   const now = new Date('2026-11-04T03:15:00Z');

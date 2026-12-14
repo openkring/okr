@@ -170,14 +170,40 @@ export interface CityLocation {
   properties?: BaseProperty[];
 }
 
-/** BFS number → the union of the tenants of all city locations with that number, sorted. Locations without a number are left out. */
-export function tenantsPerBfs(locations: CityLocation[]): Map<number, string[]> {
+/** A section's reference to locations: its tenants and the shown plus compared location keys. */
+export interface EnergySectionRef {
+  tenants: string[];
+  properties: { locationKey: string; compareKeys: string[] };
+}
+
+/** Location okey → sorted tenants of the energy sections that reference it (as main or compare location). Blank keys are skipped. */
+export function energyLocationRefs(sections: EnergySectionRef[]): Map<string, string[]> {
+  const sets = new Map<string, Set<string>>();
+  for (const section of sections) {
+    const keys = [section.properties?.locationKey, ...(section.properties?.compareKeys ?? [])];
+    for (const key of keys) {
+      if (typeof key !== 'string' || key.trim() === '') continue;
+      const set = sets.get(key) ?? new Set<string>();
+      (section.tenants ?? []).forEach((t) => set.add(t));
+      sets.set(key, set);
+    }
+  }
+  return new Map([...sets].map(([key, set]) => [key, [...set].sort()]));
+}
+
+/**
+ * BFS number → the union of the tenants of the sections that reference the locations with that number, sorted.
+ * Tenants come from `refs`, never from `location.tenants` (shared locations belong to `system`). Locations
+ * without a number or without a referencing section are left out.
+ */
+export function tenantsPerBfs(locations: CityLocation[], refs: Map<string, string[]>): Map<number, string[]> {
   const sets = new Map<number, Set<string>>();
   for (const location of locations) {
     const bfsNr = getBfsNr(location);
-    if (bfsNr === undefined) continue;
+    const tenants = refs.get(location.okey);
+    if (bfsNr === undefined || tenants === undefined) continue;
     const set = sets.get(bfsNr) ?? new Set<string>();
-    (location.tenants ?? []).forEach((t) => set.add(t));
+    tenants.forEach((t) => set.add(t));
     sets.set(bfsNr, set);
   }
   return new Map([...sets].map(([bfsNr, set]) => [bfsNr, [...set].sort()]));
