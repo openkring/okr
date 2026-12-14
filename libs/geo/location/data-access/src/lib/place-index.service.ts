@@ -8,11 +8,21 @@ import { matchPlaces, PlaceIndexEntry } from '@okr/location-util';
 export class PlaceIndexService {
   private readonly platformId = inject(PLATFORM_ID);
   private index?: Promise<PlaceIndexEntry[]>;
+  private byKeyMap?: Map<string, PlaceIndexEntry>;
 
   /** Places matching the term; `[]` below 2 characters, on the server or when the index cannot be loaded. */
   public async search(term: string, limit?: number): Promise<PlaceIndexEntry[]> {
     if (!isPlatformBrowser(this.platformId) || term.trim().length < 2) return [];
     return matchPlaces(await this.load(), term, limit);
+  }
+
+  /** Index entries of the given place keys (unknown keys are left out); `[]` on the server or when the index cannot be loaded. */
+  public async byKey(keys: string[]): Promise<PlaceIndexEntry[]> {
+    if (!isPlatformBrowser(this.platformId) || keys.length === 0) return [];
+    const entries = await this.load();
+    if (entries.length === 0) return [];
+    this.byKeyMap ??= new Map(entries.map((e) => [e.k, e]));
+    return keys.map((k) => this.byKeyMap?.get(k)).filter((e): e is PlaceIndexEntry => !!e);
   }
 
   private load(): Promise<PlaceIndexEntry[]> {

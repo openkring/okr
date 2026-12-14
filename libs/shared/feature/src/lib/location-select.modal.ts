@@ -80,7 +80,7 @@ export type LocationSelectResult =
               </ion-item>
             </ion-list>
           }
-          @if(selectedLocationsCount() === 0 && sharedHits().length === 0 && !store.showCustomEntry()) {
+          @if(selectedLocationsCount() === 0 && sharedHits().length === 0 && !store.sharedHitsResource.isLoading() && !store.showCustomEntry()) {
             <okr-empty-list [message]="store.i18n.location_empty()" />
           } @else {
             @for(location of filteredLocations(); track $index) {

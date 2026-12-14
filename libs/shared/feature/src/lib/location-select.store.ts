@@ -10,7 +10,7 @@ import { chipMatches, nameMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { LocationService, PlaceIndexService } from '@okr/location-data-access';
-import { PlaceIndexEntry, omitKnownPlaces } from '@okr/location-util';
+import { PlaceIndexEntry, omitKnownPlaces, placesForType } from '@okr/location-util';
 import { AppStore } from './app.store';
 import { SHARED_FEATURE_I18N_KEYS, SharedFeatureI18n } from './select-i18n';
 
@@ -87,7 +87,8 @@ export const LocationSelectStore = signalStore(
   withComputed((store) => ({
     isLoading: computed(() => store.locationsResource.isLoading()),
     locations: computed(() => store.locationsResource.value() ?? []),
-    sharedHits: computed((): PlaceIndexEntry[] => omitKnownPlaces(store.sharedHitsResource.value() ?? [], store.locationsResource.value() ?? []))
+    // a trip destination (type 'logbuch') is no city: shared places follow the same type rule as the tenant chips
+    sharedHits: computed((): PlaceIndexEntry[] => placesForType(omitKnownPlaces(store.sharedHitsResource.value() ?? [], store.locationsResource.value() ?? []), store.type()))
   })),
 
   withComputed((store) => ({

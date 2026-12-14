@@ -8,7 +8,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header} from '
 import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { ChoiceFieldOption, CourseOption, FormOption, LinkedSectionNote, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
 import { LocationService, PlaceIndexService } from '@okr/location-data-access';
-import { missingLocationKeys } from '@okr/location-util';
+import { PlaceIndexEntry, mergeEnergyOptions, missingLocationKeys } from '@okr/location-util';
 import { ContractService } from '@okr/business-contract-data-access';
 import { dismissOverlay, lazyService } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
@@ -272,17 +272,12 @@ export class SectionEditModal {
   protected weatherLocations = computed(() =>
     this.locations().map((l) => ({ okey: l.okey, name: l.name })));
   /** Municipalities offered by the energy configuration: `city` locations only (spec 2026-11-04 §6.2). */
-  protected energyLocations = computed(() => {
-    const options = this.locations().filter((l) => l.type === 'city').map((l) => ({ okey: l.okey, name: l.name }));
-    const have = new Set(options.map((o) => o.okey));
-    // shared cities are not in list(): the ones the editor searched for, and the ones already chosen
-    const shared = [
-      ...this.energySelectedShared().map((l) => ({ okey: l.okey, name: l.name })),
-      ...this.energySearchHits().map((h) => ({ okey: h.k, name: h.p })),
-    ];
-    for (const o of shared) if (!have.has(o.okey)) { have.add(o.okey); options.push(o); }
-    return options;
-  });
+  protected energyLocations = computed(() => mergeEnergyOptions(
+    this.locations().filter((l) => l.type === 'city').map((l) => ({ okey: l.okey, name: l.name })),
+    // shared cities are not in list(): the ones already chosen, then the ones the editor searched for; both labelled by path
+    this.energySelectedShared().map((e) => ({ okey: e.k, name: e.p })),
+    this.energySearchHits().map((h) => ({ okey: h.k, name: h.p })),
+  ));
   protected readonly energySearchTerm = signal('');
   private readonly placeIndex = inject(PlaceIndexService);
   private readonly energySearchHits = toSignal(toObservable(this.energySearchTerm).pipe(
@@ -295,8 +290,8 @@ export class SectionEditModal {
     if (this.journalMode() || f?.type !== 'energy') return '';
     return missingLocationKeys(this.locations(), [f.properties?.locationKey, ...(f.properties?.compareKeys ?? [])]).join('|');
   })).pipe(
-    switchMap((keys) => (keys ? this.locationService.readMany(keys.split('|')) : of([] as LocationModel[]))),
-  ), { initialValue: [] as LocationModel[] });
+    switchMap((keys) => from(this.placeIndex.byKey(keys ? keys.split('|') : []))),
+  ), { initialValue: [] as PlaceIndexEntry[] });
 
   /**
    * Contracts a ContractDocument button may point at (spec 1.97). Only contract staff may list

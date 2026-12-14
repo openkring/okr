@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchPlaces, normalizePlaceText, omitKnownPlaces, PlaceIndexEntry } from './place-index.util';
+import { matchPlaces, normalizePlaceText, omitKnownPlaces, mergeEnergyOptions, placesForType, PlaceIndexEntry } from './place-index.util';
 
 const e = (k: string, n: string, t: PlaceIndexEntry['t'], p: string, a: string[] = []): PlaceIndexEntry => ({ k, n, a, p, t, lat: 47, lng: 8 });
 
@@ -69,5 +69,28 @@ describe('omitKnownPlaces', () => {
     const hits = [e('1', 'A', 'city', 'A'), e('2', 'B', 'city', 'B'), e('3', 'C', 'city', 'C')];
     expect(omitKnownPlaces(hits, [{ okey: '2' }]).map((h) => h.k)).toEqual(['1', '3']);
     expect(omitKnownPlaces(hits, []).length).toBe(3);
+  });
+});
+
+describe('placesForType', () => {
+  const hits = [e('1', 'A', 'city', 'A'), e('2', 'B', 'region', 'B')];
+  it('keeps all hits without a type filter or for «all»', () => {
+    expect(placesForType(hits, '').length).toBe(2);
+    expect(placesForType(hits, 'all').length).toBe(2);
+  });
+  it('keeps only hits of the requested type, like the tenant chips', () => {
+    expect(placesForType(hits, 'logbuch').length).toBe(0);
+    expect(placesForType(hits, 'city').map((h) => h.k)).toEqual(['1']);
+  });
+});
+
+describe('mergeEnergyOptions', () => {
+  it('lists tenant cities, then chosen shared, then hits, deduped by okey', () => {
+    const out = mergeEnergyOptions(
+      [{ okey: 'a', name: 'A' }],
+      [{ okey: 'a', name: 'A2' }, { okey: 'b', name: 'B' }],
+      [{ okey: 'b', name: 'B2' }, { okey: 'c', name: 'C' }],
+    );
+    expect(out).toEqual([{ okey: 'a', name: 'A' }, { okey: 'b', name: 'B' }, { okey: 'c', name: 'C' }]);
   });
 });

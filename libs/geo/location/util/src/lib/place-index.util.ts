@@ -1,3 +1,4 @@
+import { chipMatches } from '@okr/shared-util-core';
 import { SharedPlaceType } from '@okr/shared-constants';
 
 /** One row of the static place index (`/assets/places/places-index.json`); short keys keep the file small. */
@@ -101,4 +102,17 @@ export function matchPlaces(entries: PlaceIndexEntry[], term: string, limit = 20
 export function omitKnownPlaces(hits: PlaceIndexEntry[], known: { okey: string }[]): PlaceIndexEntry[] {
   const have = new Set(known.map((l) => l.okey));
   return hits.filter((h) => !have.has(h.k));
+}
+
+/** Hits of the requested type, by the same rule as the tenant chips: no filter or «all» keeps everything. */
+export function placesForType(hits: PlaceIndexEntry[], type: string | undefined): PlaceIndexEntry[] {
+  return hits.filter((h) => chipMatches(h.t, type));
+}
+
+export interface PlaceOption { okey: string; name: string }
+
+/** Options of a place picker: the tenant's own first, then chosen shared places, then search hits; first okey wins. */
+export function mergeEnergyOptions(tenant: PlaceOption[], chosen: PlaceOption[], hits: PlaceOption[]): PlaceOption[] {
+  const seen = new Set<string>();
+  return [...tenant, ...chosen, ...hits].filter((o) => !seen.has(o.okey) && !!seen.add(o.okey));
 }
