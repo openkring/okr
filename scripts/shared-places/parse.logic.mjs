@@ -59,14 +59,19 @@ export function parseBfsMunicipalities(csv) {
     });
 }
 
+// Step 23 is normally a rename (Wilen bei Wil 4752 -> Wilen (TG) 4786 stays out), but BFS registers this 1964
+// absorption with step 23: Henau (3404) into Uzwil (3408).
+const ABSORBED_AS_RENAME = new Set([3404]);
+
 /**
- * BFS mutations: municipalities absorbed into another one since 1960-01-01 (old number != new number and the old
- * one ceases, Initial step 29). Renames, district changes, renumberings and the surviving municipality are dropped.
- * An absorbed municipality may itself be absorbed later: chains are resolved by the caller via newBfsNr.
+ * BFS mutations: municipalities absorbed into another since 1960-01-01. Initial step 29 marks a municipality that
+ * ceases; renumberings (26 -> 26), renames, district and territory changes have no step 29 and stay out.
+ * Rows may carry oldBfsNr === newBfsNr (the old number lives on in the merged municipality, e.g. Lüterkofen 2455 ->
+ * Lüterkofen-Ichertswil 2455): consumers must not key a locality by oldBfsNr alone. Chains are returned as-is.
  */
 export function parseBfsMutations(csv) {
   return table(csv, ',')
-    .filter((r) => r.InitialStep === '29' && r.InitialCode !== r.TerminalCode)
+    .filter((r) => r.InitialStep === '29' || ABSORBED_AS_RENAME.has(Number(r.InitialCode)))
     .map((r) => ({ oldBfsNr: Number(r.InitialCode), oldName: r.InitialName, newBfsNr: Number(r.TerminalCode), date: isoFromDotted(r.MutationDate) }))
     .filter((r) => r.date >= '1960-01-01');
 }

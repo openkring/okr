@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { mkdtempSync, readFileSync as rf, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { Readable } from 'node:stream';
+import { commitPart } from './sources.mjs';
 import {
   parseAdmin1,
   parseAlternateNames,
@@ -34,11 +38,16 @@ test('parseBfsMunicipalities: canton without districts carries its pseudo distri
 });
 test('parseBfsMutations: keeps absorptions, drops renames, district changes and the surviving municipality', () => {
   const rows = parseBfsMutations(fx('bfs-mutations.csv'));
-  assert.equal(rows.length, 8);
+  assert.equal(rows.length, 13);
   assert.deepEqual(rows.find((r) => r.oldBfsNr === 1605), { oldBfsNr: 1605, oldName: 'Elm', newBfsNr: 1631, date: '2011-01-01' });
   assert.deepEqual(rows.find((r) => r.oldBfsNr === 3335), { oldBfsNr: 3335, oldName: 'Jona', newBfsNr: 3340, date: '2007-01-01' });
   assert.ok(rows.find((r) => r.oldBfsNr === 2451), 'Ichertswil is absorbed');
-  assert.equal(rows.find((r) => r.oldBfsNr === 2455), undefined, 'Lüterkofen only changes its name');
+  assert.deepEqual(rows.find((r) => r.oldBfsNr === 2455), { oldBfsNr: 2455, oldName: 'Lüterkofen', newBfsNr: 2455, date: '1961-01-01' }, '29 -> 21 with the surviving number');
+  assert.deepEqual(rows.find((r) => r.oldBfsNr === 4831), { oldBfsNr: 4831, oldName: 'Langenhart', newBfsNr: 4831, date: '1967-06-01' }, '29 -> 26');
+  assert.equal(rows.find((r) => r.oldBfsNr === 5886)?.oldName, 'Montreux-Châtelard');
+  assert.deepEqual(rows.find((r) => r.oldBfsNr === 6507), { oldBfsNr: 6507, oldName: 'Môtiers (NE)', newBfsNr: 6512, date: '2009-01-01' });
+  assert.deepEqual(rows.find((r) => r.oldBfsNr === 3404), { oldBfsNr: 3404, oldName: 'Henau', newBfsNr: 3408, date: '1964-03-10' }, 'listed exception');
+  assert.equal(rows.find((r) => r.oldBfsNr === 4752), undefined, 'Wilen bei Wil is a rename (step 23)');
   assert.equal(rows.find((r) => r.oldBfsNr === 3972), undefined, 'a spelling change is no absorption');
   assert.equal(rows.find((r) => r.oldBfsNr === 5512), undefined, 'a district change is no absorption');
 });
@@ -131,4 +140,27 @@ test('parseStatistikAustria: GKZ, Bezirk (first 3), Wien once', () => {
   assert.deepEqual(rows[1], { gkz: '70101', name: 'Innsbruck', bezirk: '701', bezirkName: 'Innsbruck-Stadt', land: '07', landName: 'Tirol' });
   assert.equal(rows[2].bezirkName, 'Innsbruck-Land');
   assert.deepEqual([rows[3].bezirk, rows[3].bezirkName], ['900', 'Wien(Stadt)']);
+});
+
+test('commitPart: renames the .part file only when the byte count matches', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sp-'));
+  const file = join(dir, 'a.txt');
+  await commitPart(Readable.from([Buffer.from('hello')]), file, 5);
+  assert.equal(rf(file, 'utf8'), 'hello');
+  assert.equal(existsSync(file + '.part'), false);
+});
+test('commitPart: a short download throws, leaves no cache file and no .part', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sp-'));
+  const file = join(dir, 'b.txt');
+  await assert.rejects(commitPart(Readable.from([Buffer.from('hel')]), file, 5), /expected 5 bytes/);
+  assert.equal(existsSync(file), false);
+  assert.equal(existsSync(file + '.part'), false);
+});
+test('commitPart: a failing stream deletes the .part file', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sp-'));
+  const file = join(dir, 'c.txt');
+  const bad = new Readable({ read() { this.push('x'); this.destroy(new Error('boom')); } });
+  await assert.rejects(commitPart(bad, file, null), /boom/);
+  assert.equal(existsSync(file), false);
+  assert.equal(existsSync(file + '.part'), false);
 });

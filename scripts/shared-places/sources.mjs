@@ -2,7 +2,7 @@
 // Read-only GETs; every file lands in ~/okr-runs/shared-places/cache/<YYYY-MM-DD>/ and is re-used when present.
 // Each downloadX() returns the absolute path of the plain-text file the matching parse*() in parse.logic.mjs reads.
 // Not covered here: swissBOUNDARIES3D and the swisstopo height service (a later task decides the points).
-import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, writeFileSync, readFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, statSync, writeFileSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -42,6 +42,35 @@ export const cacheDir = (date = isoDate()) => {
   return dir;
 };
 
+/**
+ * Stream `readable` into `<file>.part` and rename it to `file` only when the stream ended cleanly and, if
+ * `expectedBytes` is known, the byte count matches. On any error the .part is deleted, so a cached `file` is always whole.
+ */
+export async function commitPart(readable, file, expectedBytes = null) {
+  const part = `${file}.part`;
+  try {
+    await pipeline(readable, createWriteStream(part));
+    const bytes = statSync(part).size;
+    if (expectedBytes !== null && bytes !== expectedBytes) throw new Error(`${file}: expected ${expectedBytes} bytes, got ${bytes}`);
+    renameSync(part, file);
+  } catch (e) {
+    rmSync(part, { force: true });
+    throw e;
+  }
+}
+
+/** Write `data` to `file` via a .part file, so an interrupted write never leaves a cacheable file. */
+const writeAtomic = (file, data) => {
+  const part = `${file}.part`;
+  try {
+    writeFileSync(part, data);
+    renameSync(part, file);
+  } catch (e) {
+    rmSync(part, { force: true });
+    throw e;
+  }
+};
+
 /** What each fetch did, so the caller can print «URL status size». */
 export const fetchLog = [];
 
@@ -55,7 +84,10 @@ export async function fetchToFile(url, file, { allowHtml = false } = {}) {
   const type = res.headers.get('content-type') ?? '';
   if (!res.ok || !res.body) throw new Error(`GET ${url} -> ${res.status}`);
   if (!allowHtml && type.includes('text/html')) throw new Error(`GET ${url} answered HTML (${type}), not data`);
-  await pipeline(Readable.fromWeb(res.body), createWriteStream(file));
+  // content-length counts the encoded bytes; only compare when the body was not content-decoded
+  const len = Number(res.headers.get('content-length'));
+  const expected = res.headers.get('content-encoding') || !len ? null : len;
+  await commitPart(Readable.fromWeb(res.body), file, expected);
   fetchLog.push({ url, status: res.status, bytes: statSync(file).size, file });
   return file;
 }
@@ -70,7 +102,7 @@ const memberOf = async (zipFile, test) => {
 /** Extract the one member matching `test` to `out` as text, unless cached. */
 async function unzipText(zipFile, out, test) {
   if (existsSync(out) && statSync(out).size > 0) return out;
-  writeFileSync(out, await (await memberOf(zipFile, test)).async('nodebuffer'));
+  writeAtomic(out, await (await memberOf(zipFile, test)).async('nodebuffer'));
   return out;
 }
 
@@ -101,15 +133,23 @@ export async function downloadGeonamesAlternateNames(dir, { langs = ['de', 'en',
   const zipFile = await fetchToFile(ALTERNATE_NAMES_URL, join(dir, 'alternateNamesV2.zip'));
   const entry = await memberOf(zipFile, (n) => n === 'alternateNamesV2.txt');
   const want = new Set(langs);
-  const sink = createWriteStream(out);
-  const lines = createInterface({ input: entry.nodeStream('nodebuffer'), crlfDelay: Infinity });
-  for await (const line of lines) {
-    const c = line.split('\t');
-    if (!want.has(c[2])) continue;
-    if (onlyIds && !onlyIds.has(c[1])) continue;
-    sink.write(line + '\n');
+  const part = `${out}.part`;
+  const sink = createWriteStream(part);
+  try {
+    const lines = createInterface({ input: entry.nodeStream('nodebuffer'), crlfDelay: Infinity });
+    for await (const line of lines) {
+      const c = line.split('\t');
+      if (!want.has(c[2])) continue;
+      if (onlyIds && !onlyIds.has(c[1])) continue;
+      sink.write(line + '\n');
+    }
+    await new Promise((resolve, reject) => sink.end((e) => (e ? reject(e) : resolve())));
+    renameSync(part, out);
+  } catch (e) {
+    sink.destroy();
+    rmSync(part, { force: true });
+    throw e;
   }
-  await new Promise((resolve, reject) => sink.end((e) => (e ? reject(e) : resolve())));
   return out;
 }
 
