@@ -16,6 +16,7 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
 import type { Request } from 'express';
+import { clientIpOf } from '../security/geo';
 
 export interface RateLimitOptions {
   limit: number;      // max requests allowed per window
@@ -32,20 +33,9 @@ export interface RateLimitResult {
   unavailable?: boolean;
 }
 
-/**
- * Derive a best-effort client IP. Behind the GCP front end the real client IP is
- * appended to X-Forwarded-For, so the leftmost token is client-controllable and
- * only suitable for coarse, best-effort throttling — never as a security
- * boundary. Pair per-IP limits with a global backstop.
- */
+/** Best-effort client IP of a request (see `clientIpOf`, the one implementation). */
 export function clientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  const raw = Array.isArray(fwd) ? fwd[0] : fwd;
-  if (raw) {
-    const first = raw.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return req.ip || 'unknown';
+  return clientIpOf(req);
 }
 
 /**

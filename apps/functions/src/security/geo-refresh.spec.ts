@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { gzipSync } from 'zlib';
+
+const h = vi.hoisted(() => ({
+  getMetadata: vi.fn(),
+  save: vi.fn(),
+  fetch: vi.fn(),
+}));
+
+vi.mock('firebase-admin/storage', () => ({
+  getStorage: () => ({ bucket: () => ({ file: () => ({ getMetadata: h.getMetadata, save: h.save }) }) }),
+}));
+vi.mock('firebase-functions/params', () => ({
+  defineSecret: (name: string) => ({ name, value: () => `${name}-value` }),
+}));
+vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+import { extractMmdb, refreshGeoDatabases } from './geo-refresh';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** a minimal ustar archive with one file */
+function tar(name: string, content: Buffer): Buffer {
+  const header = Buffer.alloc(512);
+  header.write(name, 0, 'utf8');
+  header.write(content.length.toString(8).padStart(11, '0') + '\0', 124, 'ascii');
+  header.write('0', 156, 'ascii');
+  const pad = Buffer.alloc((512 - (content.length % 512)) % 512);
+  return Buffer.concat([header, content, pad]);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal('fetch', h.fetch);
+});
+
+describe('extractMmdb', () => {
+  it('finds the .mmdb entry in a gzipped tar', () => {
+    const archive = gzipSync(Buffer.concat([
+      tar('GeoLite2-Country_2026/COPYRIGHT.txt', Buffer.from('x')),
+      tar('GeoLite2-Country_2026/GeoLite2-Country.mmdb', Buffer.from('DATA-1234')),
+      Buffer.alloc(1024),
+    ]));
+    expect(extractMmdb(archive)?.toString()).toBe('DATA-1234');
+  });
+  it('returns undefined without an mmdb entry', () => {
+    expect(extractMmdb(gzipSync(Buffer.concat([tar('a.txt', Buffer.from('x')), Buffer.alloc(1024)])))).toBeUndefined();
+  });
+});
+
+describe('refreshGeoDatabases', () => {
+  it('skips files younger than 30 days', async () => {
+    h.getMetadata.mockResolvedValue([{ updated: new Date(Date.now() - 5 * DAY).toISOString() }]);
+    await refreshGeoDatabases();
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(h.save).not.toHaveBeenCalled();
+  });
+
+  it('downloads and uploads files older than 30 days', async () => {
+    h.getMetadata.mockResolvedValue([{ updated: new Date(Date.now() - 40 * DAY).toISOString() }]);
+    const archive = gzipSync(Buffer.concat([tar('x/GeoLite2.mmdb', Buffer.from('DB')), Buffer.alloc(1024)]));
+    h.fetch.mockResolvedValue({ ok: true, status: 200, arrayBuffer: async () => archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength) });
+    await refreshGeoDatabases();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    const [url, init] = h.fetch.mock.calls[0];
+    expect(String(url)).toContain('GeoLite2-Country/download?suffix=tar.gz');
+    expect(init.headers.Authorization).toBe('Basic ' + Buffer.from('MAXMIND_ACCOUNT_ID-value:MAXMIND_LICENSE_KEY-value').toString('base64'));
+    expect(h.save).toHaveBeenCalledTimes(2);
+    expect(h.save.mock.calls[0][0].toString()).toBe('DB');
+  });
+
+  it('refreshes a missing file', async () => {
+    h.getMetadata.mockRejectedValue(Object.assign(new Error('not found'), { code: 404 }));
+    h.fetch.mockResolvedValue({ ok: false, status: 401 });
+    await expect(refreshGeoDatabases()).rejects.toThrow();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+});
