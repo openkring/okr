@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildCatalog, isImportedSharedPlace, parseGemeindeRegistry, parseLocationText, planLocationAvatar, resolveLocationAvatarPath,
+  buildCatalog, parseGemeindeRegistry, parseLocationText, planLocationAvatar, resolveLocationAvatarPath,
 } from './location-avatar.util';
 
 const REGISTRY = [
@@ -172,20 +172,5 @@ describe('planLocationAvatar', () => {
   it('removes a generated avatar when the location is deleted or no longer resolves', () => {
     expect(planLocationAvatar(undefined, { storagePath: aarau }, catalog)).toEqual({ kind: 'delete' });
     expect(planLocationAvatar({ name: 'Andere Strecke' }, { storagePath: aarau }, catalog)).toEqual({ kind: 'delete' });
-  });
-});
-
-describe('isImportedSharedPlace', () => {
-  it('is true for a system place with a wikidata property', () => {
-    expect(isImportedSharedPlace({ tenants: ['system'], properties: [{ key: 'wikidata', value: 'Q68965' }] })).toBe(true);
-  });
-
-  it('is false for a system place without a wikidata property', () => {
-    expect(isImportedSharedPlace({ tenants: ['system'], properties: [{ key: 'other', value: 'x' }] })).toBe(false);
-    expect(isImportedSharedPlace({ tenants: ['system'] })).toBe(false);
-  });
-
-  it('is false for a tenant place with a wikidata property', () => {
-    expect(isImportedSharedPlace({ tenants: ['scs'], properties: [{ key: 'wikidata', value: 'Q68965' }] })).toBe(false);
   });
 });

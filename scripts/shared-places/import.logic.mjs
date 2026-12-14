@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { withAddressPath, withIndexText } from './build.logic.mjs';
 import { REFERENCE_FIELDS, SYSTEM_TENANT, resolveExisting, sharedDoc } from './match.logic.mjs';
 import { applyYearlyChanges } from './update.logic.mjs';
-import { expandSvgEntities, isSafeSvg, pickAvatar, svgUploadBytes } from './wikidata.logic.mjs';
+import { creditsEntry, expandSvgEntities, isSafeSvg, pickAvatar, svgUploadBytes } from './wikidata.logic.mjs';
 
 export const PLAN_VERSION = 1;
 export const LEVELS = ['continent', 'country', 'region', 'district', 'city', 'locality'];
@@ -411,6 +411,62 @@ export function laenderMisses(rows, laenderFiles) {
   return rows.filter((r) => r.type === 'country' && !laenderPath(r, laenderFiles))
     .map((r) => ({ okey: r.okey, name: r.name, iso: r.properties?.find((p) => p.key === 'iso3166_1')?.value ?? '' }))
     .sort((a, b) => a.okey.localeCompare(b.okey));
+}
+
+/**
+ * One Wikimedia file per Q-id (spec 1.229 §8.2): the upload `general/wikimedia/<qid>.svg` and its
+ * credits.json entry must name the same file. Several rows can share a Q-id (Macau Q14773 is a
+ * country and a city) and pick different files; the highest-level row (then the smallest okey)
+ * whose pick is usable decides for all of them. `picks`: [{okey, type, qid, file}]; `usable(file)`
+ * says whether the file passed the licence and safety checks. Returns Map qid → file.
+ */
+export function wikimediaDecisions(picks, usable) {
+  const level = (t) => { const i = LEVELS.indexOf(t); return i < 0 ? LEVELS.length : i; };
+  const ordered = picks.filter((p) => p.qid && p.file)
+    .sort((a, b) => level(a.type) - level(b.type) || a.okey.localeCompare(b.okey));
+  const out = new Map();
+  for (const p of ordered) if (!out.has(p.qid) && usable(p.file)) out.set(p.qid, p.file);
+  return out;
+}
+
+/**
+ * Uploads, credits, avatar picks and report rows from the resolved pictures. `picks`: Map row okey →
+ * pickPlaceAvatar result; `svgs`: Map file → {svgPath, sha256} of the usable files; `meta`: Map file →
+ * Commons extmetadata; `okeyMap`: row okey → final okey. A pick without `file` is our own
+ * general/laender flag (no upload, no credit).
+ */
+export function assembleAvatars(rows, picks, svgs, meta, okeyMap = new Map()) {
+  const decided = wikimediaDecisions(
+    rows.flatMap((r) => { const p = picks.get(r.okey); return p?.file ? [{ okey: r.okey, type: r.type, qid: p.qid, file: p.file }] : []; }),
+    (file) => svgs.has(file),
+  );
+  const uploads = new Map();
+  const credits = {};
+  const perRow = [];
+  const finalPicks = [];
+  for (const r of rows) {
+    const p = picks.get(r.okey);
+    if (!p) continue;
+    const okey = okeyMap.get(r.okey) ?? r.okey;
+    if (!p.file) {
+      finalPicks.push({ okey, storagePath: p.storagePath });
+      perRow.push({ okey, type: r.type, qid: '-', file: p.storagePath, licence: 'own file', author: '' });
+      continue;
+    }
+    const file = decided.get(p.qid); // one file per Q-id: upload and credit always name the same file
+    if (!file) continue;
+    finalPicks.push({ okey, qid: p.qid, storagePath: p.storagePath });
+    const credit = creditsEntry(meta.get(file), file);
+    credits[p.qid] = credit;
+    if (!uploads.has(p.qid)) uploads.set(p.qid, { qid: p.qid, file, storagePath: `${WIKIMEDIA_DIR}${p.qid}.svg`, ...svgs.get(file) });
+    perRow.push({ okey, type: r.type, qid: p.qid, file, licence: credit.licence, author: credit.author });
+  }
+  return {
+    uploads: [...uploads.values()].sort((a, b) => a.qid.localeCompare(b.qid)),
+    credits: Object.fromEntries(Object.entries(credits).sort()),
+    perRow: perRow.sort((a, b) => a.okey.localeCompare(b.okey)),
+    finalPicks,
+  };
 }
 
 /**

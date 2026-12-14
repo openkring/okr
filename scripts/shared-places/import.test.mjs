@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  BATCH_LIMIT, alignFreshRows, applyImportPlan, avatarWrites, batchByLevel, countReferences, expandHome, finalUpdateRows,
+  BATCH_LIMIT, alignFreshRows, applyImportPlan, assembleAvatars, avatarWrites, batchByLevel, countReferences, expandHome, finalUpdateRows,
   LAENDER_FILES, gemeindenLeft, indexEntries, installWriteGuard, laenderMisses, laenderPath, locationWrites, pickPlaceAvatar, mergeCredits, mergesWithTargets, parentLinks,
-  parseArgs, planAlbumMove, rewritePatch, rewriteValue, serializeIndex, sha256, storedRows, validatePlan,
+  parseArgs, planAlbumMove, rewritePatch, rewriteValue, serializeIndex, sha256, storedRows, validatePlan, wikimediaDecisions,
 } from './import.logic.mjs';
 import { applyPlan, planAdoptions, planDiff, referenceRewrites } from './match.logic.mjs';
 import { planYearlyUpdate } from './update.logic.mjs';
@@ -434,4 +434,38 @@ test('an Illustrator SVG is uploaded as its entity-expanded text', async () => {
   const bad = structuredClone(plan);
   bad.avatars = [{ okey: 'cc-ch', storagePath: 'tenant/x.png' }];
   assert.throws(() => validatePlan(bad), /bad avatar path/);
+});
+
+test('one Q-id, two files: upload and credit name the same file (Macau Q14773)', () => {
+  const pd = (artist) => ({ LicenseShortName: { value: 'Public domain' }, Artist: { value: artist } });
+  const rows = [
+    { okey: 'city-macau', type: 'city' }, // listed first, but the country decides
+    { okey: 'country-mo', type: 'country' },
+  ];
+  const picks = new Map([
+    ['city-macau', { qid: 'Q14773', file: 'Emblem of Macau.svg', storagePath: 'general/wikimedia/Q14773.svg' }],
+    ['country-mo', { qid: 'Q14773', file: 'Flag of Macau.svg', storagePath: 'general/wikimedia/Q14773.svg' }],
+  ]);
+  const svgs = new Map([
+    ['Emblem of Macau.svg', { svgPath: '/e.svg', sha256: 'e' }],
+    ['Flag of Macau.svg', { svgPath: '/f.svg', sha256: 'f' }],
+  ]);
+  const meta = new Map([['Emblem of Macau.svg', pd('Emblem author')], ['Flag of Macau.svg', pd('Flag author')]]);
+  const { uploads, credits, perRow, finalPicks } = assembleAvatars(rows, picks, svgs, meta);
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].file, 'Flag of Macau.svg');
+  assert.equal(uploads[0].sha256, 'f');
+  assert.equal(credits.Q14773.author, 'Flag author');
+  assert.match(credits.Q14773.source, /Flag_of_Macau\.svg$/);
+  assert.deepEqual(perRow.map((r) => r.file), ['Flag of Macau.svg', 'Flag of Macau.svg']);
+  assert.equal(finalPicks.length, 2);
+  // the order of the rows does not change the decision
+  assert.equal(assembleAvatars([...rows].reverse(), picks, svgs, meta).uploads[0].file, 'Flag of Macau.svg');
+  // an unusable file does not decide; the next row's usable one does, for every row of that Q-id
+  const onlyEmblem = new Map([['Emblem of Macau.svg', svgs.get('Emblem of Macau.svg')]]);
+  const r2 = assembleAvatars(rows, picks, onlyEmblem, meta);
+  assert.equal(r2.uploads[0].file, 'Emblem of Macau.svg');
+  assert.equal(r2.credits.Q14773.author, 'Emblem author');
+  assert.equal(r2.finalPicks.length, 2);
+  assert.deepEqual(wikimediaDecisions([], () => true), new Map());
 });

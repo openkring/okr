@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSharedRows, unmatchedTowns, unresolvedLocalities } from './build.logic.mjs';
 import {
   CREDITS_PATH, INDEX_FILE, LAENDER_DIR, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
-  alignFreshRows, applyImportPlan, avatarWrites, countReferences, finalUpdateRows, gemeindenLeft, indexEntries,
+  alignFreshRows, applyImportPlan, assembleAvatars, avatarWrites, countReferences, finalUpdateRows, gemeindenLeft, indexEntries,
   installWriteGuard, laenderMisses, locationWrites, pickPlaceAvatar, mergesWithTargets, parentLinks, parseArgs, planCounts, referenceSelects,
   sha256, storedRows,
 } from './import.logic.mjs';
@@ -46,7 +46,7 @@ import {
 import { cacheDir, downloadAll, isoDate } from './sources.mjs';
 import { planYearlyUpdate } from './update.logic.mjs';
 import { fetchExtmetadata, fetchSvg, queryWikidata } from './wikidata.mjs';
-import { acceptLicence, creditsEntry, expandSvgEntities, isSafeSvg, svgUploadBytes, wikidataLookup, withWikidata } from './wikidata.logic.mjs';
+import { acceptLicence, expandSvgEntities, isSafeSvg, svgUploadBytes, wikidataLookup, withWikidata } from './wikidata.logic.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -204,33 +204,14 @@ async function resolvePictures(rows, results, laenderFiles, only = undefined) {
 /** Uploads, credits and avatar picks (by final okey) for `rows`. */
 async function avatarPlan(rows, results, okeyMap, existingAvatars, laenderFiles, only = undefined) {
   const { picks, svgs, meta, rejected } = await resolvePictures(rows, results, laenderFiles, only);
-  const uploads = new Map();
-  const credits = {};
-  const perRow = [];
-  const finalPicks = [];
-  for (const r of rows) {
-    const p = picks.get(r.okey);
-    if (!p) continue;
-    const okey = okeyMap.get(r.okey) ?? r.okey;
-    if (!p.file) { // our own general/laender flag: no upload, no credit
-      finalPicks.push({ okey, storagePath: p.storagePath });
-      perRow.push({ okey, type: r.type, qid: '-', file: p.storagePath, licence: 'own file', author: '' });
-      continue;
-    }
-    if (!svgs.has(p.file)) continue;
-    finalPicks.push({ okey, qid: p.qid, storagePath: p.storagePath });
-    const credit = creditsEntry(meta.get(p.file), p.file);
-    credits[p.qid] = credit;
-    if (!uploads.has(p.qid)) uploads.set(p.qid, { qid: p.qid, file: p.file, storagePath: `general/wikimedia/${p.qid}.svg`, ...svgs.get(p.file) });
-    perRow.push({ okey, type: r.type, qid: p.qid, file: p.file, licence: credit.licence, author: credit.author });
-  }
+  const { uploads, credits, perRow, finalPicks } = assembleAvatars(rows, picks, svgs, meta, okeyMap);
   const { writes, skipped } = avatarWrites(finalPicks, existingAvatars);
   return {
-    uploads: [...uploads.values()].sort((a, b) => a.qid.localeCompare(b.qid)),
-    credits: Object.fromEntries(Object.entries(credits).sort()),
+    uploads,
+    credits,
     avatars: writes,
     handUploaded: skipped,
-    perRow: perRow.sort((a, b) => a.okey.localeCompare(b.okey)),
+    perRow,
     rejected,
     gemeinden: gemeindenLeft(existingAvatars, writes),
     laenderMisses: laenderMisses(rows, laenderFiles),
@@ -375,6 +356,7 @@ async function buildUpdatePlan(sources, freshRows, results) {
 function report(plan) {
   const L = [];
   const c = planCounts(plan);
+  L.push('WARNING: --write requires onLocationWritten deployed from commit ≥ the one after 26d250327 that adds apps/functions/src/location/shared-place.util.ts (isImportedSharedPlace skips every shared place); otherwise the trigger races the import and writes general/gemeinden/ avatars.');
   L.push(`Plan ${plan.kind} ${plan.createdAt}: ${plan.rowCount} rows`);
   L.push(`location writes per level: ${LEVELS.map((l) => `${l} ${c.perLevel[l] ?? 0}`).join(', ')}`);
   L.push(`location writes per op: ${JSON.stringify(c.perOp)}; unchanged ${plan.unchanged}`);

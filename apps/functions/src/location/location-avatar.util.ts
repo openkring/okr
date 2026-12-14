@@ -397,14 +397,3 @@ export function planLocationAvatar(
 export function locationAvatarDocId(locationKey: string): string {
   return `location.${locationKey}`;
 }
-
-/*-------------------------- imported shared places --------------------------------*/
-
-/**
- * An imported shared place (spec 1.229 §8.2): a `system` location carrying a `wikidata` property.
- * The import script owns its avatar, so the trigger leaves it alone. Typed structurally because this
- * file imports nothing from @okr; `'system'` is SYSTEM_TENANT in @okr/shared-util-core.
- */
-export function isImportedSharedPlace(l: { tenants?: string[]; properties?: { key: string; value?: unknown }[] }): boolean {
-  return !!l.tenants?.includes('system') && !!l.properties?.some((p) => p.key === 'wikidata');
-}
