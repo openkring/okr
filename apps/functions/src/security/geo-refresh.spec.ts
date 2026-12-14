@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'zlib';
 
 const h = vi.hoisted(() => ({
+  openBuffer: vi.fn(),
   getMetadata: vi.fn(),
   save: vi.fn(),
   fetch: vi.fn(),
 }));
 
+vi.mock('@maxmind/geoip2-node', () => ({ Reader: { openBuffer: h.openBuffer } }));
 vi.mock('firebase-admin/storage', () => ({
   getStorage: () => ({ bucket: () => ({ file: () => ({ getMetadata: h.getMetadata, save: h.save }) }) }),
 }));
@@ -32,6 +34,7 @@ function tar(name: string, content: Buffer): Buffer {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('fetch', h.fetch);
+  h.openBuffer.mockReturnValue({});
 });
 
 describe('extractMmdb', () => {
@@ -42,6 +45,12 @@ describe('extractMmdb', () => {
       Buffer.alloc(1024),
     ]));
     expect(extractMmdb(archive)?.toString()).toBe('DATA-1234');
+  });
+  it('skips a pax header entry before the real mmdb', () => {
+    const pax = tar('PaxHeaders.1/GeoLite2-Country.mmdb', Buffer.from('PAX'));
+    pax.write('x', 156, 'ascii'); // typeflag x = extended header
+    const archive = gzipSync(Buffer.concat([pax, tar('d/GeoLite2-Country.mmdb', Buffer.from('REAL')), Buffer.alloc(1024)]));
+    expect(extractMmdb(archive)?.toString()).toBe('REAL');
   });
   it('returns undefined without an mmdb entry', () => {
     expect(extractMmdb(gzipSync(Buffer.concat([tar('a.txt', Buffer.from('x')), Buffer.alloc(1024)])))).toBeUndefined();
@@ -67,6 +76,15 @@ describe('refreshGeoDatabases', () => {
     expect(init.headers.Authorization).toBe('Basic ' + Buffer.from('MAXMIND_ACCOUNT_ID-value:MAXMIND_LICENSE_KEY-value').toString('base64'));
     expect(h.save).toHaveBeenCalledTimes(2);
     expect(h.save.mock.calls[0][0].toString()).toBe('DB');
+  });
+
+  it('does not upload an invalid mmdb', async () => {
+    h.getMetadata.mockResolvedValue([{ updated: new Date(Date.now() - 40 * DAY).toISOString() }]);
+    h.openBuffer.mockImplementation(() => { throw new Error('invalid database'); });
+    const archive = gzipSync(Buffer.concat([tar('x/GeoLite2.mmdb', Buffer.from('BROKEN')), Buffer.alloc(1024)]));
+    h.fetch.mockResolvedValue({ ok: true, status: 200, arrayBuffer: async () => archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength) });
+    await expect(refreshGeoDatabases()).rejects.toThrow();
+    expect(h.save).not.toHaveBeenCalled();
   });
 
   it('refreshes a missing file', async () => {

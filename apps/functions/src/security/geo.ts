@@ -4,6 +4,7 @@
 import { AddressNotFoundError, Reader, type ReaderModel } from '@maxmind/geoip2-node';
 import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions/v2';
+import { trustedClientIp } from '../forms/client-ip';
 
 export interface Geo {
   country: string;
@@ -20,40 +21,41 @@ export const GEO_ASN_PATH = 'security/geoip/GeoLite2-ASN.mmdb';
 const RETRY_AFTER_MS = 10 * 60 * 1000;
 
 /**
- * Derive a best-effort client IP. Behind the GCP front end the real client IP is
- * appended to X-Forwarded-For, so the leftmost token is client-controllable and
- * only suitable for coarse, best-effort throttling — never as a security
- * boundary. Pair per-IP limits with a global backstop.
+ * The client IP for the security rules: the rightmost PUBLIC X-Forwarded-For hop (the leftmost is
+ * caller-controlled and would let an attacker pick their own country), else the socket address,
+ * else 'unknown'. See forms/client-ip.ts.
  */
 export function clientIpOf(raw: { headers: Record<string, string | string[] | undefined>; ip?: string }): string {
-  const fwd = raw.headers['x-forwarded-for'];
-  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
-  if (first) return first;
-  return raw.ip || 'unknown';
+  return trustedClientIp(raw.headers['x-forwarded-for'], raw.ip);
 }
 
 interface Readers {
-  country: ReaderModel;
-  asn: ReaderModel;
+  country?: ReaderModel;
+  asn?: ReaderModel;
 }
 
 let readers: Promise<Readers | undefined> | undefined;
 let failedAt = 0;
 
-async function openReader(path: string): Promise<ReaderModel> {
-  const [buffer] = await getStorage().bucket().file(path).download();
-  return Reader.openBuffer(buffer);
-}
-
-async function loadReaders(): Promise<Readers | undefined> {
+async function openReader(path: string): Promise<ReaderModel | undefined> {
   try {
-    const [country, asn] = await Promise.all([openReader(GEO_COUNTRY_PATH), openReader(GEO_ASN_PATH)]);
-    return { country, asn };
+    const [buffer] = await getStorage().bucket().file(path).download();
+    return Reader.openBuffer(buffer);
   } catch (e) {
-    failedAt = Date.now();
-    logger.warn('geoLookup: GeoIP databases not available', { error: e instanceof Error ? e.message : String(e) });
+    logger.warn(`geoLookup: ${path} not available`, { error: e instanceof Error ? e.message : String(e) });
     return undefined;
   }
+}
+
+/** Country and ASN open independently: one missing database still leaves the other usable. */
+async function loadReaders(): Promise<Readers | undefined> {
+  const [country, asn] = await Promise.all([openReader(GEO_COUNTRY_PATH), openReader(GEO_ASN_PATH)]);
+  if (!country && !asn) {
+    failedAt = Date.now();
+    return undefined;
+  }
+  if (!country || !asn) failedAt = Date.now(); // retry the missing half later
+  return { country, asn };
 }
 
 function getReaders(): Promise<Readers | undefined> {
@@ -78,12 +80,13 @@ export async function geoLookup(ip: string): Promise<Geo> {
     if (!r) return EMPTY_GEO;
     const geo: Geo = { ...EMPTY_GEO };
     try {
-      geo.country = r.country.country(ip).country?.isoCode ?? '';
+      geo.country = r.country?.country(ip).country?.isoCode ?? '';
     } catch (e) {
       if (!(e instanceof AddressNotFoundError)) throw e;
     }
     try {
-      const a = r.asn.asn(ip);
+      const a = r.asn?.asn(ip);
+      if (!a) return geo;
       geo.asn = a.autonomousSystemNumber ?? 0;
       geo.asnOrg = a.autonomousSystemOrganization ?? '';
     } catch (e) {

@@ -30,16 +30,20 @@ beforeEach(() => {
 });
 
 describe('clientIpOf', () => {
-  it('takes the first forwarded address', () => {
+  it('takes the rightmost public forwarded address', () => {
+    expect(clientIpOf({ headers: { 'x-forwarded-for': '198.51.100.9, 203.0.113.7' } })).toBe('203.0.113.7');
+  });
+  it('skips a private trailing hop', () => {
     expect(clientIpOf({ headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.1' } })).toBe('203.0.113.7');
   });
-  it('takes the first entry of an array header', () => {
-    expect(clientIpOf({ headers: { 'x-forwarded-for': ['2.2.2.2, 3.3.3.3'] } })).toBe('2.2.2.2');
+  it('joins a repeated header in order', () => {
+    expect(clientIpOf({ headers: { 'x-forwarded-for': ['198.51.100.9', '203.0.113.7'] } })).toBe('203.0.113.7');
   });
-  it('falls back to ip', () => {
+  it('falls back to ip when no hop is public', () => {
+    expect(clientIpOf({ headers: { 'x-forwarded-for': '10.0.0.1' }, ip: '4.4.4.4' })).toBe('4.4.4.4');
     expect(clientIpOf({ headers: {}, ip: '4.4.4.4' })).toBe('4.4.4.4');
   });
-  it('falls back to unknown', () => {
+  it('falls back to unknown when nothing is usable', () => {
     expect(clientIpOf({ headers: {} })).toBe('unknown');
   });
 });
@@ -61,6 +65,13 @@ describe('geoLookup', () => {
     h.country.mockReturnValue({ country: { isoCode: 'CH' } });
     h.asn.mockReturnValue({ autonomousSystemNumber: 3303, autonomousSystemOrganization: 'Swisscom' });
     expect(await geoLookup('203.0.113.7')).toEqual({ country: 'CH', asn: 3303, asnOrg: 'Swisscom' });
+  });
+
+  it('returns country when only the ASN database is missing', async () => {
+    let n = 0;
+    h.download.mockImplementation(async () => { if (n++ === 1) throw new Error('No such object'); return [Buffer.from('mmdb')]; });
+    h.country.mockReturnValue({ country: { isoCode: 'CH' } });
+    expect(await geoLookup('203.0.113.7')).toEqual({ country: 'CH', asn: 0, asnOrg: '' });
   });
 
   it('keeps the country when only the asn is unknown', async () => {

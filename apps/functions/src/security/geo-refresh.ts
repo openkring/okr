@@ -4,6 +4,7 @@
 import { getStorage } from 'firebase-admin/storage';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
+import { Reader } from '@maxmind/geoip2-node';
 import { gunzipSync } from 'zlib';
 import { GEO_ASN_PATH, GEO_COUNTRY_PATH } from './geo';
 
@@ -11,7 +12,7 @@ export const maxmindAccountId = defineSecret('MAXMIND_ACCOUNT_ID');
 export const maxmindLicenseKey = defineSecret('MAXMIND_LICENSE_KEY');
 
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const DOWNLOAD_TIMEOUT_MS = 120_000;
+const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 const DATABASES = [
   { edition: 'GeoLite2-Country', path: GEO_COUNTRY_PATH },
@@ -28,7 +29,8 @@ export function extractMmdb(gz: Buffer): Buffer | undefined {
     const name = header.toString('utf8', 0, 100).replace(/\0.*$/s, '');
     const size = parseInt(header.toString('ascii', 124, 136).replace(/\0.*$/s, '').trim(), 8) || 0;
     const start = offset + 512;
-    if (name.endsWith('.mmdb')) return Buffer.from(tar.subarray(start, start + size));
+    const typeflag = header[156]; // only regular files: a pax header entry may carry the same name
+    if ((typeflag === 0x30 || typeflag === 0) && name.endsWith('.mmdb')) return Buffer.from(tar.subarray(start, start + size));
     offset = start + Math.ceil(size / 512) * 512;
   }
   return undefined;
@@ -53,6 +55,7 @@ async function refreshOne(edition: string, path: string): Promise<void> {
   if (!res.ok) throw new Error(`${edition}: download failed with HTTP ${res.status}`);
   const mmdb = extractMmdb(Buffer.from(await res.arrayBuffer()));
   if (!mmdb) throw new Error(`${edition}: archive holds no .mmdb file`);
+  Reader.openBuffer(mmdb); // throws on a truncated or foreign file, so nothing broken is uploaded
   await getStorage().bucket().file(path).save(mmdb, { contentType: 'application/octet-stream' });
   logger.info(`refreshGeoDatabases: ${edition} updated (${mmdb.length} bytes)`);
 }
