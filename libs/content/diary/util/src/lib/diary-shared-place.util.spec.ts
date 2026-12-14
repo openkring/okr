@@ -21,6 +21,12 @@ describe('sharedPlaceForHit', () => {
   it('links a gg25 municipality by its BFS number', () => {
     expect(sharedPlaceForHit(hit({ name: 'Küsnacht ZH', kind: 'municipality', canton: 'ZH', bfsNr: 154 }), INDEX)).toEqual({ link: 'ch-154' });
   });
+  it('links an adopted municipality (tenant okey) through its canonical okey instead of creating a duplicate', () => {
+    const adopted = [...INDEX, { ...entry('bka__bern', 'Bern', 'Bern, Bern, Switzerland', 'city'), o: 'ch-351' }];
+    expect(sharedPlaceForHit(hit({ name: 'Bern BE', kind: 'municipality', canton: 'BE', bfsNr: 351 }), adopted)).toEqual({ link: 'bka__bern' });
+    // a place inside it gets the adopted okey as parent
+    expect(sharedPlaceForHit(hit({ name: 'Bärengraben', canton: 'BE', municipality: 'Bern' }), adopted)).toEqual({ parentKey: 'bka__bern' });
+  });
   it('claims nothing when the municipality is not in the index (empty index: today\'s behaviour)', () => {
     const h = hit({ name: 'Küsnacht ZH', kind: 'municipality', canton: 'ZH', bfsNr: 154 });
     expect(sharedPlaceForHit(h, [])).toEqual({});

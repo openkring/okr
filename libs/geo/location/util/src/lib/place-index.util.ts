@@ -5,6 +5,11 @@ import { SharedPlaceType } from '@okr/shared-constants';
 export interface PlaceIndexEntry {
   /** okey of the shared place */
   k: string;
+  /**
+   * the generated canonical okey (e.g. `ch-<bfsNr>`), set only when it differs from `k`: an adopted place keeps its
+   * tenant okey (spec 1.229 §7.2), so a lookup by the canonical okey must match `k` or `o`
+   */
+  o?: string;
   /** name */
   n: string;
   /** aliases (other languages, spellings) */
@@ -121,4 +126,17 @@ export function mergeEnergyOptions(tenant: PlaceOption[], chosen: PlaceOption[],
 export function missingIndexKeys(keys: string[], entries: PlaceIndexEntry[]): string[] {
   const have = new Set(entries.map((e) => e.k));
   return [...new Set(keys.filter((k) => !have.has(k)))];
+}
+
+/** True when the entry is the place `key` names: its okey `k` or its canonical okey `o` (an adopted place). */
+export function placeHasKey(entry: PlaceIndexEntry, key: string): boolean {
+  return entry.k === key || entry.o === key;
+}
+
+/** Entries by okey and by canonical okey (`o`); an okey wins over another entry's canonical okey. */
+export function placeKeyMap(entries: PlaceIndexEntry[]): Map<string, PlaceIndexEntry> {
+  const map = new Map<string, PlaceIndexEntry>();
+  for (const e of entries) if (e.o && !map.has(e.o)) map.set(e.o, e);
+  for (const e of entries) map.set(e.k, e);
+  return map;
 }

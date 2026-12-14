@@ -1,4 +1,4 @@
-import { PlaceHit, PlaceIndexEntry, normalizePlaceText } from '@okr/location-util';
+import { PlaceHit, PlaceIndexEntry, normalizePlaceText, placeHasKey } from '@okr/location-util';
 
 /** What a place-search hit stands for in the shared hierarchy (spec 1.229 §9). */
 export interface SharedPlaceChoice {
@@ -40,14 +40,16 @@ function inCanton(entry: PlaceIndexEntry, canton: string): boolean {
 
 /**
  * Maps a swisstopo place hit onto the shared places: a gg25 municipality with a BFS number is the shared
- * `ch-<bfsNr>`; a gazetteer locality is the shared locality of that name under the hit's municipality; any other hit
+ * `ch-<bfsNr>` (or the adopted place whose canonical okey `o` it is); a gazetteer locality is the shared locality of that name under the hit's municipality; any other hit
  * only gets the shared city it lies in as `parentKey`. Without the matching entry (the index is still empty, or the
  * place is not in it) nothing is claimed, so the diary creates the place as before.
  */
 export function sharedPlaceForHit(hit: PlaceHit, entries: PlaceIndexEntry[]): SharedPlaceChoice {
   if (hit.kind === 'municipality' && hit.bfsNr) {
+    // an adopted municipality keeps its tenant okey: `ch-<bfsNr>` is then its canonical okey `o`
     const key = `ch-${hit.bfsNr}`;
-    return entries.some(e => e.k === key) ? { link: key } : {};
+    const entry = entries.find(e => placeHasKey(e, key));
+    return entry ? { link: entry.k } : {};
   }
   const municipality = normalizePlaceText(hit.municipality);
   if (!municipality) return {};

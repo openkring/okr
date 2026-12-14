@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchPlaces, normalizePlaceText, omitKnownPlaces, mergeEnergyOptions, missingIndexKeys, placesForType, PlaceIndexEntry } from './place-index.util';
+import { matchPlaces, normalizePlaceText, omitKnownPlaces, mergeEnergyOptions, missingIndexKeys, placeHasKey, placeKeyMap, placesForType, PlaceIndexEntry } from './place-index.util';
 
 const e = (k: string, n: string, t: PlaceIndexEntry['t'], p: string, a: string[] = []): PlaceIndexEntry => ({ k, n, a, p, t, lat: 47, lng: 8 });
 
@@ -100,5 +100,22 @@ describe('missingIndexKeys', () => {
     const entries = [e('1', 'A', 'city', 'A')];
     expect(missingIndexKeys(['1', '2', '2', '3'], entries)).toEqual(['2', '3']);
     expect(missingIndexKeys([], entries)).toEqual([]);
+  });
+});
+
+describe('placeHasKey / placeKeyMap (canonical okey `o`, spec 1.229 final review I1)', () => {
+  const bern: PlaceIndexEntry = { ...e('bka__bern', 'Bern', 'city', 'Bern, Bern, Switzerland'), o: 'ch-351' };
+  const thun = e('ch-942', 'Thun', 'city', 'Thun, Bern, Switzerland');
+  it('matches an adopted place by its okey or its canonical okey', () => {
+    expect(placeHasKey(bern, 'bka__bern')).toBe(true);
+    expect(placeHasKey(bern, 'ch-351')).toBe(true);
+    expect(placeHasKey(thun, 'ch-351')).toBe(false);
+    expect(placeHasKey(thun, 'ch-942')).toBe(true);
+  });
+  it('maps both keys to the entry; an okey wins over another entry\'s canonical okey', () => {
+    const m = placeKeyMap([bern, thun, { ...e('x', 'X', 'city', 'X'), o: 'ch-942' }]);
+    expect(m.get('ch-351')?.k).toBe('bka__bern');
+    expect(m.get('bka__bern')?.k).toBe('bka__bern');
+    expect(m.get('ch-942')?.k).toBe('ch-942');
   });
 });

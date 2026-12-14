@@ -1,7 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 
-import { matchPlaces, PlaceIndexEntry } from '@okr/location-util';
+import { matchPlaces, PlaceIndexEntry, placeKeyMap } from '@okr/location-util';
 
 /** Client-side search over the static index of the shared places (`/assets/places/places-index.json`). */
 @Injectable({ providedIn: 'root' })
@@ -16,12 +16,15 @@ export class PlaceIndexService {
     return matchPlaces(await this.load(), term, limit);
   }
 
-  /** Index entries of the given place keys (unknown keys are left out); `[]` on the server or when the index cannot be loaded. */
+  /**
+   * Index entries of the given place keys, matched by okey or canonical okey (`o`, an adopted place; the entry's `k`
+   * is the stored okey); unknown keys are left out; `[]` on the server or when the index cannot be loaded.
+   */
   public async byKey(keys: string[]): Promise<PlaceIndexEntry[]> {
     if (!isPlatformBrowser(this.platformId) || keys.length === 0) return [];
     const entries = await this.load();
     if (entries.length === 0) return [];
-    this.byKeyMap ??= new Map(entries.map((e) => [e.k, e]));
+    this.byKeyMap ??= placeKeyMap(entries);
     return keys.map((k) => this.byKeyMap?.get(k)).filter((e): e is PlaceIndexEntry => !!e);
   }
 
