@@ -1280,9 +1280,11 @@ service cloud.firestore {
     // Spec 1.226: who may change the organisers (responsiblePersons) of an existing event. They decide who
     // the organiser message (notifyCaleventOrganiser) and the organiser reminder reach, so a plain member must
     // not make themselves or anybody else organiser of somebody else's event. Allowed: eventAdmin, privileged,
-    // a stored organiser (hands the duty on), a course editor of the stored course, an admin of a group that
-    // owns one of the event's first three calendars — the server side of mayChangeCalevent (the page-group
-    // branch has no server equivalent). Create stays open: every create path names the creator (or a chosen
+    // a stored organiser (hands the duty on), a course editor of the stored course, an admin of the group
+    // whose key is one of the event's first three calendars (the group view lists exactly those events, so
+    // this is the page-group branch of mayChangeCalevent), or an admin of the group owning one of the first
+    // two calendar docs (`owner: group.<key>`). Group keys first: one read each, so the owner lookups stay
+    // inside the 10-reads limit of a single-document request. Create stays open: every create path names the creator (or a chosen
     // person) as organiser. Absent on legacy docs = [], so a whole-model write that adds [] is no change.
     // Rules cannot loop over a list of maps: the stored organisers are unrolled over the first 10.
     function caleventOrganiserChange() {
@@ -1295,9 +1297,11 @@ service cloud.firestore {
     function caleventOrganiserUpdateOkFor(ev, pk) {
       return pk != '' && (isStoredOrganiser(ev.get('responsiblePersons', []), pk)
         || (caleventCourseKey(ev) != '' && courseEventWriteOk(caleventCourseKey(ev)))
+        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 0, pk)
+        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 1, pk)
+        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 2, pk)
         || isCalendarGroupAdminAt(ev.get('calendars', []), 0, pk)
-        || isCalendarGroupAdminAt(ev.get('calendars', []), 1, pk)
-        || isCalendarGroupAdminAt(ev.get('calendars', []), 2, pk));
+        || isCalendarGroupAdminAt(ev.get('calendars', []), 1, pk));
     }
     function isStoredOrganiser(r, pk) {
       return (r.size() > 0 && r[0].get('key', '') == pk) || (r.size() > 1 && r[1].get('key', '') == pk)
@@ -1305,6 +1309,11 @@ service cloud.firestore {
         || (r.size() > 4 && r[4].get('key', '') == pk) || (r.size() > 5 && r[5].get('key', '') == pk)
         || (r.size() > 6 && r[6].get('key', '') == pk) || (r.size() > 7 && r[7].get('key', '') == pk)
         || (r.size() > 8 && r[8].get('key', '') == pk) || (r.size() > 9 && r[9].get('key', '') == pk);
+    }
+    // a group calendar's id is the group key: groups/{k}.adminKeys, in the caller's tenant
+    function isCalendarKeyGroupAdminAt(cals, i, pk) {
+      return cals.size() > i && isDocKey(cals[i])
+        && isAdminOfGroupAt(/databases/$(database)/documents/groups/$(cals[i]), pk);
     }
     // calendars/{k}.owner = 'group.<groupKey>' → that group's adminKeys mirror, in the caller's tenant
     function isCalendarGroupAdminAt(cals, i, pk) {

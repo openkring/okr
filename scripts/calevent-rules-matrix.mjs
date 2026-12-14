@@ -75,6 +75,10 @@ const SEED = {
   'calevents/eLegacy': (() => { const e = ev({ calendars: ['cal2'] }); delete e.responsiblePersons; return e; })(),
   // a group calendar listed second
   'calevents/e2': ev({ calendars: ['cal2', 'cal1'] }),
+  // the group view: calendars[] holds the group key, no calendars/g1 doc (legacy), listed third
+  'calevents/eGroup': ev({ calendars: ['cal2', 'x', 'g1'] }),
+  // a group key of another tenant as calendar entry
+  'calevents/eForeign': ev({ calendars: ['gK'] }),
 };
 async function reseed() {
   const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
@@ -97,6 +101,10 @@ const C = [
   ['O5', 'stored organiser hands the duty on', 'allow', () => merge('uOrg', 'calevents/e1', { responsiblePersons: [av('pX')] })],
   ['O6', 'admin of the calendar owner group', 'allow', () => merge('uGA', 'calevents/e1', { responsiblePersons: [av('pX')] })],
   ['O6b', 'group admin, group calendar listed second', 'allow', () => merge('uGA', 'calevents/e2', { responsiblePersons: [av('pX')] })],
+  ['O6c', 'group admin, group key as calendar (no calendar doc), third entry', 'allow', () => merge('uGA', 'calevents/eGroup', { responsiblePersons: [av('pX')] })],
+  ['O6d', 'plain member on the group-key event', 'deny', () => merge('uMember', 'calevents/eGroup', { responsiblePersons: [av('pM')] })],
+  ['O6e', 'admin of a foreign-tenant group named as calendar', 'deny', () => merge('uKringGA', 'calevents/eForeign', { responsiblePersons: [av('pGA2')] })],
+  ['O6f', 'plain member on an event naming a foreign group key', 'deny', () => merge('uMember', 'calevents/eForeign', { responsiblePersons: [av('pM')] })],
   ['O7', 'group admin on an event whose calendar the group does not own', 'deny', () => merge('uGA', 'calevents/eLegacy', { responsiblePersons: [av('pGA')] })],
   ['O8', 'legacy event: whole-model write adds responsiblePersons []', 'allow', () => set('uMember', 'calevents/eLegacy', { ...S('calevents/eLegacy'), responsiblePersons: [], name: 'Neu' })],
   ['O8b', 'legacy event: member adds themselves', 'deny', () => set('uMember', 'calevents/eLegacy', { ...S('calevents/eLegacy'), responsiblePersons: [av('pM')] })],
