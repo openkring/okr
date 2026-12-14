@@ -18,6 +18,7 @@
     { "path": "../../avatar/ui/tsconfig.lib.json" },
     { "path": "../../cms/menu/ui/tsconfig.lib.json" },
     { "path": "../../geo/location/data-access/tsconfig.lib.json" },
+    { "path": "../../geo/location/util/tsconfig.lib.json" },
     { "path": "../../relationship/responsibility/data-access/tsconfig.lib.json" },
     { "path": "../../session/data-access/tsconfig.lib.json" },
     { "path": "../config/tsconfig.lib.json" },

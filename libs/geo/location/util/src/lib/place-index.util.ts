@@ -96,3 +96,9 @@ export function matchPlaces(entries: PlaceIndexEntry[], term: string, limit = 20
     .slice(0, limit)
     .map((x) => x.entry);
 }
+
+/** Search hits that are not yet among the already listed locations (matched by okey). */
+export function omitKnownPlaces(hits: PlaceIndexEntry[], known: { okey: string }[]): PlaceIndexEntry[] {
+  const have = new Set(known.map((l) => l.okey));
+  return hits.filter((h) => !have.has(h.k));
+}

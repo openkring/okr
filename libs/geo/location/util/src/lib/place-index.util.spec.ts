@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchPlaces, normalizePlaceText, PlaceIndexEntry } from './place-index.util';
+import { matchPlaces, normalizePlaceText, omitKnownPlaces, PlaceIndexEntry } from './place-index.util';
 
 const e = (k: string, n: string, t: PlaceIndexEntry['t'], p: string, a: string[] = []): PlaceIndexEntry => ({ k, n, a, p, t, lat: 47, lng: 8 });
 
@@ -61,5 +61,13 @@ describe('matchPlaces', () => {
   });
   it('honours the limit', () => {
     expect(matchPlaces(FIXTURE, 'zu', 1)).toHaveLength(1);
+  });
+});
+
+describe('omitKnownPlaces', () => {
+  it('drops hits whose key is already known, keeps order', () => {
+    const hits = [e('1', 'A', 'city', 'A'), e('2', 'B', 'city', 'B'), e('3', 'C', 'city', 'C')];
+    expect(omitKnownPlaces(hits, [{ okey: '2' }]).map((h) => h.k)).toEqual(['1', '3']);
+    expect(omitKnownPlaces(hits, []).length).toBe(3);
   });
 });

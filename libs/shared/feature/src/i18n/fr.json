@@ -42,6 +42,7 @@
     "select": "Choisir le lieu",
     "empty": "Aucun lieu trouvé.",
     "custom_use": "utiliser comme destination ou itinéraire",
+    "shared": "Lieux partagés",
     "segment": {
       "list": "Liste",
       "map": "Carte"

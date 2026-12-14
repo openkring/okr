@@ -42,6 +42,7 @@
     "select": "Ort wählen",
     "empty": "Keine Orte gefunden.",
     "custom_use": "als Ziel oder Strecke verwenden",
+    "shared": "Gemeinsame Orte",
     "segment": {
       "list": "Liste",
       "map": "Karte"

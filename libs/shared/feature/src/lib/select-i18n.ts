@@ -37,6 +37,7 @@ export const SHARED_FEATURE_I18N_KEYS = {
   location_select:        PFX + 'location.select',
   location_empty:         PFX + 'location.empty',
   location_custom_use:    PFX + 'location.custom_use',
+  location_shared:        PFX + 'location.shared',
   location_current:       PFX + 'location.current',
   location_current_error: PFX + 'location.current_error',
   location_segment_list:  PFX + 'location.segment.list',

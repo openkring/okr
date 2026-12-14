@@ -1,12 +1,15 @@
 import { Component, ElementRef, OnDestroy, computed, effect, inject, input, linkedSignal } from '@angular/core';
-import { IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, IonSegment, IonSegmentButton, IonToolbar, ModalController, ToastController } from '@ionic/angular';
+import { IonAvatar, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, IonSegment, IonSegmentButton, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 import type * as L from 'leaflet';
+import { firstValueFrom } from 'rxjs';
 
-import { EmptyList, Header, Spinner } from '@okr/shared-ui';
+import { EmptyList, Header, ImgDirective, Spinner } from '@okr/shared-ui';
 import { LocationModel, UserModel } from '@okr/shared-models';
 import { copyToClipboardWithConfirmation, dismissOverlay, getCurrentPosition, showToast } from '@okr/shared-util-angular';
 
 import { SvgIconPipe, getSvgIconUrl } from '@okr/shared-pipes';
+import { AvatarPipe } from '@okr/avatar-ui';
+import { PlaceIndexEntry } from '@okr/location-util';
 
 import { FIT_PADDING, MAX_FIT_ZOOM, LocationSelectStore } from './location-select.store';
 
@@ -19,9 +22,9 @@ export type LocationSelectResult =
   selector: 'okr-location-select-modal',
   standalone: true,
   imports: [
-    Header, Spinner,
-    EmptyList, SvgIconPipe,
-    IonContent, IonItem, IonLabel, IonList, IonIcon, IonNote,
+    Header, Spinner, ImgDirective,
+    EmptyList, SvgIconPipe, AvatarPipe,
+    IonContent, IonItem, IonLabel, IonList, IonIcon, IonNote, IonAvatar,
     IonSegment, IonSegmentButton, IonToolbar
   ],
   providers: [LocationSelectStore],
@@ -30,6 +33,7 @@ export type LocationSelectResult =
     /* fixed width so the location names line up in a column */
     .distance { width: 56px; text-align: right; margin-inline-end: 12px; font-variant-numeric: tabular-nums; }
     ion-list { padding: 0px; }
+    ion-avatar { width: 32px; height: 32px; margin-inline: 12px; }
     #location-map { width: 100%; height: 100%; }
   `],
   template: `
@@ -76,7 +80,7 @@ export type LocationSelectResult =
               </ion-item>
             </ion-list>
           }
-          @if(selectedLocationsCount() === 0 && !store.showCustomEntry()) {
+          @if(selectedLocationsCount() === 0 && sharedHits().length === 0 && !store.showCustomEntry()) {
             <okr-empty-list [message]="store.i18n.location_empty()" />
           } @else {
             @for(location of filteredLocations(); track $index) {
@@ -88,6 +92,22 @@ export type LocationSelectResult =
                 </ion-item>
               </ion-list>
             }
+          }
+          @if(sharedHits().length > 0) {
+            <ion-list lines="none">
+              <ion-item class="item" color="light"><ion-label><strong>{{ store.i18n.location_shared() }}</strong></ion-label></ion-item>
+              @for(hit of sharedHits(); track hit.k) {
+                <ion-item class="item" (click)="selectShared(hit)">
+                  <ion-avatar slot="start">
+                    <img okrImg src="{{ 'location.' + hit.k | avatar:'location' }}" alt="" />
+                  </ion-avatar>
+                  <ion-label>
+                    <h3>{{ hit.n }}</h3>
+                    <p>{{ hit.p }}</p>
+                  </ion-label>
+                </ion-item>
+              }
+            </ion-list>
           }
         } @else {
           @if(store.mappableLocations().length === 0) {
@@ -117,6 +137,7 @@ export class LocationSelectModal implements OnDestroy {
   protected searchTerm = linkedSignal(() => this.store.searchTerm());
   protected filteredLocations = computed(() => this.store.filteredLocations() ?? []);
   protected selectedLocationsCount = computed(() => this.filteredLocations().length);
+  protected sharedHits = computed(() => this.store.sharedHits());
   protected isLoading = computed(() => this.store.isLoading());
 
 
@@ -184,6 +205,16 @@ export class LocationSelectModal implements OnDestroy {
 
   public select(location: LocationModel): Promise<boolean> {
     return dismissOverlay(this.modalController, { kind: 'predefined', location } satisfies LocationSelectResult, 'confirm');
+  }
+
+  /** One read by key, then the same result as a tenant pick. */
+  protected async selectShared(hit: PlaceIndexEntry): Promise<void> {
+    const location = await firstValueFrom(this.store.locationService.read(hit.k));
+    if (!location) {
+      await showToast(this.toastController, this.store.i18n.location_empty());
+      return;
+    }
+    await this.select(location);
   }
 
   public selectCustom(): Promise<boolean> {

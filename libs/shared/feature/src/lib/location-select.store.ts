@@ -2,17 +2,20 @@ import { computed, inject } from '@angular/core';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { from } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { LocationModel, UserModel } from '@okr/shared-models';
 import { chipMatches, nameMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
-import { LocationService } from '@okr/location-data-access';
+import { LocationService, PlaceIndexService } from '@okr/location-data-access';
+import { PlaceIndexEntry, omitKnownPlaces } from '@okr/location-util';
 import { AppStore } from './app.store';
 import { SHARED_FEATURE_I18N_KEYS, SharedFeatureI18n } from './select-i18n';
 
 export const MIN_CUSTOM_SEARCH_LENGTH = 4;
+export const MAX_SHARED_HITS = 10;
 export const MAX_FIT_ZOOM = 16;
 export const FIT_PADDING: [number, number] = [32, 32];
 
@@ -57,6 +60,7 @@ export const LocationSelectStore = signalStore(
     firestoreService: inject(FirestoreService),
     modalController: inject(ModalController),
     locationService: inject(LocationService),
+    placeIndex: inject(PlaceIndexService),
     i18n: inject(I18nService).translateAll(SHARED_FEATURE_I18N_KEYS) as SharedFeatureI18n
   })),
 
@@ -72,9 +76,18 @@ export const LocationSelectStore = signalStore(
     })
   })),
 
+  withProps((store) => ({
+    // places of the shared hierarchy (city, region ...) come from the static index, never from list()
+    sharedHitsResource: rxResource({
+      params: () => store.searchTerm(),
+      stream: ({ params }) => from(store.placeIndex.search(params, MAX_SHARED_HITS)),
+    })
+  })),
+
   withComputed((store) => ({
     isLoading: computed(() => store.locationsResource.isLoading()),
-    locations: computed(() => store.locationsResource.value() ?? [])
+    locations: computed(() => store.locationsResource.value() ?? []),
+    sharedHits: computed((): PlaceIndexEntry[] => omitKnownPlaces(store.sharedHitsResource.value() ?? [], store.locationsResource.value() ?? []))
   })),
 
   withComputed((store) => ({

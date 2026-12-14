@@ -42,6 +42,7 @@
     "select": "Select location",
     "empty": "No locations found.",
     "custom_use": "use as destination or route",
+    "shared": "Shared places",
     "segment": {
       "list": "List",
       "map": "Map"
