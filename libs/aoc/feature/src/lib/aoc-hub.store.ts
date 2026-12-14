@@ -22,13 +22,13 @@ import { CookieBannerSettingsModal, FunctionPickModal } from '@okr/aoc-ui';
 import { activeFirebaseApp } from '@okr/shared-config';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { FeatureStore } from '@okr/tenant-feature';
-import { AOC_AREAS, AOC_HUB_I18N_KEYS, AocCardContext, CookieBannerSettings, fromCookieBannerSettings, toCookieBannerSettings, formatValidationErrors, indexDiffs, IndexDiff, isOperationVisible, lastRunsByOperation, packageFindingsToReport, PackageScanResult } from '@okr/aoc-util';
+import { AOC_AREAS, AOC_HUB_I18N_KEYS, AocCardContext, CookieBannerSettings, fromCookieBannerSettings, toCookieBannerSettings, formatValidationErrors, indexDiffs, IndexDiff, isHubWritable, isOperationVisible, lastRunsByOperation, packageFindingsToReport, PackageScanResult } from '@okr/aoc-util';
 
 import { addressValidations, getAddressIndex } from '@okr/subject-address-util';
 import { commentValidations, getCommentIndex } from '@okr/comment-util';
 import { calEventValidations, getCaleventIndex } from '@okr/calendar-calevent-util';
 import { documentValidations, getDocumentIndex } from '@okr/content-document-util';
-import { getLocationIndex, locationValidations } from '@okr/location-util';
+import { getLocationIndex, locationListQueries, locationValidations } from '@okr/location-util';
 import { getMembershipIndex, membershipValidations } from '@okr/relationship-membership-util';
 import { getMenuIndex, menuItemValidations } from '@okr/cms-menu-util';
 import { getOrgIndex, orgValidations } from '@okr/subject-org-util';
@@ -159,9 +159,10 @@ export const AocHubStore = signalStore(
      * @param tenants validates the models to have at least one of these tenants
      * @param tags validates the models to have only these tags
      */
-    const executeValidation = async <T>(collection: string, suite: StaticSuite, tenants: string, tags: string, orderBy = 'name', keep: (model: T) => boolean = () => true): Promise<LogInfo[]> => {
-      const dbQuery = getSystemQuery(store.appStore.tenantId());
-      const data = (await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc')).filter(keep);
+    const executeValidation = async <T>(collection: string, suite: StaticSuite, tenants: string, tags: string, orderBy = 'name', keep: (model: T) => boolean = () => true, dbQuery: DbQuery[] = getSystemQuery(store.appStore.tenantId())): Promise<LogInfo[]> => {
+      const data = (await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc'))
+        .filter(keep)
+        .filter(m => isHubWritable(collection, m as { tenants?: string[] }));
       const log: LogInfo[] = [];
       for (const model of data) {
         const okey = (model as { okey: string }).okey;
@@ -173,6 +174,9 @@ export const AocHubStore = signalStore(
       return log;
     };
 
+    /** The tenant's own, not archived locations: the first of `locationListQueries` (no `system` places). */
+    const ownLocationsQuery = (): DbQuery[] => locationListQueries(store.appStore.tenantId())[0];
+
     /** The validations per model type (the former AocDataStore.validateModels switch). */
     const validations = (): Record<string, () => Promise<LogInfo[]>> => {
       const tenants = store.appStore.env.tenantId;
@@ -182,7 +186,8 @@ export const AocHubStore = signalStore(
         comment: () => executeValidation<CommentModel>(CommentCollection, commentValidations, tenants, tags('comment'), 'creationDateTime'),
         document: () => executeValidation<DocumentModel>(DocumentCollection, documentValidations, tenants, tags('document'), 'title'),
         calevent: () => executeValidation<CalEventModel>(CalEventCollection, calEventValidations, tenants, tags(CalEventModelName), 'startDate'),
-        location: () => executeValidation<LocationModel>(LocationCollection, locationValidations, tenants, tags('location'), 'name'),
+        // the tenant's own places only: the shared `system` places are never read in bulk (spec 1.229 §9, final review I5)
+        location: () => executeValidation<LocationModel>(LocationCollection, locationValidations, tenants, tags('location'), 'name', () => true, ownLocationsQuery()),
         membership: () => executeValidation<MembershipModel>(MembershipCollection, membershipValidations, tenants, tags('membership'), 'memberName2'),
         menuitem: () => executeValidation<MenuItemModel>(MenuItemCollection, menuItemValidations, tenants, tags('menuitem')),
         org: () => executeValidation<OrgModel>(OrgCollection, orgValidations, tenants, tags('org'), 'name'),
@@ -223,11 +228,13 @@ export const AocHubStore = signalStore(
      *   surface archived documents (the admin address list's archived toggle) — otherwise they
      *   keep a stale index forever and silently drop out of every search.
      */
-    const planIndex = async <T extends OkrModel>(collection: string, generateIndexFn: (model: T) => string, orderBy = 'none', includeArchived = false, keep: (model: T) => boolean = () => true): Promise<ReindexPlan> => {
-      const dbQuery: DbQuery[] = includeArchived
+    const planIndex = async <T extends OkrModel>(collection: string, generateIndexFn: (model: T) => string, orderBy = 'none', includeArchived = false, keep: (model: T) => boolean = () => true, query?: DbQuery[]): Promise<ReindexPlan> => {
+      const dbQuery: DbQuery[] = query ?? (includeArchived
         ? [{ key: 'tenants', operator: 'array-contains', value: store.appStore.tenantId() }]
-        : getSystemQuery(store.appStore.tenantId());
-      const data = (await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc')).filter(keep);
+        : getSystemQuery(store.appStore.tenantId()));
+      const data = (await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc'))
+        .filter(keep)
+        .filter(m => isHubWritable(collection, m as { tenants?: string[] }));
       const diffs = indexDiffs(data as (T & { index?: string })[], generateIndexFn);
       return { collection, diffs: diffs as ReindexPlan['diffs'] };
     };
@@ -240,7 +247,7 @@ export const AocHubStore = signalStore(
       comment: () => planIndex<CommentModel>(CommentCollection, getCommentIndex),
       document: () => planIndex<DocumentModel>(DocumentCollection, getDocumentIndex),
       calevent: () => planIndex<CalEventModel>(CalEventCollection, getCaleventIndex),
-      location: () => planIndex<LocationModel>(LocationCollection, getLocationIndex),
+      location: () => planIndex<LocationModel>(LocationCollection, getLocationIndex, 'none', false, () => true, ownLocationsQuery()),
       membership: () => planIndex<MembershipModel>(MembershipCollection, getMembershipIndex),
       menuitem: () => planIndex<MenuItemModel>(MenuItemCollection, getMenuIndex),
       org: () => planIndex<OrgModel>(OrgCollection, getOrgIndex, 'name'),
@@ -440,6 +447,8 @@ export const AocHubStore = signalStore(
         let written = 0;
         let failed = 0;
         for (const diff of plan.diffs) {
+          // defence in depth: a reindex never writes a shared `system` place (final review I5)
+          if (!isHubWritable(plan.collection, diff.model as { tenants?: string[] })) continue;
           // ONLY the index: re-sending the preview-time snapshot would revert any edit made while
           // the preview was open. updateObjectStrict is silent and rejects on a failed write, so
           // the failures are counted here and reported in ONE toast — not one toast per document.

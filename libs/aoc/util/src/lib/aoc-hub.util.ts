@@ -1,4 +1,4 @@
-import { DateFormat, parseDate } from '@okr/shared-util-core';
+import { DateFormat, parseDate, SYSTEM_TENANT } from '@okr/shared-util-core';
 
 /** The fields of an `activities` entry the hub's «last run» needs. */
 export interface AocRunEntry {
@@ -48,4 +48,16 @@ export function formatValidationErrors(errors: Record<string, string[]>): string
   return Object.entries(errors)
     .flatMap(([field, messages]) => messages.map(message => `${field}: ${message}`))
     .join('\n');
+}
+
+/** Collections whose `system` docs the AOC hub never validates or reindexes (spec 1.229 final review I5). */
+export const HUB_SKIPS_SYSTEM_DOCS: readonly string[] = ['locations'];
+
+/**
+ * False for a doc the AOC hub must leave alone: a `system` doc of a HUB_SKIPS_SYSTEM_DOCS collection. The ~14,000 shared
+ * places are owned by the import script; their `index` uses the import's format (`n:… a:…`), so a reindex would see each
+ * one as a diff and overwrite the aliases the yearly update reads back.
+ */
+export function isHubWritable(collection: string, model: { tenants?: readonly string[] }): boolean {
+  return !(HUB_SKIPS_SYSTEM_DOCS.includes(collection) && (model.tenants ?? []).includes(SYSTEM_TENANT));
 }

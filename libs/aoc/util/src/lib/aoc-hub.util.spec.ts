@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatValidationErrors, indexDiffs, lastRunsByOperation } from './aoc-hub.util';
+import { formatValidationErrors, indexDiffs, isHubWritable, lastRunsByOperation } from './aoc-hub.util';
 
 describe('lastRunsByOperation', () => {
   it('keeps the newest timestamp per action and skips archived entries', () => {
@@ -46,5 +46,17 @@ describe('formatValidationErrors', () => {
 
   it('is empty for no errors', () => {
     expect(formatValidationErrors({})).toBe('');
+  });
+});
+
+describe('isHubWritable (spec 1.229 final review I5)', () => {
+  it('leaves system locations alone, also when another tenant shares them', () => {
+    expect(isHubWritable('locations', { tenants: ['system'] })).toBe(false);
+    expect(isHubWritable('locations', { tenants: ['bka', 'system'] })).toBe(false);
+  });
+  it('keeps tenant locations and system docs of other collections', () => {
+    expect(isHubWritable('locations', { tenants: ['bka'] })).toBe(true);
+    expect(isHubWritable('locations', {})).toBe(true);
+    expect(isHubWritable('menuItems', { tenants: ['system'] })).toBe(true);
   });
 });
