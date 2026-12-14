@@ -18,6 +18,7 @@
     "@okr/finance-trainer-billing-util": "*",
     "@okr/comment-util": "*",
     "@okr/location-data-access": "*",
+    "@okr/location-util": "*",
     "@okr/shared-data-access": "*",
     "@okr/shared-feature": "*",
     "@okr/shared-i18n": "*",

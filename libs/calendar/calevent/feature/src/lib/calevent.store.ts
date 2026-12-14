@@ -21,6 +21,7 @@ import { I18nService } from '@okr/shared-i18n';
 
 import { MembershipService } from '@okr/relationship-membership-data-access';
 import { LocationService } from '@okr/location-data-access';
+import { mergeLocationLists, missingLocationKeys } from '@okr/location-util';
 
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { AliasMintService } from '@okr/system-alias-data-access';
@@ -870,6 +871,10 @@ export const CalEventStore = signalStore(
       async edit(calevent: CalEventModel, isNew: boolean, readOnly = true, initialDirty = false, skipReload = false): Promise<CalEventModel | undefined> {
         if (!isNew) this.markSeen(calevent);
         const { CalEventEditModal } = await import('./calevent-edit.modal');
+        // the list leaves shared places out (1.229 §9): read the event's referenced locations by key
+        const listed = store.locations();
+        const referenced = await firstValueFrom(store.locationService.readMany(missingLocationKeys(
+          listed, (calevent.locations ?? []).filter(a => a.modelType === 'location').map(a => a.key)))).catch(() => []);
         const modal = await store.modalController.create({
           component: CalEventEditModal,
           componentProps: {
@@ -880,7 +885,7 @@ export const CalEventStore = signalStore(
             tagModel: 'calevent',
             tenantId: store.tenantId(),
             locale: this.getLocale(),
-            locations: store.locations(),
+            locations: mergeLocationLists([listed, referenced], 'none', 'asc'),
             readOnly,
             initialDirty
           }

@@ -48,3 +48,12 @@ export function mergeLocationLists(lists: LocationModel[][], orderBy: string, so
     return (x < y ? -1 : 1) * dir;
   });
 }
+
+/**
+ * The referenced location keys that `known` does not hold (deduped, empty/undefined dropped) — the
+ * ones a caller must read by key because the list leaves shared places out (spec 1.229 §9).
+ */
+export function missingLocationKeys(known: LocationModel[], keys: (string | undefined)[]): string[] {
+  const have = new Set(known.map(l => l.okey));
+  return [...new Set(keys.filter((k): k is string => !!k && !have.has(k)))];
+}

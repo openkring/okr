@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { NON_HIERARCHY_LOCATION_TYPES, SHARED_PLACE_TYPES } from '@okr/shared-constants';
 import { LocationModel } from '@okr/shared-models';
-import { locationListQueries, mergeLocationLists } from './location-query.util';
+import { locationListQueries, mergeLocationLists, missingLocationKeys } from './location-query.util';
 
 describe('locationListQueries', () => {
   it('returns the tenant query and a system query that leaves out the hierarchy', () => {
@@ -56,5 +56,17 @@ describe('mergeLocationLists', () => {
   it('keeps the original order for orderBy none', () => {
     const merged = mergeLocationLists([[loc('a', 'Zug')], [loc('c', 'Aarau')]], 'none', 'asc');
     expect(merged.map(l => l.okey)).toEqual(['a', 'c']);
+  });
+});
+
+describe('missingLocationKeys', () => {
+  const loc = (okey: string) => ({ okey }) as LocationModel;
+
+  it('returns the referenced keys the list does not hold, deduped, without empty keys', () => {
+    expect(missingLocationKeys([loc('a')], ['a', 'b', '', 'b', undefined, 'c'])).toEqual(['b', 'c']);
+  });
+
+  it('returns nothing when everything is held', () => {
+    expect(missingLocationKeys([loc('a')], ['a'])).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateFormat, convertDateFormatToString } from '@okr/shared-util-core';
 import { LocationService } from '@okr/location-data-access';
+import { mergeLocationLists, missingLocationKeys } from '@okr/location-util';
 import { WeatherService } from '@okr/weather-data-access';
 import { WEATHER_I18N_KEYS, WEATHER_VARIANT_KEYS, WIND_DIRECTION_KEYS } from '@okr/weather-util';
 import {
@@ -200,7 +201,15 @@ export class WeatherSectionComponent {
   /** Picking places needs a signed-in user (the location selector lists the tenant's locations). */
   protected canPickPlaces = computed(() => !!this.appStore.currentUser());
 
-  private locations = toSignal(this.locationService.list(), { initialValue: [] as LocationModel[] });
+  private listed = toSignal(this.locationService.list(), { initialValue: [] as LocationModel[] });
+
+  /** Referenced places the list leaves out (shared places, spec 1.229 §9), read by key. */
+  private referenced = toSignal(toObservable(computed(() =>
+    missingLocationKeys(this.listed(), [this.effectiveLocationKey(), ...this.placeKeys(), ...this.mapKeys()]).join(',')))
+    .pipe(switchMap((keys) => this.locationService.readMany(keys ? keys.split(',') : []))),
+    { initialValue: [] as LocationModel[] });
+
+  private locations = computed(() => mergeLocationLists([this.listed(), this.referenced()], 'none', 'asc'));
 
   private location = computed(() => this.locations().find((l) => l.okey === this.effectiveLocationKey()));
 

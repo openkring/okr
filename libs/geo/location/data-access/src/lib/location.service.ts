@@ -1,5 +1,5 @@
 import { inject, Injectable } from "@angular/core";
-import { combineLatest, map, Observable } from "rxjs";
+import { combineLatest, map, Observable, of } from "rxjs";
 
 import { ENV } from "@okr/shared-config";
 import { FirestoreService } from "@okr/shared-data-access";
@@ -49,6 +49,17 @@ export class LocationService {
    */
   public read(key: string): Observable<LocationModel | undefined> {
     return this.firestoreService.readTenantModel<LocationModel>(LocationCollection, key, this.tenantId);
+  }
+
+  /**
+   * Read several locations by key — the by-key fallback for places the lists leave out (shared places).
+   * Duplicate and empty keys are dropped, missing or foreign documents are skipped.
+   */
+  public readMany(keys: string[]): Observable<LocationModel[]> {
+    const unique = [...new Set(keys.filter(k => !!k))];
+    if (!unique.length) return of([]);
+    return combineLatest(unique.map(k => this.read(k))).pipe(
+      map(found => found.filter((l): l is LocationModel => !!l)));
   }
 
   /**
