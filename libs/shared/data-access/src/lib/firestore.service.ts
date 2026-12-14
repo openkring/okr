@@ -119,6 +119,8 @@ export class FirestoreService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly toastController = inject(ToastController);
   private readonly queryCache = new Map<string, Observable<unknown>>();
+  /** > 0 while a bulk import runs: no «erstellt»/«geändert» comment per written document. */
+  private autoCommentMute = 0;
   private readonly docCache = new Map<string, Observable<unknown>>();
   private readonly i18nService = inject(I18nService);
   private readonly auth = inject(AUTH);
@@ -498,6 +500,20 @@ export class FirestoreService {
    *        file hash, a diary entry keyed by author+date. Never pass it to silence an error.
    * @return a Promise of the key of the newly stored model, or undefined if the write failed
    */
+  /**
+   * Runs `work` without the automatic «erstellt»/«geändert» comment that a write with a
+   * currentUser leaves on its document. For bulk imports only: the vCard import of 2026-11-15
+   * wrote 25'000 such comments in one run. Nests; the mute ends when the outermost call does.
+   */
+  public async withoutAutoComments<T>(work: () => Promise<T>): Promise<T> {
+    this.autoCommentMute++;
+    try {
+      return await work();
+    } finally {
+      this.autoCommentMute--;
+    }
+  }
+
   public async createModel<T extends OkrModel>(
     collectionName: string,
     model: T,
@@ -546,7 +562,7 @@ export class FirestoreService {
       if (confirmMessage) {
         await this.okrShowToast(this.toastController, confirmMessage);
       }
-      if (currentUser) {
+      if (currentUser && this.autoCommentMute === 0) {
         debugMessage(`FirestoreService.createModel(${collectionName}/${ref.id}) -> OK`, currentUser);
         const comment = createComment(currentUser.okey, getFullName(currentUser.firstName, currentUser.lastName), this.i18n.comment_initial_conf(), collectionName + '.' +ref.id, this.env.tenantId);
         await this.saveComment(comment);
@@ -869,7 +885,7 @@ export class FirestoreService {
       if (confirmMessage) {
         await this.okrShowToast(this.toastController, confirmMessage);
       }
-      if (currentUser) {
+      if (currentUser && this.autoCommentMute === 0) {
         debugMessage(`FirestoreService.updateModel(${collectionName}/${key}) -> OK`, currentUser);
         const comment = createComment(currentUser.okey, getFullName(currentUser.firstName, currentUser.lastName), this.i18n.comment_update_conf(), collectionName + '.' + key, this.env.tenantId);
         await this.saveComment(comment);
@@ -1548,7 +1564,7 @@ export class FirestoreService {
       ? [messages.createConfirm, this.i18n.comment_initial_conf] : [messages.updateConfirm, this.i18n.comment_update_conf];
     const report = (ex: unknown) => console.error(`FirestoreService.writeChecked(${collectionName}/${key}): written, but the toast or the comment failed:`, ex);
     if (confirm) this.okrShowToast(this.toastController, confirm).catch(report);
-    if (!currentUser) return;
+    if (!currentUser || this.autoCommentMute > 0) return;
     try {
       const comment = createComment(currentUser.okey, getFullName(currentUser.firstName, currentUser.lastName), text(), `${collectionName}.${key}`, this.env.tenantId);
       this.saveComment(comment).catch(report);

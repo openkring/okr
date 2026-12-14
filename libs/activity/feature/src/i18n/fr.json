@@ -15,5 +15,6 @@
     "logins": "Connexions",
     "errors": "Erreurs",
     "usage": "Temps d'utilisation (h)"
-  }
+  },
+  "loadOlder": "Charger plus ancien ({days} jours affichés)"
 }

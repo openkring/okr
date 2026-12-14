@@ -15,5 +15,6 @@
     "logins": "Inicios de sesión",
     "errors": "Errores",
     "usage": "Tiempo de uso (h)"
-  }
+  },
+  "loadOlder": "Cargar más antiguas ({days} días mostrados)"
 }

@@ -28,6 +28,25 @@ export class ActivityService {
   // exactly when it matters here — a cold load on a domain with no cached App Check token.
   private readonly AUTH_RETRY_DELAYS_MS = [2000, 10000];
 
+  /** > 0 while a bulk import runs: `log` writes nothing (see duringBulkImport). */
+  private bulkDepth = 0;
+
+  /**
+   * Runs a bulk import as ONE audit event: the per-document `log` calls of the services it uses
+   * are dropped, and so are the automatic comments on the written documents. The caller logs a
+   * single summary entry afterwards. Without this, one vCard import (2026-11-15, bka) wrote
+   * 25'000 activities and as many comments. Muted for the whole client while it runs — imports
+   * hold a blocking loading overlay, so nothing else is being logged meanwhile.
+   */
+  public async duringBulkImport<T>(work: () => Promise<T>): Promise<T> {
+    this.bulkDepth++;
+    try {
+      return await this.firestoreService.withoutAutoComments(work);
+    } finally {
+      this.bulkDepth--;
+    }
+  }
+
   /*-------------------------- CRUD operations --------------------------------*/
 
   /**
@@ -39,7 +58,7 @@ export class ActivityService {
    * @returns the document id of the created activity or undefined
    */
   public async log(scope: string, action: string, currentUser: UserModel | undefined, payload = ''): Promise<string | undefined> {
-    if (!currentUser) return undefined;
+    if (!currentUser || this.bulkDepth > 0) return undefined;
     const author = getAvatarInfo(currentUser, 'user-person');
     if (!author) return undefined;
 
@@ -54,7 +73,10 @@ export class ActivityService {
       activity.index = getActivityIndex(activity);
 
       // Audit logging is best-effort: a failed write must never surface a toast to the user.
-      return await this.firestoreService.createModel<ActivityModel>(ActivityCollection, activity, undefined, undefined, currentUser, true);
+      // No currentUser: with one, createModel also writes an «erstellt» comment on the new
+      // document — a comment on a log entry nobody reads, which made up 43% of `comments`.
+      // The author is on the activity itself.
+      return await this.firestoreService.createModel<ActivityModel>(ActivityCollection, activity, undefined, undefined, undefined, true);
     } catch (ex) {
       console.warn(`ActivityService.log(${scope}/${action}): failed (check Firestore rules for activities collection):`, ex);
       return undefined;

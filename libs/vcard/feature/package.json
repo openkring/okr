@@ -16,6 +16,7 @@
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
     "@okr/vcard-util": "*",
+    "@okr/activity-data-access": "*",
     "@okr/avatar-data-access": "*",
     "@okr/avatar-util": "*",
     "@okr/relationship-personal-rel-data-access": "*",

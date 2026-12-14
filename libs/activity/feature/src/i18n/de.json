@@ -15,5 +15,6 @@
     "logins": "Anmeldungen",
     "errors": "Fehler",
     "usage": "Nutzungszeit (Std.)"
-  }
+  },
+  "loadOlder": "Ältere laden (bisher {days} Tage)"
 }

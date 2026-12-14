@@ -20,6 +20,9 @@
   "exclude": ["dist/**/*"],
   "references": [
     {
+      "path": "../../activity/data-access/tsconfig.lib.json"
+    },
+    {
       "path": "../../shared/models/tsconfig.lib.json"
     },
     {

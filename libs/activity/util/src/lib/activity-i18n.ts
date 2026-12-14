@@ -14,6 +14,7 @@ export const ACTIVITY_I18N_KEYS = {
   stats_logins: '@activity/feature.stats.logins',
   stats_errors: '@activity/feature.stats.errors',
   stats_usage:  '@activity/feature.stats.usage',
+  load_older:   '@activity/feature.loadOlder',
 } satisfies Record<string, string>;
 
 export type ActivityI18n = { [K in keyof typeof ACTIVITY_I18N_KEYS]: Signal<string> };

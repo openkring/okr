@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { LoadingController, ModalController } from '@ionic/angular';
 
+import { ActivityService } from '@okr/activity-data-access';
 import { AvatarService, UploadService } from '@okr/avatar-data-access';
 import { newAvatarModel } from '@okr/avatar-util';
 import { PersonalRelService } from '@okr/relationship-personal-rel-data-access';
@@ -150,6 +151,7 @@ export class VcardImportService {
   private readonly addressService = inject(AddressService);
   private readonly workrelService = inject(WorkrelService);
   private readonly personalRelService = inject(PersonalRelService);
+  private readonly activityService = inject(ActivityService);
   private readonly i18n = inject(I18nService).translateAll(VCARD_I18N_KEYS) as VcardI18n;
 
   /**
@@ -202,9 +204,13 @@ export class VcardImportService {
     await loading.present();
     let result: VcardImportResult;
     try {
-      result = await this.commit(confirmed.decisions, tenantId, currentUser, confirmed.importPhotos, (done, total) => {
-        loading.message = this.progressMessage(done, total);
-      });
+      // one audit entry for the whole run, not one activity + comment per person/address/edge
+      result = await this.activityService.duringBulkImport(() =>
+        this.commit(confirmed.decisions, tenantId, currentUser, confirmed.importPhotos, (done, total) => {
+          loading.message = this.progressMessage(done, total);
+        }));
+      void this.activityService.log('vcard', 'import', currentUser,
+        JSON.stringify({ imported: result.imported, merged: result.merged, skipped: result.skipped, failed: result.failed }));
     } finally {
       await loading.dismiss();
     }
@@ -330,9 +336,10 @@ export class VcardImportService {
    * Both passes are sequential and each card keeps its own try/catch, so one failure never
    * takes the run down; the progress counter runs across both passes.
    *
-   * `currentUser` is passed to EVERY create, per-address and per-edge ones included: it is what
-   * `ActivityService.log` needs (it returns early without a user, activity.service.ts:40), so
-   * omitting it would silently drop the `address` / `workrel` / `personalrel` create records.
+   * `currentUser` is passed to EVERY create, per-address and per-edge ones included, as for any
+   * other write. The caller runs this inside `ActivityService.duringBulkImport`, which drops the
+   * per-document activities and auto-comments those creates would write and logs one
+   * `vcard/import` entry instead.
    *
    * Known rough edge, deliberately not solved here: each of those creates also fires a
    * confirmation toast, because `FirestoreService.createModel` shows one whenever a

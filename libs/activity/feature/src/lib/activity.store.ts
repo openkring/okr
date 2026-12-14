@@ -20,6 +20,8 @@ export type ActivityState = {
   selectedScope: string;
   selectedAction: string;
   maxItems: number | undefined;
+  /** How many days back the list loads; «Ältere laden» extends it. Never the whole collection. */
+  windowDays: number;
 };
 
 const initialState: ActivityState = {
@@ -27,6 +29,7 @@ const initialState: ActivityState = {
   selectedScope: 'all',
   selectedAction: 'all',
   maxItems: undefined,
+  windowDays: ACTIVITY_STATS_DAYS,
 };
 
 export const ActivityStore = signalStore(
@@ -40,14 +43,21 @@ export const ActivityStore = signalStore(
   withProps((store) => ({
     i18n: store.i18nService.translateAll(ACTIVITY_I18N_KEYS),
   
+    /**
+     * Activities of the last `windowDays` days. It used to load the tenant's whole log — 26'000
+     * documents in bka after one import. The range is on the ordered field, so the existing
+     * (tenants, isArchived, timestamp DESC) index serves it.
+     */
     activitiesResource: rxResource({
-      params: () => ({
-        currentUser: store.appStore.currentUser(),
+      params: resourceParams(() => ({
+        userKey: store.appStore.currentUser()?.okey ?? '',
         tenantId: store.appStore.env.tenantId,
-      }),
+        from: addDuration(getTodayStr(DateFormat.StoreDate), { days: -store.windowDays() }) + '000000',
+      })),
       stream: ({ params }) => {
-        if (!params.currentUser) return of([] as ActivityModel[]);
+        if (!params.userKey) return of([] as ActivityModel[]);
         const query = getSystemQuery(params.tenantId);
+        query.push({ key: 'timestamp', operator: '>=', value: params.from });
         return store.appStore.firestoreService.searchData<ActivityModel>(
           ActivityCollection, query, 'timestamp', 'desc'
         );
@@ -115,6 +125,10 @@ export const ActivityStore = signalStore(
     },
     setMaxItems(maxItems: number | undefined): void {
       patchState(store, { maxItems });
+    },
+    /** Extends the loaded range by another ACTIVITY_STATS_DAYS days. */
+    loadOlder(): void {
+      patchState(store, { windowDays: store.windowDays() + ACTIVITY_STATS_DAYS });
     },
 
     async view(activity: ActivityModel): Promise<void> {

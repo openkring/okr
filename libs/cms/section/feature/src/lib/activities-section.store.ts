@@ -7,10 +7,11 @@ import { map } from 'rxjs/operators';
 
 import { AppStore } from '@okr/shared-feature';
 import { ActivitiesConfig, ActivityCollection, ActivityModel } from '@okr/shared-models';
-import { getSystemQuery } from '@okr/shared-util-core';
+import { addDuration, DateFormat, getSystemQuery, getTodayStr } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { ActivityService } from '@okr/activity-data-access';
+import { ACTIVITY_STATS_DAYS } from '@okr/activity-util';
 import { ActivityViewModal } from '@okr/activity-feature';
 import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 import { resourceParams } from '@okr/shared-util-angular';
@@ -41,7 +42,10 @@ export const ActivitiesSectionStore = signalStore(
       })),
       stream: ({ params }) => {
         if (!params.currentUser) return of([] as ActivityModel[]);
+        // a section shows the recent entries only: never stream the tenant's whole log
         const query = getSystemQuery(params.tenantId);
+        const from = addDuration(getTodayStr(DateFormat.StoreDate), { days: -ACTIVITY_STATS_DAYS }) + '000000';
+        query.push({ key: 'timestamp', operator: '>=', value: from });
         return store.appStore.firestoreService.searchData<ActivityModel>(
           ActivityCollection, query, 'timestamp', 'desc'
         ).pipe(

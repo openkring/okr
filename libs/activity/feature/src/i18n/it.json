@@ -15,5 +15,6 @@
     "logins": "Accessi",
     "errors": "Errori",
     "usage": "Tempo di utilizzo (h)"
-  }
+  },
+  "loadOlder": "Carica meno recenti ({days} giorni mostrati)"
 }

@@ -44,6 +44,7 @@
     "@okr/content-document-feature": "*",
     "@okr/content-document-util": "*",
     "@okr/activity-data-access": "*",
+    "@okr/activity-util": "*",
     "@okr/activity-feature": "*",
     "@okr/relationship-membership-data-access": "*",
     "@okr/relationship-membership-util": "*",

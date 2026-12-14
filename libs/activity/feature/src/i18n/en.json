@@ -15,5 +15,6 @@
     "logins": "Logins",
     "errors": "Errors",
     "usage": "Usage time (h)"
-  }
+  },
+  "loadOlder": "Load older (showing {days} days)"
 }
