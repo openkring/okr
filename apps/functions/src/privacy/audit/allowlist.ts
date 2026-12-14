@@ -45,7 +45,6 @@ export const NON_PERSONAL_COLLECTIONS: ReadonlySet<string> = new Set([
   'marketplace-boards',
   'news-channels',
   'uhu-rated',
-  'security-counters',
   'ocr-rules',
   'orgs',
   'pages',

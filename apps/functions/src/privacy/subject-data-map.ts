@@ -2606,8 +2606,8 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   uids and free text. Deleted with its event by the retention job; deliberately not erasable (tamper evidence).
 // gap: known-networks — per uid the countries and ASNs a user signed in from (spec 1.228); server-only, entries
 //   older than 90 days are dropped by the retention job. No erasure/export row yet.
-// not personal data: security-counters — hourly rate counters for the security rules (spec 1.228); counts only;
-//   server-only, no uid, ip or other identifier is stored in them.
+// gap: security-counters — hourly rate counters per user or IP (spec 1.228, written from Plan B on): the document id
+//   carries a uid or an IP. Server-only, TTL 7 days; no erasure/export row needed while the TTL holds.
 // not personal data: cost-allocations — an Umlage rule (1.65 D24): fiscalYear, side, from/to Kostenstelle keys,
 //   title, a fixed amount or a percentage. Club structure, no person.
 // not personal data: commissionEntries — a ledger line (C3 §7): partnerKey, tenantId, band,
