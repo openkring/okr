@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import {
-  IonAvatar, IonCheckbox, IonContent, IonIcon, IonItem, IonItemDivider,
+  IonAvatar, IonCheckbox, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonItemDivider,
   IonLabel, IonList, IonSelect, IonSelectOption, ModalController
 } from '@ionic/angular';
 
@@ -20,6 +20,9 @@ export type PersonSelectResult =
   /** Only with `multiple`: the checked persons, in the order the picker lists them. */
   | { kind: 'multi'; persons: PersonModel[] };
 
+/** Rows added to the DOM per infinite-scroll step. */
+const PAGE_SIZE = 50;
+
 @Component({
   selector: 'okr-person-select-modal',
   standalone: true,
@@ -28,6 +31,7 @@ export type PersonSelectResult =
     FullNamePipe, AvatarPipe, EmptyList, SvgIconPipe,
     IonContent, IonItem, IonItemDivider, IonLabel, IonAvatar, IonList, IonIcon,
     IonSelect, IonSelectOption, IonCheckbox, ChangeConfirmation,
+    IonInfiniteScroll, IonInfiniteScrollContent,
   ],
   providers: [PersonSelectStore],
   styles: [`
@@ -93,7 +97,7 @@ export type PersonSelectResult =
         @if(selectedPersonsCount() === 0 && !store.showCustomEntry()) {
           <okr-empty-list [message]="isGroupEmpty() ? store.i18n.person_group_empty() : store.i18n.person_empty()" />
         } @else {
-          @for(person of memberSection(); track person.okey) {
+          @for(person of renderedMemberSection(); track person.okey) {
             <ng-container *ngTemplateOutlet="row; context: { $implicit: person }" />
           }
           @if(store.showOtherDivider()) {
@@ -102,9 +106,13 @@ export type PersonSelectResult =
               <ion-label>{{ store.accountsFirst() ? store.i18n.person_beyond_accounts() : store.i18n.person_beyond_members() }}</ion-label>
             </ion-item-divider>
           }
-          @for(person of otherSection(); track person.okey) {
+          @for(person of renderedOtherSection(); track person.okey) {
             <ng-container *ngTemplateOutlet="row; context: { $implicit: person }" />
           }
+          <!-- rows are rendered page by page: thousands of ion-items at once froze the picker (bka) -->
+          <ion-infinite-scroll [disabled]="renderLimit() >= selectedPersonsCount()" (ionInfinite)="onInfinite($event)">
+            <ion-infinite-scroll-content />
+          </ion-infinite-scroll>
         }
       }
     </ion-content>
@@ -164,6 +172,18 @@ export class PersonSelectModal {
   protected memberSection = computed(() => this.store.memberSection() ?? []);
   protected otherSection = computed(() => this.store.otherSection() ?? []);
   protected selectedPersonsCount = computed(() => this.store.matchCount());
+
+  /**
+   * How many rows are in the DOM. Filtering runs over every person, but only this many rows are
+   * rendered; the infinite scroll adds a page at a time. Reset whenever the matches change.
+   */
+  protected renderLimit = linkedSignal({
+    source: () => [this.store.searchTerm(), this.store.selectedTag(), this.store.groupKey()],
+    computation: () => PAGE_SIZE,
+  });
+  protected renderedMemberSection = computed(() => this.memberSection().slice(0, this.renderLimit()));
+  protected renderedOtherSection = computed(() =>
+    this.otherSection().slice(0, Math.max(0, this.renderLimit() - this.memberSection().length)));
   protected isLoading = computed(() => this.store.isLoading());
 
   protected groups = computed(() => this.store.appStore.allGroups() ?? []);
@@ -222,6 +242,11 @@ export class PersonSelectModal {
 
   protected onSearchTermChange(searchTerm: string): void {
     this.store.setSearchTerm(searchTerm);
+  }
+
+  protected async onInfinite(event: Event): Promise<void> {
+    this.renderLimit.update(limit => limit + PAGE_SIZE);
+    await (event.target as HTMLIonInfiniteScrollElement).complete();
   }
 
   protected onGroupChange(groupKey: string | null | undefined): void {

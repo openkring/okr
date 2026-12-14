@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, input, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, afterNextRender, computed, inject, input, viewChild } from '@angular/core';
 import { IonSearchbar } from '@ionic/angular';
 
 import { coerceBoolean, toLettersOnly } from '@okr/shared-util-core';
@@ -35,6 +35,8 @@ import { coerceBoolean, toLettersOnly } from '@okr/shared-util-core';
   `
 })
 export class Searchbar implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   // inputs
   public searchTerm = input('');
   public placeholder = input('');
@@ -66,9 +68,18 @@ export class Searchbar implements OnInit {
     if (data && toLettersOnly(data) !== data) event.preventDefault();
   }
 
+  private readonly focus = () => void this.okrSearch()?.setFocus();
+
+  constructor() {
+    // In a modal, the overlay moves focus to itself once it has presented — a slow first render
+    // (a long list) pushed that past the timer below and the caret was lost. Focus after it too.
+    // afterNextRender: only then is the host inside the ion-modal.
+    afterNextRender(() => {
+      this.host.nativeElement.closest('ion-modal')?.addEventListener('ionModalDidPresent', this.focus, { once: true });
+    });
+  }
+
   ngOnInit() {
-    setTimeout(() => {
-      if (this.okrSearch()) this.okrSearch()?.setFocus();
-    }, 500);
+    setTimeout(this.focus, 500);
   }
 }

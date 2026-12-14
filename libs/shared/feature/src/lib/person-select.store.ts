@@ -62,12 +62,13 @@ export const PersonSelectStore = signalStore(
     // Active memberships of the default org — the "current members" the first lookup level offers.
     activeMembershipsResource: rxResource({
       params: () => ({
-        currentUser: store.appStore.currentUser(),
+        membersFirst: store.membersFirst(),
         orgKey: store.appStore.defaultOrg()?.okey,
         tenantId: store.appStore.tenantId(),
       }),
       stream: ({ params }) => {
-        if (!params.orgKey) return of([] as MembershipModel[]);
+        // only the members-first lookup needs them; every other picker skipped this query's result anyway
+        if (!params.membersFirst || !params.orgKey) return of([] as MembershipModel[]);
         const query = getSystemQuery(params.tenantId);
         query.push({ key: 'orgKey', operator: '==', value: params.orgKey });
         query.push({ key: 'state', operator: '==', value: 'active' });
