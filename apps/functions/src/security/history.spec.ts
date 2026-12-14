@@ -68,6 +68,13 @@ describe('verifyHistory', () => {
     expect(await verifyHistory('e2')).toEqual({ ok: true });
   });
 
+  it('stays ok while an append runs concurrently', async () => {
+    db.holdCommits(2);
+    const [res] = await Promise.all([verifyHistory('e1'), appendHistory('e1', note('d'))]);
+    expect(res).toEqual({ ok: true });
+    expect(await verifyHistory('e1')).toEqual({ ok: true });
+  });
+
   it('detects an edited entry', async () => {
     db.tamper(`${EVENT}/history/000002`, { text: 'geändert' });
     expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 1 });

@@ -46,8 +46,15 @@ export async function appendHistory(eventKey: string, entry: HistoryInput): Prom
  * on the event differs from the last entry) reports the index after the last entry.
  */
 export async function verifyHistory(eventKey: string): Promise<{ ok: boolean; brokenAt?: number }> {
-  const eventRef = getFirestore().collection(SecurityEventCollection).doc(eventKey);
-  const [event, entries] = await Promise.all([eventRef.get(), eventRef.collection(SecurityEventHistoryCollection).get()]);
+  const db = getFirestore();
+  const eventRef = db.collection(SecurityEventCollection).doc(eventKey);
+  // head and entries from one consistent snapshot: two separate reads could straddle a concurrent
+  // append and report a chain as broken that is not
+  const { event, entries } = await db.runTransaction(async (tx) => {
+    const ev = await tx.get(eventRef);
+    const es = await tx.get(eventRef.collection(SecurityEventHistoryCollection));
+    return { event: ev, entries: es };
+  }, { readOnly: true });
   let prev = '';
   for (const [i, doc] of entries.docs.entries()) {
     const e = doc.data() as SecurityEventHistoryEntry;

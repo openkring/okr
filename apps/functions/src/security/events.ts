@@ -1,14 +1,16 @@
 // Security events (spec 1.228 §3.1): the findings. Repeats of the same subject and type within one
 // UTC hour aggregate into one open event (count, activityKeys, max score); everything else opens a
-// new event. Race-safe: the open event of a dedupe key has a deterministic document id, read and
-// written in one transaction, so two concurrent raises end in one doc.
+// new event. Race-safe: the first event of a dedupe key has a deterministic document id, read and
+// written in one transaction, so two concurrent raises end in one doc. Once that event is handled,
+// later raises in the hour aggregate into one follow-up event (`followUpKey` on the keyed doc).
 import { createHash } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import { severityOf } from '@okr/security-event-util';
 import { SecurityEventCollection, SecurityEventHistoryCollection, SecurityEventModel } from '@okr/shared-models';
 import type { SecurityEventType, SecuritySeverity } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
-import { toSecurityDoc } from './activity';
+import { securityTenants, toSecurityDoc } from './activity';
 import { appendHistory, chainedEntry, historyId } from './history';
 import type { HistoryInput } from './history';
 
@@ -40,23 +42,46 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
   const keyedRef = events.doc(eventIdOf(dedupeKey));
 
   const outcome = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(keyedRef);
-    if (snap.exists && snap.get('status') === 'open') {
-      const prev = snap.data() as SecurityEventModel;
+    // reads first: the keyed doc, then (when it was handled) its follow-up
+    const keyed = await tx.get(keyedRef);
+    let target: DocumentReference | undefined;
+    let prev: SecurityEventModel | undefined;
+    if (keyed.exists && keyed.get('status') === 'open') {
+      target = keyedRef;
+      prev = keyed.data() as SecurityEventModel;
+    } else if (keyed.exists) {
+      const followUpKey = String(keyed.get('followUpKey') ?? '');
+      if (followUpKey) {
+        const followUpRef = events.doc(followUpKey);
+        const followUp = await tx.get(followUpRef);
+        if (followUp.exists && followUp.get('status') === 'open') {
+          target = followUpRef;
+          prev = followUp.data() as SecurityEventModel;
+        }
+      }
+    }
+
+    if (target && prev) {
       const score = Math.max(prev.score ?? 0, input.score);
       const severity = severityOf(score);
       const count = (prev.count ?? 1) + 1;
       const activityKeys = [...(prev.activityKeys ?? [])];
       if (!activityKeys.includes(input.activityKey)) activityKeys.push(input.activityKey);
       const rules = [...new Set([...(prev.rules ?? []), ...input.rules])];
-      tx.update(keyedRef, { count, score, severity, activityKeys, rules });
-      return { eventKey: keyedRef.id, created: false, severity, prevCount: prev.count ?? 1, prevScore: prev.score ?? 0, count, score };
+      tx.update(target, { count, score, severity, activityKeys, rules });
+      return { eventKey: target.id, created: false, severity, prevCount: prev.count ?? 1, prevScore: prev.score ?? 0, count, score };
     }
-    // the keyed doc is free, or holds an event that was already handled: open a new one
-    const ref = snap.exists ? events.doc() : keyedRef;
+
+    // no open event for this key: the keyed doc is free, or it (and its follow-up) was handled.
+    // A follow-up gets a random id and is recorded on the keyed doc, so further raises within the
+    // hour aggregate into it (spec §4.3: no event per attempt). Writing the keyed doc also makes two
+    // concurrent raises conflict on it, so exactly one follow-up is opened.
+    const ref = keyed.exists ? events.doc() : keyedRef;
+    if (keyed.exists) tx.update(keyedRef, { followUpKey: ref.id });
     const severity = severityOf(input.score);
-    const model: SecurityEventModel = Object.assign(new SecurityEventModel(input.tenants[0] ?? 'system'), toSecurityDoc(input.fields), {
-      tenants: input.tenants,
+    const tenants = securityTenants(input.tenants);
+    const model: SecurityEventModel = Object.assign(new SecurityEventModel(tenants[0]), toSecurityDoc(input.fields), {
+      tenants,
       type: input.type,
       score: input.score,
       severity,
@@ -71,6 +96,7 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
       lastPushAt: '',
       handledBy: '',
       handledAt: '',
+      followUpKey: '',
     } satisfies Partial<SecurityEventModel>);
     // the `created` entry is written in the same transaction: it is always entry 1 of the chain,
     // even when a concurrent raise aggregates into this event right after the commit

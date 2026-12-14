@@ -106,6 +106,46 @@ describe('raiseEvent', () => {
     expect(events()).toHaveLength(2);
   });
 
+  it('raiseEvent after handling aggregates further raises into one follow-up event', async () => {
+    const r1 = await raiseEvent(input());
+    db.tamper(`${SecurityEventCollection}/${r1.eventKey}`, { status: 'acknowledged' });
+    db.holdCommits(2);
+    const [a, b] = await Promise.all([raiseEvent(input({ activityKey: 'a2' })), raiseEvent(input({ activityKey: 'a3' }))]);
+    expect(db.retries).toBeGreaterThanOrEqual(1);
+    expect(a.eventKey).toBe(b.eventKey);
+    expect(a.eventKey).not.toBe(r1.eventKey);
+    const all = events();
+    expect(all).toHaveLength(2);
+    const followUp = all.find((e) => e.id === a.eventKey);
+    expect(followUp).toMatchObject({ count: 2, status: 'open' });
+    expect([...(followUp?.activityKeys ?? [])].sort()).toEqual(['a2', 'a3']);
+    expect(all.find((e) => e.id === r1.eventKey)).toMatchObject({ followUpKey: a.eventKey, count: 1, status: 'acknowledged' });
+    // a third raise still lands in the follow-up
+    const c = await raiseEvent(input({ activityKey: 'a4' }));
+    expect(c).toMatchObject({ eventKey: a.eventKey, created: false });
+  });
+
+  it('opens a second follow-up when the first one was handled too', async () => {
+    const r1 = await raiseEvent(input());
+    db.tamper(`${SecurityEventCollection}/${r1.eventKey}`, { status: 'acknowledged' });
+    const f1 = await raiseEvent(input({ activityKey: 'a2' }));
+    db.tamper(`${SecurityEventCollection}/${f1.eventKey}`, { status: 'falsePositive' });
+    const f2 = await raiseEvent(input({ activityKey: 'a3' }));
+    expect(f2.created).toBe(true);
+    expect(new Set([r1.eventKey, f1.eventKey, f2.eventKey]).size).toBe(3);
+    expect(db.dump(`${SecurityEventCollection}/${r1.eventKey}`)).toMatchObject({ followUpKey: f2.eventKey });
+  });
+
+  it('files an event without a tenant under system', async () => {
+    const r = await raiseEvent(input({ tenants: [] }));
+    expect(db.dump(`${SecurityEventCollection}/${r.eventKey}`)).toMatchObject({ tenants: ['system'] });
+  });
+
+  it('does not fail on undefined values inside details', async () => {
+    const r = await raiseEvent(input({ fields: { uid: 'u1', details: { tripKey: 't1', other: undefined as unknown as string } } }));
+    expect(db.dump(`${SecurityEventCollection}/${r.eventKey}`)).toMatchObject({ details: { tripKey: 't1' } });
+  });
+
   it('ends two concurrent raises for the same key in one event', async () => {
     db.holdCommits(2);
     const [a, b] = await Promise.all([raiseEvent(input()), raiseEvent(input({ activityKey: 'a2' }))]);

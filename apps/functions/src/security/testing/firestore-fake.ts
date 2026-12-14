@@ -7,8 +7,10 @@
 // with OPTIMISTIC retry: every doc read in a transaction is versioned, and the commit fails and the
 // whole callback reruns when one of them changed in the meantime (a concurrent commit). The real
 // server locks pessimistically, but the observable outcome — one of two racing transactions sees
-// the other's write — is the same. `holdCommits(n)` makes the first n attempts wait at commit until
-// all n have finished reading, so a test can force a genuine interleaving.
+// the other's write — is the same. A `readOnly` transaction (a consistent snapshot on the server)
+// is modelled the same way: it reruns until its reads were not changed underneath it.
+// `holdCommits(n)` makes the first n attempts wait at commit until all n have finished reading,
+// so a test can force a genuine interleaving.
 import { randomBytes } from 'node:crypto';
 
 type Data = Record<string, unknown>;
@@ -35,6 +37,15 @@ function matches(value: unknown, op: Op, expected: unknown): boolean {
     case '>=': return value !== undefined && compare(value, expected) >= 0;
     case 'in': return (expected as unknown[]).includes(value);
     case 'array-contains': return Array.isArray(value) && value.includes(expected);
+  }
+}
+
+/** Real Firestore rejects `undefined` at any depth (unless ignoreUndefinedProperties is set). */
+function rejectUndefined(value: unknown, path: string): void {
+  if (value === undefined) throw new Error(`Cannot use "undefined" as a Firestore value (found in field "${path}")`);
+  if (Array.isArray(value)) value.forEach((v, i) => rejectUndefined(v, `${path}.${i}`));
+  else if (value !== null && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) rejectUndefined(v, path ? `${path}.${k}` : k);
   }
 }
 
@@ -168,11 +179,12 @@ export class FakeFirestore {
     this.gate = { waiting: n, release, released };
   }
 
-  public async runTransaction<T>(fn: (tx: FakeTransaction) => Promise<T>, opts?: { maxAttempts?: number }): Promise<T> {
+  public async runTransaction<T>(fn: (tx: FakeTransaction) => Promise<T>, opts?: { maxAttempts?: number; readOnly?: boolean }): Promise<T> {
     const maxAttempts = opts?.maxAttempts ?? 5;
     for (let attempt = 1; ; attempt++) {
       const tx = new FakeTransaction(this);
       const result = await fn(tx);
+      if (opts?.readOnly && tx.writes.length) throw new Error('INVALID_ARGUMENT: write in a read-only transaction');
       const gate = this.gate;
       if (gate && gate.waiting > 0) {
         gate.waiting--;
@@ -206,9 +218,7 @@ export class FakeFirestore {
   public read(path: string): Stored | undefined { return this.docs.get(path); }
   public write(path: string, data: Data, merge: boolean): void {
     const prev = this.docs.get(path);
-    for (const [k, v] of Object.entries(data)) {
-      if (v === undefined) throw new Error(`Cannot use "undefined" as a Firestore value (field "${k}")`);
-    }
+    rejectUndefined(data, '');
     const next = merge && prev ? { ...prev.data, ...structuredClone(data) } : structuredClone(data);
     this.docs.set(path, { data: next, version: nextVersion() });
   }

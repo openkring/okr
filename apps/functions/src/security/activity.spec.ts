@@ -24,4 +24,27 @@ describe('recordActivity', () => {
     const key = await recordActivity({ type: 'export', tenants: ['system'], at: '2026-12-14T10:00:00.000Z', uid: undefined });
     expect(db.dump(`${SecurityActivityCollection}/${key}`)).toMatchObject({ at: '2026-12-14T10:00:00.000Z', uid: '' });
   });
+
+  it('files an activity without a tenant under system', async () => {
+    const key = await recordActivity({ type: 'signIn', tenants: [] });
+    expect(db.dump(`${SecurityActivityCollection}/${key}`)).toMatchObject({ tenants: ['system'] });
+  });
+
+  it('drops undefined values inside the map fields instead of failing the write', async () => {
+    const key = await recordActivity({
+      type: 'roleChange', tenants: ['scs'],
+      details: { a: 'x', b: undefined as unknown as string },
+      before: { roles: undefined as unknown as string }, after: { roles: 'admin' },
+    });
+    const doc = db.dump(`${SecurityActivityCollection}/${key}`) ?? {};
+    expect(doc['details']).toEqual({ a: 'x' });
+    expect(doc['before']).toEqual({});
+    expect(doc['after']).toEqual({ roles: 'admin' });
+  });
+});
+
+describe('FakeFirestore', () => {
+  it('rejects a nested undefined like real Firestore', async () => {
+    await expect(db.collection('x').doc('a').set({ details: { b: undefined } })).rejects.toThrow(/undefined/);
+  });
 });
