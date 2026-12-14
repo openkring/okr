@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   BATCH_LIMIT, alignFreshRows, applyImportPlan, assembleAvatars, avatarWrites, batchByLevel, countReferences, expandHome, finalUpdateRows,
   LAENDER_FILES, gemeindenLeft, indexEntries, installWriteGuard, laenderMisses, laenderPath, locationWrites, pickPlaceAvatar, mergeCredits, mergesWithTargets, parentLinks,
-  parseArgs, planAlbumMove, rewritePatch, rewriteValue, serializeIndex, sha256, storedRows, validatePlan, wikimediaDecisions,
+  parseArgs, planAlbumMove, planRetireGemeinden, rewritePatch, rewriteValue, serializeIndex, sha256, storedRows, validatePlan, wikimediaDecisions,
 } from './import.logic.mjs';
 import { applyPlan, planAdoptions, planDiff, referenceRewrites } from './match.logic.mjs';
 import { planYearlyUpdate } from './update.logic.mjs';
@@ -124,10 +124,12 @@ test('--write without --plan is refused; ~ is expanded', () => {
   assert.equal(parseArgs(['--write', '--plan=~/runs/p.json'], '/home/u').plan, '/home/u/runs/p.json');
   assert.equal(expandHome('~', '/home/u'), '/home/u');
   assert.equal(expandHome('/abs/~x', '/home/u'), '/abs/~x');
-  assert.deepEqual(parseArgs([], '/h'), { write: false, update: false, confirmProposed: false, plan: undefined });
+  assert.deepEqual(parseArgs([], '/h'), { write: false, update: false, confirmProposed: false, retireGemeinden: false, plan: undefined });
   assert.equal(parseArgs(['--confirm-proposed'], '/h').confirmProposed, true);
   assert.throws(() => parseArgs(['--wirte'], '/h'), /unknown argument/);
   assert.throws(() => parseArgs(['--write', '--plan=/p', '--update'], '/h'), /--update/);
+  assert.deepEqual(parseArgs(['--retire-gemeinden', '--write'], '/h'), { write: true, update: false, confirmProposed: false, retireGemeinden: true, plan: undefined });
+  assert.throws(() => parseArgs(['--retire-gemeinden', '--plan=/p'], '/h'), /stands alone/);
 });
 
 // ---- batches ------------------------------------------------------------------------------------------------------
@@ -317,6 +319,35 @@ test('applyImportPlan: levels in order, adoption merges, rewrites, albums, archi
   const before = JSON.stringify([...db.docs].sort());
   await applyImportPlan(plan, io);
   assert.equal(JSON.stringify([...db.docs].sort()), before);
+});
+
+test('applyImportPlan writes the parent-only parentKey of tenant docs after the shared avatar docs', async () => {
+  const docs = { ...tenantDocs() };
+  const plan = buildPlan({});
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
+  plan.uploads = [{ qid: 'Q68', file: 'Staefa.svg', storagePath: 'general/wikimedia/Q68.svg', svgPath: '/c/a.svg', sha256: sha256(svgUploadBytes(svg)) }];
+  plan.avatars = [{ okey: 'bka-staefa', qid: 'Q68', storagePath: 'general/wikimedia/Q68.svg' }];
+  assert.ok(plan.parentLinks.length > 0);
+  const db = new FakeDb(docs);
+  await applyImportPlan(plan, fakeIo(db, { svgs: { '/c/a.svg': svg } }));
+  const flat = db.commits.flat();
+  const avatarAt = flat.findIndex((o) => o.path.startsWith('avatars/'));
+  const linkIdx = plan.parentLinks.map((p) => flat.findIndex((o) => o.op === 'update' && o.path === `locations/${p.okey}` && o.data.parentKey === p.parentKey));
+  assert.ok(avatarAt >= 0);
+  for (const i of linkIdx) assert.ok(i > avatarAt, 'parent link written before the avatar docs');
+});
+
+test('--retire-gemeinden: refuses while avatars point into general/gemeinden/, dry run without --write, deletes with it', () => {
+  const none = [['location.a', { storagePath: 'general/wikimedia/Q1.svg' }], ['location.b', { storagePath: 'tenant/bka/x.png' }]];
+  assert.deepEqual(planRetireGemeinden(none, true), { action: 'delete', left: [] });
+  assert.deepEqual(planRetireGemeinden(none, false), { action: 'dry-run', left: [] });
+  const some = [...none, ['location.d', { storagePath: 'general/gemeinden/zh/x.png' }], ['location.c', { storagePath: 'general/gemeinden/be/y.png', isArchived: true }]];
+  for (const write of [true, false]) {
+    assert.deepEqual(planRetireGemeinden(some, write), {
+      action: 'refuse',
+      left: [{ id: 'location.c', storagePath: 'general/gemeinden/be/y.png' }, { id: 'location.d', storagePath: 'general/gemeinden/zh/x.png' }],
+    });
+  }
 });
 
 test('applyImportPlan refuses a stale plan and an SVG that differs from the plan', async () => {

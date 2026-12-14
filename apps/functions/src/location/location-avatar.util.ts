@@ -1,10 +1,12 @@
 /**
- * Picks the avatar picture of a location from the coats of arms in Storage under `general/`:
- *   1. the Gemeinde's Wappen  (`general/gemeinden/<kanton>/<datei>`, via registry.csv — by PLZ, then by name)
+ * Picks the avatar picture of a location (spec 1.229 §8.2):
+ *   1. its shared parent's avatar — a tenant place with a `parentKey` whose parent has an avatar takes that
+ *      storagePath (the import writes the parents' pictures under `general/wikimedia/`)
  *   2. its canton             (`general/kantone/<kanton>.svg`) — or its Bundesland for Germany
  *                             (`general/deutschland_bundeslaender/<land>.svg`)
  *   3. its country            (`general/laender/<land>.svg`)
- * Nothing found → no avatar; the app then shows its default icon.
+ * Nothing found → no avatar; the app then shows its default icon. (The alpenfahnen lookup in
+ * `general/gemeinden/` is retired.)
  *
  * The result is stored as a shared avatar doc `avatars/location.<okey>` (tenants ['system']), the
  * bare id every tenant's AvatarService falls back to. A hand-uploaded picture is never replaced:
@@ -15,25 +17,11 @@
  */
 
 export const LOCATION_AVATAR_ROOT = 'general/';
-export const GEMEINDEN_DIR = 'general/gemeinden/';
 export const KANTONE_DIR = 'general/kantone/';
 export const BUNDESLAENDER_DIR = 'general/deutschland_bundeslaender/';
 export const LAENDER_DIR = 'general/laender/';
-export const GEMEINDE_REGISTRY_PATH = `${GEMEINDEN_DIR}registry.csv`;
-
-/** One Gemeinde from registry.csv, with the one coat of arms chosen for it (see parseGemeindeRegistry). */
-export interface GemeindeRow {
-  kanton: string; // lower-case canton code, e.g. 'zh'
-  plz: string;
-  names: string[]; // gemeinde + name_alpenfahnen, split at '/' (Biel/Bienne), without '(…)'
-  path: string; // full storage path
-}
 
 export interface LocationAvatarCatalog {
-  byPlz: Map<string, GemeindeRow[]>;
-  byName: Map<string, GemeindeRow[]>;
-  /** the parts of hyphenated names (Rapperswil-Jona → rapperswil, jona); consulted only when byName finds nothing */
-  byPart: Map<string, GemeindeRow[]>;
   /** every storage path that exists below `general/` (kantone, bundeslaender, laender) */
   files: Set<string>;
 }
@@ -41,6 +29,8 @@ export interface LocationAvatarCatalog {
 export interface LocationLike {
   name?: string;
   address?: string;
+  /** FK → the shared parent place (spec 1.229 §6.4); '' or absent = none */
+  parentKey?: string;
 }
 
 const CANTONS = new Set([
@@ -57,20 +47,6 @@ const CANTON_NAMES: Record<string, string> = {
   'obwalden': 'ow', 'st gallen': 'sg', 'sankt gallen': 'sg', 'schaffhausen': 'sh', 'solothurn': 'so', 'schwyz': 'sz',
   'thurgau': 'tg', 'ticino': 'ti', 'tessin': 'ti', 'uri': 'ur', 'vaud': 'vd', 'waadt': 'vd', 'valais': 'vs',
   'wallis': 'vs', 'zug': 'zg', 'zuerich': 'zh', 'zurich': 'zh',
-};
-
-/** English (and other) exonyms Google uses → the registry's name. */
-const EXONYMS: Record<string, string> = {
-  'geneva': 'genève', 'lucerne': 'luzern', 'berne': 'bern', 'basle': 'basel', 'st gall': 'st. gallen',
-};
-
-/**
- * A bare name that usually means a merged Gemeinde rather than the namesake elsewhere:
- * 'Rapperswil' on Lake Zurich is Rapperswil-Jona SG, not Rapperswil BE. A canton code
- * ('Rapperswil BE') bypasses this.
- */
-const PREFERRED: Record<string, string> = {
-  'rapperswil': 'rapperswil-jona',
 };
 
 const SWITZERLAND = 'schweiz';
@@ -157,80 +133,9 @@ function foldAccents(value: string): string {
   return value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-function nameKeys(value: string): string[] {
-  const exonym = EXONYMS[plainName(value)];
-  const values = exonym ? [value, exonym] : [value];
-  return [...new Set(values.flatMap((v) => [normaliseName(v), plainName(v)]))].filter(Boolean);
-}
-
-/*-------------------------- catalog --------------------------------*/
-
-/** Lower is better: no variant, then the new coat of arms, then anything but the old one. */
-function variantRank(variante: string): number {
-  if (!variante) return 0;
-  if (/neu/i.test(variante)) return 1;
-  if (/\balt/i.test(variante)) return 3;
-  return 2;
-}
-
-function splitNames(value: string): string[] {
-  return value.split('/').map((n) => n.replace(/\s*\(.*?\)\s*/g, ' ').trim()).filter(Boolean);
-}
-
-/**
- * Parses registry.csv (`kanton,plz,gemeinde,variante,name_alpenfahnen,datei,quelle_url`, no quoting).
- * A Gemeinde (kanton + plz + gemeinde) may have several files — an old and a new coat of arms
- * (Stäfa has only the two variants), or a `_2` duplicate (Payerne); it keeps exactly one, so the
- * lookup never sees it as ambiguous.
- */
-export function parseGemeindeRegistry(csv: string): GemeindeRow[] {
-  const lines = csv.split(/\r?\n/).filter((l) => l.trim());
-  const header = (lines.shift() ?? '').split(',');
-  const col = (name: string) => header.indexOf(name);
-  const [iKanton, iPlz, iGemeinde, iVariante, iAlias, iDatei] =
-    ['kanton', 'plz', 'gemeinde', 'variante', 'name_alpenfahnen', 'datei'].map(col);
-  const best = new Map<string, { rank: number; row: GemeindeRow }>();
-  for (const line of lines) {
-    const f = line.split(',').map((v) => (v ?? '').trim());
-    if (!f[iDatei] || !f[iGemeinde]) continue;
-    const key = `${f[iKanton]}|${f[iPlz]}|${f[iGemeinde]}`;
-    const rank = variantRank(f[iVariante]);
-    const current = best.get(key);
-    if (current && current.rank <= rank) continue;
-    // name_alpenfahnen of a variant row carries the variant ('Stäfa (neues Wappen)'): splitNames drops it
-    best.set(key, {
-      rank,
-      row: {
-        kanton: f[iKanton].toLowerCase(),
-        plz: f[iPlz],
-        names: [...new Set([...splitNames(f[iGemeinde]), ...splitNames(f[iAlias])])],
-        path: GEMEINDEN_DIR + f[iDatei],
-      },
-    });
-  }
-  return [...best.values()].map((b) => b.row);
-}
-
-export function buildCatalog(rows: GemeindeRow[], files: Iterable<string>): LocationAvatarCatalog {
-  const byPlz = new Map<string, GemeindeRow[]>();
-  const byName = new Map<string, GemeindeRow[]>();
-  const byPart = new Map<string, GemeindeRow[]>();
-  const add = (map: Map<string, GemeindeRow[]>, key: string, row: GemeindeRow) => {
-    const list = map.get(key) ?? [];
-    if (!list.includes(row)) list.push(row);
-    map.set(key, list);
-  };
-  for (const row of rows) {
-    if (row.plz) add(byPlz, row.plz, row);
-    for (const name of row.names) {
-      for (const key of nameKeys(name)) add(byName, key, row);
-      const parts = name.split('-').map((x) => x.trim());
-      if (parts.length > 1) {
-        for (const part of parts.filter((x) => x.length >= 4)) for (const key of nameKeys(part)) add(byPart, key, row);
-      }
-    }
-  }
-  return { byPlz, byName, byPart, files: new Set(files) };
+/** Builds the catalog from the storage paths that exist below `general/`. */
+export function buildCatalog(files: Iterable<string>): LocationAvatarCatalog {
+  return { files: new Set(files) };
 }
 
 /*-------------------------- parsing --------------------------------*/
@@ -283,23 +188,8 @@ export function parseLocationText(text: string): ParsedLocation {
 
 /*-------------------------- resolving --------------------------------*/
 
-function nameMatches(row: GemeindeRow, city: string): boolean {
-  const keys = nameKeys(city);
-  return row.names.some((n) => nameKeys(n).some((k) => keys.includes(k)));
-}
-
-function onlyOne(rows: GemeindeRow[]): GemeindeRow | undefined {
-  const paths = new Set(rows.map((r) => r.path));
-  return paths.size === 1 ? rows[0] : undefined;
-}
-
-function sameCanton(rows: GemeindeRow[]): string | undefined {
-  const cantons = new Set(rows.map((r) => r.kanton));
-  return cantons.size === 1 ? rows[0].kanton : undefined;
-}
-
-/** How specific a picture is: a Gemeinde beats a canton/Bundesland beats a country. */
-type Rank = 3 | 2 | 1;
+/** How specific a picture is: a canton/Bundesland beats a country. */
+type Rank = 2 | 1;
 interface Hit {
   path: string;
   rank: Rank;
@@ -309,35 +199,14 @@ function resolveParsed(p: ParsedLocation, catalog: LocationAvatarCatalog): Hit |
   const exists = (path: string, rank: Rank): Hit | undefined => (catalog.files.has(path) ? { path, rank } : undefined);
   const foreign = !!p.country && p.country !== SWITZERLAND;
 
-  if (!foreign) {
-    let canton = p.canton;
-    const plzRows = p.plz ? (catalog.byPlz.get(p.plz) ?? []).filter((r) => !canton || r.kanton === canton) : [];
-    const plzNameRows = p.city ? plzRows.filter((r) => nameMatches(r, p.city as string)) : [];
-    // PLZ + place agree: certain. PLZ alone: only when the country says Switzerland.
-    const byPlz = onlyOne(plzNameRows) ?? (p.country === SWITZERLAND ? onlyOne(plzRows) : undefined);
-    if (byPlz) return { path: byPlz.path, rank: 3 };
-
-    const lookup = (index: Map<string, GemeindeRow[]>, name = p.city) => name
-      ? nameKeys(name).flatMap((k) => index.get(k) ?? []).filter((r) => !canton || r.kanton === canton)
-      : [];
-    // An exact name wins ('Martigny' is the town, not Martigny-Combe); a part of a hyphenated name
-    // ('Jona') only when no Gemeinde carries the name itself.
-    const preferred = !canton && p.city ? PREFERRED[plainName(p.city)] : undefined;
-    let nameRows = preferred ? lookup(catalog.byName, preferred) : lookup(catalog.byName);
-    if (!nameRows.length) nameRows = lookup(catalog.byPart);
-    const byName = onlyOne(nameRows);
-    if (byName) return { path: byName.path, rank: 3 };
-    const cantonByName = p.city ? CANTON_NAMES[plainName(p.city)] : undefined;
-
-    const swiss = p.country === SWITZERLAND || !!canton || plzNameRows.length > 0;
-    if (swiss) {
-      canton = canton ?? sameCanton(plzNameRows) ?? sameCanton(plzRows) ?? sameCanton(nameRows) ?? cantonByName;
-      const hit = canton ? exists(`${KANTONE_DIR}${canton}.svg`, 2) : undefined;
-      return hit ?? exists(`${LAENDER_DIR}${SWITZERLAND}.svg`, 1);
-    }
+  if (!foreign && (p.country === SWITZERLAND || !!p.canton)) {
+    // a canton code ('Buchs SG'), else the canton named as the place ('Luzern')
+    const canton = p.canton ?? (p.city ? CANTON_NAMES[plainName(p.city)] : undefined);
+    const hit = canton ? exists(`${KANTONE_DIR}${canton}.svg`, 2) : undefined;
+    return hit ?? exists(`${LAENDER_DIR}${SWITZERLAND}.svg`, 1);
   }
 
-  if (p.bundesland && (!p.country || p.country === GERMANY)) {
+  if (!foreign && p.bundesland && (!p.country || p.country === GERMANY)) {
     return exists(`${BUNDESLAENDER_DIR}${p.bundesland}.svg`, 2) ?? exists(`${LAENDER_DIR}${GERMANY}.svg`, 1);
   }
   return p.country ? exists(`${LAENDER_DIR}${p.country}.svg`, 1) : undefined;
@@ -348,8 +217,7 @@ function resolveParsed(p: ParsedLocation, catalog: LocationAvatarCatalog): Hit |
  * Address and name are read separately (bka names are 'Aarau, Switzerland', scs addresses
  * 'Seestrasse 214, 8713 Stäfa, Switzerland') and the most specific picture wins; on a tie the
  * address wins. The name's place is also tried with the address's country.
- * A Gemeinde name shared by several Gemeinden (Buchs AG / SG / ZH) only resolves when a PLZ or a
- * canton code tells them apart — a wrong coat of arms is worse than the canton's.
+ * Only the canton / Bundesland / country fallbacks; the shared parent's picture is planLocationAvatar's first choice.
  */
 export function resolveLocationAvatarPath(location: LocationLike, catalog: LocationAvatarCatalog): string | undefined {
   const fromAddress = parseLocationText(location.address ?? '');
@@ -382,14 +250,18 @@ export function isGeneratedAvatar(avatar: ExistingAvatar | undefined): boolean {
 /**
  * What to do with `avatars/location.<okey>`: a hand-uploaded picture always stays; a generated
  * one follows the location (removed when the location is deleted or no longer resolves).
+ * `parentAvatar` is the storagePath of the avatar of `location.parentKey`; when given (and generated, i.e.
+ * under `general/`) it wins over the canton / Bundesland / country fallbacks.
  */
 export function planLocationAvatar(
   location: LocationLike | undefined,
   existing: ExistingAvatar | undefined,
   catalog: LocationAvatarCatalog,
+  parentAvatar?: string,
 ): LocationAvatarAction {
   if (existing && !isGeneratedAvatar(existing)) return { kind: 'skip' };
-  const path = location ? resolveLocationAvatarPath(location, catalog) : undefined;
+  const fromParent = location?.parentKey && parentAvatar?.startsWith(LOCATION_AVATAR_ROOT) ? parentAvatar : undefined;
+  const path = fromParent ?? (location ? resolveLocationAvatarPath(location, catalog) : undefined);
   if (!path) return existing ? { kind: 'delete' } : { kind: 'skip' };
   return existing?.storagePath === path ? { kind: 'skip' } : { kind: 'set', storagePath: path };
 }

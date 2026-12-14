@@ -1,31 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildCatalog, parseGemeindeRegistry, parseLocationText, planLocationAvatar, resolveLocationAvatarPath,
+  buildCatalog, parseLocationText, planLocationAvatar, resolveLocationAvatarPath,
 } from './location-avatar.util';
-
-const REGISTRY = [
-  'kanton,plz,gemeinde,variante,name_alpenfahnen,datei,quelle_url',
-  'zh,8712,Stäfa,altes Wappen,Stäfa (altes Wappen),zh/8712_staefa_zh_altes-wappen.png,https://x',
-  'zh,8712,Stäfa,neues Wappen,Stäfa (neues Wappen),zh/8712_staefa_zh.png,https://x',
-  'be,2502,Biel/Bienne,,Biel/Bienne,be/2502_biel-bienne_be.png,https://x',
-  'ge,1201,Genève,,Genf/Genève,ge/1201_geneve_ge.png,https://x',
-  'vd,1530,Payerne,,Payerne,vd/1530_payerne_vd.png,https://x',
-  'vd,1530,Payerne,,Payerne,vd/1530_payerne_vd_2.png,https://x',
-  'be,3255,Rapperswil,,Rapperswil,be/3255_rapperswil_be.png,https://x',
-  'sg,8640,Rapperswil-Jona,,Rapperswil-Jona,sg/8640_rapperswil-jona_sg.png,https://x',
-  'bl,4105,Biel-Benken,,Biel-Benken,bl/4105_biel-benken_bl.png,https://x',
-  'vd,1804,Corsier-sur-Vevey,,Corsier-sur-Vevey,vd/1804_corsier-sur-vevey_vd.png,https://x',
-  'vd,1800,Vevey,,Vevey,vd/1800_vevey_vd.png,https://x',
-  'zh,8001,Zürich,,Zürich,zh/8001_zuerich_zh.png,https://x',
-  'zh,8132,Egg,,Egg bei Zürich,zh/8132_egg_zh.png,https://x',
-  'zh,8107,Buchs,,Buchs,zh/8107_buchs_zh.png,https://x',
-  'ag,5033,Buchs,,Buchs,ag/5033_buchs_ag.png,https://x',
-  'sg,9470,Buchs,,Buchs,sg/9470_buchs_sg.png,https://x',
-  'be,3053,Deisswil bei Münchenbuchsee,,Deisswil bei Münchenbuchsee,be/3053_deisswil_be.png,https://x',
-  'be,3053,Münchenbuchsee,,Münchenbuchsee,be/3053_muenchenbuchsee_be.png,https://x',
-  'ag,5000,Aarau,,Aarau,ag/5000_aarau_ag.png,https://x',
-].join('\n');
 
 const FILES = [
   'general/kantone/zh.svg', 'general/kantone/lu.svg', 'general/kantone/ag.svg', 'general/kantone/sg.svg', 'general/kantone/be.svg',
@@ -34,7 +11,7 @@ const FILES = [
   'general/laender/uk.svg', 'general/laender/oesterreich.svg',
 ];
 
-const catalog = buildCatalog(parseGemeindeRegistry(REGISTRY), FILES);
+const catalog = buildCatalog(FILES);
 const resolve = (name: string, address = '') => resolveLocationAvatarPath({ name, address }, catalog);
 
 describe('parseLocationText', () => {
@@ -47,72 +24,15 @@ describe('parseLocationText', () => {
   });
 });
 
-describe('resolveLocationAvatarPath — Gemeinde', () => {
-  it('PLZ and place agree', () => {
-    expect(resolve('Brünishusen', 'Seestrasse 214, 8712 Stäfa, Switzerland')).toBe('general/gemeinden/zh/8712_staefa_zh.png');
-  });
-  it('unknown PLZ, but the place is unique', () => {
-    expect(resolve('Brünishusen', 'Seestrasse 214, 8713 Stäfa, Switzerland')).toBe('general/gemeinden/zh/8712_staefa_zh.png');
-  });
-  it('a Swiss PLZ without country still counts when the place agrees', () => {
-    expect(resolve('Seeclub Stäfa', 'Seestrasse 2b, 8712 Stäfa')).toBe('general/gemeinden/zh/8712_staefa_zh.png');
-  });
-  it('name only, as bka stores it', () => {
-    expect(resolve('Aarau, Switzerland')).toBe('general/gemeinden/ag/5000_aarau_ag.png');
-  });
-  it('English spelling without umlaut', () => {
-    expect(resolve('Zurich, Switzerland')).toBe('general/gemeinden/zh/8001_zuerich_zh.png');
-  });
-  it('matches the alpenfahnen name too', () => {
-    expect(resolve('Egg bei Zürich, Switzerland')).toBe('general/gemeinden/zh/8132_egg_zh.png');
-  });
-  it('a shared PLZ is told apart by the place', () => {
-    expect(resolve('x', '3053 Münchenbuchsee, Switzerland')).toBe('general/gemeinden/be/3053_muenchenbuchsee_be.png');
-  });
-  it('a canton code tells an ambiguous name apart', () => {
-    expect(resolve('Buchs SG')).toBe('general/gemeinden/sg/9470_buchs_sg.png');
-  });
-  it('the PLZ tells an ambiguous name apart', () => {
-    expect(resolve('x', '5033 Buchs, Switzerland')).toBe('general/gemeinden/ag/5033_buchs_ag.png');
-  });
-  it('a Gemeinde with only variants takes the new coat of arms', () => {
-    expect(resolve('Stäfa, Switzerland')).toBe('general/gemeinden/zh/8712_staefa_zh.png');
-    expect(resolve('Stäfa, Schiffssteg')).toBe('general/gemeinden/zh/8712_staefa_zh.png');
-  });
-  it('a namesake inside a longer name does not make it ambiguous', () => {
-    expect(resolve('Vevey, Switzerland')).toBe('general/gemeinden/vd/1800_vevey_vd.png');
-  });
-  it('a duplicate file of the same Gemeinde is not ambiguous', () => {
-    expect(resolve('Payerne, Switzerland')).toBe('general/gemeinden/vd/1530_payerne_vd.png');
-  });
-  it('either half of a two-language name', () => {
-    expect(resolve('Biel, Switzerland')).toBe('general/gemeinden/be/2502_biel-bienne_be.png');
-    expect(resolve('Genf, Switzerland')).toBe('general/gemeinden/ge/1201_geneve_ge.png');
-  });
-  it('English exonyms', () => {
-    expect(resolve('Geneva, Switzerland')).toBe('general/gemeinden/ge/1201_geneve_ge.png');
-  });
-  it('an exact name beats a part of a hyphenated one', () => {
-    expect(resolve('Biel, Switzerland')).toBe('general/gemeinden/be/2502_biel-bienne_be.png');
-  });
-  it('Rapperswil means Rapperswil-Jona unless a canton code says otherwise', () => {
-    expect(resolve('Rapperswil, Seestern')).toBe('general/gemeinden/sg/8640_rapperswil-jona_sg.png');
-  });
-  it('a part of a hyphenated name, told apart by the canton code', () => {
-    expect(resolve('Rapperswil SG')).toBe('general/gemeinden/sg/8640_rapperswil-jona_sg.png');
-    expect(resolve('Rapperswil BE')).toBe('general/gemeinden/be/3255_rapperswil_be.png');
-  });
-});
-
 describe('resolveLocationAvatarPath — canton / Bundesland', () => {
-  it('ambiguous name in Switzerland → no Gemeinde, no common canton → country', () => {
+  it('a Swiss place without a canton code → country', () => {
     expect(resolve('Buchs, Switzerland')).toBe('general/laender/schweiz.svg');
+  });
+  it('a canton code tells the canton', () => {
+    expect(resolve('Buchs SG')).toBe('general/kantone/sg.svg');
   });
   it('unknown Gemeinde with a canton code → canton', () => {
     expect(resolve('Hintertupfingen ZH')).toBe('general/kantone/zh.svg');
-  });
-  it('a shared PLZ without a matching place → the canton of that PLZ', () => {
-    expect(resolve('x', '3053 Somewhere, Switzerland')).toBe('general/kantone/be.svg');
   });
   it('a canton capital without its own Wappen → its canton', () => {
     expect(resolve('Luzern, Switzerland')).toBe('general/kantone/lu.svg');
@@ -150,27 +70,45 @@ describe('resolveLocationAvatarPath — country / nothing', () => {
     expect(resolve('Andere Strecke')).toBeUndefined();
   });
   it('the most specific of name and address wins', () => {
-    expect(resolve('Stäfa', 'Seestrasse 5, Switzerland')).toBe('general/gemeinden/zh/8712_staefa_zh.png');
+    expect(resolve('Hintertupfingen ZH', 'Seestrasse 5, Switzerland')).toBe('general/kantone/zh.svg');
   });
 });
 
 describe('planLocationAvatar', () => {
-  const loc = { name: 'Aarau, Switzerland' };
-  const aarau = 'general/gemeinden/ag/5000_aarau_ag.png';
+  const loc = { name: 'Hintertupfingen ZH' };
+  const zh = 'general/kantone/zh.svg';
+  const naters = 'general/wikimedia/Q68741.svg';
   it('creates a missing avatar', () => {
-    expect(planLocationAvatar(loc, undefined, catalog)).toEqual({ kind: 'set', storagePath: aarau });
+    expect(planLocationAvatar(loc, undefined, catalog)).toEqual({ kind: 'set', storagePath: zh });
   });
   it('leaves an up-to-date avatar alone', () => {
-    expect(planLocationAvatar(loc, { storagePath: aarau }, catalog)).toEqual({ kind: 'skip' });
+    expect(planLocationAvatar(loc, { storagePath: zh }, catalog)).toEqual({ kind: 'skip' });
   });
   it('never replaces a hand-uploaded picture', () => {
     expect(planLocationAvatar(loc, { storagePath: 'tenant/bka/location/x/avatar/a.jpg' }, catalog)).toEqual({ kind: 'skip' });
   });
   it('updates a generated avatar that no longer fits', () => {
-    expect(planLocationAvatar(loc, { storagePath: 'general/laender/schweiz.svg' }, catalog)).toEqual({ kind: 'set', storagePath: aarau });
+    expect(planLocationAvatar(loc, { storagePath: 'general/laender/schweiz.svg' }, catalog)).toEqual({ kind: 'set', storagePath: zh });
   });
   it('removes a generated avatar when the location is deleted or no longer resolves', () => {
-    expect(planLocationAvatar(undefined, { storagePath: aarau }, catalog)).toEqual({ kind: 'delete' });
-    expect(planLocationAvatar({ name: 'Andere Strecke' }, { storagePath: aarau }, catalog)).toEqual({ kind: 'delete' });
+    expect(planLocationAvatar(undefined, { storagePath: zh }, catalog)).toEqual({ kind: 'delete' });
+    expect(planLocationAvatar({ name: 'Andere Strecke' }, { storagePath: zh }, catalog)).toEqual({ kind: 'delete' });
+  });
+  it('a hut with a parent takes the parent\'s avatar', () => {
+    const hut = { name: 'Belalp-Hütte', parentKey: 'ch-6007' };
+    expect(planLocationAvatar(hut, undefined, catalog, naters)).toEqual({ kind: 'set', storagePath: naters });
+    expect(planLocationAvatar(hut, { storagePath: naters }, catalog, naters)).toEqual({ kind: 'skip' });
+  });
+  it('the parent\'s avatar beats the canton fallback', () => {
+    expect(planLocationAvatar({ ...loc, parentKey: 'ch-6007' }, { storagePath: zh }, catalog, naters)).toEqual({ kind: 'set', storagePath: naters });
+  });
+  it('a parent without an avatar, or no parentKey, falls back to the canton / Bundesland / country', () => {
+    expect(planLocationAvatar({ ...loc, parentKey: 'ch-6007' }, undefined, catalog, undefined)).toEqual({ kind: 'set', storagePath: zh });
+    expect(planLocationAvatar(loc, undefined, catalog, naters)).toEqual({ kind: 'set', storagePath: zh });
+    expect(planLocationAvatar({ name: 'Munich, Bavaria, Germany', parentKey: 'x' }, undefined, catalog))
+      .toEqual({ kind: 'set', storagePath: 'general/deutschland_bundeslaender/bayern.svg' });
+  });
+  it('a hand-uploaded picture still beats the parent', () => {
+    expect(planLocationAvatar({ ...loc, parentKey: 'ch-6007' }, { storagePath: 'tenant/bka/a.jpg' }, catalog, naters)).toEqual({ kind: 'skip' });
   });
 });

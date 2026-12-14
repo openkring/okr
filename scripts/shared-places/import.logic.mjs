@@ -29,7 +29,7 @@ export const MAX_INDEX_BYTES = 3 * 1024 * 1024;
 export const INDEX_FILE = 'libs/geo/location/data-access/src/assets/places/places-index.json';
 export const WIKIMEDIA_DIR = 'general/wikimedia/';
 export const CREDITS_PATH = `${WIKIMEDIA_DIR}credits.json`;
-export const GEMEINDEN_DIR = 'general/gemeinden/';
+export const GEMEINDEN_PREFIX = 'general/gemeinden/';
 export const LAENDER_DIR = 'general/laender/';
 export const AVATARS = 'avatars';
 export const LOCATIONS = 'locations';
@@ -46,18 +46,20 @@ export function expandHome(p, home) {
 /**
  * CLI flags. Throws on an unknown flag and when `--write` comes without `--plan=<file>`: a write applies exactly a
  * reviewed plan file and never builds one itself.
- * @returns {{ write: boolean, update: boolean, confirmProposed: boolean, plan?: string }}
+ * @returns {{ write: boolean, update: boolean, confirmProposed: boolean, retireGemeinden: boolean, plan?: string }}
  */
 export function parseArgs(argv, home) {
-  const out = { write: false, update: false, confirmProposed: false, plan: undefined };
+  const out = { write: false, update: false, confirmProposed: false, retireGemeinden: false, plan: undefined };
   for (const a of argv) {
     if (a === '--write') out.write = true;
     else if (a === '--update') out.update = true;
     else if (a === '--confirm-proposed') out.confirmProposed = true;
+    else if (a === '--retire-gemeinden') out.retireGemeinden = true;
     else if (a.startsWith('--plan=')) out.plan = expandHome(a.slice('--plan='.length), home);
     else throw new Error(`unknown argument ${a}`);
   }
-  if (out.write && !out.plan) throw new Error('--write needs --plan=<file>: it applies exactly a reviewed plan');
+  if (out.retireGemeinden && (out.update || out.confirmProposed || out.plan)) throw new Error('--retire-gemeinden stands alone (with --write to delete); it takes no plan');
+  if (out.write && !out.plan && !out.retireGemeinden) throw new Error('--write needs --plan=<file>: it applies exactly a reviewed plan');
   if (out.write && out.update) throw new Error('--update builds a plan; apply it with --write --plan=<file> alone');
   if (out.write && out.confirmProposed) throw new Error('--confirm-proposed belongs to the dry run that builds the plan');
   return out;
@@ -492,9 +494,28 @@ export function avatarWrites(picks, existingAvatars) {
 export function gemeindenLeft(existingAvatars, avatarWritesList) {
   const replaced = new Set(avatarWritesList.map((a) => `location.${a.okey}`));
   return [...existingAvatars]
-    .filter(([id, d]) => !replaced.has(id) && !d.isArchived && String(d.storagePath ?? '').startsWith(GEMEINDEN_DIR))
+    .filter(([id, d]) => !replaced.has(id) && !d.isArchived && String(d.storagePath ?? '').startsWith(GEMEINDEN_PREFIX))
     .map(([id, d]) => ({ id, storagePath: d.storagePath }))
     .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * `--retire-gemeinden` (spec §8.2): the alpenfahnen PNGs under `general/gemeinden/` go only once no live location
+ * avatar points into them. Pure decision; the CLI lists, counts and deletes.
+ * @param {Iterable<[string, {storagePath?: string}]>} avatars every location avatar doc (all tenants)
+ * @param {boolean} write
+ * @returns {{ action: 'refuse'|'delete'|'dry-run', left: {id: string, storagePath: string}[] }}
+ *   refuse: avatars still point there, nothing is deleted (exit non-zero); delete: none left and --write;
+ *   dry-run: none left, no --write (report what would go).
+ */
+export function planRetireGemeinden(avatars, write) {
+  // every doc counts, archived ones too: a doc left pointing at a deleted file is a broken picture
+  const left = [...avatars]
+    .filter(([, d]) => String(d.storagePath ?? '').startsWith(GEMEINDEN_PREFIX))
+    .map(([id, d]) => ({ id, storagePath: d.storagePath }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (left.length) return { action: 'refuse', left };
+  return { action: write ? 'delete' : 'dry-run', left };
 }
 
 /** Counts for the report and the commit body. */
@@ -605,8 +626,9 @@ export function validatePlan(plan) {
  *   writeCredits(obj)
  *   writeIndex(text)
  *   log(msg), pause()       optional
- * Order: locations top level first (batches of ≤ 400, one level per batch), parent links, reference rewrites, album
- * moves, archived duplicates, SVG uploads, avatar docs, credits.json, the index file.
+ * Order: locations top level first (batches of ≤ 400, one level per batch), reference rewrites, album moves, archived
+ * duplicates, SVG uploads, avatar docs, parent links of tenant places (after the avatars, so the trigger finds its
+ * parent's avatar), credits.json, the index file.
  */
 export async function applyImportPlan(plan, io) {
   validatePlan(plan);
@@ -639,14 +661,6 @@ export async function applyImportPlan(plan, io) {
     stats.locations += batch.length;
     log(`locations ${stats.locations}/${plan.locationWrites.length} (${batch[0].type})`);
     await pause();
-  }
-
-  // 2. parent links of tenant places
-  for (const c of chunks(plan.parentLinks, size)) {
-    const b = db.batch();
-    for (const p of c) b.update(loc(p.okey), { parentKey: p.parentKey });
-    await b.commit();
-    stats.parentLinks += c.length;
   }
 
   // 3. reference rewrites, grouped per doc so one doc gets one patch
@@ -729,13 +743,22 @@ export async function applyImportPlan(plan, io) {
     stats.avatars += n;
   }
 
-  // 8. credits.json, merged with what is there
+  // 8. parent links of tenant places — AFTER the shared avatar docs: the parentKey write fires onLocationWritten on the
+  // tenant doc, which takes its parent's avatar and must find it already written (spec §8.2)
+  for (const c of chunks(plan.parentLinks, size)) {
+    const b = db.batch();
+    for (const p of c) b.update(loc(p.okey), { parentKey: p.parentKey });
+    await b.commit();
+    stats.parentLinks += c.length;
+  }
+
+  // 9. credits.json, merged with what is there
   if (Object.keys(plan.credits).length) {
     const existing = (await io.readCredits()) ?? {};
     await io.writeCredits(mergeCredits(existing, plan.credits));
   }
 
-  // 9. the index asset
+  // 10. the index asset
   await io.writeIndex(serializeIndex(plan.index.entries));
   log(`done: ${JSON.stringify(stats)}`);
   return stats;

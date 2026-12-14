@@ -17,6 +17,8 @@
  *   node scripts/shared-places/import-shared-places.mjs --confirm-proposed               # dry run; geomarker / mountain matches become adopt / merge
  *   node scripts/shared-places/import-shared-places.mjs --update                         # yearly update, dry run
  *   node scripts/shared-places/import-shared-places.mjs --write --plan=~/okr-runs/shared-places/<date>-plan.json
+ *   node scripts/shared-places/import-shared-places.mjs --retire-gemeinden               # dry run: counts the avatars still under general/gemeinden/
+ *   node scripts/shared-places/import-shared-places.mjs --retire-gemeinden --write       # deletes general/gemeinden/, only when that count is 0
  *
  * Needs application-default credentials (`gcloud auth application-default login`).
  */
@@ -33,10 +35,10 @@ import { fileURLToPath } from 'node:url';
 
 import { buildSharedRows, unmatchedTowns, unresolvedLocalities } from './build.logic.mjs';
 import {
-  CREDITS_PATH, INDEX_FILE, LAENDER_DIR, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
+  CREDITS_PATH, GEMEINDEN_PREFIX, INDEX_FILE, LAENDER_DIR, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
   alignFreshRows, applyImportPlan, assembleAvatars, avatarWrites, countReferences, finalUpdateRows, gemeindenLeft, indexEntries,
   installWriteGuard, laenderMisses, locationWrites, pickPlaceAvatar, mergesWithTargets, parentLinks, parseArgs, planCounts, referenceSelects,
-  sha256, storedRows,
+  planRetireGemeinden, sha256, storedRows,
 } from './import.logic.mjs';
 import { applyPlan, planAdoptions, planDiff } from './match.logic.mjs';
 import {
@@ -446,8 +448,29 @@ async function write() {
   console.log(`\nWritten: ${JSON.stringify(stats)}\nCommit ${INDEX_FILE} and release the apps.`);
 }
 
+// ---- retire the alpenfahnen ---------------------------------------------------------------------------------------
+
+async function retireGemeinden() {
+  const snap = await db.collection(AVATARS).where('__name__', '>=', 'location.').where('__name__', '<', 'location.\uf8ff').get();
+  const decision = planRetireGemeinden(snap.docs.map((d) => [d.id, d.data()]), args.write);
+  console.log(`${snap.size} location avatars read; ${decision.left.length} point into ${GEMEINDEN_PREFIX}`);
+  if (decision.action === 'refuse') {
+    for (const g of decision.left) console.log(`  ${g.id} ${g.storagePath}`);
+    fail(`${decision.left.length} avatars still point into ${GEMEINDEN_PREFIX}; nothing deleted. Run the import (--write --plan=…) or the backfill first.`);
+  }
+  const bucket = storageBucket(); // without --write every Storage write method is blocked
+  const [files] = await bucket.getFiles({ prefix: GEMEINDEN_PREFIX });
+  if (decision.action === 'dry-run') {
+    console.log(`DRY RUN: would delete ${files.length} files under ${GEMEINDEN_PREFIX}. Nothing deleted; add --write to delete them.`);
+    return;
+  }
+  await bucket.deleteFiles({ prefix: GEMEINDEN_PREFIX, force: true });
+  console.log(`Deleted ${files.length} files under ${GEMEINDEN_PREFIX}.`);
+}
+
 try {
-  if (args.write) await write();
+  if (args.retireGemeinden) await retireGemeinden();
+  else if (args.write) await write();
   else await dryRun();
 } catch (e) {
   fail(e.stack ?? e.message);

@@ -1,6 +1,6 @@
 /**
  * Backfills the shared location avatars `avatars/location.<okey>` for every existing location:
- * the Gemeinde's coat of arms, else the canton's / Bundesland's, else the country's flag
+ * the shared parent's picture, else the canton's / Bundesland's, else the country's flag
  * (apps/functions/src/location/location-avatar.util.ts — the same code the onLocationWritten
  * trigger runs, so a later save of the location agrees with this run).
  *
@@ -23,6 +23,8 @@ import {
 
 const AVATARS = 'avatars';
 const LOCATIONS = 'locations';
+// = SHARED_PLACE_TYPES in @okr/shared-constants (not importable under ts-node)
+const SHARED_PLACE_TYPES = new Set(['continent', 'country', 'region', 'district', 'city', 'locality']);
 
 async function main(): Promise<void> {
   const isWrite = process.argv.includes('--write');
@@ -48,7 +50,15 @@ async function main(): Promise<void> {
       continue;
     }
     const id = locationAvatarDocId(doc.id);
-    const action = planLocationAvatar(doc.data() as LocationLike, existing.get(id), catalog);
+    // Shared places (spec 1.229 §8.2) get their avatar from the import, never from here.
+    const data = doc.data();
+    if (((data['tenants'] ?? []) as string[]).includes('system') && SHARED_PLACE_TYPES.has(data['type'] as string)) {
+      count('skip (shared place)');
+      continue;
+    }
+    const parentKey = (data['parentKey'] ?? '') as string;
+    const parentAvatar = parentKey ? existing.get(locationAvatarDocId(parentKey))?.storagePath : undefined;
+    const action = planLocationAvatar(data as LocationLike, existing.get(id), catalog, parentAvatar);
     if (action.kind === 'set') {
       count(`set ${action.storagePath.split('/')[1]}`);
       batch.set(db.collection(AVATARS).doc(id), { tenants: ['system'], isArchived: false, storagePath: action.storagePath });
