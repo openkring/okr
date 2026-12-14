@@ -104,7 +104,6 @@
     "key": "Tipo",
     "value": "Valor",
     "add": "Añadir",
-    "bfsNr": "Número OFS",
     "bfsStatus": "Estado de los datos municipales"
   },
   "location_type": {
@@ -152,9 +151,73 @@
     "business": {
       "label": "Comercio",
       "description": "El lugar es un comercio o una empresa."
+    },
+    "continent": {
+      "label": "Continente",
+      "description": "El lugar es un continente."
+    },
+    "country": {
+      "label": "País",
+      "description": "El lugar es un país."
+    },
+    "region": {
+      "label": "Región",
+      "description": "El lugar es una región, por ejemplo un cantón o un estado federado."
+    },
+    "district": {
+      "label": "Distrito",
+      "description": "El lugar es un distrito."
+    },
+    "locality": {
+      "label": "Localidad",
+      "description": "El lugar es una localidad de un municipio."
     }
   },
   "map": {
     "hint": "Arrastra el alfiler para ajustar la posición"
+  },
+  "shared": {
+    "note": "Este lugar se mantiene en común para todos los mandantes y no se puede modificar aquí."
+  },
+  "location_property": {
+    "wikidata": {
+      "label": "Wikidata"
+    },
+    "bfsNr": {
+      "label": "Número OFS"
+    },
+    "bfsDistrictNr": {
+      "label": "Número de distrito (OFS)"
+    },
+    "ags": {
+      "label": "Clave oficial del municipio"
+    },
+    "gkz": {
+      "label": "Código del municipio"
+    },
+    "geonameid": {
+      "label": "Número de GeoNames"
+    },
+    "iso3166_1": {
+      "label": "Código del país"
+    },
+    "iso3166_2": {
+      "label": "Código de la región"
+    },
+    "liNr": {
+      "label": "Número de municipio (LI)"
+    },
+    "canton": {
+      "label": "Cantón"
+    },
+    "population": {
+      "label": "Habitantes"
+    },
+    "plz": {
+      "label": "Código postal"
+    },
+    "officialName": {
+      "label": "Nombre oficial"
+    }
   }
 }

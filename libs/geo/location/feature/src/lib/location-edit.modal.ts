@@ -1,10 +1,11 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { IonContent, ModalController } from '@ionic/angular';
+import { IonContent, IonNote, ModalController } from '@ionic/angular';
 
 import { LocationModel, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
+import { isSharedPlace } from '@okr/location-util';
 import { LocationForm } from '@okr/location-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { LocationStore } from './location.store';
@@ -15,7 +16,7 @@ import { LocationStore } from './location.store';
   standalone: true,
   imports: [
     Header, ChangeConfirmation, LocationForm,
-    IonContent
+    IonContent, IonNote
   ],
   providers: [LocationStore],
   template: `
@@ -24,6 +25,9 @@ import { LocationStore } from './location.store';
       <okr-change-confirmation [i18n]="changeConfirmationI18n()" (cancelClicked)="cancel()" (saveClicked)="save()" />
       }
     <ion-content>
+      @if (isShared()) {
+        <ion-note class="ion-padding" color="medium">{{ store.i18n.shared_note() }}</ion-note>
+      }
       @if(formData(); as formData) {
         <okr-location-form
           [formData]="formData"
@@ -51,7 +55,9 @@ export class LocationEditModal {
   public readOnly = input(true);
   /** a pre-filled, not yet saved location: the change-confirmation shows at once */
   public isNew = input(false);
-  protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
+  /** a shared place is read-only for every user, operators included; the note says why */
+  protected isShared = computed(() => { const l = this.location(); return !!l?.tenants && isSharedPlace(l); });
+  protected isReadOnly = computed(() => coerceBoolean(this.readOnly()) || this.isShared());
 
   // signals
   protected formDirty = linkedSignal(() => coerceBoolean(this.isNew()));

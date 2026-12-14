@@ -88,10 +88,25 @@ export const LOCATION_I18N_KEYS = {
   properties_key:         PFX + 'properties.key',
   properties_value:       PFX + 'properties.value',
   properties_add:         PFX + 'properties.add',
-  properties_bfsNr:       PFX + 'properties.bfsNr',
   properties_bfsStatus:   PFX + 'properties.bfsStatus',
 
   map_hint:             PFX + 'map.hint',
+
+  shared_note:          PFX + 'shared.note',
+
+  property_wikidata: PFX + 'location_property.wikidata.label',
+  property_bfsNr: PFX + 'location_property.bfsNr.label',
+  property_bfsDistrictNr: PFX + 'location_property.bfsDistrictNr.label',
+  property_ags: PFX + 'location_property.ags.label',
+  property_gkz: PFX + 'location_property.gkz.label',
+  property_geonameid: PFX + 'location_property.geonameid.label',
+  property_iso3166_1: PFX + 'location_property.iso3166_1.label',
+  property_iso3166_2: PFX + 'location_property.iso3166_2.label',
+  property_liNr: PFX + 'location_property.liNr.label',
+  property_canton: PFX + 'location_property.canton.label',
+  property_population: PFX + 'location_property.population.label',
+  property_plz: PFX + 'location_property.plz.label',
+  property_officialName: PFX + 'location_property.officialName.label',
 
   name:                 '@name.label',
   type:                 '@type',

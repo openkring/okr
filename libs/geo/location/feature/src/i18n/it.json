@@ -104,7 +104,6 @@
     "key": "Tipo",
     "value": "Valore",
     "add": "Aggiungi",
-    "bfsNr": "Numero UST",
     "bfsStatus": "Stato dei dati comunali"
   },
   "location_type": {
@@ -152,9 +151,73 @@
     "business": {
       "label": "Attività",
       "description": "Il luogo è un negozio o un'azienda."
+    },
+    "continent": {
+      "label": "Continente",
+      "description": "Il luogo è un continente."
+    },
+    "country": {
+      "label": "Paese",
+      "description": "Il luogo è un paese."
+    },
+    "region": {
+      "label": "Regione",
+      "description": "Il luogo è una regione, per esempio un cantone o un Land."
+    },
+    "district": {
+      "label": "Distretto",
+      "description": "Il luogo è un distretto."
+    },
+    "locality": {
+      "label": "Località",
+      "description": "Il luogo è una località di un comune."
     }
   },
   "map": {
     "hint": "Trascina lo spillo per regolare la posizione"
+  },
+  "shared": {
+    "note": "Questo luogo è gestito in comune per tutti i mandanti e non può essere modificato qui."
+  },
+  "location_property": {
+    "wikidata": {
+      "label": "Wikidata"
+    },
+    "bfsNr": {
+      "label": "Numero UST"
+    },
+    "bfsDistrictNr": {
+      "label": "Numero del distretto (UST)"
+    },
+    "ags": {
+      "label": "Chiave ufficiale del comune"
+    },
+    "gkz": {
+      "label": "Codice del comune"
+    },
+    "geonameid": {
+      "label": "Numero GeoNames"
+    },
+    "iso3166_1": {
+      "label": "Codice del paese"
+    },
+    "iso3166_2": {
+      "label": "Codice della regione"
+    },
+    "liNr": {
+      "label": "Numero del comune (LI)"
+    },
+    "canton": {
+      "label": "Cantone"
+    },
+    "population": {
+      "label": "Abitanti"
+    },
+    "plz": {
+      "label": "NPA"
+    },
+    "officialName": {
+      "label": "Nome ufficiale"
+    }
   }
 }

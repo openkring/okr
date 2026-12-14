@@ -104,7 +104,6 @@
     "key": "Type",
     "value": "Value",
     "add": "Add",
-    "bfsNr": "BFS number",
     "bfsStatus": "Municipal data status"
   },
   "location_type": {
@@ -152,9 +151,73 @@
     "business": {
       "label": "Business",
       "description": "The location is a shop or a business."
+    },
+    "continent": {
+      "label": "Continent",
+      "description": "Location is a continent."
+    },
+    "country": {
+      "label": "Country",
+      "description": "Location is a country."
+    },
+    "region": {
+      "label": "Region",
+      "description": "Location is a region, for example a canton or state."
+    },
+    "district": {
+      "label": "District",
+      "description": "Location is a district."
+    },
+    "locality": {
+      "label": "Locality",
+      "description": "Location is a locality within a municipality."
     }
   },
   "map": {
     "hint": "Drag the pin to adjust the position"
+  },
+  "shared": {
+    "note": "This place is maintained jointly for all tenants and cannot be changed here."
+  },
+  "location_property": {
+    "wikidata": {
+      "label": "Wikidata"
+    },
+    "bfsNr": {
+      "label": "BFS number"
+    },
+    "bfsDistrictNr": {
+      "label": "District number (BFS)"
+    },
+    "ags": {
+      "label": "Official municipality key"
+    },
+    "gkz": {
+      "label": "Municipality code"
+    },
+    "geonameid": {
+      "label": "GeoNames number"
+    },
+    "iso3166_1": {
+      "label": "Country code"
+    },
+    "iso3166_2": {
+      "label": "Region code"
+    },
+    "liNr": {
+      "label": "Municipality number (LI)"
+    },
+    "canton": {
+      "label": "Canton"
+    },
+    "population": {
+      "label": "Population"
+    },
+    "plz": {
+      "label": "Postal code"
+    },
+    "officialName": {
+      "label": "Official name"
+    }
   }
 }

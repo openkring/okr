@@ -5,11 +5,11 @@ import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular
 import { CaseInsensitiveWordMask, LatitudeMask, LongitudeMask, What3WordMask } from '@okr/shared-config';
 import { BaseProperty, CategoryListModel, LocationModel, RoleName, UserModel } from '@okr/shared-models';
 import { CategorySelect, Chips, ErrorNote, LeafletMap, GeoCoordinates, MapMarker, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, PropertyKeyOption, PropertyList, PropertyListI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { coerceBoolean, hasRole, LOCATION_PROPERTY_BFS_NR, LOCATION_PROPERTY_BFS_STATUS } from '@okr/shared-util-core';
+import { coerceBoolean, hasRole, LOCATION_PROPERTY_BFS_STATUS } from '@okr/shared-util-core';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 
-import { locationValidations } from '@okr/location-util';
-import { DESCRIPTION_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { isSharedPlace, locationValidations } from '@okr/location-util';
+import { DESCRIPTION_LENGTH, NAME_LENGTH, SHARED_PLACE_PROPERTY_KEYS, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 export interface LocationFormI18n {
   okey_label:           Signal<string>;
@@ -49,9 +49,22 @@ export interface LocationFormI18n {
   properties_key:         Signal<string>;
   properties_value:       Signal<string>;
   properties_add:         Signal<string>;
-  properties_bfsNr:       Signal<string>;
   properties_bfsStatus:   Signal<string>;
   map_hint:               Signal<string>;
+  shared_note:            Signal<string>;
+  property_wikidata: Signal<string>;
+  property_bfsNr: Signal<string>;
+  property_bfsDistrictNr: Signal<string>;
+  property_ags: Signal<string>;
+  property_gkz: Signal<string>;
+  property_geonameid: Signal<string>;
+  property_iso3166_1: Signal<string>;
+  property_iso3166_2: Signal<string>;
+  property_liNr: Signal<string>;
+  property_canton: Signal<string>;
+  property_population: Signal<string>;
+  property_plz: Signal<string>;
+  property_officialName: Signal<string>;
 }
 
 @Component({
@@ -180,7 +193,9 @@ export class LocationForm {
   public readonly tenantId = input.required<string>();
   public readonly readOnly = input(true);
   public readonly i18n = input.required<LocationFormI18n>();
-  protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
+  /** a shared place (municipality, city, region …) is a `system` doc: read-only for every user, operators included */
+  protected isShared = computed(() => { const l = this.formData(); return !!l?.tenants && isSharedPlace(l); });
+  protected isReadOnly = computed(() => coerceBoolean(this.readOnly()) || this.isShared());
 
  // signals
   public dirty = output<boolean>();
@@ -326,7 +341,7 @@ export class LocationForm {
 
   // the key is picked, never typed: the free key field would mask it to lowercase and could not produce bfsNr
   protected propertyKeys = computed((): PropertyKeyOption[] => [
-    { key: LOCATION_PROPERTY_BFS_NR, label: this.i18n().properties_bfsNr() },
+    ...SHARED_PLACE_PROPERTY_KEYS.map((key) => ({ key, label: this.i18n()[`property_${key}`]() })),
     { key: LOCATION_PROPERTY_BFS_STATUS, label: this.i18n().properties_bfsStatus() }
   ]);
 

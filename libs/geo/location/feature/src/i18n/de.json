@@ -104,7 +104,6 @@
     "key": "Art",
     "value": "Wert",
     "add": "Hinzufügen",
-    "bfsNr": "BFS-Nummer",
     "bfsStatus": "Status der Gemeindedaten"
   },
   "location_type": {
@@ -152,9 +151,73 @@
     "business": {
       "label": "Geschäft",
       "description": "Ort ist ein Geschäft oder ein Betrieb."
+    },
+    "continent": {
+      "label": "Kontinent",
+      "description": "Ort ist ein Kontinent."
+    },
+    "country": {
+      "label": "Land",
+      "description": "Ort ist ein Land."
+    },
+    "region": {
+      "label": "Region",
+      "description": "Ort ist eine Region, zum Beispiel ein Kanton oder Bundesland."
+    },
+    "district": {
+      "label": "Bezirk",
+      "description": "Ort ist ein Bezirk."
+    },
+    "locality": {
+      "label": "Ortsteil",
+      "description": "Ort ist ein Ortsteil einer Gemeinde."
     }
   },
   "map": {
     "hint": "Nadel ziehen, um die Lage anzupassen"
+  },
+  "shared": {
+    "note": "Dieser Ort wird für alle Mandanten gemeinsam gepflegt und kann hier nicht geändert werden."
+  },
+  "location_property": {
+    "wikidata": {
+      "label": "Wikidata"
+    },
+    "bfsNr": {
+      "label": "BFS-Nummer"
+    },
+    "bfsDistrictNr": {
+      "label": "Bezirksnummer (BFS)"
+    },
+    "ags": {
+      "label": "Amtlicher Gemeindeschlüssel"
+    },
+    "gkz": {
+      "label": "Gemeindekennziffer"
+    },
+    "geonameid": {
+      "label": "GeoNames-Nummer"
+    },
+    "iso3166_1": {
+      "label": "Ländercode"
+    },
+    "iso3166_2": {
+      "label": "Regionscode"
+    },
+    "liNr": {
+      "label": "Gemeindenummer (LI)"
+    },
+    "canton": {
+      "label": "Kanton"
+    },
+    "population": {
+      "label": "Einwohner"
+    },
+    "plz": {
+      "label": "PLZ"
+    },
+    "officialName": {
+      "label": "Amtlicher Name"
+    }
   }
 }
