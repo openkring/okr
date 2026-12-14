@@ -1,11 +1,26 @@
 // libs/session/data-access/src/lib/session.service.ts
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
-import { ensureAppCheckToken, ENV } from '@okr/shared-config';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { activeFirebaseApp, ensureAppCheckToken, ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { OsName, SessionCollection, SessionModel, UserModel } from '@okr/shared-models';
-import { CURRENT_APP_VERSION, getBrowser, isBrowser, isIOS, isAndroid, isMacOS, isSafari } from '@okr/shared-util-angular';
+import { CURRENT_APP_VERSION, getBrowser, isBrowser, isIOS, isAndroid, isMacOS, isNativePlatform, isSafari } from '@okr/shared-util-angular';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import { getSessionIndex } from '@okr/session-util';
+
+/** Region of the registerSession callable (apps/functions/src/security/register-session.ts). */
+const REGISTER_SESSION_REGION = 'europe-west6';
+
+/** Request of the registerSession callable (spec 1.228 §4.2). */
+interface RegisterSessionRequest {
+  phase: 'start' | 'heartbeat';
+  sessionKey?: string;
+  tenantId: string;
+  browser: SessionModel['browser'];
+  os: OsName;
+  platform: 'web' | 'ios' | 'android';
+  appVersion: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
@@ -52,7 +67,9 @@ export class SessionService {
         session.startedAt = getTodayStr(DateFormat.StoreDateTime);
         session.lastSeenAt = session.startedAt;
         session.index = getSessionIndex(session);
-        const key = await this.firestoreService.createModel<SessionModel>(
+        // the server records the session with the country and network of the caller (spec 1.228);
+        // if the callable is unavailable, today's direct write keeps sessions from disappearing
+        const key = await this.register('start', session) ?? await this.firestoreService.createModel<SessionModel>(
           SessionCollection, session, undefined, undefined, undefined, true);
         // With a valid token a rejection is a real failure (already reported to Sentry by
         // FirestoreService) — retrying it would only report it again.
@@ -76,7 +93,8 @@ export class SessionService {
     this.session.index = getSessionIndex(this.session);
     // No backoff needed here: the fields are already on the in-memory session, so the next
     // heartbeat (≤ 5 min) writes them anyway if this attempt is skipped for a missing token.
-    await this.writeSession(this.session);
+    // An early heartbeat lets the server attach the session to the signed-in user and check it.
+    await this.beat(this.session);
   }
 
   public async endSession(): Promise<void> {
@@ -109,7 +127,46 @@ export class SessionService {
     if (!this.session) return;
     this.session.lastSeenAt = getTodayStr(DateFormat.StoreDateTime);
     // A skipped beat is retried by the next one, well inside the 30-min orphan threshold.
-    await this.writeSession(this.session);
+    await this.beat(this.session);
+  }
+
+  /**
+   * A heartbeat through the registerSession callable, else the direct write. The server may answer
+   * with another key (the old session was not ours to continue); the client then continues that one.
+   */
+  private async beat(session: SessionModel): Promise<void> {
+    if (!await ensureAppCheckToken()) return;
+    const key = await this.register('heartbeat', session);
+    if (key) {
+      session.okey = key;
+      return;
+    }
+    await this.writeSession(session);
+  }
+
+  /**
+   * Calls registerSession (spec 1.228 §4.2); the caller's identity comes from its ID token, never
+   * from this request. Returns the session key, or undefined on any error (the caller then writes
+   * directly, as before the callable existed).
+   */
+  private async register(phase: RegisterSessionRequest['phase'], session: SessionModel): Promise<string | undefined> {
+    try {
+      const callable = httpsCallable<RegisterSessionRequest, { sessionKey: string }>(
+        getFunctions(activeFirebaseApp(), REGISTER_SESSION_REGION), 'registerSession');
+      const request: RegisterSessionRequest = {
+        phase,
+        tenantId: this.env.tenantId,
+        browser: session.browser,
+        os: session.os,
+        platform: this.detectPlatform(),
+        appVersion: session.appVersion,
+      };
+      if (phase === 'heartbeat') request.sessionKey = session.okey;
+      const key = (await callable(request)).data?.sessionKey;
+      return typeof key === 'string' && key.length > 0 ? key : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private startHeartbeat(): void {
@@ -133,13 +190,22 @@ export class SessionService {
    */
   private async writeSession(session: SessionModel): Promise<boolean> {
     if (!await ensureAppCheckToken()) return false;
+    // country and asn belong to the server (spec 1.228): a partial update without them keeps its values
+    const clientFields: Partial<SessionModel> = { ...session };
+    delete clientFields.country;
+    delete clientFields.asn;
     const key = await this.firestoreService.updateModel<SessionModel>(
-      SessionCollection, session, false, undefined, undefined, undefined, true);
+      SessionCollection, clientFields as SessionModel, false, undefined, undefined, undefined, true);
     return key !== undefined;
   }
 
   private delay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  private detectPlatform(): RegisterSessionRequest['platform'] {
+    if (!isNativePlatform()) return 'web';
+    return isIOS() ? 'ios' : 'android';
   }
 
   private detectOs(): OsName {

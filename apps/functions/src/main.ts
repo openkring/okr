@@ -372,6 +372,8 @@ export const getFlightInfo = Flighttracker.getFlightInfo;
 
 // session analytics
 export const endSession = Session.endSession;
+// session start / heartbeat with country + ASN and the session rules (security event detection, spec 1.228 §4.2)
+export { registerSession } from './security';
 
 // task notifications
 export { onTaskDocWritten } from './task/on-task-doc-written';
