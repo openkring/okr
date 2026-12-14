@@ -1,0 +1,55 @@
+{
+  "type": {
+    "loginFailedBurst": "Nombreuses connexions échouées",
+    "resetBurst": "Nombreuses réinitialisations de mot de passe",
+    "enumeration": "Essai d'adresses",
+    "rejectedBurst": "Nombreuses requêtes refusées",
+    "signInForeign": "Connexion depuis l'étranger",
+    "impossibleTravel": "Changement de lieu impossible à cette vitesse",
+    "newDevicePrivileged": "Nouvel appareil avec droits étendus",
+    "signInWhileRowing": "Connexion pendant une sortie",
+    "parallelSessions": "Connexions simultanées en différents lieux",
+    "blockedSignIn": "Connexion bloquée",
+    "export": "Données exportées",
+    "print": "Données imprimées",
+    "exportBurst": "Nombreux exports en peu de temps",
+    "exportAfterSuspicious": "Export après une connexion inhabituelle",
+    "roleChanged": "Rôle modifié",
+    "groupAdminChanged": "Direction de groupe modifiée",
+    "credentialChanged": "Identifiants modifiés",
+    "stepUp": "Confirmation supplémentaire demandée",
+    "stepUpFailed": "Confirmation supplémentaire échouée",
+    "adminAction": "Action avec droits d'administration",
+    "callDenied": "Accès refusé"
+  },
+  "severity": {
+    "info": "Pour information",
+    "low": "Faible",
+    "medium": "Moyen",
+    "high": "Élevé"
+  },
+  "status": {
+    "open": "Ouvert",
+    "acknowledged": "Pris en compte",
+    "falsePositive": "Fausse alerte",
+    "actioned": "Mesure prise"
+  },
+  "action": {
+    "acknowledge": "Prendre en compte",
+    "falsePositive": "Marquer comme fausse alerte",
+    "note": "Ajouter une note",
+    "forceLogout": "Déconnecter partout",
+    "disableAccount": "Bloquer le compte",
+    "legalHold": "Sécuriser la conservation",
+    "releaseHold": "Libérer la conservation"
+  },
+  "rule": {
+    "foreign": "Connexion depuis un pays hors des pays autorisés",
+    "travel": "Connecté peu avant depuis un autre pays",
+    "newNet": "Connexion depuis un réseau encore inconnu",
+    "newDevice": "Connexion avec un appareil encore inconnu",
+    "rowing": "Connexion pendant qu'une sortie est sur l'eau",
+    "parallel": "Connecté en même temps à un autre endroit",
+    "vpnHosting": "Connexion via un centre de données ou un fournisseur VPN"
+  }
+}

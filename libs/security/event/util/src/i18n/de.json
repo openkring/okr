@@ -1,0 +1,55 @@
+{
+  "type": {
+    "loginFailedBurst": "Viele fehlgeschlagene Anmeldungen",
+    "resetBurst": "Viele Passwort-Rücksetzungen",
+    "enumeration": "Ausprobieren von Adressen",
+    "rejectedBurst": "Viele abgewiesene Anfragen",
+    "signInForeign": "Anmeldung aus dem Ausland",
+    "impossibleTravel": "Unmöglich schneller Ortswechsel",
+    "newDevicePrivileged": "Neues Gerät bei erweiterten Rechten",
+    "signInWhileRowing": "Anmeldung während einer Ausfahrt",
+    "parallelSessions": "Gleichzeitige Anmeldungen an verschiedenen Orten",
+    "blockedSignIn": "Blockierte Anmeldung",
+    "export": "Daten exportiert",
+    "print": "Daten gedruckt",
+    "exportBurst": "Viele Exporte in kurzer Zeit",
+    "exportAfterSuspicious": "Export nach auffälliger Anmeldung",
+    "roleChanged": "Rolle geändert",
+    "groupAdminChanged": "Gruppenleitung geändert",
+    "credentialChanged": "Zugangsdaten geändert",
+    "stepUp": "Zusätzliche Bestätigung verlangt",
+    "stepUpFailed": "Zusätzliche Bestätigung gescheitert",
+    "adminAction": "Aktion mit Administrationsrechten",
+    "callDenied": "Abgewiesener Zugriff"
+  },
+  "severity": {
+    "info": "Zur Kenntnis",
+    "low": "Gering",
+    "medium": "Mittel",
+    "high": "Hoch"
+  },
+  "status": {
+    "open": "Offen",
+    "acknowledged": "Zur Kenntnis genommen",
+    "falsePositive": "Fehlalarm",
+    "actioned": "Massnahme getroffen"
+  },
+  "action": {
+    "acknowledge": "Zur Kenntnis nehmen",
+    "falsePositive": "Als Fehlalarm markieren",
+    "note": "Notiz hinzufügen",
+    "forceLogout": "Überall abmelden",
+    "disableAccount": "Konto sperren",
+    "legalHold": "Aufbewahrung sichern",
+    "releaseHold": "Aufbewahrung freigeben"
+  },
+  "rule": {
+    "foreign": "Anmeldung aus einem Land ausserhalb der erlaubten Länder",
+    "travel": "Kurz zuvor noch in einem anderen Land angemeldet",
+    "newNet": "Anmeldung über ein bisher unbekanntes Netz",
+    "newDevice": "Anmeldung mit einem bisher unbekannten Gerät",
+    "rowing": "Anmeldung, während eine Ausfahrt auf dem Wasser läuft",
+    "parallel": "Gleichzeitig an einem anderen Ort angemeldet",
+    "vpnHosting": "Anmeldung über einen Rechenzentrums- oder VPN-Anbieter"
+  }
+}

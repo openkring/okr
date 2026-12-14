@@ -1,0 +1,55 @@
+{
+  "type": {
+    "loginFailedBurst": "Many failed sign-ins",
+    "resetBurst": "Many password resets",
+    "enumeration": "Trying out addresses",
+    "rejectedBurst": "Many rejected requests",
+    "signInForeign": "Sign-in from abroad",
+    "impossibleTravel": "Impossibly fast change of location",
+    "newDevicePrivileged": "New device with extended rights",
+    "signInWhileRowing": "Sign-in during an outing",
+    "parallelSessions": "Simultaneous sign-ins in different places",
+    "blockedSignIn": "Blocked sign-in",
+    "export": "Data exported",
+    "print": "Data printed",
+    "exportBurst": "Many exports in a short time",
+    "exportAfterSuspicious": "Export after a suspicious sign-in",
+    "roleChanged": "Role changed",
+    "groupAdminChanged": "Group leadership changed",
+    "credentialChanged": "Credentials changed",
+    "stepUp": "Extra confirmation requested",
+    "stepUpFailed": "Extra confirmation failed",
+    "adminAction": "Action with administrator rights",
+    "callDenied": "Rejected access"
+  },
+  "severity": {
+    "info": "For information",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High"
+  },
+  "status": {
+    "open": "Open",
+    "acknowledged": "Acknowledged",
+    "falsePositive": "False alarm",
+    "actioned": "Action taken"
+  },
+  "action": {
+    "acknowledge": "Acknowledge",
+    "falsePositive": "Mark as false alarm",
+    "note": "Add a note",
+    "forceLogout": "Sign out everywhere",
+    "disableAccount": "Block account",
+    "legalHold": "Secure retention",
+    "releaseHold": "Release retention"
+  },
+  "rule": {
+    "foreign": "Sign-in from a country outside the allowed countries",
+    "travel": "Signed in from another country shortly before",
+    "newNet": "Sign-in from a previously unknown network",
+    "newDevice": "Sign-in with a previously unknown device",
+    "rowing": "Sign-in while an outing is on the water",
+    "parallel": "Signed in at another place at the same time",
+    "vpnHosting": "Sign-in via a data centre or VPN provider"
+  }
+}

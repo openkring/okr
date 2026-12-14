@@ -1,0 +1,55 @@
+{
+  "type": {
+    "loginFailedBurst": "Muchos inicios de sesión fallidos",
+    "resetBurst": "Muchos restablecimientos de contraseña",
+    "enumeration": "Prueba de direcciones",
+    "rejectedBurst": "Muchas solicitudes rechazadas",
+    "signInForeign": "Inicio de sesión desde el extranjero",
+    "impossibleTravel": "Cambio de lugar imposible a esa velocidad",
+    "newDevicePrivileged": "Dispositivo nuevo con derechos ampliados",
+    "signInWhileRowing": "Inicio de sesión durante una salida",
+    "parallelSessions": "Inicios de sesión simultáneos en lugares distintos",
+    "blockedSignIn": "Inicio de sesión bloqueado",
+    "export": "Datos exportados",
+    "print": "Datos impresos",
+    "exportBurst": "Muchas exportaciones en poco tiempo",
+    "exportAfterSuspicious": "Exportación tras un inicio de sesión sospechoso",
+    "roleChanged": "Rol modificado",
+    "groupAdminChanged": "Dirección de grupo modificada",
+    "credentialChanged": "Credenciales modificadas",
+    "stepUp": "Confirmación adicional solicitada",
+    "stepUpFailed": "Confirmación adicional fallida",
+    "adminAction": "Acción con derechos de administración",
+    "callDenied": "Acceso rechazado"
+  },
+  "severity": {
+    "info": "Para información",
+    "low": "Bajo",
+    "medium": "Medio",
+    "high": "Alto"
+  },
+  "status": {
+    "open": "Abierto",
+    "acknowledged": "Anotado",
+    "falsePositive": "Falsa alarma",
+    "actioned": "Medida tomada"
+  },
+  "action": {
+    "acknowledge": "Anotar",
+    "falsePositive": "Marcar como falsa alarma",
+    "note": "Añadir una nota",
+    "forceLogout": "Cerrar sesión en todas partes",
+    "disableAccount": "Bloquear la cuenta",
+    "legalHold": "Asegurar la conservación",
+    "releaseHold": "Liberar la conservación"
+  },
+  "rule": {
+    "foreign": "Inicio de sesión desde un país fuera de los permitidos",
+    "travel": "Sesión iniciada poco antes desde otro país",
+    "newNet": "Inicio de sesión desde una red aún desconocida",
+    "newDevice": "Inicio de sesión con un dispositivo aún desconocido",
+    "rowing": "Inicio de sesión mientras una salida está en el agua",
+    "parallel": "Sesión iniciada al mismo tiempo en otro lugar",
+    "vpnHosting": "Inicio de sesión desde un centro de datos o proveedor de VPN"
+  }
+}

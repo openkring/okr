@@ -1,0 +1,55 @@
+{
+  "type": {
+    "loginFailedBurst": "Molti accessi falliti",
+    "resetBurst": "Molti ripristini della password",
+    "enumeration": "Tentativi con vari indirizzi",
+    "rejectedBurst": "Molte richieste respinte",
+    "signInForeign": "Accesso dall'estero",
+    "impossibleTravel": "Cambio di luogo impossibile a questa velocità",
+    "newDevicePrivileged": "Nuovo dispositivo con diritti estesi",
+    "signInWhileRowing": "Accesso durante un'uscita",
+    "parallelSessions": "Accessi simultanei in luoghi diversi",
+    "blockedSignIn": "Accesso bloccato",
+    "export": "Dati esportati",
+    "print": "Dati stampati",
+    "exportBurst": "Molte esportazioni in poco tempo",
+    "exportAfterSuspicious": "Esportazione dopo un accesso sospetto",
+    "roleChanged": "Ruolo modificato",
+    "groupAdminChanged": "Direzione del gruppo modificata",
+    "credentialChanged": "Credenziali modificate",
+    "stepUp": "Conferma aggiuntiva richiesta",
+    "stepUpFailed": "Conferma aggiuntiva non riuscita",
+    "adminAction": "Azione con diritti di amministrazione",
+    "callDenied": "Accesso respinto"
+  },
+  "severity": {
+    "info": "Per informazione",
+    "low": "Basso",
+    "medium": "Medio",
+    "high": "Alto"
+  },
+  "status": {
+    "open": "Aperto",
+    "acknowledged": "Preso in carico",
+    "falsePositive": "Falso allarme",
+    "actioned": "Misura adottata"
+  },
+  "action": {
+    "acknowledge": "Prendere in carico",
+    "falsePositive": "Segna come falso allarme",
+    "note": "Aggiungi una nota",
+    "forceLogout": "Disconnetti ovunque",
+    "disableAccount": "Blocca l'account",
+    "legalHold": "Assicura la conservazione",
+    "releaseHold": "Rilascia la conservazione"
+  },
+  "rule": {
+    "foreign": "Accesso da un paese non tra quelli consentiti",
+    "travel": "Collegato poco prima da un altro paese",
+    "newNet": "Accesso da una rete finora sconosciuta",
+    "newDevice": "Accesso con un dispositivo finora sconosciuto",
+    "rowing": "Accesso mentre un'uscita è sull'acqua",
+    "parallel": "Collegato contemporaneamente in un altro luogo",
+    "vpnHosting": "Accesso tramite un data center o un fornitore VPN"
+  }
+}

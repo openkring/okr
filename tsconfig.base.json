@@ -372,6 +372,7 @@
       "@okr/security-audit-data-access": ["libs/security/audit/data-access/src/index.ts"],
       "@okr/security-audit-feature": ["libs/security/audit/feature/src/index.ts"],
       "@okr/security-audit-util": ["libs/security/audit/util/src/index.ts"],
+      "@okr/security-event-util": ["libs/security/event/util/src/index.ts"],
       "@okr/security-processing-data-access": ["libs/security/processing/data-access/src/index.ts"],
       "@okr/security-processing-feature": ["libs/security/processing/feature/src/index.ts"],
       "@okr/security-processing-ui": ["libs/security/processing/ui/src/index.ts"],
