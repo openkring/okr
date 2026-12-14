@@ -6,7 +6,9 @@ import { AvatarCollection, LocationCollection } from '@okr/shared-models';
 import { isRegisterLocation } from '@okr/shared-util-functions';
 
 import { getLocationAvatarCatalog } from './location-avatar.catalog';
-import { ExistingAvatar, LocationLike, locationAvatarDocId, planLocationAvatar } from './location-avatar.util';
+import {
+  ExistingAvatar, LocationLike, isImportedSharedPlace, locationAvatarDocId, planLocationAvatar,
+} from './location-avatar.util';
 
 /**
  * Keeps the shared avatar `avatars/location.<okey>` in step with the location: the Gemeinde's coat
@@ -23,6 +25,8 @@ export const onLocationWritten = onDocumentWritten(
     const before = event.data?.before.data() as (LocationLike & { tenants?: string[] }) | undefined;
     const after = event.data?.after.data() as (LocationLike & { tenants?: string[] }) | undefined;
     if (isRegisterLocation(before) || isRegisterLocation(after)) return;
+    // imported shared places (spec 1.229 §8.2): the import script owns their avatar
+    if (isImportedSharedPlace(before ?? {}) || isImportedSharedPlace(after ?? {})) return;
     if (before && after && before.name === after.name && before.address === after.address) return;
 
     const db = getFirestore();
