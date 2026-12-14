@@ -571,7 +571,7 @@ export const DiaryStore = signalStore(
     ): Promise<{ location: LocationModel; created: boolean } | undefined> => {
       if (choice.kind === 'existing') return { location: choice.location, created: false };
       if (choice.kind === 'shared') {
-        const shared = await whileLoading(() => firstValueFrom(store.locationService.read(choice.key)).catch(() => undefined));
+        const shared = await whileLoading(() => firstValueFrom(store.locationService.read(choice.key).pipe(timeout(5000))).catch(() => undefined));
         if (!shared) void store.alertService.showToast(store.i18n.locationSearch_sharedGone());
         return shared ? { location: shared, created: false } : undefined;
       }
@@ -582,7 +582,8 @@ export const DiaryStore = signalStore(
         // a hit that IS a shared place (municipality, locality) links it; any other hit is created below the shared city it lies in
         const shared = await whileLoading(() => sharedPlaceOf(hit));
         if (shared.link) {
-          const linked = await whileLoading(() => firstValueFrom(store.locationService.read(shared.link as string)).catch(() => undefined));
+          const linked = await whileLoading(() => firstValueFrom(store.locationService.read(shared.link as string).pipe(timeout(5000))).catch(() => undefined));
+          // a missing doc or a read that times out falls through to creating the place; the user is not told
           if (linked) return { location: linked, created: false };
         }
         seed = placeHitToLocation(hit, tenantId);

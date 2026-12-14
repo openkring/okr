@@ -30,6 +30,14 @@ describe('sharedPlaceForHit', () => {
     expect(sharedPlaceForHit(hit({ name: 'Elm GL', kind: 'locality', typeLabel: 'Ort', canton: 'GL', municipality: 'Glarus Süd' }), INDEX))
       .toEqual({ link: 'chl-1631-elm' });
   });
+  it('does not link a same-named locality under another municipality', () => {
+    expect(sharedPlaceForHit(hit({ name: 'Elm GL', kind: 'locality', canton: 'GL', municipality: 'Naters' }), INDEX).link).toBeUndefined();
+  });
+  it('links no locality without a canton when two of that name exist', () => {
+    const twins = [...INDEX, entry('chl-9-elm', 'Elm', 'Elm, Glarus Süd, Bern, Switzerland', 'locality')];
+    expect(sharedPlaceForHit(hit({ name: 'Elm', kind: 'locality', canton: '', municipality: 'Glarus Süd' }), twins).link).toBeUndefined();
+    expect(sharedPlaceForHit(hit({ name: 'Elm', kind: 'locality', canton: '', municipality: 'Glarus Süd' }), INDEX)).toEqual({ link: 'chl-1631-elm' });
+  });
   it('falls back to the municipality as parent when the locality is not in the index', () => {
     expect(sharedPlaceForHit(hit({ name: 'Sulzbach GL', kind: 'locality', canton: 'GL', municipality: 'Glarus Süd' }), INDEX))
       .toEqual({ parentKey: 'ch-1631' });

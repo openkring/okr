@@ -34,6 +34,8 @@ const SEARCH_URL = 'https://api3.geo.admin.ch/rest/services/api/SearchServer';
 const MAX_HITS = 8;
 const MAX_TEXT = 100;
 const DEDUPE_KM = 0.5;
+/** gg25 featureIds from 9000 up are lake areas, not municipalities */
+const BFS_MUNICIPALITY_MAX = 9000;
 
 const WATER = new Set(['See', 'Fliessgewaesser']);
 const MOUNTAIN = new Set(['Gipfel', 'Hauptgipfel', 'Huegel', 'Haupthuegel']);
@@ -78,7 +80,7 @@ function mapRow(origin: string, label: string, lat: number, lng: number, feature
     const kind: PlaceKind = isLakeArea(name) ? 'water' : 'municipality';
     const typeLabel = kind === 'water' ? 'See' : '';
     const bfs = Number(featureId);
-    const bfsNr = kind === 'municipality' && Number.isInteger(bfs) && bfs > 0 ? { bfsNr: bfs } : {};
+    const bfsNr = kind === 'municipality' && Number.isInteger(bfs) && bfs > 0 && bfs < BFS_MUNICIPALITY_MAX ? { bfsNr: bfs } : {};
     return m ? { ...base, name: `${name} ${m[2]}`, kind, typeLabel, canton: m[2], ...bfsNr } : { ...base, name, kind, typeLabel, ...bfsNr };
   }
   if (origin === 'gazetteer') {

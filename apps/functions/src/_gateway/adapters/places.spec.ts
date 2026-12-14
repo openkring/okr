@@ -25,6 +25,10 @@ describe('mapPlaces', () => {
     // a gg25 lake area has a featureId too, but is no municipality
     const lake = mapPlaces(zuerichsee, { text: 'Zürichsee' }).find((h) => h.name === 'Zürichsee ZH');
     expect(lake?.bfsNr).toBeUndefined();
+    // featureId 9051 is in the lake range (9xxx), whatever the name looks like
+    const [lakeLike] = mapPlaces(body({ attrs: { origin: 'gg25', label: '<b>Seeheim (ZH)</b>', lat: 47, lon: 8, featureId: '9051' } }), { text: 'Seeheim' });
+    expect(lakeLike).toMatchObject({ kind: 'municipality' });
+    expect(lakeLike.bfsNr).toBeUndefined();
     const [noId] = mapPlaces(body(row('gg25', '<b>Uetikon am See (ZH)</b>')), { text: 'Uetikon' });
     expect(noId.bfsNr).toBeUndefined();
   });

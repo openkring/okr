@@ -53,8 +53,10 @@ export function sharedPlaceForHit(hit: PlaceHit, entries: PlaceIndexEntry[]): Sh
   if (!municipality) return {};
   if (hit.kind === 'locality') {
     const name = bareName(hit);
-    const locality = entries.find(e => e.t === 'locality' && normalizePlaceText(e.n) === name && segmentsOf(e)[1] === municipality
+    const localities = entries.filter(e => e.t === 'locality' && normalizePlaceText(e.n) === name && segmentsOf(e)[1] === municipality
       && (!hit.canton || inCanton(e, hit.canton)));
+    // without a canton two same-named localities cannot be told apart
+    const locality = localities.length === 1 ? localities[0] : undefined;
     if (locality) return { link: locality.k };
   }
   let cities = entries.filter(e => e.t === 'city' && normalizePlaceText(e.n) === municipality);
