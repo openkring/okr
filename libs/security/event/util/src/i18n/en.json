@@ -35,13 +35,13 @@
     "actioned": "Action taken"
   },
   "action": {
-    "acknowledge": "Acknowledge",
-    "falsePositive": "Mark as false alarm",
+    "acknowledge": "Acknowledged",
+    "falsePositive": "Mark as harmless",
     "note": "Add a note",
-    "forceLogout": "Sign out everywhere",
+    "forceLogout": "Force sign-out",
     "disableAccount": "Block account",
-    "legalHold": "Secure retention",
-    "releaseHold": "Release retention"
+    "legalHold": "Secure evidence",
+    "releaseHold": "Release evidence hold"
   },
   "rule": {
     "foreign": "Sign-in from a country outside the allowed countries",
@@ -51,5 +51,90 @@
     "rowing": "Sign-in while an outing is on the water",
     "parallel": "Signed in at another place at the same time",
     "vpnHosting": "Sign-in via a data centre or VPN provider"
+  },
+  "page": {
+    "title": "Security",
+    "empty": "There are no security events in this period.",
+    "notOperator": "This page is only available to the operator.",
+    "openCounts": "open: {high} high, {medium} medium",
+    "filter": {
+      "all": "All",
+      "severity": "Severity",
+      "type": "Type",
+      "status": "Status",
+      "from": "From",
+      "to": "To"
+    },
+    "col": {
+      "time": "Time",
+      "severity": "Severity",
+      "type": "Type",
+      "subject": "Person or address",
+      "country": "Country",
+      "count": "Count"
+    },
+    "detail": {
+      "title": "Security event",
+      "actions": "Actions"
+    },
+    "field": {
+      "created": "Detected on",
+      "status": "Status",
+      "severity": "Severity",
+      "score": "Score",
+      "type": "Type",
+      "person": "Person",
+      "login": "Sign-in name",
+      "ip": "IP address",
+      "country": "Country",
+      "network": "Network",
+      "userAgent": "Device and browser",
+      "count": "Attempts",
+      "handled": "Handled",
+      "note": "Note",
+      "legalHold": "Evidence secured",
+      "details": "More details"
+    },
+    "rules": {
+      "title": "Rules that fired",
+      "empty": "No rule fired."
+    },
+    "history": {
+      "title": "History",
+      "empty": "No entries yet.",
+      "verified": "History verified",
+      "broken": "History damaged from entry {index}",
+      "unverified": "The history could not be verified."
+    },
+    "activity": {
+      "title": "Activity ±7 days",
+      "empty": "No activity in this period."
+    },
+    "yes": "yes",
+    "no": "no",
+    "cancel": "Cancel",
+    "ok": "Yes, continue",
+    "confirm": {
+      "forceLogout": "This signs {name} out on all devices. Continue?",
+      "disableAccount": "{name} will no longer be able to sign in until the account is released again. Continue?"
+    },
+    "result": {
+      "done": "Done.",
+      "failed": "That did not work. Please try again.",
+      "partial": "The action did not succeed or only partly. The history shows what happened.",
+      "denied": "You do not have the rights for this.",
+      "ownAccount": "You cannot sign out or block your own account here.",
+      "noUser": "This event does not concern a specific person.",
+      "notFound": "This event no longer exists."
+    },
+    "note": {
+      "title": "Add a note",
+      "label": "Note",
+      "placeholder": "What did you find?",
+      "save": "Save note"
+    },
+    "validation": {
+      "noteRequired": "Please write a note."
+    }
   }
 }

@@ -301,6 +301,10 @@
         "label": "Attribution aux mandants",
         "effect": "Définit quelles personnes, organisations et ressources sont visibles dans quelle app."
       },
+      "security": {
+        "label": "Sécurité",
+        "effect": "Affiche les connexions et accès inhabituels de toutes les apps ; tu peux les examiner et agir."
+      },
       "activity": {
         "label": "Activités du système",
         "effect": "Montre ce qui s'est passé récemment dans le système."

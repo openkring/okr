@@ -35,13 +35,13 @@
     "actioned": "Massnahme getroffen"
   },
   "action": {
-    "acknowledge": "Zur Kenntnis nehmen",
-    "falsePositive": "Als Fehlalarm markieren",
+    "acknowledge": "Zur Kenntnis genommen",
+    "falsePositive": "Als harmlos markieren",
     "note": "Notiz hinzufügen",
-    "forceLogout": "Überall abmelden",
+    "forceLogout": "Abmelden erzwingen",
     "disableAccount": "Konto sperren",
-    "legalHold": "Aufbewahrung sichern",
-    "releaseHold": "Aufbewahrung freigeben"
+    "legalHold": "Beweise sichern",
+    "releaseHold": "Sicherung aufheben"
   },
   "rule": {
     "foreign": "Anmeldung aus einem Land ausserhalb der erlaubten Länder",
@@ -51,5 +51,90 @@
     "rowing": "Anmeldung, während eine Ausfahrt auf dem Wasser läuft",
     "parallel": "Gleichzeitig an einem anderen Ort angemeldet",
     "vpnHosting": "Anmeldung über einen Rechenzentrums- oder VPN-Anbieter"
+  },
+  "page": {
+    "title": "Sicherheit",
+    "empty": "In diesem Zeitraum gibt es keine Sicherheitsereignisse.",
+    "notOperator": "Diese Seite steht nur dem Betreiber zur Verfügung.",
+    "openCounts": "offen: {high} hoch, {medium} mittel",
+    "filter": {
+      "all": "Alle",
+      "severity": "Schwere",
+      "type": "Art",
+      "status": "Status",
+      "from": "Von",
+      "to": "Bis"
+    },
+    "col": {
+      "time": "Zeit",
+      "severity": "Schwere",
+      "type": "Art",
+      "subject": "Person oder Adresse",
+      "country": "Land",
+      "count": "Anzahl"
+    },
+    "detail": {
+      "title": "Sicherheitsereignis",
+      "actions": "Aktionen"
+    },
+    "field": {
+      "created": "Erkannt am",
+      "status": "Status",
+      "severity": "Schwere",
+      "score": "Punkte",
+      "type": "Art",
+      "person": "Person",
+      "login": "Anmeldename",
+      "ip": "IP-Adresse",
+      "country": "Land",
+      "network": "Netz",
+      "userAgent": "Gerät und Browser",
+      "count": "Anzahl Versuche",
+      "handled": "Bearbeitet",
+      "note": "Notiz",
+      "legalHold": "Beweise gesichert",
+      "details": "Weitere Angaben"
+    },
+    "rules": {
+      "title": "Ausgelöste Regeln",
+      "empty": "Keine Regel ausgelöst."
+    },
+    "history": {
+      "title": "Verlauf",
+      "empty": "Noch keine Einträge.",
+      "verified": "Verlauf geprüft",
+      "broken": "Verlauf beschädigt ab Eintrag {index}",
+      "unverified": "Der Verlauf konnte nicht geprüft werden."
+    },
+    "activity": {
+      "title": "Aktivitäten ±7 Tage",
+      "empty": "Keine Aktivitäten in diesem Zeitraum."
+    },
+    "yes": "ja",
+    "no": "nein",
+    "cancel": "Abbrechen",
+    "ok": "Ja, weiter",
+    "confirm": {
+      "forceLogout": "Damit wird {name} auf allen Geräten abgemeldet. Weiter?",
+      "disableAccount": "Damit kann sich {name} nicht mehr anmelden, bis das Konto wieder freigegeben wird. Weiter?"
+    },
+    "result": {
+      "done": "Erledigt.",
+      "failed": "Das hat nicht geklappt. Bitte versuch es nochmals.",
+      "partial": "Die Aktion ist nicht oder nur teilweise gelungen. Im Verlauf steht, was passiert ist.",
+      "denied": "Dafür fehlen dir die Rechte.",
+      "ownAccount": "Dein eigenes Konto kannst du hier nicht abmelden oder sperren.",
+      "noUser": "Dieses Ereignis betrifft keine bestimmte Person.",
+      "notFound": "Dieses Ereignis gibt es nicht mehr."
+    },
+    "note": {
+      "title": "Notiz hinzufügen",
+      "label": "Notiz",
+      "placeholder": "Was hast du festgestellt?",
+      "save": "Notiz speichern"
+    },
+    "validation": {
+      "noteRequired": "Bitte schreib eine Notiz."
+    }
   }
 }

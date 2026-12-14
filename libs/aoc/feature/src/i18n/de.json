@@ -301,6 +301,10 @@
         "label": "Mandanten-Zuteilung",
         "effect": "Legt fest, welche Personen, Organisationen und Ressourcen in welcher App sichtbar sind."
       },
+      "security": {
+        "label": "Sicherheit",
+        "effect": "Zeigt auffällige Anmeldungen und Zugriffe aller Apps; du kannst sie prüfen und Massnahmen treffen."
+      },
       "activity": {
         "label": "System-Aktivitäten",
         "effect": "Zeigt, was zuletzt im System passiert ist."

@@ -35,13 +35,13 @@
     "actioned": "Mesure prise"
   },
   "action": {
-    "acknowledge": "Prendre en compte",
-    "falsePositive": "Marquer comme fausse alerte",
+    "acknowledge": "Pris en compte",
+    "falsePositive": "Marquer comme inoffensif",
     "note": "Ajouter une note",
-    "forceLogout": "Déconnecter partout",
+    "forceLogout": "Forcer la déconnexion",
     "disableAccount": "Bloquer le compte",
-    "legalHold": "Sécuriser la conservation",
-    "releaseHold": "Libérer la conservation"
+    "legalHold": "Sécuriser les preuves",
+    "releaseHold": "Lever la sécurisation"
   },
   "rule": {
     "foreign": "Connexion depuis un pays hors des pays autorisés",
@@ -51,5 +51,90 @@
     "rowing": "Connexion pendant qu'une sortie est sur l'eau",
     "parallel": "Connecté en même temps à un autre endroit",
     "vpnHosting": "Connexion via un centre de données ou un fournisseur VPN"
+  },
+  "page": {
+    "title": "Sécurité",
+    "empty": "Aucun événement de sécurité pendant cette période.",
+    "notOperator": "Cette page est réservée à l'exploitant.",
+    "openCounts": "ouverts : {high} élevés, {medium} moyens",
+    "filter": {
+      "all": "Tous",
+      "severity": "Gravité",
+      "type": "Type",
+      "status": "Statut",
+      "from": "Du",
+      "to": "Au"
+    },
+    "col": {
+      "time": "Heure",
+      "severity": "Gravité",
+      "type": "Type",
+      "subject": "Personne ou adresse",
+      "country": "Pays",
+      "count": "Nombre"
+    },
+    "detail": {
+      "title": "Événement de sécurité",
+      "actions": "Actions"
+    },
+    "field": {
+      "created": "Détecté le",
+      "status": "Statut",
+      "severity": "Gravité",
+      "score": "Points",
+      "type": "Type",
+      "person": "Personne",
+      "login": "Identifiant",
+      "ip": "Adresse IP",
+      "country": "Pays",
+      "network": "Réseau",
+      "userAgent": "Appareil et navigateur",
+      "count": "Tentatives",
+      "handled": "Traité",
+      "note": "Note",
+      "legalHold": "Preuves sécurisées",
+      "details": "Autres indications"
+    },
+    "rules": {
+      "title": "Règles déclenchées",
+      "empty": "Aucune règle déclenchée."
+    },
+    "history": {
+      "title": "Historique",
+      "empty": "Pas encore d'entrées.",
+      "verified": "Historique vérifié",
+      "broken": "Historique endommagé à partir de l'entrée {index}",
+      "unverified": "L'historique n'a pas pu être vérifié."
+    },
+    "activity": {
+      "title": "Activités ±7 jours",
+      "empty": "Aucune activité pendant cette période."
+    },
+    "yes": "oui",
+    "no": "non",
+    "cancel": "Annuler",
+    "ok": "Oui, continuer",
+    "confirm": {
+      "forceLogout": "{name} sera déconnecté·e sur tous ses appareils. Continuer ?",
+      "disableAccount": "{name} ne pourra plus se connecter jusqu'à ce que le compte soit débloqué. Continuer ?"
+    },
+    "result": {
+      "done": "C'est fait.",
+      "failed": "Cela n'a pas fonctionné. Réessaie.",
+      "partial": "L'action n'a pas abouti ou seulement en partie. L'historique indique ce qui s'est passé.",
+      "denied": "Tu n'as pas les droits pour cela.",
+      "ownAccount": "Tu ne peux pas déconnecter ou bloquer ton propre compte ici.",
+      "noUser": "Cet événement ne concerne pas une personne précise.",
+      "notFound": "Cet événement n'existe plus."
+    },
+    "note": {
+      "title": "Ajouter une note",
+      "label": "Note",
+      "placeholder": "Qu'as-tu constaté ?",
+      "save": "Enregistrer la note"
+    },
+    "validation": {
+      "noteRequired": "Écris une note, s'il te plaît."
+    }
   }
 }

@@ -37,6 +37,7 @@ writes each run to `activities` (`scope: 'aoc'`), and the card shows the last ru
 | Privacy Audit | `/security/privacy-audit` | Checks the privacy protection (`@okr/security-audit-feature`) |
 | IBAN-Bestand | operation `iban` | Lists the persons and organisations with an IBAN on file, as a report |
 | Mandanten-Zuteilung | `/operator/allocation` | Operator only (bka) |
+| Sicherheit | `/operator/security` | Security events of every tenant, operator only (bka; `@okr/security-event-feature`, spec 1.228) |
 
 ### Betrieb
 
@@ -107,6 +108,7 @@ The operator is a caller whose `users` doc has tenants exactly `['bka']` and `ro
 
 - Mandanten-Zuteilung (`/operator/allocation`, bka-app only; `allocateTenant`, `getAllocationEmails`)
 - Chat-Wartung (Betreiber) (`/operator/chat`, bka-app only)
+- Sicherheit (`/operator/security`, bka-app only; reads `security-events` / `security-activity`, acts through `handleSecurityEvent`)
 - UHU-Moderation (`/private/uhu/moderation`; the page, the rules and `moderateUhu` / `reviewUhuEntry` admit moderators — the operator or `roles.uhuModerator`)
 - Paket-Schwachstellen (Betreiber) (operation `packageScan`; the callable `checkFunctionPackages`, bka-app only)
 - E-Mail-Ereignisse (the `emailEvents` read rule)
