@@ -124,12 +124,15 @@ test('--write without --plan is refused; ~ is expanded', () => {
   assert.equal(parseArgs(['--write', '--plan=~/runs/p.json'], '/home/u').plan, '/home/u/runs/p.json');
   assert.equal(expandHome('~', '/home/u'), '/home/u');
   assert.equal(expandHome('/abs/~x', '/home/u'), '/abs/~x');
-  assert.deepEqual(parseArgs([], '/h'), { write: false, update: false, confirmProposed: false, retireGemeinden: false, plan: undefined });
+  assert.deepEqual(parseArgs([], '/h'), { write: false, update: false, confirmProposed: false, retireGemeinden: false, functionsDeployed: false, plan: undefined });
   assert.equal(parseArgs(['--confirm-proposed'], '/h').confirmProposed, true);
   assert.throws(() => parseArgs(['--wirte'], '/h'), /unknown argument/);
   assert.throws(() => parseArgs(['--write', '--plan=/p', '--update'], '/h'), /--update/);
-  assert.deepEqual(parseArgs(['--retire-gemeinden', '--write'], '/h'), { write: true, update: false, confirmProposed: false, retireGemeinden: true, plan: undefined });
+  assert.deepEqual(parseArgs(['--retire-gemeinden', '--write', '--functions-deployed'], '/h'), { write: true, update: false, confirmProposed: false, retireGemeinden: true, functionsDeployed: true, plan: undefined });
   assert.throws(() => parseArgs(['--retire-gemeinden', '--plan=/p'], '/h'), /stands alone/);
+  assert.throws(() => parseArgs(['--retire-gemeinden', '--write'], '/h'), /needs --functions-deployed.*deploy functions -> import --write.*backfill.*--retire-gemeinden --write --functions-deployed/);
+  assert.throws(() => parseArgs(['--functions-deployed'], '/h'), /belongs to --retire-gemeinden/);
+  assert.equal(parseArgs(['--retire-gemeinden'], '/h').retireGemeinden, true); // dry run needs no flag
 });
 
 // ---- batches ------------------------------------------------------------------------------------------------------
@@ -337,16 +340,34 @@ test('applyImportPlan writes the parent-only parentKey of tenant docs after the 
   for (const i of linkIdx) assert.ok(i > avatarAt, 'parent link written before the avatar docs');
 });
 
-test('--retire-gemeinden: refuses while avatars point into general/gemeinden/, dry run without --write, deletes with it', () => {
-  const none = [['location.a', { storagePath: 'general/wikimedia/Q1.svg' }], ['location.b', { storagePath: 'tenant/bka/x.png' }]];
-  assert.deepEqual(planRetireGemeinden(none, true), { action: 'delete', left: [] });
-  assert.deepEqual(planRetireGemeinden(none, false), { action: 'dry-run', left: [] });
-  const some = [...none, ['location.d', { storagePath: 'general/gemeinden/zh/x.png' }], ['location.c', { storagePath: 'general/gemeinden/be/y.png', isArchived: true }]];
+test('--retire-gemeinden: orphans never block, tenant and shared avatars do; labels; dry run deletes nothing', () => {
+  const locations = new Map([
+    ['t1', { tenants: ['bka'], type: 'address', name: 'Hut' }],
+    ['ch-1', { tenants: ['system'], type: 'city', name: 'Naters' }],
+    ['ok', { tenants: ['bka'], type: 'address' }],
+  ]);
+  const g = (okey) => [`location.${okey}`, { storagePath: `general/gemeinden/zh/${okey}.png` }];
+  const fine = [['location.ok', { storagePath: 'general/wikimedia/Q1.svg' }], ['location.hand', { storagePath: 'tenant/bka/x.png' }]];
+  // nothing left: delete with write, dry run without
+  assert.deepEqual(planRetireGemeinden(fine, locations, true), { action: 'delete', orphans: [], blocking: [], deleteOrphans: false });
+  assert.equal(planRetireGemeinden(fine, locations, false).action, 'dry-run');
+  // an orphan alone: with write its avatar doc goes first, then the prefix; without write nothing is deleted
+  const orphanOnly = [...fine, g('gone')];
+  const w = planRetireGemeinden(orphanOnly, locations, true);
+  assert.equal(w.action, 'delete');
+  assert.equal(w.deleteOrphans, true);
+  assert.deepEqual(w.orphans.map((o) => [o.id, o.kind]), [['location.gone', 'orphan']]);
+  const d = planRetireGemeinden(orphanOnly, locations, false);
+  assert.equal(d.action, 'dry-run');
+  assert.equal(d.deleteOrphans, false);
+  // orphan + tenant (+ shared): refuse, list all with labels; orphans are not counted as blocking
+  const mixed = [...fine, g('gone'), g('t1'), g('ch-1'), ['location.archived-orphan', { storagePath: 'general/gemeinden/be/y.png', isArchived: true }]];
   for (const write of [true, false]) {
-    assert.deepEqual(planRetireGemeinden(some, write), {
-      action: 'refuse',
-      left: [{ id: 'location.c', storagePath: 'general/gemeinden/be/y.png' }, { id: 'location.d', storagePath: 'general/gemeinden/zh/x.png' }],
-    });
+    const r = planRetireGemeinden(mixed, locations, write);
+    assert.equal(r.action, 'refuse');
+    assert.deepEqual(r.blocking.map((x) => [x.id, x.kind, x.name]), [['location.ch-1', 'shared', 'Naters'], ['location.t1', 'tenant', 'Hut']]);
+    assert.deepEqual(r.orphans.map((x) => x.id), ['location.archived-orphan', 'location.gone']);
+    assert.equal(r.deleteOrphans, write);
   }
 });
 

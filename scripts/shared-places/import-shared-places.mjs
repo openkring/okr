@@ -18,7 +18,7 @@
  *   node scripts/shared-places/import-shared-places.mjs --update                         # yearly update, dry run
  *   node scripts/shared-places/import-shared-places.mjs --write --plan=~/okr-runs/shared-places/<date>-plan.json
  *   node scripts/shared-places/import-shared-places.mjs --retire-gemeinden               # dry run: counts the avatars still under general/gemeinden/
- *   node scripts/shared-places/import-shared-places.mjs --retire-gemeinden --write       # deletes general/gemeinden/, only when that count is 0
+ *   node scripts/shared-places/import-shared-places.mjs --retire-gemeinden --write --functions-deployed   # deletes general/gemeinden/, only when that count is 0
  *
  * Needs application-default credentials (`gcloud auth application-default login`).
  */
@@ -35,10 +35,10 @@ import { fileURLToPath } from 'node:url';
 
 import { buildSharedRows, unmatchedTowns, unresolvedLocalities } from './build.logic.mjs';
 import {
-  CREDITS_PATH, GEMEINDEN_PREFIX, INDEX_FILE, LAENDER_DIR, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
+  BATCH_LIMIT, CREDITS_PATH, GEMEINDEN_PREFIX, INDEX_FILE, LAENDER_DIR, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
   alignFreshRows, applyImportPlan, assembleAvatars, avatarWrites, countReferences, finalUpdateRows, gemeindenLeft, indexEntries,
   installWriteGuard, laenderMisses, locationWrites, pickPlaceAvatar, mergesWithTargets, parentLinks, parseArgs, planCounts, referenceSelects,
-  planRetireGemeinden, sha256, storedRows,
+  BACKFILL_COMMAND, RETIRE_ORDER, planRetireGemeinden, chunks, sha256, storedRows,
 } from './import.logic.mjs';
 import { applyPlan, planAdoptions, planDiff } from './match.logic.mjs';
 import {
@@ -393,8 +393,7 @@ function report(plan) {
   return { text: L.join('\n'), counts: c };
 }
 
-async function dryRun() {
-  // nothing below may write to Firestore; Storage is never opened in a dry run
+function installFirestoreWriteGuard() {
   installWriteGuard([
     [WriteBatch.prototype, ['set', 'update', 'create', 'delete', 'commit']],
     [DocumentReference.prototype, ['set', 'update', 'create', 'delete']],
@@ -403,6 +402,11 @@ async function dryRun() {
     [Transaction.prototype, ['set', 'update', 'create', 'delete']],
     [BulkWriter.prototype, ['set', 'update', 'create', 'delete']],
   ]);
+}
+
+async function dryRun() {
+  // nothing below may write to Firestore; Storage is never opened in a dry run
+  installFirestoreWriteGuard();
   const dir = cacheDir();
   console.log(`Sources → ${dir}`);
   const sources = loadSources(await downloadAll(dir));
@@ -451,17 +455,35 @@ async function write() {
 // ---- retire the alpenfahnen ---------------------------------------------------------------------------------------
 
 async function retireGemeinden() {
+  if (!args.write) installFirestoreWriteGuard(); // a dry run reads only
   const snap = await db.collection(AVATARS).where('__name__', '>=', 'location.').where('__name__', '<', 'location.\uf8ff').get();
-  const decision = planRetireGemeinden(snap.docs.map((d) => [d.id, d.data()]), args.write);
-  console.log(`${snap.size} location avatars read; ${decision.left.length} point into ${GEMEINDEN_PREFIX}`);
+  const locSnap = await db.collection(LOCATIONS).select('tenants', 'type', 'name').get();
+  const locations = new Map(locSnap.docs.map((d) => [d.id, d.data()]));
+  const decision = planRetireGemeinden(snap.docs.map((d) => [d.id, d.data()]), locations, args.write);
+  const label = (g) => `  ${g.kind.padEnd(6)} ${g.id} ${g.storagePath}${g.name ? `  (${g.name})` : ''}`;
+  console.log(`${snap.size} location avatars read; under ${GEMEINDEN_PREFIX}: ${decision.orphans.length} orphan, ${decision.blocking.length} blocking`);
+  for (const g of [...decision.orphans, ...decision.blocking]) console.log(label(g));
+  if (decision.deleteOrphans) {
+    for (const c of chunks(decision.orphans, BATCH_LIMIT)) {
+      const b = db.batch();
+      for (const o of c) b.delete(db.collection(AVATARS).doc(o.id)); // avatar docs only, never a location
+      await b.commit();
+    }
+    console.log(`Deleted ${decision.orphans.length} orphan avatar docs.`);
+  } else if (decision.orphans.length) {
+    console.log(`Orphans (no location doc) do not block; --write would delete these ${decision.orphans.length} avatar docs first.`);
+  }
   if (decision.action === 'refuse') {
-    for (const g of decision.left) console.log(`  ${g.id} ${g.storagePath}`);
-    fail(`${decision.left.length} avatars still point into ${GEMEINDEN_PREFIX}; nothing deleted. Run the import (--write --plan=…) or the backfill first.`);
+    const tenant = decision.blocking.filter((g) => g.kind === 'tenant').length;
+    const shared = decision.blocking.filter((g) => g.kind === 'shared').length;
+    if (tenant) console.error(`${tenant} tenant avatars: run the backfill (dry run, then --write): ${BACKFILL_COMMAND}`);
+    if (shared) console.error(`${shared} shared-place avatars (okey and name above): handle by hand, e.g. rerun the import --write --plan=<file>.`);
+    fail(`${decision.blocking.length} avatars still point into ${GEMEINDEN_PREFIX}; files not deleted. Order: ${RETIRE_ORDER}`);
   }
   const bucket = storageBucket(); // without --write every Storage write method is blocked
   const [files] = await bucket.getFiles({ prefix: GEMEINDEN_PREFIX });
   if (decision.action === 'dry-run') {
-    console.log(`DRY RUN: would delete ${files.length} files under ${GEMEINDEN_PREFIX}. Nothing deleted; add --write to delete them.`);
+    console.log(`DRY RUN: would delete ${files.length} files under ${GEMEINDEN_PREFIX}. Nothing deleted; add --write --functions-deployed to delete them.`);
     return;
   }
   await bucket.deleteFiles({ prefix: GEMEINDEN_PREFIX, force: true });

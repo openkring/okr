@@ -46,19 +46,24 @@ export function expandHome(p, home) {
 /**
  * CLI flags. Throws on an unknown flag and when `--write` comes without `--plan=<file>`: a write applies exactly a
  * reviewed plan file and never builds one itself.
- * @returns {{ write: boolean, update: boolean, confirmProposed: boolean, retireGemeinden: boolean, plan?: string }}
+ * @returns {{ write: boolean, update: boolean, confirmProposed: boolean, retireGemeinden: boolean, functionsDeployed: boolean, plan?: string }}
  */
 export function parseArgs(argv, home) {
-  const out = { write: false, update: false, confirmProposed: false, retireGemeinden: false, plan: undefined };
+  const out = { write: false, update: false, confirmProposed: false, retireGemeinden: false, functionsDeployed: false, plan: undefined };
   for (const a of argv) {
     if (a === '--write') out.write = true;
     else if (a === '--update') out.update = true;
     else if (a === '--confirm-proposed') out.confirmProposed = true;
     else if (a === '--retire-gemeinden') out.retireGemeinden = true;
+    else if (a === '--functions-deployed') out.functionsDeployed = true;
     else if (a.startsWith('--plan=')) out.plan = expandHome(a.slice('--plan='.length), home);
     else throw new Error(`unknown argument ${a}`);
   }
   if (out.retireGemeinden && (out.update || out.confirmProposed || out.plan)) throw new Error('--retire-gemeinden stands alone (with --write to delete); it takes no plan');
+  if (out.functionsDeployed && !out.retireGemeinden) throw new Error('--functions-deployed belongs to --retire-gemeinden --write');
+  if (out.retireGemeinden && out.write && !out.functionsDeployed) {
+    throw new Error(`--retire-gemeinden --write needs --functions-deployed: deleting the files before the new onLocationWritten is live breaks the old trigger. Order: ${RETIRE_ORDER}`);
+  }
   if (out.write && !out.plan && !out.retireGemeinden) throw new Error('--write needs --plan=<file>: it applies exactly a reviewed plan');
   if (out.write && out.update) throw new Error('--update builds a plan; apply it with --write --plan=<file> alone');
   if (out.write && out.confirmProposed) throw new Error('--confirm-proposed belongs to the dry run that builds the plan');
@@ -499,23 +504,41 @@ export function gemeindenLeft(existingAvatars, avatarWritesList) {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
+export const RETIRE_ORDER = 'deploy functions -> import --write --plan=<file> -> backfill dry run / --write (tenant avatars) -> --retire-gemeinden -> --retire-gemeinden --write --functions-deployed';
+export const BACKFILL_COMMAND = 'pnpm exec esbuild scripts/backfill-location-avatars.ts --bundle --platform=node --packages=external --format=cjs --outfile=dist/scripts/backfill-location-avatars.cjs && node dist/scripts/backfill-location-avatars.cjs   # dry run; then again with --write';
+
 /**
  * `--retire-gemeinden` (spec §8.2): the alpenfahnen PNGs under `general/gemeinden/` go only once no live location
- * avatar points into them. Pure decision; the CLI lists, counts and deletes.
- * @param {Iterable<[string, {storagePath?: string}]>} avatars every location avatar doc (all tenants)
+ * avatar points into them. Pure decision; the CLI lists, counts and deletes. Every avatar doc pointing there (archived
+ * ones too: a doc left on a deleted file is a broken picture) is labelled:
+ *   orphan  no location doc: never blocks; with `write` the avatar doc (never a location) is deleted first
+ *   shared  the location is a shared place: blocks, reported with okey and name for manual handling
+ *   tenant  a tenant place: blocks; the backfill script re-points it
+ * @param {Iterable<[string, {storagePath?: string}]>} avatars every location avatar doc (all tenants), id `location.<okey>`
+ * @param {Map<string, {tenants?: string[], type?: string, name?: string}>} locations location docs by okey
  * @param {boolean} write
- * @returns {{ action: 'refuse'|'delete'|'dry-run', left: {id: string, storagePath: string}[] }}
- *   refuse: avatars still point there, nothing is deleted (exit non-zero); delete: none left and --write;
- *   dry-run: none left, no --write (report what would go).
+ * @returns {{ action: 'refuse'|'delete'|'dry-run', orphans: object[], blocking: object[], deleteOrphans: boolean }}
+ *   refuse: shared / tenant avatars remain (exit non-zero, prefix kept); delete: none block and write;
+ *   dry-run: none block, no write. deleteOrphans: the orphan avatar docs are to be deleted now (write only).
  */
-export function planRetireGemeinden(avatars, write) {
-  // every doc counts, archived ones too: a doc left pointing at a deleted file is a broken picture
-  const left = [...avatars]
+export function planRetireGemeinden(avatars, locations, write) {
+  const labelled = [...avatars]
     .filter(([, d]) => String(d.storagePath ?? '').startsWith(GEMEINDEN_PREFIX))
-    .map(([id, d]) => ({ id, storagePath: d.storagePath }))
+    .map(([id, d]) => {
+      const okey = id.replace(/^location\./, '');
+      const loc = locations.get(okey);
+      const kind = !loc ? 'orphan' : (loc.tenants ?? []).includes('system') && LEVELS.includes(loc.type) ? 'shared' : 'tenant';
+      return { id, okey, storagePath: d.storagePath, kind, ...(loc?.name ? { name: loc.name } : {}) };
+    })
     .sort((a, b) => a.id.localeCompare(b.id));
-  if (left.length) return { action: 'refuse', left };
-  return { action: write ? 'delete' : 'dry-run', left };
+  const orphans = labelled.filter((x) => x.kind === 'orphan');
+  const blocking = labelled.filter((x) => x.kind !== 'orphan');
+  return {
+    action: blocking.length ? 'refuse' : write ? 'delete' : 'dry-run',
+    orphans,
+    blocking,
+    deleteOrphans: write && orphans.length > 0,
+  };
 }
 
 /** Counts for the report and the commit body. */
