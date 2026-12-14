@@ -27,19 +27,36 @@ export function normalizePlaceText(s: string): string {
   return s
     .replace(/\([^)]*\)/g, ' ')
     .replace(/ß/g, 'ss')
+    .replace(/æ/gi, 'ae')
+    .replace(/œ/gi, 'oe')
+    .replace(/ø/gi, 'o')
+    .replace(/ł/gi, 'l')
+    .replace(/đ/gi, 'd')
+    .replace(/ı/g, 'i')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/ue/g, 'u')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
 
+/** Normalised name followed by the normalised aliases, computed once per entry. */
+const NORMALIZED = new WeakMap<PlaceIndexEntry, string[]>();
+
+function normalizedTexts(entry: PlaceIndexEntry): string[] {
+  let texts = NORMALIZED.get(entry);
+  if (!texts) {
+    texts = [entry.n, ...entry.a].map(normalizePlaceText);
+    NORMALIZED.set(entry, texts);
+  }
+  return texts;
+}
+
 /** 0 = exact, 1 = prefix, 2 = word-prefix, -1 = no match (best over the name and the aliases). */
 function matchRank(entry: PlaceIndexEntry, term: string): number {
   let best = -1;
-  for (const raw of [entry.n, ...entry.a]) {
-    const text = normalizePlaceText(raw);
+  for (const text of normalizedTexts(entry)) {
     let rank = -1;
     if (text === term) rank = 0;
     else if (text.startsWith(term)) rank = 1;
@@ -57,17 +74,17 @@ function matchRank(entry: PlaceIndexEntry, term: string): number {
 export function matchPlaces(entries: PlaceIndexEntry[], term: string, limit = 20): PlaceIndexEntry[] {
   const t = normalizePlaceText(term);
   if (t.length < 2) return [];
-  const withoutCanton = normalizePlaceText(term.trim().replace(/\s+[A-Z]{2}$/, ''));
+  const stripped = normalizePlaceText(term.trim().replace(/\s+[A-Z]{2}$/, ''));
+  const fallback = stripped !== t && stripped.length >= 2 ? stripped : undefined;
 
-  const rank = (entry: PlaceIndexEntry): number => {
-    const r = matchRank(entry, t);
-    if (r >= 0 || withoutCanton === t || withoutCanton.length < 2) return r;
-    return matchRank(entry, withoutCanton);
-  };
+  const ranked: { entry: PlaceIndexEntry; rank: number }[] = [];
+  for (const entry of entries) {
+    let rank = matchRank(entry, t);
+    if (rank < 0 && fallback) rank = matchRank(entry, fallback);
+    if (rank >= 0) ranked.push({ entry, rank });
+  }
 
-  return entries
-    .map((entry) => ({ entry, rank: rank(entry) }))
-    .filter((x) => x.rank >= 0)
+  return ranked
     .sort(
       (a, b) =>
         a.rank - b.rank ||

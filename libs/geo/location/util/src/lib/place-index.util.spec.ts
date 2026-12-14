@@ -12,6 +12,10 @@ const FIXTURE: PlaceIndexEntry[] = [
   e('6', 'München', 'city', 'München, Bavaria, Germany', ['Munich']),
   e('7', 'Neu Zürich', 'locality', 'Neu Zürich, Zürich, Switzerland'),
   e('8', 'Switzerland', 'country', 'Switzerland'),
+  e('9', 'Łódź', 'city', 'Łódź, Poland'),
+  e('10', 'Lueg', 'locality', 'Lueg, Bern, Switzerland'),
+  e('11', 'Uetikon', 'city', 'Uetikon, Meilen, Zürich, Switzerland'),
+  e('12', 'Neuchâtel', 'city', 'Neuchâtel, Switzerland'),
 ];
 
 describe('normalizePlaceText', () => {
@@ -40,6 +44,17 @@ describe('matchPlaces', () => {
   });
   it('matches an alias', () => {
     expect(names('munich')).toEqual(['6']);
+  });
+  it('folds letters NFD does not decompose', () => {
+    expect(names('lodz')).toEqual(['9']);
+  });
+  it.each([['Lueg', '10'], ['Uetikon', '11'], ['Neuchâtel', '12']])('%s matches itself by full name and prefix', (n, k) => {
+    expect(names(n)).toContain(k);
+    expect(names(n.slice(0, 3))).toContain(k);
+  });
+  it('gives identical results on repeated calls', () => {
+    expect(matchPlaces(FIXTURE, 'zurich')).toEqual(matchPlaces(FIXTURE, 'zurich'));
+    expect(matchPlaces(FIXTURE, 'Küsnacht ZH')).toEqual(matchPlaces(FIXTURE, 'Küsnacht ZH'));
   });
   it('returns [] below 2 characters', () => {
     expect(names('e')).toEqual([]);
