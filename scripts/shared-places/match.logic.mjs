@@ -52,7 +52,7 @@ export const REFERENCE_FIELDS = [
   { collection: 'addresses', path: 'locationKey', kind: 'string' },
   { collection: 'locations', path: 'parentKey', kind: 'string', note: 'tenant places below the merged doc' },
   {
-    collection: 'diaryAlbums', path: 'ref.key', kind: 'doc-id', where: { 'ref.kind': 'location' }, // not in the brief
+    collection: 'diaryAlbums', path: 'ref.key', kind: 'doc-id', where: { kind: 'location' }, // not in the brief; `kind` is the album's own field (AvatarInfo has none)
     rule: 'the album id (tenant__author__location__<key>) embeds the key: move the doc to the new id; when that id already exists, combine the two albums',
     note: 'only albums of kind "location"',
   },

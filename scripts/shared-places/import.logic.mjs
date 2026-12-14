@@ -1,0 +1,627 @@
+// Plan building and plan applying of the shared-places import (spec 2026-12-14-system-city-locations §6–§8, §11).
+// Pure apart from the `io` object `applyImportPlan` is handed: no firebase-admin import, no network, no fs. The CLI
+// (import-shared-places.mjs) reads Firestore and the sources, calls the builders here, writes the plan file, and on
+// `--write` passes the plan and a real Firestore / Storage to `applyImportPlan`. import.test.mjs runs the same code
+// against a fake Firestore.
+//
+// IDEMPOTENCY (re-applying a plan after a partial failure is safe): every write lands on a deterministic target and
+// is a merge or a conditional patch, so no progress log is kept.
+//  - locations: `set(data, { merge: true })` on the plan's okey (create, update and adopt alike);
+//  - parent links: `update({ parentKey })`, the same value again;
+//  - reference rewrites: the doc is re-read and patched only while it still holds the old key; a second run finds
+//    nothing to change;
+//  - album moves: target written with merge and source archived in the SAME batch (atomic); an archived source is
+//    skipped, and combining notes is a no-op when the target already contains them;
+//  - archiving duplicates: `set({ isArchived: true }, { merge: true })`;
+//  - SVG uploads: the same bytes to the same path; avatar docs: merge on `avatars/location.<okey>`;
+//  - credits.json: read, merged (existing entries kept), written; the index file: overwritten with the same bytes.
+import { createHash } from 'node:crypto';
+
+import { withAddressPath, withIndexText } from './build.logic.mjs';
+import { REFERENCE_FIELDS, SYSTEM_TENANT, resolveExisting, sharedDoc } from './match.logic.mjs';
+import { applyYearlyChanges } from './update.logic.mjs';
+import { isSafeSvg, svgUploadBytes } from './wikidata.logic.mjs';
+
+export const PLAN_VERSION = 1;
+export const LEVELS = ['continent', 'country', 'region', 'district', 'city', 'locality'];
+export const BATCH_LIMIT = 400;
+export const MAX_INDEX_BYTES = 3 * 1024 * 1024;
+export const INDEX_FILE = 'libs/geo/location/data-access/src/assets/places/places-index.json';
+export const WIKIMEDIA_DIR = 'general/wikimedia/';
+export const CREDITS_PATH = `${WIKIMEDIA_DIR}credits.json`;
+export const GEMEINDEN_DIR = 'general/gemeinden/';
+export const AVATARS = 'avatars';
+export const LOCATIONS = 'locations';
+
+// ---- arguments ----------------------------------------------------------------------------------------------------
+
+/** `~` and `~/x` -> the home directory. */
+export function expandHome(p, home) {
+  if (p === '~') return home;
+  if (p.startsWith('~/')) return `${home}/${p.slice(2)}`;
+  return p;
+}
+
+/**
+ * CLI flags. Throws on an unknown flag and when `--write` comes without `--plan=<file>`: a write applies exactly a
+ * reviewed plan file and never builds one itself.
+ * @returns {{ write: boolean, update: boolean, confirmProposed: boolean, plan?: string }}
+ */
+export function parseArgs(argv, home) {
+  const out = { write: false, update: false, confirmProposed: false, plan: undefined };
+  for (const a of argv) {
+    if (a === '--write') out.write = true;
+    else if (a === '--update') out.update = true;
+    else if (a === '--confirm-proposed') out.confirmProposed = true;
+    else if (a.startsWith('--plan=')) out.plan = expandHome(a.slice('--plan='.length), home);
+    else throw new Error(`unknown argument ${a}`);
+  }
+  if (out.write && !out.plan) throw new Error('--write needs --plan=<file>: it applies exactly a reviewed plan');
+  if (out.write && out.update) throw new Error('--update builds a plan; apply it with --write --plan=<file> alone');
+  if (out.write && out.confirmProposed) throw new Error('--confirm-proposed belongs to the dry run that builds the plan');
+  return out;
+}
+
+// ---- small helpers ------------------------------------------------------------------------------------------------
+
+export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+const levelOf = (type) => {
+  const i = LEVELS.indexOf(type);
+  return i < 0 ? LEVELS.length : i;
+};
+/** Firestore rejects `undefined`; the okey is the doc id and never a field. */
+export function toFirestore(doc) {
+  const out = {};
+  for (const [k, v] of Object.entries(doc)) if (k !== 'okey' && v !== undefined) out[k] = v;
+  return out;
+}
+
+/** The value at a dotted path ('properties.zoom.locationKey'). */
+export function getPath(obj, path) {
+  let cur = obj;
+  for (const part of path.split('.')) {
+    if (cur === null || typeof cur !== 'object') return undefined;
+    cur = cur[part];
+  }
+  return cur;
+}
+
+export const intersects = (a = [], b = []) => a.some((t) => b.includes(t));
+
+// ---- reference rewrites (spec §7.4) -------------------------------------------------------------------------------
+
+/**
+ * The new value of one field after replacing `oldKey` by `newKey`, or undefined when the field does not hold `oldKey`.
+ * Lists are deduped after the rewrite (a list that held both keys keeps one entry, first position wins); an avatar
+ * list only rewrites and dedupes entries of modelType 'location'.
+ */
+export function rewriteValue(kind, value, oldKey, newKey) {
+  if (kind === 'string') return value === oldKey ? newKey : undefined;
+  if (kind === 'string-list') {
+    if (!Array.isArray(value) || !value.includes(oldKey)) return undefined;
+    return [...new Set(value.map((v) => (v === oldKey ? newKey : v)))];
+  }
+  if (kind === 'avatar-list') {
+    if (!Array.isArray(value) || !value.some((v) => v?.modelType === 'location' && v?.key === oldKey)) return undefined;
+    const seen = new Set();
+    const out = [];
+    for (const v of value) {
+      const isLoc = v?.modelType === 'location';
+      const next = isLoc && v.key === oldKey ? { ...v, key: newKey } : v;
+      if (isLoc) {
+        if (seen.has(next.key)) continue;
+        seen.add(next.key);
+      }
+      out.push(next);
+    }
+    return out;
+  }
+  throw new Error(`rewriteValue: kind ${kind} is not a field rewrite`);
+}
+
+/**
+ * The update patch (`{ 'dotted.path': value }`) of one doc for every field rewrite that applies to it, applied in
+ * order so a doc touched by two merges gets one consistent patch. Only rewrites whose `tenants` intersect the doc's
+ * `tenants` count. Returns undefined when nothing changes.
+ */
+export function rewritePatch(data, rewrites) {
+  if (!data) return undefined;
+  const values = new Map();
+  for (const rw of rewrites) {
+    if (rw.kind === 'doc-id') continue;
+    if (!intersects(data.tenants ?? [], rw.tenants)) continue;
+    const cur = values.has(rw.field) ? values.get(rw.field) : getPath(data, rw.field);
+    const next = rewriteValue(rw.kind, cur, rw.oldKey, rw.newKey);
+    if (next !== undefined) values.set(rw.field, next);
+  }
+  return values.size ? Object.fromEntries(values) : undefined;
+}
+
+/** The album id after the move: `tenant__author__location__<old>` -> `..._<new>`; built from the fields otherwise. */
+export function movedAlbumId(id, data, oldKey, newKey) {
+  const suffix = `__location__${oldKey}`;
+  if (id.endsWith(suffix)) return `${id.slice(0, -suffix.length)}__location__${newKey}`;
+  return `${data.tenants?.[0] ?? ''}__${data.authorKey ?? ''}__location__${newKey}`;
+}
+
+/**
+ * Moving a location album to the merged place's id (REFERENCE_FIELDS kind 'doc-id', rule «move the doc to the new
+ * id; when that id already exists, combine the two albums»). Combining keeps the target's title and ref and appends
+ * the source's notes once. The source is archived (never deleted). Returns undefined when the album does not apply
+ * (other kind, other key, already archived, tenants outside the rewrite).
+ * @returns {{ targetId: string, target: object, merge: boolean, sourcePatch: { isArchived: true } } | undefined}
+ */
+export function planAlbumMove(sourceId, source, rewrite, existingTarget) {
+  if (!source || source.isArchived) return undefined;
+  for (const [path, value] of Object.entries(rewrite.where ?? {})) if (getPath(source, path) !== value) return undefined;
+  if (getPath(source, rewrite.field) !== rewrite.oldKey) return undefined;
+  if (!intersects(source.tenants ?? [], rewrite.tenants)) return undefined;
+  const targetId = movedAlbumId(sourceId, source, rewrite.oldKey, rewrite.newKey);
+  if (existingTarget && !existingTarget.isArchived) {
+    const notes = String(existingTarget.notes ?? '');
+    const add = String(source.notes ?? '').trim();
+    const combined = add && !notes.includes(add) ? (notes ? `${notes}\n\n${add}` : add) : notes;
+    return { targetId, target: { notes: combined }, merge: true, sourcePatch: { isArchived: true } };
+  }
+  const { ref, ...rest } = source;
+  return {
+    targetId,
+    target: { ...rest, ref: { ...(ref ?? {}), key: rewrite.newKey }, isArchived: false },
+    merge: false,
+    sourcePatch: { isArchived: true },
+  };
+}
+
+/**
+ * Doc paths each rewrite touches, from docs read in the dry run (`{ path, collection, data }`; sections of mailPages
+ * carry collection 'sections'). Returns the rewrites with `targets: string[]` (sorted). Tenant filtering applies.
+ */
+export function withTargets(rewrites, docsByCollection) {
+  return rewrites.map((rw) => {
+    const docs = docsByCollection.get(rw.collection) ?? [];
+    const targets = [];
+    for (const d of docs) {
+      if (rw.kind === 'doc-id') {
+        if (planAlbumMove(d.id ?? d.path.split('/').pop(), d.data, rw, undefined)) targets.push(d.path);
+      } else if (rewritePatch(d.data, [rw])) targets.push(d.path);
+    }
+    return { ...rw, targets: targets.sort() };
+  });
+}
+
+/**
+ * References per location okey over REFERENCE_FIELDS (every tenant; a doc that lists a key twice counts once per
+ * field). Only `okeys` are counted. Album ids are not counted twice: the album's `ref.key` is its reference.
+ */
+export function countReferences(docsByCollection, okeys) {
+  const want = new Set(okeys);
+  const counts = new Map();
+  const add = (k) => { if (want.has(k)) counts.set(k, (counts.get(k) ?? 0) + 1); };
+  for (const f of REFERENCE_FIELDS) {
+    for (const d of docsByCollection.get(f.collection) ?? []) {
+      if (f.where && Object.entries(f.where).some(([p, v]) => getPath(d.data, p) !== v)) continue;
+      const v = getPath(d.data, f.path);
+      if (f.kind === 'string' || f.kind === 'doc-id') { if (typeof v === 'string') add(v); }
+      else if (f.kind === 'string-list') { if (Array.isArray(v)) for (const k of new Set(v)) add(k); }
+      else if (f.kind === 'avatar-list' && Array.isArray(v)) {
+        for (const k of new Set(v.filter((x) => x?.modelType === 'location').map((x) => x.key))) add(k);
+      }
+    }
+  }
+  return counts;
+}
+
+/** The field paths to read per collection for counting and rewriting (plus `tenants`, `isArchived`). */
+export function referenceSelects() {
+  const out = new Map();
+  for (const f of REFERENCE_FIELDS) {
+    const s = out.get(f.collection) ?? new Set(['tenants', 'isArchived']);
+    s.add(f.path);
+    if (f.where) for (const p of Object.keys(f.where)) s.add(p);
+    out.set(f.collection, s);
+  }
+  return new Map([...out].map(([c, s]) => [c, [...s].sort()]));
+}
+
+// ---- the plan -----------------------------------------------------------------------------------------------------
+
+/**
+ * Location writes sorted top level first (continent … locality), then by okey; ties keep create < update < adopt.
+ * @param {{ okey: string, type: string, op: string, data: object }[]} writes
+ */
+export function sortWrites(writes) {
+  const opRank = { create: 0, update: 1, adopt: 2 };
+  return [...writes].sort((a, b) => levelOf(a.type) - levelOf(b.type) || a.okey.localeCompare(b.okey) || opRank[a.op] - opRank[b.op]);
+}
+
+/**
+ * Batches of at most `size` writes that never mix two levels, in level order: when a batch commits, every parent it
+ * points to was committed by an earlier batch (or is a tenant doc that exists already).
+ */
+export function batchByLevel(writes, size = BATCH_LIMIT) {
+  const out = [];
+  let cur = [];
+  let level;
+  for (const w of sortWrites(writes)) {
+    const l = levelOf(w.type);
+    if (cur.length && (cur.length >= size || l !== level)) { out.push(cur); cur = []; }
+    level = l;
+    cur.push(w);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** Fixed-size chunks. */
+export function chunks(list, size = BATCH_LIMIT) {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/** An entry with `proposed: true` belongs only to a plan built with `--confirm-proposed`. */
+export function assertNoUnconfirmedProposal(adoption) {
+  if (!adoption) return;
+  const bad = (adoption.entries ?? []).find((e) => e.proposed === true);
+  if (bad && adoption.confirmProposed !== true) throw new Error(`proposed entry ${bad.okey} in a plan built without --confirm-proposed`);
+}
+
+/**
+ * Location writes of an import: the creates and updates of `planDiff` plus one adopt per adopted tenant doc. Every
+ * write is the shared doc (sharedDoc: tenants ['system'], tags '' and notes '' cleared, `parentKey` set); aliases are
+ * not a field, they live in `index`.
+ */
+export function locationWrites(diff, adoption) {
+  assertNoUnconfirmedProposal(adoption);
+  const writes = [];
+  for (const r of diff.creates) writes.push({ okey: r.okey, type: r.type, op: 'create', data: toFirestore(sharedDoc(r)) });
+  for (const u of diff.updates) writes.push({ okey: u.okey, type: u.row.type, op: 'update', changes: u.changes, data: toFirestore(sharedDoc(u.row)) });
+  for (const e of adoption?.entries ?? []) {
+    if (e.action !== 'adopt') continue;
+    writes.push({ okey: e.okey, type: e.doc.type, op: 'adopt', rowOkey: e.rowOkey, data: toFirestore(e.doc) });
+  }
+  const seen = new Set();
+  for (const w of writes) {
+    if (seen.has(w.okey)) throw new Error(`two writes for location ${w.okey}`);
+    seen.add(w.okey);
+    if (JSON.stringify(w.data.tenants) !== JSON.stringify([SYSTEM_TENANT])) throw new Error(`write ${w.okey} is not a shared doc`);
+  }
+  return sortWrites(writes);
+}
+
+/** Merges of the adoption plan with the doc paths every rewrite touches. */
+export function mergesWithTargets(adoption, docsByCollection) {
+  assertNoUnconfirmedProposal(adoption);
+  return (adoption?.entries ?? [])
+    .filter((e) => e.action === 'merge')
+    .map((e) => ({ okey: e.okey, into: e.into, rowOkey: e.rowOkey, tenants: e.tenants, refCount: e.refCount, references: withTargets(e.references, docsByCollection) }));
+}
+
+/** Tenant places that only get a `parentKey`. */
+export const parentLinks = (adoption) =>
+  (adoption?.entries ?? []).filter((e) => e.action === 'parent-only').map((e) => ({ okey: e.okey, parentKey: e.parentKey }));
+
+const round = (n, d = 5) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : 0);
+
+/**
+ * The app's search index (PlaceIndexEntry `{ k, n, a, p, t, lat, lng }`), one entry per row with `k` = the FINAL okey
+ * (an adopted row keeps the tenant okey). Aliases exclude the name and are deduped; sorted by okey.
+ * @param {import('./build.logic.mjs').SharedRow[]} rows  rows with their ORIGINAL okeys
+ * @param {Map<string, string>} okeyMap  row okey -> final okey (applyPlan's okeyMap)
+ */
+export function indexEntries(rows, okeyMap = new Map()) {
+  const out = rows.map((r) => ({
+    k: okeyMap.get(r.okey) ?? r.okey,
+    n: r.name,
+    a: [...new Set((r.aliases ?? []).filter((a) => a && a !== r.name))].sort(),
+    p: r.address ?? '',
+    t: r.type,
+    lat: round(r.latitude),
+    lng: round(r.longitude),
+  }));
+  const keys = new Set();
+  for (const e of out) {
+    if (keys.has(e.k)) throw new Error(`index: okey ${e.k} twice`);
+    keys.add(e.k);
+  }
+  return out.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+}
+
+/** The index file text: one entry per line, so diffs stay readable; deterministic for the same entries. */
+export function serializeIndex(entries) {
+  const sorted = [...entries].sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+  const text = `[\n${sorted.map((e) => JSON.stringify({ k: e.k, n: e.n, a: e.a, p: e.p, t: e.t, lat: e.lat, lng: e.lng })).join(',\n')}\n]\n`;
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes > MAX_INDEX_BYTES) throw new Error(`places index is ${bytes} bytes, above ${MAX_INDEX_BYTES}`);
+  return text;
+}
+
+/**
+ * Avatar docs to write: one per shared doc whose picked picture is not already its avatar. A hand-uploaded picture
+ * (a storagePath outside `general/`) is never replaced.
+ * @param {{ okey: string, qid: string }[]} picks  final okey and the Q-id that owns the picture
+ * @param {Map<string, { storagePath?: string }>} existingAvatars  avatar doc id -> data
+ */
+export function avatarWrites(picks, existingAvatars) {
+  const out = [];
+  const skipped = [];
+  for (const p of picks) {
+    const storagePath = `${WIKIMEDIA_DIR}${p.qid}.svg`;
+    const cur = existingAvatars.get(`location.${p.okey}`);
+    if (cur?.storagePath && !cur.storagePath.startsWith('general/')) { skipped.push({ okey: p.okey, storagePath: cur.storagePath }); continue; }
+    if (cur?.storagePath === storagePath && !cur.isArchived) continue;
+    out.push({ okey: p.okey, qid: p.qid, storagePath });
+  }
+  return { writes: out.sort((a, b) => a.okey.localeCompare(b.okey)), skipped };
+}
+
+/** Avatar docs that still point to `general/gemeinden/` once the plan's avatar writes are applied (spec §8.2, Task 15). */
+export function gemeindenLeft(existingAvatars, avatarWritesList) {
+  const replaced = new Set(avatarWritesList.map((a) => `location.${a.okey}`));
+  return [...existingAvatars]
+    .filter(([id, d]) => !replaced.has(id) && !d.isArchived && String(d.storagePath ?? '').startsWith(GEMEINDEN_DIR))
+    .map(([id, d]) => ({ id, storagePath: d.storagePath }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Counts for the report and the commit body. */
+export function planCounts(plan) {
+  const perLevel = {};
+  const perOp = {};
+  for (const w of plan.locationWrites) {
+    perLevel[w.type] = (perLevel[w.type] ?? 0) + 1;
+    perOp[w.op] = (perOp[w.op] ?? 0) + 1;
+  }
+  const perAction = {};
+  for (const e of plan.adoption?.entries ?? []) perAction[e.action] = (perAction[e.action] ?? 0) + 1;
+  return {
+    rows: plan.rowCount,
+    perLevel,
+    perOp,
+    perAction,
+    proposals: perAction.proposal ?? 0,
+    unmatched: (plan.adoption?.entries ?? []).filter((e) => e.action === 'leave' && e.reason === 'no-match').length,
+    parentLinks: plan.parentLinks.length,
+    merges: plan.merges.length,
+    rewriteTargets: plan.merges.reduce((n, m) => n + m.references.reduce((k, r) => k + r.targets.length, 0), 0),
+    uploads: plan.uploads.length,
+    avatars: plan.avatars.length,
+    credits: Object.keys(plan.credits).length,
+    indexEntries: plan.index.entries.length,
+    indexBytes: Buffer.byteLength(serializeIndex(plan.index.entries), 'utf8'),
+  };
+}
+
+// ---- the yearly update (spec §11.3) --------------------------------------------------------------------------------
+
+/** Aliases of a stored doc: from the committed index file when it lists the okey, else the words of `index` after «a:». */
+function aliasesOf(doc, aliasesByOkey) {
+  const known = aliasesByOkey?.get(doc.okey);
+  if (known) return [...known];
+  const tail = String(doc.index ?? '').split(' a:')[1] ?? '';
+  return tail.split(/\s+/).filter(Boolean);
+}
+
+/**
+ * The stored shared docs as SharedRows (`planYearlyUpdate`'s oldRows): non-archived `system` docs of the six levels.
+ * @param {Map<string, string[]>} [aliasesByOkey]  `k -> a` of the committed places-index.json
+ */
+export function storedRows(docs, aliasesByOkey) {
+  return docs
+    .filter((d) => (d.tenants ?? []).includes(SYSTEM_TENANT) && !d.isArchived && LEVELS.includes(d.type))
+    .map((d) => ({
+      okey: d.okey, type: d.type, parentKey: d.parentKey ?? '', name: d.name, address: d.address ?? '',
+      latitude: d.latitude, longitude: d.longitude, seaLevel: d.seaLevel, index: d.index ?? '',
+      properties: (Array.isArray(d.properties) ? d.properties : []).map((p) => ({ key: p.key, value: String(p.value) })),
+      aliases: aliasesOf(d, aliasesByOkey),
+    }))
+    .sort((a, b) => a.okey.localeCompare(b.okey));
+}
+
+/**
+ * Fresh rows under the okeys they are stored with: an adopted place keeps its tenant okey, and planYearlyUpdate
+ * matches non-municipalities by okey, so without this a stored adopted world city would be an orphan plus a create.
+ */
+export function alignFreshRows(freshRows, stored) {
+  const map = resolveExisting(freshRows, stored);
+  return freshRows.map((r) => ({ ...r, okey: map.get(r.okey) ?? r.okey, parentKey: map.get(r.parentKey) ?? r.parentKey }));
+}
+
+/**
+ * The stored rows after the yearly changes, with address paths recomputed and the search text recomputed only for
+ * created and renamed rows (an unchanged row keeps its stored `index`, so alias order never causes a write).
+ */
+export function finalUpdateRows(oldRows, changes) {
+  const touched = new Set(changes.filter((c) => c.change === 'rename').map((c) => c.okey));
+  for (const c of changes) if (c.change === 'create') touched.add(c.row.okey);
+  return withAddressPath(applyYearlyChanges(oldRows, changes)).map((r) => (touched.has(r.okey) ? withIndexText(r) : r));
+}
+
+// ---- applying a plan ----------------------------------------------------------------------------------------------
+
+/**
+ * Checks a plan before anything is written: version, no unconfirmed proposal, every write a shared doc, no write
+ * on the okey of a listed proposal, every upload a Q-id path.
+ */
+export function validatePlan(plan) {
+  if (plan?.version !== PLAN_VERSION) throw new Error(`plan version ${plan?.version} is not ${PLAN_VERSION}`);
+  assertNoUnconfirmedProposal(plan.adoption);
+  if (!plan.adoption?.confirmProposed) {
+    const proposals = new Set((plan.adoption?.entries ?? []).filter((e) => e.action === 'proposal').map((e) => e.okey));
+    for (const w of plan.locationWrites) if (proposals.has(w.okey)) throw new Error(`write on ${w.okey}, an unconfirmed proposal`);
+    for (const m of plan.merges) if (proposals.has(m.okey)) throw new Error(`merge of ${m.okey}, an unconfirmed proposal`);
+  }
+  for (const w of plan.locationWrites) {
+    if (JSON.stringify(w.data?.tenants) !== JSON.stringify([SYSTEM_TENANT])) throw new Error(`write ${w.okey} is not a shared doc`);
+  }
+  for (const u of plan.uploads) if (u.storagePath !== `${WIKIMEDIA_DIR}${u.qid}.svg` || !/^Q\d+$/.test(u.qid)) throw new Error(`bad upload ${u.storagePath}`);
+}
+
+/**
+ * Applies a plan exactly; no download, no matching. `io`:
+ *   db                      Firestore-like: collection(c).doc(id), doc(path), batch(), getAll(...refs)
+ *   readSvg(path)           the cached SVG text the dry run checked
+ *   upload(storagePath, bytes, contentType)
+ *   readCredits()           the existing credits.json object, or null
+ *   writeCredits(obj)
+ *   writeIndex(text)
+ *   log(msg), pause()       optional
+ * Order: locations top level first (batches of ≤ 400, one level per batch), parent links, reference rewrites, album
+ * moves, archived duplicates, SVG uploads, avatar docs, credits.json, the index file.
+ */
+export async function applyImportPlan(plan, io) {
+  validatePlan(plan);
+  const { db } = io;
+  const log = io.log ?? (() => {});
+  const pause = io.pause ?? (async () => {});
+  const size = io.batchSize ?? BATCH_LIMIT;
+  const loc = (okey) => db.collection(LOCATIONS).doc(okey);
+  const getAll = async (refs) => {
+    const out = [];
+    for (const c of chunks(refs, size)) if (c.length) out.push(...(await db.getAll(...c)));
+    return out;
+  };
+  const stats = { locations: 0, parentLinks: 0, rewrites: 0, albums: 0, archived: 0, uploads: 0, avatars: 0 };
+
+  // 0. preflight: the tenant docs the plan adopts, merges and links must still exist
+  const mustExist = [...new Set([
+    ...plan.locationWrites.filter((w) => w.op === 'adopt').map((w) => w.okey),
+    ...plan.merges.map((m) => m.okey),
+    ...plan.parentLinks.map((p) => p.okey),
+  ])];
+  const missing = (await getAll(mustExist.map(loc))).filter((s) => !s.exists).map((s) => s.id);
+  if (missing.length) throw new Error(`plan is stale: ${missing.length} tenant locations are gone (${missing.slice(0, 5).join(', ')}); run the dry run again`);
+
+  // 1. locations, top level first
+  for (const batch of batchByLevel(plan.locationWrites, size)) {
+    const b = db.batch();
+    for (const w of batch) b.set(loc(w.okey), w.data, { merge: true });
+    await b.commit();
+    stats.locations += batch.length;
+    log(`locations ${stats.locations}/${plan.locationWrites.length} (${batch[0].type})`);
+    await pause();
+  }
+
+  // 2. parent links of tenant places
+  for (const c of chunks(plan.parentLinks, size)) {
+    const b = db.batch();
+    for (const p of c) b.update(loc(p.okey), { parentKey: p.parentKey });
+    await b.commit();
+    stats.parentLinks += c.length;
+  }
+
+  // 3. reference rewrites, grouped per doc so one doc gets one patch
+  const byPath = new Map();
+  const albumRewrites = [];
+  for (const m of plan.merges) {
+    for (const rw of m.references) {
+      if (rw.kind === 'doc-id') { for (const t of rw.targets) albumRewrites.push({ path: t, rw }); continue; }
+      for (const t of rw.targets) {
+        if (!byPath.has(t)) byPath.set(t, []);
+        byPath.get(t).push(rw);
+      }
+    }
+  }
+  const paths = [...byPath.keys()].sort();
+  for (const c of chunks(paths, size)) {
+    const snaps = await getAll(c.map((p) => db.doc(p)));
+    const b = db.batch();
+    let n = 0;
+    snaps.forEach((s, i) => {
+      if (!s.exists) return;
+      const patch = rewritePatch(s.data(), byPath.get(c[i]));
+      if (!patch) return;
+      b.update(db.doc(c[i]), patch);
+      n++;
+    });
+    if (n) await b.commit();
+    stats.rewrites += n;
+  }
+
+  // 4. album moves: target and archived source in one batch
+  for (const { path, rw } of albumRewrites) {
+    const [src] = await getAll([db.doc(path)]);
+    if (!src.exists) continue;
+    const parent = path.split('/').slice(0, -1).join('/');
+    const sourceId = path.split('/').pop();
+    const targetId = movedAlbumId(sourceId, src.data(), rw.oldKey, rw.newKey);
+    const [tgt] = await getAll([db.doc(`${parent}/${targetId}`)]);
+    const move = planAlbumMove(sourceId, src.data(), rw, tgt.exists ? tgt.data() : undefined);
+    if (!move) continue;
+    const b = db.batch();
+    b.set(db.doc(`${parent}/${move.targetId}`), move.target, { merge: true });
+    b.set(db.doc(path), move.sourcePatch, { merge: true });
+    await b.commit();
+    stats.albums++;
+  }
+
+  // 5. archive the merged duplicates (never delete)
+  for (const c of chunks(plan.merges, size)) {
+    const b = db.batch();
+    for (const m of c) b.set(loc(m.okey), { isArchived: true }, { merge: true });
+    await b.commit();
+    stats.archived += c.length;
+  }
+
+  // 6. SVGs: exactly the tested text, UTF-8, after re-checking hash and safety
+  for (const u of plan.uploads) {
+    const text = await io.readSvg(u.svgPath);
+    const bytes = svgUploadBytes(text);
+    if (sha256(bytes) !== u.sha256) throw new Error(`${u.svgPath}: content differs from the plan`);
+    if (!isSafeSvg(text)) throw new Error(`${u.svgPath}: not a safe SVG`);
+    await io.upload(u.storagePath, bytes, 'image/svg+xml');
+    stats.uploads++;
+  }
+
+  // 7. avatar docs (a hand-uploaded picture found now is still left alone)
+  for (const c of chunks(plan.avatars, size)) {
+    const refs = c.map((a) => db.collection(AVATARS).doc(`location.${a.okey}`));
+    const snaps = await getAll(refs);
+    const b = db.batch();
+    let n = 0;
+    c.forEach((a, i) => {
+      const cur = snaps[i].exists ? snaps[i].data() : undefined;
+      if (cur?.storagePath && !String(cur.storagePath).startsWith('general/')) return;
+      b.set(refs[i], { tenants: [SYSTEM_TENANT], isArchived: false, storagePath: a.storagePath }, { merge: true });
+      n++;
+    });
+    if (n) await b.commit();
+    stats.avatars += n;
+  }
+
+  // 8. credits.json, merged with what is there
+  if (Object.keys(plan.credits).length) {
+    const existing = (await io.readCredits()) ?? {};
+    await io.writeCredits(mergeCredits(existing, plan.credits));
+  }
+
+  // 9. the index asset
+  await io.writeIndex(serializeIndex(plan.index.entries));
+  log(`done: ${JSON.stringify(stats)}`);
+  return stats;
+}
+
+/** credits.json after a run: every existing entry kept, the plan's entries added or refreshed; keys sorted. */
+export function mergeCredits(existing, add) {
+  const all = { ...(existing ?? {}), ...add };
+  return Object.fromEntries(Object.keys(all).sort().map((k) => [k, all[k]]));
+}
+
+// ---- dry-run guard ------------------------------------------------------------------------------------------------
+
+/**
+ * Makes every listed method throw (`[prototype, ['set', 'update', …]]`), so a dry run cannot write by accident.
+ * Returns a function that restores the originals.
+ */
+export function installWriteGuard(targets) {
+  const restore = [];
+  for (const [proto, methods] of targets) {
+    for (const m of methods) {
+      if (typeof proto?.[m] !== 'function') continue;
+      const orig = proto[m];
+      proto[m] = function guarded() { throw new Error(`dry run: ${m}() is a write and is blocked`); };
+      restore.push(() => { proto[m] = orig; });
+    }
+  }
+  return () => restore.forEach((r) => r());
+}

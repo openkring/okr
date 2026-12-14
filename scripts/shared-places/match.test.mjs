@@ -360,7 +360,7 @@ test('diaryAlbums is a doc-id rewrite for location albums; locations.parentKey i
   const merge = planAdoptions([ELAB, BKA], ROWS, REFS).find((e) => e.action === 'merge');
   const album = merge.references.find((r) => r.collection === 'diaryAlbums');
   assert.equal(album.kind, 'doc-id');
-  assert.deepEqual(album.where, { 'ref.kind': 'location' });
+  assert.deepEqual(album.where, { kind: 'location' });
   assert.match(album.rule, /combine/);
   assert.ok(merge.references.some((r) => r.collection === 'locations' && r.field === 'parentKey'));
   assert.equal('aliases' in planAdoptions([BKA], ROWS, REFS).find((e) => e.action === 'adopt').doc, false);

@@ -1,0 +1,383 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  BATCH_LIMIT, alignFreshRows, applyImportPlan, avatarWrites, batchByLevel, countReferences, expandHome, finalUpdateRows,
+  gemeindenLeft, indexEntries, installWriteGuard, locationWrites, mergeCredits, mergesWithTargets, parentLinks,
+  parseArgs, planAlbumMove, rewritePatch, rewriteValue, serializeIndex, sha256, storedRows, validatePlan,
+} from './import.logic.mjs';
+import { applyPlan, planAdoptions, planDiff, referenceRewrites } from './match.logic.mjs';
+import { planYearlyUpdate } from './update.logic.mjs';
+import { svgUploadBytes } from './wikidata.logic.mjs';
+
+// ---- fixtures -----------------------------------------------------------------------------------------------------
+
+const p = (key, value) => ({ key, value: String(value) });
+const row = (okey, type, parentKey, name, extra = {}) => ({
+  okey, type, parentKey, name, address: '', aliases: [], properties: [], index: `n:${name} a:`, ...extra,
+});
+const ROWS = [
+  row('ct-eu', 'continent', '', 'Europe', { latitude: 48, longitude: 10 }),
+  row('cc-ch', 'country', 'ct-eu', 'Switzerland', { latitude: 46.8, longitude: 8.2, properties: [p('iso3166_1', 'CH')] }),
+  row('rg-ch-zh', 'region', 'cc-ch', 'Zürich', { latitude: 47.4, longitude: 8.6, aliases: ['Zurich', 'Zurigo'] }),
+  row('ds-ch-112', 'district', 'rg-ch-zh', 'Bezirk Meilen', { latitude: 47.27, longitude: 8.64 }),
+  row('ch-158', 'city', 'ds-ch-112', 'Stäfa', { latitude: 47.24, longitude: 8.72, aliases: ['Staefa'], properties: [p('bfsNr', 158)] }),
+  row('ch-151', 'city', 'ds-ch-112', 'Erlenbach (ZH)', { latitude: 47.3, longitude: 8.59, properties: [p('bfsNr', 151)] }),
+  row('chl-158-uerikon', 'locality', 'ch-158', 'Uerikon', { latitude: 47.23, longitude: 8.76 }),
+];
+// two tenants hold Stäfa; bka's has more references and is adopted, elab's is merged into it
+const TENANT = [
+  { okey: 'bka-staefa', tenants: ['bka'], type: 'city', name: 'Stäfa, Switzerland', latitude: 47.24, longitude: 8.72, properties: [p('bfsNr', 158)], tags: '@tag.diary', notes: 'home', placeId: 'gp-1', what3words: 'a.b.c' },
+  { okey: 'elab-city-158', tenants: ['elab'], type: 'city', name: 'Stäfa', latitude: 47.24, longitude: 8.72, properties: [p('bfsNr', 158)] },
+  { okey: 'bka-hut', tenants: ['bka'], type: 'restaurant', name: 'Hut', latitude: 47.241, longitude: 8.721 },
+  { okey: 'bka-uerikon-marker', tenants: ['bka'], type: 'geomarker', name: 'Uerikon', latitude: 47.231, longitude: 8.761 },
+];
+const REFS = new Map([['bka-staefa', 5], ['elab-city-158', 1]]);
+
+/** Wraps rows, existing docs and reference docs into a full plan, the way the CLI does. */
+function buildPlan({ confirmProposed = false, refDocs = new Map(), existingShared = [], tenant = TENANT } = {}) {
+  const adoption = planAdoptions(tenant, ROWS, REFS, existingShared, { confirmProposed });
+  const applied = applyPlan(ROWS, adoption, existingShared);
+  const diff = planDiff(applied.rows, existingShared, adoption);
+  return {
+    version: 1, kind: 'import', createdAt: '2026-12-14T00:00:00Z', projectId: 'bkaiser-org', rowCount: ROWS.length,
+    adoption,
+    locationWrites: locationWrites(diff, adoption),
+    parentLinks: parentLinks(adoption),
+    merges: mergesWithTargets(adoption, refDocs),
+    uploads: [],
+    avatars: [],
+    credits: {},
+    index: { entries: indexEntries(ROWS, applied.okeyMap) },
+  };
+}
+
+// ---- a fake Firestore ---------------------------------------------------------------------------------------------
+
+const clone = (v) => (v === undefined ? undefined : structuredClone(v));
+const isMap = (v) => v && typeof v === 'object' && !Array.isArray(v);
+function deepMerge(a, b) {
+  const out = { ...(a ?? {}) };
+  for (const [k, v] of Object.entries(b)) out[k] = isMap(v) && isMap(out[k]) ? deepMerge(out[k], v) : clone(v);
+  return out;
+}
+function setDotted(obj, path, value) {
+  const parts = path.split('.');
+  let cur = obj;
+  for (const part of parts.slice(0, -1)) { if (!isMap(cur[part])) cur[part] = {}; cur = cur[part]; }
+  cur[parts.at(-1)] = clone(value);
+}
+
+class FakeDb {
+  constructor(docs = {}) {
+    this.docs = new Map(Object.entries(docs).map(([k, v]) => [k, clone(v)]));
+    this.commits = [];
+  }
+  doc(path) { return { path, id: path.split('/').pop() }; }
+  collection(c) { return { doc: (id) => this.doc(`${c}/${id}`) }; }
+  async getAll(...refs) {
+    return refs.map((r) => {
+      const d = this.docs.get(r.path);
+      return { id: r.id, exists: d !== undefined, data: () => clone(d) };
+    });
+  }
+  batch() {
+    const ops = [];
+    const db = this;
+    return {
+      set(ref, data, opts) { ops.push({ op: 'set', path: ref.path, data: clone(data), merge: !!opts?.merge }); },
+      update(ref, data) { ops.push({ op: 'update', path: ref.path, data: clone(data) }); },
+      async commit() {
+        if (ops.length > BATCH_LIMIT) throw new Error(`batch of ${ops.length}`);
+        for (const o of ops) if (o.op === 'update' && !db.docs.has(o.path)) throw new Error(`update of missing ${o.path}`);
+        for (const o of ops) {
+          if (o.op === 'set') db.docs.set(o.path, o.merge ? deepMerge(db.docs.get(o.path), o.data) : o.data);
+          else { const d = clone(db.docs.get(o.path)); for (const [k, v] of Object.entries(o.data)) setDotted(d, k, v); db.docs.set(o.path, d); }
+        }
+        db.commits.push(ops);
+      },
+    };
+  }
+}
+
+function fakeIo(db, extra = {}) {
+  const io = {
+    db,
+    uploaded: [],
+    credits: extra.credits ?? null,
+    index: undefined,
+    readSvg: async (f) => extra.svgs[f],
+    upload: async (storagePath, bytes, contentType) => { io.uploaded.push({ storagePath, bytes, contentType }); },
+    readCredits: async () => io.credits,
+    writeCredits: async (obj) => { io.credits = obj; },
+    writeIndex: async (text) => { io.index = text; },
+  };
+  return io;
+}
+
+const tenantDocs = (list = TENANT) => Object.fromEntries(list.map(({ okey, ...d }) => [`locations/${okey}`, d]));
+
+// ---- arguments ----------------------------------------------------------------------------------------------------
+
+test('--write without --plan is refused; ~ is expanded', () => {
+  assert.throws(() => parseArgs(['--write'], '/home/u'), /--write needs --plan/);
+  assert.equal(parseArgs(['--write', '--plan=~/runs/p.json'], '/home/u').plan, '/home/u/runs/p.json');
+  assert.equal(expandHome('~', '/home/u'), '/home/u');
+  assert.equal(expandHome('/abs/~x', '/home/u'), '/abs/~x');
+  assert.deepEqual(parseArgs([], '/h'), { write: false, update: false, confirmProposed: false, plan: undefined });
+  assert.equal(parseArgs(['--confirm-proposed'], '/h').confirmProposed, true);
+  assert.throws(() => parseArgs(['--wirte'], '/h'), /unknown argument/);
+  assert.throws(() => parseArgs(['--write', '--plan=/p', '--update'], '/h'), /--update/);
+});
+
+// ---- batches ------------------------------------------------------------------------------------------------------
+
+test('batches: top level first, one level per batch, at most 400', () => {
+  const writes = [];
+  for (let i = 0; i < 450; i++) writes.push({ okey: `gn-${String(i).padStart(4, '0')}`, type: 'city', op: 'create', data: {} });
+  writes.push({ okey: 'chl-1-a', type: 'locality', op: 'create', data: {} });
+  writes.push({ okey: 'rg-x', type: 'region', op: 'create', data: {} });
+  writes.push({ okey: 'cc-ch', type: 'country', op: 'adopt', data: {} });
+  writes.push({ okey: 'ct-eu', type: 'continent', op: 'create', data: {} });
+  const batches = batchByLevel(writes);
+  assert.deepEqual(batches.map((b) => [b[0].type, b.length]), [['continent', 1], ['country', 1], ['region', 1], ['city', 400], ['city', 50], ['locality', 1]]);
+  for (const b of batches) assert.equal(new Set(b.map((w) => w.type)).size, 1);
+});
+
+test('plan writes are shared docs ordered by level; the adopted doc keeps its okey', () => {
+  const plan = buildPlan();
+  const types = plan.locationWrites.map((w) => w.type);
+  assert.deepEqual(types, [...types].sort((a, b) => ['continent', 'country', 'region', 'district', 'city', 'locality'].indexOf(a) - ['continent', 'country', 'region', 'district', 'city', 'locality'].indexOf(b)));
+  const adopt = plan.locationWrites.find((w) => w.op === 'adopt');
+  assert.equal(adopt.okey, 'bka-staefa');
+  assert.deepEqual(adopt.data.tenants, ['system']);
+  assert.equal(adopt.data.tags, '');
+  assert.equal(adopt.data.notes, '');
+  assert.equal(adopt.data.parentKey, 'ds-ch-112');
+  assert.equal('aliases' in adopt.data, false);
+  assert.equal('okey' in adopt.data, false);
+  // Uerikon hangs from the adopted doc
+  assert.equal(plan.locationWrites.find((w) => w.okey === 'chl-158-uerikon').data.parentKey, 'bka-staefa');
+  assert.equal(plan.locationWrites.some((w) => w.okey === 'ch-158'), false);
+  for (const w of plan.locationWrites) assert.equal(Object.values(w.data).includes(undefined), false);
+});
+
+// ---- rewrites -----------------------------------------------------------------------------------------------------
+
+test('list rewrites dedupe; avatar lists rewrite only location entries', () => {
+  assert.deepEqual(rewriteValue('string-list', ['a', 'old', 'new', 'b'], 'old', 'new'), ['a', 'new', 'b']);
+  assert.deepEqual(rewriteValue('string-list', ['old', 'new'], 'old', 'new'), ['new']);
+  assert.equal(rewriteValue('string-list', ['a'], 'old', 'new'), undefined);
+  const list = [
+    { key: 'old', modelType: 'location', name1: 'Stäfa' },
+    { key: 'old', modelType: 'person', name1: 'P' },
+    { key: 'new', modelType: 'location', name1: 'Stäfa, CH' },
+  ];
+  assert.deepEqual(rewriteValue('avatar-list', list, 'old', 'new'), [
+    { key: 'new', modelType: 'location', name1: 'Stäfa' },
+    { key: 'old', modelType: 'person', name1: 'P' },
+  ]);
+  assert.equal(rewriteValue('string', 'old', 'old', 'new'), 'new');
+  assert.equal(rewriteValue('string', 'x', 'old', 'new'), undefined);
+});
+
+test('rewrites touch only docs of the duplicate\'s tenants', () => {
+  const rws = referenceRewrites('elab-city-158', 'bka-staefa', ['elab']);
+  const mine = { tenants: ['elab'], properties: { locationKey: 'elab-city-158', compareKeys: ['elab-city-158', 'bka-staefa'] } };
+  const other = { tenants: ['scs'], properties: { locationKey: 'elab-city-158' } };
+  const sectionRws = rws.filter((r) => r.collection === 'sections');
+  assert.deepEqual(rewritePatch(mine, sectionRws), { 'properties.locationKey': 'bka-staefa', 'properties.compareKeys': ['bka-staefa'] });
+  assert.equal(rewritePatch(other, sectionRws), undefined);
+  assert.equal(rewritePatch({ tenants: ['elab', 'scs'], locationKey: 'elab-city-158' }, rws.filter((r) => r.collection === 'docs'))['locationKey'], 'bka-staefa');
+});
+
+test('diaryAlbums: moved to the new id, combined with an existing album, source archived', () => {
+  const rw = referenceRewrites('old', 'new', ['bka']).find((r) => r.kind === 'doc-id');
+  const src = { tenants: ['bka'], authorKey: 'u1', kind: 'location', title: 'Stäfa', notes: 'first', ref: { key: 'old', modelType: 'location' } };
+  const moved = planAlbumMove('bka__u1__location__old', src, rw, undefined);
+  assert.equal(moved.targetId, 'bka__u1__location__new');
+  assert.equal(moved.target.ref.key, 'new');
+  assert.equal(moved.target.title, 'Stäfa');
+  assert.deepEqual(moved.sourcePatch, { isArchived: true });
+  const combined = planAlbumMove('bka__u1__location__old', src, rw, { notes: 'second', title: 'Mine', ref: { key: 'new' } });
+  assert.deepEqual(combined.target, { notes: 'second\n\nfirst' });
+  assert.equal(planAlbumMove('x', src, rw, { notes: 'second\n\nfirst' }).target.notes, 'second\n\nfirst'); // idempotent
+  assert.equal(planAlbumMove('x', { ...src, kind: 'person' }, rw), undefined);
+  assert.equal(planAlbumMove('x', { ...src, tenants: ['scs'] }, rw), undefined);
+  assert.equal(planAlbumMove('x', { ...src, isArchived: true }, rw), undefined);
+});
+
+test('reference counts over every REFERENCE_FIELDS path', () => {
+  const docs = new Map([
+    ['diaries', [{ path: 'diaries/1', data: { locations: [{ key: 'a', modelType: 'location' }, { key: 'a', modelType: 'location' }, { key: 'b', modelType: 'person' }] } }]],
+    ['sections', [{ path: 'mailPages/m/sections/s', data: { properties: { locationKeys: ['a', 'b'], zoom: { locationKey: 'b' } } } }]],
+    ['diaryAlbums', [{ path: 'diaryAlbums/x', data: { kind: 'location', ref: { key: 'b' } } }, { path: 'diaryAlbums/y', data: { kind: 'person', ref: { key: 'b' } } }]],
+  ]);
+  const c = countReferences(docs, ['a', 'b']);
+  assert.equal(c.get('a'), 2);
+  assert.equal(c.get('b'), 3);
+});
+
+// ---- index --------------------------------------------------------------------------------------------------------
+
+test('index entries use the final okeys and serialize deterministically', () => {
+  const plan = buildPlan();
+  const keys = plan.index.entries.map((e) => e.k);
+  assert.ok(keys.includes('bka-staefa'));
+  assert.ok(!keys.includes('ch-158'));
+  const staefa = plan.index.entries.find((e) => e.k === 'bka-staefa');
+  assert.deepEqual(staefa, { k: 'bka-staefa', n: 'Stäfa', a: ['Staefa'], p: '', t: 'city', lat: 47.24, lng: 8.72 });
+  assert.deepEqual(keys, [...keys].sort());
+  const a = serializeIndex(plan.index.entries);
+  assert.equal(a, serializeIndex([...plan.index.entries].reverse()));
+  assert.deepEqual(JSON.parse(a), plan.index.entries);
+  assert.throws(() => serializeIndex([{ k: 'x', n: 'y'.repeat(3 * 1024 * 1024), a: [], p: '', t: 'city', lat: 0, lng: 0 }]), /above/);
+});
+
+// ---- proposals ----------------------------------------------------------------------------------------------------
+
+test('a proposal is listed but not applied without --confirm-proposed', async () => {
+  const plan = buildPlan();
+  const proposal = plan.adoption.entries.find((e) => e.action === 'proposal');
+  assert.equal(proposal.okey, 'bka-uerikon-marker');
+  assert.equal(plan.locationWrites.some((w) => w.okey === 'bka-uerikon-marker'), false);
+  assert.ok(plan.locationWrites.some((w) => w.okey === 'chl-158-uerikon'));
+  // a hand-edited plan that turns the proposal into an adopt is refused before anything is written
+  const tampered = structuredClone(plan);
+  tampered.adoption.entries.push({ action: 'adopt', rowOkey: 'chl-158-uerikon', okey: 'bka-uerikon-marker', proposed: true, tenants: ['bka'], refCount: 0, doc: {} });
+  assert.throws(() => validatePlan(tampered), /without --confirm-proposed/);
+  const db = new FakeDb(tenantDocs());
+  await assert.rejects(applyImportPlan(tampered, fakeIo(db)), /without --confirm-proposed/);
+  assert.equal(db.commits.length, 0);
+  const sneaky = structuredClone(plan);
+  sneaky.locationWrites.push({ okey: 'bka-uerikon-marker', type: 'locality', op: 'adopt', data: { tenants: ['system'] } });
+  assert.throws(() => validatePlan(sneaky), /unconfirmed proposal/);
+  // with the flag the marker is adopted as the locality
+  const confirmed = buildPlan({ confirmProposed: true });
+  assert.equal(confirmed.locationWrites.find((w) => w.okey === 'bka-uerikon-marker')?.op, 'adopt');
+  assert.doesNotThrow(() => validatePlan(confirmed));
+});
+
+// ---- applying -----------------------------------------------------------------------------------------------------
+
+test('applyImportPlan: levels in order, adoption merges, rewrites, albums, archive, avatars, credits, index; idempotent', async () => {
+  const docs = {
+    ...tenantDocs(),
+    'diaries/d1': { tenants: ['elab'], locations: [{ key: 'elab-city-158', modelType: 'location' }, { key: 'bka-staefa', modelType: 'location' }] },
+    'diaries/d2': { tenants: ['scs'], locations: [{ key: 'elab-city-158', modelType: 'location' }] },
+    'mailPages/m1/sections/s1': { tenants: ['elab'], properties: { locationKeys: ['elab-city-158'], zoom: { locationKey: 'elab-city-158' } } },
+    'diaryAlbums/elab__u1__location__elab-city-158': { tenants: ['elab'], authorKey: 'u1', kind: 'location', title: 'Stäfa', notes: 'n1', ref: { key: 'elab-city-158', modelType: 'location' } },
+    'avatars/location.bka-hand': { tenants: ['system'], storagePath: 'tenant/bka/hand.png' },
+  };
+  const refDocs = new Map();
+  for (const [path, data] of Object.entries(docs)) {
+    const parts = path.split('/');
+    const collection = parts.at(-2);
+    if (!refDocs.has(collection)) refDocs.set(collection, []);
+    refDocs.get(collection).push({ path, id: parts.at(-1), data });
+  }
+  const plan = buildPlan({ refDocs });
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>';
+  plan.uploads = [{ qid: 'Q68', file: 'Staefa.svg', storagePath: 'general/wikimedia/Q68.svg', svgPath: '/c/a.svg', sha256: sha256(svgUploadBytes(svg)) }];
+  plan.avatars = [{ okey: 'bka-staefa', qid: 'Q68', storagePath: 'general/wikimedia/Q68.svg' }, { okey: 'bka-hand', qid: 'Q1', storagePath: 'general/wikimedia/Q1.svg' }];
+  plan.credits = { Q68: { author: 'A', licence: 'CC BY-SA 4.0', licenceUrl: 'https://x', source: 'https://y' } };
+  const db = new FakeDb(docs);
+  const io = fakeIo(db, { svgs: { '/c/a.svg': svg }, credits: { Q1: { author: 'old' } } });
+  await applyImportPlan(plan, io);
+
+  // locations: one level per commit, in order
+  const levels = ['continent', 'country', 'region', 'district', 'city', 'locality'];
+  const firstLevel = db.commits.slice(0, 6).map((ops) => db.docs.get(ops[0].path).type);
+  assert.deepEqual(firstLevel, levels);
+  const staefa = db.docs.get('locations/bka-staefa');
+  assert.deepEqual(staefa.tenants, ['system']);
+  assert.equal(staefa.tags, '');
+  assert.equal(staefa.notes, '');
+  assert.equal(staefa.placeId, 'gp-1'); // merge, not overwrite
+  assert.equal(staefa.what3words, 'a.b.c');
+  assert.equal(staefa.name, 'Stäfa');
+  assert.equal(db.docs.get('locations/chl-158-uerikon').parentKey, 'bka-staefa');
+  assert.equal(db.docs.get('locations/bka-hut').parentKey, 'bka-staefa'); // parent-only
+  // the duplicate: references rewritten in its tenant only, deduped, then archived
+  assert.deepEqual(db.docs.get('diaries/d1').locations, [{ key: 'bka-staefa', modelType: 'location' }]);
+  assert.deepEqual(db.docs.get('diaries/d2').locations, [{ key: 'elab-city-158', modelType: 'location' }]);
+  assert.deepEqual(db.docs.get('mailPages/m1/sections/s1').properties, { locationKeys: ['bka-staefa'], zoom: { locationKey: 'bka-staefa' } });
+  assert.equal(db.docs.get('diaryAlbums/elab__u1__location__bka-staefa').ref.key, 'bka-staefa');
+  assert.equal(db.docs.get('diaryAlbums/elab__u1__location__elab-city-158').isArchived, true);
+  assert.equal(db.docs.get('locations/elab-city-158').isArchived, true);
+  assert.ok(db.docs.has('locations/elab-city-158')); // never deleted
+  // avatars, uploads, credits, index
+  assert.deepEqual(io.uploaded.map((u) => [u.storagePath, u.contentType, u.bytes.toString('utf8')]), [['general/wikimedia/Q68.svg', 'image/svg+xml', svg]]);
+  assert.equal(db.docs.get('avatars/location.bka-staefa').storagePath, 'general/wikimedia/Q68.svg');
+  assert.equal(db.docs.get('avatars/location.bka-hand').storagePath, 'tenant/bka/hand.png');
+  assert.deepEqual(Object.keys(io.credits), ['Q1', 'Q68']);
+  assert.equal(io.index, serializeIndex(plan.index.entries));
+
+  // a second run changes nothing
+  const before = JSON.stringify([...db.docs].sort());
+  await applyImportPlan(plan, io);
+  assert.equal(JSON.stringify([...db.docs].sort()), before);
+});
+
+test('applyImportPlan refuses a stale plan and an SVG that differs from the plan', async () => {
+  const plan = buildPlan();
+  await assert.rejects(applyImportPlan(plan, fakeIo(new FakeDb({}))), /plan is stale/);
+  const ok = structuredClone(plan);
+  ok.uploads = [{ qid: 'Q68', storagePath: 'general/wikimedia/Q68.svg', svgPath: '/a', sha256: 'nope' }];
+  await assert.rejects(applyImportPlan(ok, fakeIo(new FakeDb(tenantDocs()), { svgs: { '/a': '<svg/>' } })), /differs from the plan/);
+  const bad = structuredClone(plan);
+  bad.uploads = [{ qid: '../x', storagePath: 'general/x.svg' }];
+  assert.throws(() => validatePlan(bad), /bad upload/);
+});
+
+// ---- avatars ------------------------------------------------------------------------------------------------------
+
+test('avatar writes skip hand uploads and unchanged ones; gemeinden left over are listed', () => {
+  const existing = new Map([
+    ['location.a', { storagePath: 'general/gemeinden/zh/8712_Staefa_zh.png' }],
+    ['location.b', { storagePath: 'tenant/x.jpg' }],
+    ['location.c', { storagePath: 'general/wikimedia/Q3.svg' }],
+    ['location.d', { storagePath: 'general/gemeinden/zh/x.png' }],
+  ]);
+  const { writes, skipped } = avatarWrites([{ okey: 'a', qid: 'Q1' }, { okey: 'b', qid: 'Q2' }, { okey: 'c', qid: 'Q3' }], existing);
+  assert.deepEqual(writes, [{ okey: 'a', qid: 'Q1', storagePath: 'general/wikimedia/Q1.svg' }]);
+  assert.deepEqual(skipped, [{ okey: 'b', storagePath: 'tenant/x.jpg' }]);
+  assert.deepEqual(gemeindenLeft(existing, writes), [{ id: 'location.d', storagePath: 'general/gemeinden/zh/x.png' }]);
+  assert.deepEqual(mergeCredits({ Q2: 1, Q1: 0 }, { Q1: 2 }), { Q1: 2, Q2: 1 });
+});
+
+// ---- dry-run guard ------------------------------------------------------------------------------------------------
+
+test('the write guard blocks writes and restores them', () => {
+  class Batch { set() { return 'ok'; } commit() { return 'ok'; } }
+  const restore = installWriteGuard([[Batch.prototype, ['set', 'commit', 'missing']]]);
+  assert.throws(() => new Batch().set(), /dry run: set\(\) is a write/);
+  assert.throws(() => new Batch().commit(), /blocked/);
+  restore();
+  assert.equal(new Batch().commit(), 'ok');
+});
+
+// ---- the yearly update --------------------------------------------------------------------------------------------
+
+test('update: an adopted world city keeps its okey; a renamed place gets new search text', () => {
+  const stored = [
+    { okey: 'ct-eu', tenants: ['system'], type: 'continent', parentKey: '', name: 'Europe', index: 'n:Europe a:', properties: [] },
+    { okey: 'cc-dk', tenants: ['system'], type: 'country', parentKey: 'ct-eu', name: 'Denmark', address: 'Europe', index: 'n:Denmark a:', properties: [p('iso3166_1', 'DK')] },
+    { okey: 'bka-cph', tenants: ['system'], type: 'city', parentKey: 'cc-dk', name: 'Copenhagen', address: 'Denmark', index: 'n:Copenhagen a:Kopenhagen', properties: [p('geonameid', 2618425)] },
+  ];
+  const fresh = [
+    row('ct-eu', 'continent', '', 'Europe'),
+    row('cc-dk', 'country', 'ct-eu', 'Denmark', { properties: [p('iso3166_1', 'DK')] }),
+    row('gn-2618425', 'city', 'cc-dk', 'København', { aliases: ['Copenhagen'], properties: [p('geonameid', 2618425)] }),
+  ];
+  const oldRows = storedRows(stored, new Map([['bka-cph', ['Kopenhagen']]]));
+  const changes = planYearlyUpdate(oldRows, alignFreshRows(fresh, stored), [], []);
+  assert.deepEqual(changes.map((c) => c.change), ['rename']);
+  const final = finalUpdateRows(oldRows, changes);
+  const cph = final.find((r) => r.okey === 'bka-cph');
+  assert.equal(cph.index, 'n:København a:Kopenhagen');
+  const diff = planDiff(final, stored);
+  assert.deepEqual(diff.creates, []);
+  assert.deepEqual(diff.updates.map((u) => [u.okey, u.changes]), [['bka-cph', ['name', 'index']]]);
+  assert.deepEqual(locationWrites(diff, null).map((w) => w.op), ['update']);
+});
