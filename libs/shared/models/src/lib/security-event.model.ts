@@ -66,6 +66,8 @@ export class SecurityEventModel implements OkrModel {
   public legalHold = false; // freezes retention of the event and its activities
   public dedupeKey = ''; // subject|type|yyyyMMddHH, aggregates repeats into one event
   public lastPushAt = ''; // ISO 8601 UTC with ms; push de-duplication (1 per subject+type per 6 h)
+  public historyCount = 0; // number of case-history entries; head of the hash chain (history ids 000001…)
+  public historyHash = ''; // hash of the newest case-history entry ('' before the first)
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

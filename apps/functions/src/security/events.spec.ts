@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SecurityEventCollection } from '@okr/shared-models';
+import type { SecurityEventHistoryEntry, SecurityEventModel } from '@okr/shared-models';
+import { FakeFirestore } from './testing/firestore-fake';
+
+const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
+
+import { dedupeKeyOf, raiseEvent } from './events';
+import type { RaiseEventInput } from './events';
+import { verifyHistory } from './history';
+
+let db: FakeFirestore;
+beforeEach(() => {
+  db = new FakeFirestore();
+  dbRef.current = db;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
+});
+afterEach(() => { vi.useRealTimers(); });
+
+const input = (over: Partial<RaiseEventInput> = {}): RaiseEventInput => ({
+  type: 'signInForeign', tenants: ['scs'], subject: 'u1', rules: ['foreign'], score: 40,
+  activityKey: 'a1', fields: { uid: 'u1', country: 'US', ip: '1.2.3.4' }, ...over,
+});
+
+const events = (): (SecurityEventModel & { id: string })[] =>
+  db.ids(SecurityEventCollection).map((id) => ({ ...(db.dump(`${SecurityEventCollection}/${id}`) as unknown as SecurityEventModel), id }));
+const history = (id: string): SecurityEventHistoryEntry[] =>
+  db.ids(`${SecurityEventCollection}/${id}/history`).map((h) => db.dump(`${SecurityEventCollection}/${id}/history/${h}`) as unknown as SecurityEventHistoryEntry);
+
+describe('dedupeKeyOf', () => {
+  it('is subject|type|yyyyMMddHH in UTC', () => {
+    expect(dedupeKeyOf('u1', 'export', new Date('2026-12-14T23:59:59.999Z'))).toBe('u1|export|2026121423');
+  });
+});
+
+describe('raiseEvent', () => {
+  it('creates an event with a created history entry', async () => {
+    const r = await raiseEvent(input());
+    expect(r).toEqual({ eventKey: expect.any(String), created: true, severity: 'low' });
+    const [e] = events();
+    expect(e.id).toBe(r.eventKey);
+    expect(e).not.toHaveProperty('okey');
+    expect(e).toMatchObject({
+      type: 'signInForeign', tenants: ['scs'], uid: 'u1', country: 'US', ip: '1.2.3.4', count: 1, score: 40,
+      severity: 'low', rules: ['foreign'], activityKeys: ['a1'], status: 'open',
+      dedupeKey: 'u1|signInForeign|2026121410', historyCount: 1,
+    });
+    expect(e.createdAt).toMatch(/^\d{14}$/);
+    expect(history(e.id).map((h) => h.kind)).toEqual(['created']);
+    expect(await verifyHistory(e.id)).toEqual({ ok: true });
+  });
+
+  it('aggregates the same subject and type within the hour', async () => {
+    const r1 = await raiseEvent(input());
+    vi.setSystemTime(new Date('2026-12-14T10:45:00.000Z'));
+    const r2 = await raiseEvent(input({ activityKey: 'a2' }));
+    expect(r2).toEqual({ eventKey: r1.eventKey, created: false, severity: 'low' });
+    const all = events();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ count: 2, activityKeys: ['a1', 'a2'] });
+    expect(history(r1.eventKey).map((h) => h.kind)).toEqual(['created', 'countIncreased']);
+  });
+
+  it('writes countIncreased at most once per event', async () => {
+    const r1 = await raiseEvent(input());
+    await raiseEvent(input({ activityKey: 'a2' }));
+    await raiseEvent(input({ activityKey: 'a3' }));
+    expect(events()[0].count).toBe(3);
+    expect(history(r1.eventKey).map((h) => h.kind)).toEqual(['created', 'countIncreased']);
+  });
+
+  it('opens a new event in the next hour', async () => {
+    const r1 = await raiseEvent(input());
+    vi.setSystemTime(new Date('2026-12-14T11:00:00.000Z'));
+    const r2 = await raiseEvent(input({ activityKey: 'a2' }));
+    expect(r2.created).toBe(true);
+    expect(r2.eventKey).not.toBe(r1.eventKey);
+    expect(events().map((e) => e.count)).toEqual([1, 1]);
+  });
+
+  it('raises severity when a later score is higher', async () => {
+    const r1 = await raiseEvent(input({ score: 40 }));
+    const r2 = await raiseEvent(input({ score: 95, rules: ['foreign', 'travel'], activityKey: 'a2' }));
+    expect(r1.severity).toBe('low');
+    expect(r2.severity).toBe('high');
+    expect(events()[0]).toMatchObject({ score: 95, severity: 'high', rules: ['foreign', 'travel'] });
+    expect(history(r1.eventKey).map((h) => h.kind)).toEqual(['created', 'countIncreased', 'scoreRaised']);
+    expect(await verifyHistory(r1.eventKey)).toEqual({ ok: true });
+  });
+
+  it('keeps the higher score when a later score is lower', async () => {
+    await raiseEvent(input({ score: 70 }));
+    const r = await raiseEvent(input({ score: 10, activityKey: 'a2' }));
+    expect(r.severity).toBe('medium');
+    expect(events()[0]).toMatchObject({ score: 70, severity: 'medium' });
+  });
+
+  it('does not aggregate into an event that is no longer open', async () => {
+    const r1 = await raiseEvent(input());
+    db.tamper(`${SecurityEventCollection}/${r1.eventKey}`, { status: 'acknowledged' });
+    const r2 = await raiseEvent(input({ activityKey: 'a2' }));
+    expect(r2.created).toBe(true);
+    expect(r2.eventKey).not.toBe(r1.eventKey);
+    expect(events()).toHaveLength(2);
+  });
+
+  it('ends two concurrent raises for the same key in one event', async () => {
+    db.holdCommits(2);
+    const [a, b] = await Promise.all([raiseEvent(input()), raiseEvent(input({ activityKey: 'a2' }))]);
+    expect(db.retries).toBeGreaterThanOrEqual(1);
+    expect(a.eventKey).toBe(b.eventKey);
+    expect([a.created, b.created].sort()).toEqual([false, true]);
+    expect(history(a.eventKey).map((h) => h.kind)).toEqual(['created', 'countIncreased']);
+    const all = events();
+    expect(all).toHaveLength(1);
+    expect(all[0].count).toBe(2);
+    expect(await verifyHistory(a.eventKey)).toEqual({ ok: true });
+  });
+});

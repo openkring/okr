@@ -1,0 +1,235 @@
+// In-memory stand-in for the firebase-admin Firestore surface the security functions use
+// (spec 1.228). Test-only: point `vi.mock('firebase-admin/firestore', …)` at an instance.
+//
+// Covers: collection/doc (nested subcollections), doc get/set(merge)/update/create/delete,
+// collection get (ordered by document id, like a real query without orderBy), where('==' | '<' |
+// '<=' | '>' | '>=' | 'in' | 'array-contains'), orderBy(field, dir), limit, and runTransaction
+// with OPTIMISTIC retry: every doc read in a transaction is versioned, and the commit fails and the
+// whole callback reruns when one of them changed in the meantime (a concurrent commit). The real
+// server locks pessimistically, but the observable outcome — one of two racing transactions sees
+// the other's write — is the same. `holdCommits(n)` makes the first n attempts wait at commit until
+// all n have finished reading, so a test can force a genuine interleaving.
+import { randomBytes } from 'node:crypto';
+
+type Data = Record<string, unknown>;
+type Op = '==' | '<' | '<=' | '>' | '>=' | 'in' | 'array-contains';
+
+interface Stored { data: Data; version: number }
+
+let versionSeq = 0;
+const nextVersion = (): number => ++versionSeq;
+
+function compare(a: unknown, b: unknown): number {
+  if (a === b) return 0;
+  if (a === undefined || a === null) return -1;
+  if (b === undefined || b === null) return 1;
+  return (a as number | string) < (b as number | string) ? -1 : 1;
+}
+
+function matches(value: unknown, op: Op, expected: unknown): boolean {
+  switch (op) {
+    case '==': return value === expected;
+    case '<': return value !== undefined && compare(value, expected) < 0;
+    case '<=': return value !== undefined && compare(value, expected) <= 0;
+    case '>': return value !== undefined && compare(value, expected) > 0;
+    case '>=': return value !== undefined && compare(value, expected) >= 0;
+    case 'in': return (expected as unknown[]).includes(value);
+    case 'array-contains': return Array.isArray(value) && value.includes(expected);
+  }
+}
+
+export class FakeDocSnapshot {
+  public constructor(
+    public readonly ref: FakeDocRef,
+    private readonly stored: Stored | undefined,
+  ) {}
+  public get id(): string { return this.ref.id; }
+  public get exists(): boolean { return this.stored !== undefined; }
+  public data(): Data | undefined { return this.stored ? structuredClone(this.stored.data) : undefined; }
+  public get(field: string): unknown { return this.stored?.data[field]; }
+}
+
+export class FakeQuerySnapshot {
+  public constructor(public readonly docs: FakeDocSnapshot[]) {}
+  public get empty(): boolean { return this.docs.length === 0; }
+  public get size(): number { return this.docs.length; }
+}
+
+export class FakeDocRef {
+  public constructor(private readonly db: FakeFirestore, public readonly path: string) {}
+  public get id(): string { return this.path.slice(this.path.lastIndexOf('/') + 1); }
+  public collection(name: string): FakeCollectionRef { return new FakeCollectionRef(this.db, `${this.path}/${name}`); }
+  public async get(): Promise<FakeDocSnapshot> { return new FakeDocSnapshot(this, this.db.read(this.path)); }
+  public async set(data: Data, opts?: { merge?: boolean }): Promise<void> { this.db.write(this.path, data, opts?.merge ?? false); }
+  public async create(data: Data): Promise<void> {
+    if (this.db.read(this.path)) throw new Error(`ALREADY_EXISTS: ${this.path}`);
+    this.db.write(this.path, data, false);
+  }
+  public async update(data: Data): Promise<void> {
+    if (!this.db.read(this.path)) throw new Error(`NOT_FOUND: ${this.path}`);
+    this.db.write(this.path, data, true);
+  }
+  public async delete(): Promise<void> { this.db.remove(this.path); }
+}
+
+interface QueryState {
+  filters: { field: string; op: Op; value: unknown }[];
+  order?: { field: string; dir: 'asc' | 'desc' };
+  limit?: number;
+}
+
+export class FakeQuery {
+  public constructor(
+    protected readonly db: FakeFirestore,
+    public readonly path: string,
+    protected readonly state: QueryState = { filters: [] },
+  ) {}
+  public where(field: string, op: Op, value: unknown): FakeQuery {
+    return new FakeQuery(this.db, this.path, { ...this.state, filters: [...this.state.filters, { field, op, value }] });
+  }
+  public orderBy(field: string, dir: 'asc' | 'desc' = 'asc'): FakeQuery {
+    return new FakeQuery(this.db, this.path, { ...this.state, order: { field, dir } });
+  }
+  public limit(n: number): FakeQuery {
+    return new FakeQuery(this.db, this.path, { ...this.state, limit: n });
+  }
+  public async get(): Promise<FakeQuerySnapshot> {
+    let rows = this.db.children(this.path)
+      .filter(([, s]) => this.state.filters.every((f) => matches(s.data[f.field], f.op, f.value)));
+    const order = this.state.order;
+    if (order) {
+      rows = rows.filter(([, s]) => s.data[order.field] !== undefined);
+      rows.sort(([ia, a], [ib, b]) => {
+        const c = compare(a.data[order.field], b.data[order.field]) || compare(ia, ib);
+        return order.dir === 'desc' ? -c : c;
+      });
+    }
+    if (this.state.limit !== undefined) rows = rows.slice(0, this.state.limit);
+    return new FakeQuerySnapshot(rows.map(([id, s]) => new FakeDocSnapshot(new FakeDocRef(this.db, `${this.path}/${id}`), s)));
+  }
+}
+
+export class FakeCollectionRef extends FakeQuery {
+  public get id(): string { return this.path.slice(this.path.lastIndexOf('/') + 1); }
+  public doc(id?: string): FakeDocRef {
+    return new FakeDocRef(this.db, `${this.path}/${id ?? randomBytes(10).toString('hex')}`);
+  }
+  public async add(data: Data): Promise<FakeDocRef> {
+    const ref = this.doc();
+    await ref.set(data);
+    return ref;
+  }
+}
+
+type TxWrite =
+  | { kind: 'set'; path: string; data: Data; merge: boolean }
+  | { kind: 'update'; path: string; data: Data }
+  | { kind: 'create'; path: string; data: Data }
+  | { kind: 'delete'; path: string };
+
+export class FakeTransaction {
+  public readonly reads = new Map<string, number>(); // path → version seen (0 = absent)
+  public readonly writes: TxWrite[] = [];
+  public constructor(private readonly db: FakeFirestore) {}
+  public async get(target: FakeDocRef | FakeQuery): Promise<FakeDocSnapshot | FakeQuerySnapshot> {
+    if (target instanceof FakeDocRef) {
+      const s = this.db.read(target.path);
+      this.reads.set(target.path, s?.version ?? 0);
+      return new FakeDocSnapshot(target, s);
+    }
+    const snap = await target.get();
+    for (const d of snap.docs) this.reads.set(d.ref.path, this.db.read(d.ref.path)?.version ?? 0);
+    return snap;
+  }
+  public set(ref: FakeDocRef, data: Data, opts?: { merge?: boolean }): this {
+    this.writes.push({ kind: 'set', path: ref.path, data, merge: opts?.merge ?? false });
+    return this;
+  }
+  public update(ref: FakeDocRef, data: Data): this { this.writes.push({ kind: 'update', path: ref.path, data }); return this; }
+  public create(ref: FakeDocRef, data: Data): this { this.writes.push({ kind: 'create', path: ref.path, data }); return this; }
+  public delete(ref: FakeDocRef): this { this.writes.push({ kind: 'delete', path: ref.path }); return this; }
+}
+
+export class FakeFirestore {
+  private readonly docs = new Map<string, Stored>();
+  /** transaction attempts that failed at commit because a doc they read had changed */
+  public retries = 0;
+  /** committed transactions */
+  public commits = 0;
+  private gate?: { waiting: number; release: () => void; released: Promise<void> };
+
+  public collection(path: string): FakeCollectionRef { return new FakeCollectionRef(this, path); }
+  public doc(path: string): FakeDocRef { return new FakeDocRef(this, path); }
+
+  /** Make the next `n` transaction attempts wait at commit until all of them have finished reading. */
+  public holdCommits(n: number): void {
+    let release!: () => void;
+    const released = new Promise<void>((r) => { release = r; });
+    this.gate = { waiting: n, release, released };
+  }
+
+  public async runTransaction<T>(fn: (tx: FakeTransaction) => Promise<T>, opts?: { maxAttempts?: number }): Promise<T> {
+    const maxAttempts = opts?.maxAttempts ?? 5;
+    for (let attempt = 1; ; attempt++) {
+      const tx = new FakeTransaction(this);
+      const result = await fn(tx);
+      const gate = this.gate;
+      if (gate && gate.waiting > 0) {
+        gate.waiting--;
+        if (gate.waiting === 0) { this.gate = undefined; gate.release(); }
+        await gate.released;
+      }
+      const stale = [...tx.reads].some(([path, v]) => (this.read(path)?.version ?? 0) !== v);
+      if (!stale) {
+        this.apply(tx.writes);
+        this.commits++;
+        return result;
+      }
+      this.retries++;
+      if (attempt >= maxAttempts) throw new Error('ABORTED: too much contention');
+    }
+  }
+
+  // ── test helpers ─────────────────────────────────────────────────────────
+  public seed(path: string, data: Data): void { this.write(path, data, false); }
+  public dump(path: string): Data | undefined { return this.read(path) ? structuredClone(this.read(path)?.data) : undefined; }
+  /** Direct mutation that bypasses everything (simulates tampering). */
+  public tamper(path: string, patch: Data): void {
+    const s = this.read(path);
+    if (!s) throw new Error(`NOT_FOUND: ${path}`);
+    s.data = { ...s.data, ...patch };
+  }
+  /** Document ids directly under a collection path, sorted. */
+  public ids(collectionPath: string): string[] { return this.children(collectionPath).map(([id]) => id); }
+
+  // ── internals ────────────────────────────────────────────────────────────
+  public read(path: string): Stored | undefined { return this.docs.get(path); }
+  public write(path: string, data: Data, merge: boolean): void {
+    const prev = this.docs.get(path);
+    for (const [k, v] of Object.entries(data)) {
+      if (v === undefined) throw new Error(`Cannot use "undefined" as a Firestore value (field "${k}")`);
+    }
+    const next = merge && prev ? { ...prev.data, ...structuredClone(data) } : structuredClone(data);
+    this.docs.set(path, { data: next, version: nextVersion() });
+  }
+  public remove(path: string): void { this.docs.delete(path); }
+  public children(collectionPath: string): [string, Stored][] {
+    const prefix = `${collectionPath}/`;
+    return [...this.docs]
+      .filter(([p]) => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))
+      .map(([p, s]): [string, Stored] => [p.slice(prefix.length), s])
+      .sort(([a], [b]) => compare(a, b));
+  }
+  private apply(writes: TxWrite[]): void {
+    for (const w of writes) {
+      if (w.kind === 'delete') this.remove(w.path);
+      else if (w.kind === 'update') {
+        if (!this.read(w.path)) throw new Error(`NOT_FOUND: ${w.path}`);
+        this.write(w.path, w.data, true);
+      } else if (w.kind === 'create') {
+        if (this.read(w.path)) throw new Error(`ALREADY_EXISTS: ${w.path}`);
+        this.write(w.path, w.data, false);
+      } else this.write(w.path, w.data, w.merge);
+    }
+  }
+}

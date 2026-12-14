@@ -1,0 +1,61 @@
+// Case history of a security event (spec 1.228 §3.1): `security-events/{id}/history/{nnnnnn}`,
+// an append-only sha256 hash chain that makes an edited or deleted entry evident.
+//
+// The chain head (`historyCount`, `historyHash`) lives on the event doc. appendHistory reads AND
+// writes that doc inside its transaction, so two concurrent appends conflict on it and one retries —
+// a transaction that only queried the newest entry would not conflict with a concurrent insert.
+// Entry ids are the zero-padded sequence number, so ordering by document id is the chain order.
+import { createHash } from 'node:crypto';
+import { getFirestore } from 'firebase-admin/firestore';
+import { canonicalHistoryEntry } from '@okr/security-event-util';
+import { SecurityEventCollection, SecurityEventHistoryCollection } from '@okr/shared-models';
+import type { SecurityEventHistoryEntry } from '@okr/shared-models';
+
+export type HistoryInput = Omit<SecurityEventHistoryEntry, 'at' | 'prevHash' | 'hash'>;
+
+/** Document id of the n-th (1-based) history entry. */
+export const historyId = (n: number): string => String(n).padStart(6, '0');
+
+function hashOf(entry: Omit<SecurityEventHistoryEntry, 'hash'>): string {
+  return createHash('sha256').update(canonicalHistoryEntry(entry)).digest('hex');
+}
+
+/** The complete entry that follows `prevHash`, stamped now. */
+export function chainedEntry(entry: HistoryInput, prevHash: string): SecurityEventHistoryEntry {
+  const unhashed = { ...entry, at: new Date().toISOString(), prevHash };
+  return { ...unhashed, hash: hashOf(unhashed) };
+}
+
+export async function appendHistory(eventKey: string, entry: HistoryInput): Promise<void> {
+  const db = getFirestore();
+  const eventRef = db.collection(SecurityEventCollection).doc(eventKey);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(eventRef);
+    if (!snap.exists) throw new Error(`appendHistory: security event ${eventKey} not found`);
+    const n = (Number(snap.get('historyCount')) || 0) + 1;
+    const prevHash = String(snap.get('historyHash') ?? '');
+    const full = chainedEntry(entry, prevHash);
+    tx.set(eventRef.collection(SecurityEventHistoryCollection).doc(historyId(n)), { ...full });
+    tx.update(eventRef, { historyCount: n, historyHash: full.hash });
+  });
+}
+
+/**
+ * Recomputes the chain. `brokenAt` is the 0-based index of the first entry whose hash does not
+ * match its content or whose prevHash does not link to its predecessor; a missing tail (the head
+ * on the event differs from the last entry) reports the index after the last entry.
+ */
+export async function verifyHistory(eventKey: string): Promise<{ ok: boolean; brokenAt?: number }> {
+  const eventRef = getFirestore().collection(SecurityEventCollection).doc(eventKey);
+  const [event, entries] = await Promise.all([eventRef.get(), eventRef.collection(SecurityEventHistoryCollection).get()]);
+  let prev = '';
+  for (const [i, doc] of entries.docs.entries()) {
+    const e = doc.data() as SecurityEventHistoryEntry;
+    if (doc.id !== historyId(i + 1) || e.prevHash !== prev || e.hash !== hashOf(e)) return { ok: false, brokenAt: i };
+    prev = e.hash;
+  }
+  const headHash = String(event.get('historyHash') ?? '');
+  const headCount = Number(event.get('historyCount')) || 0;
+  if (prev !== headHash || headCount !== entries.size) return { ok: false, brokenAt: entries.size };
+  return { ok: true };
+}
