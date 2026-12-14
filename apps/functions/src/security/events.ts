@@ -17,7 +17,7 @@ import type { HistoryInput } from './history';
 export interface RaiseEventInput {
   type: SecurityEventType;
   tenants: string[];
-  subject: string; // uid, or ip for anonymous
+  subject: string; // uid, or ip for anonymous (hashed before it enters the dedupe key)
   rules: string[];
   score: number;
   activityKey: string;
@@ -38,7 +38,10 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
   const db = getFirestore();
   const events = db.collection(SecurityEventCollection);
   const now = new Date();
-  const dedupeKey = dedupeKeyOf(input.subject, input.type, now);
+  // an anonymous subject is an IP: it never enters the dedupe key (stored on the event and in the
+  // hash-chained history, where the 90-day clearing cannot reach it) — a hash prefix stands in
+  const subject = input.fields.uid ? input.subject : createHash('sha256').update(input.subject).digest('hex').slice(0, 16);
+  const dedupeKey = dedupeKeyOf(subject, input.type, now);
   const keyedRef = events.doc(eventIdOf(dedupeKey));
 
   const outcome = await db.runTransaction(async (tx) => {

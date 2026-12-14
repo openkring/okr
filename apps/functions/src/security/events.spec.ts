@@ -29,6 +29,16 @@ const events = (): (SecurityEventModel & { id: string })[] =>
 const history = (id: string): SecurityEventHistoryEntry[] =>
   db.ids(`${SecurityEventCollection}/${id}/history`).map((h) => db.dump(`${SecurityEventCollection}/${id}/history/${h}`) as unknown as SecurityEventHistoryEntry);
 
+describe('raiseEvent anonymous subject', () => {
+  it('keeps the ip out of the dedupeKey and the history details', async () => {
+    await raiseEvent(input({ type: 'loginFailedBurst', subject: '203.0.113.7', fields: { ip: '203.0.113.7', loginName: 'x@y.ch' } }));
+    const [e] = events();
+    expect(e.dedupeKey).toMatch(/^[0-9a-f]{16}\|loginFailedBurst\|2026121410$/);
+    expect(JSON.stringify(e.dedupeKey)).not.toContain('203.0.113.7');
+    expect(JSON.stringify(history(e.id))).not.toContain('203.0.113.7');
+  });
+});
+
 describe('dedupeKeyOf', () => {
   it('is subject|type|yyyyMMddHH in UTC', () => {
     expect(dedupeKeyOf('u1', 'export', new Date('2026-12-14T23:59:59.999Z'))).toBe('u1|export|2026121423');

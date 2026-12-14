@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KnownNetworksCollection, SecurityActivityCollection, SecurityEventCollection } from '@okr/shared-models';
+import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { FakeFirestore } from './testing/firestore-fake';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { runSecurityRetention } from './retention';
+import { MAX_READS_PER_RUN, runSecurityRetention } from './retention';
 
 const NOW = '2026-12-14T03:00:00.000Z';
 const DAY = 24 * 60 * 60 * 1000;
@@ -16,14 +17,15 @@ let db: FakeFirestore;
 beforeEach(() => { db = new FakeFirestore(); dbRef.current = db; });
 
 const activity = (at: string, hold = false) => ({ at, type: 'signIn', ip: '1.2.3.4', userAgent: 'UA', hold, tenants: ['scs'] });
+const storeAgo = (days: number): string => zurichStoreDateTime(new Date(Date.parse(NOW) - days * DAY));
 const event = (createdAt: string, legalHold = false) => ({ createdAt, type: 'loginFailedBurst', ip: '1.2.3.4', userAgent: 'UA', legalHold, tenants: ['scs'] });
 
 describe('runSecurityRetention', () => {
   it('clears ip after 90 days', async () => {
     db.seed(`${SecurityActivityCollection}/old`, activity(ago(91)));
     db.seed(`${SecurityActivityCollection}/new`, activity(ago(89)));
-    db.seed(`${SecurityEventCollection}/old`, event(ago(100)));
-    db.seed(`${SecurityEventCollection}/new`, event(ago(10)));
+    db.seed(`${SecurityEventCollection}/old`, event(storeAgo(100)));
+    db.seed(`${SecurityEventCollection}/new`, event(storeAgo(10)));
     db.seed(`${SecurityEventCollection}/old/history/000001`, { at: ago(100), hash: 'h' });
     await runSecurityRetention(NOW);
     expect(db.dump(`${SecurityActivityCollection}/old`)).toMatchObject({ ip: '', userAgent: '', type: 'signIn' });
@@ -35,7 +37,7 @@ describe('runSecurityRetention', () => {
 
   it('keeps ip under legal hold', async () => {
     db.seed(`${SecurityActivityCollection}/a`, activity(ago(200), true));
-    db.seed(`${SecurityEventCollection}/e`, event(ago(200), true));
+    db.seed(`${SecurityEventCollection}/e`, event(storeAgo(200), true));
     await runSecurityRetention(NOW);
     expect(db.dump(`${SecurityActivityCollection}/a`)).toMatchObject({ ip: '1.2.3.4', userAgent: 'UA' });
     expect(db.dump(`${SecurityEventCollection}/e`)).toMatchObject({ ip: '1.2.3.4', userAgent: 'UA' });
@@ -43,9 +45,9 @@ describe('runSecurityRetention', () => {
 
   it('deletes after 1 year with the history', async () => {
     db.seed(`${SecurityActivityCollection}/a`, activity(ago(366)));
-    db.seed(`${SecurityEventCollection}/e`, event(ago(400)));
+    db.seed(`${SecurityEventCollection}/e`, event(storeAgo(400)));
     for (let i = 1; i <= 450; i++) db.seed(`${SecurityEventCollection}/e/history/${String(i).padStart(6, '0')}`, { at: ago(400) });
-    db.seed(`${SecurityEventCollection}/young`, event(ago(364)));
+    db.seed(`${SecurityEventCollection}/young`, event(storeAgo(364)));
     await runSecurityRetention(NOW);
     expect(db.ids(SecurityActivityCollection)).toEqual([]);
     expect(db.ids(SecurityEventCollection)).toEqual(['young']);
@@ -54,7 +56,7 @@ describe('runSecurityRetention', () => {
   });
 
   it('keeps a held event after 1 year', async () => {
-    db.seed(`${SecurityEventCollection}/e`, event(ago(500), true));
+    db.seed(`${SecurityEventCollection}/e`, event(storeAgo(500), true));
     db.seed(`${SecurityEventCollection}/e/history/000001`, { at: ago(500) });
     db.seed(`${SecurityActivityCollection}/a`, activity(ago(500), true));
     await runSecurityRetention(NOW);
@@ -65,7 +67,7 @@ describe('runSecurityRetention', () => {
 
   it('idempotent second run writes nothing', async () => {
     db.seed(`${SecurityActivityCollection}/a`, activity(ago(120)));
-    db.seed(`${SecurityEventCollection}/e`, event(ago(120)));
+    db.seed(`${SecurityEventCollection}/e`, event(storeAgo(120)));
     db.seed(`${SecurityActivityCollection}/h`, activity(ago(120), true));
     await runSecurityRetention(NOW);
     const writes = db.batchSizes.length;
@@ -78,6 +80,14 @@ describe('runSecurityRetention', () => {
     await runSecurityRetention(NOW);
     expect(db.children(SecurityActivityCollection).every(([, s]) => s.data['ip'] === '')).toBe(true);
     expect(Math.max(...db.batchSizes)).toBeLessThanOrEqual(400);
+  });
+
+  it('held docs beyond one page do not starve a newer clearable doc', async () => {
+    for (let i = 0; i < 900; i++) db.seed(`${SecurityActivityCollection}/h${String(i).padStart(4, '0')}`, activity(ago(300), true));
+    db.seed(`${SecurityActivityCollection}/z`, activity(ago(100)));
+    await runSecurityRetention(NOW);
+    expect(db.dump(`${SecurityActivityCollection}/z`)).toMatchObject({ ip: '', userAgent: '' });
+    expect(MAX_READS_PER_RUN).toBeGreaterThan(900);
   });
 
   it('known-networks older than 90 days are dropped', async () => {

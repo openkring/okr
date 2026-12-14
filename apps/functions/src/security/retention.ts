@@ -14,21 +14,29 @@ import {
   SecurityEventCollection,
   SecurityEventHistoryCollection,
 } from '@okr/shared-models';
+import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { KNOWN_NETWORK_RETENTION_MS } from './known-networks';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const CLEAR_AFTER_MS = 90 * DAY_MS;
 export const DELETE_AFTER_MS = 365 * DAY_MS;
 const BATCH_SIZE = 400;
-/** documents examined per collection and run */
-export const MAX_DOCS_PER_RUN = 20_000;
+/** documents written (cleared or deleted) per collection and run */
+export const MAX_WRITES_PER_RUN = 20_000;
+/** documents read per collection and run: held docs are re-read every night and must not starve the rest */
+export const MAX_READS_PER_RUN = 100_000;
 
 const isoBefore = (now: string, ms: number): string => new Date(Date.parse(now) - ms).toISOString();
+const isoCutoff = (ms: number): string => new Date(ms).toISOString();
+/** events.ts writes `createdAt` with zurichStoreDateTime (yyyyMMddHHmmss), not ISO */
+const storeCutoff = (ms: number): string => zurichStoreDateTime(new Date(ms));
 
 interface Plan {
   collection: string;
   timeField: string;
   holdField: string;
+  /** format of the timestamp field and so of the cutoffs: events carry StoreDateTime, activities ISO */
+  cutoff: (ms: number) => string;
   /** subcollection deleted with the doc, if any */
   history?: string;
 }
@@ -44,12 +52,13 @@ async function deleteAll(db: Firestore, query: Query): Promise<void> {
 }
 
 async function sweep(db: Firestore, plan: Plan, now: string): Promise<{ cleared: number; deleted: number }> {
-  const clearCutoff = isoBefore(now, CLEAR_AFTER_MS);
-  const deleteCutoff = isoBefore(now, DELETE_AFTER_MS);
+  const clearCutoff = plan.cutoff(Date.parse(now) - CLEAR_AFTER_MS);
+  const deleteCutoff = plan.cutoff(Date.parse(now) - DELETE_AFTER_MS);
   const base = db.collection(plan.collection).where(plan.timeField, '<', clearCutoff).orderBy(plan.timeField);
   let cleared = 0;
   let deleted = 0;
-  let scanned = 0;
+  let reads = 0;
+  let writes = 0;
   let cursor: DocumentSnapshot | undefined;
   let batch = db.batch();
   let pending = 0;
@@ -59,11 +68,11 @@ async function sweep(db: Firestore, plan: Plan, now: string): Promise<{ cleared:
     batch = db.batch();
     pending = 0;
   };
-  while (scanned < MAX_DOCS_PER_RUN) {
+  while (reads < MAX_READS_PER_RUN && writes < MAX_WRITES_PER_RUN) {
     const page = await (cursor ? base.startAfter(cursor) : base).limit(BATCH_SIZE).get();
     if (page.empty) break;
     for (const doc of page.docs) {
-      scanned++;
+      reads++;
       if (doc.get(plan.holdField) === true) continue;
       if (String(doc.get(plan.timeField)) < deleteCutoff) {
         if (plan.history) {
@@ -76,23 +85,25 @@ async function sweep(db: Firestore, plan: Plan, now: string): Promise<{ cleared:
         batch.update(doc.ref, { ip: '', userAgent: '' });
         cleared++;
       } else continue;
+      writes++;
       if (++pending >= BATCH_SIZE) await flush();
     }
     cursor = page.docs[page.docs.length - 1];
     if (page.size < BATCH_SIZE) break;
   }
   await flush();
-  if (scanned >= MAX_DOCS_PER_RUN) logger.warn(`runSecurityRetention: ${plan.collection} hit the cap of ${MAX_DOCS_PER_RUN} docs, the next run continues`);
+  if (writes >= MAX_WRITES_PER_RUN) logger.warn(`runSecurityRetention: ${plan.collection} hit the write cap of ${MAX_WRITES_PER_RUN} docs, the next run continues`);
+  if (reads >= MAX_READS_PER_RUN) logger.warn(`runSecurityRetention: ${plan.collection} hit the read cap of ${MAX_READS_PER_RUN} docs, the next run continues`);
   return { cleared, deleted };
 }
 
 /** NIGHTLY job: see the file header. */
 export async function runSecurityRetention(now: string = new Date().toISOString()): Promise<void> {
   const db = getFirestore();
-  const activities = await sweep(db, { collection: SecurityActivityCollection, timeField: 'at', holdField: 'hold' }, now);
+  const activities = await sweep(db, { collection: SecurityActivityCollection, timeField: 'at', holdField: 'hold', cutoff: isoCutoff }, now);
   const events = await sweep(
     db,
-    { collection: SecurityEventCollection, timeField: 'createdAt', holdField: 'legalHold', history: SecurityEventHistoryCollection },
+    { collection: SecurityEventCollection, timeField: 'createdAt', holdField: 'legalHold', cutoff: storeCutoff, history: SecurityEventHistoryCollection },
     now,
   );
   // known-networks: rememberNetwork prunes entries on every write, so a doc whose last write is older
