@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  KnownNetworksCollection, SecurityActivityCollection, SecurityEventCollection, SecurityEventHistoryCollection, SessionCollection, UserCollection,
+} from '@okr/shared-models';
+import type { SecurityEventHistoryEntry } from '@okr/shared-models';
+import { FakeFirestore } from './testing/firestore-fake';
+
+const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
+
+const authMock = vi.hoisted(() => ({ revokeRefreshTokens: vi.fn(), updateUser: vi.fn() }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
+
+import { appendHistory } from './history';
+import { processSecurityEvent, HOLD_LOOKBACK_MS } from './handle-event';
+import type { HandleSecurityEventAction, HandleSecurityEventCall } from './handle-event';
+
+const OPERATOR = 'op1';
+const EVENT = 'ev1';
+const eventPath = `${SecurityEventCollection}/${EVENT}`;
+
+let db: FakeFirestore;
+beforeEach(() => {
+  db = new FakeFirestore();
+  dbRef.current = db;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
+  authMock.revokeRefreshTokens.mockReset().mockResolvedValue(undefined);
+  authMock.updateUser.mockReset().mockResolvedValue({});
+  db.seed(`${UserCollection}/${OPERATOR}`, { tenants: ['bka'], roles: { registered: true, admin: true } });
+  db.seed(`${UserCollection}/u1`, { tenants: ['scs'], roles: { registered: true, admin: true } });
+  db.seed(eventPath, {
+    tenants: ['scs'], createdAt: '20261214111000', type: 'signInForeign', status: 'open', uid: 'u1', ip: '203.0.113.5',
+    country: 'US', asn: 7922, details: { device: 'chrome|macos|web' }, activityKeys: ['a1'], legalHold: false,
+    handledBy: '', handledAt: '', note: '', historyCount: 0, historyHash: '',
+  });
+});
+afterEach(() => { vi.useRealTimers(); });
+
+const call = (action: HandleSecurityEventAction | string, extra: Record<string, unknown> = {}, uid: string | null = OPERATOR): HandleSecurityEventCall => ({
+  data: { eventKey: EVENT, action, ...extra },
+  auth: uid ? { uid } : undefined,
+});
+const history = (): SecurityEventHistoryEntry[] =>
+  db.ids(`${eventPath}/${SecurityEventHistoryCollection}`).map((id) => db.dump(`${eventPath}/${SecurityEventHistoryCollection}/${id}`) as unknown as SecurityEventHistoryEntry);
+const event = (): Record<string, unknown> => db.dump(eventPath) as Record<string, unknown>;
+const activity = (id: string, at: string, uid: string, ip: string): void =>
+  db.seed(`${SecurityActivityCollection}/${id}`, { at, uid, ip, type: 'sessionStart', hold: false });
+const held = (): string[] =>
+  db.ids(SecurityActivityCollection).filter((id) => db.dump(`${SecurityActivityCollection}/${id}`)?.['hold'] === true);
+
+describe('handleSecurityEvent', () => {
+  it('a non-operator is refused', async () => {
+    await expect(processSecurityEvent(call('acknowledge', {}, 'u1'))).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(processSecurityEvent(call('acknowledge', {}, null))).rejects.toMatchObject({ code: 'unauthenticated' });
+    // a tenant admin of bka who also belongs to another tenant is not the operator either
+    db.seed(`${UserCollection}/mixed`, { tenants: ['bka', 'scs'], roles: { admin: true } });
+    await expect(processSecurityEvent(call('acknowledge', {}, 'mixed'))).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(event()['status']).toBe('open');
+    expect(history()).toEqual([]);
+  });
+
+  it('rejects invalid input', async () => {
+    await expect(processSecurityEvent(call('explode'))).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(processSecurityEvent({ data: { eventKey: '../x', action: 'acknowledge' }, auth: { uid: OPERATOR } })).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(processSecurityEvent(call('note', { note: '   ' }))).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(processSecurityEvent(call('note', { note: 'x'.repeat(2001) }))).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(processSecurityEvent({ data: { eventKey: 'nope', action: 'acknowledge' }, auth: { uid: OPERATOR } })).rejects.toMatchObject({ code: 'not-found' });
+  });
+
+  it('verify reports a broken chain', async () => {
+    await appendHistory(EVENT, { by: 'system:test', kind: 'created', text: 'erstellt', details: {} });
+    await appendHistory(EVENT, { by: 'system:test', kind: 'pushSent', text: 'push', details: {} });
+    expect(await processSecurityEvent(call('verify'))).toEqual({ ok: true });
+    db.tamper(`${eventPath}/${SecurityEventHistoryCollection}/000001`, { text: 'geändert' });
+    expect(await processSecurityEvent(call('verify'))).toEqual({ ok: false, brokenAt: 0 });
+    expect(history()).toHaveLength(2); // verify only reads
+  });
+
+  it('forceLogout revokes tokens and ends sessions', async () => {
+    db.seed(`${SessionCollection}/s1`, { userKey: 'u1', isActive: true, startedAt: '20261214110000', endedAt: '', durationSeconds: 0 });
+    db.seed(`${SessionCollection}/s2`, { userKey: 'u1', isActive: false, startedAt: '20261213110000', endedAt: '20261213120000', durationSeconds: 3600 });
+    db.seed(`${SessionCollection}/s3`, { userKey: 'u2', isActive: true, startedAt: '20261214110000', endedAt: '', durationSeconds: 0 });
+    expect(await processSecurityEvent(call('forceLogout'))).toEqual({ ok: true });
+    expect(authMock.revokeRefreshTokens).toHaveBeenCalledWith('u1');
+    expect(db.dump(`${SessionCollection}/s1`)).toMatchObject({ isActive: false, endedAt: '20261214111500', durationSeconds: 900 });
+    expect(db.dump(`${SessionCollection}/s2`)).toMatchObject({ endedAt: '20261213120000', durationSeconds: 3600 });
+    expect(db.dump(`${SessionCollection}/s3`)).toMatchObject({ isActive: true });
+    expect(event()).toMatchObject({ status: 'actioned', handledBy: OPERATOR, handledAt: '2026-12-14T10:15:00.000Z' });
+    expect(history()).toEqual([expect.objectContaining({ by: OPERATOR, kind: 'action', details: expect.objectContaining({ action: 'forceLogout', from: 'open', to: 'actioned' }) })]);
+  });
+
+  it('refuses disableAccount on own account', async () => {
+    db.tamper(eventPath, { uid: OPERATOR });
+    await expect(processSecurityEvent(call('disableAccount'))).rejects.toMatchObject({ code: 'failed-precondition' });
+    await expect(processSecurityEvent(call('forceLogout'))).rejects.toMatchObject({ code: 'failed-precondition' });
+    db.tamper(eventPath, { uid: '' });
+    await expect(processSecurityEvent(call('disableAccount'))).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(authMock.updateUser).not.toHaveBeenCalled();
+    expect(authMock.revokeRefreshTokens).not.toHaveBeenCalled();
+    expect(history()).toEqual([]);
+  });
+
+  it('disableAccount disables the Auth user', async () => {
+    expect(await processSecurityEvent(call('disableAccount'))).toEqual({ ok: true });
+    expect(authMock.updateUser).toHaveBeenCalledWith('u1', { disabled: true });
+    expect(event()['status']).toBe('actioned');
+  });
+
+  it('falsePositive remembers the network and device', async () => {
+    await processSecurityEvent(call('falsePositive'));
+    expect(event()).toMatchObject({ status: 'falsePositive', handledBy: OPERATOR });
+    expect(db.dump(`${KnownNetworksCollection}/u1`)).toMatchObject({
+      asns: [expect.objectContaining({ asn: 7922 })], devices: [expect.objectContaining({ device: 'chrome|macos|web' })],
+      countries: [expect.objectContaining({ country: 'US' })],
+    });
+  });
+
+  it('legalHold marks the activities in the window', async () => {
+    activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5'); // the event's own (earliest) activity
+    activity('a2', '2026-12-08T10:10:00.000Z', 'u1', '198.51.100.1'); // 6 days before: inside by uid
+    activity('a3', '2026-12-07T10:09:59.000Z', 'u1', '198.51.100.1'); // just over 7 days before: outside
+    activity('a4', '2026-12-10T00:00:00.000Z', 'u9', '203.0.113.5'); // other user, same ip: inside by ip
+    activity('a5', '2026-12-10T00:00:00.000Z', 'u9', '192.0.2.1'); // unrelated
+    expect(HOLD_LOOKBACK_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(await processSecurityEvent(call('legalHold'))).toEqual({ ok: true });
+    expect(held()).toEqual(['a1', 'a2', 'a4']);
+    expect(event()['legalHold']).toBe(true);
+    expect(event()['status']).toBe('open');
+    expect(history()).toEqual([expect.objectContaining({ by: OPERATOR, kind: 'legalHold', details: expect.objectContaining({ hold: 'set', activities: '3' }) })]);
+  });
+
+  it('legalHold writes in batches of at most 400', async () => {
+    for (let i = 0; i < 450; i++) activity(`b${String(i).padStart(3, '0')}`, '2026-12-13T10:00:00.000Z', 'u1', '');
+    await processSecurityEvent(call('legalHold'));
+    expect(held()).toHaveLength(450);
+    expect(Math.max(...db.batchSizes)).toBeLessThanOrEqual(400);
+  });
+
+  it('releaseHold clears hold', async () => {
+    activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    activity('a2', '2026-12-08T10:10:00.000Z', 'u1', '198.51.100.1');
+    await processSecurityEvent(call('legalHold'));
+    expect(await processSecurityEvent(call('releaseHold'))).toEqual({ ok: true });
+    expect(held()).toEqual([]);
+    expect(event()['legalHold']).toBe(false);
+    expect(history().map((h) => [h.kind, h.details['hold']])).toEqual([['legalHold', 'set'], ['legalHold', 'released']]);
+  });
+
+  it('releaseHold keeps activities another held event still covers', async () => {
+    activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    activity('a2', '2026-12-08T10:10:00.000Z', 'u1', '198.51.100.1');
+    db.seed(`${SecurityEventCollection}/ev2`, {
+      tenants: ['scs'], createdAt: '20261213110000', status: 'open', uid: 'u9', ip: '198.51.100.1', activityKeys: [], legalHold: true,
+    });
+    await processSecurityEvent(call('legalHold'));
+    await processSecurityEvent(call('releaseHold'));
+    expect(held()).toEqual(['a2']); // ev2 holds ip 198.51.100.1 from 2026-12-06
+  });
+
+  it('every action appends one history entry', async () => {
+    const actions: [HandleSecurityEventAction, Record<string, unknown>][] = [
+      ['acknowledge', {}], ['note', { note: '  Rückfrage beim Mitglied  ' }], ['falsePositive', { note: 'Ferien' }],
+      ['forceLogout', {}], ['disableAccount', {}], ['legalHold', {}], ['releaseHold', {}],
+    ];
+    for (const [action, extra] of actions) await processSecurityEvent(call(action, extra));
+    await processSecurityEvent(call('verify'));
+    const h = history();
+    expect(h.map((e) => e.kind)).toEqual(['statusChanged', 'note', 'statusChanged', 'action', 'action', 'legalHold', 'legalHold']);
+    expect(h.every((e) => e.by === OPERATOR)).toBe(true);
+    expect(h[0].details).toMatchObject({ from: 'open', to: 'acknowledged' });
+    expect(h[1].text).toBe('Rückfrage beim Mitglied');
+    expect(h[2].text).toBe('Ferien');
+    expect(event()['historyCount']).toBe(7);
+    expect(await processSecurityEvent(call('verify'))).toEqual({ ok: true });
+  });
+});

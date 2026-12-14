@@ -3,7 +3,8 @@
 //
 // Covers: collection/doc (nested subcollections), doc get/set(merge)/update/create/delete,
 // collection get (ordered by document id, like a real query without orderBy), where('==' | '<' |
-// '<=' | '>' | '>=' | 'in' | 'array-contains'), orderBy(field, dir), limit, and runTransaction
+// '<=' | '>' | '>=' | 'in' | 'array-contains'), orderBy(field, dir), limit, batch() (applied at
+// commit, all or nothing per commit; the 500-write cap is enforced), and runTransaction
 // with OPTIMISTIC retry: every doc read in a transaction is versioned, and the commit fails and the
 // whole callback reruns when one of them changed in the meantime (a concurrent commit). The real
 // server locks pessimistically, but the observable outcome — one of two racing transactions sees
@@ -161,16 +162,35 @@ export class FakeTransaction {
   public delete(ref: FakeDocRef): this { this.writes.push({ kind: 'delete', path: ref.path }); return this; }
 }
 
+export class FakeWriteBatch {
+  private readonly writes: TxWrite[] = [];
+  public constructor(private readonly db: FakeFirestore) {}
+  public set(ref: FakeDocRef, data: Data, opts?: { merge?: boolean }): this {
+    this.writes.push({ kind: 'set', path: ref.path, data, merge: opts?.merge ?? false });
+    return this;
+  }
+  public update(ref: FakeDocRef, data: Data): this { this.writes.push({ kind: 'update', path: ref.path, data }); return this; }
+  public delete(ref: FakeDocRef): this { this.writes.push({ kind: 'delete', path: ref.path }); return this; }
+  public async commit(): Promise<void> {
+    if (this.writes.length > 500) throw new Error('INVALID_ARGUMENT: a batch holds at most 500 writes');
+    this.db.batchSizes.push(this.writes.length);
+    this.db.applyWrites(this.writes);
+  }
+}
+
 export class FakeFirestore {
   private readonly docs = new Map<string, Stored>();
   /** transaction attempts that failed at commit because a doc they read had changed */
   public retries = 0;
   /** committed transactions */
   public commits = 0;
+  /** number of writes of every committed batch, in commit order */
+  public readonly batchSizes: number[] = [];
   private gate?: { waiting: number; release: () => void; released: Promise<void> };
 
   public collection(path: string): FakeCollectionRef { return new FakeCollectionRef(this, path); }
   public doc(path: string): FakeDocRef { return new FakeDocRef(this, path); }
+  public batch(): FakeWriteBatch { return new FakeWriteBatch(this); }
 
   /** Make the next `n` transaction attempts wait at commit until all of them have finished reading. */
   public holdCommits(n: number): void {
@@ -193,7 +213,7 @@ export class FakeFirestore {
       }
       const stale = [...tx.reads].some(([path, v]) => (this.read(path)?.version ?? 0) !== v);
       if (!stale) {
-        this.apply(tx.writes);
+        this.applyWrites(tx.writes);
         this.commits++;
         return result;
       }
@@ -230,7 +250,7 @@ export class FakeFirestore {
       .map(([p, s]): [string, Stored] => [p.slice(prefix.length), s])
       .sort(([a], [b]) => compare(a, b));
   }
-  private apply(writes: TxWrite[]): void {
+  public applyWrites(writes: TxWrite[]): void {
     for (const w of writes) {
       if (w.kind === 'delete') this.remove(w.path);
       else if (w.kind === 'update') {
