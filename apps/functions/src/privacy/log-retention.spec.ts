@@ -42,11 +42,11 @@ describe('runLogRetention', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('cuts sessions after 12 months and activities after 24, never a blank date', async () => {
+  it('cuts sessions after 3 months and activities after 6, never a blank date', async () => {
     await runLogRetention();
     expect(state.queries).toEqual([
-      { collection: 'sessions', filters: ['startedAt > ', 'startedAt < 20270615031500'] },
-      { collection: 'activities', filters: ['timestamp > ', 'timestamp < 20260615031500'] },
+      { collection: 'sessions', filters: ['startedAt > ', 'startedAt < 20280315031500'] },
+      { collection: 'activities', filters: ['timestamp > ', 'timestamp < 20271215031500'] },
     ]);
   });
 

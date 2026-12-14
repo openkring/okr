@@ -79,6 +79,13 @@ const LOG_12M = { months: 12, legalBasis: 'Betriebssicherheit und Missbrauchserk
 const LOG_30D = { months: 1, legalBasis: 'Zustellprotokoll des E-Mail-Anbieters — 30 Tage (TTL)' } as const;
 const LOG_24M = { months: 24, legalBasis: 'Nachvollziehbarkeit von Datenänderungen — 24 Monate' } as const;
 /**
+ * The two high-volume logs (database audit 2026-12-14): sessions (one per app start, scs 11k a month)
+ * and the activity log. Kept only as long as they help find a fault or a misuse; `logRetention`
+ * deletes older entries every night.
+ */
+const LOG_3M = { months: 3, legalBasis: 'Betriebssicherheit und Missbrauchserkennung — 3 Monate' } as const;
+const LOG_6M = { months: 6, legalBasis: 'Nachvollziehbarkeit von Datenänderungen — 6 Monate' } as const;
+/**
  * Device push tokens (spec 1.127, `pruneStalePushTokens`): deleted 60 days after the last refresh
  * (every app start refreshes it) — 2 months, rounded up from 60 days.
  */
@@ -1733,7 +1740,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     tenantScope: 'tenantsArray',
     onExport: 'full',
     onErasure: 'delete',
-    retention: LOG_12M,
+    retention: LOG_3M,
   },
   {
     collection: 'aliasEvents',
@@ -1815,7 +1822,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       || (doc.get('scope') === 'address' && addressPayloadNamesEmail(String(doc.get('payload') ?? ''), linkingEmail(c))),
     onExport: 'full',
     onErasure: 'delete',
-    retention: LOG_24M,
+    retention: LOG_6M,
   },
   {
     // The provider's delivery events (Mailtrap webhook → `emailEvents`, spec 1.142): one flat row per event,
