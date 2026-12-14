@@ -6,9 +6,9 @@ import {
   allAccepted, beatsSeen, CLOCK_GAP_MS, firstLegalAction, isClockGap, TABLE_GONE_GRACE_MS, tableGoneTooLong, buildSeats, computerSeats, computerSeatToAct, guestActionOf, guestKeysOf, guestSeats,
   handsToWrite, handSignature, handTtlDue, hostAccepts, isStoredLive, LiveSeat, presenceBySeat, reseat, seatAnswer,
   seatsBack, seatsLost,
-  SERVER_FRESH_MS, actionAnswered, handsTtlDue, mayDeclareHostLost,
+  SERVER_FRESH_MS, actionAnswered, handsTtlDue, mayDeclareHostLost, sentMoveAnswered,
 } from './kringdog.host';
-import { AWAY_MS, INVITE_TTL_MS, LOST_MS, TABLE_TTL_MS } from './kringdog.live';
+import { AWAY_MS, INVITE_TTL_MS, LOST_MS, TABLE_TTL_MS, toPublicState } from './kringdog.live';
 
 const host = { personKey: 'h', name: 'Hanna Host' };
 const a = { personKey: 'a', name: 'Anna' };
@@ -260,5 +260,30 @@ describe('fix round 1', () => {
     expect(handsTtlDue(pushed, TABLE_TTL_MS / 2)).toEqual([1]);
     expect(handsTtlDue(pushed, TABLE_TTL_MS)).toEqual([1, 2]);
     expect(handsTtlDue(new Map(), TABLE_TTL_MS)).toEqual([]);
+  });
+});
+
+describe('sentMoveAnswered', () => {
+  const s = newGame(11);
+  const sent = toPublicState(s);
+
+  it('keeps the lock for a table write that does not answer the move (a computer gives in the exchange)', () => {
+    const cpu = apply(s, { type: 'exchange', seat: 1, cardId: s.hands[1][0].id });
+    expect(sentMoveAnswered(sent, toPublicState(cpu), 2, false)).toBe(false);
+    expect(sentMoveAnswered(sent, sent, 2, false)).toBe(false);
+    expect(sentMoveAnswered(sent, null, 2, false)).toBe(false);
+  });
+
+  it('frees it once the own card is given, the turn or the round moved on', () => {
+    const given = apply(s, { type: 'exchange', seat: 2, cardId: s.hands[2][0].id });
+    expect(sentMoveAnswered(sent, toPublicState(given), 2, false)).toBe(true);
+    const play = toPublicState(afterExchange(s));
+    const moved = { ...play, turn: ((play.turn + 1) % 4) as Seat };
+    expect(sentMoveAnswered(play, moved, play.turn, false)).toBe(true);
+    expect(sentMoveAnswered(play, { ...play, round: play.round + 1 }, play.turn, false)).toBe(true);
+  });
+
+  it('frees it when the host deleted the pending move (applied or refused)', () => {
+    expect(sentMoveAnswered(sent, sent, 2, true)).toBe(true);
   });
 });

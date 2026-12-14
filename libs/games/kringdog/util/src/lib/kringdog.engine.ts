@@ -1,5 +1,5 @@
 import { initialMarbles, Marble } from './kringdog.board';
-import { Card, createDeck, deal, HAND_SIZES, partnerOf, Rank, Seat, shuffle, teamOf } from './kringdog.cards';
+import { Card, createDeck, deal, HAND_SIZES, partnerOf, Rank, RANKS, Seat, shuffle, teamOf } from './kringdog.cards';
 import { applyMove, Move, movesForCard, sevenNextParts, sevenSplits } from './kringdog.moves';
 
 export type Phase = 'exchange' | 'play' | 'over';
@@ -36,7 +36,6 @@ export interface LegalPlay {
 }
 
 const SEATS: Seat[] = [0, 1, 2, 3];
-const PLAIN_RANKS: Exclude<Rank, 'JOKER'>[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SEVEN = 7;
 
 const next = (s: Seat): Seat => ((s + 1) % 4) as Seat;
@@ -79,7 +78,7 @@ export function legalPlays(s: KringDogState, seat: Seat): LegalPlay[] {
   };
   const plays: LegalPlay[] = [];
   for (const card of s.hands[seat]) {
-    const ranks = card.rank === 'JOKER' ? PLAIN_RANKS : [card.rank];
+    const ranks = card.rank === 'JOKER' ? RANKS : [card.rank];
     for (const as of ranks) {
       const moves = cached(as);
       if (moves.length > 0) plays.push({ cardId: card.id, as, moves });
@@ -112,7 +111,7 @@ function isLegalSplit(seat: Seat, marbles: Marble[], move: Move): boolean {
 function isLegalPlay(s: KringDogState, a: Extract<KringDogAction, { type: 'play' }>): boolean {
   const card = s.hands[a.seat].find(c => c.id === a.cardId);
   const as = a.as as Exclude<Rank, 'JOKER'>;
-  if (!card || !PLAIN_RANKS.includes(as)) return false;
+  if (!card || !(RANKS as readonly Rank[]).includes(as)) return false;
   if (card.rank !== 'JOKER' && card.rank !== as) return false;
   if (as === '7') return isLegalSplit(a.seat, s.marbles, a.move);
   return movesForCard(as, a.seat, s.marbles).some(m => deepEqual(m, a.move));

@@ -6,7 +6,6 @@
     "mode_with": "Con un compagno",
     "mode_against": "Uno contro l’altro",
     "mode_four": "In quattro",
-    "invite": "Invita",
     "start": "Inizia",
     "live_title": "Giocare con altri",
     "live_hint": "Invita altri membri. Ognuno gioca sul proprio dispositivo.",
@@ -22,7 +21,6 @@
     "your_turn": "Tocca a te. Scegli una carta.",
     "give_partner_card": "Dai una carta al tuo compagno",
     "discard": "Scarta le carte",
-    "last_card": "Ultima giocata",
     "computer_n": "Computer {n}",
     "you": "Tu",
     "partner": "Compagno",
@@ -60,8 +58,6 @@
     "rank_jack": "Fante"
   },
   "live": {
-    "waiting": "In attesa di {name}…",
-    "declined": "{name} ha rifiutato.",
     "away": "{name} non c’è. La partita aspetta un momento.",
     "computer_plays": "Ora il computer gioca per {name}.",
     "aborted": "La partita è interrotta. L’host non c’è più.",
@@ -80,6 +76,7 @@
     "aborted_host": "La partita è stata interrotta. Gli altri non hanno avuto tue notizie per troppo tempo.",
     "sending": "La tua mossa è in arrivo…",
     "not_invited": "Questo invito non è più aperto.",
+    "gone": "Questo tavolo non c’è più.",
     "switch_confirm": "Stai organizzando una partita. Se accetti questo invito, finisce per tutti. Vuoi cambiare?"
   },
   "rules": {

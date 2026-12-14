@@ -1,5 +1,5 @@
 import { Card, Seat } from './kringdog.cards';
-import { isLegal, KringDogAction, KringDogState } from './kringdog.engine';
+import { KringDogState } from './kringdog.engine';
 import { isKringDogState } from './kringdog.guards';
 
 /*
@@ -26,16 +26,6 @@ export function presenceOf(lastSeenMs: number, nowMs: number): Presence {
 }
 
 export type LiveMode = 'with' | 'against' | 'four';
-export type SeatKind = 'host' | 'guest' | 'computer';
-
-/** Who sits where (spec «Seats»); the host is always seat 0. */
-export function seatKinds(mode: LiveMode): SeatKind[] {
-  switch (mode) {
-    case 'with': return ['host', 'computer', 'guest', 'computer'];
-    case 'against': return ['host', 'guest', 'computer', 'computer'];
-    case 'four': return ['host', 'guest', 'guest', 'guest'];
-  }
-}
 
 /** What goes into `kringdog-tables/{id}.state`: no cards of any hand, no seed or deck, no given card ids. */
 export type KringDogPublicState = Omit<KringDogState, 'hands' | 'seed' | 'deck' | 'given'>
@@ -50,7 +40,7 @@ export function toPublicState(s: KringDogState): KringDogPublicState {
  * Card id of the placeholders that stand in for hands the guest does not hold. Negative, so it never matches a real
  * card (ids are >= 0); the guest UI shows `handCounts` backs, never these cards.
  */
-export const HIDDEN_CARD_ID = -1;
+const HIDDEN_CARD_ID = -1;
 
 /**
  * A `KringDogState` for a guest, for display and `legalPlays` only (never `apply` it): `myHand` at `mySeat`,
@@ -80,13 +70,6 @@ export function isKringDogPublicState(raw: unknown): raw is KringDogPublicState 
   if (!Array.isArray(done) || done.length !== 4 || !done.every(d => typeof d === 'boolean')) return false;
   const { handCounts: _c, givenDone: _d, ...rest } = r;
   return isKringDogState({ ...rest, seed: 0, deck: [], hands: [[], [], [], []], given: [null, null, null, null] });
-}
-
-/** The host takes a guest's action only once (new `id`), only for the guest's own seat, and only if legal. */
-export function acceptGuestAction(
-  s: KringDogState, a: KringDogAction, seatOfGuest: Seat, lastId: string | null, id: string,
-): boolean {
-  return id !== lastId && a.seat === seatOfGuest && isLegal(s, a);
 }
 
 /** Longest name stored on a table (host name, seat names); firestore.rules caps them at 60 characters. */

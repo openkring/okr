@@ -4491,7 +4491,9 @@ def test_kringdog_guest_answers_invitation():
     four[2] = dict(four[2], accepted=True)  # C (pC) sits on seat 2
     return (_kd_patch("kdInv", {"seats": accepted}, E)
             and _kd_patch("kdInv4", {"seats": four}, C)
-            and _kd_patch("kdInv2", {"status": "declined"}, E))
+            # a «no» is the guest's own seat only (ruling R12): no table-level decline, for guest or host
+            and not _kd_patch("kdInv2", {"status": "declined"}, E)
+            and not _kd_patch("kdInv2", {"status": "declined"}, A))
 def test_kringdog_guest_cannot_answer_for_others():
     other = kd_seats("four", FOUR)
     other[1] = dict(other[1], accepted=True)  # E's seat, written by C
@@ -4540,6 +4542,9 @@ def test_kringdog_action_written_by_its_guest_only():
 def test_kringdog_host_reads_and_clears_actions():
     return (_allowed(req(GET, "kringdog-tables/kdPlay4/actions/pC", token=A))
             and not _allowed(req(GET, "kringdog-tables/kdPlay4/actions/pC", token=E))
+            # the guest reads back its own pending move (gone = answered), never another's
+            and _allowed(req(GET, "kringdog-tables/kdPlay4/actions/pC", token=C))
+            and not _allowed(req(GET, "kringdog-tables/kdPlay4/actions/pC", token=M))
             and req(DELETE, "kringdog-tables/kdPlay4/actions/pC", token=C) not in (200, 204)
             and req(DELETE, "kringdog-tables/kdPlay4/actions/pC", token=A) in (200, 204))
 def test_kringdog_only_host_deletes():
@@ -4635,7 +4640,7 @@ def test_kringdog_service_beats_and_status():
             # kd_ttl(11): a value equal to the stored one is no change at all, and the rules rightly ignore it
             and not _kd_patch("kdSvcPlay", {"heartbeat": {"pE": 8}, "expiresAt": kd_ttl(11)}, E, ["heartbeat.pE", "expiresAt"])
             and _kd_patch("kdSvcPlay", {"state": {"round": 1}, "updatedAt": upd, "expiresAt": kd_ttl(), "replaced": [1]}, A)
-            and _kd_patch("kdSvc4", {"status": "declined", "updatedAt": upd}, D))  # guest setStatus: no expiresAt
+            and not _kd_patch("kdSvc4", {"status": "declined", "updatedAt": upd}, D))  # R12: no table-level decline
 def test_kringdog_service_hand_submit_touch():
     hand = {"cards": [{"id": 1, "rank": "A", "suit": "S"}], "round": 1, "expiresAt": kd_ttl()}
     act = {"id": "a9", "action": {"type": "play", "seat": 3, "cardId": 4, "as": "4", "move": {"kind": "step"}}, "expiresAt": kd_ttl()}

@@ -11,7 +11,6 @@ export const KRINGDOG_I18N_KEYS = {
   mode_with:           PFX + 'setup.mode_with',
   mode_against:        PFX + 'setup.mode_against',
   mode_four:           PFX + 'setup.mode_four',
-  invite:              PFX + 'setup.invite',
   start:               PFX + 'setup.start',
   live_title:          PFX + 'setup.live_title',
   live_hint:           PFX + 'setup.live_hint',
@@ -26,7 +25,6 @@ export const KRINGDOG_I18N_KEYS = {
   your_turn:           PFX + 'play.your_turn',
   give_partner_card:   PFX + 'play.give_partner_card',
   discard:             PFX + 'play.discard',
-  last_card:           PFX + 'play.last_card',
   computer_n:          PFX + 'play.computer_n',
   you:                 PFX + 'play.you',
   partner:             PFX + 'play.partner',
@@ -62,8 +60,6 @@ export const KRINGDOG_I18N_KEYS = {
   choose_along_ring:   PFX + 'choose.along_ring',
   choose_swap:         PFX + 'choose.swap',
 
-  live_waiting:        PFX + 'live.waiting',
-  live_declined:       PFX + 'live.declined',
   live_away:           PFX + 'live.away',
   live_computer_plays: PFX + 'live.computer_plays',
   live_aborted:        PFX + 'live.aborted',
@@ -82,6 +78,7 @@ export const KRINGDOG_I18N_KEYS = {
   live_you_replaced:   PFX + 'live.you_replaced',
   live_sending:        PFX + 'live.sending',
   live_not_invited:    PFX + 'live.not_invited',
+  live_gone:           PFX + 'live.gone',
   live_switch_confirm: PFX + 'live.switch_confirm',
 
   rules_title:         PFX + 'rules.title',

@@ -6,7 +6,6 @@
     "mode_with": "Con un compañero",
     "mode_against": "Uno contra otro",
     "mode_four": "Entre cuatro",
-    "invite": "Invitar",
     "start": "Empezar",
     "live_title": "Jugar con otras personas",
     "live_hint": "Invita a otros miembros. Cada uno juega en su propio dispositivo.",
@@ -22,7 +21,6 @@
     "your_turn": "Te toca. Elige una carta.",
     "give_partner_card": "Dale una carta a tu compañero",
     "discard": "Descartar cartas",
-    "last_card": "Última jugada",
     "computer_n": "Ordenador {n}",
     "you": "Tú",
     "partner": "Compañero",
@@ -60,8 +58,6 @@
     "rank_jack": "Jota"
   },
   "live": {
-    "waiting": "Esperando a {name}…",
-    "declined": "{name} ha rechazado.",
     "away": "{name} no está. La partida espera un momento.",
     "computer_plays": "El ordenador juega ahora por {name}.",
     "aborted": "La partida se ha interrumpido. El anfitrión ya no está.",
@@ -80,6 +76,7 @@
     "aborted_host": "La partida se ha interrumpido. Los demás no han sabido de ti durante demasiado tiempo.",
     "sending": "Tu jugada está en camino…",
     "not_invited": "Esta invitación ya no está abierta.",
+    "gone": "Esta mesa ya no existe.",
     "switch_confirm": "Ahora mismo diriges una partida. Si aceptas esta invitación, termina para todos. ¿Quieres cambiar?"
   },
   "rules": {

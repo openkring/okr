@@ -6,7 +6,6 @@
     "mode_with": "Avec un partenaire",
     "mode_against": "L’un contre l’autre",
     "mode_four": "À quatre",
-    "invite": "Inviter",
     "start": "Commencer",
     "live_title": "Jouer avec d’autres",
     "live_hint": "Invite des membres. Chacun joue sur son propre appareil.",
@@ -22,7 +21,6 @@
     "your_turn": "À toi. Choisis une carte.",
     "give_partner_card": "Donne une carte à ton partenaire",
     "discard": "Défausser les cartes",
-    "last_card": "Dernière carte jouée",
     "computer_n": "Ordinateur {n}",
     "you": "Toi",
     "partner": "Partenaire",
@@ -60,8 +58,6 @@
     "rank_jack": "Valet"
   },
   "live": {
-    "waiting": "En attente de {name}…",
-    "declined": "{name} a refusé.",
     "away": "{name} est absent. La partie attend un moment.",
     "computer_plays": "L’ordinateur joue maintenant pour {name}.",
     "aborted": "La partie est arrêtée. L’hôte n’est plus là.",
@@ -80,6 +76,7 @@
     "aborted_host": "La partie est interrompue. Les autres n’ont plus eu de tes nouvelles pendant trop longtemps.",
     "sending": "Ton coup est en route…",
     "not_invited": "Cette invitation n’est plus ouverte.",
+    "gone": "Cette table n’existe plus.",
     "switch_confirm": "Tu organises une partie en ce moment. Si tu acceptes cette invitation, elle se termine pour tout le monde. Veux-tu changer ?"
   },
   "rules": {

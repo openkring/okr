@@ -1722,8 +1722,9 @@ service cloud.firestore {
     // spec 1.227 «Live play»: a live KringDog table, parallel to schieber-tables. Host and guests (one guest in mode
     // with / against, three in mode four) are matched by personKey. The host's device runs the game and writes state,
     // seats, replaced and the hands; a guest writes only its own heartbeat entry, its own seat's `accepted` (while
-    // invited), its decline (invited → declined), its leave (playing → aborted, also when the host is lost) and its
-    // pending move in actions/{guestPersonKey}. `me` is callerPersonKey(), bound once by the caller.
+    // invited; a «no» leaves the table invited, ruling R12), its leave (playing → aborted, also when the host is lost)
+    // and its pending move in actions/{guestPersonKey}, which it may read back. `me` is callerPersonKey(), bound once
+    // by the caller.
     function kdIsHost(d, me) {
       return me != '' && d.hostPersonKey == me;
     }
@@ -1781,13 +1782,13 @@ service cloud.firestore {
         && d.get('heartbeat', {}) is map && d.get('heartbeat', {}).size() <= 4
         && kdIsoOk(d.get('createdAt', '')) && kdIsoOk(d.get('updatedAt', '')) && kdTtlOk(d);
     }
-    // the host: everything but the identity, the mode and the guests' heartbeat entries; a finished, declined or
-    // aborted table stays so
+    // the host: everything but the identity, the mode and the guests' heartbeat entries; a finished or aborted
+    // table stays so
     function kdHostUpdate(d, o, me, keys) {
       return kdIsHost(o, me) && kdKeysOk(d) && d.tenants == o.tenants && d.hostPersonKey == o.hostPersonKey
         && d.hostName == o.hostName && d.mode == o.mode
         && (!keys.hasAny(['status'])
-            || (d.status in ['invited', 'declined', 'playing', 'finished', 'aborted']
+            || (d.status in ['invited', 'playing', 'finished', 'aborted']
                 && o.status in ['invited', 'playing']))
         && (!keys.hasAny(['heartbeat'])
             || (d.heartbeat.diff(o.heartbeat).affectedKeys().hasOnly([me]) && d.heartbeat[me] is int))
@@ -1811,9 +1812,7 @@ service cloud.firestore {
             || (o.status == 'invited' && d.seats is list && d.seats.size() == 4
                 && kdSeatAnswer(d.seats[0], o.seats[0], me) && kdSeatAnswer(d.seats[1], o.seats[1], me)
                 && kdSeatAnswer(d.seats[2], o.seats[2], me) && kdSeatAnswer(d.seats[3], o.seats[3], me)))
-        && (!keys.hasAny(['status'])
-            || (o.status == 'invited' && d.status == 'declined')
-            || (o.status == 'playing' && d.status == 'aborted'));
+        && (!keys.hasAny(['status']) || (o.status == 'playing' && d.status == 'aborted'));
     }
     function kdUpdateOk(d, o) {
       let me = callerPersonKey();
@@ -1847,6 +1846,9 @@ service cloud.firestore {
           request.resource.data);
         allow get, list, delete: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
           callerPersonKey());
+        // the guest reads its own pending move back: once the host deleted it, the move is answered
+        allow get: if pk == callerPersonKey()
+          && kdIsGuest(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk);
       }
     }
     // spec 1.77 §12.2: what one owner's diary collects from their other apps. Owner-only like `diaries`, never a

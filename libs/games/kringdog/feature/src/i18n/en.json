@@ -6,7 +6,6 @@
     "mode_with": "With a partner",
     "mode_against": "Against each other",
     "mode_four": "Four players",
-    "invite": "Invite",
     "start": "Start game",
     "live_title": "Play with others",
     "live_hint": "Invite members. Everyone plays on their own device.",
@@ -22,7 +21,6 @@
     "your_turn": "Your turn. Pick a card.",
     "give_partner_card": "Give your partner a card",
     "discard": "Discard cards",
-    "last_card": "Last played",
     "computer_n": "Computer {n}",
     "you": "You",
     "partner": "Partner",
@@ -60,8 +58,6 @@
     "rank_jack": "Jack"
   },
   "live": {
-    "waiting": "Waiting for {name}…",
-    "declined": "{name} declined.",
     "away": "{name} is away. The game waits a moment.",
     "computer_plays": "The computer now plays for {name}.",
     "aborted": "The game has stopped. The host is no longer there.",
@@ -80,6 +76,7 @@
     "aborted_host": "The game was stopped. The others did not hear from you for too long.",
     "sending": "Your move is on its way…",
     "not_invited": "This invitation is no longer open.",
+    "gone": "This table is no longer there.",
     "switch_confirm": "You are hosting a game right now. If you accept this invitation, it ends for everyone. Do you want to switch?"
   },
   "rules": {

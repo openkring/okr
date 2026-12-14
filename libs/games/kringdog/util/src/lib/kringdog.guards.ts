@@ -1,10 +1,12 @@
-import { Card, Rank, RANKS, SUITS } from './kringdog.cards';
+import { Card, Rank, RANKS, Seat, SUITS } from './kringdog.cards';
 import { KringDogState } from './kringdog.engine';
 
 const RANKS_ALL: readonly Rank[] = [...RANKS, 'JOKER'];
 const PHASES = ['exchange', 'play', 'over'];
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isSeat = (v: unknown): boolean => v === 0 || v === 1 || v === 2 || v === 3;
+/** A plain object (not null, not an array): the first check of every guard on stored or read data. */
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** One of the four real seats. */
+export const isSeat = (v: unknown): v is Seat => v === 0 || v === 1 || v === 2 || v === 3;
 const isNum = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
 
 function isCard(v: unknown): v is Card {

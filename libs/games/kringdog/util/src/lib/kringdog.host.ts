@@ -1,8 +1,9 @@
 import { Card, Rank, RANKS, Seat } from './kringdog.cards';
 import { isLegal, KringDogAction, KringDogState, legalPlays } from './kringdog.engine';
-import { isKringDogState } from './kringdog.guards';
-import { HEARTBEAT_MS, INVITE_TTL_MS, LiveMode, Presence, presenceOf, TABLE_TTL_MS } from './kringdog.live';
+import { isKringDogState, isObj, isSeat } from './kringdog.guards';
+import { HEARTBEAT_MS, INVITE_TTL_MS, KringDogPublicState, LiveMode, Presence, presenceOf, TABLE_TTL_MS } from './kringdog.live';
 import { MarbleRef, Move } from './kringdog.moves';
+import { readStored, writeStored } from './kringdog.storage';
 
 /*
  * The host's decisions in a live game (spec 1.227 «Live play», «Move flow», «Dropouts»), as pure functions:
@@ -105,8 +106,6 @@ export function firstLegalAction(g: KringDogState, seat: Seat): KringDogAction |
 
 // ---- a guest's action -----------------------------------------------------------------------------------------
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isSeat = (v: unknown): v is Seat => v === 0 || v === 1 || v === 2 || v === 3;
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const PLAY_RANKS: readonly unknown[] = RANKS;
 
@@ -214,6 +213,21 @@ export function actionAnswered(stored: { id: string } | undefined, answeredId: s
   return !!stored && stored.id === answeredId;
 }
 
+/**
+ * Guest: whether the move it sent is answered, so it may send the next one. `sent` is the public state when it was
+ * sent, `now` the current one. Answered once the host deleted the pending move (applied or refused), or once the
+ * state moved on for `seat`: another phase or round, another seat on turn, or its own exchange card given. Any other
+ * table write (a heartbeat, a computer giving its card in the exchange) keeps the move locked.
+ */
+export function sentMoveAnswered(
+  sent: KringDogPublicState | null, now: KringDogPublicState | null, seat: Seat, actionGone: boolean,
+): boolean {
+  if (actionGone) return true;
+  if (!sent || !now) return false;
+  return now.phase !== sent.phase || now.round !== sent.round || now.turn !== sent.turn
+    || now.givenDone[seat] !== sent.givenDone[seat];
+}
+
 // ---- presence and dropouts ------------------------------------------------------------------------------------
 
 export type BeatsSeen = Record<string, { beat: number; seenMs: number }>;
@@ -305,36 +319,15 @@ export function isStoredLive(raw: unknown): raw is KringDogStoredLive {
     && (raw['game'] === null || isKringDogState(raw['game']));
 }
 
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
 /** The stored live game of `uid`, or null. Never throws. */
 export function readLive(uid: string): KringDogStoredLive | null {
-  try {
-    const raw = storage()?.getItem(KRINGDOG_LIVE_KEY(uid));
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return isStoredLive(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = readStored(KRINGDOG_LIVE_KEY(uid));
+  return isStoredLive(parsed) ? parsed : null;
 }
 
 /** Stores the live game of `uid`; null removes it. Never throws. */
 export function writeLive(uid: string, rec: KringDogStoredLive | null): void {
-  try {
-    const st = storage();
-    if (!st) return;
-    if (rec === null) st.removeItem(KRINGDOG_LIVE_KEY(uid));
-    else st.setItem(KRINGDOG_LIVE_KEY(uid), JSON.stringify(rec));
-  } catch {
-    /* storage unavailable: a reload cannot resume the live game */
-  }
+  writeStored(KRINGDOG_LIVE_KEY(uid), rec);
 }
 
 /** How recent the last server-confirmed table snapshot must be for this device to trust its own view. */

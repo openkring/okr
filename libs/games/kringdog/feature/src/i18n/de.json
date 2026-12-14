@@ -6,7 +6,6 @@
     "mode_with": "Mit Partner",
     "mode_against": "Gegeneinander",
     "mode_four": "Zu viert",
-    "invite": "Einladen",
     "start": "Spiel starten",
     "live_title": "Mit anderen spielen",
     "live_hint": "Lade Mitglieder ein. Alle spielen auf ihrem eigenen Gerät mit.",
@@ -22,7 +21,6 @@
     "your_turn": "Du bist dran. Wähle eine Karte.",
     "give_partner_card": "Gib deinem Partner eine Karte",
     "discard": "Karten abwerfen",
-    "last_card": "Zuletzt gespielt",
     "computer_n": "Computer {n}",
     "you": "Du",
     "partner": "Partner",
@@ -60,8 +58,6 @@
     "rank_jack": "Bube"
   },
   "live": {
-    "waiting": "Warte auf {name}…",
-    "declined": "{name} hat abgelehnt.",
     "away": "{name} ist gerade weg. Das Spiel wartet einen Moment.",
     "computer_plays": "Der Computer spielt jetzt für {name}.",
     "aborted": "Das Spiel ist abgebrochen. Der Gastgeber ist nicht mehr da.",
@@ -80,6 +76,7 @@
     "aborted_host": "Das Spiel ist abgebrochen. Die anderen haben zu lange nichts mehr von dir gehört.",
     "sending": "Dein Zug ist unterwegs…",
     "not_invited": "Diese Einladung ist nicht mehr offen.",
+    "gone": "Dieser Tisch ist nicht mehr da.",
     "switch_confirm": "Du leitest gerade ein Spiel. Wenn du diese Einladung annimmst, endet es für alle. Möchtest du wechseln?"
   },
   "rules": {

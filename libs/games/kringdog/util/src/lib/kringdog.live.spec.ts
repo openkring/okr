@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { Seat } from './kringdog.cards';
-import { apply, isLegal, KringDogAction, KringDogState, legalPlays, newGame } from './kringdog.engine';
+import { apply, isLegal, KringDogState, legalPlays, newGame } from './kringdog.engine';
 import {
-  acceptGuestAction, AWAY_MS, guestState, HEARTBEAT_MS, INVITE_TTL_MS, hasDeclined, inviteName, isFreshInvite, isKringDogPublicState,
-  LOST_MS, nextInvite, presenceOf, seatKinds, TABLE_NAME_MAX, TABLE_TTL_MS, toPublicState,
+  AWAY_MS, guestState, HEARTBEAT_MS, INVITE_TTL_MS, hasDeclined, inviteName, isFreshInvite, isKringDogPublicState,
+  LOST_MS, nextInvite, presenceOf, TABLE_NAME_MAX, TABLE_TTL_MS, toPublicState,
 } from './kringdog.live';
 
 /** A real mid-game state: exchange done, a few plays made. */
@@ -23,14 +23,6 @@ function midGame(): KringDogState {
   }
   return s;
 }
-
-describe('seatKinds', () => {
-  it('follows the spec seats table', () => {
-    expect(seatKinds('with')).toEqual(['host', 'computer', 'guest', 'computer']);
-    expect(seatKinds('against')).toEqual(['host', 'guest', 'computer', 'computer']);
-    expect(seatKinds('four')).toEqual(['host', 'guest', 'guest', 'guest']);
-  });
-});
 
 describe('presence constants', () => {
   it('equal Schieber values', () => {
@@ -92,21 +84,6 @@ describe('isKringDogPublicState', () => {
     expect(isKringDogPublicState({ ...pub, givenDone: [true] })).toBe(false);
     expect(isKringDogPublicState({ ...pub, marbles: [] })).toBe(false);
     expect(isKringDogPublicState(null)).toBe(false);
-  });
-});
-
-describe('acceptGuestAction', () => {
-  const s = midGame();
-  const play = legalPlays(s, s.turn)[0];
-  const ok: KringDogAction = { type: 'play', seat: s.turn, cardId: play.cardId, as: play.as, move: play.moves[0] };
-  it('accepts a legal action of the guest seat with a new id', () => {
-    expect(acceptGuestAction(s, ok, s.turn, 'a', 'b')).toBe(true);
-    expect(acceptGuestAction(s, ok, s.turn, null, 'b')).toBe(true);
-  });
-  it('rejects a repeated id, another seat, or an illegal action', () => {
-    expect(acceptGuestAction(s, ok, s.turn, 'b', 'b')).toBe(false);
-    expect(acceptGuestAction(s, ok, ((s.turn + 1) % 4) as Seat, 'a', 'b')).toBe(false);
-    expect(acceptGuestAction(s, { ...ok, cardId: -999 }, s.turn, 'a', 'b')).toBe(false);
   });
 });
 

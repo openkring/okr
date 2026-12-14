@@ -1,14 +1,14 @@
 /**
  * One live KringDog table (spec 1.227 «Live play»): the host and one guest (mode `with` / `against`, two computer
  * seats) or three guests (mode `four`). The host's device runs the game and is the only writer of `state`, `seats`,
- * `replaced` and the hands; a guest writes only its own heartbeat entry, its own seat's `accepted`, its decline and
- * its leave, plus its pending action in `actions/{guestPersonKey}` (see firestore.rules).
+ * `replaced` and the hands; a guest writes only its own heartbeat entry, its own seat's `accepted` (a «no» leaves the
+ * table `invited`) and its leave, plus its pending action in `actions/{guestPersonKey}` (see firestore.rules).
  *
  * Members are matched by personKey, not uid: a member cannot read another member's `users/{uid}`.
  * A guest's hand is in the subcollection `hands/{guestPersonKey}`; the host's and the computers' hands never leave
  * the host's device.
  */
-export type KringDogTableStatus = 'invited' | 'declined' | 'playing' | 'finished' | 'aborted';
+export type KringDogTableStatus = 'invited' | 'playing' | 'finished' | 'aborted';
 
 /** The three live setups: mode 2 with the guest as partner or opponent, mode 3 with three guests. */
 export type KringDogTableMode = 'with' | 'against' | 'four';
