@@ -269,3 +269,15 @@ test('M6: the licenceUrl must be https; creditsEntry throws for a refused file',
   assert.throws(() => creditsEntry(by('x'), 'A.svg'));
   assert.throws(() => creditsEntry({ LicenseShortName: { value: 'CC BY-NC 4.0' }, Artist: { value: 'A' }, LicenseUrl: { value: 'https://x' } }, 'A.svg'));
 });
+
+test('round 2: non-ASCII namespace prefixes and a quoted «>» do not hide elements', () => {
+  const bad = [
+    '<svg xmlns:é="http://www.w3.org/2000/svg"><é:script>alert(1)</é:script></svg>',
+    '<svg xmlns:é="http://www.w3.org/2000/svg"><é:foreignObject/></svg>',
+    '<svg><a href="#x"><é:set attributeName="é:href" to="https://evil.example/"/></a></svg>',
+    '<svg><use é:href="https://evil.example/x"/></svg>',
+    '<svg><a href="#x"><set x=">" attributeName="href" to="https://evil.example/"/></a></svg>',
+    "<svg><a href=\"#x\"><animate x='>' attributeName=\"href\" to=\"https://evil.example/\"/></a></svg>",
+  ];
+  for (const s of bad) assert.equal(isSafeSvg(s), false, s);
+});

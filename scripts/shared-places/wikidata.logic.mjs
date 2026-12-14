@@ -127,7 +127,7 @@ export function creditsEntry(extmetadata, fileTitle) {
 
 export const MAX_SVG_BYTES = 512 * 1024;
 
-const ELEMENTS = /<(?:[\w.-]+:)?(?:script|foreignobject|iframe|embed|object|handler|listener)\b/i; // also namespace-prefixed
+const ELEMENTS = /<(?:[^\s<>/:="']+:)?(?:script|foreignobject|iframe|embed|object|handler|listener)\b/i; // also namespace-prefixed
 const DENY = [/<!entity/i, /javascript:/i, /data:/i, /<\?xml-stylesheet/i, /@import/i, /<!doctype[^>]*(?:\[|\bsystem\b|\bpublic\b)/i, /\\[0-9a-f]/i /* CSS escapes */];
 
 /** Numeric and hex character references decoded, so `java&#115;cript:` and `s&#99;ript` are seen as what they are. */
@@ -154,7 +154,7 @@ export function isSafeSvg(text) {
     for (const m of s.matchAll(/href\s*=\s*(?:(["'])(.*?)\1|([^\s>]*))/gis)) if (!(m[2] ?? m[3] ?? '').trim().startsWith('#')) return false;
     for (const m of s.matchAll(/url\(\s*(["']?)\s*([^)]*)/gi)) if (!m[2].startsWith('#')) return false; // external CSS reference
     // an animation that sets an href (or an event handler) from outside
-    for (const m of s.matchAll(/<(?:[\w.-]+:)?(?:set|animate\w*)\b[^>]*?attributeName\s*=\s*["']?\s*(?:[\w.-]+:)?(href|on[a-z]+)/gi)) if (m[1]) return false;
+    for (const m of s.matchAll(/<(?:[^\s<>/:="']+:)?(?:set|animate\w*)\b(?:"[^"]*"|'[^']*'|[^>"'])*?attributeName\s*=\s*["']?\s*(?:[^\s<>/:="']+:)?(href|on[a-z]+)/gi)) if (m[1]) return false;
   }
   if (/<!\[CDATA\[[^\]]*</i.test(decoded)) return false; // markup hidden in a CDATA section
   return true;
