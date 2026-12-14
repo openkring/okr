@@ -8,7 +8,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header} from '
 import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { ChoiceFieldOption, CourseOption, FormOption, LinkedSectionNote, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
 import { LocationService, PlaceIndexService } from '@okr/location-data-access';
-import { PlaceIndexEntry, mergeEnergyOptions, missingLocationKeys } from '@okr/location-util';
+import { mergeEnergyOptions, missingIndexKeys, missingLocationKeys } from '@okr/location-util';
 import { ContractService } from '@okr/business-contract-data-access';
 import { dismissOverlay, lazyService } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
@@ -275,7 +275,7 @@ export class SectionEditModal {
   protected energyLocations = computed(() => mergeEnergyOptions(
     this.locations().filter((l) => l.type === 'city').map((l) => ({ okey: l.okey, name: l.name })),
     // shared cities are not in list(): the ones already chosen, then the ones the editor searched for; both labelled by path
-    this.energySelectedShared().map((e) => ({ okey: e.k, name: e.p })),
+    this.energySelectedShared(),
     this.energySearchHits().map((h) => ({ okey: h.k, name: h.p })),
   ));
   protected readonly energySearchTerm = signal('');
@@ -290,8 +290,16 @@ export class SectionEditModal {
     if (this.journalMode() || f?.type !== 'energy') return '';
     return missingLocationKeys(this.locations(), [f.properties?.locationKey, ...(f.properties?.compareKeys ?? [])]).join('|');
   })).pipe(
-    switchMap((keys) => from(this.placeIndex.byKey(keys ? keys.split('|') : []))),
-  ), { initialValue: [] as PlaceIndexEntry[] });
+    switchMap((keys) => from(this.chosenSharedOptions(keys ? keys.split('|') : []))),
+  ), { initialValue: [] as { okey: string; name: string }[] });
+
+  /** index entries labelled by path; keys the index does not cover (failed load) are read by key and labelled by name */
+  private async chosenSharedOptions(keys: string[]): Promise<{ okey: string; name: string }[]> {
+    const entries = await this.placeIndex.byKey(keys);
+    const missing = missingIndexKeys(keys, entries);
+    const read = missing.length ? await firstValueFrom(this.locationService.readMany(missing)) : [];
+    return [...entries.map((e) => ({ okey: e.k, name: e.p })), ...read.map((l) => ({ okey: l.okey, name: l.name }))];
+  }
 
   /**
    * Contracts a ContractDocument button may point at (spec 1.97). Only contract staff may list

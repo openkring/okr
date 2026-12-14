@@ -116,3 +116,9 @@ export function mergeEnergyOptions(tenant: PlaceOption[], chosen: PlaceOption[],
   const seen = new Set<string>();
   return [...tenant, ...chosen, ...hits].filter((o) => !seen.has(o.okey) && !!seen.add(o.okey));
 }
+
+/** Keys that no index entry covers (index not loaded, or a key outside it): these need a read by key. */
+export function missingIndexKeys(keys: string[], entries: PlaceIndexEntry[]): string[] {
+  const have = new Set(entries.map((e) => e.k));
+  return [...new Set(keys.filter((k) => !have.has(k)))];
+}

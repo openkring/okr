@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchPlaces, normalizePlaceText, omitKnownPlaces, mergeEnergyOptions, placesForType, PlaceIndexEntry } from './place-index.util';
+import { matchPlaces, normalizePlaceText, omitKnownPlaces, mergeEnergyOptions, missingIndexKeys, placesForType, PlaceIndexEntry } from './place-index.util';
 
 const e = (k: string, n: string, t: PlaceIndexEntry['t'], p: string, a: string[] = []): PlaceIndexEntry => ({ k, n, a, p, t, lat: 47, lng: 8 });
 
@@ -92,5 +92,13 @@ describe('mergeEnergyOptions', () => {
       [{ okey: 'b', name: 'B2' }, { okey: 'c', name: 'C' }],
     );
     expect(out).toEqual([{ okey: 'a', name: 'A' }, { okey: 'b', name: 'B' }, { okey: 'c', name: 'C' }]);
+  });
+});
+
+describe('missingIndexKeys', () => {
+  it('returns the keys that no index entry covers, deduped', () => {
+    const entries = [e('1', 'A', 'city', 'A')];
+    expect(missingIndexKeys(['1', '2', '2', '3'], entries)).toEqual(['2', '3']);
+    expect(missingIndexKeys([], entries)).toEqual([]);
   });
 });
