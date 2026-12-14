@@ -7,6 +7,7 @@ import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
 import { isSharedPlace } from '@okr/location-util';
 import { LocationForm } from '@okr/location-ui';
+import { LocationHierarchy } from './location-hierarchy';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { LocationStore } from './location.store';
 
@@ -15,7 +16,7 @@ import { LocationStore } from './location.store';
   selector: 'okr-location-edit-modal',
   standalone: true,
   imports: [
-    Header, ChangeConfirmation, LocationForm,
+    Header, ChangeConfirmation, LocationForm, LocationHierarchy,
     IonContent, IonNote
   ],
   providers: [LocationStore],
@@ -27,6 +28,13 @@ import { LocationStore } from './location.store';
     <ion-content>
       @if (isShared()) {
         <ion-note class="ion-padding" color="medium">{{ store.i18n.shared_note() }}</ion-note>
+      }
+      @if (isShared()) {
+        <okr-location-hierarchy
+          [location]="current()"
+          [i18n]="{ path: store.i18n.shared_path(), children: store.i18n.shared_children() }"
+          (placeSelected)="current.set($event)"
+        />
       }
       @if(formData(); as formData) {
         <okr-location-form
@@ -56,17 +64,19 @@ export class LocationEditModal {
   /** a pre-filled, not yet saved location: the change-confirmation shows at once */
   public isNew = input(false);
   /** a shared place is read-only for every user, operators included; the note says why */
-  protected isShared = computed(() => { const l = this.location(); return !!l?.tenants && isSharedPlace(l); });
+  /** the place shown: the input, or the one picked in the breadcrumb / children list of a shared place */
+  protected current = linkedSignal(() => this.location());
+  protected isShared = computed(() => { const l = this.current(); return !!l?.tenants && isSharedPlace(l); });
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()) || this.isShared());
 
   // signals
   protected formDirty = linkedSignal(() => coerceBoolean(this.isNew()));
   protected formValid = signal(false);
-  public formData = linkedSignal(() => safeStructuredClone(this.location()));
+  public formData = linkedSignal(() => safeStructuredClone(this.current()));
   protected showForm = signal(true);
 
   // derived
-  protected headerTitle = computed(() => this.store.getTitleLabel(this.isReadOnly(), this.location().okey));
+  protected headerTitle = computed(() => this.store.getTitleLabel(this.isReadOnly(), this.current().okey));
   protected tags = computed(() => this.store.getTags());
   protected types = computed(() => this.store.getTypes());
   protected tenantId = computed(() => this.store.tenantId());
@@ -80,7 +90,7 @@ export class LocationEditModal {
 
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
-    this.formData.set(safeStructuredClone(this.location()));  // reset the form
+    this.formData.set(safeStructuredClone(this.current()));  // reset the form
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);

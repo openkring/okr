@@ -24,3 +24,38 @@ export function getLocationIndexInfo(): string {
 export function isSharedPlace(l: Pick<LocationModel, 'tenants' | 'type'>): boolean {
   return l.tenants.includes(SYSTEM_TENANT) && (SHARED_PLACE_TYPES as readonly string[]).includes(l.type);
 }
+
+/**
+ * The ancestors of a place, top first (continent … parent), without the place itself.
+ * Stops at the top (parentKey ''), at a missing document, at a repeated key (a cycle) and after `max` steps.
+ */
+export async function placeAncestors(
+  location: LocationModel,
+  read: (okey: string) => Promise<LocationModel | undefined>,
+  max = 6,
+): Promise<LocationModel[]> {
+  const seen = new Set<string>([location.okey]);
+  const chain: LocationModel[] = [];
+  let key = location.parentKey;
+  while (key && chain.length < max && !seen.has(key)) {
+    seen.add(key);
+    const parent = await read(key);
+    if (!parent) break;
+    chain.push(parent);
+    key = parent.parentKey;
+  }
+  return chain.reverse();
+}
+
+/** The Wikidata Q-id of an avatar under `general/wikimedia/<Q-id>.svg`, '' for any other path. */
+export function wikimediaQid(storagePath: string | undefined): string {
+  return /^general\/wikimedia\/(Q\d+)\.svg$/.exec(storagePath ?? '')?.[1] ?? '';
+}
+
+/** What `general/wikimedia/credits.json` records per Q-id: who made the picture and under which licence. */
+export interface PlaceCredit {
+  author: string;
+  licence: string;
+  licenceUrl: string;
+  source: string;
+}

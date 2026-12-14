@@ -177,7 +177,11 @@
     "hint": "Arrastra el alfiler para ajustar la posición"
   },
   "shared": {
-    "note": "Este lugar se mantiene en común para todos los mandantes y no se puede modificar aquí."
+    "note": "Este lugar se mantiene en común para todos los mandantes y no se puede modificar aquí.",
+    "path": "Posición en la jerarquía",
+    "children": "Se encuentran dentro",
+    "filter": "Lugares compartidos",
+    "up": "Un nivel más arriba"
   },
   "location_property": {
     "wikidata": {

@@ -1,6 +1,7 @@
-import { computed, inject, Signal } from '@angular/core';
+import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ModalController } from '@ionic/angular';
+import { of } from 'rxjs';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AppStore } from '@okr/shared-feature';
@@ -26,12 +27,18 @@ export type LocationState = {
   searchTerm: string;
   selectedTag: string;
   selectedType: string;
+  /** browse the shared place hierarchy (spec 1.229) instead of the tenant's list */
+  sharedMode: boolean;
+  /** the drill-down path inside the shared hierarchy, top first; empty = the continents */
+  sharedPath: LocationModel[];
 };
 
 export const initialState: LocationState = {
   searchTerm: '',
   selectedTag: '',
   selectedType: 'all',
+  sharedMode: false,
+  sharedPath: [],
 };
 
 export const LocationStore = signalStore(
@@ -52,20 +59,29 @@ export const LocationStore = signalStore(
       }
     })
   })),
+  withProps((store) => ({
+    /** the shared places on the current level of the hierarchy; undefined while the filter is off */
+    sharedResource: rxResource({
+      params: () => store.sharedMode() ? (store.sharedPath().at(-1)?.okey ?? '') : undefined,
+      stream: ({ params }) => params === undefined ? of(undefined)
+        : params === '' ? store.locationService.listShared('continent') : store.locationService.listChildren(params),
+    })
+  })),
 
   withComputed((store) => {
     return {
       locations: computed(() => store.locationsResource.value()),
-      locationsCount: computed(() => store.locationsResource.value()?.length ?? 0), 
-      filteredLocations: computed(() => 
-        store.locationsResource.value()?.filter((location: LocationModel) => 
+      locationsCount: computed(() => (store.sharedMode() ? store.sharedResource.value() : store.locationsResource.value())?.length ?? 0),
+      filteredLocations: computed(() => store.sharedMode()
+        ? store.sharedResource.value()?.filter((location: LocationModel) => nameMatches(location.name, store.searchTerm()))
+        : store.locationsResource.value()?.filter((location: LocationModel) => 
           nameMatches(location.index, store.searchTerm()) &&
           nameMatches(location.type, store.selectedType()) &&
           chipMatches(location.tags, store.selectedTag()))
       ), 
       currentUser: computed(() => store.appStore.currentUser()),
       tenantId: computed(() => store.appStore.tenantId()),
-      isLoading: computed(() => store.locationsResource.isLoading()), 
+      isLoading: computed(() => store.sharedMode() ? store.sharedResource.isLoading() : store.locationsResource.isLoading()),
     };
   }),
 
@@ -87,6 +103,21 @@ export const LocationStore = signalStore(
 
       setSelectedTag(selectedTag: string) {
         patchState(store, { selectedTag });
+      },
+
+      /** the «Gemeinsame Orte» chip: browse the shared hierarchy from the continents down */
+      toggleSharedMode() {
+        patchState(store, { sharedMode: !store.sharedMode(), sharedPath: [] });
+      },
+
+      /** open a shared place: its children are listed next */
+      drillInto(place: LocationModel) {
+        patchState(store, { sharedPath: [...store.sharedPath(), place] });
+      },
+
+      /** one level up in the shared hierarchy */
+      drillUp() {
+        patchState(store, { sharedPath: store.sharedPath().slice(0, -1) });
       },
 
       /******************************** getters ******************************************* */

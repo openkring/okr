@@ -177,7 +177,11 @@
     "hint": "Nadel ziehen, um die Lage anzupassen"
   },
   "shared": {
-    "note": "Dieser Ort wird für alle Mandanten gemeinsam gepflegt und kann hier nicht geändert werden."
+    "note": "Dieser Ort wird für alle Mandanten gemeinsam gepflegt und kann hier nicht geändert werden.",
+    "path": "Ort in der Hierarchie",
+    "children": "Darunter liegen",
+    "filter": "Gemeinsame Orte",
+    "up": "Eine Ebene höher"
   },
   "location_property": {
     "wikidata": {

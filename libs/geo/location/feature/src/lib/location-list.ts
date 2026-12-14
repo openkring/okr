@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar } from '@ionic/angular';
 import { LocationModel, RoleName } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
@@ -7,6 +7,7 @@ import { AlertService, createActionSheetButton, createActionSheetOptions } from 
 import { hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
+import { isSharedPlace } from '@okr/location-util';
 
 import { LocationStore } from './location.store';
 
@@ -18,7 +19,7 @@ type LocationSortField = 'name' | 'type';
   imports: [
     SvgIconPipe,
     Spinner, EmptyList, Menu, ListFilter,
-    IonToolbar, IonButton, IonIcon, IonLabel, IonHeader, IonButtons, 
+    IonToolbar, IonButton, IonIcon, IonLabel, IonChip, IonHeader, IonButtons, 
     IonTitle, IonMenuButton, IonContent, IonItem,     IonGrid, IonRow, IonCol, IonList, IonPopover
   ],
   providers: [LocationStore],
@@ -61,6 +62,13 @@ type LocationSortField = 'name' | 'type';
       (typeChanged)="onTypeSelected($event)" [types]="types()"
     />
 
+    <!-- shared places: browse the hierarchy continent › country › … -->
+    <ion-toolbar>
+      <ion-chip [outline]="!sharedMode()" [color]="sharedMode() ? 'primary' : undefined" (click)="store.toggleSharedMode()">
+        <ion-label>{{ store.i18n.shared_filter() }}</ion-label>
+      </ion-chip>
+    </ion-toolbar>
+
     <!-- list header -->
     <ion-toolbar color="primary">
       <ion-item color="primary" lines="none">
@@ -80,6 +88,15 @@ type LocationSortField = 'name' | 'type';
 
   <!-- Data -->
 <ion-content #content>
+  @if (sharedMode() && sharedPath().length > 0) {
+    <ion-item button detail="false" lines="inset" (click)="store.drillUp()">
+      <ion-icon slot="start" src="{{'arrow-back' | svgIcon }}" />
+      <ion-label>
+        <h3>{{ store.i18n.shared_up() }}</h3>
+        <p>{{ sharedPathNames() }}</p>
+      </ion-label>
+    </ion-item>
+  }
   @if(isLoading()) {
     <okr-spinner />
   } @else {
@@ -88,9 +105,14 @@ type LocationSortField = 'name' | 'type';
     } @else {
       <ion-list lines="inset">
         @for(location of filteredLocations(); track location.okey) {
-          <ion-item (click)="showActions(location)">
+          <ion-item (click)="onItemClick(location)" (contextmenu)="onItemContextMenu($event, location)">
             <ion-label>{{ location.name }}</ion-label>
             <ion-label>{{ location.type }}</ion-label>
+            @if (sharedMode()) {
+              <ion-button slot="end" fill="clear" (click)="$event.stopPropagation(); showActions(location)">
+                <ion-icon slot="icon-only" src="{{'ellipsis-vertical' | svgIcon }}" />
+              </ion-button>
+            }
           </ion-item>
         }
       </ion-list> 
@@ -128,6 +150,9 @@ export class LocationList {
                          (a.name ?? '').localeCompare(b.name ?? '')
     ));
   });
+  protected sharedMode = computed(() => this.store.sharedMode());
+  protected sharedPath = computed(() => this.store.sharedPath());
+  protected sharedPathNames = computed(() => this.sharedPath().map(p => p.name).join(' › '));
   protected locationsCount = computed(() => this.store.locationsCount());
   protected selectedLocationsCount = computed(() => this.filteredLocations().length);
   protected isLoading = computed(() => this.store.isLoading());
@@ -163,6 +188,19 @@ export class LocationList {
   }
 
   /******************************* actions *************************************** */
+  /** a tap opens the actions of a tenant place; in the shared hierarchy it drills into the children */
+  protected async onItemClick(location: LocationModel): Promise<void> {
+    if (this.sharedMode()) this.store.drillInto(location);
+    else await this.showActions(location);
+  }
+
+  /** secondary click / long press in the shared hierarchy keeps the actions («open» …) reachable */
+  protected async onItemContextMenu(event: Event, location: LocationModel): Promise<void> {
+    if (!this.sharedMode()) return;
+    event.preventDefault();
+    await this.showActions(location);
+  }
+
   public async onPopoverDismiss($event: CustomEvent): Promise<void> {
     const selectedMethod = $event.detail.data;
     if (!selectedMethod) return; // dismissed without choosing an item (backdrop/escape) — not an error
@@ -190,13 +228,13 @@ export class LocationList {
    * @param location 
    */
   private addActionSheetButtons(actionSheetOptions: ActionSheetOptions, location: LocationModel): void {
-    if (!this.readOnly()) {
+    if (!this.readOnly() && !isSharedPlace(location)) {
       actionSheetOptions.buttons.push(createActionSheetButton('location.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit'));
       actionSheetOptions.buttons.push(createActionSheetButton('location.convert', this.store.i18n.convert(), this.imgixBaseUrl, 'edit'));
     } else {
       actionSheetOptions.buttons.push(createActionSheetButton('location.view', this.store.i18n.view(), this.imgixBaseUrl, 'eye-on'));
     }
-    if (hasRole('admin', this.currentUser())) {
+    if (hasRole('admin', this.currentUser()) && !isSharedPlace(location)) {
       actionSheetOptions.buttons.push(createActionSheetButton('location.delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
     }
     actionSheetOptions.buttons.push(createActionSheetButton('location.showOnMap', this.store.i18n.show(), this.imgixBaseUrl, 'location'));

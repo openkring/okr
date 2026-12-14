@@ -241,6 +241,14 @@ service firebase.storage {
       allow read, write: if false;
     }
 
+    // Picture credits of the shared places' Wikimedia avatars (spec 1.229 §8.2): author and
+    // licence of each SVG, shown under the picture. Public facts, written by the import script
+    // (Admin SDK); only this one file is readable, the pictures themselves go through imgix.
+    match /general/wikimedia/credits.json {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     // ---- default deny: no catch-all grant (H-1) ----
     match /{path=**} {
       allow read, write: if false;

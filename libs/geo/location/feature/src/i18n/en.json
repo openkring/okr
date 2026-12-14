@@ -177,7 +177,11 @@
     "hint": "Drag the pin to adjust the position"
   },
   "shared": {
-    "note": "This place is maintained jointly for all tenants and cannot be changed here."
+    "note": "This place is maintained jointly for all tenants and cannot be changed here.",
+    "path": "Place in the hierarchy",
+    "children": "Located within",
+    "filter": "Shared places",
+    "up": "One level up"
   },
   "location_property": {
     "wikidata": {

@@ -18,6 +18,8 @@
     "@okr/location-data-access": "*",
     "@okr/location-ui": "*",
     "@okr/location-util": "*",
-    "@okr/cms-menu-feature": "*"
+    "@okr/cms-menu-feature": "*",
+    "@okr/avatar-data-access": "*",
+    "@okr/shared-config": "*"
   }
 }

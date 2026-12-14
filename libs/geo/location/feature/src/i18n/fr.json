@@ -177,7 +177,11 @@
     "hint": "Déplace l'épingle pour ajuster la position"
   },
   "shared": {
-    "note": "Ce lieu est géré en commun pour tous les mandants et ne peut pas être modifié ici."
+    "note": "Ce lieu est géré en commun pour tous les mandants et ne peut pas être modifié ici.",
+    "path": "Emplacement dans la hiérarchie",
+    "children": "Se trouvent à l'intérieur",
+    "filter": "Lieux partagés",
+    "up": "Un niveau plus haut"
   },
   "location_property": {
     "wikidata": {

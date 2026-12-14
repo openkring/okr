@@ -93,6 +93,10 @@ export const LOCATION_I18N_KEYS = {
   map_hint:             PFX + 'map.hint',
 
   shared_note:          PFX + 'shared.note',
+  shared_path:          PFX + 'shared.path',
+  shared_children:      PFX + 'shared.children',
+  shared_filter:        PFX + 'shared.filter',
+  shared_up:            PFX + 'shared.up',
 
   property_wikidata: PFX + 'location_property.wikidata.label',
   property_bfsNr: PFX + 'location_property.bfsNr.label',
