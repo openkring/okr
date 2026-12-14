@@ -1,7 +1,7 @@
 {
   "name": "okr",
-  "version": "7.70.7",
-  "releaseDate": "2026-12-13",
+  "version": "7.70.8",
+  "releaseDate": "2026-12-14",
   "packageManager": "pnpm@12.10.1",
   "license": "MIT",
   "type": "module",
