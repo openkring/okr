@@ -77,6 +77,17 @@ describe('SessionService.startSession', () => {
     expect(svc.hasActiveSession).toBe(true);
   });
 
+  it('leaves the server-owned country and asn out of the direct-create fallback', async () => {
+    ensureAppCheckTokenMock.mockResolvedValue(true);
+    const svc = makeService();
+
+    await svc.startSession();
+
+    const payload = createModelMock.mock.calls[0][1] as Record<string, unknown>;
+    expect('country' in payload).toBe(false);
+    expect('asn' in payload).toBe(false);
+  });
+
   // Writing without an App Check token is what produced the PERMISSION_DENIED noise (SCS-8M):
   // the SDK sends a placeholder token and Firestore rejects the write without retrying it.
   it('does not write while attestation is unavailable, and retries after the backoff', async () => {

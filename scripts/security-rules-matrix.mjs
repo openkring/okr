@@ -123,9 +123,12 @@ const C = [
   ['K3', 'operator cannot read security-counters', 'deny', () => get('uOp', 'security-counters/c1')],
   // sessions: country/asn are server-owned since spec 1.228
   ['S1c', 'client fallback create without country/asn still works (control)', 'allow', () => create('uMember', 'sessions/n1', session({}))],
-  ['S1', 'client cannot create a session with country', 'deny', () => create('uMember', 'sessions/n1', session({ country: 'CH' }))],
-  ['S1b', 'client cannot create a session with asn', 'deny', () => create('uMember', 'sessions/n1', session({ asn: 3303 }))],
+  ['S1d', 'current client fallback create with country empty and asn 0 is allowed', 'allow', () => create('uMember', 'sessions/n1', session({ country: '', asn: 0 }))],
+  ['S1', 'create with country CH is denied', 'deny', () => create('uMember', 'sessions/n1', session({ country: 'CH' }))],
+  ['S1b', 'create with asn 3303 is denied', 'deny', () => create('uMember', 'sessions/n1', session({ asn: 3303 }))],
   ['S2c', 'client heartbeat update without country/asn works (control)', 'allow', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), lastSeenAt: '20261215' })],
+  ['S2m', 'merge-style heartbeat (updateMask, lastSeenAt only) is allowed', 'allow', () => req('uMember', 'PATCH', 'sessions/s1', { fields: fields({ lastSeenAt: '20261216' }) }, '?updateMask.fieldPaths=lastSeenAt')],
+  ['S2u', 'merge update re-sending the stored country empty and asn 0 unchanged is allowed', 'allow', async () => { await set('owner', 'sessions/s1', session({ country: '', asn: 0 })); return req('uMember', 'PATCH', 'sessions/s1', { fields: fields({ lastSeenAt: '20261216', country: '', asn: 0 }) }, '?updateMask.fieldPaths=lastSeenAt&updateMask.fieldPaths=country&updateMask.fieldPaths=asn'); }],
   ['S2', 'client cannot set country on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), country: 'CH' })],
   ['S2b', 'client cannot set asn on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), asn: 3303 })],
 ];

@@ -69,8 +69,9 @@ export class SessionService {
         session.index = getSessionIndex(session);
         // the server records the session with the country and network of the caller (spec 1.228);
         // if the callable is unavailable, today's direct write keeps sessions from disappearing
+        // (the rules refuse a client-set country/asn, so the fallback payload leaves them out)
         const key = await this.register('start', session) ?? await this.firestoreService.createModel<SessionModel>(
-          SessionCollection, session, undefined, undefined, undefined, true);
+          SessionCollection, this.withoutServerFields(session), undefined, undefined, undefined, true);
         // With a valid token a rejection is a real failure (already reported to Sentry by
         // FirestoreService) — retrying it would only report it again.
         if (key) {
@@ -195,12 +196,17 @@ export class SessionService {
   private async writeSession(session: SessionModel): Promise<boolean> {
     if (!await ensureAppCheckToken()) return false;
     // country and asn belong to the server (spec 1.228): a partial update without them keeps its values
-    const clientFields: Partial<SessionModel> = { ...session };
-    delete clientFields.country;
-    delete clientFields.asn;
+    const clientFields = this.withoutServerFields(session);
     const key = await this.firestoreService.updateModel<SessionModel>(
       SessionCollection, clientFields as SessionModel, false, undefined, undefined, undefined, true);
     return key !== undefined;
+  }
+
+  private withoutServerFields(session: SessionModel): SessionModel {
+    const clientFields: Partial<SessionModel> = { ...session };
+    delete clientFields.country;
+    delete clientFields.asn;
+    return clientFields as SessionModel;
   }
 
   private delay(ms: number): Promise<void> {
