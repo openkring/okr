@@ -16,7 +16,9 @@
  *   node scripts/shared-places/import-shared-places.mjs                                  # dry run
  *   node scripts/shared-places/import-shared-places.mjs --confirm-proposed               # dry run; geomarker / mountain matches become adopt / merge
  *   node scripts/shared-places/import-shared-places.mjs --update                         # yearly update, dry run
- *   node scripts/shared-places/import-shared-places.mjs --write --plan=~/okr-runs/shared-places/<date>-plan.json
+ *   node scripts/shared-places/import-shared-places.mjs --write --plan=~/okr-runs/shared-places/<date>-plan.json --functions-deployed
+ *     refused unless app-version/app-version.minVersion >= MIN_CLIENT_VERSION (every app released first) and the plan
+ *     is a current-version plan younger than 48 h
  *   node scripts/shared-places/import-shared-places.mjs --retire-gemeinden               # dry run: counts the avatars still under general/gemeinden/
  *   node scripts/shared-places/import-shared-places.mjs --retire-gemeinden --write --functions-deployed   # deletes general/gemeinden/, only when that count is 0
  *
@@ -33,14 +35,14 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildSharedRows, unmatchedTowns, unresolvedLocalities } from './build.logic.mjs';
+import { buildSharedRows, foldedLocalities, unmatchedTowns, unresolvedLocalities } from './build.logic.mjs';
 import {
   BATCH_LIMIT, CREDITS_PATH, GEMEINDEN_PREFIX, INDEX_FILE, LAENDER_DIR, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
   alignFreshRows, applyImportPlan, assembleAvatars, avatarWrites, countReferences, finalUpdateRows, gemeindenLeft, indexEntries,
   installWriteGuard, laenderMisses, locationWrites, pickPlaceAvatar, mergesWithTargets, parentLinks, parseArgs, planCounts, referenceSelects,
-  BACKFILL_COMMAND, RETIRE_ORDER, planRetireGemeinden, chunks, sha256, storedRows,
+  BACKFILL_COMMAND, RETIRE_ORDER, planRetireGemeinden, chunks, sha256, storedRows, assertClientsReleased, assertPlanFresh, canonicalOkeys, IMPORT_ORDER,
 } from './import.logic.mjs';
-import { applyPlan, planAdoptions, planDiff } from './match.logic.mjs';
+import { applyPlan, droppedSharedTags, planAdoptions, planDiff } from './match.logic.mjs';
 import {
   parseAdmin1, parseAlternateNames, parseBfsMunicipalities, parseBfsMutations, parseBfsRenumberings, parseCountryInfo,
   parseDestatis, parseGeonamesCities, parseOrtschaften, parseStatistikAustria,
@@ -301,7 +303,7 @@ async function buildImportPlan(sources, rows, results) {
   const tenantByOkey = new Map(tenant.map((t) => [t.okey, t]));
   const droppedTenantData = adoption.entries
     .filter((e) => e.action === 'adopt')
-    .map((e) => ({ okey: e.okey, tags: tenantByOkey.get(e.okey)?.tags ?? '', notes: tenantByOkey.get(e.okey)?.notes ?? '' }))
+    .map((e) => ({ okey: e.okey, tags: droppedSharedTags(tenantByOkey.get(e.okey)?.tags), notes: tenantByOkey.get(e.okey)?.notes ?? '' }))
     .filter((d) => d.tags || d.notes);
 
   console.log('Pictures …');
@@ -321,6 +323,7 @@ async function buildImportPlan(sources, rows, results) {
     review: {
       avatarPerRow: av.perRow, handUploaded: av.handUploaded, rejectedPictures: av.rejected, gemeinden: av.gemeinden,
       laenderMisses: av.laenderMisses, droppedTenantData, unmatchedTowns: unmatchedTowns(sources).length, unresolvedLocalities: unresolvedLocalities(sources),
+      foldedLocalities: foldedLocalities(sources),
     },
   };
 }
@@ -350,7 +353,7 @@ async function buildUpdatePlan(sources, freshRows, results) {
     uploads: av.uploads,
     avatars: av.avatars,
     credits: av.credits,
-    index: { file: INDEX_FILE, entries: indexEntries(final) },
+    index: { file: INDEX_FILE, entries: indexEntries(final, new Map(), canonicalOkeys(freshRows, sharedDocs)) },
     review: { avatarPerRow: av.perRow, handUploaded: av.handUploaded, rejectedPictures: av.rejected, gemeinden: av.gemeinden, laenderMisses: av.laenderMisses },
   };
 }
@@ -358,7 +361,6 @@ async function buildUpdatePlan(sources, freshRows, results) {
 function report(plan) {
   const L = [];
   const c = planCounts(plan);
-  L.push('WARNING: --write requires onLocationWritten deployed from commit ≥ the one after 26d250327 that adds apps/functions/src/location/shared-place.util.ts (isImportedSharedPlace skips every shared place); otherwise the trigger races the import and writes general/gemeinden/ avatars.');
   L.push(`Plan ${plan.kind} ${plan.createdAt}: ${plan.rowCount} rows`);
   L.push(`location writes per level: ${LEVELS.map((l) => `${l} ${c.perLevel[l] ?? 0}`).join(', ')}`);
   L.push(`location writes per op: ${JSON.stringify(c.perOp)}; unchanged ${plan.unchanged}`);
@@ -380,7 +382,8 @@ function report(plan) {
     section('merge (references per duplicate)', plan.merges, (m) => `${m.okey} -> ${m.into} [${m.tenants}] refs ${m.refCount}: ${m.references.filter((r) => r.targets.length).map((r) => `${r.collection}.${r.field} ${r.targets.length}`).join(', ') || 'none'}`);
     section('parent-only', entries.filter((e) => e.action === 'parent-only'), (e) => `${e.okey} -> parent ${e.parentKey}`);
     section('unmatched tenant places (leave)', entries.filter((e) => e.action === 'leave'), (e) => `${e.okey} ${e.reason}`);
-    section('adopted docs that lose tags / notes (§7.3)', plan.review.droppedTenantData, (d) => `${d.okey} tags «${d.tags}» notes «${String(d.notes).slice(0, 60)}»`);
+    section('folded locality spellings (kept <- alias)', plan.review.foldedLocalities ?? [], (f) => `${f.kept} <- ${f.folded}`);
+    section('adopted docs that lose tags / notes (§7.3; @tag.weather is kept)', plan.review.droppedTenantData, (d) => `${d.okey} tags «${d.tags}» notes «${String(d.notes).slice(0, 60)}»`);
     L.push('', `unmatched DE/AT towns: ${plan.review.unmatchedTowns}; unresolved localities: ${plan.review.unresolvedLocalities.length}`);
   } else {
     section('yearly changes', plan.changes, (x) => `${x.change} ${x.okey ?? x.row?.okey} ${x.name ?? x.parentKey ?? x.bfsNr ?? x.row?.name ?? ''}`);
@@ -423,7 +426,7 @@ async function dryRun() {
   const reportPath = planPath.replace(/\.json$/, '') + '-report.txt';
   writeFileSync(reportPath, text + '\n');
   console.log(`\n${text.split('\n').slice(0, 12).join('\n')}`);
-  console.log(`\nreport: ${reportPath}\nplan:   ${planPath}\nReview both, then: node scripts/shared-places/import-shared-places.mjs --write --plan=${planPath}`);
+  console.log(`\nreport: ${reportPath}\nplan:   ${planPath}\nReview both, then (order: ${IMPORT_ORDER}): node scripts/shared-places/import-shared-places.mjs --write --plan=${planPath} --functions-deployed`);
 }
 
 // ---- write --------------------------------------------------------------------------------------------------------
@@ -432,8 +435,8 @@ async function write() {
   const bucket = storageBucket();
   const plan = JSON.parse(readFileSync(planPath, 'utf8'));
   if (plan.projectId !== PROJECT_ID) fail(`plan is for ${plan.projectId}, not ${PROJECT_ID}`);
-  const ageH = (Date.now() - Date.parse(plan.createdAt)) / 3600e3;
-  if (ageH > 48) fail(`plan is ${Math.round(ageH)} h old; run the dry run again so the reference targets are current`);
+  assertPlanFresh(plan); // also refuses a missing or unreadable createdAt
+  assertClientsReleased((await db.doc('app-version/app-version').get()).data()); // C1: no client may still load the shared places in bulk
   console.log(`Applying ${plan.kind} plan from ${plan.createdAt} (${plan.locationWrites.length} location writes) …`);
   const stats = await applyImportPlan(plan, {
     db,

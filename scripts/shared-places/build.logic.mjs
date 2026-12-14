@@ -534,7 +534,69 @@ export function buildLocalities(sources) {
     const r = make(muni, o.name, o);
     if (!out.has(r.okey)) out.set(r.okey, r);
   }
-  return [...out.values()].sort((a, b) => a.okey.localeCompare(b.okey));
+  const { rows, folded } = foldLocalityVariants([...out.values()]);
+  ctx.folded = folded;
+  return rows.sort((a, b) => a.okey.localeCompare(b.okey));
+}
+
+/** «X b. Y» and «X bei Y» spell the same place: compared as «x bei y». */
+const variantKey = (name) => fold(name.replace(/\s+b\.\s*/g, ' bei '));
+/** «X» of «X b. Y» / «X bei Y»; undefined for a name without that qualifier. */
+const bareOfQualified = (name) => name.match(/^(.+?)\s+(?:b\.|bei)\s+\S.*$/)?.[1];
+
+/**
+ * Folds same-parent locality duplicates BEFORE the okeys are final (1.229 final review I6): «X b. Y» with «X bei Y», and
+ * «X» with its only «X b. Y» / «X bei Y» under the same municipality. The first row of a pair stays (former municipalities
+ * come before Ortschaften, each in a fixed order); the other's name and aliases become aliases of the kept row (index text
+ * only, no stored doc). A kept row without its own Ortschaft takes the folded row's point and PLZ.
+ * @param {SharedRow[]} list  locality rows in build order
+ * @returns {{ rows: SharedRow[], folded: { kept: string, folded: string }[] }}
+ */
+export function foldLocalityVariants(list) {
+  const folded = [];
+  const absorb = (kept, other) => {
+    const aliases = uniq([...kept.aliases, other.name, ...other.aliases], [kept.name]);
+    const hasPlz = kept.properties.some((p) => p.key === 'plz');
+    const otherPlz = other.properties.find((p) => p.key === 'plz');
+    const borrow = !hasPlz && otherPlz;
+    folded.push({ kept: kept.okey, folded: other.okey });
+    return {
+      ...kept, aliases,
+      ...(borrow ? { latitude: other.latitude, longitude: other.longitude, properties: [...kept.properties, otherPlz] } : {}),
+    };
+  };
+  // 1. «X b. Y» = «X bei Y»
+  const byVariant = new Map();
+  for (const r of list) {
+    const k = `${r.parentKey}|${variantKey(r.name)}`;
+    byVariant.set(k, byVariant.has(k) ? absorb(byVariant.get(k), r) : r);
+  }
+  // 2. «X» = its single «X b./bei Y» under the same municipality
+  const rows = new Map([...byVariant.values()].map((r) => [r.okey, r])); // okey -> row, build order kept
+  const bareByName = new Map();
+  for (const r of rows.values()) if (!bareOfQualified(r.name)) bareByName.set(`${r.parentKey}|${fold(r.name)}`, r.okey);
+  const qualifiedPerBare = new Map();
+  for (const r of rows.values()) {
+    const bare = bareOfQualified(r.name);
+    if (!bare) continue;
+    const k = `${r.parentKey}|${fold(bare)}`;
+    if (!qualifiedPerBare.has(k)) qualifiedPerBare.set(k, []);
+    qualifiedPerBare.get(k).push(r.okey);
+  }
+  for (const [k, qualified] of qualifiedPerBare) {
+    const bareOkey = bareByName.get(k);
+    if (!bareOkey || qualified.length !== 1) continue; // two «X bei …» under one municipality stay apart
+    rows.set(bareOkey, absorb(rows.get(bareOkey), rows.get(qualified[0])));
+    rows.delete(qualified[0]);
+  }
+  return { rows: [...rows.values()], folded };
+}
+
+/** The locality pairs `buildLocalities` folds (I6), for the dry-run report. */
+export function foldedLocalities(sources) {
+  const ctx = prepare(sources);
+  buildLocalities(sources);
+  return ctx.folded ?? [];
 }
 
 /** Former municipalities whose chain does not end at a current municipality (never skipped silently; expected: none). */

@@ -15,6 +15,9 @@ import {
   planAdoptions as planAdoptionsFull,
   planDiff,
   resolveExisting,
+  droppedSharedTags,
+  keptSharedTags,
+  sharedDoc,
 } from './match.logic.mjs';
 
 /** The entries of a default (unconfirmed) plan. */
@@ -172,12 +175,14 @@ test('a merge lists every reference rewrite, as data, inside the merged doc tena
   const merge = planAdoptions([ELAB, BKA], ROWS, REFS).find((e) => e.action === 'merge');
   assert.equal(merge.references.length, REFERENCE_FIELDS.length);
   for (const r of merge.references) {
-    assert.equal(r.oldKey, 'elab-city-158');
-    assert.equal(r.newKey, 'bka-staefa');
+    const prefix = REFERENCE_FIELDS.find((f) => f.collection === r.collection && f.path === r.field).prefix ?? '';
+    assert.equal(r.oldKey, `${prefix}elab-city-158`);
+    assert.equal(r.newKey, `${prefix}bka-staefa`);
     assert.deepEqual(r.tenants, ['elab']);
     assert.ok(r.collection && r.field && r.kind);
   }
   assert.ok(merge.references.some((r) => r.collection === 'diaries' && r.field === 'locations'));
+  assert.ok(merge.references.some((r) => r.collection === 'diaries' && r.field === 'albumKeys' && r.oldKey === 'location.elab-city-158'));
 });
 
 test('adoption rewrites the parentKey of the children to the tenant okey', () => {
@@ -409,4 +414,34 @@ test('the plan result survives JSON', () => {
   const back = JSON.parse(JSON.stringify(full));
   assert.deepEqual(back, full);
   assert.deepEqual(back.skipped, { archived: 1, shared: 0 });
+});
+
+// ---- final review C2: adoption keeps @tag.weather -------------------------------------------------------------------
+
+test('C2: keptSharedTags keeps only @tag.weather; droppedSharedTags lists the rest', () => {
+  assert.equal(keptSharedTags('@tag.diary, @tag.weather'), '@tag.weather');
+  assert.equal(keptSharedTags('@tag.diary'), '');
+  assert.equal(keptSharedTags(undefined, '', '@tag.weather'), '@tag.weather');
+  assert.equal(keptSharedTags('weather'), '', 'the bare word is no tag');
+  assert.equal(droppedSharedTags('@tag.diary, @tag.weather,@tag.test'), '@tag.diary, @tag.test');
+  assert.equal(sharedDoc({ ...ROWS[3], tags: '@tag.weather,@tag.diary' }).tags, '@tag.weather');
+  assert.equal(sharedDoc(ROWS[3]).tags, '');
+});
+
+test('C2: an adopted doc keeps @tag.weather (also when only the merged duplicate had it) and drops the other tags and the notes', () => {
+  const bka = { ...BKA, tags: '@tag.diary, @tag.weather' };
+  let adopt = planAdoptions([ELAB, bka], ROWS, REFS).find((e) => e.action === 'adopt' && e.rowOkey === 'ch-158');
+  assert.equal(adopt.doc.tags, '@tag.weather');
+  assert.equal(adopt.doc.notes, '');
+  adopt = planAdoptions([{ ...ELAB, tags: '@tag.weather' }, BKA], ROWS, REFS).find((e) => e.action === 'adopt' && e.rowOkey === 'ch-158');
+  assert.equal(adopt.okey, 'bka-staefa');
+  assert.equal(adopt.doc.tags, '@tag.weather');
+});
+
+test('C2: planDiff leaves a shared doc tagged @tag.weather unchanged and an update keeps the tag', () => {
+  const doc = { ...ROWS[3], tenants: ['system'], tags: '@tag.weather', notes: '', isArchived: false };
+  assert.deepEqual(planDiff([ROWS[3]], [doc]).updates, []);
+  const d = planDiff([ROWS[3]], [{ ...doc, tags: '@tag.weather,@tag.diary', name: 'Old' }]);
+  assert.deepEqual(d.updates[0].changes, ['name', 'tags']);
+  assert.equal(sharedDoc(d.updates[0].row).tags, '@tag.weather');
 });

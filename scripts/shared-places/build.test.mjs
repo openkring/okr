@@ -432,3 +432,40 @@ test('okeys and points do not depend on the input order, also on equal shares', 
   assert.equal(forward.filter((r) => r.okey === 'chl-1631-zwilling').length, 1);
   assert.equal(prop(forward.find((r) => r.okey === 'chl-1631-zwilling'), 'bfsNr'), '9101');
 });
+
+// ---- final review I6: duplicate localities fold before the okeys are minted ------------------------------------------
+import { foldLocalityVariants, foldedLocalities } from './build.logic.mjs';
+
+test('I6: «Bleiken b. Oberdiessbach» and «Bleiken bei Oberdiessbach» fold into one locality, the other spelling an alias', () => {
+  const s = sources();
+  s.bfsMunicipalities.push(muni(619, 'Oberdiessbach', 'BE', 246, 'Verwaltungskreis Bern-Mittelland'));
+  s.ortschaften.push(ort('Bleiken b. Oberdiessbach', '3674', 619, 0.6, 46.84, 7.61), ort('Bleiken bei Oberdiessbach', '3674', 619, 0.3, 46.85, 7.62));
+  const rows = rowsOf(s).filter((r) => r.parentKey === 'ch-619');
+  assert.deepEqual(rows.map((r) => r.okey), ['chl-619-bleiken-b-oberdiessbach']);
+  assert.deepEqual(rows[0].aliases, ['Bleiken bei Oberdiessbach']);
+  assert.match(rows[0].index, /a:.*Bleiken bei Oberdiessbach/);
+  assert.deepEqual(foldedLocalities(s), [{ kept: 'chl-619-bleiken-b-oberdiessbach', folded: 'chl-619-bleiken-bei-oberdiessbach' }]);
+});
+
+test('I6: a former municipality «Aeschlen» absorbs the Ortschaft «Aeschlen b. Oberdiessbach» and takes its point and PLZ', () => {
+  const s = sources();
+  s.bfsMunicipalities.push(muni(619, 'Oberdiessbach', 'BE', 246, 'Verwaltungskreis Bern-Mittelland'));
+  s.bfsMutations.push({ oldBfsNr: 601, oldName: 'Aeschlen', newBfsNr: 619, date: '2010-01-01' });
+  s.ortschaften.push(ort('Aeschlen b. Oberdiessbach', '3672', 619, 1, 46.83, 7.63));
+  const rows = rowsOf(s).filter((r) => r.parentKey === 'ch-619');
+  assert.deepEqual(rows.map((r) => r.okey), ['chl-619-aeschlen']);
+  assert.deepEqual(rows[0].aliases, ['Aeschlen b. Oberdiessbach']);
+  assert.equal(prop(rows[0], 'bfsNr'), '601');
+  assert.equal(prop(rows[0], 'plz'), '3672');
+  assert.equal(rows[0].latitude, 46.83);
+});
+
+test('I6: «X» is not folded when two «X bei …» sit under its municipality, nor across municipalities', () => {
+  const r = (okey, parentKey, name) => ({ okey, parentKey, name, aliases: [], properties: [], latitude: 1, longitude: 1 });
+  const { rows, folded } = foldLocalityVariants([
+    r('chl-1-rohr', 'ch-1', 'Rohr'), r('chl-1-rohr-bei-a', 'ch-1', 'Rohr bei A'), r('chl-1-rohr-bei-b', 'ch-1', 'Rohr bei B'),
+    r('chl-2-rohr-b-olten', 'ch-2', 'Rohr b. Olten'),
+  ]);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(folded, []);
+});

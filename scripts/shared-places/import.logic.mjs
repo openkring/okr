@@ -22,7 +22,15 @@ import { REFERENCE_FIELDS, SYSTEM_TENANT, resolveExisting, sharedDoc } from './m
 import { applyYearlyChanges } from './update.logic.mjs';
 import { creditsEntry, expandSvgEntities, isSafeSvg, pickAvatar, svgUploadBytes } from './wikidata.logic.mjs';
 
-export const PLAN_VERSION = 1;
+// 2: final-review fixes (folded localities, weather tag kept, albumKeys rewrite, index `o`); a plan built before is refused
+export const PLAN_VERSION = 2;
+/** A plan older than this is refused: the reference targets were read at dry-run time. */
+export const MAX_PLAN_AGE_HOURS = 48;
+/**
+ * The first release whose clients read the shared places by key instead of loading them in bulk (1.229 §9, final review
+ * C1). `--write` refuses until `app-version/app-version.minVersion` is at least this.
+ */
+export const MIN_CLIENT_VERSION = '7.70.11';
 export const LEVELS = ['continent', 'country', 'region', 'district', 'city', 'locality'];
 export const BATCH_LIMIT = 400;
 export const MAX_INDEX_BYTES = 3 * 1024 * 1024;
@@ -60,11 +68,14 @@ export function parseArgs(argv, home) {
     else throw new Error(`unknown argument ${a}`);
   }
   if (out.retireGemeinden && (out.update || out.confirmProposed || out.plan)) throw new Error('--retire-gemeinden stands alone (with --write to delete); it takes no plan');
-  if (out.functionsDeployed && !out.retireGemeinden) throw new Error('--functions-deployed belongs to --retire-gemeinden --write');
+  if (out.functionsDeployed && !out.write) throw new Error('--functions-deployed belongs to --write (import or --retire-gemeinden)');
   if (out.retireGemeinden && out.write && !out.functionsDeployed) {
     throw new Error(`--retire-gemeinden --write needs --functions-deployed: deleting the files before the new onLocationWritten is live breaks the old trigger. Order: ${RETIRE_ORDER}`);
   }
   if (out.write && !out.plan && !out.retireGemeinden) throw new Error('--write needs --plan=<file>: it applies exactly a reviewed plan');
+  if (out.write && !out.retireGemeinden && !out.functionsDeployed) {
+    throw new Error(`--write needs --functions-deployed: with the old energyFiguresFetch / onLocationWritten / scheduledWeatherFetch still live, the import makes them read and write the shared places. Order: ${IMPORT_ORDER}`);
+  }
   if (out.write && out.update) throw new Error('--update builds a plan; apply it with --write --plan=<file> alone');
   if (out.write && out.confirmProposed) throw new Error('--confirm-proposed belongs to the dry run that builds the plan');
   return out;
@@ -206,6 +217,7 @@ export function countReferences(docsByCollection, okeys) {
   const counts = new Map();
   const add = (k) => { if (want.has(k)) counts.set(k, (counts.get(k) ?? 0) + 1); };
   for (const f of REFERENCE_FIELDS) {
+    if (f.count === false) continue;
     for (const d of docsByCollection.get(f.collection) ?? []) {
       if (f.where && Object.entries(f.where).some(([p, v]) => getPath(d.data, p) !== v)) continue;
       const v = getPath(d.data, f.path);
@@ -312,14 +324,25 @@ export const parentLinks = (adoption) =>
 const round = (n, d = 5) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : 0);
 
 /**
- * The app's search index (PlaceIndexEntry `{ k, n, a, p, t, lat, lng }`), one entry per row with `k` = the FINAL okey
+ * The app's search index (PlaceIndexEntry `{ k, o?, n, a, p, t, lat, lng }`), one entry per row with `k` = the FINAL okey
  * (an adopted row keeps the tenant okey). Aliases exclude the name and are deduped; sorted by okey.
  * @param {import('./build.logic.mjs').SharedRow[]} rows  rows with their ORIGINAL okeys
  * @param {Map<string, string>} okeyMap  row okey -> final okey (applyPlan's okeyMap)
+ * @param {Map<string, string>} [canonicalByFinal]  final okey -> generated okey, for rows that already carry their final
+ *   okey (the yearly update; see canonicalOkeys)
  */
-export function indexEntries(rows, okeyMap = new Map()) {
+export function indexEntries(rows, okeyMap = new Map(), canonicalByFinal = new Map()) {
+  const canonical = (r) => {
+    const fin = okeyMap.get(r.okey) ?? r.okey;
+    if (fin !== r.okey) return r.okey;
+    const c = canonicalByFinal.get(fin);
+    return c && c !== fin ? c : undefined;
+  };
   const out = rows.map((r) => ({
     k: okeyMap.get(r.okey) ?? r.okey,
+    // `o`: the generated canonical okey, only when the final okey differs (an adopted place keeps the tenant okey; the
+    // diary picker looks a municipality up as `ch-<bfsNr>`, final review I1)
+    ...(canonical(r) ? { o: canonical(r) } : {}),
     n: r.name,
     a: [...new Set((r.aliases ?? []).filter((a) => a && a !== r.name))].sort(),
     p: r.address ?? '',
@@ -338,7 +361,7 @@ export function indexEntries(rows, okeyMap = new Map()) {
 /** The index file text: one entry per line, so diffs stay readable; deterministic for the same entries. */
 export function serializeIndex(entries) {
   const sorted = [...entries].sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
-  const text = `[\n${sorted.map((e) => JSON.stringify({ k: e.k, n: e.n, a: e.a, p: e.p, t: e.t, lat: e.lat, lng: e.lng })).join(',\n')}\n]\n`;
+  const text = `[\n${sorted.map((e) => JSON.stringify({ k: e.k, ...(e.o ? { o: e.o } : {}), n: e.n, a: e.a, p: e.p, t: e.t, lat: e.lat, lng: e.lng })).join(',\n')}\n]\n`;
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes > MAX_INDEX_BYTES) throw new Error(`places index is ${bytes} bytes, above ${MAX_INDEX_BYTES}`);
   return text;
@@ -504,7 +527,8 @@ export function gemeindenLeft(existingAvatars, avatarWritesList) {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export const RETIRE_ORDER = 'deploy functions -> import --write --plan=<file> -> backfill dry run / --write (tenant avatars) -> --retire-gemeinden -> --retire-gemeinden --write --functions-deployed';
+export const IMPORT_ORDER = 'deploy functions from HEAD (energyFiguresFetch, onLocationWritten, scheduledWeatherFetch, places gateway; grep each Successful line) -> release every app -> raise app-version minVersion -> import dry run -> --write --plan=<file> --functions-deployed';
+export const RETIRE_ORDER = 'deploy functions -> import --write --plan=<file> --functions-deployed -> backfill dry run / --write (tenant avatars) -> --retire-gemeinden -> --retire-gemeinden --write --functions-deployed';
 export const BACKFILL_COMMAND = 'pnpm exec esbuild scripts/backfill-location-avatars.ts --bundle --platform=node --packages=external --format=cjs --outfile=dist/scripts/backfill-location-avatars.cjs && node dist/scripts/backfill-location-avatars.cjs   # dry run; then again with --write';
 
 /**
@@ -597,6 +621,13 @@ export function storedRows(docs, aliasesByOkey) {
     .sort((a, b) => a.okey.localeCompare(b.okey));
 }
 
+/** Final okey -> generated okey of every stored doc that does not carry its generated okey (an adopted place). */
+export function canonicalOkeys(freshRows, stored) {
+  const out = new Map();
+  for (const [gen, fin] of resolveExisting(freshRows, stored)) if (gen !== fin) out.set(fin, gen);
+  return out;
+}
+
 /**
  * Fresh rows under the okeys they are stored with: an adopted place keeps its tenant okey, and planYearlyUpdate
  * matches non-municipalities by okey, so without this a stored adopted world city would be an orphan plus a create.
@@ -617,6 +648,43 @@ export function finalUpdateRows(oldRows, changes) {
 }
 
 // ---- applying a plan ----------------------------------------------------------------------------------------------
+
+// ---- write preconditions (final review C1, I2) -------------------------------------------------------------------
+
+/** -1, 0 or 1; a missing or non-numeric part counts as 0 («7.70» = «7.70.0»). */
+export function compareSemver(a, b) {
+  const parts = (v) => String(v ?? '').split('.').map((x) => Number.parseInt(x, 10) || 0);
+  const x = parts(a);
+  const y = parts(b);
+  for (let i = 0; i < Math.max(x.length, y.length, 3); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Refuses the write while clients older than MIN_CLIENT_VERSION may still run: they load every `system` location
+ * (~14,000 billed reads per list or picker open). `appVersion` is the `app-version/app-version` doc data (or undefined).
+ */
+export function assertClientsReleased(appVersion) {
+  const min = appVersion?.minVersion;
+  if (min && compareSemver(min, MIN_CLIENT_VERSION) >= 0) return;
+  throw new Error(
+    `app-version minVersion is ${min ?? 'missing'}, below ${MIN_CLIENT_VERSION}: older clients would load all shared places on every list or picker open. `
+    + `Release all apps (${MIN_CLIENT_VERSION} or newer), then raise app-version/app-version.minVersion to that version, then run --write again. `
+    + 'Native store builds (Android / iOS) ignore minVersion: check which native builds are installed before the write.',
+  );
+}
+
+/** Refuses a plan whose `createdAt` is missing, unreadable, in the future or older than MAX_PLAN_AGE_HOURS. */
+export function assertPlanFresh(plan, now = Date.now()) {
+  const t = Date.parse(plan?.createdAt ?? '');
+  if (!Number.isFinite(t)) throw new Error(`plan has no valid createdAt («${plan?.createdAt}»); run the dry run again`);
+  const ageH = (now - t) / 3600e3;
+  if (ageH < -1) throw new Error(`plan createdAt ${plan.createdAt} lies in the future; run the dry run again`);
+  if (ageH > MAX_PLAN_AGE_HOURS) throw new Error(`plan is ${Math.round(ageH)} h old; run the dry run again so the reference targets are current`);
+}
 
 /**
  * Checks a plan before anything is written: version, no unconfirmed proposal, every write a shared doc, no write

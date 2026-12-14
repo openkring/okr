@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   BATCH_LIMIT, alignFreshRows, applyImportPlan, assembleAvatars, avatarWrites, batchByLevel, countReferences, expandHome, finalUpdateRows,
   LAENDER_FILES, gemeindenLeft, indexEntries, installWriteGuard, laenderMisses, laenderPath, locationWrites, pickPlaceAvatar, mergeCredits, mergesWithTargets, parentLinks,
+  MIN_CLIENT_VERSION, PLAN_VERSION, assertClientsReleased, assertPlanFresh, canonicalOkeys, compareSemver,
   parseArgs, planAlbumMove, planRetireGemeinden, rewritePatch, rewriteValue, serializeIndex, sha256, storedRows, validatePlan, wikimediaDecisions,
 } from './import.logic.mjs';
 import { applyPlan, planAdoptions, planDiff, referenceRewrites } from './match.logic.mjs';
@@ -40,7 +41,7 @@ function buildPlan({ confirmProposed = false, refDocs = new Map(), existingShare
   const applied = applyPlan(ROWS, adoption, existingShared);
   const diff = planDiff(applied.rows, existingShared, adoption);
   return {
-    version: 1, kind: 'import', createdAt: '2026-12-14T00:00:00Z', projectId: 'bkaiser-org', rowCount: ROWS.length,
+    version: PLAN_VERSION, kind: 'import', createdAt: '2026-12-14T00:00:00Z', projectId: 'bkaiser-org', rowCount: ROWS.length,
     adoption,
     locationWrites: locationWrites(diff, adoption),
     parentLinks: parentLinks(adoption),
@@ -121,18 +122,59 @@ const tenantDocs = (list = TENANT) => Object.fromEntries(list.map(({ okey, ...d 
 
 test('--write without --plan is refused; ~ is expanded', () => {
   assert.throws(() => parseArgs(['--write'], '/home/u'), /--write needs --plan/);
-  assert.equal(parseArgs(['--write', '--plan=~/runs/p.json'], '/home/u').plan, '/home/u/runs/p.json');
+  assert.equal(parseArgs(['--write', '--plan=~/runs/p.json', '--functions-deployed'], '/home/u').plan, '/home/u/runs/p.json');
   assert.equal(expandHome('~', '/home/u'), '/home/u');
   assert.equal(expandHome('/abs/~x', '/home/u'), '/abs/~x');
   assert.deepEqual(parseArgs([], '/h'), { write: false, update: false, confirmProposed: false, retireGemeinden: false, functionsDeployed: false, plan: undefined });
   assert.equal(parseArgs(['--confirm-proposed'], '/h').confirmProposed, true);
   assert.throws(() => parseArgs(['--wirte'], '/h'), /unknown argument/);
-  assert.throws(() => parseArgs(['--write', '--plan=/p', '--update'], '/h'), /--update/);
+  assert.throws(() => parseArgs(['--write', '--plan=/p', '--update', '--functions-deployed'], '/h'), /--update/);
   assert.deepEqual(parseArgs(['--retire-gemeinden', '--write', '--functions-deployed'], '/h'), { write: true, update: false, confirmProposed: false, retireGemeinden: true, functionsDeployed: true, plan: undefined });
   assert.throws(() => parseArgs(['--retire-gemeinden', '--plan=/p'], '/h'), /stands alone/);
   assert.throws(() => parseArgs(['--retire-gemeinden', '--write'], '/h'), /needs --functions-deployed.*deploy functions -> import --write.*backfill.*--retire-gemeinden --write --functions-deployed/);
-  assert.throws(() => parseArgs(['--functions-deployed'], '/h'), /belongs to --retire-gemeinden/);
+  assert.throws(() => parseArgs(['--functions-deployed'], '/h'), /belongs to --write/);
   assert.equal(parseArgs(['--retire-gemeinden'], '/h').retireGemeinden, true); // dry run needs no flag
+});
+
+test('I4: the import --write needs --functions-deployed and names the operator order', () => {
+  assert.throws(() => parseArgs(['--write', '--plan=/p'], '/h'), /--write needs --functions-deployed.*deploy functions from HEAD.*release every app.*minVersion.*--functions-deployed/);
+  assert.deepEqual(parseArgs(['--write', '--plan=/p', '--functions-deployed'], '/h'), { write: true, update: false, confirmProposed: false, retireGemeinden: false, functionsDeployed: true, plan: '/p' });
+  assert.throws(() => parseArgs(['--plan=/p', '--functions-deployed'], '/h'), /belongs to --write/);
+});
+
+test('C1: --write refuses until app-version minVersion is at least MIN_CLIENT_VERSION', () => {
+  assert.equal(MIN_CLIENT_VERSION, '7.70.11');
+  assert.equal(compareSemver('7.70.11', '7.70.11'), 0);
+  assert.equal(compareSemver('7.70.10', '7.70.11'), -1);
+  assert.equal(compareSemver('7.71.0', '7.70.11'), 1);
+  assert.equal(compareSemver('7.70.9', '7.70.11'), -1, 'numeric, not lexical');
+  assert.equal(compareSemver('8', '7.70.11'), 1);
+  assert.throws(() => assertClientsReleased({ minVersion: '7.70.0' }), /minVersion is 7\.70\.0, below 7\.70\.11.*Release all apps.*raise app-version\/app-version\.minVersion.*Native store builds.*ignore minVersion/);
+  assert.throws(() => assertClientsReleased(undefined), /minVersion is missing/);
+  assert.throws(() => assertClientsReleased({ minVersion: '7.70.10' }), /below/);
+  assert.doesNotThrow(() => assertClientsReleased({ minVersion: '7.70.11' }));
+  assert.doesNotThrow(() => assertClientsReleased({ minVersion: '7.71.0' }));
+});
+
+test('I2: a plan with a missing, unreadable, future or > 48 h old createdAt is stale; an old plan version is refused', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  assert.doesNotThrow(() => assertPlanFresh({ createdAt: '2026-12-15T00:00:00Z' }, now));
+  assert.throws(() => assertPlanFresh({}, now), /no valid createdAt/);
+  assert.throws(() => assertPlanFresh({ createdAt: 'yesterday' }, now), /no valid createdAt/);
+  assert.throws(() => assertPlanFresh({ createdAt: null }, now), /no valid createdAt/);
+  assert.throws(() => assertPlanFresh({ createdAt: '2026-12-13T11:00:00Z' }, now), /49 h old/);
+  assert.throws(() => assertPlanFresh({ createdAt: '2026-12-16T12:00:00Z' }, now), /future/);
+  assert.ok(PLAN_VERSION >= 2);
+  assert.throws(() => validatePlan({ ...buildPlan(), version: 1 }), /plan version 1 is not/);
+});
+
+test('I1: the yearly update keeps `o` for a stored adopted place', () => {
+  const stored = [{ okey: 'bka-staefa', type: 'city', tenants: ['system'], name: 'Stäfa', parentKey: 'ds-ch-112', properties: [p('bfsNr', 158)] }];
+  const canon = canonicalOkeys(ROWS, stored);
+  assert.deepEqual([...canon], [['bka-staefa', 'ch-158']]);
+  const entries = indexEntries([{ ...ROWS[4], okey: 'bka-staefa' }, ROWS[5]], new Map(), canon);
+  assert.equal(entries.find((e) => e.k === 'bka-staefa').o, 'ch-158');
+  assert.equal(entries.find((e) => e.k === 'ch-151').o, undefined);
 });
 
 // ---- batches ------------------------------------------------------------------------------------------------------
@@ -223,6 +265,20 @@ test('reference counts over every REFERENCE_FIELDS path', () => {
   assert.equal(c.get('b'), 3);
 });
 
+test('I3: diaries.albumKeys (location.<key>) is rewritten and deduped, and not counted as a reference', () => {
+  const rw = referenceRewrites('bka__zurich', 'bka__zuerich', ['bka']).filter((r) => r.collection === 'diaries' && r.field === 'albumKeys');
+  assert.equal(rw.length, 1);
+  assert.equal(rw[0].oldKey, 'location.bka__zurich');
+  assert.equal(rw[0].newKey, 'location.bka__zuerich');
+  assert.equal(rw[0].dedupe, true);
+  // the live doc diaries/bka__owner_bka__19991220 holds both keys
+  const diary = { tenants: ['bka'], albumKeys: ['location.bka__zuerich', 'location.bka__zurich', 'tag.diary'] };
+  assert.deepEqual(rewritePatch(diary, rw), { albumKeys: ['location.bka__zuerich', 'tag.diary'] });
+  assert.equal(rewritePatch({ tenants: ['bka'], albumKeys: ['bka__zurich'] }, rw), undefined, 'an unprefixed value is no album key');
+  const docs = new Map([['diaries', [{ path: 'diaries/1', data: { albumKeys: ['location.a'], locations: [{ key: 'a', modelType: 'location' }] } }]]]);
+  assert.equal(countReferences(docs, ['a']).get('a'), 1);
+});
+
 // ---- index --------------------------------------------------------------------------------------------------------
 
 test('index entries use the final okeys and serialize deterministically', () => {
@@ -231,7 +287,9 @@ test('index entries use the final okeys and serialize deterministically', () => 
   assert.ok(keys.includes('bka-staefa'));
   assert.ok(!keys.includes('ch-158'));
   const staefa = plan.index.entries.find((e) => e.k === 'bka-staefa');
-  assert.deepEqual(staefa, { k: 'bka-staefa', n: 'Stäfa', a: ['Staefa'], p: '', t: 'city', lat: 47.24, lng: 8.72 });
+  assert.deepEqual(staefa, { k: 'bka-staefa', o: 'ch-158', n: 'Stäfa', a: ['Staefa'], p: '', t: 'city', lat: 47.24, lng: 8.72 });
+  assert.equal(plan.index.entries.find((e) => e.k === 'ch-151').o, undefined, 'no o when the okey is the generated one');
+  assert.match(serializeIndex(plan.index.entries), /\{"k":"bka-staefa","o":"ch-158","n":"Stäfa"/);
   assert.deepEqual(keys, [...keys].sort());
   const a = serializeIndex(plan.index.entries);
   assert.equal(a, serializeIndex([...plan.index.entries].reverse()));

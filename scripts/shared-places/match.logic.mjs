@@ -31,10 +31,16 @@ export const SYSTEM_TENANT = 'system';
  * Where a location okey is stored in Firestore (grepped from libs/shared/models, 2026-12-14). `path` is relative to the
  * document; `[]` marks a list; `avatar-list` entries are AvatarInfo and only those with modelType 'location' count. A merge
  * rewrites every one of them from the duplicate's okey to the adopted okey, inside the duplicate's tenants only.
- * @type {{ collection: string, path: string, kind: 'string'|'string-list'|'avatar-list'|'doc-id', where?: object, rule?: string, note?: string }[]}
+ * A `prefix` field stores the key as `<prefix><okey>` (e.g. `location.<okey>`): its rewrite carries the prefixed keys.
+ * `count: false` keeps a field out of the reference count (it repeats a place another field already counts).
+ * @type {{ collection: string, path: string, kind: 'string'|'string-list'|'avatar-list'|'doc-id', prefix?: string, count?: boolean, where?: object, rule?: string, note?: string }[]}
  */
 export const REFERENCE_FIELDS = [
   { collection: 'diaries', path: 'locations', kind: 'avatar-list' },
+  {
+    collection: 'diaries', path: 'albumKeys', kind: 'string-list', prefix: 'location.', count: false,
+    note: 'album membership, values location.<key> (diary-album.util); not counted: diaries.locations holds the same place',
+  },
   { collection: 'trips', path: 'locations', kind: 'avatar-list' },
   { collection: 'calevents', path: 'locations', kind: 'avatar-list' },
   { collection: 'meetings', path: 'locations', kind: 'avatar-list' }, // not in the brief's list
@@ -61,7 +67,7 @@ export const REFERENCE_FIELDS = [
 /** The rewrites a merge needs, as data. List rewrites carry `dedupe: true`: a list that already holds the new key gets one entry. */
 export function referenceRewrites(oldKey, newKey, tenants) {
   return REFERENCE_FIELDS.map((f) => ({
-    collection: f.collection, field: f.path, kind: f.kind, oldKey, newKey, tenants: [...tenants],
+    collection: f.collection, field: f.path, kind: f.kind, oldKey: `${f.prefix ?? ''}${oldKey}`, newKey: `${f.prefix ?? ''}${newKey}`, tenants: [...tenants],
     ...(f.kind === 'string-list' || f.kind === 'avatar-list' ? { dedupe: true } : {}),
     ...(f.where ? { where: f.where } : {}), ...(f.rule ? { rule: f.rule } : {}), ...(f.note ? { note: f.note } : {}),
   }));
@@ -347,7 +353,8 @@ export function planAdoptions(tenantLocations, rows, refCounts, existingShared =
       entries.push({
         action: 'adopt', rowOkey: p.rowOkey, okey: p.adopt.okey, tenants: [...(p.adopt.tenants ?? [])], refCount: refs(p.adopt.okey),
         ...(proposedOkeys.has(p.adopt.okey) ? { proposed: true } : {}),
-        doc: sharedDoc({ ...r, okey: p.adopt.okey, parentKey: final(r.parentKey) }),
+        // the weather tag of any tenant doc of this place survives (C2), whichever doc is adopted
+        doc: sharedDoc({ ...r, okey: p.adopt.okey, parentKey: final(r.parentKey), tags: keptSharedTags(...(groups.get(p.rowOkey) ?? []).map((d) => d.tags)) }),
       });
     } else {
       entries.push({
@@ -372,13 +379,24 @@ export function planAdoptions(tenantLocations, rows, refCounts, existingShared =
   return { entries, skipped, confirmProposed };
 }
 
-/** The shared doc of a row: official values, `tenants ['system']`, no tags and no notes (spec §7.3). */
+/**
+ * Tags a shared doc keeps from the tenant doc it adopts (1.229 final review C2): `@tag.weather` drives the hourly
+ * forecast job (apps/functions/src/weather), which reads shared places by exactly this tag. Every other tag is dropped.
+ */
+export const KEPT_SHARED_TAGS = ['@tag.weather'];
+const tagList = (tags) => String(tags ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+/** The comma-separated tags of a shared doc: only KEPT_SHARED_TAGS, in that order, '' when none. */
+export const keptSharedTags = (...tags) => KEPT_SHARED_TAGS.filter((k) => tags.some((t) => tagList(t).includes(k))).join(',');
+/** The tags of a tenant doc that adoption drops (for the report). */
+export const droppedSharedTags = (tags) => tagList(tags).filter((t) => !KEPT_SHARED_TAGS.includes(t)).join(', ');
+
+/** The shared doc of a row: official values, `tenants ['system']`, no notes, only KEPT_SHARED_TAGS of `row.tags` (spec §7.3). */
 export function sharedDoc(row) {
   return {
     okey: row.okey, tenants: [SYSTEM_TENANT], isArchived: false, type: row.type, parentKey: row.parentKey, name: row.name,
     address: row.address ?? '', latitude: row.latitude, longitude: row.longitude, seaLevel: row.seaLevel,
     index: row.index ?? '', properties: (row.properties ?? []).map((p) => ({ key: p.key, value: String(p.value) })),
-    tags: '', notes: '',
+    tags: keptSharedTags(row.tags), notes: '',
   };
 }
 
@@ -429,7 +447,7 @@ function changedFields(row, doc) {
   eq('index', row.index ?? '', doc.index ?? '');
   eq('properties', propMap(row.properties), propMap(doc.properties));
   eq('tenants', JSON.stringify(doc.tenants ?? []), JSON.stringify([SYSTEM_TENANT]));
-  eq('tags', '', doc.tags ?? '');
+  eq('tags', keptSharedTags(doc.tags), doc.tags ?? '');
   eq('notes', '', doc.notes ?? '');
   eq('isArchived', false, Boolean(doc.isArchived));
   return out;
@@ -454,6 +472,7 @@ export function planDiff(rows, existingSharedDocs, plan = undefined) {
     const row = { ...r, okey: okeyMap.get(r.okey) ?? r.okey, parentKey: okeyMap.get(r.parentKey) ?? r.parentKey };
     const doc = docs.get(row.okey);
     if (!doc) { creates.push(row); continue; }
+    row.tags = doc.tags; // an update keeps the doc's KEPT_SHARED_TAGS (sharedDoc drops the rest)
     const changes = changedFields(row, doc);
     if (changes.length) updates.push({ okey: row.okey, row, changes });
     else unchanged.push(row.okey);
