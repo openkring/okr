@@ -28,7 +28,9 @@ const fileName = (url) => {
   const last = String(url).split('/').pop();
   try { return decodeURIComponent(last); } catch { return last; }
 };
-const better = (cur, next) => (!cur ? next : /\.svg$/i.test(cur) || !/\.svg$/i.test(next ?? '') ? cur : next);
+/** Only SVG files are avatars (PNG and friends are skipped, the next level is taken). */
+export const isSvgFile = (name) => /\.svg$/i.test(String(name ?? ''));
+const better = (cur, next) => (!isSvgFile(next) ? cur : cur ?? next);
 
 /** SPARQL JSON -> one `{ qid, prop, id, coat?, flag? }` per item and id; an SVG file is preferred over other formats. */
 export function parseWikidataResults(json, prop) {
@@ -88,41 +90,78 @@ const meta = (ext, key) => {
 
 const PD = /^(?:public domain|pd(?:[- ]|$)|cc0|cc[ -]zero)/i;
 const CC_BY = /^cc[ -]by(?:[ -]sa)?(?:[ -]\d|\s*$)/i;
-
-/** Only public domain, CC0, CC BY and CC BY-SA (no NC / ND); attribution licences need an author. */
-export function acceptLicence(extmetadata) {
-  const licence = meta(extmetadata, 'LicenseShortName') || meta(extmetadata, 'License');
-  const author = stripHtml(meta(extmetadata, 'Artist'));
-  const pd = PD.test(licence);
-  const ok = pd || (CC_BY.test(licence) && author !== '');
-  return { ok, author: author || (ok ? 'Unknown' : ''), licence };
-}
-
 const FALLBACK_LICENCE_URL = { pd: 'https://creativecommons.org/publicdomain/mark/1.0/', cc0: 'https://creativecommons.org/publicdomain/zero/1.0/' };
 
-/** The entry of `general/wikimedia/credits.json` for one picture (the shape PlaceCreditsService reads). */
+/** https URL of the licence: Commons' LicenseUrl (creativecommons.org upgraded to https), else the CC mark for PD / CC0. */
+function licenceUrlOf(extmetadata, licence) {
+  let url = meta(extmetadata, 'LicenseUrl').replace(/^http:\/\/(?=(?:www\.)?creativecommons\.org\/)/i, 'https://');
+  if (!url && PD.test(licence)) url = /^cc0|^cc[ -]zero/i.test(licence) ? FALLBACK_LICENCE_URL.cc0 : FALLBACK_LICENCE_URL.pd;
+  return /^https:\/\//i.test(url) ? url : '';
+}
+
+/**
+ * Only public domain, CC0, CC BY and CC BY-SA (no NC / ND). Attribution licences need an author; the author is the
+ * HTML-stripped Artist, else Credit, else '' (public domain only). The licence needs an https licenceUrl.
+ */
+export function acceptLicence(extmetadata) {
+  const licence = meta(extmetadata, 'LicenseShortName') || meta(extmetadata, 'License');
+  const author = stripHtml(meta(extmetadata, 'Artist')) || stripHtml(meta(extmetadata, 'Credit'));
+  const licenceOk = PD.test(licence) || (CC_BY.test(licence) && author !== '');
+  return { ok: licenceOk && licenceUrlOf(extmetadata, licence) !== '', author, licence };
+}
+
+/** The entry of `general/wikimedia/credits.json` for one picture (the shape PlaceCreditsService reads). Throws for a file acceptLicence refuses. */
 export function creditsEntry(extmetadata, fileTitle) {
-  const { author, licence } = acceptLicence(extmetadata);
+  const { ok, author, licence } = acceptLicence(extmetadata);
+  if (!ok) throw new Error(`licence not accepted for ${fileTitle}: ${licence || '(none)'}`);
   const name = String(fileTitle).replace(/^File:/i, '').replace(/ /g, '_');
-  const source = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name)}`;
-  const kind = /^cc0|^cc[ -]zero/i.test(licence) ? 'cc0' : PD.test(licence) ? 'pd' : undefined;
-  const licenceUrl = meta(extmetadata, 'LicenseUrl') || (kind ? FALLBACK_LICENCE_URL[kind] : source);
-  return { author, licence, licenceUrl, source };
+  return {
+    author,
+    licence,
+    licenceUrl: licenceUrlOf(extmetadata, licence),
+    source: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name)}`,
+  };
 }
 
 // ---- SVG safety ----------------------------------------------------------------------------------------------
 
-const DENY = [/<script/i, /<foreignobject/i, /<!entity/i, /<iframe/i, /<embed/i, /<object/i, /javascript:/i, /data:/i, /<\?xml-stylesheet/i, /@import/i];
+export const MAX_SVG_BYTES = 512 * 1024;
 
-/** Conservative deny-list; a rejected file falls back to the next level. No sanitiser, nothing is rewritten. */
+const ELEMENTS = /<(?:[\w.-]+:)?(?:script|foreignobject|iframe|embed|object|handler|listener)\b/i; // also namespace-prefixed
+const DENY = [/<!entity/i, /javascript:/i, /data:/i, /<\?xml-stylesheet/i, /@import/i, /<!doctype[^>]*(?:\[|\bsystem\b|\bpublic\b)/i, /\\[0-9a-f]/i /* CSS escapes */];
+
+/** Numeric and hex character references decoded, so `java&#115;cript:` and `s&#99;ript` are seen as what they are. */
+const decodeRefs = (s) => s.replace(/&#(?:x([0-9a-f]+)|(\d+));?/gi, (m, h, d) => {
+  const n = h ? parseInt(h, 16) : Number(d);
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+});
+
+/**
+ * Conservative deny-list; a rejected file falls back to the next level. Nothing is rewritten, so the upload step must
+ * store exactly the text tested here: `svgUploadBytes(text)` (the tested string re-encoded as UTF-8), never the
+ * original buffer, whose encoding (UTF-16, BOM, NUL padding) may differ from what was checked.
+ */
 export function isSafeSvg(text) {
-  const s = String(text);
-  if (DENY.some((re) => re.test(s))) return false;
-  if (/[\s"'/]on[a-z]+\s*=/i.test(s)) return false; // event handler attribute
-  for (const m of s.matchAll(/(?:xlink:)?href\s*=\s*(["'])(.*?)\1/gis)) if (!m[2].trim().startsWith('#')) return false;
-  for (const m of s.matchAll(/url\(\s*(["']?)\s*([^)]*)/gi)) if (!m[2].startsWith('#')) return false; // external CSS reference
+  if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_SVG_BYTES) return false;
+  if (text.includes('\0') || text.includes('\uFFFD')) return false; // UTF-16 / binary mangled by decoding
+  if (!text.replace(/^\uFEFF/, '').startsWith('<')) return false;
+  const original = text;
+  // look at the decoded text as well, and at CDATA sections joined together
+  const decoded = decodeRefs(original).replace(/\]\]>\s*<!\[CDATA\[/g, '');
+  for (const s of [original, decoded]) {
+    if (ELEMENTS.test(s) || DENY.some((re) => re.test(s))) return false;
+    if (/[\s"'/]on[a-z]+\s*=/i.test(s)) return false; // event handler attribute
+    for (const m of s.matchAll(/href\s*=\s*(?:(["'])(.*?)\1|([^\s>]*))/gis)) if (!(m[2] ?? m[3] ?? '').trim().startsWith('#')) return false;
+    for (const m of s.matchAll(/url\(\s*(["']?)\s*([^)]*)/gi)) if (!m[2].startsWith('#')) return false; // external CSS reference
+    // an animation that sets an href (or an event handler) from outside
+    for (const m of s.matchAll(/<(?:[\w.-]+:)?(?:set|animate\w*)\b[^>]*?attributeName\s*=\s*["']?\s*(?:[\w.-]+:)?(href|on[a-z]+)/gi)) if (m[1]) return false;
+  }
+  if (/<!\[CDATA\[[^\]]*</i.test(decoded)) return false; // markup hidden in a CDATA section
   return true;
 }
+
+/** The bytes to upload for an SVG that passed `isSafeSvg`: exactly the tested string, UTF-8 encoded. */
+export const svgUploadBytes = (text) => Buffer.from(text, 'utf8');
 
 // ---- avatar fallback chain (spec §8.2) -----------------------------------------------------------------------
 
@@ -136,7 +175,8 @@ export function isSafeSvg(text) {
 export function pickAvatar(row, pictures, parents, depth = 0) {
   if (!row || row.type === 'continent' || depth > 10) return undefined;
   const qid = row.properties?.find((p) => p.key === 'wikidata')?.value;
-  const own = qid ? pictures.get(qid) : undefined;
+  const pic = qid ? pictures.get(qid) : undefined;
+  const own = pic && { coat: isSvgFile(pic.coat) ? pic.coat : undefined, flag: isSvgFile(pic.flag) ? pic.flag : undefined };
   const parent = () => pickAvatar(parents.get(row.parentKey), pictures, parents, depth + 1);
   switch (row.type) {
     case 'country':

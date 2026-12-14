@@ -8,6 +8,7 @@ import {
   parseWikidataResults,
   pickAvatar,
   stripHtml,
+  svgUploadBytes,
   wikidataLookup,
   wikidataQuery,
   withWikidata,
@@ -184,4 +185,87 @@ test('pickAvatar: US states may use their flag', () => {
   ];
   const p = new Map([['Q99', { flag: 'Flag of California.svg' }], ['Q30', { flag: 'US.svg' }]]);
   assert.deepEqual(pickAvatar(us[1], p, new Map(us.map((r) => [r.okey, r]))), { qid: 'Q99', file: 'Flag of California.svg' });
+});
+
+test('C1: namespace-prefixed and further dangerous elements are rejected', () => {
+  const bad = [
+    '<svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></svg>',
+    '<svg xmlns:s="http://www.w3.org/2000/svg"><S:ForeignObject><body xmlns="http://www.w3.org/1999/xhtml"/></S:ForeignObject></svg>',
+    '<svg><handler>x</handler></svg>',
+    '<svg><x:listener event="click"/></svg>',
+    '<svg><s&#99;ript>alert(1)</s&#99;ript></svg>',
+    '<svg><![CDATA[<scr]]><![CDATA[ipt>alert(1)</script]]></svg>',
+    '<svg o&#110;load="x"/>',
+    '<svg/onload=alert(1)>',
+    '<svg><rect fill="red"onclick="x"/></svg>',
+    '<svg><use href=http://e/x /></svg>',
+    '<svg><use href = \'http://e/x\'/></svg>',
+    '<svg><use xlink:href=" http://e/x"/></svg>',
+    '<svg><use HREF="http://e"/></svg>',
+    '<svg xmlns:x="http://www.w3.org/1999/xlink"><use x:href="http://e/x"/></svg>',
+    '<svg><feImage href="//e/x"/></svg>',
+    '<svg><style>@\\69mport "http://e/x.css";</style></svg>',
+    '<svg><style>rect{fill:u\\72l(http://e/x)}</style></svg>',
+    '<svg style="background:url(//e/x)"/>',
+    '<svg><rect style="fill:url( http://e/x)"/></svg>',
+  ];
+  for (const s of bad) assert.equal(isSafeSvg(s), false, s);
+});
+
+test('I4: set/animate that target href or handlers are rejected, character references decoded', () => {
+  const bad = [
+    '<svg><a href="#x"><set attributeName="href" to="https://evil"/></a></svg>',
+    '<svg><a href="#x"><set attributeName="hr&#101;f" to="https://evil"/></a></svg>',
+    '<svg><a href="#x"><set attributeName="xlink:href" to="java&#115;cript:alert(1)"/></a></svg>',
+    '<svg><a href="#x"><animate attributeName="href" values="https://evil"/></a></svg>',
+    '<svg><a href="#x"><ANIMATE attributeName="&#x68;ref" to="x"/></a></svg>',
+    '<svg><a href="#x"><animate attributeName="href" to="java&#x73;cript:1"/></a></svg>',
+    '<svg><rect><set attributeName="onclick" to="x()"/></rect></svg>',
+  ];
+  for (const s of bad) assert.equal(isSafeSvg(s), false, s);
+  assert.equal(isSafeSvg('<svg><rect><animate attributeName="opacity" from="0" to="1" dur="1s"/></rect></svg>'), true);
+});
+
+test('I5: UTF-16 / NUL / replacement characters / non-markup start / oversize are rejected, a BOM is fine', () => {
+  const utf16 = Buffer.from('<svg onload="x"/>', 'utf16le');
+  assert.equal(isSafeSvg(utf16.toString('latin1')), false);
+  assert.equal(isSafeSvg(utf16.toString('utf8')), false);
+  assert.equal(isSafeSvg('<\0s\0v\0g\0/>\0'), false);
+  assert.equal(isSafeSvg('<svg>\uFFFD</svg>'), false);
+  assert.equal(isSafeSvg('hello <svg/>'), false);
+  assert.equal(isSafeSvg('\uFEFF<svg xmlns="http://www.w3.org/2000/svg"/>'), true);
+  assert.equal(isSafeSvg('\uFEFF<svg onload="x"/>'), false);
+  assert.equal(isSafeSvg(`<svg>${'a'.repeat(513 * 1024)}</svg>`), false);
+  assert.equal(svgUploadBytes('<svg/>').equals(Buffer.from('<svg/>', 'utf8')), true);
+});
+
+test('M2: a DOCTYPE with an internal subset, SYSTEM or PUBLIC is rejected; a plain one is fine', () => {
+  assert.equal(isSafeSvg('<?xml version="1.0"?><!DOCTYPE svg [ <!ELEMENT svg ANY> ]><svg/>'), false);
+  assert.equal(isSafeSvg('<!DOCTYPE svg SYSTEM "http://e/x.dtd"><svg/>'), false);
+  assert.equal(isSafeSvg('<!doctype svg public "-//W3C//DTD SVG 1.1//EN" "x"><svg/>'), false);
+  assert.equal(isSafeSvg('<!DOCTYPE svg><svg/>'), true);
+});
+
+test('M7: only .svg files are avatars', () => {
+  const only = new Map([['Q70052', { coat: 'Wappen.png' }], ['Q11', { coat: 'Wappen Glarus.SVG' }]]);
+  assert.deepEqual(pickAvatar(byKey('ch-1632'), only, parents), { qid: 'Q11', file: 'Wappen Glarus.SVG' });
+  const json = { results: { bindings: [{ item: { value: 'http://www.wikidata.org/entity/Q1' }, id: { value: '1' }, p94: { value: 'http://commons.wikimedia.org/wiki/Special:FilePath/A.png' } }] } };
+  assert.deepEqual(parseWikidataResults(json, 'P771'), [{ qid: 'Q1', prop: 'P771', id: '1' }]);
+});
+
+test('M4: a public domain file without Artist takes Credit, else an empty author, never «Unknown»', () => {
+  const pd = { LicenseShortName: { value: 'Public domain' } };
+  assert.equal(creditsEntry({ ...pd, Credit: { value: '<b>Own work</b>' } }, 'A.svg').author, 'Own work');
+  assert.equal(creditsEntry(pd, 'A.svg').author, '');
+  assert.equal(acceptLicence({ LicenseShortName: { value: 'CC BY 4.0' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by/4.0' } }).ok, false);
+});
+
+test('M6: the licenceUrl must be https; creditsEntry throws for a refused file', () => {
+  const by = (url) => ({ LicenseShortName: { value: 'CC BY 4.0' }, Artist: { value: 'A' }, LicenseUrl: { value: url } });
+  assert.equal(acceptLicence(by('https://creativecommons.org/licenses/by/4.0/')).ok, true);
+  assert.equal(acceptLicence(by('http://creativecommons.org/licenses/by/4.0/')).ok, true, 'upgraded to https');
+  assert.equal(creditsEntry(by('http://creativecommons.org/licenses/by/4.0/'), 'A.svg').licenceUrl, 'https://creativecommons.org/licenses/by/4.0/');
+  for (const u of ['', 'x', 'javascript:alert(1)', 'http://example.org/l']) assert.equal(acceptLicence(by(u)).ok, false, u);
+  assert.throws(() => creditsEntry(by('x'), 'A.svg'));
+  assert.throws(() => creditsEntry({ LicenseShortName: { value: 'CC BY-NC 4.0' }, Artist: { value: 'A' }, LicenseUrl: { value: 'https://x' } }, 'A.svg'));
 });

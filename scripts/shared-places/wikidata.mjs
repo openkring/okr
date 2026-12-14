@@ -1,6 +1,6 @@
 // Network side of the Wikidata pictures (spec 1.229 §8.2): read-only GETs against query.wikidata.org and the
 // Commons API, 1 request per second, retry on 429 honouring Retry-After. The pure logic is in wikidata.logic.mjs.
-import { BATCH_SIZE, batches, parseWikidataResults, wikidataQuery } from './wikidata.logic.mjs';
+import { BATCH_SIZE, MAX_SVG_BYTES, batches, parseWikidataResults, wikidataQuery } from './wikidata.logic.mjs';
 
 export const USER_AGENT = 'okr-shared-places/1.0 (https://github.com/openkring/okr)';
 const SPARQL_URL = 'https://query.wikidata.org/sparql';
@@ -51,7 +51,14 @@ export async function fetchExtmetadata(titles) {
   return out;
 }
 
-/** The SVG text of a Commons file (Special:FilePath redirects to the original). */
+/**
+ * The SVG text of a Commons file (Special:FilePath redirects to the original), at most 512 KB. Test it with
+ * `isSafeSvg` and upload `svgUploadBytes(text)`, never the raw response.
+ */
 export async function fetchSvg(title) {
-  return (await politeFetch(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(title)}`)).text();
+  const res = await politeFetch(`https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(title)}`);
+  if (Number(res.headers.get('content-length')) > MAX_SVG_BYTES) throw new Error(`${title}: larger than ${MAX_SVG_BYTES} bytes`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_SVG_BYTES) throw new Error(`${title}: larger than ${MAX_SVG_BYTES} bytes`);
+  return buf.toString('utf8');
 }
