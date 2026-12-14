@@ -42,12 +42,13 @@ const isoFromDotted = (s) => { const [d, m, y] = s.split('.'); return `${y}-${m}
  */
 export function parseBfsMunicipalities(csv) {
   const rows = table(csv, ',');
-  const byCode = new Map(rows.map((r) => [r.HistoricalCode, r]));
+  // HistoricalCode is only unique within a level (10078 is a district and a historic municipality): look the parent up on its level
+  const byCode = new Map(rows.map((r) => [`${r.Level}|${r.HistoricalCode}`, r]));
   return rows
     .filter((r) => r.Level === '3')
     .map((r) => {
-      const district = byCode.get(r.Parent);
-      const canton = district && byCode.get(district.Parent);
+      const district = byCode.get(`2|${r.Parent}`);
+      const canton = district && byCode.get(`1|${district.Parent}`);
       return {
         bfsNr: Number(r.BfsCode),
         name: r.Name.replace(/\s*\([A-Z]{2}\)$/, ''),
@@ -108,6 +109,7 @@ export function parseGeonamesCities(tsv) {
       lat: Number(c[4]),
       lng: Number(c[5]),
       elevation: num(c[15]) ?? num(c[16]), // elevation, else the digital elevation model value
+      alternates: c[3] ? c[3].split(',') : [], // the raw alternatenames column (every language; the build keeps a few)
     }));
 }
 

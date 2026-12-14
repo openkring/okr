@@ -29,6 +29,19 @@ test('parseBfsMunicipalities: Küsnacht (ZH) -> 154, ZH, district 107', () => {
     bfsNr: 154, name: 'Küsnacht', officialName: 'Küsnacht (ZH)', canton: 'ZH', districtNr: 107, districtName: 'Bezirk Meilen',
   });
 });
+test('parseBfsMunicipalities: a HistoricalCode shared by a district and another level does not mix up the parents', () => {
+  const csv = [
+    'HistoricalCode,BfsCode,ValidFrom,ValidTo,Level,Parent,Name,ShortName,Inscription,Radiation,Rec_Type_fr,Rec_Type_de',
+    '1,1,12.09.1848,,1,,Zürich,ZH,,,,',
+    '10078,103,12.09.1848,,2,1,Bezirk Horgen,Horgen,100,,,',
+    '10013,6158,12.09.1848,,2,1,Bezirk Monthey,Monthey,100,,,',
+    '10078,6158,12.09.1848,,3,10013,Vionnaz,Vionnaz,,,,',
+    '11745,131,01.01.1893,,3,10078,Adliswil,Adliswil,3917,,,',
+  ].join('\n');
+  const r = parseBfsMunicipalities(csv).find((x) => x.bfsNr === 131);
+  assert.equal(r.districtName, 'Bezirk Horgen');
+  assert.equal(r.canton, 'ZH');
+});
 test('parseBfsMunicipalities: canton without districts carries its pseudo district', () => {
   const r = parseBfsMunicipalities(fx('bfs-snapshot.csv')).find((x) => x.bfsNr === 1631);
   assert.equal(r.canton, 'GL');
@@ -72,7 +85,9 @@ test('parseGeonamesCities: PPL, PPLA*, PPLC kept; PPLX dropped', () => {
   const rows = parseGeonamesCities(fx('cities.tsv'));
   assert.deepEqual(rows.map((r) => r.geonameid), [2657896, 2661552, 2867714, 2803515, 3039163]);
   assert.equal(rows.find((r) => r.featureCode === 'PPLX'), undefined);
-  assert.deepEqual(rows.find((r) => r.geonameid === 2867714), {
+  const { alternates, ...munich } = rows.find((r) => r.geonameid === 2867714);
+  assert.ok(alternates.includes('München'));
+  assert.deepEqual(munich, {
     geonameid: 2867714, name: 'Munich', asciiName: 'Munich', countryCode: 'DE', admin1: '02', featureCode: 'PPLA',
     population: 1505005, lat: 48.13743, lng: 11.57549, elevation: 524,
   });
