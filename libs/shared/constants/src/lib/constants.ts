@@ -351,6 +351,8 @@ export const PORTAL_HOST = 'app.kring.ch';
 /** Location types that form the shared place hierarchy, from coarse to fine (spec 1.229). */
 export const SHARED_PLACE_TYPES = ['continent', 'country', 'region', 'district', 'city', 'locality'] as const;
 export type SharedPlaceType = (typeof SHARED_PLACE_TYPES)[number];
+/** The other `location_type` values: everything a tenant lists in bulk besides the shared hierarchy (spec 1.229 §9). */
+export const NON_HIERARCHY_LOCATION_TYPES = ['address', 'water', 'mountain', 'geomarker', 'airport', 'station', 'business', 'logbuch', 'other'] as const;
 /** Property keys a shared place may carry in `LocationModel.properties` (spec 1.229 §6.3). */
 export const SHARED_PLACE_PROPERTY_KEYS = [
   'wikidata',

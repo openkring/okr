@@ -1,13 +1,14 @@
 import { inject, Injectable } from "@angular/core";
-import { Observable } from "rxjs";
+import { combineLatest, map, Observable } from "rxjs";
 
 import { ENV } from "@okr/shared-config";
 import { FirestoreService } from "@okr/shared-data-access";
 import { I18nService } from "@okr/shared-i18n";
 import { LocationCollection, LocationModel, UserModel } from "@okr/shared-models";
-import { getSystemQuery } from "@okr/shared-util-core";
+import { SharedPlaceType } from "@okr/shared-constants";
+import { SYSTEM_TENANT } from "@okr/shared-util-core";
 
-import { getLocationIndex } from "@okr/location-util";
+import { getLocationIndex, locationListQueries, mergeLocationLists } from "@okr/location-util";
 import { PFX } from "./scope";
 
 @Injectable({
@@ -72,20 +73,46 @@ export class LocationService {
   }
 
   /*-------------------------- LIST / QUERY / FILTER --------------------------------*/
+  /**
+   * The tenant's locations (own + shared `system` ones of the non-hierarchy types) with live updates.
+   * The shared place hierarchy (continent … locality, ~13'000 documents) is NOT loaded here: browse it
+   * with `listShared` / `listChildren`, and read a referenced place by key with `read`.
+   */
   public list(type?: string, orderBy = 'address', sortOrder = 'asc'): Observable<LocationModel[]> {
-    const query = getSystemQuery(this.tenantId);
-    if (type && type !== 'all') {  // only filter by type when a concrete type is requested; otherwise return all locations
-      query.push({ key: 'type', operator: '==', value: type});
-    }
-    return this.firestoreService.searchData<LocationModel>(LocationCollection, query, orderBy, sortOrder);
+    const lists$ = locationListQueries(this.tenantId, type).map(q =>
+      this.firestoreService.searchData<LocationModel>(LocationCollection, q, orderBy, sortOrder));
+    return combineLatest(lists$).pipe(map(lists => mergeLocationLists(lists, orderBy, sortOrder)));
   }
 
   /**
-   * All the tenant's locations as ONE consistent snapshot (server when online), same query as
-   * `list()` — for a one-off pick where `firstValueFrom(list())` could return the cache-first subset.
-   * Rejects when the read fails.
+   * Same locations as `list()` as ONE consistent snapshot (server when online) — for a one-off pick
+   * where `firstValueFrom(list())` could return the cache-first subset. Rejects when a read fails.
    */
   public async listOnce(orderBy = 'address', sortOrder = 'asc'): Promise<LocationModel[]> {
-    return await this.firestoreService.getDataOnceStrict<LocationModel>(LocationCollection, getSystemQuery(this.tenantId), orderBy, sortOrder);
+    const lists = await Promise.all(locationListQueries(this.tenantId).map(q =>
+      this.firestoreService.getDataOnceStrict<LocationModel>(LocationCollection, q, orderBy, sortOrder)));
+    return mergeLocationLists(lists, orderBy, sortOrder);
+  }
+
+  /**
+   * Shared places of one hierarchy type, optionally only the children of `parentKey`
+   * (e.g. the countries of a continent). With the default '' parentKey the roots are returned.
+   */
+  public listShared(type: SharedPlaceType, parentKey = ''): Observable<LocationModel[]> {
+    return this.firestoreService.searchData<LocationModel>(LocationCollection, [
+      { key: 'tenants', operator: 'array-contains-any', value: [this.tenantId, SYSTEM_TENANT] },
+      { key: 'isArchived', operator: '==', value: false },
+      { key: 'type', operator: '==', value: type },
+      { key: 'parentKey', operator: '==', value: parentKey },
+    ], 'name', 'asc');
+  }
+
+  /** The places directly below `parentKey` in the hierarchy, of any type. */
+  public listChildren(parentKey: string): Observable<LocationModel[]> {
+    return this.firestoreService.searchData<LocationModel>(LocationCollection, [
+      { key: 'tenants', operator: 'array-contains-any', value: [this.tenantId, SYSTEM_TENANT] },
+      { key: 'isArchived', operator: '==', value: false },
+      { key: 'parentKey', operator: '==', value: parentKey },
+    ], 'name', 'asc');
   }
 }
