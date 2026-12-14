@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { LocationModel } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
-import { isLocation } from './location.util';
+import { isLocation, isSharedPlace } from './location.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -36,6 +36,18 @@ describe('Location Utils', () => {
 
       mockIsType.mockReturnValue(false);
       expect(isLocation({}, tenantId)).toBe(false);
+    });
+  });
+
+  describe('isSharedPlace', () => {
+    it('is true for a system city', () => {
+      expect(isSharedPlace({ tenants: ['system'], type: 'city' })).toBe(true);
+    });
+    it('is false for a tenant-owned city', () => {
+      expect(isSharedPlace({ tenants: ['bka'], type: 'city' })).toBe(false);
+    });
+    it('is false for a system location of a non-place type', () => {
+      expect(isSharedPlace({ tenants: ['system'], type: 'airport' })).toBe(false);
     });
   });
 });

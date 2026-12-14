@@ -19,6 +19,7 @@ export class LocationModel implements OkrModel, NamedModel, SearchableModel, Tag
   public direction = 0; // degrees
   public distance = 0; // distance in km from a given point
   public notes = DEFAULT_NOTES;
+  public parentKey = ''; // FK → locations, '' = top or not placed (1.229)
   public properties: BaseProperty[] = []; // general key/value data about the place, e.g. bfsNr (spec 1.136)
 
   constructor(tenantId: string) {
