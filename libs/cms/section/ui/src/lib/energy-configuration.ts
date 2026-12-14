@@ -1,6 +1,6 @@
-import { Component, computed, input, linkedSignal, model, Signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, model, output, Signal } from '@angular/core';
 import {
-  IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonNote, IonRow,
+  IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonNote, IonRow, IonSearchbar,
   IonSelect, IonSelectOption
 } from '@ionic/angular';
 
@@ -16,6 +16,7 @@ interface EnergyConfigI18n {
   energy_location_helper: Signal<string>;
   energy_compare_label:   Signal<string>;
   energy_compare_helper:  Signal<string>;
+  energy_search_placeholder: Signal<string>;
 }
 
 /**
@@ -29,7 +30,7 @@ interface EnergyConfigI18n {
   standalone: true,
   imports: [
     IonRow, IonCol, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonGrid, IonNote,
-    IonSelect, IonSelectOption, ErrorNote
+    IonSelect, IonSelectOption, IonSearchbar, ErrorNote
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px; } }`],
   template: `
@@ -39,6 +40,14 @@ interface EnergyConfigI18n {
       </ion-card-header>
       <ion-card-content>
         <ion-grid>
+          @if (!readOnly()) {
+            <ion-row>
+              <ion-col size="12">
+                <ion-searchbar [placeholder]="i18n().energy_search_placeholder()" [debounce]="300"
+                               (ionInput)="searchChange.emit($any($event.target).value ?? '')" />
+              </ion-col>
+            </ion-row>
+          }
           <ion-row>
             <ion-col size="12" size-md="6">
               <ion-select [label]="i18n().energy_location_label()" labelPlacement="stacked"
@@ -75,6 +84,8 @@ export class EnergyConfiguration {
   public readonly errors = input<SectionErrors>({});
   /** The municipalities the tenant may pick from (type `city`). Empty is allowed — the selects are then empty. */
   public readonly locations = input<WeatherLocationOption[]>([]);
+  /** The editor's search text: lets the caller add matching shared cities (not in the tenant's list) to `locations`. */
+  public readonly searchChange = output<string>();
 
   protected locationKey = linkedSignal(() => this.formData().locationKey ?? '');
   protected compareKeys = linkedSignal(() => this.formData().compareKeys ?? []);

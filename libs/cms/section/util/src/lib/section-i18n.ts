@@ -353,6 +353,7 @@ export const SECTION_I18N_KEYS = {
   energy_location_helper:                   PFX + 'energy.location.helper',
   energy_compare_label:                     PFX + 'energy.compare.label',
   energy_compare_helper:                    PFX + 'energy.compare.helper',
+  energy_search_placeholder:                PFX + 'energy.search.placeholder',
 
   // contact
   contact_title:                            PFX + 'contact.title',

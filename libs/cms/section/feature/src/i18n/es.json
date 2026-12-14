@@ -2961,6 +2961,9 @@
     "compare": {
       "label": "Comparar con",
       "helper": "Hasta 4 municipios más para la tabla de comparación"
+    },
+    "search": {
+      "placeholder": "Buscar un municipio"
     }
   },
   "counter": {

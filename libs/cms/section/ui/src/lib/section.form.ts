@@ -476,6 +476,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
               [formData]="energyConfig" (formDataChange)="onEnergyConfigChange($event)"
               [readOnly]="isReadOnly()"
               [locations]="energyLocations()"
+              (searchChange)="energySearch.emit($event)"
               [i18n]="i18n()"
               [errors]="errors()"
             />
@@ -854,6 +855,8 @@ export class SectionForm {
   public readonly weatherLocations = input<WeatherLocationOption[]>([]);
   /** Municipalities (type `city`) offered by the energy configuration. Empty for every other section type. */
   public readonly energyLocations = input<WeatherLocationOption[]>([]);
+  /** The text typed into the energy section's municipality search. */
+  public readonly energySearch = output<string>();
   /** contracts a ContractDocument button may point at (spec 1.97); loaded by the modal for contract staff only */
   public readonly contracts = input<ContractOption[]>([]);
   /** Forms a form section may point at, with their implicit fields. Empty for every other section type. */

@@ -2,7 +2,7 @@ import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ModalController } from '@ionic/angular';
 import { signalStore, withComputed, withMethods, withProps } from '@ngrx/signals';
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, map, of, switchMap } from 'rxjs';
 
 import { DiaryService } from '@okr/content-diary-data-access';
 import {
@@ -10,6 +10,7 @@ import {
   collectLocationReferences, collectPersonReferences, linkLocationInDiary, replaceDiaryAvatar, withDiaryLocations,
 } from '@okr/content-diary-util';
 import { LocationService } from '@okr/location-data-access';
+import { mergeLocationLists, missingLocationKeys } from '@okr/location-util';
 import {
   AvatarInfo, DiaryModel, LocationModel, OrgModel, PersonModel,
 } from '@okr/shared-models';
@@ -44,11 +45,6 @@ export const DiaryImportStore = signalStore(
   withProps(store => ({
     i18n: store.i18nService.translateAll(DIARY_I18N_KEYS),
 
-    /** read once per import page open; feeds the current names of linked locations */
-    locationsResource: rxResource({
-      stream: () => store.locationService.list(),
-    }),
-
     diariesResource: rxResource({
       params: () => ({
         authorKey: store.appStore.fbUser()?.uid ?? '',
@@ -58,6 +54,19 @@ export const DiaryImportStore = signalStore(
         if (!params.authorKey || !params.tenantId) return of([] as DiaryModel[]);
         return store.diaryService.list(params.authorKey, params.tenantId);
       },
+    }),
+  })),
+  withProps(store => ({
+    /** the current names of linked locations; shared places (cities ...) are not in list(), so those are read by key */
+    locationsResource: rxResource({
+      params: () => collectLocationReferences(store.diariesResource.value() ?? []).map(r => r.key).filter(Boolean).sort().join('|'),
+      stream: ({ params }) => store.locationService.list().pipe(
+        switchMap(listed => {
+          const missing = missingLocationKeys(listed, params ? params.split('|') : []);
+          return missing.length === 0 ? of(listed) : store.locationService.readMany(missing).pipe(
+            map(shared => mergeLocationLists([listed, shared], 'none', 'asc')));
+        }),
+      ),
     }),
   })),
   withComputed(store => ({

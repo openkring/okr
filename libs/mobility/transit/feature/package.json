@@ -21,6 +21,7 @@
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
     "@okr/location-data-access": "*",
+    "@okr/location-util": "*",
     "@okr/mobility-transit-data-access": "*",
     "@okr/mobility-transit-ui": "*",
     "@okr/mobility-transit-util": "*",

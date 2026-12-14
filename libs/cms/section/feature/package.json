@@ -66,6 +66,7 @@
     "@okr/weather-feature": "*",
     "@okr/energy-feature": "*",
     "@okr/location-data-access": "*",
+    "@okr/location-util": "*",
     "@okr/business-contract-data-access": "*",
     "@okr/content-folder-util": "*",
     "@okr/user-data-access": "*",

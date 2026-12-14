@@ -7,7 +7,8 @@ import { ButtonSection, CategoryListModel, ContactSection, FormSection, ListSect
 import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header} from '@okr/shared-ui';
 import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { ChoiceFieldOption, CourseOption, FormOption, LinkedSectionNote, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
-import { LocationService } from '@okr/location-data-access';
+import { LocationService, PlaceIndexService } from '@okr/location-data-access';
+import { missingLocationKeys } from '@okr/location-util';
 import { ContractService } from '@okr/business-contract-data-access';
 import { dismissOverlay, lazyService } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
@@ -184,6 +185,7 @@ import { AppStore } from '@okr/shared-feature';
             [categoryLists]="appStore.allCategories()"
             [weatherLocations]="weatherLocations()"
             [energyLocations]="energyLocations()"
+            (energySearch)="energySearchTerm.set($event)"
             [contracts]="contracts()"
             [forms]="forms()"
             [courses]="courses()"
@@ -270,8 +272,31 @@ export class SectionEditModal {
   protected weatherLocations = computed(() =>
     this.locations().map((l) => ({ okey: l.okey, name: l.name })));
   /** Municipalities offered by the energy configuration: `city` locations only (spec 2026-11-04 §6.2). */
-  protected energyLocations = computed(() =>
-    this.locations().filter((l) => l.type === 'city').map((l) => ({ okey: l.okey, name: l.name })));
+  protected energyLocations = computed(() => {
+    const options = this.locations().filter((l) => l.type === 'city').map((l) => ({ okey: l.okey, name: l.name }));
+    const have = new Set(options.map((o) => o.okey));
+    // shared cities are not in list(): the ones the editor searched for, and the ones already chosen
+    const shared = [
+      ...this.energySelectedShared().map((l) => ({ okey: l.okey, name: l.name })),
+      ...this.energySearchHits().map((h) => ({ okey: h.k, name: h.p })),
+    ];
+    for (const o of shared) if (!have.has(o.okey)) { have.add(o.okey); options.push(o); }
+    return options;
+  });
+  protected readonly energySearchTerm = signal('');
+  private readonly placeIndex = inject(PlaceIndexService);
+  private readonly energySearchHits = toSignal(toObservable(this.energySearchTerm).pipe(
+    switchMap((term) => from(this.placeIndex.search(term, 30))),
+    map((hits) => hits.filter((h) => h.t === 'city').slice(0, 10)),
+  ), { initialValue: [] });
+  /** the chosen municipality and comparison keys that are shared places, read by key so that they keep their name */
+  private readonly energySelectedShared = toSignal(toObservable(computed(() => {
+    const f = this.formData() as { type?: string; properties?: { locationKey?: string; compareKeys?: string[] } } | undefined;
+    if (this.journalMode() || f?.type !== 'energy') return '';
+    return missingLocationKeys(this.locations(), [f.properties?.locationKey, ...(f.properties?.compareKeys ?? [])]).join('|');
+  })).pipe(
+    switchMap((keys) => (keys ? this.locationService.readMany(keys.split('|')) : of([] as LocationModel[]))),
+  ), { initialValue: [] as LocationModel[] });
 
   /**
    * Contracts a ContractDocument button may point at (spec 1.97). Only contract staff may list

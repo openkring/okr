@@ -2961,6 +2961,9 @@
     "compare": {
       "label": "Comparer avec",
       "helper": "Jusqu’à 4 autres communes pour le tableau de comparaison"
+    },
+    "search": {
+      "placeholder": "Rechercher une commune"
     }
   },
   "counter": {
