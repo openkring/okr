@@ -4235,10 +4235,52 @@ def test_prospect_comment_member_tenant_only_query_denied():
 def test_prospect_comment_member_parentkey_in_documents_allowed():
     return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"),
                                     ("parentKey", "IN", ["document.d1", "document.d2"])], token=A) == 200
-def test_prospect_comment_member_parentkey_person_query_allowed():
-    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", "person.x")], token=A) == 200
+def test_prospect_comment_member_parentkey_person_query_denied():
+    # since 2026-12-14 person comments are staff-only (see the application/person comments block below)
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", "person.x")], token=A) != 200
 def test_prospect_comment_admin_tenant_only_query_allowed():
     return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("isArchived", "EQUAL", False)], token=D) == 200
+
+# ------------------------------------------- application + person comments (Anmeldungen log, 2026-12-14) ---
+# The Anmeldungen log (pasted applicant mails, call and mail notes) lives on 'application.<okey>' and moves to
+# 'person.<personKey>'. Application comments: privileged/memberAdmin/admin. Person comments: also resourceAdmin.
+# A = member, D = admin, M = memberAdmin, P = privileged, RA = resourceAdmin, B = admin of t2.
+seed("users/uidRA", {"tenants": ["t1"], "roles": {"resourceAdmin": True}, "firstName": "RA", "personKey": "pRA"})
+RA = jwt("uidRA")
+seed("comments/cmAppl", {"tenants": ["t1"], "isArchived": False, "parentKey": "application.ap1",
+                         "authorKey": "pM", "text": "Mail der Bewerberin"})
+seed("comments/cmPers", {"tenants": ["t1"], "isArchived": False, "parentKey": "person.pX1",
+                         "authorKey": "pM", "text": "Anruf"})
+def _cq(pk, tok):
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", pk)], token=tok)
+def test_staffcomment_application_comment_member_cannot_read_or_list():
+    return not _cget("cmAppl", A) and _cq("application.ap1", A) != 200
+def test_staffcomment_application_comment_resourceadmin_cannot_read_or_list():
+    return not _cget("cmAppl", RA) and _cq("application.ap1", RA) != 200
+def test_staffcomment_application_comment_staff_reads_and_lists():
+    return all(_cget("cmAppl", t) and _cq("application.ap1", t) == 200 for t in (M, P, D))
+def test_staffcomment_application_comment_foreign_admin_denied():
+    return not _cget("cmAppl", B)
+def test_staffcomment_person_comment_member_cannot_read_or_list():
+    return not _cget("cmPers", A) and _cq("person.pX1", A) != 200
+def test_staffcomment_person_comment_staff_reads_and_lists():
+    return all(_cget("cmPers", t) and _cq("person.pX1", t) == 200 for t in (M, P, RA, D))
+def test_staffcomment_person_comment_staff_still_denied_prospect():
+    return all(not _cget("cmProspect", t) and _cq("prospect.pCrm", t) != 200 for t in (M, P, RA))
+def test_staffcomment_application_comment_member_can_still_create():
+    # writes are unchanged: a member may add a comment, but cannot read it back
+    return _ccreate("cmApplNew", {"tenants": ["t1"], "isArchived": False, "parentKey": "application.ap1",
+                                  "authorKey": "pA", "text": "x"}, A)
+def test_staffcomment_application_comment_memberadmin_moves_log_to_person():
+    return _allowed(req(PATCH, "comments/cmAppl", token=M, data=body({"parentKey": "person.pX1"}), mask=["parentKey"]))
+def test_staffcomment_other_comments_still_member_readable():
+    return _cget("cmNormal", A) and _cq("page.x", A) == 200 and _cq("group.g1", A) == 200
+
+staffcomment_tests = [v for k, v in list(globals().items()) if k.startswith("test_staffcomment_") and callable(v)]
+for fn in staffcomment_tests:
+    ok = bool(fn())
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
 
 # F2: prospect addresses (parentKey 'prospect.<okey>') are admin-only on every operation. M = memberAdmin, P = privileged.
 seed("addresses/adrPr_email", {"tenants": ["t1"], "isArchived": False, "isFavorite": True,
