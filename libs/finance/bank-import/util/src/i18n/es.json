@@ -75,7 +75,7 @@
   "delete": { "conf": "La línea fue eliminada.", "error": "La línea no pudo ser eliminada." },
   "update": { "conf": "La línea fue guardada.", "error": "La línea no pudo ser guardada." },
   "create": { "error": "Las líneas no pudieron ser guardadas." },
-  "assign": { "title": "Asignar cuenta" },
+  "assign": { "title": "Asignar cuenta", "accountMismatch": "Esta línea no pertenece a la cuenta bancaria registrada: el número de cuenta o la moneda no coinciden. Comprueba el perfil bancario antes de contabilizarla." },
   "title": { "label": "Texto de contabilización", "placeholder": "p.ej. Google Cloud GCP, Dublín", "helper": "Así aparecerá el asiento en el diario." },
   "account": { "label": "Cuenta de contrapartida", "helper": "La cuenta de gasto o ingreso para esta única línea. No se crea ninguna regla." },
   "vat": { "label": "Código de IVA (opcional)", "helper": "Se anota en la línea de la cuenta de contrapartida." },

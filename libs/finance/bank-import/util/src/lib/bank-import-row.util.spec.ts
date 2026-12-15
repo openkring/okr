@@ -2,7 +2,7 @@ import { DEFAULT_PERIODICITY } from '@okr/shared-constants';
 import { BankImportRowModel, MoneyModel } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
 
-import { mainPartAmount, toImportRows, withFee, withSplits } from './bank-import-row.util';
+import { mainPartAmount, sortBankImportRows, toImportRows, withFee, withSplits } from './bank-import-row.util';
 import { ParsedStatement } from './types';
 
 const s: ParsedStatement = {
@@ -81,5 +81,26 @@ describe('mainPartAmount', () => {
   it('goes to zero or below when the parts use up the amount (the suite rejects that)', () => {
     expect(mainPartAmount(row(-5000, [5000]))).toBe(0);
     expect(mainPartAmount(row(5000, [6000]))).toBe(-1000);
+  });
+});
+
+describe('sortBankImportRows', () => {
+  const row = (okey: string, date: string, amount: number, title: string, rawText: string, payee: string) =>
+    ({ okey, date, amount: new MoneyModel(amount, 'CHF'), title, rawText, payee }) as BankImportRowModel;
+  const rows = [
+    row('a', '20261203', -500, '', 'Zoll', 'Ärzte'),
+    row('b', '20261201', 900, 'apfel', 'x', 'Zug'),
+    row('c', '20261203', -20, 'Miete', 'x', 'bexio'),
+  ];
+  const keys = (...args: Parameters<typeof sortBankImportRows>) => sortBankImportRows(...args).map(r => r.okey).join('');
+
+  it('sorts by every column, in both directions, without changing the input', () => {
+    expect(keys(rows, 'date', true)).toBe('bac');
+    expect(keys(rows, 'date', false)).toBe('acb');
+    expect(keys(rows, 'title', true)).toBe('bca');    // falls back to the bank text
+    expect(keys(rows, 'payee', true)).toBe('acb');    // Ä sorts with A, case is ignored
+    expect(keys(rows, 'amount', true)).toBe('acb');   // signed: money out first
+    expect(keys(rows, 'amount', false)).toBe('bca');
+    expect(rows.map(r => r.okey).join('')).toBe('abc');
   });
 });

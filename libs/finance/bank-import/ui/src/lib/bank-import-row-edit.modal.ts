@@ -27,6 +27,7 @@ import { BankImportRowForm } from './bank-import-row.form';
           (formDataChange)="onFormDataChange($event)"
           [accounts]="accounts()"
           [vatCodes]="vatCodes()"
+          [accountMismatch]="accountMismatch()"
           [showForm]="showForm()"
           [readOnly]="isReadOnly()"
           [i18n]="i18n"
@@ -46,6 +47,7 @@ export class BankImportRowEditModal {
   public readonly currentUser = input<UserModel | undefined>();
   public readonly accounts = input<AccountModel[]>([]);
   public readonly vatCodes = input<VatCodeModel[]>([]);
+  public readonly accountMismatch = input(false);
   public readonly readOnly = input(false);
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 

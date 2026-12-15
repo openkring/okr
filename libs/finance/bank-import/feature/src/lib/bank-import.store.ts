@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, inject, resource } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ModalController } from '@ionic/angular';
 import { Router } from '@angular/router';
@@ -18,7 +18,8 @@ import { AccountingStore } from '@okr/finance-accounting-feature';
 import { leafAccounts } from '@okr/finance-account-util';
 import { BankImportRowService, PostBankImportResult } from '@okr/finance-bank-import-data-access';
 import {
-  BANK_IMPORT_I18N_KEYS, BankImportError, computeImportKeys, isPdfFile, matchBillPayments, matchInvoicePayments, parseStatement, ParsedWarning, toImportRows,
+  BANK_IMPORT_I18N_KEYS, BankImportError, BankImportSortField, computeImportKeys, findAccountMismatches, isPdfFile, matchBillPayments, matchInvoicePayments, parseStatement, ParsedWarning,
+  sortBankImportRows, toImportRows,
   unsettledReasonKey,
 } from '@okr/finance-bank-import-util';
 import { BillService } from '@okr/finance-bill-data-access';
@@ -34,10 +35,10 @@ import { extractPdfLines } from './pdf-text.util';
 
 export type BankImportStatusFilter = BankImportRowStatus | 'all' | 'open';
 
-type BankImportState = { statusFilter: BankImportStatusFilter; profileFilter: string; searchTerm: string };
+type BankImportState = { statusFilter: BankImportStatusFilter; profileFilter: string; searchTerm: string; sortField: BankImportSortField; sortAsc: boolean };
 
 export const BankImportStore = signalStore(
-  withState<BankImportState>({ statusFilter: 'open', profileFilter: '', searchTerm: '' }),
+  withState<BankImportState>({ statusFilter: 'open', profileFilter: '', searchTerm: '', sortField: 'date', sortAsc: false }),
   withProps(() => ({
     rowService: inject(BankImportRowService),
     profileService: inject(BankProfileService),
@@ -89,7 +90,17 @@ export const BankImportStore = signalStore(
     // spec 1.85: debits are linked to open bills only once the payables account is known (same reason as above)
     payablesAccountKey: computed(() => store.accountingStore.configLoaded() ? (store.accountingStore.config()?.payablesAccountKey ?? '') : ''),
   })),
+  withProps(store => ({
+    /** okeys of the open rows whose statement does not belong to their bank account (IBAN or currency differ) */
+    mismatchResource: resource({
+      // undefined until both lists are there: without profiles every row would look wrong
+      params: () => store.rowsResource.hasValue() && store.profilesResource.hasValue() && !store.profilesResource.isLoading()
+        ? { rows: store.rows(), profiles: store.profiles() } : undefined,
+      loader: ({ params }) => findAccountMismatches(params.rows, params.profiles),
+    }),
+  })),
   withComputed(store => ({
+    accountMismatches: computed(() => store.mismatchResource.hasValue() ? store.mismatchResource.value() : new Set<string>()),
     counts: computed(() => {
       const c = { unmapped: 0, mapped: 0, posted: 0, error: 0 };
       store.rows().forEach(r => { c[r.status] = (c[r.status] ?? 0) + 1; });
@@ -99,10 +110,11 @@ export const BankImportStore = signalStore(
       const f = store.statusFilter();
       const p = store.profileFilter();
       const term = store.searchTerm().toLowerCase();
-      return store.rows().filter(r =>
+      const rows = store.rows().filter(r =>
         (f === 'all' || (f === 'open' ? r.status !== 'posted' : r.status === f))
         && (!p || r.bankProfileKey === p)
         && (!term || r.rawText.toLowerCase().includes(term) || r.title.toLowerCase().includes(term) || r.payee.toLowerCase().includes(term)));
+      return sortBankImportRows(rows, store.sortField(), store.sortAsc());
     }),
   })),
   withMethods(store => ({
@@ -110,6 +122,10 @@ export const BankImportStore = signalStore(
     setStatusFilter(statusFilter: BankImportStatusFilter): void { patchState(store, { statusFilter }); },
     setProfileFilter(profileFilter: string): void { patchState(store, { profileFilter }); },
     setSearchTerm(searchTerm: string): void { patchState(store, { searchTerm }); },
+    /** a click on a column header: sorts ascending, a second click on the same column reverses the order */
+    sortBy(sortField: BankImportSortField): void {
+      patchState(store, { sortField, sortAsc: store.sortField() === sortField ? !store.sortAsc() : true });
+    },
 
     /** Error/warning code → user-facing text (i18n keys resolved by the store). */
     errorText(code: string): string {
@@ -366,7 +382,8 @@ export const BankImportStore = signalStore(
       const seeded: BankImportRowModel = { ...row, title: row.title || row.rawText };
       const modal = await store.modalController.create({
         component: BankImportRowEditModal,
-        componentProps: { row: seeded, accounts: store.accounts(), vatCodes: store.vatCodes(), currentUser: store.currentUser() },
+        componentProps: { row: seeded, accounts: store.accounts(), vatCodes: store.vatCodes(), currentUser: store.currentUser(),
+          accountMismatch: store.accountMismatches().has(row.okey) },
       });
       await modal.present();
       const { data, role } = await modal.onDidDismiss();

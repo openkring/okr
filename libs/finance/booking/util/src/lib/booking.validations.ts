@@ -2,7 +2,7 @@ import { enforce, staticSuite, test } from 'vest';
 
 import { stringValidations } from '@okr/shared-util-core';
 
-import { BookingFormData } from './booking.util';
+import { BOOKING_TITLE_LENGTH, BookingFormData } from './booking.util';
 
 const PFX = '@finance/booking/feature.validation.';
 
@@ -10,7 +10,7 @@ const PFX = '@finance/booking/feature.validation.';
 export const bookingValidations = staticSuite(
   (model: BookingFormData, tenants: string, tags: string) => {
 
-    stringValidations('title', model.title, 100, 1, true);
+    stringValidations('title', model.title, BOOKING_TITLE_LENGTH, 1, true);
     test('date', PFX + 'date', () => {
       enforce(/^\d{8}$/.test(model.date ?? '')).isTruthy();
     });

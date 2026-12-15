@@ -38,7 +38,7 @@ import { BANK_IMPORT_TITLE_LENGTH, BankImportI18n, bankImportRowValidations, emp
         <ion-card>
           <ion-card-content class="ion-no-padding">
             <ion-item lines="full">
-              <ion-label>
+              <ion-label [color]="accountMismatch() ? 'danger' : undefined">
                 {{ dateLabel() }}
                 @if (formData().payee) {
                   · {{ formData().payee }}
@@ -52,9 +52,14 @@ import { BANK_IMPORT_TITLE_LENGTH, BankImportI18n, bankImportRowValidations, emp
                 }
               </ion-label>
             </ion-item>
+            @if (accountMismatch()) {
+              <ion-item lines="full">
+                <ion-label class="ion-text-wrap" color="danger">{{ i18n().account_mismatch() }}</ion-label>
+              </ion-item>
+            }
             <ion-grid>
               <ion-row>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
                     [autofocus]="true" [maxLength]="titleLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
@@ -87,7 +92,7 @@ import { BANK_IMPORT_TITLE_LENGTH, BankImportI18n, bankImportRowValidations, emp
               <ion-grid>
                 @for (part of splits(); track $index; let i = $index) {
                   <ion-row class="part ion-align-items-center">
-                    <ion-col size="12" size-md="6">
+                    <ion-col size="12">
                       <okr-text-input [i18n]="titleI18n()" [value]="part.title" (valueChange)="onSplitChange(i, 'title', $event)"
                         [maxLength]="titleLength" [readOnly]="isReadOnly()" />
                     </ion-col>
@@ -95,14 +100,14 @@ import { BANK_IMPORT_TITLE_LENGTH, BankImportI18n, bankImportRowValidations, emp
                       <okr-account-select [i18n]="splitAccountI18n()" [accounts]="accounts()" [allowEmpty]="false" [compact]="true"
                         [selectedKey]="part.accountKey" (selectedKeyChange)="onSplitChange(i, 'accountKey', $event)" [readOnly]="isReadOnly()" />
                     </ion-col>
-                    <ion-col size="12" size-md="5">
+                    <ion-col size="12" size-md="6">
                       <okr-string-select [i18n]="vatCodeI18n()" [stringList]="vatCodeKeys()" [labels]="vatCodeLabels()"
                         [selectedString]="part.vatCodeKey" (selectedStringChange)="onSplitChange(i, 'vatCodeKey', $event)" [readOnly]="isReadOnly()" />
                     </ion-col>
-                    <ion-col size="9" size-md="5">
+                    <ion-col size="9" size-md="6">
                       <okr-amount-input [i18n]="splitAmountI18n()" [value]="part.amount" (valueChange)="onSplitChange(i, 'amount', $event)" [readOnly]="isReadOnly()" />
                     </ion-col>
-                    <ion-col size="3" size-md="2">
+                    <ion-col size="3" size-md="6">
                       @if (!isReadOnly()) {
                         <div class="part-tools">
                           <ion-button fill="clear" size="small" color="danger" (click)="removeSplit(i)" [title]="i18n().split_remove()">
@@ -139,6 +144,8 @@ export class BankImportRowForm {
   public formData = model.required<BankImportRowModel>();
   public readonly accounts = input<AccountModel[]>([]);
   public readonly vatCodes = input<VatCodeModel[]>([]);
+  /** the statement does not belong to the bank account of the row's profile (see matchesBankAccount) */
+  public readonly accountMismatch = input(false);
   public readonly readOnly = input(true);
   public readonly showForm = input(true);
 

@@ -75,7 +75,7 @@
   "delete": { "conf": "Die Zeile wurde gelöscht.", "error": "Die Zeile konnte nicht gelöscht werden." },
   "update": { "conf": "Die Zeile wurde gespeichert.", "error": "Die Zeile konnte nicht gespeichert werden." },
   "create": { "error": "Die Zeilen konnten nicht gespeichert werden." },
-  "assign": { "title": "Konto zuweisen" },
+  "assign": { "title": "Konto zuweisen", "accountMismatch": "Diese Zeile gehört nicht zum hinterlegten Bankkonto: Kontonummer oder Währung stimmen nicht überein. Prüfe das Bankprofil, bevor du sie buchst." },
   "title": { "label": "Buchungstext", "placeholder": "z.B. Google Cloud GCP, Dublin", "helper": "So erscheint die Buchung im Journal." },
   "account": { "label": "Gegenkonto", "helper": "Das Aufwand- oder Ertragskonto für diese eine Zeile. Es wird keine Regel erstellt." },
   "vat": { "label": "MwSt-Code (optional)", "helper": "Wird auf der Gegenkonto-Zeile vermerkt." },

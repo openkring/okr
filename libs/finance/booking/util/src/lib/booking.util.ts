@@ -271,6 +271,9 @@ export interface BookingPair {
 /** Cap of a line text; `writeBooking` truncates at the same length. */
 export const BOOKING_LINE_TEXT_LENGTH = 200;
 
+/** Cap of the Buchungstext (header); the bank import allows the same length, so a posted row stays editable. */
+export const BOOKING_TITLE_LENGTH = 200;
+
 export interface BookingFormData {
   okey: string;
   title: string;

@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DecimalPipe } from '@angular/common';
 import {
   ActionSheetController, ActionSheetOptions, AlertController, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid,
-  IonHeader, IonIcon, IonItem, IonMenuButton, IonNote, IonPopover, IonRow, IonSelect, IonSelectOption, IonTitle, IonToolbar,
+  IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonNote, IonPopover, IonRow, IonSelect, IonSelectOption, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
 import { BankImportRowModel } from '@okr/shared-models';
@@ -14,6 +14,7 @@ import { AlertService, createActionSheetButton, createActionSheetDivider, create
 import { convertDateFormatToString, DateFormat, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
+import { BankImportSortField } from '@okr/finance-bank-import-util';
 
 import { BANK_IMPORT_PROVIDERS, BankImportStatusFilter, BankImportStore } from './bank-import.store';
 import { AccountingBooks, AccountingSegments } from '@okr/finance-accounting-feature';
@@ -28,10 +29,10 @@ const STATUS_FILTERS: BankImportStatusFilter[] = ['open', 'all', 'unmapped', 'ma
     SvgIconPipe, Menu, Spinner, EmptyList, ListFilter, DecimalPipe,
     IonHeader, IonToolbar, IonButtons, IonButton, IonMenuButton, IonTitle, IonIcon, IonPopover,
     IonContent, IonGrid, IonRow, IonCol, IonChip, IonNote,
-    IonSelect, IonSelectOption, IonItem,
+    IonSelect, IonSelectOption, IonItem, IonLabel,
   ],
   providers: BANK_IMPORT_PROVIDERS,
-  styles: [`.medium { color: var(--ion-color-medium); } ion-note.fee { display: block; font-size: 0.8em; }`],
+  styles: [`ion-col.sortable { cursor: pointer; user-select: none; } .mismatch { color: var(--ion-color-danger); } .medium { color: var(--ion-color-medium); } ion-note.fee { display: block; font-size: 0.8em; }`],
   template: `
     <ion-header>
       <ion-toolbar color="secondary">
@@ -74,10 +75,10 @@ const STATUS_FILTERS: BankImportStatusFilter[] = ['open', 'all', 'unmapped', 'ma
       <ion-toolbar color="primary" class="ion-hide-sm-down">
         <ion-grid>
           <ion-row>
-            <ion-col size="2">{{ store.i18n.header_date() }}</ion-col>
-            <ion-col size="4">{{ store.i18n.header_title() }}</ion-col>
-            <ion-col size="3">{{ store.i18n.header_payee() }}</ion-col>
-            <ion-col size="3">{{ store.i18n.header_amount() }}</ion-col>
+            <ion-col size="2" class="sortable" (click)="store.sortBy('date')"><ion-label><strong>{{ store.i18n.header_date() }}{{ sortIcon('date') }}</strong></ion-label></ion-col>
+            <ion-col size="4" class="sortable" (click)="store.sortBy('title')"><ion-label><strong>{{ store.i18n.header_title() }}{{ sortIcon('title') }}</strong></ion-label></ion-col>
+            <ion-col size="3" class="sortable" (click)="store.sortBy('payee')"><ion-label><strong>{{ store.i18n.header_payee() }}{{ sortIcon('payee') }}</strong></ion-label></ion-col>
+            <ion-col size="3" class="sortable" (click)="store.sortBy('amount')"><ion-label><strong>{{ store.i18n.header_amount() }}{{ sortIcon('amount') }}</strong></ion-label></ion-col>
           </ion-row>
         </ion-grid>
       </ion-toolbar>
@@ -90,9 +91,9 @@ const STATUS_FILTERS: BankImportStatusFilter[] = ['open', 'all', 'unmapped', 'ma
       } @else {
         <ion-grid>
           @for (row of store.filtered(); track row.okey) {
-            <ion-row (click)="showActions(row)">
+            <ion-row (click)="showActions(row)" [class.mismatch]="store.accountMismatches().has(row.okey)">
               <ion-col size="12" size-md="2">{{ dateLabel(row.date) }}</ion-col>
-              <ion-col size="12" size-md="4" [class.medium]="row.status === 'unmapped'">{{ row.title || row.rawText }}</ion-col>
+              <ion-col size="12" size-md="4" [class.medium]="row.status === 'unmapped' && !store.accountMismatches().has(row.okey)">{{ row.title || row.rawText }}</ion-col>
               <ion-col size="12" size-md="3" class="ion-hide-md-down">{{ row.payee }}</ion-col>
               <ion-col size="12" size-md="3" class="ion-text-end" [style.color]="row.amount.amount < 0 ? 'var(--ion-color-danger)' : null">
                 {{ row.amount.amount / 100 | number:'1.2-2' }} {{ row.amount.currency }}
@@ -149,6 +150,11 @@ export class BankImportList {
       const id = params['accountingTenantId'] as string;
       if (id) this.store.setAccountingTenant(id);
     });
+  }
+
+  protected sortIcon(field: BankImportSortField): string {
+    if (this.store.sortField() !== field) return '';
+    return this.store.sortAsc() ? ' ↑' : ' ↓';
   }
 
   protected dateLabel(date: string): string {

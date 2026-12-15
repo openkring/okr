@@ -75,7 +75,7 @@
   "delete": { "conf": "La riga è stata eliminata.", "error": "La riga non ha potuto essere eliminata." },
   "update": { "conf": "La riga è stata salvata.", "error": "La riga non ha potuto essere salvata." },
   "create": { "error": "Le righe non hanno potuto essere salvate." },
-  "assign": { "title": "Assegna conto" },
+  "assign": { "title": "Assegna conto", "accountMismatch": "Questa riga non appartiene al conto bancario registrato: il numero di conto o la valuta non corrispondono. Controlla il profilo bancario prima di registrarla." },
   "title": { "label": "Testo di registrazione", "placeholder": "p.es. Google Cloud GCP, Dublino", "helper": "Così appare la registrazione nel giornale." },
   "account": { "label": "Conto di contropartita", "helper": "Il conto di costo o ricavo per questa singola riga. Non viene creata alcuna regola." },
   "vat": { "label": "Codice IVA (opzionale)", "helper": "Annotato sulla riga del conto di contropartita." },

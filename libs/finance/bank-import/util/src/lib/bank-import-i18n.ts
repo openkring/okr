@@ -90,6 +90,7 @@ export const BANK_IMPORT_I18N_KEYS = {
   create_error:         PFX + 'create.error',
 
   assign_title:         PFX + 'assign.title',
+  account_mismatch:     PFX + 'assign.accountMismatch',
   title_label:          PFX + 'title.label',
   title_placeholder:    PFX + 'title.placeholder',
   title_helper:         PFX + 'title.helper',

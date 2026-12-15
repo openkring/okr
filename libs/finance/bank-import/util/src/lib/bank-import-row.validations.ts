@@ -8,7 +8,7 @@ import { mainPartAmount } from './bank-import-row.util';
 
 const PFX = '@finance/bank-import/util.validation.';
 /** Buchungstext cap, shared by the main part and every further part (the form binds it too). */
-export const BANK_IMPORT_TITLE_LENGTH = 100;
+export const BANK_IMPORT_TITLE_LENGTH = 200;
 
 /**
  * Validates only the fields the assignment form (title/account) can actually edit — a staging

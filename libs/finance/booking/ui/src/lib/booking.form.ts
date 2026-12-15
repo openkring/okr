@@ -12,7 +12,7 @@ import { AvatarPipe } from '@okr/avatar-ui';
 import { AccountSelect, AccountSelectI18n } from '@okr/finance-account-ui';
 import { CostCenterSelect, CostCenterSelectI18n } from '@okr/finance-cost-center-ui';
 import { ProjectSelect } from '@okr/project-project-ui';
-import { accountDefaultCostCenterKey, addBookingPart, BOOKING_LINE_TEXT_LENGTH, BookingFormData, BookingI18n, BookingPair, bookingValidations, counterpartyLabel, formatMinorAmount, pairsTotal, removeBookingPart, withPairAccount, withSplitTitle } from '@okr/finance-booking-util';
+import { accountDefaultCostCenterKey, addBookingPart, BOOKING_LINE_TEXT_LENGTH, BOOKING_TITLE_LENGTH, BookingFormData, BookingI18n, BookingPair, bookingValidations, counterpartyLabel, formatMinorAmount, pairsTotal, removeBookingPart, withPairAccount, withSplitTitle } from '@okr/finance-booking-util';
 
 /**
  * The booking form: date, name, counterparty, then one card per debit/credit pair
@@ -59,7 +59,7 @@ import { accountDefaultCostCenterKey, addBookingPart, BOOKING_LINE_TEXT_LENGTH, 
                 </ion-col>
                 <ion-col size="12" size-md="8">
                   <!-- a split booking is named after its counterparty ('Sammelbuchung · Migros'), not typed -->
-                  <okr-text-input [i18n]="nameI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" [autofocus]="!isSplit()" [maxLength]="100" [readOnly]="isReadOnly() || isSplit()" />
+                  <okr-text-input [i18n]="nameI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" [autofocus]="!isSplit()" [maxLength]="titleLength" [readOnly]="isReadOnly() || isSplit()" />
                   <okr-error-note [errors]="titleErrors()" />
                 </ion-col>
               </ion-row>
@@ -287,6 +287,7 @@ export class BookingForm {
 
   /** kept in step with the cap writeBooking applies to a line text */
   protected readonly lineTextLength = BOOKING_LINE_TEXT_LENGTH;
+  protected readonly titleLength = BOOKING_TITLE_LENGTH;
 
   protected isExpanded(i: number): boolean { return this.expanded().has(i); }
   protected toggleDetails(i: number): void {

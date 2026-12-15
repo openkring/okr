@@ -75,3 +75,25 @@ export function mainPartAmount(row: BankImportRowModel): number {
   const parts = (row.splits ?? []).reduce((sum, s) => sum + (s.amount || 0), 0);
   return Math.abs(row.amount?.amount ?? 0) - parts;
 }
+
+export type BankImportSortField = 'date' | 'title' | 'payee' | 'amount';
+
+/** The Buchungstext as the list shows it: the assigned title, else the bank's own text. */
+export function bankImportRowText(row: BankImportRowModel): string {
+  return row.title || row.rawText;
+}
+
+/** Sorted copy for the list header; rows with equal values keep their order (newest first). Amounts sort signed. */
+export function sortBankImportRows(rows: BankImportRowModel[], field: BankImportSortField, asc: boolean): BankImportRowModel[] {
+  const dir = asc ? 1 : -1;
+  const text = (a: string, b: string): number => a.localeCompare(b, 'de', { sensitivity: 'base' });
+  const compare = (a: BankImportRowModel, b: BankImportRowModel): number => {
+    switch (field) {
+      case 'title': return text(bankImportRowText(a), bankImportRowText(b));
+      case 'payee': return text(a.payee ?? '', b.payee ?? '');
+      case 'amount': return a.amount.amount - b.amount.amount;
+      default: return a.date.localeCompare(b.date);
+    }
+  };
+  return [...rows].sort((a, b) => dir * compare(a, b));
+}

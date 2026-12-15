@@ -75,7 +75,7 @@
   "delete": { "conf": "The line was deleted.", "error": "The line could not be deleted." },
   "update": { "conf": "The line was saved.", "error": "The line could not be saved." },
   "create": { "error": "The lines could not be saved." },
-  "assign": { "title": "Assign account" },
+  "assign": { "title": "Assign account", "accountMismatch": "This line does not belong to the bank account on file: the account number or currency is different. Check the bank profile before you post it." },
   "title": { "label": "Booking text", "placeholder": "e.g. Google Cloud GCP, Dublin", "helper": "This is how the entry appears in the journal." },
   "account": { "label": "Counter account", "helper": "The expense or income account for this one line. No rule is created." },
   "vat": { "label": "VAT code (optional)", "helper": "Noted on the counter account line." },

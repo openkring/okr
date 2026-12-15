@@ -18,6 +18,7 @@ export * from './lib/pdf-lines.util';
 export * from './lib/saldo.util';
 export * from './lib/format-registry';
 export * from './lib/bank-import-row.util';
+export * from './lib/bank-account-match.util';
 export * from './lib/bank-import-row.validations';
 export * from './lib/bank-import-i18n';
 export * from './lib/invoice-match.util';
