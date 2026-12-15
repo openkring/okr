@@ -1,7 +1,9 @@
 /**
  * ONE-TIME DATA SEED — `feature-rollout/crm` (spec 1.209 §4.10, final review C1).
  *
- * The `crm` block ships as `beta`. A beta block is offered only to the tenants on its own
+ * NO LONGER NEEDED since 2026-12-11: the `crm` block is `ga` for every tenant. Kept for reference.
+ *
+ * The `crm` block first shipped as `beta`. A beta block is offered only to the tenants on its own
  * rollout doc's `allowTenants`; `business` depending on `crm` does not carry it along. Without
  * this doc the release takes `/prospect` and the `prospect-all` menu row away from `kring`.
  * Run it BEFORE or together with the release that ships the `crm` block.

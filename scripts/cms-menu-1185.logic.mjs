@@ -11,11 +11,13 @@
 /** Target children per parent (spec §4.1–4.3, §7). A test pins every list to `feature-blocks.ts`. */
 export const TARGET = {
   // = CMS_MENU_ORDER: the catalogue co-declares cms-menu from six blocks, so its order is written here (ruling R1).
-  'cms-menu': ['sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata', 'brand-styleguide'],
-  'cms-masterdata': ['category-all', 'tag-all', 'icon-all', 'location-all'],
+  'cms-menu': ['sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata'],
+  // the brand style guide moved here from `cms-menu` on 2026-12-01
+  'cms-masterdata': ['category-all', 'tag-all', 'icon-all', 'location-all', 'brand-styleguide'],
   // spec 1.189 phase 4 (2026-12-01): «Alle Dateien» replaced `document-all` and `folder-all` in «Dokumente»; kept
   // in step with the catalogue so a re-run of this (already applied) migration cannot put the retired rows back
-  'docs-menu': ['document-root', 'templates', 'esign'],
+  // (likewise the two contract rows, which joined «Dokumente» on 2026-12-11)
+  'docs-menu': ['document-root', 'templates', 'esign', 'contract-all', 'contract-my'],
   'c-sitemap': ['menu-add', 'gp-exportraw', 'gp-exportxml', 'website-publish', 'website-rollback'],
 };
 
@@ -28,7 +30,8 @@ export const ROW_OWNERS = {
   sitemap: ['cms'], 'page-all': ['cms'], 'section-all': ['cms'], 'menu-all': ['cms'], 'forms-all': ['forms'],
   'learning-rooms': ['learning'], 'cms-masterdata': ['aoc', 'category', 'cms', 'geo'], 'brand-styleguide': ['cms'],
   'category-all': ['category'], 'tag-all': ['aoc'], 'icon-all': ['cms'], 'location-all': ['geo'],
-  'docs-menu': ['document', 'esign', 'pdf-template'],
+  'docs-menu': ['contracts', 'document', 'esign', 'pdf-template'],
+  'contract-all': ['contracts'], 'contract-my': ['contracts'],
   'document-root': ['document'], templates: ['pdf-template'], esign: ['esign'],
   'c-sitemap': ['cms'], 'menu-add': ['cms'], 'gp-exportraw': ['cms'], 'gp-exportxml': ['cms'],
   'website-publish': ['cms'], 'website-rollback': ['cms'],
@@ -38,7 +41,7 @@ export const ROW_OWNERS = {
 /** Rows that leave `cms-menu` (spec §2.1, §4.2–4.4, §6.2). Any other non-target name is tenant-authored and kept. */
 export const LEAVING = [
   'cms-graph', 'cms-website-sitemap', 'document-all', 'folder-all', 'templates', 'esign', 'category-all', 'tag-all',
-  'icon-all', 'location-all', 'test-sections', 'alias-all', 'alias-spaces',
+  'icon-all', 'location-all', 'test-sections', 'alias-all', 'alias-spaces', 'brand-styleguide',
 ];
 
 /** Retired docs (spec §6.2), archived by name. The brand-styleguide browse docs are Task 7's (ruling R3). */

@@ -128,8 +128,8 @@ test('TARGET equals the catalogue: cms-menu is CMS_MENU_ORDER, the other parents
     assert.deepEqual([...TARGET[parent]].sort(), [...CAT.children.get(parent)].sort(), parent);
   }
   // Order: spec §4.2 / §4.3 for the co-declared parents, catalogue order for the single c-sitemap declaration.
-  assert.deepEqual(TARGET['cms-masterdata'], ['category-all', 'tag-all', 'icon-all', 'location-all']);
-  assert.deepEqual(TARGET['docs-menu'], ['document-root', 'templates', 'esign']);
+  assert.deepEqual(TARGET['cms-masterdata'], ['category-all', 'tag-all', 'icon-all', 'location-all', 'brand-styleguide']);
+  assert.deepEqual(TARGET['docs-menu'], ['document-root', 'templates', 'esign', 'contract-all', 'contract-my']);
   assert.deepEqual(TARGET['c-sitemap'], CAT.children.get('c-sitemap'));
   assert.ok(CAT.children.get('c-sections').includes('test-sections'));
 });
@@ -165,7 +165,7 @@ test('parseArgs: dry run by default; --apply needs --released and throws the REL
 // ---- planCmsMenu ----
 const doc = (id) => LIVE_CMS.find((d) => d.id === id);
 
-test('planCmsMenu: scs (every block) gets the eight target rows in spec order', () => {
+test('planCmsMenu: scs (every block) gets the seven target rows in spec order', () => {
   const p = planCmsMenu(doc('cms-menu_scs'));
   assert.equal(p.write, 'update');
   assert.deepEqual(p.menuItems, TARGET['cms-menu']);
@@ -201,7 +201,7 @@ test('planRootInsert: docs-menu goes right after cms-menu; skip when present; sk
   assert.equal(planRootInsert({ ...ROOTS[0], menuItems: ['cms-menu', 'docs-menu'] }, EFF.get('bka')).write, 'skip');
   const none = planRootInsert(ROOTS[0], new Set(['cms', 'aoc']));
   assert.equal(none.write, 'skip');
-  assert.match(none.reason, /none of \[document, esign, pdf-template\]/);
+  assert.match(none.reason, /none of \[contracts, document, esign, pdf-template\]/);
   // No cms-menu in the root: appended at the end, and said so.
   const end = planRootInsert({ ...ROOTS[0], menuItems: ['login'] }, EFF.get('bka'));
   assert.deepEqual(end.menuItems, ['login', 'docs-menu']);
@@ -391,5 +391,5 @@ test('tenantTable: one line per tenant, cms-menu doc and rows before → after, 
   assert.equal(lines.length, TENANTS.length + 2);
   assert.match(lines[0], /^\| Tenant \| Before \| After \| docs-menu in root \|$/);
   const p13 = lines.find((l) => l.startsWith('| p13 '));
-  assert.equal(p13, '| p13 | cms-menu_p13 (10) | cms-menu (8): sitemap, page-all, section-all, menu-all, forms-all, learning-rooms, cms-masterdata, brand-styleguide | yes |');
+  assert.equal(p13, '| p13 | cms-menu_p13 (10) | cms-menu (7): sitemap, page-all, section-all, menu-all, forms-all, learning-rooms, cms-masterdata | yes |');
 });

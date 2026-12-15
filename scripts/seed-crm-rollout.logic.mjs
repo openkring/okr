@@ -1,15 +1,18 @@
 /**
  * Pure part of scripts/seed-crm-rollout.mjs (spec 1.209 §4.10, final review C1).
  *
- * The `crm` block is `beta`, so `resolveAvailability` offers it only to tenants listed in
+ * NO LONGER NEEDED since 2026-12-11: `crm` is `ga` for every tenant. AVAILABILITY follows the catalogue so a
+ * re-run on a missing doc cannot take the block away from the other tenants. What it was for:
+ *
+ * The `crm` block was `beta`, so `resolveAvailability` offers it only to tenants listed in
  * `feature-rollout/crm.allowTenants`. `business → crm` does NOT help: `effectiveFeatures`
  * filters every block, dependencies included, through its own rollout doc. Without this doc
  * `kring` loses `/prospect` and the `prospect-all` menu row on release.
  */
 export const DOC_ID = 'crm';
-export const AVAILABILITY = 'beta';
+export const AVAILABILITY = 'ga';
 export const REQUIRED_TENANTS = ['kring'];
-export const REASON = 'spec 1.209 §4.10 — CRM opt-in (beta)';
+export const REASON = 'spec 1.209 §4.10 — CRM (ga since 2026-12-11)';
 export const UPDATED_BY = 'scripts/seed-crm-rollout.mjs';
 
 export const USAGE = 'Usage: node scripts/seed-crm-rollout.mjs [--dry-run | --apply]\n  default: dry run, nothing is written.';

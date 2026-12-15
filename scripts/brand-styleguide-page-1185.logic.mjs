@@ -20,8 +20,9 @@
  *   (ruling R14). The row itself is created by cms-menu-1185.mjs.
  */
 
-/** The nine tenants with a static styleguide and a live `brand-styleguide_<tid>` browse doc on 2026-11-29. */
-export const STYLEGUIDE_TENANTS = ['bka', 'bkg', 'kring', 'kwa', 'la21staefa', 'okr', 'p13', 'sc7', 'scs'];
+/** The nine tenants with a static styleguide and a live `brand-styleguide_<tid>` browse doc on 2026-11-29, plus sswm
+ * (data file added 2026-12-12, spec 1.222). */
+export const STYLEGUIDE_TENANTS = ['bka', 'bkg', 'kring', 'kwa', 'la21staefa', 'okr', 'p13', 'sc7', 'scs', 'sswm'];
 
 export const BASE_PAGE_ID = 'brand-styleguide';
 export const BASE_SECTION_ID = 'brand-styleguide-none';

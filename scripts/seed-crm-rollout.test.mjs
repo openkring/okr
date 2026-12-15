@@ -6,10 +6,10 @@ import { AVAILABILITY, REASON, UPDATED_BY, parseArgs, planRollout, storeDate } f
 
 const NOW = '20261208';
 
-test('the catalogue still ships crm as beta (else the doc is not needed)', () => {
+test('the seed writes the availability the catalogue ships crm with (ga)', () => {
   const catalogue = readFileSync(new URL('../libs/tenant/util/src/lib/feature-blocks.ts', import.meta.url), 'utf8');
-  assert.match(catalogue, /id: 'crm',[\s\S]{0,200}?defaultAvailability: 'beta'/);
-  assert.equal(AVAILABILITY, 'beta');
+  assert.match(catalogue, /id: 'crm',[\s\S]{0,200}?defaultAvailability: 'ga'/);
+  assert.equal(AVAILABILITY, 'ga');
 });
 
 test('parseArgs: dry run by default, --apply writes, both or unknown is an error', () => {
@@ -23,7 +23,7 @@ test('parseArgs: dry run by default, --apply writes, both or unknown is an error
 test('creates the full doc when none exists', () => {
   const { write, warnings } = planRollout(undefined, NOW);
   assert.deepEqual(write, {
-    availability: 'beta', allowTenants: ['kring'], denyTenants: [], reason: REASON, updatedAt: NOW, updatedBy: UPDATED_BY,
+    availability: 'ga', allowTenants: ['kring'], denyTenants: [], reason: REASON, updatedAt: NOW, updatedBy: UPDATED_BY,
   });
   assert.deepEqual(warnings, []);
 });

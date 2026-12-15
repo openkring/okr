@@ -282,13 +282,13 @@ test('planAll (R14): seed → SKIP until published → switch in one transaction
   assert.equal(again.menu.find((p) => p.id === 'brand-styleguide_t1').reason, 'already archived');
 });
 
-test('planAll with the real data files: nine forks, 36 draft articles', () => {
+test('planAll with the real data files: ten forks, 40 draft articles', () => {
   const dataByTenant = new Map(STYLEGUIDE_TENANTS.map((t) => [t, readData(t)]));
   const plan = planAll({ pages: new Map(), sections: new Map(), menuDocs: [row(['elab'])], tenants: [...STYLEGUIDE_TENANTS, 'elab'], dataByTenant, date: '20261129' });
   const forks = plan.pages.filter((p) => p.id !== BASE_PAGE_ID && p.write === 'create');
-  assert.equal(forks.length, 9);
+  assert.equal(forks.length, 10);
   const drafts = forks.flatMap((p) => p.writes.filter((w) => w.col === 'sections').map((w) => w.create));
-  assert.equal(drafts.length, 36);
+  assert.equal(drafts.length, 40);
   assert.ok(drafts.every((s) => s.state === 'draft' && s.type === 'article'));
   assert.equal(plan.pages.find((p) => p.id === 'brand-styleguide_elab'), undefined, 'elab sees the base page; no data file expected');
 });
