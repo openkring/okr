@@ -383,6 +383,7 @@ export class MembershipList {
    * @param membership
    */
   protected async showActions(membership: MembershipModel): Promise<void> {
+    await this.store.loadContact(membership);
     const entries = this.getActionEntries(membership);
     const action = await selectNestedAction(this.actionSheetController, this.store.i18n.as_title(), entries,
       this.store.i18n.cancel(), this.imgixBaseUrl);

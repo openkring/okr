@@ -459,6 +459,11 @@ export const _MembershipStore = signalStore(
         return store.appStore.getTags('membership');
       },
 
+      /** To be awaited before a one-time getEmail/getPhone (an ActionSheet, a call); templates need no call. */
+      async loadContact(membership: MembershipModel): Promise<void> {
+        await store.appStore.loadDirectory([`${membership.memberModelType ?? 'person'}.${membership.memberKey}`]);
+      },
+
       // contact data from the address-directory projection (spec 1.19 Phase 4)
       getEmail(membership: MembershipModel): string | undefined {
         const parentKey = `${membership.memberModelType ?? 'person'}.${membership.memberKey}`;
@@ -916,6 +921,9 @@ export const _MembershipStore = signalStore(
           if (current) postalByPersonKey.set(personKey, current);
         }
 
+        // email and phone for getMemberContact(); the raw export has none
+        if (type !== 'raw') await store.appStore.loadDirectory();
+
         switch(type) {
           case 'raw':
             keys = Object.keys(new MembershipModel(store.appStore.tenantId())) as (keyof MembershipModel)[];
@@ -1128,6 +1136,7 @@ export const _MembershipStore = signalStore(
         const memberKeySet = new Set(this.getFilteredMemberships(listId).map(m => m.memberKey));
         const filteredPersons = persons.filter(p => p.okey && memberKeySet.has(p.okey));
 
+        await store.appStore.loadDirectory(filteredPersons.map(p => `person.${p.okey}`));
         const mainEmails = getMainEmailAddresses(filteredPersons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
 
         const ccQuery = getSystemQuery(store.tenantId());
@@ -1174,6 +1183,7 @@ export const _MembershipStore = signalStore(
       async openCommCenter(listId: string): Promise<void> {
         const memberKeySet = new Set(this.getFilteredMemberships(listId).map(m => m.memberKey));
         const filteredPersons = store.appStore.allPersons().filter(p => p.okey && memberKeySet.has(p.okey));
+        await store.appStore.loadDirectory(filteredPersons.map(p => `person.${p.okey}`));
         const recipients = toVersandRecipients(filteredPersons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
         const mayQueue = hasRole('privileged', store.currentUser()) || hasRole('memberAdmin', store.currentUser());
         await openBulkEmailFlow({
@@ -1230,6 +1240,7 @@ export const _MembershipStore = signalStore(
       },
 
       async sendEmail(membership: MembershipModel): Promise<void> {
+        await this.loadContact(membership);
         const email = this.getEmail(membership);
         if (email) {
           return await browseUrl(`mailto:${email}`, '');
@@ -1243,6 +1254,7 @@ export const _MembershipStore = signalStore(
       },
 
       async call(membership: MembershipModel): Promise<void> {
+        await this.loadContact(membership);
         const phone = this.getPhone(membership);
         if (phone) {
           return await browseUrl(`tel:${phone}`, '');

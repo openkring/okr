@@ -1,4 +1,5 @@
 export * from './lib/app.store';
+export * from './lib/address-directory.service';
 export * from './lib/offline-notice.service';
 export * from './lib/install-hint.service';
 export * from './lib/with-error-state';

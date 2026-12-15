@@ -82,7 +82,7 @@ export class SignatureService {
    * since the privacy 1.19 Phase 4 lock the vault is readable only by the owner, privileged
    * and memberAdmin, so a plain member querying `parentKey == 'org.<okey>'` gets "Missing or
    * insufficient permissions". Org contact channels are public-tier, hence fully present in
-   * the projection — which the AppStore already streams tenant-wide (no extra subscription).
+   * the projection, which the AppStore reads on demand.
    */
   private readonly orgAddresses = computed<DirectoryEntry[]>(() => {
     const orgKey = this.orgKey();

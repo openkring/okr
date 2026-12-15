@@ -597,7 +597,9 @@ export const ProspectStore = signalStore(
           { key: 'tenants', operator: 'array-contains', value: tenantId },
           { key: 'groupKey', operator: '==', value: group.okey },
         ], 'none');
-        const recipients = activeSubscribers(subscriptions).map(s => ({
+        const subscribers = activeSubscribers(subscriptions);
+        await store.appStore.loadDirectory(subscribers.map(s => `person.${s.personKey}`));
+        const recipients = subscribers.map(s => ({
           personKey: s.personKey,
           name: s.personName,
           email: store.appStore.getDirectoryEntry(`person.${s.personKey}`)?.favEmail ?? '',

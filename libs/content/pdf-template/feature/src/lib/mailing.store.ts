@@ -240,6 +240,7 @@ export const MailingStore = signalStore(
       const { data, role } = await picker.onWillDismiss<PersonSelectResult>();
       if (role !== 'confirm' || data?.kind !== 'multi' || data.persons.length === 0) return;
       const { openBulkEmailFlow, toVersandRecipients } = await import('./bulk-email');
+      await store.appStore.loadDirectory(data.persons.map(p => `person.${p.okey}`));
       const recipients = toVersandRecipients(data.persons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
       await openBulkEmailFlow({
         modalController: store.modalController,

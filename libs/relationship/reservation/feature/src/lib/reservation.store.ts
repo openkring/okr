@@ -420,6 +420,7 @@ export const ReservationStore = signalStore(
 
       async callPhone(reservation?: ReservationModel, readOnly = true): Promise<void> {
         if (!reservation || readOnly) return;
+        if (reservation.reserver?.key) await store.appStore.loadDirectory([`person.${reservation.reserver.key}`]);
         const phone = this.getPhone(reservation);
         if (phone) {
           return await browseUrl(`tel:${phone}`, '');

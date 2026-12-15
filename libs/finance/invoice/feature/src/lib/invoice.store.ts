@@ -982,7 +982,9 @@ export const InvoiceStore = signalStore(
         // Only the owner, privileged and memberAdmin read the raw vault; a treasurer gets the
         // member-visible postal address from the address-directory projection instead.
         const parentKey = `${party.kind === 'person' ? PersonModelName : OrgModelName}.${receiver.key}`;
-        const address = readsAddressVault(store.appStore.currentUser(), parentKey)
+        const readsVault = readsAddressVault(store.appStore.currentUser(), parentKey);
+        if (!readsVault) await store.appStore.loadDirectory([parentKey]);
+        const address = readsVault
           ? await firstValueFrom(store.addressService.getFavoritePostalAddress(parentKey).pipe(take(1)))
           : getDirectoryPostalAddress(store.appStore.getDirectoryEntry(parentKey)?.entries, store.appStore.tenantId(), parentKey);
         if (!address) {

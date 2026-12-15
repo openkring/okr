@@ -1,4 +1,4 @@
-import { computed, effect, inject, linkedSignal, PLATFORM_ID } from '@angular/core';
+import { computed, effect, inject, linkedSignal, PLATFORM_ID, untracked } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
@@ -18,6 +18,7 @@ import { I18nService } from '@okr/shared-i18n';
 
 import { SessionService} from '@okr/session-data-access';
 import { OfflineNoticeService } from './offline-notice.service';
+import { AddressDirectoryService } from './address-directory.service';
 import { InstallHintService } from './install-hint.service';
 import { WakeWatchdogService } from './wake-watchdog.service';
 import { DepartureNavigationService } from './departure-navigation.service';
@@ -105,6 +106,7 @@ export const AppStore = signalStore(
   withProps(() => ({
     appConfigService: inject(AppConfigService),
     firestoreService: inject(FirestoreService),
+    addressDirectory: inject(AddressDirectoryService),
     firestore: inject(FIRESTORE),
     appVersionService: inject(VersionCheckService),
     auth: inject(AUTH),
@@ -179,24 +181,6 @@ export const AppStore = signalStore(
         // Schreibzugriffen holt reloadOrgs() neu.
         return from(store.firestoreService.getDataOnce<OrgModel>(
           OrgCollection, getSystemQuery(params.tenantId), 'name', 'asc'));
-      }
-    }),
-    // The address-directory projection (spec 1.19 Phase 4): the CF-materialized,
-    // registered-visible contact data per parentKey. This stream replaces the
-    // stripped favEmail/favPhone person/org fields for lists and detail views.
-    // orderBy 'none': lookups go through the directoryMap, and skipping the
-    // orderBy avoids a composite index on this collection.
-    addressDirectoryResource: rxResource({
-      params: resourceParams(() => ({
-        userKey: store.currentUserResource.value()?.okey ?? '',
-        tenantId: store.tenantId()
-      })),
-      stream: ({params}) => {
-        if (!params.userKey || !params.tenantId) return of([]);
-        // Einmal laden statt Echtzeit-Abo: siehe personsResource oben. Nach eigenen
-        // Adress-Schreibzugriffen folgt watchDirectoryEntry() dem betroffenen Eintrag.
-        return from(store.firestoreService.getDataOnce<AddressDirectoryModel>(
-          AddressDirectoryCollection, getSystemQuery(params.tenantId), 'none'));
       }
     }),
     groupsResource: rxResource({
@@ -364,10 +348,6 @@ export const AppStore = signalStore(
         state.currentUserResource.value()?.personSortCriteria,
         state.currentUserResource.value()?.nameDisplay)),
       allOrgs: computed(() => state.orgsResource.value() ?? []),
-      allAddressDirectories: computed(() => state.addressDirectoryResource.value() ?? []),
-      // parentKey ('person.<okey>' | 'org.<okey>') -> its directory projection doc
-      addressDirectoryMap: computed(() => new Map(
-        (state.addressDirectoryResource.value() ?? []).map((d: AddressDirectoryModel) => [d.parentKey, d]))),
       personsMap: computed(() => indexBy(state.personsResource.value() ?? [], p => p.okey)),
       orgsMap: computed(() => indexBy(state.orgsResource.value() ?? [], o => o.okey)),
       groupsMap: computed(() => indexBy(state.groupsResource.value() ?? [], g => g.okey)),
@@ -603,11 +583,22 @@ export const AppStore = signalStore(
        * The address-directory projection doc of a parent (spec 1.19 Phase 4) —
        * the registered-visible contact data (favEmail/favPhone/entries) that
        * replaces the stripped person/org fav* fields.
+       *
+       * The directory is read on demand, not at startup: an entry nobody asked for yet returns undefined and is
+       * requested. That is fine in a template or computed, which fills in by itself. Code that runs once
+       * (a click, an export, a mailing) must `await loadDirectory(...)` first, or it misses the contact data.
        * @param parentKey 'person.<okey>' or 'org.<okey>'
        */
       getDirectoryEntry(parentKey: string): AddressDirectoryModel | undefined {
-        if (!parentKey) return undefined;
-        return store.addressDirectoryMap().get(parentKey);
+        return store.addressDirectory.get(parentKey);
+      },
+
+      /**
+       * Resolves once the directory entries are there for `getDirectoryEntry`. Never rejects.
+       * @param parentKeys 'person.<okey>' or 'org.<okey>'; without it the whole directory (exports, mailings)
+       */
+      loadDirectory(parentKeys?: string[]): Promise<void> {
+        return store.addressDirectory.load(parentKeys);
       },
 
       getPersonByAttribute(attributeName: string, attributeValue: string): PersonModel | undefined {
@@ -736,13 +727,11 @@ export const AppStore = signalStore(
       reloadResources(): void { store.resourcesResource.reload(); },
       reloadTags(): void { store.tagsResource.reload(); },
       reloadCategories(): void { store.categoriesResource.reload(); },
-      reloadAddressDirectory(): void { store.addressDirectoryResource.reload(); },
 
       /**
        * Reads ONE parent's address-directory doc from the server (cache only when offline) and patches it
-       * into the loaded directory. For a check that must not trust the load-once copy: that copy is empty
-       * when the startup load failed (getDataOnce swallows errors into []) and stale for any entry rebuilt
-       * since. Falls back to the loaded entry when the read gives nothing.
+       * into the loaded directory. For a check that must not trust the load-once copy, which is stale for
+       * any entry rebuilt since. Falls back to the loaded entry when the read gives nothing.
        * @param parentKey 'person.<okey>' or 'org.<okey>'
        */
       async readDirectoryEntry(parentKey: string): Promise<AddressDirectoryModel | undefined> {
@@ -750,18 +739,16 @@ export const AppStore = signalStore(
         if (!parentKey || !tenantId) return undefined;
         const entry = await store.firestoreService.readModelOnce<AddressDirectoryModel>(
           AddressDirectoryCollection, getAddressDirectoryKey(tenantId, parentKey));
-        if (!entry) return store.addressDirectoryMap().get(parentKey);
-        store.addressDirectoryResource.value.update(list => [
-          ...(list ?? []).filter(d => d.parentKey !== parentKey), entry
-        ]);
+        if (!entry) return store.addressDirectory.get(parentKey);
+        store.addressDirectory.patch(entry);
         return entry;
       },
 
       /**
        * Follows ONE parent's address-directory doc after the app wrote to its addresses.
        * The projection is rebuilt by the onAddressChange Cloud Function seconds AFTER the
-       * address write (once per changed address), so a reloadAddressDirectory() issued right
-       * after the write reads the old state and the lists stay stale until the next app start.
+       * address write (once per changed address), so a read issued right
+       * after the write gets the old state and the lists stay stale until the next app start.
        * Instead, listen to that single doc for a short window and patch every snapshot into
        * the loaded directory — no full reload, and the load-once contract for the rest stays.
        * @param parentKey 'person.<okey>' or 'org.<okey>'
@@ -775,10 +762,7 @@ export const AppStore = signalStore(
           .pipe(takeUntil(timer(windowMs)))
           .subscribe(entry => {
             // undefined = doc not written yet (or read failed): keep what is loaded
-            if (!entry) return;
-            store.addressDirectoryResource.value.update(list => [
-              ...(list ?? []).filter(d => d.parentKey !== parentKey), entry
-            ]);
+            if (entry) store.addressDirectory.patch(entry);
           });
       },
 
@@ -860,6 +844,12 @@ export const AppStore = signalStore(
       }
       void store.auth.authStateReady().then(() => markStartup('session:ready'));
 
+      // the address directory belongs to the LOADED user (see personsResource); nothing is read here
+      effect(() => {
+        const userKey = store.currentUser()?.okey ?? '';
+        const tenantId = store.tenantId();
+        untracked(() => store.addressDirectory.setOwner(userKey, tenantId));
+      });
       effect(() => { if (store.fbUser()) markStartup('fbUser'); });
       effect(() => { if (store.currentUser()) markStartup('user:loaded'); });
       effect(() => { if (store.isDataReady()) markStartup('data-ready'); });

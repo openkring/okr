@@ -293,6 +293,7 @@ export const MeetingStore = signalStore(
      */
     async generateMinutesPdf(meeting: MeetingModel): Promise<void> {
       try {
+        await store.appStore.loadDirectory([meeting.chair, meeting.secretary].filter(p => !!p?.key).map(p => `person.${p?.key}`));
         // Chair and secretary become the DeepSign signature fields of the PDF — without an
         // email there is no signee, and requestApproval() will refuse the document.
         const signatures = [meeting.chair, meeting.secretary]
@@ -373,6 +374,7 @@ export const MeetingStore = signalStore(
         store.alertService.error(store.i18n.send_noPdf());
         return;
       }
+      await store.appStore.loadDirectory((meeting.attendees ?? []).filter(a => !!a.person?.key).map(a => `person.${a.person?.key}`));
       const recipients: VersandRecipient[] = (meeting.attendees ?? [])
         .filter(a => !!a.person?.key)
         .map(a => ({

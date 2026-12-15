@@ -273,6 +273,7 @@ export class UserAccountActions {
    */
   private async swapLoginEmail(row: UserAccountRow): Promise<void> {
     if (!row.uid || !isSyntheticLoginEmail(row.loginEmail)) return;
+    await this.appStore.loadDirectory([`person.${row.personKey}`]);
     const favEmail = this.appStore.getDirectoryEntry(`person.${row.personKey}`)?.favEmail;
     const holder = findLoginEmailHolder(this.store.usersResource.value() ?? [], favEmail, this.appStore.tenantId(), row.uid);
     if (!holder?.okey) {

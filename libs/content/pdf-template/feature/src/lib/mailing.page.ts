@@ -526,6 +526,7 @@ export class MailingPage {
     // a prospect (spec 1.192) has no person page: admins open its prospect page instead
     const isProspect = isProspectRecipient(row.personKey);
     // a household has no directory entry and no person page (spec 1.168): only the send log is offered
+    if (!row.household && !isProspect) await this.store.appStore.loadDirectory([this.avatarKey(row)]);
     const entry = row.household ? undefined : this.store.appStore.getDirectoryEntry(this.avatarKey(row));
     const delivery = this.store.deliveryByPerson().get(row.personKey);
     const options = createActionSheetOptions(row.name);

@@ -174,6 +174,7 @@ async function loadOrgEmails(ctx: BulkEmailContext): Promise<{ orgEmails: string
   query.push({ key: 'addressChannel', operator: '==', value: 'email' });
   const addresses = await ctx.firestoreService.getDataOnce<AddressModel>(AddressCollection, query, 'none');
   const orgEmails = addresses.map(a => a.email).filter(Boolean);
+  await ctx.appStore.loadDirectory([parentKey]);
   const favEmail = ctx.appStore.getDirectoryEntry(parentKey)?.favEmail ?? '';
   if (orgEmails.length === 0 && favEmail) orgEmails.push(favEmail);
   return { orgEmails, favOrgEmail: favEmail || orgEmails[0] || '' };

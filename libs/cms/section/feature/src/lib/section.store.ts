@@ -526,6 +526,7 @@ export const _SectionStore = signalStore(
 
         // the Versand lib is loaded only when a Versand starts: it carries the composer and its editor
         const { openBulkEmailFlow, toVersandRecipients } = await import('@okr/content-pdf-template-feature');
+        await store.appStore.loadDirectory(data.persons.map(p => `person.${p.okey}`));
         const recipients = toVersandRecipients(data.persons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
         // a mail is a snapshot: avatar:/icon: references become the picture they show now (spec 1.200)
         // (an avatar not cached yet is read first, so the mail does not get the default icon)
@@ -579,11 +580,14 @@ export const _SectionStore = signalStore(
           const { roomId } = await chat.requestGroupRoomAccess(EMERGENCY_GROUP_KEY);
           const name = currentUser.firstName + ' ' + currentUser.lastName;
           // Own number, read from the address-directory projection rather than the `addresses`
-          // vault: the projection is already streamed and is the registered-visible path, so
-          // this needs no vault read at all. Sending it is the caller's own disclosure —
-          // pressing the button is the consent, and the section text announces it.
+          // vault: the projection is the registered-visible path, so this needs no vault read at
+          // all. At most 3 seconds: a slow read must not hold back the alarm. Sending it is the
+          // caller's own disclosure — pressing the button is the consent, and the section text
+          // announces it.
           // It goes out as a tel: link, and the name as a chip that opens the person.
-          const phone = store.appStore.getDirectoryEntry(`person.${currentUser.personKey}`)?.favPhone ?? '';
+          const ownKey = `person.${currentUser.personKey}`;
+          await Promise.race([store.appStore.loadDirectory([ownKey]), new Promise(resolve => setTimeout(resolve, 3000))]);
+          const phone = store.appStore.getDirectoryEntry(ownKey)?.favPhone ?? '';
           // Asked for after the room is settled: the OS location prompt can sit there for a
           // while, and a denied or slow fix must still produce an alarm.
           const position = await this.getCurrentPosition();

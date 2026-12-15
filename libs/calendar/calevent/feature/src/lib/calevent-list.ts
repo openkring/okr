@@ -1492,6 +1492,7 @@ export class CalEventList implements OnInit {
   private async contactOrganiser(calevent: CalEventModel): Promise<void> {
     const organisers = this.otherOrganisers(calevent);
     if (organisers.length === 0) return;
+    await this.store.appStore.loadDirectory(organisers.map(o => `person.${o.key}`));
     // resolved here, not in the modal: the directory lookup lives in the store, and call/email
     // must be offered per SELECTED organiser rather than 'anyone on the event has a number'
     const phones: Record<string, string> = {};

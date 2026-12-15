@@ -112,6 +112,7 @@ export const NewsletterStore = signalStore(
     async openVersand(): Promise<void> {
       const group = store.group();
       if (!group || !store.canSee()) return;
+      await store.appStore.loadDirectory(store.subscribers().map(s => `person.${s.personKey}`));
       const recipients: VersandRecipient[] = store.subscribers().map((s) => ({
         personKey: s.personKey,
         name: s.personName,

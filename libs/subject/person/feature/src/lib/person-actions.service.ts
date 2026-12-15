@@ -75,6 +75,7 @@ export class PersonActionsService {
     entries.push(ACTION_SHEET_DIVIDER);
 
     // Kontaktieren…
+    await this.store.appStore.loadDirectory([`person.${person.okey}`]);
     const email = this.favEmail(person);
     const phone = this.favPhone(person);
     const isUser = full ? await this.store.isPersonUser(person.okey) : false;

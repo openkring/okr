@@ -443,6 +443,7 @@ export const PersonStore = signalStore(
 
         async copyEmailAddresses(readOnly = true): Promise<void> {
             const persons = store.filteredPersons();
+            await store.appStore.loadDirectory(persons.map(p => `person.${p.okey}`));
             const mainEmails = getMainEmailAddresses(persons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
 
             const ccQuery = getSystemQuery(store.tenantId());
@@ -487,6 +488,7 @@ export const PersonStore = signalStore(
          */
         async openCommCenter(): Promise<void> {
           const persons = store.filteredPersons();
+          await store.appStore.loadDirectory(persons.map(p => `person.${p.okey}`));
           const recipients = toVersandRecipients(persons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
           await openBulkEmailFlow({
             modalController: store.modalController,
@@ -598,7 +600,9 @@ export const PersonStore = signalStore(
         async showOnMap(person?: PersonModel): Promise<void> {
             if (!person) return;
             const parentKey = 'person.' + person.okey;
-            const postalAddress = readsAddressVault(store.currentUser(), parentKey)
+            const readsVault = readsAddressVault(store.currentUser(), parentKey);
+            if (!readsVault) await store.appStore.loadDirectory([parentKey]);
+            const postalAddress = readsVault
               ? pickCurrentFavoritePostal(await store.firestoreService.getDataOnce<AddressModel>(AddressCollection, [
                   { key: 'parentKey', operator: '==', value: parentKey },
                   { key: 'addressChannel', operator: '==', value: 'postal' }

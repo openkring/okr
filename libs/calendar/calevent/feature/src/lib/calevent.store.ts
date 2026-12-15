@@ -1021,6 +1021,7 @@ export const CalEventStore = signalStore(
           return;
         }
         const emails: Record<string, string> = {};
+        await store.appStore.loadDirectory(groups.flatMap(g => g.persons.map(p => `person.${p.key}`)));
         for (const person of groups.flatMap(g => g.persons)) {
           const email = store.appStore.getDirectoryEntry(`person.${person.key}`)?.favEmail;
           if (email) emails[person.key] = email;

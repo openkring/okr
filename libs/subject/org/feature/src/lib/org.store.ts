@@ -247,6 +247,7 @@ export const OrgStore = signalStore(
 
     async copyEmailAddresses(): Promise<void> {
       // contact data from the address-directory projection (spec 1.19 Phase 4)
+      await store.appStore.loadDirectory(store.filteredOrgs().map(org => `org.${org.okey}`));
       const allEmails = store.filteredOrgs().map((org) =>
         store.appStore.getDirectoryEntry(`org.${org.okey}`)?.favEmail);
       const emails = allEmails.filter((e) => e);
@@ -262,6 +263,7 @@ export const OrgStore = signalStore(
      * its own (key `org.<okey>`), reached by email or post — an org has no account, so no In-App.
      */
     async openCommCenter(): Promise<void> {
+      await store.appStore.loadDirectory(store.filteredOrgs().map(org => `org.${org.okey}`));
       const recipients = toOrgVersandRecipients(store.filteredOrgs(), (org) => store.appStore.getDirectoryEntry(`org.${org.okey}`)?.favEmail);
       await openBulkEmailFlow({
         modalController: store.modalController,

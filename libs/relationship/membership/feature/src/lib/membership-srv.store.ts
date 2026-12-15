@@ -397,6 +397,9 @@ export const MembershipSrvStore = signalStore(
       // pairer gives every Regasoft record to at most one entry, current memberships first (Task 9 0a).
       const pairer = makeSrvPairer(regasoftContacts, leftContacts);
 
+      // email and phone of the members (address-directory projection)
+      await store.appStore.loadDirectory();
+
       const processedParentKeys    = new Set<string>();
       const index: SrvIndex[] = [];
 
