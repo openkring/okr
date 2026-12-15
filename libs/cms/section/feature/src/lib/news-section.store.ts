@@ -54,35 +54,19 @@ export const NewsStore = signalStore(
             // A read by document id bypasses the `tenants array-contains` filter, and
             // `pages` is world-readable in firestore.rules — so the tenant check has to
             // happen here or a foreign tenant's blog leaks into this app.
-            if (!belongsToTenant(page, tenantId)) return of([] as (SectionModel | undefined)[]);
-            if (!page?.sections?.length) return of([] as (SectionModel | undefined)[]);
+            if (!belongsToTenant(page, tenantId)) return of([] as SectionModel[]);
+            if (!page?.sections?.length) return of([] as SectionModel[]);
 
-            // 2. Resolve the page's sections out of the tenant-scoped collection stream instead
-            //    of opening one live document subscription per section. The old code did
-            //    `page.sections.map(readModel)` + combineLatest, which on scs meant 23 permanent
-            //    WebChannel document streams for a teaser that shows 5 items — 23 of the
-            //    dashboard's 43 subscriptions, and the bulk of its Firestore main-thread time
-            //    (spec 1.53). `list()` is already open on the dashboard (the census counts 16
-            //    subscribers), so reusing it costs nothing and adds no subscription.
-            //
-            //    It is also the SAFER read: `list()` carries `tenants array-contains-any` in the
-            //    query, so a foreign tenant's section can no longer be resolved at all — where a
-            //    read by document id bypassed that filter and needed the client-side check below.
-            return store.sectionService.list().pipe(
-              map(all => {
-                const byKey = new Map(all.map(sec => [sec.okey, sec]));
-                // page.sections is a CURATED, ORDERED subset — not "all articles of the tenant"
-                // (scs has >40 published article sections but lists 23 here). Keep its order.
-                return page.sections.map(sectionKey => byKey.get(replaceSubstring(sectionKey, '@TID@', tenantId)));
-              })
-            );
+            // 2. Read exactly the sections of the blog page, live and in its curated order. Not one
+            //    document stream per section (23 on scs for a teaser of 5 items, spec 1.53), and not
+            //    the whole collection either: nothing else on the dashboard loads it any more.
+            return store.sectionService.listByKeys(page.sections.map(key => replaceSubstring(key, '@TID@', tenantId)));
           }),
           map(sections => {
-            // 3. Keep only this tenant's published article sections. The tenant check is now
-            //    redundant (the query filters it) but stays as a belt-and-braces guard.
+            // 3. Keep only this tenant's published article sections (listByKeys checks the tenant too).
             const articles = sections.filter(
               (s): s is ArticleSection =>
-                !!s && s.type === 'article' && !s.isArchived && s.state === 'published' && belongsToTenant(s, tenantId)
+                s.type === 'article' && !s.isArchived && s.state === 'published' && belongsToTenant(s, tenantId)
             );
             const tagged = filterNewsByTag(articles, tag);
             return maxItems !== undefined ? tagged.slice(0, maxItems) : tagged;

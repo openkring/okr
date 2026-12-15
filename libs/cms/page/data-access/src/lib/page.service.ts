@@ -103,4 +103,9 @@ export class PageService {
   public list(orderBy = 'name', sortOrder = 'asc'): Observable<PageModel[]> {
     return this.firestoreService.searchData<PageModel>(PageCollection, getSystemQuery(this.env.tenantId), orderBy, sortOrder);
   }
+
+  /** One-shot, consistent read (no cache-first race). Promise counterpart to {@link list}. */
+  public listOnce(orderBy = 'name', sortOrder = 'asc'): Promise<PageModel[]> {
+    return this.firestoreService.getDataOnce<PageModel>(PageCollection, getSystemQuery(this.env.tenantId), orderBy, sortOrder);
+  }
 }

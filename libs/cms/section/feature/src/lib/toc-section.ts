@@ -1,10 +1,13 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { IonCard, IonCardContent, IonItem, IonLabel, IonList } from '@ionic/angular';
 
 import { PageModel, SectionModel, TocSection } from '@okr/shared-models';
 import { tocEntries, withTocDefaults } from '@okr/cms-section-util';
 import { PageService } from '@okr/cms-page-data-access';
+import { SectionService } from '@okr/cms-section-data-access';
+import { forkKeyFor, replaceSubstring } from '@okr/shared-util-core';
+import { resourceParams } from '@okr/shared-util-angular';
 import { OptionalCardHeader, Spinner } from '@okr/shared-ui';
 
 import { SectionStore } from './section.store';
@@ -59,6 +62,7 @@ import { SectionStore } from './section.store';
 })
 export class TocSectionComponent {
   protected readonly store = inject(SectionStore);
+  private readonly sectionService = inject(SectionService);
   private readonly pages = toSignal(inject(PageService).list(), { initialValue: [] as PageModel[] });
 
   // inputs
@@ -72,18 +76,24 @@ export class TocSectionComponent {
   protected readonly numbered = computed(() => withTocDefaults(this.section()?.properties).numbered);
 
   /** Sections of the page containing this TOC, in page order. */
-  private readonly pageSections = computed(() => {
-    const okey = this.section()?.okey;
-    if (!okey) return [] as SectionModel[];
-    const page = this.pages().find(p => p.sections?.includes(okey));
-    const sections = this.store.sections() ?? [];
-    return (page?.sections ?? [])
-      .map(key => sections.find(s => s.okey === key))
-      .filter((s): s is SectionModel => !!s);
+  private readonly pageSectionsResource = rxResource({
+    params: resourceParams(() => {
+      const okey = this.section()?.okey;
+      const page = okey ? this.pages().find(p => p.sections?.includes(okey)) : undefined;
+      return { keys: (page?.sections ?? []).map(key => replaceSubstring(key, '@TID@', this.store.tenantId())) };
+    }),
+    stream: ({ params }) => this.sectionService.listByKeys(params.keys),
+    defaultValue: [] as SectionModel[]
+  });
+
+  /** The selected sections; a section this tenant has its own copy of is listed under the copy's key. */
+  private readonly config = computed(() => {
+    const config = withTocDefaults(this.section()?.properties);
+    return { ...config, sectionKeys: config.sectionKeys.flatMap(key => [key, forkKeyFor(key, this.store.tenantId())]) };
   });
 
   protected readonly entries = computed(() => tocEntries(
-    this.pageSections(), this.section()?.properties, this.section()?.okey,
+    this.pageSectionsResource.value(), this.config(), this.section()?.okey,
     this.store.appStore.currentUser(), this.editMode()
   ));
 

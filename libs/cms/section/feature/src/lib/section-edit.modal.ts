@@ -246,8 +246,8 @@ export class SectionEditModal {
   protected albumStyles = computed(() => this.appStore.getCategory('album_style'));
 
   /**
-   * The CMS store, created on first use and never in journal mode: its sectionsResource lists every section of
-   * the tenant as soon as it exists (ruling P3). Created outside the reading reactive context (untracked), as a
+   * The CMS store, created on first use and never in journal mode, which must not touch
+   * the CMS (ruling P3). Created outside the reading reactive context (untracked), as a
    * signal store must not be built inside a computed.
    */
   protected readonly store = computed(() => this.journalMode() ? undefined : untracked(() => this.injector.get(SectionStore)));

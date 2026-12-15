@@ -5,10 +5,13 @@ import { ENV } from "@okr/shared-config";
 import { FirestoreService, type CheckedDecision, type CheckedWriteResult } from "@okr/shared-data-access";
 import { I18nService } from "@okr/shared-i18n";
 import { DbQuery, SectionCollection, SectionModel, UserModel } from "@okr/shared-models";
-import { addSystemQueries, forkKeyFor, getSystemQuery, isOwnedBy } from "@okr/shared-util-core";
+import { addSystemQueries, belongsToTenant, forkKeyFor, getSystemQuery, isOwnedBy } from "@okr/shared-util-core";
 
 import { compactSectionForSave, getSectionIndex } from "@okr/cms-section-util";
 import { PFX } from "./scope";
+
+/** Firestore allows 30 values in one `in` filter; each key is looked up as itself and as the tenant's copy. */
+const KEYS_PER_QUERY = 15;
 
 @Injectable({
     providedIn: 'root'
@@ -132,6 +135,27 @@ export class SectionService {
   public query(dbQuery: DbQuery[], orderBy = 'name', sortOrder = 'asc'): Observable<SectionModel[]> {
     const _dbQuery = addSystemQueries(dbQuery, this.env.tenantId);
     return this.firestoreService.searchData<SectionModel>(SectionCollection, _dbQuery, orderBy, sortOrder);
+  }
+
+  /**
+   * Live read of the given sections, in the order of the keys; a missing or foreign section is left out.
+   * Same own-beats-shared ladder as {@link read}, but with one listener per 15 keys instead of two per
+   * key, and without reading the whole collection as {@link list} does.
+   * @param keys section keys without placeholders (@TID@ already replaced)
+   */
+  public listByKeys(keys: string[]): Observable<SectionModel[]> {
+    const tenantId = this.env.tenantId;
+    const wanted = [...new Set(keys.filter(key => !!key))];
+    if (wanted.length === 0) return of([]);
+    const chunks: string[][] = [];
+    for (let i = 0; i < wanted.length; i += KEYS_PER_QUERY) chunks.push(wanted.slice(i, i + KEYS_PER_QUERY));
+    return combineLatest(chunks.map(chunk => this.firestoreService.searchData<SectionModel>(
+      SectionCollection, [{ key: '__name__', operator: 'in', value: chunk.flatMap(key => [key, forkKeyFor(key, tenantId)]) }], 'none'))
+    ).pipe(map(results => {
+      // read by document id: the query filters neither tenant nor archive, so it is done here
+      const byKey = new Map(results.flat().filter(s => !s.isArchived && belongsToTenant(s, tenantId)).map(s => [s.okey, s]));
+      return wanted.map(key => byKey.get(forkKeyFor(key, tenantId)) ?? byKey.get(key)).filter((s): s is SectionModel => !!s);
+    }));
   }
 
   /*-------------------------- SEARCH --------------------------------*/

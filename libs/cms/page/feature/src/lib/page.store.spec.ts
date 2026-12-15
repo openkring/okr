@@ -115,12 +115,23 @@ describe('PageStore', () => {
     expect(store.pageId()).toBe('p42');
   });
 
+  it('shows a page without reading the list of all pages', async () => {
+    const service = pageServiceMock([]);
+    store = makeStore(service);
+    store.setPageId('p42');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(service.read).toHaveBeenCalledWith('p42');
+    expect(service.list).not.toHaveBeenCalled();
+    expect(store.isLoading()).toBe(false);
+  });
+
   it('filteredPages filters the loaded pages by search term', async () => {
     const pages = [
       { okey: '1', index: 'home', name: 'Home', type: 'content', state: 'published', tags: '', sections: [] },
       { okey: '2', index: 'about', name: 'About', type: 'content', state: 'published', tags: '', sections: [] }
     ];
     store = makeStore(pageServiceMock(pages));
+    store.loadList();
     await TestBed.inject(ApplicationRef).whenStable();
     expect(store.pagesCount()).toBe(2);
     store.setSearchTerm('home');
@@ -139,6 +150,7 @@ describe('PageStore', () => {
 
   it('sets error state when the pages stream fails', async () => {
     store = makeStore({ ...pageServiceMock(), list: vi.fn(() => mockError('load failed')) });
+    store.loadList();
     await TestBed.inject(ApplicationRef).whenStable();
     expect(store.isError()).toBe(true);
   });

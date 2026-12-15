@@ -59,6 +59,10 @@ export class SectionSelectModal {
   protected filteredSections = computed(() => this.store.selFilteredSections() ?? []);
   protected isLoading = computed(() => this.store.isLoading());  
   
+  constructor() {
+    this.store.loadList();
+  }
+
   protected select(sectionKey: string): Promise<boolean> {
     return dismissOverlay(this.store.modalController, sectionKey, 'confirm');
   }

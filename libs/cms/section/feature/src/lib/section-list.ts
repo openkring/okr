@@ -145,6 +145,10 @@ export class SectionAllList {
   protected readOnly = computed(() => !hasRole('contentAdmin', this.currentUser()));
   protected states = computed(() => this.store.appStore.getCategory('content_state'));
 
+  constructor() {
+    this.store.loadList();
+  }
+
   protected sortIcon(field: SectionSortField): string {
     if (this.sortField() !== field) return '';
     return this.sortAsc() ? ' ↑' : ' ↓';

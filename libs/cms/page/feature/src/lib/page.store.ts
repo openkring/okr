@@ -29,6 +29,8 @@ import { PagePrintService } from './page-print.service';
 export type PageState = {
   pageId: string;
   sectionId: string;
+  /** the full list is loaded only for the screen that shows it, see loadList() */
+  listRequested: boolean;
 
   // filters
   searchTerm: string;
@@ -40,6 +42,7 @@ export type PageState = {
 export const initialState: PageState = {
   pageId: '',
   sectionId: '',
+  listRequested: false,
 
   // filters
   searchTerm: '',
@@ -85,7 +88,8 @@ export const _PageStore = signalStore(
       // einem Firestore-Live-Stream und bekommt bei jeder Aktualisierung (Rollen, Profil, Auth)
       // eine neue Referenz. Als Objekt im Schlüssel liess das die Ressource jedes Mal komplett
       // neu anlaufen — gemessen dreimal pro Seitenaufruf (Befund B5).
-      params: resourceParams(() => ({ userKey: store.currentUser()?.okey ?? '' })),
+      // listRequested false = idle: a page view needs its own page only, not every page of the tenant.
+      params: resourceParams(() => store.listRequested() ? { userKey: store.currentUser()?.okey ?? '' } : undefined),
       stream: () => {
         const currentUser = store.currentUser();
         return store.pageService.list().pipe(
@@ -163,17 +167,18 @@ export const _PageStore = signalStore(
   })),
 
   withComputed((state) => {
+    const matchesFilter = (page: PageModel): boolean =>
+      nameMatches(page.index, state.searchTerm()) &&
+      nameMatches(page.type, state.selectedType()) &&
+      nameMatches(page.state, state.selectedState()) &&
+      chipMatches(page.tags, state.selectedTag());
     return {
       // pages
       pages: computed(() => state.pagesResource.value()),
       pagesCount: computed(() => state.pagesResource.value()?.length ?? 0), 
       filteredPages: computed(() => 
-        state.pagesResource.value()?.filter((page: PageModel) => 
-          nameMatches(page.index, state.searchTerm()) &&
-          nameMatches(page.type, state.selectedType()) &&
-          nameMatches(page.state, state.selectedState()) &&
-          chipMatches(page.tags, state.selectedTag())
-      )),
+        state.pagesResource.value()?.filter(matchesFilter)),
+      matchesFilter: computed(() => matchesFilter),
       // page
       page: computed(() => state.pageResource.value()?.page ?? undefined),
       meta: computed(() => state.pageResource.value()?.page?.meta),
@@ -181,14 +186,21 @@ export const _PageStore = signalStore(
       pageSections: computed(() => state.pageResource.value()?.sections ?? []),
       sectionTypes: computed(() => state.appStore.getCategory('section_type')),
 
-      isLoading: computed(() => state.pagesResource.isLoading() || state.pageResource.isLoading()),
+      /** the page on screen is loading; the list has its own flag, so it never holds up a page */
+      isLoading: computed(() => state.pageResource.isLoading()),
+      isListLoading: computed(() => state.pagesResource.isLoading()),
     };
   }),
 
   withMethods((store) => {
     return {
       reset() {
-        patchState(store, { ...initialState });
+        patchState(store, { ...initialState, listRequested: store.listRequested() });
+      },
+
+      /** Load all pages of the tenant. Call it from a screen that lists them; pages() stays undefined without it. */
+      loadList() {
+        patchState(store, { listRequested: true });
       },
 
       reload() {
@@ -577,7 +589,8 @@ export const _PageStore = signalStore(
        * (okey, name, type, state, tags); any other value downloads pretty JSON.
        */
       async export(type: string): Promise<void> {
-        const pages = store.filteredPages() ?? [];
+        // offered on single pages too, where the list is not loaded
+        const pages = store.filteredPages() ?? (await store.pageService.listOnce()).filter(store.matchesFilter());
         if (type === 'csv') {
           const rows = [
             ['okey', 'name', 'type', 'state', 'tags'],

@@ -125,12 +125,26 @@ describe('SectionStore', () => {
     expect(store.sectionId()).toBe('s42');
   });
 
+  it('does not read all sections until a screen asks for the list', async () => {
+    const service = sectionServiceMock([]);
+    store = makeStore(service);
+    await TestBed.inject(ApplicationRef).whenStable();
+    store.reload();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(service.list).not.toHaveBeenCalled();
+    store.loadList();
+    store.reset();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(service.list).toHaveBeenCalled();
+  });
+
   it('filteredSections filters the loaded sections by search term', async () => {
     const sections = [
       { okey: '1', index: 'hero', type: 'article', state: 'published', tags: '' },
       { okey: '2', index: 'intro', type: 'article', state: 'published', tags: '' }
     ];
     store = makeStore(sectionServiceMock(sections));
+    store.loadList();
     await TestBed.inject(ApplicationRef).whenStable();
     expect(store.sectionsCount()).toBe(2);
     store.setSearchTerm('hero');
@@ -148,6 +162,7 @@ describe('SectionStore', () => {
 
   it('sets error state when the sections stream fails', async () => {
     store = makeStore({ ...sectionServiceMock(), list: vi.fn(() => mockError('load failed')) });
+    store.loadList();
     await TestBed.inject(ApplicationRef).whenStable();
     expect(store.isError()).toBe(true);
   });

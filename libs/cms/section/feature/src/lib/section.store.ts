@@ -32,6 +32,8 @@ export type Coordinates = {
 
 export type SectionState = {
   sectionId: string;
+  /** the full list is loaded only for the screens that show it, see loadList() */
+  listRequested: boolean;
 
   // filters
   searchTerm: string;
@@ -43,6 +45,7 @@ export type SectionState = {
 
 export const initialState: SectionState = {
   sectionId: '',
+  listRequested: false,
   searchTerm: '',
   selSearchTerm: '',
   selectedTag: '',
@@ -89,6 +92,8 @@ export const _SectionStore = signalStore(
   })),
   withProps((store) => ({
     sectionsResource: rxResource({
+      // undefined = idle: this store sits on every page, and the list is every section of the tenant
+      params: () => store.listRequested() || undefined,
       stream: () => {
         return store.sectionService.list().pipe(
           catchError(error => {
@@ -154,8 +159,13 @@ export const _SectionStore = signalStore(
     let opening = false;
     return {
       reset() {
-        patchState(store, initialState);
+        patchState(store, { ...initialState, listRequested: store.listRequested() });
         this.reload();
+      },
+
+      /** Load all sections of the tenant. Call it from a screen that lists them; sections() stays undefined without it. */
+      loadList() {
+        patchState(store, { listRequested: true });
       },
 
       reload() {

@@ -144,7 +144,7 @@ export class PageList {
   protected hasMore = computed(() => this.visibleCount() < this.filteredPages().length);
   protected pagesCount = computed(() => this.store.pagesCount());
   protected selectedPagesCount = computed(() => this.filteredPages().length);
-  protected isLoading = computed(() => this.store.isLoading());
+  protected isLoading = computed(() => this.store.isListLoading());
   protected tags = computed(() => this.store.getTags());
   protected types = computed(() => this.store.appStore.getCategory('page_type'));
   protected states = computed(() => this.store.appStore.getCategory('content_state'));
@@ -153,6 +153,10 @@ export class PageList {
 
   // passing constants to the template
   private imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
+
+  constructor() {
+    this.store.loadList();
+  }
 
   /******************************** incremental rendering ******************************************* */
   protected loadMore(event: InfiniteScrollCustomEvent): void {

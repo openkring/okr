@@ -251,7 +251,7 @@ export class BlogPage {
   protected async showActions(sectionId: string): Promise<void> {
     if (!this.editMode()) return;
     const id = replaceSubstring(sectionId, '@TID@', this.tenantId());
-    const section = this.sectionStore.sections()?.find(s => s.okey === id);
+    const section = this.store.pageSections().find(s => s.okey === id);
     if (!section) return;
     this.sectionStore.setSectionId(id);
 

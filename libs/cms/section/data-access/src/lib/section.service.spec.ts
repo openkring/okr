@@ -97,6 +97,24 @@ describe('SectionService', () => {
     await expect(firstValueFrom(service.read('a'))).resolves.toBe(mine);
   });
 
+  it('listByKeys() keeps the key order, prefers the own copy, and drops archived, foreign and missing sections', async () => {
+    const make = (okey: string, over: Partial<SectionModel> = {}) => ({ ...IFRAME_SECTION_SHAPE, okey, tenants: ['system'], isArchived: false, ...over }) as SectionModel;
+    const own = make(`b_${tenantId}`, { tenants: [tenantId] });
+    const stored = [make('a'), make('b'), own, make('old', { isArchived: true }), make('foreign', { tenants: ['other'] }), make('c')];
+    firestore.searchData.mockReturnValue(of(stored));
+    const result = await firstValueFrom(service.listByKeys(['c', 'b', 'missing', 'old', 'foreign', 'a']));
+    expect(result.map(s => s.okey)).toEqual(['c', `b_${tenantId}`, 'a']);
+  });
+
+  it('listByKeys() stays within the 30 values of an `in` filter and reads nothing for no keys', async () => {
+    await expect(firstValueFrom(service.listByKeys([]))).resolves.toEqual([]);
+    expect(firestore.searchData).not.toHaveBeenCalled();
+    await firstValueFrom(service.listByKeys(Array.from({ length: 23 }, (_, i) => `k${i}`)));
+    const sizes = firestore.searchData.mock.calls.map(call => call[1][0].value.length);
+    expect(sizes).toEqual([30, 16]);
+    expect(firestore.searchData.mock.calls[0][2]).toBe('none');
+  });
+
   it('propagates errors from the underlying write', async () => {
     firestore.deleteModel.mockRejectedValueOnce(new Error('boom'));
     await expect(service.delete(section())).rejects.toThrow('boom');
