@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, input, linkedSignal, s
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs/operators';
-import { ActionSheetController, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonItemDivider, IonLabel, IonList, IonMenuButton, IonPopover, IonRefresher, IonRefresherContent, IonTitle, IonToolbar } from '@ionic/angular';
+import { ActionSheetController, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonItemDivider, IonLabel, IonList, IonMenuButton, IonPopover, IonProgressBar, IonRefresher, IonRefresherContent, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { ConnectionStatusButton, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
@@ -27,7 +27,7 @@ import { AvatarDisplay } from '@okr/avatar-ui';
     Spinner, EmptyList, ListFilter, AvatarDisplay, Menu, ConnectionStatusButton,
     IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonMenuButton,
     IonIcon, IonContent, IonList, IonItem, IonLabel, IonItemDivider, IonPopover,
-    IonFab, IonFabButton, IonRefresher, IonRefresherContent
+    IonFab, IonFabButton, IonRefresher, IonRefresherContent, IonInfiniteScroll, IonInfiniteScrollContent, IonProgressBar
   ],
   providers: [TripStore],
   template: `
@@ -87,6 +87,9 @@ import { AvatarDisplay } from '@okr/avatar-ui';
           [states]="isPrivileged() ? states() : undefined" [selectedState]="selectedState()"
           (stateChanged)="store.setSelectedState($event)"
         />
+        @if (store.isLoading() && store.filteredTrips().length > 0) {
+          <ion-progress-bar type="indeterminate" />
+        }
       </ion-toolbar>
     </ion-header>
 
@@ -95,10 +98,12 @@ import { AvatarDisplay } from '@okr/avatar-ui';
       <ion-refresher slot="fixed" (ionRefresh)="reload($event)">
         <ion-refresher-content />
       </ion-refresher>
-      @if (store.isLoading()) {
-        <okr-spinner />
-      } @else if (store.filteredTrips().length === 0) {
-        <okr-empty-list [message]="store.i18n.empty()" />
+      @if (store.filteredTrips().length === 0) {
+        @if (store.isLoading()) {
+          <okr-spinner />
+        } @else {
+          <okr-empty-list [message]="store.i18n.empty()" />
+        }
       } @else {
         <ion-list lines="inset">
           @for (day of store.groupedByDay(); track day.date) {
@@ -126,6 +131,15 @@ import { AvatarDisplay } from '@okr/avatar-ui';
             }
           }
         </ion-list>
+      }
+      @if (store.canLoadEarlier()) {
+        <!-- the infinite scroll never fires on a list shorter than the screen, hence the row as well -->
+        <ion-item button lines="none" [detail]="false" [disabled]="store.isLoading()" (click)="store.loadEarlier()">
+          <ion-label color="primary" class="ion-text-center">{{ store.i18n.load_earlier() }}</ion-label>
+        </ion-item>
+        <ion-infinite-scroll (ionInfinite)="onInfinite($event)">
+          <ion-infinite-scroll-content />
+        </ion-infinite-scroll>
       }
       @if (store.locked()) {
         <!-- Remotely locked by an admin: the list stays readable, nothing can be written. The
@@ -238,7 +252,18 @@ export class TripList {
   // wall clock shown next to the connection dot, ticked every 10s (hh:mm needs no finer resolution)
   protected readonly currentTime = signal(getCurrentTime());
 
+  /** The infinite scroll waiting for the month it asked for. */
+  private pendingInfinite: HTMLIonInfiniteScrollElement | undefined;
+
   constructor() {
+    // read earlierMonths too: a cached month arrives without isLoading ever changing
+    effect(() => {
+      this.store.earlierMonths();
+      if (this.store.isLoading() || !this.pendingInfinite) return;
+      void this.pendingInfinite.complete();
+      this.pendingInfinite = undefined;
+    });
+
     const clockId = setInterval(() => this.currentTime.set(getCurrentTime()), 10_000);
     inject(DestroyRef).onDestroy(() => clearInterval(clockId));
 
@@ -255,6 +280,11 @@ export class TripList {
   private readonly reloadOnWake = (): void => {
     if (!document.hidden) this.store.tripsResource.reload();
   };
+
+  protected onInfinite(event: Event): void {
+    this.pendingInfinite = event.target as HTMLIonInfiniteScrollElement;
+    this.store.loadEarlier();
+  }
 
   /** Manual refresh (pull-to-refresh). Completes at once — the spinner is driven by store.isLoading(). */
   protected reload(event?: CustomEvent): void {

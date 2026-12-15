@@ -3,6 +3,7 @@
   "trips": "Salidas",
   "desc": "Antes de la salida, registre aquí en el cuaderno de bitácora su salida prevista. Con ello indica hacia dónde desea remar, con qué embarcación y con qué remeros. Por motivos de seguridad, esto es importante para que podamos encontrarle más rápido en caso de una posible emergencia. Además, otros miembros pueden ver qué embarcaciones ya están reservadas. Después de la salida, cierre su salida. Su salida se registra entonces automáticamente en las estadísticas de las embarcaciones.",
   "empty": "No se han encontrado salidas.",
+  "loadEarlier": "Cargar salidas anteriores",
   "create": {
     "label": "Registrar nueva salida",
     "conf": "La salida se ha guardado.",

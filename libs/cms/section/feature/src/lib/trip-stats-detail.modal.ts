@@ -1,30 +1,30 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { IonContent, IonItem, IonLabel, IonList, IonToolbar } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
 import { TripModel } from '@okr/shared-models';
 import { PrettyDatePipe } from '@okr/shared-pipes';
-import { EmptyList, Header, YearSelect } from '@okr/shared-ui';
+import { EmptyList, Header, Spinner, YearSelect } from '@okr/shared-ui';
 import { getYear, getYearList } from '@okr/shared-util-core';
-import { yearMatches } from '@okr/shared-categories';
 
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { TripService } from '@okr/trip-data-access';
+import { tripYearRange } from '@okr/trip-util';
 
 import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 import { StatsRow } from './trip-stats-section.store';
 
 /**
  * Drill-down of one trip-stats row: every trip the person took part in, or every trip done with
- * the boat, for the selected year. Newest first — TripService.list() already orders by startDate desc.
+ * the boat, for the selected year. Newest first — TripService.listRange() already orders by startDate desc.
  */
 @Component({
   selector: 'okr-trip-stats-detail-modal',
   standalone: true,
   imports: [
     PrettyDatePipe,
-    Header, AvatarToolbar, YearSelect, EmptyList,
+    Header, AvatarToolbar, YearSelect, EmptyList, Spinner,
     IonContent, IonToolbar, IonList, IonItem, IonLabel,
   ],
   template: `
@@ -40,7 +40,9 @@ import { StatsRow } from './trip-stats-section.store';
       <okr-year-select [(selectedYear)]="year" [years]="years" [readOnly]="false" />
     </ion-toolbar>
     <ion-content>
-      @if(trips().length === 0) {
+      @if(isLoading()) {
+        <okr-spinner />
+      } @else if(trips().length === 0) {
         <okr-empty-list [message]="i18n.tripstats_detail_empty()" />
       } @else {
         <ion-list lines="inset">
@@ -74,14 +76,18 @@ export class TripStatsDetailModal {
   protected readonly years = getYearList(getYear(), 5);
   protected readonly isBoat = computed(() => this.contentType() === 'boat');
 
-  private readonly allTrips = toSignal(inject(TripService).list(), { initialValue: [] as TripModel[] });
+  private readonly tripService = inject(TripService);
+  private readonly yearTrips = rxResource({
+    params: () => tripYearRange(this.year()),
+    stream: ({ params }) => this.tripService.listRange(params.from, params.to),
+  });
+  protected readonly isLoading = computed(() => this.yearTrips.isLoading());
 
   protected readonly trips = computed(() => {
     const key = this.row().key;
     const isBoat = this.isBoat();
-    return this.allTrips().filter(trip =>
+    return (this.yearTrips.value() ?? []).filter(trip =>
       trip.state !== 'deleted' &&
-      yearMatches(trip.startDate, this.year()) &&
       (isBoat
         ? trip.resource?.key === key
         : trip.participants.some(p => p.key === key))

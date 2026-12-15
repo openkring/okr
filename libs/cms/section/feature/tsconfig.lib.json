@@ -58,6 +58,7 @@
     { "path": "../../../geo/location/data-access/tsconfig.lib.json" },
     { "path": "../../../geo/location/util/tsconfig.lib.json" },
     { "path": "../../../geo/trip/data-access/tsconfig.lib.json" },
+    { "path": "../../../geo/trip/util/tsconfig.lib.json" },
     { "path": "../../../geo/weather/feature/tsconfig.lib.json" },
     { "path": "../../../mobility/transit/feature/tsconfig.lib.json" },
     { "path": "../../../project/task/data-access/tsconfig.lib.json" },

@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { combineLatest, map, Observable } from 'rxjs';
 import { deleteField } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
@@ -9,7 +9,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { NON_TRACKER_TRIP_TYPES, TripCollection, TripModel, UserModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
 
-import { getTripIndex, newTripName, withoutTrackLink } from '@okr/trip-util';
+import { getTripIndex, mergeTrips, newTripName, OPEN_TRIP_STATES, TripRange, withoutTrackLink } from '@okr/trip-util';
 import { PFX } from './scope';
 
 /** Payload of the `reportIncident` callable — mirrors ReportIncidentData in apps/functions/src/trip/report.ts. */
@@ -51,10 +51,39 @@ export class TripService {
     return (result.data as { event: string }).event;
   }
 
+  /** Every trip of the tenant (thousands): only for a screen that really shows them all. Otherwise use listRange(). */
   public list(orderBy = 'startDate', sortOrder: 'asc' | 'desc' = 'desc'): Observable<TripModel[]> {
     return this.firestoreService.searchData<TripModel>(
       TripCollection, [...getSystemQuery(this.env.tenantId), { key: 'type', operator: 'in', value: NON_TRACKER_TRIP_TYPES }], orderBy, sortOrder
     );
+  }
+
+  /** The trips whose startDate lies in the range, newest first. Without `to` the range stays open. */
+  public listRange(from: string, to?: string): Observable<TripModel[]> {
+    return this.firestoreService.searchData<TripModel>(TripCollection, [
+      ...getSystemQuery(this.env.tenantId),
+      { key: 'type', operator: 'in', value: NON_TRACKER_TRIP_TYPES },
+      { key: 'startDate', operator: '>=', value: from },
+      ...(to ? [{ key: 'startDate', operator: '<=', value: to }] : []),
+    ], 'startDate', 'desc');
+  }
+
+  /** The trips of several ranges, one listener each (see getTripRanges); undefined = no bound, load them all. */
+  public listRanges(ranges: TripRange[] | undefined): Observable<TripModel[]> {
+    if (!ranges) return this.list();
+    return combineLatest(ranges.map(range => this.listRange(range.from, range.to))).pipe(map(mergeTrips));
+  }
+
+  /**
+   * The trips that are still on the water, whatever their date: a boat is blocked by its open trip
+   * even when that trip is older than the loaded months. orderBy 'none' needs no composite index.
+   */
+  public listOpen(): Observable<TripModel[]> {
+    return this.firestoreService.searchData<TripModel>(TripCollection, [
+      ...getSystemQuery(this.env.tenantId),
+      { key: 'type', operator: 'in', value: NON_TRACKER_TRIP_TYPES },
+      { key: 'state', operator: 'in', value: OPEN_TRIP_STATES },
+    ], 'none');
   }
 
   public read(key: string): Observable<TripModel | undefined> {

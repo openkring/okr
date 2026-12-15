@@ -3,6 +3,7 @@
   "trips": "Uscite",
   "desc": "Prima dell'uscita, registra qui nel giornale di bordo la tua uscita pianificata. Indichi così dove desideri remare, con quale imbarcazione e con quali rematori. Per motivi di sicurezza questo è importante, affinché possiamo trovarti più rapidamente in caso di un'eventuale emergenza. Inoltre, altri membri possono vedere quali imbarcazioni sono già prenotate. Dopo l'uscita, chiudi la tua uscita. La tua uscita viene poi automaticamente registrata nelle statistiche delle imbarcazioni.",
   "empty": "Non è stata trovata nessuna uscita.",
+  "loadEarlier": "Carica uscite precedenti",
   "create": {
     "label": "Registra nuova uscita",
     "conf": "L'uscita è stata salvata.",

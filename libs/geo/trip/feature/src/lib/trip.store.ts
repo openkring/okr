@@ -1,4 +1,4 @@
-import { computed, inject, Injector } from '@angular/core';
+import { computed, inject, Injector, linkedSignal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ActionSheetController, ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
@@ -8,7 +8,7 @@ import { ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, KioskStatus, KioskStatusService, LocationSelectResult, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { AvatarInfo, PersonModel, ReservationModel, TaskModel, TripModel, UserModel } from '@okr/shared-models';
-import { AlertService } from '@okr/shared-util-angular';
+import { AlertService, resourceParams } from '@okr/shared-util-angular';
 import { chatBlockedAlertMessage, fill, getAvatarInfoForCurrentUser, getFullName, getYear, hasRole, isChatBlockedError, isKioskOnly, nameMatches } from '@okr/shared-util-core';
 import { yearMatches } from '@okr/shared-categories';
 
@@ -20,7 +20,7 @@ import { LocationService } from '@okr/location-data-access';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 
 import { TripService } from '@okr/trip-data-access';
-import { copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, groupTripsByDay, isCoxOptional, matchesStateFilter, newTrip, toCoxedType, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
+import { copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, getTripRanges, groupTripsByDay, hasEarlierTripMonths, isCoxOptional, matchesStateFilter, mergeTrips, newTrip, toCoxedType, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
 
 
 /**
@@ -56,6 +56,7 @@ export type TripState = {
   searchTerm: string;
   selectedState: string;
   selectedYear: number;
+  earlierMonths: number; // months loaded on top of the two newest ones (see getTripRanges)
   locationType: string;
   type: string; // trip type / list partition (a `trip_type` category value, driven by the list's listId)
 };
@@ -64,6 +65,7 @@ const initialState: TripState = {
   searchTerm: '',
   selectedState: 'all',
   selectedYear: getYear(), // initialize to current year to match ListFilter default
+  earlierMonths: 0,
   locationType: 'logbuch',
   type: 'logbuch'
 };
@@ -90,12 +92,24 @@ export const TripStore = signalStore(
   withProps(store => ({
     i18n: store.i18nService.translateAll(TRIP_I18N_KEYS),
   })),
+  withComputed(store => ({
+    // a search term or a state filter must find every trip of the selected year, not only the loaded months
+    monthsToLoad: computed(() =>
+      store.searchTerm().trim().length > 0 || store.selectedState() !== 'all' ? 12 : store.earlierMonths()),
+  })),
   withProps(store => ({
     tripsResource: rxResource({
-      params: () => ({ 
-        tenantId: store.appStore.tenantId() 
-      }),
-      stream: () => store.tripService.list(),
+      params: resourceParams(() => ({
+        tenantId: store.appStore.tenantId(),
+        ranges: getTripRanges(store.selectedYear(), store.monthsToLoad()),
+      })),
+      stream: ({ params }) => store.tripService.listRanges(params.ranges),
+    }),
+    openTripsResource: rxResource({
+      params: resourceParams(() => ({
+        tenantId: store.appStore.tenantId()
+      })),
+      stream: () => store.tripService.listOpen(),
     }),
     // Admin-only: the tenant's kiosk devices, so the context menu can lock/unlock them. `params`
     // returns undefined for everyone else, which keeps the resource idle — no query, no read.
@@ -122,6 +136,13 @@ export const TripStore = signalStore(
     }),
   })),
   withComputed(store => ({
+    // a new range drops the resource's value until its months arrive: keep showing the trips meanwhile
+    loadedTrips: linkedSignal<{ value: TripModel[] | undefined, loading: boolean }, TripModel[]>({
+      source: () => ({ value: store.tripsResource.value(), loading: store.tripsResource.isLoading() }),
+      computation: (source, previous) => source.value ?? (source.loading ? previous?.value ?? [] : []),
+    }),
+  })),
+  withComputed(store => ({
     currentUser: computed(() => store.appStore.currentUser()),
     tenantId: computed(() => store.appStore.tenantId()),
     imgixBaseUrl: computed(() => store.appStore.env.services.imgixBaseUrl),
@@ -135,7 +156,9 @@ export const TripStore = signalStore(
     locked: computed(() => store.kioskStatusService.locked()),
     kiosks: computed<KioskStatus[]>(() => store.kiosksResource.value() ?? []),
     locations: computed(() => store.locationsResource.value() ?? []),
-    trips: computed(() => store.tripsResource.value() ?? []),
+    // the open trips of any date come on top: their boats are blocked, and they must stay reachable to be ended
+    trips: computed(() => mergeTrips([store.loadedTrips(), store.openTripsResource.value() ?? []])),
+    canLoadEarlier: computed(() => hasEarlierTripMonths(store.selectedYear(), store.monthsToLoad())),
     reservations: computed(() => store.reservationsResource.value() ?? []),
   })),
   withComputed(store => ({
@@ -176,7 +199,12 @@ export const TripStore = signalStore(
     },
 
     setSelectedYear(selectedYear: number) {
-      patchState(store, { selectedYear });
+      patchState(store, { selectedYear, earlierMonths: 0 });
+    },
+
+    /** Load one more month of the selected year. */
+    loadEarlier() {
+      if (store.canLoadEarlier()) patchState(store, { earlierMonths: store.earlierMonths() + 1 });
     },
 
     /** Set the trip type / list partition (the list's listId, a `trip_type` category value). */
@@ -407,7 +435,7 @@ export const TripStore = signalStore(
     checkSuspiciousActivity(trip: TripModel): string[] {
       const reasons: string[] = [];
       const now = Date.now();
-      const recentTrips = (store.tripsResource.value() ?? []).filter(t => {
+      const recentTrips = store.trips().filter(t => {
         if (!t.startDate || !t.startTime) return false;
         const dateStr = t.startDate;
         // startTime may be 'HH:mm' (getCurrentTime) or legacy 'HHmm'; strip non-digits.

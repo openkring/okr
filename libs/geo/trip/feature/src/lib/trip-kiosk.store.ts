@@ -53,7 +53,8 @@ export const TripKioskStore = signalStore(
     }),
     tripsResource: rxResource({
       params: () => ({ tenantId: store.appStore.tenantId() }),
-      stream: () => store.tripService.list(),
+      // open-ended: a screen left open past midnight still receives the trips of the new day
+      stream: () => store.tripService.listRange(getTodayStr()),
     }),
   })),
   withProps(() => ({

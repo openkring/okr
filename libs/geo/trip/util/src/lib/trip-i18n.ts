@@ -12,6 +12,7 @@ export const TRIP_I18N_KEYS = {
   trips:                    PFX + 'trips',
   desc:                     PFX + 'desc',
   empty:                    PFX + 'empty',
+  load_earlier:             PFX + 'loadEarlier',
   locked:                   PFX + 'locked',
 
   // remote read-only mode: the banner shown ON the kiosk, and the admin's toggle in the context menu

@@ -3,6 +3,7 @@
   "trips": "Sorties",
   "desc": "Avant de partir, enregistrez ici votre sortie prévue dans le carnet de bord. Vous indiquez ainsi où vous souhaitez ramer, avec quel bateau et avec quels rameurs. Pour des raisons de sécurité, cela est important afin que nous puissions vous retrouver plus rapidement en cas d'urgence. Les autres membres peuvent également voir quels bateaux sont déjà réservés. Après la sortie, vous clôturez votre sortie. Votre sortie est alors automatiquement reportée dans les statistiques des bateaux.",
   "empty": "Aucune sortie n'a été trouvée.",
+  "loadEarlier": "Charger les sorties précédentes",
   "create": {
     "label": "Enregistrer une nouvelle sortie",
     "conf": "La sortie a été enregistrée.",

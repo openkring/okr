@@ -144,6 +144,9 @@ function startTimeKey(trip: TripModel): string {
   return (trip.startTime ?? '').replace(/\D/g, '').padStart(4, '0');
 }
 
+/** The states of a trip that is still on the water, for queries. Keep in sync with isTripOpen. */
+export const OPEN_TRIP_STATES = ['open', 'open.rev'];
+
 /** A trip is open (boat is out on the water) while its state is 'open' or a variant of it ('open.rev'). */
 export function isTripOpen(trip: TripModel): boolean {
   return (trip.state ?? '').startsWith('open');

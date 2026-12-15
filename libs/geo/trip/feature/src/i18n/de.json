@@ -3,6 +3,7 @@
   "trips": "Fahrten",
   "desc": "Vor der Ausfahrt erfasst du hier im Logbuch deine geplante Fahrt. Du gibst damit an, wohin du rudern möchtest, mit welchem Boot und mit welchen Rudernden. Sicherheitsmässig ist dies wichtig, damit wir dich bei einem allfälligen Notfall schneller finden können. Ausserdem können andere Mitglieder sehen, welche Boote bereits reserviert sind. Nach der Fahrt schliesst du deine Ausfahrt ab. Deine Ausfahrt wird dann automatisch in den Bootsstatistiken nachgeführt.",
   "empty": "Es wurden keine Fahrten gefunden.",
+  "loadEarlier": "Frühere Fahrten laden",
   "create": {
     "label": "Neue Fahrt erfassen",
     "conf": "Die Fahrt wurde gespeichert.",

@@ -50,6 +50,7 @@
     "@okr/relationship-membership-util": "*",
     "@okr/relationship-responsibility-data-access": "*",
     "@okr/trip-data-access": "*",
+    "@okr/trip-util": "*",
     "@okr/forms-util": "*",
     "@okr/forms-data-access": "*",
     "@okr/forms-ui": "*",
