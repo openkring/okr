@@ -106,7 +106,10 @@ read_cases = [
     ("uidA GET unknown prefix -> DENY",       False, "random/x", A),
     ("uidA(member) GET t1 app/ image -> ALLOW", True, "tenant/t1/app/missing.png", A),
     ("uidB(admin t2) GET t1 app/ image -> DENY", False, "tenant/t1/app/missing.png", B),
-    ("uidA GET generated-docs/t1 -> ALLOW",   True,  "generated-docs/t1/u/x.pdf", A),
+    # spec 1.210: donor receipts sit here, so only the owner, privileged and treasurers of the tenant
+    ("uidA GET own generated-docs -> ALLOW",  True,  "generated-docs/t1/uidA/x.pdf", A),
+    ("uidA GET another user's generated-docs -> DENY", False, "generated-docs/t1/u/x.pdf", A),
+    ("uidB(admin t2) GET t1 generated-docs -> DENY", False, "generated-docs/t1/uidA/x.pdf", B),
     # privacy 1.19 Phase 5B (D-P5-1): the export ZIPs hold AHV, dob and IBAN in plaintext.
     # No client may read them — not the owner of the export, not a tenant admin. They are
     # served exclusively through the 15-minute signed URL exportMyData returns.
