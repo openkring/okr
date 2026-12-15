@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { bump, APPS } from './release-shared.mjs';
 import { parseReleaseArgs, runPool, missingSentryVars, appEnvKeys, firebaseAppId, envValue, fillMissingEnv,
-  bundleConfigProblem, appVersionPatch, nativeTargets, formatSummary, singleAppProblem } from './release-all.logic.mjs';
+  bundleConfigProblem, appVersionPatch, nativeTargets, fastlaneCommand, missingIosPlists, formatSummary, singleAppProblem } from './release-all.logic.mjs';
 
 test('bump keeps today\'s semantics', () => {
   assert.equal(bump('7.56.2', 'patch'), '7.56.3');
@@ -120,7 +121,32 @@ test('appVersionPatch: prod app failed -> no latestVersion; minVersion/forceUpda
 test('nativeTargets', () => {
   const have = new Set(['apps/scs-app/android', 'apps/scs-app/ios', 'apps/bka-app/ios']);
   assert.deepEqual(nativeTargets(['scs-app', 'kwa-app', 'bka-app'], (p) => have.has(p)),
-    [{ app: 'scs-app', platform: 'android' }, { app: 'scs-app', platform: 'ios' }, { app: 'bka-app', platform: 'ios' }]);
+    [{ app: 'scs-app', platform: 'android', reuseWeb: true }, { app: 'scs-app', platform: 'ios', reuseWeb: true },
+      { app: 'bka-app', platform: 'ios', reuseWeb: true }]);
+});
+
+test('nativeTargets: an iOS lane with its own web configuration does not reuse dist and runs last', () => {
+  assert.deepEqual(nativeTargets(['kring-app', 'scs-app'], () => true, { 'kring-app': 'portal', 'scs-app': 'production' }),
+    [{ app: 'kring-app', platform: 'android', reuseWeb: true }, { app: 'scs-app', platform: 'android', reuseWeb: true },
+      { app: 'scs-app', platform: 'ios', reuseWeb: true }, { app: 'kring-app', platform: 'ios', reuseWeb: false }]);
+});
+
+test('missingIosPlists lists only iOS targets without the plist', () => {
+  const targets = [{ app: 'scs-app', platform: 'android' }, { app: 'scs-app', platform: 'ios' }, { app: 'kring-app', platform: 'ios' }];
+  assert.deepEqual(missingIosPlists(targets, (p) => p.startsWith('apps/scs-app/')),
+    [{ app: 'kring-app', path: 'apps/kring-app/ios/App/App/GoogleService-Info.plist' }]);
+});
+
+test('fastlaneCommand passes web:reuse only to a lane that reuses the release dist', () => {
+  assert.equal(fastlaneCommand({ app: 'scs-app', platform: 'android', reuseWeb: true }), 'fastlane android internal app:scs-app web:reuse');
+  assert.equal(fastlaneCommand({ app: 'scs-app', platform: 'ios', reuseWeb: true }), 'fastlane ios beta app:scs-app web:reuse');
+  assert.equal(fastlaneCommand({ app: 'kring-app', platform: 'ios', reuseWeb: false }), 'fastlane ios beta app:kring-app');
+});
+
+test('ios-web-configuration.json: kring-app ships the portal, so its lane builds for itself', () => {
+  const configs = JSON.parse(readFileSync(new URL('../fastlane/ios-web-configuration.json', import.meta.url), 'utf8'));
+  assert.deepEqual(nativeTargets(['kring-app'], (p) => p.endsWith('/ios'), configs),
+    [{ app: 'kring-app', platform: 'ios', reuseWeb: false }]);
 });
 
 test('formatSummary lists every row and a total', () => {

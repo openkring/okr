@@ -187,14 +187,34 @@ export function appVersionPatch({ version, verifiedApps, prodApp, minVersion, fo
 }
 
 // ---- native platforms ----------------------------------------------------
-export function nativeTargets(apps, exists) {
+// The native lanes of a run, in the order they must run. `iosWebConfigs` is
+// fastlane/ios-web-configuration.json (app -> web configuration of its iOS build; an app that is not
+// listed ships `production`). `reuseWeb: false` marks a lane that builds its own web configuration
+// (kring-app iOS ships `portal`, spec 1.179). Such a lane overwrites dist/apps/<app>, so it runs
+// after every lane that reuses the release's production dist.
+export function nativeTargets(apps, exists, iosWebConfigs = {}) {
   const out = [];
   for (const app of apps) {
     for (const platform of ['android', 'ios']) {
-      if (exists(`apps/${app}/${platform}`)) out.push({ app, platform });
+      if (!exists(`apps/${app}/${platform}`)) continue;
+      out.push({ app, platform, reuseWeb: platform !== 'ios' || (iosWebConfigs[app] ?? 'production') === 'production' });
     }
   }
-  return out;
+  return [...out.filter((t) => t.reuseWeb), ...out.filter((t) => !t.reuseWeb)];
+}
+
+// The iOS targets whose git-ignored Firebase config is not in the checkout.
+export function missingIosPlists(targets, exists) {
+  return targets.filter((t) => t.platform === 'ios')
+    .map(({ app }) => ({ app, path: `apps/${app}/ios/App/App/GoogleService-Info.plist` }))
+    .filter(({ path }) => !exists(path));
+}
+
+// web:reuse makes the lane take the web build in dist/apps/<app>/browser (production gate kept)
+// instead of building again.
+export function fastlaneCommand({ app, platform, reuseWeb }) {
+  const lane = platform === 'android' ? 'android internal' : 'ios beta';
+  return `fastlane ${lane} app:${app}${reuseWeb ? ' web:reuse' : ''}`;
 }
 
 // ---- summary -------------------------------------------------------------

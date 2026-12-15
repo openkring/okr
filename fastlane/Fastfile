@@ -14,6 +14,7 @@
 # Every lane takes `app:<app>`: paths, package name and secrets derive from it, so a second
 # tenant is configuration, not new code. Secrets live outside the repo in ~/.okr-secrets/android/.
 
+require 'json'
 require 'tmpdir'
 
 default_platform(:android)
@@ -129,7 +130,9 @@ end
 
 # The web build an iOS app ships. kring-app on iOS is the Kring portal (spec 1.179): its `portal`
 # configuration chooses the tenant on the device; every other app ships its production build.
-IOS_WEB_CONFIGURATION = { 'kring-app' => 'portal' }.freeze
+# The map is a JSON file because scripts/release-all.mjs reads it too: it runs these lanes without
+# web:reuse, after all the others.
+IOS_WEB_CONFIGURATION = JSON.parse(File.read(File.join(ROOT, 'fastlane/ios-web-configuration.json'))).freeze
 def ios_web_configuration(app) = IOS_WEB_CONFIGURATION.fetch(app, 'production')
 
 platform :ios do

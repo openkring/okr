@@ -19,8 +19,8 @@ import {
   preflight, runGates, verifyLive, commitSubmoduleStamp, commitPointers,
 } from './release-shared.mjs';
 import {
-  runPool, missingSentryVars, appEnvKeys, firebaseAppId, bundleConfigProblem, nativeTargets, formatSummary,
-  appVersionPatch,
+  runPool, missingSentryVars, appEnvKeys, firebaseAppId, bundleConfigProblem, nativeTargets, fastlaneCommand,
+  missingIosPlists, formatSummary, appVersionPatch,
 } from './release-all.logic.mjs';
 
 const KINDS = ['patch', 'minor', 'major'];
@@ -310,11 +310,11 @@ function gitPhase(version) {
   done(`push HEAD:main + ${tag}`);
 }
 
-// fastlane needs a UTF-8 locale or it dies on US-ASCII; web:reuse makes the lane take the web
-// build in dist/apps/<app>/browser (production gate kept) instead of building again.
+// fastlane needs a UTF-8 locale or it dies on US-ASCII.
 const FASTLANE_ENV = { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
-const fastlaneCommand = ({ app, platform }) =>
-  platform === 'android' ? `fastlane android internal app:${app} web:reuse` : `fastlane ios beta app:${app} web:reuse`;
+// The same file the Fastfile reads, so the two cannot disagree on who may use web:reuse.
+const findNativeTargets = (apps) => nativeTargets(apps, (p) => existsSync(join(repoRoot, p)),
+  JSON.parse(readFileSync(join(repoRoot, 'fastlane/ios-web-configuration.json'), 'utf8')));
 
 // ---- entry ---------------------------------------------------------------
 /**
@@ -358,6 +358,14 @@ export async function releaseApps(opts) {
     const scrub = appEnvKeys(Object.values(envs));
     ctx.env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !scrub.has(k)));
   });
+
+  // Same idea for the iOS lanes: the plist is git-ignored, so a fresh worktree lacks it and the lane
+  // would fail only after the web release went out.
+  if (o.native) {
+    const missing = missingIosPlists(findNativeTargets(apps), (p) => existsSync(join(repoRoot, p)));
+    if (missing.length) abort(`Missing GoogleService-Info.plist for the iOS lanes — copy it first:\n${
+      missing.map(({ app, path }) => `    cp ~/.okr-secrets/ios/${app}/GoogleService-Info.plist ${path}`).join('\n')}`);
+  }
 
   // 3. every pre-bump gate (tests, forms, popovers, i18n, menu labels, catalogue drift)
   await step('gates', '', async () => {
@@ -417,7 +425,7 @@ export async function releaseApps(opts) {
   }
 
   // 8. the single go/no-go: everything is built and checked; the next step goes outward.
-  const native = o.native ? nativeTargets(apps, (p) => existsSync(join(repoRoot, p))) : [];
+  const native = o.native ? findNativeTargets(apps) : [];
   console.log(`\n=== v${next} is built (${plural(apps.length, 'app')}) ===`);
   for (const app of apps) console.log(`  ${app.padEnd(12)} -> ${SITES[app]}`);
   if (o.native) console.log(`  native: ${native.length ? native.map((t) => `${t.app}/${t.platform}`).join(', ') : 'no android/ios platforms found'}`);
@@ -490,7 +498,7 @@ export async function releaseApps(opts) {
   const failedNative = [];
   if (o.native) {
     const failedSet = new Set(failedApps.map((f) => f.app));
-    const targets = nativeTargets(apps.filter((a) => !failedSet.has(a)), (p) => existsSync(join(repoRoot, p)));
+    const targets = findNativeTargets(apps.filter((a) => !failedSet.has(a)));
     console.log(`\nnative lanes: ${targets.length ? targets.map((t) => `${t.app}/${t.platform}`).join(', ') : 'none (no android/ios platforms)'}`);
     for (const t of targets) {
       const name = `native:${t.app}-${t.platform}`;
