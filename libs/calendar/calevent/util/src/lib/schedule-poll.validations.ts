@@ -3,11 +3,12 @@ import { enforce, omitWhen, staticSuite, test } from 'vest';
 import { SchedulePollFormData } from './schedule-poll.model';
 
 /**
- * Creating a poll writes columns x (members + 1) documents in ONE Firestore batch, and a batch is
- * capped at 500 writes. 10 columns keeps that batch under the cap for any group up to 49 members
- * (10 x 50 = 500) — and a poll with more than 10 date proposals is unusable in a table anyway.
+ * Creating, answering and closing a poll each write one document per column in ONE commit, and the
+ * security rules are evaluated for all of them together. firestore-rules-tests/rules.test.py proves
+ * 20 columns for each of the three; raise POLL_COLUMNS there before raising this number (and the
+ * number in the `schedulePollColumnsMax` texts).
  */
-export const MAX_SCHEDULE_POLL_COLUMNS = 10;
+export const MAX_SCHEDULE_POLL_COLUMNS = 20;
 
 /**
  * The time a date proposal starts with once 'Zeit angeben' is ticked. Only the FIRST entry uses it —

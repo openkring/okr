@@ -137,7 +137,8 @@
     "column": {
       "add": "Add column",
       "remove": "Remove column",
-      "max": "At most {max} date proposals are possible. Remove one to add another."
+      "max": "At most {max} date proposals are possible. Remove one to add another.",
+      "count": "{count} / {max} dates"
     },
     "acceptances": "Acceptances",
     "pickDate": "Choose this date",
@@ -582,7 +583,7 @@
     "caleventModelType": "The ModelType must be EventModel.",
     "schedulePollNameMandatory": "The topic is mandatory.",
     "schedulePollColumnsMandatory": "At least one date proposal is required.",
-    "schedulePollColumnsMax": "At most 10 date proposals are allowed.",
+    "schedulePollColumnsMax": "At most 20 date proposals are allowed.",
     "caleventPollSeriesPeriodicityLocked": "The periodicity of a schedule-poll series cannot be changed."
   },
   "urlLabel": {

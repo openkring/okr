@@ -137,7 +137,8 @@
     "column": {
       "add": "Spalte hinzufügen",
       "remove": "Spalte entfernen",
-      "max": "Es sind höchstens {max} Terminvorschläge möglich. Entferne einen, um einen anderen hinzuzufügen."
+      "max": "Es sind höchstens {max} Terminvorschläge möglich. Entferne einen, um einen anderen hinzuzufügen.",
+      "count": "{count} / {max} Termine"
     },
     "acceptances": "Zusagen",
     "pickDate": "Diesen Termin wählen",
@@ -582,7 +583,7 @@
     "caleventModelType": "Der ModelType muss EventModel sein.",
     "schedulePollNameMandatory": "Das Thema ist obligatorisch.",
     "schedulePollColumnsMandatory": "Mindestens ein Terminvorschlag ist erforderlich.",
-    "schedulePollColumnsMax": "Es sind höchstens 10 Terminvorschläge möglich.",
+    "schedulePollColumnsMax": "Es sind höchstens 20 Terminvorschläge möglich.",
     "caleventPollSeriesPeriodicityLocked": "Die Periodizität einer Terminumfrage-Serie kann nicht geändert werden."
   },
   "urlLabel": {

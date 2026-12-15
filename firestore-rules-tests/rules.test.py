@@ -2357,6 +2357,23 @@ course_batch_cases = [
      lambda: commit_batch([(f"calevents/evBatch{i:02d}", {"tenants": ["t1"], "isArchived": False, "name": "Serie",
                                                           "courseKey": "c1"}) for i in range(12)], E)),
 ]
+# A schedule poll writes one calevent per column in one commit (MAX_SCHEDULE_POLL_COLUMNS in schedule-poll.validations.ts).
+POLL_COLUMNS = 20
+def poll_event(**extra):
+    return {"tenants": ["t1"], "isArchived": False, "name": "Umfrage", "state": "proposed", "seriesId": "poll1",
+            "calendars": ["gCourse"], "courseKey": "", "attendance": {}, "attendanceConfirmedAt": "",
+            "responsiblePersons": [{"key": "pA", "name1": "A"}], "attendees": [], **extra}
+def poll_writes(**extra):
+    return [(f"calevents/poll1{i:02d}", poll_event(**extra)) for i in range(POLL_COLUMNS)]
+course_batch_cases += [
+    (f"member creates a poll with {POLL_COLUMNS} dates in ONE batch -> ALLOW", True, lambda: commit_batch(poll_writes(), TA)),
+    (f"another member answers all {POLL_COLUMNS} dates in ONE commit -> ALLOW", True,
+     lambda: commit_batch(poll_writes(attendees=[{"person": {"key": "pE"}, "state": "accepted"}]), TE)),
+    (f"author closes the poll: 2 winners, {POLL_COLUMNS - 2} deletes in ONE batch -> ALLOW", True,
+     lambda: commit_batch(poll_writes(state="definitive")[:2] + [(path, None) for path, _ in poll_writes()[2:]], TA)),
+    (f"author confirms all {POLL_COLUMNS} dates in ONE batch -> ALLOW", True,
+     lambda: commit_batch(poll_writes(state="definitive"), TA)),
+]
 for label, expect, run in course_batch_cases:
     code = run()
     ok = (code in (200, 201)) == expect

@@ -137,7 +137,8 @@
     "column": {
       "add": "Aggiungi colonna",
       "remove": "Rimuovi colonna",
-      "max": "Sono possibili al massimo {max} proposte di data. Rimuovine una per aggiungerne un’altra."
+      "max": "Sono possibili al massimo {max} proposte di data. Rimuovine una per aggiungerne un’altra.",
+      "count": "{count} / {max} date"
     },
     "acceptances": "Adesioni",
     "pickDate": "Scegli questa data",
@@ -582,7 +583,7 @@
     "caleventModelType": "Il ModelType deve essere EventModel.",
     "schedulePollNameMandatory": "L'argomento è obbligatorio.",
     "schedulePollColumnsMandatory": "È richiesta almeno una proposta di data.",
-    "schedulePollColumnsMax": "Sono ammesse al massimo 10 proposte di data.",
+    "schedulePollColumnsMax": "Sono ammesse al massimo 20 proposte di data.",
     "caleventPollSeriesPeriodicityLocked": "La periodicità di una serie nata da un sondaggio non può essere modificata."
   },
   "urlLabel": {

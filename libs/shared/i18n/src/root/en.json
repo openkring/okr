@@ -401,7 +401,7 @@
     "caleventPollSeriesPeriodicityLocked": "The repetition cannot be changed for an event that came out of a poll.",
     "schedulePollNameMandatory": "The topic is mandatory.",
     "schedulePollColumnsMandatory": "At least one date proposal is required.",
-    "schedulePollColumnsMax": "At most 10 date proposals are allowed.",
+    "schedulePollColumnsMax": "At most 20 date proposals are allowed.",
     "iconNotUndefined": "The icon must be defined.",
     "idRequired": "The ID is mandatory.",
     "invoicePositionCurrency": "The currency must be CHF.",

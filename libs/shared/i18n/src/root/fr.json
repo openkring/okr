@@ -401,7 +401,7 @@
     "caleventPollSeriesPeriodicityLocked": "Pour un événement issu d'un sondage, la répétition ne peut pas être modifiée.",
     "schedulePollNameMandatory": "Le sujet est obligatoire.",
     "schedulePollColumnsMandatory": "Au moins une proposition de date est requise.",
-    "schedulePollColumnsMax": "10 propositions de dates au maximum sont autorisées.",
+    "schedulePollColumnsMax": "20 propositions de dates au maximum sont autorisées.",
     "iconNotUndefined": "L'icône doit être définie.",
     "idRequired": "L'ID est obligatoire.",
     "invoicePositionCurrency": "La devise doit être CHF.",

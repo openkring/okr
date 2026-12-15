@@ -401,7 +401,7 @@
     "caleventPollSeriesPeriodicityLocked": "Per un evento nato da un sondaggio la ripetizione non può essere modificata.",
     "schedulePollNameMandatory": "L'argomento è obbligatorio.",
     "schedulePollColumnsMandatory": "È richiesta almeno una proposta di data.",
-    "schedulePollColumnsMax": "Sono ammesse al massimo 10 proposte di data.",
+    "schedulePollColumnsMax": "Sono ammesse al massimo 20 proposte di data.",
     "iconNotUndefined": "L'icona deve essere definita.",
     "idRequired": "L'ID è obbligatorio.",
     "invoicePositionCurrency": "La valuta deve essere CHF.",

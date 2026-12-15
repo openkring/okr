@@ -401,7 +401,7 @@
     "caleventPollSeriesPeriodicityLocked": "En un evento surgido de una encuesta, la repetición no se puede cambiar.",
     "schedulePollNameMandatory": "El tema es obligatorio.",
     "schedulePollColumnsMandatory": "Se requiere al menos una propuesta de fecha.",
-    "schedulePollColumnsMax": "Se permiten como máximo 10 propuestas de fecha.",
+    "schedulePollColumnsMax": "Se permiten como máximo 20 propuestas de fecha.",
     "iconNotUndefined": "El icono debe estar definido.",
     "idRequired": "El ID es obligatorio.",
     "invoicePositionCurrency": "La moneda debe ser CHF.",

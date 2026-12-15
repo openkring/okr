@@ -23,7 +23,8 @@ import { bestScheduleColumn, CaleventI18n, DEFAULT_POLL_TIME, MAX_SCHEDULE_POLL_
     @media (width <= 600px) { ion-card { margin: 5px; } }
     /* contain: a sideways swipe over the table must not trigger the browser's back gesture */
     .table-wrapper { overflow-x: auto; overscroll-behavior-x: contain; }
-    .column-max { padding: 8px; font-size: 13px; color: var(--ion-color-medium); }
+    .column-count { display: flex; gap: 16px; padding: 8px; font-size: 13px; color: var(--ion-color-medium); }
+    .column-count .count { margin-inline-start: auto; white-space: nowrap; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { border: 2px solid var(--ion-background-color, #fff); padding: 6px; text-align: center; }
     th { background: var(--ion-color-light); }
@@ -176,8 +177,11 @@ import { bestScheduleColumn, CaleventI18n, DEFAULT_POLL_TIME, MAX_SCHEDULE_POLL_
                 </tbody>
               </table>
             </div>
-            @if (columnMaxReached()) {
-              <div class="column-max">{{ columnMaxNote() }}</div>
+            @if (formData().isDraft) {
+              <div class="column-count">
+                @if (columnMaxReached()) { <span>{{ columnMaxNote() }}</span> }
+                <span class="count">{{ columnCount() }}</span>
+              </div>
             }
             @if (multiClose()) {
               <div class="close-bar">
@@ -364,6 +368,11 @@ export class SchedulePollForm {
   /** The trailing `+` header (and its filler cells) — gone once the column cap is reached. */
   protected readonly showAddColumn = computed(() =>
     this.formData().isDraft && this.formData().columns.length < MAX_SCHEDULE_POLL_COLUMNS);
+
+  /** '3 / 20 Termine' — how many proposals are in, and how many are possible. */
+  protected readonly columnCount = computed(() => this.i18n().schedule_column_count()
+    .replace('{count}', String(this.formData().columns.length))
+    .replace('{max}', String(MAX_SCHEDULE_POLL_COLUMNS)));
 
   /** Says why the `+` is gone — without it the cap looks like a broken form. */
   protected readonly columnMaxReached = computed(() => this.formData().isDraft && !this.showAddColumn());
