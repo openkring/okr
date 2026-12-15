@@ -507,6 +507,10 @@ seed("courses/cCross/finance/settings", {"accountingTenantId": "t1", "accountKey
 seed("courses/c3",     course(group="gCourse2", trainers=(), responsibles=()))  # another course pE admins
 seed("courses/cMove",  course())  # the course the group-move ALLOW mutates
 seed("calevents/evC4",       {"tenants": ["t1"], "isArchived": False, "name": "Training", "courseKey": "c1"})
+seed("calevents/evC4Org",    {"tenants": ["t1"], "isArchived": False, "name": "Training", "courseKey": "c1",
+                              "calendars": ["gCourse"], "responsiblePersons": [{"key": "pA"}]})
+seed("calevents/evC4Cal",    {"tenants": ["t1"], "isArchived": False, "name": "Training", "courseKey": "c1",
+                              "calendars": ["gCourse"], "responsiblePersons": [{"key": "pA"}]})
 seed("calevents/evCross",    {"tenants": ["t1"], "isArchived": False, "name": "Training", "courseKey": "cCross"})
 seed("calevents/evDel1",     {"tenants": ["t1"], "isArchived": False, "name": "Training", "courseKey": "c1"})
 seed("calevents/evDel2",     {"tenants": ["t1"], "isArchived": False, "name": "Training", "courseKey": "c1"})
@@ -1575,6 +1579,13 @@ single_cases = [
      {"fields": {"courseKey": {"nullValue": None}}}, ["courseKey"]),
     ("group admin moves event from c1 to c3 (both groups admined) -> ALLOW", True, PATCH, "calevents/evC4", E,
      body({"courseKey": "c3"}), ["courseKey"]),
+    # 1000-expression limit: the same move in one save with new organisers (spec 1.226), the most expensive calevent update
+    ("group admin moves event from c1 to c3 and changes the organisers -> ALLOW", True, PATCH, "calevents/evC4Org", E,
+     body({"courseKey": "c3", "responsiblePersons": [{"key": "pE"}], "organiserChangedBy": "pE"}),
+     ["courseKey", "responsiblePersons", "organiserChangedBy"]),
+    ("plain member moves event from c1 to c3 and changes the organisers -> DENY", False, PATCH, "calevents/evC4Cal", A,
+     body({"courseKey": "c3", "responsiblePersons": [{"key": "pA"}], "organiserChangedBy": "pA"}),
+     ["courseKey", "responsiblePersons", "organiserChangedBy"]),
     # fix round 1 — archive / delete of a course event is assignment: course editor, unlocked course
     ("member DELETE course event -> DENY", False, DELETE, "calevents/evDel1", A, None, None),
     ("trainer DELETE course event -> ALLOW", True, DELETE, "calevents/evDel2", T2, None, None),
@@ -1613,12 +1624,15 @@ single_cases = [
     # default the app falls back to. canWriteAvatar accepts both shapes for the subject.
     ("userA create own avatar -> ALLOW", True, POST, "avatars?documentId=t1.person.pA", A,
      body({"tenants": ["t1"], "isArchived": False, "storagePath": "tenant/t1/person/pA/avatar/a.jpg"}), None),
-    ("userA create own SHARED default avatar (bare id) -> ALLOW", True, POST, "avatars?documentId=person.pA", A,
+    # spec 1.212: a shared person portrait carries the person's tenant; `system` is for org/location only.
+    ("userA create own SHARED avatar with tenants [system] -> DENY", False, POST, "avatars?documentId=person.pA", A,
      body({"tenants": ["system"], "isArchived": False, "storagePath": "tenant/t1/person/pA/avatar/a.jpg"}), None),
+    ("userA create own SHARED default avatar (bare id) -> ALLOW", True, POST, "avatars?documentId=person.pA", A,
+     body({"tenants": ["t1"], "isArchived": False, "storagePath": "tenant/t1/person/pA/avatar/a.jpg"}), None),
     ("userA create foreign person avatar -> DENY", False, POST, "avatars?documentId=t1.person.pC", A,
      body({"tenants": ["t1"], "isArchived": False, "storagePath": "tenant/t1/person/pC/avatar/a.jpg"}), None),
     ("userA create foreign SHARED default avatar (bare id) -> DENY", False, POST, "avatars?documentId=person.pC", A,
-     body({"tenants": ["system"], "isArchived": False, "storagePath": "tenant/t1/person/pC/avatar/a.jpg"}), None),
+     body({"tenants": ["t1"], "isArchived": False, "storagePath": "tenant/t1/person/pC/avatar/a.jpg"}), None),
     ("userM(memberAdmin) create foreign person avatar -> ALLOW", True, POST, "avatars?documentId=t1.person.pE", M,
      body({"tenants": ["t1"], "isArchived": False, "storagePath": "tenant/t1/person/pE/avatar/a.jpg"}), None),
     ("userA create org avatar (not a person) -> ALLOW", True, POST, "avatars?documentId=t1.org.oA", A,
@@ -2473,7 +2487,7 @@ TAKEOVER_COLLECTIONS = [
     "cost-centers", "boat-targets", "calendars", "calevents", "comments", "hearingQuizNodes",
     "crosswordTopics", "i18nTenantOverride", "icons", "invitations", "locations", "memberships",
     "ownerships", "personal-rels", "meetings", "reservations", "member-fees", "scs-memberfees",
-    "projects", "transfers", "websiteContent", "workrels", "ocr-rules", "bank-profiles",
+    "projects", "transfers", "workrels", "ocr-rules", "bank-profiles",
     "bank-rules", "assets", "asset-categories", "competition-levels", "formDefinitions", "periods",
     "responsibilities", "vat-codes", "workflow-rules", "aliasSpaces", "activities",
     "trainer-agreements",

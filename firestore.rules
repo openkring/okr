@@ -1197,10 +1197,14 @@ service cloud.firestore {
       return isDocKey(groupKey) && isAdminOfGroupAt(/databases/$(database)/documents/groups/$(groupKey), callerPersonKey());
     }
     function isAdminOfGroupAt(path, pk) {
-      return pk != '' && exists(path) && isAdminOfGroupData(get(path).data, pk);
+      return isAdminOfGroupAtFor(path, pk, callerTenants());
     }
-    function isAdminOfGroupData(group, pk) {
-      return group.tenants.hasAny(callerTenants()) && pk in group.get('adminKeys', []);
+    // `ts` = callerTenants(), bound once by a caller that checks several groups (1000-expression limit).
+    function isAdminOfGroupAtFor(path, pk, ts) {
+      return pk != '' && exists(path) && isAdminOfGroupData(get(path).data, pk, ts);
+    }
+    function isAdminOfGroupData(group, pk, ts) {
+      return group.tenants.hasAny(ts) && pk in group.get('adminKeys', []);
     }
     // responsibleKeys / trainerKeys are server-maintained mirrors of responsiblePersons[] / trainers[]
     // (course trigger), so a client cannot make itself responsible or trainer by editing the arrays.
@@ -1212,10 +1216,23 @@ service cloud.firestore {
     }
     // Course editor (attendance + assigning events, spec §6 table) of the course DATA: privileged,
     // eventAdmin, a trainer or a responsible of the course, or an admin of the course's group.
-    function isCourseEditor(course) {
-      return isPrivileged() || hasRole('eventAdmin')
-        || isCourseStaff(course, callerPersonKey())
-        || isAdminOfGroup(course.get('groupKey', ''));
+    // `ts` = callerTenants(), `pk` = callerPersonKey(), `ea` = callerIsEventEditor(): bound once per calevent
+    // write, because a courseKey move checks two courses and two groups (1000-expression limit; the organiser
+    // check of 1.226 pushed the re-evaluating form over it). Do not call the three functions again below.
+    function isCourseEditor(course, ts, pk, ea) {
+      return ea
+        || isCourseStaff(course, pk)
+        || isCourseGroupAdmin(course.get('groupKey', ''), ts, pk);
+    }
+    // privileged (admin included) or eventAdmin; a user doc without roles is neither.
+    function callerIsEventEditor() {
+      return userExists() && hasEventEditorRole(userData().get('roles', {}));
+    }
+    function hasEventEditorRole(roles) {
+      return roles.get('privileged', false) == true || roles.get('admin', false) == true || roles.get('eventAdmin', false) == true;
+    }
+    function isCourseGroupAdmin(groupKey, ts, pk) {
+      return isDocKey(groupKey) && isAdminOfGroupAtFor(/databases/$(database)/documents/groups/$(groupKey), pk, ts);
     }
     function isCourseStaff(course, pk) {
       return pk != '' && (pk in course.get('trainerKeys', []) || pk in course.get('responsibleKeys', []));
@@ -1223,13 +1240,16 @@ service cloud.firestore {
     // A course write on a calevent: the course exists, belongs to the caller's tenant, is not locked,
     // and the caller is a course editor.
     function courseEventWriteOk(courseKey) {
-      return isDocKey(courseKey) && exists(coursePath(courseKey))
-        && courseDataWriteOk(get(coursePath(courseKey)).data);
+      return courseEventWriteOkFor(courseKey, callerTenants(), callerPersonKey(), callerIsEventEditor());
     }
-    function courseDataWriteOk(course) {
-      return course.tenants.hasAny(callerTenants())
+    function courseEventWriteOkFor(courseKey, ts, pk, ea) {
+      return isDocKey(courseKey) && exists(coursePath(courseKey))
+        && courseDataWriteOk(get(coursePath(courseKey)).data, ts, pk, ea);
+    }
+    function courseDataWriteOk(course, ts, pk, ea) {
+      return course.tenants.hasAny(ts)
         && course.get('isLocked', false) != true
-        && isCourseEditor(course);
+        && isCourseEditor(course, ts, pk, ea);
     }
     // An absent courseKey (legacy event) equals '': a series edit writing courseKey '' to a legacy
     // sibling is no course change and needs no course rights.
@@ -1239,9 +1259,6 @@ service cloud.firestore {
     function courseAttendanceChange() {
       return request.resource.data.diff(resource.data).affectedKeys()
         .hasAny(['attendance', 'attendanceConfirmedBy', 'attendanceConfirmedAt']);
-    }
-    function courseKeyChange() {
-      return caleventCourseKey(request.resource.data) != caleventCourseKey(resource.data);
     }
     // Archiving / restoring a course event (and deleting it, below) is assignment too: a locked course
     // freezes its events for everybody, and a plain member cannot drop a reported training. Events
@@ -1257,15 +1274,15 @@ service cloud.firestore {
     // update: attendance needs a non-empty STORED course; attendance, archive (incl. cancel) and a courseKey
     // change need course rights on the stored course (if any); a courseKey change also on the new one (if any).
     // Each course is checked at most once.
-    function caleventCourseUpdateOk() {
-      return caleventCourseUpdateOkFor(caleventCourseKey(resource.data), caleventCourseKey(request.resource.data),
-        courseAttendanceChange(), courseKeyChange(),
-        request.resource.data.diff(resource.data).affectedKeys().hasAny(['isArchived']) || caleventCancelChange());
-    }
-    function caleventCourseUpdateOkFor(oldKey, newKey, attendanceChange, keyChange, archiveChange) {
+    function caleventCourseUpdateOk(ts, pk, ea) {
+      let oldKey = caleventCourseKey(resource.data);
+      let newKey = caleventCourseKey(request.resource.data);
+      let attendanceChange = courseAttendanceChange();
+      let keyChange = oldKey != newKey;
+      let archiveChange = request.resource.data.diff(resource.data).affectedKeys().hasAny(['isArchived']) || caleventCancelChange();
       return (!attendanceChange || oldKey != '')
-        && (oldKey == '' || !(attendanceChange || keyChange || archiveChange) || courseEventWriteOk(oldKey))
-        && (!keyChange || newKey == '' || courseEventWriteOk(newKey));
+        && (oldKey == '' || !(attendanceChange || keyChange || archiveChange) || courseEventWriteOkFor(oldKey, ts, pk, ea))
+        && (!keyChange || newKey == '' || courseEventWriteOkFor(newKey, ts, pk, ea));
     }
     // create: resetAttendance() sends attendance {} and attendanceConfirmedAt '' (attendanceConfirmedBy
     // undefined = absent) — always fine. Attendance is never created pre-filled; a non-empty courseKey
@@ -1290,26 +1307,25 @@ service cloud.firestore {
     function caleventOrganiserChange() {
       return request.resource.data.get('responsiblePersons', []) != resource.data.get('responsiblePersons', []);
     }
-    function caleventOrganiserUpdateOk() {
-      return caleventOrganiserStampOk()
-        && (!caleventOrganiserChange() || hasRole('eventAdmin') || isPrivileged()
-            || caleventOrganiserUpdateOkFor(resource.data, callerPersonKey()));
+    function caleventOrganiserUpdateOk(ts, pk, ea) {
+      return caleventOrganiserStampOk(pk)
+        && (!caleventOrganiserChange() || ea || caleventOrganiserUpdateOkFor(resource.data, ts, pk, ea));
     }
     // organiserChangedBy (who last changed the organisers) lets notifyCaleventOrganiser accept an organiser who
     // handed the duty on and removed themselves: it may only stay, or become the caller's own key on a save that
     // changes the organisers. A save that changes them without the stamp stays allowed (older app versions).
-    function caleventOrganiserStampOk() {
+    function caleventOrganiserStampOk(pk) {
       return request.resource.data.get('organiserChangedBy', '') == resource.data.get('organiserChangedBy', '')
-        || (caleventOrganiserChange() && request.resource.data.get('organiserChangedBy', '') == callerPersonKey());
+        || (caleventOrganiserChange() && request.resource.data.get('organiserChangedBy', '') == pk);
     }
-    function caleventOrganiserUpdateOkFor(ev, pk) {
+    function caleventOrganiserUpdateOkFor(ev, ts, pk, ea) {
       return pk != '' && (isStoredOrganiser(ev.get('responsiblePersons', []), pk)
-        || (caleventCourseKey(ev) != '' && courseEventWriteOk(caleventCourseKey(ev)))
-        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 0, pk)
-        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 1, pk)
-        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 2, pk)
-        || isCalendarGroupAdminAt(ev.get('calendars', []), 0, pk)
-        || isCalendarGroupAdminAt(ev.get('calendars', []), 1, pk));
+        || (caleventCourseKey(ev) != '' && courseEventWriteOkFor(caleventCourseKey(ev), ts, pk, ea))
+        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 0, pk, ts)
+        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 1, pk, ts)
+        || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 2, pk, ts)
+        || isCalendarGroupAdminAt(ev.get('calendars', []), 0, pk, ts)
+        || isCalendarGroupAdminAt(ev.get('calendars', []), 1, pk, ts));
     }
     function isStoredOrganiser(r, pk) {
       return (r.size() > 0 && r[0].get('key', '') == pk) || (r.size() > 1 && r[1].get('key', '') == pk)
@@ -1319,24 +1335,27 @@ service cloud.firestore {
         || (r.size() > 8 && r[8].get('key', '') == pk) || (r.size() > 9 && r[9].get('key', '') == pk);
     }
     // a group calendar's id is the group key: groups/{k}.adminKeys, in the caller's tenant
-    function isCalendarKeyGroupAdminAt(cals, i, pk) {
+    function isCalendarKeyGroupAdminAt(cals, i, pk, ts) {
       return cals.size() > i && isDocKey(cals[i])
-        && isAdminOfGroupAt(/databases/$(database)/documents/groups/$(cals[i]), pk);
+        && isAdminOfGroupAtFor(/databases/$(database)/documents/groups/$(cals[i]), pk, ts);
     }
     // calendars/{k}.owner = 'group.<groupKey>' → that group's adminKeys mirror, in the caller's tenant
-    function isCalendarGroupAdminAt(cals, i, pk) {
+    function isCalendarGroupAdminAt(cals, i, pk, ts) {
       return cals.size() > i && isDocKey(cals[i])
         && exists(/databases/$(database)/documents/calendars/$(cals[i]))
-        && isCalendarOwnerGroupAdmin(get(/databases/$(database)/documents/calendars/$(cals[i])).data.get('owner', ''), pk);
+        && isCalendarOwnerGroupAdmin(get(/databases/$(database)/documents/calendars/$(cals[i])).data.get('owner', ''), pk, ts);
     }
-    function isCalendarOwnerGroupAdmin(owner, pk) {
+    function isCalendarOwnerGroupAdmin(owner, pk, ts) {
       return owner is string && owner.matches('group[.][^/.]+')
-        && isAdminOfGroupAt(/databases/$(database)/documents/groups/$(owner.split('[.]')[1]), pk);
+        && isAdminOfGroupAtFor(/databases/$(database)/documents/groups/$(owner.split('[.]')[1]), pk, ts);
+    }
+    function caleventUpdateOk(ts, pk, ea) {
+      return caleventCourseUpdateOk(ts, pk, ea) && caleventOrganiserUpdateOk(ts, pk, ea);
     }
     match /calevents/{id} {
       allow read: if tenantRead();
       allow create: if tenantCreate() && caleventCourseCreateOk();
-      allow update: if tenantCreateOrDetach() && caleventCourseUpdateOk() && caleventOrganiserUpdateOk();
+      allow update: if tenantCreateOrDetach() && caleventUpdateOk(callerTenants(), callerPersonKey(), callerIsEventEditor());
       allow delete: if tenantDelete() && storedCourseEventWriteOk();
     }
     // Comments on a marketplace listing (parentKey 'listing.<okey>', ruling F15) have their own branch: the
