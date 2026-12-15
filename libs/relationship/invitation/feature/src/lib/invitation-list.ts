@@ -165,11 +165,11 @@ export class InvitationList {
     effect(() => {
       const showOnlyCurrent = !this.showPast();
       if (this.listId() === 'my') {
-        this.store.setScope('', this.currentUser()?.personKey ?? '', showOnlyCurrent);
+        this.store.setScope({ inviteeKey: this.currentUser()?.personKey ?? '' }, showOnlyCurrent);
       } else if (this.listId() === 'all') {
-        this.store.setScope('', '', showOnlyCurrent);
+        this.store.setScope('all', showOnlyCurrent);
       } else { // explicit calevent key given
-        this.store.setScope(this.listId(), '', showOnlyCurrent);
+        this.store.setScope({ caleventKey: this.listId() }, showOnlyCurrent);
       }
     })
   }

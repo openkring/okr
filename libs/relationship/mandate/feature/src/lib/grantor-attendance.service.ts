@@ -10,7 +10,7 @@ import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
 import { MembershipService } from '@okr/relationship-membership-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, InvitationCollection, InvitationModel, InvitationModelName, MandateAction, MandateModel } from '@okr/shared-models';
+import { CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, InvitationModel, InvitationModelName, MandateAction, MandateModel } from '@okr/shared-models';
 import { lazyService, notify, resourceParams, showToast } from '@okr/shared-util-angular';
 import { fill, getAvatarInfoForCurrentUser, getSystemQuery, newAvatarInfo, warn } from '@okr/shared-util-core';
 
@@ -60,12 +60,11 @@ export class GrantorAttendanceService {
       this.membershipService.listOrgsOfMember(key, 'person').pipe(map(orgKeys => ({ key, orgKeys }))))),
   });
 
-  /** the same cached tenant stream as the stores' own invitations, filtered by `inviteeKey` */
+  /** only the grantors' invitations, one live query per grantor */
   private readonly invitationsResource = rxResource({
     params: this.params,
     stream: ({ params }) => params.grantorKeys.length === 0 ? of(NO_INVITATIONS)
-      : this.appStore.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(params.tenantId), 'inviteeKey', 'asc').pipe(
-        map(invitations => invitations.filter(inv => params.grantorKeys.includes(inv.inviteeKey)))),
+      : this.invitationService.listOfInvitees(params.grantorKeys),
   });
 
   /** the same cached tenant stream as the stores' `calendarsResource` */

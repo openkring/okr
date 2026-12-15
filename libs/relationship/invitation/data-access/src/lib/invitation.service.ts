@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { deleteField, doc, runTransaction } from 'firebase/firestore';
-import { firstValueFrom, Observable } from 'rxjs';
+import { combineLatest, firstValueFrom, map, Observable, of } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
@@ -13,6 +13,16 @@ import { createComment } from '@okr/comment-util';
 import { getInvitationIndex, getLockCommentKey, getResponseComment, isInvitationAnswerable, normaliseInvitation } from '@okr/relationship-invitation-util';
 
 const PFX = '@relationship/invitation/data-access.';
+
+/** Firestore allows 30 disjunctions per query; getSystemQuery's two tenants double every key. */
+const MAX_KEYS_PER_QUERY = 15;
+
+/** Which invitations a list shows: those of one event, those of some persons, or all of the tenant. */
+export type InvitationScope = { caleventKey?: string; inviteeKeys?: string[]; all?: boolean };
+
+function byName(a: InvitationModel, b: InvitationModel): number {
+  return (a.name ?? '').localeCompare(b.name ?? '');
+}
 
 @Injectable({
   providedIn: 'root'
@@ -238,6 +248,47 @@ export class InvitationService {
   }
 
   /*-------------------------- LIST  --------------------------------*/
+  /**
+   * The live invitations of the given persons, sorted by name: one listener per person. The query is the one
+   * AppStore's badge runs for the signed-in person, so Firestore serves both from the same listen target.
+   */
+  public listOfInvitees(personKeys: string[]): Observable<InvitationModel[]> {
+    const keys = [...new Set(personKeys.filter(key => !!key))];
+    if (keys.length === 0) return of([]);
+    return combineLatest(keys.map(key => this.firestoreService.searchData<InvitationModel>(InvitationCollection,
+      [...getSystemQuery(this.env.tenantId), { key: 'inviteeKey', operator: '==', value: key }], 'date', 'asc')))
+      .pipe(map(lists => lists.flat().sort(byName)));
+  }
+
+  /** The live invitations to one event, sorted by name. */
+  public listOfCalevent(caleventKey: string): Observable<InvitationModel[]> {
+    if (!caleventKey) return of([]);
+    return this.firestoreService.searchData<InvitationModel>(InvitationCollection,
+      [...getSystemQuery(this.env.tenantId), { key: 'caleventKey', operator: '==', value: caleventKey }], 'none')
+      .pipe(map(invitations => [...invitations].sort(byName)));
+  }
+
+  /** Only what the scope needs. An empty scope (not set yet, or a user without a person) reads nothing. */
+  public listOfScope(scope: InvitationScope): Observable<InvitationModel[]> {
+    if (scope.caleventKey) return this.listOfCalevent(scope.caleventKey);
+    if (scope.inviteeKeys?.length) return this.listOfInvitees(scope.inviteeKeys);
+    return scope.all ? this.list() : of([]);
+  }
+
+  /**
+   * Every invitation to the given events, read once. A one-shot read on purpose: the first emission of a live
+   * query can be a partial answer from the cache (e.g. only the user's own invitation).
+   */
+  public async readOfCalevents(caleventKeys: string[]): Promise<InvitationModel[]> {
+    const keys = [...new Set(caleventKeys.filter(key => !!key))];
+    const chunks: string[][] = [];
+    for (let i = 0; i < keys.length; i += MAX_KEYS_PER_QUERY) chunks.push(keys.slice(i, i + MAX_KEYS_PER_QUERY));
+    const lists = await Promise.all(chunks.map(chunk => this.firestoreService.getDataOnce<InvitationModel>(InvitationCollection,
+      [...getSystemQuery(this.env.tenantId), { key: 'caleventKey', operator: 'in', value: chunk }], 'none')));
+    return lists.flat();
+  }
+
+  /** Every invitation of the tenant — for the admin list only. */
   public list(orderBy = 'name', sortOrder = 'asc'): Observable<InvitationModel[]> {
     return this.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(this.env.tenantId), orderBy, sortOrder);
   }

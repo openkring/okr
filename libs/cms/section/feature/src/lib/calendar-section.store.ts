@@ -6,7 +6,7 @@ import { map, of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { Attendee, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CategoryListModel, DbQuery, GroupCollection, GroupModel, InvitationCollection, InvitationModel } from '@okr/shared-models';
+import { Attendee, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CategoryListModel, DbQuery, GroupCollection, GroupModel, InvitationModel } from '@okr/shared-models';
 import { getAttendanceStates, getAttendee, getAvatarInfoForCurrentUser, getInvitationStates, getSystemQuery, getTodayStr, isAfterDate, isAfterOrEqualDate } from '@okr/shared-util-core';
 import { notify, resourceParams, showToast } from '@okr/shared-util-angular';
 
@@ -74,16 +74,8 @@ export const CalendarStore = signalStore(
     }),
 
     invitationsForCurrentUserResource: rxResource({
-      params: resourceParams(() => ({
-        personKey: store.appStore.currentUser()?.personKey
-      })),
-      stream: ({params}) => {
-        const personKey = params.personKey;
-        if (!personKey) return of([]);
-        return store.appStore.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(store.appStore.env.tenantId), 'inviteeKey', 'asc').pipe(
-          map(invitations => invitations.filter(inv => inv.inviteeKey === personKey))
-        );
-      }
+      params: () => store.appStore.currentUser()?.personKey,
+      stream: ({ params: personKey }) => store.invitationService.listOfInvitees([personKey]),
     }),
 
     calendarsResource: rxResource({

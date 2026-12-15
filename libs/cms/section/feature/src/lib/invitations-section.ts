@@ -156,13 +156,13 @@ export class InvitationsSectionComponent implements OnInit {
       switch (this.scope()) {
         case 'my':
         case 'open':
-            this.store.setScope('', this.currentUser()?.personKey ?? '', true);
+            this.store.setScope({ inviteeKey: this.currentUser()?.personKey ?? '' }, true);
             break;
         case 'all':
-            this.store.setScope('', '', true);
+            this.store.setScope('all', true);
             break;
         default: // explicit calevent key given
-            this.store.setScope(this.scope() ?? '', '', true);
+            this.store.setScope({ caleventKey: this.scope() ?? '' }, true);
             break;
         }
     });

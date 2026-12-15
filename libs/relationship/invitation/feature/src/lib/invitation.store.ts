@@ -6,8 +6,8 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AvatarInfo, CalEventModel, CategoryListModel, InvitationCollection, InvitationModel } from '@okr/shared-models';
-import { chipMatches, DateFormat, extractSecondPartOfOptionalTupel, getSystemQuery, getTodayStr, isPastDate, nameMatches } from '@okr/shared-util-core';
-import { confirm, notify } from '@okr/shared-util-angular';
+import { chipMatches, DateFormat, extractSecondPartOfOptionalTupel, getTodayStr, isPastDate, nameMatches } from '@okr/shared-util-core';
+import { confirm, notify, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import { InvitationService } from '@okr/relationship-invitation-data-access';
@@ -20,6 +20,7 @@ export type InvitationState = {
   showOnlyCurrent: boolean;  // whether to show only current memberships or all memberships that ever existed
   caleventKey: string;
   inviteeKey: string;
+  all: boolean;             // every invitation of the tenant; false and no keys = nothing to load yet
 
   // filters
   searchTerm: string;
@@ -31,6 +32,7 @@ export const initialInvitationState: InvitationState = {
   showOnlyCurrent: true,
   caleventKey: '',
   inviteeKey: '',
+  all: false,
 
   // filters
   searchTerm: '',
@@ -55,27 +57,44 @@ export const InvitationStore = signalStore(
     i18n: store.i18nService.translateAll(INVITATION_I18N_KEYS),
     /** the persons whose invitations I may answer today under a family Vollmacht (spec 1.180 §5.2) */
     grantorKeys: store.mandateStore.grantorKeysFor('invitation.answer'),
-
+  })),
+  withProps((store) => ({
     invitationsResource: rxResource({
-      stream: () => {
-        return store.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc');
-      }
-    })
+      params: resourceParams(() => ({
+        caleventKey: store.caleventKey(),
+        inviteeKeys: store.inviteeKey() ? [store.inviteeKey()] : [],
+        all: store.all(),
+      })),
+      stream: ({ params }) => store.invitationService.listOfScope(params),
+    }),
+    // The invitations of the persons whose invitations I may answer, next to my own list. A resource of its own:
+    // the Vollmachten arrive later, and adding their keys to the query above would empty the own list meanwhile.
+    grantorInvitationsResource: rxResource({
+      params: resourceParams(() => ({
+        inviteeKeys: store.inviteeKey() ? store.grantorKeys().filter(key => key !== store.inviteeKey()) : [],
+      })),
+      stream: ({ params }) => store.invitationService.listOfInvitees(params.inviteeKeys),
+    }),
+  })),
+
+  withComputed((state) => ({
+    /** everything loaded for the scope: one event's, mine (plus the grantors'), or all of the tenant */
+    invitations: computed(() => [...(state.invitationsResource.value() ?? []), ...(state.grantorInvitationsResource.value() ?? [])]),
   })),
 
   withComputed((state) => {
     return {
       // all invitations, either only the current ones or all that ever existed (based on showOnlyCurrent)
       allInvitations: computed(() => state.showOnlyCurrent() ? 
-        state.invitationsResource.value()?.filter(inv => !isPastDate(inv.date)) ?? [] : 
-        state.invitationsResource.value() ?? []),
-      invitationsCount: computed(() => state.invitationsResource.value()?.length ?? 0), 
+        state.invitations().filter(inv => !isPastDate(inv.date)) : 
+        state.invitations()),
+      invitationsCount: computed(() => state.invitations().length), 
 
       // for accordion: all invitees of a calevent, answered first (oldest response first)
       invitees: computed(() => {
         if (!state.caleventKey()) return [];
-        return sortInvitees(state.invitationsResource.value()?.filter((invitation: InvitationModel) =>
-          invitation.caleventKey === state.caleventKey()) ?? []);
+        return sortInvitees(state.invitations().filter((invitation: InvitationModel) =>
+          invitation.caleventKey === state.caleventKey()));
       }),
 
       currentUser: computed(() => state.appStore.currentUser()),
@@ -105,6 +124,7 @@ export const InvitationStore = signalStore(
     return {
       reload(): void {
         store.invitationsResource.reload();
+        store.grantorInvitationsResource.reload();
       },
 
       /******************************** setters (filter) ******************************************* */
@@ -112,8 +132,8 @@ export const InvitationStore = signalStore(
         patchState(store, { showOnlyCurrent });
       },
 
-      setScope(caleventKey: string, inviteeKey: string, showOnlyCurrent = true) {
-        patchState(store, { caleventKey, inviteeKey, showOnlyCurrent });
+      setScope(scope: 'all' | { caleventKey: string } | { inviteeKey: string }, showOnlyCurrent = true) {
+        patchState(store, { caleventKey: '', inviteeKey: '', all: scope === 'all', ...(scope === 'all' ? {} : scope), showOnlyCurrent });
       },
 
       // filters

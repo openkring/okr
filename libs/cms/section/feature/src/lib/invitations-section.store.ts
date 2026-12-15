@@ -4,10 +4,9 @@ import { combineLatest, firstValueFrom, map, of } from 'rxjs';
 import { AlertController, ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
-import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
-import { CalEventModel, CategoryListModel, InvitationCollection, InvitationModel } from '@okr/shared-models';
-import { chipMatches, countableInvitationsOf, DateFormat, getSystemQuery, getTodayStr, isAfterDate, nameMatches, openInvitationsOf } from '@okr/shared-util-core';
+import { CalEventModel, CategoryListModel, InvitationModel } from '@okr/shared-models';
+import { chipMatches, countableInvitationsOf, DateFormat, getTodayStr, isAfterDate, nameMatches, openInvitationsOf } from '@okr/shared-util-core';
 import { notify, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -22,6 +21,7 @@ export type InvitationSectionState = {
   showOnlyCurrent: boolean;  // whether to show only current memberships or all memberships that ever existed
   caleventKey: string;
   inviteeKey: string;
+  all: boolean;             // every invitation of the tenant; false and no keys = nothing to load yet
 
   // config
   maxItems: number | undefined; // max items to show, undefined means all
@@ -38,6 +38,7 @@ export const initialInvitationState: InvitationSectionState = {
   showOnlyCurrent: true,
   caleventKey: '',
   inviteeKey: '',
+  all: false,
 
   // config
   maxItems: undefined,
@@ -61,7 +62,6 @@ export const InvitationSectionStore = signalStore(
     invitationService: inject(InvitationService),
     calEventService: inject(CalEventService),
     appStore: inject(AppStore),
-    firestoreService: inject(FirestoreService),
     modalController: inject(ModalController),
     onlineMeetingLauncher: inject(OnlineMeetingLauncher),
     modelSelectService: inject(ModelSelectService),
@@ -73,15 +73,32 @@ export const InvitationSectionStore = signalStore(
   withProps((store) => ({
     /** the persons whose invitations I may answer today under a family Vollmacht (spec 1.180 §5.2) */
     grantorKeys: store.mandateStore.grantorKeysFor('invitation.answer'),
+  })),
+  withProps((store) => ({
     invitationsResource: rxResource({
       // gate on currentUser: the invitations collection requires an authenticated tenant user (tenantRead).
       // Firing before auth is restored (notably mobile Safari) yields "Missing or insufficient permissions".
-      params: resourceParams(() => ({ currentUser: store.appStore.currentUser() })),
-      stream: ({ params }) => {
-        if (!params.currentUser) return of([] as InvitationModel[]);
-        return store.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc');
-      }
-    })
+      params: resourceParams(() => ({
+        isSignedIn: !!store.appStore.currentUser(),
+        caleventKey: store.caleventKey(),
+        inviteeKeys: store.inviteeKey() ? [store.inviteeKey()] : [],
+        all: store.all(),
+      })),
+      stream: ({ params }) => params.isSignedIn ? store.invitationService.listOfScope(params) : of([] as InvitationModel[]),
+    }),
+    // The invitations of the persons whose invitations I may answer, next to my own list. A resource of its own:
+    // the Vollmachten arrive later, and adding their keys to the query above would empty the own list meanwhile.
+    grantorInvitationsResource: rxResource({
+      params: resourceParams(() => ({
+        inviteeKeys: store.inviteeKey() ? store.grantorKeys().filter(key => key !== store.inviteeKey()) : [],
+      })),
+      stream: ({ params }) => store.invitationService.listOfInvitees(params.inviteeKeys),
+    }),
+  })),
+
+  withComputed((state) => ({
+    /** everything loaded for the scope: one event's, mine (plus the grantors'), or all of the tenant */
+    invitations: computed(() => [...(state.invitationsResource.value() ?? []), ...(state.grantorInvitationsResource.value() ?? [])]),
   })),
   withProps((store) => ({
     // The events behind the open invitations of `inviteeKey`, for countableInvitationsOf (scope
@@ -89,7 +106,7 @@ export const InvitationSectionStore = signalStore(
     // FirestoreService), so card and badge see the same events. Missing/archived event -> null.
     openInvitationEventsResource: rxResource({
       params: resourceParams(() => {
-        const invitations = store.invitationsResource.value() ?? [];
+        const invitations = store.invitations();
         const keys = [store.inviteeKey(), ...store.grantorKeys()]
           .flatMap(personKey => personKey ? openInvitationsOf(invitations, personKey) : [])
           .map(inv => inv.caleventKey)
@@ -123,15 +140,15 @@ export const InvitationSectionStore = signalStore(
     return {
       // all invitations, either only the current ones or all that ever existed (based on showOnlyCurrent)
       allInvitations: computed(() => state.showOnlyCurrent() ? 
-        state.invitationsResource.value()?.filter(inv => isAfterDate(inv.date, getTodayStr(DateFormat.StoreDate))) ?? [] : 
-        state.invitationsResource.value() ?? []),
-      invitationsCount: computed(() => state.invitationsResource.value()?.length ?? 0), 
+        state.invitations().filter(inv => isAfterDate(inv.date, getTodayStr(DateFormat.StoreDate))) : 
+        state.invitations()),
+      invitationsCount: computed(() => state.invitations().length), 
 
       // for accordion: all invitees of a calevent
       invitees: computed(() => {
         if (!state.caleventKey()) return [];
-        return state.invitationsResource.value()?.filter((invitation: InvitationModel) => 
-          invitation.caleventKey === state.caleventKey()) ?? [];
+        return state.invitations().filter((invitation: InvitationModel) => 
+          invitation.caleventKey === state.caleventKey());
       }),
 
       currentUser: computed(() => state.appStore.currentUser()),
@@ -171,7 +188,7 @@ export const InvitationSectionStore = signalStore(
       // by date; the AppStore badge counts only the own ones, so for a grantee card and badge differ
       // by exactly those rows.
       openInvitations: computed(() => {
-        const invitations = state.invitationsResource.value() ?? [];
+        const invitations = state.invitations();
         const events = state.openInvitationEvents();
         const own = countableInvitationsOf(invitations, state.inviteeKey(), events);
         const grantorKeys = state.grantorKeys();
@@ -188,6 +205,7 @@ export const InvitationSectionStore = signalStore(
     return {
       reload(): void {
         store.invitationsResource.reload();
+        store.grantorInvitationsResource.reload();
       },
 
       /******************************** setters (filter) ******************************************* */
@@ -199,8 +217,8 @@ export const InvitationSectionStore = signalStore(
         patchState(store, { maxItems, showPastItems, showUpcomingItems });
       },
 
-      setScope(caleventKey: string, inviteeKey: string, showOnlyCurrent = true) {
-        patchState(store, { caleventKey, inviteeKey, showOnlyCurrent });
+      setScope(scope: 'all' | { caleventKey: string } | { inviteeKey: string }, showOnlyCurrent = true) {
+        patchState(store, { caleventKey: '', inviteeKey: '', all: scope === 'all', ...(scope === 'all' ? {} : scope), showOnlyCurrent });
       },
 
       // filters

@@ -8,7 +8,7 @@ import { from, of, switchMap } from 'rxjs';
 import type { DateSelectArg, DatesSetArg, EventInput } from '@fullcalendar/core';
 import type { CaleventFullcalendarView } from './calevent-fullcalendar-view';
 import { DEFAULT_DATE } from '@okr/shared-constants';
-import { AvatarInfo, CalendarSmallScreenView, CalEventModel, CourseModel, PersonModel, RoleName } from '@okr/shared-models';
+import { AvatarInfo, CalendarSmallScreenView, CalEventModel, CourseModel, InvitationModel, PersonModel, RoleName } from '@okr/shared-models';
 import { ModelSelectService } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
@@ -26,7 +26,7 @@ import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calend
 import { browseUrl } from '@okr/subject-address-util';
 import { CalEventStore, RecordWorkContext } from './calevent.store';
 
-/** How long the event ActionSheet waits for «Einsatz erfassen» before it opens without it. */
+/** How long the event ActionSheet waits for «Einsatz erfassen» and the invitation lock before it opens without them. */
 const RECORD_WORK_WAIT_MS = 800;
 
 
@@ -1167,11 +1167,13 @@ export class CalEventList implements OnInit {
     // «Einsatz erfassen» (spec 1.167 §7.3): the caller's agreements are read on the first sheet only, never with the list.
     // The sheet waits at most RECORD_WORK_WAIT_MS: on a slow or offline network it opens without the action, while the
     // read goes on in the background so the next sheet has it.
-    const work = await Promise.race([
-      this.store.recordWorkContext(calEvent),
-      new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), RECORD_WORK_WAIT_MS)),
+    // The event's invitations (lock / unlock) are read per sheet too, for organisers only, under the same limit.
+    const timeout = new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), RECORD_WORK_WAIT_MS));
+    const [work, invitations] = await Promise.all([
+      Promise.race([this.store.recordWorkContext(calEvent), timeout]),
+      this.canChange(calEvent) ? Promise.race([this.store.loadInvitationsOf(calEvent), timeout]) : undefined,
     ]);
-    this.addActionSheetButtons(actionSheetOptions, calEvent, work);
+    this.addActionSheetButtons(actionSheetOptions, calEvent, work, invitations);
     await this.executeActions(actionSheetOptions, calEvent, work);
   }
 
@@ -1179,7 +1181,7 @@ export class CalEventList implements OnInit {
    * Fills the ActionSheet with all possible actions, considering the user permissions.
    * @param calEvent 
    */
-  private addActionSheetButtons(actionSheetOptions: ActionSheetOptions, calevent: CalEventModel, work?: RecordWorkContext): void {
+  private addActionSheetButtons(actionSheetOptions: ActionSheetOptions, calevent: CalEventModel, work?: RecordWorkContext, invitations: InvitationModel[] = []): void {
     // attendance actions (subscribe/unsubscribe) make no sense for past or cancelled events, nor
     // while the event itself is locked
     const showAttendance = !isAttendanceClosed(calevent);
@@ -1225,8 +1227,8 @@ export class CalEventList implements OnInit {
     }
     // freezing the responses stays available after the event too — the organiser usually locks
     // once the headcount is final, which is often on the day itself
-    if (canChange && this.store.invitationsOf(calevent).length > 0) {
-      actionSheetOptions.buttons.push(this.store.areInvitationsLocked(calevent)
+    if (canChange && invitations.length > 0) {
+      actionSheetOptions.buttons.push(this.store.areInvitationsLocked(invitations)
         ? createActionSheetButton('calevent.unlockInvitations', this.store.i18n.invitation_unlock(), this.imgixBaseUrl, 'lock-open')
         : createActionSheetButton('calevent.lockInvitations', this.store.i18n.invitation_lock(), this.imgixBaseUrl, 'lock-closed'));
     }

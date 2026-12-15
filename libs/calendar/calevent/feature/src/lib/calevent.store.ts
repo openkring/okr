@@ -158,16 +158,8 @@ export const CalEventStore = signalStore(
     }),
 
     invitationsForCurrentUserResource: rxResource({
-      params: () => ({
-        personKey: store.appStore.currentUser()?.personKey
-      }),
-      stream: ({params}) => {
-        const personKey = params.personKey;
-        if (!personKey) return of([]);
-        return store.appStore.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(store.appStore.env.tenantId), 'inviteeKey', 'asc').pipe(
-          map(invitations => invitations.filter(inv => inv.inviteeKey === personKey))
-        );
-      }
+      params: () => store.appStore.currentUser()?.personKey,
+      stream: ({ params: personKey }) => store.invitationService.listOfInvitees([personKey]),
     }),
   })),
 
@@ -370,16 +362,6 @@ export const CalEventStore = signalStore(
   }),
 
   withProps((store) => ({
-    // Every invitation of the tenant (not just the current user's) — needed to tell whether a whole
-    // group has already been invited. Same underlying query as invitationsForCurrentUserResource,
-    // so FirestoreService hands back the cached stream instead of opening a second listener.
-    allInvitationsResource: rxResource({
-      params: () => ({ personKey: store.appStore.currentUser()?.personKey }),
-      stream: ({ params }) => params.personKey
-        ? store.appStore.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(store.appStore.env.tenantId), 'inviteeKey', 'asc')
-        : of([]),
-    }),
-
     // members of the group owning the currently selected calendar; empty in the 'all'/'my' views
     groupMembersResource: rxResource({
       params: () => ({ groupId: store.groupCalendarId() }),
@@ -401,7 +383,6 @@ export const CalEventStore = signalStore(
   withComputed((state) => ({
     groupMembers: computed(() => state.groupMembersResource.value() ?? []),
     scheduleMembers: computed(() => state.scheduleMembersResource.value() ?? []),
-    allInvitations: computed(() => state.allInvitationsResource.value() ?? []),
   })),
 
   withMethods((store) => {
@@ -744,10 +725,7 @@ export const CalEventStore = signalStore(
        * enough to render the other members' rows.
        */
       async loadInvitationsFor(eventKeys: string[]): Promise<InvitationModel[]> {
-        if (eventKeys.length === 0) return [];
-        const all = await store.firestoreService.getDataOnce<InvitationModel>(
-          InvitationCollection, getSystemQuery(store.tenantId()), 'none');
-        return all.filter(inv => !inv.isArchived && eventKeys.includes(inv.caleventKey));
+        return store.invitationService.readOfCalevents(eventKeys);
       },
 
       /**
@@ -1862,16 +1840,15 @@ export const CalEventStore = signalStore(
 
       /*------------------------- invitation lock ---------------------------------*/
       /** Every live invitation of one calevent — the set the lock action operates on. */
-      invitationsOf(calevent: CalEventModel): InvitationModel[] {
-        return store.allInvitations().filter(inv => inv.caleventKey === calevent.okey && !inv.isArchived);
+      async loadInvitationsOf(calevent: CalEventModel): Promise<InvitationModel[]> {
+        return this.loadInvitationsFor([calevent.okey]);
       },
 
       /**
        * True when the event's responses are frozen. An event without invitations counts as
        * unlocked, so the action sheet offers 'lock' rather than a pointless 'unlock'.
        */
-      areInvitationsLocked(calevent: CalEventModel): boolean {
-        const invitations = this.invitationsOf(calevent);
+      areInvitationsLocked(invitations: InvitationModel[]): boolean {
         return invitations.length > 0 && invitations.every(inv => inv.isLocked === true);
       },
 
@@ -1880,7 +1857,7 @@ export const CalEventStore = signalStore(
        * organiser confirms first: locking takes the answer away from everyone invited.
        */
       async lockInvitations(calevent: CalEventModel, isLocked: boolean): Promise<void> {
-        const invitations = this.invitationsOf(calevent);
+        const invitations = await this.loadInvitationsOf(calevent);
         if (invitations.length === 0) return;
         const confirmed = await confirm(store.alertController,
           isLocked ? store.i18n.invitation_lock_confirm() : store.i18n.invitation_unlock_confirm(),

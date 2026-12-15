@@ -3,10 +3,10 @@ import { Component, computed, inject, input, linkedSignal } from '@angular/core'
 import { firstValueFrom } from 'rxjs';
 import { ActionSheetController, ActionSheetOptions, IonAccordion, IonAvatar, IonButton, IonIcon, IonItem, IonLabel, IonList, IonNote, ModalController, ToastController } from '@ionic/angular';
 
-import { Attendee, CalEventModel, InvitationCollection, InvitationModel, MembershipModel, UserModel } from '@okr/shared-models';
+import { Attendee, CalEventModel, InvitationModel, MembershipModel, UserModel } from '@okr/shared-models';
 import { FullNamePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { CountPill, EmptyList, ImgDirective } from '@okr/shared-ui';
-import { coerceBoolean, fill, getAttendanceColor, getAttendanceIcon, getAvatarInfoForCurrentUser, getSystemQuery, isOngoing, isPerson } from '@okr/shared-util-core';
+import { coerceBoolean, fill, getAttendanceColor, getAttendanceIcon, getAvatarInfoForCurrentUser, isOngoing, isPerson } from '@okr/shared-util-core';
 import { createActionSheetButton, createActionSheetOptions, error } from '@okr/shared-util-angular';
 import { PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { ENV } from '@okr/shared-config';
@@ -445,10 +445,8 @@ export class AttendeesAccordion {
     const personKey = this.currentUser()?.personKey;
     const caleventKey = this.calevent().okey;
     if (!personKey || !caleventKey) return undefined;
-    const invitations = await firstValueFrom(
-      this.firestoreService.searchData<InvitationModel>(InvitationCollection, getSystemQuery(this.env.tenantId), 'inviteeKey', 'asc')
-    );
-    return invitations.find(inv => inv.inviteeKey === personKey && inv.caleventKey === caleventKey);
+    const invitations = await firstValueFrom(this.invitationService.listOfInvitees([personKey]));
+    return invitations.find(inv => inv.caleventKey === caleventKey);
   }
 
   private isMe(attendee: Attendee): boolean {
