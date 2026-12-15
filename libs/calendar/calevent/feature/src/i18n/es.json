@@ -136,7 +136,8 @@
     },
     "column": {
       "add": "Añadir columna",
-      "remove": "Eliminar columna"
+      "remove": "Eliminar columna",
+      "max": "Se permiten como máximo {max} propuestas de fecha. Elimina una para añadir otra."
     },
     "acceptances": "Aceptaciones",
     "pickDate": "Elegir esta fecha",

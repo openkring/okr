@@ -1568,8 +1568,8 @@ export class CalEventList implements OnInit {
       // wide (the table needs the room) but shrink-to-content in height: a poll with three
       // members would otherwise sit in a box that is 80% of the viewport tall and mostly empty
       cssClass: 'modal-wide',
-      componentProps: { seriesId },
-      injector: this.injector,   // share CalEventList's CalEventStore instance with the root-injected modal
+      // no injector: the modal has its own CalEventStore, so it outlives this page
+      componentProps: { seriesId, calendarName: this.store.calendarName() },
     });
     await modal.present();
     await modal.onDidDismiss();

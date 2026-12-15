@@ -21,7 +21,9 @@ import { bestScheduleColumn, CaleventI18n, DEFAULT_POLL_TIME, MAX_SCHEDULE_POLL_
   ],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px; } }
-    .table-wrapper { overflow-x: auto; }
+    /* contain: a sideways swipe over the table must not trigger the browser's back gesture */
+    .table-wrapper { overflow-x: auto; overscroll-behavior-x: contain; }
+    .column-max { padding: 8px; font-size: 13px; color: var(--ion-color-medium); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { border: 2px solid var(--ion-background-color, #fff); padding: 6px; text-align: center; }
     th { background: var(--ion-color-light); }
@@ -174,6 +176,9 @@ import { bestScheduleColumn, CaleventI18n, DEFAULT_POLL_TIME, MAX_SCHEDULE_POLL_
                 </tbody>
               </table>
             </div>
+            @if (columnMaxReached()) {
+              <div class="column-max">{{ columnMaxNote() }}</div>
+            }
             @if (multiClose()) {
               <div class="close-bar">
                 <ion-button size="small" [disabled]="pickedColumns().length === 0"
@@ -359,6 +364,11 @@ export class SchedulePollForm {
   /** The trailing `+` header (and its filler cells) — gone once the column cap is reached. */
   protected readonly showAddColumn = computed(() =>
     this.formData().isDraft && this.formData().columns.length < MAX_SCHEDULE_POLL_COLUMNS);
+
+  /** Says why the `+` is gone — without it the cap looks like a broken form. */
+  protected readonly columnMaxReached = computed(() => this.formData().isDraft && !this.showAddColumn());
+  protected readonly columnMaxNote = computed(() =>
+    this.i18n().schedule_column_max().replace('{max}', String(MAX_SCHEDULE_POLL_COLUMNS)));
 
   /** Returns an i18n KEY ('@calendar/calevent/feature.weekday.abbreviation.friday') — the template pipes it. */
   protected weekdayKey(column: SchedulePollColumn): string {

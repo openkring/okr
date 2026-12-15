@@ -227,6 +227,7 @@ export const CALEVENT_I18N_KEYS = {
   schedule_mode_text:         PFX + 'schedule.mode.text',
   schedule_column_add:        PFX + 'schedule.column.add',
   schedule_column_remove:     PFX + 'schedule.column.remove',
+  schedule_column_max:        PFX + 'schedule.column.max',
   schedule_acceptances:       PFX + 'schedule.acceptances',
   schedule_pick_date:         PFX + 'schedule.pickDate',
   schedule_not_found:         PFX + 'schedule.notFound',

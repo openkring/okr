@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, OnDestroy, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { AlertController, IonContent, ModalController, ToastController } from '@ionic/angular';
 
 import { ChangeConfirmation, Header } from '@okr/shared-ui';
@@ -13,6 +13,10 @@ import { CalEventStore } from './calevent.store';
   selector: 'okr-schedule-modal',
   standalone: true,
   imports: [IonContent, Header, ChangeConfirmation, SchedulePollForm],
+  // An own store, NOT the calendar list's: the modal stays open when the page behind it is destroyed
+  // (e.g. browser back), and a destroyed store drops all its resource values. The group calendar was
+  // then empty and a filled-in poll could no longer be saved. The Firestore listeners are shared anyway.
+  providers: [CalEventStore],
   template: `
     <okr-header [i18n]="{ title: store.i18n.schedule_title() }" [isModal]="true" />
     @if (showConfirmation()) {
@@ -38,13 +42,15 @@ import { CalEventStore } from './calevent.store';
   `,
   styles: [`.empty { padding: 20px; color: var(--ion-color-medium); }`],
 })
-export class ScheduleModal implements OnDestroy {
+export class ScheduleModal {
   private readonly modalController = inject(ModalController);
   private readonly alertController = inject(AlertController);
   private readonly toastController = inject(ToastController);
   protected readonly store = inject(CalEventStore);
 
   public readonly seriesId = input('');
+  /** The calendar the poll is opened from; a draft is created in it, so it must be a group calendar. */
+  public readonly calendarName = input.required<string>();
 
   protected readonly formDirty = signal(false);
   protected readonly formValid = signal(false);
@@ -95,6 +101,8 @@ export class ScheduleModal implements OnDestroy {
     pollProposals(this.store.scheduleSeriesResource.value() ?? []));
 
   constructor() {
+    effect(() => this.store.setCalendarName(this.calendarName()));
+
     // tell the store which series to stream invitations for. `seriesId` is an input, so it is still
     // '' while the field initialisers run — keep formData.isDraft in step with it once it arrives.
     effect(() => {
@@ -161,14 +169,6 @@ export class ScheduleModal implements OnDestroy {
       return;
     }
     await dismissOverlay(this.modalController, null, 'confirm');
-  }
-
-  /**
-   * The series subscription is page-lifetime state on the store; without this it keeps streaming
-   * invitations long after the modal is gone. Safe here: dismiss happens after save() awaited.
-   */
-  public ngOnDestroy(): void {
-    this.store.setScheduleSeriesId('');
   }
 
   protected cancel(): void {

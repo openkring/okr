@@ -136,7 +136,8 @@
     },
     "column": {
       "add": "Add column",
-      "remove": "Remove column"
+      "remove": "Remove column",
+      "max": "At most {max} date proposals are possible. Remove one to add another."
     },
     "acceptances": "Acceptances",
     "pickDate": "Choose this date",

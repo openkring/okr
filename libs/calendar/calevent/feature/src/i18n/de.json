@@ -136,7 +136,8 @@
     },
     "column": {
       "add": "Spalte hinzufügen",
-      "remove": "Spalte entfernen"
+      "remove": "Spalte entfernen",
+      "max": "Es sind höchstens {max} Terminvorschläge möglich. Entferne einen, um einen anderen hinzuzufügen."
     },
     "acceptances": "Zusagen",
     "pickDate": "Diesen Termin wählen",
