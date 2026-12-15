@@ -25,9 +25,9 @@ import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { ToastController } from '@ionic/angular';
 import { captureMessage } from '@sentry/angular';
 import { arrayRemove, collection, deleteDoc, doc, getCountFromServer, getDoc, getDocFromServer, getDocs, getDocsFromServer, query, runTransaction, setDoc, Transaction, updateDoc, WriteBatch, writeBatch } from 'firebase/firestore';
-import type { FieldPath } from 'firebase/firestore';
+import type { FieldPath, Query } from 'firebase/firestore';
 import { collectionData, docData, fromRef } from 'rxfire/firestore';
-import { catchError, concat, defer, delay, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, ReplaySubject, retry, share, switchMap, tap, timer } from 'rxjs';
+import { catchError, concat, defer, delay, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, race, ReplaySubject, retry, share, startWith, Subject, switchMap, tap, timer } from 'rxjs';
 
 import { attestAppCheck, AUTH, ENV, FIRESTORE, isAttested, isFirestoreInitializedCheck, requestFirestoreStreamRestartInOtherTabs, type AppCheckOutcome } from '@okr/shared-config';
 import { OkrModel, CommentCollection, CommentModel, DbQuery, PersonCollection, PersonModel, UserModel } from "@okr/shared-models";
@@ -119,6 +119,8 @@ export class FirestoreService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly toastController = inject(ToastController);
   private readonly queryCache = new Map<string, Observable<unknown>>();
+  /** One entry per cached searchData query: how refreshCollection re-opens its listener. */
+  private readonly queryRestarts = new Map<string, { collectionName: string; queryRef: Query; restart$: Subject<void> }>();
   /** > 0 while a bulk import runs: no «erstellt»/«geändert» comment per written document. */
   private autoCommentMute = 0;
   private readonly docCache = new Map<string, Observable<unknown>>();
@@ -164,6 +166,9 @@ export class FirestoreService {
    * loop rather than a recovery.
    */
   private static readonly DENIAL_BACKOFF_MS = 1_000;
+
+  /** How long refreshCollection waits for the server before it leaves the open listeners alone. */
+  private static readonly REFRESH_PROBE_MS = 8_000;
 
   /**
    * When a listener denied while signed in is re-attached once more, AFTER the fast budget above
@@ -1134,13 +1139,22 @@ export class FirestoreService {
       // to an empty list. A denial while signed in is re-attached later; anything else evicts the
       // poisoned cache entry so a later reload()/re-subscription rebuilds a fresh listener (see
       // settleFailedListener).
-      const shared$ = (collectionData(queryRef, { idField: 'okey' }) as Observable<T[]>).pipe(
+      const restart$ = new Subject<void>();
+      const listener$ = defer(() => collectionData(queryRef, { idField: 'okey' }) as Observable<T[]>).pipe(
         // Survive a resume-time App Check expiry before treating the denial as final.
         this.recoverFromTokenDenial<T[]>(`searchData(${collectionName})`),
         this.settleFailedListener<T[]>(`searchData(${collectionName})`, [], () => {
           this.queryCache.delete(cacheKey);
+          this.queryRestarts.delete(cacheKey);
           firestoreSubscriptionMonitor.closed(cacheKey);
+          restart$.complete();   // lets the shared stream end together with the listener
         }),
+      );
+      // switchMap closes the old listener BEFORE it opens the new one. The order matters: while the
+      // old one is open, the SDK attaches an equal query to it and replays its last snapshot.
+      const shared$ = restart$.pipe(
+        startWith(undefined),
+        switchMap(() => listener$),
         // Keep the listener AND the last snapshot alive for 30 s after the last unsubscribe.
         // shareReplay({refCount: true}) tore both down the instant a list view was destroyed, so
         // navigating away and straight back re-opened the listener and rendered EMPTY until a
@@ -1166,12 +1180,43 @@ export class FirestoreService {
       }).pipe(tap(() => firestoreSubscriptionMonitor.deliveredValue(cacheKey)));
 
       this.queryCache.set(cacheKey, data$);
+      this.queryRestarts.set(cacheKey, { collectionName, queryRef, restart$ });
       firestoreSubscriptionMonitor.opened('query', collectionName, cacheKey);
       return data$;
     } catch (err) {
       console.error('FirestoreService.searchData error:', err);
       return of([]);
     }
+  }
+
+  /**
+   * Re-open every {@link searchData} listener of a collection that is in use, for a manual refresh or
+   * after a long sleep. `resource.reload()` alone does not do this: it re-subscribes within the 30 s
+   * grace and gets the same listener and its last snapshot back.
+   *
+   * Subscribers keep their current data until the new snapshot arrives. The server is asked first
+   * (a count, outside the listen stream): browsers with the memory cache have no local copy, so
+   * re-opening a listener without a connection would replace a good list with an empty one.
+   *
+   * A listener that has failed for good is no longer known here; `resource.reload()` rebuilds it, so
+   * callers do both. Every refresh reads the documents again: never call it on each tab switch.
+   *
+   * @returns true if the listeners were re-opened, false if none is in use or the server did not answer
+   */
+  public async refreshCollection(collectionName: string): Promise<boolean> {
+    const inUse = () => [...this.queryRestarts.values()].filter(q => q.collectionName === collectionName && q.restart$.observed);
+    const probe = inUse()[0];
+    if (!probe) return false;
+    const reachable = await firstValueFrom(race(
+      from(getCountFromServer(probe.queryRef)).pipe(map(() => true)),
+      timer(FirestoreService.REFRESH_PROBE_MS).pipe(map(() => false)),
+    ).pipe(catchError((err) => {
+      console.debug(`FirestoreService.refreshCollection(${collectionName}): server not reachable, keeping the open listeners.`, err);
+      return of(false);
+    })));
+    if (!reachable) return false;
+    for (const { restart$ } of inUse()) restart$.next();
+    return true;
   }
 
   /**
@@ -1369,6 +1414,7 @@ export class FirestoreService {
   public clearCache(collectionName: string, dbQuery: DbQuery[], orderByParam = 'name', sortOrderParam = 'asc') {
     const cacheKey = JSON.stringify({ collectionName, dbQuery, orderByParam, sortOrderParam });
     this.queryCache.delete(cacheKey);
+    this.queryRestarts.delete(cacheKey);
   }
 
   /**

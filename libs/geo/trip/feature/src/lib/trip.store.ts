@@ -202,6 +202,13 @@ export const TripStore = signalStore(
       patchState(store, { selectedYear, earlierMonths: 0 });
     },
 
+    /** Really reconnect to the database: re-open the live queries, then rebuild the ones that had failed. */
+    async refresh(): Promise<void> {
+      await store.tripService.refresh();
+      store.tripsResource.reload();
+      store.openTripsResource.reload();
+    },
+
     /** Load one more month of the selected year. */
     loadEarlier() {
       if (store.canLoadEarlier()) patchState(store, { earlierMonths: store.earlierMonths() + 1 });

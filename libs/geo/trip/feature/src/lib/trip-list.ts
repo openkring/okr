@@ -19,6 +19,9 @@ import { TranslatePipe } from '@okr/shared-i18n';
 import { AsyncPipe } from '@angular/common';
 import { AvatarDisplay } from '@okr/avatar-ui';
 
+/** The list reconnects on wake only after the page was hidden for at least this long. */
+const WAKE_REFRESH_MS = 5 * 60_000;
+
 @Component({
   selector: 'okr-trip-list',
   standalone: true,
@@ -272,13 +275,21 @@ export class TripList {
 
     // A kiosk iPad sleeps for hours; iOS suspends the page and the Firestore listen stream can
     // come back dead (or has errored into the empty-list fallback), leaving the list frozen.
-    // Rebuild it whenever the device wakes up. Cheap: one re-subscribe, not a page reload.
+    // Rebuild it when the device wakes up after a real pause: it reads the shown trips again, so a
+    // short tab switch must not trigger it.
     document.addEventListener('visibilitychange', this.reloadOnWake);
     inject(DestroyRef).onDestroy(() => document.removeEventListener('visibilitychange', this.reloadOnWake));
   }
 
+  /** When the page was last hidden; 0 = unknown, which counts as a long pause. */
+  private hiddenSince = 0;
+
   private readonly reloadOnWake = (): void => {
-    if (!document.hidden) this.store.tripsResource.reload();
+    if (document.hidden) {
+      this.hiddenSince = Date.now();
+      return;
+    }
+    if (Date.now() - this.hiddenSince >= WAKE_REFRESH_MS) void this.store.refresh();
   };
 
   protected onInfinite(event: Event): void {
@@ -286,10 +297,14 @@ export class TripList {
     this.store.loadEarlier();
   }
 
-  /** Manual refresh (pull-to-refresh). Completes at once — the spinner is driven by store.isLoading(). */
-  protected reload(event?: CustomEvent): void {
-    this.store.tripsResource.reload();
-    (event?.target as HTMLIonRefresherElement | null)?.complete();
+  /** Manual refresh (pull-to-refresh). Bounded: without a connection it gives up after a few seconds. */
+  protected async reload(event: CustomEvent): Promise<void> {
+    const refresher = event.target as HTMLIonRefresherElement;
+    try {
+      await this.store.refresh();
+    } finally {
+      void refresher.complete();
+    }
   }
 
   /******************************* context menu *************************************** */

@@ -76,8 +76,10 @@ export const TripKioskStore = signalStore(
   })),
   withMethods(store => ({
 
-    refresh(): void {
+    async refresh(): Promise<void> {
       store.now.set(Date.now());
+      // reload() alone would replay the last snapshot (see FirestoreService.refreshCollection)
+      await Promise.all([store.firestoreService.refreshCollection(KioskStatusCollection), store.tripService.refresh()]);
       store.kiosksResource.reload();
       store.tripsResource.reload();
     },

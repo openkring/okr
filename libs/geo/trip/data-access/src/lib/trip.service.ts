@@ -86,6 +86,11 @@ export class TripService {
     ], 'none');
   }
 
+  /** Re-open the live trip queries on screen (see FirestoreService.refreshCollection). */
+  public refresh(): Promise<boolean> {
+    return this.firestoreService.refreshCollection(TripCollection);
+  }
+
   public read(key: string): Observable<TripModel | undefined> {
     return this.firestoreService.readTenantModel<TripModel>(TripCollection, key, this.env.tenantId);
   }

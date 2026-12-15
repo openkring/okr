@@ -22,6 +22,7 @@ vi.mock('rxfire/firestore', () => ({
 }));
 
 const getDocFromServerMock = vi.hoisted(() => vi.fn());
+const getCountFromServerMock = vi.hoisted(() => vi.fn());
 
 // Whether the document `createModel` is about to write already exists. Drives the transaction
 // mock below; `false` (a free id) is the ordinary case, so the existing tests are unaffected.
@@ -34,6 +35,7 @@ vi.mock('firebase/firestore', () => ({
   where: vi.fn(() => ({})),
   orderBy: vi.fn(() => ({})),
   getDocs: vi.fn(),
+  getCountFromServer: (...args: unknown[]) => getCountFromServerMock(...args),
   getDocFromServer: (...args: unknown[]) => getDocFromServerMock(...args),
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
@@ -427,6 +429,85 @@ describe('FirestoreService.searchData', () => {
     expect(subscriptions).toBe(1);
     sub.unsubscribe();
     vi.useRealTimers();
+  });
+});
+
+describe('FirestoreService.refreshCollection', () => {
+  /** Live listeners that log when they open and close, and emit a new row per listener. */
+  function liveListeners(): string[] {
+    const log: string[] = [];
+    let n = 0;
+    collectionDataMock.mockImplementation(() => new Observable(sub => {
+      const id = ++n;
+      log.push(`open${id}`);
+      sub.next([{ okey: `v${id}` }]);
+      return () => log.push(`close${id}`);
+    }));
+    return log;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    TestBed.resetTestingModule();
+    getCountFromServerMock.mockResolvedValue({});
+  });
+
+  it('closes the old listener before it opens the new one, and subscribers get the new data', async () => {
+    const log = liveListeners();
+    const svc = makeService();
+    const values: unknown[] = [];
+    const sub = svc.searchData('trips', QUERY).subscribe(v => values.push(v));
+    expect(await svc.refreshCollection('trips')).toBe(true);
+    expect(log).toEqual(['open1', 'close1', 'open2']);
+    expect(values).toEqual([[{ okey: 'v1' }], [{ okey: 'v2' }]]);
+    sub.unsubscribe();
+  });
+
+  it('leaves other collections and unused queries alone', async () => {
+    const log = liveListeners();
+    const svc = makeService();
+    const sub = svc.searchData('persons', QUERY).subscribe();
+    svc.searchData('trips', QUERY);
+    expect(await svc.refreshCollection('trips')).toBe(false);
+    expect(getCountFromServerMock).not.toHaveBeenCalled();
+    expect(log).toEqual(['open1']);
+    sub.unsubscribe();
+  });
+
+  it('keeps the open listener and its data when the server cannot be reached', async () => {
+    const log = liveListeners();
+    getCountFromServerMock.mockRejectedValue(new Error('unavailable'));
+    const svc = makeService();
+    const sub = svc.searchData('trips', QUERY).subscribe();
+    expect(await svc.refreshCollection('trips')).toBe(false);
+    expect(log).toEqual(['open1']);
+    sub.unsubscribe();
+  });
+
+  it('gives up when the server does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      const log = liveListeners();
+      getCountFromServerMock.mockReturnValue(new Promise(() => undefined));
+      const svc = makeService();
+      const sub = svc.searchData('trips', QUERY).subscribe();
+      const result = svc.refreshCollection('trips');
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await result).toBe(false);
+      expect(log).toEqual(['open1']);
+      sub.unsubscribe();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('completes the stream when the listener fails for good', async () => {
+    collectionDataMock.mockReturnValue(throwError(() => new Error('boom')));
+    const svc = makeService();
+    const complete = vi.fn();
+    svc.searchData('trips', QUERY).subscribe({ complete });
+    expect(complete).toHaveBeenCalled();
+    expect(await svc.refreshCollection('trips')).toBe(false);
   });
 });
 
