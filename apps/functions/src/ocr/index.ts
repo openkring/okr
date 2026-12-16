@@ -14,6 +14,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { parseOcrPath } from './ocr-path.util';
 import { toCents, ocrResultId, matchRule, resolveDebitAccount, type OcrRuleLite } from './ocr-extract.util';
 import { geminiExtract } from './gemini-extract';
+import { qrToRawExtraction, skipMismatchCheck, WITHOUT_AI_BOOKING_NOTE } from './qr-fallback.util';
 import { decodeQrBill } from './qr-bill-decode';
 import { qrFieldsOf, pickVatCodeKey, type VatCodeLite } from './bill-scan.util';
 import { sanitizeCreditor } from './creditor.util';
@@ -212,10 +213,13 @@ async function extractReceipt(opts: {
     const accountingTenantId = tenantId;
     const accountList = ocrUsage === 'paper' ? '' : await loadLeafAccountList(accountingTenantId);
     // The QR-bill decode runs beside Gemini; it never throws, so it cannot fail the extraction.
-    const [raw, qrBill] = await Promise.all([
-      geminiExtract(apiKey, tempFilePath, contentType, ocrUsage, accountList),
+    const [extracted, qrBill] = await Promise.all([
+      geminiExtract(tenantId, apiKey, tempFilePath, contentType, ocrUsage, accountList),
       decodeQrBill(objectName, contentType),
     ]);
+    // Gemini blocked: a normal result built from the QR-bill, flagged so the booking goes to a human.
+    const withoutAi = extracted === undefined;
+    const raw = extracted ?? qrToRawExtraction(qrBill);
     const documentKey = ocrUsage === 'bill'
       ? ''   // a bill's voucher is created by writeBill in finance-documents (spec 1.91 §5)
       : await createVoucher(tenantId, objectName, bucketName, contentType, size, downloadToken);
@@ -235,6 +239,7 @@ async function extractReceipt(opts: {
       matchedRuleKey: '', accountKey: '', llmProposedAccountKey: '',
       llmProposedAccountId: raw.llmProposedAccountId ?? '',
       qrBill,
+      withoutAi,
       ...sanitizeCreditor(raw),
       bookingKey: '', error: '',
     });
@@ -306,6 +311,7 @@ interface OcrResultDoc {
   subject: string;
   llmProposedAccountId?: string;
   qrBill?: string;
+  withoutAi?: boolean;
   vatLines?: { rate: number; amount: number }[];
   bookingKey: string;
   taskKey?: string;
@@ -406,6 +412,7 @@ export const onOcrResultWritten = onDocumentWritten(
       date: bookingDate, bookingNo,
       periodKey: '', documentKey: after.documentKey,
       status: 'forReview', accountingTenantId,
+      notes: after.withoutAi ? WITHOUT_AI_BOOKING_NOTE : '',
       counterparty: after.vendor ? { key: '', name1: '', name2: after.vendor, modelType: 'org', type: '', subType: '', label: after.vendor } : null,
     });
     batch.set(debitRef, {
@@ -565,7 +572,14 @@ async function handleExpenseResult(
   const created = await db.runTransaction(async (tx) => {
     // All reads before any write — required by Firestore transactions.
     const bookingSnap = await tx.get(bookingRef);
-    if (bookingSnap.exists) return false;
+    if (bookingSnap.exists) {
+      // a later receipt of the same expense may be the one read without Gemini; never overwrite a person's note
+      const existing = bookingSnap.data();
+      if (after.withoutAi && existing?.['status'] === 'forReview' && !existing?.['notes']) {
+        tx.update(bookingRef, { notes: WITHOUT_AI_BOOKING_NOTE });
+      }
+      return false;
+    }
 
     tx.set(bookingRef, {
       tenants: [tenantId], isArchived: false,
@@ -575,7 +589,7 @@ async function handleExpenseResult(
       periodKey: '', documentKey: after.documentKey,
       status: 'forReview', accountingTenantId,
       counterparty,
-      notes: '',
+      notes: after.withoutAi ? WITHOUT_AI_BOOKING_NOTE : '',
     });
     tx.set(debitRef, {
       tenants: [tenantId], isArchived: false,
@@ -636,7 +650,7 @@ async function handleExpenseResult(
       .map(d => d.data() as OcrResultDoc)
       .filter(r => r.tenants?.includes(tenantId) && (r.status === 'extracted' || r.status === 'processed'));
     const receiptCount = expense['receiptCount'] ?? 0;
-    if (relevant.length >= receiptCount) {
+    if (!skipMismatchCheck(relevant) && relevant.length >= receiptCount) {
       const sum = relevant.reduce((s, r) => s + (r.grossAmount ?? 0), 0);
       if (sum !== amountCents) {
         await bookingRef.set({
