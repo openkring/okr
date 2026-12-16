@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { closureRoots } from './lib/bundle-roots.mjs';
+import { closureRoots, staticClosure } from './lib/bundle-roots.mjs';
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -28,16 +28,10 @@ if (error) {
   console.error(`bundle-closure: ${error} in ${dir} — the closure would silently shrink; refusing.`);
   process.exit(2);
 }
-// static edges only: `from"./x.js"`, `import"./x.js"`, `export*from"./x.js"` (single or double quotes)
-const RE = /(?:from|import|export\s*\*\s*from)\s*["'](\.\/[^"']+\.js)["']/g;
-const parent = new Map(), seen = new Set(roots), q = [...roots];
-while (q.length) {
-  const f = q.shift(), p = path.join(dir, f);
-  if (!fs.existsSync(p)) continue;
-  const src = fs.readFileSync(p, 'utf8'); let m; RE.lastIndex = 0;
-  while ((m = RE.exec(src))) { const t = m[1].slice(2); if (!seen.has(t)) { seen.add(t); parent.set(t, f); q.push(t); } }
-}
-const list = [...seen].filter(f => fs.existsSync(path.join(dir, f)));
+const { files: list, parent } = staticClosure(roots, (f) => {
+  const p = path.join(dir, f);
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : undefined;
+});
 let raw = 0, gz = 0;
 for (const f of list) { const buf = fs.readFileSync(path.join(dir, f)); raw += buf.length; gz += zlib.gzipSync(buf, { level: 6 }).length; }
 

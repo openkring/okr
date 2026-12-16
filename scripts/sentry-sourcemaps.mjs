@@ -5,7 +5,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
+import { regenerateNgswManifest } from './lib/ngsw-manifest.mjs';
 
 // Resolve the repo root relative to this script so it works regardless of cwd.
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,14 +41,8 @@ cli(['sourcemaps', 'inject', dir]);
 // matches exactly what ships. Only apps with a service worker have a ngsw.json to regenerate.
 const ngswManifest = join(dir, 'ngsw.json');
 if (existsSync(ngswManifest)) {
-  const ngswConfig = join(repoRoot, 'apps', app, 'ngsw-config.json');
   console.log('Regenerating ngsw.json after debug-id injection (avoids service-worker Hash mismatch)…');
-  // The `ngsw-config` bin unconditionally does `path.join(process.cwd(), argv)` on both path args,
-  // so it requires cwd-relative paths — passing absolutes yields a doubled path (ENOENT). Convert.
-  const cwd = process.cwd();
-  execFileSync('npx', ['ngsw-config', relative(cwd, dir), relative(cwd, ngswConfig), '/'], {
-    stdio: 'inherit',
-  });
+  regenerateNgswManifest(repoRoot, app, dir);
 }
 
 cli(['releases', 'new', release]);

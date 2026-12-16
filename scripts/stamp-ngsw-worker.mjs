@@ -14,10 +14,10 @@
 // ngsw-worker.js is itself listed in ngsw.json's hashTable, so the manifest is regenerated after
 // the stamp (same call as scripts/sentry-sourcemaps.mjs, which regenerates it again after its own
 // debug-id injection).
-import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
+import { regenerateNgswManifest } from './lib/ngsw-manifest.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = process.argv[2];
@@ -38,9 +38,4 @@ if (!existsSync(worker) || !existsSync(manifest)) {
 appendFileSync(worker, `\n// okr-release: ${app}@${version}\n`);
 console.log(`  stamped ngsw-worker.js with ${app}@${version}`);
 
-// The `ngsw-config` bin joins both path args onto process.cwd(), so they must be cwd-relative.
-const cwd = process.cwd();
-execFileSync('npx', ['ngsw-config', relative(cwd, dir), relative(cwd, join(repoRoot, 'apps', app, 'ngsw-config.json')), '/'], {
-  stdio: 'inherit',
-});
-console.log('  regenerated ngsw.json');
+regenerateNgswManifest(repoRoot, app, dir);

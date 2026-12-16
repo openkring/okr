@@ -1,11 +1,11 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
-import { catchError, filter, from, map, of, timeout } from 'rxjs';
+import { catchError, concat, EMPTY, filter, from, map, merge, Observable, of, switchMap, throwIfEmpty, timeout, timer } from 'rxjs';
 
 import { AppStore, SelectedBooks } from '@okr/shared-feature';
 import { MenuItemModel } from '@okr/shared-models';
-import { debugData, hasRole, withOfflineSnapshot } from '@okr/shared-util-core';
+import { debugData, hasRole, readOfflineSnapshot, withOfflineSnapshot, writeOfflineSnapshot } from '@okr/shared-util-core';
 
 import { MenuService } from '@okr/cms-menu-data-access';
 import { ActiveMenu, canOpenMenu, findActiveMenu, getIssueUrl, lacksTokenValue } from '@okr/cms-menu-util';
@@ -56,6 +56,10 @@ export class MenuItemsStore {
   /** Zeitbudget für den einmaligen Ersatz-Lesevorgang; `getDocs` kann genauso hängen. */
   private static readonly FALLBACK_TIMEOUT_MS = 8_000;
 
+  /** Pause vor dem nächsten Versuch, wenn weder Listener noch Ersatz-Lesevorgang etwas lieferten; verdoppelt sich je Versuch. */
+  private static readonly RETRY_DELAY_MS = 5_000;
+  private static readonly MAX_RETRY_DELAY_MS = 60_000;
+
   private readonly resource = rxResource({
     /**
      * Neu ausführen bei An- und Abmeldung. Ohne `params` wird `stream` GENAU EINMAL abonniert,
@@ -65,31 +69,66 @@ export class MenuItemsStore {
      * Firestore-Tick eine neue Objektreferenz aus und würde die Ressource sonst dauernd neu laden.
      */
     params: resourceParams(() => this.appStore.currentUser()?.okey ?? ''),
-    stream: () => this.menuService.list().pipe(
-      // Offline cold start: the last menu seen on this device instead of an empty menu.
-      withOfflineSnapshot<MenuItemModel[]>(`menu.${this.appStore.tenantId()}`),
-      timeout({
-        first: MenuItemsStore.FIRST_SNAPSHOT_TIMEOUT_MS,
-        with: () => {
-          // Den stummen, geteilten Listener verwerfen — sonst hängt sich jeder spätere
-          // Abonnent an denselben an.
-          this.menuService.clearListCache();
-          console.warn('MenuItemsStore: no first snapshot within '
-            + `${MenuItemsStore.FIRST_SNAPSHOT_TIMEOUT_MS} ms — falling back to a one-shot read.`);
-          return from(this.menuService.listOnce()).pipe(
-            timeout(MenuItemsStore.FALLBACK_TIMEOUT_MS),
-            // Der Ersatzweg darf nicht seinerseits hängen bleiben: schlägt auch er fehl, ist ein
-            // leeres Menü das ehrlichere Ergebnis als ein Spinner, der nie aufhört. Kein
-            // Signalschreibzugriff hier — siehe `menuItems` unten.
-            catchError((err) => {
-              console.warn('MenuItemsStore: one-shot fallback failed too.', err);
-              return of<MenuItemModel[]>([]);
-            }),
-          );
-        },
-      }),
-    ),
+    stream: () => this.loadMenu(),
   });
+
+  /**
+   * Der Live-Strom, mit Ersatz für einen Start ohne ersten Snapshot: zuerst das zuletzt auf diesem
+   * Gerät gesehene Menü, dann ein einmaliger Lesevorgang, und danach IMMER wieder ein Listener.
+   *
+   * Früher war das Ergebnis des Ersatzwegs endgültig. `listOnce()` meldet aber auch jeden Fehler
+   * (und den leeren Speicher-Cache ohne Verbindung) als `[]`: nach einem langsamen Start — typisch
+   * die iPhone-PWA direkt nach einem Update — blieb «Missing: main_<tenant>» bis zum Neustart stehen
+   * (2026-12-16).
+   */
+  private loadMenu(): Observable<MenuItemModel[]> {
+    const snapshotKey = `menu.${this.appStore.tenantId()}`;
+    // Offline cold start: the last menu seen on this device instead of an empty menu.
+    // Angemeldet ist eine leere Liste keine Antwort: ohne Verbindung liefert der SDK den leeren Cache.
+    const live = () => this.menuService.list().pipe(
+      withOfflineSnapshot<MenuItemModel[]>(snapshotKey),
+      filter(list => list.length > 0 || !this.appStore.currentUser()),
+    );
+    let retryDelay = MenuItemsStore.RETRY_DELAY_MS;
+
+    const fallback = (): Observable<MenuItemModel[]> => {
+      // Den stummen, geteilten Listener verwerfen — sonst hängt sich jeder spätere
+      // Abonnent an denselben an.
+      this.menuService.clearListCache();
+      console.warn('MenuItemsStore: no menu from the listener — falling back to a one-shot read.');
+      const snapshot = readOfflineSnapshot<MenuItemModel[]>(snapshotKey);
+      const once$ = from(this.menuService.listOnce()).pipe(
+        timeout(MenuItemsStore.FALLBACK_TIMEOUT_MS),
+        // Kein Signalschreibzugriff hier — siehe `menuItems` unten.
+        catchError((err) => {
+          console.warn('MenuItemsStore: one-shot fallback failed too.', err);
+          return of<MenuItemModel[]>([]);
+        }),
+        switchMap((items) => {
+          if (items.length > 0) {
+            writeOfflineSnapshot(snapshotKey, items);
+            return merge(of(items), live());
+          }
+          const wait = retryDelay;
+          retryDelay = Math.min(retryDelay * 2, MenuItemsStore.MAX_RETRY_DELAY_MS);
+          return concat(
+            snapshot?.length ? EMPTY : of(items),
+            timer(wait).pipe(switchMap(() => attempt())),
+          );
+        }),
+      );
+      return snapshot?.length ? concat(of(snapshot), once$) : once$;
+    };
+
+    const attempt = (): Observable<MenuItemModel[]> =>
+      live().pipe(
+        timeout({ first: MenuItemsStore.FIRST_SNAPSHOT_TIMEOUT_MS }),
+        // Ein endgültig gescheiterter Listener endet mit `[]` (settleFailedListener), also hier ohne Wert.
+        throwIfEmpty(),
+        catchError(fallback),
+      );
+    return attempt();
+  }
 
   /**
    * Kein `catchError` im Stream: `hasValue()` fängt den Fehlerfall ab, ohne dass `value()` wirft.
@@ -100,12 +139,19 @@ export class MenuItemsStore {
     () => this.resource.hasValue() ? this.resource.value() : undefined
   );
   /**
+   * Eine leere Liste ist für eine angemeldete Person nie die Antwort (jeder Mandant hat mindestens
+   * `main_<tenantId>`), sondern ein Lesevorgang, der noch nicht gelungen ist: Spinner statt «Missing:».
+   */
+  private readonly isAwaitingMenu = computed(() =>
+    !!this.appStore.currentUser() && this.resource.hasValue() && this.resource.value().length === 0);
+  /**
    * «Lädt» nur, solange noch KEINE Liste vorliegt. Bei einem Neuladen (reload() nach einem
    * Schreibzugriff, neuer Schlüssel) behält die Ressource den bisherigen Wert; das Menü darf
    * dann nicht in den Spinner zurückfallen — `menu.ts` würde sonst alle Knoten abbauen und neu
    * aufbauen (2026-09-08: 197 Knoten, der grösste TBT-Posten des Dashboards).
    */
-  public readonly isLoading = computed(() => this.resource.isLoading() && !this.resource.hasValue());
+  public readonly isLoading = computed(() =>
+    (this.resource.isLoading() && !this.resource.hasValue()) || this.isAwaitingMenu());
   public readonly hasLoadError = computed(() => this.resource.status() === 'error');
 
   /** Die aktuelle Url nach Weiterleitungen; `router.url` als Startwert, weil die erste Navigation schon gelaufen sein kann. */

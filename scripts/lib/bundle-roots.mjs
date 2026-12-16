@@ -45,3 +45,25 @@ export function closureRoots(dir) {
   };
   return pickRoots(fs.readdirSync(dir), read);
 }
+
+/**
+ * Static import closure of `roots`. Edges are `from"./x.js"`, `import"./x.js"` and
+ * `export*from"./x.js"`; `import("./x.js")` is NOT one. `read` returns undefined for a missing file.
+ * Returns the files and, per file, the one that pulled it in.
+ */
+export function staticClosure(roots, read) {
+  const RE = /(?:from|import|export\s*\*\s*from)\s*["'](\.\/[^"']+\.js)["']/g;
+  const parent = new Map(), seen = new Set(roots), files = [];
+  const queue = [...roots];
+  while (queue.length) {
+    const f = queue.shift();
+    const src = read(f);
+    if (src === undefined) continue;
+    files.push(f);
+    for (const m of src.matchAll(RE)) {
+      const t = m[1].slice(2);
+      if (!seen.has(t)) { seen.add(t); parent.set(t, f); queue.push(t); }
+    }
+  }
+  return { files, parent };
+}
