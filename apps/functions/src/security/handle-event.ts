@@ -265,9 +265,9 @@ function errorCodeOf(err: unknown): string {
   return typeof code === 'string' || typeof code === 'number' ? String(code) : 'unknown';
 }
 
-/** Did a failed action leave something behind (tokens revoked, some batches written)? */
+/** Did a failed action leave something behind (account disabled, tokens revoked, some batches written)? */
 function partiallyApplied(steps: Steps): boolean {
-  if (steps['tokensRevoked'] === 'true') return true;
+  if (steps['accountDisabled'] === 'true' || steps['tokensRevoked'] === 'true') return true;
   const committed = /^(\d+)\//.exec(steps['batchesCommitted'] ?? '');
   return !!committed && Number(committed[1]) > 0;
 }
@@ -293,6 +293,11 @@ async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventMo
       steps['accountDisabled'] = 'false';
       await getAuth().updateUser(uid, { disabled: true });
       steps['accountDisabled'] = 'true';
+      // disabling only blocks new sign-ins and token refreshes: end what is already running, as forceLogout does
+      steps['tokensRevoked'] = 'false';
+      await getAuth().revokeRefreshTokens(uid);
+      steps['tokensRevoked'] = 'true';
+      await endActiveSessions(uid, now, steps);
       return;
     case 'legalHold': {
       const from = await holdFrom(event);

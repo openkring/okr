@@ -186,6 +186,12 @@ describe('handleRegisterSession', () => {
     expect(db.ids(SessionCollection)).toEqual([]);
   });
 
+  it('refuses a disabled account, whatever its sign-in time', async () => {
+    authMock.getUser.mockResolvedValue({ disabled: true, tokensValidAfterTime: new Date('2026-12-14T09:55:00.000Z').toUTCString() });
+    await expect(handleRegisterSession(call(request(), 'u1'))).rejects.toMatchObject({ code: 'unauthenticated' });
+    expect(db.ids(SessionCollection)).toEqual([]);
+  });
+
   it('accepts a token signed in after the revocation, and fails open when Auth is unavailable', async () => {
     authMock.getUser.mockResolvedValue({ tokensValidAfterTime: new Date('2026-12-14T09:55:00.000Z').toUTCString() });
     await expect(handleRegisterSession(call(request(), 'u1'))).resolves.toMatchObject({ sessionKey: expect.any(String) });

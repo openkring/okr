@@ -202,20 +202,23 @@ function ownsSession(doc: SessionDoc, caller: Caller | undefined, tenantId: stri
 
 /**
  * A token signed in before the account's tokens were revoked (forceLogout, spec 1.228 §6.2) stays
- * valid for up to an hour; refuse it so the revoked session cannot carry on. Fails open: when
+ * valid for up to an hour; refuse it so the revoked session cannot carry on. The same goes for a
+ * disabled account (disableAccount). Fails open: when
  * the Auth lookup fails, the call continues and the failure is logged.
  */
 async function refuseRevokedToken(uid: string, authTime: number | undefined): Promise<void> {
-  if (typeof authTime !== 'number' || !Number.isFinite(authTime)) return;
   let validAfter = NaN;
+  let disabled = false;
   try {
     const record = await getAuth().getUser(uid);
     validAfter = Date.parse(record.tokensValidAfterTime ?? '');
+    disabled = record.disabled === true;
   } catch (err) {
     logger.warn(`${CF_NAME}: revocation check skipped`, { uid, errorCode: String((err as { code?: unknown })?.code ?? 'unknown') });
     return;
   }
-  if (!Number.isNaN(validAfter) && authTime * 1000 < validAfter) {
+  if (disabled) throw new HttpsError('unauthenticated', 'the account is disabled');
+  if (typeof authTime === 'number' && Number.isFinite(authTime) && !Number.isNaN(validAfter) && authTime * 1000 < validAfter) {
     throw new HttpsError('unauthenticated', 'the sign-in was revoked');
   }
 }

@@ -92,6 +92,7 @@ const SEED = {
   'known-networks/uMember': { asns: [] },
   'security-counters/c1': { n: 1 },
   'sessions/s1': session({}),
+  'app-config/scs': { tenantId: 'scs', appName: 'SCS' },
 };
 async function reseed() {
   const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
@@ -121,6 +122,10 @@ const C = [
   ['K1', 'operator cannot read known-networks', 'deny', () => get('uOp', 'known-networks/uMember')],
   ['K2', 'owner of the baseline cannot read known-networks', 'deny', () => get('uMember', 'known-networks/uMember')],
   ['K3', 'operator cannot read security-counters', 'deny', () => get('uOp', 'security-counters/c1')],
+  // app-config.security sets the alert threshold and the allowed countries: operator-only
+  ['A1', 'tenant admin cannot set app-config security', 'deny', () => set('uAdmin', 'app-config/scs', { ...S('app-config/scs'), security: { alertSeverity: 'high' } })],
+  ['A1c', 'tenant admin edits another app-config field (control)', 'allow', () => set('uAdmin', 'app-config/scs', { ...S('app-config/scs'), appName: 'X' })],
+  ['A2', 'operator sets app-config security', 'allow', () => set('uOp', 'app-config/scs', { ...S('app-config/scs'), security: { alertSeverity: 'high' } })],
   // sessions: country/asn are server-owned since spec 1.228
   ['S1c', 'client fallback create without country/asn still works (control)', 'allow', () => create('uMember', 'sessions/n1', session({}))],
   ['S1d', 'current client fallback create with country empty and asn 0 is allowed', 'allow', () => create('uMember', 'sessions/n1', session({ country: '', asn: 0 }))],

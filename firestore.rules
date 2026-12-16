@@ -570,7 +570,10 @@ service cloud.firestore {
                      'loginUrl', 'passwordResetUrl', 'logoUrl', 'ownerOrgId', 'ownerUserId',
                      'defaultAccountingTenantId', 'integrations', 'additionalProcessors',
                      'personLookupEnabled', 'listedInPortal', 'weatherIntervalHours', 'gitRepo', 'gitOrg',
-                     'isArchived', 'showDebugInfo'])));
+                     'isArchived', 'showDebugInfo',
+                     // spec 1.228: alert threshold and allowed countries of the security event detection —
+                     // a tenant admin (or whoever took over the account) could silence the operator's alerts.
+                     'security'])));
     }
     match /app-version/{doc} {
       allow read: if true;

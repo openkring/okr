@@ -154,6 +154,21 @@ describe('handleSecurityEvent', () => {
     expect(event()['status']).toBe('actioned');
   });
 
+  it('disableAccount also revokes the tokens and ends the active sessions', async () => {
+    db.seed(`${SessionCollection}/s1`, { userKey: 'u1', isActive: true, startedAt: '20261214110000', endedAt: '', durationSeconds: 0 });
+    await processSecurityEvent(call('disableAccount'));
+    expect(authMock.revokeRefreshTokens).toHaveBeenCalledWith('u1');
+    expect(db.dump(`${SessionCollection}/s1`)).toMatchObject({ isActive: false, endedBy: 'forceLogout' });
+    expect(history()[0].details).toMatchObject({ outcome: 'ok', accountDisabled: 'true', tokensRevoked: 'true', sessionsEnded: '1' });
+  });
+
+  it('records a disabled account whose revocation failed as partial', async () => {
+    authMock.revokeRefreshTokens.mockRejectedValue(Object.assign(new Error('x'), { code: 'auth/internal-error' }));
+    await expect(processSecurityEvent(call('disableAccount'))).rejects.toMatchObject({ code: 'internal' });
+    expect(history()[0].details).toMatchObject({ outcome: 'partial', accountDisabled: 'true', tokensRevoked: 'false' });
+    expect(event()['status']).toBe('actioned');
+  });
+
   it('falsePositive remembers the network and device', async () => {
     await processSecurityEvent(call('falsePositive'));
     expect(event()).toMatchObject({ status: 'falsePositive', handledBy: OPERATOR });
