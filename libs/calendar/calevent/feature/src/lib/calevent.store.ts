@@ -819,9 +819,8 @@ export const CalEventStore = signalStore(
         const loserKeys = losers.map(e => e.okey);
         // Legacy only — a poll created under the current model has no invitations at all. One batch,
         // capped at Firestore's 500 writes; chunk into 400-write commits if a poll ever grows past it.
-        const allInvitations = await store.firestoreService.getDataOnce<InvitationModel>(
-          InvitationCollection, getSystemQuery(store.tenantId()), 'none');
-        const obsolete = allInvitations.filter(inv =>
+        const invitations = await store.invitationService.readOfCalevents([...loserKeys, ...winnerKeys]);
+        const obsolete = invitations.filter(inv =>
           loserKeys.includes(inv.caleventKey) ||
           (winnerKeys.includes(inv.caleventKey) && inv.state === 'pending'));
         await store.firestoreService.commitBatch('closeSchedule', (batch) => {
@@ -1226,8 +1225,7 @@ export const CalEventStore = signalStore(
        */
       async archiveInvitationsOf(eventKeys: string[], batch?: WriteBatch): Promise<void> {
         if (eventKeys.length === 0) return;
-        const all = await store.firestoreService.getDataOnce<InvitationModel>(InvitationCollection, getSystemQuery(store.tenantId()), 'none');
-        const orphans = all.filter(inv => eventKeys.includes(inv.caleventKey));
+        const orphans = await store.invitationService.readOfCalevents(eventKeys);
         if (orphans.length === 0) return;
         const addWrites = (target: WriteBatch): void => {
           for (const inv of orphans) {
