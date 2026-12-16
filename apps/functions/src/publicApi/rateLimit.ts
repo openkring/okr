@@ -39,8 +39,8 @@ export interface RateLimitResult {
  * rightmost public `X-Forwarded-For` entry, i.e. the one Google's front end appended. Entries the
  * caller wrote come before it, so changing the header does not change the rate-limit bucket.
  *
- * Do not use it behind a Firebase Hosting rewrite: the last hop may be a shared CDN address, which
- * would throttle all visitors together. Use `hostingClientIp` there.
+ * Do not use it behind a Firebase Hosting rewrite: the last hop is a shared Google proxy, which
+ * would put unrelated visitors in one bucket. Use `hostingClientIp` there.
  */
 export function clientIp(req: Request): string {
   return trustedClientIp(req.headers['x-forwarded-for'], req.ip);
@@ -49,7 +49,9 @@ export function clientIp(req: Request): string {
 /**
  * The client IP for routes reached through a Firebase Hosting rewrite (`/s/**`): the LEFTMOST
  * `X-Forwarded-For` entry. The caller controls it, so it is best effort only, never a security
- * boundary. Switch to a trusted hop only after checking which addresses Hosting really appends.
+ * boundary. `trustedClientIp` is no replacement: the request logs of `/s/**` (2026-12) show only
+ * Google proxy addresses as the peer (66.249.x, 74.125.x, 142.250.x), changing per request and
+ * public, so it would return the proxy instead of the visitor.
  */
 export function hostingClientIp(req: Request): string {
   const fwd = req.headers['x-forwarded-for'];
