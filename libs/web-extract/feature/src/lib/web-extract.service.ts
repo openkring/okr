@@ -15,6 +15,7 @@ import {
 } from '@okr/shared-models';
 import { AlertService } from '@okr/shared-util-angular';
 import { getModelAndKey, getSystemQuery } from '@okr/shared-util-core';
+import { SubjectChange } from '@okr/subject-address-util';
 import { ExistingPerson, fill } from '@okr/vcard-util';
 import {
   buildReview, ExtractWebAddressRequest, extractErrorKey, FetchWebImageRequest, FetchWebImageResponse, isEmptyReview, pairKey,
@@ -42,7 +43,8 @@ export class WebExtractService {
   private readonly i18nService = inject(I18nService);
   private readonly i18n = this.i18nService.translateAll(WEB_EXTRACT_I18N_KEYS) as WebExtractI18n;
 
-  public async run(address: AddressModel, tenantId: string, currentUser: UserModel | undefined): Promise<void> {
+  /** @returns what was saved on the person or organisation itself, so an open edit form can take it over */
+  public async run(address: AddressModel, tenantId: string, currentUser: UserModel | undefined): Promise<SubjectChange> {
     // this service is created on the first click: wait until its texts are there
     const reading = await firstValueFrom(this.i18nService.translate(WEB_EXTRACT_I18N_KEYS.reading));
 
@@ -56,16 +58,16 @@ export class WebExtractService {
     } catch (e) {
       console.error('WebExtractService.run: reading failed', e);
       await this.alertService.confirm(this.i18n[extractErrorKey(e)]());
-      return;
+      return {};
     }
     if (isEmptyReview(found.review)) {
       await this.alertService.confirm(this.i18n.empty());
-      return;
+      return {};
     }
 
     const loadImage = this.imageLoader(address.okey);
     const review = await this.openReview(found, loadImage);
-    if (!review) return;
+    if (!review) return {};
 
     try {
       const result = await this.withLoading(this.i18n.saving(), () => this.activityService.duringBulkImport(() =>
@@ -75,10 +77,12 @@ export class WebExtractService {
       const saved = fill(this.i18n.result_saved(), { count: result.saved });
       await this.alertService.confirm(result.failures.length === 0 ? saved
         : `${saved} ${this.i18n.result_failed()} ${result.failures.join(' · ')}`);
+      return result.change;
     } catch (e) {
       // only the comparison with the server before the first write gets here: nothing was saved
       console.error('WebExtractService.run: saving failed', e);
       await this.alertService.confirm(fill(this.i18n.result_saved(), { count: 0 }));
+      return {};
     }
   }
 

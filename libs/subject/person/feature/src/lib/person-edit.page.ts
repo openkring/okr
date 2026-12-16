@@ -14,6 +14,7 @@ import { ReservationsAccordion } from '@okr/relationship-reservation-feature';
 import { WorkrelAccordion } from '@okr/relationship-workrel-feature';
 
 import { AddressesAccordion } from '@okr/subject-address-feature';
+import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { CommentsAccordion } from '@okr/comment-feature';
 import { DocumentsAccordion } from '@okr/content-document-feature';
 import { AvatarToolbar } from '@okr/avatar-feature';
@@ -72,7 +73,7 @@ import { PersonStore } from './person.store';
         <ion-card>
           <ion-card-content class="ion-no-padding">
             <ion-accordion-group value="addresses" [multiple]="true">
-              <okr-addresses-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()" [priv]="priv()" />
+              <okr-addresses-accordion (subjectChanged)="onSubjectChanged($event)" [parentKey]="parentKey()" [readOnly]="isReadOnly()" [priv]="priv()" />
               <okr-membership-accordion [member]="person" [readOnly]="isReadOnly()"/>
               <okr-ownerships-accordion [owner]="person" [defaultResource]="defaultResource()" [readOnly]="hideAddButton()" />
               <okr-reservations-accordion [listId]="listId()" [readOnly]="hideAddButton()" />
@@ -114,6 +115,7 @@ export class PersonEditPage implements ViewWillEnter   {
   /** okey of the person formData was seeded from -> lets us re-seed when navigating to another person */
   private seededPersonKey: string | undefined;
   protected showForm = signal(true);
+  private subjectChange: SubjectChange = {};
 
   // derived signals
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.store.i18n.cancel(), save: this.store.i18n.save()} as ChangeConfirmationI18n));
@@ -142,6 +144,7 @@ export class PersonEditPage implements ViewWillEnter   {
       if (!person) return;                                  // still loading -> wait
       if (this.seededPersonKey === person.okey) return;     // already seeded -> never clobber edits
       this.seededPersonKey = person.okey;
+      this.subjectChange = {};
       this.seed(person);
     });
   }
@@ -179,6 +182,7 @@ export class PersonEditPage implements ViewWillEnter   {
     const person = this.formData();
     if (!person) return;
     await this.store.save(person);
+    this.subjectChange = {};
   }
 
   public async cancel(): Promise<void> {
@@ -187,11 +191,22 @@ export class PersonEditPage implements ViewWillEnter   {
     if (person) {
       this.seed(person);  // reset the form (person document + vault-backed ssn/dob)
     }
+    this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => {
       this.showForm.set(true);
     }, 0);
+  }
+
+  /** «Daten extrahieren» saved something on this record: take it over, or saving the form would undo it. */
+  protected onSubjectChanged(change: SubjectChange): void {
+    this.subjectChange = joinSubjectChanges(this.subjectChange, change);
+    this.applySubjectChange(change);
+  }
+
+  private applySubjectChange(change: SubjectChange): void {
+    this.formData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 
   protected onFormDataChange(formData: PersonFormModel): void {

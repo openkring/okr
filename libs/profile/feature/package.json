@@ -41,6 +41,7 @@
     "@okr/shared-config": "*",
     "@okr/finance-booking-data-access": "*",
     "@okr/finance-booking-ui": "*",
-    "@okr/finance-booking-util": "*"
+    "@okr/finance-booking-util": "*",
+    "@okr/subject-address-util": "*"
   }
 }

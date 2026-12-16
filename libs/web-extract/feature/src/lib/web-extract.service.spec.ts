@@ -69,8 +69,8 @@ describe('WebExtractService', () => {
   it('saves the review the user confirmed and reports what failed', async () => {
     const confirmed = { fields: [], hints: [], relations: [], persons: [], personsCut: 0 };
     modal.onWillDismiss.mockResolvedValue({ role: 'confirm', data: confirmed });
-    saver.save.mockResolvedValue({ saved: 2, failures: ['Verein: Logo'] });
-    await service.run(address, 'test', undefined);
+    saver.save.mockResolvedValue({ saved: 2, failures: ['Verein: Logo'], change: { notes: 'neu' } });
+    expect(await service.run(address, 'test', undefined)).toEqual({ notes: 'neu' });
     expect(saver.save.mock.calls[0][0]).toMatchObject({ review: confirmed, subject: { kind: 'org', key: 'verein' }, tenantId: 'test' });
     expect(alerts.confirm.mock.calls[0][0]).toMatch(/result_saved 2 .*Verein: Logo/);
   });

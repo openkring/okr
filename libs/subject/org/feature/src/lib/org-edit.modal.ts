@@ -27,6 +27,7 @@ import { FeatureStore } from '@okr/tenant-feature';
 import { NewsChannelService } from '@okr/social-news-center-data-access';
 
 import { AddressesAccordion } from '@okr/subject-address-feature';
+import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { OrgForm } from '@okr/subject-org-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { OrgStore } from './org.store';
@@ -74,7 +75,7 @@ import { AppStore } from '@okr/shared-feature';
           <ion-card>
             <ion-card-content class="ion-no-padding">
               <ion-accordion-group value="addresses" [multiple]="true">
-                <okr-addresses-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()" [priv]="priv()" />
+                <okr-addresses-accordion (subjectChanged)="onSubjectChanged($event)" [parentKey]="parentKey()" [readOnly]="isReadOnly()" [priv]="priv()" />
                 <okr-membership-accordion [member]="org" [readOnly]="isReadOnly()" modelType="org" />
                 <okr-workrel-accordion [orgKey]="orgKey()" [readOnly]="isReadOnly()" />
                 <!-- the org's webcams (NewsCenter, design 2026-11-09 §5.4), mounted lazily by mountWebcams -->
@@ -130,6 +131,7 @@ export class OrgEditModal {
   protected formValid = signal(false);
   public formData = linkedSignal(() => safeStructuredClone(this.org()));
   protected showForm = signal(true);
+  private subjectChange: SubjectChange = {};
 
   // derived 
   protected headerTitle = computed(() => this.getTitleLabel(this.isReadOnly(), this.org()?.okey));
@@ -201,9 +203,20 @@ export class OrgEditModal {
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
     this.formData.set(safeStructuredClone(this.org()));  // reset the form
+    this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
+  }
+
+  /** «Daten extrahieren» saved something on this record: take it over, or saving the form would undo it. */
+  protected onSubjectChanged(change: SubjectChange): void {
+    this.subjectChange = joinSubjectChanges(this.subjectChange, change);
+    this.applySubjectChange(change);
+  }
+
+  private applySubjectChange(change: SubjectChange): void {
+    this.formData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 
   protected onFormDataChange(formData: OrgModel): void {

@@ -9,3 +9,4 @@ export * from './lib/iban.validations';
 export * from './lib/phone.validations';
 export * from './lib/postal-move.util';
 export * from './lib/postal-move.validations';
+export * from './lib/subject-change.util';

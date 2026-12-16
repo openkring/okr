@@ -115,7 +115,7 @@ describe('WebExtractSaveService', () => {
     const result = await save(ofOrg, { persons: [listed({ id: 'p1' }), listed({ id: 'p2' })] });
     expect(order).toEqual(['persons', 'persons', 'workrels', 'workrels']);
     expect(workrels.create.mock.calls[0][0]).toMatchObject({ subjectKey: 'persons-2', objectKey: 'verein', objectName: 'Verein', label: 'Präsident', validFrom: '' });
-    expect(result).toEqual({ saved: 4, failures: [] });
+    expect(result).toMatchObject({ saved: 4, failures: [] });
   });
 
   it('creates an organisation named twice only once', async () => {
@@ -129,14 +129,14 @@ describe('WebExtractSaveService', () => {
     db['workrels'].push({ okey: 'w1', subjectKey: 'anna', objectKey: 'verein' } as Doc);
     const result = await save(ofPerson, { relations: [relation({ match: { certainty: 'certain', candidates: [], choice: 'link', key: 'verein' } })] });
     expect(workrels.create).not.toHaveBeenCalled();
-    expect(result).toEqual({ saved: 0, failures: [] });
+    expect(result).toMatchObject({ saved: 0, failures: [] });
   });
 
   it('keeps a date of birth somebody entered while the review was open', async () => {
     db['addresses'].push(Object.assign(new AddressModel(TENANT), { okey: 'd', addressChannel: 'dob', dob: '19700101', parentKey: 'person.anna' }));
     const result = await save(ofPerson, { fields: [{ id: 'f', checked: true, kind: 'date', value: '19800202' }] });
     expect(persons.syncSensitiveChannels).not.toHaveBeenCalled();
-    expect(result).toEqual({ saved: 0, failures: [] });
+    expect(result).toMatchObject({ saved: 0, failures: [] });
   });
 
   it('keeps a date of foundation somebody entered while the review was open', async () => {
@@ -145,10 +145,19 @@ describe('WebExtractSaveService', () => {
     expect(orgs.update).not.toHaveBeenCalled();
   });
 
+  it('reports what changed on the subject, and nothing of a listed person', async () => {
+    firestore.updateFields.mockResolvedValue('ok');
+    const summary = (value: string) => ({ id: value, checked: true, kind: 'summary' as const, value });
+    const { change } = await save(ofOrg, { fields: [summary('Ruderclub')], persons: [listed({ fields: [summary('Präsident')] })] });
+    expect(change.notesBefore).toBe('');
+    expect(change.notes).toContain('Ruderclub');
+    expect(change.notes).not.toContain('Präsident');
+  });
+
   it('names a date of birth that was refused', async () => {
     persons.syncSensitiveChannels.mockResolvedValue(undefined);
     const result = await save(ofPerson, { fields: [{ id: 'f', checked: true, kind: 'date', value: '19800202' }] });
-    expect(result).toEqual({ saved: 0, failures: ['Anna Muster: field_dateOfBirth'] });
+    expect(result).toMatchObject({ saved: 0, failures: ['Anna Muster: field_dateOfBirth'] });
   });
 
   it('names an entry that failed and saves the next one', async () => {
@@ -156,14 +165,14 @@ describe('WebExtractSaveService', () => {
     const link = (key: string): ReviewMatch => ({ certainty: 'certain', candidates: [], choice: 'link', key });
     db['orgs'].push(org('zwei', 'Zwei'));
     const result = await save(ofPerson, { relations: [relation({ id: 'a', name: 'Verein', match: link('verein') }), relation({ id: 'b', name: 'Zwei', match: link('zwei') })] });
-    expect(result).toEqual({ saved: 1, failures: ['relation_work: Verein'] });
+    expect(result).toMatchObject({ saved: 1, failures: ['relation_work: Verein'] });
   });
 
   it('leaves out what is not ticked', async () => {
     const result = await save(ofOrg, {
       fields: [{ id: 'f', checked: false, kind: 'date', value: '19110101' }], relations: [relation({ checked: false })], persons: [listed({ checked: false })],
     });
-    expect(result).toEqual({ saved: 0, failures: [] });
+    expect(result).toMatchObject({ saved: 0, failures: [] });
     expect(order).toEqual([]);
   });
 
@@ -194,7 +203,7 @@ describe('WebExtractSaveService', () => {
     expect(upload.uploadFile).not.toHaveBeenCalled();
 
     (db['persons'][0] as PersonModel).usageImages = PrivacyUsage.Public;
-    expect(await save(ofPerson, image, loadImage)).toEqual({ saved: 1, failures: [] });
+    expect(await save(ofPerson, image, loadImage)).toMatchObject({ saved: 1, failures: [] });
     expect(avatar.selectAvatar).toHaveBeenCalledWith('person.anna', expect.stringMatching(/\.png$/));
   });
 });

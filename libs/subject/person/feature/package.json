@@ -48,6 +48,7 @@
     "@okr/relationship-household-util": "*",
     "@okr/relationship-household-feature": "*",
     "@okr/video-feature": "*",
-    "@okr/video-util": "*"
+    "@okr/video-util": "*",
+    "@okr/subject-address-util": "*"
   }
 }

@@ -27,6 +27,7 @@
     "@okr/subject-org-data-access": "*",
     "@okr/subject-person-data-access": "*",
     "@okr/vcard-util": "*",
-    "@okr/web-extract-util": "*"
+    "@okr/web-extract-util": "*",
+    "@okr/subject-address-util": "*"
   }
 }

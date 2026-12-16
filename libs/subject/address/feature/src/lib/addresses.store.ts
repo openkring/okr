@@ -22,7 +22,7 @@ import { FolderService } from '@okr/content-folder-data-access';
 
 import { AddressService, GeocodingService } from '@okr/subject-address-data-access';
 import { TaskService } from '@okr/project-task-data-access';
-import { ADDRESSES_I18N_KEYS, browseUrl, canExtractFromWeb, canWritePostal, copyAddress, directoryEntryToAddress, getWebUrl, hiddenInAccordion, isAddress, loginEmailDivergence, openExternalUrl, POSTAL_MOVE_ERROR_I18N, PostalMoveMode, postalMoveErrorKind, readsAddressVault, shouldBecomeFavorite, stringifyPostalAddress } from '@okr/subject-address-util';
+import { ADDRESSES_I18N_KEYS, browseUrl, canExtractFromWeb, canWritePostal, copyAddress, directoryEntryToAddress, getWebUrl, hiddenInAccordion, isAddress, loginEmailDivergence, openExternalUrl, POSTAL_MOVE_ERROR_I18N, PostalMoveMode, postalMoveErrorKind, readsAddressVault, shouldBecomeFavorite, stringifyPostalAddress, SubjectChange } from '@okr/subject-address-util';
 
 import { AddressEditModal } from './address-edit.modal';
 import { DEFAULT_ADDRESS_CHANNEL, DEFAULT_ADDRESS_USAGE, DEFAULT_MIMETYPES } from '@okr/shared-constants';
@@ -531,10 +531,14 @@ export const AddressStore = signalStore(
       },
 
       /** Reads the website, lets the user choose and saves the choice (spec 1.230). Loaded on the first click only. */
-      async extractWeb(address: AddressModel): Promise<void> {
+      async extractWeb(address: AddressModel): Promise<SubjectChange> {
         const webExtractService = await store.webExtractService();
-        await webExtractService.run(address, store.appStore.tenantId(), store.currentUser());
+        const change = await webExtractService.run(address, store.appStore.tenantId(), store.currentUser());
         this.reload();
+        // both lists are loaded once: without this a dialog opened next would start from the old record
+        store.appStore.reloadPersons();
+        store.appStore.reloadOrgs();
+        return change;
       },
 
       /**

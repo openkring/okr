@@ -17,6 +17,7 @@ import {
 } from '@okr/shared-models';
 import { convertDateFormatToString, DateFormat, getSystemQuery, getTodayStr } from '@okr/shared-util-core';
 import { AddressService } from '@okr/subject-address-data-access';
+import { SubjectChange } from '@okr/subject-address-util';
 import { OrgService } from '@okr/subject-org-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
 import { normalizeName } from '@okr/vcard-util';
@@ -45,6 +46,8 @@ export interface SaveResult {
   saved: number;
   /** what could not be saved, in words the user recognises from the review */
   failures: string[];
+  /** what changed on the subject's own record, for the edit form that may be open under the review */
+  change: SubjectChange;
 }
 
 interface Target { kind: 'person' | 'org'; key: string; name: string }
@@ -84,7 +87,7 @@ export class WebExtractSaveService {
       this.firestoreService.getDataFromServerStrict<PersonalRelModel>(PersonalRelCollection, getSystemQuery(tenantId)),
     ]);
     const run: Run = {
-      ...request, saved: 0, failures: [], newOrgs: new Map(),
+      ...request, saved: 0, failures: [], change: {}, newOrgs: new Map(),
       work: new Set(workrels.map((w) => pairKey(w.subjectKey, w.objectKey))),
       memberships: new Set(memberships.map((m) => pairKey(m.memberKey, m.orgKey))),
       personal: new Set(personalRels.map((r) => personalPairKey(r.subjectKey, r.objectKey))),
@@ -106,7 +109,7 @@ export class WebExtractSaveService {
     for (const relation of activeRelations(review)) {
       await this.attempt(run, `${this.relationLabel(relation.kind)}: ${relation.name}`, () => this.saveRelation(run, relation));
     }
-    return { saved: run.saved, failures: run.failures };
+    return { saved: run.saved, failures: run.failures, change: run.change };
   }
 
   /** Runs one entry. `false` = nothing to do any more, which is neither saved nor failed. */
@@ -183,12 +186,14 @@ export class WebExtractSaveService {
       // the service does not report a refused write, so look
       const stored = await this.readAddresses(run.tenantId, `person.${target.key}`);
       if (!stored.some((a) => a.addressChannel === 'dob' && a.dob === date)) throw new Error('the date of birth was not stored');
+      if (isSubject(run, target)) run.change.dateOfBirth = date;
       return true;
     }
     const org = required(await this.firestoreService.readModelOnce<OrgModel>(OrgCollection, target.key));
     if (org.dateOfFoundation) return false;
     org.dateOfFoundation = date;
     required(await this.orgService.update(org, run.currentUser));
+    if (isSubject(run, target)) run.change.dateOfFoundation = date;
     return true;
   }
 
@@ -199,6 +204,7 @@ export class WebExtractSaveService {
     const notes = upsertSourceBlock(stored.notes ?? '', run.subject.url, today, summary);
     // only this field: the person document is shared with other tenants and may change meanwhile
     required(await this.firestoreService.updateFields(collection, target.key, { notes }));
+    if (isSubject(run, target)) Object.assign(run.change, { notesBefore: stored.notes ?? '', notes });
     return true;
   }
 
@@ -359,4 +365,8 @@ export class WebExtractSaveService {
 function required<T>(value: T | undefined): T {
   if (value === undefined || (value as unknown) === '') throw new Error('no result');
   return value;
+}
+
+function isSubject(run: Run, target: Target): boolean {
+  return target.kind === run.subject.kind && target.key === run.subject.key;
 }
