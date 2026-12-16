@@ -5,7 +5,7 @@ import { CategoryListModel, RoleName, UserModel, WorkrelModel } from '@okr/share
 import { CategorySelect, Chips, DateInput, DateInputI18n, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, TextInput, TextInputI18n , ErrorNote, ImgDirective } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
-import { DEFAULT_CURRENCY, DEFAULT_DATE, DEFAULT_GENDER, DEFAULT_KEY, DEFAULT_LABEL, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ORDER, DEFAULT_ORG_TYPE, DEFAULT_PRICE, DEFAULT_TAGS, DEFAULT_WORKREL_STATE, DEFAULT_WORKREL_TYPE, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_CURRENCY, DEFAULT_DATE, DEFAULT_GENDER, DEFAULT_KEY, DEFAULT_LABEL, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ORDER, DEFAULT_ORG_TYPE, DEFAULT_PRICE, DEFAULT_TAGS, DEFAULT_WORKREL_STATE, DEFAULT_WORKREL_TYPE, DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { FullNamePipe } from '@okr/shared-pipes';
 import { AvatarPipe } from '@okr/avatar-ui';
 import { workrelValidations, WorkrelI18n } from '@okr/relationship-workrel-util';
@@ -58,12 +58,10 @@ import { workrelValidations, WorkrelI18n } from '@okr/relationship-workrel-util'
                 <okr-cat-select [category]="types()!" [selectedItemName]="type()" (selectedItemNameChange)="onFieldChange('type', $event)" [withAll]="false" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="typeErrors()" />
               </ion-col>
-              @if(type() === 'custom') {
-                <ion-col size="12" size-md="6">
-                    <okr-text-input [i18n]="labelI18n()" [value]="label()" (valueChange)="onFieldChange('label', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
-                    <okr-error-note [errors]="labelErrors()" />
-                </ion-col>
-              }
+              <ion-col size="12" size-md="6">
+                <okr-text-input [i18n]="labelI18n()" [value]="label()" (valueChange)="onFieldChange('label', $event)" [maxLength]="labelLength" [readOnly]="isReadOnly()" />
+                <okr-error-note [errors]="labelErrors()" />
+              </ion-col>
             </ion-row>
             <ion-row>
               <ion-col size="9">
@@ -149,7 +147,7 @@ import { workrelValidations, WorkrelI18n } from '@okr/relationship-workrel-util'
 })
 export class WorkrelForm {
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly labelLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   // inputs

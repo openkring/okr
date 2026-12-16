@@ -45,9 +45,9 @@
     "helper": "ID univoco dell'impiego nel database."
   },
   "label": {
-    "label": "Denominazione",
-    "placeholder": "Inserisci denominazione",
-    "helper": "Un nome per l'impiego, ad es. assunzione presso xy."
+    "label": "Funzione",
+    "placeholder": "Inserisci funzione",
+    "helper": "La funzione della persona, ad es. responsabile di progetto. Viene mostrata nella panoramica al posto del tipo."
   },
   "currency": {
     "label": "Valuta",

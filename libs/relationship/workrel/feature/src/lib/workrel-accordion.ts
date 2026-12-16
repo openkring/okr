@@ -62,7 +62,7 @@ import { WorkrelStore } from './workrel.store';
                 </ion-col>
                 <ion-col size="6" size-md="4">
                   <ion-item lines="none">
-                    <ion-label>{{ workrel | workrelName:types() | async }}</ion-label>
+                    <ion-label>{{ workrel | workrelName:types():true | async }}</ion-label>
                   </ion-item>
                 </ion-col>
                 <ion-col size="3" size-md="4">

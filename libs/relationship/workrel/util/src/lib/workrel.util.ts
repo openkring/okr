@@ -1,8 +1,19 @@
-import { WorkrelModel } from '@okr/shared-models';
-import { addIndexElement, isType } from '@okr/shared-util-core';
+import { CategoryListModel, WorkrelModel } from '@okr/shared-models';
+import { addIndexElement, getItemLabel, isType } from '@okr/shared-util-core';
 
 export function isWorkrel(workrel: unknown, tenantId: string): workrel is WorkrelModel {
   return isType(workrel, new WorkrelModel(tenantId));
+}
+
+/**
+ * The label to show for a work relationship: its type, or its own label for the custom type.
+ * @param preferFunction show the function (stored in `label`) instead of the type whenever there is one
+ * @returns a text or an i18n key
+ */
+export function getWorkrelLabel(workrel: WorkrelModel, types: CategoryListModel, preferFunction = false): string {
+  const label = workrel.label?.trim() ?? '';
+  if (preferFunction && label) return label;
+  return workrel.type === 'custom' ? label : getItemLabel(types, workrel.type);
 }
 
 

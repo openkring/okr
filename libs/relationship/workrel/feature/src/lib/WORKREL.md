@@ -28,7 +28,7 @@ Collection name: `workrels`
 | `objectName` | string | Name of the employer organisation (denormalized) |
 | `objectType` | string | Type of the employer organisation |
 | `type` | string | Work relationship type key — from `workrel_type` category |
-| `label` | string | Custom label / job title / description of activity |
+| `label` | string | The person's function (job title), max. 100 characters (`LONG_NAME_LENGTH`); editable for every type. The accordion shows it instead of the type; for type `custom` it is the type's name |
 | `validFrom` | StoreDate | Start date of the work relationship |
 | `validTo` | StoreDate | End date of the work relationship |
 | `price` | number | Salary or rate |

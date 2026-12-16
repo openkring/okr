@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DEFAULT_WORKREL_TYPE } from '@okr/shared-constants';
-import { OrgModel, PersonModel, UserModel, WorkrelModel } from '@okr/shared-models';
+import { CategoryListModel, OrgModel, PersonModel, UserModel, WorkrelModel } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
 
-import { getWorkrelIndex, getWorkrelIndexInfo, isWorkrel } from './workrel.util';
+import { getWorkrelIndex, getWorkrelIndexInfo, getWorkrelLabel, isWorkrel } from './workrel.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -64,6 +64,31 @@ describe('Workrel Utils', () => {
     it('should call isType with the correct parameters', () => {
       isWorkrel({}, tenantId);
       expect(mockIsType).toHaveBeenCalledWith({}, expect.any(WorkrelModel));
+    });
+  });
+
+  describe('getWorkrelLabel', () => {
+    const types = { i18n: '@x', name: 'workrel_type', translateItems: true, items: [] } as unknown as CategoryListModel;
+
+    it('returns the function instead of the type when preferred and set', () => {
+      workrel.type = 'employee';
+      workrel.label = 'Account Manager';
+      expect(getWorkrelLabel(workrel, types, true)).toBe('Account Manager');
+    });
+
+    it('returns the type without a function, or when the function is not preferred', () => {
+      workrel.type = 'employee';
+      const typeLabel = '@x.workrel_type.employee.label';
+      workrel.label = '  ';
+      expect(getWorkrelLabel(workrel, types, true)).toBe(typeLabel);
+      workrel.label = 'Account Manager';
+      expect(getWorkrelLabel(workrel, types)).toBe(typeLabel);
+    });
+
+    it('returns the own label for the custom type', () => {
+      workrel.type = 'custom';
+      workrel.label = 'Götti';
+      expect(getWorkrelLabel(workrel, types)).toBe('Götti');
     });
   });
 

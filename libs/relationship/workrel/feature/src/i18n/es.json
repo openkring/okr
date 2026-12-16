@@ -45,9 +45,9 @@
     "helper": "ID único del empleo en la base de datos."
   },
   "label": {
-    "label": "Denominación",
-    "placeholder": "Introducir denominación",
-    "helper": "Un nombre para el empleo, p. ej. contratación en xy."
+    "label": "Función",
+    "placeholder": "Introducir función",
+    "helper": "La función de la persona, p. ej. jefa de proyecto. Se muestra en el resumen en lugar del tipo."
   },
   "currency": {
     "label": "Moneda",
