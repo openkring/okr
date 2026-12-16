@@ -11,7 +11,7 @@
  *
  * - `key` / `personKey` are the Firestore okeys. A missing document is created; an existing one keeps all its
  *   fields, except that an org the CSV calls a `party` gets that type (it did not exist before) and that
- *   missing tags are appended.
+ *   missing tags are appended. Any other type difference is only reported: Firestore wins.
  * - The same key in two files is one org / person; their contact data and tags are united.
  * - Addresses: one row per phone, email and website. Compared with the rows bka can see only: a row that
  *   just another tenant holds is entered for bka too, and onAddressChange merges the two (spec 1.193).
@@ -85,7 +85,7 @@ const urlKey = (s) => lower(s).replace(/^https?:\/\//, '').replace(/^www\./, '')
 const genderOf = (fn) => (/(in|liche)$/.test(fn) ? 'female' : /^((Co-)?Präsident|Dirigent|Geschäftsführer|Pastor)$/.test(fn) ? 'male' : 'other');
 
 const ops = [];
-const report = { orgsCreated: 0, orgsExisting: [], typeChanged: [], tagged: {}, tagsAppended: [], personsCreated: 0, personsExisting: 0, genderOther: 0, incompleteNames: [],
+const report = { orgsCreated: 0, orgsExisting: [], typeChanged: [], typeKept: [], tagged: {}, tagsAppended: [], personsCreated: 0, personsExisting: 0, genderOther: 0, incompleteNames: [],
   namesakes: [], addresses: 0, addressesSkipped: 0, memberships: 0, workrels: [], relationsSkipped: [] };
 
 /** Reads the documents of these keys; an existing one must be live and belong to TENANT. */
@@ -148,7 +148,7 @@ for (const [key, rows] of orgGroups) {
       ops.push((b) => b.update(ref, { type, index }));
       existing.type = type;
       report.typeChanged.push(`${existing.name} → party (tenants ${existing.tenants.join(', ')})`);
-    } else if (existing.type !== type) throw new Error(`org ${key}: type ${existing.type} in Firestore, ${type} in the CSV`);
+    } else if (existing.type !== type) report.typeKept.push(`${existing.name}: ${existing.type} (CSV: ${type})`);
     const current = toTagKeys(existing.tags);
     const missing = tags.filter((t) => !current.includes(t));
     if (missing.length) {
@@ -195,8 +195,12 @@ for (const [key, rows] of personGroups) {
   for (const r of rows) {
     const org = orgs.get(r.vereinKey);
     const isMembership = MEMBERSHIP_TYPES.includes(org.type);
-    const [col, subj, obj] = isMembership ? ['memberships', 'memberKey', 'orgKey'] : ['workrels', 'subjectKey', 'objectKey'];
-    const found = (await db.collection(col).where(subj, '==', key).where(obj, '==', r.vereinKey).get()).docs
+    const col = isMembership ? 'memberships' : 'workrels';
+    // look in both: the org type may have changed since the relation was created
+    const found = (await Promise.all([
+      db.collection('memberships').where('memberKey', '==', key).where('orgKey', '==', r.vereinKey).get(),
+      db.collection('workrels').where('subjectKey', '==', key).where('objectKey', '==', r.vereinKey).get(),
+    ])).flatMap((s) => s.docs)
       .filter((d) => !d.data().isArchived && d.data().tenants?.includes(TENANT));
     if (found.length) { report.relationsSkipped.push(`${fullName} – ${org.name}`); continue; }
     let doc;
