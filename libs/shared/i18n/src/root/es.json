@@ -359,7 +359,14 @@
     "vs": "VS",
     "weather": "Tiempo",
     "werkstatt": "Taller",
-    "tenant": "Cliente"
+    "tenant": "Cliente",
+    "it": "Informática",
+    "service": "Servicios",
+    "shop": "Tienda",
+    "music": "Música",
+    "youth": "Juventud",
+    "health": "Salud",
+    "misc": "Varios"
   },
   "validation": {
     "addressValueMandatoryForNonPostal": "El valor de la dirección es obligatorio para direcciones no postales.",

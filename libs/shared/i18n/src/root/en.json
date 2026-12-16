@@ -359,7 +359,14 @@
     "vs": "VS",
     "weather": "Weather",
     "werkstatt": "Workshop",
-    "tenant": "Tenant"
+    "tenant": "Tenant",
+    "it": "IT",
+    "service": "Services",
+    "shop": "Shop",
+    "music": "Music",
+    "youth": "Youth",
+    "health": "Health",
+    "misc": "Miscellaneous"
   },
   "validation": {
     "addressValueMandatoryForNonPostal": "The address value is mandatory for non-postal addresses.",

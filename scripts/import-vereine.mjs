@@ -24,6 +24,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { readFileSync } from 'node:fs';
+import { toTagKeys } from './org-tags.mjs';
 
 const TENANT = 'bka';
 const SOURCE_NOTE = 'Quelle: Vereinsliste der Gemeinde, Dezember 2026';
@@ -55,7 +56,6 @@ const readCsv = (file) => {
   const [head, ...body] = parseCsv(readFileSync(file, 'utf8'));
   return body.filter((r) => r.length > 1).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? '').trim()])));
 };
-const splitTags = (s) => String(s ?? '').split(',').map((t) => t.trim()).filter(Boolean);
 const group = (rows, field) => {
   const m = new Map();
   for (const r of rows) (m.get(r[field]) ?? m.set(r[field], []).get(r[field])).push(r);
@@ -137,7 +137,7 @@ async function planAddresses(parentKey, ownerName, rows, exists, usageOf) {
 // ── orgs ────────────────────────────────────────────────────────────────────────────────
 for (const [key, rows] of orgGroups) {
   const { name, type } = rows[0];
-  const tags = [...new Set(rows.flatMap((r) => splitTags(r.tags)))];
+  const tags = [...new Set(rows.flatMap((r) => toTagKeys(r.tags)))];
   for (const t of tags) report.tagged[t] = (report.tagged[t] ?? 0) + 1;
   const ref = db.collection('orgs').doc(key);
   const existing = orgs.get(key);
@@ -149,7 +149,7 @@ for (const [key, rows] of orgGroups) {
       existing.type = type;
       report.typeChanged.push(`${existing.name} → party (tenants ${existing.tenants.join(', ')})`);
     } else if (existing.type !== type) throw new Error(`org ${key}: type ${existing.type} in Firestore, ${type} in the CSV`);
-    const current = splitTags(existing.tags);
+    const current = toTagKeys(existing.tags);
     const missing = tags.filter((t) => !current.includes(t));
     if (missing.length) {
       ops.push((b) => b.update(ref, { tags: [...current, ...missing].join(',') }));
