@@ -579,6 +579,9 @@ export const getContractRequestStatus = Contract.getContractRequestStatus;
 // on-demand Gemini abstract of a contract file (spec 1.5 §7.3)
 export { summarizeContract } from './contract/summarize';
 
+// «Daten extrahieren» on a web address: reads the website, returns proposals, stores nothing (spec 1.230)
+export { extractWebAddress, fetchWebImage } from './web-extract';
+
 // platform cost dashboard (spec 1.198): admin trigger of the nightly gcpCostSync job, caller's tenant only
 export { syncGcpCostNow } from './subscription-cost';
 
