@@ -29,6 +29,9 @@
  * ESLint has the same rules (eslint.config.cjs), but lint is not part of the release gate; this text search is. It does not
  * see the import() that the Angular compiler writes for a component used only inside @defer: that one only ESLint finds.
  *
+ * The barrel rule also holds for @okr/cms-section-util, which readers and the section editors share: one
+ * `export { SECTION_SUBTITLE_LENGTH } from` put every editor's texts and validations into the start bundle (v7.70.0–v7.71.1).
+ *
  * Usage: node scripts/check-article-readers.mjs   (from any directory; exit 1 on any finding — CI friendly)
  */
 import { readFileSync } from 'node:fs';
@@ -82,7 +85,6 @@ for (const path of files) {
 }
 
 // ── the barrel of @okr/cms-article-feature ─────────────────────────────────────────────────────────────────────────────
-const BARREL = 'libs/cms/article/feature/src/index.ts';
 const BARREL_NAME = /(['"`])@okr\/cms-article-feature\1/;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(['"`])@okr\/cms-article-feature\1/g;
 const PASS_ON = /^\s*export\s+(?!type\b)(\*|\{)[^;]*\bfrom\s*(['"`])@okr\/cms-article-feature\2/;
@@ -101,13 +103,15 @@ for (const path of sources) {
     if (PASS_ON.test(line)) findings.push(`${path}:${i + 1}  passes @okr/cms-article-feature on — import it where it is used; only \`export type\` may pass it on`);
   });
 }
-{
+// barrels that hold only `export * from` and `export type { … } from`
+const STAR_ONLY_BARRELS = ['libs/cms/article/feature/src/index.ts', 'libs/cms/section/util/src/index.ts'];
+for (const barrel of STAR_ONLY_BARRELS) {
   // comments removed, then one statement per `;`
-  const code = readFileSync(BARREL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const code = readFileSync(barrel, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   const statements = code.split(';').map((st) => st.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const ALLOWED = [/^export \* from '\.\/lib\/[\w./-]+'$/, /^export type \{[^}]*\} from '\.\/lib\/[\w./-]+'$/];
   for (const st of statements) {
-    if (!ALLOWED.some((re) => re.test(st))) findings.push(`${BARREL}  «${st}» — the barrel holds only \`export * from './lib/…'\` and \`export type { … } from './lib/…'\``);
+    if (!ALLOWED.some((re) => re.test(st))) findings.push(`${barrel}  «${st}» — the barrel holds only \`export * from './lib/…'\` and \`export type { … } from './lib/…'\``);
   }
 }
 

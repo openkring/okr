@@ -150,15 +150,16 @@ module.exports = [
   },
   // The same barrel from the inside: esbuild skips a barrel (sideEffects: false) as long as it only passes on with `export *`.
   // One `export { x } from` that somebody uses puts the barrel itself into the bundle, and with it every file it names
-  // (measured 2026-11-25: the canvas, 20 KB gzip, on the dashboard).
+  // (measured 2026-11-25: the canvas, 20 KB gzip, on the dashboard). @okr/cms-section-util is shared by readers and the
+  // section editors in the same way.
   {
-    files: ['libs/cms/article/feature/src/index.ts'],
+    files: ['libs/cms/article/feature/src/index.ts', 'libs/cms/section/util/src/index.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
         {
           selector: "ExportNamedDeclaration[exportKind='value'], ExportAllDeclaration[exported], ExportDefaultDeclaration, ImportDeclaration[importKind='value']",
-          message: 'Only `export *` and `export type` here: anything else makes the article editor eager (spec 1.176).',
+          message: 'Only `export *` and `export type` here: anything else puts the editors into the start bundle (spec 1.176).',
         },
       ],
     },
