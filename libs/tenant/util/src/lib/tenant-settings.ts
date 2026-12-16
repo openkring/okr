@@ -7,7 +7,7 @@ export const SETTINGS_AUDIENCES = ['public', 'registered', 'privileged', 'admin'
 
 /**
  * Which `app-config` fields each settings card edits (spec 1.174 §7.2). A field is in exactly one group.
- * Not in any group on purpose: `enabledFeatures` (server-only), `hiddenMenuKeys`, `modelFields`, `hiddenWidgets`
+ * Not in any group on purpose: `enabledFeatures` (server-only), `security` (operator-only, no form), `hiddenMenuKeys`, `modelFields`, `hiddenWidgets`
  * (own editors) and the fields nothing reads (`osiLogoUrl`, `minYear`, `maxYear`, `showImages`, `showArchivedData`,
  * `showName`, `showMemberships`, `showOwnerships`, `showComments`, `showDocuments`, `showNotes`).
  * `app-config` is world-readable: nothing secret belongs in any of these lists.
@@ -57,8 +57,11 @@ export const OPERATOR_FORM_GROUPS: readonly SettingsGroupId[] = ['platform'];
 /** The groups `/tenant/settings` offers to edit: never the platform group, not even to the operator, who has a page for it. */
 export const TENANT_FORM_GROUPS: readonly SettingsGroupId[] = (Object.keys(SETTINGS_GROUPS) as SettingsGroupId[]).filter((group) => !OPERATOR_FORM_GROUPS.includes(group));
 
-/** The fields only the operator (`isOperator()`, admin of exactly `bka`) may change; mirrors `firestore.rules`. */
-export const OPERATOR_SETTINGS: readonly (keyof AppConfig)[] = SETTINGS_GROUPS.platform;
+/**
+ * The fields only the operator (`isOperator()`, admin of exactly `bka`) may change; mirrors `firestore.rules`.
+ * `security` (spec 1.228: alert threshold, allowed countries) has no form field, so it is in no settings group.
+ */
+export const OPERATOR_SETTINGS: readonly (keyof AppConfig)[] = [...SETTINGS_GROUPS.platform, 'security'];
 
 export type TenantSettings = Partial<AppConfig>;
 

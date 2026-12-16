@@ -36,9 +36,10 @@ describe('SETTINGS_GROUPS', () => {
     for (const field of [...OWN_EDITOR, ...NOT_OFFERED]) expect(all).not.toContain(field);
   });
 
-  it('has the 21 platform fields', () => {
-    expect(OPERATOR_SETTINGS).toBe(SETTINGS_GROUPS.platform);
-    expect(OPERATOR_SETTINGS).toHaveLength(21);
+  it('has the 21 platform fields, plus security without a form field', () => {
+    expect(SETTINGS_GROUPS.platform).toHaveLength(21);
+    expect(OPERATOR_SETTINGS).toEqual([...SETTINGS_GROUPS.platform, 'security']);
+    expect(GROUPS.flatMap((g) => SETTINGS_GROUPS[g])).not.toContain('security');
   });
 
   it('equals the operator list of firestore.rules', () => {
