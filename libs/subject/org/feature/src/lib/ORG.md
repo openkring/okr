@@ -17,7 +17,7 @@ Collection name: `orgs`
 | `okey` | string | Firestore document ID (stripped on write, re-attached on read) |
 | `tenants` | string[] | Multi-tenancy isolation; queries always filter by tenantId |
 | `name` | string | Legal or display name of the organization |
-| `type` | string | Org type category (category: `org_type`, e.g. club, company) |
+| `type` | string | Org type category (category: `org_type`, e.g. association, legalEntity, authority, party) |
 | `dateOfFoundation` | string | ISO date string of the founding date |
 | `dateOfLiquidation` | string | ISO date string of the liquidation date (empty if active) |
 | `taxId` | string | Tax identification number |

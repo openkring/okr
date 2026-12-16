@@ -119,6 +119,12 @@
       "helper": "Il nome ufficiale di un'autorità, un ufficio, un dipartimento o un'unità amministrativa.",
       "error": "L'inserimento del nome dell'autorità è obbligatorio. Sono consentiti solo lettere (incl. -) e numeri, nessun carattere speciale."
     },
+    "party": {
+      "label": "Partito politico",
+      "placeholder": "Nome del partito",
+      "helper": "Il nome ufficiale del partito o della sua sezione locale.",
+      "error": "L'inserimento del nome del partito è obbligatorio. Sono consentiti solo lettere (incl. -) e numeri, nessun carattere speciale."
+    },
     "group": {
       "label": "Nome del gruppo",
       "placeholder": "Nome del gruppo",

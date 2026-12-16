@@ -119,6 +119,12 @@
       "helper": "The official name of an authority, office, department or administrative unit.",
       "error": "Entering the name of the authority is mandatory. Only letters (incl. -) and numbers are allowed, no special characters."
     },
+    "party": {
+      "label": "Political party",
+      "placeholder": "Name of the party",
+      "helper": "The official name of the party or its local section.",
+      "error": "Entering the party name is mandatory. Only letters (incl. -) and numbers are allowed, no special characters."
+    },
     "group": {
       "label": "Group name",
       "placeholder": "Name of the group",

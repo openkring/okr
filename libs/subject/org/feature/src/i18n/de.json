@@ -119,6 +119,12 @@
       "helper": "Der offizielle Name einer Behörde, Amts, Departements oder einer Verwaltungseinheit.",
       "error": "Die Eingabe des Namens der Behörde ist obligatorisch. Es sind nur Buchstaben (inkl. -) und Zahlen erlaubt, keine Sonderzeichen."
     },
+    "party": {
+      "label": "Politische Partei",
+      "placeholder": "Name der Partei",
+      "helper": "Der offizielle Name der Partei oder der Ortssektion.",
+      "error": "Die Eingabe des Parteinamens ist obligatorisch. Es sind nur Buchstaben (inkl. -) und Zahlen erlaubt, keine Sonderzeichen."
+    },
     "group": {
       "label": "Gruppenname",
       "placeholder": "Name der Gruppe",

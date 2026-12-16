@@ -119,6 +119,12 @@
       "helper": "Le nom officiel d'une autorité, d'un office, d'un département ou d'une unité administrative.",
       "error": "La saisie du nom de l'autorité est obligatoire. Seuls les lettres (y compris -) et les chiffres sont autorisés, aucun caractère spécial."
     },
+    "party": {
+      "label": "Parti politique",
+      "placeholder": "Nom du parti",
+      "helper": "Le nom officiel du parti ou de sa section locale.",
+      "error": "La saisie du nom du parti est obligatoire. Seuls les lettres (y compris -) et les chiffres sont autorisés, aucun caractère spécial."
+    },
     "group": {
       "label": "Nom du groupe",
       "placeholder": "Nom du groupe",
