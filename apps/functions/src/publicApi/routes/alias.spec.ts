@@ -12,7 +12,7 @@ vi.mock('firebase-admin/firestore', () => ({
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../rateLimit', () => ({
   checkRateLimit: vi.fn(async () => ({ allowed: true, remaining: 99, retryAfterMs: 0 })),
-  clientIp: () => '1.2.3.4',
+  hostingClientIp: () => '1.2.3.4',
 }));
 vi.mock('../../alias/tenant-domains', () => ({
   tenantByHost: vi.fn(async (host: string) => (host.includes('seeclub.org') ? 'scs' : undefined)),
