@@ -1,0 +1,62 @@
+{
+  "title": "Daten von der Website",
+  "intro": "Wähle, was du übernehmen möchtest. Vorher wird nichts gespeichert.",
+  "save": "Übernehmen",
+  "reset": "Zurücksetzen",
+  "reading": "Die Website wird gelesen. Das kann bis zu einer Minute dauern.",
+  "saving": "Die Angaben werden gespeichert …",
+  "empty": "Es wurden keine neuen Angaben gefunden.",
+  "inform": "Informiere neu erfasste Personen darüber, dass du ihre Angaben gespeichert hast.",
+  "hint": "{label}: Auf der Website steht «{found}», gespeichert ist «{stored}».",
+  "section": {
+    "relations": "Beziehungen",
+    "persons": "Aufgeführte Personen",
+    "personsCut": "Es sind noch {count} weitere Personen aufgeführt, die hier fehlen."
+  },
+  "field": {
+    "dateOfBirth": "Geburtsdatum",
+    "dateOfFoundation": "Gründungsdatum",
+    "summary": "Zusammenfassung für die Notizen",
+    "movedTo": "Neue Webadresse, ersetzt die bisherige",
+    "portrait": "Portrait",
+    "logo": "Logo",
+    "email": "E-Mail",
+    "phone": "Telefon",
+    "postal": "Postadresse",
+    "web": "Webadresse"
+  },
+  "image": {
+    "loading": "Das Bild wird geladen …",
+    "failed": "Das Bild konnte nicht geladen werden.",
+    "rights": "Übernimm das Portrait nur, wenn du es verwenden darfst."
+  },
+  "relation": {
+    "work": "Arbeitsbeziehung",
+    "membership": "Mitgliedschaft",
+    "personal": "Persönliche Beziehung"
+  },
+  "match": {
+    "certain": "Bereits erfasst",
+    "uncertain": "Bitte prüfen",
+    "new": "Neu",
+    "label": "Es gibt bereits diesen Namen",
+    "samePerson": "ist dieselbe Person: {name}",
+    "sameOrg": "ist dieselbe Organisation: {name}",
+    "create": "neu anlegen",
+    "skip": "überspringen"
+  },
+  "result": {
+    "saved": "{count} Angaben wurden gespeichert.",
+    "failed": "Nicht gespeichert wurden:"
+  },
+  "error": {
+    "invalid": "Diese Webadresse ist ungültig.",
+    "notFound": "Diese Webadresse gibt es nicht (mehr).",
+    "unavailable": "Die Website antwortet gerade nicht. Versuche es später noch einmal.",
+    "gone": "Diese Seite gibt es nicht mehr.",
+    "insecure": "Die Verbindung zu dieser Website ist nicht sicher.",
+    "refused": "Diese Website erlaubt kein automatisches Auslesen.",
+    "noText": "Auf dieser Seite wurde kein lesbarer Text gefunden.",
+    "failed": "Die Website konnte nicht ausgelesen werden. Versuche es später noch einmal."
+  }
+}

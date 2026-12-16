@@ -1,0 +1,62 @@
+{
+  "title": "Datos del sitio web",
+  "intro": "Elige lo que quieres guardar. Antes no se guarda nada.",
+  "save": "Aplicar",
+  "reset": "Restablecer",
+  "reading": "Leyendo el sitio web. Puede tardar hasta un minuto.",
+  "saving": "Guardando los datos …",
+  "empty": "No se han encontrado datos nuevos.",
+  "inform": "Informa a las personas nuevas de que has guardado sus datos.",
+  "hint": "{label}: en el sitio web pone «{found}», guardado está «{stored}».",
+  "section": {
+    "relations": "Relaciones",
+    "persons": "Personas mencionadas",
+    "personsCut": "Hay {count} personas más en el sitio que faltan aquí."
+  },
+  "field": {
+    "dateOfBirth": "Fecha de nacimiento",
+    "dateOfFoundation": "Fecha de fundación",
+    "summary": "Resumen para las notas",
+    "movedTo": "Nueva dirección web, sustituye a la actual",
+    "portrait": "Retrato",
+    "logo": "Logotipo",
+    "email": "Correo electrónico",
+    "phone": "Teléfono",
+    "postal": "Dirección postal",
+    "web": "Dirección web"
+  },
+  "image": {
+    "loading": "Cargando la imagen …",
+    "failed": "No se ha podido cargar la imagen.",
+    "rights": "Usa el retrato solo si tienes permiso."
+  },
+  "relation": {
+    "work": "Relación laboral",
+    "membership": "Afiliación",
+    "personal": "Relación personal"
+  },
+  "match": {
+    "certain": "Ya registrado",
+    "uncertain": "Por comprobar",
+    "new": "Nuevo",
+    "label": "Este nombre ya existe",
+    "samePerson": "es la misma persona: {name}",
+    "sameOrg": "es la misma organización: {name}",
+    "create": "crear",
+    "skip": "omitir"
+  },
+  "result": {
+    "saved": "Se han guardado {count} datos.",
+    "failed": "No se han guardado:"
+  },
+  "error": {
+    "invalid": "Esta dirección web no es válida.",
+    "notFound": "Esta dirección web no existe (o ya no existe).",
+    "unavailable": "El sitio web no responde en este momento. Inténtalo más tarde.",
+    "gone": "Esta página ya no existe.",
+    "insecure": "La conexión con este sitio web no es segura.",
+    "refused": "Este sitio web no permite la lectura automática.",
+    "noText": "No se ha encontrado texto legible en esta página.",
+    "failed": "No se ha podido leer el sitio web. Inténtalo más tarde."
+  }
+}
