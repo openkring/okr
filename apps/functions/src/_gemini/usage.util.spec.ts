@@ -1,5 +1,5 @@
 import { GeminiUsageDoc } from '@okr/shared-models';
-import { applyUsage, warningsToClaim } from './usage.util';
+import { applyAndClaim, applyUsage, warningsToClaim } from './usage.util';
 
 const AT = '20261216120000';
 const tokens = { inputTokens: 100, cachedTokens: 10, outputTokens: 50 };
@@ -84,5 +84,21 @@ describe('warningsToClaim', () => {
   it('claims nothing without a limit or without a control document', () => {
     expect(warningsToClaim(usage(100), { budgetChf: 0 }, AT)).toEqual([]);
     expect(warningsToClaim(usage(100), undefined, AT)).toEqual([]);
+  });
+});
+
+describe('applyAndClaim', () => {
+  const change = { kind: 'call', tenantId: 't1', feature: 'receipts', tokens, costUsd: 16 } as const;
+
+  it('applies the change and appends the warnings its total crosses', () => {
+    const doc = applyAndClaim(undefined, { budgetChf: 20, usdChf: 1 }, '2026-12', change, AT);
+    expect(doc.costUsd).toBe(16);
+    expect(doc.warnings).toEqual([{ percent: 80, limitChf: 20, at: AT }]);
+  });
+
+  it('keeps earlier warnings and claims nothing twice', () => {
+    const first = applyAndClaim(undefined, { budgetChf: 20, usdChf: 1 }, '2026-12', change, AT);
+    const second = applyAndClaim(first, { budgetChf: 20, usdChf: 1 }, '2026-12', { ...change, costUsd: 1 }, AT);
+    expect(second.warnings).toHaveLength(1);
   });
 });

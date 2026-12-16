@@ -67,3 +67,16 @@ export function warningsToClaim(usage: GeminiUsageDoc, control: Partial<GeminiCo
   }
   return claimed;
 }
+
+/** The one write step: apply the change, then append the warnings its new total crosses. */
+export function applyAndClaim(
+  usage: Partial<GeminiUsageDoc> | undefined,
+  control: Partial<GeminiControlDoc> | undefined,
+  month: string,
+  change: UsageChange,
+  at: string,
+): GeminiUsageDoc {
+  const next = applyUsage(usage, month, change);
+  next.warnings = [...next.warnings, ...warningsToClaim(next, control, at)];
+  return next;
+}

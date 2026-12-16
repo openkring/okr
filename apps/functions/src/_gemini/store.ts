@@ -1,7 +1,7 @@
 import { GeminiControlCollection, GeminiControlDoc, GeminiControlKey, GeminiUsageCollection, GeminiUsageDoc } from '@okr/shared-models';
 import { DateFormat } from '@okr/shared-util-core';
 import { getFirestore } from 'firebase-admin/firestore';
-import { UsageChange, applyUsage, utcStamp, warningsToClaim } from './usage.util';
+import { UsageChange, applyAndClaim, utcStamp } from './usage.util';
 
 export interface GeminiStore {
   /** Throws when the documents cannot be read. */
@@ -26,8 +26,13 @@ export const firestoreGeminiStore: GeminiStore = {
     const usageRef = db.collection(GeminiUsageCollection).doc(month);
     await db.runTransaction(async (tx) => {
       const [control, usage] = await Promise.all([tx.get(controlRef), tx.get(usageRef)]);
-      const next = applyUsage(usage.data() as GeminiUsageDoc | undefined, month, change);
-      next.warnings = [...next.warnings, ...warningsToClaim(next, control.data() as GeminiControlDoc | undefined, utcStamp(Date.now(), DateFormat.StoreDateTime))];
+      const next = applyAndClaim(
+        usage.data() as GeminiUsageDoc | undefined,
+        control.data() as GeminiControlDoc | undefined,
+        month,
+        change,
+        utcStamp(Date.now(), DateFormat.StoreDateTime),
+      );
       tx.set(usageRef, next);
     });
   },

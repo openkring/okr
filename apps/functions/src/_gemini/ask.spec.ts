@@ -1,24 +1,23 @@
 import { ApiError } from '@google/genai';
+import { logger } from 'firebase-functions/v2';
 import { GeminiControlDoc, GeminiUsageDoc } from '@okr/shared-models';
 import { makeAskGemini, makeIsGeminiBlocked } from './ask';
 import type { GeminiStore } from './store';
-import { UsageChange, applyUsage, warningsToClaim } from './usage.util';
+import { UsageChange, applyAndClaim, applyUsage } from './usage.util';
+
+vi.mock('firebase-functions/v2', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
 const DEC = Date.UTC(2026, 11, 16, 12, 0, 0);
-const call = { tenantId: 't1', feature: 'receipts', apiKey: 'k', request: { model: 'gemini-3.6-flash', contents: 'x' } } as const;
+const call = { tenantId: 't1', feature: 'receipts', apiKey: 'SECRET-KEY', request: { model: 'gemini-3.6-flash', contents: 'SECRET-PROMPT' } } as const;
 const answer = { usageMetadata: { promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 } } as never;
 
 function memoryStore(control?: Partial<GeminiControlDoc>, initial: Record<string, GeminiUsageDoc> = {}) {
   const docs: Record<string, GeminiUsageDoc> = { ...initial };
   const store = {
     docs,
-    recordCalls: 0,
     read: vi.fn(async (month: string) => ({ control: control as GeminiControlDoc | undefined, usage: docs[month] })),
     record: vi.fn(async (month: string, change: UsageChange) => {
-      store.recordCalls++;
-      const next = applyUsage(docs[month], month, change);
-      next.warnings = [...next.warnings, ...warningsToClaim(next, control, '20261216120000')];
-      docs[month] = next;
+      docs[month] = applyAndClaim(docs[month], control, month, change, '20261216120000');
     }),
   };
   return store;
@@ -29,6 +28,8 @@ function make(store: GeminiStore, generate: () => Promise<never>, now = () => DE
 }
 
 describe('makeAskGemini', () => {
+  beforeEach(() => vi.clearAllMocks());
+
   it('blocked: no call, counted as answered without Gemini', async () => {
     const store = memoryStore({ manualBlock: true });
     const generate = vi.fn();
@@ -61,7 +62,24 @@ describe('makeAskGemini', () => {
 
   it('records the cost before it returns', async () => {
     const store = memoryStore();
-    const result = await make(store, async () => answer)(call);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const apply = store.record.getMockImplementation() as GeminiStore['record'];
+    store.record.mockImplementation(async (month, change) => {
+      await gate;
+      return apply(month, change);
+    });
+    let settled = false;
+    const pending = make(store, async () => answer)(call).then((r) => {
+      settled = true;
+      return r;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(store.record).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+    release();
+    const result = await pending;
+    expect(settled).toBe(true);
     expect(result).toEqual({ blocked: false, response: answer });
     const cell = store.docs['2026-12'].cells['t1']['receipts'];
     expect(cell).toMatchObject({ calls: 1, inputTokens: 1_000_000, outputTokens: 1_000_000, costUsd: 4.5 });
@@ -73,6 +91,9 @@ describe('makeAskGemini', () => {
     const result = await make(store, async () => answer)(call);
     expect(result).toEqual({ blocked: false, response: answer });
     expect(store.record).toHaveBeenCalledTimes(2);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logger.error).mock.calls[0][0]).toBe('gemini usage not recorded');
+    expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toMatch(/SECRET-KEY|SECRET-PROMPT/);
   });
 
   it('retries once and records when the first attempt fails', async () => {
@@ -113,6 +134,14 @@ describe('makeAskGemini', () => {
     expect(store.docs['2026-12'].cells['t1']['receipts']?.withoutAi).toBe(1);
   });
 
+  it('books the refused day of the call start, across month end', async () => {
+    const store = memoryStore();
+    let t = Date.UTC(2026, 11, 31, 23, 59, 0);
+    await make(store, async () => { t = Date.UTC(2027, 0, 1, 0, 0, 30); throw new ApiError({ message: 'no', status: 429 }); }, () => t)(call);
+    expect(store.docs['2026-12'].refusedDays).toEqual(['20261231']);
+    expect(store.docs['2027-01']).toBeUndefined();
+  });
+
   it('any other Google error is thrown unchanged', async () => {
     const err = new ApiError({ message: 'boom', status: 500 });
     await expect(make(memoryStore(), async () => { throw err; })(call)).rejects.toBe(err);
@@ -125,6 +154,8 @@ describe('makeAskGemini', () => {
     await make(store, async () => answer)({ ...call, request: { ...call.request, model: 'gemini-9' } });
     expect(store.docs['2026-12'].cells['t1']['receipts']?.costUsd).toBe(9);
     expect(store.docs['2026-12'].unpricedModels).toEqual(['gemini-9']);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('without a price'), { model: 'gemini-9' });
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/SECRET-KEY|SECRET-PROMPT/);
   });
 });
 

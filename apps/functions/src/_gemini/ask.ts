@@ -26,7 +26,10 @@ export interface AskDeps {
 /** Google's "pay up" and "quota" answers: the key is refused for the rest of the day. */
 const REFUSED_STATUS = [402, 429];
 
-/** Never throws: counting must not cost a member their answer. */
+/**
+ * Never throws: counting must not cost a member their answer. A commit whose reply was lost and is then retried is
+ * booked twice: accepted, it over-counts one call, and preventing it would need a stored field.
+ */
 async function tryRecord(store: GeminiStore, month: string, change: UsageChange, attempts: number): Promise<void> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
@@ -71,7 +74,7 @@ export function makeAskGemini(deps: AskDeps): (call: GeminiCall) => Promise<Gemi
       response = await deps.generate(apiKey, request);
     } catch (err) {
       if (err instanceof ApiError && REFUSED_STATUS.includes(err.status)) {
-        await tryRecord(deps.store, month, { kind: 'withoutAi', tenantId, feature, refusedDay: utcStamp(deps.now(), DateFormat.StoreDate) }, 2);
+        await tryRecord(deps.store, month, { kind: 'withoutAi', tenantId, feature, refusedDay: utcStamp(startedAt, DateFormat.StoreDate) }, 2);
         return { blocked: true };
       }
       throw err;
