@@ -5,6 +5,7 @@ const TOPIC_TAGS = {
   Industrie: '@tag.industry',
   Dienstleistung: '@tag.service',
   Shop: '@tag.shop',
+  Gastro: '@tag.gastro',
   Sport: '@tag.sport',
   Kultur: '@tag.culture',
   Musik: '@tag.music',

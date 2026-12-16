@@ -366,7 +366,8 @@
     "music": "Musica",
     "youth": "Gioventù",
     "health": "Salute",
-    "misc": "Varie"
+    "misc": "Varie",
+    "gastro": "Ristorazione e hotel"
   },
   "validation": {
     "addressValueMandatoryForNonPostal": "Il valore dell'indirizzo è obbligatorio per gli indirizzi non postali.",
