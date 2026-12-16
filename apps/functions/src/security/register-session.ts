@@ -115,13 +115,16 @@ export function tripStartIso(trip: Pick<TripModel, 'startDate' | 'startTime'>): 
 
 /*-------------------------------- rules --------------------------------*/
 
-/** The event type of a rule result: the strongest finding names it (controller ruling, plan task 6). Pure. */
-export function sessionEventType(rules: readonly SessionRuleId[]): SecurityEventType {
+/**
+ * The event type of a rule result: the strongest finding names it. A new network, new device or VPN/hosting
+ * address alone is `newDevicePrivileged` for a privileged user and `unusualSession` for anyone else. Pure.
+ */
+export function sessionEventType(rules: readonly SessionRuleId[], isPrivileged: boolean): SecurityEventType {
   if (rules.includes('foreign')) return 'signInForeign';
   if (rules.includes('travel')) return 'impossibleTravel';
   if (rules.includes('rowing')) return 'signInWhileRowing';
   if (rules.includes('parallel')) return 'parallelSessions';
-  return 'newDevicePrivileged';
+  return isPrivileged ? 'newDevicePrivileged' : 'unusualSession';
 }
 
 /** admin, privileged or an accounting role (R5). Pure. */
@@ -359,6 +362,7 @@ async function detect(x: DetectInput): Promise<void> {
   const prevAt = zurichStoreDateTimeToIso(previous?.lastSeenAt ?? '');
   if (previous?.country && prevAt) recentCountries.push({ country: previous.country, at: prevAt });
 
+  const isPrivileged = isPrivilegedRoles(user?.['roles'] as Roles | undefined);
   const signals: SessionSignals = {
     now: nowIso,
     country: geo.country,
@@ -367,7 +371,7 @@ async function detect(x: DetectInput): Promise<void> {
     allowedCountries,
     knownAsns: knownNets.asns,
     knownDevices: knownNets.devices,
-    isPrivileged: isPrivilegedRoles(user?.['roles'] as Roles | undefined),
+    isPrivileged,
     openTripStartedAt: tripStart,
     otherActiveSessions: others.active,
     recentCountries,
@@ -377,7 +381,7 @@ async function detect(x: DetectInput): Promise<void> {
   // spec §4.1 step 3: an event whenever a rule scored (info included — logged, no push below the threshold)
   if (result.score > 0) {
     const { eventKey } = await raiseEvent({
-      type: sessionEventType(result.rules),
+      type: sessionEventType(result.rules, isPrivileged),
       tenants: [req.tenantId],
       subject: caller.uid,
       rules: result.rules,

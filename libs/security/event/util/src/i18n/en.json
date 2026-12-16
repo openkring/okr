@@ -9,6 +9,7 @@
     "newDevicePrivileged": "New device with extended rights",
     "signInWhileRowing": "Sign-in during an outing",
     "parallelSessions": "Simultaneous sign-ins in different places",
+    "unusualSession": "Unusual session",
     "blockedSignIn": "Blocked sign-in",
     "export": "Data exported",
     "print": "Data printed",

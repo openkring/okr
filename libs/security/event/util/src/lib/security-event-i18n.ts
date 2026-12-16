@@ -12,7 +12,7 @@ export type SecurityOperatorAction = 'acknowledge' | 'falsePositive' | 'note' | 
 
 export const SECURITY_EVENT_TYPES: readonly SecurityEventType[] = [
   'loginFailedBurst', 'resetBurst', 'enumeration', 'rejectedBurst', 'signInForeign', 'impossibleTravel',
-  'newDevicePrivileged', 'signInWhileRowing', 'parallelSessions', 'blockedSignIn', 'export', 'print',
+  'newDevicePrivileged', 'signInWhileRowing', 'parallelSessions', 'unusualSession', 'blockedSignIn', 'export', 'print',
   'exportBurst', 'exportAfterSuspicious', 'roleChanged', 'groupAdminChanged', 'credentialChanged',
   'stepUp', 'stepUpFailed', 'adminAction', 'callDenied',
 ];

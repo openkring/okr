@@ -15,6 +15,7 @@ export type SecurityEventType =
   | 'newDevicePrivileged'
   | 'signInWhileRowing'
   | 'parallelSessions'
+  | 'unusualSession' // new network, new device or VPN/hosting address of an ordinary user
   | 'blockedSignIn'
   | 'export'
   | 'print'

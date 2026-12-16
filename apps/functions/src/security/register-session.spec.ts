@@ -133,6 +133,18 @@ describe('handleRegisterSession', () => {
     expect(events()).toEqual([expect.objectContaining({ type: 'impossibleTravel', rules: ['travel', 'parallel'] })]);
   });
 
+  it.each([
+    [{ registered: true }, 'unusualSession'],
+    [{ registered: true, admin: true }, 'newDevicePrivileged'],
+  ])('a new network and device alone: roles %o raise %s', async (roles, type) => {
+    db.seed(`${UserCollection}/u1`, { tenants: ['scs'], roles, personKey: 'p1', loginEmail: 'anna@example.ch' });
+    db.seed(`${KnownNetworksCollection}/u1`, {
+      asns: [{ asn: 6730, firstSeen: '2026-12-13T10:00:00.000Z', lastSeen: '2026-12-13T10:00:00.000Z' }], devices: [{ device: 'safari|ios|web', firstSeen: '2026-12-13T10:00:00.000Z', lastSeen: '2026-12-13T10:00:00.000Z' }], countries: [],
+    });
+    await handleRegisterSession(call(request(), 'u1'));
+    expect(events()).toEqual([expect.objectContaining({ type, rules: ['newNet', 'newDevice'] })]);
+  });
+
   it("ignores another user's sessions", async () => {
     db.seed(`${SessionCollection}/other`, { tenants: ['scs'], userKey: 'u2', isActive: true, lastSeenAt: '20261214111000', country: 'DE', asn: 3320 });
     await handleRegisterSession(call(request(), 'u1'));
