@@ -343,13 +343,24 @@ export const ApplicationStore = signalStore(
     },
 
     /**
+     * The person list is loaded once (AppStore.personsResource), so persons recorded here only show up after a
+     * reload. Runs without a key too: the person may exist although the write on the application failed.
+     */
+    refreshPersons(personKey?: string): void {
+      store.appStore.reloadPersons();
+      if (personKey) store.appStore.watchDirectoryEntry(`${PersonModelName}.${personKey}`);
+    },
+
+    /**
      * «Aufnehmen» (membership): records the person (unless done before), sets `admitted`, closes the task
      * and tells the applicant. An adult or transfer without a course goes straight from Offen to Aufgenommen.
      */
     async admitApplication(app: ApplicationModel): Promise<void> {
       const confirmed = await store.alertService.confirm(store.i18n.admit_confirm(), true);
       if (confirmed !== true) return;
-      await store.applicationService.admit(app, store.currentUser());
+      const hadPerson = !!app.personKey;   // admit() sets it on `app`
+      const personKey = await store.applicationService.admit(app, store.currentUser());
+      if (!hadPerson) this.refreshPersons(personKey);
       store.applicationsResource.reload();
     },
 
@@ -426,7 +437,7 @@ export const ApplicationStore = signalStore(
         if (role !== 'create') return;   // cancelled or dismissed
         break;                            // «neu erfassen»: create without asking about further candidates
       }
-      await store.applicationService.createPerson(app, cu);
+      this.refreshPersons(await store.applicationService.createPerson(app, cu));
       store.applicationsResource.reload();
     },
 
