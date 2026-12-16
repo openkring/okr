@@ -49,7 +49,8 @@ function decode(value: string): string {
 function textOf(element: DomNode, max: number): string {
   let text = '';
   const stack: DomNode[] = [element];
-  while (stack.length > 0 && text.length < max) {
+  // links inside links would otherwise walk the same markup again and again
+  for (let visited = 0; stack.length > 0 && text.length < max && visited < 500; visited++) {
     const node = stack.pop() as DomNode;
     if (node.type === 'text') text += (node as unknown as { data: string }).data.replace(/\s+/g, ' ');
     else if ('children' in node) for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
