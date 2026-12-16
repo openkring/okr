@@ -6,12 +6,13 @@
  *   node scripts/import-vereine.mjs --orgs=<a.csv>[,<b.csv>] --persons=<a.csv>[,<b.csv>] [--write]
  *
  * CSVs (kept OUTSIDE the repo, they hold personal data):
- *   orgs:    key,name,type,phone1,phone2,email,url
+ *   orgs:    key,name,type,phone1,phone2,email,url[,tags]   (tags comma-separated, quoted)
  *   persons: personKey,vereinKey,firstName,lastName,function,phone1,phone2,email
  *
  * - `key` / `personKey` are the Firestore okeys. A missing document is created; an existing one keeps all its
- *   fields, except that an org the CSV calls a `party` gets that type (it did not exist before).
- * - The same key in two files is one org / person; their contact data is united.
+ *   fields, except that an org the CSV calls a `party` gets that type (it did not exist before) and that
+ *   missing tags are appended.
+ * - The same key in two files is one org / person; their contact data and tags are united.
  * - Addresses: one row per phone, email and website. Compared with the rows bka can see only: a row that
  *   just another tenant holds is entered for bka too, and onAddressChange merges the two (spec 1.193).
  * - Relation: membership for an `association` or `party`, workrel for a `legalEntity` or `authority`.
@@ -54,6 +55,7 @@ const readCsv = (file) => {
   const [head, ...body] = parseCsv(readFileSync(file, 'utf8'));
   return body.filter((r) => r.length > 1).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? '').trim()])));
 };
+const splitTags = (s) => String(s ?? '').split(',').map((t) => t.trim()).filter(Boolean);
 const group = (rows, field) => {
   const m = new Map();
   for (const r of rows) (m.get(r[field]) ?? m.set(r[field], []).get(r[field])).push(r);
@@ -83,7 +85,7 @@ const urlKey = (s) => lower(s).replace(/^https?:\/\//, '').replace(/^www\./, '')
 const genderOf = (fn) => (/(in|liche)$/.test(fn) ? 'female' : /^((Co-)?Präsident|Dirigent|Geschäftsführer|Pastor)$/.test(fn) ? 'male' : 'other');
 
 const ops = [];
-const report = { orgsCreated: 0, orgsExisting: [], typeChanged: [], personsCreated: 0, personsExisting: 0, genderOther: 0, incompleteNames: [],
+const report = { orgsCreated: 0, orgsExisting: [], typeChanged: [], tagged: {}, tagsAppended: [], personsCreated: 0, personsExisting: 0, genderOther: 0, incompleteNames: [],
   namesakes: [], addresses: 0, addressesSkipped: 0, memberships: 0, workrels: [], relationsSkipped: [] };
 
 /** Reads the documents of these keys; an existing one must be live and belong to TENANT. */
@@ -135,6 +137,8 @@ async function planAddresses(parentKey, ownerName, rows, exists, usageOf) {
 // ── orgs ────────────────────────────────────────────────────────────────────────────────
 for (const [key, rows] of orgGroups) {
   const { name, type } = rows[0];
+  const tags = [...new Set(rows.flatMap((r) => splitTags(r.tags)))];
+  for (const t of tags) report.tagged[t] = (report.tagged[t] ?? 0) + 1;
   const ref = db.collection('orgs').doc(key);
   const existing = orgs.get(key);
   if (existing) {
@@ -145,9 +149,15 @@ for (const [key, rows] of orgGroups) {
       existing.type = type;
       report.typeChanged.push(`${existing.name} → party (tenants ${existing.tenants.join(', ')})`);
     } else if (existing.type !== type) throw new Error(`org ${key}: type ${existing.type} in Firestore, ${type} in the CSV`);
+    const current = splitTags(existing.tags);
+    const missing = tags.filter((t) => !current.includes(t));
+    if (missing.length) {
+      ops.push((b) => b.update(ref, { tags: [...current, ...missing].join(',') }));
+      report.tagsAppended.push(`${existing.name}: ${missing.join(', ')}`);
+    }
   } else {
     const doc = {
-      name, type, dateOfFoundation: '', dateOfLiquidation: '', taxId: '', notes: SOURCE_NOTE, tags: '',
+      name, type, dateOfFoundation: '', dateOfLiquidation: '', taxId: '', notes: SOURCE_NOTE, tags: tags.join(','),
       bexioId: '', membershipCategoryKey: 'mcat', tenants: [TENANT], isArchived: false, favZipCode: '',
       index: addIdx(addIdx('', 'n', name), 'ot', type),
     };
