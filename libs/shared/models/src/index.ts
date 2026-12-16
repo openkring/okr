@@ -91,6 +91,7 @@ export * from './lib/membership.model';
 export * from './lib/menu-item.model';
 export * from './lib/money.model';
 export * from './lib/ocr-result.model';
+export * from './lib/gemini-cost.model';
 export * from './lib/ocr-rule.model';
 export * from './lib/bank-profile.model';
 export * from './lib/bank-rule.model';

@@ -19,7 +19,7 @@ export const RAG_MODEL = 'gemini-3.6-flash';
  * still names the deprecated `gemini-3-flash-preview`.
  * Add an id here only after verifying it with ListModels (see `ocr/gemini-extract.ts`).
  */
-const SUPPORTED_RAG_MODELS = new Set<string>([RAG_MODEL]);
+export const SUPPORTED_RAG_MODELS = new Set<string>([RAG_MODEL]);
 
 /** Bounds for `RagConfig.maxTokens`. 0/absent means "let the model decide". */
 const MIN_OUTPUT_TOKENS = 256;
