@@ -21,8 +21,16 @@ describe('applySubjectChange', () => {
     expect(applySubjectChange(untouched, change)).toEqual(untouched);
   });
 
-  it('keeps typed notes when an earlier summary was replaced', () => {
-    expect(applySubjectChange({ notes: 'getippt' }, { notesBefore: 'Block 1', notes: 'Block 2' }).notes).toBe('getippt');
+  it('replaces an earlier summary inside notes the user has edited', () => {
+    const replaced = { notesBefore: 'Alt\n\nQuelle: a, 1.1.\nVorher\nEnde', notes: 'Alt\n\nQuelle: a, 2.1.\nNachher\nEnde' };
+    const typed = applySubjectChange({ notes: 'Alt, getippt\n\nQuelle: a, 1.1.\nVorher\nEnde' }, replaced);
+    expect(typed.notes).toBe('Alt, getippt\n\nQuelle: a, 2.1.\nNachher\nEnde');
+    expect(applySubjectChange(typed, replaced)).toEqual(typed);
+  });
+
+  it('adds the new summary when the user has removed the earlier one', () => {
+    expect(applySubjectChange({ notes: 'getippt' }, { notesBefore: 'Block 1', notes: 'Block 2' }).notes).toBe('getippt\n\nBlock 2');
+    expect(applySubjectChange({ notes: 'getippt' }, { notesBefore: '', notes: 'Block 2' }).notes).toBe('getippt\n\nBlock 2');
   });
 
   it('starts from empty notes and leaves the rest alone', () => {

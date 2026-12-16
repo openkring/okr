@@ -28,8 +28,19 @@ export function joinSubjectChanges(first: SubjectChange, second: SubjectChange):
   return { ...first, ...second, ...(notesBefore !== undefined && { notesBefore }) };
 }
 
+/** Carries over what lies between the lines both versions share: a new block is appended, a replaced one swapped in place. */
 function mergeNotes(form: string, before: string, after: string): string {
   if (form === before) return after;
-  const added = after.startsWith(before) ? after.slice(before.length) : '';
-  return form.includes(added.trim()) ? form : form + added;
+  const old = before.split('\n');
+  const now = after.split('\n');
+  const shorter = Math.min(old.length, now.length);
+  let start = 0;
+  while (start < shorter && old[start] === now[start]) start++;
+  let end = 0;
+  while (end < shorter - start && old[old.length - 1 - end] === now[now.length - 1 - end]) end++;
+  const removed = old.slice(start, old.length - end).join('\n').trim();
+  const added = now.slice(start, now.length - end).join('\n').trim();
+  if (!added || form.includes(added)) return form;
+  if (removed && form.includes(removed)) return form.replace(removed, () => added);
+  return form.trim() ? `${form.trimEnd()}\n\n${added}` : added;
 }

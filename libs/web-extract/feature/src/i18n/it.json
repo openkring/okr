@@ -47,6 +47,7 @@
   },
   "result": {
     "saved": "{count} dati salvati.",
+    "nothing": "Non è stato salvato nulla. Riprova più tardi.",
     "failed": "Non salvati:"
   },
   "error": {

@@ -59,6 +59,8 @@ interface Run extends SaveRequest, SaveResult {
   personal: Set<string>;
   /** normalized name → key of an organisation this run created */
   newOrgs: Map<string, string>;
+  /** the same for a relative; listed persons are already told apart by the function */
+  newRelatives: Map<string, string>;
 }
 
 /**
@@ -87,7 +89,7 @@ export class WebExtractSaveService {
       this.firestoreService.getDataFromServerStrict<PersonalRelModel>(PersonalRelCollection, getSystemQuery(tenantId)),
     ]);
     const run: Run = {
-      ...request, saved: 0, failures: [], change: {}, newOrgs: new Map(),
+      ...request, saved: 0, failures: [], change: {}, newOrgs: new Map(), newRelatives: new Map(),
       work: new Set(workrels.map((w) => pairKey(w.subjectKey, w.objectKey))),
       memberships: new Set(memberships.map((m) => pairKey(m.memberKey, m.orgKey))),
       personal: new Set(personalRels.map((r) => personalPairKey(r.subjectKey, r.objectKey))),
@@ -272,6 +274,14 @@ export class WebExtractSaveService {
     return key;
   }
 
+  /** The same relative may be named twice, or the relationship failed after the person was created. */
+  private async createRelativeOnce(run: Run, relation: ReviewRelation): Promise<string> {
+    const name = normalizeName(`${relation.firstName} ${relation.lastName}`);
+    const key = run.newRelatives.get(name) ?? await this.createPerson(run, relation.firstName, relation.lastName);
+    run.newRelatives.set(name, key);
+    return key;
+  }
+
   private async createWorkrel(run: Run, personKey: string, orgKey: string, role: string, from: string): Promise<boolean> {
     const pair = pairKey(personKey, orgKey);
     if (run.work.has(pair)) return false;
@@ -306,7 +316,7 @@ export class WebExtractSaveService {
   }
 
   private async createPersonalRel(run: Run, relation: ReviewRelation): Promise<boolean> {
-    const relativeKey = relation.match.choice === 'link' ? relation.match.key : await this.createPerson(run, relation.firstName, relation.lastName);
+    const relativeKey = relation.match.choice === 'link' ? relation.match.key : await this.createRelativeOnce(run, relation);
     const pair = personalPairKey(run.subject.key, relativeKey);
     if (run.personal.has(pair)) return false;
     const [own, relative] = await Promise.all([this.readPerson(run.subject.key), this.readPerson(relativeKey)]);

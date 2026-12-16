@@ -40,3 +40,10 @@ describe('pickExtraPages', () => {
     expect(pickExtraPages(page(Array.from({ length: 9 }, (_, i) => [`https://a.org/team/${i}`, 'Team'])), 5)).toHaveLength(5);
   });
 });
+
+describe('toPageContent: hostile markup', () => {
+  it('survives thousands of links inside each other', () => {
+    const html = '<a href="/x">'.repeat(20_000) + 'Text';
+    expect(toPageContent(html, 'https://a.org/').text).toContain('Text');
+  });
+});

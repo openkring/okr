@@ -47,6 +47,7 @@
   },
   "result": {
     "saved": "{count} données enregistrées.",
+    "nothing": "Rien n'a été enregistré. Réessaie plus tard.",
     "failed": "Non enregistré :"
   },
   "error": {

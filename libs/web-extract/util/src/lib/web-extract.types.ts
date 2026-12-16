@@ -62,5 +62,7 @@ export interface WebExtraction {
 }
 
 export interface ExtractWebAddressRequest { addressKey: string }
-export interface FetchWebImageRequest { addressKey: string; imageUrl: string }
+/** `imageSignatures`: per image URL the proof that fetchWebImage asks for. */
+export interface ExtractWebAddressResponse extends WebExtraction { imageSignatures: Record<string, string> }
+export interface FetchWebImageRequest { addressKey: string; imageUrl: string; signature: string }
 export interface FetchWebImageResponse { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }

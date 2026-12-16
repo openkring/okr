@@ -125,6 +125,13 @@ describe('WebExtractSaveService', () => {
     expect(memberships.create.mock.calls[0][0]).toMatchObject({ memberKey: 'anna', orgKey: 'orgs-2', dateOfEntry: '', tenants: [TENANT] });
   });
 
+  it('creates a relative named twice only once', async () => {
+    const relative = { kind: 'personal' as const, name: 'Beat Neu', firstName: 'Beat', lastName: 'Neu', role: 'Bruder' };
+    await save(ofPerson, { relations: [relation({ ...relative, id: 'a' }), relation({ ...relative, id: 'b', firstName: 'beat' })] });
+    expect(persons.create).toHaveBeenCalledTimes(1);
+    expect(personalRels.create).toHaveBeenCalledTimes(1);
+  });
+
   it('creates no second relationship for the same pair', async () => {
     db['workrels'].push({ okey: 'w1', subjectKey: 'anna', objectKey: 'verein' } as Doc);
     const result = await save(ofPerson, { relations: [relation({ match: { certainty: 'certain', candidates: [], choice: 'link', key: 'verein' } })] });

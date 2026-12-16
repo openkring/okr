@@ -6,12 +6,13 @@ import { type CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/
 
 import { AddressCollection, AppConfigCollection, OrgCollection, PersonCollection } from '@okr/shared-models';
 import { zurichStoreDate } from '@okr/shared-util-core';
-import type { ExtractWebAddressRequest, FetchWebImageRequest, FetchWebImageResponse, WebExtraction } from '@okr/web-extract-util';
+import type { ExtractWebAddressRequest, ExtractWebAddressResponse, FetchWebImageRequest, FetchWebImageResponse } from '@okr/web-extract-util';
 
 import { loadViewer } from '../contract/caller';
 import { OCR_MODEL } from '../ocr/gemini-extract';
 import { ExtractError, toExtractError } from './extract-error';
 import { buildPageInput, buildPrompt, type SubjectKind, validateExtraction } from './extraction.util';
+import { isImageSignature, signImageUrl } from './image-signature.util';
 import { sniffImageType } from './image-type.util';
 import { readSite } from './read-site';
 import { WebFetcher } from './web-fetch';
@@ -104,14 +105,17 @@ async function askModel(prompt: string, input: string, cf: string): Promise<unkn
 /** Reads the website of a stored web address and returns what it says about its owner. Stores nothing (spec 1.230 §4). */
 export const extractWebAddress = onCall(
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [geminiApiKey], timeoutSeconds: 180, memory: '512MiB' },
-  async (request: CallableRequest<ExtractWebAddressRequest>): Promise<WebExtraction> => {
+  async (request: CallableRequest<ExtractWebAddressRequest>): Promise<ExtractWebAddressResponse> => {
     const cf = 'extractWebAddress';
     const address = await loadWebAddress(request, cf);
     const subjectName = await loadSubjectName(address, cf);
     try {
       const { pages, movedTo } = await readSite(address.url, new WebFetcher());
       const answer = await askModel(buildPrompt(address.kind, subjectName), buildPageInput(pages), cf);
-      return validateExtraction(answer, { kind: address.kind, pages, movedTo, today: zurichStoreDate() });
+      const extraction = validateExtraction(answer, { kind: address.kind, pages, movedTo, today: zurichStoreDate() });
+      const imageUrls = [...extraction.imageUrls, ...extraction.persons.flatMap((p) => p.imageUrls)];
+      const sign = (url: string): string => signImageUrl(geminiApiKey.value(), address.tenantId, request.data.addressKey, url);
+      return { ...extraction, imageSignatures: Object.fromEntries(imageUrls.map((url) => [url, sign(url)])) };
     } catch (e) {
       throw toHttpsError(e, cf);
     }
@@ -120,12 +124,13 @@ export const extractWebAddress = onCall(
 
 /** Returns the bytes of a portrait or logo found by extractWebAddress; the browser may not load it itself (spec 1.230 §7). */
 export const fetchWebImage = onCall(
-  { region: 'europe-west6', enforceAppCheck: true, cors: true, timeoutSeconds: 60, memory: '256MiB' },
+  { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [geminiApiKey], timeoutSeconds: 60, memory: '256MiB' },
   async (request: CallableRequest<FetchWebImageRequest>): Promise<FetchWebImageResponse> => {
     const cf = 'fetchWebImage';
-    await loadWebAddress(request, cf);
-    const imageUrl = request.data?.imageUrl;
+    const { tenantId } = await loadWebAddress(request, cf);
+    const { imageUrl, addressKey, signature } = request.data;
     if (typeof imageUrl !== 'string' || imageUrl.length > 2000) throw new HttpsError('invalid-argument', `${cf}: imageUrl`);
+    if (!isImageSignature(signature, geminiApiKey.value(), tenantId, addressKey, imageUrl)) throw new HttpsError('permission-denied', `${cf}: signature`);
     try {
       const { body } = await new WebFetcher().fetch(imageUrl, MAX_IMAGE_BYTES + 1);
       const mimeType = body.length <= MAX_IMAGE_BYTES ? sniffImageType(body) : undefined;

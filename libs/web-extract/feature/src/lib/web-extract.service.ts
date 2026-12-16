@@ -18,7 +18,7 @@ import { getModelAndKey, getSystemQuery } from '@okr/shared-util-core';
 import { SubjectChange } from '@okr/subject-address-util';
 import { ExistingPerson, fill } from '@okr/vcard-util';
 import {
-  buildReview, ExtractWebAddressRequest, extractErrorKey, FetchWebImageRequest, FetchWebImageResponse, isEmptyReview, pairKey,
+  buildReview, ExtractWebAddressRequest, ExtractWebAddressResponse, extractErrorKey, FetchWebImageRequest, FetchWebImageResponse, isEmptyReview, pairKey,
   personalPairKey, personsByName, ReviewSubject, StoredData, StoredDetail, WEB_EXTRACT_I18N_KEYS, WebExtractI18n, WebExtraction,
   WebExtractReview,
 } from '@okr/web-extract-util';
@@ -48,12 +48,12 @@ export class WebExtractService {
     // this service is created on the first click: wait until its texts are there
     const reading = await firstValueFrom(this.i18nService.translate(WEB_EXTRACT_I18N_KEYS.reading));
 
-    let found: { review: WebExtractReview; subject: ReviewSubject; stored: StoredData };
+    let found: { review: WebExtractReview; subject: ReviewSubject; stored: StoredData; signatures: Record<string, string> };
     try {
       found = await this.withLoading(reading, async () => {
-        const extraction = await this.call<ExtractWebAddressRequest, WebExtraction>('extractWebAddress', { addressKey: address.okey }, EXTRACT_TIMEOUT_MS);
+        const extraction = await this.call<ExtractWebAddressRequest, ExtractWebAddressResponse>('extractWebAddress', { addressKey: address.okey }, EXTRACT_TIMEOUT_MS);
         const { subject, stored } = await this.readStored(address, extraction, tenantId);
-        return { review: buildReview(extraction, subject, stored), subject, stored };
+        return { review: buildReview(extraction, subject, stored), subject, stored, signatures: extraction.imageSignatures };
       });
     } catch (e) {
       console.error('WebExtractService.run: reading failed', e);
@@ -65,8 +65,8 @@ export class WebExtractService {
       return {};
     }
 
-    const loadImage = this.imageLoader(address.okey);
-    const review = await this.openReview(found, loadImage);
+    const loadImage = this.imageLoader(address.okey, found.signatures);
+    const review = await this.openReview({ review: found.review, subject: found.subject, stored: found.stored }, loadImage);
     if (!review) return {};
 
     try {
@@ -81,7 +81,7 @@ export class WebExtractService {
     } catch (e) {
       // only the comparison with the server before the first write gets here: nothing was saved
       console.error('WebExtractService.run: saving failed', e);
-      await this.alertService.confirm(fill(this.i18n.result_saved(), { count: 0 }));
+      await this.alertService.confirm(this.i18n.result_nothing());
       return {};
     }
   }
@@ -114,11 +114,12 @@ export class WebExtractService {
   }
 
   /** The browser cannot read pictures of other websites, the function can. Each one is loaded once, for preview and upload. */
-  private imageLoader(addressKey: string): LoadImage {
+  private imageLoader(addressKey: string, signatures: Record<string, string>): LoadImage {
     const loaded = new Map<string, Promise<File | undefined>>();
     const load = async (imageUrl: string): Promise<File | undefined> => {
       try {
-        const { mimeType, base64 } = await this.call<FetchWebImageRequest, FetchWebImageResponse>('fetchWebImage', { addressKey, imageUrl }, IMAGE_TIMEOUT_MS);
+        const { mimeType, base64 } = await this.call<FetchWebImageRequest, FetchWebImageResponse>('fetchWebImage',
+          { addressKey, imageUrl, signature: signatures[imageUrl] ?? '' }, IMAGE_TIMEOUT_MS);
         return new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], 'website', { type: mimeType });
       } catch (e) {
         console.warn('WebExtractService: could not load the picture', e);

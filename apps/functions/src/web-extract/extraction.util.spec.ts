@@ -10,7 +10,11 @@ const run = (answer: unknown, pages: PageContent[], kind: 'person' | 'org' = 'or
 describe('validateExtraction: dates', () => {
   it.each([
     ['1987-02-28', '19870228'], ['1987', ''], ['1987-02-30', ''], ['1987-00-00', ''], ['2027-01-01', ''], ['1950-01-01', ''], [null, ''],
-  ])('%s → «%s»', (date, expected) => expect(run({ date }, [page('gegründet 1987, Zukunft 2027')]).date).toBe(expected));
+  ])('%s → «%s»', (date, expected) => expect(run({ date }, [page('gegründet am 28. Februar 1987, Zukunft 1.1.2027')]).date).toBe(expected));
+
+  it('drops a day and month the page does not name, even when the year occurs', () => {
+    expect(run({ date: '1982-03-14' }, [page('gegründet 1975, Umbau 1982')]).date).toBe('');
+  });
 });
 
 describe('validateExtraction: addresses', () => {
@@ -28,6 +32,16 @@ describe('validateExtraction: addresses', () => {
       { channel: 'email', value: 'x@evil.example' }, { channel: 'phone', value: '+41791234567' }, { channel: 'web', value: 'https://evil.example' },
       { channel: 'postal', zipCode: '3000', city: 'Bern' }, { channel: 'iban', value: 'CH93' },
     ])).toEqual([]);
+  });
+  it('does not take a part of another email', () => {
+    expect(values([{ channel: 'email', value: 'fo@a.org' }])).toEqual([]);
+  });
+  it('keeps a website only with the path the page names', () => {
+    const pages = [page('siehe www.b.org/verein', { links: [{ url: 'https://www.c.org/anna/', text: 'Anna' }] })];
+    const web = (value: string) => run({ addresses: [{ channel: 'web', value }] }, pages).addresses.map((a) => a.value);
+    expect(web('https://b.org/verein')).toEqual(['https://b.org/verein']);
+    expect(web('https://c.org/anna')).toEqual(['https://c.org/anna']);
+    expect(web('https://c.org/erfunden')).toEqual([]);
   });
   it('lists a value once', () => {
     expect(values([{ channel: 'email', value: 'info@a.org' }, { channel: 'email', value: 'INFO@a.org' }])).toEqual(['info@a.org']);
@@ -52,9 +66,27 @@ describe('validateExtraction: persons', () => {
     ] }, [page(text)]).persons.map((p) => p.firstName)).toEqual(['Anna', 'Dora']);
   });
   it('cuts the list at 40 and says how many are missing', () => {
-    const result = run({ persons: Array.from({ length: 42 }, () => person('Anna')) }, [page('Anna Muster')]);
+    const names = Array.from({ length: 42 }, (_, i) => `Anna${String.fromCharCode(65 + (i % 26))}${i < 26 ? 'a' : 'b'}`);
+    const result = run({ persons: names.map((name) => person(name)) }, [page(`${names.join(' Muster, ')} Muster`)]);
     expect(result.persons).toHaveLength(40);
     expect(result.personsCut).toBe(2);
+  });
+  it('lists a person of two pages once, with everything found', () => {
+    const image = { url: 'https://a.org/anna.jpg', alt: '' };
+    const pages = [page('Anna Muster, Präsidentin, anna@a.org\nAnna Muster, Trainerin, 1.2.1980', { images: [image] })];
+    expect(run({ persons: [
+      person('Anna', { role: 'Präsidentin', addresses: [{ channel: 'email', value: 'anna@a.org' }] }),
+      person('anna', { role: 'Trainerin', dateOfBirth: '1980-02-01', imageUrls: [image.url] }),
+    ] }, pages).persons).toMatchObject([
+      { firstName: 'Anna', role: 'Präsidentin, Trainerin', dateOfBirth: '19800201', addresses: [{ value: 'anna@a.org' }], imageUrls: [image.url] },
+    ]);
+  });
+  it('keeps two persons of the same name with different dates of birth', () => {
+    const persons = [person('Anna', { dateOfBirth: '1950-01-01' }), person('Anna', { dateOfBirth: '1980-02-01' })];
+    expect(run({ persons }, [page('Anna Muster 1.1.1950, Anna Muster 1.2.1980')]).persons).toHaveLength(2);
+  });
+  it('drops a person that is listed as a minor anywhere', () => {
+    expect(run({ persons: [person('Anna'), person('Anna', { isMinor: true })] }, [page('Anna Muster')]).persons).toEqual([]);
   });
   it('returns only the parts that belong to the subject', () => {
     const answer = {

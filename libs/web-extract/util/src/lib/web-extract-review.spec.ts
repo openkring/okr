@@ -83,10 +83,10 @@ describe('missingExtracted', () => {
 });
 
 describe('buildReview: relationships of a person', () => {
-  it('links a known organisation, leaves a new one unticked', () => {
+  it('asks about a known organisation, leaves a new one unticked', () => {
     const review = buildReview(extraction({ work: [{ orgName: 'ACME AG', role: 'CEO', from: '' }, { orgName: 'Neu AG', role: '', from: '' }] }), person(), stored({ orgs: [{ okey: 'o5', name: 'Acme AG' }] }));
     expect(review.relations).toMatchObject([
-      { kind: 'work', checked: true, match: { certainty: 'certain', key: 'o5' } },
+      { kind: 'work', checked: false, match: { certainty: 'uncertain', choice: 'skip', candidates: [{ key: 'o5' }] } },
       { kind: 'work', checked: false, match: { certainty: 'new', choice: 'create' } },
     ]);
   });

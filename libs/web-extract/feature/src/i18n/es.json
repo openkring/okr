@@ -47,6 +47,7 @@
   },
   "result": {
     "saved": "Se han guardado {count} datos.",
+    "nothing": "No se ha guardado nada. Inténtalo de nuevo más tarde.",
     "failed": "No se han guardado:"
   },
   "error": {

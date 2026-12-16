@@ -202,9 +202,10 @@ function matchListedPerson(found: ExtractedPerson, subject: ReviewSubject, store
   return toMatch(persons.map((p) => ({ key: p.okey, name: fullName(p) })), certain.map((p) => p.okey));
 }
 
+/** A website names an organisation without its address, so the name alone never makes the match certain. */
 function matchOrg(name: string, stored: StoredData): ReviewMatch {
   const orgs = stored.orgs.filter((o) => normalizeName(o.name) === normalizeName(name));
-  return toMatch(orgs.map((o) => ({ key: o.okey, name: o.name })), orgs.map((o) => o.okey));
+  return toMatch(orgs.map((o) => ({ key: o.okey, name: o.name })), []);
 }
 
 /* ---------------------------------------------------------------- building the review */

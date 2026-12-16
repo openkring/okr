@@ -20,14 +20,15 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { AddressModel, OrgModel } from '@okr/shared-models';
 import { AlertService } from '@okr/shared-util-angular';
-import { WebExtraction } from '@okr/web-extract-util';
+import { ExtractWebAddressResponse } from '@okr/web-extract-util';
 
 import { WebExtractSaveService } from './web-extract-save.service';
 import { WebExtractService } from './web-extract.service';
 
-const EXTRACTION: WebExtraction = {
+const EXTRACTION: ExtractWebAddressResponse = {
   sourceUrl: 'https://verein.example', movedTo: '', date: '19110101', addresses: [], summary: '', imageUrls: [],
   work: [], memberships: [], relatives: [], persons: [], personsCut: 0,
+  imageSignatures: { a: 'sig-a', b: 'sig-b' },
 };
 
 describe('WebExtractService', () => {
@@ -104,5 +105,13 @@ describe('WebExtractService', () => {
     expect((await loadImage(['a', 'b']))?.type).toBe('image/png');
     expect((await loadImage(['a', 'b']))?.type).toBe('image/png');
     expect(callable).toHaveBeenCalledTimes(2);
+    expect(callable).toHaveBeenLastCalledWith({ addressKey: 'web1', imageUrl: 'b', signature: 'sig-b' });
+  });
+
+  it('says that nothing was saved when the run stops before the first entry', async () => {
+    modal.onWillDismiss.mockResolvedValue({ role: 'confirm', data: {} });
+    saver.save.mockRejectedValue(new Error('permission-denied'));
+    expect(await service.run(address, 'test', undefined)).toEqual({});
+    expect(alerts.confirm.mock.calls[0][0]).toContain('result_nothing');
   });
 });

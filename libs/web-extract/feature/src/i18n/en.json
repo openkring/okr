@@ -47,6 +47,7 @@
   },
   "result": {
     "saved": "{count} entries were saved.",
+    "nothing": "Nothing was saved. Try again later.",
     "failed": "Not saved:"
   },
   "error": {

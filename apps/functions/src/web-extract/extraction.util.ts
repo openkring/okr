@@ -2,6 +2,7 @@ import { classifyStoreDate, parsePhoneNumberFromString } from '@okr/shared-util-
 import type { ExtractedAddress, ExtractedOrgLink, ExtractedPerson, ExtractedRelative, WebExtraction } from '@okr/web-extract-util';
 
 import type { PageContent } from './page-content.util';
+import { collectDates } from './page-date.util';
 
 export const MAX_PERSONS = 40;
 const MAX_SENTENCES = 4;
@@ -68,7 +69,8 @@ class PageFacts {
   private readonly text: string;
   private readonly digitLines: string[];
   private readonly images: Set<string>;
-  private readonly hosts: Set<string>;
+  private readonly urls: Set<string>;
+  private readonly dates: Set<string>;
 
   public constructor(pages: PageContent[]) {
     const raw = pages.map((p) => p.text).join('\n');
@@ -76,25 +78,46 @@ class PageFacts {
     this.text = fold(raw.replace(/ ?[[(] ?(?:at|ät) ?[\])] ?/gi, '@').replace(/ ?[[(] ?(?:dot|punkt) ?[\])] ?/gi, '.'));
     this.digitLines = raw.split('\n').map((line) => line.replace(/\D/g, '')).filter((line) => line.length >= 7);
     this.images = new Set(pages.flatMap((p) => p.images.map((i) => i.url)));
-    this.hosts = new Set(pages.flatMap((p) => p.links.map((l) => bareHost(l.url))));
+    this.urls = new Set(pages.flatMap((p) => p.links.map((l) => bareUrl(l.url))));
+    this.dates = collectDates(this.text);
   }
 
   public has(value: string): boolean { return this.text.includes(fold(value)); }
+  /** As a word of its own: «a@b.ch» is not on a page that only names «xa@b.ch». */
+  public hasWord(value: string): boolean {
+    const word = fold(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![\\p{L}\\d._+-])${word}(?![\\p{L}\\d-])`, 'u').test(this.text);
+  }
+  public hasDate(date: string): boolean { return this.dates.has(date); }
   public hasPhone(nationalNumber: string): boolean { return this.digitLines.some((line) => line.includes(nationalNumber)); }
   public hasImage(url: string): boolean { return this.images.has(url); }
-  public hasHost(host: string): boolean { return this.hosts.has(host) || this.has(host); }
+  public hasUrl(url: string): boolean { return this.urls.has(bareUrl(url)) || this.hasWord(bareUrl(url)) || this.hasWord(`www.${bareUrl(url)}`); }
 }
 
 function bareHost(url: string): string {
   try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; }
 }
 
+/** Without scheme, «www.», fragment and closing slash: the same page is linked and written in many ways. */
+function bareUrl(url: string): string {
+  try {
+    const { pathname, search } = new URL(url);
+    return fold(`${bareHost(url)}${pathname}${search}`).replace(/\/$/, '');
+  } catch { return ''; }
+}
+
 /** A complete, real date that is not in the future; a year alone is never padded (privacy model D-P4-9). */
-function readDate(value: unknown, today: string, facts: PageFacts): string {
+function toDate(value: unknown, today: string): string {
   const match = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(asText(value, 10));
   if (!match) return '';
   const date = match.slice(1).join('');
-  return classifyStoreDate(date) === 'full' && date <= today && facts.has(match[1]) ? date : '';
+  return classifyStoreDate(date) === 'full' && date <= today ? date : '';
+}
+
+/** Day, month and year must stand together on a page. */
+function readDate(value: unknown, today: string, facts: PageFacts): string {
+  const date = toDate(value, today);
+  return date && facts.hasDate(date) ? date : '';
 }
 
 function readAddress(raw: Raw, facts: PageFacts): ExtractedAddress | undefined {
@@ -103,7 +126,7 @@ function readAddress(raw: Raw, facts: PageFacts): ExtractedAddress | undefined {
   switch (raw['channel']) {
     case 'email': {
       const email = value.replace(/^mailto:/i, '').toLowerCase();
-      return /^[^\s@<>"',;]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email) && facts.has(email) ? { ...base, value: email } : undefined;
+      return /^[^\s@<>"',;]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email) && facts.hasWord(email) ? { ...base, value: email } : undefined;
     }
     case 'phone': {
       let phone: ReturnType<typeof parsePhoneNumberFromString>;
@@ -113,8 +136,7 @@ function readAddress(raw: Raw, facts: PageFacts): ExtractedAddress | undefined {
     }
     case 'web': {
       const url = /^https?:\/\//i.test(value) ? value : `https://${value}`;
-      const host = bareHost(url);
-      return host.includes('.') && facts.hasHost(host) ? { ...base, channel: 'web', value: url } : undefined;
+      return bareHost(url).includes('.') && facts.hasUrl(url) ? { ...base, channel: 'web', value: url } : undefined;
     }
     case 'postal': {
       const zipCode = asText(raw['zipCode'], 12);
@@ -157,7 +179,7 @@ function readImages(value: unknown, facts: PageFacts): string[] {
 function readName(raw: Raw, facts: PageFacts): { firstName: string; lastName: string } | undefined {
   const firstName = asText(raw['firstName']);
   const lastName = asText(raw['lastName']);
-  return firstName && lastName && facts.has(firstName) && facts.has(lastName) ? { firstName, lastName } : undefined;
+  return firstName && lastName && facts.hasWord(firstName) && facts.hasWord(lastName) ? { firstName, lastName } : undefined;
 }
 
 function readOrgLinks(value: unknown, today: string, facts: PageFacts): ExtractedOrgLink[] {
@@ -175,17 +197,39 @@ function readRelatives(value: unknown, facts: PageFacts): ExtractedRelative[] {
 }
 
 function readPersons(value: unknown, today: string, facts: PageFacts): ExtractedPerson[] {
-  return asList(value).flatMap((raw) => {
-    const name = raw['isMinor'] === true ? undefined : readName(raw, facts);
-    if (!name) return [];
-    const dateOfBirth = readDate(raw['dateOfBirth'], today, facts);
-    // the exact day decides; getAge counts by birth year
-    if (dateOfBirth && Number(today) - Number(dateOfBirth) < ADULT_AGE * 10_000) return [];
-    return [{
-      ...name, role: asText(raw['role']), isMember: raw['isMember'] === true, dateOfBirth,
+  const rows = asList(value);
+  const idOf = (name: { firstName: string; lastName: string }): string => fold(`${name.firstName} ${name.lastName}`);
+  const isMinor = (raw: Raw): boolean => {
+    // the exact day decides; getAge counts by birth year. Any stated date counts, even one the page writes differently
+    const dateOfBirth = toDate(raw['dateOfBirth'], today);
+    return raw['isMinor'] === true || (!!dateOfBirth && Number(today) - Number(dateOfBirth) < ADULT_AGE * 10_000);
+  };
+  const minors = new Set(rows.filter(isMinor).map((raw) => idOf({ firstName: asText(raw['firstName']), lastName: asText(raw['lastName']) })));
+
+  const persons: ExtractedPerson[] = [];
+  for (const raw of rows) {
+    const name = readName(raw, facts);
+    if (!name || minors.has(idOf(name))) continue;
+    const person: ExtractedPerson = {
+      ...name, role: asText(raw['role']), isMember: raw['isMember'] === true, dateOfBirth: readDate(raw['dateOfBirth'], today, facts),
       addresses: readAddresses(raw['addresses'], facts), summary: readSummary(raw['summary']), imageUrls: readImages(raw['imageUrls'], facts),
-    }];
-  });
+    };
+    // the same person is often listed on the board page and on the team page; two dates of birth are two persons
+    const at = persons.findIndex((p) => idOf(p) === idOf(name) && (!p.dateOfBirth || !person.dateOfBirth || p.dateOfBirth === person.dateOfBirth));
+    if (at < 0) persons.push(person);
+    else persons[at] = mergePersons(persons[at], person);
+  }
+  return persons;
+}
+
+function mergePersons(a: ExtractedPerson, b: ExtractedPerson): ExtractedPerson {
+  const known = new Set(a.addresses.map((address) => JSON.stringify(address).toLowerCase()));
+  const roles = fold(a.role).includes(fold(b.role)) ? a.role : fold(b.role).includes(fold(a.role)) ? b.role : `${a.role}, ${b.role}`;
+  return {
+    ...a, role: roles.slice(0, 100), isMember: a.isMember || b.isMember, dateOfBirth: a.dateOfBirth || b.dateOfBirth, summary: a.summary || b.summary,
+    addresses: [...a.addresses, ...b.addresses.filter((address) => !known.has(JSON.stringify(address).toLowerCase()))],
+    imageUrls: [...new Set([...a.imageUrls, ...b.imageUrls])].slice(0, MAX_IMAGES),
+  };
 }
 
 /** Turns the model's answer into a WebExtraction that contains only well-formed values found on the pages (spec 1.230 §4). */

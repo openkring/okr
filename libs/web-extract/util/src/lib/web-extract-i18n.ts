@@ -42,6 +42,7 @@ export const WEB_EXTRACT_I18N_KEYS = {
   match_create: PFX + 'match.create',
   match_skip: PFX + 'match.skip',
   result_saved: PFX + 'result.saved',
+  result_nothing: PFX + 'result.nothing',
   result_failed: PFX + 'result.failed',
   error_invalid: PFX + 'error.invalid',
   error_notFound: PFX + 'error.notFound',

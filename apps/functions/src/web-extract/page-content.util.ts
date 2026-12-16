@@ -1,4 +1,3 @@
-import { textContent } from 'domutils';
 import { parseDocument } from 'htmlparser2';
 
 export interface PageLink { url: string; text: string }
@@ -12,6 +11,7 @@ const BLOCKS = new Set(['p', 'div', 'br', 'li', 'ul', 'ol', 'tr', 'table', 'sect
   'address', 'figure', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'dt', 'dd', 'dl', 'hr', 'nav']);
 const MAX_TEXT = 60_000;
 const MAX_JSON_LD = 10_000;
+const MAX_LINK_TEXT = 200;
 
 /** Words in a path or link text that lead to a page about the organisation or its people (de, fr, it, en). */
 const PAGE_WORDS: [RegExp, number][] = [
@@ -45,6 +45,18 @@ function decode(value: string): string {
   try { return decodeURIComponent(value); } catch { return value; }
 }
 
+/** The text inside an element, up to `max` characters. Without recursion, for the same reason as in toPageContent. */
+function textOf(element: DomNode, max: number): string {
+  let text = '';
+  const stack: DomNode[] = [element];
+  while (stack.length > 0 && text.length < max) {
+    const node = stack.pop() as DomNode;
+    if (node.type === 'text') text += (node as unknown as { data: string }).data.replace(/\s+/g, ' ');
+    else if ('children' in node) for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+  }
+  return text.trim().slice(0, max);
+}
+
 /** Reduces a page to what the extraction needs (spec 1.230 §4 step 4). Links and images are written into the text. */
 export function toPageContent(html: string, url: string): PageContent {
   const links: PageLink[] = [];
@@ -70,7 +82,7 @@ export function toPageContent(html: string, url: string): PageContent {
     const attribs = ('attribs' in node ? node.attribs : {}) as Record<string, string>;
 
     if (tag === 'script' && (attribs['type'] ?? '').toLowerCase().includes('ld+json')) {
-      jsonLd.push(textContent(node).replace(/\s+/g, ' ').trim());
+      jsonLd.push(textOf(node, MAX_JSON_LD));
       continue;
     }
     if (tag === 'head') { // the head is not text, but it names the title, the preview image and structured data
@@ -97,7 +109,7 @@ export function toPageContent(html: string, url: string): PageContent {
       else {
         const target = resolveUrl(href, url);
         if (target) {
-          links.push({ url: target.href, text: textContent(node).replace(/\s+/g, ' ').trim() });
+          links.push({ url: target.href, text: textOf(node, MAX_LINK_TEXT) });
           if (target.hostname !== new URL(url).hostname) after.push(` [link: ${target.href}] `);
         }
       }
