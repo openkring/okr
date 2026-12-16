@@ -7,6 +7,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header, ImgDirective } from '@okr/shared-ui';
 import { DEFAULT_BANNER_URL } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
+import { getConfigImageUrl } from '@okr/shared-util-core';
 
 import { PageStore } from './page.store';
 
@@ -92,7 +93,7 @@ export const LANDING_BANNER_IMGIX_PARAMS = 'w=1200&auto=format,compress&fit=crop
           @if(logoUrl(); as logoUrl) {
             <ion-row>
               <ion-col>
-                <img okrImg eager class="logo" [src]="logoUrl" alt="{{ logoAltText() }}" (click)="gotoHome()" />
+                <img okrImg eager class="logo" [src]="logoUrl" [fallback]="configLogoUrl()" alt="{{ logoAltText() }}" (click)="gotoHome()" />
               </ion-col>
             </ion-row>
           }
@@ -168,7 +169,10 @@ export class LandingPage {
     { initialValue: '' }
   );
 
-  protected logoUrl = computed (() => this.store.getImgixUrl(this.page()?.logoUrl));
+  // The page doc may name a logo file that no longer exists (logo_round.svg was retired in 2026-09):
+  // the tenant's configured logo then replaces it, instead of the generic okrImg icon.
+  protected configLogoUrl = computed(() => getConfigImageUrl(this.store.imgixBaseUrl(), this.store.getConfigAttribute('logoUrl')) || undefined);
+  protected logoUrl = computed(() => this.store.getImgixUrl(this.page()?.logoUrl) ?? this.configLogoUrl());
   // The backdrop is drawn blurred (8 px) and at 70 % opacity, so the 1716×1462 original was pure
   // waste: 136 KB avif on the phone for an image nobody sees sharp. w=1200 keeps desktop covered
   // and roughly halves the bytes. Keep in sync with the Link preload header in firebase.json —

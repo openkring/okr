@@ -93,7 +93,7 @@ const ERROR_I18N_BLOCK: Record<string, string> = {
           @if (logoUrl(); as logoUrl) {
             <ion-row>
               <ion-col>
-                <img okrImg eager class="logo" [src]="logoUrl" (click)="gotoHome()" alt="{{ logoAltText() }}" />
+                <img okrImg eager class="logo" [src]="logoUrl" [fallback]="configLogoUrl()" (click)="gotoHome()" alt="{{ logoAltText() }}" />
               </ion-col>
             </ion-row>
           }
@@ -136,7 +136,8 @@ export class ErrorPage {
   // the error page is reached exactly when no page doc could be resolved, so it must not depend on
   // one: app-config carries a per-tenant logo and not-found banner. Without a banner no image is shown:
   // there is no default one (tenant/default/app/banner.jpg does not exist in the bucket).
-  protected logoUrl = computed(() => this.store.getImgixUrl(this.page()?.logoUrl || this.store.getConfigAttribute('logoUrl')) ?? '');
+  protected configLogoUrl = computed(() => getConfigImageUrl(this.store.imgixBaseUrl(), this.store.getConfigAttribute('logoUrl')) || undefined);
+  protected logoUrl = computed(() => this.store.getImgixUrl(this.page()?.logoUrl) ?? this.configLogoUrl());
   protected bannerUrl = computed(() => getConfigImageUrl(
     this.store.imgixBaseUrl(), this.page()?.bannerUrl || this.store.getConfigAttribute('notfoundBannerUrl')));
 
