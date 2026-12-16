@@ -367,7 +367,12 @@
     "youth": "Jugend",
     "health": "Gesundheit",
     "misc": "Diverse",
-    "gastro": "Gastro"
+    "gastro": "Gastro",
+    "administration": "Verwaltung",
+    "edu": "Ausbildung",
+    "construction": "Bau",
+    "energy": "Energie",
+    "insurance": "Versicherung"
   },
   "validation": {
     "addressValueMandatoryForNonPostal": "Der Adress-Wert ist für nicht-postalische Adressen obligatorisch.",

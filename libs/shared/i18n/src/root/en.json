@@ -367,7 +367,12 @@
     "youth": "Youth",
     "health": "Health",
     "misc": "Miscellaneous",
-    "gastro": "Food & Hospitality"
+    "gastro": "Food & Hospitality",
+    "administration": "Administration",
+    "edu": "Education",
+    "construction": "Construction",
+    "energy": "Energy",
+    "insurance": "Insurance"
   },
   "validation": {
     "addressValueMandatoryForNonPostal": "The address value is mandatory for non-postal addresses.",
