@@ -17,6 +17,7 @@ const TOPIC_TAGS = {
   Jugend: '@tag.youth',
   Gesundheit: '@tag.health',
   Natur: '@tag.nature',
+  Religion: '@tag.religion',
   Diverse: '@tag.misc',
 };
 
