@@ -2,6 +2,7 @@
  * Topic tags for organisations (Finanz, IT, Industrie, …).
  *
  *   node scripts/apply-org-tags.mjs --csv=<file> [--write]      dry run unless --write
+ *   node scripts/apply-org-tags.mjs --tags-only [--write]       step 1 only, no org is read or changed
  *
  * 1. Adds the topic tags to the SHARED tag definition for `org` (the one of tenant `system`, read by every tenant).
  * 2. Appends the tags of the CSV (columns `key` and `tags`, German names) to the orgs; existing tags stay.
@@ -18,7 +19,8 @@ import { TOPIC_TAG_KEYS, splitTags, toTagKeys } from './org-tags.mjs';
 const TENANT = 'bka';
 const WRITE = process.argv.includes('--write');
 const csv = process.argv.find((a) => a.startsWith('--csv='))?.slice(6);
-if (!csv) { console.error('usage: node scripts/apply-org-tags.mjs --csv=<file> [--write]'); process.exit(1); }
+const TAGS_ONLY = process.argv.includes('--tags-only');
+if (Boolean(csv) === TAGS_ONLY) { console.error('usage: node scripts/apply-org-tags.mjs (--csv=<file> | --tags-only) [--write]'); process.exit(1); }
 
 function parseCsv(text) {
   const rows = [[]];
@@ -40,7 +42,7 @@ function parseCsv(text) {
 }
 
 const wanted = new Map();
-for (const row of parseCsv(readFileSync(csv, 'utf8').replace(/^\uFEFF/, ''))) {
+for (const row of TAGS_ONLY ? [] : parseCsv(readFileSync(csv, 'utf8').replace(/^\uFEFF/, ''))) {
   const keys = toTagKeys(row.tags);
   const unknown = keys.filter((k) => !TOPIC_TAG_KEYS.includes(k));
   if (unknown.length) throw new Error(`${row.name}: unknown tag ${unknown.join(', ')}`);
@@ -63,7 +65,7 @@ const perTag = {};
 const missing = new Set(wanted.keys());
 const skipped = [];
 let changed = 0;
-for (const doc of (await db.collection('orgs').get()).docs) {
+for (const doc of TAGS_ONLY ? [] : (await db.collection('orgs').get()).docs) {
   const org = doc.data();
   missing.delete(doc.id);
   let proposal = wanted.get(doc.id) ?? [];
