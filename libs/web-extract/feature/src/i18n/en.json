@@ -1,0 +1,63 @@
+{
+  "title": "Data from the website",
+  "intro": "Choose what you want to keep. Nothing is saved before that.",
+  "save": "Apply",
+  "reset": "Reset",
+  "reading": "Reading the website. This can take up to a minute.",
+  "saving": "Saving the data …",
+  "empty": "No new data was found.",
+  "inform": "Let newly added people know that you have stored their data.",
+  "hint": "{label}: the website says “{found}”, stored is “{stored}”.",
+  "section": {
+    "relations": "Relationships",
+    "persons": "Listed people",
+    "personsCut": "{count} more people are listed that are missing here."
+  },
+  "field": {
+    "dateOfBirth": "Date of birth",
+    "dateOfFoundation": "Date of foundation",
+    "summary": "Summary for the notes",
+    "movedTo": "New web address, replaces the current one",
+    "portrait": "Portrait",
+    "logo": "Logo",
+    "email": "Email",
+    "phone": "Phone",
+    "postal": "Postal address",
+    "web": "Web address"
+  },
+  "image": {
+    "loading": "Loading the picture …",
+    "failed": "The picture could not be loaded.",
+    "rights": "Only use the portrait if you are allowed to."
+  },
+  "relation": {
+    "work": "Work relationship",
+    "membership": "Membership",
+    "personal": "Personal relationship"
+  },
+  "match": {
+    "certain": "Already stored",
+    "uncertain": "Please check",
+    "new": "New",
+    "label": "This name already exists",
+    "samePerson": "is the same person: {name}",
+    "sameOrg": "is the same organisation: {name}",
+    "create": "create new",
+    "skip": "skip"
+  },
+  "result": {
+    "saved": "{count} entries were saved.",
+    "nothing": "Nothing was saved. Try again later.",
+    "failed": "Not saved:"
+  },
+  "error": {
+    "invalid": "This web address is not valid.",
+    "notFound": "This web address does not exist (any more).",
+    "unavailable": "The website is not responding right now. Try again later.",
+    "gone": "This page no longer exists.",
+    "insecure": "The connection to this website is not secure.",
+    "refused": "This website does not allow automatic reading.",
+    "noText": "No readable text was found on this page.",
+    "failed": "The website could not be read. Try again later."
+  }
+}

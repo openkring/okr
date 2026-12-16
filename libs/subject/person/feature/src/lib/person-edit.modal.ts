@@ -18,6 +18,7 @@ import { PersonalRelAccordion } from '@okr/relationship-personal-rel-feature';
 import { WorkrelAccordion } from '@okr/relationship-workrel-feature';
 
 import { AddressesAccordion } from '@okr/subject-address-feature';
+import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { PersonForm } from '@okr/subject-person-ui';
 import { PersonFormModel, withoutUnchangedExternalIds } from '@okr/subject-person-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -73,7 +74,7 @@ import { AppStore } from '@okr/shared-feature';
           <ion-card>
             <ion-card-content class="ion-no-padding">
               <ion-accordion-group value="addresses" [multiple]="true">
-                <okr-addresses-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()" [priv]="priv()" />
+                <okr-addresses-accordion (subjectChanged)="onSubjectChanged($event)" [parentKey]="parentKey()" [readOnly]="isReadOnly()" [priv]="priv()" />
                 <okr-membership-accordion [member]="person" [readOnly]="isReadOnly()" />
 
                 @if(hasRole('privileged') || hasRole('memberAdmin') || hasRole('resourceAdmin')) {
@@ -117,6 +118,7 @@ export class PersonEditModal {
   protected formValid = signal(false);
   public formData = linkedSignal(() => safeStructuredClone(this.person()));
   protected showForm = signal(true);
+  private subjectChange: SubjectChange = {};
 
   // derived signals and fields
   protected personKey = computed(() => this.person()?.okey ?? '');
@@ -172,9 +174,20 @@ export class PersonEditModal {
     this.formDirty.set(false);
     this.formData.set(safeStructuredClone(this.person()));  // reset the form
     void this.hydrateSensitive(this.personKey());           // ...and re-read ssn/dob (not on the person document)
+    this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
+  }
+
+  /** «Daten extrahieren» saved something on this record: take it over, or saving the form would undo it. */
+  protected onSubjectChanged(change: SubjectChange): void {
+    this.subjectChange = joinSubjectChanges(this.subjectChange, change);
+    this.applySubjectChange(change);
+  }
+
+  private applySubjectChange(change: SubjectChange): void {
+    this.formData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 
   protected onFormDataChange(formData: PersonFormModel): void {

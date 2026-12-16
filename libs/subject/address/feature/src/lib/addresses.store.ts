@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ModalController, Platform, ToastController } from '@ionic/angular';
@@ -11,7 +11,7 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { STORAGE, activeFirebaseApp } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
 import { AddressCollection, AddressDirectoryCollection, AddressDirectoryModel, AddressModel, AddressModelName, CategoryListModel, DbQuery, DefaultLanguage, DocumentModel, getAddressDirectoryKey, isSensitiveScalarChannel, OrgModel, PersonModel, TaskModel } from '@okr/shared-models';
-import { AlertService, downloadToBrowser, showToast } from '@okr/shared-util-angular';
+import { AlertService, downloadToBrowser, lazyService, showToast } from '@okr/shared-util-angular';
 import { chipMatches, DateFormat, defaultItemName, getAvatarInfoForCurrentUser, getModelAndKey, getSystemQuery, getTodayStr, hasRole, nameMatches, pickCurrentFavoritePostal, residenceStatus, warn } from '@okr/shared-util-core';
 import { Languages } from '@okr/shared-categories';
 import { MapViewModal } from '@okr/shared-ui';
@@ -22,7 +22,7 @@ import { FolderService } from '@okr/content-folder-data-access';
 
 import { AddressService, GeocodingService } from '@okr/subject-address-data-access';
 import { TaskService } from '@okr/project-task-data-access';
-import { ADDRESSES_I18N_KEYS, browseUrl, canWritePostal, copyAddress, directoryEntryToAddress, getWebUrl, hiddenInAccordion, isAddress, loginEmailDivergence, openExternalUrl, POSTAL_MOVE_ERROR_I18N, PostalMoveMode, postalMoveErrorKind, readsAddressVault, shouldBecomeFavorite, stringifyPostalAddress } from '@okr/subject-address-util';
+import { ADDRESSES_I18N_KEYS, browseUrl, canExtractFromWeb, canWritePostal, copyAddress, directoryEntryToAddress, getWebUrl, hiddenInAccordion, isAddress, loginEmailDivergence, openExternalUrl, POSTAL_MOVE_ERROR_I18N, PostalMoveMode, postalMoveErrorKind, readsAddressVault, shouldBecomeFavorite, stringifyPostalAddress, SubjectChange } from '@okr/subject-address-util';
 
 import { AddressEditModal } from './address-edit.modal';
 import { DEFAULT_ADDRESS_CHANNEL, DEFAULT_ADDRESS_USAGE, DEFAULT_MIMETYPES } from '@okr/shared-constants';
@@ -55,6 +55,7 @@ export const AddressStore = signalStore(
   withProps(() => ({
     addressService: inject(AddressService),
     router: inject(Router),
+    webExtractService: lazyService(inject(Injector), () => import('@okr/web-extract-feature').then(m => m.WebExtractService)),
     appStore: inject(AppStore),
     firestoreService: inject(FirestoreService),
     modalController: inject(ModalController),
@@ -522,6 +523,22 @@ export const AddressStore = signalStore(
 
       async openUrl(address: AddressModel): Promise<void> {
         await this.use(address);
+      },
+
+      /** Whether «Daten extrahieren» is offered on this address. */
+      canExtractWeb(address: AddressModel): boolean {
+        return canExtractFromWeb(address, store.currentUser(), store.appStore.appConfig()?.integrations);
+      },
+
+      /** Reads the website, lets the user choose and saves the choice (spec 1.230). Loaded on the first click only. */
+      async extractWeb(address: AddressModel): Promise<SubjectChange> {
+        const webExtractService = await store.webExtractService();
+        const change = await webExtractService.run(address, store.appStore.tenantId(), store.currentUser());
+        this.reload();
+        // both lists are loaded once: without this a dialog opened next would start from the old record
+        store.appStore.reloadPersons();
+        store.appStore.reloadOrgs();
+        return change;
       },
 
       /**

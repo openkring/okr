@@ -147,7 +147,7 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   // Block 'auth' is a core block, so the row shows for every tenant (mailtrap precedent).
   linkOnly('stripe', 'Stripe', 'https://status.stripe.com', ['auth']),
   linkOnly('googleAnalytics', 'Google Analytics', '', ['consent']),
-  linkOnly('gemini', 'Gemini', 'https://aistudio.google.com/status', ['cms', 'finance', 'contracts', 'business']),
+  linkOnly('gemini', 'Gemini', 'https://aistudio.google.com/status', ['cms', 'finance', 'contracts', 'business', 'subject']),
   // OSV.dev (spec 1.199, checkFunctionPackages): publishes no status page (checked osv.dev 2026-12-06). It receives package
   // names and versions only, so it is no processor and has no PROCESSOR_CATALOGUE entry; the `aoc` block is core, so every tenant's /aoc/status page shows this row although only the operator can run the check.
   linkOnly('osv', 'OSV.dev', '', ['aoc']),

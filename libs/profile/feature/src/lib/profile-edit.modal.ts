@@ -9,6 +9,7 @@ import { safeStructuredClone } from '@okr/shared-util-core';
 
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
+import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { ProfileDataAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
@@ -64,7 +65,7 @@ import { EmailSignatureAccordion } from './email-signature.accordion';
                 />
               }
             }
-            <okr-addresses-accordion [parentKey]="parentKey()" [priv]="priv()" [readOnly]="false" />
+            <okr-addresses-accordion (subjectChanged)="onSubjectChanged($event)" [parentKey]="parentKey()" [priv]="priv()" [readOnly]="false" />
             @if(userFormData(); as userFormData) {
               <okr-profile-settings-accordion
                 [formData]="userFormData" (formDataChange)="onUserChange($event)"
@@ -122,6 +123,7 @@ export class ProfileEditModal {
   protected personFormData = signal<PersonModel | undefined>(undefined);
   protected userFormData = signal<UserModel | undefined>(undefined);
   protected showForm = signal(true);
+  private subjectChange: SubjectChange = {};
 
   // derived signals and fields
   protected headerTitle = computed(() => this.store.getTitleLabel(false, this.currentUser()?.okey));
@@ -179,6 +181,7 @@ export class ProfileEditModal {
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
     this.seedFormData(this.currentPerson(), this.currentUser());  // reset to the persisted values
+    this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
@@ -190,6 +193,16 @@ export class ProfileEditModal {
    */
   public async onImageSelected(photo: Photo): Promise<void> {
     await this.store.saveAvatar(photo);
+  }
+
+  /** «Daten extrahieren» saved something on this record: take it over, or saving the form would undo it. */
+  protected onSubjectChanged(change: SubjectChange): void {
+    this.subjectChange = joinSubjectChanges(this.subjectChange, change);
+    this.applySubjectChange(change);
+  }
+
+  private applySubjectChange(change: SubjectChange): void {
+    this.personFormData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 
   protected onPersonChange(formData: PersonModel): void {

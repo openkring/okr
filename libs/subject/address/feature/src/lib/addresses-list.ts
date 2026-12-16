@@ -292,6 +292,9 @@ export class AddressesList {
           const webButton = createActionSheetButton('web.open', this.store.i18n.open_web(), this.imgixBaseUrl, 'link');
           webButton.handler = () => { this.store.openWeb(address); };
           options.buttons.push(webButton);
+          if (this.store.canExtractWeb(address)) {
+            options.buttons.push(createActionSheetButton('web.extract', this.store.i18n.extract_web(), this.imgixBaseUrl, 'sparkles'));
+          }
         }
         break;
     }
@@ -345,6 +348,9 @@ export class AddressesList {
           break;
         case 'phone.call':
           await this.store.call(address.phone);
+          break;
+        case 'web.extract':
+          await this.store.extractWeb(address);
           break;
         case 'postal.view':
           await this.store.showPostalAddress(address);

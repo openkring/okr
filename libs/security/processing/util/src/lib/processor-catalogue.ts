@@ -343,8 +343,9 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Zusammenfassung von Verträgen auf Anfrage (nie für streng vertrauliche Verträge)',
       'Marketing-Entwürfe zu Interessenten (ohne Kontaktdaten)',
       'Newsletter-Entwürfe aus Kring-Artikeln (ohne Personendaten)',
+      'Auslesen öffentlicher Websites von Personen und Organisationen auf Anfrage',
     ],
-    dataClasses: ['identity', 'financial', 'content'],
+    dataClasses: ['identity', 'contact', 'financial', 'content'],
     retentionText: 'Anfragen und Antworten werden vom Anbieter nicht zur Produktverbesserung genutzt (kostenpflichtige Nutzung)',
     securityMeasures: [
       'Verschlüsselte Übertragung',
@@ -358,9 +359,9 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     privacyUrl: 'https://policies.google.com/privacy',
     contact: 'legal-notices@google.com',
     enabledWhen: byIntegration('gemini'),
-    cloudFunctions: ['ocr/*', 'rag/*', 'contract/summarizeContract', 'marketing/marketingAgent'],
+    cloudFunctions: ['ocr/*', 'rag/*', 'contract/summarizeContract', 'marketing/marketingAgent', 'web-extract/extractWebAddress'],
     memberNoticeDe:
-      'Belege und Dokumente, die du hochgeladen hast, wurden zur automatischen Auswertung an den Dienst übermittelt. Der Anbieter verwendet sie vertraglich nicht zur Produktverbesserung.',
+      'Belege und Dokumente, die du hochgeladen hast, wurden zur automatischen Auswertung an den Dienst übermittelt. Dasselbe gilt für Texte öffentlicher Websites, auf denen du genannt bist und die dein Verein ausgelesen hat. Der Anbieter verwendet sie vertraglich nicht zur Produktverbesserung.',
   },
   {
     key: 'regasoft',

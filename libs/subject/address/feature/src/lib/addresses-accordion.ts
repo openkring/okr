@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input } from "@angular/core";
+import { Component, computed, effect, inject, input, output } from "@angular/core";
 import { ActionSheetButton, ActionSheetController, ActionSheetOptions, IonAccordion, IonButton, IonIcon, IonItem, IonLabel, IonList } from "@ionic/angular";
 
 import { AddressModel, PrivacySettings } from "@okr/shared-models";
@@ -7,7 +7,7 @@ import { EmptyList } from "@okr/shared-ui";
 import { createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from "@okr/shared-util-angular";
 import { coerceBoolean, DateFormat, getCategoryIcon, getTodayStr, hasRole, isVisibleToUser, residenceStatus } from "@okr/shared-util-core";
 
-import { FavoriteColorPipe, FormatAddressPipe, moveActionKind, residenceDateLabel } from "@okr/subject-address-util";
+import { FavoriteColorPipe, FormatAddressPipe, moveActionKind, residenceDateLabel, SubjectChange } from "@okr/subject-address-util";
 
 import { AddressStore } from "./addresses.store";
 
@@ -95,6 +95,9 @@ export class AddressesAccordion {
   public color = input('primary'); // color of the accordion
   public label = input<string | undefined>(); // label of the accordion
   public readonly priv = input.required<PrivacySettings>();
+
+  /** «Daten extrahieren» changed the person or organisation itself: an open edit form applies it (applySubjectChange) */
+  public readonly subjectChanged = output<SubjectChange>();
 
   // coerced boolean inputs
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
@@ -220,6 +223,9 @@ export class AddressesAccordion {
         const webButton = createActionSheetButton('web.open', this.store.i18n.open_web(), this.imgixBaseUrl, 'link');
         webButton.handler = () => { this.store.openWeb(address); };
         actionSheetOptions.buttons.push(webButton);
+        if (this.store.canExtractWeb(address)) {
+          actionSheetOptions.buttons.push(createActionSheetButton('web.extract', this.store.i18n.extract_web(), this.imgixBaseUrl, 'sparkles'));
+        }
         break;
       }
     }
@@ -297,6 +303,9 @@ export class AddressesAccordion {
           break;
         case 'phone.call':
           await this.store.call(address.phone);
+          break;
+        case 'web.extract':
+          this.subjectChanged.emit(await this.store.extractWeb(address));
           break;
         case 'postal.view':
           await this.store.showPostalAddress(address);

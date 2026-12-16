@@ -1012,6 +1012,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/web-extract/feature/src/i18n",
+            "output": "./assets/i18n/web-extract/feature"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/project/task/feature/src/i18n",
             "output": "./assets/i18n/task/feature"
           },

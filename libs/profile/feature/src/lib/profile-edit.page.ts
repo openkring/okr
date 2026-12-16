@@ -8,6 +8,7 @@ import { DiarySourceModel, PersonModelName, UserModel } from '@okr/shared-models
 import { Languages } from '@okr/shared-categories';
 
 import { AddressesAccordion } from '@okr/subject-address-feature';
+import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { PersonFormModel } from '@okr/subject-person-util';
 import { ProfileDataAccordion, ProfileDiaryRequestsAccordion, ProfileDiarySourcesAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
@@ -74,7 +75,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
                 />
               }
             }
-            <okr-addresses-accordion [parentKey]="parentKey()" description="@profile.addresses.description" [priv]="priv()" [readOnly]="false" />
+            <okr-addresses-accordion (subjectChanged)="onSubjectChanged($event)" [parentKey]="parentKey()" description="@profile.addresses.description" [priv]="priv()" [readOnly]="false" />
             <!-- spec 1.168: renders only while the member belongs to a household -->
             <okr-household-accordion [i18n]="store.i18n" />
             <!-- spec 1.180: Vollmachten given and received -->
@@ -179,6 +180,7 @@ export class ProfileEditPage {
   protected sourcesValid = signal(true);
   private sourcesDirty = false;
   protected showForm = signal(true);
+  private subjectChange: SubjectChange = {};
 
   // derived signals
   protected headerTitle = computed(() => this.store.getTitleLabel(false, this.currentUser()?.okey));
@@ -276,6 +278,7 @@ export class ProfileEditPage {
       this.sourcesDirty = false;
     }
     await this.store.save(this.personFormData(), this.userFormData());
+    this.subjectChange = {};
   }
 
   public async cancel(): Promise<void> {
@@ -283,6 +286,7 @@ export class ProfileEditPage {
     this.seedFormData(this.currentPerson(), this.currentUser());  // reset to the persisted values
     this.sourcesFormData.set(safeStructuredClone(this.store.diarySources()));
     this.sourcesDirty = false;
+    this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
@@ -294,6 +298,16 @@ export class ProfileEditPage {
    */
   public async onImageSelected(photo: Photo): Promise<void> {
     await this.store.saveAvatar(photo);
+  }
+
+  /** «Daten extrahieren» saved something on this record: take it over, or saving the form would undo it. */
+  protected onSubjectChanged(change: SubjectChange): void {
+    this.subjectChange = joinSubjectChanges(this.subjectChange, change);
+    this.applySubjectChange(change);
+  }
+
+  private applySubjectChange(change: SubjectChange): void {
+    this.personFormData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 
   protected onPersonChange(formData: PersonFormModel): void {

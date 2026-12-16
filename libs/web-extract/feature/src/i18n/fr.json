@@ -1,0 +1,63 @@
+{
+  "title": "Données du site web",
+  "intro": "Choisis ce que tu veux reprendre. Rien n’est enregistré avant.",
+  "save": "Reprendre",
+  "reset": "Réinitialiser",
+  "reading": "Lecture du site web. Cela peut prendre jusqu’à une minute.",
+  "saving": "Enregistrement des données …",
+  "empty": "Aucune nouvelle donnée trouvée.",
+  "inform": "Informe les personnes nouvellement ajoutées que tu as enregistré leurs données.",
+  "hint": "{label} : le site indique « {found} », enregistré : « {stored} ».",
+  "section": {
+    "relations": "Relations",
+    "persons": "Personnes mentionnées",
+    "personsCut": "{count} autres personnes mentionnées manquent ici."
+  },
+  "field": {
+    "dateOfBirth": "Date de naissance",
+    "dateOfFoundation": "Date de fondation",
+    "summary": "Résumé pour les notes",
+    "movedTo": "Nouvelle adresse web, remplace l’actuelle",
+    "portrait": "Portrait",
+    "logo": "Logo",
+    "email": "E-mail",
+    "phone": "Téléphone",
+    "postal": "Adresse postale",
+    "web": "Adresse web"
+  },
+  "image": {
+    "loading": "Chargement de l’image …",
+    "failed": "L’image n’a pas pu être chargée.",
+    "rights": "Ne reprends le portrait que si tu as le droit de l’utiliser."
+  },
+  "relation": {
+    "work": "Relation de travail",
+    "membership": "Adhésion",
+    "personal": "Relation personnelle"
+  },
+  "match": {
+    "certain": "Déjà enregistré",
+    "uncertain": "À vérifier",
+    "new": "Nouveau",
+    "label": "Ce nom existe déjà",
+    "samePerson": "est la même personne : {name}",
+    "sameOrg": "est la même organisation : {name}",
+    "create": "créer",
+    "skip": "ignorer"
+  },
+  "result": {
+    "saved": "{count} données enregistrées.",
+    "nothing": "Rien n'a été enregistré. Réessaie plus tard.",
+    "failed": "Non enregistré :"
+  },
+  "error": {
+    "invalid": "Cette adresse web n’est pas valable.",
+    "notFound": "Cette adresse web n’existe pas (ou plus).",
+    "unavailable": "Le site web ne répond pas pour le moment. Réessaie plus tard.",
+    "gone": "Cette page n’existe plus.",
+    "insecure": "La connexion à ce site web n’est pas sécurisée.",
+    "refused": "Ce site web n’autorise pas la lecture automatique.",
+    "noText": "Aucun texte lisible n’a été trouvé sur cette page.",
+    "failed": "Le site web n’a pas pu être lu. Réessaie plus tard."
+  }
+}

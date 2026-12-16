@@ -1,0 +1,63 @@
+{
+  "title": "Dati dal sito web",
+  "intro": "Scegli cosa vuoi riprendere. Prima non viene salvato nulla.",
+  "save": "Applica",
+  "reset": "Ripristina",
+  "reading": "Lettura del sito web. Può richiedere fino a un minuto.",
+  "saving": "Salvataggio dei dati …",
+  "empty": "Non sono stati trovati dati nuovi.",
+  "inform": "Informa le persone appena aggiunte che hai salvato i loro dati.",
+  "hint": "{label}: sul sito c’è «{found}», salvato è «{stored}».",
+  "section": {
+    "relations": "Relazioni",
+    "persons": "Persone elencate",
+    "personsCut": "Ci sono altre {count} persone elencate che qui mancano."
+  },
+  "field": {
+    "dateOfBirth": "Data di nascita",
+    "dateOfFoundation": "Data di fondazione",
+    "summary": "Riassunto per le note",
+    "movedTo": "Nuovo indirizzo web, sostituisce quello attuale",
+    "portrait": "Ritratto",
+    "logo": "Logo",
+    "email": "E-mail",
+    "phone": "Telefono",
+    "postal": "Indirizzo postale",
+    "web": "Indirizzo web"
+  },
+  "image": {
+    "loading": "Caricamento dell’immagine …",
+    "failed": "Non è stato possibile caricare l’immagine.",
+    "rights": "Riprendi il ritratto solo se puoi usarlo."
+  },
+  "relation": {
+    "work": "Rapporto di lavoro",
+    "membership": "Appartenenza",
+    "personal": "Relazione personale"
+  },
+  "match": {
+    "certain": "Già registrato",
+    "uncertain": "Da verificare",
+    "new": "Nuovo",
+    "label": "Questo nome esiste già",
+    "samePerson": "è la stessa persona: {name}",
+    "sameOrg": "è la stessa organizzazione: {name}",
+    "create": "creare",
+    "skip": "saltare"
+  },
+  "result": {
+    "saved": "{count} dati salvati.",
+    "nothing": "Non è stato salvato nulla. Riprova più tardi.",
+    "failed": "Non salvati:"
+  },
+  "error": {
+    "invalid": "Questo indirizzo web non è valido.",
+    "notFound": "Questo indirizzo web non esiste (più).",
+    "unavailable": "Il sito web al momento non risponde. Riprova più tardi.",
+    "gone": "Questa pagina non esiste più.",
+    "insecure": "La connessione a questo sito web non è sicura.",
+    "refused": "Questo sito web non consente la lettura automatica.",
+    "noText": "Su questa pagina non è stato trovato testo leggibile.",
+    "failed": "Non è stato possibile leggere il sito web. Riprova più tardi."
+  }
+}
