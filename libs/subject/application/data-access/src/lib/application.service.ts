@@ -30,6 +30,12 @@ import {
 /** all application strings live in the feature lib's scope (there is no `@application` scope) */
 const PFX = '@subject/application/feature.';
 
+/** the persons an application created: the applicant and, for youth, the parent */
+export interface RecordedPersons {
+  personKey: string;
+  parentKey?: string;
+}
+
 /** still in progress: open, on the waiting list, invited or in the course (legacy applied/reviewing included) */
 function isOpenApplication(app: ApplicationModel): boolean {
   return isActiveApplicationState(app.state);
@@ -179,13 +185,16 @@ export class ApplicationService {
    * `admitted`, the linked task closed and the decision mail. A course registration (`applicationFor:
    * 'course'`, spec 1.125 §13.2) never creates a member — it is left untouched.
    */
-  public async admit(application: ApplicationModel, currentUser?: UserModel): Promise<string | undefined> {
+  public async admit(application: ApplicationModel, currentUser?: UserModel): Promise<RecordedPersons | undefined> {
     if (!isMembershipApplication(application)) return undefined;
     if (!isOpenApplication(application)) return undefined;
     try {
       // the person exists already when «Als Person erfassen» ran (or a person was linked) before
       const hadPerson = !!application.personKey;
-      const personKey = application.personKey || await this.provisionPerson(application, currentUser);
+      const recorded: RecordedPersons = hadPerson
+        ? { personKey: application.personKey }
+        : await this.provisionPerson(application, currentUser);
+      const { personKey } = recorded;
 
       application.state     = 'admitted';
       application.closedAt  = new Date().toISOString();
@@ -198,7 +207,7 @@ export class ApplicationService {
       void this.sendDecisionMail('application.accepted', application, currentUser);
       void this.activityService.log('application', 'admit', currentUser,
         `${application.okey}: ${application.lastName}/${application.firstName} (${application.applicationAs}) → admitted`);
-      return personKey;
+      return recorded;
     } catch (err) {
       console.error('ApplicationService.admit:', err);
       await showToast(this.toastController, this.i18n.admit_error());
@@ -229,13 +238,14 @@ export class ApplicationService {
    * «Als Person erfassen» (spec 1.152 §9): the person part of `accept()` — person, addresses and,
    * for youth, the parent — without deciding the application. Sets `personKey`, leaves `state` open.
    * Offered for every open application without a person, course registrations included (A8).
-   * Returns the person key, or undefined when nothing was created.
+   * Returns the recorded person (and parent), or undefined when it failed.
    */
-  public async createPerson(application: ApplicationModel, currentUser?: UserModel): Promise<string | undefined> {
-    if (application.personKey) return application.personKey;
+  public async createPerson(application: ApplicationModel, currentUser?: UserModel): Promise<RecordedPersons | undefined> {
+    if (application.personKey) return { personKey: application.personKey };
     if (!isOpenApplication(application)) return undefined;
     try {
-      const personKey = await this.provisionPerson(application, currentUser);
+      const recorded = await this.provisionPerson(application, currentUser);
+      const { personKey } = recorded;
       application.personKey = personKey;
       // updateModel never throws: undefined means the application write failed (its own error toast is suppressed)
       if (!await this.writeSilently(application, currentUser)) {
@@ -246,7 +256,7 @@ export class ApplicationService {
       await showToast(this.toastController, this.i18n.person_conf());
       void this.activityService.log('application', 'create-person', currentUser,
         `${application.okey}: ${application.lastName}/${application.firstName} → person ${personKey}`);
-      return personKey;
+      return recorded;
     } catch (err) {
       console.error('ApplicationService.createPerson:', err);
       await showToast(this.toastController, this.i18n.person_error());
@@ -350,8 +360,8 @@ export class ApplicationService {
     }
   }
 
-  /** Creates the applicant's person, addresses and (youth) parent; returns the person key. Writes nothing on the application. */
-  private async provisionPerson(application: ApplicationModel, currentUser?: UserModel): Promise<string> {
+  /** Creates the applicant's person, addresses and (youth) parent; returns their keys. Writes nothing on the application. */
+  private async provisionPerson(application: ApplicationModel, currentUser?: UserModel): Promise<RecordedPersons> {
     const tenantId = this.env.tenantId;
     const kid      = toPersonModel(application, tenantId);
     const kidsKey  = await this.personService.create(kid, currentUser);
@@ -363,9 +373,10 @@ export class ApplicationService {
     // for 18/19-year-olds) must not create a nameless parent person — the memberAdmin adds the parent by hand.
     const hasParentName = !!application.parentFirstName?.trim() || !!application.parentLastName?.trim();
     if (application.applicationAs === 'youth' && hasParentName) {
-      await this.provisionYouthExtras(application, kidsKey, kid, tenantId, currentUser);
+      const parentKey = await this.provisionYouthExtras(application, kidsKey, kid, tenantId, currentUser);
+      return { personKey: kidsKey, parentKey };
     }
-    return kidsKey;
+    return { personKey: kidsKey };
   }
 
   /**
@@ -401,13 +412,14 @@ export class ApplicationService {
     }
   }
 
+  /** Creates the parent with addresses and the parent-child relation; returns the parent's person key. */
   private async provisionYouthExtras(
     app: ApplicationModel,
     kidsKey: string,
     kid: ReturnType<typeof toPersonModel>,
     tenantId: string,
     currentUser?: UserModel
-  ): Promise<void> {
+  ): Promise<string> {
     const parent     = newParentPerson(app, tenantId);
     const parentsKey = await this.personService.create(parent, currentUser);
     if (!parentsKey) throw new Error('ApplicationService.accept: parent personService.create failed');
@@ -443,6 +455,7 @@ export class ApplicationService {
 
     await this.applyParentChannel('email', app.email, app.parentEmail, kidsKey, tenantId, currentUser);
     await this.applyParentChannel('phone', app.phone, app.parentPhone, kidsKey, tenantId, currentUser);
+    return parentsKey;
   }
 
   private async applyParentChannel(

@@ -16,7 +16,7 @@ import { CourseService } from '@okr/calendar-course-data-access';
 import { COURSE_I18N_KEYS, courseHasEnded, InviteSkipReason } from '@okr/calendar-course-util';
 import { MembershipStore } from '@okr/relationship-membership-feature';
 
-import { ApplicationService } from '@okr/application-data-access';
+import { ApplicationService, RecordedPersons } from '@okr/application-data-access';
 import {
   APPLICATION_I18N_KEYS, ApplicationI18n, ApplicationSortColumn, ApplicationStateColor, applicationCourseKey, applicationKindCategory,
   applicationStateCategory, buildApplicationExportRows, compareApplicationsBy, compareApplicationsByName, findDuplicateGroups,
@@ -344,11 +344,14 @@ export const ApplicationStore = signalStore(
 
     /**
      * The person list is loaded once (AppStore.personsResource), so persons recorded here only show up after a
-     * reload. Runs without a key too: the person may exist although the write on the application failed.
+     * reload. Runs without keys too: the person may exist although the write on the application failed.
+     * The contact data of the applicant and of a youth's parent follows through the address directory.
      */
-    refreshPersons(personKey?: string): void {
+    refreshPersons(recorded?: RecordedPersons): void {
       store.appStore.reloadPersons();
-      if (personKey) store.appStore.watchDirectoryEntry(`${PersonModelName}.${personKey}`);
+      for (const key of [recorded?.personKey, recorded?.parentKey]) {
+        if (key) store.appStore.watchDirectoryEntry(`${PersonModelName}.${key}`);
+      }
     },
 
     /**
@@ -359,8 +362,8 @@ export const ApplicationStore = signalStore(
       const confirmed = await store.alertService.confirm(store.i18n.admit_confirm(), true);
       if (confirmed !== true) return;
       const hadPerson = !!app.personKey;   // admit() sets it on `app`
-      const personKey = await store.applicationService.admit(app, store.currentUser());
-      if (!hadPerson) this.refreshPersons(personKey);
+      const recorded = await store.applicationService.admit(app, store.currentUser());
+      if (!hadPerson) this.refreshPersons(recorded);
       store.applicationsResource.reload();
     },
 
