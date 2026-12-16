@@ -470,7 +470,9 @@
       "@okr/user-ui": ["libs/user/ui/src/index.ts"],
       "@okr/user-util": ["libs/user/util/src/index.ts"],
       "@okr/vcard-feature": ["libs/vcard/feature/src/index.ts"],
-      "@okr/vcard-util": ["libs/vcard/util/src/index.ts"]
+      "@okr/vcard-util": ["libs/vcard/util/src/index.ts"],
+      "@okr/web-extract-feature": ["libs/web-extract/feature/src/index.ts"],
+      "@okr/web-extract-util": ["libs/web-extract/util/src/index.ts"]
     },
     "types": [
       "node",

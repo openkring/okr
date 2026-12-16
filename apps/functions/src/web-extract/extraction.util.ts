@@ -26,7 +26,7 @@ export function buildPrompt(kind: SubjectKind, subjectName: string): string {
     ? `- date: Geburtsdatum der Person.
 - work: Organisationen, für die die Person arbeitet oder eine Funktion ausübt, mit der Funktion in role.
 - memberships: Vereine und Verbände, bei denen die Person als Mitglied genannt ist.
-- relatives: genannte Angehörige mit der Beziehung in relation (z.B. Ehefrau, Bruder, Tochter).
+- relatives: genannte Angehörige. relation sagt in einem deutschen Wort, was sie für die Person sind (z.B. Ehefrau, Bruder, Tochter).
 - imageUrls: Porträtfotos dieser Person.
 - persons: leer lassen.`
     : `- date: Gründungsdatum der Organisation.
