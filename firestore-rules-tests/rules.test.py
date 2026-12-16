@@ -329,6 +329,10 @@ seed("platform-config/billing-private", {"excludedUids": ["uidA"]})
 
 # emailEvents (1.101 phase 5): webhook-written telemetry, operator-only read
 seed("emailEvents/ev1", {"event": "delivery", "email": "x@example.org", "expiresAt": "20261101"})
+# gemini cost counting (spec 1.231): plain documents, no tenants field
+seed("gemini-usage/2026-12", {"month": "2026-12", "costUsd": 1})
+seed("gemini-control/state", {"budgetChf": 20})
+seed("gemini-index-queue/q1", {"storagePath": "x", "tenantId": "t1"})
 
 # webhook-events (spec 1.142): Admin-SDK only, no client may read or write
 seed("webhook-events/we1", {"clientId": "fake", "type": "fake", "tenants": ["t1"], "state": "received"})
@@ -640,6 +644,29 @@ single_cases = [
     ("userO3(admin bka+t1) GET emailEvents/ev1 -> DENY", False, GET, "emailEvents/ev1", O3, None, None),
     ("signed-in caller without users doc GET emailEvents/ev1 -> DENY", False, GET, "emailEvents/ev1", NODOC, None, None),
     ("anon GET emailEvents/ev1 -> DENY", False, GET, "emailEvents/ev1", None, None, None),
+    ("userO(admin bka) GET gemini-usage/2026-12 -> ALLOW (operator)", True, GET, "gemini-usage/2026-12", O, None, None),
+    ("userD(admin t1) GET gemini-usage/2026-12 -> DENY", False, GET, "gemini-usage/2026-12", D, None, None),
+    ("userA(plain t1) GET gemini-usage/2026-12 -> DENY", False, GET, "gemini-usage/2026-12", A, None, None),
+    ("anon GET gemini-usage/2026-12 -> DENY", False, GET, "gemini-usage/2026-12", None, None, None),
+    ("userO(admin bka) PATCH gemini-usage/2026-12 -> DENY (write:false)", False, PATCH, "gemini-usage/2026-12", O, body({"costUsd": 0}), ["costUsd"]),
+    ("userD(admin t1) PATCH gemini-usage/2026-12 -> DENY", False, PATCH, "gemini-usage/2026-12", D, body({"costUsd": 0}), ["costUsd"]),
+    ("userO(admin bka) DELETE gemini-usage/2026-12 -> DENY", False, DELETE, "gemini-usage/2026-12", O, None, None),
+    ("userO(admin bka) POST gemini-usage -> DENY (create)", False, POST, "gemini-usage?documentId=new1", O, body({"costUsd": 0}), None),
+    ("userO(admin bka) GET gemini-control/state -> ALLOW (operator)", True, GET, "gemini-control/state", O, None, None),
+    ("userD(admin t1) GET gemini-control/state -> DENY", False, GET, "gemini-control/state", D, None, None),
+    ("userA(plain t1) GET gemini-control/state -> DENY", False, GET, "gemini-control/state", A, None, None),
+    ("anon GET gemini-control/state -> DENY", False, GET, "gemini-control/state", None, None, None),
+    ("userO(admin bka) PATCH gemini-control/state -> DENY (write:false)", False, PATCH, "gemini-control/state", O, body({"costUsd": 0}), ["costUsd"]),
+    ("userD(admin t1) PATCH gemini-control/state -> DENY", False, PATCH, "gemini-control/state", D, body({"costUsd": 0}), ["costUsd"]),
+    ("userO(admin bka) DELETE gemini-control/state -> DENY", False, DELETE, "gemini-control/state", O, None, None),
+    ("userO(admin bka) POST gemini-control -> DENY (create)", False, POST, "gemini-control?documentId=new1", O, body({"costUsd": 0}), None),
+    ("userO(admin bka) GET gemini-index-queue/q1 -> DENY (server only)", False, GET, "gemini-index-queue/q1", O, None, None),
+    ("userD(admin t1) GET gemini-index-queue/q1 -> DENY", False, GET, "gemini-index-queue/q1", D, None, None),
+    ("anon GET gemini-index-queue/q1 -> DENY", False, GET, "gemini-index-queue/q1", None, None, None),
+    ("userO(admin bka) PATCH gemini-index-queue/q1 -> DENY (write:false)", False, PATCH, "gemini-index-queue/q1", O, body({"costUsd": 0}), ["costUsd"]),
+    ("userD(admin t1) PATCH gemini-index-queue/q1 -> DENY", False, PATCH, "gemini-index-queue/q1", D, body({"costUsd": 0}), ["costUsd"]),
+    ("userO(admin bka) DELETE gemini-index-queue/q1 -> DENY", False, DELETE, "gemini-index-queue/q1", O, None, None),
+    ("userO(admin bka) POST gemini-index-queue -> DENY (create)", False, POST, "gemini-index-queue?documentId=new1", O, body({"costUsd": 0}), None),
     ("userO(admin bka) PATCH emailEvents/ev1 -> DENY (write:false)", False, PATCH, "emailEvents/ev1", O,
      body({"event": "x"}), ["event"]),
     ("userO(admin bka) POST emailEvents -> DENY (write:false)", False, POST, "emailEvents?documentId=evNew", O,

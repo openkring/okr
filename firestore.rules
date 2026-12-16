@@ -620,6 +620,19 @@ service cloud.firestore {
       allow read: if signedIn() && doc != 'billing-private';
       allow write: if false;
     }
+    // Gemini cost counting (spec 1.231): written only by Cloud Functions (Admin SDK); the
+    // operator reads usage and control in the AOC console. The index queue is server-only.
+    match /gemini-usage/{id} {
+      allow read: if isOperator();
+      allow write: if false;
+    }
+    match /gemini-control/{id} {
+      allow read: if isOperator();
+      allow write: if false;
+    }
+    match /gemini-index-queue/{id} {
+      allow read, write: if false;
+    }
     // Mail delivery telemetry (spec 1.101 phase 5): written only by the onWebhookEvent Cloud
     // Function (Admin SDK, bypasses rules); the cross-tenant AOC e-mail page is operator-only.
     match /emailEvents/{id} {
