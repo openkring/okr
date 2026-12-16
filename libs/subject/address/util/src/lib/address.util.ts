@@ -488,13 +488,13 @@ export function getAddressIndexInfo(): string {
 
 
 /**
- * «Daten extrahieren» (spec 1.230) creates and completes persons and organisations, so it is for those who maintain
- * member data. The text of the website goes to Gemini: only a tenant with this integration switched on gets the action.
+ * «Daten extrahieren» (spec 1.230) creates and completes persons and organisations, so it is for memberAdmin
+ * and admin only (owner decision 2026-12-16). The text of the website goes to Gemini: only a tenant with this integration switched on gets the action.
  * @param integrations AppConfig.integrations, missing on older configs
  */
 export function canExtractFromWeb(address: AddressModel, currentUser: UserModel | undefined, integrations: Record<string, boolean> | undefined): boolean {
   return address.addressChannel === 'web' && !!address.url
     && /^(person|org)\../.test(address.parentKey ?? '')
     && integrations?.['gemini'] === true
-    && (hasRole('memberAdmin', currentUser) || hasRole('privileged', currentUser));
+    && hasRole('memberAdmin', currentUser);
 }

@@ -571,9 +571,9 @@ describe('canExtractFromWeb', () => {
   const web = { addressChannel: 'web', url: 'https://verein.example', parentKey: 'org.verein' } as AddressModel;
   const on = { gemini: true };
 
-  it('is for those who maintain member data', () => {
-    for (const role of ['memberAdmin', 'privileged', 'admin']) expect(canExtractFromWeb(web, user(role), on)).toBe(true);
-    for (const role of ['registered', 'contentAdmin']) expect(canExtractFromWeb(web, user(role), on)).toBe(false);
+  it('is for memberAdmin and admin only', () => {
+    for (const role of ['memberAdmin', 'admin']) expect(canExtractFromWeb(web, user(role), on)).toBe(true);
+    for (const role of ['registered', 'contentAdmin', 'privileged']) expect(canExtractFromWeb(web, user(role), on)).toBe(false);
     expect(canExtractFromWeb(web, undefined, on)).toBe(false);
   });
 

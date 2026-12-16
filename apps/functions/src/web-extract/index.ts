@@ -18,7 +18,7 @@ import { WebFetcher } from './web-fetch';
 
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const ROLES = ['memberAdmin', 'privileged', 'admin'];
+const ROLES = ['memberAdmin', 'admin'];
 const KEY = /^[A-Za-z0-9_-]{1,64}$/;
 
 const text: Schema = { type: Type.STRING };
