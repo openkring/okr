@@ -169,6 +169,19 @@ export class BookingService {
   }
 
   /**
+   * The books' `forReview` bookings without a date (a receipt Gemini did not read), one-shot, any year. The journal adds
+   * them to every bounded period, since a dated range never reaches them. Equality on status and date is served by the
+   * index (tenants, accountingTenantId, isArchived, status, date asc, __name__ asc). Rejects on failure.
+   */
+  public listUndatedForReview(accountingTenantId: string): Promise<BookingModel[]> {
+    return this.firestoreService.getDataOnceStrict<BookingModel>(BookingCollection, [
+      ...this.periodQuery(accountingTenantId, '', ''),
+      { key: 'status', operator: '==', value: 'forReview' },
+      { key: 'date', operator: '==', value: '' },
+    ]);
+  }
+
+  /**
    * The bookings with the given okeys (any status), e.g. the 2–8 bookings an invoice or a bill links (spec 1.177 R6).
    * `__name__ in [...]`, 15 keys per read (× the two-value tenant filter = 30 disjunctions), in parallel. One-shot;
    * rejects on a failed read. Keys of other books are not returned.

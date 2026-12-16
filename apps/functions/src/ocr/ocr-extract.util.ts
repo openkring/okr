@@ -45,6 +45,12 @@ export function toCents(amount: number): number {
   return Math.round(amount * 100);
 }
 
+/** Title of the invoice review task: the vendor, else the file name (a receipt read without Gemini has no vendor). */
+export function invoiceReviewTitle(vendor: string, storagePath: string, amountCents: number, currency: string): string {
+  const who = vendor || (storagePath.split('/').pop() ?? '');
+  return `Beleg prüfen: ${who} ${(amountCents / 100).toFixed(2)} ${currency}`;
+}
+
 /** max(bookingNo) for the given year + 1; 1 when none. */
 export function computeNextBookingNo(bookings: { date: string; bookingNo: number }[], year: number): number {
   const yearStr = String(year);

@@ -12,7 +12,7 @@ import { randomUUID } from 'crypto';
 
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { parseOcrPath } from './ocr-path.util';
-import { toCents, ocrResultId, matchRule, resolveDebitAccount, type OcrRuleLite } from './ocr-extract.util';
+import { toCents, invoiceReviewTitle, ocrResultId, matchRule, resolveDebitAccount, type OcrRuleLite } from './ocr-extract.util';
 import { geminiExtract } from './gemini-extract';
 import { qrToRawExtraction, skipMismatchCheck, WITHOUT_AI_BOOKING_NOTE } from './qr-fallback.util';
 import { decodeQrBill } from './qr-bill-decode';
@@ -443,7 +443,7 @@ export const onOcrResultWritten = onDocumentWritten(
     // Deliberately AFTER the latch above: if task creation throws, the result is already marked
     // processed, so a redelivery cannot create a second booking. taskKey is latched separately.
     const taskKey = await createReviewTask(tenantId, cfg['reviewAssigneePersonKey'] ?? '',
-      `Beleg prüfen: ${after.vendor} ${(amountCents / 100).toFixed(2)} ${currency}`, after);
+      invoiceReviewTitle(after.vendor, after.storagePath, amountCents, currency), after);
     // Latch the task onto the result so `reviewBooking` can close it from the booking (invoice usage
     // has no expense doc to hang it on — see 2026-08-01-booking-review-ui-design.md §3).
     if (taskKey) await resultRef.set({ taskKey }, { merge: true });

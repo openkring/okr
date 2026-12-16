@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizeVendor, matchRule, resolveDebitAccount, toCents,
-  computeNextBookingNo, isBalanced, ocrResultId, type OcrRuleLite,
+  computeNextBookingNo, invoiceReviewTitle, isBalanced, ocrResultId, type OcrRuleLite,
 } from './ocr-extract.util';
 
 describe('normalizeVendor', () => {
@@ -81,5 +81,14 @@ describe('ocrResultId', () => {
     const b = ocrResultId('tenant/scs/ocr/expense/exp1/beleg.pdf', '17280001');
     expect(a).toBe(b);
     expect(a).not.toContain('/');
+  });
+});
+
+describe('invoiceReviewTitle', () => {
+  it('keeps the vendor title', () => {
+    expect(invoiceReviewTitle('iWay AG', 'tenant/scs/ocr/invoice/a/b.pdf', 3900, 'CHF')).toBe('Beleg prüfen: iWay AG 39.00 CHF');
+  });
+  it('uses the file name without a vendor', () => {
+    expect(invoiceReviewTitle('', 'tenant/scs/ocr/invoice/a/b.pdf', 0, 'CHF')).toBe('Beleg prüfen: b.pdf 0.00 CHF');
   });
 });

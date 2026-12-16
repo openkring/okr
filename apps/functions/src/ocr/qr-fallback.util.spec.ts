@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { toCents } from './ocr-extract.util';
 import { qrToRawExtraction, skipMismatchCheck, WITHOUT_AI_BOOKING_NOTE } from './qr-fallback.util';
 
 const QR = ['SPC', '0200', '1', 'CH4431999123000889012', 'S', 'iWay AG', '', '', '', '', 'CH',
@@ -11,6 +12,10 @@ describe('qrToRawExtraction', () => {
       vendor: 'iWay AG', creditorName: 'iWay AG', grossAmount: 39, currency: 'CHF',
       creditorIban: 'CH4431999123000889012', reference: '210000000003139471430009017', invoiceDate: '',
     });
+  });
+  it('survives the francs-to-cents conversion of the extraction', () => {
+    expect(toCents(qrToRawExtraction(QR).grossAmount)).toBe(3900);
+    expect(toCents(qrToRawExtraction(QR.replace('39.00', '0.10')).grossAmount)).toBe(10);
   });
   it('gives amount 0 for a QR-bill without an amount', () => {
     expect(qrToRawExtraction(QR.replace('39.00', '')).grossAmount).toBe(0);

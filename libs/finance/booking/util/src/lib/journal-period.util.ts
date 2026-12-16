@@ -80,3 +80,24 @@ export function openingBalance(
 export function journalYearOptions(periodYears: number[], currentYear: number): number[] {
   return [...new Set([currentYear, ...periodYears.filter(y => y > 0)])].sort((a, b) => b - a);
 }
+
+/** A `forReview` booking without a date: a receipt read without Gemini. It stays undated so it cannot be posted so. */
+export function isUndatedForReview(booking: BookingModel): boolean {
+  return booking.status === 'forReview' && !(booking.date ?? '');
+}
+
+/**
+ * Whether a booking belongs in the journal view of `year` (JOURNAL_ALL_YEARS = all) and `month` (0 = whole year):
+ * dated bookings by their date, undated `forReview` bookings in every year and month.
+ */
+export function belongsInJournalView(booking: BookingModel, year: number, month: number): boolean {
+  if (isUndatedForReview(booking)) return true;
+  const d = booking.date ?? '';
+  if (year !== JOURNAL_ALL_YEARS && Number(d.substring(0, 4)) !== year) return false;
+  return month === 0 || Number(d.substring(4, 6)) === month;
+}
+
+/** Sort key of the journal's date column: undated bookings rank newest, so they lead under newest-first. */
+export function journalSortDate(booking: BookingModel): string {
+  return booking.date || '99999999';
+}

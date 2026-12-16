@@ -30,7 +30,8 @@ import {
   BOOKING_I18N_KEYS,
   BookingI18n,
   bookingStatusCategory,
-  bookingMonth,
+  belongsInJournalView,
+  journalSortDate,
   bookingYear,
   buildReceiptPayload,
   canReviewBooking,
@@ -235,7 +236,7 @@ export const BookingStore = signalStore(
           ? toAccountJournalRows(b, linesByBooking.get(b.okey) ?? [], accountKey, accountIdByKey, accountNameByKey)
           : [toJournalRow(b, linesByBooking.get(b.okey) ?? [], accountIdByKey, accountNameByKey)])
         .map(labelled)
-        .sort((a, b) => (b.booking.date ?? '').localeCompare(a.booking.date ?? '') || b.booking.bookingNo - a.booking.bookingNo);
+        .sort((a, b) => journalSortDate(b.booking).localeCompare(journalSortDate(a.booking)) || b.booking.bookingNo - a.booking.bookingNo);
     }),
     // The year picker: every fiscal year with a period, plus the current one — not derived from the
     // bookings, which hold only the loaded period.
@@ -249,8 +250,7 @@ export const BookingStore = signalStore(
       const status = store.selectedStatus();
       const month = store.selectedMonth();
       return store.journalRows()
-        .filter(r => year === ALL_YEARS || r.year === year)
-        .filter(r => month === 0 || bookingMonth(r.booking) === month)
+        .filter(r => belongsInJournalView(r.booking, year, month))
         .filter(r => status === 'all' || r.booking.status === status)
         .filter(r => matchesJournalSearch(r, term));
     }),
@@ -333,6 +333,19 @@ export const BookingStore = signalStore(
           }));
           return true;
         });
+        // a dated range never reaches the undated review bookings; «Alle Jahre» already read them
+        if (generation === periodGeneration && (range.from || range.to)) {
+          const undated = await store.bookingService.listUndatedForReview(books);
+          if (generation === periodGeneration) {
+            const lines = await store.bookingLineService.listForBookings(books, undated.map(b => b.okey));
+            if (generation === periodGeneration) {
+              patchState(store, state => ({
+                periodBookings: [...state.periodBookings, ...undated],
+                periodLines: [...state.periodLines, ...lines],
+              }));
+            }
+          }
+        }
         if (generation === periodGeneration) patchState(store, { periodComplete: true });
       } catch (error) {
         console.warn('BookingStore.loadPeriod failed:', error);
@@ -368,10 +381,8 @@ export const BookingStore = signalStore(
           store.firestoreService.readModelOnce<BookingModel>(BookingCollection, bookingKey),
           store.bookingLineService.listForBookings(books, [bookingKey]),
         ]);
-        const { from, to } = store.loadRange();
-        const date = booking?.date ?? '';
         const keep = !!booking && booking.isArchived !== true && booking.accountingTenantId === books
-          && (!from || date >= from) && (!to || date <= to);
+          && belongsInJournalView(booking, store.selectedYear(), store.selectedMonth());
         patchState(store, state => ({
           periodBookings: [
             ...(keep && booking ? [booking] : []),

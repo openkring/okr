@@ -12,7 +12,7 @@ import { hasRole, contextMenuId } from '@okr/shared-util-core';
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { AccountingBooks, AccountingSegments, ReadOnlyBanner } from '@okr/finance-accounting-feature';
 
-import { BookingAction, isForReview, JournalRow, sideAccountKeys } from '@okr/finance-booking-util';
+import { BookingAction, isForReview, journalSortDate, JournalRow, sideAccountKeys } from '@okr/finance-booking-util';
 import { BookingStore } from './booking.store';
 
 type JournalSortField = 'date' | 'haben' | 'soll' | 'text' | 'amount';
@@ -297,7 +297,7 @@ export class BookingList {
       field === 'soll'   ? (a.debitAccount ?? '').localeCompare(b.debitAccount ?? '') :
       field === 'text'   ? (a.accountName ?? '').localeCompare(b.accountName ?? '') :
       field === 'amount' ? parseAmount(a.amount) - parseAmount(b.amount) :
-                           ((a.booking.date ?? '').localeCompare(b.booking.date ?? '') || (a.booking.bookingNo ?? 0) - (b.booking.bookingNo ?? 0))
+                           (journalSortDate(a.booking).localeCompare(journalSortDate(b.booking)) || (a.booking.bookingNo ?? 0) - (b.booking.bookingNo ?? 0))
     ));
   });
   /**
