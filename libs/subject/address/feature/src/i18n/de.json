@@ -67,6 +67,9 @@
     "label": "Adresse lokalisieren",
     "description": "Die Adresse auf einer Karte geographisch lokalisieren."
   },
+  "extract": {
+    "web": "Daten extrahieren"
+  },
   "open": {
     "web": "Webseite öffnen"
   },

@@ -5,7 +5,7 @@ import { ToastController } from '@ionic/angular/lazy';
 import { AddressModel, DirectoryEntry, isSensitiveScalarChannel, UserModel } from '@okr/shared-models';
 import { copyToClipboard, formatIban, formatPhoneNumber, IbanFormat, showToast } from '@okr/shared-util-angular';
 import { isSyntheticLoginEmail } from '@okr/user-util';
-import { addressIdentity, addressValueKey, die, getCountryName, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
+import { addressIdentity, addressValueKey, die, getCountryName, hasRole, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
 
 /*-------------------------- address visibility ------------------------------*/
 
@@ -486,3 +486,15 @@ export function getAddressIndexInfo(): string {
 
 
 
+
+/**
+ * «Daten extrahieren» (spec 1.230) creates and completes persons and organisations, so it is for those who maintain
+ * member data. The text of the website goes to Gemini: only a tenant with this integration switched on gets the action.
+ * @param integrations AppConfig.integrations, missing on older configs
+ */
+export function canExtractFromWeb(address: AddressModel, currentUser: UserModel | undefined, integrations: Record<string, boolean> | undefined): boolean {
+  return address.addressChannel === 'web' && !!address.url
+    && /^(person|org)\../.test(address.parentKey ?? '')
+    && integrations?.['gemini'] === true
+    && (hasRole('memberAdmin', currentUser) || hasRole('privileged', currentUser));
+}

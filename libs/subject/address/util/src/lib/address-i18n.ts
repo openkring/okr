@@ -51,6 +51,7 @@ export const ADDRESSES_I18N_KEYS = {
   locate_label:                    PFX + 'locate.label',
   locate_description:              PFX + 'locate.description',
   open_web:                        PFX + 'open.web',
+  extract_web:                     PFX + 'extract.web',
   search_label:                    PFX + 'search.label',
   send_mail_label:                 PFX + 'send.mail.label',
   send_mail_description:           PFX + 'send.mail.description',

@@ -3,7 +3,7 @@ import { AddressModel, DirectoryEntry, UserModel } from '@okr/shared-models';
 import { getCountryName } from '@okr/shared-util-core';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { browseUrl, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, isOwnAddress, isSharedRow, mustForkOnEdit, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
+import { browseUrl, canExtractFromWeb, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, isOwnAddress, isSharedRow, mustForkOnEdit, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
 
 // Mock all external dependencies
 vi.mock('@capacitor/browser', () => ({ Browser: { open: vi.fn() } }));
@@ -563,5 +563,29 @@ describe('mustForkOnEdit', () => {
   it('never forks a postal row, even when its value changes', () => {
     const postal = { addressChannel: 'postal', tenants: ['scs', 'la21staefa'], parentKey: 'person.p2', zipCode: '8712', city: 'Stäfa' } as AddressModel;
     expect(mustForkOnEdit(postal, { ...postal, city: 'Uerikon' }, 'scs', { personKey: 'p1' })).toBe(false);
+  });
+});
+
+describe('canExtractFromWeb', () => {
+  const user = (...roles: string[]) => ({ roles: Object.fromEntries(roles.map((r) => [r, true])) }) as unknown as UserModel;
+  const web = { addressChannel: 'web', url: 'https://verein.example', parentKey: 'org.verein' } as AddressModel;
+  const on = { gemini: true };
+
+  it('is for those who maintain member data', () => {
+    for (const role of ['memberAdmin', 'privileged', 'admin']) expect(canExtractFromWeb(web, user(role), on)).toBe(true);
+    for (const role of ['registered', 'contentAdmin']) expect(canExtractFromWeb(web, user(role), on)).toBe(false);
+    expect(canExtractFromWeb(web, undefined, on)).toBe(false);
+  });
+
+  it('needs the Gemini integration', () => {
+    expect(canExtractFromWeb(web, user('admin'), { gemini: false })).toBe(false);
+    expect(canExtractFromWeb(web, user('admin'), undefined)).toBe(false);
+  });
+
+  it('is only for a web address of a person or an organisation', () => {
+    expect(canExtractFromWeb({ ...web, parentKey: 'person.anna' } as AddressModel, user('admin'), on)).toBe(true);
+    expect(canExtractFromWeb({ ...web, parentKey: 'resource.boat' } as AddressModel, user('admin'), on)).toBe(false);
+    expect(canExtractFromWeb({ ...web, addressChannel: 'email' } as AddressModel, user('admin'), on)).toBe(false);
+    expect(canExtractFromWeb({ ...web, url: '' } as AddressModel, user('admin'), on)).toBe(false);
   });
 });
