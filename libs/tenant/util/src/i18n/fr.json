@@ -895,7 +895,7 @@
     "integration_unknown": "Ce service n'est pas proposé. La valeur enregistrée est conservée.",
     "processors_note": "Tu ne peux pas modifier ces entrées ici.",
     "provider_test": "service de test, rien n'est distribué",
-    "integrations_note": "Uniquement pour le registre des destinataires de données : le commutateur ne connecte ni ne déconnecte aucun service.",
+    "integrations_note": "Les commutateurs font partie du registre des destinataires de données et ne connectent ni ne déconnectent aucun service. Exception, Google Gemini : l'action qui extrait les données des adresses web n'est disponible que si ce commutateur est activé. Le texte du site est alors envoyé à Google.",
     "account_deletion": {
       "none": "Supprimer seulement l'accès",
       "request": "Supprimer l'accès et demander la démission",

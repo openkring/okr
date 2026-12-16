@@ -895,7 +895,7 @@
     "integration_unknown": "Dieser Dienst steht nicht zur Wahl. Der gespeicherte Wert bleibt erhalten.",
     "processors_note": "Diese Einträge kannst du hier nicht ändern.",
     "provider_test": "Testdienst, es wird nichts zugestellt",
-    "integrations_note": "Nur für das Verzeichnis der Datenempfänger: Der Schalter verbindet oder trennt keinen Dienst.",
+    "integrations_note": "Die Schalter gehören zum Verzeichnis der Datenempfänger und verbinden oder trennen keinen Dienst. Ausnahme Google Gemini: Nur wenn dieser Schalter ein ist, gibt es bei Webadressen die Aktion «Daten extrahieren». Der Text der Website geht dann an Google.",
     "account_deletion": {
       "none": "Nur das Login löschen",
       "request": "Login löschen und Kündigung beantragen",

@@ -895,7 +895,7 @@
     "integration_unknown": "This service is not available for selection. The stored value is kept.",
     "processors_note": "You cannot change these entries here.",
     "provider_test": "test service, nothing is delivered",
-    "integrations_note": "Only for the list of data recipients: the switch does not connect or disconnect a service.",
+    "integrations_note": "The switches belong to the list of data recipients and do not connect or disconnect a service. Google Gemini is the exception: the action that extracts data from web addresses is only available when this switch is on. The text of the website is then sent to Google.",
     "account_deletion": {
       "none": "Delete the login only",
       "request": "Delete the login and request cancellation",

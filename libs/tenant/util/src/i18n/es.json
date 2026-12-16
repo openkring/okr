@@ -895,7 +895,7 @@
     "integration_unknown": "Este servicio no está disponible para elegir. El valor guardado se conserva.",
     "processors_note": "Estas entradas no se pueden cambiar aquí.",
     "provider_test": "servicio de prueba, no se entrega nada",
-    "integrations_note": "Solo para el registro de destinatarios de datos: el interruptor no conecta ni desconecta ningún servicio.",
+    "integrations_note": "Los interruptores forman parte del registro de destinatarios de datos y no conectan ni desconectan ningún servicio. La excepción es Google Gemini: la acción que extrae datos de las direcciones web solo está disponible si este interruptor está activado. El texto del sitio web se envía entonces a Google.",
     "account_deletion": {
       "none": "Eliminar solo el acceso",
       "request": "Eliminar el acceso y solicitar la baja",

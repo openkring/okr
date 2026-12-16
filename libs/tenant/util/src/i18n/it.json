@@ -895,7 +895,7 @@
     "integration_unknown": "Questo servizio non è tra le scelte. Il valore salvato viene mantenuto.",
     "processors_note": "Queste voci non si possono modificare qui.",
     "provider_test": "servizio di prova, non viene recapitato nulla",
-    "integrations_note": "Solo per l'elenco dei destinatari dei dati: l'interruttore non collega né scollega alcun servizio.",
+    "integrations_note": "Gli interruttori fanno parte dell'elenco dei destinatari dei dati e non collegano né scollegano alcun servizio. Fa eccezione Google Gemini: l'azione che estrae i dati dagli indirizzi web è disponibile solo se questo interruttore è attivo. Il testo del sito viene allora inviato a Google.",
     "account_deletion": {
       "none": "Elimina solo l'accesso",
       "request": "Elimina l'accesso e chiedi le dimissioni",
