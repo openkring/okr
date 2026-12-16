@@ -77,6 +77,9 @@ export const NON_BLOCK_DOMAINS: Record<string, string> = {
   // invisibly. Its ROUTE is contributed by the `aoc` block (the AOC submenu owns its menu row);
   // this domain itself stays uncatalogued — control plane, not a product feature.
   system: 'control plane (workflow rules); the rule engine is server-side and cannot be block-gated',
+  // `libs/web-extract/**` (spec 1.230): the action «Daten extrahieren» on a web address. Its whole surface is one row in
+  // the address ActionSheet of the `subject` block, and its on/off switch is the tenant's `gemini` integration.
+  'web-extract': 'an action inside the `subject` block (web addresses); no route, menu row or collection of its own',
 };
 
 /*
