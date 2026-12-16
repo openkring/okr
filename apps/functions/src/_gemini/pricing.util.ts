@@ -29,7 +29,7 @@ const PRICES: Record<string, PricePeriod[]> = {
 };
 
 export function hasPrice(model: string): boolean {
-  return model in PRICES;
+  return Object.hasOwn(PRICES, model);
 }
 
 function priceAt(periods: PricePeriod[], atMs: number): Price {
@@ -38,9 +38,9 @@ function priceAt(periods: PricePeriod[], atMs: number): Price {
   return price;
 }
 
-/** Highest price known at that time: what an unknown model is charged. */
-function highestPriceAt(atMs: number): Price {
-  const all = Object.values(PRICES).map((p) => priceAt(p, atMs));
+/** Maximum per component over all models and all periods, independent of the date: what an unknown model is charged. */
+function highestPrice(): Price {
+  const all = Object.values(PRICES).flatMap((periods) => periods.map((p) => p.price));
   return all.reduce((a, b) => ({ input: Math.max(a.input, b.input), cached: Math.max(a.cached, b.cached), output: Math.max(a.output, b.output) }));
 }
 
@@ -55,7 +55,6 @@ export function tokenCounts(usage: GenerateContentResponseUsageMetadata | undefi
 }
 
 export function callCostUsd(model: string, tokens: TokenCounts, atMs: number): number {
-  const periods = PRICES[model];
-  const price = periods ? priceAt(periods, atMs) : highestPriceAt(atMs);
+  const price = Object.hasOwn(PRICES, model) ? priceAt(PRICES[model], atMs) : highestPrice();
   return (tokens.inputTokens * price.input + tokens.cachedTokens * price.cached + tokens.outputTokens * price.output) / 1_000_000;
 }
