@@ -2603,7 +2603,8 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 // gap: security-events — a security finding (spec 1.228): uid, personKey, loginName, ip, userAgent. Same retention
 //   as security-activity (1 year, legal hold exempt); no erasure/export row yet.
 // gap: history — the append-only hash-chained case history under security-events/{id}/history (spec 1.228): operator
-//   uids and free text. Deleted with its event by the retention job; deliberately not erasable (tamper evidence).
+//   uids and free text. Deleted with its event by the retention job; exempt from deletion requests (tamper
+//   evidence, decision 10 of 2026-12-17).
 // gap: known-networks — per uid the countries and ASNs a user signed in from (spec 1.228); server-only, entries
 //   older than 90 days are dropped by the retention job. No erasure/export row yet.
 // gap: security-counters — server-only (spec 1.228). Holds hourly rate counters per user or IP (written from Plan B
