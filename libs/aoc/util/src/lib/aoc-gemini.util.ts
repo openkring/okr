@@ -173,3 +173,19 @@ export function geminiRateText(rate: number): string {
 export function geminiLoadState(hasData: boolean, fromCache: boolean): 'loading' | 'ready' {
   return hasData || !fromCache ? 'ready' : 'loading';
 }
+
+export type GeminiLoadStatus = 'loading' | 'ready' | 'failed';
+
+/** Whether the usage documents of a snapshot include the current month. */
+export function geminiHasMonth(ids: readonly string[], month: string): boolean {
+  return ids.includes(month);
+}
+
+/**
+ * The next state of a read after a snapshot. A page that is ready stays ready (a dropped connection must not bring
+ * the spinner back); one that failed stays failed until the server answers; only a retry starts at loading again.
+ */
+export function geminiSettleLoad(current: GeminiLoadStatus, hasData: boolean, fromCache: boolean): GeminiLoadStatus {
+  if (geminiLoadState(hasData, fromCache) === 'ready') return 'ready';
+  return current;
+}

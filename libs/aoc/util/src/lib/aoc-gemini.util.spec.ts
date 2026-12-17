@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GeminiCounters, GeminiUsageDoc } from '@okr/shared-models';
 
 import {
-  formatChf, geminiControlErrorReason, geminiLoadState, geminiDayLabel, geminiRateText, geminiFeatureRows, geminiMonthLabel, geminiPreviousMonths, geminiProgress,
+  formatChf, geminiControlErrorReason, geminiLoadState, geminiSettleLoad, geminiHasMonth, geminiDayLabel, geminiRateText, geminiFeatureRows, geminiMonthLabel, geminiPreviousMonths, geminiProgress,
   geminiProjectionChf, geminiRaisedLimit, geminiRefusedDays, geminiTenantRows, geminiUtcMonth, parseChfAmount,
 } from './aoc-gemini.util';
 
@@ -286,5 +286,39 @@ describe('geminiLoadState', () => {
 
   it('keeps waiting when nothing came and it is only the cache', () => {
     expect(geminiLoadState(false, true)).toBe('loading');
+  });
+});
+
+describe('geminiHasMonth', () => {
+  it('finds the current month among the ids', () => {
+    expect(geminiHasMonth(['2026-12', '2026-11'], '2026-12')).toBe(true);
+    expect(geminiHasMonth(['2026-11', '2026-10'], '2026-12')).toBe(false);
+    expect(geminiHasMonth([], '2026-12')).toBe(false);
+  });
+});
+
+describe('geminiSettleLoad', () => {
+  it('cached older months only: still loading', () => {
+    expect(geminiSettleLoad('loading', geminiHasMonth(['2026-11'], '2026-12'), true)).toBe('loading');
+  });
+
+  it('a server answer without the current month is ready: the real answer is zero', () => {
+    expect(geminiSettleLoad('loading', geminiHasMonth(['2026-11'], '2026-12'), false)).toBe('ready');
+  });
+
+  it('data of the current month is ready, also from the cache', () => {
+    expect(geminiSettleLoad('loading', true, true)).toBe('ready');
+  });
+
+  it('a ready page stays ready when the connection drops', () => {
+    expect(geminiSettleLoad('ready', false, true)).toBe('ready');
+  });
+
+  it('failed after the timeout stays failed on a cache-only answer', () => {
+    expect(geminiSettleLoad('failed', false, true)).toBe('failed');
+  });
+
+  it('failed turns ready when the server answers', () => {
+    expect(geminiSettleLoad('failed', false, false)).toBe('ready');
   });
 });

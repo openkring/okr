@@ -17,14 +17,14 @@ import {
 import { confirm, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { OPERATOR_TENANT_ID, fill, geminiLimitChf, geminiLimitReached, geminiStatus, usdToChf } from '@okr/shared-util-core';
 import {
-  AOC_GEMINI_I18N_KEYS, GeminiMonthRow, formatChf, geminiControlErrorReason, geminiFeatureRows, geminiLoadState, geminiPreviousMonths,
+  AOC_GEMINI_I18N_KEYS, GeminiLoadStatus, GeminiMonthRow, formatChf, geminiControlErrorReason, geminiFeatureRows, geminiHasMonth, geminiPreviousMonths, geminiSettleLoad,
   geminiProgress, geminiProjectionChf, geminiRaisedLimit, geminiRefusedDays, geminiTenantRows, geminiUtcMonth,
   parseChfAmount,
 } from '@okr/aoc-util';
 
 import { loadTenantConfigs } from './aoc-tenant-allocation.store';
 
-type LoadState = 'loading' | 'ready' | 'failed';
+type LoadState = GeminiLoadStatus;
 
 type ControlRequest =
   | { action: 'budget'; budgetChf: number }
@@ -85,6 +85,7 @@ export const AocGeminiStore = signalStore(
   })),
 
   withComputed(store => {
+    const tenantKnown = computed(() => !!store.appStore.tenantId());
     const isOperator = computed(() => store.appStore.tenantId() === OPERATOR_TENANT_ID);
     const month = computed(() => geminiUtcMonth(store.nowMs()));
     // no document for the current month yet: nothing was counted, which is a real 0 and not a gap
@@ -95,6 +96,7 @@ export const AocGeminiStore = signalStore(
     const featureRows = computed(() => geminiFeatureRows(usage(), store.control()));
     const projectionChf = computed(() => geminiProjectionChf(costUsd(), store.control(), store.nowMs()));
     return {
+      tenantKnown,
       isOperator,
       month,
       usage,
@@ -181,12 +183,6 @@ export const AocGeminiStore = signalStore(
       }
     }
 
-    /** Cached data may be shown; an absent document or empty list from the cache alone is not an answer. */
-    function settle(current: LoadState, hasData: boolean, fromCache: boolean): LoadState {
-      const next = geminiLoadState(hasData, fromCache);
-      return next === 'ready' ? 'ready' : current === 'failed' ? 'failed' : 'loading';
-    }
-
     function subscribe(): void {
       store.streams.splice(0).forEach(s => s.unsubscribe());
       clearTimeout(store.ticker.wait);
@@ -200,7 +196,7 @@ export const AocGeminiStore = signalStore(
         fromRef(doc(store.firestore, GeminiControlCollection, GeminiControlKey), { includeMetadataChanges: true }).subscribe({
           next: snap => patchState(store, state => ({
             control: snap.exists() && isRecord(snap.data()) ? (snap.data() as Partial<GeminiControlDoc>) : undefined,
-            controlLoad: settle(state.controlLoad, snap.exists(), snap.metadata.fromCache),
+            controlLoad: geminiSettleLoad(state.controlLoad, snap.exists(), snap.metadata.fromCache),
           })),
           error: e => {
             console.warn('AocGeminiStore: could not read the control document', e);
@@ -210,7 +206,8 @@ export const AocGeminiStore = signalStore(
         fromRef(query(collection(store.firestore, GeminiUsageCollection), orderBy('month', 'desc'), limit(12)), { includeMetadataChanges: true }).subscribe({
           next: snap => patchState(store, state => ({
             usageDocs: snap.docs.map(d => ({ month: d.id, usage: d.data() as Partial<GeminiUsageDoc> })),
-            usageLoad: settle(state.usageLoad, !snap.empty, snap.metadata.fromCache),
+            // the current month, not just any: cached older months would otherwise pass for «nothing counted yet»
+            usageLoad: geminiSettleLoad(state.usageLoad, geminiHasMonth(snap.docs.map(d => d.id), geminiUtcMonth(Date.now())), snap.metadata.fromCache),
           })),
           error: e => {
             console.warn('AocGeminiStore: could not read the usage documents', e);

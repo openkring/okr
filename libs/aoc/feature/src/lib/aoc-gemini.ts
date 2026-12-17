@@ -41,8 +41,8 @@ const BILLING_URL = 'https://console.cloud.google.com/billing';
     table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     th, td { padding: 6px 2px; text-align: right; overflow-wrap: break-word; vertical-align: top; }
     th:first-child, td:first-child { text-align: left; }
-    /* number columns: calls 3.25rem, CHF 6rem (fits «CHF 10'000.00»), without-Gemini 4.5rem on wide screens */
-    .calls { width: 3.25rem; }
+    /* number columns: calls 4rem, CHF 6rem (fits «CHF 10'000.00»), without-Gemini 4.5rem on wide screens */
+    .calls { width: 4rem; }
     .chf { width: 6rem; }
     .ai { width: 4.5rem; }
     thead th { font-weight: 600; font-size: 0.8rem; border-bottom: 1px solid var(--ion-color-step-150, #d9d9d9); }
@@ -65,7 +65,9 @@ const BILLING_URL = 'https://console.cloud.google.com/billing';
     <okr-header [i18n]="{ title: i18n.title() }" />
     <ion-content>
       <div class="wrap">
-        @if (!store.isOperator()) {
+        @if (!store.tenantKnown()) {
+          <okr-spinner />
+        } @else if (!store.isOperator()) {
           <p>{{ i18n.operator_only() }}</p>
         } @else if (store.failed()) {
           <ion-card>
