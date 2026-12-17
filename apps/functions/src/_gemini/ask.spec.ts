@@ -159,6 +159,24 @@ describe('makeAskGemini', () => {
   });
 });
 
+describe('makeAskGemini without usage data', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('books the call at 0 and warns with tenant, feature and model only', async () => {
+    const store = memoryStore();
+    const result = await make(store, async () => ({}) as never)(call);
+    expect(result.blocked).toBe(false);
+    expect(store.docs['2026-12'].cells['t1']['receipts']?.costUsd).toBe(0);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('without usage data'), { tenantId: 't1', feature: 'receipts', model: 'gemini-3.6-flash' });
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/SECRET-KEY|SECRET-PROMPT/);
+  });
+
+  it('does not warn when the answer carries usage data', async () => {
+    await make(memoryStore(), async () => answer)(call);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
 describe('makeIsGeminiBlocked', () => {
   it('reports status, unreadable = blocked, and counts on request', async () => {
     const store = memoryStore({ manualBlock: true });

@@ -52,6 +52,29 @@ describe('runGeminiIndexQueue', () => {
     expect(d.remove).toHaveBeenCalledWith(entry(1));
   });
 
+  it('unindexes an entry whose file is gone before it removes the entry', async () => {
+    const order: string[] = [];
+    const d = deps([entry(1)], {
+      exists: vi.fn(async () => false),
+      unindex: vi.fn(async () => { order.push('unindex'); }),
+      remove: vi.fn(async () => { order.push('remove'); }),
+    });
+    await makeRunGeminiIndexQueue(d)();
+    expect(d.unindex).toHaveBeenCalledWith(entry(1));
+    expect(order).toEqual(['unindex', 'remove']);
+  });
+
+  it('keeps an entry whose file is gone when unindex fails, and runs the next', async () => {
+    const d = deps([entry(1), entry(2)], {
+      exists: vi.fn(async () => false),
+      unindex: vi.fn(async (e: QueueEntry) => { if (e.id === 'id1') throw new Error('boom'); }),
+    });
+    await makeRunGeminiIndexQueue(d)();
+    expect(d.remove).not.toHaveBeenCalledWith(entry(1));
+    expect(d.moveToBack).toHaveBeenCalledWith(entry(1));
+    expect(d.remove).toHaveBeenCalledWith(entry(2));
+  });
+
   it('keeps a failing entry and still runs the next', async () => {
     const d = deps([entry(1), entry(2)], { index: vi.fn(async (e: QueueEntry) => { if (e.id === 'id1') throw new Error('boom'); }) });
     await makeRunGeminiIndexQueue(d)();

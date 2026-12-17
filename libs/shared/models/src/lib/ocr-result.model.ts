@@ -43,7 +43,7 @@ export class OcrResultModel implements OkrModel, SearchableModel {
   // collection is tenant-readable. '' = the receipt carries no QR-bill (or predates 2026-09-28).
   public qrBill = '';
 
-  // true = Gemini was not used (switched off or budget reached); the fields are left for the member to fill in.
+  // true = Gemini was not used (switched off or budget reached); creditor, amount, currency, IBAN and reference come from the QR-bill where there is one; the treasurer checks and completes the booking (for a bill, the person in the dialog).
   public withoutAi = false;
 
   // Creditor read by Gemini from the printed invoice (spec 1.80 §5.1). Used only when qrBill is ''.

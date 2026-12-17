@@ -110,6 +110,8 @@ export function makeRunGeminiIndexQueue(deps: QueueDeps, clock: Partial<QueueClo
 
 async function indexOne(deps: QueueDeps, entry: QueueEntry): Promise<void> {
   if (!(await deps.exists(entry.storagePath))) {
+    // An older indexed version of the file must not stay answerable; a failing unindex keeps the entry for the next night.
+    await deps.unindex(entry);
     await deps.remove(entry);
     return;
   }

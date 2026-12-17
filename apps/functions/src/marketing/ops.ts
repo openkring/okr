@@ -6,8 +6,9 @@
 //   of the platform tenant `kring`) → argument check (and the newsletter's group and articles)
 //   → window quota (5 per 10 min per caller) → Gemini blocked? → monthly count < 10 else resource-exhausted
 //   → work (website, Gemini) → on success incrementMonthlyCount → one `activities` audit doc.
-// Gemini blocked (budget used up, operator block, Google refused): the draft is made from the data itself
-// (fallback.util.ts), `withoutAi: true`, no monthly cap check and nothing counted (spec 2026-12-16 §6.4).
+// Gemini blocked (budget used up, operator block): the draft is made from the data itself (fallback.util.ts),
+// `withoutAi: true`, no monthly cap check and nothing counted (spec 2026-12-16 §6.4). If Google refuses the call
+// itself, the cap was already checked; that case is not counted either.
 // A failure before or during the Gemini call is not counted. The audit doc carries the op and the
 // prospect key only (`draftNewsletter`: `newsletter:<groupKey>`, which no prospect key can equal), never prompt text.
 

@@ -88,6 +88,7 @@ export function makeAskGemini(deps: AskDeps): (call: GeminiCall) => Promise<Gemi
     const model = request.model;
     const priced = hasPrice(model);
     if (!priced) logger.warn('gemini model without a price, counted at the highest price', { model });
+    if (!response.usageMetadata) logger.warn('gemini answer without usage data, counted at 0 tokens', { tenantId, feature, model });
     const tokens = tokenCounts(response.usageMetadata);
     await tryRecord(
       deps.store,

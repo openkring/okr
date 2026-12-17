@@ -335,7 +335,11 @@ export const BookingStore = signalStore(
         });
         // a dated range never reaches the undated review bookings; «Alle Jahre» already read them
         if (generation === periodGeneration && (range.from || range.to)) {
-          const undated = await store.bookingService.listUndatedForReview(books);
+          // the dated bookings are all there: a failing extra read must not fail the whole period
+          const undated = await store.bookingService.listUndatedForReview(books).catch((error: unknown) => {
+            console.warn('BookingStore.loadPeriod: undated review bookings not loaded:', error);
+            return [];
+          });
           if (generation === periodGeneration) {
             const lines = await store.bookingLineService.listForBookings(books, undated.map(b => b.okey));
             if (generation === periodGeneration) {

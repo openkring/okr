@@ -22,7 +22,7 @@ interface Postal { streetName: string; streetNumber: string; zipCode: string; ci
 
 const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value);
 /** `constructor`, `__proto__` and the like of a parsed object are not data. */
-const own = (record: Raw, key: string): unknown => (Object.hasOwn(record, key) ? record[key] : undefined);
+const own = (record: Raw, key: string): unknown => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
 const many = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === undefined ? [] : [value]).slice(0, MAX_VALUES);
 const fold = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -148,7 +148,7 @@ const HOUSE_NUMBER = /^\d+[a-zA-Z]?(?:[-/]\d+[a-zA-Z]?)?$/;
 /** «Seestrasse 12a» → name and number; «5, rue de Lausanne» too. No pattern over the whole line. */
 function splitStreet(value: unknown): { streetName: string; streetNumber: string } {
   const words = clean(value, 150).split(' ').filter(Boolean);
-  const last = words.at(-1) ?? '';
+  const last = words[words.length - 1] ?? '';
   const first = (words[0] ?? '').replace(/,$/, '');
   if (words.length > 1 && HOUSE_NUMBER.test(last)) return { streetName: words.slice(0, -1).join(' ').replace(/,$/, ''), streetNumber: last };
   if (words.length > 1 && HOUSE_NUMBER.test(first)) return { streetName: words.slice(1).join(' '), streetNumber: first };
