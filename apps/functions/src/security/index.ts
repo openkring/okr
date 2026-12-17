@@ -1,4 +1,5 @@
-// Security event detection (spec 1.228): the callables and triggers exported to main.ts.
+// Security event detection (spec 1.228): the callables, triggers and the scheduled sweep exported to main.ts.
 // The nightly GeoLite2 refresh runs from _schedules/schedulers.ts (refreshGeoDatabases).
 export { registerSession } from './register-session';
 export { handleSecurityEvent } from './handle-event';
+export { securitySweep } from './sweep';

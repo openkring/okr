@@ -376,6 +376,8 @@ export const endSession = Session.endSession;
 export { registerSession } from './security';
 // operator actions on a security event: status, note, force logout, disable, legal hold, verify (spec 1.228 §6.2)
 export { handleSecurityEvent } from './security';
+// every 10 minutes: login, enumeration and reset bursts from the sign-in log and the attempt counters (spec 1.228 §5)
+export { securitySweep } from './security';
 
 // task notifications
 export { onTaskDocWritten } from './task/on-task-doc-written';

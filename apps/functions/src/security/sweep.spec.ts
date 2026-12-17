@@ -1,0 +1,352 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SecurityActivityCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
+import type { SecurityActivityModel, SecurityEventModel } from '@okr/shared-models';
+import { FakeFieldValue, FakeFirestore } from './testing/firestore-fake';
+
+const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => dbRef.current,
+  FieldValue: FakeFieldValue,
+}));
+
+const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('firebase-functions/v2', () => ({ logger: log }));
+
+const geoMock = vi.hoisted(() => ({ lookup: vi.fn() }));
+vi.mock('./geo', () => ({
+  EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
+  geoLookup: (ip: string) => geoMock.lookup(ip),
+}));
+
+const authMock = vi.hoisted(() => ({ getUsers: vi.fn() }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
+
+const logMock = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock('./auth-log', () => ({ readPasswordSignIns: (since: Date) => logMock.read(since) }));
+
+const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
+vi.mock('./operator-push', () => ({ HEALTH_DOC_ID: 'health', notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
+
+import type { AuthLogEntry } from './auth-log';
+import { countAttempt } from './counters';
+import type { Attempt } from './counters';
+import { runSecuritySweep, SWEEP_STEPS } from './sweep';
+
+const NOW = new Date('2026-12-14T10:15:00.000Z');
+const US = { country: 'US', asn: 7922, asnOrg: 'Comcast' };
+const GOOGLE = { country: 'US', asn: 396982, asnOrg: 'Google LLC' };
+const ACCOUNTS: Record<string, string> = { 'anna@example.ch': 'u1' };
+const HEALTH = `${SecurityCountersCollection}/health`;
+
+const minutesAgo = (min: number): Date => new Date(NOW.getTime() - min * 60_000);
+
+let seq = 0;
+const entry = (over: Partial<AuthLogEntry> = {}): AuthLogEntry => ({
+  id: `e${seq++}`, at: minutesAgo(5).toISOString(), email: 'anna@example.ch', uid: '', ip: '203.0.113.5', userAgent: 'UA', outcome: 'failed', proxied: false, ...over,
+});
+const entries = (n: number, over: (i: number) => Partial<AuthLogEntry> = () => ({})): AuthLogEntry[] =>
+  Array.from({ length: n }, (_, i) => entry(over(i)));
+const logReturns = (list: AuthLogEntry[], truncated = false): void => void logMock.read.mockResolvedValue({ entries: list, truncated });
+
+const count = async (n: number, over: Partial<Attempt> = {}, at: Date = minutesAgo(5)): Promise<void> => {
+  for (let i = 0; i < n; i++) {
+    await countAttempt({ kind: 'loginFailed', account: 'u1', known: true, ip: '', tenants: ['scs'], loginName: 'anna', ...over }, at);
+  }
+};
+
+let db: FakeFirestore;
+const events = (): SecurityEventModel[] =>
+  db.ids(SecurityEventCollection).map((id) => ({ ...(db.dump(`${SecurityEventCollection}/${id}`) as unknown as SecurityEventModel), okey: id }));
+const activities = (): SecurityActivityModel[] =>
+  db.ids(SecurityActivityCollection).map((id) => db.dump(`${SecurityActivityCollection}/${id}`) as unknown as SecurityActivityModel);
+
+const builtInSteps = [...SWEEP_STEPS];
+beforeEach(() => {
+  db = new FakeFirestore();
+  dbRef.current = db;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  log.warn.mockReset();
+  log.error.mockReset();
+  geoMock.lookup.mockReset().mockResolvedValue(US);
+  pushMock.notify.mockReset().mockResolvedValue(true);
+  logReturns([]);
+  authMock.getUsers.mockReset().mockImplementation(async (ids: { email: string }[]) => ({
+    users: ids.filter((i) => ACCOUNTS[i.email]).map((i) => ({ uid: ACCOUNTS[i.email], email: i.email })),
+    notFound: ids.filter((i) => !ACCOUNTS[i.email]),
+  }));
+  db.seed(`${UserCollection}/u1`, { tenants: ['scs', 'gss'], personKey: 'p1', loginEmail: 'anna@example.ch' });
+});
+afterEach(() => {
+  SWEEP_STEPS.splice(0, SWEEP_STEPS.length, ...builtInSteps);
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('runSecuritySweep: findings', () => {
+  it('raises one loginFailedBurst with count 12 for 12 failures of one account', async () => {
+    logReturns(entries(12));
+    await runSecuritySweep(NOW);
+    expect(events()).toHaveLength(1);
+    expect(events()[0]).toMatchObject({ type: 'loginFailedBurst', count: 12, score: 60, rules: ['failBurst'], status: 'open' });
+    expect(activities()).toEqual([expect.objectContaining({
+      type: 'loginFailed', uid: 'u1', tenants: ['scs', 'gss'], functionName: 'securitySweep', details: expect.objectContaining({ count: '12' }),
+    })]);
+    expect(events()[0].activityKeys).toEqual(db.ids(SecurityActivityCollection));
+  });
+
+  it('ignores successful and other entries', async () => {
+    logReturns([...entries(9), ...entries(5, () => ({ outcome: 'ok', uid: 'u1' })), ...entries(5, () => ({ outcome: 'other' }))]);
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([]);
+  });
+
+  it('does not raise a finding again without new attempts', async () => {
+    logReturns(entries(12));
+    await runSecuritySweep(NOW);
+    db.tamper(`${SecurityEventCollection}/${events()[0].okey}`, { status: 'handled' });
+    await runSecuritySweep(minutesAgo(-10));
+    expect(events()).toHaveLength(1);
+    expect(activities()).toHaveLength(1);
+    expect(pushMock.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('raises the count when new attempts arrive', async () => {
+    logReturns(entries(12));
+    await runSecuritySweep(NOW);
+    logReturns(entries(15));
+    await runSecuritySweep(NOW);
+    expect(events()).toHaveLength(1);
+    expect(events()[0].count).toBe(15);
+  });
+
+  it('files the event under the hour of the last attempt', async () => {
+    logReturns(entries(12, () => ({ at: '2026-12-14T09:58:00.000Z' })));
+    await runSecuritySweep(NOW);
+    expect(events()[0].dedupeKey).toBe('u1|loginFailedBurst|2026121409');
+    expect(activities()[0].at).toBe('2026-12-14T09:58:00.000Z');
+  });
+
+  it('a known account gives the event its uid, person and tenants, an unknown one tenants system', async () => {
+    logReturns([...entries(12), ...entries(11, () => ({ email: 'nobody@example.ch' }))]);
+    await runSecuritySweep(NOW);
+    const known = events().find((e) => e.uid === 'u1');
+    const unknown = events().find((e) => e.uid === '');
+    expect(events()).toHaveLength(2);
+    expect(known).toMatchObject({ personKey: 'p1', tenants: ['scs', 'gss'], loginName: 'anna@example.ch', count: 12 });
+    expect(unknown).toMatchObject({ personKey: '', tenants: ['system'], loginName: 'nobody@example.ch', count: 11 });
+  });
+
+  it('an account finding carries the ip and geo of its newest attempt that has an ip', async () => {
+    logReturns([
+      ...entries(10, () => ({ at: minutesAgo(8).toISOString(), ip: '198.51.100.1' })),
+      entry({ at: minutesAgo(4).toISOString(), ip: '198.51.100.2' }),
+      entry({ at: minutesAgo(2).toISOString(), ip: '' }),
+    ]);
+    await runSecuritySweep(NOW);
+    expect(events()[0]).toMatchObject({ count: 12, ip: '198.51.100.2', ...US });
+  });
+
+  it('an ip finding carries ip and geo, but no uid and no login name', async () => {
+    logReturns(entries(32, (i) => ({ email: `name${i % 4}@example.ch` })));
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({
+      type: 'loginFailedBurst', count: 32, ip: '203.0.113.5', ...US, uid: '', loginName: '', tenants: ['system'],
+    })]);
+  });
+
+  it('hands the stored event to the push', async () => {
+    logReturns(entries(12));
+    await runSecuritySweep(NOW);
+    expect(pushMock.notify).toHaveBeenCalledTimes(1);
+    expect(pushMock.notify.mock.calls[0][0]).toEqual(events()[0]);
+  });
+
+  it('a failed finding is released and does not stop the others', async () => {
+    db.seed(`${UserCollection}/u2`, { tenants: ['scs'], personKey: 'p2' });
+    await count(12);
+    await count(12, { account: 'u2', loginName: 'beat' });
+    const collection = db.collection.bind(db);
+    const spy = vi.spyOn(db, 'collection').mockImplementation((path) => {
+      const ref = collection(path);
+      if (path === UserCollection) {
+        const doc = ref.doc.bind(ref);
+        ref.doc = (id) => {
+          if (id === 'u1') throw Object.assign(new Error('u1 anna'), { code: 'unavailable' });
+          return doc(id);
+        };
+      }
+      return ref;
+    });
+    await runSecuritySweep(NOW);
+    expect(events().map((e) => e.uid)).toEqual(['u2']);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('bursts: unavailable');
+    spy.mockRestore();
+    await runSecuritySweep(NOW);
+    expect(events().map((e) => e.uid).sort()).toEqual(['u1', 'u2']);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+});
+
+describe('runSecuritySweep: our own server address', () => {
+  const proxied = (): AuthLogEntry[] => entries(32, (i) => ({ email: `name${i % 4}@example.ch`, proxied: true }));
+
+  it.each([['AS 396982', GOOGLE], ['AS 15169', { ...GOOGLE, asn: 15169 }], ['an unknown AS', { country: '', asn: 0, asnOrg: '' }]])(
+    'does not count our own server address by ip (%s)', async (_name, geo) => {
+      geoMock.lookup.mockResolvedValue(geo);
+      logReturns(proxied());
+      await runSecuritySweep(NOW);
+      expect(events()).toEqual([]);
+      expect(geoMock.lookup).toHaveBeenCalledTimes(1);
+    });
+
+  it('counts a proxied entry from another network by ip', async () => {
+    logReturns(proxied());
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ ip: '203.0.113.5', count: 32 })]);
+  });
+
+  it('counts a direct entry from a Google address by ip', async () => {
+    geoMock.lookup.mockResolvedValue(GOOGLE);
+    logReturns(proxied().map((e) => ({ ...e, proxied: false })));
+    await runSecuritySweep(NOW);
+    expect(events()).toHaveLength(1);
+  });
+
+  it('does not count a proxied failure twice when the callable counted it too', async () => {
+    geoMock.lookup.mockResolvedValue(GOOGLE);
+    logReturns(entries(12, () => ({ proxied: true })));
+    await count(12);
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ uid: 'u1', count: 12, ip: '' })]);
+  });
+});
+
+describe('runSecuritySweep: counters', () => {
+  it('counts only the minutes of the last 70 minutes', async () => {
+    await count(6, {}, new Date('2026-12-14T09:04:00.000Z'));
+    await count(6, {}, new Date('2026-12-14T09:05:00.000Z'));
+    await count(4, {}, new Date('2026-12-14T09:06:00.000Z'));
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ count: 10 })]);
+    expect(logMock.read).toHaveBeenCalledWith(new Date('2026-12-14T09:05:00.000Z'));
+  });
+
+  it('takes at most 1000 attempts per minute', async () => {
+    await count(1);
+    const id = db.ids(SecurityCountersCollection)[0];
+    db.tamper(`${SecurityCountersCollection}/${id}`, { m: { '10': 5_000_000 } });
+    await runSecuritySweep(NOW);
+    expect(events()[0].count).toBe(1000);
+  });
+
+  it('reports many unknown names of one ip as enumeration', async () => {
+    for (let i = 0; i < 22; i++) await count(1, { account: `scs:name${i}`, known: false, ip: '203.0.113.5', loginName: `name${i}` });
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ type: 'enumeration', count: 22, ip: '203.0.113.5', loginName: '', tenants: ['system'] })]);
+    expect(activities()[0].type).toBe('loginFailed');
+  });
+
+  it('never reports a name hash of the ip docs as an account', async () => {
+    for (let i = 0; i < 12; i++) await count(1, { account: 'scs:carl', known: false, ip: `203.0.113.${i}`, loginName: 'carl' });
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ type: 'loginFailedBurst', loginName: 'carl', uid: '', tenants: ['system'], count: 12 })]);
+  });
+
+  it('keeps the login name of an account when another of its docs has none', async () => {
+    db.seed(`${UserCollection}/u1`, { tenants: ['scs'], personKey: 'p1' });
+    for (const account of ['u1', 'u2', 'u3']) {
+      await count(12, { account });
+      await count(1, { account, kind: 'resetRequested', loginName: '' });
+      await count(1, { account, loginName: '' }, minutesAgo(20));
+    }
+    await runSecuritySweep(NOW);
+    expect(events().map((e) => e.loginName)).toEqual(['anna', 'anna', 'anna']);
+  });
+
+  it('raises a resetBurst, with the attempted address when no login name was stored', async () => {
+    await count(6, { kind: 'resetRequested', account: 'scs:nobody@example.ch', known: false, loginName: '' });
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ type: 'resetBurst', count: 6, loginName: 'nobody@example.ch', tenants: ['system'] })]);
+    expect(activities()[0].type).toBe('resetRequested');
+  });
+});
+
+describe('runSecuritySweep: accounts that could not be checked', () => {
+  const manyNames = (n: number): AuthLogEntry[] => entries(n, (i) => ({ email: `name${i}@example.ch` }));
+
+  it('treats unchecked emails as no unknown names when the lookup fails, and goes on', async () => {
+    authMock.getUsers.mockRejectedValue(Object.assign(new Error('for anna@example.ch'), { code: 'auth/internal-error' }));
+    logReturns([...manyNames(22), ...entries(12, () => ({ ip: '' }))]);
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ type: 'loginFailedBurst', uid: '', loginName: 'anna@example.ch', tenants: ['system'], count: 12 })]);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('bursts: auth/internal-error');
+    expect(JSON.stringify([log.warn.mock.calls, log.error.mock.calls])).toContain('auth/internal-error');
+  });
+
+  it('looks up at most 500 emails, 100 per call', async () => {
+    logReturns(entries(530, (i) => ({ email: `name${i}@example.ch`, ip: i < 500 ? '' : '203.0.113.9' })));
+    await runSecuritySweep(NOW);
+    expect(authMock.getUsers.mock.calls.map(([ids]) => ids.length)).toEqual([100, 100, 100, 100, 100]);
+    expect(events().filter((e) => e.type === 'enumeration')).toEqual([]);
+  });
+
+  it('keeps an address the SDK refuses out of the lookup', async () => {
+    logReturns([...entries(12), entry({ email: '"a@b"@example.ch' })]);
+    await runSecuritySweep(NOW);
+    expect(authMock.getUsers).toHaveBeenCalledExactlyOnceWith([{ email: 'anna@example.ch' }]);
+  });
+});
+
+describe('runSecuritySweep: health', () => {
+  it('evaluates the counters when the log read fails', async () => {
+    logMock.read.mockRejectedValue(new Error('auth-log: Cloud Logging answered 403'));
+    await count(12);
+    let seen: AuthLogEntry[] | undefined;
+    SWEEP_STEPS.push({ name: 'probe', run: async (ctx) => { seen = ctx.entries; } });
+    await runSecuritySweep(NOW);
+    expect(events()).toHaveLength(1);
+    expect(seen).toEqual([]);
+    expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'authLog: Error' });
+  });
+
+  it('clears sweepError when everything worked and keeps the other health fields', async () => {
+    db.seed(HEALTH, { sweepError: 'bursts: 14', pushFailedAt: 'x' });
+    await runSecuritySweep(NOW);
+    expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: '', pushFailedAt: 'x' });
+  });
+
+  it('writes health.sweepAt even when every step fails', async () => {
+    logMock.read.mockRejectedValue(new Error('secret text'));
+    const second = vi.fn().mockRejectedValue(Object.assign(new Error('secret text'), { code: 14 }));
+    SWEEP_STEPS.splice(0, SWEEP_STEPS.length, { name: 'one', run: async () => { throw new TypeError('secret text'); } }, { name: 'two', run: second });
+    await runSecuritySweep(NOW);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'authLog: Error; one: TypeError; two: 14' });
+  });
+
+  it('does not throw when health cannot be written', async () => {
+    SWEEP_STEPS.splice(0, SWEEP_STEPS.length);
+    vi.spyOn(db, 'collection').mockImplementation(() => { throw new Error('down'); });
+    await expect(runSecuritySweep(NOW)).resolves.toBeUndefined();
+    expect(log.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns about a truncated log read', async () => {
+    logReturns([], true);
+    await runSecuritySweep(NOW);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('truncated'));
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+
+  it('logs no email, login name, uid or ip', async () => {
+    authMock.getUsers.mockRejectedValue(new Error('anna@example.ch'));
+    vi.spyOn(db, 'runTransaction').mockRejectedValue(new Error('users/u1 203.0.113.5'));
+    logReturns(entries(12), true);
+    await runSecuritySweep(NOW);
+    const logged = JSON.stringify([log.warn.mock.calls, log.error.mock.calls]);
+    expect(log.error).toHaveBeenCalled();
+    expect(logged).not.toMatch(/anna|u1|203\.0/);
+  });
+});
