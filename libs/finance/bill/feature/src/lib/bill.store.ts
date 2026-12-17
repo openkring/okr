@@ -8,7 +8,7 @@ import { take } from 'rxjs/operators';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
-import { I18nService } from '@okr/shared-i18n';
+import { I18nService, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS } from '@okr/shared-i18n';
 import { AccountModel, BillCollection, BillModel, OcrResultCollection, OcrResultModel } from '@okr/shared-models';
 import { confirm, exportCsv, resourceParams, showToast } from '@okr/shared-util-angular';
 import {
@@ -317,6 +317,8 @@ export const BillStore = signalStore(
         tenantId, accountingTenantId: store.accountingStore.accountingTenantId(), orgs: store.appStore.allOrgs(),
         defaultAccountKey: store.defaultExpenseAccountKey(), today: getTodayStr(), currencyNote: store.i18n.upload_currency_note(),
       });
+      // made without Gemini (QR code only): say so; not awaited, so it never holds the edit dialog back
+      if (scan?.withoutAi === true) void showToast(store.toastController, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS);
       // The voucher is attached on save even when the read failed or was cancelled — writeBill finds the result by key.
       // Stage ① may not have written yet; openEdit then resolves the key from scanKey right before saving.
       await this.openEdit(bill, true, uploaded ? latest?.okey ?? '' : '', uploaded ? scanKey : '');

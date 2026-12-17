@@ -600,5 +600,6 @@
         "grantInvalid": "La connexion avec Google a expiré ou ne t'appartient pas. Reconnecte ton compte Google."
       }
     }
-  }
+  },
+  "without_ai": "L'assistant IA est actuellement désactivé. Ce résultat a été créé sans lui et il est donc plus simple."
 }

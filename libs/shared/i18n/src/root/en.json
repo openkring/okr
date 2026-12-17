@@ -600,5 +600,6 @@
         "grantInvalid": "The connection with Google has expired or is not yours. Connect your Google account again."
       }
     }
-  }
+  },
+  "without_ai": "The AI assistant is currently switched off. This result was made without it and is therefore simpler."
 }

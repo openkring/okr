@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonContent, IonItem, IonLabel, IonList, IonNote, ModalController } from '@ionic/angular';
 
-import { I18nService } from '@okr/shared-i18n';
+import { I18nService, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
 import { ProspectModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Checkbox, Header, Spinner, TextareaInput } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -41,6 +41,7 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website' | 'newsletter';
     @media (width <= 600px) { ion-card { margin: 5px; } }
     .text { white-space: pre-line; }
     .quota { display: block; padding: 8px 16px 16px; }
+    .without-ai { padding-bottom: 0; }
     .diff { padding-left: 56px; }
     .error { padding: 16px; }
   `],
@@ -56,6 +57,9 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website' | 'newsletter';
       } @else if (errorMessage()) {
         <ion-card><ion-card-content><p class="error">{{ errorMessage() }}</p></ion-card-content></ion-card>
       } @else {
+        @if (withoutAi()) {
+          <ion-note class="quota without-ai">{{ withoutAiNote() }}</ion-note>
+        }
         @switch (mode()) {
           @case ('summary') {
             <ion-card>
@@ -145,7 +149,9 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website' | 'newsletter';
 export class AgentResultModal implements OnInit {
   private readonly modalController = inject(ModalController);
   // direct inject, no store: the store opens this modal (see ProspectEditModal)
-  protected readonly i18n = inject(I18nService).translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
+  private readonly i18nService = inject(I18nService);
+  protected readonly i18n = this.i18nService.translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
+  protected readonly withoutAiNote = this.i18nService.translateAll({ note: WITHOUT_AI_I18N_KEY }).note;
 
   public readonly mode = input.required<AgentResultMode>();
   /** the lead of the action; absent for a newsletter */
@@ -182,6 +188,8 @@ export class AgentResultModal implements OnInit {
   protected readonly articlesHint = computed(() => fill(this.i18n.newsletter_articles_hint(), { n: this.maxArticles }));
   protected readonly recipientsText = computed(() => fill(this.i18n.newsletter_recipients(), { group: this.groupName() }));
   protected readonly quotaLeft = computed(() => this.draft()?.quotaLeft);
+  /** the server made the draft without Gemini; an older server leaves the marker out */
+  protected readonly withoutAi = computed(() => this.draft()?.withoutAi === true);
   protected readonly quotaText = computed(() => fill(this.i18n.agent_quota_left(), { n: this.quotaLeft() ?? 0 }));
 
   protected readonly title = computed(() => {

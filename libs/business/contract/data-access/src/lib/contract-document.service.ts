@@ -53,8 +53,9 @@ export class ContractDocumentService {
     return (await fn({ contractKey, docKey, shared })).data.documents;
   }
 
-  public async summarize(contractKey: string): Promise<{ abstract: string; suggestedTags: string[] }> {
-    const fn = httpsCallable<{ contractKey: string }, { abstract: string; suggestedTags: string[] }>(
+  /** `withoutAi`: the text was composed from the contract's fields, without Gemini (an older server leaves it out). */
+  public async summarize(contractKey: string): Promise<{ abstract: string; suggestedTags: string[]; withoutAi?: boolean }> {
+    const fn = httpsCallable<{ contractKey: string }, { abstract: string; suggestedTags: string[]; withoutAi?: boolean }>(
       this.functions,
       'summarizeContract'
     );

@@ -239,8 +239,8 @@ export const FOLLOW_UP_KINDS: readonly FollowUpKind[] = ['after-demo', 'after-ca
 export type EnrichableField = 'name' | 'segment' | 'city' | 'orgSize' | 'website';
 export const ENRICHABLE_FIELDS: readonly EnrichableField[] = ['name', 'segment', 'city', 'orgSize', 'website'];
 
-/** What the callable returns besides the draft: the requests left this month. */
-export interface AgentQuota { quotaLeft: number }
+/** What the callable returns besides the draft: the requests left this month. `withoutAi`: made without Gemini; missing means false. */
+export interface AgentQuota { quotaLeft: number; withoutAi?: boolean }
 export interface AgentSummary extends AgentQuota { summary: string }
 /** `body` is simple `<p>` html, escaped by the server. */
 export interface AgentFollowUp extends AgentQuota { subject: string; body: string }

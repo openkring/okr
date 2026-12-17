@@ -600,5 +600,6 @@
         "grantInvalid": "Die Verbindung mit Google ist abgelaufen oder gehört nicht zu dir. Verbinde dein Google-Konto noch einmal."
       }
     }
-  }
+  },
+  "without_ai": "Der KI-Assistent ist zurzeit ausgeschaltet. Dieses Ergebnis wurde ohne ihn erstellt und ist deshalb einfacher."
 }

@@ -600,5 +600,6 @@
         "grantInvalid": "La conexión con Google ha caducado o no es tuya. Vuelve a conectar tu cuenta de Google."
       }
     }
-  }
+  },
+  "without_ai": "El asistente de IA está desactivado por ahora. Este resultado se ha creado sin él y por eso es más sencillo."
 }

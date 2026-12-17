@@ -5,7 +5,7 @@ import {
   IonSelect, IonSelectOption, ModalController,
 } from '@ionic/angular';
 
-import { I18nService } from '@okr/shared-i18n';
+import { I18nService, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -44,6 +44,9 @@ interface Preview { isLoading: boolean; url: string }
     }
 
     <ion-content class="ion-padding">
+      @if (withoutAi()) {
+        <ion-note class="ion-display-block ion-margin-bottom">{{ withoutAiNote() }}</ion-note>
+      }
       <p>{{ i18n.intro() }}</p>
       @if (remindsToInform()) {
         <ion-note color="warning" class="ion-display-block ion-margin-bottom">
@@ -173,12 +176,16 @@ interface Preview { isLoading: boolean; url: string }
 })
 export class WebExtractReviewModal {
   private readonly modalController = inject(ModalController);
-  protected readonly i18n = inject(I18nService).translateAll(WEB_EXTRACT_I18N_KEYS) as WebExtractI18n;
+  private readonly i18nService = inject(I18nService);
+  protected readonly i18n = this.i18nService.translateAll(WEB_EXTRACT_I18N_KEYS) as WebExtractI18n;
+  protected readonly withoutAiNote = this.i18nService.translateAll({ note: WITHOUT_AI_I18N_KEY }).note;
 
   public readonly review = input.required<WebExtractReview>();
   public readonly subject = input.required<ReviewSubject>();
   public readonly stored = input.required<StoredData>();
   public readonly loadImage = input.required<LoadImage>();
+  /** The page was read without the AI assistant (links and structured data only); an older server leaves it out. */
+  public readonly withoutAi = input(false);
 
   protected readonly state = signal<WebExtractReview | undefined>(undefined);
   protected readonly isDirty = signal(false);

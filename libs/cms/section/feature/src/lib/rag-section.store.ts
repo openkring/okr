@@ -8,7 +8,7 @@ import { map } from 'rxjs/operators';
 
 import { AppStore } from '@okr/shared-feature';
 import { DocumentModel } from '@okr/shared-models';
-import { I18nService } from '@okr/shared-i18n';
+import { I18nService, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
 import { showToast } from '@okr/shared-util-angular';
 import { isPdf, sanitizeFileName } from '@okr/shared-util-core';
 
@@ -72,6 +72,7 @@ export const RagStore = signalStore(
         documentService: inject(DocumentService),
         folderService: inject(FolderService),
         toastController: inject(ToastController),
+        i18nService: inject(I18nService),
         i18n: inject(I18nService).translateAll(SECTION_I18N_KEYS)
     })),
     withProps((store) => ({
@@ -157,7 +158,7 @@ export const RagStore = signalStore(
                 const functions = getFunctions(activeFirebaseApp(), 'europe-west6');
                 const queryRag = httpsCallable<
                     { sectionKey: string; question: string; history: RagMessage[] },
-                    { answer: string; sources: RagSource[] }
+                    { answer: string; sources: RagSource[]; withoutAi?: boolean }
                 >(functions, 'queryRag');
 
                 const result = await queryRag({
@@ -166,7 +167,8 @@ export const RagStore = signalStore(
                     history: store.messages(),
                 });
 
-                const { answer } = result.data;
+                const { withoutAi } = result.data;
+                let { answer } = result.data;
 
                 // Match each source to a RAG document by filename and attach its
                 // Firebase Storage download URL. Deduplicate by URL so the same
@@ -176,7 +178,9 @@ export const RagStore = signalStore(
                 const sources: RagSource[] = result.data.sources
                     .map(source => {
                         const fileName = source.title;
-                        const match = docs.find(doc => doc.fullPath.split('/').pop() === fileName);
+                        // the plain search (without Gemini) names the document by its path: that is exact, the file name is not
+                        const match = docs.find(doc => !!source.uri && doc.fullPath === source.uri)
+                            ?? docs.find(doc => doc.fullPath.split('/').pop() === fileName);
                         return match?.url ? { ...source, url: match.url } : source;
                     })
                     .filter(source => {
@@ -186,9 +190,17 @@ export const RagStore = signalStore(
                         return true;
                     });
 
+                // The server found documents, but none is known here (list not loaded, or no file link): its
+                // sentence «Diese Dokumente passen …» would point at nothing, so only the note stays.
+                if (withoutAi === true && result.data.sources.length > 0 && sources.length === 0) {
+                    answer = await store.i18nService.translateOnce(WITHOUT_AI_I18N_KEY);
+                }
+
                 void store.activityService.log('rag', 'ask', store.currentUser() ?? undefined, question);
+                // An answer without Gemini is shown, but kept out of the history that goes to Gemini later:
+                // neither it nor its question, so the user/model pairs stay whole.
                 patchState(store, {
-                    messages: [
+                    messages: withoutAi === true ? store.messages() : [
                         ...store.messages(),
                         { role: 'user', text: question },
                         { role: 'model', text: answer },
