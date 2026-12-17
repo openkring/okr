@@ -1,22 +1,23 @@
-import { PLATFORM_ID, computed, inject } from '@angular/core';
+import { PLATFORM_ID, computed, effect, inject, untracked } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { AlertController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import { collection, doc, documentId, limit, orderBy, query } from 'firebase/firestore';
+import { collection, doc, limit, orderBy, query } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { collectionData, docData } from 'rxfire/firestore';
+import { fromRef } from 'rxfire/firestore';
 import { Subscription } from 'rxjs';
 
 import { FIRESTORE, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
+import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
   GEMINI_FEATURES, GeminiControlCollection, GeminiControlDoc, GeminiControlKey, GeminiUsageCollection, GeminiUsageDoc,
 } from '@okr/shared-models';
 import { confirm, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
-import { fill, geminiLimitChf, geminiStatus, usdToChf } from '@okr/shared-util-core';
+import { OPERATOR_TENANT_ID, fill, geminiLimitChf, geminiLimitReached, geminiStatus, usdToChf } from '@okr/shared-util-core';
 import {
-  AOC_GEMINI_I18N_KEYS, GeminiMonthRow, formatChf, geminiControlErrorReason, geminiFeatureRows, geminiPreviousMonths,
+  AOC_GEMINI_I18N_KEYS, GeminiMonthRow, formatChf, geminiControlErrorReason, geminiFeatureRows, geminiLoadState, geminiPreviousMonths,
   geminiProgress, geminiProjectionChf, geminiRaisedLimit, geminiRefusedDays, geminiTenantRows, geminiUtcMonth,
   parseChfAmount,
 } from '@okr/aoc-util';
@@ -37,7 +38,7 @@ export type AocGeminiState = {
   usageDocs: { month: string; usage: Partial<GeminiUsageDoc> }[];
   usageLoad: LoadState;
   tenantNames: Record<string, string>;
-  /** UTC milliseconds, moved on every minute so a month change shows while the page stays open. */
+  /** UTC milliseconds, set when the store is created and moved on every minute so a month change shows while the page stays open. */
   nowMs: number;
   /** A change is being asked for or sent: every button is disabled, so a double click sends one request. */
   busy: boolean;
@@ -49,11 +50,14 @@ const initialState: AocGeminiState = {
   usageDocs: [],
   usageLoad: 'loading',
   tenantNames: {},
-  nowMs: Date.now(),
+  nowMs: 0,
   busy: false,
 };
 
 const TICK_MS = 60_000;
+
+/** How long the page waits for the server before it says the numbers could not be loaded. */
+const SERVER_WAIT_MS = 10_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -65,8 +69,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * claim markers. Changes go through the callable `updateGeminiControl`.
  */
 export const AocGeminiStore = signalStore(
-  withState(initialState),
+  // a function: `Date.now()` is read when the page opens, not when the module loads
+  withState(() => ({ ...initialState, nowMs: Date.now() })),
   withProps(() => ({
+    appStore: inject(AppStore),
     firestore: inject(FIRESTORE),
     firestoreService: inject(FirestoreService),
     alertController: inject(AlertController),
@@ -75,10 +81,11 @@ export const AocGeminiStore = signalStore(
     i18n: inject(I18nService).translateAll(AOC_GEMINI_I18N_KEYS),
     streams: [] as Subscription[],
     /** the minute tick; held apart from the streams, which a retry replaces */
-    ticker: { id: undefined as ReturnType<typeof setInterval> | undefined },
+    ticker: { id: undefined as ReturnType<typeof setInterval> | undefined, wait: undefined as ReturnType<typeof setTimeout> | undefined, started: false },
   })),
 
   withComputed(store => {
+    const isOperator = computed(() => store.appStore.tenantId() === OPERATOR_TENANT_ID);
     const month = computed(() => geminiUtcMonth(store.nowMs()));
     // no document for the current month yet: nothing was counted, which is a real 0 and not a gap
     const usage = computed<Partial<GeminiUsageDoc>>(() => store.usageDocs().find(d => d.month === month())?.usage ?? {});
@@ -88,6 +95,7 @@ export const AocGeminiStore = signalStore(
     const featureRows = computed(() => geminiFeatureRows(usage(), store.control()));
     const projectionChf = computed(() => geminiProjectionChf(costUsd(), store.control(), store.nowMs()));
     return {
+      isOperator,
       month,
       usage,
       costChf,
@@ -114,7 +122,7 @@ export const AocGeminiStore = signalStore(
 
   withComputed(store => ({
     /** The limit is reached or passed: unblocking then needs a higher limit for this month. */
-    limitReached: computed(() => store.limitChf() > 0 && store.costChf() >= store.limitChf()),
+    limitReached: computed(() => geminiLimitReached(store.costChf(), store.limitChf())),
     featureLabel: computed(() => {
       const i18n = store.i18n;
       return {
@@ -173,23 +181,37 @@ export const AocGeminiStore = signalStore(
       }
     }
 
+    /** Cached data may be shown; an absent document or empty list from the cache alone is not an answer. */
+    function settle(current: LoadState, hasData: boolean, fromCache: boolean): LoadState {
+      const next = geminiLoadState(hasData, fromCache);
+      return next === 'ready' ? 'ready' : current === 'failed' ? 'failed' : 'loading';
+    }
+
     function subscribe(): void {
       store.streams.splice(0).forEach(s => s.unsubscribe());
+      clearTimeout(store.ticker.wait);
       patchState(store, { controlLoad: 'loading', usageLoad: 'loading' });
+      // no answer from the server in time (offline): say so, and fill in when it comes after all
+      store.ticker.wait = setTimeout(() => patchState(store, state => ({
+        controlLoad: state.controlLoad === 'loading' ? 'failed' : state.controlLoad,
+        usageLoad: state.usageLoad === 'loading' ? 'failed' : state.usageLoad,
+      })), SERVER_WAIT_MS);
       store.streams.push(
-        docData(doc(store.firestore, GeminiControlCollection, GeminiControlKey)).subscribe({
-          next: data => patchState(store, { control: isRecord(data) ? (data as Partial<GeminiControlDoc>) : undefined, controlLoad: 'ready' }),
+        fromRef(doc(store.firestore, GeminiControlCollection, GeminiControlKey), { includeMetadataChanges: true }).subscribe({
+          next: snap => patchState(store, state => ({
+            control: snap.exists() && isRecord(snap.data()) ? (snap.data() as Partial<GeminiControlDoc>) : undefined,
+            controlLoad: settle(state.controlLoad, snap.exists(), snap.metadata.fromCache),
+          })),
           error: e => {
             console.warn('AocGeminiStore: could not read the control document', e);
             patchState(store, { controlLoad: 'failed' });
           },
         }),
-        // by document id (yyyy-mm): a document without a `month` field would be left out of an orderBy on it
-        collectionData(query(collection(store.firestore, GeminiUsageCollection), orderBy(documentId(), 'desc'), limit(12)), { idField: '__id' }).subscribe({
-          next: docs => patchState(store, {
-            usageDocs: docs.map(d => ({ month: String(d['__id']), usage: d as Partial<GeminiUsageDoc> })),
-            usageLoad: 'ready',
-          }),
+        fromRef(query(collection(store.firestore, GeminiUsageCollection), orderBy('month', 'desc'), limit(12)), { includeMetadataChanges: true }).subscribe({
+          next: snap => patchState(store, state => ({
+            usageDocs: snap.docs.map(d => ({ month: d.id, usage: d.data() as Partial<GeminiUsageDoc> })),
+            usageLoad: settle(state.usageLoad, !snap.empty, snap.metadata.fromCache),
+          })),
           error: e => {
             console.warn('AocGeminiStore: could not read the usage documents', e);
             patchState(store, { usageLoad: 'failed' });
@@ -244,18 +266,27 @@ export const AocGeminiStore = signalStore(
 
   withHooks({
     onInit(store) {
+      patchState(store, { nowMs: Date.now() });
       if (!store.isBrowser) return;
-      store.subscribe();
       store.ticker.id = setInterval(() => patchState(store, { nowMs: Date.now() }), TICK_MS);
-      // the names are a nicety: without them a tenant shows under its id
-      void loadTenantConfigs(store.firestoreService).then(
-        configs => patchState(store, { tenantNames: Object.fromEntries(Object.entries(configs).map(([id, c]) => [id, c.appName ?? ''])) }),
-        e => console.warn('AocGeminiStore: could not load the tenant names', e),
-      );
+      // only the operator reads; the tenant id can arrive after this hook, so react to it
+      effect(() => {
+        if (!store.isOperator() || store.ticker.started) return;
+        store.ticker.started = true;
+        untracked(() => {
+          store.subscribe();
+          // the names are a nicety: without them a tenant shows under its id
+          void loadTenantConfigs(store.firestoreService).then(
+            configs => patchState(store, { tenantNames: Object.fromEntries(Object.entries(configs).map(([id, c]) => [id, c.appName ?? ''])) }),
+            e => console.warn('AocGeminiStore: could not load the tenant names', e),
+          );
+        });
+      });
     },
     onDestroy(store) {
       store.streams.splice(0).forEach(s => s.unsubscribe());
       clearInterval(store.ticker.id);
+      clearTimeout(store.ticker.wait);
     },
   }),
 );

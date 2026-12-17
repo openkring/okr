@@ -15,6 +15,11 @@ export function usdToChf(usd: number, control: Partial<GeminiControlDoc> | undef
   return usd * (rate > 0 ? rate : 1);
 }
 
+/** The limit is reached when the cost is at or above it. No limit (0 or less) is never reached. */
+export function geminiLimitReached(costChf: number, limitChf: number): boolean {
+  return limitChf > 0 && costChf >= limitChf;
+}
+
 export function geminiStatus(
   control: Partial<GeminiControlDoc> | undefined,
   usage: Partial<GeminiUsageDoc> | undefined,
@@ -22,8 +27,7 @@ export function geminiStatus(
 ): GeminiStatus {
   if (control?.manualBlock) return 'manual';
   const limit = geminiLimitChf(control, month);
-  if (limit <= 0) return 'active';
-  return usdToChf(usage?.costUsd ?? 0, control) >= limit ? 'budget' : 'active';
+  return geminiLimitReached(usdToChf(usage?.costUsd ?? 0, control), limit) ? 'budget' : 'active';
 }
 
 /** Month-end projection from the month so far (UTC); undefined before the 4th, too early to tell. */

@@ -539,11 +539,13 @@
       "estimate": "Todos los importes son estimaciones basadas en los precios de lista, sin IVA.",
       "rate": "Tipo de cambio del {date}: 1 USD = {rate} CHF.",
       "noRate": "No hay tipo de cambio, 1 USD cuenta como 1 CHF.",
-      "indexed": "{count} documentos indexados."
+      "indexed": "{count} documentos indexados.",
+      "rateNoDate": "Tipo de cambio: 1 USD = {rate} CHF."
     },
     "billingLink": "Abrir la facturación de Google Cloud",
     "loading": "Cargando las cifras …",
     "loadFailed": "No se han podido cargar las cifras.",
-    "retry": "Intentar de nuevo"
+    "retry": "Intentar de nuevo",
+    "operatorOnly": "Esta página es solo para el operador de la plataforma."
   }
 }

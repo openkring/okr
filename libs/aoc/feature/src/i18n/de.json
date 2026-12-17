@@ -539,11 +539,13 @@
       "estimate": "Alle Beträge sind Schätzungen auf Basis der Listenpreise, ohne MwSt.",
       "rate": "Umrechnungskurs vom {date}: 1 USD = {rate} CHF.",
       "noRate": "Kein Kurs vorhanden, 1 USD zählt als 1 CHF.",
-      "indexed": "{count} Dokumente indexiert."
+      "indexed": "{count} Dokumente indexiert.",
+      "rateNoDate": "Umrechnungskurs: 1 USD = {rate} CHF."
     },
     "billingLink": "Abrechnung bei Google Cloud öffnen",
     "loading": "Die Zahlen werden geladen …",
     "loadFailed": "Die Zahlen konnten nicht geladen werden.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "operatorOnly": "Diese Seite ist nur für den Betreiber der Plattform."
   }
 }

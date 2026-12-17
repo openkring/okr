@@ -539,11 +539,13 @@
       "estimate": "All amounts are estimates based on list prices, without VAT.",
       "rate": "Exchange rate of {date}: 1 USD = {rate} CHF.",
       "noRate": "No rate available, 1 USD counts as 1 CHF.",
-      "indexed": "{count} documents indexed."
+      "indexed": "{count} documents indexed.",
+      "rateNoDate": "Exchange rate: 1 USD = {rate} CHF."
     },
     "billingLink": "Open billing at Google Cloud",
     "loading": "Loading the figures …",
     "loadFailed": "The figures could not be loaded.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "operatorOnly": "This page is only for the operator of the platform."
   }
 }

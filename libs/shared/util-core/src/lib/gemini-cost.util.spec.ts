@@ -1,4 +1,4 @@
-import { geminiLimitChf, geminiProjectionUsd, geminiStatus, sumGeminiCells, usdToChf } from './gemini-cost.util';
+import { geminiLimitChf, geminiLimitReached, geminiProjectionUsd, geminiStatus, sumGeminiCells, usdToChf } from './gemini-cost.util';
 
 const control = { budgetChf: 20, raisedLimitChf: 35, raisedMonth: '2026-12', usdChf: 0.8, manualBlock: false };
 
@@ -34,5 +34,17 @@ describe('gemini cost', () => {
     expect(sumGeminiCells(usage, 'tenant').map((r) => [r.key, r.counters.costUsd])).toEqual([['scs', 6], ['bka', 2]]);
     expect(sumGeminiCells(usage, 'feature').map((r) => [r.key, r.counters.costUsd])).toEqual([['assistant', 5], ['receipts', 3]]);
     expect(sumGeminiCells(undefined, 'tenant')).toEqual([]);
+  });
+});
+
+describe('geminiLimitReached', () => {
+  it('is reached at the limit, not below', () => {
+    expect(geminiLimitReached(19.99, 20)).toBe(false);
+    expect(geminiLimitReached(20, 20)).toBe(true);
+    expect(geminiLimitReached(30, 20)).toBe(true);
+  });
+  it('is never reached without a limit', () => {
+    expect(geminiLimitReached(999, 0)).toBe(false);
+    expect(geminiLimitReached(999, -1)).toBe(false);
   });
 });

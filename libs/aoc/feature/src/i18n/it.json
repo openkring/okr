@@ -539,11 +539,13 @@
       "estimate": "Tutti gli importi sono stime basate sui prezzi di listino, IVA esclusa.",
       "rate": "Tasso di cambio del {date}: 1 USD = {rate} CHF.",
       "noRate": "Nessun tasso disponibile, 1 USD conta come 1 CHF.",
-      "indexed": "{count} documenti indicizzati."
+      "indexed": "{count} documenti indicizzati.",
+      "rateNoDate": "Tasso di cambio: 1 USD = {rate} CHF."
     },
     "billingLink": "Apri la fatturazione di Google Cloud",
     "loading": "Caricamento delle cifre …",
     "loadFailed": "Non è stato possibile caricare le cifre.",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "operatorOnly": "Questa pagina è riservata al gestore della piattaforma."
   }
 }

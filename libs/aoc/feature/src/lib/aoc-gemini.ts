@@ -1,11 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import {
-  IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader,
-  IonMenuButton, IonNote, IonProgressBar, IonTitle, IonToolbar,
+  IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonNote, IonProgressBar,
 } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
-import { Spinner } from '@okr/shared-ui';
+import { Header, Spinner } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { formatChf, geminiDayLabel, geminiMonthLabel, geminiRateText } from '@okr/aoc-util';
 
@@ -23,8 +22,8 @@ const BILLING_URL = 'https://console.cloud.google.com/billing';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    Spinner,
-    IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonButton, IonBadge, IonNote,
+    Header, Spinner,
+    IonContent, IonButton, IonBadge, IonNote,
     IonProgressBar, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
   ],
   providers: [AocGeminiStore],
@@ -39,25 +38,36 @@ const BILLING_URL = 'https://console.cloud.google.com/billing';
     p { margin: 8px 0; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
     ion-card { margin: 16px 0 0; }
-    table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-    th, td { padding: 6px 4px; text-align: right; overflow-wrap: anywhere; vertical-align: top; }
-    th:first-child, td:first-child { text-align: left; width: auto; }
-    th:not(:first-child), td:not(:first-child) { width: 5.5rem; }
-    thead th { font-weight: 600; border-bottom: 1px solid var(--ion-color-step-150, #d9d9d9); }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: 6px 2px; text-align: right; overflow-wrap: break-word; vertical-align: top; }
+    th:first-child, td:first-child { text-align: left; }
+    /* number columns: calls 3.25rem, CHF 6rem (fits «CHF 10'000.00»), without-Gemini 4.5rem on wide screens */
+    .calls { width: 3.25rem; }
+    .chf { width: 6rem; }
+    .ai { width: 4.5rem; }
+    thead th { font-weight: 600; font-size: 0.8rem; border-bottom: 1px solid var(--ion-color-step-150, #d9d9d9); }
     tbody tr + tr td { border-top: 1px solid var(--ion-color-step-100, #ececec); }
+    .sub { display: block; font-size: 0.8rem; color: var(--ion-color-medium); }
+    .wide { display: none; }
+    @media (min-width: 600px) {
+      .wide { display: table-cell; }
+      .sub { display: none; }
+    }
+    @media (max-width: 599px) {
+      .wrap { padding: 8px; }
+      ion-card { margin: 12px 0 0; }
+      ion-card-content { padding: 8px; }
+    }
     .notes { margin-top: 24px; }
     .notes p { font-size: 0.85rem; }
   `],
   template: `
-    <ion-header>
-      <ion-toolbar color="secondary">
-        <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title>{{ i18n.title() }}</ion-title>
-      </ion-toolbar>
-    </ion-header>
+    <okr-header [i18n]="{ title: i18n.title() }" />
     <ion-content>
       <div class="wrap">
-        @if (store.failed()) {
+        @if (!store.isOperator()) {
+          <p>{{ i18n.operator_only() }}</p>
+        } @else if (store.failed()) {
           <ion-card>
             <ion-card-content>
               <p>{{ i18n.load_failed() }}</p>
@@ -117,18 +127,21 @@ const BILLING_URL = 'https://console.cloud.google.com/billing';
                 <thead>
                   <tr>
                     <th scope="col">{{ i18n.col_feature() }}</th>
-                    <th scope="col">{{ i18n.col_calls() }}</th>
-                    <th scope="col">{{ i18n.col_chf() }}</th>
-                    <th scope="col">{{ i18n.col_without_ai() }}</th>
+                    <th scope="col" class="calls">{{ i18n.col_calls() }}</th>
+                    <th scope="col" class="chf">{{ i18n.col_chf() }}</th>
+                    <th scope="col" class="ai wide">{{ i18n.col_without_ai() }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (row of store.featureRows(); track row.key) {
                     <tr>
-                      <td>{{ store.featureLabel()[row.key] }}</td>
-                      <td>{{ row.calls }}</td>
-                      <td>{{ amount(row.costChf) }}</td>
-                      <td>{{ row.withoutAi }}</td>
+                      <td>
+                        {{ store.featureLabel()[row.key] }}
+                        <span class="sub">{{ i18n.col_without_ai() }}: {{ row.withoutAi }}</span>
+                      </td>
+                      <td class="calls">{{ row.calls }}</td>
+                      <td class="chf">{{ amount(row.costChf) }}</td>
+                      <td class="ai wide">{{ row.withoutAi }}</td>
                     </tr>
                   }
                 </tbody>
@@ -144,16 +157,16 @@ const BILLING_URL = 'https://console.cloud.google.com/billing';
                   <thead>
                     <tr>
                       <th scope="col">{{ i18n.col_tenant() }}</th>
-                      <th scope="col">{{ i18n.col_calls() }}</th>
-                      <th scope="col">{{ i18n.col_chf() }}</th>
+                      <th scope="col" class="calls">{{ i18n.col_calls() }}</th>
+                      <th scope="col" class="chf">{{ i18n.col_chf() }}</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (row of store.tenantRows(); track row.key) {
                       <tr>
                         <td>{{ row.label }}</td>
-                        <td>{{ row.calls }}</td>
-                        <td>{{ amount(row.costChf) }}</td>
+                        <td class="calls">{{ row.calls }}</td>
+                        <td class="chf">{{ amount(row.costChf) }}</td>
                       </tr>
                     }
                   </tbody>
@@ -172,16 +185,16 @@ const BILLING_URL = 'https://console.cloud.google.com/billing';
                   <thead>
                     <tr>
                       <th scope="col">{{ i18n.col_month() }}</th>
-                      <th scope="col">{{ i18n.col_calls() }}</th>
-                      <th scope="col">{{ i18n.col_chf() }}</th>
+                      <th scope="col" class="calls">{{ i18n.col_calls() }}</th>
+                      <th scope="col" class="chf">{{ i18n.col_chf() }}</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (row of store.previousRows(); track row.month) {
                       <tr>
                         <td>{{ label(row.month) }}</td>
-                        <td>{{ row.calls }}</td>
-                        <td>{{ amount(row.costChf) }}</td>
+                        <td class="calls">{{ row.calls }}</td>
+                        <td class="chf">{{ amount(row.costChf) }}</td>
                       </tr>
                     }
                   </tbody>
@@ -233,8 +246,8 @@ export class AocGemini {
   });
   protected readonly percentText = computed(() => fill(this.i18n.percent(), { percent: this.store.progress()?.percent ?? 0 }));
   protected readonly barColor = computed(() => {
-    const percent = this.store.progress()?.percent ?? 0;
-    return percent >= 100 ? 'danger' : percent >= 80 ? 'warning' : 'primary';
+    const fraction = this.store.progress()?.fraction ?? 0;
+    return fraction >= 1 ? 'danger' : fraction >= 0.8 ? 'warning' : 'primary';
   });
 
   protected readonly raisedText = computed(() => {
@@ -261,7 +274,8 @@ export class AocGemini {
     const control = this.store.control();
     const rate = typeof control?.usdChf === 'number' ? control.usdChf : 0;
     if (!(rate > 0)) return this.i18n.note_no_rate();
-    return fill(this.i18n.note_rate(), { date: geminiDayLabel(control?.usdChfDate ?? ''), rate: geminiRateText(rate) });
+    const date = control?.usdChfDate ? geminiDayLabel(control.usdChfDate) : '';
+    return fill(date ? this.i18n.note_rate() : this.i18n.note_rate_no_date(), { date, rate: geminiRateText(rate) });
   });
   protected readonly indexedText = computed(() => fill(this.i18n.note_indexed(), { count: this.store.indexedDocuments() }));
 }

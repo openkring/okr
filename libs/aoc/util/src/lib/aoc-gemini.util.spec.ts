@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GeminiCounters, GeminiUsageDoc } from '@okr/shared-models';
 
 import {
-  formatChf, geminiControlErrorReason, geminiDayLabel, geminiRateText, geminiFeatureRows, geminiMonthLabel, geminiPreviousMonths, geminiProgress,
+  formatChf, geminiControlErrorReason, geminiLoadState, geminiDayLabel, geminiRateText, geminiFeatureRows, geminiMonthLabel, geminiPreviousMonths, geminiProgress,
   geminiProjectionChf, geminiRaisedLimit, geminiRefusedDays, geminiTenantRows, geminiUtcMonth, parseChfAmount,
 } from './aoc-gemini.util';
 
@@ -102,9 +102,20 @@ describe('geminiProgress', () => {
     expect(geminiProgress(5, NaN)).toBeUndefined();
   });
 
-  it('rounds the percent and keeps the bar in range', () => {
+  it('keeps the bar in range', () => {
     expect(geminiProgress(12.4, 20)).toEqual({ percent: 62, fraction: 0.62 });
     expect(geminiProgress(0, 20)).toEqual({ percent: 0, fraction: 0 });
+  });
+
+  it('rounds down below the limit, so «100 %» always means reached', () => {
+    expect(geminiProgress(19.92, 20)?.percent).toBe(99);
+    expect(geminiProgress(19.92, 20)?.fraction).toBeCloseTo(0.996, 9);
+    expect(geminiProgress(19.999, 20)?.percent).toBe(99);
+    expect(geminiProgress(20, 20)?.percent).toBe(100);
+  });
+
+  it('rounds to the nearest above the limit', () => {
+    expect(geminiProgress(20.2, 20)?.percent).toBe(101);
   });
 
   it('shows the real percent above 100 but never overfills the bar', () => {
@@ -260,5 +271,20 @@ describe('geminiRateText', () => {
     expect(geminiRateText(0.8)).toBe('0.8');
     expect(geminiRateText(0.79123456)).toBe('0.7912');
     expect(geminiRateText(1)).toBe('1');
+  });
+});
+
+describe('geminiLoadState', () => {
+  it('is ready with data, also from the cache', () => {
+    expect(geminiLoadState(true, true)).toBe('ready');
+    expect(geminiLoadState(true, false)).toBe('ready');
+  });
+
+  it('is ready for nothing only when the server said so', () => {
+    expect(geminiLoadState(false, false)).toBe('ready');
+  });
+
+  it('keeps waiting when nothing came and it is only the cache', () => {
+    expect(geminiLoadState(false, true)).toBe('loading');
   });
 });

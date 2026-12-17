@@ -1,5 +1,5 @@
 import { AvatarInfo, GeminiControlDoc, GeminiUsageDoc, GeminiWarning } from '@okr/shared-models';
-import { OPERATOR_TENANT_ID, geminiLimitChf, usdToChf } from '@okr/shared-util-core';
+import { OPERATOR_TENANT_ID, geminiLimitChf, geminiLimitReached, usdToChf } from '@okr/shared-util-core';
 import { warningsToClaim } from './usage.util';
 
 export type GeminiControlRequest =
@@ -92,7 +92,7 @@ export function nextControl(
 
   const limit = geminiLimitChf(current, month);
   const costChf = usdToChf(usage?.costUsd ?? 0, current);
-  const limitReached = limit > 0 && costChf >= limit;
+  const limitReached = geminiLimitReached(costChf, limit);
   const cleared = { ...current, manualBlock: false, blockedAt: '' };
   if (!limitReached) return cleared;
   if (req.limitChf === undefined) throw new ControlError('limit-needed');

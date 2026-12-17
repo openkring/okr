@@ -59,7 +59,9 @@ export function geminiMonthLabel(month: string, locale: string): string {
 export function geminiProgress(costChf: number, limitChf: number): { percent: number; fraction: number } | undefined {
   if (!(limitChf > 0) || !Number.isFinite(limitChf)) return undefined;
   const ratio = num(costChf) / limitChf;
-  return { percent: Math.round(ratio * 100), fraction: Math.min(1, ratio) };
+  // below the limit round down: «100 %» must mean reached; the epsilon keeps 0.62 * 100 from landing on 61
+  const percent = ratio < 1 ? Math.floor(ratio * 100 + 1e-9) : Math.round(ratio * 100);
+  return { percent, fraction: Math.min(1, ratio) };
 }
 
 /** The limit raised for this month, if there is one. */
@@ -162,4 +164,12 @@ export function geminiDayLabel(storeDate: string): string {
 /** The exchange rate with up to four decimals. */
 export function geminiRateText(rate: number): string {
   return String(Number(num(rate).toFixed(4)));
+}
+
+/**
+ * What a read says for the page. A missing document or an empty list that comes only from the local cache is not an
+ * answer (offline, cold start): keep waiting for the server. Data from the cache may be shown.
+ */
+export function geminiLoadState(hasData: boolean, fromCache: boolean): 'loading' | 'ready' {
+  return hasData || !fromCache ? 'ready' : 'loading';
 }
