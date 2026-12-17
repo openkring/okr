@@ -51,6 +51,7 @@ import { RagStore } from './rag-section.store';
         .source-row { display: flex; align-items: center; gap: 4px; }
         .source-row a { font-size: 0.78rem; color: var(--ion-color-medium); display: flex; align-items: center; gap: 4px; text-decoration: none; flex: 1; }
         .source-row a:hover { text-decoration: underline; }
+        .source-row .plain { font-size: 0.78rem; color: var(--ion-color-medium); display: flex; align-items: center; gap: 4px; flex: 1; }
         .source-row ion-icon { font-size: 0.9rem; flex-shrink: 0; }
         .source-row ion-button { --padding-start: 4px; --padding-end: 4px; margin: 0; }
         .file-pick-label { cursor: pointer; display: flex; align-items: center; color: var(--ion-color-primary); padding: 4px; }
@@ -158,13 +159,20 @@ import { RagStore } from './rag-section.store';
                                         <div class="sources">
                                             @for (source of entry.sources; track source.uri) {
                                                 <div class="source-row">
-                                                    <a [href]="source.url" target="_blank" rel="noopener">
-                                                        <ion-icon src="{{ 'document' | svgIcon }}" />
-                                                        {{ source.title }}
-                                                    </a>
-                                                    <ion-button fill="clear" size="small" (click)="downloadFile(source)">
-                                                        <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
-                                                    </ion-button>
+                                                    @if (source.url) {
+                                                        <a [href]="source.url" target="_blank" rel="noopener">
+                                                            <ion-icon src="{{ 'document' | svgIcon }}" />
+                                                            {{ source.title }}
+                                                        </a>
+                                                        <ion-button fill="clear" size="small" (click)="downloadFile(source)">
+                                                            <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
+                                                        </ion-button>
+                                                    } @else {
+                                                        <span class="plain">
+                                                            <ion-icon src="{{ 'document' | svgIcon }}" />
+                                                            {{ source.title }}
+                                                        </span>
+                                                    }
                                                 </div>
                                             }
                                         </div>

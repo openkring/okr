@@ -106,18 +106,13 @@ export class ContractEditModal {
       const { abstract, withoutAi } = await this.documentService.summarize(c.okey);
       // a text composed from the fields is not an AI text: a former 'ai' label must not stay on it
       this.apply({ abstract, abstractSource: withoutAi === true ? 'manual' : 'ai' });
-      if (withoutAi === true) void this.showWithoutAiNote();
+      if (withoutAi === true) void showToast(this.toastController, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS);
     } catch (error) {
       console.error('ContractEditModal.summarize', error);
       this.summarizeError.set(this.i18n.summarizeError());
     } finally {
       this.summarizing.set(false);
     }
-  }
-
-  /** After the text is in the form; not awaited by the caller, so the form is never held back. */
-  private async showWithoutAiNote(): Promise<void> {
-    await showToast(this.toastController, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS);
   }
 
   private apply(patch: Partial<ContractModel>): void {

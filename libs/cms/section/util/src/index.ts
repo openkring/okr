@@ -119,3 +119,4 @@ export * from './lib/timeline-view.util';
 export * from './lib/timeline-section.validations';
 export * from './lib/timeline-editor.util';
 export * from './lib/section-inline-text.util';
+export * from './lib/rag-sources.util';

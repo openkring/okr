@@ -8,7 +8,7 @@ import { map } from 'rxjs/operators';
 
 import { AppStore } from '@okr/shared-feature';
 import { DocumentModel } from '@okr/shared-models';
-import { I18nService, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
+import { I18nService } from '@okr/shared-i18n';
 import { showToast } from '@okr/shared-util-angular';
 import { isPdf, sanitizeFileName } from '@okr/shared-util-core';
 
@@ -17,7 +17,7 @@ import { UploadService } from '@okr/avatar-data-access';
 import { DocumentService } from '@okr/content-document-data-access';
 import { buildDocumentModel } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
-import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
+import { matchRagSources, RagSource, SECTION_I18N_KEYS } from '@okr/cms-section-util';
 import { activeFirebaseApp } from '@okr/shared-config';
 
 const RAG_FOLDER_KEY = 'rag';
@@ -27,13 +27,6 @@ const PDF_WARNING_DURATION = 8000;
 export interface RagMessage {
     role: 'user' | 'model';
     text: string;
-}
-
-export interface RagSource {
-    title: string;
-    uri: string;
-    /** Firebase Storage download URL of the matching RAG document, if found. */
-    url?: string;
 }
 
 export interface RagChatEntry {
@@ -72,7 +65,6 @@ export const RagStore = signalStore(
         documentService: inject(DocumentService),
         folderService: inject(FolderService),
         toastController: inject(ToastController),
-        i18nService: inject(I18nService),
         i18n: inject(I18nService).translateAll(SECTION_I18N_KEYS)
     })),
     withProps((store) => ({
@@ -168,33 +160,11 @@ export const RagStore = signalStore(
                 });
 
                 const { withoutAi } = result.data;
-                let { answer } = result.data;
+                const { answer } = result.data;
 
-                // Match each source to a RAG document by filename and attach its
-                // Firebase Storage download URL. Deduplicate by URL so the same
-                // document cited multiple times only appears once.
-                const docs = store.ragDocuments();
-                const seen = new Set<string>();
-                const sources: RagSource[] = result.data.sources
-                    .map(source => {
-                        const fileName = source.title;
-                        // the plain search (without Gemini) names the document by its path: that is exact, the file name is not
-                        const match = docs.find(doc => !!source.uri && doc.fullPath === source.uri)
-                            ?? docs.find(doc => doc.fullPath.split('/').pop() === fileName);
-                        return match?.url ? { ...source, url: match.url } : source;
-                    })
-                    .filter(source => {
-                        if (!source.url) return false;
-                        if (seen.has(source.url)) return false;
-                        seen.add(source.url);
-                        return true;
-                    });
-
-                // The server found documents, but none is known here (list not loaded, or no file link): its
-                // sentence «Diese Dokumente passen …» would point at nothing, so only the note stays.
-                if (withoutAi === true && result.data.sources.length > 0 && sources.length === 0) {
-                    answer = await store.i18nService.translateOnce(WITHOUT_AI_I18N_KEY);
-                }
+                // Link each source to a RAG document (see matchRagSources: Gemini sources go by file name and
+                // need a link, the plain search keeps every document it found).
+                const sources = matchRagSources(result.data.sources, store.ragDocuments(), withoutAi === true);
 
                 void store.activityService.log('rag', 'ask', store.currentUser() ?? undefined, question);
                 // An answer without Gemini is shown, but kept out of the history that goes to Gemini later:
