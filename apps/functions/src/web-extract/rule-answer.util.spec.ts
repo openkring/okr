@@ -61,6 +61,7 @@ describe('ruleAnswer: social links', () => {
     'https://www.facebook.com/v12.0/dialog/oauth', 'https://www.instagram.com/oauth/authorize', 'https://www.facebook.com/about/privacy',
     'https://www.facebook.com/policy.php', 'https://help.instagram.com/123', 'https://www.linkedin.com/legal/privacy', 'https://developers.facebook.com/docs',
     'https://business.facebook.com/muster', 'https://www.youtube.com/@muster/shorts/abc', 'https://www.linkedin.com/company/muster/posts/x',
+    'https://www.facebook.com/muster/photos/123', 'https://www.instagram.com/muster/p/ABC', 'https://www.facebook.com/groups/muster/members/9',
   ])('skips %s', (href) => {
     expect(web(href)).toEqual([]);
   });
@@ -70,7 +71,9 @@ describe('ruleAnswer: social links', () => {
     'https://www.facebook.com/profile.php?id=123', 'https://www.instagram.com/muster/', 'https://x.com/muster', 'https://www.tiktok.com/@muster',
     'https://www.youtube.com/@muster', 'https://www.youtube.com/@muster/videos', 'https://www.youtube.com/channel/UC1', 'https://www.youtube.com/c/muster',
     'https://www.youtube.com/user/muster', 'https://www.linkedin.com/company/muster/about', 'https://www.linkedin.com/in/anna', 'https://www.linkedin.com/school/muster',
-    'https://www.linkedin.com/showcase/muster',
+    'https://www.linkedin.com/showcase/muster', 'https://www.facebook.com/muster/photos', 'https://www.facebook.com/muster/about/', 'https://www.facebook.com/muster/events',
+    'https://www.facebook.com/groups/muster/members', 'https://www.instagram.com/muster/reels/', 'https://x.com/muster/media', 'https://www.linkedin.com/in/anna/de',
+    'https://www.linkedin.com/company/muster/mycompany', 'https://www.tiktok.com/@muster/live',
   ])('keeps %s as it stands', (href) => {
     expect(web(href)).toEqual([href]);
   });
@@ -113,7 +116,7 @@ describe('ruleAnswer: structured data', () => {
     const data = { '@type': 'Organization', name: 'Club', address: { '@type': 'PostalAddress', streetAddress: street, postalCode: '8001', addressLocality: city } };
     const postal = validate([site('Willkommen', ld(data))]).addresses.find((a) => a.channel === 'postal');
     expect(postal).toMatchObject({ zipCode: '8001', streetNumber: street.endsWith('Postfach') ? '' : '12' });
-    expect(postal?.city.replace(/\s/g, '')).toBe(city.replace(/[\s\u00ad]/g, ''));
+    expect(postal?.city).toBe('Zürich');
   });
   it('keeps what a second block beyond the 10,000 character cap says', () => {
     const page = site('x', ld({ '@type': 'WebPage', name: 'x', description: 'y'.repeat(9900) }) + ld(org));
@@ -150,11 +153,22 @@ describe('ruleAnswer: structured data', () => {
     expect(values(ruleAnswer([site('x', ld({ email: 'u@a.org' }))]), 'email')).toEqual(['u@a.org']);
     expect(values(ruleAnswer([site('x', ld({ '@type': 'Zunft', email: 'z@a.org' }))]), 'email')).toEqual([]);
   });
-  it('reads all of a @graph up to 100 objects, and cuts a mailto at the question mark', () => {
-    const graph = Array.from({ length: 60 }, (_, i) => ({ '@type': 'LocalBusiness', name: `B${i}`, email: i === 59 ? 'last@a.org?subject=1' : `m${i}@a.org` }));
-    const page = site('x', ld({ '@graph': graph }));
-    expect(ruleAnswer([page])['addresses']).toHaveLength(5);
-    expect(values(ruleAnswer([site('x', ld({ '@graph': graph.slice(55) }))]), 'email')).toContain('last@a.org');
+  it('reads a @graph up to 100 objects (one e-mail at position 60), and cuts a mailto at the question mark', () => {
+    const graph = Array.from({ length: 60 }, (_, i) => ({ '@type': 'LocalBusiness', name: `B${i}`, ...(i === 59 ? { email: 'last@a.org?subject=1' } : {}) }));
+    expect(values(ruleAnswer([site('x', ld({ '@graph': graph }))]), 'email')).toEqual(['last@a.org']);
+  });
+  it.each([['Organization', 'Place'], ['LocalBusiness', 'Place'], ['Place', 'Organization', 'SportsClub']])('keeps an organisation that is also typed %s', (...types) => {
+    const page = site('x', ld({ '@type': types, name: 'Club Muster', email: 'club@a.org' }));
+    expect(values(ruleAnswer([page]), 'email')).toEqual(['club@a.org']);
+    expect(siteFacts([page]).name).toBe('Club Muster');
+  });
+  it('does not keep a Person that is also typed as a place of business', () => {
+    expect(values(ruleAnswer([site('x', ld({ '@type': ['Person', 'LocalBusiness'], name: 'Anna', email: 'anna@a.org' }))]), 'email')).toEqual([]);
+  });
+  it.each(['EventVenue', 'EventSeries', 'Park', 'Residence', 'Service', 'MusicEvent', 'OpinionNewsArticle'])('does not take %s with a name and contact data for an organisation', (type) => {
+    const page = site('x', ld({ '@type': type, name: 'Halle Z', email: 'h@a.org', telephone: '044 111 22 33' }));
+    expect(ruleAnswer([page])['addresses']).toEqual([]);
+    expect(siteFacts([page]).name).toBe('');
   });
   it('does not read nested persons', () => {
     const answer = ruleAnswer([site('x', ld({ '@type': 'Organization', name: 'Club', employee: [{ '@type': 'Person', email: 'p@a.org', telephone: '044 999 88 77' }], founder: { email: 'f@a.org' } }))]);

@@ -60,7 +60,7 @@ type Raw = Record<string, unknown>;
 const asRecord = (value: unknown): Raw => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Raw) : {});
 const asList = (value: unknown): Raw[] => (Array.isArray(value) ? value.map(asRecord) : []);
 function asText(value: unknown, max = 100): string {
-  return typeof value === 'string' ? value.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, max) : '';
+  return typeof value === 'string' ? value.replace(/\p{Cf}+/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, max) : '';
 }
 const fold = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ');
 
@@ -68,8 +68,11 @@ const MAX_JSON_VALUES = 3000;
 const MAX_JSON_NODES = 5000;
 const MAX_JSON_CHARS = 300_000;
 
-/** The value as ruleAnswer returns it: control characters and white space become one space. */
-const normal = (value: string | number): string => String(value).slice(0, 4000).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, 1000);
+/** The value as ruleAnswer returns it: invisible format characters (soft hyphen) vanish, control characters and white space become one space. */
+const normal = (value: string | number): string => String(value).slice(0, 4000).replace(/\p{Cf}+/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, 1000);
+
+/** Joins the values among themselves and to the page text. `normal` turns every control character into a space, so no value holds it, and `fold` leaves it. */
+const SEPARATOR = '\u0001';
 
 /**
  * The decoded strings and numbers of the structured-data blocks that parse, one per entry. The page text holds the encoded block
@@ -105,13 +108,15 @@ class PageFacts {
 
   public constructor(pages: PageContent[]) {
     const values = jsonValues(pages.flatMap((p) => p.jsonLd));
-    const raw = [...pages.map((p) => p.text), ...values].join('\n');
+    const raw = pages.map((p) => p.text).join('\n');
     // «info (at) verein.ch» is the same address as the one the model writes out
-    this.text = fold(raw.replace(/ ?[[(] ?(?:at|ät) ?[\])] ?/gi, '@').replace(/ ?[[(] ?(?:dot|punkt) ?[\])] ?/gi, '.'));
-    this.digitLines = raw.split('\n').map((line) => line.replace(/\D/g, '')).filter((line) => line.length >= 7);
+    const readable = (text: string): string => fold(text.replace(/ ?[[(] ?(?:at|ät) ?[\])] ?/gi, '@').replace(/ ?[[(] ?(?:dot|punkt) ?[\])] ?/gi, '.'));
+    const pageText = readable(raw);
+    this.text = [pageText, ...values.map(readable)].join(SEPARATOR);
+    this.digitLines = [...raw.split('\n'), ...values].map((line) => line.replace(/\D/g, '')).filter((line) => line.length >= 7);
     this.images = new Set(pages.flatMap((p) => p.images.map((i) => i.url)));
     this.urls = new Set([...pages.flatMap((p) => p.links.map((l) => bareUrl(l.url))), ...values.filter((v) => /^https?:\/\//i.test(v)).map(bareUrl)]);
-    this.dates = collectDates(this.text);
+    this.dates = collectDates(pageText);
   }
 
   public has(value: string): boolean { return this.text.includes(fold(value)); }

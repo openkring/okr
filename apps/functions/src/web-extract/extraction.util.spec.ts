@@ -17,6 +17,22 @@ describe('validateExtraction: dates', () => {
   });
 });
 
+describe('validateExtraction: structured data values stay apart', () => {
+  it('does not read a date from separate numbers and words', () => {
+    expect(run({ date: '1982-03-14' }, [page('', { jsonLd: ['{"y":1982,"m":"März","d":14}'] })]).date).toBe('');
+  });
+  it('does not join two values into one street', () => {
+    const pages = [page('', { jsonLd: ['{"a":"Seestrasse","b":"Muster","c":"Bern","d":"3000"}'] })];
+    const answer = { addresses: [{ channel: 'postal', zipCode: '3000', city: 'Bern', streetName: 'Muster Seestrasse' }] };
+    expect(run(answer, pages).addresses).toEqual([]);
+    expect(run({ addresses: [{ channel: 'postal', zipCode: '3000', city: 'Bern', streetName: 'Seestrasse' }] }, pages).addresses).toHaveLength(1);
+  });
+  it('does not join the page text with the first value', () => {
+    const pages = [page('Bern 3000 Seestrasse', { jsonLd: ['"12"'] })];
+    expect(run({ addresses: [{ channel: 'postal', zipCode: '3000', city: 'Bern', streetName: 'Seestrasse 12' }] }, pages).addresses).toEqual([]);
+  });
+});
+
 describe('validateExtraction: addresses', () => {
   const text = 'Kontakt: info@a.org, Tel. 044 / 211 22 33\nBahnhofstrasse 1, 8001 Zürich\nvorstand (at) a.org';
   const values = (addresses: unknown[]) => run({ addresses }, [page(text)]).addresses.map((a) => a.value || `${a.zipCode} ${a.city} ${a.countryCode}`);

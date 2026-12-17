@@ -28,7 +28,7 @@ const fold = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/
 
 function clean(value: unknown, max = 100): string {
   const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
-  return typeof raw === 'string' ? raw.slice(0, max * 4).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, max) : '';
+  return typeof raw === 'string' ? raw.slice(0, max * 4).replace(/\p{Cf}+/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, max) : '';
 }
 
 /** At most `MAX_PER_CHANNEL` values, in the order they come, each once. */
@@ -76,8 +76,14 @@ const INSTAGRAM_RESERVED = new Set(['p', 'reel', 'reels', 'tv', 'stories', 'expl
   'developer', 'privacy', 'directory', 'emailsignup', 'login', 'share', 'api', 'press', 'terms', 'locations']);
 const X_RESERVED = new Set(['i', 'intent', 'share', 'home', 'login', 'signup', 'search', 'explore', 'hashtag', 'compose', 'settings', 'messages',
   'notifications', 'tos', 'privacy', 'about', 'download', 'account']);
-const LINKEDIN_TABS = new Set(['about', 'posts', 'jobs', 'people', 'life', 'events', 'videos', 'products']);
+const LINKEDIN_TABS = new Set(['about', 'posts', 'jobs', 'people', 'life', 'events', 'videos', 'products', 'mycompany']);
 const YOUTUBE_TABS = new Set(['videos', 'shorts', 'streams', 'live', 'playlists', 'community', 'about', 'featured', 'channels', 'releases', 'podcasts', 'store']);
+const FACEBOOK_TABS = new Set(['about', 'photos', 'videos', 'events', 'posts', 'reviews', 'community', 'mentions', 'reels', 'friends', 'followers', 'following', 'likes',
+  'services', 'shop', 'offers', 'jobs']);
+const FACEBOOK_GROUP_TABS = new Set(['members', 'about', 'events', 'media', 'files', 'discussion', 'photos', 'videos']);
+const INSTAGRAM_TABS = new Set(['reels', 'tagged', 'guides', 'followers', 'following', 'saved']);
+const X_TABS = new Set(['media', 'with_replies', 'likes', 'highlights', 'followers', 'following', 'articles', 'lists', 'verified_followers']);
+const TIKTOK_TABS = new Set(['live', 'followers', 'following']);
 
 function platformOf(host: string): Platform | undefined {
   for (const [domain, platform] of PLATFORMS) {
@@ -87,31 +93,34 @@ function platformOf(host: string): Platform | undefined {
   return undefined;
 }
 
-/** A profile, a page or a channel: what a member would put under «web». Everything else (posts, share and login links, policies) is not. */
+/** One tab of a profile after its handle; a tab followed by an id is content, not a profile. */
+const oneTab = (rest: string[], tabs: Set<string>): boolean => rest.length === 0 || (rest.length === 1 && tabs.has(rest[0] ?? ''));
+
+/** A profile, a page or a channel with at most one of its own tabs: what a member would put under «web». Everything else (posts, share and login links, policies) is not. */
 function isProfile(platform: Platform, segments: string[], url: URL): boolean {
   const [first = '', second = ''] = segments;
+  const rest = segments.slice(1);
   switch (platform) {
     case 'linkedin':
-      if (first === 'in') return segments.length === 2;
-      return ['company', 'school', 'showcase'].includes(first) && segments.length >= 2 && (segments.length === 2 || (segments.length === 3 && LINKEDIN_TABS.has(segments[2] ?? '')));
+      if (first === 'in') return !!second && (rest.length === 1 || (rest.length === 2 && /^[a-z]{2}$/.test(rest[1] ?? '')));
+      return ['company', 'school', 'showcase'].includes(first) && !!second && oneTab(segments.slice(2), LINKEDIN_TABS);
     case 'youtube': {
-      const rest = first.startsWith('@') && first.length > 1 ? segments.slice(1) : ['channel', 'c', 'user'].includes(first) && second ? segments.slice(2) : undefined;
-      return !!rest && (rest.length === 0 || (rest.length === 1 && YOUTUBE_TABS.has(rest[0] ?? '')));
+      const after = first.startsWith('@') && first.length > 1 ? rest : ['channel', 'c', 'user'].includes(first) && second ? segments.slice(2) : undefined;
+      return !!after && oneTab(after, YOUTUBE_TABS);
     }
     case 'tiktok':
-      return segments.length === 1 && /^@[\w.]{1,40}$/.test(first);
+      return /^@[\w.]{1,40}$/.test(first) && oneTab(rest, TIKTOK_TABS);
     case 'instagram':
-      return segments.length === 1 && /^[a-z0-9._]{1,30}$/.test(first) && !INSTAGRAM_RESERVED.has(first);
+      return /^[a-z0-9._]{1,30}$/.test(first) && !INSTAGRAM_RESERVED.has(first) && oneTab(rest, INSTAGRAM_TABS);
     case 'x':
-      return segments.length === 1 && /^[a-z0-9_]{1,15}$/.test(first) && !X_RESERVED.has(first);
+      return /^[a-z0-9_]{1,15}$/.test(first) && !X_RESERVED.has(first) && oneTab(rest, X_TABS);
     case 'facebook':
-      if (segments.length === 1) {
-        if (first === 'profile.php') return /^\d+$/.test(url.searchParams.get('id') ?? '');
-        return /^[a-z0-9._-]{1,80}$/.test(first) && !FACEBOOK_RESERVED.has(first) && !/^v\d+(?:\.\d+)?$/.test(first);
-      }
-      if (first === 'groups' || first === 'p') return segments.length === 2;
+      if (first === 'profile.php') return segments.length === 1 && /^\d+$/.test(url.searchParams.get('id') ?? '');
+      if (first === 'groups') return !!second && oneTab(segments.slice(2), FACEBOOK_GROUP_TABS);
+      if (first === 'p') return segments.length === 2;
       if (first === 'pages') return segments.length === 2 || segments.length === 3;
-      return first === 'people' && segments.length === 3;
+      if (first === 'people') return segments.length === 3;
+      return /^[a-z0-9._-]{1,80}$/.test(first) && !FACEBOOK_RESERVED.has(first) && !/^v\d+(?:\.\d+)?$/.test(first) && oneTab(rest, FACEBOOK_TABS);
   }
 }
 
@@ -151,17 +160,15 @@ function splitStreet(value: unknown): { streetName: string; streetNumber: string
 const ORG_TYPES = new Set(['ngo', 'professionalservice', 'sportsteam', 'performinggroup', 'musicgroup', 'theatergroup', 'dancegroup', 'airline',
   'consortium', 'dentist', 'physician', 'hospital', 'pharmacy', 'library', 'museum', 'restaurant', 'hotel', 'bank', 'gym', 'church', 'bakery']);
 const ORG_ENDINGS = /(organi[sz]ation|business|club|corporation|school|store|shop|party|agency|clinic|pub|location|association|center|centre|firm|studio|theater|cinema)$/;
-/** Whatever they carry, these are no organisation: their contact data belongs to a person, a place or the content. */
+/** Whatever they carry, these are no organisation: their contact data belongs to a person, a place or the content. Events, series, venues and articles by ending. */
 const NOT_ORGANISATIONS = new Set([
   'person', 'place', 'city', 'country', 'state', 'administrativearea', 'continent', 'geocoordinates', 'geoshape', 'landform', 'bodyofwater', 'mountain',
+  'park', 'residence', 'service',
   'website', 'webpage', 'aboutpage', 'contactpage', 'collectionpage', 'itempage', 'profilepage', 'searchresultspage', 'faqpage', 'checkoutpage', 'qapage',
   'medicalwebpage', 'webpageelement', 'sitenavigationelement', 'wpheader', 'wpfooter', 'wpsidebar', 'wpadblock',
-  'article', 'newsarticle', 'blogposting', 'socialmediaposting', 'techarticle', 'scholarlyarticle', 'report', 'liveblogposting', 'satiricalarticle',
-  'analysisnewsarticle', 'opinionnewsarticle', 'reportagenewsarticle', 'reviewnewsarticle', 'backgroundnewsarticle', 'advertisercontentarticle',
-  'event', 'sportsevent', 'musicevent', 'businessevent', 'educationevent', 'socialevent', 'courseinstance', 'exhibitionevent', 'festival', 'theaterevent',
-  'visualartsevent', 'danceevent', 'comedyevent', 'screeningevent', 'foodevent', 'childrensevent', 'literaryevent', 'saleevent', 'publicationevent',
-  'hackathon', 'deliveryevent', 'product', 'offer', 'breadcrumblist', 'imageobject', 'videoobject',
+  'report', 'festival', 'courseinstance', 'hackathon', 'product', 'offer', 'breadcrumblist', 'imageobject', 'videoobject',
 ]);
+const NOT_ORGANISATION_ENDINGS = /(event|series|venue|article|posting)$/;
 
 /** `https://schema.org/Person`, `schema:Person` and `Person` are the same type. */
 function typesOf(record: Raw): string[] {
@@ -174,8 +181,10 @@ const nameOf = (record: Raw): string => clean(many(own(record, 'name')).find((na
 /** An organisation: of a known kind, or with a name and any contact value, and not one of the excluded kinds. */
 function isOrganisation(record: Raw): boolean {
   const types = typesOf(record);
-  if (types.some((type) => NOT_ORGANISATIONS.has(type))) return false;
+  if (types.includes('person')) return false;
+  // «Organization» and «Place» together is a club with a clubhouse
   if (types.some((type) => ORG_TYPES.has(type) || ORG_ENDINGS.test(type))) return true;
+  if (types.some((type) => NOT_ORGANISATIONS.has(type) || NOT_ORGANISATION_ENDINGS.test(type))) return false;
   return nameOf(record) !== '' && ['telephone', 'email', 'address'].some((key) => hasValue(own(record, key)));
 }
 
