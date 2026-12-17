@@ -139,6 +139,11 @@ describe('planControl', () => {
     });
   });
 
+  it('logs a limit only when it was applied', () => {
+    const ignored = planControl(control({ manualBlock: true, blockedAt: AT, raisedLimitChf: 40, raisedMonth: MONTH }), usage(BELOW), { action: 'unblock', limitChf: 40 }, MONTH, AT);
+    expect(ignored.activity).toEqual({ action: 'gemini-unblock', payload: {} });
+  });
+
   it('claims the warnings a lowered budget crosses, once', () => {
     const lowered = planControl(control(), usage(BELOW), { action: 'budget', budgetChf: 8 }, MONTH, AT);
     expect(lowered.claimed).toEqual([{ percent: 80, limitChf: 8, at: AT }, { percent: 100, limitChf: 8, at: AT }]);

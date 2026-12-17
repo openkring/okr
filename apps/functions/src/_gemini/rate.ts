@@ -1,6 +1,7 @@
 import { GeminiControlCollection, GeminiControlKey } from '@okr/shared-models';
 import { logger } from 'firebase-functions/v2';
 import { FieldPath, getFirestore } from 'firebase-admin/firestore';
+import { snbFromMonth } from '../exchange-rate/snb-csv.util';
 
 export interface RateDeps {
   newestUsdChf(): Promise<{ rate: number; date: string } | undefined>;
@@ -23,23 +24,37 @@ export function makeRunGeminiRate(deps: RateDeps): () => Promise<void> {
   };
 }
 
+const ID_PREFIX = 'USD-CHF-';
+
+/** Ascending range of document ids `USD-CHF-<yyyymmdd>` from the first day of the oldest kept month to the end of the prefix. */
+export function rateIdRange(nowMs: number): { from: string; to: string } {
+  return { from: `${ID_PREFIX}${snbFromMonth(nowMs).replace('-', '')}01`, to: 'USD-CHF.' };
+}
+
+/** The newest usable USD to CHF row of the SNB: right source and direction, a finite rate above 0, a StoreDate. */
+export function pickNewestUsdChf(rows: Record<string, unknown>[]): { rate: number; date: string } | undefined {
+  let best: { rate: number; date: string } | undefined;
+  for (const row of rows) {
+    const { rate, date } = row;
+    if (row['source'] !== 'snb' || row['fromCurrency'] !== 'USD' || row['toCurrency'] !== 'CHF') continue;
+    if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) continue;
+    if (typeof date !== 'string' || !/^\d{8}$/.test(date)) continue;
+    if (!best || date > best.date) best = { rate, date };
+  }
+  return best;
+}
+
 export const runGeminiRate = makeRunGeminiRate({
   async newestUsdChf() {
-    // document ids are `USD-CHF-<date>-snb`: an id range, newest first, needs no composite index
+    // document ids are `USD-CHF-<date>-snb`. An ascending id range is the default order of a collection, so it needs no
+    // index (a descending one would); about 24 rows come back and the newest is picked here.
+    const { from, to } = rateIdRange(Date.now());
     const snap = await getFirestore()
       .collection('exchange-rates')
-      .where(FieldPath.documentId(), '>=', 'USD-CHF-')
-      .where(FieldPath.documentId(), '<', 'USD-CHF.')
-      .orderBy(FieldPath.documentId(), 'desc')
-      .limit(20)
+      .where(FieldPath.documentId(), '>=', from)
+      .where(FieldPath.documentId(), '<', to)
       .get();
-    for (const doc of snap.docs) {
-      const row = doc.data();
-      if (row['source'] === 'snb' && row['fromCurrency'] === 'USD' && row['toCurrency'] === 'CHF') {
-        return { rate: Number(row['rate']), date: String(row['date'] ?? '') };
-      }
-    }
-    return undefined;
+    return pickNewestUsdChf(snap.docs.map((doc) => doc.data()));
   },
   async save(rate, date) {
     await getFirestore().collection(GeminiControlCollection).doc(GeminiControlKey).set({ usdChf: rate, usdChfDate: date }, { merge: true });

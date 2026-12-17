@@ -23,7 +23,7 @@ function deps(over: Partial<WarningDeps> = {}): WarningDeps {
     pageUrl: vi.fn(async () => 'https://app.bka.example/aoc/gemini'),
     recipients: vi.fn(async () => ['a@example.org', 'b@example.org']),
     send: vi.fn(async () => true),
-    logAutoBlock: vi.fn(async () => undefined),
+    claim: vi.fn(async () => true),
     ...over,
   };
 }
@@ -48,13 +48,41 @@ describe('handleUsageWritten', () => {
     const d = deps();
     await handleUsageWritten(usage(), usage({ warnings: [w80] }), d);
     expect(d.send).toHaveBeenCalledTimes(2);
-    expect(d.logAutoBlock).not.toHaveBeenCalled();
+    expect(d.claim).toHaveBeenCalledTimes(1);
+    expect(d.claim).toHaveBeenCalledWith(expect.objectContaining({ action: 'gemini-warning' }));
   });
 
-  it('a new 100 % warning also writes the automatic block row', async () => {
+  it('a new 100 % warning claims the automatic block row', async () => {
     const d = deps();
     await handleUsageWritten(usage({ warnings: [w80] }), usage({ warnings: [w80, w100] }), d);
-    expect(d.logAutoBlock).toHaveBeenCalledTimes(1);
+    expect(d.claim).toHaveBeenCalledTimes(1);
+    expect(d.claim).toHaveBeenCalledWith(expect.objectContaining({ action: 'gemini-auto-block' }));
+  });
+
+  it('the same event delivered twice mails once: the second claim finds the row', async () => {
+    const claimed = new Set<string>();
+    const claim = vi.fn(async (item: { id: string }) => !claimed.has(item.id) && !!claimed.add(item.id));
+    const d = deps({ claim });
+    await handleUsageWritten(usage({ warnings: [w80] }), usage({ warnings: [w80, w100] }), d);
+    await handleUsageWritten(usage({ warnings: [w80] }), usage({ warnings: [w80, w100] }), d);
+    expect(d.send).toHaveBeenCalledTimes(2); // two recipients, once
+  });
+
+  it('two events with different limits both mail', async () => {
+    const claimed = new Set<string>();
+    const claim = vi.fn(async (item: { id: string }) => !claimed.has(item.id) && !!claimed.add(item.id));
+    const d = deps({ claim });
+    const raised = { percent: 100 as const, limitChf: 40, at: '20261218000000' };
+    await handleUsageWritten(usage(), usage({ warnings: [w100] }), d);
+    await handleUsageWritten(usage({ warnings: [w100] }), usage({ warnings: [w100, raised] }), d);
+    expect(d.send).toHaveBeenCalledTimes(4);
+  });
+
+  it('an error of the claim other than "exists" is logged and the mail still goes out', async () => {
+    const d = deps({ claim: vi.fn(async () => { throw new Error('unavailable'); }) });
+    await handleUsageWritten(usage(), usage({ warnings: [w80] }), d);
+    expect(error).toHaveBeenCalled();
+    expect(d.send).toHaveBeenCalledTimes(2);
   });
 
   it('one failed or throwing recipient does not stop the others', async () => {
@@ -72,10 +100,17 @@ describe('handleUsageWritten', () => {
     expect(error).toHaveBeenCalled();
   });
 
-  it('still writes the automatic block row when nobody can be mailed', async () => {
+  it('still claims the automatic block row when nobody can be mailed', async () => {
     const d = deps({ recipients: vi.fn(async () => []) });
     await handleUsageWritten(usage(), usage({ warnings: [w100] }), d);
-    expect(d.logAutoBlock).toHaveBeenCalledTimes(1);
+    expect(d.claim).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads no recipients when everything was claimed before', async () => {
+    const d = deps({ claim: vi.fn(async () => false) });
+    await handleUsageWritten(usage(), usage({ warnings: [w80] }), d);
+    expect(d.recipients).not.toHaveBeenCalled();
+    expect(d.send).not.toHaveBeenCalled();
   });
 
   it('never logs an address', async () => {

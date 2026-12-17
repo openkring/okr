@@ -15,6 +15,33 @@ import { utcStamp } from './usage.util';
 /** Documents indexed per night; the rest waits for the next one. */
 const MAX_PER_NIGHT = 50;
 
+/**
+ * The queue shares the nightly slot (540 s) with postVersandReconcile after it, so it stops starting entries after
+ * 120 s, like RECONCILE_BUDGET_MS there. One request that hangs is cut after 60 s, so the worst case is 120 + 60 s.
+ */
+export const QUEUE_BUDGET_MS = 120_000;
+export const ENTRY_LIMIT_MS = 60_000;
+
+export interface QueueClock {
+  now: () => number;
+  entryLimitMs: number;
+}
+
+class EntryTimeout extends Error {
+  constructor() {
+    super('index queue: entry took too long');
+  }
+}
+
+/** Gives up waiting after `ms`; the work itself cannot be stopped and may still finish later. */
+function withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new EntryTimeout()), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
 export interface QueueEntry extends GeminiIndexQueueDoc {
   id: string;
 }
@@ -55,28 +82,40 @@ export async function removeQueueEntry(storagePath: string): Promise<void> {
   await getFirestore().collection(GeminiIndexQueueCollection).doc(queueId(storagePath)).delete();
 }
 
-export function makeRunGeminiIndexQueue(deps: QueueDeps): () => Promise<void> {
+export function makeRunGeminiIndexQueue(deps: QueueDeps, clock: Partial<QueueClock> = {}): () => Promise<void> {
+  const now = clock.now ?? Date.now;
+  const entryLimitMs = clock.entryLimitMs ?? ENTRY_LIMIT_MS;
   return async () => {
     if (await deps.isBlocked()) return;
+    const startedAt = now();
     const entries = await deps.list(MAX_PER_NIGHT);
-    for (const entry of entries) {
+    for (const [position, entry] of entries.entries()) {
+      if (now() - startedAt >= QUEUE_BUDGET_MS) {
+        logger.warn('gemini index queue: time budget used up, the rest waits for the next night', { left: entries.length - position });
+        return;
+      }
       try {
-        if (!(await deps.exists(entry.storagePath))) {
-          await deps.remove(entry);
-          continue;
-        }
-        await deps.index(entry);
-        if (!(await deps.exists(entry.storagePath))) await deps.unindex(entry);
-        await deps.remove(entry);
+        await withLimit(indexOne(deps, entry), entryLimitMs);
       } catch (err) {
         logger.error('gemini index queue: entry failed', { id: entry.id, ...errorInfo(err) });
         // Google refused the key: every other entry would fail the same way. Entries stay where they are.
         if (isGeminiRefusal(err)) return;
-        // Behind the newer ones, so an entry that always fails cannot hold them back.
+        // Behind the newer ones, so an entry that always fails or hangs cannot hold them back. A late upload of a hung
+        // entry is cleaned up by the next run: makeReplaceIndexed lists the copies before it uploads and removes them after.
         await deps.moveToBack(entry).catch((e) => logger.error('gemini index queue: entry not moved', { id: entry.id, ...errorInfo(e) }));
       }
     }
   };
+}
+
+async function indexOne(deps: QueueDeps, entry: QueueEntry): Promise<void> {
+  if (!(await deps.exists(entry.storagePath))) {
+    await deps.remove(entry);
+    return;
+  }
+  await deps.index(entry);
+  if (!(await deps.exists(entry.storagePath))) await deps.unindex(entry);
+  await deps.remove(entry);
 }
 
 async function ifUnchanged(entry: QueueEntry, change: (ref: DocumentReference) => (tx: Transaction) => void): Promise<void> {

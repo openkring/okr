@@ -1,6 +1,5 @@
 import { GeminiControlCollection, GeminiControlDoc, GeminiControlKey, GeminiUsageDoc } from '@okr/shared-models';
-import { DateFormat, OPERATOR_TENANT_ID, publicAppOrigin } from '@okr/shared-util-core';
-import { isOperatorUserData } from '@okr/shared-util-functions';
+import { DateFormat, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
@@ -10,10 +9,12 @@ import { SYSTEM_AUTHOR } from '../workflow/activity';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { activityRow } from './control.util';
 import { utcStamp } from './usage.util';
-import { WarningMail, hasNews, hasNewLimitReached, newMails } from './warning-mail.util';
+import { collectAddresses, operatorPersonKeys, pageUrlFor } from './warning-recipients.util';
+import { NewsItem, WarningMail, hasNews, newsItems } from './warning-mail.util';
 
 const FN = 'onGeminiUsageWritten';
-const PAGE_PATH = '/aoc/gemini';
+/** Firestore's code for "document already exists". */
+const ALREADY_EXISTS = 6;
 
 export interface WarningDeps {
   control(): Promise<Partial<GeminiControlDoc> | undefined>;
@@ -22,19 +23,17 @@ export interface WarningDeps {
   /** Addresses of the operator admins. Empty when there is nobody to mail. */
   recipients(): Promise<string[]>;
   send(to: string, mail: WarningMail): Promise<boolean>;
-  logAutoBlock(): Promise<void>;
+  /** Writes the activity row of the news under its fixed id. False when that row exists already: someone mailed it. */
+  claim(item: NewsItem): Promise<boolean>;
 }
 
 /**
- * Mails what is new in the usage document. Ordinary calls end at the first check. A recipient whose mail fails does not
- * stop the others; nothing here logs an address.
+ * Mails what is new in the usage document. Ordinary calls end at the first check. Each piece of news is claimed by
+ * creating its activity row under a fixed id before anything is sent, so a redelivered event mails nothing. A
+ * recipient whose mail fails does not stop the others; nothing here logs an address.
  */
 export async function handleUsageWritten(before: Partial<GeminiUsageDoc> | undefined, after: GeminiUsageDoc | undefined, deps: WarningDeps): Promise<void> {
   if (!after || !hasNews(before, after)) return;
-
-  if (hasNewLimitReached(before, after)) {
-    await deps.logAutoBlock().catch((err) => logger.error(`${FN}: automatic block not logged`, { message: (err as Error).message }));
-  }
 
   let control: Partial<GeminiControlDoc> | undefined;
   try {
@@ -42,24 +41,36 @@ export async function handleUsageWritten(before: Partial<GeminiUsageDoc> | undef
   } catch (err) {
     logger.error(`${FN}: control document not readable, amounts are shown at 1 USD = 1 CHF`, { message: (err as Error).message });
   }
-  const mails = newMails(before, after, control, await deps.pageUrl());
+  const items = newsItems(before, after, control, await deps.pageUrl());
+
+  const toSend: NewsItem[] = [];
+  for (const item of items) {
+    try {
+      if (!(await deps.claim(item))) continue;
+    } catch (err) {
+      // not claimed, so a redelivery may mail again: better than a missing warning
+      logger.error(`${FN}: ${item.action} not claimed`, { message: (err as Error).message });
+    }
+    toSend.push(item);
+  }
+  if (toSend.length === 0) return;
 
   let recipients: string[];
   try {
     recipients = await deps.recipients();
   } catch (err) {
-    logger.error(`${FN}: recipients not readable, ${mails.length} mail(s) not sent`, { message: (err as Error).message });
+    logger.error(`${FN}: recipients not readable, ${toSend.length} mail(s) not sent`, { message: (err as Error).message });
     return;
   }
   if (recipients.length === 0) {
-    logger.error(`${FN}: no operator address to mail, ${mails.length} mail(s) not sent`);
+    logger.error(`${FN}: no operator address to mail, ${toSend.length} mail(s) not sent`);
     return;
   }
   let failed = 0;
-  for (const mail of mails) {
+  for (const item of toSend) {
     for (const to of recipients) {
       try {
-        if (!(await deps.send(to, mail))) failed++;
+        if (!(await deps.send(to, item.mail))) failed++;
       } catch {
         failed++; // the error text may carry the address
       }
@@ -79,36 +90,32 @@ function liveDeps(): WarningDeps {
     async pageUrl() {
       try {
         const cfg = (await db.collection('app-config').doc(OPERATOR_TENANT_ID).get()).data();
-        return `${publicAppOrigin(cfg?.['appDomain'] as string | undefined, OPERATOR_TENANT_ID)}${PAGE_PATH}`;
+        return pageUrlFor(cfg?.['appDomain'] as string | undefined);
       } catch {
-        return `${publicAppOrigin(undefined, OPERATOR_TENANT_ID)}${PAGE_PATH}`;
+        return pageUrlFor(undefined);
       }
     },
     async recipients() {
       const admins = await db.collection('users').where('roles.admin', '==', true).get();
-      const personKeys = new Set<string>();
-      for (const doc of admins.docs) {
-        const user = doc.data();
-        if (isOperatorUserData(user) && typeof user['personKey'] === 'string' && user['personKey']) personKeys.add(user['personKey']);
-      }
       const deps = createFirestoreDeps();
-      const addresses = new Map<string, string>();
-      for (const personKey of personKeys) {
-        const email = await deps.emailFor(personKey, OPERATOR_TENANT_ID);
-        if (email) addresses.set(email.toLowerCase(), email);
-      }
-      return [...addresses.values()];
+      return collectAddresses(operatorPersonKeys(admins.docs.map((doc) => doc.data())), (personKey) => deps.emailFor(personKey, OPERATOR_TENANT_ID));
     },
     async send(to, mail) {
       from ??= mailContext('kring').then((ctx) => ctx.from);
       return sendMarketplaceMail('kring', await from, { to, subject: mail.subject, content: mail.content }, FN);
     },
-    async logAutoBlock() {
+    async claim(item) {
       const at = utcStamp(Date.now(), DateFormat.StoreDateTime);
-      await db.collection('activities').add({
-        ...activityRow({ action: 'gemini-auto-block', payload: {} }, SYSTEM_AUTHOR, at),
-        createdAt: FieldValue.serverTimestamp(),
-      });
+      try {
+        await db.collection('activities').doc(item.id).create({
+          ...activityRow({ action: item.action, payload: item.payload }, SYSTEM_AUTHOR, at),
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        return true;
+      } catch (err) {
+        if ((err as { code?: unknown }).code === ALREADY_EXISTS) return false;
+        throw err;
+      }
     },
   };
 }

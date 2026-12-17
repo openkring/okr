@@ -92,8 +92,9 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'gcpCostSync', run: async () => { await runGcpCostSync(gcpBillingAccounts.value()); } },
   // spec 1.231 §4.4: documents waiting for the assistant's index, at most 50 a night, none while Gemini is blocked
   { name: 'geminiIndexQueue', run: runGeminiIndexQueue },
-  // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s), so it
-  // can neither starve the jobs above nor be cut off mid-letter by the slot's timeout
+  // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s). The
+  // geminiIndexQueue before it keeps to 120 s as well (one entry is cut after 60 s), so the jobs above, both budgets
+  // and the slot's 540 s leave room for it; it is not cut off mid-letter unless the jobs above take over 300 s together
   { name: 'postVersandReconcile', run: runPostReconcile },
 ];
 

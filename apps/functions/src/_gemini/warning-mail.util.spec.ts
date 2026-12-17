@@ -1,6 +1,6 @@
 import { GeminiControlDoc, GeminiUsageDoc } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
-import { newMails } from './warning-mail.util';
+import { newMails, newsItems } from './warning-mail.util';
 
 const URL = 'https://app.bka.example/aoc/gemini';
 const control: Partial<GeminiControlDoc> = { budgetChf: 20, usdChf: 0.8 };
@@ -27,6 +27,22 @@ describe('newMails', () => {
     expect(mails[0].subject).toContain('100 %');
     expect(mails[0].content).toContain('CHF 20.00');
     expect(mails[0].content).toContain(`href="${URL}"`);
+  });
+
+  it('names the real, rounded-down percentage when the cost jumps past 80 %', () => {
+    // 0.8 CHF per USD would be wrong here: usdChf 1, cost 18.5 of 20 = 92.5 %
+    const [mail] = newMails(usage(), usage({ costUsd: 18.5, warnings: [w80] }), { budgetChf: 20, usdChf: 1 }, URL);
+    expect(mail.content).toContain('92 %');
+    expect(mail.content).not.toContain('Das sind 80 %');
+    const [exact] = newMails(usage(), usage({ costUsd: 16, warnings: [w80] }), { budgetChf: 20, usdChf: 1 }, URL);
+    expect(exact.content).toContain('80 %');
+  });
+
+  it('says Google refused at least one request and that credit or daily quota may be used up', () => {
+    const [mail] = newMails(usage(), usage({ refusedDays: ['20261217'] }), control, URL);
+    expect(mail.content).toContain('mindestens eine');
+    expect(mail.content).toMatch(/Guthaben/);
+    expect(mail.content).toMatch(/Tageskontingent/);
   });
 
   it('mails a new refused day', () => {
@@ -74,5 +90,32 @@ describe('newMails', () => {
   it('escapes the link', () => {
     const [mail] = newMails(undefined, usage({ warnings: [w80] }), control, 'https://x.example/a"b');
     expect(mail.content).not.toContain('a"b');
+  });
+});
+
+describe('newsItems', () => {
+  const ids = (items: { id: string }[]) => items.map((i) => i.id);
+
+  it('has one stable id per limit reached, valid as a document id', () => {
+    const items = newsItems(undefined, usage({ warnings: [w80, w100] }), control, URL);
+    expect(items).toHaveLength(1);
+    expect(items[0].action).toBe('gemini-auto-block');
+    expect(items[0].id).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(ids(newsItems(usage(), usage({ warnings: [w100] }), control, URL))).toEqual(ids(items));
+  });
+
+  it('the same limit gives the same id, a raised limit another one', () => {
+    const raised = { percent: 100 as const, limitChf: 40.5, at: w100.at };
+    const a = newsItems(usage(), usage({ warnings: [w100] }), control, URL)[0].id;
+    const b = newsItems(usage(), usage({ warnings: [raised] }), control, URL)[0].id;
+    expect(a).not.toBe(b);
+    expect(b).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+
+  it('names the 80 % warning and the refused day', () => {
+    expect(newsItems(usage(), usage({ warnings: [w80] }), control, URL)[0]).toMatchObject({ action: 'gemini-warning' });
+    const refused = newsItems(usage(), usage({ refusedDays: ['20261217'] }), control, URL)[0];
+    expect(refused).toMatchObject({ action: 'gemini-refused' });
+    expect(refused.id).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 });

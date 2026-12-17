@@ -101,8 +101,8 @@ export function nextControl(
 }
 
 export interface ControlActivity {
-  action: 'gemini-budget' | 'gemini-block' | 'gemini-unblock' | 'gemini-auto-block';
-  payload: Record<string, number>;
+  action: 'gemini-budget' | 'gemini-block' | 'gemini-unblock' | 'gemini-auto-block' | 'gemini-warning' | 'gemini-refused';
+  payload: Record<string, number | string>;
 }
 
 export interface ControlPlan {
@@ -129,13 +129,13 @@ export function planControl(
       ? { action: 'gemini-budget', payload: { budgetChf: req.budgetChf } }
       : req.action === 'block'
         ? { action: 'gemini-block', payload: {} }
-        : { action: 'gemini-unblock', payload: next.raisedMonth === month && req.limitChf !== undefined ? { limitChf: req.limitChf } : {} };
+        : { action: 'gemini-unblock', payload: next.raisedLimitChf !== controlWithDefaults(control).raisedLimitChf ? { limitChf: next.raisedLimitChf } : {} };
   return { control: next, claimed, activity };
 }
 
 /** The `activities` row of a budget change (scope aoc), without `createdAt`, which the writer sets on the server. */
 export function activityRow(
-  activity: ControlActivity,
+  activity: Pick<ControlActivity, 'action' | 'payload'>,
   author: AvatarInfo,
   at: string,
 ): Record<string, unknown> {

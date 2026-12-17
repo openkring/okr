@@ -1,6 +1,7 @@
 import { ApiError } from '@google/genai';
 import { describe, expect, it, vi } from 'vitest';
-import { QueueDeps, QueueEntry, makeRunGeminiIndexQueue, queueId } from './index-queue';
+import { logger } from 'firebase-functions/v2';
+import { ENTRY_LIMIT_MS, QUEUE_BUDGET_MS, QueueDeps, QueueEntry, makeRunGeminiIndexQueue, queueId } from './index-queue';
 
 vi.mock('firebase-functions/v2', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 vi.mock('../rag/file-store', () => ({ geminiApiKey: { value: () => 'k' } }));
@@ -86,5 +87,33 @@ describe('runGeminiIndexQueue', () => {
     await makeRunGeminiIndexQueue(d)();
     expect(d.list).toHaveBeenCalledWith(50);
     expect(d.index).toHaveBeenCalledTimes(50);
+  });
+});
+
+describe('runGeminiIndexQueue time limits', () => {
+  it('stops starting entries when the budget has run out and says how many are left', async () => {
+    let clock = 0;
+    const d = deps(Array.from({ length: 10 }, (_, i) => entry(i)), {
+      index: vi.fn(async () => { clock += 50_000; }),
+    });
+    await makeRunGeminiIndexQueue(d, { now: () => clock })();
+    expect(d.index).toHaveBeenCalledTimes(3); // 0 s, 50 s, 100 s start; at 150 s the 120 s budget is gone
+    expect(d.remove).toHaveBeenCalledTimes(3);
+    expect(logger.warn).toHaveBeenCalledWith(expect.any(String), { left: 7 });
+  });
+
+  it('an entry that outlasts its limit goes to the back, the next one still runs', async () => {
+    const d = deps([entry(1), entry(2)], {
+      index: vi.fn((e: QueueEntry) => (e.id === 'id1' ? new Promise<void>(() => undefined) : Promise.resolve())),
+    });
+    await makeRunGeminiIndexQueue(d, { entryLimitMs: 20 })();
+    expect(d.moveToBack).toHaveBeenCalledWith(entry(1));
+    expect(d.remove).not.toHaveBeenCalledWith(entry(1));
+    expect(d.remove).toHaveBeenCalledWith(entry(2));
+  });
+
+  it('has a budget of 120 s and a limit of 60 s per entry', () => {
+    expect(QUEUE_BUDGET_MS).toBe(120_000);
+    expect(ENTRY_LIMIT_MS).toBe(60_000);
   });
 });
