@@ -225,8 +225,17 @@ describe('sendEmail: counting reset requests for the security sweep', () => {
     await expect(sendEmail.run(req(reset, undefined))).resolves.toEqual({ success: true });
     expect(state.sent).toHaveLength(0);
     expect(state.counted).toEqual([
-      { kind: 'resetRequested', account: 'scs:anna@x.ch', known: false, ip: '203.0.113.9', tenants: ['scs'], loginName: '' },
+      { kind: 'resetRequested', account: 'anna@x.ch', known: false, ip: '203.0.113.9', loginName: '' },
     ]);
+  });
+
+  it('a huge appId leaves no trace in what is counted', async () => {
+    const appId = 'evil'.repeat(100_000);
+    state.accounts = {};
+    await sendEmail.run(req({ ...reset, appId }, undefined));
+    await sendEmail.run(req({ to: [], appId, template: 'password_reset', loginId: 'berta' }, undefined)).catch(() => undefined);
+    expect(state.counted.map((a) => a['account'])).toEqual(['anna@x.ch', ':berta']);
+    expect(JSON.stringify(state.counted)).not.toContain('evil');
   });
 
   it('a reset for a known address counts under the uid and sends the mail', async () => {
@@ -267,12 +276,12 @@ describe('sendEmail: counting reset requests for the security sweep', () => {
 
   it('a Benutzername that breaks the pattern counts by ip only, and still answers success', async () => {
     await expect(sendEmail.run(req({ to: [], appId: 'scs', template: 'password_reset', loginId: 'a b!' }, undefined))).resolves.toEqual({ success: true });
-    expect(state.counted).toEqual([{ kind: 'resetRequested', account: '', known: false, ip: '203.0.113.9', tenants: ['scs'], loginName: '' }]);
+    expect(state.counted).toEqual([{ kind: 'resetRequested', account: '', known: false, ip: '203.0.113.9', loginName: '' }]);
   });
 
   it('a failing account lookup counts by ip only and still answers', async () => {
     state.lookupError = Object.assign(new Error('down'), { code: 'auth/internal-error' });
     await expect(sendEmail.run(req(reset, undefined))).resolves.toEqual({ success: true });
-    expect(state.counted).toEqual([{ kind: 'resetRequested', account: '', known: false, ip: '203.0.113.9', tenants: ['scs'], loginName: '' }]);
+    expect(state.counted).toEqual([{ kind: 'resetRequested', account: '', known: false, ip: '203.0.113.9', loginName: '' }]);
   });
 });

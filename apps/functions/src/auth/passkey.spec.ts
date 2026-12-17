@@ -79,7 +79,7 @@ afterEach(() => { vi.useRealTimers(); });
 describe('passkey loginVerify: counting for the security sweep', () => {
   it('a refusal counts by ip only, an unexpected failure does not, and both answers are identical', async () => {
     const refused = await call();
-    expect(state.counted).toEqual([{ kind: 'loginFailed', account: '', known: false, ip: '203.0.113.7', tenants: ['scs'], loginName: '' }]);
+    expect(state.counted).toEqual([{ kind: 'loginFailed', account: '', known: false, ip: '203.0.113.7', loginName: '' }]);
 
     state.counted = [];
     state.txFails = true;

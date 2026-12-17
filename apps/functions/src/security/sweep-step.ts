@@ -19,12 +19,24 @@ export interface SweepContext {
   signIns: AuthLogEntry[];
   /** wall-clock epoch ms after which a step starts no new work; `now` stays the clock of the rule windows */
   deadline: number;
+  /** names a problem in `sweepError` of the health doc without failing the step */
+  report: (problem: string) => void;
+}
+
+/** Says in the log and the health doc that a read stopped at its limit. */
+export function reportTruncated(report: SweepContext['report'], name: string, limit: number): void {
+  logger.warn(`${SWEEP_NAME}: ${name} truncated, only the newest ${limit} entries are evaluated`);
+  report(`${name}: truncated`);
 }
 
 /** Google's own networks: a proxied sign-in from there is our server asking, not the user */
 const SERVER_ASNS: readonly number[] = [15169, 396982];
 
-/** True when a proxied entry comes from our own server, or may do so (unknown network). The flag alone proves nothing: its caller sets it. */
+/**
+ * True when a proxied entry comes from the network of our own server, or may do so (unknown network). This is no
+ * proof: its caller sets the flag, and anyone can rent a machine at Google. A success counts as ours only with
+ * our own record of it (sign-in-check.ts). A failure from there is counted by its account, but not by its IP.
+ */
 export const isFromOurServer = (entry: Pick<AuthLogEntry, 'proxied'>, { asn }: Geo): boolean =>
   entry.proxied && (asn === 0 || SERVER_ASNS.includes(asn));
 

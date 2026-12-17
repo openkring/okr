@@ -11,7 +11,7 @@ import { errorCode } from '../_shared/error-code';
 import { effectiveSender, getAppEmailConfig, getEmailProvider } from './email-templates';
 import { EmailAttachment, sendEmailViaProvider } from './email-transport';
 import { findUserByLoginId } from './login-id';
-import { countAttempt, countAttemptAfter } from '../security/counters';
+import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/counters';
 import { clientIpOf } from '../security/geo';
 import { loginTenantBadges, loginTenantsOf } from './login-tenants';
 import { readBadgeSums } from '../badge/ledger';
@@ -562,17 +562,18 @@ function resetRequestIp(request: functions.CallableRequest<unknown>): string {
 /**
  * Counts a reset request by email for the security sweep (spec 1.228), known account or not. The
  * lookup runs inside the counter's own 1 s, so it can neither throw nor delay the answer. Only
- * `auth/user-not-found` means an unknown address; any other lookup error counts by IP only.
+ * `auth/user-not-found` means an unknown address; any other lookup error counts by IP only. The caller's
+ * `appId` is unchecked and stays out of the counters.
  */
-function countResetByEmail(tenantId: string, ip: string, email: string): Promise<void> {
+function countResetByEmail(ip: string, email: string): Promise<void> {
   return countAttemptAfter(async () => {
-    const base = { kind: 'resetRequested' as const, ip, tenants: [tenantId], loginName: '' };
+    const base = { kind: 'resetRequested' as const, ip, loginName: '' };
     try {
       const account = await getAuth().getUserByEmail(email);
       return { ...base, account: account.uid, known: true };
     } catch (error) {
       const code = (error as { errorInfo?: { code?: string } } | null)?.errorInfo?.code ?? errorCode(error);
-      if (code === 'auth/user-not-found') return { ...base, account: `${tenantId}:${email.trim().toLowerCase()}`, known: false };
+      if (code === 'auth/user-not-found') return { ...base, account: email.trim().toLowerCase(), known: false };
       logger.warn(`sendEmail: account lookup for the reset counter failed (${code})`);
       return { ...base, account: '', known: false };
     }
@@ -713,7 +714,7 @@ export const sendEmail = functions.onCall(
     // unknown address take the same path. A reset by Benutzername counts in its own branch.
     const resetByLoginId = isPasswordReset && typeof request.data.loginId === 'string' && !!request.data.loginId.trim();
     const resetCounted: Promise<void> = isPasswordReset && !resetByLoginId && typeof appId === 'string' && appId && Array.isArray(to) && typeof to[0] === 'string' && to[0].trim()
-      ? countResetByEmail(appId, resetRequestIp(request), to[0])
+      ? countResetByEmail(resetRequestIp(request), to[0])
       : Promise.resolve();
     if (resetByLoginId) {
       const lookupTenantId = String(request.data.tenantId || appId);
@@ -723,8 +724,8 @@ export const sendEmail = functions.onCall(
       // a name that breaks the pattern names no account: counted by IP only
       const valid = isValidLoginId(resetName);
       await countAttempt({
-        kind: 'resetRequested', account: valid ? found?.uid ?? `${lookupTenantId}:${resetName}` : '', known: valid && !!found,
-        ip: resetRequestIp(request), tenants: [lookupTenantId], loginName: valid ? resetName : '',
+        kind: 'resetRequested', account: valid ? found?.uid ?? unknownAccountOf(lookupTenantId, resetName) : '', known: valid && !!found,
+        ip: resetRequestIp(request), loginName: valid ? resetName : '',
       });
       const personKey = String(found?.data['personKey'] ?? '');
       const dir = personKey ? await getFirestore().collection('address-directory').doc(`${lookupTenantId}_person.${personKey}`).get() : undefined;

@@ -12,27 +12,26 @@ import { logger } from 'firebase-functions/v2';
 import { SecurityCountersCollection } from '@okr/shared-models';
 import { atMost } from '../_shared/at-most';
 import { errorCode } from '../_shared/error-code';
+import { networkOf } from './network-of';
 
 export type CounterKind = 'loginFailed' | 'resetRequested';
 
 export interface Attempt {
   kind: CounterKind;
-  /** the uid for a known account, else the normalized input prefixed with the tenant (`scs:anna`); '' = none */
+  /** the uid for a known account, else the attempted email or `unknownAccountOf` a login name; '' = none */
   account: string;
   known: boolean;
   ip: string;
-  /** stored for a known account only: an unknown attempt may carry an unverified tenant id */
-  tenants: string[];
   loginName: string;
 }
 
 export interface CounterDoc {
   kind: CounterKind;
   by: 'account' | 'ip';
+  /** the account, or the network of the IP (networkOf) */
   subject: string;
   /** 'account' docs only (an ip doc would only reflect its last attempt) */
   known?: boolean;
-  tenants: string[];
   loginName: string;
   /** yyyyMMddHH, UTC */
   hour: string;
@@ -54,6 +53,13 @@ const NAME_HASH_CHARS = 3;
 const HOUR_MS = 60 * 60 * 1000;
 /** claim docs read per getAll call */
 const CLAIMS_PER_READ = 300;
+
+/** what a tenant id may look like: the caller sends it unchecked */
+const TENANT_ID = /^[\w-]{1,40}$/;
+
+/** The account of an unknown login name (`scs:anna`); a tenant id that cannot be one is left out. */
+export const unknownAccountOf = (tenantId: string, loginName: string): string =>
+  `${TENANT_ID.test(tenantId) ? tenantId : ''}:${loginName}`;
 
 /** First 16 hex chars of the sha256. */
 export const hash16 = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 16);
@@ -83,18 +89,18 @@ async function write(a: Attempt, now: Date): Promise<void> {
     updatedAt: now.toISOString(),
     expireAt: Timestamp.fromMillis(now.getTime() + TTL_MS),
   };
-  const tenants = a.known ? { tenants: FieldValue.arrayUnion(...a.tenants) } : {};
   const writes: Promise<unknown>[] = [];
   if (account) {
     writes.push(collection().doc(counterId(a.kind, 'account', account, hour)).set(
-      { ...common, ...tenants, by: 'account', subject: account, known: a.known, loginName }, { merge: true }));
+      { ...common, by: 'account', subject: account, known: a.known, loginName }, { merge: true }));
   }
-  if (a.ip && a.ip !== 'unknown') {
+  const ip = networkOf(a.ip);
+  if (ip && ip !== 'unknown') {
     // an unknown login name is kept as a 3-char hash prefix only: the doc tells "many names" but stays small
     const unknown = !a.known && account && loginName
       ? { unknownNames: FieldValue.arrayUnion(hash16(loginName).slice(0, NAME_HASH_CHARS)) } : {};
-    writes.push(collection().doc(counterId(a.kind, 'ip', a.ip, hour)).set(
-      { ...common, ...tenants, ...unknown, by: 'ip', subject: a.ip, loginName: '' }, { merge: true }));
+    writes.push(collection().doc(counterId(a.kind, 'ip', ip, hour)).set(
+      { ...common, ...unknown, by: 'ip', subject: ip, loginName: '' }, { merge: true }));
   }
   await Promise.all(writes);
 }
@@ -117,13 +123,35 @@ export async function countAttemptAfter(resolve: () => Promise<Attempt>, now: Da
 /** Counts one attempt on its account and its IP. Never throws; gives up after 1 s. */
 export const countAttempt = (a: Attempt, now?: Date): Promise<void> => countAttemptAfter(async () => a, now);
 
-/** The attempt counter docs updated at or after `sinceIso` (the collection holds other docs too). */
-export async function readCounters(sinceIso: string): Promise<CounterDoc[]> {
-  const snap = await collection().where('updatedAt', '>=', sinceIso).get();
-  return snap.docs
+/** Read one by one, each with its own limit: a flood of invented names or addresses must not push out a member. */
+export type CounterGroup = 'known' | 'ip' | 'unknown';
+
+/**
+ * Docs read per group, sized for the 512 MiB and the time of the sweep. In memory a doc takes at most about:
+ * - known: 10 KB (60 minutes at 150 B, the names). 523 accounts x 2 kinds x 3 hours (70 minutes touch at
+ *   most 3) = 3138 docs, so a member is never cut off. 3500 docs = 35 MB
+ * - ip: 330 KB (4096 name hashes at 80 B). 400 docs = 131 MB, reached only with millions of attempts. No
+ *   ordinary hour has failed logins from 400 networks
+ * - unknown: 10 KB. 2000 docs = 20 MB
+ * Together at most 190 MB and 5900 docs, a few seconds. The sweep adds its samples (see MAX_SAMPLES there).
+ */
+export const COUNTER_LIMITS: Readonly<Record<CounterGroup, number>> = { known: 3500, ip: 400, unknown: 2000 };
+
+/**
+ * The attempt counter docs of a group updated at or after `sinceIso`, newest first; truncated when there are
+ * more than its limit. Indexes: by, known, updatedAt DESC and by, updatedAt DESC.
+ */
+export async function readCounters(group: CounterGroup, sinceIso: string): Promise<{ docs: CounterDoc[]; truncated: boolean }> {
+  const ofGroup = group === 'ip'
+    ? collection().where('by', '==', 'ip')
+    : collection().where('by', '==', 'account').where('known', '==', group === 'known');
+  const limit = COUNTER_LIMITS[group];
+  const snap = await ofGroup.where('updatedAt', '>=', sinceIso).orderBy('updatedAt', 'desc').limit(limit + 1).get();
+  const docs = snap.docs.slice(0, limit)
     .map((d) => d.data() as Partial<CounterDoc>)
     .filter((d) => typeof d.kind === 'string' && KINDS.includes(d.kind))
-    .map((d) => ({ ...d, m: d.m ?? {}, unknownNames: d.unknownNames ?? [], tenants: d.tenants ?? [] }) as CounterDoc);
+    .map((d) => ({ ...d, m: d.m ?? {}, unknownNames: d.unknownNames ?? [] }) as CounterDoc);
+  return { docs, truncated: snap.docs.length > limit };
 }
 
 /** ISO time (to the minute) of the newest attempt on an account at or before `now`, in its hour and the `hours` previous ones; '' when none. */

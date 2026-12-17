@@ -2609,7 +2609,7 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   older than 90 days are dropped by the retention job. No erasure/export row yet.
 // gap: security-counters — server-only (spec 1.228). Holds the attempt counters of Plan B (failed logins and reset
 //   requests, per account and per IP and hour): the doc carries the uid or the typed login name (an unknown name is
-//   cut to 100 characters, kept as `tenant:name`), or the IP, plus a minute histogram; the document id is a sha256
+//   cut to 100 characters, kept as `tenant:name`) or email, or the IP (IPv6: its /64 only), plus a minute histogram; the document id is a sha256
 //   prefix only. They expire by a Firestore TTL policy on `expireAt` 7 days after the attempt, the sweep's claims
 //   `raised_<hash>` the same way; nothing outlives that, so there is no erasure or export row (same reason as
 //   `webauthn-challenges`). Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal

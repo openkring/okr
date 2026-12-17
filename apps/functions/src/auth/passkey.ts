@@ -386,7 +386,7 @@ async function loginVerify(data: PasskeyRequest, started: number, ip: string, us
   logger.warn(`${CF_NAME}: passkey sign-in refused (${tenantId}): ${outcome.reject}`, outcome.okey ? { passkey: `${okeyPrefix(outcome.okey)}…` } : {});
   // Counted for the security sweep by IP only (no account is known for a refusal); a failure of
   // our own side is not an attempt. Never rejected, never awaited: the answer keeps its floor.
-  if (!outcome.unexpected) void countAttempt({ kind: 'loginFailed', account: '', known: false, ip, tenants: [tenantId], loginName: '' });
+  if (!outcome.unexpected) void countAttempt({ kind: 'loginFailed', account: '', known: false, ip, loginName: '' });
   return fail();
 }
 

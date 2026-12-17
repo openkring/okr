@@ -110,8 +110,8 @@ describe('loginWithLoginId: counting for the security sweep', () => {
     expect(wrong.error).toMatchObject({ code: 'unauthenticated', message: 'Anmeldung nicht erfolgreich' });
     expect(unknown.error).toEqual(wrong.error);
     expect(state.counted).toEqual([
-      { kind: 'loginFailed', account: 'uid-anna', known: true, ip: '203.0.113.7', tenants: ['scs'], loginName: 'anna' },
-      { kind: 'loginFailed', account: 'scs:berta', known: false, ip: '203.0.113.7', tenants: ['scs'], loginName: 'berta' },
+      { kind: 'loginFailed', account: 'uid-anna', known: true, ip: '203.0.113.7', loginName: 'anna' },
+      { kind: 'loginFailed', account: 'scs:berta', known: false, ip: '203.0.113.7', loginName: 'berta' },
     ]);
   });
 
@@ -183,7 +183,7 @@ describe('loginWithLoginId: a failed lookup in the locked path', () => {
     db.seed(`login-throttle/${throttleId('anna')}`, { failures: 5, lockedUntil: Date.now() + 60_000 });
     state.lookupFails = true;
     expect((await call(login('anna'))).error).toMatchObject({ code: 'resource-exhausted' });
-    expect(state.counted).toEqual([{ kind: 'loginFailed', account: '', known: false, ip: '203.0.113.7', tenants: ['scs'], loginName: '' }]);
+    expect(state.counted).toEqual([{ kind: 'loginFailed', account: '', known: false, ip: '203.0.113.7', loginName: '' }]);
   });
 });
 

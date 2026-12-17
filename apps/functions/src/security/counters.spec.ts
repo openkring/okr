@@ -10,8 +10,10 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { claimedCounts, claimFinding, countAttempt, countAttemptAfter, counterId, hash16, lastAttemptAt, minuteIso, readCounters, releaseFinding } from './counters';
-import type { Attempt } from './counters';
+import {
+  claimedCounts, claimFinding, COUNTER_LIMITS, countAttempt, countAttemptAfter, counterId, hash16, lastAttemptAt, minuteIso, readCounters, releaseFinding, unknownAccountOf,
+} from './counters';
+import type { Attempt, CounterGroup } from './counters';
 
 const NOW = new Date('2026-12-17T08:05:30.000Z');
 const HOUR = '2026121708';
@@ -22,7 +24,7 @@ beforeEach(() => { db = new FakeFirestore(); dbRef.current = db; });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const attempt = (over: Partial<Attempt> = {}): Attempt => ({
-  kind: 'loginFailed', account: 'uid-1234', known: true, ip: '203.0.113.7', tenants: ['scs'], loginName: 'anna', ...over,
+  kind: 'loginFailed', account: 'uid-1234', known: true, ip: '203.0.113.7', loginName: 'anna', ...over,
 });
 const accountId = (account = 'uid-1234', hour = HOUR) => counterId('loginFailed', 'account', account, hour);
 const ipId = (ip = '203.0.113.7', hour = HOUR) => counterId('loginFailed', 'ip', ip, hour);
@@ -32,7 +34,7 @@ describe('countAttempt', () => {
     await countAttempt(attempt(), NOW);
     expect(db.ids(SecurityCountersCollection)).toEqual([accountId(), ipId()].sort());
     expect(db.dump(`${SecurityCountersCollection}/${accountId()}`)).toMatchObject({
-      kind: 'loginFailed', by: 'account', subject: 'uid-1234', known: true, tenants: ['scs'], loginName: 'anna',
+      kind: 'loginFailed', by: 'account', subject: 'uid-1234', known: true, loginName: 'anna',
       hour: HOUR, m: { '05': 1 }, updatedAt: '2026-12-17T08:05:30.000Z',
     });
     expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)).toMatchObject({ by: 'ip', subject: '203.0.113.7', hour: HOUR, m: { '05': 1 } });
@@ -45,10 +47,11 @@ describe('countAttempt', () => {
     expect(db.dump(`${SecurityCountersCollection}/${accountId()}`)?.['m']).toEqual({ '05': 2, '07': 1 });
   });
 
-  it('merges the tenants of one ip over attempts', async () => {
-    await countAttempt(attempt({ tenants: ['scs'] }), NOW);
-    await countAttempt(attempt({ account: 'uid-9', tenants: ['kring'] }), NOW);
-    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)?.['tenants']).toEqual(['scs', 'kring']);
+  it('counts all addresses of an IPv6 /64 as one, and an IPv4-mapped address as that IPv4', async () => {
+    for (const ip of ['2001:db8:1:2::1', '2001:0DB8:1:2:aaaa::7']) await countAttempt(attempt({ account: '', ip }), NOW);
+    await countAttempt(attempt({ account: '', ip: '::ffff:203.0.113.7' }), NOW);
+    expect(db.ids(SecurityCountersCollection)).toEqual([ipId('2001:db8:1:2::'), ipId()].sort());
+    expect(db.dump(`${SecurityCountersCollection}/${ipId('2001:db8:1:2::')}`)).toMatchObject({ subject: '2001:db8:1:2::', m: { '05': 2 } });
   });
 
   it('no id contains the uid, the name or the ip', async () => {
@@ -76,14 +79,6 @@ describe('countAttempt', () => {
     expect((ip?.['unknownNames'] as string[]).every((h) => /^[0-9a-f]{3}$/.test(h))).toBe(true);
     expect(ip?.['m']).toEqual({ '05': 5000 });
   }, 60_000);
-
-  it('an unknown attempt stores no tenants, a known one does', async () => {
-    await countAttempt(attempt({ account: 'scs:anna', known: false, tenants: ['evil'] }), NOW);
-    expect(db.dump(`${SecurityCountersCollection}/${accountId('scs:anna')}`)?.['tenants']).toBeUndefined();
-    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)?.['tenants']).toBeUndefined();
-    await countAttempt(attempt(), NOW);
-    expect(db.dump(`${SecurityCountersCollection}/${accountId()}`)?.['tenants']).toEqual(['scs']);
-  });
 
   it('counts a 1 MB login name, cut to 100 characters', async () => {
     const huge = 'x'.repeat(1_000_000);
@@ -166,17 +161,49 @@ describe('countAttemptAfter', () => {
   });
 });
 
+describe('unknownAccountOf', () => {
+  it('prefixes the login name with the tenant, but not with what cannot be one', () => {
+    expect(unknownAccountOf('scs', 'anna')).toBe('scs:anna');
+    for (const tenant of ['x'.repeat(1_000_000), 'a b', '']) expect(unknownAccountOf(tenant, 'anna')).toBe(':anna');
+  });
+});
+
 describe('readCounters', () => {
-  it('returns attempt counters updated since, and nothing else', async () => {
+  const SINCE = '2026-12-17T07:00:00.000Z';
+  const seed = (id: string, over: Record<string, unknown>): void =>
+    db.seed(`${SecurityCountersCollection}/${id}`, { kind: 'loginFailed', by: 'account', hour: HOUR, updatedAt: NOW.toISOString(), ...over });
+
+  it('returns the attempt counters of a group updated since, and nothing else', async () => {
     await countAttempt(attempt(), new Date('2026-12-17T06:00:00.000Z'));
     await countAttempt(attempt({ kind: 'resetRequested' }), NOW);
-    db.seed(`${SecurityCountersCollection}/retention_activity`, { cutoff: 'x', updatedAt: '2026-12-17T08:00:00.000Z' });
-    db.seed(`${SecurityCountersCollection}/push_abc`, { at: 'x', updatedAt: '2026-12-17T08:00:00.000Z' });
-    db.seed(`${SecurityCountersCollection}/raised_abc`, { at: '2026-12-17T08:00:00.000Z', count: 10 });
-    const docs = await readCounters('2026-12-17T07:00:00.000Z');
-    expect(docs.map((d) => [d.kind, d.by])).toEqual(expect.arrayContaining([['resetRequested', 'account'], ['resetRequested', 'ip']]));
-    expect(docs).toHaveLength(2);
-    expect(docs[0]).toMatchObject({ m: { '05': 1 }, unknownNames: [] });
+    await countAttempt(attempt({ account: 'scs:x', known: false, ip: '' }), NOW);
+    for (const id of ['retention_activity', 'push_abc', 'raised_abc']) db.seed(`${SecurityCountersCollection}/${id}`, { updatedAt: NOW.toISOString() });
+    const subjects = async (group: CounterGroup) => (await readCounters(group, SINCE)).docs.map((d) => [d.kind, d.by, d.subject]);
+    expect(await subjects('known')).toEqual([['resetRequested', 'account', 'uid-1234']]);
+    expect(await subjects('ip')).toEqual([['resetRequested', 'ip', '203.0.113.7']]);
+    expect(await subjects('unknown')).toEqual([['loginFailed', 'account', 'scs:x']]);
+    expect((await readCounters('known', SINCE)).docs[0]).toMatchObject({ m: { '05': 1 }, unknownNames: [] });
+  });
+
+  it('keeps the newest docs up to the limit and says when there were more', async () => {
+    const limit = COUNTER_LIMITS.unknown;
+    for (let i = 0; i < limit; i++) seed(`n${i}`, { known: false, subject: `scs:n${i}` });
+    expect(await readCounters('unknown', SINCE)).toMatchObject({ truncated: false });
+    seed('oldest', { known: false, subject: 'scs:oldest', updatedAt: '2026-12-17T07:30:00.000Z' });
+    const { docs, truncated } = await readCounters('unknown', SINCE);
+    expect(truncated).toBe(true);
+    expect(docs).toHaveLength(limit);
+    expect(docs.map((d) => d.subject)).not.toContain('scs:oldest');
+  });
+
+  it('a flood of invented names does not push out a member', async () => {
+    for (let i = 0; i <= COUNTER_LIMITS.unknown; i++) seed(`n${i}`, { known: false, subject: `scs:n${i}` });
+    seed('member', { known: true, subject: 'u1', updatedAt: '2026-12-17T07:30:00.000Z' });
+    expect((await readCounters('known', SINCE)).docs.map((d) => d.subject)).toEqual(['u1']);
+  });
+
+  it('has room for both counters of 523 accounts in the three hours a window may touch', () => {
+    expect(COUNTER_LIMITS.known).toBeGreaterThanOrEqual(523 * 2 * 3);
   });
 });
 

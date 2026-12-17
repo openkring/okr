@@ -18,7 +18,7 @@ import { afterFailure, isLocked, mapSignInError, ThrottleState } from './login-i
 import { findUserByLoginId, tenantAppDomain } from './login-id';
 import { atMost } from '../_shared/at-most';
 import { errorCode } from '../_shared/error-code';
-import { countAttempt, countAttemptAfter } from '../security/counters';
+import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/counters';
 import { clientIpOf } from '../security/geo';
 import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
 
@@ -67,7 +67,7 @@ export const loginWithLoginId = onCall(
     const ip = clientIpOf(request.rawRequest);
     const countFailed = (found: { uid: string } | undefined): void => {
       void countAttempt({
-        kind: 'loginFailed', account: found?.uid ?? `${tenantId}:${loginId}`, known: !!found, ip, tenants: [tenantId], loginName: loginId,
+        kind: 'loginFailed', account: found?.uid ?? unknownAccountOf(tenantId, loginId), known: !!found, ip, loginName: loginId,
       });
     };
 
@@ -86,10 +86,10 @@ export const loginWithLoginId = onCall(
       void countAttemptAfter(async () => {
         try {
           const found = await findUserByLoginId(tenantId, loginId);
-          return { kind: 'loginFailed', account: found?.uid ?? `${tenantId}:${loginId}`, known: !!found, ip, tenants: [tenantId], loginName: loginId };
+          return { kind: 'loginFailed', account: found?.uid ?? unknownAccountOf(tenantId, loginId), known: !!found, ip, loginName: loginId };
         } catch (error) {
           logger.warn(`${CF_NAME}: user lookup for the attempt counter failed (${errorCode(error)})`);
-          return { kind: 'loginFailed', account: '', known: false, ip, tenants: [tenantId], loginName: '' };
+          return { kind: 'loginFailed', account: '', known: false, ip, loginName: '' };
         }
       });
       return fail('resource-exhausted');

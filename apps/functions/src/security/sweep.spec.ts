@@ -35,9 +35,9 @@ vi.mock('./rejected-rate', () => ({ checkRejectedRate: async () => undefined }))
 vi.mock('./sign-in-check', () => ({ checkSignIns: (ctx: SweepContext) => signInMock.check(ctx) }));
 
 import type { AuthLogEntry } from './auth-log';
-import { countAttempt } from './counters';
-import type { Attempt } from './counters';
-import { raisingOrder, runSecuritySweep, SWEEP_STEPS } from './sweep';
+import { COUNTER_LIMITS, countAttempt } from './counters';
+import type { Attempt, CounterDoc } from './counters';
+import { groupSamples, raisingOrder, runSecuritySweep, SWEEP_STEPS } from './sweep';
 import type { SweepContext } from './sweep-step';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z');
@@ -58,7 +58,7 @@ const logReturns = (list: AuthLogEntry[], truncated = false): void => void logMo
 
 const count = async (n: number, over: Partial<Attempt> = {}, at: Date = minutesAgo(5)): Promise<void> => {
   for (let i = 0; i < n; i++) {
-    await countAttempt({ kind: 'loginFailed', account: 'u1', known: true, ip: '', tenants: ['scs'], loginName: 'anna', ...over }, at);
+    await countAttempt({ kind: 'loginFailed', account: 'u1', known: true, ip: '', loginName: 'anna', ...over }, at);
   }
 };
 
@@ -229,7 +229,7 @@ describe('runSecuritySweep: time budget', () => {
     await runSecuritySweep(NOW);
     expect(pushed()).toEqual(['u1', '203.0.113.5']);
     expect(db.ids(SecurityCountersCollection).filter((id) => id.startsWith('raised_'))).toHaveLength(2);
-    expect(next).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: [], signIns: [], deadline: NOW.getTime() + 75_000 });
+    expect(next).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: [], signIns: [], deadline: NOW.getTime() + 75_000, report: expect.any(Function) });
     expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'bursts: deadline' });
 
     pushTakes(0);
@@ -247,7 +247,7 @@ describe('runSecuritySweep: time budget', () => {
       throw Object.assign(new Error('x'), { code: 'deadline' });
     });
     await runSecuritySweep(NOW);
-    expect(signInMock.check).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: list, signIns: [], deadline: NOW.getTime() + 25_000 });
+    expect(signInMock.check).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: list, signIns: [], deadline: NOW.getTime() + 25_000, report: expect.any(Function) });
     expect(pushed()).toEqual(['u1']);
     expect(db.dump(HEALTH)?.['sweepError']).toBe('signIns: deadline');
   });
@@ -316,6 +316,38 @@ describe('runSecuritySweep: time budget', () => {
     pushTakes(80_000);
     await runSecuritySweep(NOW);
     expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+});
+
+describe('groupSamples', () => {
+  const minutes = (n: number, attempts: number): Record<string, number> =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i).padStart(2, '0'), attempts]));
+  const doc = (subject: string, m: Record<string, number>): CounterDoc =>
+    ({ kind: 'loginFailed', by: 'ip', subject, loginName: '', hour: '2026121410', m, unknownNames: [], updatedAt: '' }) as unknown as CounterDoc;
+  const since = Date.parse('2026-12-14T10:00:00.000Z');
+
+  it('makes one sample per attempt', () => {
+    expect(groupSamples([doc('a', { '01': 2 }), doc('b', { '02': 1 })], since)).toMatchObject({ samples: [{ ip: 'a' }, { ip: 'a' }, { ip: 'b' }], truncated: false });
+  });
+
+  it('cuts the minutes first, so that every address keeps enough for a finding', () => {
+    const docs = Array.from({ length: 400 }, (_, i) => doc(`ip${i}`, minutes(2, 1000)));
+    const { samples, truncated } = groupSamples(docs, since);
+    expect(truncated).toBe(true);
+    expect(samples.length).toBeLessThanOrEqual(100_000);
+    const perIp = new Map<string, number>();
+    for (const s of samples) perIp.set(s.ip, (perIp.get(s.ip) ?? 0) + 1);
+    expect(perIp.size).toBe(400);
+    expect(Math.min(...perIp.values())).toBeGreaterThanOrEqual(60);
+  });
+
+  it('then leaves out the last docs, the oldest', () => {
+    const docs = Array.from({ length: 400 }, (_, i) => doc(`ip${i}`, minutes(60, 1000)));
+    const { samples, truncated } = groupSamples(docs, since);
+    expect(truncated).toBe(true);
+    expect(samples).toHaveLength(99_000); // 55 docs of 60 minutes of 30
+    expect(samples[0].ip).toBe('ip0');
+    expect(samples[samples.length - 1].ip).toBe('ip54');
   });
 });
 
@@ -394,6 +426,55 @@ describe('runSecuritySweep: counters', () => {
     expect(events()[0].count).toBe(1000);
   });
 
+  it('adds the failures of one IPv6 /64 from the log and the counters up', async () => {
+    logReturns(entries(16, (i) => ({ email: `name${i % 4}@example.ch`, ip: `2001:db8:1:2::${i + 1}` })));
+    for (let i = 0; i < 16; i++) await count(1, { account: '', known: false, ip: `2001:db8:1:2:${i + 1}::`, loginName: '' });
+    await runSecuritySweep(NOW);
+    expect(events()).toEqual([expect.objectContaining({ type: 'loginFailedBurst', count: 32, ip: '2001:db8:1:2::', ...US })]);
+    expect(geoMock.lookup).toHaveBeenCalledWith('2001:db8:1:2::');
+  });
+
+  describe('when there are more than can be read', () => {
+    const flood = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        db.seed(`${SecurityCountersCollection}/n${i}`, {
+          kind: 'loginFailed', by: 'account', known: false, subject: `scs:n${i}`, loginName: `n${i}`, hour: '2026121410', m: { '14': 1 }, updatedAt: NOW.toISOString(),
+        });
+      }
+    };
+
+    it('still raises the finding of a member, and reports it', async () => {
+      await count(12);
+      flood(COUNTER_LIMITS.unknown + 1);
+      await runSecuritySweep(NOW);
+      expect(events()).toEqual([expect.objectContaining({ uid: 'u1', count: 12 })]);
+      expect(db.dump(HEALTH)?.['sweepError']).toBe('countersUnknown: truncated');
+    });
+
+    it('reports nothing at the limit', async () => {
+      flood(COUNTER_LIMITS.unknown);
+      await runSecuritySweep(NOW);
+      expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+    });
+
+    it('a group that cannot be read does not stop the others', async () => {
+      await count(12);
+      const collection = db.collection.bind(db);
+      vi.spyOn(db, 'collection').mockImplementation((path) => {
+        const ref = collection(path);
+        const where = ref.where.bind(ref);
+        ref.where = (field, op, value) => {
+          if (path === SecurityCountersCollection && value === 'ip') throw Object.assign(new Error('x'), { code: 9 });
+          return where(field, op, value);
+        };
+        return ref;
+      });
+      await runSecuritySweep(NOW);
+      expect(events()).toHaveLength(1);
+      expect(db.dump(HEALTH)?.['sweepError']).toBe('bursts: 9');
+    });
+  });
+
   it('reports many unknown names of one ip as enumeration', async () => {
     for (let i = 0; i < 22; i++) await count(1, { account: `scs:name${i}`, known: false, ip: '203.0.113.5', loginName: `name${i}` });
     await runSecuritySweep(NOW);
@@ -419,7 +500,7 @@ describe('runSecuritySweep: counters', () => {
   });
 
   it('raises a resetBurst, with the attempted address when no login name was stored', async () => {
-    await count(6, { kind: 'resetRequested', account: 'scs:nobody@example.ch', known: false, loginName: '' });
+    await count(6, { kind: 'resetRequested', account: 'nobody@example.ch', known: false, loginName: '' });
     await runSecuritySweep(NOW);
     expect(events()).toEqual([expect.objectContaining({ type: 'resetBurst', count: 6, loginName: 'nobody@example.ch', tenants: ['system'] })]);
     expect(activities()[0].type).toBe('resetRequested');

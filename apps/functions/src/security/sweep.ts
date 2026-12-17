@@ -13,20 +13,21 @@ import { logger } from 'firebase-functions/v2';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { evaluateBursts } from '@okr/security-event-util';
 import type { AttemptSample, BurstFinding } from '@okr/security-event-util';
-import { SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
-import type { SecurityEventModel } from '@okr/shared-models';
+import { SecurityCountersCollection, UserCollection } from '@okr/shared-models';
 import { errorCode, safeErrorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { readPasswordSignIns } from './auth-log';
 import type { AuthLogEntry } from './auth-log';
-import { claimedCounts, minuteIso, readCounters } from './counters';
-import type { CounterDoc, CounterKind } from './counters';
-import { dedupeKeyOf, raiseEvent } from './events';
+import { claimedCounts, COUNTER_LIMITS, minuteIso, readCounters } from './counters';
+import type { CounterDoc, CounterGroup, CounterKind } from './counters';
+import { dedupeKeyOf } from './events';
 import { EMPTY_GEO } from './geo';
-import { HEALTH_DOC_ID, notifyOperators } from './operator-push';
+import { networkOf } from './network-of';
+import { HEALTH_DOC_ID } from './operator-push';
+import { raiseAndNotify } from './raise-and-notify';
 import { checkRejectedRate } from './rejected-rate';
 import { checkSignIns } from './sign-in-check';
-import { forEachInTime, geoCache, isFromOurServer, SWEEP_NAME, withClaim } from './sweep-step';
+import { forEachInTime, geoCache, isFromOurServer, reportTruncated, SWEEP_NAME, withClaim } from './sweep-step';
 import type { GeoOf, SweepContext } from './sweep-step';
 
 export type { SweepContext };
@@ -43,6 +44,15 @@ const REJECTED_BUDGET_MS = 10_000;
 const WINDOW_MS = 70 * 60_000;
 /** counter input is attacker-driven: more attempts than this per minute add nothing to a finding */
 const MAX_PER_MINUTE = 1000;
+/** Under a flood the attempts per minute are cut further, but not below the highest threshold of the burst rules
+ *  (30 by IP): so a finding is never lost this way, only its count is too low. */
+const MIN_PER_MINUTE = 30;
+/** Samples made of one counter group. A sample takes at most 170 B in the burst rules (two objects, its places in
+ *  lists and groups): 3 x 100 000 = 51 MB. With the counter docs (190 MB, COUNTER_LIMITS), the log entries and geo
+ *  databases (40 MB) and the process itself (about 150 MB) the sweep stays below 450 of its 512 MiB. */
+const MAX_SAMPLES = 100_000;
+/** group → its name in the health doc */
+const COUNTER_GROUPS: Readonly<Record<CounterGroup, string>> = { known: 'countersKnown', ip: 'countersIp', unknown: 'countersUnknown' };
 const MAX_EMAILS = 500;
 const EMAILS_PER_CALL = 100;
 /** what the Admin SDK accepts as an email; one address it refuses would fail the whole call */
@@ -59,14 +69,28 @@ const sinceOf = (now: Date): Date => new Date(now.getTime() - WINDOW_MS);
 
 /*-------------------------------- samples --------------------------------*/
 
+interface CountedMinutes {
+  doc: CounterDoc;
+  minutes: { at: string; count: number }[];
+}
+
+/** The minutes of a doc since `sinceMs`, in order. */
+const minutesOf = (doc: CounterDoc, sinceMs: number): CountedMinutes => ({
+  doc,
+  minutes: Object.keys(doc.m).sort()
+    .map((minute) => ({ at: minuteIso(doc.hour, minute), count: doc.m[minute] }))
+    .filter(({ at }) => Date.parse(at) >= sinceMs), // also drops a malformed time
+});
+
+const sampleCount = ({ minutes }: CountedMinutes, perMinute: number): number =>
+  minutes.reduce((n, { count }) => n + Math.min(count, perMinute), 0);
+
 /** One sample per counted attempt, dated at its minute; the unknown names of an ip doc go to its first samples. */
-function counterSamples(doc: CounterDoc, sinceMs: number): AttemptSample[] {
+function counterSamples({ doc, minutes }: CountedMinutes, perMinute: number): AttemptSample[] {
   const names = doc.by === 'ip' ? doc.unknownNames : [];
   const samples: AttemptSample[] = [];
-  for (const minute of Object.keys(doc.m).sort()) {
-    const at = minuteIso(doc.hour, minute);
-    if (!(Date.parse(at) >= sinceMs)) continue; // also skips a malformed time
-    for (let i = 0; i < Math.min(doc.m[minute], MAX_PER_MINUTE); i++) {
+  for (const { at, count } of minutes) {
+    for (let i = 0; i < Math.min(count, perMinute); i++) {
       samples.push({
         at,
         kind: doc.kind,
@@ -80,7 +104,24 @@ function counterSamples(doc: CounterDoc, sinceMs: number): AttemptSample[] {
   return samples;
 }
 
-/** The account of a counter doc. An unknown one is stored as `tenant:name`. */
+/**
+ * The samples of one counter group, whose docs come newest first; truncated when they were cut to MAX_SAMPLES:
+ * first every minute, then, when that is not enough, the oldest docs are left out. Pure.
+ */
+export function groupSamples(docs: readonly CounterDoc[], sinceMs: number): { samples: AttemptSample[]; truncated: boolean } {
+  const counted = docs.map((doc) => minutesOf(doc, sinceMs));
+  const total = (cap: number): number => counted.reduce((n, c) => n + sampleCount(c, cap), 0);
+  let perMinute = MAX_PER_MINUTE;
+  while (perMinute > MIN_PER_MINUTE && total(perMinute) > MAX_SAMPLES) perMinute = Math.max(MIN_PER_MINUTE, Math.floor(perMinute / 2));
+  const samples: AttemptSample[] = [];
+  for (const c of counted) {
+    if (samples.length + sampleCount(c, perMinute) > MAX_SAMPLES) return { samples, truncated: true };
+    for (const s of counterSamples(c, perMinute)) samples.push(s);
+  }
+  return { samples, truncated: perMinute < MAX_PER_MINUTE };
+}
+
+/** The account of a counter doc. An unknown login name is stored as `tenant:name`, an unknown email as it is. */
 function counterAccount(doc: CounterDoc): Account {
   return doc.known
     ? { uid: doc.subject, loginName: doc.loginName }
@@ -112,10 +153,10 @@ async function resolveEmails(emails: string[]): Promise<Resolved> {
   return out;
 }
 
-/** The IP to count an entry by; '' when it is (or may be) the address of our own server. */
+/** The network to count an entry by, as the counters do; '' when it is (or may be) the address of our own server. */
 async function countedIp(entry: AuthLogEntry, geoOf: GeoOf): Promise<string> {
-  if (!entry.proxied || !entry.ip) return entry.ip;
-  return isFromOurServer(entry, await geoOf(entry.ip)) ? '' : entry.ip;
+  if (entry.proxied && entry.ip && isFromOurServer(entry, await geoOf(entry.ip))) return '';
+  return networkOf(entry.ip);
 }
 
 /*-------------------------------- bursts --------------------------------*/
@@ -190,30 +231,47 @@ async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: s
       functionName: SWEEP_NAME,
       details: { count: String(f.count), rule: f.rule, by: f.by },
     });
-    const { eventKey } = await raiseEvent({
+    await raiseAndNotify({
       type: f.type, tenants, subject: f.subject, rules: [f.rule], score: f.score, activityKey, fields, count: f.count, at: new Date(f.lastAt),
     });
-    const event = await db.collection(SecurityEventCollection).doc(eventKey).get();
-    if (event.exists) await notifyOperators({ ...(event.data() as SecurityEventModel), okey: eventKey });
   });
 }
 
-async function sweepBursts({ now, entries, deadline }: SweepContext): Promise<void> {
+/** The counter docs of one group, [] when they cannot be read: the other groups and the log are still evaluated. */
+async function readGroup(group: CounterGroup, since: Date, report: SweepContext['report'], errors: unknown[]): Promise<CounterDoc[]> {
+  try {
+    const { docs, truncated } = await readCounters(group, since.toISOString());
+    if (truncated) reportTruncated(report, COUNTER_GROUPS[group], COUNTER_LIMITS[group]);
+    return docs;
+  } catch (error) {
+    logger.error(`${SWEEP_NAME}: reading ${COUNTER_GROUPS[group]} failed (${safeErrorCode(error)})`);
+    errors.push(error);
+    return [];
+  }
+}
+
+async function sweepBursts({ now, entries, deadline, report }: SweepContext): Promise<void> {
   const since = sinceOf(now);
   const geoOf = geoCache();
+  const errors: unknown[] = [];
   const samples: AttemptSample[] = [];
   const accounts = new Map<string, Account>();
   const remember = (subject: string, account: Account): void => {
     if (!accounts.get(subject)?.loginName) accounts.set(subject, account); // a later doc without a name must not clear it
   };
 
-  for (const doc of await readCounters(since.toISOString())) {
-    for (const s of counterSamples(doc, since.getTime())) samples.push(s);
-    if (doc.by === 'account') remember(doc.subject, counterAccount(doc));
-  }
+  const groups = Object.keys(COUNTER_GROUPS) as CounterGroup[];
+  const docsOfGroups = await Promise.all(groups.map((group) => readGroup(group, since, report, errors)));
+  docsOfGroups.forEach((docs, i) => {
+    const counted = groupSamples(docs, since.getTime());
+    if (counted.truncated) reportTruncated(report, `${COUNTER_GROUPS[groups[i]]}Attempts`, MAX_SAMPLES);
+    for (const s of counted.samples) samples.push(s);
+    for (const doc of docs) if (doc.by === 'account') remember(doc.subject, counterAccount(doc));
+  });
 
   const failed = entries.filter((e) => e.outcome === 'failed');
-  const { uids, checked, errors } = await resolveEmails([...new Set(failed.map((e) => e.email))]);
+  const { uids, checked, errors: lookupErrors } = await resolveEmails([...new Set(failed.map((e) => e.email))]);
+  errors.push(...lookupErrors);
   for (const e of failed) {
     const uid = uids.get(e.email) ?? '';
     const account = uid || e.email;
@@ -290,7 +348,9 @@ export async function runSecuritySweep(now: Date): Promise<void> {
   const failures = [...logFailures, ...signInFailures]; // in a fixed order, whichever read ended first
   for (const step of SWEEP_STEPS) {
     try {
-      await step.run({ now, entries, signIns, deadline: Math.min(deadline, Date.now() + (step.budgetMs ?? Infinity)) });
+      await step.run({
+        now, entries, signIns, deadline: Math.min(deadline, Date.now() + (step.budgetMs ?? Infinity)), report: (problem) => void failures.push(problem),
+      });
     } catch (error) {
       logger.error(`${SWEEP_NAME}: step ${step.name} failed (${safeErrorCode(error)})`);
       failures.push(`${step.name}: ${safeErrorCode(error)}`);
