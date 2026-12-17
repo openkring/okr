@@ -24,6 +24,7 @@ import type { CounterDoc, CounterKind } from './counters';
 import { dedupeKeyOf, raiseEvent } from './events';
 import { EMPTY_GEO } from './geo';
 import { HEALTH_DOC_ID, notifyOperators } from './operator-push';
+import { checkRejectedRate } from './rejected-rate';
 import { checkSignIns } from './sign-in-check';
 import { forEachInTime, geoCache, isFromOurServer, SWEEP_NAME, withClaim } from './sweep-step';
 import type { GeoOf, SweepContext } from './sweep-step';
@@ -36,6 +37,8 @@ const TIMEOUT_SECONDS = 120;
 const RAISE_BUDGET_MS = 75_000;
 /** Of that, the sign-in check gets at most this much: a flood of sign-ins must not keep the bursts from being raised. */
 const SIGN_IN_BUDGET_MS = 25_000;
+/** Of that, the rejected-requests check: two cheap requests, a login flood must not keep it from running. */
+const REJECTED_BUDGET_MS = 10_000;
 /** the longest rule window (1 h) plus one interval */
 const WINDOW_MS = 70 * 60_000;
 /** counter input is attacker-driven: more attempts than this per minute add nothing to a finding */
@@ -246,6 +249,7 @@ async function sweepBursts({ now, entries, deadline }: SweepContext): Promise<vo
 /** Run one after the other; a failing step does not stop the next. `budgetMs` limits a step below the time left of the run. */
 export const SWEEP_STEPS: { name: string; run: (ctx: SweepContext) => Promise<void>; budgetMs?: number }[] = [
   { name: 'signIns', run: checkSignIns, budgetMs: SIGN_IN_BUDGET_MS },
+  { name: 'rejectedRate', run: checkRejectedRate, budgetMs: REJECTED_BUDGET_MS },
   { name: 'bursts', run: sweepBursts },
 ];
 
