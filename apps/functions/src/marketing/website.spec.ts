@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import {
-  fetchPage, isAllowedByRobots, normaliseUrl, pickSubpages, readWebsite, WEB_PAGE_MAX_BYTES, type WebsiteDeps,
+  fetchPage, isAllowedByRobots, normaliseUrl, pickSubpages, readSiteFacts, readWebsite, WEB_PAGE_MAX_BYTES, type WebsiteDeps,
 } from './website';
 
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn() }));
@@ -166,5 +166,36 @@ describe('readWebsite', () => {
     });
     const pages = await readWebsite('https://verein.ch/', ctx, d);
     expect(pages.map((p) => p.url)).toEqual(['https://verein.ch/', 'https://verein.ch/verein']);
+  });
+});
+
+describe('readSiteFacts', () => {
+  const main = '<html><head><title>Startseite | Ruderclub Muster</title></head><body><a href="/kontakt">Kontakt</a></body></html>';
+
+  it('reads the page and its contact page under the same guards and returns what they state', async () => {
+    const { d, fetch, writeCache } = deps({
+      'https://verein.ch/': { data: main },
+      'https://verein.ch/kontakt': { data: '<a href="mailto:info@verein.ch">Mail</a>' },
+    });
+    const facts = await readSiteFacts('verein.ch', d);
+    expect(facts).toMatchObject({ name: 'Ruderclub Muster', email: 'info@verein.ch' });
+    expect(fetch).toHaveBeenCalledWith('https://verein.ch/robots.txt', expect.anything());
+    expect(writeCache).not.toHaveBeenCalled();
+  });
+
+  it('fails with the same reasons: robots, and an address that is no address', async () => {
+    const { d } = deps({
+      'https://verein.ch/robots.txt': { data: 'User-agent: *\nDisallow: /', contentType: 'text/plain' },
+      'https://verein.ch/': { data: main },
+    });
+    await expect(readSiteFacts('https://verein.ch/', d)).rejects.toMatchObject({ details: { reason: 'robots' } });
+    await expect(readSiteFacts('ftp://x.ch', d)).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+
+  it('does not read the text cache', async () => {
+    const cached = { raw: [{ url: 'https://verein.ch/', text: 'cached' }], expiresAtMs: Date.UTC(2026, 11, 10), storedAtMs: 0, sourceTimestamp: null, etag: null };
+    const { d, fetch } = deps({ 'https://verein.ch/': { data: main } }, cached);
+    await readSiteFacts('https://verein.ch/', d);
+    expect(fetch).toHaveBeenCalled();
   });
 });

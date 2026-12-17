@@ -135,7 +135,7 @@ describe('parseEnrichResponse', () => {
 
 describe('articleSource', () => {
   it('reads the title and the text of a classic and of a block article, without markup', () => {
-    expect(articleSource({ title: 'A', content: { htmlContent: '<p>Eins &amp; <b>zwei</b></p>' } })).toEqual({ title: 'A', text: 'Eins & zwei' });
+    expect(articleSource({ title: 'A', content: { htmlContent: '<p>Eins &amp; <b>zwei</b></p>' } })).toEqual({ title: 'A', text: 'Eins & zwei', url: '' });
     const blocks = articleSource({
       title: 'B', subTitle: 'Sub', content: { htmlContent: '' },
       properties: { blocks: [
@@ -151,7 +151,7 @@ describe('articleSource', () => {
 });
 
 describe('buildNewsletterPrompt', () => {
-  const articles = [{ title: 'Neue Agenda', text: 'Kurse sind da. Schreib an hallo@kring.ch oder ruf 044 123 45 67 an.' }];
+  const articles = [{ title: 'Neue Agenda', text: 'Kurse sind da. Schreib an hallo@kring.ch oder ruf 044 123 45 67 an.', url: '' }];
 
   it('carries the article texts, the hint and the prices, without contact data', () => {
     const prompt = buildNewsletterPrompt(articles, 'Fokus auf Vereine, Kopie an chef@kring.ch', 'Kring News');

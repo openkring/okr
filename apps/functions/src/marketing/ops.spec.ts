@@ -21,7 +21,7 @@ function prospect(patch: Partial<ProspectModel> = {}): ProspectModel {
   return Object.assign(new ProspectModel('kring'), { okey: 'p1', name: 'Ruderclub Muster', contactName: 'Anna', ...patch });
 }
 
-function setup(opts: { store?: Store; user?: Record<string, unknown>; prospect?: ProspectModel; count?: number | Record<string, number>; gemini?: string; website?: () => Promise<unknown> } = {}) {
+function setup(opts: { store?: Store; user?: Record<string, unknown>; prospect?: ProspectModel; count?: number | Record<string, number>; gemini?: string; blocked?: boolean; website?: () => Promise<unknown>; facts?: () => Promise<unknown> } = {}) {
   const deps = {
     readUser: vi.fn(async () => opts.user ?? ADMIN),
     readProspect: vi.fn(async () => opts.prospect ?? prospect()),
@@ -29,8 +29,10 @@ function setup(opts: { store?: Store; user?: Record<string, unknown>; prospect?:
     getMonthlyCount: vi.fn(async (id: string) => (typeof opts.count === 'object' ? (opts.count[id] ?? 0) : (opts.count ?? 0))),
     incrementMonthlyCount: vi.fn(async () => undefined),
     readTimeline: vi.fn(async () => []),
-    generate: vi.fn(async () => opts.gemini ?? 'Zusammenfassung'),
+    isBlocked: vi.fn(async () => opts.blocked ?? false),
+    generate: vi.fn(async (_tenantId: string, _prompt: string): Promise<string | undefined> => opts.gemini ?? 'Zusammenfassung'),
     readWebsite: vi.fn(opts.website ?? (async () => [{ url: 'https://verein.ch/', text: 'Ruderclub' }])),
+    readSiteFacts: vi.fn(opts.facts ?? (async () => ({ name: 'Ruderclub Muster', city: 'Stäfa', email: 'info@muster.ch', phone: '', description: '' }))),
     writeActivity: vi.fn(async () => undefined),
     now: () => Date.UTC(2026, 11, 4, 10),
     db: () => fakeDb(opts.store ?? {}),
@@ -355,7 +357,7 @@ describe('marketingAgent op draftNewsletter', () => {
     expect(deps.writeActivity.mock.calls[0][0]).toMatchObject({
       tenants: [T], scope: 'marketing-agent', action: 'draftNewsletter', payload: 'newsletter:nl1', roleNeeded: 'admin',
     });
-    const prompt = deps.generate.mock.calls[0][0] as string;
+    const prompt = deps.generate.mock.calls[0][1] as string;
     expect(prompt).toContain('Die Agenda kann jetzt Kurse.');
     expect(prompt).toContain('Das Logbuch zählt Kilometer.');
     expect(prompt).toContain('Kurz halten');
@@ -374,5 +376,134 @@ describe('marketingAgent op draftNewsletter', () => {
     await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }))).rejects.toMatchObject({ code: 'internal' });
     expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
     expect(deps.writeActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe('marketingAgent ops — without Gemini', () => {
+  const T = 'kring';
+  const store = (): Store => ({
+    'groups/nl1': { name: 'Kring News', kind: 'newsletter', isArchived: false, tenants: [T] },
+    'sections/a1': {
+      type: 'article', tenants: [T], isArchived: false, state: 'published', title: 'Neue Agenda',
+      content: { htmlContent: '<p>Die Agenda kann jetzt Kurse.</p>' }, properties: { datePublished: '20261201' },
+    },
+  });
+  const TIMELINE = [{ date: '20261210101500', kind: 'call', text: 'Interesse am Kalender' }];
+  const FACTS = { name: 'Ruderclub Muster', city: 'Stäfa', email: 'info@muster.ch', phone: '', description: '' };
+
+  /** Both ways into the fallback: Gemini blocked up front, or Google refusing in between (generate → undefined). */
+  const ways: [string, { blocked?: boolean }][] = [['blocked', { blocked: true }], ['refused by Google', {}]];
+
+  describe.each(ways)('%s', (_name, opts) => {
+    const make = (extra: Parameters<typeof setup>[0] = {}) => {
+      const s = setup({ ...opts, store: store(), ...extra });
+      s.deps.readTimeline.mockResolvedValue(TIMELINE as never);
+      s.deps.generate.mockImplementation(async () => undefined);
+      return s;
+    };
+
+    it('summarize: the latest entries, withoutAi, nothing counted, the quota unchanged, one audit row', async () => {
+      const { ops, deps } = make({ count: 3 });
+      const res = await ops['summarize'](req({ prospectKey: 'p1' }));
+      expect(res).toEqual({ summary: 'Letzte Einträge:\n10.12.2026, Anruf: Interesse am Kalender', quotaLeft: MARKETING_MONTHLY_CAP - 3, withoutAi: true });
+      expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+      expect(deps.writeActivity).toHaveBeenCalledTimes(1);
+      expect(deps.checkWindow).toHaveBeenCalledTimes(1);
+    });
+
+    it('draftFollowUp: the fixed text with the contact name, the hint is not in it', async () => {
+      const { ops, deps } = make();
+      const res = await ops['draftFollowUp'](req({ prospectKey: 'p1', kind: 'after-demo', hint: 'Preise nennen' })) as Record<string, unknown>;
+      expect(res['body']).toContain('<p>Guten Tag Anna</p>');
+      expect(res['body']).not.toContain('Preise');
+      expect(res).toMatchObject({ withoutAi: true, quotaLeft: MARKETING_MONTHLY_CAP });
+      expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+      expect(deps.writeActivity).toHaveBeenCalledTimes(1);
+    });
+
+    it('enrichFromWebsite: the facts of the site, withoutAi, nothing counted', async () => {
+      const { ops, deps } = make({ facts: async () => FACTS });
+      const res = await ops['enrichFromWebsite'](req({ prospectKey: 'p1', url: 'muster.ch' }));
+      expect(res).toEqual({
+        fields: { name: 'Ruderclub Muster', city: 'Stäfa', website: 'https://muster.ch/' }, email: 'info@muster.ch', quotaLeft: MARKETING_MONTHLY_CAP, withoutAi: true,
+      });
+      expect(deps.readSiteFacts).toHaveBeenCalledWith('https://muster.ch/');
+      expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+      expect(deps.writeActivity).toHaveBeenCalledTimes(1);
+    });
+
+    it('enrichFromWebsite: the errors of reading the site are the same', async () => {
+      const { ops, deps } = make({ facts: async () => { throw new HttpsError('failed-precondition', 'Die Website konnte nicht gelesen werden.', { reason: 'robots' }); } });
+      await expect(ops['enrichFromWebsite'](req({ prospectKey: 'p1', url: 'muster.ch' }))).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'robots' } });
+      expect(deps.writeActivity).not.toHaveBeenCalled();
+    });
+
+    it('draftNewsletter: one block per article, withoutAi, nothing counted, no link without a known site', async () => {
+      const { ops, deps } = make();
+      const res = await ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'], hint: 'Sommer' }));
+      expect(res).toEqual({
+        subject: 'Neue Agenda', blocks: [{ title: 'Neue Agenda', html: '<p>Die Agenda kann jetzt Kurse.</p>' }], quotaLeft: MARKETING_MONTHLY_CAP, withoutAi: true,
+      });
+      expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+      expect(deps.writeActivity.mock.calls[0][0]).toMatchObject({ action: 'draftNewsletter', payload: 'newsletter:nl1' });
+    });
+
+    it('draftNewsletter: a hint alone becomes the subject of an empty draft', async () => {
+      const { ops } = make();
+      await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', hint: 'Sommerpause' }))).resolves.toEqual({
+        subject: 'Sommerpause', blocks: [], quotaLeft: MARKETING_MONTHLY_CAP, withoutAi: true,
+      });
+    });
+
+    it('the window check and the access checks still apply', async () => {
+      const { ops, deps } = make();
+      deps.checkWindow.mockRejectedValueOnce(new HttpsError('resource-exhausted', 'slow down'));
+      await expect(ops['summarize'](req({ prospectKey: 'p1' }))).rejects.toMatchObject({ code: 'resource-exhausted' });
+      expect(deps.writeActivity).not.toHaveBeenCalled();
+      const other = make({ user: { ...ADMIN, roles: { privileged: true } } });
+      await expect(other.ops['summarize'](req({ prospectKey: 'p1' }))).rejects.toMatchObject({ code: 'permission-denied' });
+    });
+  });
+
+  it('blocked: the monthly cap used up does not matter', async () => {
+    const { ops, deps } = setup({ blocked: true, store: store(), count: MARKETING_MONTHLY_CAP });
+    await expect(ops['summarize'](req({ prospectKey: 'p1' }))).resolves.toMatchObject({ withoutAi: true, quotaLeft: 0 });
+    expect(deps.generate).not.toHaveBeenCalled();
+  });
+
+  it('not blocked: the monthly cap used up still refuses, also when Google would refuse', async () => {
+    const { ops, deps } = setup({ store: store(), count: MARKETING_MONTHLY_CAP });
+    await expect(ops['summarize'](req({ prospectKey: 'p1' }))).rejects.toMatchObject({ code: 'resource-exhausted' });
+    expect(deps.generate).not.toHaveBeenCalled();
+  });
+
+  it('blocked: Gemini and the cap check are not asked, the website is read once, for its facts only', async () => {
+    const { ops, deps } = setup({ blocked: true, store: store(), count: MARKETING_MONTHLY_CAP });
+    await ops['enrichFromWebsite'](req({ prospectKey: 'p1', url: 'muster.ch' }));
+    expect(deps.isBlocked).toHaveBeenCalledWith('kring');
+    expect(deps.generate).not.toHaveBeenCalled();
+    expect(deps.readWebsite).not.toHaveBeenCalled();
+    expect(deps.readSiteFacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('not blocked: the window is checked before the block, and the Gemini answer is used', async () => {
+    const { ops, deps } = setup({ store: store() });
+    await ops['summarize'](req({ prospectKey: 'p1' }));
+    expect(deps.checkWindow.mock.invocationCallOrder[0]).toBeLessThan(deps.isBlocked.mock.invocationCallOrder[0]);
+    expect(deps.generate).toHaveBeenCalledWith('kring', expect.any(String), undefined);
+  });
+
+  it('other Gemini errors keep their message and count nothing', async () => {
+    const { ops, deps } = setup({ store: store() });
+    deps.generate.mockRejectedValueOnce(new Error('500'));
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }))).rejects.toMatchObject({ code: 'unavailable' });
+    expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+  });
+
+  it('draftNewsletter: a website that cannot be read means no links, not a failed draft', async () => {
+    const { ops, deps } = setup({ blocked: true, store: store() });
+    const real = fakeDb(store());
+    deps.db = (() => ({ collection: (name: string) => { if (name === 'websites') throw new Error('offline'); return real.collection(name); } })) as never;
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }))).resolves.toMatchObject({ withoutAi: true, subject: 'Neue Agenda' });
   });
 });

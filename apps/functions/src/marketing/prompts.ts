@@ -205,7 +205,7 @@ function str(v: unknown, max = 200): string {
   return typeof v === 'string' ? v.trim().slice(0, max) : '';
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
@@ -232,7 +232,11 @@ const PHONE = /^\+?[\d\s/().-]{7,25}$/;
 
 /** The suggested fields; `website` is always the URL that was read. */
 export function parseEnrichResponse(raw: string, url: string): EnrichDraft {
-  const obj = parseObject(raw);
+  return enrichDraftFrom(parseObject(raw), url);
+}
+
+/** The checks of `parseEnrichResponse` on an object that is already read: also for facts found without Gemini. */
+export function enrichDraftFrom(obj: Record<string, unknown>, url: string): EnrichDraft {
   const fields: EnrichDraft['fields'] = {};
   const name = str(obj['name']);
   if (name) fields.name = name;
@@ -257,6 +261,8 @@ export function parseEnrichResponse(raw: string, url: string): EnrichDraft {
 export interface NewsletterSource {
   title: string;
   text: string;
+  /** The public page of the article (`newsArticleUrl`); '' = none, no link. */
+  url: string;
 }
 
 /** One drafted article block of a newsletter; `html` is escaped `<p>` html. */
@@ -296,7 +302,7 @@ export function articleSource(original: Record<string, unknown>): NewsletterSour
     str(doc['intro'], 1000),
     htmlToText(content['htmlContent']),
   ].filter((t) => t !== '');
-  return { title: str(doc['title'], 300), text: parts.join('\n') };
+  return { title: str(doc['title'], 300), text: parts.join('\n'), url: '' };
 }
 
 /** op `draftNewsletter`: subject + article blocks of one newsletter issue; no prospect data at all. */

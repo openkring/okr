@@ -17,6 +17,8 @@ import { cacheKey } from '../_gateway/cache-key';
 import type { GatewayContext } from '../_gateway/provider';
 import { contentTypeOf, relayFetch, NEWS_RELAY_MAX_BYTES } from '../_gateway/adapters/news-feed';
 import { decodeEntities, htmlToText } from '../email/html-to-text';
+import { siteFacts, type SiteFacts } from '../web-extract/rule-answer.util';
+import { toPageContent } from '../web-extract/page-content.util';
 import type { WebsitePage } from './prompts';
 
 export const WEB_TIMEOUT_MS = 5000;
@@ -216,6 +218,38 @@ function pageText(html: string): string {
   return text.length > WEB_TEXT_MAX ? text.slice(0, WEB_TEXT_MAX) : text;
 }
 
+interface HtmlPage {
+  url: string;
+  html: string;
+}
+
+/**
+ * The html of the page and up to two subpages, under every guard: robots.txt, the SSRF-safe fetch, the size cap. `url` is the
+ * normalised address. Both readers below share it, so they fail with the same reasons.
+ */
+async function fetchSite(url: string, deps: WebsiteDeps): Promise<HtmlPage[]> {
+  const robots = await fetchRobots(new URL(url).origin, deps);
+  if (!isAllowedByRobots(robots, pathOf(url))) {
+    throw new HttpsError('failed-precondition', READ_ERROR, { reason: 'robots' });
+  }
+  const { html, finalUrl } = await fetchPage(url, deps);
+  const pages: HtmlPage[] = [{ url, html }];
+  // after a redirect (verein.ch → www.verein.ch, http → https) links resolve against the page served,
+  // and the subpages answer to that host's robots.txt
+  const servedOrigin = new URL(finalUrl).origin;
+  const subRobots = servedOrigin === new URL(url).origin ? robots : await fetchRobots(servedOrigin, deps);
+  for (const sub of pickSubpages(html, finalUrl)) {
+    if (!isAllowedByRobots(subRobots, pathOf(sub))) continue;
+    try {
+      pages.push({ url: sub, html: (await fetchPage(sub, deps)).html });
+    } catch {
+      // a missing «Kontakt» page is no reason to fail the whole read
+      logger.info('marketingAgent: subpage skipped', { host: new URL(sub).hostname });
+    }
+  }
+  return pages;
+}
+
 /** Text of the page and up to two subpages; cached 7 days per tenant and normalised URL. */
 export async function readWebsite(rawUrl: string, ctx: GatewayContext, deps: WebsiteDeps = realWebsiteDeps): Promise<WebsitePage[]> {
   const url = normaliseUrl(rawUrl);
@@ -224,27 +258,15 @@ export async function readWebsite(rawUrl: string, ctx: GatewayContext, deps: Web
   const hit = await deps.readCache<WebsitePage[]>(key);
   if (hit && !isExpired(hit, nowMs) && Array.isArray(hit.raw) && hit.raw.length > 0) return hit.raw;
 
-  const robots = await fetchRobots(new URL(url).origin, deps);
-  if (!isAllowedByRobots(robots, pathOf(url))) {
-    throw new HttpsError('failed-precondition', READ_ERROR, { reason: 'robots' });
-  }
-  const { html, finalUrl } = await fetchPage(url, deps);
-  const pages: WebsitePage[] = [{ url, text: pageText(html) }];
-  // after a redirect (verein.ch → www.verein.ch, http → https) links resolve against the page served,
-  // and the subpages answer to that host's robots.txt
-  const servedOrigin = new URL(finalUrl).origin;
-  const subRobots = servedOrigin === new URL(url).origin ? robots : await fetchRobots(servedOrigin, deps);
-  for (const sub of pickSubpages(html, finalUrl)) {
-    if (!isAllowedByRobots(subRobots, pathOf(sub))) continue;
-    try {
-      pages.push({ url: sub, text: pageText((await fetchPage(sub, deps)).html) });
-    } catch {
-      // a missing «Kontakt» page is no reason to fail the whole read
-      logger.info('marketingAgent: subpage skipped', { host: new URL(sub).hostname });
-    }
-  }
+  const pages = (await fetchSite(url, deps)).map((page) => ({ url: page.url, text: pageText(page.html) }));
   await deps.writeCache(key, WEB_CACHE_PROVIDER, 'tenant', {
     raw: pages, sourceTimestamp: null, etag: null, storedAtMs: nowMs, expiresAtMs: nowMs + WEB_CACHE_TTL_MS,
   });
   return pages;
+}
+
+/** What the page and its subpages state about the site itself, without Gemini. Read fresh: the text cache keeps no html. */
+export async function readSiteFacts(rawUrl: string, deps: WebsiteDeps = realWebsiteDeps): Promise<SiteFacts> {
+  const pages = await fetchSite(normaliseUrl(rawUrl), deps);
+  return siteFacts(pages.map((page) => toPageContent(page.html, page.url)));
 }
