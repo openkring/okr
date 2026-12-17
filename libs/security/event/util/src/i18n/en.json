@@ -52,6 +52,8 @@
     "rowing": "Sign-in while an outing is on the water",
     "parallel": "Signed in at another place at the same time",
     "vpnHosting": "Sign-in via a data centre or VPN provider",
+    "pwReset": "Password was reset shortly before",
+    "dormant": "Account had not been used for a long time",
     "failBurst": "Many wrong sign-in attempts in a short time",
     "enum": "Many unknown sign-in names from the same network",
     "reset": "Many requests for a new password",

@@ -15,7 +15,7 @@ import type { AuthLogEntry } from './auth-log';
 import { EMPTY_GEO } from './geo';
 import type { Geo } from './geo';
 import { rememberNetwork } from './known-networks';
-import { checkSession } from './session-signals';
+import { accountSignals, checkSession } from './session-signals';
 import { allInTime, forEachInTime, geoCache, isFromOurServer, SWEEP_NAME, throwCollected, withClaim } from './sweep-step';
 import type { GeoOf, SweepContext } from './sweep-step';
 
@@ -177,11 +177,12 @@ function uncheckedSignIns(signIns: readonly Activity[], sessionStarts: readonly 
 async function checkSignIn(a: Activity, now: Date): Promise<void> {
   const user = await userOf(a.uid);
   if (!user) return; // recorded under `system`; there is no account whose habits could be compared
+  const at = new Date(a.at);
   await checkSession({
     uid: a.uid, personKey: a.personKey, loginName: a.loginName, tenants: tenantsOf(user), roles: user['roles'] as Roles | undefined,
-    now: new Date(a.at), late: true,
+    now: at, late: true,
     geo: { country: a.country, asn: a.asn, asnOrg: a.asnOrg }, ip: a.ip, userAgent: a.userAgent, device: '', sessionKey: '', activityKey: a.okey,
-    withTrip: true, recentCountries: [], details: { method: a.authMethod },
+    withTrip: true, account: await accountSignals(a.uid, '', at), recentCountries: [], details: { method: a.authMethod },
   });
   // the time of the run: an older one would move lastSeen back
   await rememberNetwork(a.uid, a.asn, '', now.toISOString(), a.country);

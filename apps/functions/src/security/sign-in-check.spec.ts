@@ -15,6 +15,9 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock('firebase-functions/v2', () => ({ logger: log }));
 
+const authMock = vi.hoisted(() => ({ getUser: vi.fn() }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
+
 const geoMock = vi.hoisted(() => ({ lookup: vi.fn() }));
 vi.mock('./geo', () => ({
   EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
@@ -25,7 +28,7 @@ const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
 
 import type { AuthLogEntry } from './auth-log';
-import { hash16 } from './counters';
+import { counterId, hash16 } from './counters';
 import { checkSignIns, recordSignIn } from './sign-in-check';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z'); // 11:15 in Zurich
@@ -80,6 +83,7 @@ beforeEach(() => {
   log.error.mockReset();
   geoMock.lookup.mockReset().mockImplementation(async (ip: string) => GEO[ip] ?? NONE);
   pushMock.notify.mockReset().mockResolvedValue(true);
+  authMock.getUser.mockReset().mockResolvedValue({ metadata: { creationTime: 'Tue, 01 Dec 2026 00:00:00 GMT' } });
   db.seed(`${UserCollection}/u1`, { tenants: ['scs', 'gss'], roles: { registered: true }, personKey: 'p1', loginEmail: 'anna@example.ch' });
   db.seed(`${UserCollection}/u2`, { tenants: ['scs'], roles: { registered: true }, personKey: 'p2', loginEmail: 'beat@example.ch' });
 });
@@ -307,6 +311,19 @@ describe('checkSignIns: the evaluation', () => {
       seed({ startedAt: '20261214110000', lastSeenAt: '20261214111400' });
       expect(await check()).toEqual([]);
     });
+  });
+
+  it('looks the account up for a password reset and long disuse, relative to the sign-in', async () => {
+    authMock.getUser.mockResolvedValue({ // reset 59.5 min before the sign-in
+      tokensValidAfterTime: 'Mon, 14 Dec 2026 09:10:30 GMT', metadata: { creationTime: 'Wed, 01 Jan 2025 00:00:00 GMT' },
+    });
+    db.seed(`${SecurityCountersCollection}/${counterId('resetRequested', 'account', 'u1', '2026121409')}`, { m: { '05': 1 } });
+    db.seed(`${KnownNetworksCollection}/u1`, { asns: [{ asn: 3303, firstSeen: minutesAgo(9999), lastSeen: minutesAgo(9999) }], devices: [] });
+    // a session that started after the sign-in does not hide the long disuse
+    db.seed(`${SessionCollection}/later`, { userKey: 'u1', asn: 3303, country: 'US', startedAt: '20261214111200', lastSeenAt: '20261214111200' });
+    await run([entry()]);
+    expect(events().map((e) => e.rules)).toEqual([['foreign', 'newNet', 'pwReset', 'dormant']]);
+    expect(authMock.getUser).toHaveBeenCalledExactlyOnceWith('u1');
   });
 
   it('the network is remembered after the check', async () => {

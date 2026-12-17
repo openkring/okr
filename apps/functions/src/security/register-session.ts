@@ -1,6 +1,6 @@
 // registerSession (spec 1.228 §2, §4.2): the session start and heartbeat move from a client write
 // to this callable, so every session carries the country and ASN of the caller's network, which the
-// client cannot forge or omit. A signed-in session is checked against the session rules (§5 R1–R8):
+// client cannot forge or omit. A signed-in session is checked against the session rules (§5 R1–R10):
 // a finding becomes a security event and, at or above the tenant's threshold, an operator push.
 //
 // Identity comes from `request.auth` only, never from the request body. Everything after the
@@ -9,6 +9,7 @@
 // After an operator's force logout (handle-event.ts) a token signed in before the revocation is
 // refused, and a heartbeat on a session marked `endedBy` starts a fresh session instead of reviving it.
 import { getAuth } from 'firebase-admin/auth';
+import type { UserRecord } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
@@ -21,7 +22,7 @@ import { recordActivity, toSecurityDoc } from './activity';
 import { clientIpOf, EMPTY_GEO, geoLookup } from './geo';
 import type { Geo } from './geo';
 import { rememberNetwork } from './known-networks';
-import { checkSession, zurichStoreDateTimeToIso } from './session-signals';
+import { accountSignals, checkSession, NO_ACCOUNT_SIGNALS, zurichStoreDateTimeToIso } from './session-signals';
 import type { SessionDoc } from './session-signals';
 
 export { zurichStoreDateTimeToIso };
@@ -112,22 +113,22 @@ function ownsSession(doc: SessionDoc, caller: Caller | undefined, tenantId: stri
  * valid for up to an hour; refuse it so the revoked session cannot carry on. The same goes for a
  * disabled account (disableAccount). Fails open: when
  * the Auth lookup fails, the call continues and the failure is logged.
+ * Returns the Auth record, undefined when the lookup failed.
  */
-async function refuseRevokedToken(uid: string, authTime: number | undefined): Promise<void> {
-  let validAfter = NaN;
-  let disabled = false;
+async function refuseRevokedToken(uid: string, authTime: number | undefined): Promise<UserRecord | undefined> {
+  let record: UserRecord;
   try {
-    const record = await getAuth().getUser(uid);
-    validAfter = Date.parse(record.tokensValidAfterTime ?? '');
-    disabled = record.disabled === true;
+    record = await getAuth().getUser(uid);
   } catch (err) {
     logger.warn(`${CF_NAME}: revocation check skipped`, { uid, errorCode: String((err as { code?: unknown })?.code ?? 'unknown') });
-    return;
+    return undefined;
   }
-  if (disabled) throw new HttpsError('unauthenticated', 'the account is disabled');
+  if (record.disabled === true) throw new HttpsError('unauthenticated', 'the account is disabled');
+  const validAfter = Date.parse(record.tokensValidAfterTime ?? '');
   if (typeof authTime === 'number' && Number.isFinite(authTime) && !Number.isNaN(validAfter) && authTime * 1000 < validAfter) {
     throw new HttpsError('unauthenticated', 'the sign-in was revoked');
   }
+  return record;
 }
 
 async function lookup(ip: string): Promise<Geo> {
@@ -147,7 +148,7 @@ const header = (headers: RegisterSessionCall['rawRequest']['headers'], name: str
 export async function handleRegisterSession(request: RegisterSessionCall): Promise<RegisterSessionResponse> {
   const req = parseRequest(request.data);
   const caller: Caller | undefined = request.auth?.uid ? { uid: request.auth.uid, email: request.auth.token?.email ?? '' } : undefined;
-  if (caller) await refuseRevokedToken(caller.uid, request.auth?.token?.auth_time);
+  const authRecord = caller && await refuseRevokedToken(caller.uid, request.auth?.token?.auth_time);
   const user = await checkTenant(caller, req.tenantId);
 
   const now = new Date();
@@ -206,7 +207,7 @@ export async function handleRegisterSession(request: RegisterSessionCall): Promi
   const networkChanged = !!previous && known && (geo.asn !== (previous.asn ?? 0) || geo.country !== (previous.country ?? ''));
   if (!created && !claimed && !networkChanged) return { sessionKey }; // unchanged heartbeat: nothing to record
   try {
-    await detect({ req, caller, user, sessionKey, previous, isNewSession: created || claimed, geo, ip, now,
+    await detect({ req, caller, authRecord, user, sessionKey, previous, isNewSession: created || claimed, geo, ip, now,
       userAgent: header(request.rawRequest.headers, 'user-agent').slice(0, 512) });
   } catch (err) {
     logger.error(`${CF_NAME}: detection failed, session kept`, { sessionKey, error: err instanceof Error ? err.message : String(err) });
@@ -217,6 +218,8 @@ export async function handleRegisterSession(request: RegisterSessionCall): Promi
 interface DetectInput {
   req: RegisterSessionRequest;
   caller: Caller | undefined;
+  /** undefined for an anonymous caller or when the Auth lookup failed */
+  authRecord: UserRecord | undefined;
   user: Record<string, unknown> | undefined;
   sessionKey: string;
   previous: SessionDoc | undefined;
@@ -259,6 +262,7 @@ async function detect(x: DetectInput): Promise<void> {
     uid: caller.uid, personKey, loginName, tenants: [req.tenantId], roles: user?.['roles'] as Roles | undefined,
     now, geo, ip, userAgent, device, sessionKey, activityKey,
     withTrip: x.isNewSession, // R6: a new session only
+    account: x.isNewSession && x.authRecord ? await accountSignals(caller.uid, sessionKey, now, x.authRecord) : NO_ACCOUNT_SIGNALS,
     recentCountries: previous?.country && prevAt ? [{ country: previous.country, at: prevAt }] : [],
     details: { sessionKey, device, phase: req.phase },
   });

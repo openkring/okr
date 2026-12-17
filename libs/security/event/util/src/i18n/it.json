@@ -52,6 +52,8 @@
     "rowing": "Accesso mentre un'uscita è sull'acqua",
     "parallel": "Collegato contemporaneamente in un altro luogo",
     "vpnHosting": "Accesso tramite un data center o un fornitore VPN",
+    "pwReset": "Password reimpostata poco prima",
+    "dormant": "Account rimasto a lungo inutilizzato",
     "failBurst": "Molti accessi falliti in poco tempo",
     "enum": "Molti nomi di accesso sconosciuti dalla stessa rete",
     "reset": "Molte richieste di una nuova password",

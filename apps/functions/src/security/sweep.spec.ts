@@ -19,7 +19,7 @@ vi.mock('./geo', () => ({
   geoLookup: (ip: string) => geoMock.lookup(ip),
 }));
 
-const authMock = vi.hoisted(() => ({ getUsers: vi.fn() }));
+const authMock = vi.hoisted(() => ({ getUsers: vi.fn(), getUser: vi.fn() }));
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
 
 const logMock = vi.hoisted(() => ({ read: vi.fn(), readSuccesses: vi.fn() }));
@@ -81,6 +81,7 @@ beforeEach(() => {
   signInMock.check.mockReset().mockResolvedValue(undefined);
   logReturns([]);
   logMock.readSuccesses.mockReset().mockResolvedValue({ entries: [], truncated: false });
+  authMock.getUser.mockReset().mockResolvedValue({ metadata: { creationTime: 'Tue, 01 Dec 2026 00:00:00 GMT' } });
   authMock.getUsers.mockReset().mockImplementation(async (ids: { email: string }[]) => ({
     users: ids.filter((i) => ACCOUNTS[i.email]).map((i) => ({ uid: ACCOUNTS[i.email], email: i.email })),
     notFound: ids.filter((i) => !ACCOUNTS[i.email]),

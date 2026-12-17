@@ -17,6 +17,8 @@ function base(over: Partial<SessionSignals> = {}): SessionSignals {
     openTripStartedAt: null,
     otherActiveSessions: [],
     recentCountries: [],
+    passwordResetAt: null,
+    isDormant: false,
     ...over,
   };
 }
@@ -84,6 +86,35 @@ describe('evaluateSessionRules', () => {
   });
   it('does not fire newNet for an unknown asn (0)', () => {
     expect(evaluateSessionRules(base({ asn: 0 })).rules).toEqual([]);
+  });
+  it('fires pwReset with a new network within 1 h of the reset', () => {
+    for (const minutes of [0, 5, 60]) {
+      expect(evaluateSessionRules(base({ asn: 1, passwordResetAt: minutesAgo(minutes) })), `${minutes} min`)
+        .toMatchObject({ rules: ['newNet', 'pwReset'], score: 55, severity: 'low' });
+    }
+  });
+  it('does not fire pwReset after 61 min, nor for a reset after the sign-in', () => {
+    expect(evaluateSessionRules(base({ asn: 1, passwordResetAt: minutesAgo(61) })).rules).toEqual(['newNet']);
+    expect(evaluateSessionRules(base({ asn: 1, passwordResetAt: minutesAgo(-1) })).rules).toEqual(['newNet']);
+  });
+  it('does not fire pwReset on a known network, nor without any known network (a new member)', () => {
+    expect(evaluateSessionRules(base({ passwordResetAt: minutesAgo(5) })).rules).toEqual([]);
+    expect(evaluateSessionRules(base({ asn: 1, knownAsns: [], passwordResetAt: minutesAgo(5) })).rules).toEqual([]);
+  });
+  it('scores pwReset on a new network with a new device 70 / medium', () => {
+    const r = evaluateSessionRules(base({ asn: 1, deviceFingerprint: 'x|y|z', passwordResetAt: minutesAgo(5) }));
+    expect(r).toEqual({ rules: ['newNet', 'newDevice', 'pwReset'], score: 70, severity: 'medium' });
+  });
+  it('fires dormant on a network that is not known, also when none is known', () => {
+    expect(evaluateSessionRules(base({ asn: 1, isDormant: true }))).toMatchObject({ rules: ['newNet', 'dormant'], score: 45 });
+    expect(evaluateSessionRules(base({ knownAsns: [], isDormant: true }))).toMatchObject({ rules: ['dormant'], score: 30, severity: 'low' });
+  });
+  it('does not fire dormant on a known network', () => {
+    expect(evaluateSessionRules(base({ isDormant: true })).rules).toEqual([]);
+  });
+  it('fires neither pwReset nor dormant for an unknown asn (0)', () => {
+    expect(evaluateSessionRules(base({ asn: 0, passwordResetAt: minutesAgo(5), isDormant: true })).rules).toEqual([]);
+    expect(evaluateSessionRules(base({ asn: 0, knownAsns: [], isDormant: true })).rules).toEqual([]);
   });
 });
 

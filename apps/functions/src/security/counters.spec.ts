@@ -189,8 +189,16 @@ describe('minuteIso', () => {
 describe('lastAttemptAt', () => {
   it('finds the newest minute', async () => {
     await countAttempt(attempt(), new Date('2026-12-17T08:02:10.000Z'));
+    await countAttempt(attempt(), new Date('2026-12-17T08:05:10.000Z'));
+    expect(await lastAttemptAt('loginFailed', 'uid-1234', NOW, 2)).toBe('2026-12-17T08:05:00.000Z');
+  });
+
+  it('skips the minutes after now', async () => {
+    await countAttempt(attempt(), new Date('2026-12-17T07:41:00.000Z'));
     await countAttempt(attempt(), new Date('2026-12-17T08:09:10.000Z'));
-    expect(await lastAttemptAt('loginFailed', 'uid-1234', NOW, 2)).toBe('2026-12-17T08:09:00.000Z');
+    expect(await lastAttemptAt('loginFailed', 'uid-1234', NOW, 2)).toBe('2026-12-17T07:41:00.000Z');
+    await countAttempt(attempt(), new Date('2026-12-17T08:02:10.000Z'));
+    expect(await lastAttemptAt('loginFailed', 'uid-1234', NOW, 2)).toBe('2026-12-17T08:02:00.000Z');
   });
 
   it('finds an attempt of the previous hour', async () => {

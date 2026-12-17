@@ -19,10 +19,12 @@ export const HOSTING_ASNS: ReadonlySet<number> = new Set([
   51167, // Contabo
 ]);
 
-export type SessionRuleId = 'foreign' | 'travel' | 'newNet' | 'newDevice' | 'rowing' | 'parallel' | 'vpnHosting';
+export type SessionRuleId = 'foreign' | 'travel' | 'newNet' | 'newDevice' | 'rowing' | 'parallel' | 'vpnHosting' | 'pwReset' | 'dormant';
 
 /** Evaluation order = order of the union above. */
-export const SESSION_RULE_IDS: readonly SessionRuleId[] = ['foreign', 'travel', 'newNet', 'newDevice', 'rowing', 'parallel', 'vpnHosting'];
+export const SESSION_RULE_IDS: readonly SessionRuleId[] = [
+  'foreign', 'travel', 'newNet', 'newDevice', 'rowing', 'parallel', 'vpnHosting', 'pwReset', 'dormant',
+];
 
 export const SESSION_RULE_SCORES: Readonly<Record<SessionRuleId, number>> = {
   foreign: 60,
@@ -32,10 +34,13 @@ export const SESSION_RULE_SCORES: Readonly<Record<SessionRuleId, number>> = {
   rowing: 40,
   parallel: 30,
   vpnHosting: 25,
+  pwReset: 40,
+  dormant: 30,
 };
 
 const TRAVEL_WINDOW_MS = 2 * 60 * 60 * 1000;
 const ROWING_MIN_MS = 10 * 60 * 1000;
+const PASSWORD_RESET_WINDOW_MS = 60 * 60 * 1000;
 const PRIVILEGED_FACTOR = 1.5;
 
 export interface SessionSignals {
@@ -50,6 +55,8 @@ export interface SessionSignals {
   openTripStartedAt: string | null; // ISO UTC of the person's open Logbuch trip
   otherActiveSessions: readonly { country: string; asn: number }[];
   recentCountries: readonly { country: string; at: string }[]; // this user's sessions, last 2 h
+  passwordResetAt: string | null; // ISO UTC of the last password reset
+  isDormant: boolean; // an old account not used for a long time
 }
 
 export interface RuleResult<R extends string = string> {
@@ -86,7 +93,9 @@ export function evaluateSessionRules(s: SessionSignals): RuleResult<SessionRuleI
     if (travelled) fired.add('travel');
   }
 
-  if (s.knownAsns.length > 0 && s.asn > 0 && !s.knownAsns.includes(s.asn)) fired.add('newNet');
+  const isUnknownNet = s.asn > 0 && !s.knownAsns.includes(s.asn);
+  const isNewNet = isUnknownNet && s.knownAsns.length > 0;
+  if (isNewNet) fired.add('newNet');
   if (s.knownDevices.length > 0 && s.deviceFingerprint !== '' && !s.knownDevices.includes(s.deviceFingerprint)) fired.add('newDevice');
 
   if (s.openTripStartedAt !== null && now - Date.parse(s.openTripStartedAt) > ROWING_MIN_MS) fired.add('rowing');
@@ -94,6 +103,15 @@ export function evaluateSessionRules(s: SessionSignals): RuleResult<SessionRuleI
   if (hasCountry && s.otherActiveSessions.some((o) => o.country !== '' && o.country !== s.country && o.asn !== s.asn)) fired.add('parallel');
 
   if (HOSTING_ASNS.has(s.asn)) fired.add('vpnHosting');
+
+  // a new member who sets the first password has no known network yet
+  if (isNewNet && s.passwordResetAt !== null) {
+    const age = now - Date.parse(s.passwordResetAt);
+    if (age >= 0 && age <= PASSWORD_RESET_WINDOW_MS) fired.add('pwReset');
+  }
+
+  // also without any known network: they are forgotten long before an account counts as dormant
+  if (s.isDormant && isUnknownNet) fired.add('dormant');
 
   const rules = SESSION_RULE_IDS.filter((id) => fired.has(id));
   const sum = rules.reduce((acc, id) => acc + SESSION_RULE_SCORES[id], 0);

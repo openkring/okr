@@ -52,6 +52,8 @@
     "rowing": "Inicio de sesión mientras una salida está en el agua",
     "parallel": "Sesión iniciada al mismo tiempo en otro lugar",
     "vpnHosting": "Inicio de sesión desde un centro de datos o proveedor de VPN",
+    "pwReset": "Contraseña restablecida poco antes",
+    "dormant": "Cuenta sin usar durante mucho tiempo",
     "failBurst": "Muchos inicios de sesión fallidos en poco tiempo",
     "enum": "Muchos nombres de acceso desconocidos desde la misma red",
     "reset": "Muchas solicitudes de una contraseña nueva",

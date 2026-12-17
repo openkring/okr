@@ -1,7 +1,7 @@
 import type { Signal } from '@angular/core';
 import type { SecurityEventStatus, SecurityEventType, SecuritySeverity } from '@okr/shared-models';
 import { BURST_RULE_IDS, type BurstRuleId } from './burst-rules';
-import type { SessionRuleId } from './security-rules';
+import { SESSION_RULE_IDS, type SessionRuleId } from './security-rules';
 
 /**
  * Mirrors the lib path (`libs/security/event/util/src/i18n` → `assets/i18n/security/event/util`).
@@ -22,10 +22,9 @@ export const SECURITY_STATUSES: readonly SecurityEventStatus[] = ['open', 'ackno
 export const SECURITY_OPERATOR_ACTIONS: readonly SecurityOperatorAction[] = [
   'acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold', 'releaseHold',
 ];
-export const SECURITY_SESSION_RULE_IDS: readonly SessionRuleId[] = ['foreign', 'travel', 'newNet', 'newDevice', 'rowing', 'parallel', 'vpnHosting'];
 
 /** Every rule label the operator page can show: the session rules and the burst rules. */
-export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId)[] = [...SECURITY_SESSION_RULE_IDS, ...BURST_RULE_IDS];
+export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId)[] = [...SESSION_RULE_IDS, ...BURST_RULE_IDS];
 
 const keyMap = <T extends string>(group: string, ids: readonly T[]) =>
   Object.fromEntries(ids.map((id) => [id, `${PFX}${group}.${id}`])) as Record<T, string>;

@@ -1,7 +1,10 @@
-// The session rules (spec 1.228 §5 R1-R8) applied to one session or sign-in: collects the signals,
+// The session rules (spec 1.228 §5 R1-R10) applied to one session or sign-in: collects the signals,
 // raises the event and pushes it. Shared by registerSession and the sweep's check of sign-ins that
 // no app session covered (sign-in-check.ts).
+import { getAuth } from 'firebase-admin/auth';
+import type { UserRecord } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions/v2';
 import {
   AppConfigCollection, SecurityEventCollection, SessionCollection, TRACKER_TRIP_TYPE, TripCollection,
 } from '@okr/shared-models';
@@ -10,6 +13,8 @@ import { DEFAULT_ALLOWED_COUNTRIES, evaluateSessionRules } from '@okr/security-e
 import type { RuleResult, SessionRuleId, SessionSignals } from '@okr/security-event-util';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { isTripOpen } from '@okr/trip-util';
+import { safeErrorCode } from '../_shared/error-code';
+import { lastAttemptAt } from './counters';
 import { raiseEvent } from './events';
 import type { Geo } from './geo';
 import { loadKnownNetworks } from './known-networks';
@@ -19,6 +24,10 @@ import { notifyOperators } from './operator-push';
 const ACTIVE_WINDOW_MS = 30 * 60 * 1000;
 /** the travel rule looks back this far (R2) */
 const RECENT_WINDOW_MS = 2 * 60 * 60 * 1000;
+/** a password reset follows its request within this time (R9) */
+const RESET_REQUEST_WINDOW_MS = 3 * 60 * 60 * 1000;
+/** an account of at least this age without a session for as long is dormant (R10) */
+const DORMANT_MS = 180 * 24 * 60 * 60 * 1000;
 
 /*-------------------------------- time --------------------------------*/
 
@@ -122,6 +131,62 @@ async function otherSessionsOf(
   };
 }
 
+/*-------------------------------- account --------------------------------*/
+
+/** What the account itself tells about a new session or sign-in (R9, R10). */
+export type AccountSignals = Pick<SessionSignals, 'passwordResetAt' | 'isDormant'>;
+
+export const NO_ACCOUNT_SIGNALS: Readonly<AccountSignals> = { passwordResetAt: null, isDormant: false };
+
+/**
+ * The time from which the account's tokens are valid, when a password reset moved it. A forced logout
+ * moves it too: only a reset request shortly before it proves the reset.
+ */
+async function passwordResetAtOf(uid: string, record: UserRecord): Promise<string | null> {
+  const validAfter = new Date(record.tokensValidAfterTime ?? '');
+  if (Number.isNaN(validAfter.getTime())) return null;
+  const requestedAt = await lastAttemptAt('resetRequested', uid, validAfter, 4);
+  if (!requestedAt || validAfter.getTime() - Date.parse(requestedAt) > RESET_REQUEST_WINDOW_MS) return null;
+  return validAfter.toISOString();
+}
+
+/** True for an account of at least 180 days without another session in the 180 days before `now`. */
+async function isDormantAccount(uid: string, sessionKey: string, now: Date, record: UserRecord): Promise<boolean> {
+  const since = now.getTime() - DORMANT_MS;
+  const createdAt = Date.parse(record.metadata.creationTime);
+  if (Number.isNaN(createdAt) || createdAt > since) return false;
+  const nowSdt = zurichStoreDateTime(now);
+  // those seen longest ago come first, so sessions started after `now` do not crowd out the earlier ones
+  const snap = await getFirestore().collection(SessionCollection)
+    .where('userKey', '==', uid).where('lastSeenAt', '>=', zurichStoreDateTime(new Date(since)))
+    .orderBy('lastSeenAt', 'asc').limit(5).get();
+  return !snap.docs.some((d) => d.id !== sessionKey && ((d.data() as SessionDoc).startedAt ?? '') < nowSdt);
+}
+
+/** The value of `read`, or `fallback` when it fails (only the error code is logged). */
+async function orElse<T>(what: string, fallback: T, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    logger.warn(`session signals: ${what} failed (${safeErrorCode(error)})`);
+    return fallback;
+  }
+}
+
+/**
+ * Password reset and long disuse of an account, relative to `now`. Never throws: a signal that cannot be
+ * read counts as absent. `record` saves the Auth lookup when the caller already has it.
+ */
+export async function accountSignals(uid: string, sessionKey: string, now: Date, record?: UserRecord): Promise<AccountSignals> {
+  const user = record ?? await orElse('the account lookup', undefined, () => getAuth().getUser(uid));
+  if (!user) return NO_ACCOUNT_SIGNALS;
+  const [passwordResetAt, isDormant] = await Promise.all([
+    orElse('reading the reset requests', null, () => passwordResetAtOf(uid, user)),
+    orElse('reading the earlier sessions', false, () => isDormantAccount(uid, sessionKey, now, user)),
+  ]);
+  return { passwordResetAt, isDormant };
+}
+
 /*-------------------------------- check --------------------------------*/
 
 export interface SessionCheck {
@@ -144,6 +209,8 @@ export interface SessionCheck {
   sessionKey: string;
   activityKey: string;
   withTrip: boolean;
+  /** NO_ACCOUNT_SIGNALS for a heartbeat: they concern a new session or sign-in only */
+  account: AccountSignals;
   /** further countries this user was seen in, besides those of the other sessions */
   recentCountries: { country: string; at: string }[];
   /** of the event */
@@ -158,7 +225,7 @@ async function allowedCountriesOf(tenantId: string | undefined): Promise<readonl
 }
 
 /**
- * Evaluates the session rules (§5 R1-R8) for a session or sign-in; a finding is raised and pushed.
+ * Evaluates the session rules (§5 R1-R10) for a session or sign-in; a finding is raised and pushed.
  * The caller remembers the network afterwards, so that the current one still counts as new here.
  */
 export async function checkSession(c: SessionCheck): Promise<void> {
@@ -182,6 +249,7 @@ export async function checkSession(c: SessionCheck): Promise<void> {
     openTripStartedAt: tripStart,
     otherActiveSessions: others.active,
     recentCountries: [...others.recent, ...c.recentCountries],
+    ...c.account,
   };
   const result: RuleResult<SessionRuleId> = evaluateSessionRules(signals);
   if (result.score <= 0) return;

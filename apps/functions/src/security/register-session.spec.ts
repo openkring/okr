@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  AppConfigCollection, KnownNetworksCollection, SecurityActivityCollection, SecurityEventCollection, SessionCollection, TripCollection, UserCollection,
+  AppConfigCollection, KnownNetworksCollection, SecurityActivityCollection, SecurityCountersCollection, SecurityEventCollection, SessionCollection,
+  TripCollection, UserCollection,
 } from '@okr/shared-models';
 import type { SecurityActivityModel, SecurityEventModel, SessionModel } from '@okr/shared-models';
 import { FakeFirestore } from './testing/firestore-fake';
@@ -21,6 +22,7 @@ vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
 const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
 
+import { counterId } from './counters';
 import { handleRegisterSession, zurichStoreDateTimeToIso } from './register-session';
 import type { RegisterSessionCall, RegisterSessionRequest } from './register-session';
 
@@ -36,7 +38,9 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z')); // 11:15 in Zurich
   geoMock.lookup.mockReset().mockResolvedValue(CH);
   pushMock.notify.mockReset().mockResolvedValue(true);
-  authMock.getUser.mockReset().mockResolvedValue({ tokensValidAfterTime: 'Tue, 01 Dec 2026 00:00:00 GMT' });
+  authMock.getUser.mockReset().mockResolvedValue({
+    tokensValidAfterTime: 'Tue, 01 Dec 2026 00:00:00 GMT', metadata: { creationTime: 'Tue, 01 Dec 2026 00:00:00 GMT' },
+  });
   db.seed(`${AppConfigCollection}/scs`, { tenantId: 'scs' });
   db.seed(`${UserCollection}/u1`, { tenants: ['scs'], roles: { registered: true }, personKey: 'p1', loginEmail: 'anna@example.ch' });
 });
@@ -205,7 +209,9 @@ describe('handleRegisterSession', () => {
   });
 
   it('accepts a token signed in after the revocation, and fails open when Auth is unavailable', async () => {
-    authMock.getUser.mockResolvedValue({ tokensValidAfterTime: new Date('2026-12-14T09:55:00.000Z').toUTCString() });
+    authMock.getUser.mockResolvedValue({
+      tokensValidAfterTime: new Date('2026-12-14T09:55:00.000Z').toUTCString(), metadata: { creationTime: 'Tue, 01 Dec 2026 00:00:00 GMT' },
+    });
     await expect(handleRegisterSession(call(request(), 'u1'))).resolves.toMatchObject({ sessionKey: expect.any(String) });
     authMock.getUser.mockRejectedValue(Object.assign(new Error('down'), { code: 'auth/internal-error' }));
     await expect(handleRegisterSession(call(request(), 'u1'))).resolves.toMatchObject({ sessionKey: expect.any(String) });
@@ -224,6 +230,51 @@ describe('handleRegisterSession', () => {
 
   it('refuses an unknown tenant for an anonymous caller', async () => {
     await expect(handleRegisterSession(call(request({ tenantId: 'nope' })))).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+});
+
+describe('handleRegisterSession: password reset and dormant account', () => {
+  /** An old account, unused for long, whose password was reset at 09:55 after a request at 09:50; known on another network. */
+  const seedTakeover = () => {
+    authMock.getUser.mockResolvedValue({
+      tokensValidAfterTime: 'Mon, 14 Dec 2026 09:55:00 GMT', metadata: { creationTime: 'Wed, 01 Jan 2025 00:00:00 GMT' },
+    });
+    db.seed(`${SecurityCountersCollection}/${counterId('resetRequested', 'account', 'u1', '2026121409')}`, { m: { '50': 1 } });
+    db.seed(`${KnownNetworksCollection}/u1`, {
+      asns: [{ asn: 3320, firstSeen: '2026-12-01T00:00:00.000Z', lastSeen: '2026-12-13T00:00:00.000Z' }], devices: [],
+    });
+  };
+
+  it('a new session fires both rules, with a single Auth lookup', async () => {
+    seedTakeover();
+    await handleRegisterSession(call(request(), 'u1'));
+    expect(events()).toEqual([expect.objectContaining({ type: 'unusualSession', rules: ['newNet', 'pwReset', 'dormant'], score: 85 })]);
+    expect(authMock.getUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('a claimed anonymous session fires both rules', async () => {
+    const { sessionKey } = await handleRegisterSession(call(request()));
+    seedTakeover();
+    vi.setSystemTime(new Date('2026-12-14T10:16:00.000Z'));
+    await handleRegisterSession(call(request({ phase: 'heartbeat', sessionKey }), 'u1'));
+    expect(events().map((e) => e.rules)).toEqual([['newNet', 'pwReset', 'dormant']]);
+  });
+
+  it('a heartbeat from a changed network fires neither', async () => {
+    seedTakeover();
+    db.seed(`${SessionCollection}/own`, {
+      userKey: 'u1', tenants: ['scs'], isActive: true, country: 'CH', asn: 99, startedAt: '20261214111000', lastSeenAt: '20261214111000',
+    });
+    await handleRegisterSession(call(request({ phase: 'heartbeat', sessionKey: 'own' }), 'u1'));
+    expect(events().map((e) => e.rules)).toEqual([['newNet']]);
+  });
+
+  it('a failed Auth lookup is not repeated and fires neither', async () => {
+    seedTakeover();
+    authMock.getUser.mockRejectedValue(Object.assign(new Error('down'), { code: 'auth/internal-error' }));
+    await handleRegisterSession(call(request(), 'u1'));
+    expect(events().map((e) => e.rules)).toEqual([['newNet']]);
+    expect(authMock.getUser).toHaveBeenCalledTimes(1);
   });
 });
 

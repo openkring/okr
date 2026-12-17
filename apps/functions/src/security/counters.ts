@@ -126,13 +126,14 @@ export async function readCounters(sinceIso: string): Promise<CounterDoc[]> {
     .map((d) => ({ ...d, m: d.m ?? {}, unknownNames: d.unknownNames ?? [], tenants: d.tenants ?? [] }) as CounterDoc);
 }
 
-/** ISO time (to the minute) of the newest attempt on an account in the current and the `hours` previous hours; '' when none. */
+/** ISO time (to the minute) of the newest attempt on an account at or before `now`, in its hour and the `hours` previous ones; '' when none. */
 export async function lastAttemptAt(kind: CounterKind, account: string, now: Date, hours: number): Promise<string> {
+  const nowIso = now.toISOString();
   for (let i = 0; i <= hours; i++) {
     const hour = hourOf(new Date(now.getTime() - i * HOUR_MS));
     const snap = await collection().doc(counterId(kind, 'account', account, hour)).get();
     const m = (snap.data()?.['m'] ?? {}) as Record<string, number>;
-    const minute = Object.keys(m).filter((k) => m[k] > 0).sort().pop();
+    const minute = Object.keys(m).filter((k) => m[k] > 0 && minuteIso(hour, k) <= nowIso).sort().pop();
     if (minute) return minuteIso(hour, minute);
   }
   return '';

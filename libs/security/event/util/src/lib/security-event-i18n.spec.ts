@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BURST_RULE_IDS } from './burst-rules';
-import { SECURITY_EVENT_I18N_FLAT_KEYS, SECURITY_EVENT_I18N_KEYS, SECURITY_SESSION_RULE_IDS } from './security-event-i18n';
+import { SECURITY_EVENT_I18N_FLAT_KEYS, SECURITY_EVENT_I18N_KEYS } from './security-event-i18n';
+import { SESSION_RULE_IDS } from './security-rules';
 
 const LANGS = ['de', 'en', 'fr', 'es', 'it'];
 
 describe('security rule labels', () => {
-  const ids = [...SECURITY_SESSION_RULE_IDS, ...BURST_RULE_IDS];
+  const ids = [...SESSION_RULE_IDS, ...BURST_RULE_IDS];
 
   it('has a key for every session and burst rule, in the flat key list too', () => {
     for (const id of ids) {
@@ -17,8 +18,14 @@ describe('security rule labels', () => {
     }
   });
 
+  it('includes the password reset and dormant account rules', () => {
+    expect(SECURITY_EVENT_I18N_KEYS.rule).toMatchObject({
+      pwReset: '@security/event/util.rule.pwReset', dormant: '@security/event/util.rule.dormant',
+    });
+  });
+
   it('keeps the burst ids out of the session rule list', () => {
-    for (const id of BURST_RULE_IDS) expect(SECURITY_SESSION_RULE_IDS as readonly string[]).not.toContain(id);
+    for (const id of BURST_RULE_IDS) expect(SESSION_RULE_IDS as readonly string[]).not.toContain(id);
   });
 
   it.each(LANGS)('%s has a non-empty label for every rule', (lang) => {
