@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   /** Benutzername → account found by the lookup */
   byLoginId: {} as Record<string, { uid: string; data: Record<string, unknown> }>,
   counted: [] as Record<string, unknown>[],
+  /** a non-"not found" failure of getUserByEmail */
+  lookupError: undefined as unknown,
   /** run the real counters, against a Firestore that cannot write */
   realCount: false,
 }));
@@ -36,6 +38,7 @@ vi.mock('firebase-admin/auth', async (importOriginal) => {
         return 'https://project.firebaseapp.com/__/auth/action?oobCode=abc';
       },
       getUserByEmail: async (email: string) => {
+        if (state.lookupError) throw state.lookupError;
         if (state.accounts && !(email in state.accounts)) throw Object.assign(new Error('no user'), { code: 'auth/user-not-found' });
         return { uid: state.accounts?.[email] ?? 'uid-any' };
       },
@@ -84,6 +87,11 @@ vi.mock('../security/counters', async (importOriginal) => {
     countAttempt: async (a: Record<string, unknown>) => {
       state.counted.push(a);
       if (state.realCount) await actual.countAttempt(a as never);
+    },
+    countAttemptAfter: async (resolve: () => Promise<Record<string, unknown>>, now?: Date) => {
+      const a = await resolve();
+      state.counted.push(a);
+      if (state.realCount) await actual.countAttempt(a as never, now);
     },
   };
 });
@@ -209,7 +217,7 @@ describe('sendEmail: sender', () => {
 describe('sendEmail: counting reset requests for the security sweep', () => {
   const reset = { to: ['anna@x.ch'], appId: 'scs', template: 'password_reset' };
   beforeEach(() => {
-    state.sent = []; state.user = undefined; state.accounts = undefined; state.byLoginId = {}; state.counted = []; state.realCount = false;
+    state.sent = []; state.user = undefined; state.accounts = undefined; state.byLoginId = {}; state.counted = []; state.realCount = false; state.lookupError = undefined;
   });
 
   it('a reset for an unknown address counts and answers success', async () => {
@@ -255,5 +263,16 @@ describe('sendEmail: counting reset requests for the security sweep', () => {
     await expect(sendEmail.run(req(reset, undefined))).resolves.toEqual({ success: true });
     expect(state.sent).toHaveLength(1);
     expect(state.counted).toHaveLength(1);
+  });
+
+  it('a Benutzername that breaks the pattern counts by ip only, and still answers success', async () => {
+    await expect(sendEmail.run(req({ to: [], appId: 'scs', template: 'password_reset', loginId: 'a b!' }, undefined))).resolves.toEqual({ success: true });
+    expect(state.counted).toEqual([{ kind: 'resetRequested', account: '', known: false, ip: '203.0.113.9', tenants: ['scs'], loginName: '' }]);
+  });
+
+  it('a failing account lookup counts by ip only and still answers', async () => {
+    state.lookupError = Object.assign(new Error('down'), { code: 'auth/internal-error' });
+    await expect(sendEmail.run(req(reset, undefined))).resolves.toEqual({ success: true });
+    expect(state.counted).toEqual([{ kind: 'resetRequested', account: '', known: false, ip: '203.0.113.9', tenants: ['scs'], loginName: '' }]);
   });
 });

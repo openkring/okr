@@ -32,6 +32,7 @@ import { toStoreDateTime } from '../srv/zurich-time';
 import { getAppEmailConfig, getEmailProvider } from './email-templates';
 import { sendEmailViaProvider } from './email-transport';
 import { tenantAppDomain } from './login-id';
+import { errorCode } from '../_shared/error-code';
 import { countAttempt } from '../security/counters';
 import { clientIpOf } from '../security/geo';
 import {
@@ -68,13 +69,6 @@ interface PasskeyRequest {
 const db = () => getFirestore();
 const passkeys = () => db().collection(PasskeyCollection);
 const challenges = () => db().collection(WebauthnChallengeCollection);
-
-/** `error.code` when present, else the message — never the raw object (could carry PII). */
-function errorCode(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'code' in error) return String((error as { code: unknown }).code);
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
 
 /** Enough of a credential id to find it in the logs, not enough to name it. */
 const okeyPrefix = (okey: string) => okey.slice(0, 8);
@@ -300,7 +294,7 @@ async function loginOptions(data: PasskeyRequest) {
 }
 
 /** Why a login was refused — server logs only, never the client. */
-type LoginOutcome = { token: string } | { reject: string; okey?: string };
+type LoginOutcome = { token: string } | { reject: string; okey?: string; unexpected?: true };
 
 async function attemptLogin(tenantId: string, challengeId: string, response: AuthenticationResponseJSON): Promise<LoginOutcome> {
   const stored = await consumeChallenge(challengeId, 'login');
@@ -380,7 +374,7 @@ async function loginVerify(data: PasskeyRequest, started: number, ip: string): P
     outcome = await attemptLogin(tenantId, challengeId, data.response as AuthenticationResponseJSON);
   } catch (error) {
     // Firestore, Auth or a malformed response throwing: same generic answer, same floor.
-    outcome = { reject: `unexpected: ${errorCode(error)}` };
+    outcome = { reject: `unexpected: ${errorCode(error)}`, unexpected: true };
   }
   if ('token' in outcome) {
     logger.info(`${CF_NAME}: passkey sign-in (${tenantId})`);
@@ -388,10 +382,8 @@ async function loginVerify(data: PasskeyRequest, started: number, ip: string): P
   }
   logger.warn(`${CF_NAME}: passkey sign-in refused (${tenantId}): ${outcome.reject}`, outcome.okey ? { passkey: `${okeyPrefix(outcome.okey)}…` } : {});
   // Counted for the security sweep by IP only (no account is known for a refusal); a failure of
-  // our own side is not an attempt. Never throws, so the answer and its floor stay as they are.
-  if (!outcome.reject.startsWith('unexpected:')) {
-    await countAttempt({ kind: 'loginFailed', account: '', known: false, ip, tenants: [tenantId], loginName: '' });
-  }
+  // our own side is not an attempt. Never rejected, never awaited: the answer keeps its floor.
+  if (!outcome.unexpected) void countAttempt({ kind: 'loginFailed', account: '', known: false, ip, tenants: [tenantId], loginName: '' });
   return fail();
 }
 

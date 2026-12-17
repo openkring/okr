@@ -9,6 +9,9 @@ const state = vi.hoisted(() => ({
   password: 'right',
   counted: [] as Record<string, unknown>[],
   countFails: false,
+  /** a counter that never answers */
+  hang: false,
+  lookupFails: false,
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -25,7 +28,10 @@ vi.mock('firebase-functions/params', () => ({ defineSecret: () => ({ value: () =
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('@okr/shared-util-functions', () => ({ checkAppCheckToken: () => undefined }));
 vi.mock('./login-id', () => ({
-  findUserByLoginId: async (_tenant: string, loginId: string) => (loginId === 'anna' ? state.user : undefined),
+  findUserByLoginId: async (_tenant: string, loginId: string) => {
+    if (state.lookupFails) throw new Error('lookup down');
+    return loginId === 'anna' ? state.user : undefined;
+  },
   tenantAppDomain: async () => 'app.tenant.example',
 }));
 vi.mock('../security/counters', async (importOriginal) => {
@@ -34,7 +40,12 @@ vi.mock('../security/counters', async (importOriginal) => {
     ...actual,
     countAttempt: async (a: Record<string, unknown>) => {
       state.counted.push(a);
+      if (state.hang) await new Promise(() => undefined);
       if (state.countFails) await actual.countAttempt(a as never);
+    },
+    countAttemptAfter: async (resolve: () => Promise<Record<string, unknown>>) => {
+      state.counted.push(await resolve());
+      if (state.hang) await new Promise(() => undefined);
     },
   };
 });
@@ -63,6 +74,8 @@ beforeEach(() => {
   state.password = 'right';
   state.counted = [];
   state.countFails = false;
+  state.hang = false;
+  state.lookupFails = false;
   vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
     const ok = (JSON.parse(init.body) as { password: string }).password === state.password;
     return { ok, json: async () => (ok ? {} : { error: { message: 'INVALID_PASSWORD' } }) };
@@ -119,5 +132,40 @@ describe('loginWithLoginId: counting for the security sweep', () => {
     const failing = await call(login('anna'));
     expect(failing).toEqual(reference);
     expect(state.counted).toHaveLength(1);
+  });
+});
+
+describe('loginWithLoginId: a slow counter never delays the answer', () => {
+  /** The virtual time at which the call settles, in ms after the start. */
+  async function settlesAt(data: Record<string, unknown>): Promise<number> {
+    let at = -1;
+    const start = Date.now();
+    const settled = loginWithLoginId.run(req(data)).then(() => undefined, () => undefined).then(() => { at = Date.now() - start; });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settled;
+    return at;
+  }
+
+  it('a known and an unknown name both answer at the floor', async () => {
+    state.hang = true;
+    expect(await settlesAt(login('anna'))).toBe(FLOOR);
+    expect(await settlesAt(login('berta'))).toBe(FLOOR);
+    expect(state.counted).toHaveLength(2);
+  });
+
+  it('a locked account answers at the floor too', async () => {
+    state.hang = true;
+    db.seed(`login-throttle/${throttleId('anna')}`, { failures: 5, lockedUntil: Date.now() + 60_000 });
+    expect(await settlesAt(login('anna'))).toBe(FLOOR);
+    expect(state.counted).toHaveLength(1);
+  });
+});
+
+describe('loginWithLoginId: a failed lookup in the locked path', () => {
+  it('counts by ip only, not as an unknown name', async () => {
+    db.seed(`login-throttle/${throttleId('anna')}`, { failures: 5, lockedUntil: Date.now() + 60_000 });
+    state.lookupFails = true;
+    expect((await call(login('anna'))).error).toMatchObject({ code: 'resource-exhausted' });
+    expect(state.counted).toEqual([{ kind: 'loginFailed', account: '', known: false, ip: '203.0.113.7', tenants: ['scs'], loginName: '' }]);
   });
 });

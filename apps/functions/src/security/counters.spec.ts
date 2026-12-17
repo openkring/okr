@@ -10,7 +10,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { claimFinding, countAttempt, counterId, hash16, lastAttemptAt, readCounters, releaseFinding } from './counters';
+import { claimFinding, countAttempt, countAttemptAfter, counterId, hash16, lastAttemptAt, readCounters, releaseFinding } from './counters';
 import type { Attempt } from './counters';
 
 const NOW = new Date('2026-12-17T08:05:30.000Z');
@@ -63,10 +63,47 @@ describe('countAttempt', () => {
     await countAttempt(attempt({ account: 'scs:anna', known: false, loginName: 'anna' }), NOW);
     await countAttempt(attempt({ account: 'scs:berta', known: false, loginName: 'berta' }), NOW);
     await countAttempt(attempt({ account: 'scs:anna', known: false, loginName: 'anna' }), NOW);
-    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)).toMatchObject({ unknownNames: [hash16('anna'), hash16('berta')], loginName: '' });
+    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)).toMatchObject({ unknownNames: [hash16('anna').slice(0, 3), hash16('berta').slice(0, 3)], loginName: '' });
     db = new FakeFirestore(); dbRef.current = db;
     await countAttempt(attempt(), NOW);
     expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)?.['unknownNames'] ?? []).toEqual([]);
+  });
+
+  it('keeps the hash of an unknown name to 3 chars, so 5000 names stay within 4096 entries and the minute count is exact', async () => {
+    for (let i = 0; i < 5000; i++) await countAttempt(attempt({ account: `scs:n${i}`, known: false, loginName: `n${i}` }), NOW);
+    const ip = db.dump(`${SecurityCountersCollection}/${ipId()}`);
+    expect((ip?.['unknownNames'] as string[]).length).toBeLessThanOrEqual(4096);
+    expect((ip?.['unknownNames'] as string[]).every((h) => /^[0-9a-f]{3}$/.test(h))).toBe(true);
+    expect(ip?.['m']).toEqual({ '05': 5000 });
+  }, 60_000);
+
+  it('an unknown attempt stores no tenants, a known one does', async () => {
+    await countAttempt(attempt({ account: 'scs:anna', known: false, tenants: ['evil'] }), NOW);
+    expect(db.dump(`${SecurityCountersCollection}/${accountId('scs:anna')}`)?.['tenants']).toBeUndefined();
+    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)?.['tenants']).toBeUndefined();
+    await countAttempt(attempt(), NOW);
+    expect(db.dump(`${SecurityCountersCollection}/${accountId()}`)?.['tenants']).toEqual(['scs']);
+  });
+
+  it('counts a 1 MB login name, cut to 100 characters', async () => {
+    const huge = 'x'.repeat(1_000_000);
+    await countAttempt(attempt({ account: `scs:${huge}`, known: false, loginName: huge }), NOW);
+    const id = counterId('loginFailed', 'account', `scs:${huge}`.slice(0, 100), HOUR);
+    const doc = db.dump(`${SecurityCountersCollection}/${id}`);
+    expect((doc?.['subject'] as string).length).toBe(100);
+    expect((doc?.['loginName'] as string).length).toBe(100);
+    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)?.['m']).toEqual({ '05': 1 });
+  });
+
+  it('keeps `known` on account docs only', async () => {
+    await countAttempt(attempt(), NOW);
+    expect(db.dump(`${SecurityCountersCollection}/${accountId()}`)?.['known']).toBe(true);
+    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)).not.toHaveProperty('known');
+  });
+
+  it('an attempt without an account adds no unknown name', async () => {
+    await countAttempt(attempt({ account: '', known: false, loginName: 'anna' }), NOW);
+    expect(db.dump(`${SecurityCountersCollection}/${ipId()}`)?.['unknownNames']).toBeUndefined();
   });
 
   it('expireAt is 7 days after the attempt', async () => {
@@ -97,6 +134,30 @@ describe('countAttempt', () => {
     dbRef.current = { collection: () => ({ doc: () => ({ set: () => new Promise(() => undefined) }) }) };
     let done = false;
     const p = countAttempt(attempt(), NOW).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await p;
+    expect(done).toBe(true);
+  });
+});
+
+describe('countAttemptAfter', () => {
+  it('counts what its lookup returns', async () => {
+    await countAttemptAfter(async () => attempt(), NOW);
+    expect(db.ids(SecurityCountersCollection)).toHaveLength(2);
+  });
+
+  it('resolves when the lookup throws, also synchronously, and counts nothing', async () => {
+    await expect(countAttemptAfter(() => Promise.reject(new Error('lookup')), NOW)).resolves.toBeUndefined();
+    await expect(countAttemptAfter(() => { throw new Error('sync'); }, NOW)).resolves.toBeUndefined();
+    expect(db.ids(SecurityCountersCollection)).toEqual([]);
+  });
+
+  it('gives up after 1 s when the lookup hangs', async () => {
+    vi.useFakeTimers();
+    let done = false;
+    const p = countAttemptAfter(() => new Promise(() => undefined), NOW).then(() => { done = true; });
     await vi.advanceTimersByTimeAsync(999);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(1);

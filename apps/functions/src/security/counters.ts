@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { SecurityCountersCollection } from '@okr/shared-models';
+import { errorCode } from '../_shared/error-code';
 
 export type CounterKind = 'loginFailed' | 'resetRequested';
 
@@ -19,6 +20,7 @@ export interface Attempt {
   account: string;
   known: boolean;
   ip: string;
+  /** stored for a known account only: an unknown attempt may carry an unverified tenant id */
   tenants: string[];
   loginName: string;
 }
@@ -27,14 +29,15 @@ export interface CounterDoc {
   kind: CounterKind;
   by: 'account' | 'ip';
   subject: string;
-  known: boolean;
+  /** 'account' docs only (an ip doc would only reflect its last attempt) */
+  known?: boolean;
   tenants: string[];
   loginName: string;
   /** yyyyMMddHH, UTC */
   hour: string;
   /** minute 'MM' → attempts */
   m: Record<string, number>;
-  /** 'ip' docs: hash16 of each unknown login name */
+  /** 'ip' docs: the first 3 hex chars of the sha256 of each unknown login name, so at most 4096 values per doc */
   unknownNames: string[];
   updatedAt: string;
   expireAt: Timestamp;
@@ -44,6 +47,9 @@ const KINDS: readonly string[] = ['loginFailed', 'resetRequested'];
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** countAttempt gives up after this long; a login answer never waits longer for its counter */
 const COUNT_TIMEOUT_MS = 1_000;
+/** longest login name or unknown account the counters keep (and hash): caller input is unbounded */
+const MAX_INPUT_CHARS = 100;
+const NAME_HASH_CHARS = 3;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** First 16 hex chars of the sha256. */
@@ -61,50 +67,52 @@ const collection = () => getFirestore().collection(SecurityCountersCollection);
 async function write(a: Attempt, now: Date): Promise<void> {
   const hour = hourOf(now);
   const minute = now.toISOString().slice(14, 16);
+  const loginName = a.loginName.slice(0, MAX_INPUT_CHARS);
+  const account = a.known ? a.account : a.account.slice(0, MAX_INPUT_CHARS);
   const common = {
     kind: a.kind,
     hour,
-    known: a.known,
-    tenants: FieldValue.arrayUnion(...a.tenants),
     m: { [minute]: FieldValue.increment(1) },
     updatedAt: now.toISOString(),
     expireAt: Timestamp.fromMillis(now.getTime() + TTL_MS),
   };
+  const tenants = a.known ? { tenants: FieldValue.arrayUnion(...a.tenants) } : {};
   const writes: Promise<unknown>[] = [];
-  if (a.account) {
-    writes.push(collection().doc(counterId(a.kind, 'account', a.account, hour)).set(
-      { ...common, by: 'account', subject: a.account, loginName: a.loginName }, { merge: true }));
+  if (account) {
+    writes.push(collection().doc(counterId(a.kind, 'account', account, hour)).set(
+      { ...common, ...tenants, by: 'account', subject: account, known: a.known, loginName }, { merge: true }));
   }
   if (a.ip && a.ip !== 'unknown') {
-    // an unknown login name is kept as a hash only, so the doc can tell "many names" without holding them
-    const unknown = !a.known && a.loginName ? { unknownNames: FieldValue.arrayUnion(hash16(a.loginName)) } : {};
+    // an unknown login name is kept as a 3-char hash prefix only: the doc tells "many names" but stays small
+    const unknown = !a.known && account && loginName
+      ? { unknownNames: FieldValue.arrayUnion(hash16(loginName).slice(0, NAME_HASH_CHARS)) } : {};
     writes.push(collection().doc(counterId(a.kind, 'ip', a.ip, hour)).set(
-      { ...common, ...unknown, by: 'ip', subject: a.ip, loginName: '' }, { merge: true }));
+      { ...common, ...tenants, ...unknown, by: 'ip', subject: a.ip, loginName: '' }, { merge: true }));
   }
   await Promise.all(writes);
 }
 
-/** Counts one attempt on its account and its IP. Never throws; gives up after 1 s. */
-export async function countAttempt(a: Attempt, now: Date = new Date()): Promise<void> {
+/**
+ * Counts one attempt on its account and its IP. Never throws; gives up after 1 s.
+ * `resolve` may first look the attempt up (e.g. the account behind an email): the 1 s covers the lookup too.
+ */
+export async function countAttemptAfter(resolve: () => Promise<Attempt>, now: Date = new Date()): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const work = write(a, now).catch((error: unknown) => {
-      logger.warn(`security counters: counting a ${a.kind} attempt failed (${errorCode(error)})`);
+    const work = resolve().then((a) => write(a, now)).catch((error: unknown) => {
+      logger.warn(`security counters: counting an attempt failed (${errorCode(error)})`);
     });
-    const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, COUNT_TIMEOUT_MS); });
+    const timeout = new Promise<void>((done) => { timer = setTimeout(done, COUNT_TIMEOUT_MS); });
     await Promise.race([work, timeout]);
   } catch (error) {
-    logger.warn(`security counters: counting a ${a.kind} attempt failed (${errorCode(error)})`);
+    logger.warn(`security counters: counting an attempt failed (${errorCode(error)})`);
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** The error code or message only — never the raw object. */
-function errorCode(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'code' in error) return String((error as { code: unknown }).code);
-  return error instanceof Error ? error.message : String(error);
-}
+/** Counts one attempt on its account and its IP. Never throws; gives up after 1 s. */
+export const countAttempt = (a: Attempt, now?: Date): Promise<void> => countAttemptAfter(async () => a, now);
 
 /** The attempt counter docs updated at or after `sinceIso` (the collection holds other docs too). */
 export async function readCounters(sinceIso: string): Promise<CounterDoc[]> {
