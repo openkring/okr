@@ -16,7 +16,10 @@ const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('firebase-functions/v2', () => ({ logger: log }));
 
 const geoMock = vi.hoisted(() => ({ lookup: vi.fn() }));
-vi.mock('./geo', () => ({ geoLookup: (ip: string) => geoMock.lookup(ip) }));
+vi.mock('./geo', () => ({
+  EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
+  geoLookup: (ip: string) => geoMock.lookup(ip),
+}));
 
 const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
@@ -31,14 +34,15 @@ const US = { country: 'US', asn: 7922, asnOrg: 'Comcast' };
 const CA = { country: 'CA', asn: 812, asnOrg: 'Rogers' };
 const NONE = { country: '', asn: 0, asnOrg: '' };
 /** the test networks by address */
-const GEO: Record<string, typeof CH> = { '192.0.2.1': CH, '203.0.113.5': US, '203.0.113.6': CA };
+const GOOGLE = { country: 'US', asn: 396982, asnOrg: 'Google LLC' };
+const GEO: Record<string, typeof CH> = { '192.0.2.1': CH, '203.0.113.5': US, '203.0.113.6': CA, '198.51.100.1': GOOGLE };
 
 const minutesAgo = (min: number): string => new Date(NOW.getTime() - min * 60_000).toISOString();
 
 const entry = (over: Partial<AuthLogEntry> = {}): AuthLogEntry => ({
   id: 'e1', at: minutesAgo(5), email: 'anna@example.ch', uid: 'u1', ip: '203.0.113.5', userAgent: 'UA', outcome: 'ok', proxied: false, ...over,
 });
-const run = (entries: AuthLogEntry[] = [], now = NOW, deadline = Date.now() + 25_000): Promise<void> => checkSignIns({ now, entries, deadline });
+const run = (signIns: AuthLogEntry[] = [], now = NOW, deadline = Date.now() + 25_000): Promise<void> => checkSignIns({ now, entries: [], signIns, deadline });
 const keyOf = (id: string): string => `log_${hash16(id)}`;
 
 let db: FakeFirestore;
@@ -82,20 +86,19 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('recordSignIn', () => {
-  it('stores person, all tenants, network, method and user agent', async () => {
+  it('stores person, all tenants, address, method and user agent, without a geo lookup', async () => {
     await recordSignIn({ uid: 'u1', method: 'passkey', at: minutesAgo(1), ip: '203.0.113.5', userAgent: 'x'.repeat(600) });
     const [id] = db.ids(SecurityActivityCollection);
     expect(activity(id)).toMatchObject({
       type: 'signIn', uid: 'u1', personKey: 'p1', loginName: 'anna@example.ch', tenants: ['scs', 'gss'], at: minutesAgo(1),
-      authMethod: 'passkey', functionName: 'passkey', ip: '203.0.113.5', ...US, userAgent: 'x'.repeat(512),
+      authMethod: 'passkey', functionName: 'passkey', ip: '203.0.113.5', ...NONE, userAgent: 'x'.repeat(512),
     });
+    expect(geoMock.lookup).not.toHaveBeenCalled();
   });
 
   it('never throws and logs the error code only', async () => {
     failUser('u1', 1);
     await expect(recordSignIn({ uid: 'u1', method: 'loginId', at: minutesAgo(1), ip: '203.0.113.5', userAgent: 'UA' })).resolves.toBeUndefined();
-    geoMock.lookup.mockRejectedValue(new Error('203.0.113.5 of u1'));
-    await recordSignIn({ uid: 'u1', method: 'loginId', at: minutesAgo(1), ip: '203.0.113.5', userAgent: 'UA' });
     const logged = JSON.stringify([log.warn.mock.calls, log.error.mock.calls]);
     expect(logged).toContain('(unavailable)');
     expect(logged).not.toMatch(/u1|anna|203\.0/);
@@ -115,9 +118,21 @@ describe('checkSignIns: recording the log entries', () => {
     expect(geoMock.lookup).toHaveBeenCalledTimes(1);
   });
 
-  it('a proxied log entry records no signIn', async () => {
+  it.each([['our own server', '198.51.100.1'], ['an unknown network', '198.51.100.9']])('a proxied log entry of %s records no signIn', async (_name, ip) => {
+    await run([entry({ proxied: true, ip })]);
+    expect(db.ids(SecurityActivityCollection)).toEqual([]);
+    expect(claims()).toEqual([]);
+  });
+
+  it('a proxied log entry of any other network is recorded and checked', async () => {
+    await run([entry({ proxied: true })]);
+    expect(activity(keyOf('e1'))).toMatchObject({ authMethod: 'password', ...US });
+    expect(events()).toHaveLength(1);
+  });
+
+  it('an entry that is no success, or has no uid, records no signIn', async () => {
     await run([
-      entry({ id: 'a', proxied: true }), entry({ id: 'b', outcome: 'failed', uid: '' }), entry({ id: 'c', outcome: 'other', uid: '' }), entry({ id: 'd', uid: '' }),
+      entry({ id: 'b', outcome: 'failed', uid: '' }), entry({ id: 'c', outcome: 'other', uid: '' }), entry({ id: 'd', uid: '' }),
     ]);
     expect(db.ids(SecurityActivityCollection)).toEqual([]);
   });
@@ -127,7 +142,7 @@ describe('checkSignIns: recording the log entries', () => {
     await run(many);
     await run([...many, entry({ id: 'new', ip: '192.0.2.1' })]);
     expect(db.ids(SecurityActivityCollection)).toHaveLength(311);
-    expect(geoMock.lookup).toHaveBeenCalledTimes(311);
+    expect(geoMock.lookup).toHaveBeenCalledTimes(2); // the one address, once per run
   });
 
   it('a sign-in of a uid without users doc is recorded under system and not checked', async () => {
@@ -223,6 +238,30 @@ describe('checkSignIns: the evaluation', () => {
     expect(events()).toEqual([expect.objectContaining({ type: 'signInForeign', details: { method: 'loginId' } })]);
   });
 
+  it('adds the missing geo data before comparing, once per address, and stores it', async () => {
+    for (const [uid, min] of [['u1', 5], ['u2', 6]] as const) await recordSignIn({ uid, method: 'loginId', at: minutesAgo(min), ip: '203.0.113.5', userAgent: 'UA' });
+    seedSession(minutesAgo(5)); // covers u1, but only once its network is known
+    await run();
+    expect(events().map((e) => e.uid)).toEqual(['u2']);
+    expect(geoMock.lookup).toHaveBeenCalledTimes(1);
+    for (const id of db.ids(SecurityActivityCollection).filter((i) => i !== 's1')) expect(activity(id)).toMatchObject(US);
+    await run();
+    expect(geoMock.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks a sign-in whose network stays unknown', async () => {
+    await recordSignIn({ uid: 'u1', method: 'loginId', at: minutesAgo(5), ip: '198.51.100.9', userAgent: 'UA' });
+    await run();
+    expect(events()).toEqual([]);
+    expect(claims()).toHaveLength(1);
+  });
+
+  it('a sign-in from an allowed country does not settle a foreign one on the same network', async () => {
+    GEO['198.51.100.2'] = { ...US, country: 'CH' };
+    await run([entry({ id: 'swiss', at: minutesAgo(4), ip: '198.51.100.2' }), entry({ id: 'foreign', at: minutesAgo(8) })]);
+    expect(events()).toEqual([expect.objectContaining({ type: 'signInForeign', activityKeys: [keyOf('foreign')] })]);
+  });
+
   it('takes the allowed countries from the first tenant', async () => {
     db.seed(`${AppConfigCollection}/gss`, { security: { allowedCountries: ['US'] } });
     await run([entry()]);
@@ -302,6 +341,48 @@ describe('checkSignIns: failures and time', () => {
     expect(claims()).toEqual([claimOf('first')]);
     await run(list);
     expect(events().map((e) => e.uid).sort()).toEqual(['u1', 'u2']);
+  });
+
+  it('goes on with the check when recording uses up its 10 s, and fails with deadline', async () => {
+    await recordSignIn({ uid: 'u2', method: 'loginId', at: minutesAgo(6), ip: '203.0.113.5', userAgent: 'UA' });
+    geoMock.lookup.mockImplementation(async (ip: string) => {
+      if (ip === '192.0.2.1') vi.setSystemTime(NOW.getTime() + 11_000);
+      return GEO[ip] ?? NONE;
+    });
+    const flood = Array.from({ length: 50 }, (_, i) => entry({ id: `f${i}`, ip: '192.0.2.1' }));
+    await expect(run(flood)).rejects.toMatchObject({ code: 'deadline' });
+    expect(events().map((e) => e.uid)).toEqual(['u2']);
+    const recorded = db.ids(SecurityActivityCollection).length - 1;
+    expect(recorded).toBeGreaterThan(0);
+    expect(recorded).toBeLessThan(50);
+  });
+
+  it('records the newest entry of each user and address first', async () => {
+    geoMock.lookup.mockImplementation(async (ip: string) => {
+      vi.setSystemTime(NOW.getTime() + 11_000);
+      return GEO[ip] ?? NONE;
+    });
+    const flood = Array.from({ length: 50 }, (_, i) => entry({ id: `f${i}`, ip: '192.0.2.1' }));
+    await run([...flood, entry({ id: 'direct', uid: 'u2' }), entry({ id: 'other', at: minutesAgo(6) })]).catch(() => undefined);
+    expect(db.ids(SecurityActivityCollection)).toEqual(expect.arrayContaining([keyOf('f0'), keyOf('direct'), keyOf('other')]));
+  });
+
+  it('an entry that could not be recorded does not stop the others and fails the step', async () => {
+    failUser('u1', 1);
+    await expect(run([entry(), entry({ id: 'e2', uid: 'u2' })])).rejects.toMatchObject({ code: 'unavailable' });
+    expect(db.ids(SecurityActivityCollection)).toEqual([keyOf('e2')]);
+    expect(events().map((e) => e.uid)).toEqual(['u2']);
+    expect(JSON.stringify(log.error.mock.calls)).toContain('(unavailable)');
+    expect(JSON.stringify(log.error.mock.calls)).not.toMatch(/u1|anna|203\.0/);
+    await run([entry()]);
+    expect(activity(keyOf('e1')).uid).toBe('u1');
+  });
+
+  it('still checks when the known entries cannot be read', async () => {
+    await recordSignIn({ uid: 'u2', method: 'loginId', at: minutesAgo(6), ip: '203.0.113.5', userAgent: 'UA' });
+    vi.spyOn(db, 'getAll').mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'unavailable' }));
+    await expect(run([entry()])).rejects.toMatchObject({ code: 'unavailable' });
+    expect(events().map((e) => e.uid)).toEqual(['u2']);
   });
 
   it('records nothing after the deadline', async () => {

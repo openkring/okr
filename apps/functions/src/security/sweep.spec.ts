@@ -22,8 +22,10 @@ vi.mock('./geo', () => ({
 const authMock = vi.hoisted(() => ({ getUsers: vi.fn() }));
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
 
-const logMock = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock('./auth-log', () => ({ readPasswordSignIns: (since: Date) => logMock.read(since) }));
+const logMock = vi.hoisted(() => ({ read: vi.fn(), readSuccesses: vi.fn() }));
+vi.mock('./auth-log', () => ({
+  readPasswordSignIns: (since: Date, opts?: { successesOnly?: boolean }) => (opts?.successesOnly ? logMock.readSuccesses(since) : logMock.read(since)),
+}));
 
 const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ HEALTH_DOC_ID: 'health', notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
@@ -77,6 +79,7 @@ beforeEach(() => {
   pushMock.notify.mockReset().mockResolvedValue(true);
   signInMock.check.mockReset().mockResolvedValue(undefined);
   logReturns([]);
+  logMock.readSuccesses.mockReset().mockResolvedValue({ entries: [], truncated: false });
   authMock.getUsers.mockReset().mockImplementation(async (ids: { email: string }[]) => ({
     users: ids.filter((i) => ACCOUNTS[i.email]).map((i) => ({ uid: ACCOUNTS[i.email], email: i.email })),
     notFound: ids.filter((i) => !ACCOUNTS[i.email]),
@@ -224,7 +227,7 @@ describe('runSecuritySweep: time budget', () => {
     await runSecuritySweep(NOW);
     expect(pushed()).toEqual(['u1', '203.0.113.5']);
     expect(db.ids(SecurityCountersCollection).filter((id) => id.startsWith('raised_'))).toHaveLength(2);
-    expect(next).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: [], deadline: NOW.getTime() + 75_000 });
+    expect(next).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: [], signIns: [], deadline: NOW.getTime() + 75_000 });
     expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'bursts: deadline' });
 
     pushTakes(0);
@@ -242,7 +245,7 @@ describe('runSecuritySweep: time budget', () => {
       throw Object.assign(new Error('x'), { code: 'deadline' });
     });
     await runSecuritySweep(NOW);
-    expect(signInMock.check).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: list, deadline: NOW.getTime() + 25_000 });
+    expect(signInMock.check).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: list, signIns: [], deadline: NOW.getTime() + 25_000 });
     expect(pushed()).toEqual(['u1']);
     expect(db.dump(HEALTH)?.['sweepError']).toBe('signIns: deadline');
   });
@@ -481,11 +484,43 @@ describe('runSecuritySweep: health', () => {
     expect(log.error).toHaveBeenCalledTimes(1);
   });
 
-  it('warns about a truncated log read', async () => {
+  it('warns about truncated log reads and notes each in health', async () => {
     logReturns([], true);
     await runSecuritySweep(NOW);
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('truncated'));
-    expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('authLog: truncated');
+    logMock.readSuccesses.mockResolvedValue({ entries: [], truncated: true });
+    await runSecuritySweep(NOW);
+    expect(log.warn).toHaveBeenCalledTimes(3);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('authLog: truncated; signInLog: truncated');
+  });
+
+  it('hands the successes to the steps, also when the general read fails', async () => {
+    const ok = entry({ outcome: 'ok', uid: 'u1' });
+    logMock.read.mockRejectedValue(Object.assign(new Error('x'), { code: 403 }));
+    logMock.readSuccesses.mockResolvedValue({ entries: [ok], truncated: false });
+    await runSecuritySweep(NOW);
+    expect(signInMock.check).toHaveBeenCalledWith(expect.objectContaining({ entries: [], signIns: [ok] }));
+    expect(logMock.readSuccesses).toHaveBeenCalledWith(minutesAgo(70));
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('authLog: 403');
+  });
+
+  it('a failed read of the successes does not affect the bursts', async () => {
+    logReturns(entries(12));
+    logMock.readSuccesses.mockRejectedValue(Object.assign(new Error('x'), { code: 500 }));
+    await runSecuritySweep(NOW);
+    expect(events()).toHaveLength(1);
+    expect(signInMock.check).toHaveBeenCalledWith(expect.objectContaining({ signIns: [] }));
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('signInLog: 500');
+  });
+
+  it('reads both logs in parallel', async () => {
+    let release!: () => void;
+    logMock.read.mockImplementation(() => new Promise((done) => { release = () => done({ entries: [], truncated: false }); }));
+    const running = runSecuritySweep(NOW);
+    expect(logMock.readSuccesses).toHaveBeenCalledTimes(1);
+    release();
+    await running;
   });
 
   it('logs no email, login name, uid or ip', async () => {

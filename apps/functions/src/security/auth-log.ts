@@ -16,7 +16,10 @@ export interface AuthLogEntry {
   ip: string;
   userAgent: string;
   outcome: 'ok' | 'failed' | 'other';
-  /** request.returnSecureToken !== true: our own server asked (loginWithLoginId) */
+  /**
+   * request.returnSecureToken !== true, as our own server sends it (loginWithLoginId). The caller sets that
+   * flag, so it is only a claim: trust it together with the network the entry came from (isFromOurServer).
+   */
   proxied: boolean;
 }
 
@@ -28,6 +31,14 @@ const TIMEOUT_MS = 10_000;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** A success carries an empty status (`status: {}`), a failure a code and usually a message. */
+function outcomeOf(status: unknown): AuthLogEntry['outcome'] {
+  if (!isRecord(status)) return 'ok';
+  const message = str(status['message']);
+  if (!message && !status['code']) return 'ok';
+  return FAILURES.has(message.split(/[\s:]/)[0] ?? '') ? 'failed' : 'other';
+}
 
 /** Pure: one log entry; undefined when it is another method or lacks insertId, timestamp or email. */
 export function parseAuthLogEntry(raw: unknown): AuthLogEntry | undefined {
@@ -44,8 +55,7 @@ export function parseAuthLogEntry(raw: unknown): AuthLogEntry | undefined {
   if (!email) return undefined;
   const meta = isRecord(payload['requestMetadata']) ? payload['requestMetadata'] : {};
   const response = isRecord(payload['response']) ? payload['response'] : {};
-  const status = isRecord(payload['status']) ? payload['status'] : undefined;
-  const outcome = status ? (FAILURES.has(str(status['message']).split(/[\s:]/)[0] ?? '') ? 'failed' : 'other') : 'ok';
+  const outcome = outcomeOf(payload['status']);
   return {
     id,
     at: new Date(ms).toISOString(),
@@ -58,13 +68,17 @@ export function parseAuthLogEntry(raw: unknown): AuthLogEntry | undefined {
   };
 }
 
-/** Password sign-ins since `since`, newest first; truncated when more pages remained after 5. */
-export async function readPasswordSignIns(since: Date): Promise<{ entries: AuthLogEntry[]; truncated: boolean }> {
+/**
+ * Password sign-ins since `since`, newest first; truncated when more pages remained after 5.
+ * `successesOnly` reads just those with a uid, so that a flood of failures cannot push them out of the 5 pages.
+ */
+export async function readPasswordSignIns(since: Date, { successesOnly = false } = {}): Promise<{ entries: AuthLogEntry[]; truncated: boolean }> {
   const project = process.env['GCLOUD_PROJECT'];
   if (!project) throw new Error('auth-log: GCLOUD_PROJECT is not set');
   const filter =
     `logName="projects/${project}/logs/identitytoolkit.googleapis.com%2Frequests"\n` +
-    `AND jsonPayload.methodName:"SignInWithPassword" AND timestamp>="${since.toISOString()}"`;
+    `AND jsonPayload.methodName:"SignInWithPassword" AND timestamp>="${since.toISOString()}"` +
+    (successesOnly ? ' AND jsonPayload.response.localId:*' : '');
   const token = await googleAccessToken();
   const entries: AuthLogEntry[] = [];
   let pageToken: string | undefined;

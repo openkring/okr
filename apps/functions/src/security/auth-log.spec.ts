@@ -22,6 +22,7 @@ const OK = {
   timestamp: '2026-12-17T11:38:00.000Z',
   jsonPayload: {
     methodName: METHOD,
+    status: {}, // the log's shape of a success
     requestMetadata: { callerIp: '203.0.113.7', callerSuppliedUserAgent: 'Mozilla/5.0' },
     request: { returnSecureToken: true, email: 'Anna@Example.org' },
     response: { localId: 'uid1', email: 'anna@example.org' },
@@ -41,12 +42,21 @@ describe('parseAuthLogEntry', () => {
     expect(parseAuthLogEntry(OK)).toMatchObject({ outcome: 'ok', uid: 'uid1', email: 'anna@example.org' });
   });
 
+  it.each([['an absent status', undefined], ['code 0', { code: 0 }], ['an empty message', { message: '' }]])('%s is a success', (_name, status) => {
+    expect(parseAuthLogEntry({ ...OK, jsonPayload: { ...OK.jsonPayload, status } })).toMatchObject({ outcome: 'ok', uid: 'uid1' });
+  });
+
+  it('a status with only a code is no success', () => {
+    expect(parseAuthLogEntry({ ...OK, jsonPayload: { ...OK.jsonPayload, status: { code: 13 } } })).toMatchObject({ outcome: 'other', uid: '' });
+  });
+
   it('TOO_MANY_ATTEMPTS_TRY_LATER : … is failed', () => {
     expect(parseAuthLogEntry(withStatus('TOO_MANY_ATTEMPTS_TRY_LATER : Access to this account has been disabled'))?.outcome).toBe('failed');
   });
 
   it('an App Check refusal is other', () => {
-    expect(parseAuthLogEntry(withStatus('FIREBASE_APP_CHECK_TOKEN_INVALID'))?.outcome).toBe('other');
+    const raw = { ...FAILED, jsonPayload: { ...FAILED.jsonPayload, status: { code: 16, message: 'The App Check token is invalid.' } } };
+    expect(parseAuthLogEntry(raw)?.outcome).toBe('other');
   });
 
   it('returnSecureToken false is proxied', () => {
@@ -101,6 +111,17 @@ describe('readPasswordSignIns', () => {
       'logName="projects/proj-x/logs/identitytoolkit.googleapis.com%2Frequests"\n' +
       'AND jsonPayload.methodName:"SignInWithPassword" AND timestamp>="2026-12-17T11:00:00.000Z"',
     );
+  });
+
+  it('reads the successes only with their own filter and the same page limit', async () => {
+    fetchMock.mockImplementation(async () => page([OK], 'more'));
+    const r = await readPasswordSignIns(new Date('2026-12-17T11:00:00.000Z'), { successesOnly: true });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).filter).toBe(
+      'logName="projects/proj-x/logs/identitytoolkit.googleapis.com%2Frequests"\n' +
+      'AND jsonPayload.methodName:"SignInWithPassword" AND timestamp>="2026-12-17T11:00:00.000Z" AND jsonPayload.response.localId:*',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(r).toMatchObject({ truncated: true, entries: expect.arrayContaining([expect.objectContaining({ outcome: 'ok', uid: 'uid1' })]) });
   });
 
   it('follows nextPageToken and stops after 5 pages with truncated true', async () => {

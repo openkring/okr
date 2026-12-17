@@ -22,12 +22,11 @@ import type { AuthLogEntry } from './auth-log';
 import { claimedCounts, minuteIso, readCounters } from './counters';
 import type { CounterDoc, CounterKind } from './counters';
 import { dedupeKeyOf, raiseEvent } from './events';
-import { EMPTY_GEO, geoLookup } from './geo';
-import type { Geo } from './geo';
+import { EMPTY_GEO } from './geo';
 import { HEALTH_DOC_ID, notifyOperators } from './operator-push';
 import { checkSignIns } from './sign-in-check';
-import { forEachInTime, SWEEP_NAME, withClaim } from './sweep-step';
-import type { SweepContext } from './sweep-step';
+import { forEachInTime, geoCache, isFromOurServer, SWEEP_NAME, withClaim } from './sweep-step';
+import type { GeoOf, SweepContext } from './sweep-step';
 
 export type { SweepContext };
 
@@ -45,8 +44,6 @@ const MAX_EMAILS = 500;
 const EMAILS_PER_CALL = 100;
 /** what the Admin SDK accepts as an email; one address it refuses would fail the whole call */
 const SDK_EMAIL = /^[^@]+@[^@]+$/;
-/** Google's own networks: a proxied sign-in from there is our server asking, not the user */
-const SERVER_ASNS: readonly number[] = [15169, 396982];
 
 /** What the event says about the account behind a sample. */
 interface Account {
@@ -55,21 +52,7 @@ interface Account {
   loginName: string;
 }
 
-type GeoOf = (ip: string) => Promise<Geo>;
-
 const sinceOf = (now: Date): Date => new Date(now.getTime() - WINDOW_MS);
-
-/** Looks every distinct IP up once. */
-function geoCache(): GeoOf {
-  const cache = new Map<string, Promise<Geo>>();
-  return (ip) => {
-    const cached = cache.get(ip);
-    if (cached) return cached;
-    const geo = geoLookup(ip);
-    cache.set(ip, geo);
-    return geo;
-  };
-}
 
 /*-------------------------------- samples --------------------------------*/
 
@@ -129,8 +112,7 @@ async function resolveEmails(emails: string[]): Promise<Resolved> {
 /** The IP to count an entry by; '' when it is (or may be) the address of our own server. */
 async function countedIp(entry: AuthLogEntry, geoOf: GeoOf): Promise<string> {
   if (!entry.proxied || !entry.ip) return entry.ip;
-  const { asn } = await geoOf(entry.ip);
-  return asn === 0 || SERVER_ASNS.includes(asn) ? '' : entry.ip;
+  return isFromOurServer(entry, await geoOf(entry.ip)) ? '' : entry.ip;
 }
 
 /*-------------------------------- bursts --------------------------------*/
@@ -275,23 +257,36 @@ async function writeHealth(now: Date, sweepError: string): Promise<void> {
   }
 }
 
+/** Reads one log, [] when that fails; what went wrong is added to `failures` under `name`. */
+async function readLog(name: string, since: Date, successesOnly: boolean, failures: string[]): Promise<AuthLogEntry[]> {
+  try {
+    const { entries, truncated } = await readPasswordSignIns(since, { successesOnly });
+    if (truncated) {
+      logger.warn(`${SWEEP_NAME}: ${name} truncated, only the newest ${entries.length} entries are evaluated`);
+      failures.push(`${name}: truncated`);
+    }
+    return entries;
+  } catch (error) {
+    // auth-log's own messages carry the HTTP status and no personal data
+    logger.error(`${SWEEP_NAME}: reading ${name} failed (${errorCode(error)})`);
+    failures.push(`${name}: ${safeErrorCode(error)}`);
+    return [];
+  }
+}
+
 /** One sweep. Never throws: what failed is logged and named in `sweepError` of the health doc. */
 export async function runSecuritySweep(now: Date): Promise<void> {
   const deadline = Date.now() + RAISE_BUDGET_MS;
-  const failures: string[] = [];
-  let entries: AuthLogEntry[] = [];
-  try {
-    const read = await readPasswordSignIns(sinceOf(now));
-    entries = read.entries;
-    if (read.truncated) logger.warn(`${SWEEP_NAME}: sign-in log truncated, only the newest ${entries.length} entries are evaluated`);
-  } catch (error) {
-    // auth-log's own messages carry the HTTP status and no personal data
-    logger.error(`${SWEEP_NAME}: reading the sign-in log failed (${errorCode(error)})`);
-    failures.push(`authLog: ${safeErrorCode(error)}`);
-  }
+  const logFailures: string[] = [];
+  const signInFailures: string[] = [];
+  const [entries, signIns] = await Promise.all([
+    readLog('authLog', sinceOf(now), false, logFailures),
+    readLog('signInLog', sinceOf(now), true, signInFailures),
+  ]);
+  const failures = [...logFailures, ...signInFailures]; // in a fixed order, whichever read ended first
   for (const step of SWEEP_STEPS) {
     try {
-      await step.run({ now, entries, deadline: Math.min(deadline, Date.now() + (step.budgetMs ?? Infinity)) });
+      await step.run({ now, entries, signIns, deadline: Math.min(deadline, Date.now() + (step.budgetMs ?? Infinity)) });
     } catch (error) {
       logger.error(`${SWEEP_NAME}: step ${step.name} failed (${safeErrorCode(error)})`);
       failures.push(`${step.name}: ${safeErrorCode(error)}`);
