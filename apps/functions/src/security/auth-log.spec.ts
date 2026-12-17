@@ -123,7 +123,8 @@ describe('readPasswordSignIns', () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 403, text: async () => 'secret anna@example.org', json: async () => ({ error: 'anna@example.org' }) });
     const err = await readPasswordSignIns(new Date(0)).catch(e => e as Error);
     expect(err).toBeInstanceOf(Error);
-    expect((err as Error).message).toContain('403');
+    expect((err as Error).message).toBe('auth-log: Cloud Logging answered 403');
+    expect((err as { code?: unknown }).code).toBe(403);
     expect((err as Error).message).not.toContain('anna');
   });
 

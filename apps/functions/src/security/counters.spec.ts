@@ -10,7 +10,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { claimFinding, countAttempt, countAttemptAfter, counterId, hash16, lastAttemptAt, readCounters, releaseFinding } from './counters';
+import { claimFinding, countAttempt, countAttemptAfter, counterId, hash16, lastAttemptAt, minuteIso, readCounters, releaseFinding } from './counters';
 import type { Attempt } from './counters';
 
 const NOW = new Date('2026-12-17T08:05:30.000Z');
@@ -177,6 +177,12 @@ describe('readCounters', () => {
     expect(docs.map((d) => [d.kind, d.by])).toEqual(expect.arrayContaining([['resetRequested', 'account'], ['resetRequested', 'ip']]));
     expect(docs).toHaveLength(2);
     expect(docs[0]).toMatchObject({ m: { '05': 1 }, unknownNames: [] });
+  });
+});
+
+describe('minuteIso', () => {
+  it('is the ISO time of a counter minute', () => {
+    expect(minuteIso('2026121708', '09')).toBe('2026-12-17T08:09:00.000Z');
   });
 });
 

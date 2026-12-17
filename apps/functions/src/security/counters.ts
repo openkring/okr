@@ -62,6 +62,10 @@ export function counterId(kind: CounterKind, by: 'account' | 'ip', subject: stri
 /** yyyyMMddHH of a date, UTC. */
 const hourOf = (d: Date): string => d.toISOString().slice(0, 13).replace(/[-T]/g, '');
 
+/** ISO time of a counter minute: `hour` as yyyyMMddHH (UTC), `minute` as MM. */
+export const minuteIso = (hour: string, minute: string): string =>
+  `${hour.slice(0, 4)}-${hour.slice(4, 6)}-${hour.slice(6, 8)}T${hour.slice(8, 10)}:${minute}:00.000Z`;
+
 const collection = () => getFirestore().collection(SecurityCountersCollection);
 
 async function write(a: Attempt, now: Date): Promise<void> {
@@ -130,7 +134,7 @@ export async function lastAttemptAt(kind: CounterKind, account: string, now: Dat
     const snap = await collection().doc(counterId(kind, 'account', account, hour)).get();
     const m = (snap.data()?.['m'] ?? {}) as Record<string, number>;
     const minute = Object.keys(m).filter((k) => m[k] > 0).sort().pop();
-    if (minute) return `${hour.slice(0, 4)}-${hour.slice(4, 6)}-${hour.slice(6, 8)}T${hour.slice(8, 10)}:${minute}:00.000Z`;
+    if (minute) return minuteIso(hour, minute);
   }
   return '';
 }

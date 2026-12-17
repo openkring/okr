@@ -3,6 +3,7 @@
 // the last 70 minutes, evaluates the burst rules and raises one event per finding.
 //
 // - A finding is raised again only when its count grew (claimFinding).
+// - Raising stops at a deadline before the function timeout; the next run continues.
 // - Every step runs, whatever failed before it; the outcome goes to the health doc.
 // - Logs and health carry error codes only, never an email, login name, uid or IP.
 import { getAuth } from 'firebase-admin/auth';
@@ -17,14 +18,18 @@ import { errorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { readPasswordSignIns } from './auth-log';
 import type { AuthLogEntry } from './auth-log';
-import { claimFinding, readCounters, releaseFinding } from './counters';
-import type { CounterDoc } from './counters';
-import { raiseEvent } from './events';
+import { claimFinding, minuteIso, readCounters, releaseFinding } from './counters';
+import type { CounterDoc, CounterKind } from './counters';
+import { dedupeKeyOf, raiseEvent } from './events';
 import { EMPTY_GEO, geoLookup } from './geo';
 import type { Geo } from './geo';
 import { HEALTH_DOC_ID, notifyOperators } from './operator-push';
 
 const CF_NAME = 'securitySweep';
+const TIMEOUT_SECONDS = 120;
+/** Raising stops this long after the start: a timeout would kill the run between claim and event, before
+ *  the health doc is written. The 45 s left are for the finding in progress, later steps and the health doc. */
+const RAISE_BUDGET_MS = 75_000;
 /** the longest rule window (1 h) plus one interval */
 const WINDOW_MS = 70 * 60_000;
 /** counter input is attacker-driven: more attempts than this per minute add nothing to a finding */
@@ -40,6 +45,8 @@ export interface SweepContext {
   now: Date;
   /** password sign-ins of the last 70 minutes, newest first; [] when the log could not be read */
   entries: AuthLogEntry[];
+  /** wall-clock epoch ms after which a step starts no new work; `now` stays the clock of the rule windows */
+  deadline: number;
 }
 
 /** What the event says about the account behind a sample. */
@@ -75,12 +82,10 @@ function geoCache(): GeoOf {
 
 /** One sample per counted attempt, dated at its minute; the unknown names of an ip doc go to its first samples. */
 function counterSamples(doc: CounterDoc, sinceMs: number): AttemptSample[] {
-  const { hour } = doc;
-  const prefix = `${hour.slice(0, 4)}-${hour.slice(4, 6)}-${hour.slice(6, 8)}T${hour.slice(8, 10)}`;
   const names = doc.by === 'ip' ? doc.unknownNames : [];
   const samples: AttemptSample[] = [];
   for (const minute of Object.keys(doc.m).sort()) {
-    const at = `${prefix}:${minute}:00.000Z`;
+    const at = minuteIso(doc.hour, minute);
     if (!(Date.parse(at) >= sinceMs)) continue; // also skips a malformed time
     for (let i = 0; i < Math.min(doc.m[minute], MAX_PER_MINUTE); i++) {
       samples.push({
@@ -137,21 +142,31 @@ async function countedIp(entry: AuthLogEntry, geoOf: GeoOf): Promise<string> {
 
 /*-------------------------------- bursts --------------------------------*/
 
-const claimKeyOf = (f: BurstFinding): string => `${f.subject}|${f.type}|${f.lastAt.slice(0, 13).replace(/[-T]/g, '')}`;
+const kindOf = (f: BurstFinding): CounterKind => (f.type === 'resetBurst' ? 'resetRequested' : 'loginFailed');
 
-/** IP of the newest attempt of an account finding that has one, else ''. */
-function newestIpOf(f: BurstFinding, samples: readonly AttemptSample[]): string {
-  const kind = f.type === 'resetBurst' ? 'resetRequested' : 'loginFailed';
-  let newest: AttemptSample | undefined;
+const ipKeyOf = (kind: CounterKind, account: string): string => `${kind}|${account}`;
+
+/** Kind and account → IP of the newest attempt that has one. */
+function newestIps(samples: readonly AttemptSample[]): Map<string, string> {
+  const newest = new Map<string, AttemptSample>();
   for (const s of samples) {
-    if (s.account === f.subject && s.kind === kind && s.ip && (!newest || s.at > newest.at)) newest = s;
+    if (!s.account || !s.ip) continue;
+    const key = ipKeyOf(s.kind, s.account);
+    const prev = newest.get(key);
+    if (!prev || s.at > prev.at) newest.set(key, s);
   }
-  return newest?.ip ?? '';
+  return new Map([...newest].map(([key, s]) => [key, s.ip]));
+}
+
+/** Raised first when time is short: IPs, then accounts with a uid, then unknown ones. */
+function rankOf(f: BurstFinding, account: Account | undefined): number {
+  if (f.by === 'ip') return 0;
+  return account?.uid ? 1 : 2;
 }
 
 /** Records, raises and pushes one finding, unless it was raised before with the same count. */
 async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: string, geoOf: GeoOf): Promise<void> {
-  const key = claimKeyOf(f);
+  const key = dedupeKeyOf(f.subject, f.type, new Date(f.lastAt));
   if (!(await claimFinding(key, f.count))) return;
   try {
     const db = getFirestore();
@@ -170,7 +185,7 @@ async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: s
     };
     const activityKey = await recordActivity({
       ...fields,
-      type: f.type === 'resetBurst' ? 'resetRequested' : 'loginFailed',
+      type: kindOf(f),
       tenants,
       at: f.lastAt,
       functionName: CF_NAME,
@@ -191,7 +206,7 @@ async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: s
   }
 }
 
-async function sweepBursts({ now, entries }: SweepContext): Promise<void> {
+async function sweepBursts({ now, entries, deadline }: SweepContext): Promise<void> {
   const since = sinceOf(now);
   const geoOf = geoCache();
   const samples: AttemptSample[] = [];
@@ -217,11 +232,15 @@ async function sweepBursts({ now, entries }: SweepContext): Promise<void> {
     remember(account, { uid, loginName: e.email });
   }
 
-  for (const f of evaluateBursts(samples)) {
-    const account = f.by === 'account' ? accounts.get(f.subject) : undefined;
-    if (f.by === 'account' && !account) continue; // the name hash of an ip doc, not an account
+  const newestIp = newestIps(samples);
+  const findings = evaluateBursts(samples)
+    .filter((f) => f.by === 'ip' || accounts.has(f.subject)) // else the name hash of an ip doc, not an account
+    .map((f) => ({ f, account: f.by === 'account' ? accounts.get(f.subject) : undefined }))
+    .sort((a, b) => rankOf(a.f, a.account) - rankOf(b.f, b.account));
+  for (const { f, account } of findings) {
+    if (Date.now() >= deadline) throw Object.assign(new Error('time budget used up'), { code: 'deadline' });
     try {
-      await raiseFinding(f, account, f.by === 'ip' ? f.subject : newestIpOf(f, samples), geoOf);
+      await raiseFinding(f, account, f.by === 'ip' ? f.subject : newestIp.get(ipKeyOf(kindOf(f), f.subject)) ?? '', geoOf);
     } catch (error) {
       logger.error(`${CF_NAME}: raising a finding failed (${safeCode(error)})`);
       errors.push(error);
@@ -247,6 +266,7 @@ async function writeHealth(now: Date, sweepError: string): Promise<void> {
 
 /** One sweep. Never throws: what failed is logged and named in `sweepError` of the health doc. */
 export async function runSecuritySweep(now: Date): Promise<void> {
+  const deadline = Date.now() + RAISE_BUDGET_MS;
   const failures: string[] = [];
   let entries: AuthLogEntry[] = [];
   try {
@@ -260,7 +280,7 @@ export async function runSecuritySweep(now: Date): Promise<void> {
   }
   for (const step of SWEEP_STEPS) {
     try {
-      await step.run({ now, entries });
+      await step.run({ now, entries, deadline });
     } catch (error) {
       logger.error(`${CF_NAME}: step ${step.name} failed (${safeCode(error)})`);
       failures.push(`${step.name}: ${safeCode(error)}`);
@@ -270,6 +290,6 @@ export async function runSecuritySweep(now: Date): Promise<void> {
 }
 
 export const securitySweep = onSchedule(
-  { schedule: 'every 10 minutes', region: 'europe-west6', timeZone: 'Europe/Zurich', memory: '512MiB', timeoutSeconds: 120, maxInstances: 1 },
+  { schedule: 'every 10 minutes', region: 'europe-west6', timeZone: 'Europe/Zurich', memory: '512MiB', timeoutSeconds: TIMEOUT_SECONDS, maxInstances: 1 },
   () => runSecuritySweep(new Date()),
 );

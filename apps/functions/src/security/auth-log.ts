@@ -1,6 +1,6 @@
 // Reads Identity Platform's sign-in log (Cloud Logging) for the security sweep (spec 1.228).
 // Only SignInWithPassword entries; custom-token sign-ins carry no uid and are not read.
-// Never logs an email, uid, IP or the token; an error carries the HTTP status, not the body.
+// Never logs an email, uid, IP or the token; an error carries the HTTP status (also as `code`), not the body.
 
 import { googleAccessToken } from '../_shared/google-access-token';
 
@@ -75,7 +75,7 @@ export async function readPasswordSignIns(since: Date): Promise<{ entries: AuthL
       body: JSON.stringify({ resourceNames: [`projects/${project}`], filter, orderBy: 'timestamp desc', pageSize: PAGE_SIZE, ...(pageToken ? { pageToken } : {}) }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`auth-log: Cloud Logging answered ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`auth-log: Cloud Logging answered ${res.status}`), { code: res.status });
     const body = (await res.json()) as { entries?: unknown; nextPageToken?: unknown };
     for (const raw of Array.isArray(body.entries) ? body.entries : []) {
       const entry = parseAuthLogEntry(raw);

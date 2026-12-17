@@ -189,6 +189,64 @@ describe('runSecuritySweep: findings', () => {
   });
 });
 
+describe('runSecuritySweep: time budget', () => {
+  const pushed = (): string[] => pushMock.notify.mock.calls.map(([e]) => e.uid || e.loginName || e.ip);
+  /** finding 1: an ip, 2-3: accounts with a uid, 4-5: unknown accounts; the rules return them in another order */
+  const seedFindings = async (): Promise<void> => {
+    await count(12, { account: 'scs:aaa', known: false, loginName: 'aaa' });
+    await count(12, { account: 'scs:zoe', known: false, loginName: 'zoe' });
+    await count(12, { account: 'u2', loginName: 'beat' });
+    await count(12);
+    await count(31, { account: '', known: false, ip: '203.0.113.5', loginName: '' });
+  };
+  const ORDER = ['203.0.113.5', 'u1', 'u2', 'aaa', 'zoe'];
+  /** every push takes `ms` of wall-clock time */
+  const pushTakes = (ms: number): void => void pushMock.notify.mockImplementation(async () => {
+    vi.setSystemTime(Date.now() + ms);
+    return true;
+  });
+
+  it('raises ip findings first, then accounts with a uid, then unknown accounts', async () => {
+    await seedFindings();
+    await runSecuritySweep(NOW);
+    expect(pushed()).toEqual(ORDER);
+  });
+
+  it('claims nothing after the deadline, still runs the next step and writes health; the next run raises the rest', async () => {
+    await seedFindings();
+    const next = vi.fn().mockResolvedValue(undefined);
+    SWEEP_STEPS.push({ name: 'next', run: next });
+    pushTakes(40_000); // the second push ends at 80 s, past the 75 s
+    await runSecuritySweep(NOW);
+    expect(pushed()).toEqual(ORDER.slice(0, 2));
+    expect(db.ids(SecurityCountersCollection).filter((id) => id.startsWith('raised_'))).toHaveLength(2);
+    expect(next).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: [], deadline: NOW.getTime() + 75_000 });
+    expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'bursts: deadline' });
+
+    pushTakes(0);
+    await runSecuritySweep(NOW);
+    expect(pushed()).toEqual(ORDER);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+
+  it('reports the deadline rather than another failure', async () => {
+    await seedFindings();
+    pushMock.notify.mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 40_000);
+      throw Object.assign(new Error('x'), { code: 'unavailable' });
+    });
+    await runSecuritySweep(NOW);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('bursts: deadline');
+  });
+
+  it('does not fail when the last finding ends after the deadline', async () => {
+    await count(12);
+    pushTakes(80_000);
+    await runSecuritySweep(NOW);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+});
+
 describe('runSecuritySweep: our own server address', () => {
   const proxied = (): AuthLogEntry[] => entries(32, (i) => ({ email: `name${i % 4}@example.ch`, proxied: true }));
 
@@ -301,14 +359,14 @@ describe('runSecuritySweep: accounts that could not be checked', () => {
 
 describe('runSecuritySweep: health', () => {
   it('evaluates the counters when the log read fails', async () => {
-    logMock.read.mockRejectedValue(new Error('auth-log: Cloud Logging answered 403'));
+    logMock.read.mockRejectedValue(Object.assign(new Error('auth-log: Cloud Logging answered 403'), { code: 403 }));
     await count(12);
     let seen: AuthLogEntry[] | undefined;
     SWEEP_STEPS.push({ name: 'probe', run: async (ctx) => { seen = ctx.entries; } });
     await runSecuritySweep(NOW);
     expect(events()).toHaveLength(1);
     expect(seen).toEqual([]);
-    expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'authLog: Error' });
+    expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'authLog: 403' });
   });
 
   it('clears sweepError when everything worked and keeps the other health fields', async () => {
