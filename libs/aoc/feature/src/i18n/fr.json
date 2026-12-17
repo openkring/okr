@@ -309,6 +309,10 @@
         "label": "Événements e-mail",
         "effect": "Montre si les e-mails envoyés ont été remis, ouverts ou rejetés."
       },
+      "gemini": {
+        "label": "Coûts de Gemini",
+        "effect": "Montre ce que les fonctions d'IA coûtent ce mois-ci. Tu peux modifier le budget et bloquer Gemini."
+      },
       "chatMaintenance": {
         "label": "Maintenance du chat (opérateur)",
         "effect": "Range les salons de discussion et vérifie dans quelle app ils sont visibles."
@@ -463,5 +467,83 @@
       "current": "Tu as déjà la dernière version ({version}).",
       "unknown": "Impossible de vérifier la dernière version. Tu as la version {version}."
     }
+  },
+  "gemini": {
+    "title": "Coûts de Gemini",
+    "status": {
+      "active": "Actif",
+      "budget": "Bloqué, budget atteint",
+      "manual": "Bloqué à la main"
+    },
+    "costOfLimit": "{cost} sur {limit}",
+    "costOnly": "{cost} ce mois-ci",
+    "percent": "{percent} %",
+    "noBudget": "Aucun budget n'est encore défini. Les coûts sont comptés, mais rien n'est bloqué.",
+    "raised": "Limite relevée ce mois-ci à {limit}",
+    "callsThisMonth": "{count} appels ce mois-ci",
+    "projection": "Projection jusqu'à la fin du mois : {amount}",
+    "projectionOver": "Projection jusqu'à la fin du mois : {amount} (au-dessus de la limite)",
+    "button": {
+      "budget": "Modifier le budget",
+      "budgetSet": "Définir le budget",
+      "block": "Bloquer maintenant",
+      "unblock": "Lever le blocage"
+    },
+    "budget": {
+      "header": "Nouveau budget mensuel en francs",
+      "headerRaised": "Nouveau budget mensuel en francs. La limite relevée de ce mois ({limit}) prend fin, et le nouveau budget s'applique tout de suite.",
+      "placeholder": "p. ex. 25.50"
+    },
+    "block": {
+      "confirm": "Toutes les fonctions d'IA continuent alors de fonctionner sans Gemini. Tu peux lever le blocage à tout moment.",
+      "confirmOk": "Bloquer"
+    },
+    "unblock": {
+      "header": "Le budget est atteint. Jusqu'à quel montant en francs Gemini peut-il fonctionner ce mois-ci ? Il doit être supérieur aux coûts actuels ({cost}).",
+      "placeholder": "p. ex. 30"
+    },
+    "error": {
+      "amount": "Indique un montant en francs, par exemple 25 ou 25.50. Il ne peut pas dépasser 10'000 CHF.",
+      "limit": "Indique un montant en francs supérieur aux coûts actuels.",
+      "other": "Cela n'a malheureusement pas fonctionné. Réessaie plus tard."
+    },
+    "done": {
+      "budget": "Le budget est enregistré.",
+      "block": "Gemini est bloqué.",
+      "unblock": "Gemini fonctionne de nouveau."
+    },
+    "by": {
+      "feature": "Par fonction",
+      "tenant": "Par mandant"
+    },
+    "previous": "Mois précédents",
+    "col": {
+      "feature": "Fonction",
+      "tenant": "Mandant",
+      "month": "Mois",
+      "calls": "Appels",
+      "chf": "CHF",
+      "withoutAi": "Sans Gemini"
+    },
+    "feature": {
+      "receipts": "Lire les justificatifs",
+      "contracts": "Résumer les contrats",
+      "assistant": "Assistant",
+      "marketing": "Marketing",
+      "webExtract": "Extraire des données"
+    },
+    "empty": "Pas encore de données.",
+    "unpriced": "Aucun prix n'est connu pour ces modèles, c'est donc le prix connu le plus élevé qui est compté : {models}.",
+    "refused": "Google a refusé des requêtes aux jours suivants : {days}.",
+    "note": {
+      "estimate": "Tous les montants sont des estimations basées sur les prix catalogue, hors TVA.",
+      "rate": "Taux de change du {date} : 1 USD = {rate} CHF.",
+      "noRate": "Aucun taux disponible, 1 USD compte pour 1 CHF.",
+      "indexed": "{count} documents indexés."
+    },
+    "billingLink": "Ouvrir la facturation de Google Cloud",
+    "loading": "Chargement des chiffres …",
+    "loadFailed": "Les chiffres n'ont pas pu être chargés.",
+    "retry": "Réessayer"
   }
 }

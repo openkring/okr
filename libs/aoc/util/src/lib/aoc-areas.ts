@@ -81,6 +81,8 @@ export const AOC_AREAS: readonly AocCard[] = [
   card('activity', 'ops', 'report', { route: '/activity' }, 'activity'),
   card('aliases', 'ops', 'operation', { route: '/alias/all/alias-context' }, 'alias'),
   card('emailEvents', 'ops', 'report', { route: '/aoc/email' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
+  // spec 1.231: what the Gemini functions cost this month, the budget and the block, operator only
+  card('gemini', 'ops', 'report', { route: '/aoc/gemini' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   card('chatMaintenance', 'ops', 'operation', { route: '/operator/chat' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   // the UHU moderation page (spec 1.188 §16, Q5): a route of the `uhu` block since the owner decisions; the card stays
   // the operator's entry point from «Betrieb» (`/aoc/uhu-moderation` redirects to the same page)

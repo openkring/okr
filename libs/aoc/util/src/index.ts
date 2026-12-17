@@ -10,3 +10,4 @@ export * from './lib/portal.util';
 export * from './lib/tenant-link.util';
 export * from './lib/package-scan.model';
 export * from './lib/package-scan.util';
+export * from './lib/aoc-gemini.util';

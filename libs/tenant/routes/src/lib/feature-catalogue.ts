@@ -203,6 +203,8 @@ const aoc: BlockRoutes = {
       { path: 'email',      canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocEmail) },
       { path: 'sessions',   canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocSession) },
       { path: 'status',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocStatus) },
+      // Gemini cost, budget and block (spec 1.231 §7); reached through the «Gemini-Kosten» hub card, operator only
+      { path: 'gemini',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocGemini) },
       // `website` (`aoc-website`, «Website editieren») retired 2026-11-16 (spec 1.153 plan part 3, Task 11):
       // the published website is edited in the CMS sitemap; `websiteContent` is archived.
     ],

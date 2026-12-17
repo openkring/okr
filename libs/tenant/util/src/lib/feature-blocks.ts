@@ -473,7 +473,8 @@ const aoc: FeatureBlock = {
   //    unbuilt screens, `tenants: ['scs']`), not for the action type any more.
   //
   // `/aoc/email` (`AocEmail`) is reached through the «E-Mail-Ereignisse» hub card since spec 1.101
-  // phase 5 (its `aoc-email` row is gone). (`/aoc/tag`'s doc is named `tag-all`, not `aoc-tag` — see below.)
+  // phase 5 (its `aoc-email` row is gone). `/aoc/gemini` (`AocGemini`, spec 1.231) is reached the same way, through the
+  // «Gemini-Kosten» hub card, and has no menu row. (`/aoc/tag`'s doc is named `tag-all`, not `aoc-tag` — see below.)
   menu: [
     aocMenuParent([
       // Spec 1.101 phase 5: the AOC submenu is the four hub areas, in hub order. Each row opens

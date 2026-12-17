@@ -177,6 +177,67 @@ export const AOC_EMAIL_I18N_KEYS = {
   email_empty:              PFX + 'email.empty',
 };
 
+// ─── AocGemini (spec 1.231 §7) ───────────────────────────────────────────────
+export const AOC_GEMINI_I18N_KEYS = {
+  title: PFX + 'gemini.title',
+  status_active: PFX + 'gemini.status.active',
+  status_budget: PFX + 'gemini.status.budget',
+  status_manual: PFX + 'gemini.status.manual',
+  cost_of_limit: PFX + 'gemini.costOfLimit',
+  cost_only: PFX + 'gemini.costOnly',
+  percent: PFX + 'gemini.percent',
+  no_budget: PFX + 'gemini.noBudget',
+  raised: PFX + 'gemini.raised',
+  calls_this_month: PFX + 'gemini.callsThisMonth',
+  projection: PFX + 'gemini.projection',
+  projection_over: PFX + 'gemini.projectionOver',
+  btn_budget: PFX + 'gemini.button.budget',
+  btn_budget_set: PFX + 'gemini.button.budgetSet',
+  btn_block: PFX + 'gemini.button.block',
+  btn_unblock: PFX + 'gemini.button.unblock',
+  budget_header: PFX + 'gemini.budget.header',
+  budget_header_raised: PFX + 'gemini.budget.headerRaised',
+  budget_placeholder: PFX + 'gemini.budget.placeholder',
+  block_confirm: PFX + 'gemini.block.confirm',
+  block_confirm_ok: PFX + 'gemini.block.confirmOk',
+  unblock_header: PFX + 'gemini.unblock.header',
+  unblock_placeholder: PFX + 'gemini.unblock.placeholder',
+  error_amount: PFX + 'gemini.error.amount',
+  error_limit: PFX + 'gemini.error.limit',
+  error_other: PFX + 'gemini.error.other',
+  done_budget: PFX + 'gemini.done.budget',
+  done_block: PFX + 'gemini.done.block',
+  done_unblock: PFX + 'gemini.done.unblock',
+  by_feature: PFX + 'gemini.by.feature',
+  by_tenant: PFX + 'gemini.by.tenant',
+  previous: PFX + 'gemini.previous',
+  col_feature: PFX + 'gemini.col.feature',
+  col_tenant: PFX + 'gemini.col.tenant',
+  col_month: PFX + 'gemini.col.month',
+  col_calls: PFX + 'gemini.col.calls',
+  col_chf: PFX + 'gemini.col.chf',
+  col_without_ai: PFX + 'gemini.col.withoutAi',
+  feature_receipts: PFX + 'gemini.feature.receipts',
+  feature_contracts: PFX + 'gemini.feature.contracts',
+  feature_assistant: PFX + 'gemini.feature.assistant',
+  feature_marketing: PFX + 'gemini.feature.marketing',
+  feature_webExtract: PFX + 'gemini.feature.webExtract',
+  empty: PFX + 'gemini.empty',
+  unpriced: PFX + 'gemini.unpriced',
+  refused: PFX + 'gemini.refused',
+  note_estimate: PFX + 'gemini.note.estimate',
+  note_rate: PFX + 'gemini.note.rate',
+  note_no_rate: PFX + 'gemini.note.noRate',
+  note_indexed: PFX + 'gemini.note.indexed',
+  billing_link: PFX + 'gemini.billingLink',
+  loading: PFX + 'gemini.loading',
+  load_failed: PFX + 'gemini.loadFailed',
+  retry: PFX + 'gemini.retry',
+  cancel: '@cancel',
+  save: '@save.label',
+  ok: '@ok',
+} satisfies Record<string, string>;
+
 // ─── AocStatus (spec 1.137) ──────────────────────────────────────────────────
 export const AOC_STATUS_I18N_KEYS = {
   title:             PFX + 'status.title',
@@ -293,6 +354,8 @@ export const AOC_HUB_I18N_KEYS = {
   card_activity_effect: PFX + 'hub.card.activity.effect',
   card_emailEvents_label: PFX + 'hub.card.emailEvents.label',
   card_emailEvents_effect: PFX + 'hub.card.emailEvents.effect',
+  card_gemini_label: PFX + 'hub.card.gemini.label',
+  card_gemini_effect: PFX + 'hub.card.gemini.effect',
   card_chatMaintenance_label: PFX + 'hub.card.chatMaintenance.label',
   card_chatMaintenance_effect: PFX + 'hub.card.chatMaintenance.effect',
   card_uhuModeration_label: PFX + 'hub.card.uhuModeration.label',
@@ -342,6 +405,7 @@ export const AOC_COOKIE_BANNER_I18N_KEYS = {
 
 export type AocI18n = { [K in keyof typeof AOC_I18N_KEYS]: Signal<string> };
 export type AocCookieBannerI18n = { [K in keyof typeof AOC_COOKIE_BANNER_I18N_KEYS]: Signal<string> };
+export type AocGeminiI18n = { [K in keyof typeof AOC_GEMINI_I18N_KEYS]: Signal<string> };
 export type AocHubI18n = { [K in keyof typeof AOC_HUB_I18N_KEYS]: Signal<string> };
 
 // `fill` now lives in @okr/shared-util-core so every domain can use it; re-exported
