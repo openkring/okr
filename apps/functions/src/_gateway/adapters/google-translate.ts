@@ -9,10 +9,10 @@
 // not the source text (the doc id is a hash of the params). TTL one day: repeated phrases are cheap
 // without keeping what people typed for long. Text is never logged here or by the gateway.
 
-import { applicationDefault } from 'firebase-admin/app';
 import type { TranslatorLanguage } from '@okr/instruments-translator-util';
 import type { Attribution, ProviderAdapter } from '../provider';
 import { gatewayFetch } from '../http';
+import { googleAccessToken } from '../../_shared/google-access-token';
 
 const BASE_URL = 'https://translation.googleapis.com/language/translate/v2';
 const DAY = 24 * 60 * 60;
@@ -21,16 +21,6 @@ export const GOOGLE_TRANSLATE_ATTRIBUTION: Attribution = {
   provider: 'Google',
   url: 'https://cloud.google.com/translate',
 };
-
-let token: { value: string; expiresAtMs: number } | null = null;
-
-/** OAuth token of the function's service account, reused until a minute before it expires. */
-async function accessToken(): Promise<string> {
-  if (token && Date.now() < token.expiresAtMs - 60_000) return token.value;
-  const t = await applicationDefault().getAccessToken();
-  token = { value: t.access_token, expiresAtMs: Date.now() + t.expires_in * 1000 };
-  return token.value;
-}
 
 export interface TranslateParams {
   text: string;
@@ -70,7 +60,7 @@ export const googleTranslateAdapter: ProviderAdapter<TranslateParams, TranslateR
   async fetch(params) {
     const res = await gatewayFetch<V2TranslateBody>(BASE_URL, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${await accessToken()}` },
+      headers: { Authorization: `Bearer ${await googleAccessToken()}` },
       data: { q: params.text, target: params.target, format: 'text', ...(params.source ? { source: params.source } : {}) },
       maxBytes: 256 * 1024,
     });
@@ -121,7 +111,7 @@ export const googleTranslateManyAdapter: ProviderAdapter<TranslateManyParams, Tr
   async fetch(params) {
     const res = await gatewayFetch<V2TranslateBody>(BASE_URL, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${await accessToken()}` },
+      headers: { Authorization: `Bearer ${await googleAccessToken()}` },
       data: { q: params.texts, target: params.target, format: 'text', ...(params.source ? { source: params.source } : {}) },
       maxBytes: 512 * 1024,
     });
@@ -162,7 +152,7 @@ export const googleLanguagesAdapter: ProviderAdapter<LanguagesParams, Translator
   async fetch(params) {
     const res = await gatewayFetch<V2LanguagesBody>(`${BASE_URL}/languages`, {
       method: 'GET',
-      headers: { Authorization: `Bearer ${await accessToken()}` },
+      headers: { Authorization: `Bearer ${await googleAccessToken()}` },
       params: { target: params.display, model: 'nmt' },
       maxBytes: 256 * 1024,
     });
