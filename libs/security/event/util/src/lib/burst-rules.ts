@@ -4,6 +4,9 @@ import type { SecurityEventType } from '@okr/shared-models';
 
 export type BurstRuleId = 'failBurst' | 'enum' | 'reset' | 'rejected';
 
+/** Evaluation and output order = order of the union above. */
+export const BURST_RULE_IDS: readonly BurstRuleId[] = ['failBurst', 'enum', 'reset', 'rejected'];
+
 export const BURST_RULE_SCORES: Readonly<Record<BurstRuleId, number>> = { failBurst: 60, enum: 60, reset: 40, rejected: 30 };
 
 export interface AttemptSample {
@@ -101,10 +104,11 @@ function groupBy(samples: readonly Timed[], keyOf: (s: AttemptSample) => string)
   return groups;
 }
 
-const RULE_ORDER: readonly BurstRuleId[] = ['failBurst', 'enum', 'reset', 'rejected'];
-
 export function evaluateBursts(samples: readonly AttemptSample[]): BurstFinding[] {
-  const timed: Timed[] = samples.map((s) => ({ t: Date.parse(s.at), s })).sort((a, b) => a.t - b.t);
+  const timed: Timed[] = samples
+    .map((s) => ({ t: Date.parse(s.at), s }))
+    .filter((x) => Number.isFinite(x.t)) // a malformed time can be neither ordered nor evicted
+    .sort((a, b) => a.t - b.t);
   const findings: BurstFinding[] = [];
 
   const scan = (
@@ -135,7 +139,7 @@ export function evaluateBursts(samples: readonly AttemptSample[]): BurstFinding[
 
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return findings.sort(
-    (a, b) => RULE_ORDER.indexOf(a.rule) - RULE_ORDER.indexOf(b.rule) || cmp(a.by, b.by) || cmp(a.subject, b.subject),
+    (a, b) => BURST_RULE_IDS.indexOf(a.rule) - BURST_RULE_IDS.indexOf(b.rule) || cmp(a.by, b.by) || cmp(a.subject, b.subject),
   );
 }
 

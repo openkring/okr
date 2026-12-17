@@ -1,5 +1,6 @@
 import type { Signal } from '@angular/core';
 import type { SecurityEventStatus, SecurityEventType, SecuritySeverity } from '@okr/shared-models';
+import { BURST_RULE_IDS, type BurstRuleId } from './burst-rules';
 import type { SessionRuleId } from './security-rules';
 
 /**
@@ -23,6 +24,9 @@ export const SECURITY_OPERATOR_ACTIONS: readonly SecurityOperatorAction[] = [
 ];
 export const SECURITY_SESSION_RULE_IDS: readonly SessionRuleId[] = ['foreign', 'travel', 'newNet', 'newDevice', 'rowing', 'parallel', 'vpnHosting'];
 
+/** Every rule label the operator page can show: the session rules and the burst rules. */
+export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId)[] = [...SECURITY_SESSION_RULE_IDS, ...BURST_RULE_IDS];
+
 const keyMap = <T extends string>(group: string, ids: readonly T[]) =>
   Object.fromEntries(ids.map((id) => [id, `${PFX}${group}.${id}`])) as Record<T, string>;
 
@@ -32,7 +36,7 @@ export const SECURITY_EVENT_I18N_KEYS = {
   severity: keyMap('severity', SECURITY_SEVERITIES),
   status: keyMap('status', SECURITY_STATUSES),
   action: keyMap('action', SECURITY_OPERATOR_ACTIONS),
-  rule: keyMap('rule', SECURITY_SESSION_RULE_IDS),
+  rule: keyMap('rule', SECURITY_RULE_LABEL_IDS),
 };
 
 /** Flat key list for `I18nService.translateAll`. */
@@ -49,7 +53,7 @@ export interface SecurityEventI18n {
   severity: Record<SecuritySeverity, Signal<string>>;
   status: Record<SecurityEventStatus, Signal<string>>;
   action: Record<SecurityOperatorAction, Signal<string>>;
-  rule: Record<SessionRuleId, Signal<string>>;
+  rule: Record<SessionRuleId | BurstRuleId, Signal<string>>;
 }
 
 /** Static keys of the operator page `/operator/security` (spec 1.228 §6.2). */

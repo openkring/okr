@@ -76,11 +76,23 @@ describe('evaluateBursts', () => {
   });
 
   it('picks the window by the log + max formula, not by raw sample count', () => {
-    const many = spread(12, 5, () => ({ source: 'proxied' })).concat(spread(12, 5, () => ({ source: 'callable' })));
-    const fewer = Array.from({ length: 10 }, (_, i) => fail({ at: at(60 + i) }));
-    const [f] = evaluateBursts([...many, ...fewer]);
-    expect(f.count).toBe(12);
-    expect(f.lastAt).toBe(at(5));
+    const rawHigher = [
+      ...spread(15, 5, () => ({ source: 'proxied' })),
+      ...spread(15, 5, () => ({ source: 'callable' })),
+    ];
+    const totalHigher = Array.from({ length: 16 }, (_, i) => fail({ at: at(60 + i), source: 'log' }));
+    const [f] = evaluateBursts([...rawHigher, ...totalHigher]);
+    expect(f.count).toBe(16);
+    expect(f.lastAt).toBe(at(75));
+  });
+
+  it('ignores samples with a malformed time', () => {
+    const bad = (i: number) => fail({ at: i % 2 ? 'not a date' : '' });
+    expect(evaluateBursts([...spread(9, 5, () => ({})), ...[0, 1, 2, 3].map(bad)])).toEqual([]);
+    const out = evaluateBursts([bad(0), ...spread(10, 5, () => ({})), bad(1), bad(2)]);
+    expect(out).toHaveLength(1);
+    expect(out[0].count).toBe(10);
+    expect(out[0].lastAt).toBe(at(5));
   });
 
   it('20 distinct unknown names from one ip in an hour raise enum, the same name 20 times does not', () => {

@@ -53,7 +53,7 @@
     "parallel": "Signed in at another place at the same time",
     "vpnHosting": "Sign-in via a data centre or VPN provider",
     "failBurst": "Many wrong sign-in attempts in a short time",
-    "enum": "Many unknown login names from the same network",
+    "enum": "Many unknown sign-in names from the same network",
     "reset": "Many requests for a new password",
     "rejected": "Clearly more rejected requests than usual"
   },
