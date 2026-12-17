@@ -382,7 +382,7 @@ export const BookingStore = signalStore(
           store.bookingLineService.listForBookings(books, [bookingKey]),
         ]);
         const keep = !!booking && booking.isArchived !== true && booking.accountingTenantId === books
-          && belongsInJournalView(booking, store.selectedYear(), store.selectedMonth());
+          && belongsInJournalView(booking, store.selectedYear(), store.selectedYear() === ALL_YEARS ? 0 : store.selectedMonth());
         patchState(store, state => ({
           periodBookings: [
             ...(keep && booking ? [booking] : []),
