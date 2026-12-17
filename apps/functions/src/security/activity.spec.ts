@@ -41,6 +41,19 @@ describe('recordActivity', () => {
     expect(doc['before']).toEqual({});
     expect(doc['after']).toEqual({ roles: 'admin' });
   });
+
+  it('creates the doc under a given id; an existing one gives an empty key and stays as it is', async () => {
+    expect(await recordActivity({ type: 'signIn', tenants: ['scs'], uid: 'u1' }, 'log_1')).toBe('log_1');
+    expect(await recordActivity({ type: 'signIn', tenants: ['scs'], uid: 'u2' }, 'log_1')).toBe('');
+    expect(db.ids(SecurityActivityCollection)).toEqual(['log_1']);
+    expect(db.dump(`${SecurityActivityCollection}/log_1`)).toMatchObject({ uid: 'u1' });
+  });
+
+  it('throws every other error of a create', async () => {
+    const down = Object.assign(new Error('down'), { code: 14 });
+    dbRef.current = { collection: () => ({ doc: () => ({ create: () => Promise.reject(down) }) }) };
+    await expect(recordActivity({ type: 'signIn', tenants: ['scs'] }, 'log_1')).rejects.toBe(down);
+  });
 });
 
 describe('FakeFirestore', () => {

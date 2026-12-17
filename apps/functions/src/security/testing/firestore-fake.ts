@@ -109,7 +109,7 @@ export class FakeDocRef {
   public async get(): Promise<FakeDocSnapshot> { return new FakeDocSnapshot(this, this.db.read(this.path)); }
   public async set(data: Data, opts?: { merge?: boolean }): Promise<void> { this.db.write(this.path, data, opts?.merge ?? false); }
   public async create(data: Data): Promise<void> {
-    if (this.db.read(this.path)) throw new Error(`ALREADY_EXISTS: ${this.path}`);
+    if (this.db.read(this.path)) throw Object.assign(new Error(`ALREADY_EXISTS: ${this.path}`), { code: 6 }); // the gRPC code
     this.db.write(this.path, data, false);
   }
   public async update(data: Data): Promise<void> {

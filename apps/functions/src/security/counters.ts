@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { SecurityCountersCollection } from '@okr/shared-models';
+import { atMost } from '../_shared/at-most';
 import { errorCode } from '../_shared/error-code';
 
 export type CounterKind = 'loginFailed' | 'resetRequested';
@@ -103,17 +104,13 @@ async function write(a: Attempt, now: Date): Promise<void> {
  * `resolve` may first look the attempt up (e.g. the account behind an email): the 1 s covers the lookup too.
  */
 export async function countAttemptAfter(resolve: () => Promise<Attempt>, now: Date = new Date()): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const work = resolve().then((a) => write(a, now)).catch((error: unknown) => {
       logger.warn(`security counters: counting an attempt failed (${errorCode(error)})`);
     });
-    const timeout = new Promise<void>((done) => { timer = setTimeout(done, COUNT_TIMEOUT_MS); });
-    await Promise.race([work, timeout]);
+    await atMost(COUNT_TIMEOUT_MS, work);
   } catch (error) {
     logger.warn(`security counters: counting an attempt failed (${errorCode(error)})`);
-  } finally {
-    clearTimeout(timer);
   }
 }
 

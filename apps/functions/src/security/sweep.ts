@@ -1,6 +1,7 @@
 // The scheduled sweep of the security event detection (spec 1.228 §5, rules A1-A3): every 10 minutes
-// it reads the failed password sign-ins from the Identity Platform log and the attempt counters of
-// the last 70 minutes, evaluates the burst rules and raises one event per finding.
+// it reads the password sign-ins from the Identity Platform log and the attempt counters of the last
+// 70 minutes, checks the sign-ins no app session covered (sign-in-check.ts), evaluates the burst rules
+// and raises one event per finding.
 //
 // - A finding is raised again only when its count grew (claimFinding).
 // - Raising stops at a deadline before the function timeout; the next run continues.
@@ -14,22 +15,28 @@ import { evaluateBursts } from '@okr/security-event-util';
 import type { AttemptSample, BurstFinding } from '@okr/security-event-util';
 import { SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventModel } from '@okr/shared-models';
-import { errorCode } from '../_shared/error-code';
+import { errorCode, safeErrorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { readPasswordSignIns } from './auth-log';
 import type { AuthLogEntry } from './auth-log';
-import { claimedCounts, claimFinding, minuteIso, readCounters, releaseFinding } from './counters';
+import { claimedCounts, minuteIso, readCounters } from './counters';
 import type { CounterDoc, CounterKind } from './counters';
 import { dedupeKeyOf, raiseEvent } from './events';
 import { EMPTY_GEO, geoLookup } from './geo';
 import type { Geo } from './geo';
 import { HEALTH_DOC_ID, notifyOperators } from './operator-push';
+import { checkSignIns } from './sign-in-check';
+import { forEachInTime, SWEEP_NAME, withClaim } from './sweep-step';
+import type { SweepContext } from './sweep-step';
 
-const CF_NAME = 'securitySweep';
+export type { SweepContext };
+
 const TIMEOUT_SECONDS = 120;
 /** Raising stops this long after the start: a timeout would kill the run between claim and event, before
  *  the health doc is written. The 45 s left are for the finding in progress, later steps and the health doc. */
 const RAISE_BUDGET_MS = 75_000;
+/** Of that, the sign-in check gets at most this much: a flood of sign-ins must not keep the bursts from being raised. */
+const SIGN_IN_BUDGET_MS = 25_000;
 /** the longest rule window (1 h) plus one interval */
 const WINDOW_MS = 70 * 60_000;
 /** counter input is attacker-driven: more attempts than this per minute add nothing to a finding */
@@ -41,14 +48,6 @@ const SDK_EMAIL = /^[^@]+@[^@]+$/;
 /** Google's own networks: a proxied sign-in from there is our server asking, not the user */
 const SERVER_ASNS: readonly number[] = [15169, 396982];
 
-export interface SweepContext {
-  now: Date;
-  /** password sign-ins of the last 70 minutes, newest first; [] when the log could not be read */
-  entries: AuthLogEntry[];
-  /** wall-clock epoch ms after which a step starts no new work; `now` stays the clock of the rule windows */
-  deadline: number;
-}
-
 /** What the event says about the account behind a sample. */
 interface Account {
   /** '' for an unknown name, or an email that could not be checked */
@@ -59,12 +58,6 @@ interface Account {
 type GeoOf = (ip: string) => Promise<Geo>;
 
 const sinceOf = (now: Date): Date => new Date(now.getTime() - WINDOW_MS);
-
-/** The error's code, else its class name: unlike errorCode never the message, which may carry personal data. */
-function safeCode(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'code' in error) return String(error.code);
-  return error instanceof Error ? error.name : 'unknown';
-}
 
 /** Looks every distinct IP up once. */
 function geoCache(): GeoOf {
@@ -126,7 +119,7 @@ async function resolveEmails(emails: string[]): Promise<Resolved> {
       for (const u of users) if (u.email) out.uids.set(u.email.toLowerCase(), u.uid);
       for (const email of chunk) out.checked.add(email);
     } catch (error) {
-      logger.error(`${CF_NAME}: account lookup failed (${safeCode(error)})`);
+      logger.error(`${SWEEP_NAME}: account lookup failed (${safeErrorCode(error)})`);
       out.errors.push(error);
     }
   }
@@ -189,9 +182,7 @@ const claimKeyOf = (f: BurstFinding): string => dedupeKeyOf(f.subject, f.type, n
 
 /** Records, raises and pushes one finding, unless it was raised before with the same count. */
 async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: string, geoOf: GeoOf): Promise<void> {
-  const key = claimKeyOf(f);
-  if (!(await claimFinding(key, f.count))) return;
-  try {
+  await withClaim(claimKeyOf(f), f.count, async () => {
     const db = getFirestore();
     const uid = account?.uid ?? '';
     const user = uid ? (await db.collection(UserCollection).doc(uid).get()).data() : undefined;
@@ -211,7 +202,7 @@ async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: s
       type: kindOf(f),
       tenants,
       at: f.lastAt,
-      functionName: CF_NAME,
+      functionName: SWEEP_NAME,
       details: { count: String(f.count), rule: f.rule, by: f.by },
     });
     const { eventKey } = await raiseEvent({
@@ -219,14 +210,7 @@ async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: s
     });
     const event = await db.collection(SecurityEventCollection).doc(eventKey).get();
     if (event.exists) await notifyOperators({ ...(event.data() as SecurityEventModel), okey: eventKey });
-  } catch (error) {
-    try {
-      await releaseFinding(key); // the next run tries again
-    } catch (releaseError) {
-      logger.error(`${CF_NAME}: claim not released (${safeCode(releaseError)})`);
-    }
-    throw error;
-  }
+  });
 }
 
 async function sweepBursts({ now, entries, deadline }: SweepContext): Promise<void> {
@@ -262,7 +246,7 @@ async function sweepBursts({ now, entries, deadline }: SweepContext): Promise<vo
   try {
     claims = await claimedCounts(findings.map(claimKeyOf));
   } catch (error) { // raise them all: claimFinding still refuses what was raised before
-    logger.error(`${CF_NAME}: reading the claims failed (${safeCode(error)})`);
+    logger.error(`${SWEEP_NAME}: reading the claims failed (${safeErrorCode(error)})`);
     errors.push(error);
   }
   const pending = raisingOrder(findings.map((f) => {
@@ -270,22 +254,16 @@ async function sweepBursts({ now, entries, deadline }: SweepContext): Promise<vo
     const group = f.by === 'ip' ? 'ip' : account?.uid ? 'uid' : 'unknown';
     return { f, account, group, count: f.count, claimed: claims.get(claimKeyOf(f)) } as const;
   }));
-  for (const { f, account } of pending) {
-    if (Date.now() >= deadline) throw Object.assign(new Error('time budget used up'), { code: 'deadline' });
-    try {
-      await raiseFinding(f, account, f.by === 'ip' ? f.subject : newestIp.get(ipKeyOf(kindOf(f), f.subject)) ?? '', geoOf);
-    } catch (error) {
-      logger.error(`${CF_NAME}: raising a finding failed (${safeCode(error)})`);
-      errors.push(error);
-    }
-  }
+  errors.push(...await forEachInTime(pending, deadline, 'raising a finding', ({ f, account }) =>
+    raiseFinding(f, account, f.by === 'ip' ? f.subject : newestIp.get(ipKeyOf(kindOf(f), f.subject)) ?? '', geoOf)));
   if (errors.length) throw errors[0];
 }
 
 /*-------------------------------- the run --------------------------------*/
 
-/** Run one after the other; a failing step does not stop the next. */
-export const SWEEP_STEPS: { name: string; run: (ctx: SweepContext) => Promise<void> }[] = [
+/** Run one after the other; a failing step does not stop the next. `budgetMs` limits a step below the time left of the run. */
+export const SWEEP_STEPS: { name: string; run: (ctx: SweepContext) => Promise<void>; budgetMs?: number }[] = [
+  { name: 'signIns', run: checkSignIns, budgetMs: SIGN_IN_BUDGET_MS },
   { name: 'bursts', run: sweepBursts },
 ];
 
@@ -293,7 +271,7 @@ async function writeHealth(now: Date, sweepError: string): Promise<void> {
   try {
     await getFirestore().collection(SecurityCountersCollection).doc(HEALTH_DOC_ID).set({ sweepAt: now.toISOString(), sweepError }, { merge: true });
   } catch (error) {
-    logger.error(`${CF_NAME}: health not written (${safeCode(error)})`);
+    logger.error(`${SWEEP_NAME}: health not written (${safeErrorCode(error)})`);
   }
 }
 
@@ -305,18 +283,18 @@ export async function runSecuritySweep(now: Date): Promise<void> {
   try {
     const read = await readPasswordSignIns(sinceOf(now));
     entries = read.entries;
-    if (read.truncated) logger.warn(`${CF_NAME}: sign-in log truncated, only the newest ${entries.length} entries are evaluated`);
+    if (read.truncated) logger.warn(`${SWEEP_NAME}: sign-in log truncated, only the newest ${entries.length} entries are evaluated`);
   } catch (error) {
     // auth-log's own messages carry the HTTP status and no personal data
-    logger.error(`${CF_NAME}: reading the sign-in log failed (${errorCode(error)})`);
-    failures.push(`authLog: ${safeCode(error)}`);
+    logger.error(`${SWEEP_NAME}: reading the sign-in log failed (${errorCode(error)})`);
+    failures.push(`authLog: ${safeErrorCode(error)}`);
   }
   for (const step of SWEEP_STEPS) {
     try {
-      await step.run({ now, entries, deadline });
+      await step.run({ now, entries, deadline: Math.min(deadline, Date.now() + (step.budgetMs ?? Infinity)) });
     } catch (error) {
-      logger.error(`${CF_NAME}: step ${step.name} failed (${safeCode(error)})`);
-      failures.push(`${step.name}: ${safeCode(error)}`);
+      logger.error(`${SWEEP_NAME}: step ${step.name} failed (${safeErrorCode(error)})`);
+      failures.push(`${step.name}: ${safeErrorCode(error)}`);
     }
   }
   await writeHealth(now, failures.join('; '));

@@ -7,3 +7,9 @@ export function errorCode(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
 }
+
+/** The error's code, else its class name: unlike errorCode never the message, which may carry personal data. */
+export function safeErrorCode(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error) return String(error.code);
+  return error instanceof Error ? error.name : 'unknown';
+}

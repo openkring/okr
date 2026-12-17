@@ -12,6 +12,10 @@ const state = vi.hoisted(() => ({
   /** a counter that never answers */
   hang: false,
   lookupFails: false,
+  signIns: [] as Record<string, unknown>[],
+  /** a sign-in record that never ends */
+  signInHangs: false,
+  tokenFails: false,
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -21,7 +25,10 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 vi.mock('firebase-admin/auth', () => ({
   getAuth: () => ({
     getUser: async () => ({ email: 'anna@login.tenant.example' }),
-    createCustomToken: async (uid: string) => `token-${uid}`,
+    createCustomToken: async (uid: string) => {
+      if (state.tokenFails) throw new Error('token');
+      return `token-${uid}`;
+    },
   }),
 }));
 vi.mock('firebase-functions/params', () => ({ defineSecret: () => ({ value: () => 'key' }) }));
@@ -33,6 +40,13 @@ vi.mock('./login-id', () => ({
     return loginId === 'anna' ? state.user : undefined;
   },
   tenantAppDomain: async () => 'app.tenant.example',
+}));
+vi.mock('../security/sign-in-check', () => ({
+  RECORD_SIGN_IN_MS: 1_000,
+  recordSignIn: async (s: Record<string, unknown>) => {
+    state.signIns.push(s);
+    if (state.signInHangs) await new Promise(() => undefined);
+  },
 }));
 vi.mock('../security/counters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../security/counters')>();
@@ -55,7 +69,7 @@ import { loginWithLoginId } from './login-with-login-id';
 
 const FLOOR = 900;
 const req = (data: Record<string, unknown>) => ({
-  data, app: {}, rawRequest: { headers: { 'x-forwarded-for': '203.0.113.7', 'x-firebase-appcheck': 'tok' }, ip: '203.0.113.7' },
+  data, app: {}, rawRequest: { headers: { 'x-forwarded-for': '203.0.113.7', 'x-firebase-appcheck': 'tok', 'user-agent': 'UA' }, ip: '203.0.113.7' },
 }) as never;
 
 /** Runs the callable through its 900 ms floor; resolves to the value or the error. */
@@ -76,6 +90,9 @@ beforeEach(() => {
   state.countFails = false;
   state.hang = false;
   state.lookupFails = false;
+  state.signIns = [];
+  state.signInHangs = false;
+  state.tokenFails = false;
   vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
     const ok = (JSON.parse(init.body) as { password: string }).password === state.password;
     return { ok, json: async () => (ok ? {} : { error: { message: 'INVALID_PASSWORD' } }) };
@@ -167,5 +184,34 @@ describe('loginWithLoginId: a failed lookup in the locked path', () => {
     state.lookupFails = true;
     expect((await call(login('anna'))).error).toMatchObject({ code: 'resource-exhausted' });
     expect(state.counted).toEqual([{ kind: 'loginFailed', account: '', known: false, ip: '203.0.113.7', tenants: ['scs'], loginName: '' }]);
+  });
+});
+
+describe('loginWithLoginId: recording the sign-in', () => {
+  it('records a successful sign-in with its server time, ip and user agent', async () => {
+    vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
+    expect((await call(login('anna', 'right'))).value).toEqual({ token: 'token-uid-anna' });
+    expect(state.signIns).toEqual([
+      { uid: 'uid-anna', method: 'loginId', at: '2026-12-14T10:15:00.000Z', ip: '203.0.113.7', userAgent: 'UA' },
+    ]);
+  });
+
+  it('records nothing for a failed sign-in or a token that could not be issued', async () => {
+    await call(login('anna'));
+    await call(login('berta'));
+    state.tokenFails = true;
+    expect((await call(login('anna', 'right'))).error).toMatchObject({ message: 'token' });
+    expect(state.signIns).toEqual([]);
+  });
+
+  it('answers after 1 s when recording hangs', async () => {
+    state.signInHangs = true;
+    let answer: unknown;
+    void loginWithLoginId.run(req(login('anna', 'right'))).then((r) => { answer = r; });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(state.signIns).toHaveLength(1);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer).toEqual({ token: 'token-uid-anna' });
   });
 });

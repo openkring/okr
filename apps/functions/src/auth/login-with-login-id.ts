@@ -16,9 +16,11 @@ import { isValidLoginId, normalizeLoginIdInput } from '@okr/user-util';
 
 import { afterFailure, isLocked, mapSignInError, ThrottleState } from './login-id.decide';
 import { findUserByLoginId, tenantAppDomain } from './login-id';
+import { atMost } from '../_shared/at-most';
 import { errorCode } from '../_shared/error-code';
 import { countAttempt, countAttemptAfter } from '../security/counters';
 import { clientIpOf } from '../security/geo';
+import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
 
 const CF_NAME = 'loginWithLoginId';
 // The Firebase Web API key (public — it already ships in every app's environment.ts). Declared as a
@@ -119,7 +121,11 @@ export const loginWithLoginId = onCall(
     if (outcome === 'ok' && user) {
       await ref.delete();
       logger.info(`${CF_NAME}: users/${user.uid} signed in by Benutzername (${tenantId})`);
-      return { token: await getAuth().createCustomToken(user.uid) };
+      const token = await getAuth().createCustomToken(user.uid);
+      await atMost(RECORD_SIGN_IN_MS, recordSignIn({
+        uid: user.uid, method: 'loginId', at: new Date().toISOString(), ip, userAgent: String(request.rawRequest.headers['user-agent'] ?? ''),
+      }));
+      return { token };
     }
 
     if (outcome === 'error') {

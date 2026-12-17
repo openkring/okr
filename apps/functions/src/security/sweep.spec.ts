@@ -28,10 +28,14 @@ vi.mock('./auth-log', () => ({ readPasswordSignIns: (since: Date) => logMock.rea
 const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ HEALTH_DOC_ID: 'health', notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
 
+const signInMock = vi.hoisted(() => ({ check: vi.fn() }));
+vi.mock('./sign-in-check', () => ({ checkSignIns: (ctx: SweepContext) => signInMock.check(ctx) }));
+
 import type { AuthLogEntry } from './auth-log';
 import { countAttempt } from './counters';
 import type { Attempt } from './counters';
 import { raisingOrder, runSecuritySweep, SWEEP_STEPS } from './sweep';
+import type { SweepContext } from './sweep-step';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z');
 const US = { country: 'US', asn: 7922, asnOrg: 'Comcast' };
@@ -71,6 +75,7 @@ beforeEach(() => {
   log.error.mockReset();
   geoMock.lookup.mockReset().mockResolvedValue(US);
   pushMock.notify.mockReset().mockResolvedValue(true);
+  signInMock.check.mockReset().mockResolvedValue(undefined);
   logReturns([]);
   authMock.getUsers.mockReset().mockImplementation(async (ids: { email: string }[]) => ({
     users: ids.filter((i) => ACCOUNTS[i.email]).map((i) => ({ uid: ACCOUNTS[i.email], email: i.email })),
@@ -226,6 +231,32 @@ describe('runSecuritySweep: time budget', () => {
     await runSecuritySweep(NOW);
     expect(pushed()).toEqual(['u1', '203.0.113.5', 'u2', 'aaa', 'zoe']);
     expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+
+  it('checks the sign-ins first, with 25 s of their own, and leaves the bursts their time', async () => {
+    expect(SWEEP_STEPS.map((s) => s.name)).toEqual(['signIns', 'bursts']);
+    const list = entries(12);
+    logReturns(list);
+    signInMock.check.mockImplementation(async () => {
+      vi.setSystemTime(NOW.getTime() + 25_000);
+      throw Object.assign(new Error('x'), { code: 'deadline' });
+    });
+    await runSecuritySweep(NOW);
+    expect(signInMock.check).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: list, deadline: NOW.getTime() + 25_000 });
+    expect(pushed()).toEqual(['u1']);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('signIns: deadline');
+  });
+
+  it("a step's own budget starts with the step and never outlasts the run", async () => {
+    const late = vi.fn().mockResolvedValue(undefined);
+    const last = vi.fn().mockResolvedValue(undefined);
+    SWEEP_STEPS.splice(0, SWEEP_STEPS.length,
+      { name: 'first', run: async () => { vi.setSystemTime(NOW.getTime() + 40_000); } },
+      { name: 'late', run: async (ctx) => { await late(ctx.deadline); vi.setSystemTime(NOW.getTime() + 60_000); }, budgetMs: 25_000 },
+      { name: 'last', run: async (ctx) => last(ctx.deadline), budgetMs: 25_000 });
+    await runSecuritySweep(NOW);
+    expect(late).toHaveBeenCalledWith(NOW.getTime() + 65_000);
+    expect(last).toHaveBeenCalledWith(NOW.getTime() + 75_000);
   });
 
   it('reports the deadline rather than another failure', async () => {

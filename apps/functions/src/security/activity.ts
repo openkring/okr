@@ -24,12 +24,30 @@ export function toSecurityDoc(model: object): Record<string, unknown> {
 /** Spec 1.228 §3.1: a record without a tenant is filed under `system`. */
 export const securityTenants = (tenants: string[] | undefined): string[] => (tenants?.length ? tenants : ['system']);
 
-/** Appends one activity and returns its key. `at` defaults to now (ISO 8601 UTC with ms). */
-export async function recordActivity(a: Partial<SecurityActivityModel> & { type: string; tenants: string[] }): Promise<string> {
+export type ActivityInput = Partial<SecurityActivityModel> & { type: string; tenants: string[] };
+
+/** gRPC code of a Firestore `create` on an existing document */
+const ALREADY_EXISTS = 6;
+
+/**
+ * Appends one activity and returns its key. `at` defaults to now (ISO 8601 UTC with ms).
+ * With `id` the doc is created under that id; an existing one stays as it is and gives ''.
+ */
+export async function recordActivity(a: ActivityInput, id?: string): Promise<string> {
   const tenants = securityTenants(a.tenants);
   const model: SecurityActivityModel = Object.assign(new SecurityActivityModel(tenants[0]), toSecurityDoc(a), { tenants });
   if (!model.at) model.at = new Date().toISOString();
-  const ref = getFirestore().collection(SecurityActivityCollection).doc();
-  await ref.set(toSecurityDoc(model));
-  return ref.id;
+  const activities = getFirestore().collection(SecurityActivityCollection);
+  if (!id) {
+    const ref = activities.doc();
+    await ref.set(toSecurityDoc(model));
+    return ref.id;
+  }
+  try {
+    await activities.doc(id).create(toSecurityDoc(model));
+    return id;
+  } catch (error) {
+    if ((error as { code?: unknown } | undefined)?.code === ALREADY_EXISTS) return '';
+    throw error;
+  }
 }

@@ -12,22 +12,19 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import {
-  AppConfigCollection, SecurityEventCollection, SessionCollection, SessionModel, TRACKER_TRIP_TYPE, TripCollection, UserCollection,
-} from '@okr/shared-models';
-import type { BrowserName, OsName, Roles, SecurityConfig, SecurityEventModel, SecurityEventType, TripModel } from '@okr/shared-models';
-import { DEFAULT_ALLOWED_COUNTRIES, evaluateSessionRules } from '@okr/security-event-util';
-import type { RuleResult, SessionRuleId, SessionSignals } from '@okr/security-event-util';
+import { AppConfigCollection, SessionCollection, SessionModel, UserCollection } from '@okr/shared-models';
+import type { BrowserName, OsName, Roles } from '@okr/shared-models';
 import { getSessionIndex } from '@okr/session-util';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
-import { isTripOpen } from '@okr/trip-util';
 import { recordActivity, toSecurityDoc } from './activity';
-import { raiseEvent } from './events';
 import { clientIpOf, EMPTY_GEO, geoLookup } from './geo';
 import type { Geo } from './geo';
-import { loadKnownNetworks, rememberNetwork } from './known-networks';
-import { notifyOperators } from './operator-push';
+import { rememberNetwork } from './known-networks';
+import { checkSession, zurichStoreDateTimeToIso } from './session-signals';
+import type { SessionDoc } from './session-signals';
+
+export { zurichStoreDateTimeToIso };
 
 const CF_NAME = 'registerSession';
 const REGION = 'europe-west6';
@@ -36,11 +33,6 @@ const BROWSERS: readonly BrowserName[] = ['safari', 'chrome', 'firefox', 'opera'
 const OSES: readonly OsName[] = ['ios', 'android', 'macos', 'windows', 'other'];
 const PLATFORMS = ['web', 'ios', 'android'] as const;
 export type SessionPlatform = (typeof PLATFORMS)[number];
-
-/** a session not seen for this long is not «active» for the parallel rule (the orphan cleanup closes it at 30 min) */
-const ACTIVE_WINDOW_MS = 30 * 60 * 1000;
-/** the travel rule looks back this far (R2) */
-const RECENT_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 export interface RegisterSessionRequest {
   phase: 'start' | 'heartbeat';
@@ -85,94 +77,6 @@ function parseRequest(raw: unknown): RegisterSessionRequest {
     os: pick(d['os'], OSES, 'other'),
     platform: pick(d['platform'], PLATFORMS, 'web'),
     appVersion,
-  };
-}
-
-/*-------------------------------- time --------------------------------*/
-
-/** `yyyyMMddHHmmss` read as if it were UTC, in ms; NaN when malformed. Pure. */
-function storeDateTimeAsUtc(sdt: string): number {
-  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(sdt);
-  if (!m) return NaN;
-  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-}
-
-/** A Zurich wall-clock StoreDateTime as an ISO UTC instant, or '' when malformed. Pure. */
-export function zurichStoreDateTimeToIso(sdt: string): string {
-  const asUtc = storeDateTimeAsUtc(sdt);
-  if (Number.isNaN(asUtc)) return '';
-  const offset = (t: number): number => storeDateTimeAsUtc(zurichStoreDateTime(new Date(t))) - Math.floor(t / 1000) * 1000;
-  let t = asUtc - offset(asUtc);
-  t = asUtc - offset(t); // the second pass settles a DST boundary between the guess and the answer
-  return new Date(t).toISOString();
-}
-
-/** The start of a trip (Zurich `startDate` + `startTime` 'HH:mm' or legacy 'HHmm') as ISO UTC, or ''. Pure. */
-export function tripStartIso(trip: Pick<TripModel, 'startDate' | 'startTime'>): string {
-  const time = (trip.startTime ?? '').replace(/\D/g, '').padStart(4, '0').slice(0, 4);
-  return zurichStoreDateTimeToIso(`${trip.startDate ?? ''}${time}00`);
-}
-
-/*-------------------------------- rules --------------------------------*/
-
-/**
- * The event type of a rule result: the strongest finding names it. A new network, new device or VPN/hosting
- * address alone is `newDevicePrivileged` for a privileged user and `unusualSession` for anyone else. Pure.
- */
-export function sessionEventType(rules: readonly SessionRuleId[], isPrivileged: boolean): SecurityEventType {
-  if (rules.includes('foreign')) return 'signInForeign';
-  if (rules.includes('travel')) return 'impossibleTravel';
-  if (rules.includes('rowing')) return 'signInWhileRowing';
-  if (rules.includes('parallel')) return 'parallelSessions';
-  return isPrivileged ? 'newDevicePrivileged' : 'unusualSession';
-}
-
-/** admin, privileged or an accounting role (R5). Pure. */
-export function isPrivilegedRoles(roles: Roles | undefined): boolean {
-  return !!(roles?.admin || roles?.privileged || roles?.treasurer || roles?.auditor);
-}
-
-/** Upper bound of the 'open' state prefix range: 'open' followed by U+F8FF, the highest private-use code point. */
-const OPEN_STATE_END = 'open\uf8ff';
-
-/** Start of the person's open Logbuch trip of this tenant (participant or cox), or null. Index-free query. */
-async function openTripStartedAt(tenantId: string, personKey: string): Promise<string | null> {
-  if (!personKey) return null;
-  const snap = await getFirestore().collection(TripCollection).where('state', '>=', 'open').where('state', '<', OPEN_STATE_END).get();
-  const starts = snap.docs
-    .map((d) => d.data() as TripModel)
-    .filter((t) => isTripOpen(t) && t.type !== TRACKER_TRIP_TYPE && !t.isArchived && !t.deletedAt && (t.tenants ?? []).includes(tenantId))
-    .filter((t) => (t.participants ?? []).some((p) => p?.key === personKey) || t.cox?.key === personKey)
-    .map(tripStartIso)
-    .filter((iso) => iso !== '')
-    .sort();
-  return starts.length ? starts[starts.length - 1] : null; // the latest open trip
-}
-
-interface SessionDoc {
-  userKey?: string;
-  endedBy?: string;
-  country?: string;
-  asn?: number;
-  isActive?: boolean;
-  lastSeenAt?: string;
-  tenants?: string[];
-}
-
-/** This user's other sessions seen in the last 2 h: one per-uid query (index sessions: userKey ASC, lastSeenAt ASC). */
-async function otherSessionsOf(uid: string, sessionKey: string, now: Date): Promise<{ active: { country: string; asn: number }[]; recent: { country: string; at: string }[] }> {
-  const since = zurichStoreDateTime(new Date(now.getTime() - RECENT_WINDOW_MS));
-  const activeSince = zurichStoreDateTime(new Date(now.getTime() - ACTIVE_WINDOW_MS));
-  const snap = await getFirestore().collection(SessionCollection).where('userKey', '==', uid).where('lastSeenAt', '>=', since).get();
-  const mine = snap.docs.filter((d) => d.id !== sessionKey).map((d) => d.data() as SessionDoc);
-  return {
-    active: mine
-      .filter((s) => s.isActive === true && (s.lastSeenAt ?? '') >= activeSince)
-      .map((s) => ({ country: s.country ?? '', asn: s.asn ?? 0 })),
-    recent: mine
-      .filter((s) => !!s.country)
-      .map((s) => ({ country: s.country ?? '', at: zurichStoreDateTimeToIso(s.lastSeenAt ?? '') }))
-      .filter((r) => r.at !== ''),
   };
 }
 
@@ -349,52 +253,15 @@ async function detect(x: DetectInput): Promise<void> {
   });
   if (!caller) return; // anonymous: the activity is the record; the session rules are per user
 
-  const config = await getFirestore().collection(AppConfigCollection).doc(req.tenantId).get();
-  const security = config.get('security') as SecurityConfig | undefined;
-  const allowedCountries = security?.allowedCountries?.length ? security.allowedCountries : DEFAULT_ALLOWED_COUNTRIES;
-  const [knownNets, others, tripStart] = await Promise.all([
-    loadKnownNetworks(caller.uid, nowIso),
-    otherSessionsOf(caller.uid, sessionKey, now),
-    x.isNewSession ? openTripStartedAt(req.tenantId, personKey) : Promise.resolve(null), // R6: a new session only
-  ]);
-  const recentCountries = [...others.recent];
   // the same session seen from another country a moment ago is travel too (a stolen session token)
   const prevAt = zurichStoreDateTimeToIso(previous?.lastSeenAt ?? '');
-  if (previous?.country && prevAt) recentCountries.push({ country: previous.country, at: prevAt });
-
-  const isPrivileged = isPrivilegedRoles(user?.['roles'] as Roles | undefined);
-  const signals: SessionSignals = {
-    now: nowIso,
-    country: geo.country,
-    asn: geo.asn,
-    deviceFingerprint: device,
-    allowedCountries,
-    knownAsns: knownNets.asns,
-    knownDevices: knownNets.devices,
-    isPrivileged,
-    openTripStartedAt: tripStart,
-    otherActiveSessions: others.active,
-    recentCountries,
-  };
-  const result: RuleResult<SessionRuleId> = evaluateSessionRules(signals);
-
-  // spec §4.1 step 3: an event whenever a rule scored (info included — logged, no push below the threshold)
-  if (result.score > 0) {
-    const { eventKey } = await raiseEvent({
-      type: sessionEventType(result.rules, isPrivileged),
-      tenants: [req.tenantId],
-      subject: caller.uid,
-      rules: result.rules,
-      score: result.score,
-      activityKey,
-      fields: {
-        uid: caller.uid, personKey, loginName, ip, country: geo.country, asn: geo.asn, asnOrg: geo.asnOrg, userAgent,
-        details: { sessionKey, device, phase: req.phase, ...(tripStart ? { tripStartedAt: tripStart } : {}) },
-      },
-    });
-    const event = await getFirestore().collection(SecurityEventCollection).doc(eventKey).get();
-    if (event.exists) await notifyOperators({ ...(event.data() as SecurityEventModel), okey: eventKey });
-  }
+  await checkSession({
+    uid: caller.uid, personKey, loginName, tenants: [req.tenantId], roles: user?.['roles'] as Roles | undefined,
+    now, geo, ip, userAgent, device, sessionKey, activityKey,
+    withTrip: x.isNewSession, // R6: a new session only
+    recentCountries: previous?.country && prevAt ? [{ country: previous.country, at: prevAt }] : [],
+    details: { sessionKey, device, phase: req.phase },
+  });
 
   // after the evaluation, so the current network counted as new above
   await rememberNetwork(caller.uid, geo.asn, device, nowIso, geo.country);
