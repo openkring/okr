@@ -570,7 +570,10 @@ service cloud.firestore {
                      'loginUrl', 'passwordResetUrl', 'logoUrl', 'ownerOrgId', 'ownerUserId',
                      'defaultAccountingTenantId', 'integrations', 'additionalProcessors',
                      'personLookupEnabled', 'listedInPortal', 'weatherIntervalHours', 'gitRepo', 'gitOrg',
-                     'isArchived', 'showDebugInfo'])));
+                     'isArchived', 'showDebugInfo',
+                     // spec 1.228: alert threshold and allowed countries of the security event detection —
+                     // a tenant admin (or whoever took over the account) could silence the operator's alerts.
+                     'security'])));
     }
     match /app-version/{doc} {
       allow read: if true;
@@ -3699,7 +3702,10 @@ service cloud.firestore {
       allow create: if request.resource.data.isActive == true
                      && request.resource.data.userKey == ''
                      && request.resource.data.tenants.size() == 1
-                     && !request.resource.data.tenants.hasAny(['uhu']);
+                     && !request.resource.data.tenants.hasAny(['uhu'])
+                     && (!('country' in request.resource.data) || request.resource.data.country == '')
+                     && (!('asn' in request.resource.data) || request.resource.data.asn == 0)
+                     && request.resource.data.get('endedBy', '') == '';
       // Update must not change the tenant, and must NOT forge userKey:
       // either userKey is unchanged (heartbeat / end-session) or it is being set
       // to the authenticated caller's own uid (login upgrade). (M-8)
@@ -3707,8 +3713,36 @@ service cloud.firestore {
                      && (
                           request.resource.data.userKey == resource.data.userKey
                           || (signedIn() && request.resource.data.userKey == request.auth.uid)
-                        );
+                        )
+                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['country', 'asn', 'endedBy'])
+                     // a session the operator force-ended (spec 1.228) is closed for good
+                     && resource.data.get('endedBy', '') == '';
       allow delete: if false;
+    }
+
+    // ============================================================================
+    //  Security event detection (spec 1.228) — written by Cloud Functions only.
+    //  The operator reads events, their history and the activity log; the
+    //  baseline (known-networks) and counters are server-internal.
+    // ============================================================================
+
+    match /security-events/{eventId} {
+      allow read: if isOperator();
+      allow write: if false;
+      match /history/{historyId} {
+        allow read: if isOperator();
+        allow write: if false;
+      }
+    }
+    match /security-activity/{activityId} {
+      allow read: if isOperator();
+      allow write: if false;
+    }
+    match /known-networks/{uid} {
+      allow read, write: if false;
+    }
+    match /security-counters/{counterId} {
+      allow read, write: if false;
     }
 
     // ============================================================================

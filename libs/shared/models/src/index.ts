@@ -126,6 +126,8 @@ export * from './lib/weather.model';
 export * from './lib/weather-radar.model';
 export * from './lib/energy-figures.model';
 export * from './lib/section.shapes';
+export * from './lib/security-activity.model';
+export * from './lib/security-event.model';
 export * from './lib/session.model';
 export * from './lib/social-post.model';
 export * from './lib/swisscities.model';

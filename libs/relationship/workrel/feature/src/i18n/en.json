@@ -45,9 +45,9 @@
     "helper": "Unique ID of the employment in the database."
   },
   "label": {
-    "label": "Label",
-    "placeholder": "Enter label",
-    "helper": "A name for the employment, e.g. employment at xy."
+    "label": "Function",
+    "placeholder": "Enter function",
+    "helper": "The role of the person, e.g. project manager. It is shown in the overview instead of the type."
   },
   "currency": {
     "label": "Currency",

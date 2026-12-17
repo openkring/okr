@@ -1,0 +1,141 @@
+{
+  "type": {
+    "loginFailedBurst": "Molti accessi falliti",
+    "resetBurst": "Molti ripristini della password",
+    "enumeration": "Tentativi con vari indirizzi",
+    "rejectedBurst": "Molte richieste respinte",
+    "signInForeign": "Accesso dall'estero",
+    "impossibleTravel": "Cambio di luogo impossibile a questa velocità",
+    "newDevicePrivileged": "Nuovo dispositivo con diritti estesi",
+    "signInWhileRowing": "Accesso durante un'uscita",
+    "parallelSessions": "Accessi simultanei in luoghi diversi",
+    "unusualSession": "Sessione insolita",
+    "blockedSignIn": "Accesso bloccato",
+    "export": "Dati esportati",
+    "print": "Dati stampati",
+    "exportBurst": "Molte esportazioni in poco tempo",
+    "exportAfterSuspicious": "Esportazione dopo un accesso sospetto",
+    "roleChanged": "Ruolo modificato",
+    "groupAdminChanged": "Direzione del gruppo modificata",
+    "credentialChanged": "Credenziali modificate",
+    "stepUp": "Conferma aggiuntiva richiesta",
+    "stepUpFailed": "Conferma aggiuntiva non riuscita",
+    "adminAction": "Azione con diritti di amministrazione",
+    "callDenied": "Accesso respinto"
+  },
+  "severity": {
+    "info": "Per informazione",
+    "low": "Basso",
+    "medium": "Medio",
+    "high": "Alto"
+  },
+  "status": {
+    "open": "Aperto",
+    "acknowledged": "Preso in carico",
+    "falsePositive": "Falso allarme",
+    "actioned": "Misura adottata"
+  },
+  "action": {
+    "acknowledge": "Preso atto",
+    "falsePositive": "Segna come innocuo",
+    "note": "Aggiungi una nota",
+    "forceLogout": "Forza la disconnessione",
+    "disableAccount": "Blocca l'account",
+    "legalHold": "Metti al sicuro le prove",
+    "releaseHold": "Revoca la messa in sicurezza"
+  },
+  "rule": {
+    "foreign": "Accesso da un paese non tra quelli consentiti",
+    "travel": "Collegato poco prima da un altro paese",
+    "newNet": "Accesso da una rete finora sconosciuta",
+    "newDevice": "Accesso con un dispositivo finora sconosciuto",
+    "rowing": "Accesso mentre un'uscita è sull'acqua",
+    "parallel": "Collegato contemporaneamente in un altro luogo",
+    "vpnHosting": "Accesso tramite un data center o un fornitore VPN"
+  },
+  "page": {
+    "title": "Sicurezza",
+    "empty": "Non ci sono eventi di sicurezza in questo periodo.",
+    "notOperator": "Questa pagina è disponibile solo per il gestore.",
+    "openCounts": "aperti: {high} alti, {medium} medi",
+    "filter": {
+      "all": "Tutti",
+      "severity": "Gravità",
+      "type": "Tipo",
+      "status": "Stato",
+      "from": "Dal",
+      "to": "Al"
+    },
+    "col": {
+      "time": "Ora",
+      "severity": "Gravità",
+      "type": "Tipo",
+      "subject": "Persona o indirizzo",
+      "country": "Paese",
+      "count": "Numero"
+    },
+    "detail": {
+      "title": "Evento di sicurezza",
+      "actions": "Azioni"
+    },
+    "field": {
+      "created": "Rilevato il",
+      "status": "Stato",
+      "severity": "Gravità",
+      "score": "Punti",
+      "type": "Tipo",
+      "person": "Persona",
+      "login": "Nome di accesso",
+      "ip": "Indirizzo IP",
+      "country": "Paese",
+      "network": "Rete",
+      "userAgent": "Dispositivo e browser",
+      "count": "Tentativi",
+      "handled": "Gestito",
+      "note": "Nota",
+      "legalHold": "Prove messe al sicuro",
+      "details": "Altri dati"
+    },
+    "rules": {
+      "title": "Regole attivate",
+      "empty": "Nessuna regola attivata."
+    },
+    "history": {
+      "title": "Cronologia",
+      "empty": "Ancora nessuna voce.",
+      "verified": "Cronologia verificata",
+      "broken": "Cronologia danneggiata a partire dalla voce {index}",
+      "unverified": "Non è stato possibile verificare la cronologia."
+    },
+    "activity": {
+      "title": "Attività ±7 giorni",
+      "empty": "Nessuna attività in questo periodo."
+    },
+    "yes": "sì",
+    "no": "no",
+    "cancel": "Annulla",
+    "ok": "Sì, continua",
+    "confirm": {
+      "forceLogout": "In questo modo {name} viene disconnesso su tutti i dispositivi. Continuare?",
+      "disableAccount": "{name} non potrà più accedere finché l'account non verrà sbloccato. Continuare?"
+    },
+    "result": {
+      "done": "Fatto.",
+      "failed": "Non ha funzionato. Riprova.",
+      "partial": "L'azione non è riuscita o solo in parte. La cronologia mostra cosa è successo.",
+      "denied": "Non hai i diritti per farlo.",
+      "ownAccount": "Qui non puoi disconnettere o bloccare il tuo account.",
+      "noUser": "Questo evento non riguarda una persona precisa.",
+      "notFound": "Questo evento non esiste più."
+    },
+    "note": {
+      "title": "Aggiungi una nota",
+      "label": "Nota",
+      "placeholder": "Che cosa hai notato?",
+      "save": "Salva la nota"
+    },
+    "validation": {
+      "noteRequired": "Scrivi una nota, per favore."
+    }
+  }
+}

@@ -11,13 +11,14 @@ import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pin
 import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { gcpBillingAccounts } from '../subscription-cost';
 import { geminiApiKey } from '../rag/file-store';
+import { maxmindAccountId, maxmindLicenseKey } from '../security/geo-refresh';
 import { EXTDOC_SECRETS } from '../external-doc/secrets';
 
 const names = (jobs: { name: string }[]) => jobs.map((j) => j.name);
 
 describe('time-slot schedulers', () => {
-  it('nightly runs its twenty-seven jobs in order; the ledger balance check only on Sundays', () => {
-    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'geminiIndexQueue', 'postVersandReconcile']);
+  it('nightly runs its twenty-nine jobs in order; the ledger balance check only on Sundays', () => {
+    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'refreshGeoDatabases', 'securityRetention', 'geminiIndexQueue', 'postVersandReconcile']);
     const ledger = NIGHTLY_JOBS.find((j) => j.name === 'ledgerBalanceWeekly');
     expect(ledger?.when?.(new Date('2026-11-29T02:15:00Z'))).toBe(true);  // Sunday 03:15 Zurich
     expect(ledger?.when?.(new Date('2026-11-30T02:15:00Z'))).toBe(false);
@@ -59,7 +60,7 @@ describe('time-slot schedulers', () => {
   it('scheduler options match the slot table', () => {
     const { secrets, ...nightly } = NIGHTLY_OPTIONS;
     expect(nightly).toEqual({ schedule: '15 3 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '512MiB' });
-    expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, geminiApiKey]);
+    expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey]);
     expect(MORNING_OPTIONS).toEqual({ schedule: '0 7 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] });
     expect(EVENING_OPTIONS).toEqual({ schedule: '50 23 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 300 });
     expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: EXTDOC_SECRETS });

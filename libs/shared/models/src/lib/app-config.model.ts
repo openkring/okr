@@ -9,6 +9,7 @@ import { DEFAULT_DELIVERY_CHANNELS, DeliveryChannel } from "./enums/delivery-typ
 import { AvailableLanguages } from "./enums/language.enum";
 import type { ProcessorEntry } from "./processor-entry.model";
 import type { FileTransferLimits } from "./file-transfer.model";
+import type { SecurityConfig } from "./security-event.model";
 import type { RoleName } from "./menu-item.model";
 
 export type PrivacyAccessor = 'admin' | 'privileged' | 'registered' | 'public';
@@ -237,6 +238,9 @@ export class AppConfig {
    * no initializer, as for `hiddenMenuKeys`.
    */
   public hiddenWidgets?: string[];
+
+  /** Security event detection settings (spec 1.228). Absent = defaults; no initializer. */
+  public security?: SecurityConfig;
 
   /**
    * Hours between two weather fetches per location (default 4). The scheduled function runs

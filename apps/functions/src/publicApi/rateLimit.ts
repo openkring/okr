@@ -4,8 +4,8 @@
 // (M-7 hardening). A route that relays email through the provider could, without
 // a limit, be abused as a spam relay or to run up cost. App Check is not
 // available on the plain-HTML static sites, so we throttle by client IP (raises
-// the bar against casual abuse) plus a global backstop (bounds total volume even
-// if the per-IP key is spoofed via X-Forwarded-For).
+// the bar against casual abuse). See `clientIp` (directly called routes) and
+// `hostingClientIp` (routes behind a Firebase Hosting rewrite, still spoofable).
 //
 // Counters live in `_rateLimits` (Admin-SDK only; client read/write denied in
 // firestore.rules). Each doc carries `expiresAt` (the window's end); the Firestore
@@ -16,6 +16,8 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
 import type { Request } from 'express';
+
+import { trustedClientIp } from '../forms/client-ip';
 
 export interface RateLimitOptions {
   limit: number;      // max requests allowed per window
@@ -33,12 +35,25 @@ export interface RateLimitResult {
 }
 
 /**
- * Derive a best-effort client IP. Behind the GCP front end the real client IP is
- * appended to X-Forwarded-For, so the leftmost token is client-controllable and
- * only suitable for coarse, best-effort throttling — never as a security
- * boundary. Pair per-IP limits with a global backstop.
+ * The client IP for routes called DIRECTLY on the function's own URL (cloudfunctions.net): the
+ * rightmost public `X-Forwarded-For` entry, i.e. the one Google's front end appended. Entries the
+ * caller wrote come before it, so changing the header does not change the rate-limit bucket.
+ *
+ * Do not use it behind a Firebase Hosting rewrite: the last hop is a shared Google proxy, which
+ * would put unrelated visitors in one bucket. Use `hostingClientIp` there.
  */
 export function clientIp(req: Request): string {
+  return trustedClientIp(req.headers['x-forwarded-for'], req.ip);
+}
+
+/**
+ * The client IP for routes reached through a Firebase Hosting rewrite (`/s/**`): the LEFTMOST
+ * `X-Forwarded-For` entry. The caller controls it, so it is best effort only, never a security
+ * boundary. `trustedClientIp` is no replacement: the request logs of `/s/**` (2026-12) show only
+ * Google proxy addresses as the peer (66.249.x, 74.125.x, 142.250.x), changing per request and
+ * public, so it would return the proxy instead of the visitor.
+ */
+export function hostingClientIp(req: Request): string {
   const fwd = req.headers['x-forwarded-for'];
   const raw = Array.isArray(fwd) ? fwd[0] : fwd;
   if (raw) {

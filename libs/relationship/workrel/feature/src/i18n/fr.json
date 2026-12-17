@@ -45,9 +45,9 @@
     "helper": "ID unique de l'emploi dans la base de données."
   },
   "label": {
-    "label": "Désignation",
-    "placeholder": "Saisir la désignation",
-    "helper": "Un nom pour l'emploi, p. ex. engagement chez xy."
+    "label": "Fonction",
+    "placeholder": "Saisir la fonction",
+    "helper": "La fonction de la personne, p. ex. cheffe de projet. Elle s'affiche dans l'aperçu à la place du type."
   },
   "currency": {
     "label": "Devise",

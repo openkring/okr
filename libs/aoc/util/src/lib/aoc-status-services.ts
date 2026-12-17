@@ -151,6 +151,10 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   // OSV.dev (spec 1.199, checkFunctionPackages): publishes no status page (checked osv.dev 2026-12-06). It receives package
   // names and versions only, so it is no processor and has no PROCESSOR_CATALOGUE entry; the `aoc` block is core, so every tenant's /aoc/status page shows this row although only the operator can run the check.
   linkOnly('osv', 'OSV.dev', '', ['aoc']),
+  // MaxMind GeoLite2 (spec 1.228, refreshGeoDatabases): status page checked 2026-12-14 (status.maxmind.com, reachable). Only the download
+  // call leaves the platform (account id + licence key); no personal data is sent, so it is no processor and has no PROCESSOR_CATALOGUE entry.
+  // The `aoc` block is core, so every tenant's /aoc/status page shows this row although only the operator sees the security events.
+  linkOnly('maxmind', 'MaxMind GeoLite2', 'https://status.maxmind.com', ['aoc']),
   linkOnly('swisstopo', 'swisstopo', 'https://docs.geo.admin.ch/page/status-page.html', ['geo', 'subject']),
   linkOnly('openStreetMap', 'OpenStreetMap', '', ['geo']),
   linkOnly('what3words', 'what3words', '', ['geo']),

@@ -17,31 +17,51 @@ vi.mock('firebase-admin/firestore', () => {
   return { getFirestore: () => db, Timestamp: { fromMillis: ts } };
 });
 
-import { checkRateLimit, clientIp, rateLimitRef, refundRateLimit } from './rateLimit';
+import { checkRateLimit, clientIp, hostingClientIp, rateLimitRef, refundRateLimit } from './rateLimit';
 
 function reqWith(headers: Record<string, unknown>, ip?: string): Request {
   return { headers, ip } as unknown as Request;
 }
 
 describe('clientIp', () => {
-  it('takes the first token of x-forwarded-for', () => {
-    expect(clientIp(reqWith({ 'x-forwarded-for': '1.2.3.4, 5.6.7.8' }))).toBe('1.2.3.4');
-  });
-
-  it('trims whitespace', () => {
-    expect(clientIp(reqWith({ 'x-forwarded-for': '  9.9.9.9 , 1.1.1.1' }))).toBe('9.9.9.9');
+  it('a spoofed leftmost entry does not change the bucket', () => {
+    const bucketOf = (xff: string) =>
+      (rateLimitRef('b', clientIp(reqWith({ 'x-forwarded-for': xff }))) as unknown as { path: string }).path;
+    const honest = bucketOf('203.0.113.7');
+    expect(bucketOf('1.2.3.4, 203.0.113.7')).toBe(honest);
+    expect(bucketOf('5.6.7.8, 9.9.9.9, 203.0.113.7')).toBe(honest);
+    expect(bucketOf('1.2.3.4, 203.0.113.8')).not.toBe(honest);
   });
 
   it('handles an array-valued header', () => {
-    expect(clientIp(reqWith({ 'x-forwarded-for': ['2.2.2.2, 3.3.3.3'] }))).toBe('2.2.2.2');
+    expect(clientIp(reqWith({ 'x-forwarded-for': ['1.2.3.4', '203.0.113.7'] }))).toBe('203.0.113.7');
+  });
+
+  it('falls back to req.ip, then to "unknown"', () => {
+    expect(clientIp(reqWith({}, '4.4.4.4'))).toBe('4.4.4.4');
+    expect(clientIp(reqWith({}))).toBe('unknown');
+  });
+});
+
+describe('hostingClientIp', () => {
+  it('takes the first token of x-forwarded-for', () => {
+    expect(hostingClientIp(reqWith({ 'x-forwarded-for': '1.2.3.4, 5.6.7.8' }))).toBe('1.2.3.4');
+  });
+
+  it('trims whitespace', () => {
+    expect(hostingClientIp(reqWith({ 'x-forwarded-for': '  9.9.9.9 , 1.1.1.1' }))).toBe('9.9.9.9');
+  });
+
+  it('handles an array-valued header', () => {
+    expect(hostingClientIp(reqWith({ 'x-forwarded-for': ['2.2.2.2, 3.3.3.3'] }))).toBe('2.2.2.2');
   });
 
   it('falls back to req.ip when no forwarded header', () => {
-    expect(clientIp(reqWith({}, '4.4.4.4'))).toBe('4.4.4.4');
+    expect(hostingClientIp(reqWith({}, '4.4.4.4'))).toBe('4.4.4.4');
   });
 
   it('falls back to "unknown" when nothing is available', () => {
-    expect(clientIp(reqWith({}))).toBe('unknown');
+    expect(hostingClientIp(reqWith({}))).toBe('unknown');
   });
 });
 

@@ -1,0 +1,141 @@
+{
+  "type": {
+    "loginFailedBurst": "Muchos inicios de sesión fallidos",
+    "resetBurst": "Muchos restablecimientos de contraseña",
+    "enumeration": "Prueba de direcciones",
+    "rejectedBurst": "Muchas solicitudes rechazadas",
+    "signInForeign": "Inicio de sesión desde el extranjero",
+    "impossibleTravel": "Cambio de lugar imposible a esa velocidad",
+    "newDevicePrivileged": "Dispositivo nuevo con derechos ampliados",
+    "signInWhileRowing": "Inicio de sesión durante una salida",
+    "parallelSessions": "Inicios de sesión simultáneos en lugares distintos",
+    "unusualSession": "Sesión inusual",
+    "blockedSignIn": "Inicio de sesión bloqueado",
+    "export": "Datos exportados",
+    "print": "Datos impresos",
+    "exportBurst": "Muchas exportaciones en poco tiempo",
+    "exportAfterSuspicious": "Exportación tras un inicio de sesión sospechoso",
+    "roleChanged": "Rol modificado",
+    "groupAdminChanged": "Dirección de grupo modificada",
+    "credentialChanged": "Credenciales modificadas",
+    "stepUp": "Confirmación adicional solicitada",
+    "stepUpFailed": "Confirmación adicional fallida",
+    "adminAction": "Acción con derechos de administración",
+    "callDenied": "Acceso rechazado"
+  },
+  "severity": {
+    "info": "Para información",
+    "low": "Bajo",
+    "medium": "Medio",
+    "high": "Alto"
+  },
+  "status": {
+    "open": "Abierto",
+    "acknowledged": "Anotado",
+    "falsePositive": "Falsa alarma",
+    "actioned": "Medida tomada"
+  },
+  "action": {
+    "acknowledge": "Visto",
+    "falsePositive": "Marcar como inofensivo",
+    "note": "Añadir una nota",
+    "forceLogout": "Forzar el cierre de sesión",
+    "disableAccount": "Bloquear la cuenta",
+    "legalHold": "Asegurar las pruebas",
+    "releaseHold": "Levantar el aseguramiento"
+  },
+  "rule": {
+    "foreign": "Inicio de sesión desde un país fuera de los permitidos",
+    "travel": "Sesión iniciada poco antes desde otro país",
+    "newNet": "Inicio de sesión desde una red aún desconocida",
+    "newDevice": "Inicio de sesión con un dispositivo aún desconocido",
+    "rowing": "Inicio de sesión mientras una salida está en el agua",
+    "parallel": "Sesión iniciada al mismo tiempo en otro lugar",
+    "vpnHosting": "Inicio de sesión desde un centro de datos o proveedor de VPN"
+  },
+  "page": {
+    "title": "Seguridad",
+    "empty": "No hay eventos de seguridad en este periodo.",
+    "notOperator": "Esta página solo está disponible para el operador.",
+    "openCounts": "abiertos: {high} altos, {medium} medios",
+    "filter": {
+      "all": "Todos",
+      "severity": "Gravedad",
+      "type": "Tipo",
+      "status": "Estado",
+      "from": "Desde",
+      "to": "Hasta"
+    },
+    "col": {
+      "time": "Hora",
+      "severity": "Gravedad",
+      "type": "Tipo",
+      "subject": "Persona o dirección",
+      "country": "País",
+      "count": "Cantidad"
+    },
+    "detail": {
+      "title": "Evento de seguridad",
+      "actions": "Acciones"
+    },
+    "field": {
+      "created": "Detectado el",
+      "status": "Estado",
+      "severity": "Gravedad",
+      "score": "Puntos",
+      "type": "Tipo",
+      "person": "Persona",
+      "login": "Nombre de acceso",
+      "ip": "Dirección IP",
+      "country": "País",
+      "network": "Red",
+      "userAgent": "Dispositivo y navegador",
+      "count": "Intentos",
+      "handled": "Tramitado",
+      "note": "Nota",
+      "legalHold": "Pruebas aseguradas",
+      "details": "Más datos"
+    },
+    "rules": {
+      "title": "Reglas activadas",
+      "empty": "Ninguna regla activada."
+    },
+    "history": {
+      "title": "Historial",
+      "empty": "Todavía no hay entradas.",
+      "verified": "Historial verificado",
+      "broken": "Historial dañado a partir de la entrada {index}",
+      "unverified": "No se pudo verificar el historial."
+    },
+    "activity": {
+      "title": "Actividades ±7 días",
+      "empty": "No hay actividades en este periodo."
+    },
+    "yes": "sí",
+    "no": "no",
+    "cancel": "Cancelar",
+    "ok": "Sí, continuar",
+    "confirm": {
+      "forceLogout": "Así se cerrará la sesión de {name} en todos sus dispositivos. ¿Continuar?",
+      "disableAccount": "{name} ya no podrá iniciar sesión hasta que se desbloquee la cuenta. ¿Continuar?"
+    },
+    "result": {
+      "done": "Hecho.",
+      "failed": "No ha funcionado. Inténtalo de nuevo.",
+      "partial": "La acción no se completó o solo en parte. El historial muestra lo que pasó.",
+      "denied": "No tienes permisos para esto.",
+      "ownAccount": "Aquí no puedes cerrar la sesión ni bloquear tu propia cuenta.",
+      "noUser": "Este evento no afecta a una persona concreta.",
+      "notFound": "Este evento ya no existe."
+    },
+    "note": {
+      "title": "Añadir una nota",
+      "label": "Nota",
+      "placeholder": "¿Qué has observado?",
+      "save": "Guardar la nota"
+    },
+    "validation": {
+      "noteRequired": "Escribe una nota, por favor."
+    }
+  }
+}

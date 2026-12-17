@@ -862,6 +862,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/security/event/util/src/i18n",
+            "output": "./assets/i18n/security/event/util"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/security/processing/util/src/i18n",
             "output": "./assets/i18n/security/processing/util"
           },

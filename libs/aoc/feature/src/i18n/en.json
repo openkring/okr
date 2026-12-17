@@ -301,6 +301,10 @@
         "label": "Tenant allocation",
         "effect": "Decides which people, organisations and resources are visible in which app."
       },
+      "security": {
+        "label": "Security",
+        "effect": "Shows unusual sign-ins and access in all apps; you can review them and take action."
+      },
       "activity": {
         "label": "System activity",
         "effect": "Shows what recently happened in the system."

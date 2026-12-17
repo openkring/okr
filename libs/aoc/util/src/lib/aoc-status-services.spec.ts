@@ -82,6 +82,11 @@ describe('AOC_STATUS_SERVICES', () => {
     expect(service('osv')).toMatchObject({ source: 'none', statusUrl: '' });
   });
 
+  it('lists MaxMind GeoLite2 as a link-only row with its status page, shown with the aoc block (1.228)', () => {
+    expect(AOC_STATUS_SERVICES.find((s) => s.id === 'maxmind')?.featureBlocks).toEqual(['aoc']);
+    expect(service('maxmind')).toMatchObject({ source: 'none', statusUrl: 'https://status.maxmind.com' });
+  });
+
   it('names at least one feature block per service', () => {
     for (const s of AOC_STATUS_SERVICES) expect(s.featureBlocks.length, s.id).toBeGreaterThan(0);
   });

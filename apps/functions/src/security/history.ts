@@ -1,0 +1,84 @@
+// Case history of a security event (spec 1.228 §3.1): `security-events/{id}/history/{nnnnnn}`,
+// an append-only sha256 hash chain that makes an edited or deleted entry evident.
+//
+// The chain head (`historyCount`, `historyHash`) lives on the event doc. appendHistory reads AND
+// writes that doc inside its transaction, so two concurrent appends conflict on it and one retries —
+// a transaction that only queried the newest entry would not conflict with a concurrent insert.
+// Entry ids are the zero-padded sequence number, so ordering by document id is the chain order.
+import { createHash } from 'node:crypto';
+import { getFirestore } from 'firebase-admin/firestore';
+import { canonicalHistoryEntry } from '@okr/security-event-util';
+import { SecurityEventCollection, SecurityEventHistoryCollection } from '@okr/shared-models';
+import type { SecurityEventHistoryEntry } from '@okr/shared-models';
+
+export type HistoryInput = Omit<SecurityEventHistoryEntry, 'at' | 'prevHash' | 'hash'>;
+
+/** Document id of the n-th (1-based) history entry. */
+export const historyId = (n: number): string => String(n).padStart(6, '0');
+
+function hashOf(entry: Omit<SecurityEventHistoryEntry, 'hash'>): string {
+  return createHash('sha256').update(canonicalHistoryEntry(entry)).digest('hex');
+}
+
+/** The complete entry that follows `prevHash`, stamped now. */
+export function chainedEntry(entry: HistoryInput, prevHash: string): SecurityEventHistoryEntry {
+  const unhashed = { ...entry, at: new Date().toISOString(), prevHash };
+  return { ...unhashed, hash: hashOf(unhashed) };
+}
+
+/**
+ * Changes to the event doc that must land together with the history entry. A function sees the
+ * event as read inside the transaction (e.g. the status before a change) and may add to the entry.
+ */
+export type EventPatch =
+  | Record<string, unknown>
+  | ((event: Record<string, unknown>) => { patch: Record<string, unknown>; entry?: Partial<HistoryInput> });
+
+/**
+ * Appends one entry to the chain. With `eventPatch` the patch is written to the event doc in the
+ * same transaction, so an action's effect on the event and its history entry are atomic.
+ */
+export async function appendHistory(eventKey: string, entry: HistoryInput, eventPatch?: EventPatch): Promise<void> {
+  const db = getFirestore();
+  const eventRef = db.collection(SecurityEventCollection).doc(eventKey);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(eventRef);
+    if (!snap.exists) throw new Error(`appendHistory: security event ${eventKey} not found`);
+    const resolved = typeof eventPatch === 'function' ? eventPatch(snap.data() ?? {}) : { patch: eventPatch ?? {} };
+    const extra = resolved.entry ?? {};
+    const input: HistoryInput = { ...entry, ...extra, details: { ...entry.details, ...(extra.details ?? {}) } };
+    const n = (Number(snap.get('historyCount')) || 0) + 1;
+    const prevHash = String(snap.get('historyHash') ?? '');
+    const full = chainedEntry(input, prevHash);
+    tx.set(eventRef.collection(SecurityEventHistoryCollection).doc(historyId(n)), { ...full });
+    tx.update(eventRef, { ...resolved.patch, historyCount: n, historyHash: full.hash });
+  });
+}
+
+/**
+ * Recomputes the chain. `brokenAt` is the 1-based number of the first entry (as the page shows it, and
+ * as in its id 000001…) whose hash does not match its content or whose prevHash does not link to its
+ * predecessor; a missing tail (the head on the event differs from the last entry) reports the number
+ * after the last entry.
+ */
+export async function verifyHistory(eventKey: string): Promise<{ ok: boolean; brokenAt?: number }> {
+  const db = getFirestore();
+  const eventRef = db.collection(SecurityEventCollection).doc(eventKey);
+  // head and entries from one consistent snapshot: two separate reads could straddle a concurrent
+  // append and report a chain as broken that is not
+  const { event, entries } = await db.runTransaction(async (tx) => {
+    const ev = await tx.get(eventRef);
+    const es = await tx.get(eventRef.collection(SecurityEventHistoryCollection));
+    return { event: ev, entries: es };
+  }, { readOnly: true });
+  let prev = '';
+  for (const [i, doc] of entries.docs.entries()) {
+    const e = doc.data() as SecurityEventHistoryEntry;
+    if (doc.id !== historyId(i + 1) || e.prevHash !== prev || e.hash !== hashOf(e)) return { ok: false, brokenAt: i + 1 };
+    prev = e.hash;
+  }
+  const headHash = String(event.get('historyHash') ?? '');
+  const headCount = Number(event.get('historyCount')) || 0;
+  if (prev !== headHash || headCount !== entries.size) return { ok: false, brokenAt: entries.size + 1 };
+  return { ok: true };
+}

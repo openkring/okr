@@ -77,6 +77,7 @@ export const AOC_AREAS: readonly AocCard[] = [
   card('privacy', 'access', 'operation', { operation: 'privacy' }, 'consent'),
   card('iban', 'access', 'report', { operation: 'iban' }, 'aoc'),
   card('allocation', 'access', 'operation', { route: '/operator/allocation' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
+  card('security', 'access', 'operation', { route: '/operator/security' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   card('status', 'ops', 'report', { route: '/aoc/status' }, 'aoc'),
   card('activity', 'ops', 'report', { route: '/activity' }, 'activity'),
   card('aliases', 'ops', 'operation', { route: '/alias/all/alias-context' }, 'alias'),

@@ -301,6 +301,10 @@
         "label": "Asignación a mandantes",
         "effect": "Define qué personas, organizaciones y recursos se ven en cada app."
       },
+      "security": {
+        "label": "Seguridad",
+        "effect": "Muestra inicios de sesión y accesos inusuales de todas las apps; puedes revisarlos y tomar medidas."
+      },
       "activity": {
         "label": "Actividad del sistema",
         "effect": "Muestra lo que ha pasado últimamente en el sistema."

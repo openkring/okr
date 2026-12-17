@@ -11,7 +11,7 @@ import type { AliasUsability } from '@okr/system-alias-util';
 
 import { appBaseUrl, spaceByName, tenantByHost } from '../../alias/tenant-domains';
 import { recordUse } from '../../alias/tracking';
-import { checkRateLimit, clientIp } from '../rateLimit';
+import { checkRateLimit, hostingClientIp } from '../rateLimit';
 
 /**
  * Der Alias ist im Pfad case-sensitiv unbekannt: die Document-ID wird über
@@ -59,7 +59,7 @@ export async function aliasRouter(req: Request, res: Response): Promise<void> {
   const space = String(req.params['space'] ?? '');
   const code = String(req.params['code'] ?? '');
 
-  const limit = await checkRateLimit('alias', clientIp(req), RATE_LIMIT);
+  const limit = await checkRateLimit('alias', hostingClientIp(req), RATE_LIMIT);
   if (!limit.allowed) {
     errorPage(res, 429, 'Zu viele Anfragen',
       'Bitte versuchen Sie es in einer Minute noch einmal.');
@@ -118,7 +118,7 @@ export async function aliasRouter(req: Request, res: Response): Promise<void> {
       return;
     }
     await recordUse(getFirestore(), docId, alias, space, {
-      ip: clientIp(req),
+      ip: hostingClientIp(req),
       userAgent: String(req.headers['user-agent'] ?? ''),
       referrer: String(req.headers['referer'] ?? req.headers['referrer'] ?? ''),
       // Von der Google-Front-End gesetzt; fehlt lokal und im Emulator.

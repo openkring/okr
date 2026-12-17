@@ -2597,6 +2597,19 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   and the approval reference. No natural person's data.
 // not personal data: budget-lines — one budget cell (1.65 phase 2): costCenterKey, accountKey and
 //   an amount under a version. No natural person's data.
+// gap: security-activity — the raw security activity log (spec 1.228 §3.4): uid, personKey, loginName, ip, userAgent
+//   of the acting user. Server-only, operator-readable, retention clears ip/userAgent after 90 days and deletes
+//   after 1 year (legal hold exempt). No erasure/export row yet; the retention job is the only cleanup.
+// gap: security-events — a security finding (spec 1.228): uid, personKey, loginName, ip, userAgent. Same retention
+//   as security-activity (1 year, legal hold exempt); no erasure/export row yet.
+// gap: history — the append-only hash-chained case history under security-events/{id}/history (spec 1.228): operator
+//   uids and free text. Deleted with its event by the retention job; deliberately not erasable (tamper evidence).
+// gap: known-networks — per uid the countries and ASNs a user signed in from (spec 1.228); server-only, entries
+//   older than 90 days are dropped by the retention job. No erasure/export row yet.
+// gap: security-counters — server-only (spec 1.228). Holds hourly rate counters per user or IP (written from Plan B
+//   on; the document id carries a uid or an IP, TTL 7 days), the retention watermarks `retention_<collection>` (a
+//   cutoff timestamp, no personal data) and the push claims `push_<hash>` (the id is a sha256 prefix of subject|type,
+//   the doc holds lastPushAt and the event type). A gap until Plan B decides on an erasure/export row.
 // not personal data: cost-allocations — an Umlage rule (1.65 D24): fiscalYear, side, from/to Kostenstelle keys,
 //   title, a fixed amount or a percentage. Club structure, no person.
 // not personal data: commissionEntries — a ledger line (C3 §7): partnerKey, tenantId, band,

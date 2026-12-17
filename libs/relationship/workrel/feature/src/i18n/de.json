@@ -45,9 +45,9 @@
     "helper": "Eindeutige ID der Beschäftigung in der Datenbank."
   },
   "label": {
-    "label": "Bezeichnung",
-    "placeholder": "Bezeichnung eingeben",
-    "helper": "Ein Name für die Beschäftigung, z.B. Anstellung bei xy."
+    "label": "Funktion",
+    "placeholder": "Funktion eingeben",
+    "helper": "Die Funktion der Person, z.B. Projektleiterin. Sie wird in der Übersicht anstelle der Art angezeigt."
   },
   "currency": {
     "label": "Währung",

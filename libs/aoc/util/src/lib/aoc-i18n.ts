@@ -352,6 +352,8 @@ export const AOC_HUB_I18N_KEYS = {
   card_packageScan_effect: PFX + 'hub.card.packageScan.effect',
   card_allocation_label: PFX + 'hub.card.allocation.label',
   card_allocation_effect: PFX + 'hub.card.allocation.effect',
+  card_security_label: PFX + 'hub.card.security.label',
+  card_security_effect: PFX + 'hub.card.security.effect',
   card_activity_label: PFX + 'hub.card.activity.label',
   card_activity_effect: PFX + 'hub.card.activity.effect',
   card_emailEvents_label: PFX + 'hub.card.emailEvents.label',
