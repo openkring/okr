@@ -45,6 +45,7 @@ writes each run to `activities` (`scope: 'aoc'`), and the card shows the last ru
 | Dienst-Status | `/aoc/status` | External services by feature block, only the parts we use (`AocStatus`, spec 1.137) |
 | System-Aktivitäten | `/activity` | The activity log (`@okr/activity-feature`) |
 | E-Mail-Ereignisse | `/aoc/email` | Delivery, open and bounce events of outgoing mail (`AocEmail`), operator only |
+| Gemini-Kosten (Betreiber) | `/aoc/gemini` | Cost of the month against the budget, projection, split by tenant and feature, block and unblock (`AocGemini`, spec 1.231); see below |
 | Chat-Wartung (Betreiber) | `/operator/chat` | Operator only (bka) |
 | UHU-Moderation (Betreiber) | `/private/uhu/moderation` | Reports, review queue, moderators and partner marks (`UhuModerationPage`, spec 1.188 §16, Q4–Q6); a route of the core `aoc` block, so it exists where UHU is off; the card is shown to the operator (bka). `/aoc/uhu-moderation` redirects there |
 | Paket-Schwachstellen (Betreiber) | operation `packageScan` | Checks the npm packages of the deployed Cloud Functions against OSV.dev and lists the known vulnerabilities as a report (`checkFunctionPackages`, spec 1.199); only package names and versions leave the system. Operator only (bka) |
@@ -100,6 +101,25 @@ Tags (`/aoc/tag`) is a content tool (contentAdmin) under `cms-menu`, not hub con
 (`/aoc/website`, `websiteContent`) was retired on 2026-11-16 — the website is edited in the CMS sitemap. There is no Storage page, no Debug Tools page and no Daten-Korrektur page any more.
 Flight Tracker is a main-menu entry (block `mobility`).
 
+## Gemini-Kosten (`/aoc/gemini`)
+
+For the operator only (tenant `bka`): the card carries `tenants: [OPERATOR_TENANT_ID]`, the route is guarded by
+`isAdminGuard()` like `/aoc/email`, and `AocGeminiStore` shows a plain text to anyone who is not the operator. The
+rules (`isOperator()`) protect the data; the page check only avoids a misleading empty page.
+
+What it shows, as estimates from list prices without VAT: the cost of the month in CHF against the budget, the
+projection to the end of the month, the split by tenant and feature, calls without Gemini, documents indexed, the
+last months, and a hint for a model without a known price. It also states whether Gemini is on, blocked by hand or
+blocked at the limit. The months are **UTC** months (`yyyy-mm`), not Zurich time.
+
+What it reads: the single document `gemini-control/state` and the last twelve `gemini-usage` documents, both live.
+It never lists `gemini-control`, because that collection also holds the technical `claim-…` markers of the warning
+mails. `gemini-index-queue` is server-only and not read.
+
+What it changes: budget, block and unblock go through the callable `updateGeminiControl` (operator, App Check), never
+by a client write. Saving a budget ends a limit raised for the current month. A block takes effect from the next call,
+without a deploy. A member never sees a reason: the features fall back to a simpler result (`withoutAi`).
+
 ## Operator only (bka)
 
 The operator is a caller whose `users` doc has tenants exactly `['bka']` and `roles.admin` true
@@ -110,6 +130,7 @@ The operator is a caller whose `users` doc has tenants exactly `['bka']` and `ro
 - UHU-Moderation (`/private/uhu/moderation`; the page, the rules and `moderateUhu` / `reviewUhuEntry` admit moderators — the operator or `roles.uhuModerator`)
 - Paket-Schwachstellen (Betreiber) (operation `packageScan`; the callable `checkFunctionPackages`, bka-app only)
 - E-Mail-Ereignisse (the `emailEvents` read rule)
+- Gemini-Kosten (`/aoc/gemini`; the `gemini-usage` and `gemini-control` read rules and the callable `updateGeminiControl`)
 - the callables `backfillAccountTenants` and `backfillMatrixRoomTenants` (no UI any more; called by script)
 - «Adressverzeichnis neu aufbauen» on the Privacy Audit page (`rebuildAddressDirectory`; the button
   is shown only when `tenantId === OPERATOR_TENANT_ID`)
@@ -121,7 +142,7 @@ alone (`loadTenantUser`, `isSoleTenantUserData`, `mayDeleteAuthUser`).
 ## Library path
 
 `@okr/aoc-feature` (`libs/aoc/feature/src/lib/`): `AocHub`, `AocSession`, `AocStatus`, `AocEmail`, `AocTag`,
-`AocTenantAllocation` and the tenant switcher. `@okr/aoc-util` (`libs/aoc/util/src/lib/`):
+`AocTenantAllocation`, `AocGemini` (with `AocGeminiStore`) and the tenant switcher. `@okr/aoc-util` (`libs/aoc/util/src/lib/`):
 `AOC_AREAS`, `AOC_AREA_ROUTES`, the hub i18n keys and the pure helpers.
 
 The list of external services is `AOC_STATUS_SERVICES` in `libs/aoc/util/src/lib/aoc-status-services.ts`,

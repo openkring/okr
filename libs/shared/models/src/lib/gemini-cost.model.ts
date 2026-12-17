@@ -30,7 +30,12 @@ export interface GeminiUsageDoc {
   unpricedModels: string[]; // models used without a known price
 }
 
-/** gemini-control/state. usdChf 0 = unknown. */
+/**
+ * gemini-control/state. usdChf 0 = unknown. Plain document, no okey/tenants.
+ * The same collection also holds marker documents `claim-…` (fields `action` and a server timestamp, no model): a warning
+ * mail is claimed by creating its marker, so it goes out once. They live here because clients cannot write this
+ * collection, so nobody can claim a warning in advance. Read `state` as one document; never list the collection.
+ */
 export interface GeminiControlDoc {
   budgetChf: number;
   raisedLimitChf: number;
