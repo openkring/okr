@@ -16,6 +16,8 @@ import { isValidLoginId, normalizeLoginIdInput } from '@okr/user-util';
 
 import { afterFailure, isLocked, mapSignInError, ThrottleState } from './login-id.decide';
 import { findUserByLoginId, tenantAppDomain } from './login-id';
+import { countAttempt } from '../security/counters';
+import { clientIpOf } from '../security/geo';
 
 const CF_NAME = 'loginWithLoginId';
 // The Firebase Web API key (public — it already ships in every app's environment.ts). Declared as a
@@ -64,6 +66,13 @@ export const loginWithLoginId = onCall(
       throw new HttpsError(code, code === 'unauthenticated' ? 'Anmeldung nicht erfolgreich' : 'Zu viele Versuche');
     };
 
+    // Counts a failed attempt for the security sweep (spec 1.228). Never throws, so it cannot change
+    // the answer; it runs inside the failure floor (fail() only waits for what is left of it).
+    const ip = clientIpOf(request.rawRequest);
+    const countFailed = (found: { uid: string } | undefined): Promise<void> => countAttempt({
+      kind: 'loginFailed', account: found?.uid ?? `${tenantId}:${loginId}`, known: !!found, ip, tenants: [tenantId], loginName: loginId,
+    });
+
     // Nothing that breaks the Benutzername pattern can name an account: same answer, same floor,
     // but no throttle doc — arbitrary garbage must not fill the login-throttle collection.
     if (!isValidLoginId(loginId)) return fail('unauthenticated');
@@ -73,7 +82,12 @@ export const loginWithLoginId = onCall(
     // failure path below is made inside a transaction against a freshly re-read state (fix round 1
     // #3: two parallel requests reading this same snapshot must not both slip past the lockout).
     const preState = (await ref.get()).data() as ThrottleState | undefined;
-    if (isLocked(preState, Date.now())) return fail('resource-exhausted');
+    if (isLocked(preState, Date.now())) {
+      // the uid is not loaded yet: look it up, so a locked attempt counts under the same account
+      // as one that is not (a failed lookup counts as unknown rather than changing the answer)
+      await countFailed(await findUserByLoginId(tenantId, loginId).catch(() => undefined));
+      return fail('resource-exhausted');
+    }
 
     const user = await findUserByLoginId(tenantId, loginId);
     let outcome: 'ok' | 'invalid' | 'throttled' | 'error' = 'invalid';
@@ -115,6 +129,7 @@ export const loginWithLoginId = onCall(
     // per-account rate limit — only reachable for a real account, so answering resource-exhausted
     // here would itself be an existence oracle, fix round 1 #4a) both count as one of our failures
     // and both answer unauthenticated unless OUR OWN counter is what locks.
+    await countFailed(user);
     let locked: boolean;
     try {
       locked = await getFirestore().runTransaction(async (tx) => {

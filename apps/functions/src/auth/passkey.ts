@@ -32,6 +32,8 @@ import { toStoreDateTime } from '../srv/zurich-time';
 import { getAppEmailConfig, getEmailProvider } from './email-templates';
 import { sendEmailViaProvider } from './email-transport';
 import { tenantAppDomain } from './login-id';
+import { countAttempt } from '../security/counters';
+import { clientIpOf } from '../security/geo';
 import {
   byCreatedAtDesc, ChallengePurpose, CHALLENGE_TTL_MS, checkLoginTarget, defaultPasskeyLabel, expectedOrigin, verifyOrigins,
   isChallengeUsable, isCredentialId, mayManagePasskey, normalizePasskeyLabel, passkeyAddedMail,
@@ -362,7 +364,7 @@ async function attemptLogin(tenantId: string, challengeId: string, response: Aut
   return { token: await getAuth().createCustomToken(pk.uid) };
 }
 
-async function loginVerify(data: PasskeyRequest, started: number): Promise<{ token: string }> {
+async function loginVerify(data: PasskeyRequest, started: number, ip: string): Promise<{ token: string }> {
   const tenantId = requireString(data.tenantId, 'tenantId');
   const challengeId = requireString(data.challengeId, 'challengeId');
   if (typeof data.response !== 'object' || data.response === null) throw new HttpsError('invalid-argument', 'response is required');
@@ -385,6 +387,11 @@ async function loginVerify(data: PasskeyRequest, started: number): Promise<{ tok
     return { token: outcome.token };
   }
   logger.warn(`${CF_NAME}: passkey sign-in refused (${tenantId}): ${outcome.reject}`, outcome.okey ? { passkey: `${okeyPrefix(outcome.okey)}…` } : {});
+  // Counted for the security sweep by IP only (no account is known for a refusal); a failure of
+  // our own side is not an attempt. Never throws, so the answer and its floor stay as they are.
+  if (!outcome.reject.startsWith('unexpected:')) {
+    await countAttempt({ kind: 'loginFailed', account: '', known: false, ip, tenants: [tenantId], loginName: '' });
+  }
   return fail();
 }
 
@@ -457,7 +464,7 @@ export const passkey = onCall(
       case 'registerOptions': return registerOptions(request, data);
       case 'registerVerify': return registerVerify(request, data);
       case 'loginOptions': return loginOptions(data);
-      case 'loginVerify': return loginVerify(data, started);
+      case 'loginVerify': return loginVerify(data, started, clientIpOf(request.rawRequest));
       case 'list': return list(request, data);
       case 'rename': return rename(request, data);
       case 'delete': return remove(request, data);

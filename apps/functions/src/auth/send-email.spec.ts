@@ -8,6 +8,13 @@ const state = vi.hoisted(() => ({
   composed: [] as unknown[][],
   composeError: undefined as Error | undefined,
   reported: [] as Record<string, unknown>[],
+  /** Auth accounts by email; undefined = every address has one */
+  accounts: undefined as Record<string, string> | undefined,
+  /** Benutzername → account found by the lookup */
+  byLoginId: {} as Record<string, { uid: string; data: Record<string, unknown> }>,
+  counted: [] as Record<string, unknown>[],
+  /** run the real counters, against a Firestore that cannot write */
+  realCount: false,
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => {
@@ -23,7 +30,17 @@ vi.mock('firebase-admin/auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('firebase-admin/auth')>();
   return {
     ...actual,
-    getAuth: () => ({ generatePasswordResetLink: async () => 'https://project.firebaseapp.com/__/auth/action?oobCode=abc' }),
+    getAuth: () => ({
+      generatePasswordResetLink: async (email: string) => {
+        if (state.accounts && !(email in state.accounts)) throw Object.assign(new Error('no user'), { code: 'auth/user-not-found' });
+        return 'https://project.firebaseapp.com/__/auth/action?oobCode=abc';
+      },
+      getUserByEmail: async (email: string) => {
+        if (state.accounts && !(email in state.accounts)) throw Object.assign(new Error('no user'), { code: 'auth/user-not-found' });
+        return { uid: state.accounts?.[email] ?? 'uid-any' };
+      },
+      getUser: async () => ({ email: 'anna@login.tenant.example' }),
+    }),
   };
 });
 vi.mock('@okr/shared-util-functions', async (importOriginal) => {
@@ -56,11 +73,25 @@ vi.mock('../email/render-email', () => ({
     return { subject: '', html: '<div>wrapped</div>', text: 'wrapped text' };
   },
 }));
+vi.mock('./login-id', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./login-id')>()),
+  findUserByLoginId: async (_tenant: string, loginId: string) => state.byLoginId[loginId.trim().toLowerCase()],
+}));
+vi.mock('../security/counters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../security/counters')>();
+  return {
+    ...actual,
+    countAttempt: async (a: Record<string, unknown>) => {
+      state.counted.push(a);
+      if (state.realCount) await actual.countAttempt(a as never);
+    },
+  };
+});
 vi.mock('../srv/sentry', () => ({ reportToSentry: async (event: Record<string, unknown>) => { state.reported.push(event); } }));
 
 import { sendEmail } from './index';
 
-const req = (data: Record<string, unknown>, auth: { uid: string } | undefined = { uid: 'u1' }) => ({ auth, app: {}, data }) as never;
+const req = (data: Record<string, unknown>, auth: { uid: string } | undefined = { uid: 'u1' }) => ({ auth, app: {}, data, rawRequest: { headers: {}, ip: '203.0.113.9' } }) as never;
 
 describe('sendEmail: password reset envelope', () => {
   beforeEach(() => { state.sent = []; state.user = undefined; });
@@ -172,5 +203,57 @@ describe('sendEmail: sender', () => {
   it('never takes the caller sender on the reset path', async () => {
     await sendEmail.run(req({ to: ['a@x.ch'], appId: 'scs', template: 'password_reset', from: 'info@tenant.example' }, undefined));
     expect(state.sent[0]['from']).toBe('no-reply@tenant.example');
+  });
+});
+
+describe('sendEmail: counting reset requests for the security sweep', () => {
+  const reset = { to: ['anna@x.ch'], appId: 'scs', template: 'password_reset' };
+  beforeEach(() => {
+    state.sent = []; state.user = undefined; state.accounts = undefined; state.byLoginId = {}; state.counted = []; state.realCount = false;
+  });
+
+  it('a reset for an unknown address counts and answers success', async () => {
+    state.accounts = {};
+    await expect(sendEmail.run(req(reset, undefined))).resolves.toEqual({ success: true });
+    expect(state.sent).toHaveLength(0);
+    expect(state.counted).toEqual([
+      { kind: 'resetRequested', account: 'scs:anna@x.ch', known: false, ip: '203.0.113.9', tenants: ['scs'], loginName: '' },
+    ]);
+  });
+
+  it('a reset for a known address counts under the uid and sends the mail', async () => {
+    state.accounts = { 'anna@x.ch': 'uid-anna' };
+    await expect(sendEmail.run(req(reset, undefined))).resolves.toEqual({ success: true });
+    expect(state.sent).toHaveLength(1);
+    expect(state.counted).toEqual([expect.objectContaining({ kind: 'resetRequested', account: 'uid-anna', known: true })]);
+  });
+
+  it('a reset by Benutzername counts known and unknown alike', async () => {
+    state.byLoginId = { anna: { uid: 'uid-anna', data: {} } };
+    await expect(sendEmail.run(req({ to: [], appId: 'scs', template: 'password_reset', loginId: ' Anna ' }, undefined))).resolves.toEqual({ success: true });
+    await expect(sendEmail.run(req({ to: [], appId: 'scs', template: 'password_reset', loginId: 'berta' }, undefined))).resolves.toEqual({ success: true });
+    expect(state.counted).toEqual([
+      expect.objectContaining({ account: 'uid-anna', known: true, loginName: 'anna' }),
+      expect.objectContaining({ account: 'scs:berta', known: false, loginName: 'berta' }),
+    ]);
+  });
+
+  it('a mail that is not a reset does not touch the counters', async () => {
+    state.user = { tenants: ['scs'] };
+    await sendEmail.run(req({ to: ['a@x.ch'], appId: 'scs', subject: 'Hallo', html: '<p>x</p>' }));
+    expect(state.counted).toEqual([]);
+  });
+
+  it('an empty to is still invalid-argument and counts nothing', async () => {
+    await expect(sendEmail.run(req({ to: [], appId: 'scs', template: 'password_reset' }, undefined))).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(state.counted).toEqual([]);
+  });
+
+  it('a counter failure leaves the answer unchanged', async () => {
+    state.accounts = { 'anna@x.ch': 'uid-anna' };
+    state.realCount = true; // the mocked Firestore has no write: the real counters fail
+    await expect(sendEmail.run(req(reset, undefined))).resolves.toEqual({ success: true });
+    expect(state.sent).toHaveLength(1);
+    expect(state.counted).toHaveLength(1);
   });
 });

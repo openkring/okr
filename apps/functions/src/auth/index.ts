@@ -6,10 +6,12 @@ import { getStorage } from 'firebase-admin/storage';
 import { DocumentData, getFirestore } from 'firebase-admin/firestore';
 import { checkAdminRole, checkAppCheckToken, checkAuthentication, checkStringField, chunk, getCallerContext, getCallerTenantId, isOperatorUserData, isSoleTenantUserData, mayDeleteAuthUser } from '@okr/shared-util-functions';
 import { EmailLayoutChoice, PasskeyCollection } from '@okr/shared-models';
-import { isSyntheticLoginEmail } from '@okr/user-util';
+import { isSyntheticLoginEmail, normalizeLoginIdInput } from '@okr/user-util';
 import { effectiveSender, getAppEmailConfig, getEmailProvider } from './email-templates';
 import { EmailAttachment, sendEmailViaProvider } from './email-transport';
 import { findUserByLoginId } from './login-id';
+import { countAttempt } from '../security/counters';
+import { clientIpOf } from '../security/geo';
 import { loginTenantBadges, loginTenantsOf } from './login-tenants';
 import { readBadgeSums } from '../badge/ledger';
 import { loadTenantUser, restoreAuthEmail, withIndex } from './tenant-user';
@@ -551,6 +553,25 @@ export async function handleDeleteFirebaseAuthUser(request: functions.CallableRe
 }
 export const deleteFirebaseAuthUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleDeleteFirebaseAuthUser);
 
+/** The caller's IP for the security counters; never throws (a request without a raw request counts as 'unknown'). */
+function resetRequestIp(request: functions.CallableRequest<unknown>): string {
+  try { return clientIpOf(request.rawRequest); } catch { return 'unknown'; }
+}
+
+/**
+ * Counts a password-reset request for the security sweep (spec 1.228), known account or not.
+ * Never throws and never rejects, so it can be started early and awaited later (or not at all).
+ */
+async function countResetRequest(tenantId: string, ip: string, account: { uid: string } | undefined, input: string, loginName: string): Promise<void> {
+  await countAttempt({ kind: 'resetRequested', account: account?.uid ?? `${tenantId}:${input}`, known: !!account, ip, tenants: [tenantId], loginName });
+}
+
+/** Resolves a reset-by-email address to its account and counts the request; the answer never depends on it. */
+async function countResetByEmail(tenantId: string, ip: string, email: string): Promise<void> {
+  const account = await getAuth().getUserByEmail(email).then((u) => ({ uid: u.uid }), () => undefined);
+  await countResetRequest(tenantId, ip, account, email.trim().toLowerCase(), '');
+}
+
 /** Tenant-neutral marker that asks `sendEmail` for the password-reset flow. */
 const PASSWORD_RESET_TEMPLATE = 'password_reset';
 /** Pre-2026-08 spelling of the same marker — still sent by app versions older than 7.19.2. */
@@ -680,9 +701,18 @@ export const sendEmail = functions.onCall(
     let resetAuthEmail = '';
     let resetLoginId = '';
     let recipients = to;
+    // Reset by email: resolve the account and count the request alongside the work below (spec 1.228).
+    // The promise never rejects; it is awaited at every answer of the reset flow, so a known and an
+    // unknown address take the same path. A reset by Benutzername counts in its own branch.
+    const resetByLoginId = isPasswordReset && typeof request.data.loginId === 'string' && !!request.data.loginId.trim();
+    const resetCounted: Promise<void> = isPasswordReset && !resetByLoginId && typeof appId === 'string' && appId && Array.isArray(to) && typeof to[0] === 'string' && to[0].trim()
+      ? countResetByEmail(appId, resetRequestIp(request), to[0])
+      : Promise.resolve();
     if (isPasswordReset && typeof request.data.loginId === 'string' && request.data.loginId.trim()) {
       const lookupTenantId = String(request.data.tenantId || appId);
       const found = await findUserByLoginId(lookupTenantId, request.data.loginId);
+      const resetName = normalizeLoginIdInput(request.data.loginId);
+      await countResetRequest(lookupTenantId, resetRequestIp(request), found, resetName, resetName);
       const personKey = String(found?.data['personKey'] ?? '');
       const dir = personKey ? await getFirestore().collection('address-directory').doc(`${lookupTenantId}_person.${personKey}`).get() : undefined;
       const favEmail = String(dir?.data()?.['favEmail'] ?? '');
@@ -775,6 +805,7 @@ export const sendEmail = functions.onCall(
             fingerprint: ['sendEmail-reset-link', code],
           });
         }
+        await resetCounted;
         return { success: true };
       }
       from = config.from;
@@ -816,9 +847,11 @@ export const sendEmail = functions.onCall(
     try {
       await sendEmailViaProvider(provider, { from, to: envelope.to, cc: envelope.cc, bcc: envelope.bcc, subject, html: html ?? '', text, template: templateRef, templateVariables, attachments: resolvedAttachments });
       logger.info(`${CF_NAME}: email sent to ${envelope.to.length} recipient(s)${resolvedAttachments.length ? ` with ${resolvedAttachments.length} attachment(s)` : ''}`);
+      await resetCounted;
       return { success: true };
     } catch (error: any) {
       logger.error(`${CF_NAME}: failed to send email`, { error: error.message });
+      await resetCounted;
       await reportToSentry({
         message: 'sendEmail: provider rejected the send',
         tags: { appId, provider, template: templateRef ?? 'none' },

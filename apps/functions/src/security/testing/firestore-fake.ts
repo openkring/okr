@@ -10,6 +10,8 @@
 // server locks pessimistically, but the observable outcome — one of two racing transactions sees
 // the other's write — is the same. A `readOnly` transaction (a consistent snapshot on the server)
 // is modelled the same way: it reruns until its reads were not changed underneath it.
+// Writes understand nested maps (`set(..., { merge: true })` merges them key by key, like the server)
+// and the `FieldValue` sentinels `increment` and `arrayUnion` — mock `FieldValue` with `FakeFieldValue`.
 // `holdCommits(n)` makes the first n attempts wait at commit until all n have finished reading,
 // so a test can force a genuine interleaving.
 import { randomBytes } from 'node:crypto';
@@ -41,11 +43,44 @@ function matches(value: unknown, op: Op, expected: unknown): boolean {
   }
 }
 
+/** Stand-in for `FieldValue`: only the sentinels the security functions use. */
+export class FakeFieldValue {
+  private constructor(public readonly kind: 'increment' | 'arrayUnion', public readonly arg: number | unknown[]) {}
+  public static increment(n: number): FakeFieldValue { return new FakeFieldValue('increment', n); }
+  public static arrayUnion(...items: unknown[]): FakeFieldValue { return new FakeFieldValue('arrayUnion', items); }
+  public applyTo(prev: unknown): unknown {
+    if (this.kind === 'increment') return (typeof prev === 'number' ? prev : 0) + (this.arg as number);
+    const base = Array.isArray(prev) ? prev : [];
+    return [...base, ...(this.arg as unknown[]).filter((x) => !base.includes(x))];
+  }
+}
+
+const isPlainObject = (v: unknown): v is Data =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+
+/** Deep copy of plain data; class instances (Timestamp) are immutable and kept as they are. */
+function cloneValue<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(cloneValue) as T;
+  if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneValue(v)])) as T;
+  return value;
+}
+
+/** What a write leaves behind: `incoming` over `prev` (merge goes into nested maps), sentinels resolved. */
+function applyWrite(prev: Data | undefined, incoming: Data, merge: boolean): Data {
+  const out: Data = merge && prev ? cloneValue(prev) : {};
+  for (const [k, v] of Object.entries(incoming)) {
+    if (v instanceof FakeFieldValue) out[k] = v.applyTo(out[k]);
+    else if (isPlainObject(v)) out[k] = applyWrite(merge && isPlainObject(out[k]) ? out[k] : undefined, v, merge);
+    else out[k] = cloneValue(v);
+  }
+  return out;
+}
+
 /** Real Firestore rejects `undefined` at any depth (unless ignoreUndefinedProperties is set). */
 function rejectUndefined(value: unknown, path: string): void {
   if (value === undefined) throw new Error(`Cannot use "undefined" as a Firestore value (found in field "${path}")`);
   if (Array.isArray(value)) value.forEach((v, i) => rejectUndefined(v, `${path}.${i}`));
-  else if (value !== null && typeof value === 'object') {
+  else if (isPlainObject(value)) {
     for (const [k, v] of Object.entries(value)) rejectUndefined(v, path ? `${path}.${k}` : k);
   }
 }
@@ -57,7 +92,7 @@ export class FakeDocSnapshot {
   ) {}
   public get id(): string { return this.ref.id; }
   public get exists(): boolean { return this.stored !== undefined; }
-  public data(): Data | undefined { return this.stored ? structuredClone(this.stored.data) : undefined; }
+  public data(): Data | undefined { return this.stored ? cloneValue(this.stored.data) : undefined; }
   public get(field: string): unknown { return this.stored?.data[field]; }
 }
 
@@ -236,7 +271,7 @@ export class FakeFirestore {
 
   // ── test helpers ─────────────────────────────────────────────────────────
   public seed(path: string, data: Data): void { this.write(path, data, false); }
-  public dump(path: string): Data | undefined { return this.read(path) ? structuredClone(this.read(path)?.data) : undefined; }
+  public dump(path: string): Data | undefined { return this.read(path) ? cloneValue(this.read(path)?.data) : undefined; }
   /** Direct mutation that bypasses everything (simulates tampering). */
   public tamper(path: string, patch: Data): void {
     const s = this.read(path);
@@ -251,7 +286,7 @@ export class FakeFirestore {
   public write(path: string, data: Data, merge: boolean): void {
     const prev = this.docs.get(path);
     rejectUndefined(data, '');
-    const next = merge && prev ? { ...prev.data, ...structuredClone(data) } : structuredClone(data);
+    const next = applyWrite(prev?.data, data, merge);
     this.docs.set(path, { data: next, version: nextVersion() });
   }
   public remove(path: string): void { this.docs.delete(path); }

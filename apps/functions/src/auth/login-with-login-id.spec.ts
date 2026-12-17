@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeFirestore } from '../security/testing/firestore-fake';
+
+// Drives the callable with `.run(req)`; replaced are only its edges: Firestore (in memory), Auth,
+// the Firebase sign-in endpoint (fetch), the user lookup and the security counters.
+const state = vi.hoisted(() => ({
+  db: undefined as unknown,
+  user: undefined as { uid: string; data: Record<string, unknown> } | undefined,
+  password: 'right',
+  counted: [] as Record<string, unknown>[],
+  countFails: false,
+}));
+
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => state.db,
+}));
+vi.mock('firebase-admin/auth', () => ({
+  getAuth: () => ({
+    getUser: async () => ({ email: 'anna@login.tenant.example' }),
+    createCustomToken: async (uid: string) => `token-${uid}`,
+  }),
+}));
+vi.mock('firebase-functions/params', () => ({ defineSecret: () => ({ value: () => 'key' }) }));
+vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock('@okr/shared-util-functions', () => ({ checkAppCheckToken: () => undefined }));
+vi.mock('./login-id', () => ({
+  findUserByLoginId: async (_tenant: string, loginId: string) => (loginId === 'anna' ? state.user : undefined),
+  tenantAppDomain: async () => 'app.tenant.example',
+}));
+vi.mock('../security/counters', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../security/counters')>();
+  return {
+    ...actual,
+    countAttempt: async (a: Record<string, unknown>) => {
+      state.counted.push(a);
+      if (state.countFails) await actual.countAttempt(a as never);
+    },
+  };
+});
+
+import { createHash } from 'node:crypto';
+import { loginWithLoginId } from './login-with-login-id';
+
+const FLOOR = 900;
+const req = (data: Record<string, unknown>) => ({
+  data, app: {}, rawRequest: { headers: { 'x-forwarded-for': '203.0.113.7', 'x-firebase-appcheck': 'tok' }, ip: '203.0.113.7' },
+}) as never;
+
+/** Runs the callable through its 900 ms floor; resolves to the value or the error. */
+async function call(data: Record<string, unknown>): Promise<{ value?: unknown; error?: { code: string; message: string } }> {
+  const settled = loginWithLoginId.run(req(data)).then((value) => ({ value }), (error) => ({ error }));
+  await vi.advanceTimersByTimeAsync(FLOOR + 100);
+  return settled as never;
+}
+
+let db: FakeFirestore;
+beforeEach(() => {
+  vi.useFakeTimers();
+  db = new FakeFirestore();
+  state.db = db;
+  state.user = { uid: 'uid-anna', data: {} };
+  state.password = 'right';
+  state.counted = [];
+  state.countFails = false;
+  vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+    const ok = (JSON.parse(init.body) as { password: string }).password === state.password;
+    return { ok, json: async () => (ok ? {} : { error: { message: 'INVALID_PASSWORD' } }) };
+  });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const login = (loginId: string, password = 'wrong') => ({ tenantId: 'scs', loginId, password });
+const throttleId = (loginId: string) => createHash('sha256').update(`scs:${loginId}`).digest('hex');
+
+describe('loginWithLoginId: counting for the security sweep', () => {
+  it('a wrong password and an unknown name give the same answer and both count', async () => {
+    const wrong = await call(login('anna'));
+    const unknown = await call(login('berta'));
+    expect(wrong.error).toMatchObject({ code: 'unauthenticated', message: 'Anmeldung nicht erfolgreich' });
+    expect(unknown.error).toEqual(wrong.error);
+    expect(state.counted).toEqual([
+      { kind: 'loginFailed', account: 'uid-anna', known: true, ip: '203.0.113.7', tenants: ['scs'], loginName: 'anna' },
+      { kind: 'loginFailed', account: 'scs:berta', known: false, ip: '203.0.113.7', tenants: ['scs'], loginName: 'berta' },
+    ]);
+  });
+
+  it('a locked account still counts the attempt', async () => {
+    db.seed(`login-throttle/${throttleId('anna')}`, { failures: 5, lockedUntil: Date.now() + 60_000 });
+    const result = await call(login('anna', 'right'));
+    expect(result.error).toMatchObject({ code: 'resource-exhausted' });
+    expect(state.counted).toEqual([expect.objectContaining({ account: 'uid-anna', known: true, loginName: 'anna' })]);
+  });
+
+  it('a locked unknown name counts under the prefixed name', async () => {
+    db.seed(`login-throttle/${throttleId('berta')}`, { failures: 5, lockedUntil: Date.now() + 60_000 });
+    await call(login('berta'));
+    expect(state.counted).toEqual([expect.objectContaining({ account: 'scs:berta', known: false })]);
+  });
+
+  it('a successful login, a name that breaks the pattern and an unexpected error do not count', async () => {
+    expect((await call(login('anna', 'right'))).value).toEqual({ token: 'token-uid-anna' });
+    expect((await call(login('a b!'))).error).toMatchObject({ code: 'unauthenticated' });
+    vi.stubGlobal('fetch', async () => { throw new Error('network'); });
+    expect((await call(login('anna'))).error).toMatchObject({ code: 'unauthenticated' });
+    expect(state.counted).toEqual([]);
+  });
+
+  it('a counter failure leaves the answer unchanged', async () => {
+    const reference = await call(login('anna'));
+    state.counted = [];
+    state.countFails = true;
+    state.db = {
+      collection: (name: string) => name === 'security-counters'
+        ? { doc: () => ({ set: () => Promise.reject(new Error('boom')) }) }
+        : db.collection(name),
+      runTransaction: (fn: never) => db.runTransaction(fn),
+    };
+    const failing = await call(login('anna'));
+    expect(failing).toEqual(reference);
+    expect(state.counted).toHaveLength(1);
+  });
+});
