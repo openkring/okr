@@ -16,7 +16,8 @@ import { EMPTY_GEO } from './geo';
 import type { Geo } from './geo';
 import { rememberNetwork } from './known-networks';
 import { accountSignals, checkSession } from './session-signals';
-import { allInTime, forEachInTime, geoCache, isFromOurServer, SWEEP_NAME, throwCollected, withClaim } from './sweep-step';
+import { networkOf } from './network-of';
+import { allInTime, forEachInTime, geoCache, isFromOurServer, reportTruncated, SWEEP_NAME, throwCollected, withClaim } from './sweep-step';
 import type { GeoOf, SweepContext } from './sweep-step';
 
 /** a login answer waits at most this long for recordSignIn */
@@ -28,6 +29,21 @@ const LOAD_WINDOW_MS = 45 * MINUTE_MS;
 /** younger sign-ins wait for the next run: their session may still start */
 const MIN_AGE_MS = 3 * MINUTE_MS;
 const MAX_AGE_MS = 35 * MINUTE_MS;
+/** a sign-in without country and network waits this long for them; two more runs still see it after that */
+const GEO_WAIT_MS = 15 * MINUTE_MS;
+/**
+ * Our record of a sign-in (loginWithLoginId) belongs to a log entry when it is this much older or younger. It is
+ * written after the password check, the reset of the throttle and the signing of the token: normally within a
+ * second or two, at most some 30 s when those are slow. The 5 s before allow for different clocks.
+ */
+const OWN_RECORD_BEFORE_MS = 5_000;
+const OWN_RECORD_AFTER_MS = 30_000;
+/**
+ * Activities read per type and run, the newest first. One takes at most about 3 KB in memory (the user agent has
+ * up to 512 characters): 3 reads x 5000 = 45 MB, freed before the bursts step. 523 accounts make a few hundred
+ * sign-ins in 45 minutes. When session starts are left out, a sign-in is rather checked once too often.
+ */
+const MAX_ACTIVITIES = 5000;
 const COVERED_BEFORE_MS = 2 * MINUTE_MS;
 const COVERED_AFTER_MS = 10 * MINUTE_MS;
 /** activity docs read per getAll call */
@@ -88,13 +104,13 @@ export async function recordSignIn(s: SignIn): Promise<void> {
 
 const activityIdOf = (e: AuthLogEntry): string => `log_${hash16(e.id)}`;
 
-/** The newest entry of each user and address before all others, so that a flood from one place comes last. Pure. */
+/** The newest entry of each user and network before all others, so that a flood from one place comes last. Pure. */
 function newestFirst(entries: readonly AuthLogEntry[]): AuthLogEntry[] {
   const seen = new Set<string>();
   const first: AuthLogEntry[] = [];
   const rest: AuthLogEntry[] = [];
   for (const e of entries) {
-    const key = `${e.uid}|${e.ip}`;
+    const key = `${e.uid}|${networkOf(e.ip)}`;
     (seen.has(key) ? rest : first).push(e);
     seen.add(key);
   }
@@ -112,11 +128,65 @@ async function notRecorded(entries: readonly AuthLogEntry[]): Promise<AuthLogEnt
   return missing;
 }
 
+type Activity = SecurityActivityModel & { okey: string };
+
+/** The newest activities of a type since a time. Index: type, at DESC. More than MAX_ACTIVITIES are reported under `name`. */
+async function readActivities(type: 'signIn' | 'sessionStart', sinceMs: number, name: string, report: SweepContext['report']): Promise<Activity[]> {
+  const snap = await getFirestore().collection(SecurityActivityCollection)
+    .where('type', '==', type).where('at', '>=', new Date(sinceMs).toISOString()).orderBy('at', 'desc').limit(MAX_ACTIVITIES + 1).get();
+  if (snap.docs.length > MAX_ACTIVITIES) reportTruncated(report, name, MAX_ACTIVITIES);
+  return snap.docs.slice(0, MAX_ACTIVITIES).map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id }));
+}
+
 /**
- * Records the password sign-ins of the log that are not recorded yet, except those of our own server:
- * loginWithLoginId records them itself. Never throws: what failed is returned, the check goes on.
+ * The entries that a record of loginWithLoginId (same user, about the same time) proves to be ours. A record
+ * excuses one entry only, the nearest: a second sign-in at the same moment is not ours. Pure.
  */
-async function recordLogEntries({ signIns, deadline }: SweepContext, geoOf: GeoOf): Promise<unknown[]> {
+function provenOurs(entries: readonly AuthLogEntry[], records: readonly Activity[]): Set<AuthLogEntry> {
+  const recordsOf = new Map<string, Activity[]>();
+  for (const r of records) recordsOf.set(r.uid, [...(recordsOf.get(r.uid) ?? []), r]);
+  const pairs = entries.flatMap((entry) => (recordsOf.get(entry.uid) ?? []).flatMap((record) => {
+    const after = Date.parse(record.at) - Date.parse(entry.at);
+    return after >= -OWN_RECORD_BEFORE_MS && after <= OWN_RECORD_AFTER_MS ? [{ entry, record, distance: Math.abs(after) }] : [];
+  })).sort((a, b) => a.distance - b.distance);
+  const ours = new Set<AuthLogEntry>();
+  const used = new Set<Activity>();
+  for (const { entry, record } of pairs) {
+    if (ours.has(entry) || used.has(record)) continue;
+    ours.add(entry);
+    used.add(record);
+  }
+  return ours;
+}
+
+/**
+ * The entries not to record now: those of our own server, which loginWithLoginId recorded itself, and those that
+ * look like it but have no record yet, while it may still be written. Without a record an older one is a sign-in
+ * like any other: the flag that says "proxied" is set by the caller. Never throws.
+ */
+async function notToRecord(entries: readonly AuthLogEntry[], { now, report }: SweepContext, deadline: number, geoOf: GeoOf): Promise<{ skip: Set<AuthLogEntry>; errors: unknown[] }> {
+  const candidates: AuthLogEntry[] = [];
+  const errors = await allInTime(entries.filter((e) => e.proxied), deadline, 'looking a network up', async (e) => {
+    if (isFromOurServer(e, await geoOf(e.ip))) candidates.push(e);
+  });
+  if (!candidates.length) return { skip: new Set(), errors };
+  try {
+    const oldest = Math.min(...candidates.map((e) => Date.parse(e.at)));
+    const records = (await readActivities('signIn', oldest - OWN_RECORD_BEFORE_MS, 'ownSignIns', report)).filter((a) => a.authMethod === 'loginId');
+    const ours = provenOurs(candidates, records);
+    return { skip: new Set(candidates.filter((e) => ours.has(e) || now.getTime() - Date.parse(e.at) < MIN_AGE_MS)), errors };
+  } catch (error) {
+    logger.error(`${SWEEP_NAME}: reading our own sign-ins failed (${safeErrorCode(error)})`);
+    return { skip: new Set(candidates), errors: [...errors, error] }; // the next run decides
+  }
+}
+
+/**
+ * Records the password sign-ins of the log that are not recorded yet, except those of our own server.
+ * Never throws: what failed is returned, the check goes on.
+ */
+async function recordLogEntries(ctx: SweepContext, geoOf: GeoOf): Promise<unknown[]> {
+  const { signIns, deadline } = ctx;
   const recordDeadline = Math.min(deadline, Date.now() + RECORD_BUDGET_MS);
   let missing: AuthLogEntry[];
   try {
@@ -125,14 +195,11 @@ async function recordLogEntries({ signIns, deadline }: SweepContext, geoOf: GeoO
     logger.error(`${SWEEP_NAME}: reading the recorded sign-ins failed (${safeErrorCode(error)})`);
     return [error];
   }
-  return allInTime(missing, recordDeadline, 'recording a sign-in', async (e) => {
-    const geo = await geoOf(e.ip);
-    if (isFromOurServer(e, geo)) return;
-    await writeSignIn({ uid: e.uid, method: 'password', at: e.at, ip: e.ip, userAgent: e.userAgent, id: activityIdOf(e) }, geo);
-  });
+  const { skip, errors } = await notToRecord(missing, ctx, recordDeadline, geoOf);
+  errors.push(...await allInTime(missing.filter((e) => !skip.has(e)), recordDeadline, 'recording a sign-in', async (e) =>
+    writeSignIn({ uid: e.uid, method: 'password', at: e.at, ip: e.ip, userAgent: e.userAgent, id: activityIdOf(e) }, await geoOf(e.ip))));
+  return errors;
 }
-
-type Activity = SecurityActivityModel & { okey: string };
 
 const claimKeyOf = (a: Activity): string => `signin|${a.okey}`;
 
@@ -194,14 +261,17 @@ export async function checkSignIns(ctx: SweepContext): Promise<void> {
   const errors = await recordLogEntries(ctx, geoOf);
 
   const nowMs = ctx.now.getTime();
-  const snap = await getFirestore().collection(SecurityActivityCollection).where('at', '>=', new Date(nowMs - LOAD_WINDOW_MS).toISOString()).get();
-  const activities = snap.docs.map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id }));
-  const signIns = activities.filter((a) => {
-    const age = nowMs - Date.parse(a.at);
-    return a.type === 'signIn' && a.uid !== '' && age >= MIN_AGE_MS && age <= MAX_AGE_MS;
-  });
+  const since = nowMs - LOAD_WINDOW_MS;
+  const ageOf = (a: Activity): number => nowMs - Date.parse(a.at);
+  const [recorded, sessionStarts] = await Promise.all([
+    readActivities('signIn', since, 'signInActivities', ctx.report),
+    readActivities('sessionStart', since, 'sessionActivities', ctx.report),
+  ]);
+  const signIns = recorded.filter((a) => a.uid !== '' && ageOf(a) >= MIN_AGE_MS && ageOf(a) <= MAX_AGE_MS);
   errors.push(...await addMissingGeo(signIns, ctx.deadline, geoOf));
-  const unchecked = uncheckedSignIns(signIns, activities.filter((a) => a.type === 'sessionStart'), await claimedCounts(signIns.map(claimKeyOf)));
+  // without country and network most rules see nothing, and a checked sign-in never comes back: wait for them first
+  const ready = signIns.filter((a) => a.country || a.asn || ageOf(a) >= GEO_WAIT_MS);
+  const unchecked = uncheckedSignIns(ready, sessionStarts, await claimedCounts(ready.map(claimKeyOf)));
 
   errors.push(...await forEachInTime(unchecked, ctx.deadline, 'checking a sign-in', (a) =>
     withClaim(claimKeyOf(a), 1, () => checkSignIn(a, ctx.now))));

@@ -45,10 +45,11 @@ const minutesAgo = (min: number): string => new Date(NOW.getTime() - min * 60_00
 const entry = (over: Partial<AuthLogEntry> = {}): AuthLogEntry => ({
   id: 'e1', at: minutesAgo(5), email: 'anna@example.ch', uid: 'u1', ip: '203.0.113.5', userAgent: 'UA', outcome: 'ok', proxied: false, ...over,
 });
-const run = (signIns: AuthLogEntry[] = [], now = NOW, deadline = Date.now() + 25_000): Promise<void> => checkSignIns({ now, entries: [], signIns, deadline });
+const run = (signIns: AuthLogEntry[] = [], now = NOW, deadline = Date.now() + 25_000): Promise<void> => checkSignIns({ now, entries: [], signIns, deadline, report: (p) => void reported.push(p) });
 const keyOf = (id: string): string => `log_${hash16(id)}`;
 
 let db: FakeFirestore;
+let reported: string[];
 const activity = (id: string): SecurityActivityModel => db.dump(`${SecurityActivityCollection}/${id}`) as unknown as SecurityActivityModel;
 const events = (): SecurityEventModel[] =>
   db.ids(SecurityEventCollection).map((id) => db.dump(`${SecurityEventCollection}/${id}`) as unknown as SecurityEventModel);
@@ -77,6 +78,7 @@ function failUser(uid: string, times: number): void {
 beforeEach(() => {
   db = new FakeFirestore();
   dbRef.current = db;
+  reported = [];
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   log.warn.mockReset();
@@ -122,10 +124,76 @@ describe('checkSignIns: recording the log entries', () => {
     expect(geoMock.lookup).toHaveBeenCalledTimes(1);
   });
 
-  it.each([['our own server', '198.51.100.1'], ['an unknown network', '198.51.100.9']])('a proxied log entry of %s records no signIn', async (_name, ip) => {
-    await run([entry({ proxied: true, ip })]);
-    expect(db.ids(SecurityActivityCollection)).toEqual([]);
-    expect(claims()).toEqual([]);
+  describe('entries that look like our own server', () => {
+    /** what loginWithLoginId recorded, `seconds` after the entry */
+    const ownRecord = (seconds: number, over: Record<string, unknown> = {}, id = 'own'): void => db.seed(`${SecurityActivityCollection}/${id}`, {
+      type: 'signIn', authMethod: 'loginId', uid: 'u1', at: new Date(Date.parse(minutesAgo(5)) + seconds * 1000).toISOString(), ...CH, ip: '192.0.2.1', ...over,
+    });
+    const google = (over: Partial<AuthLogEntry> = {}): AuthLogEntry => entry({ proxied: true, ip: '198.51.100.1', ...over });
+
+    it.each([['our own server', '198.51.100.1'], ['an unknown network', '198.51.100.9']])('%s: not recorded when our own record exists', async (_name, ip) => {
+      ownRecord(1);
+      await run([google({ ip })]);
+      expect(db.ids(SecurityActivityCollection)).toEqual(['own']);
+    });
+
+    it('checks one without a record of ours: its caller set the flag', async () => {
+      await run([google()]);
+      expect(activity(keyOf('e1'))).toMatchObject({ authMethod: 'password', ...GOOGLE });
+      expect(events()).toEqual([expect.objectContaining({ type: 'signInForeign', activityKeys: [keyOf('e1')] })]);
+    });
+
+    it.each<[string, number, Record<string, unknown>]>([
+      ['of another user', 1, { uid: 'u2' }], ['of a passkey', 1, { authMethod: 'passkey' }], ['of a password sign-in', 1, { authMethod: 'password' }],
+      ['too late', 31, {}], ['too early', -6, {}],
+    ])('a record %s does not excuse it', async (_name, seconds, over) => {
+      ownRecord(seconds, over);
+      await run([google()]);
+      expect(db.ids(SecurityActivityCollection)).toContain(keyOf('e1'));
+    });
+
+    it.each([-5, 30])('a record %i s after the entry excuses it', async (seconds) => {
+      ownRecord(seconds);
+      await run([google()]);
+      expect(db.ids(SecurityActivityCollection)).toEqual(['own']);
+    });
+
+    it('a record excuses one entry only, the nearest', async () => {
+      ownRecord(1);
+      await run([google({ id: 'far', at: new Date(Date.parse(minutesAgo(5)) - 10_000).toISOString() }), google({ id: 'near' })]);
+      expect(db.ids(SecurityActivityCollection).sort()).toEqual([keyOf('far'), 'own'].sort());
+    });
+
+    it('waits for the record while the entry is younger than 3 minutes', async () => {
+      const young = google({ at: minutesAgo(2) });
+      await run([young]);
+      expect(db.ids(SecurityActivityCollection)).toEqual([]);
+      await run([young], new Date(NOW.getTime() + 10 * 60_000));
+      expect(db.ids(SecurityActivityCollection)).toEqual([keyOf('e1')]);
+    });
+
+    it('finds the record of an entry from the start of the log window', async () => {
+      ownRecord(0, { at: minutesAgo(69) });
+      await run([google({ at: minutesAgo(69) })]);
+      expect(db.ids(SecurityActivityCollection)).toEqual(['own']);
+    });
+
+    it('leaves them for the next run when the records cannot be read, and goes on with the others', async () => {
+      const collection = db.collection.bind(db);
+      let left = 1;
+      vi.spyOn(db, 'collection').mockImplementation((path) => {
+        const ref = collection(path);
+        const where = ref.where.bind(ref);
+        ref.where = (...args) => {
+          if (path === SecurityActivityCollection && left-- > 0) throw Object.assign(new Error('x'), { code: 'unavailable' });
+          return where(...args);
+        };
+        return ref;
+      });
+      await expect(run([google(), entry({ id: 'e2', uid: 'u2' })])).rejects.toMatchObject({ code: 'unavailable' });
+      expect(db.ids(SecurityActivityCollection)).toEqual([keyOf('e2')]);
+      expect(events().map((e) => e.uid)).toEqual(['u2']);
+    });
   });
 
   it('a proxied log entry of any other network is recorded and checked', async () => {
@@ -181,8 +249,8 @@ describe('checkSignIns: which sign-ins are checked', () => {
 
   it('missing geo data on both sides counts as the same network', async () => {
     db.seed(`${KnownNetworksCollection}/u1`, { asns: [], devices: [], countries: [] });
-    seedSession(minutesAgo(5), { asn: 0 });
-    await run([entry({ ip: '198.51.100.9' })]);
+    seedSession(minutesAgo(20), { asn: 0 });
+    await run([entry({ ip: '198.51.100.9', at: minutesAgo(20) })]);
     expect(claims()).toEqual([]);
   });
 
@@ -253,11 +321,23 @@ describe('checkSignIns: the evaluation', () => {
     expect(geoMock.lookup).toHaveBeenCalledTimes(1);
   });
 
-  it('checks a sign-in whose network stays unknown', async () => {
-    await recordSignIn({ uid: 'u1', method: 'loginId', at: minutesAgo(5), ip: '198.51.100.9', userAgent: 'UA' });
+  it('waits up to 15 minutes for the network of a sign-in, then checks it without', async () => {
+    await recordSignIn({ uid: 'u1', method: 'loginId', at: minutesAgo(14.9), ip: '198.51.100.9', userAgent: 'UA' });
     await run();
+    expect(claims()).toEqual([]);
+    await run([], new Date(NOW.getTime() + 6_000));
     expect(events()).toEqual([]);
     expect(claims()).toHaveLength(1);
+  });
+
+  it('a sign-in whose network becomes known while it waits is checked with it', async () => {
+    await recordSignIn({ uid: 'u1', method: 'loginId', at: minutesAgo(5), ip: '203.0.113.5', userAgent: 'UA' });
+    geoMock.lookup.mockResolvedValue(NONE);
+    await run();
+    expect(claims()).toEqual([]);
+    geoMock.lookup.mockResolvedValue(US);
+    await run([], new Date(NOW.getTime() + 10 * 60_000));
+    expect(events()).toEqual([expect.objectContaining({ type: 'signInForeign', ...US })]);
   });
 
   it('a sign-in from an allowed country does not settle a foreign one on the same network', async () => {
@@ -339,6 +419,24 @@ describe('checkSignIns: the evaluation', () => {
 });
 
 describe('checkSignIns: failures and time', () => {
+  it.each([['signIn', 'signInActivities'], ['sessionStart', 'sessionActivities']])('reads the newest 5000 activities of type %s and reports when there are more', async (type, name) => {
+    for (let i = 0; i < 5000; i++) db.seed(`${SecurityActivityCollection}/f${i}`, { type, uid: 'flood', at: minutesAgo(1), asn: 1, country: 'CH', ip: 'x' });
+    await run([entry()]);
+    expect(events()).toHaveLength(type === 'signIn' ? 0 : 1); // with 5000 newer sign-ins ours is the one left out
+    expect(reported).toEqual(type === 'signIn' ? [`${name}: truncated`] : []);
+    db.seed(`${SecurityActivityCollection}/more`, { type, uid: 'flood', at: minutesAgo(1), asn: 1, country: 'CH', ip: 'x' });
+    reported = [];
+    await run();
+    expect(reported).toEqual([`${name}: truncated`]);
+  });
+
+  it('activities of other types do not use up the limit', async () => {
+    for (let i = 0; i < 5001; i++) db.seed(`${SecurityActivityCollection}/h${i}`, { type: 'sessionHeartbeat', uid: 'u1', at: minutesAgo(1) });
+    await run([entry()]);
+    expect(events()).toHaveLength(1);
+    expect(reported).toEqual([]);
+  });
+
   it('a failed check is released, does not stop the others and fails the step', async () => {
     await recordSignIn({ uid: 'u1', method: 'loginId', at: minutesAgo(6), ip: '203.0.113.5', userAgent: 'UA' });
     failUser('u1', 1);
@@ -372,6 +470,13 @@ describe('checkSignIns: failures and time', () => {
     const recorded = db.ids(SecurityActivityCollection).length - 1;
     expect(recorded).toBeGreaterThan(0);
     expect(recorded).toBeLessThan(50);
+  });
+
+  it('counts the addresses of one IPv6 /64 as one when it puts the newest first', async () => {
+    geoMock.lookup.mockImplementation(async () => { vi.setSystemTime(NOW.getTime() + 11_000); return CH; });
+    const flood = Array.from({ length: 50 }, (_, i) => entry({ id: `f${i}`, ip: `2001:db8:1:2::${i + 1}` }));
+    await run([...flood, entry({ id: 'direct', uid: 'u2' })]).catch(() => undefined);
+    expect(db.ids(SecurityActivityCollection)).toContain(keyOf('direct'));
   });
 
   it('records the newest entry of each user and address first', async () => {
