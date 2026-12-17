@@ -51,7 +51,11 @@
     "newDevice": "Connexion avec un appareil encore inconnu",
     "rowing": "Connexion pendant qu'une sortie est sur l'eau",
     "parallel": "Connecté en même temps à un autre endroit",
-    "vpnHosting": "Connexion via un centre de données ou un fournisseur VPN"
+    "vpnHosting": "Connexion via un centre de données ou un fournisseur VPN",
+    "failBurst": "Beaucoup de connexions échouées en peu de temps",
+    "enum": "Beaucoup de noms de connexion inconnus depuis le même réseau",
+    "reset": "Beaucoup de demandes de nouveau mot de passe",
+    "rejected": "Nettement plus de requêtes refusées que d'habitude"
   },
   "page": {
     "title": "Sécurité",

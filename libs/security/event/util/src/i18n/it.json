@@ -51,7 +51,11 @@
     "newDevice": "Accesso con un dispositivo finora sconosciuto",
     "rowing": "Accesso mentre un'uscita è sull'acqua",
     "parallel": "Collegato contemporaneamente in un altro luogo",
-    "vpnHosting": "Accesso tramite un data center o un fornitore VPN"
+    "vpnHosting": "Accesso tramite un data center o un fornitore VPN",
+    "failBurst": "Molti accessi falliti in poco tempo",
+    "enum": "Molti nomi di accesso sconosciuti dalla stessa rete",
+    "reset": "Molte richieste di una nuova password",
+    "rejected": "Molte più richieste respinte del solito"
   },
   "page": {
     "title": "Sicurezza",

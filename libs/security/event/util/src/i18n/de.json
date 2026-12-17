@@ -51,7 +51,11 @@
     "newDevice": "Anmeldung mit einem bisher unbekannten Gerät",
     "rowing": "Anmeldung, während eine Ausfahrt auf dem Wasser läuft",
     "parallel": "Gleichzeitig an einem anderen Ort angemeldet",
-    "vpnHosting": "Anmeldung über einen Rechenzentrums- oder VPN-Anbieter"
+    "vpnHosting": "Anmeldung über einen Rechenzentrums- oder VPN-Anbieter",
+    "failBurst": "Viele falsche Anmeldungen in kurzer Zeit",
+    "enum": "Viele unbekannte Anmeldenamen aus demselben Netz",
+    "reset": "Viele Anfragen für ein neues Passwort",
+    "rejected": "Deutlich mehr abgewiesene Anfragen als üblich"
   },
   "page": {
     "title": "Sicherheit",
