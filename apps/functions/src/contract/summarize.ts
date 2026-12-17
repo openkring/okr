@@ -1,13 +1,15 @@
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 
-import { ContractDocumentCollection, ContractDocumentRef } from '@okr/shared-models';
+import { ContractDocumentCollection, ContractDocumentRef, ContractModel } from '@okr/shared-models';
+import { askGemini, isGeminiBlocked } from '../_gemini';
 import { privateBucket } from '../_storage/private-bucket';
 import { OCR_MODEL } from '../ocr/gemini-extract';
 import { loadViewer, loadWritableContract } from './caller';
 import { pickSummarySource } from './contract-document.util';
+import { contractTextFromFields } from './contract-text.util';
 import { checkSummarySource, parseSummaryResponse } from './summarize.util';
 
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
@@ -29,20 +31,28 @@ export const summarizeContract = onCall(
     if (!source) throw new HttpsError('failed-precondition', `${cf}: no contract file`);
     const doc = (await getFirestore().collection(ContractDocumentCollection).doc(source.docKey).get()).data();
     const { fullPath, mimeType } = checkSummarySource(doc, contractKey, viewer.tenantId);
+    // Blocked: no download, the text comes from the fields (counts the block as `withoutAi`).
+    const withoutAi = () => ({ abstract: contractTextFromFields(contract as Partial<ContractModel>), suggestedTags: [], withoutAi: true as const });
+    if (await isGeminiBlocked({ tenantId: viewer.tenantId, feature: 'contracts' })) return withoutAi();
     const [bytes] = await privateBucket().file(fullPath).download();
-    const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-    const response = await ai.models.generateContent({
-      model: OCR_MODEL,
-      contents: [{ inlineData: { mimeType, data: bytes.toString('base64') } }, PROMPT],
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: { abstract: { type: Type.STRING }, suggestedTags: { type: Type.ARRAY, items: { type: Type.STRING } } },
-          required: ['abstract', 'suggestedTags'],
+    const result = await askGemini({
+      tenantId: viewer.tenantId,
+      feature: 'contracts',
+      apiKey: geminiApiKey.value(),
+      request: {
+        model: OCR_MODEL,
+        contents: [{ inlineData: { mimeType, data: bytes.toString('base64') } }, PROMPT],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: { abstract: { type: Type.STRING }, suggestedTags: { type: Type.ARRAY, items: { type: Type.STRING } } },
+            required: ['abstract', 'suggestedTags'],
+          },
         },
       },
     });
-    return parseSummaryResponse(response.text);
+    if (result.blocked) return withoutAi();
+    return parseSummaryResponse(result.response.text);
   },
 );
