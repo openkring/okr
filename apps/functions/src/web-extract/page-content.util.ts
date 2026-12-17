@@ -2,7 +2,18 @@ import { parseDocument } from 'htmlparser2';
 
 export interface PageLink { url: string; text: string }
 export interface PageImage { url: string; alt: string }
-export interface PageContent { url: string; text: string; links: PageLink[]; images: PageImage[] }
+export interface PageContent {
+  url: string;
+  text: string;
+  /** `<title>` of the page; '' when absent */
+  title: string;
+  /** meta description; '' when absent */
+  description: string;
+  /** the raw structured-data blocks, each cut at 10,000 characters, so a block can still be read on its own */
+  jsonLd: string[];
+  links: PageLink[];
+  images: PageImage[];
+}
 
 type DomNode = ReturnType<typeof parseDocument>['children'][number];
 
@@ -12,6 +23,9 @@ const BLOCKS = new Set(['p', 'div', 'br', 'li', 'ul', 'ol', 'tr', 'table', 'sect
 const MAX_TEXT = 60_000;
 const MAX_JSON_LD = 10_000;
 const MAX_LINK_TEXT = 200;
+const MAX_TITLE = 300;
+const MAX_DESCRIPTION = 500;
+const MAX_JSON_LD_BLOCKS = 20;
 
 /** Words in a path or link text that lead to a page about the organisation or its people (de, fr, it, en). */
 const PAGE_WORDS: [RegExp, number][] = [
@@ -58,11 +72,26 @@ function textOf(element: DomNode, max: number): string {
   return text.trim().slice(0, max);
 }
 
+/**
+ * A block that parses is written compactly, so that `Z\u00fcrich` stands as `Zürich` and the page text can be compared with
+ * what is read from the block. One that does not parse (or is too deep to write again) stays as it is.
+ */
+function compactJson(block: string): string {
+  try {
+    return JSON.stringify(JSON.parse(block)) ?? block;
+  } catch {
+    return block;
+  }
+}
+
 /** Reduces a page to what the extraction needs (spec 1.230 §4 step 4). Links and images are written into the text. */
 export function toPageContent(html: string, url: string): PageContent {
   const links: PageLink[] = [];
   const images: PageImage[] = [];
   const jsonLd: string[] = [];
+  let title = '';
+  let description = '';
+  let socialDescription = '';
   const out: string[] = [];
 
   const addImage = (raw: string | undefined, alt: string): void => {
@@ -83,18 +112,23 @@ export function toPageContent(html: string, url: string): PageContent {
     const attribs = ('attribs' in node ? node.attribs : {}) as Record<string, string>;
 
     if (tag === 'script' && (attribs['type'] ?? '').toLowerCase().includes('ld+json')) {
-      jsonLd.push(textOf(node, MAX_JSON_LD));
+      const block = textOf(node, MAX_JSON_LD);
+      if (block && jsonLd.length < MAX_JSON_LD_BLOCKS) jsonLd.push(block);
       continue;
     }
     if (tag === 'head') { // the head is not text, but it names the title, the preview image and structured data
       stack.push(...[...node.children].filter((c) => 'name' in c && ['title', 'meta', 'link', 'script'].includes(String(c.name).toLowerCase())).reverse());
       continue;
     }
-    if (SKIPPED.has(tag)) continue;
+    if (SKIPPED.has(tag)) continue; // so a title inside an svg never gets here
+    if (tag === 'title' && !title) title = textOf(node, MAX_TITLE);
     if (tag === 'meta') {
       const name = (attribs['property'] ?? attribs['name'] ?? '').toLowerCase();
       if (name === 'og:image') addImage(attribs['content'], 'og:image');
-      else if (name === 'description') out.push(`${attribs['content'] ?? ''}\n`);
+      else if (name === 'description') {
+        out.push(`${attribs['content'] ?? ''}\n`);
+        description ||= (attribs['content'] ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPTION);
+      } else if (name === 'og:description') socialDescription ||= (attribs['content'] ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_DESCRIPTION);
       continue;
     }
     if (tag === 'link') {
@@ -121,8 +155,8 @@ export function toPageContent(html: string, url: string): PageContent {
   }
 
   const text = out.join('').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{2,}/g, '\n').trim().slice(0, MAX_TEXT);
-  const data = jsonLd.join('\n').slice(0, MAX_JSON_LD);
-  return { url, text: data ? `${text}\n[json-ld]\n${data}` : text, links, images };
+  const data = jsonLd.map(compactJson).join('\n').slice(0, MAX_JSON_LD);
+  return { url, text: data ? `${text}\n[json-ld]\n${data}` : text, title, description: description || socialDescription, jsonLd, links, images };
 }
 
 const bareHost = (hostname: string): string => hostname.toLowerCase().replace(/^www\./, '');

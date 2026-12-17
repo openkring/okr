@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildPrompt, validateExtraction } from './extraction.util';
 import type { PageContent } from './page-content.util';
 
-const page = (text: string, extra: Partial<PageContent> = {}): PageContent => ({ url: 'https://a.org/', text, links: [], images: [], ...extra });
+const page = (text: string, extra: Partial<PageContent> = {}): PageContent => ({ url: 'https://a.org/', text, title: '', description: '', jsonLd: [], links: [], images: [], ...extra });
 const run = (answer: unknown, pages: PageContent[], kind: 'person' | 'org' = 'org') =>
   validateExtraction(answer, { kind, pages, movedTo: '', today: '20261216' });
 

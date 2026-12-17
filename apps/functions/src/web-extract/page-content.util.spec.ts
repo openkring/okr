@@ -21,13 +21,30 @@ describe('toPageContent', () => {
     expect(page.text).toContain('+41 44 000 00 00');
     expect(page.images).toEqual([{ url: 'https://a.org/og.png', alt: 'og:image' }, { url: 'https://a.org/de/img/logo.png', alt: 'Logo' }]);
   });
+  it('names the title, the description and the raw structured data', () => {
+    expect(page.title).toBe('Verein A');
+    expect(page.jsonLd).toEqual(['{"telephone":"+41 44 000 00 00"}']);
+    const other = toPageContent('<head><meta name="description" content=" Rudern  am See "></head><svg><title>Icon</title></svg><title>Echt</title>', 'https://a.org/');
+    expect(other).toMatchObject({ title: 'Echt', description: 'Rudern am See', jsonLd: [] });
+    expect(toPageContent('<p>x</p>', 'https://a.org/')).toMatchObject({ title: '', description: '' });
+  });
+  it('writes structured data that parses as compact JSON, so escapes match the text', () => {
+    const escaped = toPageContent('<script type="application/ld+json">{"city":"Z\\u00fcrich", "a": 1}</script>', 'https://a.org/');
+    expect(escaped.text).toContain('{"city":"Zürich","a":1}');
+    expect(escaped.jsonLd[0]).toContain('\\u00fc');
+    expect(toPageContent('<script type="application/ld+json">{kaputt</script>', 'https://a.org/').text).toContain('{kaputt');
+  });
+  it('survives very deep structured data', () => {
+    const deep = '['.repeat(5000) + ']'.repeat(5000);
+    expect(() => toPageContent(`<script type="application/ld+json">${deep}</script>`, 'https://a.org/')).not.toThrow();
+  });
   it('survives very deep markup', () => {
     expect(toPageContent('<div>'.repeat(50_000) + 'tief', 'https://a.org/').text).toBe('tief');
   });
 });
 
 describe('pickExtraPages', () => {
-  const page = (links: [string, string][]) => ({ url: 'https://www.a.org/', text: '', images: [], links: links.map(([url, text]) => ({ url, text })) });
+  const page = (links: [string, string][]) => ({ url: 'https://www.a.org/', text: '', title: '', description: '', jsonLd: [], images: [], links: links.map(([url, text]) => ({ url, text })) });
 
   it('takes the pages about people and contacts on the same host', () => {
     expect(pickExtraPages(page([

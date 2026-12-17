@@ -1,4 +1,4 @@
-import { GoogleGenAI, type Schema, Type } from '@google/genai';
+import { type Schema, Type } from '@google/genai';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
@@ -8,6 +8,7 @@ import { AddressCollection, AppConfigCollection, OrgCollection, PersonCollection
 import { zurichStoreDate } from '@okr/shared-util-core';
 import type { ExtractWebAddressRequest, ExtractWebAddressResponse, FetchWebImageRequest, FetchWebImageResponse } from '@okr/web-extract-util';
 
+import { askGemini } from '../_gemini';
 import { loadViewer } from '../contract/caller';
 import { OCR_MODEL } from '../ocr/gemini-extract';
 import { ExtractError, toExtractError } from './extract-error';
@@ -15,6 +16,7 @@ import { buildPageInput, buildPrompt, type SubjectKind, validateExtraction } fro
 import { isImageSignature, signImageUrl } from './image-signature.util';
 import { sniffImageType } from './image-type.util';
 import { readSite } from './read-site';
+import { ruleAnswer } from './rule-answer.util';
 import { WebFetcher } from './web-fetch';
 
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
@@ -86,15 +88,20 @@ function toHttpsError(error: unknown, cf: string): HttpsError {
   return new HttpsError('failed-precondition', `${cf}: ${code}`, { reason: code });
 }
 
-async function askModel(prompt: string, input: string, cf: string): Promise<unknown> {
+/** The model's answer, or `undefined` when Gemini is not used (budget used up, blocked by the operator, refused by Google). */
+async function askModel(prompt: string, input: string, tenantId: string, cf: string): Promise<{ answer: unknown } | undefined> {
   try {
-    const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-    const response = await ai.models.generateContent({
-      model: OCR_MODEL,
-      contents: input,
-      config: { systemInstruction: prompt, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, temperature: 0 },
+    const result = await askGemini({
+      tenantId,
+      feature: 'webExtract',
+      apiKey: geminiApiKey.value(),
+      request: {
+        model: OCR_MODEL,
+        contents: input,
+        config: { systemInstruction: prompt, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, temperature: 0 },
+      },
     });
-    return JSON.parse(response.text ?? '');
+    return result.blocked ? undefined : { answer: JSON.parse(result.response.text ?? '') };
   } catch (e) {
     // name and status only: the message of a parse error quotes the answer
     logger.warn(`${cf}: model call failed`, { name: (e as Error)?.name, status: (e as { status?: number })?.status });
@@ -111,11 +118,11 @@ export const extractWebAddress = onCall(
     const subjectName = await loadSubjectName(address, cf);
     try {
       const { pages, movedTo } = await readSite(address.url, new WebFetcher());
-      const answer = await askModel(buildPrompt(address.kind, subjectName), buildPageInput(pages), cf);
-      const extraction = validateExtraction(answer, { kind: address.kind, pages, movedTo, today: zurichStoreDate() });
+      const asked = await askModel(buildPrompt(address.kind, subjectName), buildPageInput(pages), address.tenantId, cf);
+      const extraction = validateExtraction(asked ? asked.answer : ruleAnswer(pages), { kind: address.kind, pages, movedTo, today: zurichStoreDate() });
       const imageUrls = [...extraction.imageUrls, ...extraction.persons.flatMap((p) => p.imageUrls)];
       const sign = (url: string): string => signImageUrl(geminiApiKey.value(), address.tenantId, request.data.addressKey, url);
-      return { ...extraction, imageSignatures: Object.fromEntries(imageUrls.map((url) => [url, sign(url)])) };
+      return { ...extraction, imageSignatures: Object.fromEntries(imageUrls.map((url) => [url, sign(url)])), ...(asked ? {} : { withoutAi: true }) };
     } catch (e) {
       throw toHttpsError(e, cf);
     }
