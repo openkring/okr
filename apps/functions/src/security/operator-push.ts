@@ -5,7 +5,7 @@
 // Never throws: it is called from the session path, where detection must fail open.
 import { createHash } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { severityAtLeast } from '@okr/security-event-util';
 import { AppConfigCollection, PersonCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventModel, SecuritySeverity } from '@okr/shared-models';
@@ -16,7 +16,10 @@ import { appendHistory } from './history';
 
 const DEFAULT_THRESHOLD: SecuritySeverity = 'medium';
 const PUSH_INTERVAL_MS = 6 * 60 * 60 * 1000;
-/** `security-counters/<id>`: health of the detection (`sweepAt`, `sweepError`, `pushFailedAt`, `pushFailedEventKey`), ISO times; written with merge. */
+/** a claim is deleted by the Firestore TTL on `expireAt`, long after the 6 h it must hold */
+const CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** `security-counters/<id>`: health of the detection (`sweepAt`, `sweepError`, `pushFailedAt`, `pushFailedEventKey`, and of the watchdog `reported`,
+ *  `watchedSince`), ISO times; written with merge. */
 export const HEALTH_DOC_ID = 'health';
 const MAX_NAME = 40;
 
@@ -77,7 +80,7 @@ function werOf(event: SecurityEventModel, personName: string): string {
 
 /**
  * The push text. Pure. `personName` is the person's name, empty when there is none. Session
- * findings name the person, else login name, uid; the Logbuch clause appears only when the rowing rule fired.
+ * findings name the person, else the login name (never the uid); the Logbuch clause appears only when the rowing rule fired.
  */
 export function pushBodyOf(event: SecurityEventModel, personName: string): string {
   switch (event.type) {
@@ -86,7 +89,7 @@ export function pushBodyOf(event: SecurityEventModel, personName: string): strin
     case 'resetBurst': return `Viele Passwort-Rücksetzungen: ${event.count} Anfragen, ${werOf(event, personName)}`;
     case 'rejectedBurst': return `Ungewöhnlich viele abgewiesene Anfragen: ${event.count} in einer Stunde`;
     case 'detectionDown': return 'Die Sicherheitsüberwachung läuft nicht mehr';
-    default: return sessionBodyOf(event, personName || event.loginName || event.uid || 'Unbekannt');
+    default: return sessionBodyOf(event, personName || event.loginName || 'ein unbekanntes Konto');
   }
 }
 
@@ -117,7 +120,7 @@ async function claimPush(event: SecurityEventModel, nowIso: string): Promise<boo
     const snap = await tx.get(ref);
     const last = String(snap.get('lastPushAt') ?? '');
     if (last && Date.parse(nowIso) - Date.parse(last) < PUSH_INTERVAL_MS) return false;
-    tx.set(ref, { lastPushAt: nowIso, type: event.type });
+    tx.set(ref, { lastPushAt: nowIso, type: event.type, expireAt: Timestamp.fromMillis(Date.parse(nowIso) + CLAIM_TTL_MS) });
     return true;
   });
 }

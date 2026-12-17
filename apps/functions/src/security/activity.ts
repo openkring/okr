@@ -1,6 +1,7 @@
-// The raw, append-only activity log of the security event detection (spec 1.228 §3.4): every
+// The raw activity log of the security event detection (spec 1.228 §3.4): every
 // captured sign-in, session, export, print, role/credential change, admin action and denial
-// roll-up, whether or not a rule fired. Functions write it; no client access.
+// roll-up, whether or not a rule fired. Functions write it; no client access. An entry is changed
+// only to add the country and network of a sign-in (sign-in-check.ts) and by the retention job.
 import { getFirestore } from 'firebase-admin/firestore';
 import { SecurityActivityCollection, SecurityActivityModel } from '@okr/shared-models';
 
@@ -30,7 +31,7 @@ export type ActivityInput = Partial<SecurityActivityModel> & { type: string; ten
 const ALREADY_EXISTS = 6;
 
 /**
- * Appends one activity and returns its key. `at` defaults to now (ISO 8601 UTC with ms).
+ * Adds one activity and returns its key. `at` defaults to now (ISO 8601 UTC with ms).
  * With `id` the doc is created under that id; an existing one stays as it is and gives ''.
  */
 export async function recordActivity(a: ActivityInput, id?: string): Promise<string> {

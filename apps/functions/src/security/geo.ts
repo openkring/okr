@@ -4,6 +4,7 @@
 // database, a slow download, a private address or a corrupt file yields EMPTY_GEO, never an exception.
 import { AddressNotFoundError, Reader, type ReaderModel } from '@maxmind/geoip2-node';
 import { logger } from 'firebase-functions/v2';
+import { safeErrorCode } from '../_shared/error-code';
 import { privateBucket } from '../_storage/private-bucket';
 import { trustedClientIp } from '../forms/client-ip';
 
@@ -105,7 +106,7 @@ export async function geoLookup(ip: string): Promise<Geo> {
     }
     return geo;
   } catch (e) {
-    logger.warn('geoLookup failed', { error: e instanceof Error ? e.message : String(e) });
+    logger.warn(`geoLookup failed (${safeErrorCode(e)})`); // the message may carry the IP
     return EMPTY_GEO;
   }
 }

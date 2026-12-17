@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfigCollection, PersonCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventModel, SecuritySeverity } from '@okr/shared-models';
+import { Timestamp } from 'firebase-admin/firestore';
 import { FakeFirestore } from './testing/firestore-fake';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
-vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => dbRef.current,
+}));
+const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('firebase-functions/v2', async (importOriginal) => ({ ...(await importOriginal<typeof import('firebase-functions/v2')>()), logger: log }));
 const pushMock = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('../srv/push', () => ({ pushToPersons: pushMock.fn }));
 
@@ -20,6 +26,8 @@ const event = (over: Partial<SecurityEventModel> = {}): SecurityEventModel =>
 beforeEach(() => {
   db = new FakeFirestore();
   dbRef.current = db;
+  log.warn.mockReset();
+  log.error.mockReset();
   pushMock.fn.mockReset().mockResolvedValue({ recipients: 1, sent: 1, failed: 0 });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
@@ -28,7 +36,7 @@ beforeEach(() => {
   db.seed(`${UserCollection}/member`, { tenants: ['bka'], roles: { admin: false }, personKey: 'y' });
   db.seed(`${PersonCollection}/p1`, { firstName: 'Anna', lastName: 'Muster' });
 });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 const seedEvent = (e: SecurityEventModel) => db.seed(EV, { ...e, historyCount: 0, historyHash: '' });
 const run = async (over: Partial<SecurityEventModel> = {}): Promise<boolean> => {
@@ -53,7 +61,9 @@ describe('notifyOperators', () => {
     expect(db.dump(EV)).toMatchObject({ lastPushAt: '2026-12-14T10:15:00.000Z' });
     const h = db.dump(`${EV}/history/000001`) as { kind: string; by: string; details: Record<string, string> };
     expect(h).toMatchObject({ kind: 'pushSent', by: 'system:notifyOperators', details: { recipients: '1', sent: '1' } });
-    expect(db.dump(`${SecurityCountersCollection}/${pushClaimIdOf('u1|signInForeign')}`)).toEqual({ lastPushAt: '2026-12-14T10:15:00.000Z', type: 'signInForeign' });
+    expect(db.dump(`${SecurityCountersCollection}/${pushClaimIdOf('u1|signInForeign')}`)).toEqual({
+      lastPushAt: '2026-12-14T10:15:00.000Z', type: 'signInForeign', expireAt: Timestamp.fromDate(new Date('2026-12-21T10:15:00.000Z')),
+    });
   });
 
   it('respects a tenant threshold of low', async () => {
@@ -159,7 +169,7 @@ describe('pushBodyOf for counted findings', () => {
   it('collapses whitespace and control characters of a typed login name and cuts it to 40', () => {
     const body = b('enumeration', { loginName: `  a\n\tb\u0007c   ${'x'.repeat(80)}` });
     const wer = body.split('Namen, ')[1];
-    expect(wer).not.toMatch(/[\u0000-\u001f]|\s{2}/);
+    expect(wer).not.toMatch(/\p{Cc}|\s{2}/u);
     expect(wer.startsWith('a b c')).toBe(true);
     expect(Array.from(wer)).toHaveLength(40);
   });
@@ -170,7 +180,11 @@ describe('pushBodyOf for counted findings', () => {
 
   it('keeps the session text for every other type', () => {
     expect(b('signInForeign', { country: 'DE', asnOrg: 'Telekom' }, 'Anna Muster')).toBe('Ungewöhnliche Sitzung: Anna Muster aus Deutschland (Telekom)');
-    expect(b('unusualSession', { uid: 'u9' })).toContain('Ungewöhnliche Sitzung: u9 ');
+    expect(b('unusualSession', { uid: 'u9', loginName: 'anna' })).toContain('Ungewöhnliche Sitzung: anna aus');
+  });
+
+  it('a session without a person and login name names an unknown account, not the uid', () => {
+    expect(b('unusualSession', { uid: 'u9' })).toBe('Ungewöhnliche Sitzung: ein unbekanntes Konto aus unbekanntem Land');
   });
 });
 
@@ -232,14 +246,29 @@ describe('notifyOperators failures', () => {
     expect(health()).toMatchObject({ pushFailedEventKey: 'e1' });
   });
 
-  it('keeps the health doc merge-only and never throws when recording fails', async () => {
+  it('keeps the health doc merge-only', async () => {
     db.seed(`${SecurityCountersCollection}/${HEALTH_DOC_ID}`, { sweepAt: '2026-12-14T10:00:00.000Z' });
     pushMock.fn.mockResolvedValue({ recipients: 1, sent: 0, failed: 1 });
     await run();
     expect(health()).toMatchObject({ sweepAt: '2026-12-14T10:00:00.000Z', pushFailedEventKey: 'e1' });
-    const spy = vi.spyOn(db, 'collection').mockImplementation(() => { throw new Error('firestore down'); });
-    await expect(notifyOperators(event())).resolves.toBe(false);
-    spy.mockRestore();
+  });
+
+  it('never throws when the failed push cannot be noted on the health doc', async () => {
+    pushMock.fn.mockResolvedValue({ recipients: 1, sent: 0, failed: 1 });
+    const collection = db.collection.bind(db);
+    vi.spyOn(db, 'collection').mockImplementation((path) => {
+      const ref = collection(path);
+      const doc = ref.doc.bind(ref);
+      ref.doc = (id) => {
+        if (id === HEALTH_DOC_ID) throw new Error('firestore down');
+        return doc(id);
+      };
+      return ref;
+    });
+    expect(await run()).toBe(false);
+    expect(log.warn).toHaveBeenLastCalledWith('notifyOperators: push failure not recorded:', expect.any(Error));
+    expect(log.error).not.toHaveBeenCalled(); // caught where it happened, not by the caller
+    expect(claim()).toBeUndefined();
   });
 
   it('a delivered push stays a success when the bookkeeping afterwards fails', async () => {

@@ -18,7 +18,8 @@ vi.mock('@maxmind/geoip2-node', () => ({
 // the GeoLite2 files live in the private bucket only (EULA: no redistribution; the default bucket is public via imgix)
 vi.mock('firebase-admin/storage', () => ({ getStorage: () => { throw new Error('default bucket must not be used'); } }));
 vi.mock('../_storage/private-bucket', () => ({ privateBucket: () => ({ file: (path: string) => ({ download: () => h.download(path) }) }) }));
-vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('firebase-functions/v2', () => ({ logger: log }));
 
 import { EMPTY_GEO, GEO_COUNTRY_PATH, GEO_LOAD_TIMEOUT_MS, clientIpOf, geoLookup, resetGeoCache } from './geo';
 
@@ -84,6 +85,13 @@ describe('geoLookup', () => {
     h.country.mockImplementation(() => { throw new Error('corrupt'); });
     h.asn.mockReturnValue({});
     expect(await geoLookup('bogus')).toEqual(EMPTY_GEO);
+  });
+
+  it('logs the class of an unexpected error only: its message may name the address', async () => {
+    h.country.mockImplementation(() => { throw new TypeError('203.0.113.7 is not valid'); });
+    await geoLookup('203.0.113.7');
+    expect(JSON.stringify(log.warn.mock.calls)).toContain('TypeError');
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('203.0.113.7');
   });
 
   it('loads the databases once per instance', async () => {
