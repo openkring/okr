@@ -144,6 +144,12 @@ describe('planControl', () => {
     expect(ignored.activity).toEqual({ action: 'gemini-unblock', payload: {} });
   });
 
+  it('logs a limit that repeats last month\'s amount, since this month it is applied again', () => {
+    const plan = planControl(control({ raisedLimitChf: 40, raisedMonth: '2026-11' }), usage(AT_LIMIT), { action: 'unblock', limitChf: 40 }, MONTH, AT);
+    expect(plan.control).toMatchObject({ raisedLimitChf: 40, raisedMonth: MONTH });
+    expect(plan.activity).toEqual({ action: 'gemini-unblock', payload: { limitChf: 40 } });
+  });
+
   it('claims the warnings a lowered budget crosses, once', () => {
     const lowered = planControl(control(), usage(BELOW), { action: 'budget', budgetChf: 8 }, MONTH, AT);
     expect(lowered.claimed).toEqual([{ percent: 80, limitChf: 8, at: AT }, { percent: 100, limitChf: 8, at: AT }]);

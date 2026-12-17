@@ -23,13 +23,16 @@ export interface WarningDeps {
   /** Addresses of the operator admins. Empty when there is nobody to mail. */
   recipients(): Promise<string[]>;
   send(to: string, mail: WarningMail): Promise<boolean>;
-  /** Writes the activity row of the news under its fixed id. False when that row exists already: someone mailed it. */
+  /** Creates the claim marker of the news in gemini-control (only the server can write there). False when it exists already. */
   claim(item: NewsItem): Promise<boolean>;
+  /** The activity row of the news, under an automatic id. */
+  logActivity(item: NewsItem): Promise<void>;
 }
 
 /**
  * Mails what is new in the usage document. Ordinary calls end at the first check. Each piece of news is claimed by
- * creating its activity row under a fixed id before anything is sent, so a redelivered event mails nothing. A
+ * creating its marker under a fixed id in gemini-control before anything is sent, so a redelivered event mails nothing
+ * and writes no second activity row. A
  * recipient whose mail fails does not stop the others; nothing here logs an address.
  */
 export async function handleUsageWritten(before: Partial<GeminiUsageDoc> | undefined, after: GeminiUsageDoc | undefined, deps: WarningDeps): Promise<void> {
@@ -50,6 +53,11 @@ export async function handleUsageWritten(before: Partial<GeminiUsageDoc> | undef
     } catch (err) {
       // not claimed, so a redelivery may mail again: better than a missing warning
       logger.error(`${FN}: ${item.action} not claimed`, { message: (err as Error).message });
+    }
+    try {
+      await deps.logActivity(item);
+    } catch (err) {
+      logger.error(`${FN}: ${item.action} not logged`, { message: (err as Error).message });
     }
     toSend.push(item);
   }
@@ -105,17 +113,21 @@ function liveDeps(): WarningDeps {
       return sendMarketplaceMail('kring', await from, { to, subject: mail.subject, content: mail.content }, FN);
     },
     async claim(item) {
-      const at = utcStamp(Date.now(), DateFormat.StoreDateTime);
       try {
-        await db.collection('activities').doc(item.id).create({
-          ...activityRow({ action: item.action, payload: item.payload }, SYSTEM_AUTHOR, at),
-          createdAt: FieldValue.serverTimestamp(),
-        });
+        // the rules deny every client write in gemini-control, so no client can claim in advance; `claim-` never meets `state`
+        await db.collection(GeminiControlCollection).doc(item.claimId).create({ action: item.action, at: FieldValue.serverTimestamp() });
         return true;
       } catch (err) {
         if ((err as { code?: unknown }).code === ALREADY_EXISTS) return false;
         throw err;
       }
+    },
+    async logActivity(item) {
+      const at = utcStamp(Date.now(), DateFormat.StoreDateTime);
+      await db.collection('activities').add({
+        ...activityRow({ action: item.action, payload: item.payload }, SYSTEM_AUTHOR, at),
+        createdAt: FieldValue.serverTimestamp(),
+      });
     },
   };
 }

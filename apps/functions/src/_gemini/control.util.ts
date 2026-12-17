@@ -124,12 +124,14 @@ export function planControl(
   const changed = JSON.stringify(next) !== JSON.stringify(controlWithDefaults(control));
   const claimed = usage ? warningsToClaim(usage, next, at) : [];
   if (!changed) return { control: next, claimed };
+  const was = controlWithDefaults(control);
+  const raiseApplied = next.raisedLimitChf !== was.raisedLimitChf || next.raisedMonth !== was.raisedMonth;
   const activity: ControlActivity =
     req.action === 'budget'
       ? { action: 'gemini-budget', payload: { budgetChf: req.budgetChf } }
       : req.action === 'block'
         ? { action: 'gemini-block', payload: {} }
-        : { action: 'gemini-unblock', payload: next.raisedLimitChf !== controlWithDefaults(control).raisedLimitChf ? { limitChf: next.raisedLimitChf } : {} };
+        : { action: 'gemini-unblock', payload: raiseApplied ? { limitChf: next.raisedLimitChf } : {} };
   return { control: next, claimed, activity };
 }
 

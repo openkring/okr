@@ -94,28 +94,27 @@ describe('newMails', () => {
 });
 
 describe('newsItems', () => {
-  const ids = (items: { id: string }[]) => items.map((i) => i.id);
+  const ids = (items: { claimId: string }[]) => items.map((i) => i.claimId);
 
-  it('has one stable id per limit reached, valid as a document id', () => {
+  it('claims a warning under claim-<month>-<percent>-<limit>, valid as a document id', () => {
+    const [warn] = newsItems(usage(), usage({ warnings: [w80] }), control, URL);
+    expect(warn).toMatchObject({ action: 'gemini-warning', claimId: 'claim-2026-12-80-20' });
     const items = newsItems(undefined, usage({ warnings: [w80, w100] }), control, URL);
     expect(items).toHaveLength(1);
-    expect(items[0].action).toBe('gemini-auto-block');
-    expect(items[0].id).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(items[0]).toMatchObject({ action: 'gemini-auto-block', claimId: 'claim-2026-12-100-20' });
     expect(ids(newsItems(usage(), usage({ warnings: [w100] }), control, URL))).toEqual(ids(items));
   });
 
-  it('the same limit gives the same id, a raised limit another one', () => {
+  it('a raised limit has a claim of its own, also with decimals', () => {
     const raised = { percent: 100 as const, limitChf: 40.5, at: w100.at };
-    const a = newsItems(usage(), usage({ warnings: [w100] }), control, URL)[0].id;
-    const b = newsItems(usage(), usage({ warnings: [raised] }), control, URL)[0].id;
-    expect(a).not.toBe(b);
+    const b = newsItems(usage(), usage({ warnings: [raised] }), control, URL)[0].claimId;
+    expect(b).toBe('claim-2026-12-100-40_5');
     expect(b).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 
-  it('names the 80 % warning and the refused day', () => {
-    expect(newsItems(usage(), usage({ warnings: [w80] }), control, URL)[0]).toMatchObject({ action: 'gemini-warning' });
+  it('claims a refusal per day and never as the control document', () => {
     const refused = newsItems(usage(), usage({ refusedDays: ['20261217'] }), control, URL)[0];
-    expect(refused).toMatchObject({ action: 'gemini-refused' });
-    expect(refused.id).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(refused).toMatchObject({ action: 'gemini-refused', claimId: 'claim-refused-20261217' });
+    expect(refused.claimId).not.toBe('state');
   });
 });

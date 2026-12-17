@@ -34,15 +34,10 @@ export function hasNews(before: Partial<GeminiUsageDoc> | undefined, after: Gemi
   return freshWarnings(before, after).length > 0 || hasFreshRefusal(before, after);
 }
 
-/** True when `after` carries a 100 % warning that `before` did not. */
-export function hasNewLimitReached(before: Partial<GeminiUsageDoc> | undefined, after: GeminiUsageDoc): boolean {
-  return freshWarnings(before, after).some((w) => w.percent === 100);
-}
-
 export interface NewsItem {
   action: 'gemini-warning' | 'gemini-auto-block' | 'gemini-refused';
-  /** Stable per piece of news and a valid document id: the claim row of the trigger. */
-  id: string;
+  /** Document id of the claim marker in gemini-control (never `state`): stable per piece of news, letters, digits, hyphens. */
+  claimId: string;
   payload: Record<string, number | string>;
   mail: WarningMail;
 }
@@ -69,7 +64,7 @@ export function newsItems(
   if (reached) {
     items.push({
       action: 'gemini-auto-block',
-      id: `gemini-auto-block-${after.month}-100-${idPart(reached.limitChf)}`,
+      claimId: `claim-${after.month}-100-${idPart(reached.limitChf)}`,
       payload: { limitChf: reached.limitChf },
       mail: {
         subject: 'Gemini-Kosten: 100 % des Budgets erreicht, Gemini ist gesperrt',
@@ -85,7 +80,7 @@ export function newsItems(
     const percent = warned.limitChf > 0 ? Math.max(80, Math.floor((costChf / warned.limitChf) * 100)) : 80;
     items.push({
       action: 'gemini-warning',
-      id: `gemini-warning-${after.month}-80-${idPart(warned.limitChf)}`,
+      claimId: `claim-${after.month}-80-${idPart(warned.limitChf)}`,
       payload: { percent: 80, limitChf: warned.limitChf },
       mail: {
         subject: 'Gemini-Kosten: 80 % des Budgets erreicht',
@@ -104,7 +99,7 @@ export function newsItems(
     const day = newDays[newDays.length - 1];
     items.push({
       action: 'gemini-refused',
-      id: `gemini-refused-${idPart(day)}`,
+      claimId: `claim-refused-${idPart(day)}`,
       payload: { day },
       mail: {
         subject: 'Google hat Gemini-Anfragen abgelehnt',

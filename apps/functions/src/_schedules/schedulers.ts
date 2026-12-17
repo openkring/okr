@@ -94,7 +94,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'geminiIndexQueue', run: runGeminiIndexQueue },
   // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s). The
   // geminiIndexQueue before it keeps to 120 s as well (one entry is cut after 60 s), so the jobs above, both budgets
-  // and the slot's 540 s leave room for it; it is not cut off mid-letter unless the jobs above take over 300 s together
+  // and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over 240 s together (540 - 180 for the queue - 120)
   { name: 'postVersandReconcile', run: runPostReconcile },
 ];
 
