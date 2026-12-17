@@ -2607,10 +2607,14 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   evidence, decision 10 of 2026-12-17).
 // gap: known-networks — per uid the countries and ASNs a user signed in from (spec 1.228); server-only, entries
 //   older than 90 days are dropped by the retention job. No erasure/export row yet.
-// gap: security-counters — server-only (spec 1.228). Holds hourly rate counters per user or IP (written from Plan B
-//   on; the document id carries a uid or an IP, TTL 7 days), the retention watermarks `retention_<collection>` (a
-//   cutoff timestamp, no personal data) and the push claims `push_<hash>` (the id is a sha256 prefix of subject|type,
-//   the doc holds lastPushAt and the event type). A gap until Plan B decides on an erasure/export row.
+// gap: security-counters — server-only (spec 1.228). Holds the attempt counters of Plan B (failed logins and reset
+//   requests, per account and per IP and hour): the doc carries the uid or the typed login name (an unknown name is
+//   cut to 100 characters, kept as `tenant:name`), or the IP, plus a minute histogram; the document id is a sha256
+//   prefix only. They expire by a Firestore TTL policy on `expireAt` 7 days after the attempt, the sweep's claims
+//   `raised_<hash>` the same way; nothing outlives that, so there is no erasure or export row (same reason as
+//   `webauthn-challenges`). Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal
+//   data), the push claims `push_<hash>` (sha256 prefix of subject|type; lastPushAt and the event type) and the
+//   health doc `health` (ISO times and error codes of the sweep, the push and the watchdog; no personal data).
 // not personal data: cost-allocations — an Umlage rule (1.65 D24): fiscalYear, side, from/to Kostenstelle keys,
 //   title, a fixed amount or a percentage. Club structure, no person.
 // not personal data: commissionEntries — a ledger line (C3 §7): partnerKey, tenantId, band,
