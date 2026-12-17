@@ -85,4 +85,8 @@ describe('withoutFallbackTurns', () => {
     const h = [u('A'), m('B')];
     expect(withoutFallbackTurns(h)).toEqual(h);
   });
+
+  it('does not throw on an entry without text', () => {
+    expect(withoutFallbackTurns([{ role: 'model' } as never, u('A')])).toHaveLength(2);
+  });
 });

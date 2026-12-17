@@ -1,12 +1,13 @@
 import { GeminiIndexQueueCollection, GeminiIndexQueueDoc } from '@okr/shared-models';
 import { DateFormat } from '@okr/shared-util-core';
 import { logger } from 'firebase-functions/v2';
-import { getFirestore } from 'firebase-admin/firestore';
+import { DocumentReference, Transaction, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { createHash } from 'crypto';
-import { geminiApiKey, indexStorageFile } from '../rag/file-store';
+import { geminiApiKey, indexStorageFile, removeFromFileStore } from '../rag/file-store';
+import { errorInfo } from '../rag/index-replace';
 import { geminiClient } from './client';
-import { isGeminiBlocked } from './ask';
+import { isGeminiBlocked, isGeminiRefusal } from './ask';
 import { firestoreGeminiStore } from './store';
 import { monthKey } from '../_gateway/quota';
 import { utcStamp } from './usage.util';
@@ -23,7 +24,12 @@ export interface QueueDeps {
   list(limit: number): Promise<QueueEntry[]>;
   exists(path: string): Promise<boolean>;
   index(e: QueueEntry): Promise<void>;
-  remove(id: string): Promise<void>;
+  /** Takes the document out of the index again (the file went while it was indexed). */
+  unindex(e: QueueEntry): Promise<void>;
+  /** Deletes the entry only if its `queuedAt` is unchanged. */
+  remove(e: QueueEntry): Promise<void>;
+  /** Sets `queuedAt` to now, to the back of the queue, only if it is unchanged. */
+  moveToBack(e: QueueEntry): Promise<void>;
 }
 
 /** A storage path is no valid document id (slashes): a hash of it is, and the same path always queues once. */
@@ -55,13 +61,30 @@ export function makeRunGeminiIndexQueue(deps: QueueDeps): () => Promise<void> {
     const entries = await deps.list(MAX_PER_NIGHT);
     for (const entry of entries) {
       try {
-        if (await deps.exists(entry.storagePath)) await deps.index(entry);
-        await deps.remove(entry.id);
+        if (!(await deps.exists(entry.storagePath))) {
+          await deps.remove(entry);
+          continue;
+        }
+        await deps.index(entry);
+        if (!(await deps.exists(entry.storagePath))) await deps.unindex(entry);
+        await deps.remove(entry);
       } catch (err) {
-        logger.error('gemini index queue: entry failed, kept for the next night', { id: entry.id, message: (err as Error).message });
+        logger.error('gemini index queue: entry failed', { id: entry.id, ...errorInfo(err) });
+        // Google refused the key: every other entry would fail the same way. Entries stay where they are.
+        if (isGeminiRefusal(err)) return;
+        // Behind the newer ones, so an entry that always fails cannot hold them back.
+        await deps.moveToBack(entry).catch((e) => logger.error('gemini index queue: entry not moved', { id: entry.id, ...errorInfo(e) }));
       }
     }
   };
+}
+
+async function ifUnchanged(entry: QueueEntry, change: (ref: DocumentReference) => (tx: Transaction) => void): Promise<void> {
+  const ref = getFirestore().collection(GeminiIndexQueueCollection).doc(entry.id);
+  await getFirestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && (snap.data() as GeminiIndexQueueDoc).queuedAt === entry.queuedAt) change(ref)(tx);
+  });
 }
 
 export const runGeminiIndexQueue = makeRunGeminiIndexQueue({
@@ -78,7 +101,8 @@ export const runGeminiIndexQueue = makeRunGeminiIndexQueue({
     await indexStorageFile(geminiClient(geminiApiKey.value()), getStorage().bucket().name, entry.storagePath, entry.contentType, entry.tenantId);
     await recordIndexed();
   },
-  remove: async (id) => {
-    await getFirestore().collection(GeminiIndexQueueCollection).doc(id).delete();
-  },
+  unindex: (entry) => removeFromFileStore(geminiClient(geminiApiKey.value()), entry.storagePath, entry.tenantId),
+  remove: (entry) => ifUnchanged(entry, (ref) => (tx) => void tx.delete(ref)),
+  moveToBack: (entry) =>
+    ifUnchanged(entry, (ref) => (tx) => void tx.update(ref, { queuedAt: utcStamp(Date.now(), DateFormat.StoreDateTime) })),
 });

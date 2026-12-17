@@ -3,11 +3,11 @@ import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import type { GoogleGenAI } from '@google/genai';
 import * as admin from 'firebase-admin';
-import axios from 'axios';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
+import { errorInfo, isCopyOf, makeReplaceIndexed } from './index-replace';
 import { ragStoreName, SCOPE_METADATA_KEY, scopeFromPath } from './rag-config.util';
 
 export const geminiApiKey = defineSecret('GEMINI_API_KEY');
@@ -48,6 +48,23 @@ export async function getOrCreateFileStore(ai: GoogleGenAI, storeName: string): 
 }
 
 /**
+ * Resource names of the copies of a file in the store: same display name AND same scope
+ * (no metadata = no scope). A same-named file in another folder is another document.
+ */
+async function findStoreCopies(ai: GoogleGenAI, storeResourceName: string, objectName: string): Promise<string[]> {
+    const names: string[] = [];
+    for await (const doc of await ai.fileSearchStores.documents.list({ parent: storeResourceName })) {
+        if (doc.name && isCopyOf(doc, objectName)) names.push(doc.name);
+    }
+    return names;
+}
+
+/** `force` also deletes the document's chunks. */
+async function deleteStoreCopy(ai: GoogleGenAI, name: string): Promise<void> {
+    await ai.fileSearchStores.documents.delete({ name, config: { force: true } });
+}
+
+/**
  * Download a file from Firebase Storage to a temp path and index it in the RAG File Search store.
  */
 export async function indexStorageFile(
@@ -72,15 +89,21 @@ export async function indexStorageFile(
         // therefore only reachable by an unscoped section — which is every section today.
         const scope = scopeFromPath(objectName);
 
-        await ai.fileSearchStores.uploadToFileSearchStore({
-            fileSearchStoreName: storeResourceName,
-            file: tempFilePath,
-            config: {
-                displayName: path.basename(objectName),
-                mimeType: contentType || 'application/octet-stream',
-                ...(scope !== '' ? { customMetadata: [{ key: SCOPE_METADATA_KEY, stringValue: scope }] } : {}),
+        await makeReplaceIndexed({
+            listCopies: () => findStoreCopies(ai, storeResourceName, objectName),
+            upload: async () => {
+                await ai.fileSearchStores.uploadToFileSearchStore({
+                    fileSearchStoreName: storeResourceName,
+                    file: tempFilePath,
+                    config: {
+                        displayName: path.basename(objectName),
+                        mimeType: contentType || 'application/octet-stream',
+                        ...(scope !== '' ? { customMetadata: [{ key: SCOPE_METADATA_KEY, stringValue: scope }] } : {}),
+                    },
+                });
             },
-        });
+            removeCopy: (name) => deleteStoreCopy(ai, name),
+        })();
 
         logger.info(`indexStorageFile: indexed "${objectName}" into store "${storeName}"`);
     } finally {
@@ -89,7 +112,7 @@ export async function indexStorageFile(
 }
 
 /**
- * Remove a file from the RAG File Search store by display name match.
+ * Remove every copy of a file (same display name and scope) from the RAG File Search store.
  */
 export async function removeFromFileStore(
     ai: GoogleGenAI,
@@ -97,25 +120,25 @@ export async function removeFromFileStore(
     tenantId: string,
 ): Promise<void> {
     const storeName = ragStoreName(tenantId);
-    const displayName = path.basename(objectName);
-
     const storeResourceName = await findFileStore(ai, storeName);
     if (!storeResourceName) {
         logger.warn(`removeFromFileStore: store "${storeName}" not found, skipping`);
         return;
     }
 
-    // List documents in the store and delete the matching one via REST (SDK has no delete method)
-    for await (const storeFile of await ai.fileSearchStores.documents.list({ parent: storeResourceName })) {
-        if (storeFile.displayName === displayName && storeFile.name) {
-            const apiKey = geminiApiKey.value();
-            await axios.delete(
-                `https://generativelanguage.googleapis.com/v1beta/${storeFile.name}?key=${apiKey}`,
-            );
-            logger.info(`removeFromFileStore: removed "${displayName}" from store "${storeName}"`);
-            return;
+    const copies = await findStoreCopies(ai, storeResourceName, objectName);
+    if (copies.length === 0) {
+        logger.warn(`removeFromFileStore: file "${path.basename(objectName)}" not found in store "${storeName}"`);
+        return;
+    }
+    let failure: unknown;
+    for (const name of copies) {
+        try {
+            await deleteStoreCopy(ai, name);
+        } catch (err) {
+            logger.error('removeFromFileStore: copy not removed', { name, ...errorInfo(err) });
+            failure ??= err;
         }
     }
-
-    logger.warn(`removeFromFileStore: file "${displayName}" not found in store "${storeName}"`);
+    if (failure) throw failure;
 }

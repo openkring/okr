@@ -1,7 +1,7 @@
 import { ApiError } from '@google/genai';
 import { logger } from 'firebase-functions/v2';
 import { GeminiControlDoc, GeminiUsageDoc } from '@okr/shared-models';
-import { makeAskGemini, makeIsGeminiBlocked } from './ask';
+import { makeAskGemini, makeIsGeminiBlocked, makeRecordGeminiRefusal } from './ask';
 import type { GeminiStore } from './store';
 import { UsageChange, applyAndClaim, applyUsage } from './usage.util';
 
@@ -171,5 +171,15 @@ describe('makeIsGeminiBlocked', () => {
     const broken = memoryStore();
     broken.read.mockRejectedValue(new Error('x'));
     expect(await makeIsGeminiBlocked({ store: broken, now: () => DEC })()).toBe(true);
+  });
+});
+
+describe('makeRecordGeminiRefusal', () => {
+  it('counts one answer without Gemini, with the refused day', async () => {
+    const store = memoryStore();
+    await makeRecordGeminiRefusal({ store, now: () => DEC })({ tenantId: 't1', feature: 'assistant' });
+    expect(store.record).toHaveBeenCalledTimes(1);
+    expect(store.docs['2026-12'].cells['t1']['assistant']?.withoutAi).toBe(1);
+    expect(store.docs['2026-12'].refusedDays).toEqual(['20261216']);
   });
 });

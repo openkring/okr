@@ -2,6 +2,8 @@ import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https
 import type { StorageEvent } from 'firebase-functions/v2/storage';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+import { makeHandleCreated, makeHandleDeleted } from './index-replace';
 import { checkAdminRole, checkAppCheckToken, checkAuthentication, checkStringField, getCallerTenantId } from '@okr/shared-util-functions';
 import { checkWindowQuota, getMonthlyCount, incrementMonthlyCount } from '../_gateway/quota';
 import { AppConfigCollection, DocumentCollection, SectionCollection } from '@okr/shared-models';
@@ -15,8 +17,6 @@ import {
     ragStoreName,
     resolveMaxOutputTokens,
     resolveModel,
-    SCOPE_METADATA_KEY,
-    scopeFromPath,
     scopeMetadataFilter,
     tenantIdFromPath,
 } from './rag-config.util';
@@ -40,23 +40,15 @@ export async function handleRagFileCreated(event: StorageEvent): Promise<void> {
 
     logger.info(`onRagFileCreated: "${objectName}" (${contentType})`);
 
-    try {
+    await makeHandleCreated({
         // Counted as "without AI" nowhere: a queued upload is not a member's question.
-        if (await isGeminiBlocked()) {
-            await enqueueIndex(objectName, contentType, tenantId);
-            return;
-        }
-        try {
-            await indexStorageFile(geminiClient(geminiApiKey.value()), bucketName, objectName, contentType, tenantId);
-        } catch (error: any) {
-            if (!isGeminiRefusal(error)) throw error;
-            await enqueueIndex(objectName, contentType, tenantId);
-            return;
-        }
-        await recordIndexed();
-    } catch (error: any) {
-        logger.error(`onRagFileCreated: failed to index "${objectName}":`, error);
-    }
+        isBlocked: () => isGeminiBlocked(),
+        enqueue: () => enqueueIndex(objectName, contentType, tenantId),
+        index: () => indexStorageFile(geminiClient(geminiApiKey.value()), bucketName, objectName, contentType, tenantId),
+        isRefusal: isGeminiRefusal,
+        recordIndexed,
+        removeQueueEntry: () => removeQueueEntry(objectName),
+    })();
 }
 
 /**
@@ -71,16 +63,11 @@ export async function handleRagFileDeleted(event: StorageEvent): Promise<void> {
 
     logger.info(`onRagFileDeleted: "${objectName}"`);
 
-    // The queue entry goes first and also during a block; a failure there must not keep the index entry.
-    await removeQueueEntry(objectName).catch((error: any) => {
-        logger.error(`onRagFileDeleted: failed to remove queue entry of "${objectName}":`, error);
-    });
-
-    try {
-        await removeFromFileStore(geminiClient(geminiApiKey.value()), objectName, tenantId);
-    } catch (error: any) {
-        logger.error(`onRagFileDeleted: failed to remove "${objectName}":`, error);
-    }
+    await makeHandleDeleted({
+        fileExists: async () => (await getStorage().bucket(event.data.bucket).file(objectName).exists())[0],
+        removeQueueEntry: () => removeQueueEntry(objectName),
+        removeCopies: () => removeFromFileStore(geminiClient(geminiApiKey.value()), objectName, tenantId),
+    })();
 }
 
 // --------------------------------- onCall functions ---------------------------------

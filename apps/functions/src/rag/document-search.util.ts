@@ -77,7 +77,7 @@ function isFallbackAnswer(text: string): boolean {
 export function withoutFallbackTurns(history: RagMessage[]): RagMessage[] {
     const kept: RagMessage[] = [];
     for (const message of history) {
-        if (message.role === 'model' && isFallbackAnswer(message.text)) {
+        if (message?.role === 'model' && isFallbackAnswer(str(message.text))) {
             if (kept.length > 0 && kept[kept.length - 1].role === 'user') kept.pop();
             continue;
         }
