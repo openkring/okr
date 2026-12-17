@@ -8,7 +8,7 @@ vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }
 const pushMock = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('../srv/push', () => ({ pushToPersons: pushMock.fn }));
 
-import { notifyOperators, pushBodyOf, pushClaimIdOf } from './operator-push';
+import { HEALTH_DOC_ID, notifyOperators, pushBodyOf, pushClaimIdOf } from './operator-push';
 
 let db: FakeFirestore;
 const EV = `${SecurityEventCollection}/e1`;
@@ -128,5 +128,123 @@ describe('pushBodyOf', () => {
 
   it('handles an unknown country', () => {
     expect(pushBodyOf(event({ country: '', asnOrg: '' }), 'Anna Muster')).toContain('unbekanntem Land');
+  });
+});
+
+describe('pushBodyOf for counted findings', () => {
+  const b = (type: SecurityEventModel['type'], over: Partial<SecurityEventModel> = {}, person = '') =>
+    pushBodyOf(event({ type, count: 12, personKey: '', loginName: '', uid: '', country: '', asnOrg: '', rules: [], ...over }), person);
+
+  it('has one text per type', () => {
+    expect(b('loginFailedBurst', {}, 'Anna Muster')).toBe('Viele fehlgeschlagene Anmeldungen: 12 Versuche, Anna Muster');
+    expect(b('enumeration', { loginName: 'anna' })).toBe('Jemand probiert Anmeldenamen aus: 12 unbekannte Namen, anna');
+    expect(b('resetBurst', { country: 'DE' })).toBe('Viele Passwort-Rücksetzungen: 12 Anfragen, einem Netz in Deutschland');
+    expect(b('rejectedBurst')).toBe('Ungewöhnlich viele abgewiesene Anfragen: 12 in einer Stunde');
+  });
+
+  it('names the person, else the login name, else the network', () => {
+    expect(b('loginFailedBurst', { loginName: 'anna' }, 'Anna Muster')).toContain('Anna Muster');
+    expect(b('loginFailedBurst', { loginName: 'anna' })).toContain(', anna');
+    expect(b('loginFailedBurst', { country: 'CH' })).toContain('einem Netz in Schweiz');
+    expect(b('loginFailedBurst')).toContain('einem unbekannten Netz');
+  });
+
+  it('never shows the uid', () => {
+    expect(b('loginFailedBurst', { uid: 'secretUid123' })).not.toContain('secretUid123');
+    expect(b('loginFailedBurst', { uid: 'secretUid123' })).toContain('einem unbekannten Netz');
+    expect(b('resetBurst', { uid: 'secretUid123', country: 'DE' })).not.toContain('secretUid123');
+  });
+
+  it('collapses whitespace and control characters of a typed login name and cuts it to 40', () => {
+    const body = b('enumeration', { loginName: `  a\n\tb\u0007c   ${'x'.repeat(80)}` });
+    const wer = body.split('Namen, ')[1];
+    expect(wer).not.toMatch(/[\u0000-\u001f]|\s{2}/);
+    expect(wer.startsWith('a b c')).toBe(true);
+    expect(Array.from(wer)).toHaveLength(40);
+  });
+
+  it('falls back to the network when the login name is only blanks', () => {
+    expect(b('loginFailedBurst', { loginName: ' \n\t ' })).toContain('einem unbekannten Netz');
+  });
+
+  it('keeps the session text for every other type', () => {
+    expect(b('signInForeign', { country: 'DE', asnOrg: 'Telekom' }, 'Anna Muster')).toBe('Ungewöhnliche Sitzung: Anna Muster aus Deutschland (Telekom)');
+    expect(b('unusualSession', { uid: 'u9' })).toContain('Ungewöhnliche Sitzung: u9 ');
+  });
+});
+
+describe('notifyOperators failures', () => {
+  const health = () => db.dump(`${SecurityCountersCollection}/${HEALTH_DOC_ID}`);
+  const claim = () => db.dump(`${SecurityCountersCollection}/${pushClaimIdOf('u1|signInForeign')}`);
+
+  it('a push that reaches no device frees the 6 h window and records pushFailedAt', async () => {
+    pushMock.fn.mockResolvedValue({ recipients: 1, sent: 0, failed: 1 });
+    expect(await run()).toBe(false);
+    expect(claim()).toBeUndefined();
+    expect(health()).toEqual({ pushFailedAt: '2026-12-14T10:15:00.000Z', pushFailedEventKey: 'e1' });
+    expect((db.dump(EV) as { lastPushAt: string }).lastPushAt).toBe('');
+    // the next call may push again
+    pushMock.fn.mockResolvedValue({ recipients: 1, sent: 1, failed: 0 });
+    expect(await notifyOperators(event())).toBe(true);
+  });
+
+  it('a push that throws frees the window and records pushFailedAt', async () => {
+    pushMock.fn.mockRejectedValue(new Error('fcm down'));
+    expect(await run()).toBe(false);
+    expect(claim()).toBeUndefined();
+    expect(health()).toMatchObject({ pushFailedEventKey: 'e1' });
+  });
+
+  it('no operator with a device records pushFailedAt', async () => {
+    pushMock.fn.mockResolvedValue({ recipients: 0, sent: 0, failed: 0 });
+    expect(await run()).toBe(false);
+    expect(health()).toMatchObject({ pushFailedEventKey: 'e1' });
+  });
+
+  it('no operator at all records pushFailedAt', async () => {
+    db = new FakeFirestore();
+    dbRef.current = db;
+    expect(await run()).toBe(false);
+    expect(health()).toEqual({ pushFailedAt: '2026-12-14T10:15:00.000Z', pushFailedEventKey: 'e1' });
+  });
+
+  it('an event below the threshold records nothing', async () => {
+    expect(await run({ severity: 'low' })).toBe(false);
+    expect(health()).toBeUndefined();
+  });
+
+  it('a window that is already claimed records nothing', async () => {
+    expect(await run()).toBe(true);
+    vi.setSystemTime(new Date('2026-12-14T10:20:00.000Z'));
+    expect(await notifyOperators(event())).toBe(false);
+    expect(health()).toBeUndefined();
+  });
+
+  it('does not free a window that another push claimed meanwhile', async () => {
+    pushMock.fn.mockImplementation(async () => {
+      // while this push is in flight, another one took over the claim
+      db.seed(`${SecurityCountersCollection}/${pushClaimIdOf('u1|signInForeign')}`, { lastPushAt: '2026-12-14T10:15:00.500Z', type: 'signInForeign' });
+      return { recipients: 1, sent: 0, failed: 1 };
+    });
+    expect(await run()).toBe(false);
+    expect(claim()).toMatchObject({ lastPushAt: '2026-12-14T10:15:00.500Z' });
+    expect(health()).toMatchObject({ pushFailedEventKey: 'e1' });
+  });
+
+  it('keeps the health doc merge-only and never throws when recording fails', async () => {
+    db.seed(`${SecurityCountersCollection}/${HEALTH_DOC_ID}`, { sweepAt: '2026-12-14T10:00:00.000Z' });
+    pushMock.fn.mockResolvedValue({ recipients: 1, sent: 0, failed: 1 });
+    await run();
+    expect(health()).toMatchObject({ sweepAt: '2026-12-14T10:00:00.000Z', pushFailedEventKey: 'e1' });
+    const spy = vi.spyOn(db, 'collection').mockImplementation(() => { throw new Error('firestore down'); });
+    await expect(notifyOperators(event())).resolves.toBe(false);
+    spy.mockRestore();
+  });
+
+  it('a delivered push stays a success when the bookkeeping afterwards fails', async () => {
+    // no event doc: the history append and the lastPushAt update both fail
+    expect(await notifyOperators(event())).toBe(true);
+    expect(claim()).toMatchObject({ lastPushAt: '2026-12-14T10:15:00.000Z' });
+    expect(health()).toBeUndefined();
   });
 });

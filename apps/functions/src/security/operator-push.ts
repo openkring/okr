@@ -16,6 +16,9 @@ import { appendHistory } from './history';
 
 const DEFAULT_THRESHOLD: SecuritySeverity = 'medium';
 const PUSH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** `security-counters/<id>`: health of the detection (`sweepAt`, `sweepError`, `pushFailedAt`, `pushFailedEventKey`), ISO times; written with merge. */
+export const HEALTH_DOC_ID = 'health';
+const MAX_NAME = 40;
 
 async function thresholdOf(event: SecurityEventModel): Promise<SecuritySeverity> {
   const tenantId = event.tenants[0];
@@ -39,15 +42,14 @@ async function operatorPersonKeys(): Promise<string[]> {
   return [...new Set(keys)];
 }
 
+/** The person's name; empty when the event has no person or it cannot be read. */
 async function personNameOf(event: SecurityEventModel): Promise<string> {
-  const fallback = event.loginName || event.uid || 'Unbekannt';
-  if (!event.personKey) return fallback;
+  if (!event.personKey) return '';
   try {
     const snap = await getFirestore().collection(PersonCollection).doc(event.personKey).get();
-    const name = `${snap.get('firstName') ?? ''} ${snap.get('lastName') ?? ''}`.trim();
-    return name || fallback;
+    return `${snap.get('firstName') ?? ''} ${snap.get('lastName') ?? ''}`.trim();
   } catch {
-    return fallback;
+    return '';
   }
 }
 
@@ -60,8 +62,34 @@ function countryName(code: string): string {
   }
 }
 
-/** The push text. Pure; the Logbuch clause appears only when the rowing rule fired. */
+/** Text typed by an attacker may reach the push: whitespace and control characters collapse, 40 characters at most. */
+function tidy(text: string): string {
+  return Array.from(text.replace(/[\s\p{Cc}]+/gu, ' ').trim()).slice(0, MAX_NAME).join('').trim();
+}
+
+/** Who a counted finding concerns: the person, else the login name, else the network (never the uid). */
+function werOf(event: SecurityEventModel, personName: string): string {
+  const name = tidy(personName) || tidy(event.loginName ?? '');
+  if (name) return name;
+  const country = countryName(event.country);
+  return country ? `einem Netz in ${country}` : 'einem unbekannten Netz';
+}
+
+/**
+ * The push text. Pure. `personName` is the person's name, empty when there is none. Session
+ * findings name the person, else login name, uid; the Logbuch clause appears only when the rowing rule fired.
+ */
 export function pushBodyOf(event: SecurityEventModel, personName: string): string {
+  switch (event.type) {
+    case 'loginFailedBurst': return `Viele fehlgeschlagene Anmeldungen: ${event.count} Versuche, ${werOf(event, personName)}`;
+    case 'enumeration': return `Jemand probiert Anmeldenamen aus: ${event.count} unbekannte Namen, ${werOf(event, personName)}`;
+    case 'resetBurst': return `Viele Passwort-Rücksetzungen: ${event.count} Anfragen, ${werOf(event, personName)}`;
+    case 'rejectedBurst': return `Ungewöhnlich viele abgewiesene Anfragen: ${event.count} in einer Stunde`;
+    default: return sessionBodyOf(event, personName || event.loginName || event.uid || 'Unbekannt');
+  }
+}
+
+function sessionBodyOf(event: SecurityEventModel, personName: string): string {
   const country = countryName(event.country);
   const where = country ? `aus ${country}` : 'aus unbekanntem Land';
   const network = event.asnOrg ? ` (${event.asnOrg})` : '';
@@ -80,50 +108,94 @@ export function pushSubjectOf(event: Pick<SecurityEventModel, 'dedupeKey' | 'uid
 export const pushClaimIdOf = (subjectType: string): string =>
   `push_${createHash('sha256').update(subjectType).digest('hex').slice(0, 16)}`;
 
-/** Claims the 6 h window of (subject, type); false when another push already holds it. */
+/** Claims the 6 h window of (subject, type) at `nowIso`; false when another push already holds it. */
 async function claimPush(event: SecurityEventModel, nowIso: string): Promise<boolean> {
   const db = getFirestore();
   const ref = db.collection(SecurityCountersCollection).doc(pushClaimIdOf(pushSubjectOf(event)));
-  const claimed = await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const last = String(snap.get('lastPushAt') ?? '');
     if (last && Date.parse(nowIso) - Date.parse(last) < PUSH_INTERVAL_MS) return false;
     tx.set(ref, { lastPushAt: nowIso, type: event.type });
     return true;
   });
-  if (claimed) {
-    // info only: the claim doc decides
-    try {
-      await db.collection(SecurityEventCollection).doc(event.okey).update({ lastPushAt: nowIso });
-    } catch (err) {
-      logger.warn('notifyOperators: lastPushAt not recorded on the event:', err);
-    }
-  }
-  return claimed;
 }
 
-/** True when a push went out. Never throws. */
+/** Frees the window claimed at `nowIso`, but only while the claim still carries it: a push that claimed it meanwhile keeps it. Never throws. */
+async function releasePush(event: SecurityEventModel, nowIso: string): Promise<void> {
+  try {
+    const db = getFirestore();
+    const ref = db.collection(SecurityCountersCollection).doc(pushClaimIdOf(pushSubjectOf(event)));
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists && snap.get('lastPushAt') === nowIso) tx.delete(ref);
+    });
+  } catch (err) {
+    logger.warn('notifyOperators: push window not freed:', err);
+  }
+}
+
+/** Notes a failed push on the health doc (read by the watchdog). Never throws. */
+async function recordPushFailed(event: SecurityEventModel): Promise<void> {
+  try {
+    await getFirestore().collection(SecurityCountersCollection).doc(HEALTH_DOC_ID)
+      .set({ pushFailedAt: new Date().toISOString(), pushFailedEventKey: event.okey }, { merge: true });
+  } catch (err) {
+    logger.warn('notifyOperators: push failure not recorded:', err);
+  }
+}
+
+/** Bookkeeping after a delivered push: it went out, so a failure here must not read as a failed push. */
+async function recordPushSent(event: SecurityEventModel, nowIso: string, recipients: number, sent: number, failed: number): Promise<void> {
+  try {
+    await getFirestore().collection(SecurityEventCollection).doc(event.okey).update({ lastPushAt: nowIso });
+    await appendHistory(event.okey, {
+      by: 'system:notifyOperators', kind: 'pushSent', text: `Push an ${recipients} Operator(en), ${sent} Gerät(e) erreicht`,
+      details: { recipients: String(recipients), sent: String(sent), failed: String(failed) },
+    });
+  } catch (err) {
+    logger.warn('notifyOperators: push sent, but not recorded on the event:', err);
+  }
+}
+
+/**
+ * True when a push went out. Never throws. A push that fails after the threshold check (no operator,
+ * no device reached, an exception) frees its 6 h window so the next raise retries, and is noted on the
+ * health doc. Below the threshold, or with the window held by another push, nothing is recorded.
+ */
 export async function notifyOperators(event: SecurityEventModel): Promise<boolean> {
+  let claimedAt = '';
   try {
     if (!severityAtLeast(event.severity, await thresholdOf(event))) return false;
-    const recipients = await operatorPersonKeys();
-    if (recipients.length === 0) return false;
-    if (!(await claimPush(event, new Date().toISOString()))) return false;
-    const body = pushBodyOf(event, await personNameOf(event));
-    const res = await pushToPersons(recipients, {
-      type: 'security', tenantId: OPERATOR_TENANT_ID, title: 'Sicherheitshinweis', body,
-      url: `/operator/security/${event.okey}`, channelId: `security-${event.okey}`,
-    }, 'notifyOperators');
-    const sent = res?.sent ?? 0;
-    if (sent === 0) {
-      logger.warn(`notifyOperators: no push delivered for ${event.okey} (${recipients.length} operator(s), ${res?.failed ?? 0} failed)`);
+    try {
+      const recipients = await operatorPersonKeys();
+      if (recipients.length === 0) {
+        await recordPushFailed(event);
+        return false;
+      }
+      const nowIso = new Date().toISOString();
+      if (!(await claimPush(event, nowIso))) return false;
+      claimedAt = nowIso;
+      const body = pushBodyOf(event, await personNameOf(event));
+      const res = await pushToPersons(recipients, {
+        type: 'security', tenantId: OPERATOR_TENANT_ID, title: 'Sicherheitshinweis', body,
+        url: `/operator/security/${event.okey}`, channelId: `security-${event.okey}`,
+      }, 'notifyOperators');
+      const sent = res?.sent ?? 0;
+      if (sent === 0) {
+        logger.warn(`notifyOperators: no push delivered for ${event.okey} (${recipients.length} operator(s), ${res?.failed ?? 0} failed)`);
+        await releasePush(event, claimedAt);
+        await recordPushFailed(event);
+        return false;
+      }
+      await recordPushSent(event, claimedAt, recipients.length, sent, res.failed);
+      return true;
+    } catch (err) {
+      logger.error('notifyOperators failed:', err);
+      if (claimedAt) await releasePush(event, claimedAt);
+      await recordPushFailed(event);
       return false;
     }
-    await appendHistory(event.okey, {
-      by: 'system:notifyOperators', kind: 'pushSent', text: `Push an ${recipients.length} Operator(en), ${sent} Gerät(e) erreicht`,
-      details: { recipients: String(recipients.length), sent: String(sent), failed: String(res.failed) },
-    });
-    return true;
   } catch (err) {
     logger.error('notifyOperators failed:', err);
     return false;

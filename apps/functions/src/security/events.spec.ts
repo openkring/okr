@@ -9,6 +9,7 @@ vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }
 import { MAX_ACTIVITY_KEYS, dedupeKeyOf, raiseEvent } from './events';
 import type { RaiseEventInput } from './events';
 import { verifyHistory } from './history';
+import { zurichStoreDateTime } from '@okr/shared-util-core';
 
 let db: FakeFirestore;
 beforeEach(() => {
@@ -182,5 +183,50 @@ describe('raiseEvent activityKeys cap', () => {
     expect(e.activityKeys.slice(-2)).toEqual(['new1', 'new2']);
     expect(e.activityKeys[0]).toBe('a0002');
     expect(e.count).toBe(MAX_ACTIVITY_KEYS + 2);
+  });
+});
+
+describe('raiseEvent with a counted finding', () => {
+  const burst = (over: Partial<RaiseEventInput> = {}): RaiseEventInput =>
+    input({ type: 'loginFailedBurst', subject: '203.0.113.7', fields: { ip: '203.0.113.7' }, ...over });
+
+  it('a new event takes the given count', async () => {
+    await raiseEvent(burst({ count: 7 }));
+    expect(events()[0].count).toBe(7);
+  });
+
+  it('an aggregated event keeps the larger of stored and given count', async () => {
+    await raiseEvent(burst({ count: 5 }));
+    await raiseEvent(burst({ count: 3, activityKey: 'a2' }));
+    expect(events()[0].count).toBe(5);
+    await raiseEvent(burst({ count: 9, activityKey: 'a3' }));
+    expect(events()).toHaveLength(1);
+    expect(events()[0].count).toBe(9);
+  });
+
+  it('without count it still adds one', async () => {
+    await raiseEvent(burst());
+    await raiseEvent(burst({ activityKey: 'a2' }));
+    expect(events()[0].count).toBe(2);
+  });
+
+  it('a handled event is followed by a new event with the given count', async () => {
+    const r1 = await raiseEvent(burst({ count: 5 }));
+    db.tamper(`${SecurityEventCollection}/${r1.eventKey}`, { status: 'acknowledged' });
+    const r2 = await raiseEvent(burst({ count: 8, activityKey: 'a2' }));
+    expect(r2.created).toBe(true);
+    expect(events().find((e) => e.id === r2.eventKey)?.count).toBe(8);
+  });
+
+  it('at decides the dedupe hour, createdAt is the time of raising', async () => {
+    const r1 = await raiseEvent(burst({ count: 5, at: new Date('2026-12-14T09:50:00.000Z') }));
+    const [e] = events();
+    expect(e.dedupeKey).toMatch(/\|loginFailedBurst\|2026121409$/);
+    expect(e.createdAt).toBe(zurichStoreDateTime(new Date('2026-12-14T10:15:00.000Z')));
+    // the same hour of the last attempt aggregates; the hour of «now» is a different event
+    const r2 = await raiseEvent(burst({ count: 6, at: new Date('2026-12-14T09:55:00.000Z'), activityKey: 'a2' }));
+    expect(r2.eventKey).toBe(r1.eventKey);
+    const r3 = await raiseEvent(burst({ count: 2, activityKey: 'a3' }));
+    expect(r3.eventKey).not.toBe(r1.eventKey);
   });
 });

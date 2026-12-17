@@ -22,6 +22,10 @@ export interface RaiseEventInput {
   score: number;
   activityKey: string;
   fields: Partial<SecurityEventModel>; // uid, personKey, loginName, ip, country, asn, asnOrg, userAgent, details
+  /** Absolute number of attempts of a counted finding (sweep): a new event takes it, an open one keeps the larger. Absent: one more. */
+  count?: number;
+  /** Time of the last attempt: decides the dedupe hour (default now). `createdAt` stays the time of raising. */
+  at?: Date;
 }
 
 const BY = 'system:raiseEvent';
@@ -43,7 +47,7 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
   // an anonymous subject is an IP: it never enters the dedupe key (stored on the event and in the
   // hash-chained history, where the 90-day clearing cannot reach it) — a hash prefix stands in
   const subject = input.fields.uid ? input.subject : createHash('sha256').update(input.subject).digest('hex').slice(0, 16);
-  const dedupeKey = dedupeKeyOf(subject, input.type, now);
+  const dedupeKey = dedupeKeyOf(subject, input.type, input.at ?? now);
   const keyedRef = events.doc(eventIdOf(dedupeKey));
 
   const outcome = await db.runTransaction(async (tx) => {
@@ -69,7 +73,7 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
     if (target && prev) {
       const score = Math.max(prev.score ?? 0, input.score);
       const severity = severityOf(score);
-      const count = (prev.count ?? 1) + 1;
+      const count = input.count === undefined ? (prev.count ?? 1) + 1 : Math.max(prev.count ?? 1, input.count);
       const activityKeys = [...(prev.activityKeys ?? [])];
       if (!activityKeys.includes(input.activityKey)) activityKeys.push(input.activityKey);
       if (activityKeys.length > MAX_ACTIVITY_KEYS) activityKeys.splice(0, activityKeys.length - MAX_ACTIVITY_KEYS);
@@ -93,7 +97,7 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
       severity,
       rules: [...new Set(input.rules)],
       activityKeys: [input.activityKey],
-      count: 1,
+      count: input.count ?? 1,
       status: 'open',
       dedupeKey,
       createdAt: zurichStoreDateTime(now),
@@ -112,13 +116,13 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
     model.historyHash = created.hash;
     tx.set(ref, toSecurityDoc(model));
     tx.set(ref.collection(SecurityEventHistoryCollection).doc(historyId(1)), { ...created });
-    return { eventKey: ref.id, created: true, severity, prevCount: 0, prevScore: 0, count: 1, score: input.score };
+    return { eventKey: ref.id, created: true, severity, prevCount: 0, prevScore: 0, count: model.count, score: input.score };
   });
 
   const entries: HistoryInput[] = [];
   if (!outcome.created) {
     // an event only aggregates within its own hour, so «once per event» is «at most once per hour»
-    if (outcome.prevCount === 1) {
+    if (outcome.prevCount === 1 && outcome.count > 1) {
       entries.push({ by: BY, kind: 'countIncreased', text: `Anzahl ${outcome.prevCount} → ${outcome.count}`,
         details: { from: String(outcome.prevCount), to: String(outcome.count) } });
     }
