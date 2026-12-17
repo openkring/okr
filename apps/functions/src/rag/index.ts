@@ -1,20 +1,17 @@
 import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import type { StorageEvent } from 'firebase-functions/v2/storage';
-import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
-import { GoogleGenAI } from '@google/genai';
-import * as admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
-import axios from 'axios';
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import { tmpdir } from 'os';
-import { randomUUID } from 'crypto';
 import { checkAdminRole, checkAppCheckToken, checkAuthentication, checkStringField, getCallerTenantId } from '@okr/shared-util-functions';
 import { checkWindowQuota, getMonthlyCount, incrementMonthlyCount } from '../_gateway/quota';
-import { AppConfigCollection, SectionCollection } from '@okr/shared-models';
+import { AppConfigCollection, DocumentCollection, SectionCollection } from '@okr/shared-models';
+import { askGemini, geminiClient, isGeminiBlocked, isGeminiRefusal, recordGeminiRefusal } from '../_gemini';
+import { enqueueIndex, recordIndexed, removeQueueEntry } from '../_gemini/index-queue';
+import { SearchableDoc, WITHOUT_AI_FOUND, WITHOUT_AI_NONE, docsInScope, searchDocuments, withoutFallbackTurns } from './document-search.util';
+import { findFileStore, geminiApiKey, getOrCreateFileStore, indexStorageFile, removeFromFileStore } from './file-store';
 import {
     defaultSystemPrompt,
+    normalizeScope,
     ragStoreName,
     resolveMaxOutputTokens,
     resolveModel,
@@ -23,118 +20,6 @@ import {
     scopeMetadataFilter,
     tenantIdFromPath,
 } from './rag-config.util';
-
-const geminiApiKey = defineSecret('GEMINI_API_KEY');
-
-// --------------------------------- helpers ---------------------------------
-
-/**
- * Resource name of an existing file search store, by display name, or null if there is
- * none. Read paths use this rather than `getOrCreateFileStore`: a query must never mint
- * a store as a side effect.
- */
-async function findFileStore(ai: GoogleGenAI, storeName: string): Promise<string | null> {
-    for await (const store of await ai.fileSearchStores.list()) {
-        if (store.displayName === storeName && store.name) {
-            return store.name;
-        }
-    }
-    return null;
-}
-
-/**
- * Gets the resource name of an existing file search store by display name,
- * or creates one if it doesn't exist.
- * Returns the store resource name.
- */
-async function getOrCreateFileStore(ai: GoogleGenAI, storeName: string): Promise<string> {
-    logger.info(`getOrCreateFileStore: looking up store "${storeName}"`);
-
-    const existing = await findFileStore(ai, storeName);
-    if (existing) return existing;
-
-    logger.info(`getOrCreateFileStore: creating new store "${storeName}"`);
-    const created = await ai.fileSearchStores.create({
-        config: { displayName: storeName },
-    });
-    if (!created.name) {
-        throw new HttpsError('internal', `Store "${storeName}" was created but returned no resource name`);
-    }
-    return created.name;
-}
-
-/**
- * Download a file from Firebase Storage to a temp path and index it in the RAG File Search store.
- */
-async function indexStorageFile(
-    ai: GoogleGenAI,
-    bucketName: string,
-    objectName: string,
-    contentType: string,
-    tenantId: string,
-): Promise<void> {
-    const storeName = ragStoreName(tenantId);
-    const storeResourceName = await getOrCreateFileStore(ai, storeName);
-
-    const bucket = admin.storage().bucket(bucketName);
-    const file = bucket.file(objectName);
-    const tempFilePath = path.join(tmpdir(), `${randomUUID()}-${path.basename(objectName)}`);
-
-    try {
-        await file.download({ destination: tempFilePath });
-
-        // Index the folder path as `scope` metadata so a section can restrict retrieval via
-        // RagConfig.documentScope. Files uploaded flat into rag/ carry no scope and are
-        // therefore only reachable by an unscoped section — which is every section today.
-        const scope = scopeFromPath(objectName);
-
-        await ai.fileSearchStores.uploadToFileSearchStore({
-            fileSearchStoreName: storeResourceName,
-            file: tempFilePath,
-            config: {
-                displayName: path.basename(objectName),
-                mimeType: contentType || 'application/octet-stream',
-                ...(scope !== '' ? { customMetadata: [{ key: SCOPE_METADATA_KEY, stringValue: scope }] } : {}),
-            },
-        });
-
-        logger.info(`indexStorageFile: indexed "${objectName}" into store "${storeName}"`);
-    } finally {
-        await fs.unlink(tempFilePath).catch(() => undefined);
-    }
-}
-
-/**
- * Remove a file from the RAG File Search store by display name match.
- */
-async function removeFromFileStore(
-    ai: GoogleGenAI,
-    objectName: string,
-    tenantId: string,
-): Promise<void> {
-    const storeName = ragStoreName(tenantId);
-    const displayName = path.basename(objectName);
-
-    const storeResourceName = await findFileStore(ai, storeName);
-    if (!storeResourceName) {
-        logger.warn(`removeFromFileStore: store "${storeName}" not found, skipping`);
-        return;
-    }
-
-    // List documents in the store and delete the matching one via REST (SDK has no delete method)
-    for await (const storeFile of await ai.fileSearchStores.documents.list({ parent: storeResourceName })) {
-        if (storeFile.displayName === displayName && storeFile.name) {
-            const apiKey = geminiApiKey.value();
-            await axios.delete(
-                `https://generativelanguage.googleapis.com/v1beta/${storeFile.name}?key=${apiKey}`,
-            );
-            logger.info(`removeFromFileStore: removed "${displayName}" from store "${storeName}"`);
-            return;
-        }
-    }
-
-    logger.warn(`removeFromFileStore: file "${displayName}" not found in store "${storeName}"`);
-}
 
 // --------------------------------- Storage triggers ---------------------------------
 
@@ -156,8 +41,19 @@ export async function handleRagFileCreated(event: StorageEvent): Promise<void> {
     logger.info(`onRagFileCreated: "${objectName}" (${contentType})`);
 
     try {
-        const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-        await indexStorageFile(ai, bucketName, objectName, contentType, tenantId);
+        // Counted as "without AI" nowhere: a queued upload is not a member's question.
+        if (await isGeminiBlocked()) {
+            await enqueueIndex(objectName, contentType, tenantId);
+            return;
+        }
+        try {
+            await indexStorageFile(geminiClient(geminiApiKey.value()), bucketName, objectName, contentType, tenantId);
+        } catch (error: any) {
+            if (!isGeminiRefusal(error)) throw error;
+            await enqueueIndex(objectName, contentType, tenantId);
+            return;
+        }
+        await recordIndexed();
     } catch (error: any) {
         logger.error(`onRagFileCreated: failed to index "${objectName}":`, error);
     }
@@ -175,9 +71,13 @@ export async function handleRagFileDeleted(event: StorageEvent): Promise<void> {
 
     logger.info(`onRagFileDeleted: "${objectName}"`);
 
+    // The queue entry goes first and also during a block; a failure there must not keep the index entry.
+    await removeQueueEntry(objectName).catch((error: any) => {
+        logger.error(`onRagFileDeleted: failed to remove queue entry of "${objectName}":`, error);
+    });
+
     try {
-        const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-        await removeFromFileStore(ai, objectName, tenantId);
+        await removeFromFileStore(geminiClient(geminiApiKey.value()), objectName, tenantId);
     } catch (error: any) {
         logger.error(`onRagFileDeleted: failed to remove "${objectName}":`, error);
     }
@@ -205,7 +105,7 @@ export const getOrCreateStore = onCall(
         checkAppCheckToken(request as any, CF_NAME);
         await checkAdminRole(request as any, CF_NAME);
         const tenantId = await getCallerTenantId(request as any, CF_NAME);
-        const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
+        const ai = geminiClient(geminiApiKey.value());
         const name = await getOrCreateFileStore(ai, ragStoreName(tenantId));
         return { success: true, storeName: name };
     },
@@ -242,6 +142,8 @@ interface ResolvedRagConfig {
     model: string;
     systemPrompt: string;
     metadataFilter?: string;
+    /** The section's scope, trimmed; what the fallback search compares document folders with. */
+    documentScope?: string;
     maxOutputTokens?: number;
 }
 
@@ -276,6 +178,7 @@ async function resolveConfig(tenantId: string, sectionKey: string | undefined): 
         model: resolveModel(properties['model']),
         systemPrompt,
         metadataFilter: scopeMetadataFilter(properties['documentScope']),
+        documentScope: normalizeScope(properties['documentScope']),
         maxOutputTokens: resolveMaxOutputTokens(properties['maxTokens']),
     };
 }
@@ -288,6 +191,27 @@ export interface RagSource {
 export interface RagResponse {
     answer: string;
     sources: RagSource[];
+    /** Set when the answer came from a plain document search, without Gemini. Old clients ignore it. */
+    withoutAi?: true;
+}
+
+/**
+ * Answer a question by matching its words against the tenant's assistant documents. The candidates
+ * come from Firestore for the caller's tenant, never from the request. Firestore allows one
+ * array-contains per query, so the `rag` folder is filtered in memory.
+ */
+async function answerWithoutGemini(tenantId: string, question: string, scope: string | undefined): Promise<RagResponse> {
+    const snap = await getFirestore()
+        .collection(DocumentCollection)
+        .where('tenants', 'array-contains', tenantId)
+        .where('isArchived', '==', false)
+        .select('title', 'description', 'tags', 'fullPath', 'folderKeys')
+        .get();
+    const candidates = snap.docs
+        .map((d) => d.data())
+        .filter((d) => Array.isArray(d['folderKeys']) && d['folderKeys'].includes('rag')) as SearchableDoc[];
+    const sources = searchDocuments(question, docsInScope(candidates, tenantId, scope));
+    return { answer: sources.length > 0 ? WITHOUT_AI_FOUND : WITHOUT_AI_NONE, sources, withoutAi: true };
 }
 
 /**
@@ -336,6 +260,10 @@ export const queryRag = onCall(
         // monthly cap. Both before the SDK call — that is the one that costs money.
         const nowMs = Date.now();
         await checkWindowQuota(RAG_PROVIDER_ID, { tenantId, uid: request.auth?.uid ?? null, isAdmin: false }, RAG_WINDOW);
+        // A block needs neither the monthly cap nor the store; the answer is a document search.
+        if (await isGeminiBlocked({ tenantId, feature: 'assistant' })) {
+            return answerWithoutGemini(tenantId, question, config.documentScope);
+        }
         if (await getMonthlyCount(RAG_PROVIDER_ID, nowMs) >= RAG_MONTHLY_CAP) {
             logger.warn(`${CF_NAME}: monthly cap reached`, { cap: RAG_MONTHLY_CAP });
             throw new HttpsError('resource-exhausted',
@@ -343,9 +271,16 @@ export const queryRag = onCall(
         }
 
         try {
-            const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
+            const ai = geminiClient(geminiApiKey.value());
             // Look up only — a query must not create an (empty) store as a side effect.
-            const storeResourceName = await findFileStore(ai, storeName);
+            let storeResourceName: string | null;
+            try {
+                storeResourceName = await findFileStore(ai, storeName);
+            } catch (error: any) {
+                if (!isGeminiRefusal(error)) throw error;
+                await recordGeminiRefusal({ tenantId, feature: 'assistant' });
+                return answerWithoutGemini(tenantId, question, config.documentScope);
+            }
             if (!storeResourceName) {
                 logger.warn(`${CF_NAME}: no RAG store "${storeName}" for tenant ${tenantId}`);
                 throw new HttpsError('failed-precondition',
@@ -353,24 +288,32 @@ export const queryRag = onCall(
             }
 
             const contents = [
-                ...history.map(m => ({ role: m.role, parts: [{ text: m.text }] })),
+                ...withoutFallbackTurns(history).map(m => ({ role: m.role, parts: [{ text: m.text }] })),
                 { role: 'user' as const, parts: [{ text: question }] },
             ];
 
-            const response = await ai.models.generateContent({
-                model: config.model,
-                contents,
-                config: {
-                    systemInstruction: config.systemPrompt,
-                    tools: [{
-                        fileSearch: {
-                            fileSearchStoreNames: [storeResourceName],
-                            ...(config.metadataFilter ? { metadataFilter: config.metadataFilter } : {}),
-                        },
-                    }],
-                    ...(config.maxOutputTokens ? { maxOutputTokens: config.maxOutputTokens } : {}),
+            const result = await askGemini({
+                tenantId,
+                feature: 'assistant',
+                apiKey: geminiApiKey.value(),
+                request: {
+                    model: config.model,
+                    contents,
+                    config: {
+                        systemInstruction: config.systemPrompt,
+                        tools: [{
+                            fileSearch: {
+                                fileSearchStoreNames: [storeResourceName],
+                                ...(config.metadataFilter ? { metadataFilter: config.metadataFilter } : {}),
+                            },
+                        }],
+                        ...(config.maxOutputTokens ? { maxOutputTokens: config.maxOutputTokens } : {}),
+                    },
                 },
             });
+            // Blocked between the check above and the call, or Google refused: same answer as a block.
+            if (result.blocked) return answerWithoutGemini(tenantId, question, config.documentScope);
+            const response = result.response;
 
             await incrementMonthlyCount(RAG_PROVIDER_ID, nowMs);
 

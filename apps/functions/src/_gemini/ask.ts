@@ -26,6 +26,11 @@ export interface AskDeps {
 /** Google's "pay up" and "quota" answers: the key is refused for the rest of the day. */
 const REFUSED_STATUS = [402, 429];
 
+/** True when Google refused the key (402/429): treated like a block. */
+export function isGeminiRefusal(err: unknown): boolean {
+  return err instanceof ApiError && REFUSED_STATUS.includes(err.status);
+}
+
 /**
  * Never throws: counting must not cost a member their answer. A commit whose reply was lost and is then retried is
  * booked twice: accepted, it over-counts one call, and preventing it would need a stored field.
@@ -73,7 +78,7 @@ export function makeAskGemini(deps: AskDeps): (call: GeminiCall) => Promise<Gemi
     try {
       response = await deps.generate(apiKey, request);
     } catch (err) {
-      if (err instanceof ApiError && REFUSED_STATUS.includes(err.status)) {
+      if (isGeminiRefusal(err)) {
         await tryRecord(deps.store, month, { kind: 'withoutAi', tenantId, feature, refusedDay: utcStamp(startedAt, DateFormat.StoreDate) }, 2);
         return { blocked: true };
       }
@@ -94,9 +99,19 @@ export function makeAskGemini(deps: AskDeps): (call: GeminiCall) => Promise<Gemi
   };
 }
 
+/** For a refusal seen outside askGemini (the assistant's store lookup): counted as without AI, with the refused day. */
+export function makeRecordGeminiRefusal(deps: Pick<AskDeps, 'store' | 'now'>) {
+  return async (count: { tenantId: string; feature: GeminiFeature }): Promise<void> => {
+    const now = deps.now();
+    await tryRecord(deps.store, monthKey(now), { kind: 'withoutAi', ...count, refusedDay: utcStamp(now, DateFormat.StoreDate) }, 2);
+  };
+}
+
 const live: Pick<AskDeps, 'store' | 'now'> = { store: firestoreGeminiStore, now: Date.now };
 
 export const askGemini = makeAskGemini({ ...live, generate: (apiKey, request) => geminiClient(apiKey).models.generateContent(request) });
 
 /** For indexing and for checks before askGemini; unreadable → true. With `count`, a block is recorded as `withoutAi`. */
 export const isGeminiBlocked = makeIsGeminiBlocked(live);
+
+export const recordGeminiRefusal = makeRecordGeminiRefusal(live);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultSystemPrompt,
+  normalizeScope,
   resolveMaxOutputTokens,
   resolveModel,
   scopeFromPath,
@@ -94,5 +95,14 @@ describe('defaultSystemPrompt', () => {
 
   it('confines the model to the indexed documents', () => {
     expect(defaultSystemPrompt('Verein X')).toContain('ausschliesslich auf die bereitgestellten Dokumente');
+  });
+});
+
+describe('normalizeScope', () => {
+  it('trims slashes and blanks, like the metadata filter', () => {
+    expect(normalizeScope(' /statuten/ ')).toBe('statuten');
+    expect(normalizeScope('')).toBeUndefined();
+    expect(normalizeScope('a"b')).toBeUndefined();
+    expect(normalizeScope(5)).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-export { askGemini, isGeminiBlocked } from './ask';
+export { askGemini, isGeminiBlocked, isGeminiRefusal, recordGeminiRefusal } from './ask';
 export type { AskDeps, GeminiCall, GeminiResult } from './ask';
 export { geminiClient } from './client';
 export { callCostUsd, hasPrice, tokenCounts } from './pricing.util';

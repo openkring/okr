@@ -80,14 +80,23 @@ export function resolveMaxOutputTokens(configured: unknown): number | undefined 
 }
 
 /**
+ * The scope a section restricts retrieval to, trimmed of slashes; undefined when none is
+ * configured or it cannot be used in a filter.
+ */
+export function normalizeScope(documentScope: unknown): string | undefined {
+    if (typeof documentScope !== 'string') return undefined;
+    const scope = documentScope.trim().replace(/^\/+|\/+$/g, '');
+    if (scope === '' || scope.includes('"')) return undefined;
+    return scope;
+}
+
+/**
  * AIP-160 filter restricting retrieval to documents indexed under `documentScope`.
  * Returns undefined when no scope is configured (retrieve from the whole store).
  */
 export function scopeMetadataFilter(documentScope: unknown): string | undefined {
-    if (typeof documentScope !== 'string') return undefined;
-    const scope = documentScope.trim().replace(/^\/+|\/+$/g, '');
-    if (scope === '' || scope.includes('"')) return undefined;
-    return `${SCOPE_METADATA_KEY} = "${scope}"`;
+    const scope = normalizeScope(documentScope);
+    return scope === undefined ? undefined : `${SCOPE_METADATA_KEY} = "${scope}"`;
 }
 
 /**
