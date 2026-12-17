@@ -627,6 +627,10 @@ export const onRatingWritten = Learning.onRatingWritten;
 export { getServiceStatus } from './aoc-status/get-service-status';
 export { checkFunctionPackages } from './package-scan';   // operator: npm packages of the deployed functions vs OSV.dev (spec 1.199)
 
+// Gemini cost control (spec 1.231): the operator sets the budget and blocks / unblocks Gemini; the trigger mails the warnings
+export { updateGeminiControl } from './_gemini/control';   // operator only: budget, block, unblock; control + claimed warnings + activity in one transaction
+export { onGeminiUsageWritten } from './_gemini/warning-trigger';   // gemini-usage/{month}: mail the operator admins at 80 %, 100 % and when Google refuses
+
 // time-slot schedulers (spec 1.118 A9): replace fifteen separate onSchedule functions
 export { nightlyMaintenance, morningJobs, eveningJobs, halfHourlyJobs } from './_schedules';
 

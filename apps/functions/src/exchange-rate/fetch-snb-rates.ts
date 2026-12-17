@@ -1,56 +1,39 @@
 import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
 import * as admin from 'firebase-admin';
-import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
+import { parseSnbCsv, snbFromMonth } from './snb-csv.util';
 
-const SNB_CSV_URL = 'https://data.snb.ch/api/cube/devkum/data/CSV/de';
-
-interface SnbRow {
-  date: string;
-  currency: string;
-  rate: number;
-}
-
-async function parseSnbCsv(csvText: string): Promise<SnbRow[]> {
-  const lines = csvText.split('\n');
-  const rows: SnbRow[] = [];
-  for (const line of lines) {
-    const parts = line.split(';');
-    if (parts.length < 3) continue;
-    const date = parts[0]?.trim();
-    const currency = parts[1]?.trim();
-    const rateStr = parts[2]?.trim().replace(',', '.');
-    if (!date || !currency || !rateStr || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-    const rate = parseFloat(rateStr);
-    if (isNaN(rate)) continue;
-    rows.push({ date, currency, rate });
-  }
-  return rows;
-}
+// The devkum cube: month-end and monthly average rates of foreign currencies in francs, with a header block before the table.
+const SNB_CSV_URL = 'https://data.snb.ch/api/cube/devkum/data/csv/de';
 
 export async function runSnbRates(): Promise<void> {
   logger.info('fetchSnbRates: fetching from SNB');
-  const response = await axios.get<string>(SNB_CSV_URL, { responseType: 'text' });
-  const rows = await parseSnbCsv(response.data);
+  const response = await axios.get<string>(SNB_CSV_URL, { responseType: 'text', timeout: 30_000 });
+  const rows = parseSnbCsv(String(response.data), snbFromMonth(Date.now()));
+  if (rows.length === 0) {
+    // an HTML error page or a changed table, not "nothing to do": the rates would silently stay empty
+    logger.error('fetchSnbRates: no rates found in the SNB answer');
+    return;
+  }
   const db = admin.firestore();
   let batch = db.batch();
-  let count = 0;
   let batchCount = 0;
   for (const row of rows) {
-    const storeDate = convertDateFormatToString(row.date, DateFormat.IsoDate, DateFormat.StoreDate);
-    const okey = `CHF-${row.currency}-${storeDate}-snb`;
-    const ref = db.collection('exchange-rates').doc(okey);
-    batch.set(ref, {
-      tenants: ['scs'],
-      isArchived: false,
-      fromCurrency: 'CHF',
-      toCurrency: row.currency,
-      rate: row.rate,
-      date: storeDate,
-      source: 'snb',
-      rateType: 'daily',
-    }, { merge: true });
-    count++;
+    // 1 currency = rate CHF, as ExchangeRateModel and its readers expect
+    batch.set(
+      db.collection('exchange-rates').doc(`${row.currency}-CHF-${row.date}-snb`),
+      {
+        tenants: ['scs'],
+        isArchived: false,
+        fromCurrency: row.currency,
+        toCurrency: 'CHF',
+        rate: row.rate,
+        date: row.date,
+        source: 'snb',
+        rateType: 'daily',
+      },
+      { merge: true },
+    );
     batchCount++;
     if (batchCount === 400) {
       await batch.commit();
@@ -58,8 +41,6 @@ export async function runSnbRates(): Promise<void> {
       batchCount = 0;
     }
   }
-  if (batchCount > 0) {
-    await batch.commit();
-  }
-  logger.info(`fetchSnbRates: wrote ${count} rate entries`);
+  if (batchCount > 0) await batch.commit();
+  logger.info(`fetchSnbRates: wrote ${rows.length} rate entries`);
 }

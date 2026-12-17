@@ -29,7 +29,7 @@ const PRICES: Record<string, PricePeriod[]> = {
 };
 
 export function hasPrice(model: string): boolean {
-  return Object.hasOwn(PRICES, model);
+  return Object.prototype.hasOwnProperty.call(PRICES, model);
 }
 
 function priceAt(periods: PricePeriod[], atMs: number): Price {
@@ -55,6 +55,6 @@ export function tokenCounts(usage: GenerateContentResponseUsageMetadata | undefi
 }
 
 export function callCostUsd(model: string, tokens: TokenCounts, atMs: number): number {
-  const price = Object.hasOwn(PRICES, model) ? priceAt(PRICES[model], atMs) : highestPrice();
+  const price = Object.prototype.hasOwnProperty.call(PRICES, model) ? priceAt(PRICES[model], atMs) : highestPrice();
   return (tokens.inputTokens * price.input + tokens.cachedTokens * price.cached + tokens.outputTokens * price.output) / 1_000_000;
 }

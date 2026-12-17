@@ -10,23 +10,24 @@ import { stripeSecretKey } from '../collection/stripe-port';
 import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
 import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { gcpBillingAccounts } from '../subscription-cost';
+import { geminiApiKey } from '../rag/file-store';
 import { EXTDOC_SECRETS } from '../external-doc/secrets';
 
 const names = (jobs: { name: string }[]) => jobs.map((j) => j.name);
 
 describe('time-slot schedulers', () => {
-  it('nightly runs its twenty-five jobs in order; the ledger balance check only on Sundays', () => {
-    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'postVersandReconcile']);
+  it('nightly runs its twenty-seven jobs in order; the ledger balance check only on Sundays', () => {
+    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'geminiIndexQueue', 'postVersandReconcile']);
     const ledger = NIGHTLY_JOBS.find((j) => j.name === 'ledgerBalanceWeekly');
     expect(ledger?.when?.(new Date('2026-11-29T02:15:00Z'))).toBe(true);  // Sunday 03:15 Zurich
     expect(ledger?.when?.(new Date('2026-11-30T02:15:00Z'))).toBe(false);
   });
 
-  it('morning runs its ten jobs in order; monthlyBilling only on the 1st in Zurich, billingDaily every day', () => {
+  it('morning runs its eleven jobs in order; monthlyBilling only on the 1st in Zurich, billingDaily every day', () => {
     // uhuDigest last: an unbounded notification job must never starve billing in the shared slot
-    expect(names(MORNING_JOBS)).toEqual(['contractDeadlineScan', 'snbRates', 'partnerHeartbeats', 'taskDaily', 'pruneStalePushTokens', 'caleventOrganiserReminders', 'regasoftApiWatch', 'monthlyBilling', 'billingDaily', 'uhuDigest']);
-    expect(MORNING_JOBS[8].when).toBeUndefined();
-    const billing = MORNING_JOBS[7];
+    expect(names(MORNING_JOBS)).toEqual(['contractDeadlineScan', 'snbRates', 'geminiRate', 'partnerHeartbeats', 'taskDaily', 'pruneStalePushTokens', 'caleventOrganiserReminders', 'regasoftApiWatch', 'monthlyBilling', 'billingDaily', 'uhuDigest']);
+    expect(MORNING_JOBS[9].when).toBeUndefined();
+    const billing = MORNING_JOBS[8];
     expect(billing.when?.(new Date('2026-12-01T06:00:00Z'))).toBe(true); // 07:00 Zurich
     expect(billing.when?.(new Date('2026-07-01T05:00:00Z'))).toBe(true); // 07:00 Zurich (summer time)
     expect(billing.when?.(new Date('2026-12-02T06:00:00Z'))).toBe(false);
@@ -58,7 +59,7 @@ describe('time-slot schedulers', () => {
   it('scheduler options match the slot table', () => {
     const { secrets, ...nightly } = NIGHTLY_OPTIONS;
     expect(nightly).toEqual({ schedule: '15 3 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '512MiB' });
-    expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts]);
+    expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, geminiApiKey]);
     expect(MORNING_OPTIONS).toEqual({ schedule: '0 7 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] });
     expect(EVENING_OPTIONS).toEqual({ schedule: '50 23 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 300 });
     expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: EXTDOC_SECRETS });

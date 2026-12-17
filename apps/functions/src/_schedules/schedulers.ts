@@ -16,6 +16,9 @@ import { runBillScanReap } from '../ocr/reap-bill-scans';
 import { runPrivacyExportReap } from '../privacy/reap-exports';
 import { runContractDeadlineScan } from '../contract';
 import { runSnbRates } from '../exchange-rate/fetch-snb-rates';
+import { runGeminiRate } from '../_gemini/rate';
+import { runGeminiIndexQueue } from '../_gemini/index-queue';
+import { geminiApiKey } from '../rag/file-store';
 import { runPartnerHeartbeats } from '../business';
 import { runTaskDaily } from '../task/task-daily';
 import { isMondayInZurich, runUhuDigest } from '../uhu/digest';
@@ -87,6 +90,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'vaultWindows', run: (now) => runVaultNightly(zurichStoreDate(now), now) },
   // spec 1.198 §6.1: monthly Google Cloud cost from the BigQuery billing export into cost-entries
   { name: 'gcpCostSync', run: async () => { await runGcpCostSync(gcpBillingAccounts.value()); } },
+  // spec 1.231 §4.4: documents waiting for the assistant's index, at most 50 a night, none while Gemini is blocked
+  { name: 'geminiIndexQueue', run: runGeminiIndexQueue },
   // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s), so it
   // can neither starve the jobs above nor be cut off mid-letter by the slot's timeout
   { name: 'postVersandReconcile', run: runPostReconcile },
@@ -95,6 +100,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
 export const MORNING_JOBS: NamedJob[] = [
   { name: 'contractDeadlineScan', run: runContractDeadlineScan },
   { name: 'snbRates', run: runSnbRates },
+  // spec 1.231 §4.3: the USD to CHF month-end rate of the line above, copied to gemini-control/state (after snbRates)
+  { name: 'geminiRate', run: runGeminiRate },
   { name: 'partnerHeartbeats', run: runPartnerHeartbeats },
   { name: 'taskDaily', run: runTaskDaily },
   { name: 'pruneStalePushTokens', run: runPruneStalePushTokens },
@@ -128,7 +135,7 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
 
 // 03:15, not 02:00: 02:00-02:59 is skipped/repeated at DST changes; 03:15 was already the old slot of three of these jobs.
 // 512MiB: each job fit 256MiB alone, but six in one instance hit 267MiB on 2026-10-25 (privacyExportReap was lost).
-export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts] };
+export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, geminiApiKey] };
 export const MORNING_OPTIONS = { schedule: '0 7 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] };
 export const EVENING_OPTIONS = { schedule: '50 23 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 300 };
 export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [...EXTDOC_SECRETS] };
