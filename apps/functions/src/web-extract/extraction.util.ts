@@ -64,6 +64,37 @@ function asText(value: unknown, max = 100): string {
 }
 const fold = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ');
 
+const MAX_JSON_VALUES = 3000;
+const MAX_JSON_NODES = 5000;
+const MAX_JSON_CHARS = 300_000;
+
+/** The value as ruleAnswer returns it: control characters and white space become one space. */
+const normal = (value: string | number): string => String(value).slice(0, 4000).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, 1000);
+
+/**
+ * The decoded strings and numbers of the structured-data blocks that parse, one per entry. The page text holds the encoded block
+ * (`\n`, `\"`) and cuts it at 10,000 characters; a value read from it must still be found. Iterative and bounded: the blocks are
+ * foreign input.
+ */
+function jsonValues(blocks: string[]): string[] {
+  const out: string[] = [];
+  let chars = 0;
+  for (const block of blocks) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(block); } catch { continue; }
+    const stack: unknown[] = [parsed];
+    for (let visited = 0; stack.length > 0 && visited < MAX_JSON_NODES && out.length < MAX_JSON_VALUES && chars < MAX_JSON_CHARS; visited++) {
+      const node = stack.pop();
+      if (typeof node === 'string' || (typeof node === 'number' && Number.isFinite(node))) {
+        const value = normal(node);
+        if (value) { out.push(value); chars += value.length; }
+      } else if (Array.isArray(node)) stack.push(...node.slice(0, MAX_JSON_VALUES));
+      else if (typeof node === 'object' && node !== null) stack.push(...Object.values(node).slice(0, MAX_JSON_VALUES));
+    }
+  }
+  return out;
+}
+
 /** What the fetched pages really contain; every contact value, name and image of the answer is checked against it. */
 class PageFacts {
   private readonly text: string;
@@ -73,12 +104,13 @@ class PageFacts {
   private readonly dates: Set<string>;
 
   public constructor(pages: PageContent[]) {
-    const raw = pages.map((p) => p.text).join('\n');
+    const values = jsonValues(pages.flatMap((p) => p.jsonLd));
+    const raw = [...pages.map((p) => p.text), ...values].join('\n');
     // «info (at) verein.ch» is the same address as the one the model writes out
     this.text = fold(raw.replace(/ ?[[(] ?(?:at|ät) ?[\])] ?/gi, '@').replace(/ ?[[(] ?(?:dot|punkt) ?[\])] ?/gi, '.'));
     this.digitLines = raw.split('\n').map((line) => line.replace(/\D/g, '')).filter((line) => line.length >= 7);
     this.images = new Set(pages.flatMap((p) => p.images.map((i) => i.url)));
-    this.urls = new Set(pages.flatMap((p) => p.links.map((l) => bareUrl(l.url))));
+    this.urls = new Set([...pages.flatMap((p) => p.links.map((l) => bareUrl(l.url))), ...values.filter((v) => /^https?:\/\//i.test(v)).map(bareUrl)]);
     this.dates = collectDates(this.text);
   }
 

@@ -35,10 +35,10 @@ describe('ruleAnswer: links', () => {
     expect(answer).toMatchObject({ persons: [], work: [], memberships: [], relatives: [], summary: '', date: '' });
   });
   it('survives validateExtraction', () => {
-    const result = validate(pages);
-    expect(result.addresses.filter((a) => a.channel === 'email')).toHaveLength(1);
-    expect(result.addresses.filter((a) => a.channel === 'phone')).toHaveLength(1);
-    expect(result.addresses.filter((a) => a.channel === 'web').length).toBeGreaterThan(0);
+    expect(validate(pages).addresses.map((a) => `${a.channel}:${a.value}`)).toEqual([
+      'email:info@a.org', 'phone:+41 44 111 22 33', 'web:https://www.linkedin.com/company/muster', 'web:https://facebook.com/muster',
+      'web:https://www.instagram.com/muster/', 'web:https://www.youtube.com/@muster', 'web:https://x.com/muster',
+    ]);
   });
   it('gives every recipient of a mailto its own address', () => {
     expect(values(ruleAnswer([site('<a href="mailto:a@a.org,b@a.org;c@a.org">Mail</a>')]), 'email')).toEqual(['a@a.org', 'b@a.org', 'c@a.org']);
@@ -51,15 +51,31 @@ describe('ruleAnswer: social links', () => {
   it('matches the host exactly or as a subdomain', () => {
     expect(web('https://ch.linkedin.com/company/a', 'https://notfacebook.com/a', 'https://facebook.com.evil.org/a')).toEqual(['https://ch.linkedin.com/company/a']);
   });
-  it('skips share, login and single-post links and the bare home page', () => {
-    expect(web(
-      'https://www.facebook.com/sharer/sharer.php?u=x', 'https://www.linkedin.com/shareArticle?url=x', 'https://x.com/intent/tweet?text=x',
-      'https://www.youtube.com/watch?v=1', 'https://www.facebook.com/', 'https://www.facebook.com/login', 'https://x.com/muster/status/1',
-      'https://www.instagram.com/p/abc/', 'https://www.facebook.com/muster/posts/12', 'https://www.tiktok.com/@muster/video/9',
-    )).toEqual([]);
+  it.each([
+    'https://www.facebook.com/sharer/sharer.php?u=x', 'https://www.linkedin.com/shareArticle?url=x', 'https://x.com/intent/tweet?text=x',
+    'https://www.youtube.com/watch?v=1', 'https://www.facebook.com/', 'https://www.facebook.com/login', 'https://x.com/muster/status/1',
+    'https://www.instagram.com/p/abc/', 'https://www.facebook.com/muster/posts/12', 'https://www.tiktok.com/@muster/video/9',
+    'https://www.facebook.com/photo/?fbid=1', 'https://www.facebook.com/groups/1/permalink/2', 'https://www.facebook.com/events/123',
+    'https://www.facebook.com/media/set/?set=a.1', 'https://www.instagram.com/muster/p/ABC/', 'https://www.youtube.com/live/abc',
+    'https://www.linkedin.com/pulse/x-y', 'https://www.linkedin.com/cws/share?url=x', 'https://www.linkedin.com/checkpoint/lg/login',
+    'https://www.facebook.com/v12.0/dialog/oauth', 'https://www.instagram.com/oauth/authorize', 'https://www.facebook.com/about/privacy',
+    'https://www.facebook.com/policy.php', 'https://help.instagram.com/123', 'https://www.linkedin.com/legal/privacy', 'https://developers.facebook.com/docs',
+    'https://business.facebook.com/muster', 'https://www.youtube.com/@muster/shorts/abc', 'https://www.linkedin.com/company/muster/posts/x',
+  ])('skips %s', (href) => {
+    expect(web(href)).toEqual([]);
   });
-  it('keeps channel and tab pages', () => {
-    expect(web('https://www.youtube.com/@muster/videos', 'https://www.linkedin.com/company/muster/posts')).toHaveLength(2);
+  it.each([
+    'https://www.facebook.com/muster', 'https://m.facebook.com/muster', 'https://de-ch.linkedin.com/company/muster', 'https://www.facebook.com/groups/ruderclub',
+    'https://www.facebook.com/pages/Club/123', 'https://www.facebook.com/p/Club-123', 'https://www.facebook.com/people/Anna/123',
+    'https://www.facebook.com/profile.php?id=123', 'https://www.instagram.com/muster/', 'https://x.com/muster', 'https://www.tiktok.com/@muster',
+    'https://www.youtube.com/@muster', 'https://www.youtube.com/@muster/videos', 'https://www.youtube.com/channel/UC1', 'https://www.youtube.com/c/muster',
+    'https://www.youtube.com/user/muster', 'https://www.linkedin.com/company/muster/about', 'https://www.linkedin.com/in/anna', 'https://www.linkedin.com/school/muster',
+    'https://www.linkedin.com/showcase/muster',
+  ])('keeps %s as it stands', (href) => {
+    expect(web(href)).toEqual([href]);
+  });
+  it('does not let policy links fill the slots before the profile', () => {
+    expect(web(...Array.from({ length: 6 }, (_, i) => `https://www.facebook.com/policies/${i}`), 'https://www.facebook.com/muster')).toEqual(['https://www.facebook.com/muster']);
   });
 });
 
@@ -87,6 +103,58 @@ describe('ruleAnswer: structured data', () => {
     const answer = ruleAnswer([site('x', ld(graph) + ld([{ '@type': 'Organization', email: 'c@a.org' }]))]);
     expect(values(answer, 'email')).toEqual(['a@a.org', 'b@a.org', 'c@a.org']);
     expect(values(answer, 'phone')).toEqual(['+41 44 111 22 33']);
+  });
+  it.each([
+    ['a line break', 'Clubhaus\nSeestrasse 12', 'Zürich'],
+    ['a line break and Postfach', 'Seestrasse 12\r\nPostfach', 'Zürich'],
+    ['quotes', 'Haus "See" 12', 'Zürich'],
+    ['a soft hyphen in the city', 'Seestrasse 12', 'Zü\u00adrich'],
+  ])('keeps a postal address through validation: %s', (_label, street, city) => {
+    const data = { '@type': 'Organization', name: 'Club', address: { '@type': 'PostalAddress', streetAddress: street, postalCode: '8001', addressLocality: city } };
+    const postal = validate([site('Willkommen', ld(data))]).addresses.find((a) => a.channel === 'postal');
+    expect(postal).toMatchObject({ zipCode: '8001', streetNumber: street.endsWith('Postfach') ? '' : '12' });
+    expect(postal?.city.replace(/\s/g, '')).toBe(city.replace(/[\s\u00ad]/g, ''));
+  });
+  it('keeps what a second block beyond the 10,000 character cap says', () => {
+    const page = site('x', ld({ '@type': 'WebPage', name: 'x', description: 'y'.repeat(9900) }) + ld(org));
+    expect(page.text).not.toContain('club@a.org');
+    expect(validate([page]).addresses.map((a) => `${a.channel}:${a.value}`)).toEqual(['postal:', 'email:club@a.org', 'phone:+41 44 000 00 00', 'web:https://www.facebook.com/muster']);
+  });
+  it('keeps a social link whose address is not plain ASCII', () => {
+    const page = site('x', ld({ '@type': 'Organization', name: 'Club', sameAs: 'https://www.linkedin.com/company/ruderclub-zürich' }));
+    expect(validate([page]).addresses.map((a) => a.value)).toEqual(['https://www.linkedin.com/company/ruderclub-zürich']);
+  });
+  it('survives hostile JSON in the validation', () => {
+    const deep = '['.repeat(5000) + ']'.repeat(5000);
+    const wide = JSON.stringify({ '@type': 'Organization', list: Array.from({ length: 1500 }, (_, i) => `v${i}`) });
+    expect(() => validate([site('x', ld(deep) + ld(wide) + ld('{"a":'))])).not.toThrow();
+  });
+  it('does not read a top-level Person, also not in @graph', () => {
+    const person = { '@type': 'Person', name: 'Anna', email: 'anna@a.org', telephone: '044 999 88 77' };
+    const page = site('x', `<title>Anna</title>${ld(person)}${ld({ '@graph': [person] })}`);
+    expect(ruleAnswer([page])['addresses']).toEqual([]);
+    expect(siteFacts([page])).toMatchObject({ email: '', phone: '' });
+  });
+  it.each(['Event', 'NewsArticle', 'Product', 'Place', 'WebPage', 'ImageObject'])('does not take contact values of a %s', (type) => {
+    const page = site('x', ld({ '@type': type, name: 'N', email: 'x@a.org', telephone: '044 999 88 77', address: { postalCode: '8000', addressLocality: 'Bern' }, sameAs: 'https://x.com/n' }));
+    expect(ruleAnswer([page])['addresses']).toEqual([]);
+  });
+  it.each(['BookStore', 'Dentist', 'HighSchool', 'PoliticalParty', 'BarOrPub', 'Hospital', 'SportsActivityLocation', 'TravelAgency'])('counts a %s as an organisation', (type) => {
+    const named = site('x', ld({ '@type': type, name: 'Haus Muster' }));
+    expect(siteFacts([named]).name).toBe('Haus Muster');
+    const withMail = site('x', ld({ '@type': type, name: 'Haus Muster', email: 'h@a.org', address: 'Seestrasse 1, 8000 Bern' }));
+    expect(values(ruleAnswer([withMail]), 'email')).toEqual(['h@a.org']);
+  });
+  it('counts a named object of an unknown type with contact data, and an untyped one', () => {
+    expect(values(ruleAnswer([site('x', ld({ '@type': 'Zunft', name: 'Zunft Z', email: 'z@a.org' }))]), 'email')).toEqual(['z@a.org']);
+    expect(values(ruleAnswer([site('x', ld({ email: 'u@a.org' }))]), 'email')).toEqual(['u@a.org']);
+    expect(values(ruleAnswer([site('x', ld({ '@type': 'Zunft', email: 'z@a.org' }))]), 'email')).toEqual([]);
+  });
+  it('reads all of a @graph up to 100 objects, and cuts a mailto at the question mark', () => {
+    const graph = Array.from({ length: 60 }, (_, i) => ({ '@type': 'LocalBusiness', name: `B${i}`, email: i === 59 ? 'last@a.org?subject=1' : `m${i}@a.org` }));
+    const page = site('x', ld({ '@graph': graph }));
+    expect(ruleAnswer([page])['addresses']).toHaveLength(5);
+    expect(values(ruleAnswer([site('x', ld({ '@graph': graph.slice(55) }))]), 'email')).toContain('last@a.org');
   });
   it('does not read nested persons', () => {
     const answer = ruleAnswer([site('x', ld({ '@type': 'Organization', name: 'Club', employee: [{ '@type': 'Person', email: 'p@a.org', telephone: '044 999 88 77' }], founder: { email: 'f@a.org' } }))]);
@@ -146,6 +214,15 @@ describe('ruleAnswer: hostile pages', () => {
   });
 });
 
+describe('ruleAnswer: page with many images', () => {
+  it('reads 30,000 images quickly', () => {
+    const html = Array.from({ length: 30_000 }, (_, i) => `<img src="/i${i}.png" alt="">`).join('');
+    const started = Date.now();
+    toPageContent(html, 'https://a.org/');
+    expect(Date.now() - started).toBeLessThan(1500);
+  });
+});
+
 describe('siteFacts', () => {
   const org = { '@type': 'Organization', name: 'Ruderclub Muster', email: 'club@a.org', telephone: '044 000 00 00', address: { '@type': 'PostalAddress', postalCode: '8001', addressLocality: 'Zürich' } };
 
@@ -158,6 +235,8 @@ describe('siteFacts', () => {
     expect(siteFacts([site('x', '<title>Startseite | Ruderclub Muster</title>')]).name).toBe('Ruderclub Muster');
     expect(siteFacts([site('x', '<title>Accueil - Club Muster · Lausanne</title>')]).name).toBe('Club Muster');
     expect(siteFacts([site('x', '<title>Home</title>')]).name).toBe('');
+    expect(siteFacts([site('x', "<title>Page d'accueil | Club</title>")]).name).toBe('Club');
+    expect(siteFacts([site('x', '<title>Page d’accueil | Club</title>')]).name).toBe('Club');
   });
   it('does not read a Person as an organisation', () => {
     expect(siteFacts([site('x', `<title>Anna</title>${ld({ '@type': 'Person', name: 'Anna Muster' })}`)]).name).toBe('Anna');

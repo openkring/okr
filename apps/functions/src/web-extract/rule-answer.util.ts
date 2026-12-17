@@ -12,7 +12,8 @@ import type { PageContent } from './page-content.util';
 const MAX_PER_CHANNEL = 5;
 const MAX_OBJECTS = 100;
 const MAX_VALUES = 20;
-const MAX_URL = 500;
+// validateExtraction reads a web value up to 300 characters
+const MAX_URL = 300;
 
 export interface SiteFacts { name: string; city: string; email: string; phone: string; description: string }
 
@@ -46,7 +47,8 @@ class Bucket<T> {
 const EMAIL = /^[^\s@<>"',;]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 function toEmail(value: unknown): string | undefined {
-  const email = clean(value, 254).replace(/^mailto:/i, '').toLowerCase();
+  const raw = clean(value, 254).replace(/^mailto:/i, '');
+  const email = (raw.includes('?') ? raw.slice(0, raw.indexOf('?')) : raw).toLowerCase();
   return EMAIL.test(email) ? email : undefined;
 }
 
@@ -59,32 +61,76 @@ function toPhone(value: unknown): string | undefined {
   }
 }
 
-const SOCIAL_HOSTS = ['linkedin.com', 'facebook.com', 'instagram.com', 'youtube.com', 'x.com', 'tiktok.com'];
-/** First path segments of share, login and single-content links (lower case). */
-const NOT_A_PROFILE = new Set([
-  'share', 'share.php', 'sharer', 'sharer.php', 'sharearticle', 'sharing', 'dialog', 'plugins', 'intent', 'login', 'login.php', 'signin', 'signup', 'uas',
-  'authwall', 'tr', 'watch', 'shorts', 'embed', 'playlist', 'results', 'redirect', 'feed', 'posts', 'p', 'reel', 'reels', 'tv', 'stories', 'explore',
-  'home', 'search', 'hashtag', 'i', 'compose', 'discover', 'tag', 'music', 'accounts', 'direct', 'permalink.php', 'story.php', 'photo.php',
-]);
-/** `/page/posts/12` is one post; `/page/posts` is the list of them. */
-const CONTENT_SEGMENTS = new Set(['posts', 'status', 'video', 'videos', 'photo', 'photos', 'reel', 'reels']);
+type Platform = 'linkedin' | 'facebook' | 'instagram' | 'youtube' | 'x' | 'tiktok';
+const PLATFORMS: [string, Platform][] = [['linkedin.com', 'linkedin'], ['facebook.com', 'facebook'], ['instagram.com', 'instagram'],
+  ['youtube.com', 'youtube'], ['x.com', 'x'], ['tiktok.com', 'tiktok']];
+/** Only the bare host, www, m and language subdomains: help., developers., business. and the like are no profiles. */
+const SUBDOMAIN = /^(?:www|m|[a-z]{2}(?:-[a-z]{2})?)$/;
 
-function toSocial(value: unknown): string | undefined {
-  if (typeof value !== 'string' || value.length > MAX_URL) return undefined;
-  let url: URL;
-  try { url = new URL(value.trim()); } catch { return undefined; }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
-  const host = url.hostname.toLowerCase();
-  if (!SOCIAL_HOSTS.some((domain) => host === domain || host.endsWith(`.${domain}`))) return undefined;
-  const segments = url.pathname.split('/').filter(Boolean).map((segment) => clean(segment, 100).toLowerCase());
-  if (segments.length === 0 || NOT_A_PROFILE.has(segments[0] ?? '')) return undefined;
-  if (segments.some((segment, i) => i > 0 && i < segments.length - 1 && CONTENT_SEGMENTS.has(segment))) return undefined;
-  url.hash = '';
-  return url.href;
+const FACEBOOK_RESERVED = new Set(['photo', 'photo.php', 'photos', 'events', 'watch', 'groups', 'pages', 'people', 'media', 'policy', 'policy.php', 'policies',
+  'login', 'login.php', 'sharer', 'sharer.php', 'share', 'share.php', 'dialog', 'plugins', 'tr', 'about', 'help', 'privacy', 'legal', 'marketplace', 'gaming',
+  'reel', 'reels', 'stories', 'hashtag', 'public', 'permalink.php', 'story.php', 'home.php', 'settings', 'checkpoint', 'ads', 'business', 'friends',
+  'messages', 'notifications', 'search', 'l.php', 'recover', 'r.php', 'careers', 'terms', 'terms.php', 'connect', 'video', 'videos', 'video.php', 'notes',
+  'offers', 'fundraisers', 'live', 'saved', 'bookmarks', 'directory', 'docs', 'profile.php', 'p', 'v']);
+const INSTAGRAM_RESERVED = new Set(['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'direct', 'about', 'legal', 'oauth', 'challenge', 'web',
+  'developer', 'privacy', 'directory', 'emailsignup', 'login', 'share', 'api', 'press', 'terms', 'locations']);
+const X_RESERVED = new Set(['i', 'intent', 'share', 'home', 'login', 'signup', 'search', 'explore', 'hashtag', 'compose', 'settings', 'messages',
+  'notifications', 'tos', 'privacy', 'about', 'download', 'account']);
+const LINKEDIN_TABS = new Set(['about', 'posts', 'jobs', 'people', 'life', 'events', 'videos', 'products']);
+const YOUTUBE_TABS = new Set(['videos', 'shorts', 'streams', 'live', 'playlists', 'community', 'about', 'featured', 'channels', 'releases', 'podcasts', 'store']);
+
+function platformOf(host: string): Platform | undefined {
+  for (const [domain, platform] of PLATFORMS) {
+    if (host === domain) return platform;
+    if (host.endsWith(`.${domain}`) && SUBDOMAIN.test(host.slice(0, -(domain.length + 1)))) return platform;
+  }
+  return undefined;
 }
 
-const webKey = (href: string): string => {
-  const { hostname, pathname, search } = new URL(href);
+/** A profile, a page or a channel: what a member would put under «web». Everything else (posts, share and login links, policies) is not. */
+function isProfile(platform: Platform, segments: string[], url: URL): boolean {
+  const [first = '', second = ''] = segments;
+  switch (platform) {
+    case 'linkedin':
+      if (first === 'in') return segments.length === 2;
+      return ['company', 'school', 'showcase'].includes(first) && segments.length >= 2 && (segments.length === 2 || (segments.length === 3 && LINKEDIN_TABS.has(segments[2] ?? '')));
+    case 'youtube': {
+      const rest = first.startsWith('@') && first.length > 1 ? segments.slice(1) : ['channel', 'c', 'user'].includes(first) && second ? segments.slice(2) : undefined;
+      return !!rest && (rest.length === 0 || (rest.length === 1 && YOUTUBE_TABS.has(rest[0] ?? '')));
+    }
+    case 'tiktok':
+      return segments.length === 1 && /^@[\w.]{1,40}$/.test(first);
+    case 'instagram':
+      return segments.length === 1 && /^[a-z0-9._]{1,30}$/.test(first) && !INSTAGRAM_RESERVED.has(first);
+    case 'x':
+      return segments.length === 1 && /^[a-z0-9_]{1,15}$/.test(first) && !X_RESERVED.has(first);
+    case 'facebook':
+      if (segments.length === 1) {
+        if (first === 'profile.php') return /^\d+$/.test(url.searchParams.get('id') ?? '');
+        return /^[a-z0-9._-]{1,80}$/.test(first) && !FACEBOOK_RESERVED.has(first) && !/^v\d+(?:\.\d+)?$/.test(first);
+      }
+      if (first === 'groups' || first === 'p') return segments.length === 2;
+      if (first === 'pages') return segments.length === 2 || segments.length === 3;
+      return first === 'people' && segments.length === 3;
+  }
+}
+
+/** The link as it stands on the page, so that validateExtraction finds it there. */
+function toSocial(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > MAX_URL) return undefined;
+  const link = value.trim();
+  let url: URL;
+  try { url = new URL(link); } catch { return undefined; }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
+  const platform = platformOf(url.hostname.toLowerCase());
+  const segments = url.pathname.split('/').filter(Boolean).map((segment) => {
+    try { return decodeURIComponent(segment).toLowerCase(); } catch { return segment.toLowerCase(); }
+  });
+  return platform && isProfile(platform, segments, url) ? link : undefined;
+}
+
+const webKey = (link: string): string => {
+  const { hostname, pathname, search } = new URL(link);
   return `${hostname.replace(/^www\./i, '')}${pathname.replace(/\/$/, '')}${search}`.toLowerCase();
 };
 
@@ -102,20 +148,35 @@ function splitStreet(value: unknown): { streetName: string; streetNumber: string
 
 /* ---------------------------------------------------------------- structured data */
 
-const ORG_TYPES = new Set(['ngo', 'school', 'collegeoruniversity', 'store', 'restaurant', 'hotel', 'museum', 'library', 'professionalservice', 'sportsteam',
-  'performinggroup', 'musicgroup', 'theatergroup', 'dancegroup', 'airline', 'consortium', 'project']);
+const ORG_TYPES = new Set(['ngo', 'professionalservice', 'sportsteam', 'performinggroup', 'musicgroup', 'theatergroup', 'dancegroup', 'airline',
+  'consortium', 'dentist', 'physician', 'hospital', 'pharmacy', 'library', 'museum', 'restaurant', 'hotel', 'bank', 'gym', 'church', 'bakery']);
+const ORG_ENDINGS = /(organi[sz]ation|business|club|corporation|school|store|shop|party|agency|clinic|pub|location|association|center|centre|firm|studio|theater|cinema)$/;
+/** Whatever they carry, these are no organisation: their contact data belongs to a person, a place or the content. */
+const NOT_ORGANISATIONS = new Set([
+  'person', 'place', 'city', 'country', 'state', 'administrativearea', 'continent', 'geocoordinates', 'geoshape', 'landform', 'bodyofwater', 'mountain',
+  'website', 'webpage', 'aboutpage', 'contactpage', 'collectionpage', 'itempage', 'profilepage', 'searchresultspage', 'faqpage', 'checkoutpage', 'qapage',
+  'medicalwebpage', 'webpageelement', 'sitenavigationelement', 'wpheader', 'wpfooter', 'wpsidebar', 'wpadblock',
+  'article', 'newsarticle', 'blogposting', 'socialmediaposting', 'techarticle', 'scholarlyarticle', 'report', 'liveblogposting', 'satiricalarticle',
+  'analysisnewsarticle', 'opinionnewsarticle', 'reportagenewsarticle', 'reviewnewsarticle', 'backgroundnewsarticle', 'advertisercontentarticle',
+  'event', 'sportsevent', 'musicevent', 'businessevent', 'educationevent', 'socialevent', 'courseinstance', 'exhibitionevent', 'festival', 'theaterevent',
+  'visualartsevent', 'danceevent', 'comedyevent', 'screeningevent', 'foodevent', 'childrensevent', 'literaryevent', 'saleevent', 'publicationevent',
+  'hackathon', 'deliveryevent', 'product', 'offer', 'breadcrumblist', 'imageobject', 'videoobject',
+]);
 
 /** `https://schema.org/Person`, `schema:Person` and `Person` are the same type. */
 function typesOf(record: Raw): string[] {
   return many(own(record, '@type')).flatMap((type) => (typeof type === 'string' ? [clean(type, 100).split(/[/:]/).pop()?.toLowerCase() ?? ''] : []));
 }
 
-const isPostalAddress = (value: unknown): boolean => isRecord(value) && typesOf(value).includes('postaladdress');
+const hasValue = (value: unknown): boolean => many(value).some((item) => clean(item) !== '' || isRecord(item));
+const nameOf = (record: Raw): string => clean(many(own(record, 'name')).find((name) => typeof name === 'string'));
 
+/** An organisation: of a known kind, or with a name and any contact value, and not one of the excluded kinds. */
 function isOrganisation(record: Raw): boolean {
   const types = typesOf(record);
-  if (types.includes('person')) return false;
-  return types.some((type) => /(organi[sz]ation|business|club|corporation)$/.test(type) || ORG_TYPES.has(type)) || many(own(record, 'address')).some(isPostalAddress);
+  if (types.some((type) => NOT_ORGANISATIONS.has(type))) return false;
+  if (types.some((type) => ORG_TYPES.has(type) || ORG_ENDINGS.test(type))) return true;
+  return nameOf(record) !== '' && ['telephone', 'email', 'address'].some((key) => hasValue(own(record, key)));
 }
 
 /** The top-level objects of every block, and the objects of a top-level `@graph`; nothing nested deeper. */
@@ -123,7 +184,8 @@ function topObjects(block: string): Raw[] {
   let parsed: unknown;
   try { parsed = JSON.parse(block); } catch { return []; }
   const roots = (Array.isArray(parsed) ? parsed : [parsed]).slice(0, MAX_OBJECTS).filter(isRecord);
-  return roots.flatMap((root) => [root, ...many(own(root, '@graph')).filter(isRecord)]).slice(0, MAX_OBJECTS);
+  const graph = (root: Raw): Raw[] => { const g = own(root, '@graph'); return Array.isArray(g) ? g.slice(0, MAX_OBJECTS).filter(isRecord) : []; };
+  return roots.flatMap((root) => [root, ...graph(root)]).slice(0, MAX_OBJECTS);
 }
 
 function readPostals(value: unknown): Postal[] {
@@ -154,6 +216,9 @@ function collect(pages: PageContent[]): Found {
     // structured data first: it speaks for the organisation, while a link may belong to anybody on the page
     for (const block of page.jsonLd) {
       for (const record of topObjects(block)) {
+        // a Person, an event or an article speaks for someone else; an object without any type is taken as the organisation's
+        const organisation = isOrganisation(record);
+        if (!organisation && typesOf(record).length > 0) continue;
         many(own(record, 'email')).forEach(email);
         many(own(record, 'telephone')).forEach(phone);
         for (const point of many(own(record, 'contactPoint')).filter(isRecord)) {
@@ -162,8 +227,7 @@ function collect(pages: PageContent[]): Found {
         }
         for (const postal of readPostals(own(record, 'address'))) postals.add(postal, fold(`${postal.zipCode}|${postal.city}|${postal.streetName}|${postal.streetNumber}`));
         for (const link of many(own(record, 'sameAs'))) { const web = toSocial(link); if (web) webs.add(web, webKey(web)); }
-        const name = clean(many(own(record, 'name')).find((n) => typeof n === 'string'));
-        if (name && isOrganisation(record)) orgNames.push(name);
+        if (organisation && nameOf(record)) orgNames.push(nameOf(record));
       }
     }
     for (const [, scheme, rest] of page.text.matchAll(/\[(mailto|tel):([^\]\n]{0,300})\]/gi)) {
@@ -201,7 +265,8 @@ const GENERIC_TITLES = new Set(['startseite', 'home', 'homepage', 'start', 'haup
 /** The first part of «Startseite | Ruderclub Muster» that is not a generic word. Titles come with single spaces, cut at 300. */
 function nameFromTitle(title: string): string {
   const parts = clean(title, 300).split(/ [|–·-] /);
-  return parts.map((part) => part.trim()).find((part) => part && !GENERIC_TITLES.has(fold(part))) ?? '';
+  const generic = (part: string): boolean => GENERIC_TITLES.has(fold(part).replace(/['’`]/g, ' ').replace(/\s+/g, ' ').trim());
+  return parts.map((part) => part.trim()).find((part) => part && !generic(part)) ?? '';
 }
 
 /** What the pages say about the site itself; '' = unknown. The first page that knows a value wins, the start page first. */

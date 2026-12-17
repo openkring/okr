@@ -88,6 +88,7 @@ function compactJson(block: string): string {
 export function toPageContent(html: string, url: string): PageContent {
   const links: PageLink[] = [];
   const images: PageImage[] = [];
+  const imageUrls = new Set<string>();
   const jsonLd: string[] = [];
   let title = '';
   let description = '';
@@ -96,7 +97,8 @@ export function toPageContent(html: string, url: string): PageContent {
 
   const addImage = (raw: string | undefined, alt: string): void => {
     const src = resolveUrl(raw, url);
-    if (!src || images.some((i) => i.url === src.href)) return;
+    if (!src || imageUrls.has(src.href)) return;
+    imageUrls.add(src.href);
     images.push({ url: src.href, alt });
     out.push(`\n[image: ${src.href} | ${alt}]\n`);
   };
