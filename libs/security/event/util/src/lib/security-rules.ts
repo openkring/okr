@@ -40,7 +40,8 @@ export const SESSION_RULE_SCORES: Readonly<Record<SessionRuleId, number>> = {
 
 const TRAVEL_WINDOW_MS = 2 * 60 * 60 * 1000;
 const ROWING_MIN_MS = 10 * 60 * 1000;
-const PASSWORD_RESET_WINDOW_MS = 60 * 60 * 1000;
+/** `pwReset` looks back this far; the functions look for a reset in the same window */
+export const PASSWORD_RESET_WINDOW_MS = 60 * 60 * 1000;
 const PRIVILEGED_FACTOR = 1.5;
 
 export interface SessionSignals {
@@ -104,14 +105,15 @@ export function evaluateSessionRules(s: SessionSignals): RuleResult<SessionRuleI
 
   if (HOSTING_ASNS.has(s.asn)) fired.add('vpnHosting');
 
-  // a new member who sets the first password has no known network yet
-  if (isNewNet && s.passwordResetAt !== null) {
+  // also without any known network: they are forgotten long before an account counts as dormant
+  const isDormantOnUnknownNet = s.isDormant && isUnknownNet;
+  if (isDormantOnUnknownNet) fired.add('dormant');
+
+  // not for a new member who sets the first password: no known network yet, and not dormant
+  if ((isNewNet || isDormantOnUnknownNet) && s.passwordResetAt !== null) {
     const age = now - Date.parse(s.passwordResetAt);
     if (age >= 0 && age <= PASSWORD_RESET_WINDOW_MS) fired.add('pwReset');
   }
-
-  // also without any known network: they are forgotten long before an account counts as dormant
-  if (s.isDormant && isUnknownNet) fired.add('dormant');
 
   const rules = SESSION_RULE_IDS.filter((id) => fired.has(id));
   const sum = rules.reduce((acc, id) => acc + SESSION_RULE_SCORES[id], 0);

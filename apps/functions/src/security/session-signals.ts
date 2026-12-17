@@ -9,7 +9,7 @@ import {
   AppConfigCollection, SecurityEventCollection, SessionCollection, TRACKER_TRIP_TYPE, TripCollection,
 } from '@okr/shared-models';
 import type { Roles, SecurityConfig, SecurityEventModel, SecurityEventType, TripModel } from '@okr/shared-models';
-import { DEFAULT_ALLOWED_COUNTRIES, evaluateSessionRules } from '@okr/security-event-util';
+import { DEFAULT_ALLOWED_COUNTRIES, evaluateSessionRules, PASSWORD_RESET_WINDOW_MS } from '@okr/security-event-util';
 import type { RuleResult, SessionRuleId, SessionSignals } from '@okr/security-event-util';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { isTripOpen } from '@okr/trip-util';
@@ -140,11 +140,13 @@ export const NO_ACCOUNT_SIGNALS: Readonly<AccountSignals> = { passwordResetAt: n
 
 /**
  * The time from which the account's tokens are valid, when a password reset moved it. A forced logout
- * moves it too: only a reset request shortly before it proves the reset.
+ * moves it too: only a reset request shortly before it proves the reset. Null without reading the
+ * requests when it lies outside the window of the rule, as it does for almost every session.
  */
-async function passwordResetAtOf(uid: string, record: UserRecord): Promise<string | null> {
+async function passwordResetAtOf(uid: string, now: Date, record: UserRecord): Promise<string | null> {
   const validAfter = new Date(record.tokensValidAfterTime ?? '');
-  if (Number.isNaN(validAfter.getTime())) return null;
+  const age = now.getTime() - validAfter.getTime();
+  if (!(age >= 0 && age <= PASSWORD_RESET_WINDOW_MS)) return null; // NaN without a valid time
   const requestedAt = await lastAttemptAt('resetRequested', uid, validAfter, 4);
   if (!requestedAt || validAfter.getTime() - Date.parse(requestedAt) > RESET_REQUEST_WINDOW_MS) return null;
   return validAfter.toISOString();
@@ -181,7 +183,7 @@ export async function accountSignals(uid: string, sessionKey: string, now: Date,
   const user = record ?? await orElse('the account lookup', undefined, () => getAuth().getUser(uid));
   if (!user) return NO_ACCOUNT_SIGNALS;
   const [passwordResetAt, isDormant] = await Promise.all([
-    orElse('reading the reset requests', null, () => passwordResetAtOf(uid, user)),
+    orElse('reading the reset requests', null, () => passwordResetAtOf(uid, now, user)),
     orElse('reading the earlier sessions', false, () => isDormantAccount(uid, sessionKey, now, user)),
   ]);
   return { passwordResetAt, isDormant };

@@ -97,13 +97,21 @@ describe('evaluateSessionRules', () => {
     expect(evaluateSessionRules(base({ asn: 1, passwordResetAt: minutesAgo(61) })).rules).toEqual(['newNet']);
     expect(evaluateSessionRules(base({ asn: 1, passwordResetAt: minutesAgo(-1) })).rules).toEqual(['newNet']);
   });
-  it('does not fire pwReset on a known network, nor without any known network (a new member)', () => {
+  it('does not fire pwReset on a known network, dormant or not', () => {
     expect(evaluateSessionRules(base({ passwordResetAt: minutesAgo(5) })).rules).toEqual([]);
-    expect(evaluateSessionRules(base({ asn: 1, knownAsns: [], passwordResetAt: minutesAgo(5) })).rules).toEqual([]);
+    expect(evaluateSessionRules(base({ passwordResetAt: minutesAgo(5), isDormant: true })).rules).toEqual([]);
   });
   it('scores pwReset on a new network with a new device 70 / medium', () => {
     const r = evaluateSessionRules(base({ asn: 1, deviceFingerprint: 'x|y|z', passwordResetAt: minutesAgo(5) }));
     expect(r).toEqual({ rules: ['newNet', 'newDevice', 'pwReset'], score: 70, severity: 'medium' });
+  });
+  it('fires pwReset and dormant for a dormant account without any known network', () => {
+    const r = evaluateSessionRules(base({ knownAsns: [], knownDevices: [], isDormant: true, passwordResetAt: minutesAgo(5) }));
+    expect(r).toEqual({ rules: ['pwReset', 'dormant'], score: 70, severity: 'medium' });
+  });
+  it('scores a new member who sets the first password 0', () => {
+    const r = evaluateSessionRules(base({ knownAsns: [], knownDevices: [], passwordResetAt: minutesAgo(5) }));
+    expect(r).toEqual({ rules: [], score: 0, severity: 'info' });
   });
   it('fires dormant on a network that is not known, also when none is known', () => {
     expect(evaluateSessionRules(base({ asn: 1, isDormant: true }))).toMatchObject({ rules: ['newNet', 'dormant'], score: 45 });
@@ -114,7 +122,7 @@ describe('evaluateSessionRules', () => {
   });
   it('fires neither pwReset nor dormant for an unknown asn (0)', () => {
     expect(evaluateSessionRules(base({ asn: 0, passwordResetAt: minutesAgo(5), isDormant: true })).rules).toEqual([]);
-    expect(evaluateSessionRules(base({ asn: 0, knownAsns: [], isDormant: true })).rules).toEqual([]);
+    expect(evaluateSessionRules(base({ asn: 0, knownAsns: [], passwordResetAt: minutesAgo(5), isDormant: true })).rules).toEqual([]);
   });
 });
 

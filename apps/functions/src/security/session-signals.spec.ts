@@ -87,6 +87,24 @@ describe('accountSignals: passwordResetAt', () => {
   });
 });
 
+describe('accountSignals: when the reset requests are read', () => {
+  /** Signals at `now` after a requested reset at RESET_AT, and whether the counters were read for them. */
+  async function at(now: string): Promise<{ passwordResetAt: string | null; hasRead: boolean }> {
+    seedResetRequests('2026-12-14T10:01:00.000Z');
+    const collection = vi.spyOn(db, 'collection');
+    const { passwordResetAt } = await accountSignals('u1', 'own', new Date(now));
+    return { passwordResetAt, hasRead: collection.mock.calls.some(([path]) => path === SecurityCountersCollection) };
+  }
+
+  it('reads them up to 60 min after the tokens became valid', async () => {
+    expect(await at('2026-12-14T11:05:20.000Z')).toEqual({ passwordResetAt: RESET_AT, hasRead: true });
+  });
+
+  it.each([['an older reset', '2026-12-14T11:05:21.000Z'], ['a reset after now', '2026-12-14T10:05:19.000Z']])('reads none for %s', async (_name, now) => {
+    expect(await at(now)).toEqual({ passwordResetAt: null, hasRead: false });
+  });
+});
+
 describe('accountSignals: isDormant', () => {
   it('is true for an old account without another session in 180 days', async () => {
     seedSession('own', daysAgo(1), NOW);
