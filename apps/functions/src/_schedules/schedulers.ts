@@ -72,7 +72,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'pinboardSweep', run: runPinboardSweep },
   { name: 'billScanReap', run: runBillScanReap },
   { name: 'privacyExportReap', run: runPrivacyExportReap },
-  { name: 'logRetention', run: runLogRetention }, // sessions 12, activities 24 months (subject-data map)
+  { name: 'logRetention', run: runLogRetention }, // sessions 3, activities 6 months (subject-data map)
   { name: 'mailingLettersReap', run: runMailingLettersReap },
   { name: 'mailPageDraftReap', run: runMailPageDraftReap }, // spec 1.172: unsent Versand page drafts after 30 days without an edit (spec 1.176)
   { name: 'newsletterSignupReap', run: runNewsletterSignupReap }, // spec 1.169: expired and confirmed sign-up docs

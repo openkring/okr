@@ -15,7 +15,8 @@ vi.mock('firebase-functions/v2', () => ({ logger: log }));
 vi.mock('./operator-push', () => ({ notifyOperators: vi.fn() }));
 
 import { counterId } from './counters';
-import { accountSignals } from './session-signals';
+import { SUBJECT_DATA_MAP } from '../privacy/subject-data-map';
+import { accountSignals, DORMANT_UNUSED_MS } from './session-signals';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z');
 const RESET_AT = '2026-12-14T10:05:20.000Z';
@@ -106,23 +107,31 @@ describe('accountSignals: when the reset requests are read', () => {
 });
 
 describe('accountSignals: isDormant', () => {
-  it('is true for an old account without another session in 180 days', async () => {
+  it('is true for an old account without another session in 90 days', async () => {
     seedSession('own', daysAgo(1), NOW);
-    seedSession('old', daysAgo(200), daysAgo(181));
+    seedSession('old', daysAgo(110), daysAgo(100));
     seedSession('someoneElse', daysAgo(20), daysAgo(10), 'u2');
     expect((await signals()).isDormant).toBe(true);
   });
 
-  it('is false with another session in 180 days', async () => {
-    seedSession('other', daysAgo(200), daysAgo(179));
+  it('is false with another session in 90 days', async () => {
+    seedSession('other', daysAgo(85), daysAgo(80));
     expect((await signals()).isDormant).toBe(false);
   });
 
   it('is never true for an account younger than 180 days', async () => {
+    seedAccount(100);
+    expect((await signals()).isDormant).toBe(false);
     seedAccount(179);
     expect((await signals()).isDormant).toBe(false);
     seedAccount(180);
     expect((await signals()).isDormant).toBe(true);
+  });
+
+  it('looks back no further than the sessions are kept', () => {
+    const months = SUBJECT_DATA_MAP.find((e) => e.collection === SessionCollection)?.retention?.months;
+    expect(months).toBeTypeOf('number');
+    expect(DORMANT_UNUSED_MS / DAY).toBeLessThanOrEqual(Number(months) * 30);
   });
 
   it('sessions started after now do not hide it', async () => {

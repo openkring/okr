@@ -105,7 +105,7 @@ export function evaluateSessionRules(s: SessionSignals): RuleResult<SessionRuleI
 
   if (HOSTING_ASNS.has(s.asn)) fired.add('vpnHosting');
 
-  // also without any known network: they are forgotten long before an account counts as dormant
+  // also without any known network: they are forgotten by the time an account counts as dormant
   const isDormantOnUnknownNet = s.isDormant && isUnknownNet;
   if (isDormantOnUnknownNet) fired.add('dormant');
 

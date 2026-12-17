@@ -26,8 +26,13 @@ const ACTIVE_WINDOW_MS = 30 * 60 * 1000;
 const RECENT_WINDOW_MS = 2 * 60 * 60 * 1000;
 /** a password reset follows its request within this time (R9) */
 const RESET_REQUEST_WINDOW_MS = 3 * 60 * 60 * 1000;
-/** an account of at least this age without a session for as long is dormant (R10) */
-const DORMANT_MS = 180 * 24 * 60 * 60 * 1000;
+/** only an account of at least this age can be dormant (R10) */
+const DORMANT_MIN_AGE_MS = 180 * 24 * 60 * 60 * 1000;
+/**
+ * An account without a session for this long is unused (R10). Not longer than the sessions are kept: the nightly
+ * logRetention deletes them 3 months after their start, so a session older than that cannot be found.
+ */
+export const DORMANT_UNUSED_MS = 90 * 24 * 60 * 60 * 1000;
 
 /*-------------------------------- time --------------------------------*/
 
@@ -152,15 +157,15 @@ async function passwordResetAtOf(uid: string, now: Date, record: UserRecord): Pr
   return validAfter.toISOString();
 }
 
-/** True for an account of at least 180 days without another session in the 180 days before `now`. */
+/** True for an account of at least 180 days without another session in the 90 days before `now`. */
 async function isDormantAccount(uid: string, sessionKey: string, now: Date, record: UserRecord): Promise<boolean> {
-  const since = now.getTime() - DORMANT_MS;
   const createdAt = Date.parse(record.metadata.creationTime);
-  if (Number.isNaN(createdAt) || createdAt > since) return false;
+  if (Number.isNaN(createdAt) || now.getTime() - createdAt < DORMANT_MIN_AGE_MS) return false;
   const nowSdt = zurichStoreDateTime(now);
+  const since = zurichStoreDateTime(new Date(now.getTime() - DORMANT_UNUSED_MS));
   // those seen longest ago come first, so sessions started after `now` do not crowd out the earlier ones
   const snap = await getFirestore().collection(SessionCollection)
-    .where('userKey', '==', uid).where('lastSeenAt', '>=', zurichStoreDateTime(new Date(since)))
+    .where('userKey', '==', uid).where('lastSeenAt', '>=', since)
     .orderBy('lastSeenAt', 'asc').limit(5).get();
   return !snap.docs.some((d) => d.id !== sessionKey && ((d.data() as SessionDoc).startedAt ?? '') < nowSdt);
 }
