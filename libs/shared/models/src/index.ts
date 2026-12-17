@@ -119,6 +119,7 @@ export * from './lib/people-look';
 export * from './lib/people-overrides';
 export * from './lib/article-layout.util';
 export * from './lib/article-blocks.util';
+export * from './lib/article-url.util';
 export * from './lib/article-migration.util';
 export * from './lib/article-classic-cleanup.util';
 export * from './lib/weather.model';

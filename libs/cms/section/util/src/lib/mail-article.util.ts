@@ -1,6 +1,6 @@
 import {
-  ARTICLE_SECTION_SHAPE, articleBlocksOf, articleCover, blocksFromClassic, withClassicFields, type ArticleColumn,
-  type ArticleLike, type ArticleSection, type ColumnContentBlock, type ImageConfig, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
+  ARTICLE_SECTION_SHAPE, isPublicArticleRole, articleBlocksOf, articleCover, blocksFromClassic, withClassicFields, type ArticleColumn,
+  type ArticleLike, type ArticleSection, type ColumnContentBlock, type ImageConfig, type MailBlock, type SectionModel, type UserModel,
 } from '@okr/shared-models';
 import { belongsToTenant, hasRole, isImageRef, isMailPictureSource, shortenText } from '@okr/shared-util-core';
 
@@ -162,44 +162,12 @@ function maySee(roleNeeded: unknown, user: UserModel | undefined): boolean {
 
 // ------------------------------------------------------- the page of an article -------------------------------------------------------
 
-/** The sites with a news article page. */
-const NEWS_ARTICLE_SITES: readonly string[] = ['scs', 'la21staefa'];
-
-/** The id of an article in an address: its name, else its key. The rule of publicApi (functions, routes/news.ts), which an app cannot import. */
-export function articleSlug(section: Pick<ArticleSection, 'name' | 'okey'>): string {
-  return str(section.name) || str(section.okey);
-}
-
-/**
- * `isPublicRole` of `@okr/cms-website-render` (publicApi serves a news article by it). Not imported: that lib brings Handlebars, and
- * this one is in the eager bundle of every app.
- */
-function isPublicRole(roleNeeded: unknown): boolean {
-  return roleNeeded === 'none' || roleNeeded === 'public';
-}
-
-/**
- * The page where everybody can read the article without login; undefined when there is none. The news API serves the published, public
- * articles of the site's tenant only: the article's `tenants` must contain the site's key, which is the tenant's.
- */
-export function newsArticleUrl(site: Pick<WebsiteModel, 'okey' | 'domain'> | undefined, section: ArticleSection): string | undefined {
-  const origin = str(objectOf(site)['domain']).replace(/\/+$/, '');
-  const siteKey = str(objectOf(site)['okey']);
-  if (!isObject(section) || !NEWS_ARTICLE_SITES.includes(siteKey) || !/^https:\/\/[^\s/?#]+$/.test(origin)) return undefined;
-  const article: Loose = section;
-  if (article['type'] !== 'article' || article['isArchived'] || article['state'] !== 'published' || !isPublicRole(article['roleNeeded'])) return undefined;
-  if (!Array.isArray(article['tenants']) || !article['tenants'].includes(siteKey)) return undefined;
-  const slug = articleSlug(section);
-  try {
-    return slug ? `${origin}/news-artikel?slug=${encodeURIComponent(slug)}` : undefined;
-  } catch {
-    return undefined;    // no valid unicode
-  }
-}
+// `articleSlug` and `newsArticleUrl` live in shared-models (the Cloud Functions need them); re-exported so no caller changes.
+export { articleSlug, newsArticleUrl } from '@okr/shared-models';
 
 /** Whether everybody can read the article without login (published, role none or public): a mail that leaves the app shows it to others than the app's members. */
 export function articleIsPublic(section: ArticleSection): boolean {
-  return isObject(section) && section['state'] === 'published' && isPublicRole(section['roleNeeded']);
+  return isObject(section) && section['state'] === 'published' && isPublicArticleRole(section['roleNeeded']);
 }
 
 /** The articles whose title or subtitle contains every word of `query` (any case); all of them for an empty query. The order is kept. */

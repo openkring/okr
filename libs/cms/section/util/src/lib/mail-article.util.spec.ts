@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ARTICLE_SECTION_SHAPE, ImageActionType, ImageType, ViewPosition, type ArticleSection, type ColumnsBlock, type GalleryBlock, type ImageBlock, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
+  ARTICLE_SECTION_SHAPE, ImageActionType, ImageType, ViewPosition, type ArticleSection, type ColumnsBlock, type GalleryBlock, type ImageBlock, type MailBlock, type SectionModel, type UserModel,
 } from '@okr/shared-models';
 
-import { articleIsPublic, articlesMatching, articlesToInsert, articleSlug, insertArticleBlocks, mailArticle, mailBlocksFromArticle, mailImageRefs, newsArticleUrl, resolveMailImageRefs, resolveMailImageRefsAwaited, teaserBlocks } from './mail-article.util';
+import { articleIsPublic, articlesMatching, articlesToInsert, insertArticleBlocks, mailArticle, mailBlocksFromArticle, mailImageRefs, resolveMailImageRefs, resolveMailImageRefsAwaited, teaserBlocks } from './mail-article.util';
 
 const counter = () => { let n = 0; return () => `n${++n}`; };
 function deepFreeze<T>(value: T): T {
@@ -225,41 +225,6 @@ describe('articlesToInsert', () => {
   });
 
   it.each([undefined, null, 'x'])('never throws on %j', (sections) => expect(articlesToInsert(sections as unknown as SectionModel[], member, 'scs')).toEqual([]));
-});
-
-describe('articleSlug', () => {
-  it.each([
-    [{ name: '20260730news_coupedelajeunesse', okey: 'qwia9mb' }, '20260730news_coupedelajeunesse'],
-    [{ name: '  a  ', okey: 'b' }, 'a'],
-    [{ name: '', okey: '645sg5sabenrlhc0t1us' }, '645sg5sabenrlhc0t1us'],
-    [{ name: '   ', okey: 'abc' }, 'abc'],
-    [{ okey: 'abc' }, 'abc'],
-    [{ name: 5, okey: 'abc' }, 'abc'],
-  ])('%j → %s (the rule of publicApi)', (doc, slug) => expect(articleSlug(doc as { name: string; okey: string })).toBe(slug));
-});
-
-describe('newsArticleUrl', () => {
-  const site = { okey: 'scs', domain: 'https://seeclub.org' };
-  const url = (rest: object = {}, s: unknown = site) => newsArticleUrl(s as Pick<WebsiteModel, 'okey' | 'domain'>, article({}, rest));
-
-  it('is the page of a public article', () => {
-    expect(url()).toBe('https://seeclub.org/news-artikel?slug=news1');
-    expect(url({ roleNeeded: 'none' })).toBe('https://seeclub.org/news-artikel?slug=news1');
-    expect(url({ name: 'ä b&c?' })).toBe('https://seeclub.org/news-artikel?slug=%C3%A4%20b%26c%3F');
-    expect(url({ name: '' })).toBe('https://seeclub.org/news-artikel?slug=a1');
-    expect(url({ tenants: ['p13', 'scs'] })).toBe('https://seeclub.org/news-artikel?slug=news1');
-    expect(url({ tenants: ['la21staefa'] }, { okey: 'la21staefa', domain: ' https://la21staefa.ch// ' })).toBe('https://la21staefa.ch/news-artikel?slug=news1');
-  });
-
-  it.each([
-    { state: 'draft' }, { state: undefined }, { isArchived: true }, { roleNeeded: 'registered' }, { roleNeeded: '' }, { roleNeeded: undefined }, { roleNeeded: 'anonymous' },
-    { type: 'hero' }, { name: '', okey: '' }, { name: '\ud800' }, { tenants: ['p13'] }, { tenants: ['system'] }, { tenants: [] }, { tenants: undefined }, { tenants: 'scs' },
-  ])('there is none for %j', (rest) => expect(url(rest)).toBeUndefined());
-
-  it.each([undefined, null, {}, { okey: 'p13', domain: 'https://p13.ch' }, { okey: 'scs' }, { okey: 'scs', domain: '' }, { okey: 'scs', domain: 'http://seeclub.org' }, { okey: 'scs', domain: 'seeclub.org' }, { okey: 'scs', domain: 5 }, { okey: 'scs', domain: 'https://' }])(
-    'there is none on the site %j', (s) => expect(newsArticleUrl(s as unknown as WebsiteModel, article())).toBeUndefined());
-
-  it('never throws without an article', () => expect(newsArticleUrl(site, undefined as unknown as ArticleSection)).toBeUndefined());
 });
 
 describe('insertArticleBlocks', () => {
