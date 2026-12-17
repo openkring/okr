@@ -21,7 +21,8 @@
     "stepUp": "Conferma aggiuntiva richiesta",
     "stepUpFailed": "Conferma aggiuntiva non riuscita",
     "adminAction": "Azione con diritti di amministrazione",
-    "callDenied": "Accesso respinto"
+    "callDenied": "Accesso respinto",
+    "detectionDown": "Sorveglianza interrotta"
   },
   "severity": {
     "info": "Per informazione",
@@ -57,7 +58,9 @@
     "failBurst": "Molti accessi falliti in poco tempo",
     "enum": "Molti nomi di accesso sconosciuti dalla stessa rete",
     "reset": "Molte richieste di una nuova password",
-    "rejected": "Molte più richieste respinte del solito"
+    "rejected": "Molte più richieste respinte del solito",
+    "sweepDown": "Il controllo regolare non è più in funzione",
+    "pushFailed": "Un avviso di sicurezza non è arrivato"
   },
   "page": {
     "title": "Sicurezza",

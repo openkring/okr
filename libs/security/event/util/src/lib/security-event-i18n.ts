@@ -1,6 +1,7 @@
 import type { Signal } from '@angular/core';
 import type { SecurityEventStatus, SecurityEventType, SecuritySeverity } from '@okr/shared-models';
 import { BURST_RULE_IDS, type BurstRuleId } from './burst-rules';
+import { HEALTH_RULE_IDS, type HealthRuleId } from './health-rules';
 import { SESSION_RULE_IDS, type SessionRuleId } from './security-rules';
 
 /**
@@ -15,7 +16,7 @@ export const SECURITY_EVENT_TYPES: readonly SecurityEventType[] = [
   'loginFailedBurst', 'resetBurst', 'enumeration', 'rejectedBurst', 'signInForeign', 'impossibleTravel',
   'newDevicePrivileged', 'signInWhileRowing', 'parallelSessions', 'unusualSession', 'blockedSignIn', 'export', 'print',
   'exportBurst', 'exportAfterSuspicious', 'roleChanged', 'groupAdminChanged', 'credentialChanged',
-  'stepUp', 'stepUpFailed', 'adminAction', 'callDenied',
+  'stepUp', 'stepUpFailed', 'adminAction', 'callDenied', 'detectionDown',
 ];
 export const SECURITY_SEVERITIES: readonly SecuritySeverity[] = ['info', 'low', 'medium', 'high'];
 export const SECURITY_STATUSES: readonly SecurityEventStatus[] = ['open', 'acknowledged', 'falsePositive', 'actioned'];
@@ -23,8 +24,8 @@ export const SECURITY_OPERATOR_ACTIONS: readonly SecurityOperatorAction[] = [
   'acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold', 'releaseHold',
 ];
 
-/** Every rule label the operator page can show: the session rules and the burst rules. */
-export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId)[] = [...SESSION_RULE_IDS, ...BURST_RULE_IDS];
+/** Every rule label the operator page can show: the session, burst and watchdog rules. */
+export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId | HealthRuleId)[] = [...SESSION_RULE_IDS, ...BURST_RULE_IDS, ...HEALTH_RULE_IDS];
 
 const keyMap = <T extends string>(group: string, ids: readonly T[]) =>
   Object.fromEntries(ids.map((id) => [id, `${PFX}${group}.${id}`])) as Record<T, string>;
@@ -52,7 +53,7 @@ export interface SecurityEventI18n {
   severity: Record<SecuritySeverity, Signal<string>>;
   status: Record<SecurityEventStatus, Signal<string>>;
   action: Record<SecurityOperatorAction, Signal<string>>;
-  rule: Record<SessionRuleId | BurstRuleId, Signal<string>>;
+  rule: Record<SessionRuleId | BurstRuleId | HealthRuleId, Signal<string>>;
 }
 
 /** Static keys of the operator page `/operator/security` (spec 1.228 §6.2). */

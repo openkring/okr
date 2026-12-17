@@ -27,7 +27,8 @@ export type SecurityEventType =
   | 'stepUp'
   | 'stepUpFailed'
   | 'adminAction'
-  | 'callDenied';
+  | 'callDenied'
+  | 'detectionDown'; // the watchdog: the detection itself stopped or cannot push
 
 /** Per-tenant security settings (`AppConfig.security`). Absent = defaults. */
 export interface SecurityConfig {

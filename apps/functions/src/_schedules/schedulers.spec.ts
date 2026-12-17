@@ -45,9 +45,10 @@ describe('time-slot schedulers', () => {
     expect(names(EVENING_JOBS)).toEqual(['billApproverDaily', 'tripEndOfDayClose']);
   });
 
-  it('half-hourly: orphanSessions and externalDocSync every run, the hourly jobs only in the :00 run', () => {
-    expect(names(HALF_HOURLY_JOBS)).toEqual(['orphanSessions', 'fileTransferReap', 'weatherFetch', 'externalDocSync']);
-    const [orphans, reap, weather, extdoc] = HALF_HOURLY_JOBS;
+  it('half-hourly: the watchdog first, orphanSessions and externalDocSync every run, the hourly jobs only in the :00 run', () => {
+    expect(names(HALF_HOURLY_JOBS)).toEqual(['securityWatchdog', 'orphanSessions', 'fileTransferReap', 'weatherFetch', 'externalDocSync']);
+    const [watchdog, orphans, reap, weather, extdoc] = HALF_HOURLY_JOBS;
+    expect(watchdog.when).toBeUndefined();
     expect(orphans.when).toBeUndefined();
     expect(extdoc.when).toBeUndefined();
     const at = (minute: number) => new Date(2026, 9, 24, 10, minute);
@@ -63,7 +64,7 @@ describe('time-slot schedulers', () => {
     expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey]);
     expect(MORNING_OPTIONS).toEqual({ schedule: '0 7 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] });
     expect(EVENING_OPTIONS).toEqual({ schedule: '50 23 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 300 });
-    expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: EXTDOC_SECRETS });
+    expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [...EXTDOC_SECRETS, 'SENTRY_FUNCTIONS_DSN'] });
   });
 
   it('exports four callable schedule functions', () => {

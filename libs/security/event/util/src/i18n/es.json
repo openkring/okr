@@ -21,7 +21,8 @@
     "stepUp": "Confirmación adicional solicitada",
     "stepUpFailed": "Confirmación adicional fallida",
     "adminAction": "Acción con derechos de administración",
-    "callDenied": "Acceso rechazado"
+    "callDenied": "Acceso rechazado",
+    "detectionDown": "Vigilancia caída"
   },
   "severity": {
     "info": "Para información",
@@ -57,7 +58,9 @@
     "failBurst": "Muchos inicios de sesión fallidos en poco tiempo",
     "enum": "Muchos nombres de acceso desconocidos desde la misma red",
     "reset": "Muchas solicitudes de una contraseña nueva",
-    "rejected": "Claramente más solicitudes rechazadas de lo habitual"
+    "rejected": "Claramente más solicitudes rechazadas de lo habitual",
+    "sweepDown": "La comprobación periódica ya no se ejecuta",
+    "pushFailed": "Un aviso de seguridad no llegó"
   },
   "page": {
     "title": "Seguridad",

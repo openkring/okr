@@ -21,7 +21,8 @@
     "stepUp": "Zusätzliche Bestätigung verlangt",
     "stepUpFailed": "Zusätzliche Bestätigung gescheitert",
     "adminAction": "Aktion mit Administrationsrechten",
-    "callDenied": "Abgewiesener Zugriff"
+    "callDenied": "Abgewiesener Zugriff",
+    "detectionDown": "Überwachung ausgefallen"
   },
   "severity": {
     "info": "Zur Kenntnis",
@@ -57,7 +58,9 @@
     "failBurst": "Viele falsche Anmeldungen in kurzer Zeit",
     "enum": "Viele unbekannte Anmeldenamen aus demselben Netz",
     "reset": "Viele Anfragen für ein neues Passwort",
-    "rejected": "Deutlich mehr abgewiesene Anfragen als üblich"
+    "rejected": "Deutlich mehr abgewiesene Anfragen als üblich",
+    "sweepDown": "Die regelmässige Prüfung läuft nicht mehr",
+    "pushFailed": "Eine Sicherheitsmeldung kam nicht an"
   },
   "page": {
     "title": "Sicherheit",

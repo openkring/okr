@@ -21,7 +21,8 @@
     "stepUp": "Confirmation supplémentaire demandée",
     "stepUpFailed": "Confirmation supplémentaire échouée",
     "adminAction": "Action avec droits d'administration",
-    "callDenied": "Accès refusé"
+    "callDenied": "Accès refusé",
+    "detectionDown": "Surveillance en panne"
   },
   "severity": {
     "info": "Pour information",
@@ -57,7 +58,9 @@
     "failBurst": "Beaucoup de connexions échouées en peu de temps",
     "enum": "Beaucoup de noms de connexion inconnus depuis le même réseau",
     "reset": "Beaucoup de demandes de nouveau mot de passe",
-    "rejected": "Nettement plus de requêtes refusées que d'habitude"
+    "rejected": "Nettement plus de requêtes refusées que d'habitude",
+    "sweepDown": "Le contrôle régulier ne fonctionne plus",
+    "pushFailed": "Une alerte de sécurité n'est pas arrivée"
   },
   "page": {
     "title": "Sécurité",

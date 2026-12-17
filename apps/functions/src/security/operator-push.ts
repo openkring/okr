@@ -85,6 +85,7 @@ export function pushBodyOf(event: SecurityEventModel, personName: string): strin
     case 'enumeration': return `Jemand probiert Anmeldenamen aus: ${event.count} unbekannte Namen, ${werOf(event, personName)}`;
     case 'resetBurst': return `Viele Passwort-Rücksetzungen: ${event.count} Anfragen, ${werOf(event, personName)}`;
     case 'rejectedBurst': return `Ungewöhnlich viele abgewiesene Anfragen: ${event.count} in einer Stunde`;
+    case 'detectionDown': return 'Die Sicherheitsüberwachung läuft nicht mehr';
     default: return sessionBodyOf(event, personName || event.loginName || event.uid || 'Unbekannt');
   }
 }

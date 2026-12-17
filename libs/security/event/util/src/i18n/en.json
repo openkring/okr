@@ -21,7 +21,8 @@
     "stepUp": "Extra confirmation requested",
     "stepUpFailed": "Extra confirmation failed",
     "adminAction": "Action with administrator rights",
-    "callDenied": "Rejected access"
+    "callDenied": "Rejected access",
+    "detectionDown": "Monitoring is down"
   },
   "severity": {
     "info": "For information",
@@ -57,7 +58,9 @@
     "failBurst": "Many wrong sign-in attempts in a short time",
     "enum": "Many unknown sign-in names from the same network",
     "reset": "Many requests for a new password",
-    "rejected": "Clearly more rejected requests than usual"
+    "rejected": "Clearly more rejected requests than usual",
+    "sweepDown": "The regular check is no longer running",
+    "pushFailed": "A security alert did not arrive"
   },
   "page": {
     "title": "Security",

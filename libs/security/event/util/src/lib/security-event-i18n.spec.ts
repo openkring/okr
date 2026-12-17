@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BURST_RULE_IDS } from './burst-rules';
+import { HEALTH_RULE_IDS, HEALTH_RULE_SCORE } from './health-rules';
 import { SECURITY_EVENT_I18N_FLAT_KEYS, SECURITY_EVENT_I18N_KEYS } from './security-event-i18n';
 import { SESSION_RULE_IDS } from './security-rules';
 
 const LANGS = ['de', 'en', 'fr', 'es', 'it'];
 
 describe('security rule labels', () => {
-  const ids = [...SESSION_RULE_IDS, ...BURST_RULE_IDS];
+  const ids = [...SESSION_RULE_IDS, ...BURST_RULE_IDS, ...HEALTH_RULE_IDS];
 
   it('has a key for every session and burst rule, in the flat key list too', () => {
     for (const id of ids) {
@@ -22,6 +23,16 @@ describe('security rule labels', () => {
     expect(SECURITY_EVENT_I18N_KEYS.rule).toMatchObject({
       pwReset: '@security/event/util.rule.pwReset', dormant: '@security/event/util.rule.dormant',
     });
+  });
+
+  it('has the watchdog type and its two rules, scored 90', () => {
+    expect(HEALTH_RULE_IDS).toEqual(['sweepDown', 'pushFailed']);
+    expect(HEALTH_RULE_SCORE).toBe(90);
+    expect(SECURITY_EVENT_I18N_KEYS.type.detectionDown).toBe('@security/event/util.type.detectionDown');
+    for (const lang of LANGS) {
+      const bundle = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', `${lang}.json`), 'utf8')) as { type: Record<string, string> };
+      expect(bundle.type['detectionDown']?.trim(), lang).toBeTruthy();
+    }
   });
 
   it('keeps the burst ids out of the session rule list', () => {

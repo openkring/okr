@@ -1,3 +1,4 @@
+export * from './lib/health-rules';
 export * from './lib/burst-rules';
 export * from './lib/security-event-i18n';
 export * from './lib/security-history';

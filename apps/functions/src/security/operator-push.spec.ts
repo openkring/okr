@@ -140,6 +140,7 @@ describe('pushBodyOf for counted findings', () => {
     expect(b('enumeration', { loginName: 'anna' })).toBe('Jemand probiert Anmeldenamen aus: 12 unbekannte Namen, anna');
     expect(b('resetBurst', { country: 'DE' })).toBe('Viele Passwort-Rücksetzungen: 12 Anfragen, einem Netz in Deutschland');
     expect(b('rejectedBurst')).toBe('Ungewöhnlich viele abgewiesene Anfragen: 12 in einer Stunde');
+    expect(b('detectionDown')).toBe('Die Sicherheitsüberwachung läuft nicht mehr');
   });
 
   it('names the person, else the login name, else the network', () => {
