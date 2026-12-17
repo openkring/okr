@@ -6,9 +6,13 @@ import { raiseEvent } from './events';
 import type { RaiseEventInput } from './events';
 import { notifyOperators } from './operator-push';
 
-/** Raises the event, then pushes it as stored: an open event may hold more than this finding. A failed push does not throw. */
-export async function raiseAndNotify(input: RaiseEventInput): Promise<void> {
+/**
+ * Raises the event, then (unless `push` is false) pushes it as stored: an open event may hold more than this
+ * finding. A failed push does not throw.
+ */
+export async function raiseAndNotify(input: RaiseEventInput, { push = true }: { push?: boolean } = {}): Promise<void> {
   const { eventKey } = await raiseEvent(input);
+  if (!push) return;
   const event = await getFirestore().collection(SecurityEventCollection).doc(eventKey).get();
   if (event.exists) await notifyOperators({ ...(event.data() as SecurityEventModel), okey: eventKey });
 }

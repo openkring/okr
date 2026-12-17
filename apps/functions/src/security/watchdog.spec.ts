@@ -44,6 +44,7 @@ const reports = (): { message: string; level?: string; tags?: Record<string, str
   sentry.report.mock.calls.map((c) => c[0]);
 
 beforeEach(async () => {
+  vi.restoreAllMocks();
   db = new FakeFirestore();
   dbRef.current = db;
   for (const m of [log.warn, log.error, log.info, sentry.report, pushMock.notify]) m.mockReset();
@@ -77,32 +78,51 @@ describe('runSecurityWatchdog: sweepDown', () => {
     expect(health()?.['reported']).toBeUndefined();
   });
 
-  it('does nothing without a health doc (sweep not deployed yet)', async () => {
-    await runSecurityWatchdog(NOW);
-    expect(events()).toHaveLength(0);
-    expect(sentry.report).not.toHaveBeenCalled();
-    expect(db.dump(HEALTH)).toBeUndefined();
+  describe('when the sweep never wrote a valid time', () => {
+    const later = (minutes: number): Date => new Date(NOW.getTime() + minutes * 60_000);
+
+    it.each<[string, Record<string, unknown> | undefined]>([
+      ['without a health doc', undefined], ['without sweepAt', { sweepError: 'bursts: boom' }], ['with an invalid sweepAt', { sweepAt: 'soon' }],
+    ])('%s: notes the start once and reports after 30 minutes', async (_name, seed) => {
+      if (seed) db.seed(HEALTH, seed);
+      await runSecurityWatchdog(NOW);
+      expect(health()).toEqual({ ...seed, watchedSince: NOW.toISOString() });
+      await runSecurityWatchdog(later(30));
+      expect(health()?.['watchedSince']).toBe(NOW.toISOString());
+      expect(sentry.report).not.toHaveBeenCalled();
+      await runSecurityWatchdog(later(60));
+      expect(events()).toEqual([expect.objectContaining({ type: 'detectionDown', rules: ['sweepDown'] })]);
+      expect(pushMock.notify).toHaveBeenCalledTimes(1);
+      expect(reports()).toEqual([expect.objectContaining({ level: 'error', tags: { finding: 'sweepDown' }, extra: { watchedMinutes: 60 } })]);
+    });
+
+    it('a valid sweepAt ends it, whatever watchedSince says', async () => {
+      db.seed(HEALTH, { watchedSince: ago(600), sweepAt: ago(5), sweepError: '' });
+      await runSecurityWatchdog(NOW);
+      expect(sentry.report).not.toHaveBeenCalled();
+      expect(health()?.['watchedSince']).toBe(ago(600));
+    });
+
+    it('a start that cannot be stored fails the run, but not the other findings', async () => {
+      db.seed(HEALTH, { pushFailedAt: ago(3) });
+      vi.spyOn(db, 'runTransaction').mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'unavailable' }));
+      await expect(runSecurityWatchdog(NOW)).rejects.toMatchObject({ code: 'unavailable' });
+      expect(events().map((e) => e.rules)).toEqual([['pushFailed']]);
+    });
   });
 
-  it('does nothing about the sweep when the doc has no sweepAt', async () => {
-    db.seed(HEALTH, { sweepError: 'bursts: boom' });
-    await runSecurityWatchdog(NOW);
-    expect(events()).toHaveLength(0);
-    expect(sentry.report).not.toHaveBeenCalled();
-  });
-
-  it('reports the same outage once per 6 h, then again', async () => {
+  it('reports the same outage once per 6 h 15, then again: the push allows one per 6 h of its own clock', async () => {
     db.seed(HEALTH, { sweepAt: ago(31) });
     await runSecurityWatchdog(NOW);
     await runSecurityWatchdog(new Date(NOW.getTime() + 30 * 60_000));
-    await runSecurityWatchdog(new Date(NOW.getTime() + 5 * 3_600_000 + 59 * 60_000));
+    await runSecurityWatchdog(new Date(NOW.getTime() + 6 * 3_600_000 + 14 * 60_000));
     expect(sentry.report).toHaveBeenCalledTimes(1);
     expect(pushMock.notify).toHaveBeenCalledTimes(1);
     expect(events()).toHaveLength(1);
-    await runSecurityWatchdog(new Date(NOW.getTime() + 6 * 3_600_000));
+    await runSecurityWatchdog(new Date(NOW.getTime() + 6 * 3_600_000 + 15 * 60_000));
     expect(sentry.report).toHaveBeenCalledTimes(2);
     expect(pushMock.notify).toHaveBeenCalledTimes(2);
-    expect(health()?.['reported']).toMatchObject({ sweepDown: new Date(NOW.getTime() + 6 * 3_600_000).toISOString() });
+    expect(health()?.['reported']).toMatchObject({ sweepDown: new Date(NOW.getTime() + 6 * 3_600_000 + 15 * 60_000).toISOString() });
     expect(health()?.['sweepAt']).toBeDefined(); // the doc of the sweep is merged into, not replaced
   });
 
@@ -162,6 +182,47 @@ describe('runSecurityWatchdog: pushFailed', () => {
     await runSecurityWatchdog(NOW);
     expect(reports()).toHaveLength(1);
     expect(events()[0].rules).toEqual(['pushFailed']);
+  });
+});
+
+describe('runSecurityWatchdog: failures', () => {
+  const down = Object.assign(new Error('nope for a@b.ch'), { code: 'unavailable' });
+  const both = { sweepAt: ago(31), pushFailedAt: ago(3) };
+
+  it('a finding that cannot be claimed goes to Sentry with its code, and does not stop the next', async () => {
+    db.seed(HEALTH, both);
+    vi.spyOn(db, 'runTransaction').mockRejectedValueOnce(down);
+    await expect(runSecurityWatchdog(NOW)).rejects.toBe(down);
+    expect(reports().map((r) => r.tags)).toEqual([{ finding: 'sweepDown', code: 'unavailable' }, { finding: 'pushFailed' }]);
+    expect(events().map((e) => e.rules)).toEqual([['pushFailed']]);
+    expect(JSON.stringify([reports(), log.error.mock.calls])).not.toContain('a@b.ch');
+  });
+
+  it('Sentry failing on top of it does not stop the next finding either', async () => {
+    db.seed(HEALTH, both);
+    vi.spyOn(db, 'runTransaction').mockRejectedValueOnce(down);
+    sentry.report.mockRejectedValueOnce(new Error('sentry down'));
+    await expect(runSecurityWatchdog(NOW)).rejects.toBe(down);
+    expect(events().map((e) => e.rules)).toEqual([['pushFailed']]);
+  });
+
+  it('a finding whose event cannot be raised does not stop the next', async () => {
+    db.seed(HEALTH, both);
+    eventsMock.raise.mockRejectedValueOnce(down);
+    await expect(runSecurityWatchdog(NOW)).rejects.toBe(down);
+    expect(events().map((e) => e.rules)).toEqual([['pushFailed']]);
+    expect(reports().map((r) => r.tags?.['finding'])).toEqual(['sweepDown', 'pushFailed']);
+  });
+
+  it('does not free a window that another run claimed meanwhile', async () => {
+    db.seed(HEALTH, { sweepAt: ago(31) });
+    const foreign = ago(-1);
+    eventsMock.raise.mockImplementationOnce(async () => {
+      db.tamper(HEALTH, { reported: { sweepDown: foreign } });
+      throw down;
+    });
+    await expect(runSecurityWatchdog(NOW)).rejects.toBe(down);
+    expect(health()?.['reported']).toEqual({ sweepDown: foreign });
   });
 });
 

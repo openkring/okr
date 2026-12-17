@@ -6,19 +6,18 @@ import type { UserRecord } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import {
-  AppConfigCollection, SecurityEventCollection, SessionCollection, TRACKER_TRIP_TYPE, TripCollection,
+  AppConfigCollection, SessionCollection, TRACKER_TRIP_TYPE, TripCollection,
 } from '@okr/shared-models';
-import type { Roles, SecurityConfig, SecurityEventModel, SecurityEventType, TripModel } from '@okr/shared-models';
+import type { Roles, SecurityConfig, SecurityEventType, TripModel } from '@okr/shared-models';
 import { DEFAULT_ALLOWED_COUNTRIES, evaluateSessionRules, PASSWORD_RESET_WINDOW_MS } from '@okr/security-event-util';
 import type { RuleResult, SessionRuleId, SessionSignals } from '@okr/security-event-util';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { isTripOpen } from '@okr/trip-util';
 import { safeErrorCode } from '../_shared/error-code';
 import { lastAttemptAt } from './counters';
-import { raiseEvent } from './events';
 import type { Geo } from './geo';
 import { loadKnownNetworks } from './known-networks';
-import { notifyOperators } from './operator-push';
+import { raiseAndNotify } from './raise-and-notify';
 
 /** a session not seen for this long is not «active» for the parallel rule (the orphan cleanup closes it at 30 min) */
 const ACTIVE_WINDOW_MS = 30 * 60 * 1000;
@@ -262,7 +261,7 @@ export async function checkSession(c: SessionCheck): Promise<void> {
   if (result.score <= 0) return;
 
   // spec §4.1 step 3: an event whenever a rule scored (info included — logged, no push below the threshold)
-  const { eventKey } = await raiseEvent({
+  await raiseAndNotify({
     type: sessionEventType(result.rules, isPrivileged),
     tenants: c.tenants,
     subject: c.uid,
@@ -275,6 +274,4 @@ export async function checkSession(c: SessionCheck): Promise<void> {
     },
     ...(c.late ? { at: c.now } : {}),
   });
-  const event = await getFirestore().collection(SecurityEventCollection).doc(eventKey).get();
-  if (event.exists) await notifyOperators({ ...(event.data() as SecurityEventModel), okey: eventKey });
 }

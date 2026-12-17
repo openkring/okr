@@ -2,15 +2,11 @@
 // requests than the week before. Two Cloud Monitoring metrics are read, one after the other (the API
 // answered a burst of requests with 429): rejected function calls (401/403) and App Check denials.
 // Logs and errors carry codes only, never a response body, a token or a url.
-import { getFirestore } from 'firebase-admin/firestore';
 import { BURST_RULE_SCORES, isRejectedSpike } from '@okr/security-event-util';
-import { SecurityEventCollection } from '@okr/shared-models';
-import type { SecurityEventModel } from '@okr/shared-models';
 import { googleAccessToken } from '../_shared/google-access-token';
 import { recordActivity } from './activity';
 import { claimedCounts } from './counters';
-import { raiseEvent } from './events';
-import { notifyOperators } from './operator-push';
+import { raiseAndNotify } from './raise-and-notify';
 import { forEachInTime, throwCollected, withClaim } from './sweep-step';
 import type { SweepContext } from './sweep-step';
 
@@ -86,7 +82,7 @@ async function raiseSpike(source: Source, count: number, hourEnd: number): Promi
     functionName: 'securitySweep',
     details: { source: source.name, count: String(count) },
   });
-  const { eventKey } = await raiseEvent({
+  await raiseAndNotify({
     type: 'rejectedBurst',
     tenants: ['system'],
     subject,
@@ -97,8 +93,6 @@ async function raiseSpike(source: Source, count: number, hourEnd: number): Promi
     count,
     at,
   });
-  const event = await getFirestore().collection(SecurityEventCollection).doc(eventKey).get();
-  if (event.exists) await notifyOperators({ ...(event.data() as SecurityEventModel), okey: eventKey });
 }
 
 /** Sweep step: once per hour and source, raises `rejectedBurst` when the last full hour is a spike. */

@@ -1,31 +1,35 @@
 // Watchdog of the security event detection (spec 1.228 H1): every half hour it reads the health doc
 // `security-counters/health` that the sweep and the operator push write, and reports what it finds:
 //
-// | finding     | condition                                        | event | push | Sentry  |
-// | sweepDown   | `sweepAt` more than 30 min old                    | yes   | yes  | error   |
-// | pushFailed  | `pushFailedAt` newer than the failure reported    | yes   | no   | error   |
-// | sweepError  | `sweepError` not empty while `sweepAt` is fresh   | no    | no   | warning |
+// | finding     | condition                                          | event | push | Sentry  |
+// | sweepDown   | `sweepAt` (else `watchedSince`) more than 30 min old | yes | yes  | error   |
+// | pushFailed  | `pushFailedAt` newer than the failure reported      | yes   | no   | error   |
+// | sweepError  | `sweepError` not empty while `sweepAt` is fresh     | no    | no   | warning |
+//
+// While the sweep never wrote a valid `sweepAt`, its age counts from `watchedSince`: the time the watchdog
+// first found none, stored once. A valid `sweepAt` always wins over it.
 //
 // A push cannot announce that pushes fail, and its text would be wrong once they work again, so
-// Sentry is the second channel. Each finding is reported at most once per 6 h; the window is claimed
+// Sentry is the second channel. Each finding is reported at most once per 6 h 15; the window is claimed
 // on the health doc (`reported.<finding>`) in a transaction before anything is reported, and freed
-// when the event cannot be raised, so that the next run tries again.
+// when the event cannot be raised, so that the next run tries again. A failing claim goes to Sentry too.
 // Logs and Sentry carry codes and ages only, never an event key, uid, email, login name or IP.
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HEALTH_RULE_SCORE } from '@okr/security-event-util';
 import type { HealthRuleId } from '@okr/security-event-util';
-import { SecurityCountersCollection, SecurityEventCollection } from '@okr/shared-models';
-import type { SecurityEventModel } from '@okr/shared-models';
+import { SecurityCountersCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { reportToSentry } from '../srv/sentry';
 import { recordActivity } from './activity';
-import { raiseEvent } from './events';
-import { HEALTH_DOC_ID, notifyOperators } from './operator-push';
+import { HEALTH_DOC_ID } from './operator-push';
+import { raiseAndNotify } from './raise-and-notify';
 
 const NAME = 'securityWatchdog';
 const STALE_MS = 30 * 60_000;
-const WINDOW_MS = 6 * 60 * 60_000;
+/** 15 min longer than the window of the push (6 h by its own clock, a moment after `now`): with 6 h exactly, the
+ *  repeated report of an outage would raise its event while the push is still held back */
+const WINDOW_MS = (6 * 60 + 15) * 60_000;
 
 type Finding = HealthRuleId | 'sweepError';
 
@@ -43,11 +47,13 @@ interface Reported {
   [finding: string]: string | undefined;
 }
 
+const healthRef = () => getFirestore().collection(SecurityCountersCollection).doc(HEALTH_DOC_ID);
+
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const minutesSince = (iso: string, now: Date): number => Math.floor((now.getTime() - Date.parse(iso)) / 60_000);
 const isTime = (iso: string): boolean => !Number.isNaN(Date.parse(iso));
 
-/** True when the finding was reported less than 6 h ago, or (push failures) this very failure was reported before. */
+/** True when the finding was reported less than 6 h 15 ago, or (push failures) this very failure was reported before. */
 function isHeld(finding: Finding, reported: Reported, health: Record<string, unknown>, now: Date): boolean {
   const last = text(reported[finding]);
   if (last && now.getTime() - Date.parse(last) < WINDOW_MS) return true;
@@ -61,11 +67,13 @@ function plansOf(health: Record<string, unknown>, now: Date): Plan[] {
   const sweepAt = text(health['sweepAt']);
   const hasSweep = isTime(sweepAt);
   const sweepFresh = hasSweep && now.getTime() - Date.parse(sweepAt) <= STALE_MS;
-  if (hasSweep && !sweepFresh) {
+  const aliveAt = hasSweep ? sweepAt : text(health['watchedSince']);
+  if (isTime(aliveAt) && now.getTime() - Date.parse(aliveAt) > STALE_MS) {
+    const age = minutesSince(aliveAt, now);
     plans.push({
       finding: 'sweepDown', subject: 'securitySweep', push: true, level: 'error',
-      message: 'Security watchdog: the security sweep stopped running',
-      extra: { sweepAgeMinutes: minutesSince(sweepAt, now) },
+      message: hasSweep ? 'Security watchdog: the security sweep stopped running' : 'Security watchdog: the security sweep has not run yet',
+      extra: hasSweep ? { sweepAgeMinutes: age } : { watchedMinutes: age },
     });
   }
   const pushFailedAt = text(health['pushFailedAt']);
@@ -87,6 +95,16 @@ function plansOf(health: Record<string, unknown>, now: Date): Plan[] {
   return plans;
 }
 
+/** The health doc; without a valid `sweepAt` it gets `watchedSince` first, unless it has one. */
+async function healthWatchedSince(nowIso: string): Promise<Record<string, unknown>> {
+  return getFirestore().runTransaction(async (tx) => {
+    const health = ((await tx.get(healthRef())).data() ?? {}) as Record<string, unknown>;
+    if (isTime(text(health['sweepAt'])) || isTime(text(health['watchedSince']))) return health;
+    tx.set(healthRef(), { watchedSince: nowIso }, { merge: true });
+    return { ...health, watchedSince: nowIso };
+  });
+}
+
 interface Claim {
   /** what `reported` held before: restored when the report fails */
   before: Reported;
@@ -94,9 +112,8 @@ interface Claim {
 
 /** Claims the window of a finding on the health doc; undefined when it is held or no longer applies. */
 async function claim(finding: Finding, nowIso: string): Promise<Claim | undefined> {
-  const db = getFirestore();
-  const ref = db.collection(SecurityCountersCollection).doc(HEALTH_DOC_ID);
-  return db.runTransaction(async (tx) => {
+  const ref = healthRef();
+  return getFirestore().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const health = (snap.data() ?? {}) as Record<string, unknown>;
     const reported = (health['reported'] ?? {}) as Reported;
@@ -111,9 +128,8 @@ async function claim(finding: Finding, nowIso: string): Promise<Claim | undefine
 
 /** Frees the window claimed at `nowIso`, but only while it is still ours. */
 async function release(finding: Finding, nowIso: string, { before }: Claim): Promise<void> {
-  const db = getFirestore();
-  const ref = db.collection(SecurityCountersCollection).doc(HEALTH_DOC_ID);
-  await db.runTransaction(async (tx) => {
+  const ref = healthRef();
+  await getFirestore().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (text((snap.get('reported') as Reported | undefined)?.[finding]) === nowIso) tx.set(ref, { reported: before }, { merge: true });
   });
@@ -124,25 +140,47 @@ async function raise(plan: Plan & { subject: string }, now: Date): Promise<void>
   const activityKey = await recordActivity({
     type, tenants: ['system'], at: now.toISOString(), functionName: NAME, details: { finding: plan.finding },
   });
-  const { eventKey } = await raiseEvent({
+  await raiseAndNotify({
     type, tenants: ['system'], subject: plan.subject, rules: [plan.finding], score: HEALTH_RULE_SCORE, activityKey, fields: { details: { finding: plan.finding } }, at: now,
-  });
-  if (!plan.push) return;
-  const event = await getFirestore().collection(SecurityEventCollection).doc(eventKey).get();
-  if (event.exists) await notifyOperators({ ...(event.data() as SecurityEventModel), okey: eventKey });
+  }, { push: plan.push });
+}
+
+/** A claim that fails leaves the finding unreported: say so in Sentry. Best effort, never throws. */
+async function reportClaimFailed(finding: Finding, error: unknown): Promise<void> {
+  try {
+    await reportToSentry({
+      message: 'Security watchdog: a finding could not be claimed', level: 'error',
+      tags: { finding, code: safeErrorCode(error) }, fingerprint: [NAME, 'claim', finding],
+    });
+  } catch (sentryError) {
+    logger.error(`${NAME}: reporting to Sentry failed (${safeErrorCode(sentryError)})`);
+  }
 }
 
 /** One run. Throws after all findings were handled when raising an event failed (its window is free again). */
 export async function runSecurityWatchdog(now: Date): Promise<void> {
-  const snap = await getFirestore().collection(SecurityCountersCollection).doc(HEALTH_DOC_ID).get();
-  if (!snap.exists) return; // the sweep is not deployed yet
-  const health = (snap.data() ?? {}) as Record<string, unknown>;
   const nowIso = now.toISOString();
   const errors: unknown[] = [];
-  for (const plan of plansOf(health, now)) {
+  let health = ((await healthRef().get()).data() ?? {}) as Record<string, unknown>;
+  if (!isTime(text(health['sweepAt'])) && !isTime(text(health['watchedSince']))) {
     try {
-      const claimed = await claim(plan.finding, nowIso);
-      if (!claimed) continue;
+      health = await healthWatchedSince(nowIso);
+    } catch (error) { // the next run notes it; the other findings go on
+      logger.error(`${NAME}: the start of the watch was not stored (${safeErrorCode(error)})`);
+      errors.push(error);
+    }
+  }
+  for (const plan of plansOf(health, now)) {
+    let claimed: Claim | undefined;
+    try {
+      claimed = await claim(plan.finding, nowIso);
+    } catch (error) {
+      logger.error(`${NAME}: claiming ${plan.finding} failed (${safeErrorCode(error)})`);
+      errors.push(error);
+      await reportClaimFailed(plan.finding, error);
+    }
+    if (!claimed) continue;
+    try {
       let failure: unknown;
       if (plan.subject) {
         try {
