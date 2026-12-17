@@ -10,7 +10,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { claimFinding, countAttempt, countAttemptAfter, counterId, hash16, lastAttemptAt, minuteIso, readCounters, releaseFinding } from './counters';
+import { claimedCounts, claimFinding, countAttempt, countAttemptAfter, counterId, hash16, lastAttemptAt, minuteIso, readCounters, releaseFinding } from './counters';
 import type { Attempt } from './counters';
 
 const NOW = new Date('2026-12-17T08:05:30.000Z');
@@ -202,6 +202,26 @@ describe('lastAttemptAt', () => {
     expect(await lastAttemptAt('loginFailed', 'uid-1234', NOW, 2)).toBe('');
     await countAttempt(attempt(), new Date('2026-12-17T04:41:00.000Z'));
     expect(await lastAttemptAt('loginFailed', 'uid-1234', NOW, 2)).toBe('');
+  });
+});
+
+describe('claimedCounts', () => {
+  it('returns the claimed count of each claimed key', async () => {
+    await claimFinding('a', 10);
+    await claimFinding('b', 12);
+    await claimFinding('b', 15);
+    expect(await claimedCounts(['a', 'b', 'c'])).toEqual(new Map([['a', 10], ['b', 15]]));
+  });
+
+  it('reads at most 300 docs per call, and none without keys', async () => {
+    const getAll = vi.spyOn(db, 'getAll');
+    await claimFinding('k649', 7);
+    const keys = Array.from({ length: 650 }, (_, i) => `k${i}`);
+    expect(await claimedCounts(keys)).toEqual(new Map([['k649', 7]]));
+    expect(getAll.mock.calls.map((refs) => refs.length)).toEqual([300, 300, 50]);
+    getAll.mockClear();
+    expect(await claimedCounts([])).toEqual(new Map());
+    expect(getAll).not.toHaveBeenCalled();
   });
 });
 

@@ -4,7 +4,7 @@
 // Covers: collection/doc (nested subcollections), doc get/set(merge)/update/create/delete,
 // collection get (ordered by document id, like a real query without orderBy), where('==' | '<' |
 // '<=' | '>' | '>=' | 'in' | 'array-contains'), orderBy(field, dir), startAfter(snapshot), limit, batch() (applied at
-// commit, all or nothing per commit; the 500-write cap is enforced), and runTransaction
+// commit, all or nothing per commit; the 500-write cap is enforced), getAll, and runTransaction
 // with OPTIMISTIC retry: every doc read in a transaction is versioned, and the commit fails and the
 // whole callback reruns when one of them changed in the meantime (a concurrent commit). The real
 // server locks pessimistically, but the observable outcome — one of two racing transactions sees
@@ -237,6 +237,7 @@ export class FakeFirestore {
 
   public collection(path: string): FakeCollectionRef { return new FakeCollectionRef(this, path); }
   public doc(path: string): FakeDocRef { return new FakeDocRef(this, path); }
+  public async getAll(...refs: FakeDocRef[]): Promise<FakeDocSnapshot[]> { return Promise.all(refs.map((r) => r.get())); }
   public batch(): FakeWriteBatch { return new FakeWriteBatch(this); }
 
   /** Make the next `n` transaction attempts wait at commit until all of them have finished reading. */

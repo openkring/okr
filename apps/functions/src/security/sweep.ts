@@ -18,7 +18,7 @@ import { errorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { readPasswordSignIns } from './auth-log';
 import type { AuthLogEntry } from './auth-log';
-import { claimFinding, minuteIso, readCounters, releaseFinding } from './counters';
+import { claimedCounts, claimFinding, minuteIso, readCounters, releaseFinding } from './counters';
 import type { CounterDoc, CounterKind } from './counters';
 import { dedupeKeyOf, raiseEvent } from './events';
 import { EMPTY_GEO, geoLookup } from './geo';
@@ -158,15 +158,38 @@ function newestIps(samples: readonly AttemptSample[]): Map<string, string> {
   return new Map([...newest].map(([key, s]) => [key, s.ip]));
 }
 
-/** Raised first when time is short: IPs, then accounts with a uid, then unknown ones. */
-function rankOf(f: BurstFinding, account: Account | undefined): number {
-  if (f.by === 'ip') return 0;
-  return account?.uid ? 1 : 2;
+/** In the order of their turns. */
+const GROUPS = ['uid', 'ip', 'unknown'] as const;
+
+interface Raisable {
+  group: (typeof GROUPS)[number];
+  count: number;
+  /** count it was claimed with before; undefined = never */
+  claimed: number | undefined;
 }
+
+/**
+ * The order of raising, for when time runs out. Pure. Findings claimed with their count are dropped,
+ * new ones come before those whose count grew. In both parts the groups take turns, so an attacker
+ * who fills one group (rotating IPs is cheap) cannot keep the others from being raised.
+ */
+export function raisingOrder<T extends Raisable>(items: readonly T[]): T[] {
+  const takeTurns = (part: readonly T[]): T[] => {
+    const queues = GROUPS.map((group) => part.filter((i) => i.group === group));
+    const rounds = Math.max(...queues.map((q) => q.length));
+    return Array.from({ length: rounds }, (_, round) => queues.flatMap((q) => q.slice(round, round + 1))).flat();
+  };
+  return [
+    ...takeTurns(items.filter((i) => i.claimed === undefined)),
+    ...takeTurns(items.filter((i) => i.claimed !== undefined && i.claimed < i.count)),
+  ];
+}
+
+const claimKeyOf = (f: BurstFinding): string => dedupeKeyOf(f.subject, f.type, new Date(f.lastAt));
 
 /** Records, raises and pushes one finding, unless it was raised before with the same count. */
 async function raiseFinding(f: BurstFinding, account: Account | undefined, ip: string, geoOf: GeoOf): Promise<void> {
-  const key = dedupeKeyOf(f.subject, f.type, new Date(f.lastAt));
+  const key = claimKeyOf(f);
   if (!(await claimFinding(key, f.count))) return;
   try {
     const db = getFirestore();
@@ -234,10 +257,20 @@ async function sweepBursts({ now, entries, deadline }: SweepContext): Promise<vo
 
   const newestIp = newestIps(samples);
   const findings = evaluateBursts(samples)
-    .filter((f) => f.by === 'ip' || accounts.has(f.subject)) // else the name hash of an ip doc, not an account
-    .map((f) => ({ f, account: f.by === 'account' ? accounts.get(f.subject) : undefined }))
-    .sort((a, b) => rankOf(a.f, a.account) - rankOf(b.f, b.account));
-  for (const { f, account } of findings) {
+    .filter((f) => f.by === 'ip' || accounts.has(f.subject)); // else the name hash of an ip doc, not an account
+  let claims = new Map<string, number>();
+  try {
+    claims = await claimedCounts(findings.map(claimKeyOf));
+  } catch (error) { // raise them all: claimFinding still refuses what was raised before
+    logger.error(`${CF_NAME}: reading the claims failed (${safeCode(error)})`);
+    errors.push(error);
+  }
+  const pending = raisingOrder(findings.map((f) => {
+    const account = f.by === 'account' ? accounts.get(f.subject) : undefined;
+    const group = f.by === 'ip' ? 'ip' : account?.uid ? 'uid' : 'unknown';
+    return { f, account, group, count: f.count, claimed: claims.get(claimKeyOf(f)) } as const;
+  }));
+  for (const { f, account } of pending) {
     if (Date.now() >= deadline) throw Object.assign(new Error('time budget used up'), { code: 'deadline' });
     try {
       await raiseFinding(f, account, f.by === 'ip' ? f.subject : newestIp.get(ipKeyOf(kindOf(f), f.subject)) ?? '', geoOf);

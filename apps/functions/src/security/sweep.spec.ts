@@ -31,7 +31,7 @@ vi.mock('./operator-push', () => ({ HEALTH_DOC_ID: 'health', notifyOperators: (e
 import type { AuthLogEntry } from './auth-log';
 import { countAttempt } from './counters';
 import type { Attempt } from './counters';
-import { runSecuritySweep, SWEEP_STEPS } from './sweep';
+import { raisingOrder, runSecuritySweep, SWEEP_STEPS } from './sweep';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z');
 const US = { country: 'US', asn: 7922, asnOrg: 'Comcast' };
@@ -191,7 +191,7 @@ describe('runSecuritySweep: findings', () => {
 
 describe('runSecuritySweep: time budget', () => {
   const pushed = (): string[] => pushMock.notify.mock.calls.map(([e]) => e.uid || e.loginName || e.ip);
-  /** finding 1: an ip, 2-3: accounts with a uid, 4-5: unknown accounts; the rules return them in another order */
+  /** two accounts with a uid, one ip, two unknown accounts; the rules return them in another order */
   const seedFindings = async (): Promise<void> => {
     await count(12, { account: 'scs:aaa', known: false, loginName: 'aaa' });
     await count(12, { account: 'scs:zoe', known: false, loginName: 'zoe' });
@@ -199,17 +199,16 @@ describe('runSecuritySweep: time budget', () => {
     await count(12);
     await count(31, { account: '', known: false, ip: '203.0.113.5', loginName: '' });
   };
-  const ORDER = ['203.0.113.5', 'u1', 'u2', 'aaa', 'zoe'];
   /** every push takes `ms` of wall-clock time */
   const pushTakes = (ms: number): void => void pushMock.notify.mockImplementation(async () => {
     vi.setSystemTime(Date.now() + ms);
     return true;
   });
 
-  it('raises ip findings first, then accounts with a uid, then unknown accounts', async () => {
+  it('takes turns between accounts with a uid, ips and unknown accounts', async () => {
     await seedFindings();
     await runSecuritySweep(NOW);
-    expect(pushed()).toEqual(ORDER);
+    expect(pushed()).toEqual(['u1', '203.0.113.5', 'aaa', 'u2', 'zoe']);
   });
 
   it('claims nothing after the deadline, still runs the next step and writes health; the next run raises the rest', async () => {
@@ -218,14 +217,14 @@ describe('runSecuritySweep: time budget', () => {
     SWEEP_STEPS.push({ name: 'next', run: next });
     pushTakes(40_000); // the second push ends at 80 s, past the 75 s
     await runSecuritySweep(NOW);
-    expect(pushed()).toEqual(ORDER.slice(0, 2));
+    expect(pushed()).toEqual(['u1', '203.0.113.5']);
     expect(db.ids(SecurityCountersCollection).filter((id) => id.startsWith('raised_'))).toHaveLength(2);
     expect(next).toHaveBeenCalledExactlyOnceWith({ now: NOW, entries: [], deadline: NOW.getTime() + 75_000 });
     expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'bursts: deadline' });
 
     pushTakes(0);
     await runSecuritySweep(NOW);
-    expect(pushed()).toEqual(ORDER);
+    expect(pushed()).toEqual(['u1', '203.0.113.5', 'u2', 'aaa', 'zoe']);
     expect(db.dump(HEALTH)?.['sweepError']).toBe('');
   });
 
@@ -239,11 +238,71 @@ describe('runSecuritySweep: time budget', () => {
     expect(db.dump(HEALTH)?.['sweepError']).toBe('bursts: deadline');
   });
 
+  const ipFindings = async (from: number, to: number, attempts: number): Promise<void> => {
+    for (let i = from; i < to; i++) await count(attempts, { account: '', known: false, ip: `203.0.113.${i}`, loginName: '' });
+  };
+
+  it('growing and new ip findings do not keep a new account finding from its turn', async () => {
+    await ipFindings(0, 10, 31);
+    await runSecuritySweep(NOW);
+    pushMock.notify.mockClear();
+    await ipFindings(0, 10, 5);
+    await ipFindings(10, 20, 31);
+    await count(12);
+    pushTakes(80_000); // a budget for one finding
+    await runSecuritySweep(NOW);
+    expect(pushed()).toEqual(['u1']);
+  });
+
+  it('findings that were raised before cause no deadline error', async () => {
+    await seedFindings();
+    await runSecuritySweep(NOW);
+    pushMock.notify.mockClear();
+    await count(12, { account: 'u3', loginName: 'carl' });
+    pushTakes(80_000); // u3 uses up the budget, the five others need no turn
+    await runSecuritySweep(NOW);
+    expect(pushed()).toEqual(['u3']);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+
+  it('raises the findings when the claims cannot be read, and reports it', async () => {
+    await seedFindings();
+    vi.spyOn(db, 'getAll').mockRejectedValue(Object.assign(new Error('secret text'), { code: 'unavailable' }));
+    await runSecuritySweep(NOW);
+    expect(pushed()).toHaveLength(5);
+    expect(db.dump(HEALTH)?.['sweepError']).toBe('bursts: unavailable');
+    expect(log.error).toHaveBeenCalledWith(expect.stringContaining('(unavailable)'));
+    expect(JSON.stringify(log.error.mock.calls)).not.toContain('secret text');
+  });
+
   it('does not fail when the last finding ends after the deadline', async () => {
     await count(12);
     pushTakes(80_000);
     await runSecuritySweep(NOW);
     expect(db.dump(HEALTH)?.['sweepError']).toBe('');
+  });
+});
+
+describe('raisingOrder', () => {
+  type Item = Parameters<typeof raisingOrder>[0][number] & { id: string };
+  const item = (id: string, group: Item['group'], claimed?: number): Item => ({ id, group, count: 20, claimed });
+  const order = (items: Item[]): string[] => raisingOrder(items).map((i) => i.id);
+
+  it('takes turns: account with a uid, ip, unknown account, keeping the given order in a group', () => {
+    expect(order([
+      item('x1', 'unknown'), item('i1', 'ip'), item('i2', 'ip'), item('i3', 'ip'), item('u1', 'uid'), item('u2', 'uid'),
+    ])).toEqual(['u1', 'i1', 'x1', 'u2', 'i2', 'i3']);
+  });
+
+  it('puts every new finding before the ones claimed with a lower count', () => {
+    expect(order([
+      item('u-again', 'uid', 10), item('i-again', 'ip', 19), item('i-new1', 'ip'), item('i-new2', 'ip'), item('x-new', 'unknown'),
+    ])).toEqual(['i-new1', 'x-new', 'i-new2', 'u-again', 'i-again']);
+  });
+
+  it('drops what is claimed with the same or a higher count', () => {
+    expect(order([item('same', 'uid', 20), item('higher', 'ip', 21), item('lower', 'ip', 19)])).toEqual(['lower']);
+    expect(order([])).toEqual([]);
   });
 });
 

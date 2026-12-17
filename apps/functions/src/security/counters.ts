@@ -51,6 +51,8 @@ const COUNT_TIMEOUT_MS = 1_000;
 const MAX_INPUT_CHARS = 100;
 const NAME_HASH_CHARS = 3;
 const HOUR_MS = 60 * 60 * 1000;
+/** claim docs read per getAll call */
+const CLAIMS_PER_READ = 300;
 
 /** First 16 hex chars of the sha256. */
 export const hash16 = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 16);
@@ -140,6 +142,20 @@ export async function lastAttemptAt(kind: CounterKind, account: string, now: Dat
 }
 
 const claimRef = (key: string) => collection().doc(`raised_${hash16(key)}`);
+
+/** The claimed count of each key that has a claim. A snapshot for planning only: claimFinding decides. */
+export async function claimedCounts(keys: readonly string[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (let i = 0; i < keys.length; i += CLAIMS_PER_READ) {
+    const chunk = keys.slice(i, i + CLAIMS_PER_READ);
+    const snaps = await getFirestore().getAll(...chunk.map(claimRef));
+    snaps.forEach((snap, j) => { // getAll answers in the order of the refs
+      const count = snap.data()?.['count'];
+      if (typeof count === 'number') counts.set(chunk[j], count);
+    });
+  }
+  return counts;
+}
 
 /** True only when `count` is higher than the one claimed before (race-safe). */
 export async function claimFinding(key: string, count: number): Promise<boolean> {
