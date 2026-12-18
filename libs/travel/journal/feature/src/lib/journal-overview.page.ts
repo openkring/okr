@@ -193,7 +193,7 @@ export class JournalOverviewPage {
         // two versions of a section, or a footprint value that lost (spec 1.126 §6.3); only authors resolve them
         check: canWrite && (f.lostValues.length > 0 || f.sections.some((s) => s.conflict)),
         thumbnail: this.fileUrl.url(firstKey ? images.get(firstKey)?.path400 : undefined),
-        safety: safety.get(f.key) ?? 'server',
+        safety: safety.get(f.key), // undefined while unknown: no mark
         clipWaiting: clips.has(f.key),
       };
     });

@@ -93,6 +93,14 @@ export function safetyOfKeys(keys: Set<string> | undefined, files: string[], dat
   return worstSafety([safetyOf({ ownPendingSeqs, peerHeldSeq: data.peerHeldSeq, photos }), foreign ? 'peer' : 'server']);
 }
 
+/**
+ * The state only once this device's data for the journal is loaded: `undefined` (show nothing) before that — never a
+ * «Gesichert» that nobody checked.
+ */
+export function knownSafety(keys: Set<string> | undefined, files: string[], data: JournalSafetyData | undefined, ownDeviceId: string): JournalSafety | undefined {
+  return data ? safetyOfKeys(keys, files, data, ownDeviceId) : undefined;
+}
+
 /** Whether a clip of these files is on this iPad but not uploaded yet («Video wartet auf schnelles Netz»). */
 export function waitingClip(files: string[], rows: PhotoRows): boolean {
   return files.some((file) => isVideoFile(file) && rows[file]?.present === true && !rows[file].uploaded);

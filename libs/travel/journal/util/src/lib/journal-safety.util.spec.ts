@@ -3,7 +3,7 @@ import { JournalChange } from '@okr/shared-models';
 import { formatHlc } from './journal-hlc.util';
 import { materialize } from './journal-merge.util';
 import {
-  footprintEntityKeys, footprintPhotoFiles, JournalSafetyData, localHintDue, safetyOf, safetyOfKeys, waitingClip, worstSafety,
+  footprintEntityKeys, footprintPhotoFiles, JournalSafetyData, knownSafety, localHintDue, safetyOf, safetyOfKeys, waitingClip, worstSafety,
 } from './journal-safety.util';
 import { FootprintView, ImageView } from './journal-view.util';
 
@@ -96,6 +96,12 @@ describe('safetyOfKeys', () => {
     expect(safetyOfKeys(keys, ['a-400.jpg'], data({ photoRows: { 'a-400.jpg': { uploaded: false, present: true } }, peerPhotos: ['a-400.jpg'] }), 'me')).toBe('peer');
     expect(safetyOfKeys(keys, ['a-400.jpg'], data({ photoRows: { 'a-400.jpg': { uploaded: true, present: true } } }), 'me')).toBe('server');
   });
+});
+
+describe('knownSafety', () => {
+  it('is unknown before the data is loaded, never server', () => expect(knownSafety(undefined, ['a-400.jpg'], undefined, 'me')).toBeUndefined());
+  it('decides once loaded', () =>
+    expect(knownSafety(undefined, [], { pending: [{ entityKey: 'x', deviceId: 'me', seq: 1 }], peerHeldSeq: 0, peerPhotos: [], photoRows: {} }, 'me')).toBe('local'));
 });
 
 describe('waitingClip', () => {

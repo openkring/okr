@@ -5,7 +5,7 @@ import {
 } from '@ionic/angular';
 
 import { HeaderI18n, Header } from '@okr/shared-ui';
-import { fill } from '@okr/shared-util-core';
+import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
 import { JournalPeerStatus, JournalSyncStatus } from '@okr/travel-journal-data-access';
 import { hourEstimateMinutes, HourQueue, JOURNAL_PHOTO_MODES, JournalI18n, JournalPhotoMode, JournalSafety } from '@okr/travel-journal-util';
 
@@ -35,7 +35,9 @@ export function syncStatusText(i18n: JournalI18n, status: JournalSyncStatus): st
   return i18n.sync_never();
 }
 
-const hhmm = (at: Date): string => `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+/** The device-local time as a `DateFormat.DateTime` string (Date#toString starts with 'EEE MMM dd yyyy HH:mm:ss'). */
+const localOf = (at: Date): string => at.toString().slice(0, 24);
+const hhmm = (at: Date): string => convertDateFormatToString(localOf(at), DateFormat.DateTime, DateFormat.Time, false);
 const dayOf = (at: Date): number => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 
 /** «heute 21:40», «gestern 21:40», else «18.12. 21:40» (device time). */
@@ -44,7 +46,7 @@ export function exchangeTime(i18n: JournalI18n, atMs: number, nowMs: number): st
   const days = Math.round((dayOf(new Date(nowMs)) - dayOf(at)) / 86_400_000);
   if (days === 0) return fill(i18n.safety_today(), { time: hhmm(at) });
   if (days === 1) return fill(i18n.safety_yesterday(), { time: hhmm(at) });
-  return `${String(at.getDate()).padStart(2, '0')}.${String(at.getMonth() + 1).padStart(2, '0')}. ${hhmm(at)}`;
+  return `${convertDateFormatToString(localOf(at), DateFormat.DateTime, DateFormat.ViewDayMonth, false)} ${hhmm(at)}`;
 }
 
 /** The label of a safety state (spec 1.232 §5.1). */
@@ -57,8 +59,9 @@ export function safetyLabel(i18n: JournalI18n, safety: JournalSafety): string {
  * its place — then the last P2P exchange when there was one.
  */
 export function journalLineParts(i18n: JournalI18n, line: {
-  safety: JournalSafety; hintDue: boolean; lastExchange: { name: string; atMs: number } | undefined; nowMs: number;
+  safety: JournalSafety | undefined; hintDue: boolean; lastExchange: { name: string; atMs: number } | undefined; nowMs: number;
 }): string[] {
+  if (!line.safety) return []; // not known yet: no line at all
   const parts = [line.hintDue ? i18n.safety_hint() : safetyLabel(i18n, line.safety)];
   if (line.lastExchange) {
     parts.push(fill(i18n.safety_last_exchange(), { name: line.lastExchange.name, time: exchangeTime(i18n, line.lastExchange.atMs, line.nowMs) }));
@@ -140,7 +143,9 @@ export function peerStatusText(i18n: JournalI18n, peer: JournalPeerStatus | unde
       <ion-card>
         <ion-card-header><ion-card-title>{{ i18n.photo_sync_state_title() }}</ion-card-title></ion-card-header>
         <ion-card-content>
-          <p class="safety" [class.local]="store.journalSafety() === 'local'" [class.server]="store.journalSafety() === 'server'">{{ journalLine() }}</p>
+          @if (journalLine(); as journalLine) {
+            <p class="safety" [class.local]="store.journalSafety() === 'local'" [class.server]="store.journalSafety() === 'server'">{{ journalLine }}</p>
+          }
           <p>{{ statusText() }}</p>
           @if (store.syncStatus().skippedRecords > 0) {
             <p>{{ skippedText() }}</p>
@@ -213,7 +218,7 @@ export class JournalPhotoSyncModal {
     nowMs: Math.max(this.store.safetyAt(), this.store.lockClock()),
   }).join(' · '));
   protected readonly skippedText = computed(() => fill(this.i18n.safety_skipped(), { count: this.store.syncStatus().skippedRecords }));
-  protected readonly manyJournals = computed(() => new Set(this.store.localPages().map((p) => p.journalTitle)).size > 1);
+  protected readonly manyJournals = computed(() => new Set(this.store.localPages().map((p) => p.journalKey)).size > 1);
   protected readonly queueRows = computed(() => {
     const queue = this.store.hourQueue();
     return queue ? hourQueueRows(this.i18n, queue) : [];

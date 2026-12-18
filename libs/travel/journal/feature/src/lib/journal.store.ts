@@ -25,7 +25,7 @@ import {
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
   layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer,
   hourEndsAt, HourQueue, hourProgress, JOURNAL_HOUR_MS, footprintEntityKeys, footprintPhotoFiles, JournalSafety, JournalSafetyData, localHintDue, PhotoRows,
-  safetyOfKeys, waitingClip, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
+  knownSafety, safetyOfKeys, waitingClip, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
 } from '@okr/travel-journal-util';
 import type { IcebergSnapshot } from '@okr/travel-journal-util';
 
@@ -52,6 +52,7 @@ const META_WRITE_MIN_VERSION = 'writeMinVersion'; // app-version/app-version jou
 const META_LOCAL_SINCE = 'localSince:'; // + journalKey: when the journal turned «only on this iPad» ('' = it is not)
 const META_UPLOAD_SPEED = 'uploadBytesPerSecond'; // written by JournalSyncService after each upload
 const SAFETY_DEBOUNCE_MS = 1_500; // a burst of writes, a sync round's status changes: one reload of the safety inputs
+const SAFETY_MAX_WAIT_MS = 10_000; // ... but at the latest 10 s after the first trigger (an hour's rounds never starve it)
 
 /**
  * The travel journal on this device (spec 1.113, plan 2). Reads and writes only SQLite through
@@ -210,20 +211,20 @@ export const JournalStore = signalStore(
       }
       return marks;
     });
-    const journalSafety = computed<JournalSafety>(() => {
+    // undefined until this journal's data is loaded (or in the browser): no line, never an unchecked «Gesichert»
+    const journalSafety = computed<JournalSafety | undefined>(() => {
       const journalKey = store.activeJournalKey();
       const data = store.safety()[journalKey];
-      if (!data) return 'server';
       const state = store.journalState();
-      const files = publishedPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state);
-      return safetyOfKeys(undefined, files, data, store.identity.deviceId());
+      const files = data ? publishedPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state) : [];
+      return knownSafety(undefined, files, data, store.identity.deviceId());
     });
     return {
-      /** Footprint key → where the page is safe; empty in the browser (everything there is on the server). */
+      /** Footprint key → where the page is safe; only pages of journals whose data is loaded (none in the browser). */
       pageSafety: computed(() => new Map([...pageMarks()].map(([key, mark]) => [key, mark.safety]))),
       /** Footprint keys of pages with a clip on this iPad that waits for upload. */
       clipWaiting: computed(() => new Set([...pageMarks()].filter(([, mark]) => mark.clipWaiting).map(([key]) => key))),
-      /** The active journal's state (worst of its records and published photos). */
+      /** The active journal's state (worst of its records and published photos); undefined while unknown. */
       journalSafety,
       /** True once the active journal has been «only on this iPad» for 24 hours. */
       localHintDue: computed(() => journalSafety() === 'local'
@@ -231,7 +232,7 @@ export const JournalStore = signalStore(
       /** The pages of all journals that exist only on this iPad, by journal and page order. */
       localPages: computed(() => journalsOf(store.journalState()).flatMap((j) => footprintsOf(store.journalState(), j.key)
         .filter((fp) => pageMarks().get(fp.key)?.safety === 'local')
-        .map((fp) => ({ key: fp.key, title: fp.title, journalTitle: j.title })))),
+        .map((fp) => ({ key: fp.key, title: fp.title, journalKey: j.key, journalTitle: j.title })))),
     };
   }),
   withMethods((store) => {
@@ -549,10 +550,17 @@ export const JournalStore = signalStore(
     let safetyTimer: ReturnType<typeof setTimeout> | undefined;
     let safetyRunning: Promise<void> | undefined;
     let safetyAgain = false;
+    let safetyFirstAt: number | undefined; // the first trigger since the last reload started
     function scheduleSafety(): void {
       if (!store.native()) return;
       clearTimeout(safetyTimer);
-      safetyTimer = setTimeout(() => void refreshSafety(), SAFETY_DEBOUNCE_MS);
+      const now = Date.now();
+      safetyFirstAt ??= now;
+      const wait = Math.max(0, Math.min(SAFETY_DEBOUNCE_MS, safetyFirstAt + SAFETY_MAX_WAIT_MS - now));
+      safetyTimer = setTimeout(() => {
+        safetyFirstAt = undefined;
+        void refreshSafety();
+      }, wait);
     }
 
     async function refreshSafety(): Promise<void> {
@@ -583,7 +591,7 @@ export const JournalStore = signalStore(
       for (const { key: journalKey } of journalsOf(state)) {
         const published = publishedPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state);
         let rows = await photoRowsOf(journalKey);
-        const unknown = published.filter((file) => !rows[file]?.present);
+        const unknown = published.filter((file) => !rows[file]); // a row with present = 0 is known: the sync round updates it
         if (unknown.length > 0) {
           await store.db.notePhotoFiles(journalKey, unknown, false);
           for (const chunk of pagesOf(unknown, PRINT_CHUNK)) {
