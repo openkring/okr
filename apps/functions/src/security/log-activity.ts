@@ -18,6 +18,7 @@ import { recordActivity } from './activity';
 import { checkActivity, countSince } from './activity-check';
 import type { ActorContext, CheckedActivity, Decision } from './activity-check';
 import { exportDecision } from './export-decision';
+import { countPiiRows } from './export-rows';
 import { hash16 } from './counters';
 import { clientIpOf } from './geo';
 
@@ -126,18 +127,19 @@ const countOf = (a: SecurityActivityModel): number => amount(Number(a.details?.[
 const since = (acts: readonly SecurityActivityModel[], type: string, ms: number, now: Date): SecurityActivityModel[] =>
   acts.filter((a) => a.type === type && Date.parse(a.at) >= now.getTime() - ms);
 
-const decideExport = (req: ParsedRequest, impersonated: boolean, ctx: ActorContext, now: Date): Decision =>
+const decideExport = (req: ParsedRequest, impersonated: boolean, ctx: ActorContext, now: Date, hourRows?: number): Decision =>
   exportDecision(ctx, {
     type: req.type === 'print' ? 'print' : 'export',
     kind: req.type === 'print' ? 'print' : req.kind,
     pii: req.pii, rows: req.rows, impersonated, carddavNewNetwork: false,
+    ...(hourRows !== undefined ? { hourRows } : {}),
   }, now);
 
-function decide(req: ParsedRequest, impersonated: boolean, ctx: ActorContext, now: Date): Decision {
+function decide(req: ParsedRequest, impersonated: boolean, ctx: ActorContext, now: Date, hourRows?: number): Decision {
   switch (req.type) {
     case 'export':
     case 'print':
-      return decideExport(req, impersonated, ctx, now);
+      return decideExport(req, impersonated, ctx, now, hourRows);
     case 'delete': {
       const deletesLastHour = since(ctx.activities, 'delete', HOUR_MS, now).reduce((sum, a) => sum + countOf(a), 0) + req.count;
       const r = evaluateDeleteRules({ deletesLastHour });
@@ -205,7 +207,11 @@ export async function handleLogActivity(request: LogActivityCall): Promise<{ ok:
     details: detailsOf(req),
     ...(req.type === 'export' ? { count: req.rows } : req.type === 'delete' ? { count: req.count } : {}),
   };
-  await checkActivity(activity, ip, (ctx) => decide(req, impersonated, ctx, now));
+  // pii export/print rows also go to the shared export rows counter (E1 with server exports; best-effort)
+  const counted = (req.type === 'export' || req.type === 'print') && req.pii && req.rows > 0
+    ? await countPiiRows(uid, req.rows, now)
+    : undefined;
+  await checkActivity(activity, ip, (ctx) => decide(req, impersonated, ctx, now, counted?.after));
   return { ok: true };
 }
 

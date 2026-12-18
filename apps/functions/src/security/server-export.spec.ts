@@ -19,6 +19,7 @@ vi.mock('firebase-functions/v2', () => ({ logger: log }));
 const geoMock = vi.hoisted(() => ({ geo: { country: 'CH', asn: 3303, asnOrg: 'Swisscom' }, calls: 0 }));
 vi.mock('./geo', () => ({
   EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
+  clientIpOf: () => '203.0.113.5',
   geoLookup: async () => { geoMock.calls++; return geoMock.geo; },
 }));
 
@@ -26,6 +27,7 @@ const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
 vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) => raiseMock.raise(input) }));
 
 import { hash16 } from './counters';
+import { handleLogActivity } from './log-activity';
 import { recordServerExport } from './server-export';
 import type { ServerExport } from './server-export';
 
@@ -196,6 +198,38 @@ describe('recordServerExport', () => {
     const bursts = raised().filter((r) => r.rules.includes('exportBurst'));
     expect(bursts).toHaveLength(1);
     expect(bursts[0]).toMatchObject({ type: 'exportBurst', count: 500 });
+  });
+
+  it('still records the export when the counter transaction rejects', async () => {
+    db.runTransaction = () => Promise.reject(new Error('contention'));
+    await expect(recordServerExport(exp({ rows: 3 }))).resolves.toBeUndefined();
+    expect(activities()).toHaveLength(1);
+    expect(activities()[0].details).toMatchObject({ rows: '3' });
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('crosses E1 with 499 rows in the previous UTC hour and 1 in the current one', async () => {
+    seedPiiExport();
+    db.seed(`${SecurityCountersCollection}/exportRows_${hash16('u1')}_2026121409`, { kind: 'exportRows', hour: '2026121409', rows: 499 });
+    await recordServerExport(exp({ rows: 1 }));
+    expect(raised()[0]).toMatchObject({ type: 'exportBurst' });
+    expect(raised()[0].rules).toContain('exportBurst');
+  });
+
+  it('counts a client pii export (logActivity) toward a later server-export crossing', async () => {
+    seedPiiExport();
+    await handleLogActivity({
+      auth: { uid: 'u1', token: {} },
+      data: { type: 'export', tenantId: 'scs', kind: 'csv', feature: 'members', pii: true, rows: 495 },
+      rawRequest: { headers: { 'user-agent': 'UA' }, ip: '203.0.113.5' },
+    });
+    expect(db.dump(`${SecurityCountersCollection}/exportRows_${hash16('u1')}_2026121410`)).toMatchObject({ rows: 495 });
+    expect(raised().filter((r) => r.rules.includes('exportBurst'))).toHaveLength(0);
+    // the activity sum is cut by passing no past rows: only the counter can carry the client's 495
+    db.remove(`${SecurityActivityCollection}/${activities().find((a) => a.functionName === 'logActivity')?.okey}`);
+    await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey: 'carddav_x' }));
+    const bursts = raised().filter((r) => r.rules.includes('exportBurst'));
+    expect(bursts).toHaveLength(1);
   });
 
   it('does not raise repeats below the E1 row threshold', async () => {
