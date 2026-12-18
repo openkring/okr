@@ -48,7 +48,6 @@ export type AppState = {
   services: {
     appcheckRecaptchaEnterpriseKey: string;
     gmapKey: string;
-    nxCloudAccessToken: string;
     imgixBaseUrl: string;
   };
   // Watchdog flag: set true when an authenticated user's UserModel hasn't loaded within
@@ -93,7 +92,6 @@ const initialState: AppState = {
   services: {
     appcheckRecaptchaEnterpriseKey: '',
     gmapKey: '',
-    nxCloudAccessToken: '',
     imgixBaseUrl: ''
   },
   readinessTimedOut: false,
