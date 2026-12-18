@@ -4,6 +4,7 @@ export { registerSession } from './register-session';
 export { logActivity } from './log-activity';
 export { handleSecurityEvent } from './handle-event';
 export { setSecurityLock } from './set-security-lock';
+export { exportSecurityReport } from './security-report';
 export { securitySweep } from './sweep';
 export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityWritten, securityUserWritten } from './audit-triggers';
 export { securityAccountingConfigWritten, securityAddressWritten, securityBillWritten } from './audit-triggers';

@@ -382,6 +382,8 @@ export { logActivity } from './security';
 export { handleSecurityEvent } from './security';
 // the operator locks all client writes of the project, or opens them again (spec 1.228 §4.9, Plan E)
 export { setSecurityLock } from './security';
+// the operator exports the evidence of one or more security events as a ZIP (legal hold first, spec 1.228 §6.3, Plan E)
+export { exportSecurityReport } from './security';
 // every 10 minutes: login, enumeration and reset bursts from the sign-in log and the attempt counters (spec 1.228 §5)
 export { securitySweep } from './security';
 // role, group-admin, payment-approver and app-config security changes with the role rules P1–P4 and T7 (spec 1.228 §4.6–4.7)

@@ -7,7 +7,7 @@ import { FakeFirestore } from './testing/firestore-fake';
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
 
-import { appendHistory, verifyHistory } from './history';
+import { appendHistory, chainedEntry, readHistory, verifyHistory } from './history';
 
 const EVENT = 'security-events/e1';
 let db: FakeFirestore;
@@ -133,5 +133,34 @@ describe('verifyHistory', () => {
   it('detects a deleted last entry via the head stored on the event', async () => {
     db.remove(`${EVENT}/history/000003`);
     expect(await verifyHistory('e1')).toEqual({ ok: false, brokenAt: 3 });
+  });
+});
+
+describe('readHistory', () => {
+  const owner = () => db.collection('security').doc('lock') as unknown as Parameters<typeof readHistory>[0];
+  const seedLock = (): void => {
+    const first = chainedEntry(note('a'), '');
+    const second = chainedEntry(note('b'), first.hash);
+    db.seed('security/lock/history/000001', { ...first });
+    db.seed('security/lock/history/000002', { ...second });
+  };
+
+  it('gives the entries with the check of the same read', async () => {
+    await appendHistory('e1', note('a'));
+    const res = await readHistory(db.doc(EVENT) as unknown as Parameters<typeof readHistory>[0]);
+    expect(res).toMatchObject({ check: { ok: true }, head: { count: 1 }, entries: [{ id: '000001', entry: { text: 'a' } }] });
+  });
+
+  it('checks the links of a history whose owner keeps no head, also when the owner is gone', async () => {
+    seedLock();
+    expect((await readHistory(owner(), { headOnOwner: false })).check).toEqual({ ok: true });
+    db.tamper('security/lock/history/000001', { text: 'x' });
+    expect((await readHistory(owner(), { headOnOwner: false })).check).toEqual({ ok: false, brokenAt: 1 });
+  });
+
+  it('cannot tell a missing last entry without a head', async () => {
+    seedLock();
+    db.remove('security/lock/history/000002');
+    expect((await readHistory(owner(), { headOnOwner: false })).check).toEqual({ ok: true });
   });
 });

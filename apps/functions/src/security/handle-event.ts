@@ -55,6 +55,8 @@ export interface HandleSecurityEventCall {
 export const HOLD_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Writes per batch (Firestore allows 500; headroom for the next schema change). */
 const BATCH_SIZE = 400;
+/** Activities per read: an address of a long attack can have very many. */
+const PAGE_SIZE = 1000;
 const NOTE_MAX = 2000;
 const DOC_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -129,7 +131,7 @@ async function endActiveSessions(uid: string, now: Date, steps: Steps): Promise<
 }
 
 /** Window start of a legal hold: 7 days before the earlier of the event's creation and its earliest linked activity. */
-async function holdFrom(event: Pick<SecurityEventModel, 'activityKeys' | 'createdAt'>): Promise<string> {
+export async function holdFrom(event: Pick<SecurityEventModel, 'activityKeys' | 'createdAt'>): Promise<string> {
   const keys = (Array.isArray(event.activityKeys) ? event.activityKeys : []).filter((k) => typeof k === 'string' && DOC_ID.test(k));
   const col = getFirestore().collection(SecurityActivityCollection);
   const ats = (await Promise.all(keys.map((k) => col.doc(k).get())))
@@ -151,15 +153,18 @@ async function activitiesInWindow(uid: string, ip: string, from: string, to: str
   const queries = [
     ...(uid ? [col.where('uid', '==', uid)] : []),
     ...(ip ? [col.where('ip', '==', ip)] : []),
-  ].map((q) => q.where('at', '>=', from).where('at', '<=', to).orderBy('at', 'desc').get());
+  ].map((q) => q.where('at', '>=', from).where('at', '<=', to).orderBy('at', 'desc').limit(PAGE_SIZE));
   const hits = new Map<string, ActivityHit>();
-  for (const snap of await Promise.all(queries)) {
-    for (const doc of snap.docs) {
-      hits.set(doc.ref.path, {
-        ref: doc.ref, uid: String(doc.get('uid') ?? ''), ip: String(doc.get('ip') ?? ''), at: String(doc.get('at') ?? ''), hold: doc.get('hold') === true,
-      });
+  await Promise.all(queries.map(async (query) => {
+    for (let snap = await query.get(); ; snap = await query.startAfter(snap.docs[snap.docs.length - 1]).get()) {
+      for (const doc of snap.docs) {
+        hits.set(doc.ref.path, {
+          ref: doc.ref, uid: String(doc.get('uid') ?? ''), ip: String(doc.get('ip') ?? ''), at: String(doc.get('at') ?? ''), hold: doc.get('hold') === true,
+        });
+      }
+      if (snap.size < PAGE_SIZE) return;
     }
-  }
+  }));
   return [...hits.values()];
 }
 
@@ -179,13 +184,29 @@ async function otherHolds(eventKey: string): Promise<{ uid: string; ip: string; 
 export async function processSecurityEvent(request: HandleSecurityEventCall): Promise<HandleSecurityEventResponse> {
   const operator = await requireOperator(request.auth?.uid, CF_NAME);
   const req = parseRequest(request.data);
-  const eventRef = getFirestore().collection(SecurityEventCollection).doc(req.eventKey);
-  const snap = await eventRef.get();
-  if (!snap.exists) throw new HttpsError('not-found', 'security event not found');
-  const event = snap.data() as SecurityEventModel;
-
+  const event = await loadEvent(req.eventKey);
   if (req.action === 'verify') return verifyHistory(req.eventKey);
+  return perform(operator, { ...req, action: req.action }, event);
+}
 
+/**
+ * The legal hold of one event, exactly as the action `legalHold` sets it (activities, event, one history entry).
+ * Throws when it was not applied completely. The caller has checked that `operator` is the operator.
+ */
+export async function setLegalHold(eventKey: string, operator: string): Promise<void> {
+  await perform(operator, { eventKey, action: 'legalHold' }, await loadEvent(eventKey));
+}
+
+async function loadEvent(eventKey: string): Promise<SecurityEventModel> {
+  const snap = await getFirestore().collection(SecurityEventCollection).doc(eventKey).get();
+  if (!snap.exists) throw new HttpsError('not-found', 'security event not found');
+  return snap.data() as SecurityEventModel;
+}
+
+type EffectRequest = HandleSecurityEventRequest & { action: Exclude<HandleSecurityEventAction, 'verify'> };
+
+/** Carries out one action: its effect, the changes of the event and the history entry. */
+async function perform(operator: string, req: EffectRequest, event: SecurityEventModel): Promise<{ ok: true }> {
   const uid = String(event.uid ?? '');
   const ip = String(event.ip ?? '');
   const now = new Date();
@@ -244,7 +265,7 @@ export async function processSecurityEvent(request: HandleSecurityEventCall): Pr
   });
 
   if (outcome !== 'ok') throw new HttpsError('internal', `${req.action} ${outcome}`);
-  logger.info(`${CF_NAME}: ${req.action} on ${req.eventKey} by ${operator}`);
+  logger.info(`${CF_NAME}: ${req.action} on ${req.eventKey}`);
   return { ok: true };
 }
 

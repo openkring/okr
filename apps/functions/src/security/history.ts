@@ -72,30 +72,45 @@ export async function appendHistory(eventKey: string, entry: HistoryInput, event
   });
 }
 
+/** The result of recomputing a chain; `brokenAt` is the 1-based number of the first bad entry. */
+export interface HistoryCheck { ok: boolean; brokenAt?: number }
+
+export interface HistoryRead {
+  /** in chain order; `entry` is the stored entry as it is, so its hash can be recomputed */
+  entries: { id: string; entry: SecurityEventHistoryEntry }[];
+  /** the head stored on the owner (0 and '' when it keeps none) */
+  head: ChainHead;
+  check: HistoryCheck;
+}
+
 /**
- * Recomputes the chain. `brokenAt` is the 1-based number of the first entry (as the page shows it, and
- * as in its id 000001…) whose hash does not match its content or whose prevHash does not link to its
- * predecessor; a missing tail (the head on the event differs from the last entry) reports the number
- * after the last entry.
+ * Reads `<owner>/history` and recomputes its chain. `brokenAt` is the 1-based number of the first entry (as the
+ * page shows it, and as in its id 000001…) whose hash does not match its content or whose prevHash does not link to
+ * its predecessor; a missing tail (the head on the owner differs from the last entry) reports the number after the
+ * last entry. With `headOnOwner: false` (the project lock keeps no head) a missing tail cannot be noticed.
  */
-export async function verifyHistory(eventKey: string): Promise<{ ok: boolean; brokenAt?: number }> {
-  const db = getFirestore();
-  const eventRef = db.collection(SecurityEventCollection).doc(eventKey);
+export async function readHistory(owner: DocumentReference, { headOnOwner = true } = {}): Promise<HistoryRead> {
   // head and entries from one consistent snapshot: two separate reads could straddle a concurrent
   // append and report a chain as broken that is not
-  const { event, entries } = await db.runTransaction(async (tx) => {
-    const ev = await tx.get(eventRef);
-    const es = await tx.get(eventRef.collection(SecurityEventHistoryCollection));
-    return { event: ev, entries: es };
+  const { snap, docs } = await getFirestore().runTransaction(async (tx) => {
+    const ownerSnap = await tx.get(owner);
+    return { snap: ownerSnap, docs: (await tx.get(owner.collection(SecurityEventHistoryCollection))).docs };
   }, { readOnly: true });
+  const entries = docs.map((doc) => ({ id: doc.id, entry: doc.data() as SecurityEventHistoryEntry }));
+  const head: ChainHead = headOnOwner ? chainHeadOf(snap) : { count: 0, hash: '' };
+  return { entries, head, check: checkChain(entries, headOnOwner ? head : undefined) };
+}
+
+function checkChain(entries: HistoryRead['entries'], head: ChainHead | undefined): HistoryCheck {
   let prev = '';
-  for (const [i, doc] of entries.docs.entries()) {
-    const e = doc.data() as SecurityEventHistoryEntry;
-    if (doc.id !== historyId(i + 1) || e.prevHash !== prev || e.hash !== hashOf(e)) return { ok: false, brokenAt: i + 1 };
-    prev = e.hash;
+  for (const [i, { id, entry }] of entries.entries()) {
+    if (id !== historyId(i + 1) || entry.prevHash !== prev || entry.hash !== hashOf(entry)) return { ok: false, brokenAt: i + 1 };
+    prev = entry.hash;
   }
-  const headHash = String(event.get('historyHash') ?? '');
-  const headCount = Number(event.get('historyCount')) || 0;
-  if (prev !== headHash || headCount !== entries.size) return { ok: false, brokenAt: entries.size + 1 };
-  return { ok: true };
+  return head && (prev !== head.hash || head.count !== entries.length) ? { ok: false, brokenAt: entries.length + 1 } : { ok: true };
+}
+
+/** Recomputes the chain of a security event (see readHistory). */
+export async function verifyHistory(eventKey: string): Promise<HistoryCheck> {
+  return (await readHistory(getFirestore().collection(SecurityEventCollection).doc(eventKey))).check;
 }

@@ -31,7 +31,12 @@ export interface ExportDecisionInput {
 }
 
 const amount = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= MAX_NUMBER ? v : 0);
-const isPiiExport = (a: SecurityActivityModel): boolean => a.details?.['pii'] === 'true';
+/**
+ * The operator's forensic report (exportSecurityReport) is recorded but counts for no rule: working on a case must not look
+ * like a burst. `functionName` is set by our functions, never by a client (logActivity writes its own name).
+ */
+export const REPORT_FUNCTION = 'exportSecurityReport';
+const isPiiExport = (a: SecurityActivityModel): boolean => a.details?.['pii'] === 'true' && a.functionName !== REPORT_FUNCTION;
 const rowsOf = (a: SecurityActivityModel): number => amount(Number(a.details?.['rows']));
 
 /** The pii `export` activities of the last hour in `acts` (E1's window). Pure. */

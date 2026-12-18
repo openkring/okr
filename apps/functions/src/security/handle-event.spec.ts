@@ -12,7 +12,7 @@ const authMock = vi.hoisted(() => ({ revokeRefreshTokens: vi.fn(), updateUser: v
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
 
 import { appendHistory } from './history';
-import { processSecurityEvent, HOLD_LOOKBACK_MS } from './handle-event';
+import { processSecurityEvent, setLegalHold, HOLD_LOOKBACK_MS } from './handle-event';
 import type { HandleSecurityEventAction, HandleSecurityEventCall } from './handle-event';
 
 const OPERATOR = 'op1';
@@ -254,5 +254,25 @@ describe('handleSecurityEvent', () => {
     expect(h[2].text).toBe('Ferien');
     expect(event()['historyCount']).toBe(7);
     expect(await processSecurityEvent(call('verify'))).toEqual({ ok: true });
+  });
+});
+
+describe('setLegalHold (also used by the forensic report)', () => {
+  it('holds the event and its activities like the action, with one history entry', async () => {
+    activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    await setLegalHold(EVENT, OPERATOR);
+    expect(held()).toEqual(['a1']);
+    expect(event()['legalHold']).toBe(true);
+    expect(history()).toEqual([expect.objectContaining({ by: OPERATOR, kind: 'legalHold', text: 'Beweise gesichert', details: expect.objectContaining({ hold: 'set' }) })]);
+  });
+
+  it('holds more activities than one page of the query', async () => {
+    for (let i = 0; i < 1200; i++) activity(`m${i}`, '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    await setLegalHold(EVENT, OPERATOR);
+    expect(held()).toHaveLength(1200);
+  });
+
+  it('fails for an unknown event', async () => {
+    await expect(setLegalHold('nope', OPERATOR)).rejects.toMatchObject({ code: 'not-found' });
   });
 });
