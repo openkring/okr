@@ -103,7 +103,7 @@
     "unauthBurst": "Viele Aufrufe ohne Anmeldung",
     "deniedAfterSuspicious": "Nach verdächtiger Anmeldung",
     "deniedImpersonated": "Während einer Vertretung",
-    "massWipe": "Sehr viele Löschungen oder Archivierungen durch dieselbe Person",
+    "massWipe": "Sehr viele Löschungen oder Archivierungen in kurzer Zeit",
     "massOverwrite": "Sehr viele Änderungen bestehender Einträge oder Dateien",
     "encryptedContent": "Lesbare Inhalte wurden durch unlesbare ersetzt",
     "recoveryTampering": "Sicherungen oder Protokolle wurden verändert oder gelöscht",

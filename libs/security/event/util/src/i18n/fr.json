@@ -103,7 +103,7 @@
     "unauthBurst": "Nombreux appels sans connexion",
     "deniedAfterSuspicious": "Après une connexion inhabituelle",
     "deniedImpersonated": "Pendant un remplacement",
-    "massWipe": "Très nombreuses suppressions ou archivages par la même personne",
+    "massWipe": "Très nombreuses suppressions ou archivages en peu de temps",
     "massOverwrite": "Très nombreuses modifications d'entrées ou de fichiers existants",
     "encryptedContent": "Un contenu lisible a été remplacé par un contenu illisible",
     "recoveryTampering": "Des sauvegardes ou des journaux ont été modifiés ou supprimés",

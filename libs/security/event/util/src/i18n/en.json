@@ -103,7 +103,7 @@
     "unauthBurst": "Many calls without signing in",
     "deniedAfterSuspicious": "After a suspicious sign-in",
     "deniedImpersonated": "During a substitution",
-    "massWipe": "Very many deletions or archivings by the same person",
+    "massWipe": "Very many deletions or archivings in a short time",
     "massOverwrite": "Very many changes to existing entries or files",
     "encryptedContent": "Readable content was replaced by unreadable content",
     "recoveryTampering": "Backups or logs were changed or deleted",

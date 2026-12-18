@@ -51,7 +51,6 @@ describe('looksEncrypted', () => {
   });
 
   it('does not flag normal content', () => {
-    expect(shannonEntropy(prose)).toBeLessThan(4.5);
     const normal = [
       prose,
       prose.repeat(3),
@@ -63,6 +62,20 @@ describe('looksEncrypted', () => {
       'Donaudampfschifffahrtsgesellschaftskapitaenspatentinhabervereinsmitgliederversammlung',
     ];
     for (const after of normal) expect(looksEncrypted(prose, after), after.slice(0, 30)).toBe(false);
+  });
+
+  it('treats ordinary German with dates, phone numbers, an IBAN or HTML as readable before-text', () => {
+    const invitation = 'Einladung zur Sitzung am 14.03.2027 um 19:30 Uhr, Rückfragen bitte an 044 123 45 67 oder 079 987 65 43.';
+    const invoiceLine = 'Mitgliederbeitrag 2027, bitte zahlen auf CH93 0076 2011 6238 5295 7 (Ref. RF18 5390 0754 7034).';
+    const html = '<p>Liebe Mitglieder, <b>am 3. Mai</b> findet die <a href="https://example.org/ag">Versammlung</a> statt.</p>';
+    for (const before of [invitation, invoiceLine, html]) {
+      for (const after of [RANDOM_64[0], RANDOM_64[2], RANDOM_URL64]) expect(looksEncrypted(before, after), before.slice(0, 20)).toBe(true);
+    }
+  });
+
+  it('does not treat an unspaced or base64/hex-shaped before-text as readable', () => {
+    expect(looksEncrypted('Donaudampfschifffahrtsgesellschaft', RANDOM_64[0])).toBe(false);
+    expect(looksEncrypted(RANDOM_HEX, RANDOM_64[0])).toBe(false);
   });
 
   it('does not flag a value that was already random, or a short text', () => {

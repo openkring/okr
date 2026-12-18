@@ -103,7 +103,7 @@
     "unauthBurst": "Muchas llamadas sin iniciar sesión",
     "deniedAfterSuspicious": "Tras un inicio de sesión inusual",
     "deniedImpersonated": "Durante una suplencia",
-    "massWipe": "Muchísimas eliminaciones o archivados de la misma persona",
+    "massWipe": "Muchísimas eliminaciones o archivados en poco tiempo",
     "massOverwrite": "Muchísimos cambios en entradas o archivos existentes",
     "encryptedContent": "Un contenido legible fue sustituido por uno ilegible",
     "recoveryTampering": "Se modificaron o eliminaron copias de seguridad o registros",

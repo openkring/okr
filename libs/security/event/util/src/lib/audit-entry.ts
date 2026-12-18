@@ -27,6 +27,8 @@ export interface AuditContext {
   /** The separate bucket the setup script created for the decoy; any read there by a non-runtime principal is W9. Empty: the rule never fires. */
   canaryBucket: string;
   projectId: string;
+  /** Called with the error when the classifier itself failed (an irrelevant entry reports nothing); it never throws out of `classifyAuditEntry`. */
+  onError?: (err: unknown) => void;
 }
 
 type Obj = Record<string, unknown>;
@@ -82,28 +84,55 @@ const maskHas = (mask: string[], name: string) => mask.some((p) => p === name ||
 interface BindingDelta { action: string; role: string; member: string }
 
 /** IAM policy deltas, from the legacy `serviceData.policyDelta` or from `metadata.policyDelta`. */
-function policyDelta(pp: Obj): { bindings: BindingDelta[]; auditConfigs: number } {
+function policyDelta(pp: Obj): { bindings: BindingDelta[]; auditConfigs: number; hasDelta: boolean } {
   const bindings: BindingDelta[] = [];
   let auditConfigs = 0;
+  let hasDelta = false;
   for (const src of [obj(pp['serviceData']), obj(pp['metadata'])]) {
     const delta = obj(src?.['policyDelta']);
     if (!delta) continue;
+    hasDelta = true;
     for (const b of arr(delta['bindingDeltas'])) {
       const bo = obj(b);
       if (bo) bindings.push({ action: str(bo['action']).toUpperCase(), role: str(bo['role']), member: str(bo['member']) });
     }
     auditConfigs += arr(delta['auditConfigDeltas']).length;
   }
-  return { bindings, auditConfigs };
+  return { bindings, auditConfigs, hasDelta };
 }
 
 const PUBLIC_MEMBERS = new Set(['allusers', 'allauthenticatedusers']);
 const INVOKER_ROLES = new Set(['roles/run.invoker', 'roles/cloudfunctions.invoker']);
+/** Google-managed service agents: `service-<number>@gcp-sa-*` and the older robot accounts, `<number>@cloudservices`. */
+const GOOGLE_AGENT = /^serviceaccount:(service-\d+@(gcp-sa-[a-z0-9-]+|compute-system|serverless-robot-prod|gcf-admin-robot|container-engine-robot|firebase-rules|containerregistry)\.iam\.gserviceaccount\.com|\d+@cloudservices\.gserviceaccount\.com)$/i;
 
-/** Owner, editor, any `*.admin` or `*.owner` role and the IAM roles; a viewer, invoker or accessor role is not. */
+/** Owner, editor, `roles/iam.*` and any role with `owner` or `admin` in its name (`storage.objectAdmin`, `storage.legacyBucketOwner`). */
 function privilegedRole(role: string): boolean {
   const r = role.toLowerCase();
-  return r === 'roles/owner' || r === 'roles/editor' || /\.(admin|owner)$/.test(r) || r.startsWith('roles/iam.');
+  return r === 'roles/editor' || r.startsWith('roles/iam.') || /owner|admin/.test(r);
+}
+
+const isGoogleAgent = (member: string) => GOOGLE_AGENT.test(member);
+
+/** A service account of this project: its own `iam.gserviceaccount.com` domain, the App Engine default, the default compute account. */
+function isOwnServiceAccount(member: string, projectId: string): boolean {
+  const m = member.toLowerCase();
+  if (!m.startsWith('serviceaccount:')) return false;
+  const p = projectId.toLowerCase();
+  return (!!p && (m.endsWith(`@${p}.iam.gserviceaccount.com`) || m === `serviceaccount:${p}@appspot.gserviceaccount.com`)) ||
+    /^serviceaccount:\d+-compute@developer\.gserviceaccount\.com$/.test(m);
+}
+
+/** A binding added to a single resource (bucket, secret, function, Run service) that is not our own deploy or a Google agent. */
+function resourceBindingHit(b: BindingDelta, runOrFunction: boolean, projectId: string): boolean {
+  const role = b.role.toLowerCase();
+  if (runOrFunction && INVOKER_ROLES.has(role)) return false; // what a normal function deploy grants
+  if (privilegedRole(role)) return true;
+  const member = b.member.toLowerCase();
+  if (PUBLIC_MEMBERS.has(member)) return true;
+  const type = member.split(':')[0];
+  if (type === 'serviceaccount') return !(isGoogleAgent(b.member) || isOwnServiceAccount(b.member, projectId));
+  return type !== 'deleted';
 }
 
 function baseDetails(entry: Obj, pp: Obj): Record<string, string> {
@@ -117,26 +146,39 @@ function baseDetails(entry: Obj, pp: Obj): Record<string, string> {
   return d;
 }
 
-function classifyIam(pp: Obj, method: string, resource: string, svc: string): { rule: 'iamChange' | 'recoveryTampering'; details: Record<string, string> } | null {
+function classifyIam(pp: Obj, resource: string, svc: string, method: string, projectId: string): { rule: 'iamChange' | 'recoveryTampering'; details: Record<string, string> } | null {
   const delta = policyDelta(pp);
   const added = delta.bindings.filter((b) => b.action === 'ADD');
-  if (delta.auditConfigs > 0) {
-    const d: Record<string, string> = { kind: 'auditConfig', changes: String(delta.auditConfigs) };
-    if (added.length > 0) d['alsoIamChange'] = 'true';
-    return { rule: 'recoveryTampering', details: d };
-  }
   const projectLevel = svc.startsWith('cloudresourcemanager') || /^projects\/[^/]+$/.test(resource);
   const accountLevel = svc.startsWith('iam.googleapis') || /\/serviceaccounts\//i.test(resource);
+  const binding = (b: BindingDelta, scope: string) => ({ kind: 'binding', scope, role: clip(b.role), member: clip(b.member) });
+
+  let found: Record<string, string> | null = null;
   if (projectLevel || accountLevel) {
     const scope = projectLevel ? 'project' : 'serviceAccount';
-    if (delta.bindings.length === 0) return { rule: 'iamChange', details: { kind: 'binding', scope, delta: 'unknown' } };
-    const hit = added.find((b) => privilegedRole(b.role)) ?? added[0];
-    return hit ? { rule: 'iamChange', details: { kind: 'binding', scope, role: clip(hit.role), member: clip(hit.member) } } : null;
+    if (!delta.hasDelta) found = { kind: 'binding', scope, delta: 'unknown' };
+    else {
+      // a Google service agent with a serviceAgent role is what enabling an API grants
+      const hits = added.filter((b) => !(b.role.toLowerCase().endsWith('serviceagent') && isGoogleAgent(b.member)));
+      const hit = hits.find((b) => privilegedRole(b.role)) ?? hits[0];
+      if (hit) found = binding(hit, scope);
+    }
+  } else {
+    const runOrFunction = /^(run|cloudfunctions)\.googleapis/.test(svc) || /\.(run|functions)\./i.test(method);
+    const hits = added.filter((b) => resourceBindingHit(b, runOrFunction, projectId));
+    const hit = hits.find((b) => privilegedRole(b.role)) ?? hits[0];
+    if (hit) found = binding(hit, 'resource');
+    else if (!delta.hasDelta && (svc.startsWith('storage.googleapis') || svc.startsWith('secretmanager') || /\/(buckets|secrets)\//.test(resource + '/'))) {
+      found = { kind: 'binding', scope: 'resource', delta: 'unknown' };
+    }
   }
-  // A policy on a single resource (a Cloud Run service, a function, a bucket, a secret): a normal deploy grants the invoker role
-  // there, usually to allUsers, so only a privileged role or any non-invoker role for the public counts.
-  const hit = added.find((b) => privilegedRole(b.role) || (PUBLIC_MEMBERS.has(b.member.split(':')[0].toLowerCase()) && !INVOKER_ROLES.has(b.role.toLowerCase())));
-  return hit ? { rule: 'iamChange', details: { kind: 'binding', scope: 'resource', role: clip(hit.role), member: clip(hit.member) } } : null;
+  if (delta.auditConfigs > 0) {
+    // only W5 can lock the project: a call that adds a binding and edits the audit config is W5
+    return found
+      ? { rule: 'iamChange', details: { ...found, alsoAuditConfig: 'true' } }
+      : { rule: 'recoveryTampering', details: { kind: 'auditConfig', changes: String(delta.auditConfigs) } };
+  }
+  return found ? { rule: 'iamChange', details: found } : null;
 }
 
 function firestoreDatabaseWeakened(pp: Obj): boolean {
@@ -149,35 +191,47 @@ function firestoreDatabaseWeakened(pp: Obj): boolean {
   return (maskHas(mask, 'pointintimerecoveryenablement') && !pitr) || (maskHas(mask, 'deleteprotectionstate') && !prot);
 }
 
-/** Retention, soft delete, versioning and lifecycle are the bucket settings that protect the data from a wipe. */
+/** The request fields that say what changed, ignoring identifiers; empty when the log shows nothing. */
+function requestBodyKeys(pp: Obj): string[] {
+  const req = obj(pp['request']);
+  const body = obj(req?.['bucket']) ?? obj(req?.['sink']) ?? req;
+  return Object.keys(body ?? {}).filter((k) => !['@type', 'bucket', 'sink', 'name', 'id', 'bucketid', 'updatemask', 'predefinedacl', 'parent'].includes(norm(k)));
+}
+
+/**
+ * Retention, soft delete, versioning and lifecycle are the bucket settings that protect the data from a wipe. A soft-delete or
+ * retention value that is set or changed counts: the audit entry carries no previous value, so a longer one cannot be proven.
+ */
 function bucketWeakened(pp: Obj): { weakened: boolean; detail: string } {
   const sources = [pp['request'], pp['metadata'], pp['serviceData']];
   const mask = maskPaths(...sources);
   const found = (name: string) => sources.flatMap((s) => findKey(s, name));
-  const maskedOnly = (name: string, vals: unknown[]) => maskHas(mask, name) && vals.length === 0;
+  const touched = (name: string) => found(name).length > 0 || maskHas(mask, name);
   const versioning = found('versioning');
-  if (versioning.some((v) => obj(v)?.['enabled'] === false) || maskedOnly('versioning', versioning)) return { weakened: true, detail: 'versioning' };
-  const soft = found('softdeletepolicy');
-  const zero = soft.some((v) => {
-    const s = obj(v)?.['retentionDurationSeconds'];
-    return s === 0 || s === '0' || s === undefined || s === null;
-  });
-  if (soft.length > 0 ? zero : maskedOnly('softdeletepolicy', soft)) return { weakened: true, detail: 'softDelete' };
-  if (found('retentionpolicy').length > 0 || maskHas(mask, 'retentionpolicy')) return { weakened: true, detail: 'retention' };
-  if (found('lifecycle').length > 0 || maskHas(mask, 'lifecycle')) return { weakened: true, detail: 'lifecycle' };
+  if (versioning.some((v) => obj(v)?.['enabled'] === false) || (maskHas(mask, 'versioning') && versioning.length === 0)) return { weakened: true, detail: 'versioning' };
+  if (touched('softdeletepolicy')) return { weakened: true, detail: 'softDelete' };
+  if (touched('retentionpolicy')) return { weakened: true, detail: 'retention' };
+  if (touched('lifecycle')) return { weakened: true, detail: 'lifecycle' };
   // the log shows nothing of what changed (Cloud Storage often omits the request body): judge conservatively
-  const req = obj(pp['request']);
-  const keys = Object.keys(req ?? {}).filter((k) => !['@type', 'bucket', 'name', 'updatemask', 'predefinedacl'].includes(norm(k)));
-  return keys.length === 0 && mask.length === 0 ? { weakened: true, detail: 'unknown' } : { weakened: false, detail: '' };
+  return requestBodyKeys(pp).length === 0 && mask.length === 0 ? { weakened: true, detail: 'unknown' } : { weakened: false, detail: '' };
 }
 
-function sinkDisabled(pp: Obj): boolean {
+/** A sink that is disabled, or whose filter, exclusions, scope or destination changed, or whose change is not readable. */
+function sinkChanged(pp: Obj): boolean {
   const req = obj(pp['request']);
   const sink = obj(req?.['sink']);
   const mask = maskPaths(req);
   if (sink?.['disabled'] === true) return true;
   if (maskHas(mask, 'disabled') && sink?.['disabled'] !== false) return true;
-  return maskHas(mask, 'destination');
+  if (['filter', 'exclusions', 'includechildren', 'destination'].some((k) => findKey(req, k).length > 0 || maskHas(mask, k))) return true;
+  return requestBodyKeys(pp).length === 0 && mask.length === 0;
+}
+
+/** A Cloud Logging bucket whose retention was touched or whose change is not readable. */
+function logBucketWeakened(pp: Obj): boolean {
+  const req = obj(pp['request']);
+  const mask = maskPaths(req);
+  return findKey(req, 'retentiondays').length > 0 || maskHas(mask, 'retentiondays') || (requestBodyKeys(pp).length === 0 && mask.length === 0);
 }
 
 function bucketOf(resource: string, entry: Obj): string {
@@ -193,7 +247,12 @@ function projectOf(entry: Obj): string {
 export function classifyAuditEntry(e: unknown, ctx: AuditContext): AuditFinding | null {
   try {
     return classify(e, ctx);
-  } catch {
+  } catch (err) {
+    try {
+      ctx.onError?.(err);
+    } catch {
+      // the callback must never break the caller either
+    }
     return null;
   }
 }
@@ -236,7 +295,7 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
   if (failed) return null;
 
   if (short === 'setiampolicy' || short === 'setiampermissions') {
-    const r = classifyIam(pp, method, resource, svc);
+    const r = classifyIam(pp, resource, svc, method, ctx.projectId);
     return r ? make(r.rule, r.details) : null;
   }
 
@@ -251,9 +310,11 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
     return null;
   }
 
-  if (lower.startsWith('storage.buckets.')) {
-    if (short === 'delete') return make('recoveryTampering', { kind: 'bucketDelete' });
-    if (short === 'update' || short === 'patch') {
+  if (lower.startsWith('storage.buckets.') || lower.startsWith('google.storage.')) {
+    const op = ({ updatebucket: 'update', deletebucket: 'delete', lockbucketretentionpolicy: 'lockretentionpolicy' } as Record<string, string>)[short] ?? short;
+    if (op === 'delete') return make('recoveryTampering', { kind: 'bucketDelete' });
+    if (op === 'lockretentionpolicy') return make('recoveryTampering', { kind: 'lockRetention' });
+    if (op === 'update' || op === 'patch') {
       const w = bucketWeakened(pp);
       return w.weakened ? make('recoveryTampering', { kind: 'bucket', setting: w.detail }) : null;
     }
@@ -262,7 +323,9 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
 
   if (inSvc('logging')) {
     if (short === 'deletesink' || short === 'deletebucket') return make('recoveryTampering', { kind: short });
-    if (short === 'updatesink') return sinkDisabled(pp) ? make('recoveryTampering', { kind: 'sinkDisabled' }) : null;
+    if (short === 'updatesink') return sinkChanged(pp) ? make('recoveryTampering', { kind: 'sinkChanged' }) : null;
+    if (['createexclusion', 'updateexclusion', 'deleteexclusion', 'updatesettings'].includes(short)) return make('recoveryTampering', { kind: short });
+    if (short === 'updatebucket') return logBucketWeakened(pp) ? make('recoveryTampering', { kind: 'logBucketRetention' }) : null;
     return null;
   }
 
@@ -273,8 +336,7 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
     const kinds = [has('password') ? 'password' : '', has('email') ? 'email' : ''].filter(Boolean);
     if (kinds.length === 0) return null;
     const details: Record<string, string> = { kind: kinds.join(',') };
-    const localId = str(findKey(req, 'localid')[0]);
-    if (localId) details['uid'] = localId;
+    details['uid'] = [req, pp['response'], pp['metadata']].map((src) => str(findKey(src, 'localid')[0])).find(Boolean) ?? '';
     return make('credentialChange', details);
   }
 

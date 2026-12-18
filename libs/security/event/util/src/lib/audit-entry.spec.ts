@@ -8,7 +8,8 @@ const ctx: AuditContext = {
   runtimeSa: RUNTIME, trustedExporters: ['backup@proj-test.iam.gserviceaccount.com'], canaryBucket: 'canary-bucket-test', projectId: 'proj-test',
 };
 
-const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', `audit-${name}.json`), 'utf8')) as Record<string, any>;
+interface Fx { protoPayload: { authenticationInfo: { principalEmail?: string }; resourceName: string; status: unknown } }
+const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', `audit-${name}.json`), 'utf8')) as Fx;
 
 interface Opts { service?: string; principal?: string; request?: unknown; serviceData?: unknown; metadata?: unknown; resource?: string; status?: unknown; operation?: unknown; logName?: string }
 function entry(method: string, o: Opts = {}): Record<string, unknown> {
@@ -47,6 +48,18 @@ describe('classifyAuditEntry: robustness', () => {
     ];
     for (const h of hostile) expect(() => classifyAuditEntry(h, ctx)).not.toThrow();
     expect(() => classifyAuditEntry(entry('x'), { ...ctx, trustedExporters: undefined as unknown as string[] })).not.toThrow();
+  });
+
+  it('reports an internal error to onError and still returns null; an irrelevant entry reports nothing', () => {
+    const errors: unknown[] = [];
+    const onError = (err: unknown) => errors.push(err);
+    const boom = { protoPayload: { get methodName(): string { throw new Error('boom'); } } };
+    expect(classifyAuditEntry(boom, { ...ctx, onError })).toBeNull();
+    expect(errors).toHaveLength(1);
+    expect(classifyAuditEntry({}, { ...ctx, onError })).toBeNull();
+    expect(classifyAuditEntry(entry('Unknown.Method'), { ...ctx, onError })).toBeNull();
+    expect(errors).toHaveLength(1);
+    expect(() => classifyAuditEntry(boom, { ...ctx, onError: () => { throw new Error('again'); } })).not.toThrow();
   });
 
   it('counts only the start of a long-running operation and skips failed calls', () => {
@@ -99,9 +112,23 @@ describe('W4 recoveryTampering', () => {
     expect(rule(upd({ updateMask: 'softDeletePolicy' }))).toBe('recoveryTampering');
     expect(rule(upd({ '@type': 'type.googleapis.com/x' }))).toBe('recoveryTampering'); // the log shows nothing: judged conservatively
     expect(rule(upd({ versioning: { enabled: true } }))).toBeNull();
-    expect(rule(upd({ softDeletePolicy: { retentionDurationSeconds: '604800' } }))).toBeNull();
+    expect(rule(upd({ softDeletePolicy: { retentionDurationSeconds: '604800' } }))).toBe('recoveryTampering'); // a set or changed duration: the log cannot prove it grew
+    expect(rule(upd({ retentionPolicy: { retentionPeriod: '31536000' } }))).toBe('recoveryTampering');
     expect(rule(upd({ labels: { env: 'prod' } }))).toBeNull();
     expect(rule(entry('storage.buckets.delete', { service: 'storage.googleapis.com' }))).toBe('recoveryTampering');
+  });
+
+  it('the Storage gRPC names behave like their JSON counterparts', () => {
+    const g = (m: string, request?: unknown) => entry('google.storage.v2.Storage.' + m, { service: 'storage.googleapis.com', resource: 'projects/_/buckets/b1', request });
+    expect(rule(g('DeleteBucket'))).toBe('recoveryTampering');
+    expect(rule(g('LockBucketRetentionPolicy'))).toBe('recoveryTampering');
+    expect(rule(g('UpdateBucket', { bucket: { softDeletePolicy: { retentionDuration: '0s' } }, updateMask: 'soft_delete_policy' }))).toBe('recoveryTampering');
+    expect(rule(g('UpdateBucket', { bucket: { versioning: { enabled: false } } }))).toBe('recoveryTampering');
+    expect(rule(g('UpdateBucket', { bucket: { versioning: { enabled: true } } }))).toBeNull();
+    expect(rule(g('UpdateBucket', { bucket: { labels: { a: 'b' } } }))).toBeNull();
+    expect(rule(g('UpdateBucket'))).toBe('recoveryTampering'); // nothing readable
+    expect(rule(g('WriteObject'))).toBeNull();
+    expect(rule(entry('storage.buckets.lockRetentionPolicy', { service: 'storage.googleapis.com' }))).toBe('recoveryTampering');
   });
 
   it('log sink deleted or disabled', () => {
@@ -113,12 +140,36 @@ describe('W4 recoveryTampering', () => {
     expect(rule(entry('google.logging.v2.ConfigServiceV2.UpdateSink', { ...lg, request: { sink: { description: 'x' }, updateMask: 'description' } }))).toBeNull();
   });
 
+  it('log sink: a changed filter, exclusion, scope or destination, or an unreadable body', () => {
+    const lg = { service: 'logging.googleapis.com' };
+    const upd = (request?: unknown) => entry('google.logging.v2.ConfigServiceV2.UpdateSink', { ...lg, request });
+    expect(rule(upd({ sink: { filter: 'severity>=ERROR' }, updateMask: 'filter' }))).toBe('recoveryTampering');
+    expect(rule(upd({ updateMask: 'exclusions' }))).toBe('recoveryTampering');
+    expect(rule(upd({ sink: { includeChildren: false } }))).toBe('recoveryTampering');
+    expect(rule(upd({ sink: { destination: 'storage.googleapis.com/other' } }))).toBe('recoveryTampering');
+    expect(rule(upd())).toBe('recoveryTampering');
+    expect(rule(upd({ '@type': 'type.googleapis.com/google.logging.v2.UpdateSinkRequest' }))).toBe('recoveryTampering');
+  });
+
+  it('logging exclusions, settings and bucket retention', () => {
+    const lg = { service: 'logging.googleapis.com' };
+    const m = 'google.logging.v2.ConfigServiceV2.';
+    for (const x of ['CreateExclusion', 'UpdateExclusion', 'DeleteExclusion', 'UpdateSettings']) expect(rule(entry(m + x, lg)), x).toBe('recoveryTampering');
+    const ub = (request?: unknown) => entry(m + 'UpdateBucket', { ...lg, request });
+    expect(rule(ub({ bucket: { retentionDays: 1 }, updateMask: 'retention_days' }))).toBe('recoveryTampering');
+    expect(rule(ub())).toBe('recoveryTampering');
+    expect(rule(ub({ bucket: { description: 'x' }, updateMask: 'description' }))).toBeNull();
+  });
+
   it('SetIamPolicy that changes auditConfigs, from the legacy serviceData or from metadata', () => {
     expect(rule(fx('setiam-auditconfig'))).toBe('recoveryTampering');
     const e = entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', metadata: { policyDelta: { auditConfigDeltas: [{ action: 'REMOVE' }], bindingDeltas: [{ action: 'ADD', role: 'roles/editor', member: 'user:a@example.org' }] } } });
     const f = classifyAuditEntry(e, ctx);
-    expect(f?.rule).toBe('recoveryTampering');
-    expect(f?.details['alsoIamChange']).toBe('true');
+    expect(f?.rule).toBe('iamChange'); // an added binding wins: only W5 can lock
+    expect(f?.details).toMatchObject({ alsoAuditConfig: 'true', role: 'roles/editor' });
+    expect(f?.details['alsoIamChange']).toBeUndefined();
+    const onlyAudit = classifyAuditEntry(fx('setiam-auditconfig'), ctx);
+    expect(onlyAudit?.rule).toBe('recoveryTampering');
   });
 });
 
@@ -140,7 +191,22 @@ describe('W5 iamChange', () => {
     expect(rule(p(delta('ADD', 'roles/owner', 'user:a@example.org')))).toBe('iamChange');
     expect(rule(p(delta('ADD', 'roles/viewer', 'user:a@example.org')))).toBe('iamChange');
     expect(rule(p(delta('REMOVE', 'roles/editor', 'user:a@example.org')))).toBeNull();
-    expect(rule(p({ policyDelta: {} }))).toBe('iamChange'); // no delta shown: judged conservatively
+    expect(rule(p({ policyDelta: {} }))).toBeNull(); // a delta without an added binding is a no-op
+    expect(rule(p({ policyDelta: { bindingDeltas: [] } }))).toBeNull();
+    expect(classifyAuditEntry(p(undefined), ctx)?.details['delta']).toBe('unknown'); // no delta at all: judged conservatively
+    expect(rule(p({ '@type': 'type.googleapis.com/google.iam.v1.logging.AuditData' }))).toBe('iamChange');
+  });
+
+  it('skips a project binding only for a Google service agent with a serviceAgent role, each condition alone', () => {
+    const p = (role: string, member: string) => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', role, member) });
+    const agent = 'serviceAccount:service-123456789@gcp-sa-firestore.iam.gserviceaccount.com';
+    expect(rule(p('roles/firestore.serviceAgent', agent))).toBeNull();
+    expect(rule(p('roles/run.serviceAgent', 'serviceAccount:service-123456789@serverless-robot-prod.iam.gserviceaccount.com'))).toBeNull();
+    expect(rule(p('roles/firestore.serviceAgent', 'serviceAccount:attacker@example.org'))).toBe('iamChange'); // role alone
+    expect(rule(p('roles/firestore.serviceAgent', 'serviceAccount:service-123456789@proj-test.iam.gserviceaccount.com'))).toBe('iamChange');
+    expect(rule(p('roles/firestore.serviceAgent', 'user:a@example.org'))).toBe('iamChange');
+    expect(rule(p('roles/editor', agent))).toBe('iamChange'); // member alone
+    expect(rule(p('roles/viewer', agent))).toBe('iamChange');
   });
 
   it('a normal function deploy grants the invoker role on its own resource: not a change', () => {
@@ -152,6 +218,34 @@ describe('W5 iamChange', () => {
     const bucket = (d: unknown) => entry('storage.setIamPermissions', { service: 'storage.googleapis.com', resource: 'projects/_/buckets/gcf-sources-test', serviceData: d });
     expect(rule(bucket(delta('ADD', 'roles/storage.objectViewer', 'serviceAccount:x@proj-test.iam.gserviceaccount.com')))).toBeNull();
     expect(rule(bucket({ policyDelta: {} }))).toBeNull();
+    expect(rule(bucket(delta('ADD', 'roles/storage.objectViewer', 'serviceAccount:service-1234@gcp-sa-pubsub.iam.gserviceaccount.com')))).toBeNull();
+  });
+
+  it('on a bucket or a secret a missing delta is judged conservatively, on a Run service or function it is not', () => {
+    const bucket = entry('storage.setIamPermissions', { service: 'storage.googleapis.com', resource: 'projects/_/buckets/b' });
+    expect(classifyAuditEntry(bucket, ctx)?.details['delta']).toBe('unknown');
+    const secret = entry('google.cloud.secretmanager.v1.SecretManagerService.SetIamPolicy', { service: 'secretmanager.googleapis.com', resource: 'projects/1/secrets/S' });
+    expect(rule(secret)).toBe('iamChange');
+    expect(rule(entry('google.cloud.run.v2.Services.SetIamPolicy', { service: 'run.googleapis.com', resource: 'projects/proj-test/locations/l/services/s' }))).toBeNull();
+  });
+
+  it('on a single resource: owner or admin anywhere in the role, any person, group, domain or foreign account', () => {
+    const bucket = (role: string, member: string) =>
+      entry('storage.setIamPermissions', { service: 'storage.googleapis.com', resource: 'projects/_/buckets/b', serviceData: delta('ADD', role, member) });
+    const own = 'serviceAccount:x@proj-test.iam.gserviceaccount.com';
+    expect(rule(bucket('roles/storage.objectAdmin', own))).toBe('iamChange');
+    expect(rule(bucket('roles/storage.legacyBucketOwner', own))).toBe('iamChange');
+    expect(rule(bucket('roles/storage.objectViewer', 'user:a@example.org'))).toBe('iamChange');
+    expect(rule(bucket('roles/storage.objectViewer', 'group:g@example.org'))).toBe('iamChange');
+    expect(rule(bucket('roles/storage.objectViewer', 'domain:example.org'))).toBe('iamChange');
+    expect(rule(bucket('roles/storage.objectViewer', 'serviceAccount:evil@other-project.iam.gserviceaccount.com'))).toBe('iamChange');
+    expect(rule(bucket('roles/storage.objectViewer', own))).toBeNull();
+    expect(rule(bucket('roles/storage.objectViewer', 'serviceAccount:proj-test@appspot.gserviceaccount.com'))).toBeNull();
+    const run = (role: string, member: string) =>
+      entry('google.cloud.run.v2.Services.SetIamPolicy', { service: 'run.googleapis.com', resource: 'projects/proj-test/locations/l/services/s', serviceData: delta('ADD', role, member) });
+    expect(rule(run('roles/run.invoker', 'user:a@example.org'))).toBeNull(); // the deploy pattern is exempt
+    expect(rule(run('roles/run.viewer', 'user:a@example.org'))).toBe('iamChange');
+    expect(rule(bucket('roles/run.invoker', 'allUsers'))).toBe('iamChange'); // the exemption is for Run and Functions only
   });
 
   it('on a single resource a privileged role, or a non-invoker role for the public, still is a change', () => {
@@ -235,6 +329,21 @@ describe('credentialChange (SetAccountInfo)', () => {
     expect(classifyAuditEntry(req({ email: 'new@example.org', password: 'x' }), ctx)?.details['kind']).toBe('password,email');
     expect(rule(req({ displayName: 'x' }))).toBeNull();
     expect(rule(req(undefined))).toBeNull();
+  });
+
+  it('reads the uid from the request, then the response, then the metadata; a missing uid still yields a finding', () => {
+    const m = 'google.cloud.identitytoolkit.v1.AccountManagementService.SetAccountInfo';
+    const e = (o: Opts & { response?: unknown }) => {
+      const x = entry(m, { service: 'identitytoolkit.googleapis.com', principal: '', ...o }) as { protoPayload: Record<string, unknown> };
+      x.protoPayload['response'] = o.response;
+      return x;
+    };
+    expect(classifyAuditEntry(e({ request: { password: 'x', localId: 'r1' }, response: { localId: 's1' } }), ctx)?.details['uid']).toBe('r1');
+    expect(classifyAuditEntry(e({ request: { password: 'x' }, response: { localId: 's1' } }), ctx)?.details['uid']).toBe('s1');
+    expect(classifyAuditEntry(e({ request: { password: 'x' }, metadata: { localId: 'm1' } }), ctx)?.details['uid']).toBe('m1');
+    const none = classifyAuditEntry(e({ request: { email: 'a@example.org' } }), ctx);
+    expect(none?.rule).toBe('credentialChange');
+    expect(none?.details['uid']).toBe('');
   });
 
   it('is skipped for our own runtime account', () => {

@@ -51,4 +51,9 @@ describe('security rule labels', () => {
     for (const t of ['paymentFraud', 'massMailing', 'massDelete', 'persistence', 'vaultProbe']) expect(SECURITY_EVENT_TYPES as readonly string[]).toContain(t);
     for (const id of ['exportBurst', 'vaultProbe', 'securityConfig']) expect(SECURITY_RULE_LABEL_IDS as readonly string[]).toContain(id);
   });
+
+  it.each(LANGS)('%s labels massWipe without naming one person (it also covers project-wide and bulk deletes)', (lang) => {
+    const bundle = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', `${lang}.json`), 'utf8')) as { rule: Record<string, string> };
+    expect(bundle.rule['massWipe']).not.toMatch(/person/i);
+  });
 });

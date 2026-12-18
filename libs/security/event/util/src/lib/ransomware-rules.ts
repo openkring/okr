@@ -48,9 +48,8 @@ export function shannonEntropy(s: string): number {
   return h;
 }
 
-/** `before`: a readable text field. */
+/** `before`: a readable text field: long enough, with whitespace, not base64- or hex-shaped. No entropy limit: dates, IBANs and HTML push ordinary German past 4.9. */
 const READABLE_MIN_LENGTH = 20;
-const READABLE_MAX_ENTROPY = 4.5;
 /** `after`: an encrypted-looking value. Random base64 of 64 characters averages about 5.1 bit/char; hex has 16 symbols, so 4 bit/char at most. */
 const ENCRYPTED_MIN_LENGTH = 64;
 const BASE64_MIN_ENTROPY = 4.9;
@@ -58,11 +57,11 @@ const HEX_MIN_ENTROPY = 3.5;
 const BASE64_SHAPE = /^[A-Za-z0-9+/_-]+={0,2}$/;
 const HEX_SHAPE = /^(?:[0-9a-fA-F]{2})+$/;
 
-/** W3 (Firestore): a readable text field (>= 20 chars, entropy < 4.5) became an encrypted-looking one (no spaces, >= 64 chars, base64/base64url or hex shape). */
+/** W3 (Firestore): a readable text field (>= 20 chars with whitespace, not base64 or hex) became an encrypted-looking one (no spaces, >= 64 chars, base64/base64url or hex shape). */
 export function looksEncrypted(before: string, after: string): boolean {
   if (typeof before !== 'string' || typeof after !== 'string') return false;
   if (before.length < READABLE_MIN_LENGTH || after.length < ENCRYPTED_MIN_LENGTH) return false;
-  if (shannonEntropy(before) >= READABLE_MAX_ENTROPY) return false;
+  if (!/\s/.test(before) || BASE64_SHAPE.test(before) || HEX_SHAPE.test(before)) return false;
   if (/\s/.test(after)) return false;
   const h = shannonEntropy(after);
   if (HEX_SHAPE.test(after)) return h >= HEX_MIN_ENTROPY;
