@@ -5,9 +5,11 @@
 // (`details.books`, the accountingTenantId of the order, never the app tenant) and the order key. It raises
 // `paymentFraud` only when a rule fires:
 // - F1 ibanThenPayment: a recipient IBAN of the order was changed (a `bankDetailChange` activity, recorded by
-//   the address and bill triggers) within IBAN_PAYMENT_WINDOW_MS (7 days);
+//   the address and bill triggers) within IBAN_PAYMENT_WINDOW_MS (7 days); once per order;
 // - F2 paymentNewHolder: the first release of these books by this user within 90 days, while another user
 //   released for them.
+// Both read by hash / books (index: type, details.ibanHash | details.books, at), so unrelated activities cannot
+// push a match past the limit. A failed or capped read raises with `details.checkIncomplete`.
 //
 // An IBAN never enters an activity, event, log line or error: only `ibanHashOf` (uppercase, no whitespace,
 // hash16). Awaited by the callable after its success; resolves within ACTIVITY_CHECK_BUDGET_MS and never
@@ -27,13 +29,15 @@ const RELEASE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 /** activities of one type a rule reads */
 const TYPE_LIMIT = 500;
 const MAX_ID = 128;
+/** Firestore's cap on the values of one `in` filter */
+const IN_LIMIT = 30;
 
 export const BANK_DETAIL_CHANGE = 'bankDetailChange';
 export const PAYMENT_RELEASE = 'paymentRelease';
 
-/** The hash of an IBAN (uppercase, whitespace removed, hash16); '' for an empty IBAN. Pure. */
+/** The hash of an IBAN (uppercase, whitespace and dashes removed, hash16); '' for an empty IBAN. Pure. */
 export const ibanHashOf = (iban: string): string => {
-  const normalized = (iban ?? '').replace(/\s+/g, '').toUpperCase();
+  const normalized = (iban ?? '').replace(/[\s-]+/g, '').toUpperCase();
   return normalized ? hash16(normalized) : '';
 };
 
@@ -53,28 +57,47 @@ export interface PaymentReleaseInput {
   functionName: string;
 }
 
-/** Activities of `type` since `sinceIso`, newest first, at most TYPE_LIMIT; a failed read is empty (code logged). */
-async function activitiesOfType(type: string, sinceIso: string): Promise<SecurityActivityModel[]> {
+/** Activities read by a rule; `complete` is false when the read failed or hit TYPE_LIMIT. */
+interface ActivityRead { acts: SecurityActivityModel[]; complete: boolean }
+
+type Where = [field: string, op: '==' | 'in', value: unknown];
+
+/** Activities of `type` (with `extra`) since `sinceIso`, newest first, at most TYPE_LIMIT. Never throws. */
+async function readActivities(type: string, extra: Where, sinceIso: string): Promise<ActivityRead> {
   try {
     const snap = await getFirestore().collection(SecurityActivityCollection)
-      .where('type', '==', type).where('at', '>=', sinceIso)
+      .where('type', '==', type).where(...extra).where('at', '>=', sinceIso)
       .orderBy('at', 'desc').limit(TYPE_LIMIT).get();
-    return snap.docs.map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id }));
+    return { acts: snap.docs.map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id })), complete: snap.docs.length < TYPE_LIMIT };
   } catch (error) {
     logger.warn(`recordPaymentRelease: reading ${type} failed (${safeErrorCode(error)})`);
-    return [];
+    return { acts: [], complete: false };
   }
 }
 
-/** The F1/F2 signals of a release, from the activities read (the current release excluded by its key). Pure. */
+/** F1: the IBAN changes of `hashes` since `sinceIso`, in chunks of IN_LIMIT hashes. Never throws. */
+async function readIbanChanges(hashes: readonly string[], sinceIso: string): Promise<ActivityRead> {
+  const chunks: string[][] = [];
+  for (let k = 0; k < hashes.length; k += IN_LIMIT) chunks.push(hashes.slice(k, k + IN_LIMIT));
+  const reads = await Promise.all(chunks.map((c) => readActivities(BANK_DETAIL_CHANGE, ['details.ibanHash', 'in', c], sinceIso)));
+  return { acts: reads.flatMap((r) => r.acts), complete: reads.every((r) => r.complete) };
+}
+
+/**
+ * The F1/F2 signals of a release, from the activities read (the current release excluded by its key). F1 is
+ * counted once per order: not again when the order was released before (approval, then the pain.001 file). Pure.
+ */
 export function paymentSignalsOf(
-  i: { uid: string; books: string; ibanHashes: readonly string[] },
+  i: { uid: string; books: string; orderKey: string; ibanHashes: readonly string[] },
   ibanChanges: readonly SecurityActivityModel[],
   releases: readonly SecurityActivityModel[],
   currentKey: string,
 ): { changedIbanHash: string; firstReleaseByHolder: boolean; booksHaveOtherHolder: boolean } {
-  const changed = ibanChanges.find((a) => !!a.details?.['ibanHash'] && i.ibanHashes.includes(a.details['ibanHash']));
   const ofBooks = releases.filter((a) => a.okey !== currentKey && a.details?.['books'] === i.books);
+  const orderReleasedBefore = ofBooks.some((a) => a.details?.['orderKey'] === i.orderKey);
+  const changed = orderReleasedBefore
+    ? undefined
+    : ibanChanges.find((a) => !!a.details?.['ibanHash'] && i.ibanHashes.includes(a.details['ibanHash']));
   return {
     changedIbanHash: changed?.details['ibanHash'] ?? '',
     firstReleaseByHolder: !ofBooks.some((a) => a.uid === i.uid),
@@ -108,19 +131,25 @@ export async function recordPaymentRelease(i: PaymentReleaseInput): Promise<void
     const decide: Decide = async () => {
       const [ibanChanges, releases] = await Promise.all([
         ibanHashes.length
-          ? activitiesOfType(BANK_DETAIL_CHANGE, new Date(now.getTime() - IBAN_PAYMENT_WINDOW_MS).toISOString())
-          : Promise.resolve([]),
-        activitiesOfType(PAYMENT_RELEASE, new Date(now.getTime() - RELEASE_WINDOW_MS).toISOString()),
+          ? readIbanChanges(ibanHashes, new Date(now.getTime() - IBAN_PAYMENT_WINDOW_MS).toISOString())
+          : Promise.resolve({ acts: [], complete: true }),
+        readActivities(PAYMENT_RELEASE, ['details.books', '==', i.books], new Date(now.getTime() - RELEASE_WINDOW_MS).toISOString()),
       ]);
-      const s = paymentSignalsOf({ uid: i.uid, books: i.books, ibanHashes }, ibanChanges, releases, id);
+      const s = paymentSignalsOf({ uid: i.uid, books: i.books, orderKey: i.orderKey, ibanHashes }, ibanChanges.acts, releases.acts, id);
       const r = evaluatePaymentRules({
         changedIbanPaid: !!s.changedIbanHash,
         firstReleaseByHolder: s.firstReleaseByHolder,
         booksHaveOtherHolder: s.booksHaveOtherHolder,
       });
+      // a failed or capped read never passes as clean: raised with the rules fired so far (info at score 0)
+      const incomplete = !ibanChanges.complete || !releases.complete;
+      const details: Record<string, string> = {
+        ...(s.changedIbanHash ? { ibanHash: s.changedIbanHash } : {}),
+        ...(incomplete ? { checkIncomplete: 'true' } : {}),
+      };
       return {
-        type: 'paymentFraud', rules: r.rules, score: r.score, raise: r.rules.length > 0,
-        ...(s.changedIbanHash ? { details: { ibanHash: s.changedIbanHash } } : {}),
+        type: 'paymentFraud', rules: r.rules, score: r.score, raise: r.rules.length > 0 || incomplete,
+        ...(Object.keys(details).length ? { details } : {}),
       };
     };
     await checkActivity(activity, i.ip, decide, { id, onIdTaken: async () => undefined });

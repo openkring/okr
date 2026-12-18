@@ -58,6 +58,10 @@ describe('ibanHashOf', () => {
     expect(ibanHashOf('CH9300762011623852957')).toHaveLength(16);
   });
 
+  it('strips dashes as well', () => {
+    expect(ibanHashOf('CH93-0076-2011-6238-5295-7')).toBe(ibanHashOf('CH9300762011623852957'));
+  });
+
   it("gives '' for an empty IBAN", () => {
     expect(ibanHashOf('')).toBe('');
     expect(ibanHashOf('   ')).toBe('');
@@ -127,6 +131,59 @@ describe('recordPaymentRelease', () => {
     seedActivity('r0', { type: 'paymentRelease', uid: 'old', at: daysAgo(20), details: { books: 'gss' } });
     await recordPaymentRelease(release());
     expect(raised()[0]).toMatchObject({ rules: ['ibanThenPayment', 'paymentNewHolder'], score: 120 });
+  });
+
+  it('F1 fires once per order: not again when the pain.001 file of an approved order is generated', async () => {
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(3), details: { ibanHash: ibanHashOf(IBAN) } });
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss', orderKey: 'o0' } });
+    await recordPaymentRelease(release());
+    await recordPaymentRelease(release({ functionName: 'generatePain001' }));
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0].rules).toEqual(['ibanThenPayment']);
+  });
+
+  it('F1 still matches behind 600 unrelated IBAN changes (read by hash)', async () => {
+    for (let n = 0; n < 600; n++) {
+      seedActivity(`x${n}`, { type: 'bankDetailChange', at: daysAgo(1), details: { ibanHash: `noise${n}` } });
+    }
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(6), details: { ibanHash: ibanHashOf(IBAN) } });
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss' } });
+    await recordPaymentRelease(release());
+    expect(raised()[0]).toMatchObject({ rules: ['ibanThenPayment'], score: 80 });
+    expect(raised()[0].fields.details['checkIncomplete']).toBeUndefined();
+  });
+
+  it('F2 reads the releases of these books only: other books cannot push the earlier holder out', async () => {
+    for (let n = 0; n < 600; n++) {
+      seedActivity(`y${n}`, { type: 'paymentRelease', uid: `u${n}`, at: daysAgo(1), details: { books: 'other' } });
+    }
+    seedActivity('r0', { type: 'paymentRelease', uid: 'old', at: daysAgo(60), details: { books: 'gss' } });
+    await recordPaymentRelease(release());
+    expect(raised()[0]).toMatchObject({ rules: ['paymentNewHolder'], score: 40 });
+  });
+
+  it('a capped read raises with checkIncomplete', async () => {
+    for (let n = 0; n < 500; n++) {
+      seedActivity(`y${n}`, { type: 'paymentRelease', uid: 't1', at: daysAgo(1), details: { books: 'gss' } });
+    }
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({ type: 'paymentFraud', rules: [], score: 0 });
+    expect(raised()[0].fields.details).toMatchObject({ checkIncomplete: 'true' });
+  });
+
+  it('a failed read raises with checkIncomplete (score 0: info) instead of passing as clean', async () => {
+    const collection = db.collection.bind(db);
+    db.collection = ((name: string) => {
+      const c = collection(name);
+      if (name !== SecurityActivityCollection) return c;
+      return Object.assign(Object.create(Object.getPrototypeOf(c)), c, { where: () => { throw new Error('down'); } });
+    }) as typeof db.collection;
+    await recordPaymentRelease(release());
+    expect(activities()).toHaveLength(1);
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({ rules: [], score: 0 });
+    expect(raised()[0].fields.details).toMatchObject({ checkIncomplete: 'true' });
   });
 
   it('without a uid or books records nothing', async () => {

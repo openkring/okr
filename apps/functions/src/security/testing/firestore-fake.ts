@@ -3,7 +3,7 @@
 //
 // Covers: collection/doc (nested subcollections), doc get/set(merge)/update/create/delete,
 // collection get (ordered by document id, like a real query without orderBy), where('==' | '<' |
-// '<=' | '>' | '>=' | 'in' | 'array-contains'), orderBy(field, dir), startAfter(snapshot), limit, batch() (applied at
+// '<=' | '>' | '>=' | 'in' | 'array-contains'; a dotted field path reads nested maps), orderBy(field, dir), startAfter(snapshot), limit, batch() (applied at
 // commit, all or nothing per commit; the 500-write cap is enforced), getAll, and runTransaction
 // with OPTIMISTIC retry: every doc read in a transaction is versioned, and the commit fails and the
 // whole callback reruns when one of them changed in the meantime (a concurrent commit). The real
@@ -29,6 +29,17 @@ function compare(a: unknown, b: unknown): number {
   if (a === undefined || a === null) return -1;
   if (b === undefined || b === null) return 1;
   return (a as number | string) < (b as number | string) ? -1 : 1;
+}
+
+/** The value of a field, a dotted path (`details.books`) read into nested maps like the server does. */
+function fieldOf(data: Data, field: string): unknown {
+  if (field in data || !field.includes('.')) return data[field];
+  let v: unknown = data;
+  for (const part of field.split('.')) {
+    if (v === null || typeof v !== 'object') return undefined;
+    v = (v as Data)[part];
+  }
+  return v;
 }
 
 function matches(value: unknown, op: Op, expected: unknown): boolean {
@@ -149,7 +160,7 @@ export class FakeQuery {
   }
   public async get(): Promise<FakeQuerySnapshot> {
     let rows = this.db.children(this.path)
-      .filter(([, s]) => this.state.filters.every((f) => matches(s.data[f.field], f.op, f.value)));
+      .filter(([, s]) => this.state.filters.every((f) => matches(fieldOf(s.data, f.field), f.op, f.value)));
     const order = this.state.order;
     if (order) {
       rows = rows.filter(([, s]) => s.data[order.field] !== undefined);

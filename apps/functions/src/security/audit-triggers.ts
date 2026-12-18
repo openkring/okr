@@ -13,7 +13,7 @@
 //
 // Payment fraud (§8a, F1 and F3):
 // - `securityAddressWritten` (addresses/{id}, channel `bankaccount` only: a new or changed IBAN) and
-//   `securityBillWritten` (bills/{id}: a replaced `creditorIban`) record a `bankDetailChange` activity with
+//   `securityBillWritten` (bills/{id}: a new `creditorIban` after the create) record a `bankDetailChange` activity with
 //   `details.ibanHash` (never the IBAN) and no event; payment-check.ts matches a later payment to it (F1).
 // - `securityAccountingConfigWritten` (accounting-configs/{id}): a change of `accountingBackend` records an
 //   `accountingBackendChange` and always raises `paymentFraud` with `accountingBackend` (F3, 60).
@@ -343,7 +343,7 @@ export async function handleAddressWritten(event: AuditWrittenEvent): Promise<vo
   });
 }
 
-/** bills/{id}: a replaced `creditorIban` (a first one, from the QR slip, is not a change). */
+/** bills/{id}: a new `creditorIban` on an existing bill (the IBAN a bill is created with is not a change). */
 export async function handleBillWritten(event: AuditWrittenEvent): Promise<void> {
   await safely('securityBillWritten', async () => {
     const before = dataOf(event.data?.before);
@@ -351,8 +351,9 @@ export async function handleBillWritten(event: AuditWrittenEvent): Promise<void>
     const ibanOf = (d: Data | undefined): string => (typeof d?.['creditorIban'] === 'string' ? d['creditorIban'] : '');
     const oldHash = ibanHashOf(ibanOf(before));
     const newHash = ibanHashOf(ibanOf(after));
-    // a bill gets its IBAN from the QR slip when it is entered and is paid within days: only a replaced IBAN counts
-    if (!oldHash || !newHash || oldHash === newHash) return;
+    // a bill created with its IBAN (from the QR slip) is paid within days: only that first IBAN is exempt; any
+    // later new IBAN counts, a cleared one set again included
+    if (!before || !newHash || oldHash === newHash) return;
     await recordBankDetailChange(event, BillCollection, before, after, newHash, 'securityBillWritten');
   });
 }

@@ -262,17 +262,28 @@ describe('securityAddressWritten / securityBillWritten (IBAN changes)', () => {
     expect(dbRef.calls).toBe(0);
   });
 
-  it('a replaced creditorIban of a bill records a bankDetailChange; a first IBAN or other bill writes read nothing', async () => {
-    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: RAW, status: 'a' }, { tenants: ['scs'], creditorIban: RAW, status: 'b' }));
-    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: '' }, { tenants: ['scs'], creditorIban: RAW }));
+  it('a bill created with its IBAN, or a write that keeps the IBAN, reads nothing', async () => {
     await handleBillWritten(ev({ id: 'b1' }, undefined, { tenants: ['scs'], creditorIban: RAW }));
+    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: RAW, status: 'a' }, { tenants: ['scs'], creditorIban: RAW, status: 'b' }));
     expect(dbRef.calls).toBe(0);
+    expect(activities()).toHaveLength(0);
+  });
+
+  it('a replaced creditorIban records a bankDetailChange with the hash only', async () => {
     await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: 'CH5604835012345678009' }, { tenants: ['scs'], creditorIban: RAW }));
     const [a] = activities();
     expect(a).toMatchObject({ type: 'bankDetailChange', target: 'bills/b1' });
     expect(a.details).toMatchObject({ ibanHash: ibanHashOf(RAW), collection: 'bills' });
     expect(JSON.stringify(a)).not.toContain('CH93');
     expect(raised()).toHaveLength(0);
+  });
+
+  it('clearing the IBAN of a bill and then setting a new one records the new one', async () => {
+    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: 'CH5604835012345678009' }, { tenants: ['scs'], creditorIban: '' }, 'app_user', 'admin1', 'e1'));
+    expect(activities()).toHaveLength(0);
+    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: '' }, { tenants: ['scs'], creditorIban: RAW }, 'app_user', 'admin1', 'e2'));
+    expect(activities()).toHaveLength(1);
+    expect(activities()[0].details).toMatchObject({ ibanHash: ibanHashOf(RAW) });
   });
 });
 
