@@ -179,6 +179,29 @@ export const COMM_MENU_ORDER: readonly string[] = [
   'news-center',
 ];
 
+/**
+ * «Reisen» (owner ruling 2026-12-18): one main-menu accordion for the travel blocks instead of four rows on
+ * the root. A SHARED parent, same pattern as `commMenuParent`: its children belong to four independently
+ * switchable blocks — `diary` (Tagebuch), `journal` (Reisetagebuch), `tracker` (Strecken aufzeichnen) and
+ * `mobility` (Flight Tracker) — each redeclaring this node field-identically with only its own slice. It
+ * renders as soon as ANY owner is effective, and `MenuStore.isVisible` hides it when none of its children is
+ * visible (Flight Tracker alone stays `contentAdmin`). `rootNavKeys` attaches only the parent to
+ * `main_<tenantId>`; `nestedMenuKeys` keeps a picker save from re-appending the rows to the root.
+ */
+function travelMenuParent(children: MenuSpec[]): MenuSpec {
+  return {
+    key: 'travel-menu', name: 'travel-menu', url: '', action: 'sub',
+    roleNeeded: 'registered', icon: 'airplane', label: '@item.travel-menu', children,
+  };
+}
+
+/**
+ * Target order of the `travel-menu` rows. A fresh seed appends the children in `FEATURE_BLOCKS` order
+ * (tracker, mobility, diary, journal); `scripts/migrate-travel-menu.mjs` writes this order to the live doc.
+ * A spec pins this list to the declared children.
+ */
+export const TRAVEL_MENU_ORDER: readonly string[] = ['diary', 'journal', 'trip-tracker', 'flighttracker'];
+
 function resourceMenuParent(children: MenuSpec[]): MenuSpec {
   return {
     key: 'resource-menu', name: 'resource-menu', url: '', action: 'sub',
@@ -1000,9 +1023,11 @@ const tracker: FeatureBlock = {
   dependsOn: [],
   collections: [],
   menu: [
-    // Top-level, so the picker appends it to the root nav (admins may move it under `sport-menu`). The key keeps
-    // its old `trip-` prefix: live `menuItems` docs and every tenant's root array reference it by name.
-    { key: 'trip-tracker', name: 'trip-tracker', url: '/tracker', action: 'navigate', roleNeeded: 'registered', icon: 'track', label: '@item.trip-tracker' },
+    // Under «Reisen» (`travelMenuParent`, 2026-12-18); before that a root row. The key keeps its old `trip-`
+    // prefix: live `menuItems` docs and parents reference it by name.
+    travelMenuParent([
+      { key: 'trip-tracker', name: 'trip-tracker', url: '/tracker', action: 'navigate', roleNeeded: 'registered', icon: 'track', label: '@item.trip-tracker' },
+    ]),
   ],
 };
 
@@ -1531,11 +1556,11 @@ const mobility: FeatureBlock = {
   defaultAvailability: 'ga',
   dependsOn: [],
   collections: [],
-  // No longer a child of `aoc-menu` (spec 1.101 phase 1): a top-level spec, so
-  // `rootNavKeys()` appends it to the tenant's main menu (`main_<tid>`), like the trip block's
-  // `logbuch`. The live rows move via the Task 6 migration script.
+  // No longer a child of `aoc-menu` (spec 1.101 phase 1); since 2026-12-18 under «Reisen» (`travelMenuParent`).
   menu: [
-    { key: 'flighttracker', name: 'flighttracker', url: '/flighttracker', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'airplane', label: '@item.flighttracker' },
+    travelMenuParent([
+      { key: 'flighttracker', name: 'flighttracker', url: '/flighttracker', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'airplane', label: '@item.flighttracker' },
+    ]),
   ],
 };
 
@@ -3505,7 +3530,9 @@ const journal: FeatureBlock = {
   dependsOn: [],
   collections: ['journals', 'journal-changes', 'reactions'],
   menu: [
-    { key: 'journal', name: 'journal', url: '/journal', action: 'navigate', roleNeeded: 'registered', icon: 'map', label: '@item.journal' },
+    travelMenuParent([
+      { key: 'journal', name: 'journal', url: '/journal', action: 'navigate', roleNeeded: 'registered', icon: 'map', label: '@item.journal' },
+    ]),
   ],
 };
 
@@ -3532,7 +3559,9 @@ const diary: FeatureBlock = {
   dependsOn: ['geo', 'subject'],
   collections: ['diaries', 'diaryImports', 'diaryAlbums'],
   menu: [
-    { key: 'diary', name: 'diary', url: '/diary/all/c-diary', action: 'navigate', roleNeeded: 'registered', icon: 'document', label: '@item.diary' },
+    travelMenuParent([
+      { key: 'diary', name: 'diary', url: '/diary/all/c-diary', action: 'navigate', roleNeeded: 'registered', icon: 'document', label: '@item.diary' },
+    ]),
     { key: 'c-diary', name: 'c-diary', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'diary-add', name: 'diary-add', url: 'add', action: 'call', roleNeeded: 'registered', icon: 'add', label: '@item.diary-add' },
       { key: 'diary-albums', name: 'diary-albums', url: 'albums', action: 'call', roleNeeded: 'registered', icon: 'images', label: '@item.diary-albums' },

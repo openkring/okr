@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CMS_MENU_ORDER, COMM_MENU_ORDER, FEATURE_BLOCKS } from './feature-blocks';
+import { CMS_MENU_ORDER, COMM_MENU_ORDER, FEATURE_BLOCKS, TRAVEL_MENU_ORDER } from './feature-blocks';
 import type { MenuSpec } from './feature-catalogue.types';
 import { blockOwnersOfMenuKey } from './feature-routes.util';
 import { holdersOf } from './feature-deps.util';
@@ -320,6 +320,13 @@ describe('CMS menu 1.185', () => {
     }
     expect(declarationsOf('mailing-all')).toHaveLength(0); // never top-level
     expect(declarationsOf('newsletter-all')).toHaveLength(0);
+  });
+
+  it('travel-menu («Reisen») holds the four travel rows, each owned by its own block', () => {
+    expect([...mergedChildren('travel-menu')].sort()).toEqual([...TRAVEL_MENU_ORDER].sort());
+    const owners = FEATURE_BLOCKS.filter((b) => b.menu.some((s) => s.name === 'travel-menu')).map((b) => b.id);
+    expect([...owners].sort()).toEqual(['diary', 'journal', 'mobility', 'tracker']);
+    for (const name of TRAVEL_MENU_ORDER) expect(declarationsOf(name)).toHaveLength(0); // never top-level
   });
 
   it('cms-masterdata is nested inside cms-menu and owned by category, aoc, cms, geo', () => {
