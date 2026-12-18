@@ -73,8 +73,9 @@ async function userOf(uid: string): Promise<{ personKey: string; roles: Roles | 
   return { personKey: String(snap.get('personKey') ?? ''), roles: snap.get('roles') as Roles | undefined };
 }
 
-async function activitiesOf(uid: string, now: Date): Promise<SecurityActivityModel[]> {
-  const since = new Date(now.getTime() - ACTIVITY_WINDOW_MS).toISOString();
+/** The actor's activities of the last `windowMs` (default 90 days), newest first, at most 500. */
+export async function activitiesOf(uid: string, now: Date, windowMs = ACTIVITY_WINDOW_MS): Promise<SecurityActivityModel[]> {
+  const since = new Date(now.getTime() - windowMs).toISOString();
   const snap = await getFirestore().collection(SecurityActivityCollection)
     .where('uid', '==', uid).where('at', '>=', since)
     .orderBy('at', 'desc').limit(ACTIVITY_LIMIT).get();
@@ -106,10 +107,10 @@ export async function boundedGeo(ip: string): Promise<Geo> {
 
 /**
  * What is known about the actor at `now`. Without a uid nothing is read (geo only). A read that fails counts
- * as empty. Never throws.
+ * as empty. `knownGeo`, when given, is the lookup of `ip` done already. Never throws.
  */
-export async function loadActorContext(uid: string, tenantId: string, ip: string, now: Date): Promise<ActorContext> {
-  const geoP = boundedGeo(ip);
+export async function loadActorContext(uid: string, tenantId: string, ip: string, now: Date, knownGeo?: Geo): Promise<ActorContext> {
+  const geoP = knownGeo ? Promise.resolve(knownGeo) : boundedGeo(ip);
   if (!uid) {
     const geo = await geoP;
     return { uid: '', personKey: '', privileged: false, ip, ...geo, countryAllowed: null, takeoverWithin24h: false, activities: [] };
@@ -151,20 +152,30 @@ export interface CheckOptions {
   id?: string;
   /** the activity is stored already under this key: judge (and raise) only, record nothing */
   recordedKey?: string;
+  /** the geo lookup of `ip`, when the caller has done it already */
+  geo?: Geo;
+  /** called instead of recording when `id` is taken (a repeat, or a parallel first call that won the create) */
+  onIdTaken?: () => Promise<void>;
 }
 
 async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: CheckOptions): Promise<void> {
   const { count, ...activity } = a;
   const uid = activity.uid ?? '';
   const { id, recordedKey } = opts;
-  // a claimed id that exists already is a repeat: one read, nothing else
-  if (id && !recordedKey && (await getFirestore().collection(SecurityActivityCollection).doc(id).get()).exists) return;
-  const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date());
+  // a claimed id that exists already is a repeat: one read, then the caller's repeat handling
+  if (id && !recordedKey && (await getFirestore().collection(SecurityActivityCollection).doc(id).get()).exists) {
+    await opts.onIdTaken?.();
+    return;
+  }
+  const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date(), opts.geo);
   const ctx: ActorContext = { ...loaded, personKey: activity.personKey || loaded.personKey };
   const activityKey = recordedKey ?? await recordActivity({
     ...activity, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg,
   }, id);
-  if (id && !activityKey) return; // lost the race for the id to a parallel call
+  if (id && !activityKey) { // lost the race for the id to a parallel call
+    await opts.onIdTaken?.();
+    return;
+  }
   const decision = await decide(ctx);
   // an anonymous actor is never raised here: an empty subject would share one dedupe key across all of them
   if (!decision.raise || !uid) return;

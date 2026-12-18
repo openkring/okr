@@ -29,19 +29,26 @@ const amount = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= MAX
 const isPiiExport = (a: SecurityActivityModel): boolean => a.details?.['pii'] === 'true';
 const rowsOf = (a: SecurityActivityModel): number => amount(Number(a.details?.['rows']));
 
+/** The pii `export` activities of the last hour in `acts` (E1's window). Pure. */
+export const piiExportsLastHour = (acts: readonly SecurityActivityModel[], now: Date): SecurityActivityModel[] =>
+  acts.filter((a) => a.type === 'export' && Date.parse(a.at) >= now.getTime() - HOUR_MS && isPiiExport(a));
+
+/** Sum of `details.rows` of `acts`. Pure. */
+export const rowsTotal = (acts: readonly SecurityActivityModel[]): number => acts.reduce((sum, a) => sum + rowsOf(a), 0);
+
 /**
  * The decision for an export or print: the signals of the current one plus the actor's past `export`
  * activities (`details.pii` / `details.rows`) in `ctx`. The event type is `exportAfterSuspicious` when E2, E3 or
  * T6 fires, else `exportBurst` when E1 fires, else the input's `type`. Always raises (a plain export is `info`). Pure.
  */
 export function exportDecision(ctx: ActorContext, s: ExportDecisionInput, now: Date): Decision {
-  const pastPii = ctx.activities.filter((a) => a.type === 'export' && Date.parse(a.at) >= now.getTime() - HOUR_MS && isPiiExport(a));
+  const pastPii = piiExportsLastHour(ctx.activities, now);
   const r = evaluateExportRules({
     kind: s.kind,
     pii: s.pii,
     rows: s.rows,
     piiExportsLastHour: pastPii.length + (s.pii ? 1 : 0),
-    piiRowsLastHour: pastPii.reduce((sum, a) => sum + rowsOf(a), 0) + (s.pii ? s.rows : 0),
+    piiRowsLastHour: rowsTotal(pastPii) + (s.pii ? s.rows : 0),
     piiExportIn90d: countSince(ctx.activities, 'export', NINETY_DAYS_MS, now, (a) => isPiiExport(a) && a.details?.['kind'] !== 'print') > 0,
     takeoverWithin24h: ctx.takeoverWithin24h,
     countryAllowed: ctx.countryAllowed,

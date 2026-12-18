@@ -4,7 +4,7 @@ import {
 } from '@okr/shared-models';
 import type { SecurityActivityModel } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
-import { FakeFirestore } from './testing/firestore-fake';
+import { FakeDocRef, FakeFirestore } from './testing/firestore-fake';
 import type { RaiseEventInput } from './events';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
@@ -16,10 +16,10 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock('firebase-functions/v2', () => ({ logger: log }));
 
-const geoMock = vi.hoisted(() => ({ geo: { country: 'CH', asn: 3303, asnOrg: 'Swisscom' } }));
+const geoMock = vi.hoisted(() => ({ geo: { country: 'CH', asn: 3303, asnOrg: 'Swisscom' }, calls: 0 }));
 vi.mock('./geo', () => ({
   EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
-  geoLookup: async () => geoMock.geo,
+  geoLookup: async () => { geoMock.calls++; return geoMock.geo; },
 }));
 
 const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
@@ -55,6 +55,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   geoMock.geo = { country: 'CH', asn: 3303, asnOrg: 'Swisscom' };
+  geoMock.calls = 0;
   raiseMock.raise.mockReset().mockResolvedValue(undefined);
   log.warn.mockReset();
   db.seed(`${AppConfigCollection}/scs`, { security: { allowedCountries: ['CH'] } });
@@ -126,6 +127,47 @@ describe('recordServerExport', () => {
     expect(activities().find((a) => a.okey === `${onceKey}_3303_2026121410`)?.details).toMatchObject({ rows: '600' });
     expect(raised()).toHaveLength(1);
     expect(raised()[0]).toMatchObject({ type: 'exportBurst', rules: ['exportBurst'], count: 500 });
+  });
+
+  it('raises E1 when the hour\'s pii rows cross 500 spread over two networks (bucket totals stay below)', async () => {
+    seedPiiExport();
+    const A = { country: 'CH', asn: 3303, asnOrg: 'Swisscom' };
+    const B = { country: 'CH', asn: 6830, asnOrg: 'Sunrise' };
+    db.seed(`${KnownNetworksCollection}/u1`, {
+      asns: [A, B].map((n) => ({ asn: n.asn, firstSeen: NOW.toISOString(), lastSeen: NOW.toISOString() })), devices: [], countries: [],
+    });
+    for (let i = 0; i < 30; i++) {
+      for (const net of [A, B]) {
+        geoMock.geo = net;
+        await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey: 'carddav_x' }));
+      }
+    }
+    expect(activities().filter((a) => a.okey.startsWith('carddav_x')).map((a) => a.details?.['rows'])).toEqual(['300', '300']);
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({ type: 'exportBurst', count: 500 });
+  });
+
+  it('adds the rows of a first call that loses the create race to the claim', async () => {
+    const id = 'ics_x_3303_2026121410';
+    const path = `${SecurityActivityCollection}/${id}`;
+    const realGet = FakeDocRef.prototype.get;
+    // the claim appears between this call's existence check and its create (a parallel first call won)
+    const spy = vi.spyOn(FakeDocRef.prototype, 'get').mockImplementation(async function (this: FakeDocRef) {
+      const snap = await realGet.call(this);
+      if (this.path === path) {
+        spy.mockRestore();
+        db.seed(path, { type: 'export', tenants: ['scs'], uid: 'u1', at: NOW.toISOString(), details: { pii: 'false', rows: '5' } });
+      }
+      return snap;
+    });
+    await recordServerExport(exp({ kind: 'ics', pii: false, rows: 3, onceKey: 'ics_x' }));
+    expect(activities().map((a) => [a.okey, a.details?.['rows']])).toEqual([[id, '8']]);
+  });
+
+  it('looks the network up once per export', async () => {
+    await recordServerExport(exp({ kind: 'carddav', rows: 3, onceKey: 'carddav_x' }));
+    await recordServerExport(exp({ kind: 'pdf' }));
+    expect(geoMock.calls).toBe(2);
   });
 
   it('does not raise repeats below the E1 row threshold', async () => {

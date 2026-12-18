@@ -4,8 +4,9 @@
 // A repeating export (CardDAV sync, calendar feed poll) passes `onceKey`: the activity id is then
 // `<onceKey>_<network>_<yyyyMMddHH>` (network = ASN, else country, else `noasn`; UTC hour), so each network
 // is recorded and judged once per hour (a new network in the same hour is judged on its own, E5). A repeat
-// in the bucket adds its rows to the claimed doc; when the total first crosses the E1 row threshold the doc
-// is judged once more. A repeating export raises only when a rule fires (a plain poll is recorded, not raised).
+// in the bucket (or a first call that lost the create race) adds its rows to the claimed doc; when the user's
+// pii rows of the last hour — all buckets and exports — first cross the E1 row threshold with this batch, the
+// doc is judged once more. A repeating export raises only when a rule fires (a plain poll is recorded, not raised).
 // The hour is UTC (not Zurich) — it only buckets repeats, nothing reads it as a time.
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -13,11 +14,12 @@ import { EXPORT_BURST_ROWS } from '@okr/security-event-util';
 import { SecurityActivityCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { isImpersonated } from '../_shared/impersonation';
-import { ACTIVITY_CHECK_BUDGET_MS, boundedGeo, checkActivity } from './activity-check';
+import { ACTIVITY_CHECK_BUDGET_MS, activitiesOf, boundedGeo, checkActivity } from './activity-check';
 import type { ActorContext, CheckedActivity, Decide } from './activity-check';
 import { utcHourOf } from './events';
-import { exportDecision } from './export-decision';
+import { exportDecision, piiExportsLastHour, rowsTotal } from './export-decision';
 import { clientIpOf } from './geo';
+import type { Geo } from './geo';
 import { loadKnownNetworks } from './known-networks';
 
 export interface ServerExport {
@@ -83,11 +85,11 @@ async function addToClaim(id: string, rows: number): Promise<{ before: number; a
   });
 }
 
-/** The claim bucket of a repeating export: the network of `ip` and the UTC hour. */
-async function claimIdOf(onceKey: string, ip: string, now: Date): Promise<string> {
-  const geo = await boundedGeo(ip);
-  return `${onceKey}_${geo.asn > 0 ? geo.asn : geo.country || 'noasn'}_${utcHourOf(now)}`;
-}
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The claim bucket of a repeating export: the network (ASN, else country, else `noasn`) and the UTC hour. */
+const claimIdOf = (onceKey: string, geo: Geo, now: Date): string =>
+  `${onceKey}_${geo.asn > 0 ? geo.asn : geo.country || 'noasn'}_${utcHourOf(now)}`;
 
 async function runExport(e: ServerExport): Promise<void> {
   const now = new Date();
@@ -116,20 +118,28 @@ async function runExport(e: ServerExport): Promise<void> {
     return e.onceKey ? { ...d, raise: d.rules.length > 0 } : d;
   };
 
+  // one lookup: the claim bucket and the recorded network agree
+  const geo = await boundedGeo(e.ip);
   if (!e.onceKey) {
-    await checkActivity(activity, e.ip, decide(e.rows));
+    await checkActivity(activity, e.ip, decide(e.rows), { geo });
     return;
   }
-  const id = await claimIdOf(e.onceKey, e.ip, now);
-  const added = await addToClaim(id, e.rows);
-  if (!added) {
-    await checkActivity(activity, e.ip, decide(e.rows), { id });
-    return;
-  }
-  // a repeat: judged again only when its running total first crosses the E1 row threshold
-  if (e.pii && added.before < EXPORT_BURST_ROWS && added.after >= EXPORT_BURST_ROWS) {
-    await checkActivity({ ...activity, details: { ...activity.details, rows: String(added.after) }, count: added.after }, e.ip, decide(added.after, id), { recordedKey: id });
-  }
+  const id = claimIdOf(e.onceKey, geo, now);
+
+  /** a repeat in the bucket: add the rows, judge again when this batch takes the hour's pii rows over E1 */
+  const repeat = async (): Promise<void> => {
+    const added = await addToClaim(id, e.rows);
+    if (!added || !e.pii || !e.uid) return;
+    const hourTotal = rowsTotal(piiExportsLastHour(await activitiesOf(e.uid, now, HOUR_MS), now));
+    if (hourTotal - e.rows < EXPORT_BURST_ROWS && EXPORT_BURST_ROWS <= hourTotal) {
+      await checkActivity(
+        { ...activity, details: { ...activity.details, rows: String(added.after) }, count: hourTotal },
+        e.ip, decide(added.after, id), { recordedKey: id, geo },
+      );
+    }
+  };
+  // an existing claim (checked first) or a lost create race both end in `repeat`
+  await checkActivity(activity, e.ip, decide(e.rows), { id, geo, onIdTaken: repeat });
 }
 
 /**
