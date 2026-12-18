@@ -13,7 +13,7 @@ export interface FeedbackThread { parentKey: string; reactions: ReactionSummary[
 export interface ImageThread extends FeedbackThread { title: string }
 /** Switch `emoji` on `parentKey` on (`active`) or off. */
 export interface FeedbackReaction { parentKey: string; emoji: string; active: boolean }
-export interface FeedbackText { parentKey: string; text: string }
+export interface FeedbackText { parentKey: string; text: string; done: (sent: boolean) => void }
 export type FeedbackChoice = { kind: 'react'; emoji: string } | { kind: 'action'; id: string };
 
 /** The image sheet's own actions; the story page adds the section's edit actions after them. */
@@ -135,13 +135,13 @@ export function openImageSheet(
     }
     @if (feedback().comments) {
       <okr-journal-comments [comments]="section().comments" [i18n]="i18n()" [commentI18n]="commentI18n()" [canWrite]="canWrite()" [busy]="busy()"
-        (sent)="commented.emit({ parentKey: section().parentKey, text: $event })" (deleteClicked)="deleted.emit($event)" />
+        (sent)="commented.emit({ parentKey: section().parentKey, text: $event.text, done: $event.done })" (deleteClicked)="deleted.emit($event)" />
     }
     @if (image(); as img) {
       <div class="image" #imagePanel>
         <okr-journal-comments [title]="imageHeading()" [comments]="img.comments" [i18n]="i18n()" [commentI18n]="commentI18n()"
           [canWrite]="canWrite() && feedback().imageComments" [busy]="busy()"
-          (sent)="commented.emit({ parentKey: img.parentKey, text: $event })" (deleteClicked)="deleted.emit($event)" (closed)="imageClosed.emit()" />
+          (sent)="commented.emit({ parentKey: img.parentKey, text: $event.text, done: $event.done })" (deleteClicked)="deleted.emit($event)" (closed)="imageClosed.emit()" />
         @if (feedback().imageReactions && (img.reactions.length > 0 || canWrite())) {
           <okr-journal-reaction-chips [chips]="img.reactions" [canReact]="canWrite()" [addLabel]="i18n().reaction_add()"
             (toggled)="toggle(img, $event)" (addClicked)="add(img)" />

@@ -546,6 +546,7 @@ export class JournalStoryPage {
       await this.run(() => this.store.addComment(comment.parentKey, this.footprintKey(), comment.text));
     } finally {
       this.sending.set(false);
+      comment.done(true);
     }
   }
 

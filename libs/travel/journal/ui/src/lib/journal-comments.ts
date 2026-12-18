@@ -1,4 +1,4 @@
-import { Component, computed, input, model, output } from '@angular/core';
+import { Component, computed, input, model, output, viewChild } from '@angular/core';
 import { IonButton, IonIcon } from '@ionic/angular';
 
 import { CommentComposer } from '@okr/comment-ui';
@@ -6,6 +6,9 @@ import { CommentListI18n } from '@okr/comment-util';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { fill } from '@okr/shared-util-core';
 import { JournalI18n } from '@okr/travel-journal-util';
+
+/** A comment to send; the host answers with `done(true)` once it is written — only then the composer empties (1.232 F3). */
+export interface JournalCommentSend { text: string; done: (sent: boolean) => void }
 
 /** One comment as the journal shows it — from the iPad's log or from the guest view. */
 export interface JournalCommentItem { key: string; authorName: string; text: string; createdAt: string; mine: boolean }
@@ -55,7 +58,8 @@ export interface JournalCommentItem { key: string; authorName: string; text: str
         </div>
       }
       @if (canWrite()) {
-        <okr-comment-composer [i18n]="commentI18n()" [isBusy]="busy()" [canAttach]="false" (sent)="sent.emit($event)" />
+        <okr-comment-composer [i18n]="commentI18n()" [isBusy]="busy()" #composer [canAttach]="false" [keepTextOnSend]="true"
+          (sent)="sent.emit({ text: $event, done: finish })" />
       }
     }
   `,
@@ -72,9 +76,16 @@ export class JournalComments {
   public readonly expanded = model(false);
   /** set: always unfolded, with this heading and a close button (the comments of one image) */
   public readonly title = input('');
-  public readonly sent = output<string>();
+  public readonly sent = output<JournalCommentSend>();
   public readonly deleteClicked = output<string>();
   public readonly closed = output<void>();
+
+  private readonly composer = viewChild<CommentComposer>('composer');
+
+  /** The host's answer to a send: the text is cleared only when it was written. */
+  protected readonly finish = (sent: boolean): void => {
+    if (sent) this.composer()?.clear();
+  };
 
   protected readonly label = computed(() => {
     const count = this.comments().length;

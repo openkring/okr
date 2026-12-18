@@ -23,3 +23,4 @@ export * from './lib/crew-track.model';
 export * from './lib/logbuch-link.util';
 export * from './lib/crew-track.util';
 export * from './lib/photo-fan.util';
+export * from './lib/track-journal-retry.util';

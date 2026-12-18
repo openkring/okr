@@ -394,16 +394,18 @@ export class JournalGuestPage {
   }
 
   /** `mine` comes from the server: the guest's own reactions and comments (they delete only their own, plan 8). */
-  protected react(reaction: FeedbackReaction): Promise<void> {
-    return this.act(reaction.active ? 'react' : 'unreact', { parentKey: reaction.parentKey, emoji: reaction.emoji });
+  protected async react(reaction: FeedbackReaction): Promise<void> {
+    await this.act(reaction.active ? 'react' : 'unreact', { parentKey: reaction.parentKey, emoji: reaction.emoji });
   }
 
   protected async comment(comment: FeedbackText): Promise<void> {
     this.sending.set(true);
+    let sent = false;
     try {
-      await this.act('comment', { parentKey: comment.parentKey, text: comment.text });
+      sent = await this.act('comment', { parentKey: comment.parentKey, text: comment.text });
     } finally {
       this.sending.set(false);
+      comment.done(sent); // a failed send keeps the guest's text in the composer
     }
   }
 
@@ -442,13 +444,15 @@ export class JournalGuestPage {
     await sheet.present();
   }
 
-  private async act(action: Parameters<JournalGuestService['act']>[2], extra: Parameters<JournalGuestService['act']>[3] = {}): Promise<void> {
+  private async act(action: Parameters<JournalGuestService['act']>[2], extra: Parameters<JournalGuestService['act']>[3] = {}): Promise<boolean> {
     try {
       await this.guestService.act(this.journalKey(), this.code(), action, extra);
-      await this.load();
     } catch {
       await this.toast(this.i18n.error_generic());
+      return false;
     }
+    await this.load(); // never throws; a failed refresh does not make the comment unsent
+    return true;
   }
 
   private async toast(message: string): Promise<void> {

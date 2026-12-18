@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, inject, Injector } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular';
@@ -6,7 +6,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { patchState, signalStore, withMethods, withProps, withState } from '@ngrx/signals';
 import { captureException } from '@sentry/angular';
-import { distinctUntilChanged, filter } from 'rxjs';
+import { distinctUntilChanged } from 'rxjs';
 
 import { AvatarInfo, TransportMode, TripModel } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
@@ -70,6 +70,7 @@ export interface TrackerSession {
   strokesOn: boolean; // native stroke detection is on
   links: Map<string, Promise<LocalTrack | undefined>>; // track key -> its running Logbuch link attempt (one at a time)
   pushTaps: boolean; // the native push-tap listener (trackRequest / trackStop) is registered
+  stopJournalRetry: (() => void) | undefined; // stops the iPhone's retry of waiting journal deliveries (1.232 F2)
 }
 
 /** A Logbuch trip to link a recording to (spec 1.123 §4): its key and the boat. */
@@ -105,6 +106,7 @@ export const TrackerStore = signalStore(
       i18nService,
       toastController: inject(ToastController),
       router: inject(Router),
+      injector: inject(Injector),
       i18n: i18nService.translateAll(TRACKER_I18N_KEYS) as TrackerI18n,
       /** Emits an id whenever person and auth uid are both known (pendingUploadOwner); undefined while signed out. */
       owner$: toObservable(computed(() => pendingUploadOwner(appStore.currentUser()?.personKey, appStore.fbUser()?.uid))),
@@ -112,7 +114,7 @@ export const TrackerStore = signalStore(
         detect: initialDetectState('foot'), lastPoint: undefined, sectionHasPoints: false, lastActivity: undefined, lastFix: undefined,
         handles: [], queue: Promise.resolve(), stopping: false, init: undefined, ownerWatch: false, thumbsInFlight: new Set<string>(),
         sectionStartMs: undefined, lastStepsQueryMs: 0, recentFixes: [], calibrationOpen: false, strokesOn: false,
-        links: new Map(), pushTaps: false,
+        links: new Map(), pushTaps: false, stopJournalRetry: undefined,
       } as TrackerSession,
     };
   }),
@@ -644,7 +646,29 @@ export const TrackerStore = signalStore(
     function watchOwner(): void {
       if (s.ownerWatch) return;
       s.ownerWatch = true;
-      store.owner$.pipe(distinctUntilChanged(), filter((id): id is string => id !== undefined)).subscribe(() => void uploadPending());
+      store.owner$.pipe(distinctUntilChanged()).subscribe((id) => {
+        s.stopJournalRetry?.(); // signed out or another person: the old retry ends, never two listeners
+        s.stopJournalRetry = undefined;
+        if (id === undefined) return;
+        void uploadPending();
+        void startJournalRetry();
+      });
+    }
+
+    /** The iPhone retries waiting journal deliveries by itself (1.232 F2). Lazy: the journal stays out of the tracker's static graph. */
+    async function startJournalRetry(): Promise<void> {
+      if (!Capacitor.isNativePlatform()) return;
+      try {
+        const { startJournalOutboxRetry } = await import('./track-journal-retry');
+        if (!store.appStore.currentUser()?.personKey) return;
+        s.stopJournalRetry?.();
+        s.stopJournalRetry = startJournalOutboxRetry(store.injector, store.appStore.tenantId(), () => {
+          const personKey = store.appStore.currentUser()?.personKey;
+          return personKey ? { personKey } : undefined;
+        });
+      } catch (error) {
+        console.warn('TrackerStore: journal retry', error);
+      }
     }
 
     /**

@@ -261,6 +261,8 @@ export class CommentComposer {
   public readonly isBusy = input<boolean>(false);
   /** false hides the attach button (e.g. finance notes, whose files would belong in the private bucket) */
   public readonly canAttach = input<boolean>(true);
+  /** true: the text stays after «send» until the host calls `clear()` (so a failed send loses nothing) */
+  public readonly keepTextOnSend = input<boolean>(false);
 
   // outputs
   public readonly sent = output<string>();
@@ -341,8 +343,13 @@ export class CommentComposer {
   protected send(): void {
     if (!this.canSend()) return;
     this.sent.emit(this.text().trim());
-    this.text.set('');
+    if (!this.keepTextOnSend()) this.text.set('');
     this.showEmojiPicker.set(false);
+  }
+
+  /** Empties the text (the host's answer to «sent» when `keepTextOnSend` is on). */
+  public clear(): void {
+    this.text.set('');
   }
 
   /* ---------------------- emoji -------------------------------*/
