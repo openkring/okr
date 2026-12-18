@@ -23,6 +23,11 @@ export interface ExportDecisionInput {
   impersonated: boolean;
   /** E5: a CardDAV sync from an ASN or device not in the user's known networks */
   carddavNewNetwork: boolean;
+  /**
+   * The user's pii rows of this hour from an atomic counter, this export included (server exports). E1 takes
+   * the larger of this and the sum over the loaded past activities, which a flood of other activities can cut.
+   */
+  hourRows?: number;
 }
 
 const amount = (v: number): number => (Number.isInteger(v) && v >= 0 && v <= MAX_NUMBER ? v : 0);
@@ -30,11 +35,11 @@ const isPiiExport = (a: SecurityActivityModel): boolean => a.details?.['pii'] ==
 const rowsOf = (a: SecurityActivityModel): number => amount(Number(a.details?.['rows']));
 
 /** The pii `export` activities of the last hour in `acts` (E1's window). Pure. */
-export const piiExportsLastHour = (acts: readonly SecurityActivityModel[], now: Date): SecurityActivityModel[] =>
+const piiExportsLastHour = (acts: readonly SecurityActivityModel[], now: Date): SecurityActivityModel[] =>
   acts.filter((a) => a.type === 'export' && Date.parse(a.at) >= now.getTime() - HOUR_MS && isPiiExport(a));
 
 /** Sum of `details.rows` of `acts`. Pure. */
-export const rowsTotal = (acts: readonly SecurityActivityModel[]): number => acts.reduce((sum, a) => sum + rowsOf(a), 0);
+const rowsTotal = (acts: readonly SecurityActivityModel[]): number => acts.reduce((sum, a) => sum + rowsOf(a), 0);
 
 /**
  * The decision for an export or print: the signals of the current one plus the actor's past `export`
@@ -48,7 +53,7 @@ export function exportDecision(ctx: ActorContext, s: ExportDecisionInput, now: D
     pii: s.pii,
     rows: s.rows,
     piiExportsLastHour: pastPii.length + (s.pii ? 1 : 0),
-    piiRowsLastHour: rowsTotal(pastPii) + (s.pii ? s.rows : 0),
+    piiRowsLastHour: Math.max(rowsTotal(pastPii) + (s.pii ? s.rows : 0), s.hourRows ?? 0),
     piiExportIn90d: countSince(ctx.activities, 'export', NINETY_DAYS_MS, now, (a) => isPiiExport(a) && a.details?.['kind'] !== 'print') > 0,
     takeoverWithin24h: ctx.takeoverWithin24h,
     countryAllowed: ctx.countryAllowed,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  AppConfigCollection, KnownNetworksCollection, SecurityActivityCollection, SecurityEventCollection, UserCollection,
+  AppConfigCollection, KnownNetworksCollection, SecurityActivityCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection,
 } from '@okr/shared-models';
 import type { SecurityActivityModel } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
@@ -168,6 +168,34 @@ describe('recordServerExport', () => {
     await recordServerExport(exp({ kind: 'carddav', rows: 3, onceKey: 'carddav_x' }));
     await recordServerExport(exp({ kind: 'pdf' }));
     expect(geoMock.calls).toBe(2);
+  });
+
+  it('re-judges exactly once when two concurrent repeats cross E1 together', async () => {
+    seedPiiExport();
+    const onceKey = 'carddav_x';
+    for (let i = 0; i < 49; i++) await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey }));
+    expect(raised()).toHaveLength(0);
+    await Promise.all([
+      recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey })),
+      recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey })),
+    ]);
+    expect(db.dump(`${SecurityCountersCollection}/exportRows_${hash16('u1')}_2026121410`)).toMatchObject({ kind: 'exportRows', rows: 510 });
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({ type: 'exportBurst', count: 500 });
+  });
+
+  it('crosses E1 although 600 unrelated activities in the hour truncate the loaded list', async () => {
+    seedPiiExport();
+    for (let i = 0; i < 600; i++) {
+      db.seed(`${SecurityActivityCollection}/noise${i}`, {
+        type: 'session', tenants: ['scs'], uid: 'u1', at: new Date(NOW.getTime() - (i % 50) * 1000).toISOString(), details: {},
+      });
+    }
+    for (let i = 0; i < 60; i++) await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey: 'carddav_x' }));
+    // (the flood also hides the seeded older export, so the first sync raises E4 firstExport; only E1 is asserted)
+    const bursts = raised().filter((r) => r.rules.includes('exportBurst'));
+    expect(bursts).toHaveLength(1);
+    expect(bursts[0]).toMatchObject({ type: 'exportBurst', count: 500 });
   });
 
   it('does not raise repeats below the E1 row threshold', async () => {

@@ -73,9 +73,8 @@ async function userOf(uid: string): Promise<{ personKey: string; roles: Roles | 
   return { personKey: String(snap.get('personKey') ?? ''), roles: snap.get('roles') as Roles | undefined };
 }
 
-/** The actor's activities of the last `windowMs` (default 90 days), newest first, at most 500. */
-export async function activitiesOf(uid: string, now: Date, windowMs = ACTIVITY_WINDOW_MS): Promise<SecurityActivityModel[]> {
-  const since = new Date(now.getTime() - windowMs).toISOString();
+async function activitiesOf(uid: string, now: Date): Promise<SecurityActivityModel[]> {
+  const since = new Date(now.getTime() - ACTIVITY_WINDOW_MS).toISOString();
   const snap = await getFirestore().collection(SecurityActivityCollection)
     .where('uid', '==', uid).where('at', '>=', since)
     .orderBy('at', 'desc').limit(ACTIVITY_LIMIT).get();
