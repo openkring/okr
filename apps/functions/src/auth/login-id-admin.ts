@@ -10,9 +10,10 @@ import { DocumentReference, DocumentSnapshot, getFirestore } from 'firebase-admi
 import { logger } from 'firebase-functions/v2';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 
-import { checkAdminRole, checkAppCheckToken, getCallerTenantId } from '@okr/shared-util-functions';
+import { checkAppCheckToken, getCallerTenantId } from '@okr/shared-util-functions';
 import { isSyntheticLoginEmail, isValidLoginId, normalizeLoginIdInput, syntheticLoginEmail } from '@okr/user-util';
 
+import { checkAdminLogged, logAdminAction, requestTargetOf } from './admin-log';
 import { findUserByLoginId, syntheticAddressFree, tenantAppDomain } from './login-id';
 import { loadTenantUser, restoreAuthEmail, withIndex } from './tenant-user';
 
@@ -45,7 +46,7 @@ async function writeLoginIdExclusively(user: DocumentSnapshot, tenantId: string,
 export async function handleSwapLoginEmail(request: CallableRequest<any>) {
   const CF_NAME = 'swapLoginEmail';
   checkAppCheckToken(request as never, CF_NAME);
-  await checkAdminRole(request as never, CF_NAME);
+  await checkAdminLogged(request, { action: 'swapLoginEmail', functionName: CF_NAME, targetUid: requestTargetOf(request, 'holderUid') });
   const tenantId = await getCallerTenantId(request as never, CF_NAME);
   const holderUid = request.data?.holderUid ?? '';
   const newcomerUid = request.data?.newcomerUid ?? '';
@@ -97,6 +98,10 @@ export async function handleSwapLoginEmail(request: CallableRequest<any>) {
     throw error;
   }
   logger.info(`${CF_NAME}: swapped the login email from users/${holderUid} to users/${newcomerUid} (${tenantId})`);
+  await logAdminAction(request, {
+    action: 'swapLoginEmail', functionName: CF_NAME, tenantId, targetUid: holderUid, secondTargetUid: newcomerUid,
+    targetPersonKey: String(holder.data()?.['personKey'] ?? ''),
+  });
   return { holderLoginId };
 }
 export const swapLoginEmail = onCall({ region: REGION, enforceAppCheck: true, cors: true }, handleSwapLoginEmail);
@@ -105,7 +110,7 @@ export const swapLoginEmail = onCall({ region: REGION, enforceAppCheck: true, co
 export async function handleSetLoginId(request: CallableRequest<any>) {
   const CF_NAME = 'setLoginId';
   checkAppCheckToken(request as never, CF_NAME);
-  await checkAdminRole(request as never, CF_NAME);
+  await checkAdminLogged(request, { action: 'setLoginId', functionName: CF_NAME });
   const tenantId = await getCallerTenantId(request as never, CF_NAME);
   const uid = request.data?.uid ?? '';
   const loginId = normalizeLoginIdInput(String(request.data?.loginId ?? ''));
@@ -147,6 +152,9 @@ export async function handleSetLoginId(request: CallableRequest<any>) {
     throw new HttpsError('already-exists', LOGIN_ID_TAKEN);
   }
   logger.info(`${CF_NAME}: users/${uid} has a new Benutzername (${tenantId})`);
+  await logAdminAction(request, {
+    action: 'setLoginId', functionName: CF_NAME, tenantId, targetUid: uid, targetPersonKey: String(user.data()?.['personKey'] ?? ''),
+  });
   return { loginId };
 }
 export const setLoginId = onCall({ region: REGION, enforceAppCheck: true, cors: true }, handleSetLoginId);

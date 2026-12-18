@@ -26,6 +26,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { getUserIndex, isSyntheticLoginEmail, syntheticLoginEmail } from '@okr/user-util';
 
 import { runWorkflow } from '../workflow';
+import { checkAdminLogged, logAdminAction } from './admin-log';
 import type { MembershipWrittenEvent } from '../membership/membership-written-event';
 
 import { decideAccountAction, MembershipDoc, relLogAbbrs, shiftDaysBack, UserDefaults, userDefaultsFrom } from './account-sync.decide';
@@ -666,7 +667,8 @@ async function callerIsAdmin(uid: string | undefined, adminClaim: boolean): Prom
 export async function handleSyncPersonAccount(request: CallableRequest<any>) {
   checkAppCheckToken(request as never, 'syncPersonAccount');
   checkAuthentication(request as never, 'syncPersonAccount');
-  await checkRoles(request as never, 'syncPersonAccount', ['admin', 'memberAdmin']);
+  await checkAdminLogged(request, { action: 'syncAccount', functionName: 'syncPersonAccount', targetUid: '' },
+    () => checkRoles(request as never, 'syncPersonAccount', ['admin', 'memberAdmin']));
 
   const personKey = request.data?.personKey ?? '';
   const tenantId = request.data?.tenantId ?? '';
@@ -686,7 +688,12 @@ export async function handleSyncPersonAccount(request: CallableRequest<any>) {
   // (created / createdWithLoginId + Benutzername / exists / noEmail). Old clients read only `ok`.
   if (action === 'open') {
     const restoreLogin = await callerIsAdmin(request.auth?.uid, request.auth?.token?.['admin'] === true);
-    return { ok: true, ...(await openAccount(personKey, tenantId, undefined, { restoreLogin })) };
+    const result = await openAccount(personKey, tenantId, undefined, { restoreLogin });
+    // an account created or re-linked (spec 1.228 §4.7); the login email and Benutzername stay out of the log
+    if (result.uid) {
+      await logAdminAction(request, { action: 'syncAccount', functionName: 'syncPersonAccount', tenantId, targetUid: result.uid, targetPersonKey: personKey });
+    }
+    return { ok: true, ...result };
   }
   await closeAccount(personKey, tenantId);
   return { ok: true };

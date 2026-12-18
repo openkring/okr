@@ -1,6 +1,44 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { callerMaySendFor, isBlockedSyntheticEmailChange, isLoginEmailChange, resetEnvelope, resetMailFields } from './index';
+const adminCheck = vi.hoisted(() => ({ refuse: false }));
+vi.mock('@okr/shared-util-functions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@okr/shared-util-functions')>()),
+  checkAppCheckToken: () => undefined,
+  checkAuthentication: () => undefined,
+  checkAdminRole: async () => {
+    if (!adminCheck.refuse) return;
+    const { HttpsError } = await import('firebase-functions/v2/https');
+    throw new HttpsError('permission-denied', 'This operation requires the admin role.');
+  },
+  getCallerContext: async () => ({ tenantId: 'bka', isOperator: true }),
+}));
+vi.mock('firebase-admin/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/auth')>()),
+  getAuth: () => ({ createCustomToken: async () => 'custom-token' }),
+}));
+// the admin-action log is broken: it must change neither the answer nor the refusal
+const recordAdminAction = vi.hoisted(() => vi.fn(async () => { throw new Error('log down'); }));
+vi.mock('../security/admin-action', () => ({ recordAdminAction }));
+
+import { callerMaySendFor, handleCreateCustomToken, isBlockedSyntheticEmailChange, isLoginEmailChange, resetEnvelope, resetMailFields } from './index';
+
+describe('admin-action logging never changes a handler\'s answer', () => {
+  const request = { auth: { uid: 'admin1', token: {} }, data: { uid: 'u2' }, rawRequest: { headers: {}, ip: '203.0.113.5' } } as never;
+
+  it('returns the custom token although the log throws', async () => {
+    adminCheck.refuse = false;
+    await expect(handleCreateCustomToken(request)).resolves.toEqual({ success: true, token: 'custom-token' });
+    expect(recordAdminAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'impersonate', byUid: 'admin1', targetUid: 'u2', tenantId: 'bka' }));
+    expect(JSON.stringify(recordAdminAction.mock.calls)).not.toContain('custom-token');
+  });
+
+  it('throws the refusal unchanged although the log throws', async () => {
+    adminCheck.refuse = true;
+    recordAdminAction.mockClear();
+    await expect(handleCreateCustomToken(request)).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(recordAdminAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'impersonate', denied: true, targetUid: 'u2' }));
+  });
+});
 
 function found(over: Record<string, unknown> = {}): { uid: string; data: Record<string, unknown> } {
   return { uid: 'uid1', data: { personKey: 'p1', loginId: 'max_mueller', ...over } };

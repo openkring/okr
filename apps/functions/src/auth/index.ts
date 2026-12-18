@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { getAuth, UserRecord } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 import { DocumentData, getFirestore } from 'firebase-admin/firestore';
-import { checkAdminRole, checkAppCheckToken, checkAuthentication, checkStringField, chunk, getCallerContext, getCallerTenantId, isOperatorUserData, isSoleTenantUserData, mayDeleteAuthUser } from '@okr/shared-util-functions';
+import { checkAppCheckToken, checkAuthentication, checkStringField, chunk, getCallerContext, getCallerTenantId, isOperatorUserData, isSoleTenantUserData, mayDeleteAuthUser } from '@okr/shared-util-functions';
 import { EmailLayoutChoice, PasskeyCollection } from '@okr/shared-models';
 import { isSyntheticLoginEmail, isValidLoginId, normalizeLoginIdInput } from '@okr/user-util';
 import { errorCode } from '../_shared/error-code';
@@ -19,6 +19,7 @@ import { loadTenantUser, restoreAuthEmail, withIndex } from './tenant-user';
 import { composeBody, EmailTemplateError, renderPasswordResetEmail } from '../email/render-email';
 import { asLayoutChoice } from '../email/render-email.logic';
 import { reportToSentry } from '../srv/sentry';
+import { checkAdminLogged, logAdminAction } from './admin-log';
 import { privateBucket } from '../_storage/private-bucket';
 
 /** Storage prefixes that `generateDocument` writes generated documents to. */
@@ -123,7 +124,7 @@ export async function handleCreateCustomToken(request: functions.CallableRequest
 
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'impersonate', functionName: CF_NAME });
   checkStringField(request as any, CF_NAME, 'uid');
   const caller = await getCallerContext(request as any, CF_NAME);
   if (!caller.isOperator) {
@@ -135,18 +136,21 @@ export async function handleCreateCustomToken(request: functions.CallableRequest
     }
   }
 
+  let _customToken: string;
   try {
     logger.info(`${CF_NAME}: user ${request.auth?.uid} (tenant ${caller.tenantId}) wants custom token of user ${request.data.uid}`);
     // `impersonatedBy` marks the session, so it can never add a passkey to the member's account (spec 1.120)
-    const _customToken = await getAuth().createCustomToken(request.data.uid, { impersonatedBy: request.auth?.uid ?? 'unknown' });
+    _customToken = await getAuth().createCustomToken(request.data.uid, { impersonatedBy: request.auth?.uid ?? 'unknown' });
     // Do NOT log the token itself — a custom token can be exchanged for a full
     // session of the impersonated user (H-4). Log only the target uid.
     logger.info(`${CF_NAME}: custom token created successfully for uid ${request.data.uid}`);
-    return { success: true, token: _customToken };
   } catch (error: any) {
     console.error(`${CF_NAME}: ERROR: `, error);
     throw new functions.HttpsError('internal', `Could not create custom token: ${error.message}`);
   }
+  // T1 (spec 1.228 §4.7): the target uid only, never the token
+  await logAdminAction(request, { action: 'impersonate', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: request.data.uid });
+  return { success: true, token: _customToken };
 }
 export const createCustomToken = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleCreateCustomToken);
 
@@ -167,25 +171,30 @@ export async function handleCreateFirebaseUser(request: functions.CallableReques
 
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'createLogin', functionName: CF_NAME, targetUid: '' });
   // a `…@login.<domain>` address belongs to a Benutzername account; only openAccount hands those out
   if (isSyntheticLoginEmail(request.data?.email)) {
     logger.warn(`${CF_NAME}: refused a Benutzername login address`);
     throw new functions.HttpsError('failed-precondition', 'Eine Benutzername-Adresse vergibt nur die Konto-Eröffnung.');
   }
 
+  let uid: string;
   try {
     const userRecord = await getAuth().createUser({
       email: request.data.email,
       password: request.data.password,
       displayName: request.data.displayName,
     });
+    uid = userRecord.uid;
     console.log(`${CF_NAME}: OK`);
-    return { uid: userRecord.uid };
   } catch (error: any) {
     console.error(`${CF_NAME}: ERROR: `, error);
     throw new functions.HttpsError('internal', `Failed to create user: ${error.message}`);
   }
+  // an initial password set by the admin counts as setting a credential (T2); the password itself is never logged
+  const initialPassword = typeof request.data?.password === 'string' && request.data.password !== '';
+  await logAdminAction(request, { action: 'createLogin', functionName: CF_NAME, targetUid: uid, initialPassword });
+  return { uid };
 }
 export const createFirebaseUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleCreateFirebaseUser);
 
@@ -204,10 +213,11 @@ export async function handleGetUidByEmail(request: functions.CallableRequest<any
   });
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'listUsers', functionName: CF_NAME, targetUid: '' });
   checkStringField(request as any, CF_NAME, 'email');
   const caller = await getCallerContext(request as any, CF_NAME);
 
+  let uid: string;
   try {
     const user = await getAuth().getUserByEmail(request.data.email);
     if (!caller.isOperator) {
@@ -218,11 +228,13 @@ export async function handleGetUidByEmail(request: functions.CallableRequest<any
       }
     }
     console.log('getUidByEmail: OK');
-    return { uid: user.uid };
+    uid = user.uid;
   } catch (error: any) {
     console.error('getUidByEmail: ERROR: ', error);
     throw new functions.HttpsError('internal', `Failed to get the uid: ${error.message}`);
   }
+  await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: uid });
+  return { uid };
 }
 export const getUidByEmail = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleGetUidByEmail);
 
@@ -241,26 +253,17 @@ export async function handleGetFirebaseUser(request: functions.CallableRequest<a
   });
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'listUsers', functionName: CF_NAME });
   checkStringField(request as any, CF_NAME, 'uid');
   const caller = await getCallerContext(request as any, CF_NAME);
   if (!caller.isOperator) {
     await loadTenantUser(request.data.uid, caller.tenantId);
   }
 
+  let user: UserRecord;
   try {
-    const user = await getAuth().getUser(request.data.uid);
+    user = await getAuth().getUser(request.data.uid);
     console.log(`${CF_NAME}: OK`);
-    return {
-      uid: user.uid,
-      email: user.email,
-      displayName: user.displayName,
-      emailVerified: user.emailVerified,
-      disabled: user.disabled,
-      phone: user.phoneNumber,
-      photoUrl: user.photoURL,
-    };
-    // tbd: customClaims, multiFactor
   } catch (error: any) {
     if (error?.code === 'auth/user-not-found') {
       throw new functions.HttpsError('not-found', 'Dieses Benutzerkonto gibt es nicht.');
@@ -268,6 +271,17 @@ export async function handleGetFirebaseUser(request: functions.CallableRequest<a
     console.error(`${CF_NAME}: ERROR: `, error);
     throw new functions.HttpsError('internal', `Failed to get the firebase user: ${error.message}`);
   }
+  await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: user.uid });
+  return {
+    uid: user.uid,
+    email: user.email,
+    displayName: user.displayName,
+    emailVerified: user.emailVerified,
+    disabled: user.disabled,
+    phone: user.phoneNumber,
+    photoUrl: user.photoURL,
+  };
+  // tbd: customClaims, multiFactor
 }
 export const getFirebaseUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleGetFirebaseUser);
 
@@ -287,11 +301,12 @@ export async function handleSetPassword(request: functions.CallableRequest<any>)
   });
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'setPassword', functionName: CF_NAME });
   checkStringField(request as any, CF_NAME, 'uid');
   checkStringField(request as any, CF_NAME, 'password');
   // only an account of the caller's own tenant — an admin elsewhere must not take it over
-  await loadTenantUser(request.data.uid, await getCallerTenantId(request as any, CF_NAME));
+  const tenantId = await getCallerTenantId(request as any, CF_NAME);
+  await loadTenantUser(request.data.uid, tenantId);
   try {
     await getAuth().updateUser(request.data.uid, { password: request.data.password });
     console.log(`${CF_NAME}: OK`);
@@ -299,6 +314,8 @@ export async function handleSetPassword(request: functions.CallableRequest<any>)
     console.error(`${CF_NAME}: ERROR: `, error);
     throw new functions.HttpsError('internal', `Failed to set the password: ${error.message}`);
   }
+  // T2 (spec 1.228 §4.7): the target uid only, never the password
+  await logAdminAction(request, { action: 'setPassword', functionName: CF_NAME, tenantId, targetUid: request.data.uid });
 }
 export const setPassword = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleSetPassword);
 
@@ -338,11 +355,12 @@ export async function handleUpdateFirebaseUser(request: functions.CallableReques
   });
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'updateLogin', functionName: CF_NAME });
   checkStringField(request as any, CF_NAME, 'uid');
   checkStringField(request as any, CF_NAME, 'email');
   // only an account of the caller's own tenant — an admin elsewhere must not take it over
-  const userSnap = await loadTenantUser(request.data.uid, await getCallerTenantId(request as any, CF_NAME));
+  const tenantId = await getCallerTenantId(request as any, CF_NAME);
+  const userSnap = await loadTenantUser(request.data.uid, tenantId);
   let currentEmail: string | undefined;
   try {
     currentEmail = (await getAuth().getUser(request.data.uid)).email;
@@ -387,6 +405,10 @@ export async function handleUpdateFirebaseUser(request: functions.CallableReques
       throw new functions.HttpsError('internal', 'Die Anmelde-E-Mail konnte nicht geändert werden.');
     }
   }
+  await logAdminAction(request, {
+    action: 'updateLogin', functionName: CF_NAME, tenantId, targetUid: request.data.uid,
+    emailChanged: isLoginEmailChange(currentEmail, newEmail),
+  });
 }
 export const updateFirebaseUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleUpdateFirebaseUser);
 
@@ -423,7 +445,7 @@ export async function handleListFirebaseUsers(request: functions.CallableRequest
   const CF_NAME = 'listFirebaseUsers';
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'listUsers', functionName: CF_NAME, targetUid: '' });
 
   // spec 1.101 §6: the whole project only for the operator tenant. Every other tenant gets the
   // Auth records of ITS OWN users only — never the project-wide list (other tenants' login emails).
@@ -449,6 +471,7 @@ export async function handleListFirebaseUsers(request: functions.CallableRequest
   }
 
   logger.info(`${CF_NAME}: returned ${users.length} users for tenant ${caller.tenantId}`);
+  await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: '' });
   return { users };
 }
 export const listFirebaseUsers = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleListFirebaseUsers);
@@ -462,7 +485,7 @@ export async function handleListBkUsers(request: functions.CallableRequest<any>)
   const CF_NAME = 'listBkUsers';
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'listUsers', functionName: CF_NAME, targetUid: '' });
 
   const caller = await getCallerContext(request as any, CF_NAME);
   const db = getFirestore();
@@ -475,6 +498,7 @@ export async function handleListBkUsers(request: functions.CallableRequest<any>)
   const users = docs.map(doc => ({ okey: doc.id, ...doc.data() }));
 
   logger.info(`${CF_NAME}: returned ${users.length} users for tenant ${caller.tenantId}`);
+  await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: '' });
   return { users };
 }
 export const listBkUsers = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleListBkUsers);
@@ -525,7 +549,7 @@ export async function handleDeleteFirebaseAuthUser(request: functions.CallableRe
   const CF_NAME = 'deleteFirebaseAuthUser';
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
-  await checkAdminRole(request as any, CF_NAME);
+  await checkAdminLogged(request, { action: 'deleteLogin', functionName: CF_NAME });
   checkStringField(request as any, CF_NAME, 'uid');
   const { uid } = request.data;
   // spec 1.101 §6: any login for the operator tenant; otherwise only a login of the caller's own,
@@ -551,6 +575,11 @@ export async function handleDeleteFirebaseAuthUser(request: functions.CallableRe
   } catch (error) {
     logger.error(`${CF_NAME}: passkeys of user ${uid} not deleted`, { error: String(error) });
   }
+  // the users doc was read before the delete (T5 reads it again: it survives the Auth delete)
+  await logAdminAction(request, {
+    action: 'deleteLogin', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: uid,
+    ...(typeof target.data()?.['personKey'] === 'string' ? { targetPersonKey: target.data()?.['personKey'] } : {}),
+  });
 }
 export const deleteFirebaseAuthUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleDeleteFirebaseAuthUser);
 
@@ -707,6 +736,7 @@ export const sendEmail = functions.onCall(
     // Reset by Benutzername (spec 1.71 §5.2): the link is for the account's Auth email (real or
     // synthetic), the MAIL goes to the person's favourite email — the parent's, for a child.
     let resetAuthEmail = '';
+    let resetUid = '';
     let resetLoginId = '';
     let recipients = to;
     // Reset by email: resolve the account and count the request alongside the work below (spec 1.228).
@@ -736,6 +766,7 @@ export const sendEmail = functions.onCall(
         return { success: true };
       }
       resetAuthEmail = (await getAuth().getUser(found.uid)).email ?? '';
+      resetUid = found.uid;
       resetLoginId = fields.resetLoginId;
       recipients = fields.recipients;
     }
@@ -862,7 +893,6 @@ export const sendEmail = functions.onCall(
       await sendEmailViaProvider(provider, { from, to: envelope.to, cc: envelope.cc, bcc: envelope.bcc, subject, html: html ?? '', text, template: templateRef, templateVariables, attachments: resolvedAttachments });
       logger.info(`${CF_NAME}: email sent to ${envelope.to.length} recipient(s)${resolvedAttachments.length ? ` with ${resolvedAttachments.length} attachment(s)` : ''}`);
       await resetCounted;
-      return { success: true };
     } catch (error: any) {
       logger.error(`${CF_NAME}: failed to send email`, { error: error.message });
       await resetCounted;
@@ -873,6 +903,23 @@ export const sendEmail = functions.onCall(
       });
       throw new functions.HttpsError('internal', 'Failed to send email.');
     }
+    // a reset mail a signed-in caller sent for somebody else (spec 1.228 §4.7); never for a self-service reset
+    if (isPasswordReset && request.auth?.uid) await logResetByAdmin(request, resetUid, resetAuthEmail || recipients[0]);
+    return { success: true };
   }
 );
+
+/**
+ * Logs `resetMailByAdmin` when the reset account (its uid, else looked up by `email`) is not the caller's own.
+ * Only the target uid is logged, never the link or the address. Never throws.
+ */
+async function logResetByAdmin(request: functions.CallableRequest<unknown>, resolvedUid: string, email: string): Promise<void> {
+  try {
+    const targetUid = resolvedUid || (await getAuth().getUserByEmail(email)).uid;
+    if (!targetUid || targetUid === request.auth?.uid) return;
+    await logAdminAction(request, { action: 'resetMailByAdmin', functionName: 'sendEmail', targetUid });
+  } catch (error) {
+    logger.warn(`sendEmail: the admin reset mail was not logged (${errorCode(error)})`);
+  }
+}
 
