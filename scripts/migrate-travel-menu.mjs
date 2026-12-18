@@ -30,6 +30,11 @@ export const PARENT = 'travel-menu';
 export const LABEL = '@item.travel-menu';
 /** Same list as TRAVEL_MENU_ORDER in libs/tenant/util/src/lib/feature-blocks.ts. */
 export const TRAVEL_ORDER = ['diary', 'journal', 'trip-tracker', 'flighttracker'];
+/**
+ * Hand-made rows that duplicate a travel row: bkg's `tracker` («Strecken») opens `/tracker`, the same page as
+ * `trip-tracker`. Stripped from the menus like the moved rows, but NOT added to the parent (the doc stays).
+ */
+export const DUPLICATES = ['tracker'];
 
 /**
  * Pure plan over the live, non-archived menu docs: `[{ id, name, action, tenants, menuItems }]`.
@@ -39,7 +44,13 @@ export const TRAVEL_ORDER = ['diary', 'journal', 'trip-tracker', 'flighttracker'
  *  - roots:  the root ids touched, for the log
  */
 export function planTravelMenu(docs) {
-  const rowsOf = (tenant) => TRAVEL_ORDER.filter((n) => docs.some((d) => d.name === n && (d.tenants ?? []).includes(tenant)));
+  // A tenant has a row only when one of ITS menus lists it: a shared row doc's tenants[] is not enough
+  // (flighttracker lists tenants whose menus never showed it).
+  const listed = (tenant) => docs
+    .filter((d) => (d.action === 'main' || d.action === 'sub') && (d.tenants ?? []).includes(tenant))
+    .flatMap((d) => d.menuItems ?? []);
+  const rowsOf = (tenant) => TRAVEL_ORDER.filter((n) => listed(tenant).includes(n));
+  const moved = (n) => TRAVEL_ORDER.includes(n) || DUPLICATES.includes(n);
   const roots = docs.filter((d) => d.action === 'main' && d.id === `main_${(d.tenants ?? [])[0]}`);
   const tenants = roots.map((r) => r.tenants[0]).filter((t) => rowsOf(t).length > 0).sort();
 
@@ -67,12 +78,12 @@ export function planTravelMenu(docs) {
     const from = d.menuItems ?? [];
     const isRoot = roots.includes(d);
     const wantsParent = isRoot && tenants.includes(d.tenants[0]) && !from.includes(PARENT);
-    if (!from.some((n) => TRAVEL_ORDER.includes(n)) && !wantsParent) continue;
-    const to = from.filter((n) => !TRAVEL_ORDER.includes(n));
+    if (!from.some((n) => moved(n)) && !wantsParent) continue;
+    const to = from.filter((n) => !moved(n));
     if (wantsParent) {
-      const firstMoved = from.findIndex((n) => TRAVEL_ORDER.includes(n));
+      const firstMoved = from.findIndex((n) => moved(n));
       const before = (key) => to.indexOf(key);
-      let at = firstMoved >= 0 ? from.slice(0, firstMoved).filter((n) => !TRAVEL_ORDER.includes(n)).length : -1;
+      let at = firstMoved >= 0 ? from.slice(0, firstMoved).filter((n) => !moved(n)).length : -1;
       if (at < 0) at = before('tools-menu');
       if (at < 0) at = before('version');
       if (at < 0) at = to.length;
