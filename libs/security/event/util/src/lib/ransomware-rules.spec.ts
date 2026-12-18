@@ -73,9 +73,20 @@ describe('looksEncrypted', () => {
     }
   });
 
-  it('does not treat an unspaced or base64/hex-shaped before-text as readable', () => {
-    expect(looksEncrypted('Donaudampfschifffahrtsgesellschaft', RANDOM_64[0])).toBe(false);
+  it('reads unspaced text as readable only when its entropy is low, and never a hex or base64 value', () => {
+    expect(looksEncrypted('Donaudampfschifffahrtsgesellschaft', RANDOM_64[0])).toBe(true);
+    expect(looksEncrypted('mitglied.vorname.nachname@verein-example.org', RANDOM_64[0])).toBe(true);
     expect(looksEncrypted(RANDOM_HEX, RANDOM_64[0])).toBe(false);
+    expect(looksEncrypted(RANDOM_64[1], RANDOM_64[0])).toBe(false); // base64-shaped and high entropy
+  });
+
+  it('does not treat line-wrapped base64 or space-separated hex pairs as readable', () => {
+    const wrapped = (RANDOM_64[0].repeat(2).match(/.{1,48}/g) ?? []).join('\n');
+    expect(looksEncrypted(wrapped, RANDOM_64[2])).toBe(false);
+    expect(looksEncrypted(RANDOM_64[0] + ' ' + RANDOM_64[1] + ' ' + RANDOM_64[2].slice(0, 30), RANDOM_64[3])).toBe(false);
+    const hexPairs = (RANDOM_HEX.match(/../g) ?? []).join(' ');
+    expect(looksEncrypted(hexPairs, RANDOM_64[0])).toBe(false);
+    expect(looksEncrypted('Liebe Mitglieder, ' + 'x'.repeat(5) + ' Einladung folgt', RANDOM_64[0])).toBe(true);
   });
 
   it('does not flag a value that was already random, or a short text', () => {

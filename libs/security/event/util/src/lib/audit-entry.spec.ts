@@ -148,6 +148,8 @@ describe('W4 recoveryTampering', () => {
     expect(rule(upd({ sink: { includeChildren: false } }))).toBe('recoveryTampering');
     expect(rule(upd({ sink: { destination: 'storage.googleapis.com/other' } }))).toBe('recoveryTampering');
     expect(rule(upd())).toBe('recoveryTampering');
+    expect(rule(upd({ sinkName: 'projects/proj-test/sinks/s' }))).toBe('recoveryTampering');
+    expect(rule(upd({ sinkName: 'projects/proj-test/sinks/s', uniqueWriterIdentity: true }))).toBe('recoveryTampering');
     expect(rule(upd({ '@type': 'type.googleapis.com/google.logging.v2.UpdateSinkRequest' }))).toBe('recoveryTampering');
   });
 
@@ -158,6 +160,10 @@ describe('W4 recoveryTampering', () => {
     const ub = (request?: unknown) => entry(m + 'UpdateBucket', { ...lg, request });
     expect(rule(ub({ bucket: { retentionDays: 1 }, updateMask: 'retention_days' }))).toBe('recoveryTampering');
     expect(rule(ub())).toBe('recoveryTampering');
+    const uba = (request?: unknown) => entry(m + 'UpdateBucketAsync', { ...lg, request });
+    expect(rule(uba({ bucket: { retentionDays: 1 }, updateMask: 'retention_days' }))).toBe('recoveryTampering');
+    expect(rule(uba())).toBe('recoveryTampering');
+    expect(rule(uba({ bucket: { description: 'x' }, updateMask: 'description' }))).toBeNull();
     expect(rule(ub({ bucket: { description: 'x' }, updateMask: 'description' }))).toBeNull();
   });
 
@@ -219,6 +225,37 @@ describe('W5 iamChange', () => {
     expect(rule(bucket(delta('ADD', 'roles/storage.objectViewer', 'serviceAccount:x@proj-test.iam.gserviceaccount.com')))).toBeNull();
     expect(rule(bucket({ policyDelta: {} }))).toBeNull();
     expect(rule(bucket(delta('ADD', 'roles/storage.objectViewer', 'serviceAccount:service-1234@gcp-sa-pubsub.iam.gserviceaccount.com')))).toBeNull();
+  });
+
+  it('exempts only a predefined serviceAgent role, never a custom one or a privileged one', () => {
+    const p = (role: string) => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', role, 'serviceAccount:service-123456789@gcp-sa-firestore.iam.gserviceaccount.com') });
+    expect(rule(p('roles/firestore.serviceAgent'))).toBeNull();
+    expect(rule(p('projects/proj-test/roles/evil.serviceAgent'))).toBe('iamChange');
+    expect(rule(p('organizations/1/roles/evil.serviceAgent'))).toBe('iamChange');
+    expect(rule(p('roles/owner.serviceAgent'))).toBe('iamChange');
+  });
+
+  it('knows the listed Google service agents explicitly, not by wildcard', () => {
+    const p = (member: string, role = 'roles/dlp.serviceAgent') => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', role, member) });
+    for (const d of ['gcp-gae-service', 'gae-api-prod', 'container-analysis', 'cloud-redis', 'cloud-memcache-sa', 'cloud-filer', 'dlp-api', 'dataflow-service-producer-prod',
+      'dataproc-accounts', 'cloudcomposer-accounts', 'cloud-ml', 'remotebuildexecution', 'gs-project-accounts']) {
+      expect(rule(p(`serviceAccount:service-123456789@${d}.iam.gserviceaccount.com`)), d).toBeNull();
+    }
+    expect(rule(p('serviceAccount:service-123456789@gcp-sa-evil.iam.gserviceaccount.com.attacker.org'))).toBe('iamChange');
+    expect(rule(p('serviceAccount:service-123456789@not-listed.iam.gserviceaccount.com'))).toBe('iamChange');
+    const topic = entry('google.pubsub.v1.IAMPolicy.SetIamPolicy', { service: 'pubsub.googleapis.com', resource: 'projects/proj-test/topics/t',
+      serviceData: delta('ADD', 'roles/pubsub.publisher', 'serviceAccount:service-123456789@gs-project-accounts.iam.gserviceaccount.com') });
+    expect(rule(topic)).toBeNull();
+  });
+
+  it('a default compute account is ours only when it is the runtime account; an undefined projectId counts the account as foreign', () => {
+    const bucket = (member: string) => entry('storage.setIamPermissions', { service: 'storage.googleapis.com', resource: 'projects/_/buckets/b', serviceData: delta('ADD', 'roles/storage.objectViewer', member) });
+    const compute = 'serviceAccount:111222333444-compute@developer.gserviceaccount.com';
+    expect(classifyAuditEntry(bucket(compute), ctx)?.rule).toBe('iamChange');
+    expect(classifyAuditEntry(bucket(compute), { ...ctx, runtimeSa: '111222333444-compute@developer.gserviceaccount.com' })).toBeNull();
+    expect(classifyAuditEntry(bucket(compute), { ...ctx, runtimeSa: '111222333444-COMPUTE@developer.gserviceaccount.com' })).toBeNull();
+    expect(classifyAuditEntry(bucket(compute), { ...ctx, runtimeSa: '' })?.rule).toBe('iamChange');
+    expect(classifyAuditEntry(bucket('serviceAccount:x@proj-test.iam.gserviceaccount.com'), { ...ctx, projectId: undefined as unknown as string })?.rule).toBe('iamChange');
   });
 
   it('on a bucket or a secret a missing delta is judged conservatively, on a Run service or function it is not', () => {
@@ -344,6 +381,15 @@ describe('credentialChange (SetAccountInfo)', () => {
     const none = classifyAuditEntry(e({ request: { email: 'a@example.org' } }), ctx);
     expect(none?.rule).toBe('credentialChange');
     expect(none?.details['uid']).toBe('');
+  });
+
+  it('ResetPassword (a reset through the mailed link) is a password change; the uid may be missing', () => {
+    const m = 'google.cloud.identitytoolkit.v1.AccountManagementService.ResetPassword';
+    const e = (o: Opts) => entry(m, { service: 'identitytoolkit.googleapis.com', principal: '', ...o });
+    const f = classifyAuditEntry(e({ request: { oobCode: 'x', newPassword: 'y', localId: 'r1' } }), ctx);
+    expect(f).toMatchObject({ rule: 'credentialChange', details: { kind: 'password', uid: 'r1' } });
+    expect(classifyAuditEntry(e({}), ctx)).toMatchObject({ rule: 'credentialChange', details: { kind: 'password', uid: '' } });
+    expect(classifyAuditEntry(e({ principal: RUNTIME }), ctx)).toBeNull();
   });
 
   it('is skipped for our own runtime account', () => {

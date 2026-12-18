@@ -104,7 +104,19 @@ function policyDelta(pp: Obj): { bindings: BindingDelta[]; auditConfigs: number;
 const PUBLIC_MEMBERS = new Set(['allusers', 'allauthenticatedusers']);
 const INVOKER_ROLES = new Set(['roles/run.invoker', 'roles/cloudfunctions.invoker']);
 /** Google-managed service agents: `service-<number>@gcp-sa-*` and the older robot accounts, `<number>@cloudservices`. */
-const GOOGLE_AGENT = /^serviceaccount:(service-\d+@(gcp-sa-[a-z0-9-]+|compute-system|serverless-robot-prod|gcf-admin-robot|container-engine-robot|firebase-rules|containerregistry)\.iam\.gserviceaccount\.com|\d+@cloudservices\.gserviceaccount\.com)$/i;
+const GOOGLE_AGENT_DOMAINS = [
+  'compute-system', 'serverless-robot-prod', 'gcf-admin-robot', 'container-engine-robot', 'firebase-rules', 'containerregistry',
+  'gcp-gae-service', 'gae-api-prod', 'container-analysis', 'cloud-redis', 'cloud-memcache-sa', 'cloud-filer', 'dlp-api',
+  'dataflow-service-producer-prod', 'dataproc-accounts', 'cloudcomposer-accounts', 'cloud-ml', 'remotebuildexecution', 'gs-project-accounts',
+];
+/**
+ * Google-managed service agents. Listed one by one: a project id is attacker-chosen, so a wildcard on the domain would not be safe
+ * (`gcp-sa-*` is safe because `gcp-sa-` is reserved by Google).
+ */
+const GOOGLE_AGENT = new RegExp(
+  `^serviceaccount:(service-\\d+@(gcp-sa-[a-z0-9-]+|${GOOGLE_AGENT_DOMAINS.join('|')})\\.iam\\.gserviceaccount\\.com|\\d+@cloudservices\\.gserviceaccount\\.com)$`, 'i');
+/** `roles/<service>.serviceAgent` only: never a custom role of a project or an organisation. */
+const SERVICE_AGENT_ROLE = /^roles\/[a-z0-9_-]+(\.[a-z0-9_-]+)*\.serviceagent$/i;
 
 /** Owner, editor, `roles/iam.*` and any role with `owner` or `admin` in its name (`storage.objectAdmin`, `storage.legacyBucketOwner`). */
 function privilegedRole(role: string): boolean {
@@ -114,24 +126,25 @@ function privilegedRole(role: string): boolean {
 
 const isGoogleAgent = (member: string) => GOOGLE_AGENT.test(member);
 
-/** A service account of this project: its own `iam.gserviceaccount.com` domain, the App Engine default, the default compute account. */
-function isOwnServiceAccount(member: string, projectId: string): boolean {
+/** A service account of this project: its own `iam.gserviceaccount.com` domain, the App Engine default, or the functions' runtime account (the default compute account of this project). */
+function isOwnServiceAccount(member: string, projectId: string, runtimeSa: string): boolean {
   const m = member.toLowerCase();
   if (!m.startsWith('serviceaccount:')) return false;
-  const p = projectId.toLowerCase();
+  const p = (projectId ?? '').toLowerCase();
+  const runtime = (runtimeSa ?? '').trim().toLowerCase();
   return (!!p && (m.endsWith(`@${p}.iam.gserviceaccount.com`) || m === `serviceaccount:${p}@appspot.gserviceaccount.com`)) ||
-    /^serviceaccount:\d+-compute@developer\.gserviceaccount\.com$/.test(m);
+    (!!runtime && m === `serviceaccount:${runtime}`);
 }
 
 /** A binding added to a single resource (bucket, secret, function, Run service) that is not our own deploy or a Google agent. */
-function resourceBindingHit(b: BindingDelta, runOrFunction: boolean, projectId: string): boolean {
+function resourceBindingHit(b: BindingDelta, runOrFunction: boolean, projectId: string, runtimeSa: string): boolean {
   const role = b.role.toLowerCase();
   if (runOrFunction && INVOKER_ROLES.has(role)) return false; // what a normal function deploy grants
   if (privilegedRole(role)) return true;
   const member = b.member.toLowerCase();
   if (PUBLIC_MEMBERS.has(member)) return true;
   const type = member.split(':')[0];
-  if (type === 'serviceaccount') return !(isGoogleAgent(b.member) || isOwnServiceAccount(b.member, projectId));
+  if (type === 'serviceaccount') return !(isGoogleAgent(b.member) || isOwnServiceAccount(b.member, projectId, runtimeSa));
   return type !== 'deleted';
 }
 
@@ -146,7 +159,7 @@ function baseDetails(entry: Obj, pp: Obj): Record<string, string> {
   return d;
 }
 
-function classifyIam(pp: Obj, resource: string, svc: string, method: string, projectId: string): { rule: 'iamChange' | 'recoveryTampering'; details: Record<string, string> } | null {
+function classifyIam(pp: Obj, resource: string, svc: string, method: string, projectId: string, runtimeSa: string): { rule: 'iamChange' | 'recoveryTampering'; details: Record<string, string> } | null {
   const delta = policyDelta(pp);
   const added = delta.bindings.filter((b) => b.action === 'ADD');
   const projectLevel = svc.startsWith('cloudresourcemanager') || /^projects\/[^/]+$/.test(resource);
@@ -159,13 +172,13 @@ function classifyIam(pp: Obj, resource: string, svc: string, method: string, pro
     if (!delta.hasDelta) found = { kind: 'binding', scope, delta: 'unknown' };
     else {
       // a Google service agent with a serviceAgent role is what enabling an API grants
-      const hits = added.filter((b) => !(b.role.toLowerCase().endsWith('serviceagent') && isGoogleAgent(b.member)));
+      const hits = added.filter((b) => !(SERVICE_AGENT_ROLE.test(b.role) && !privilegedRole(b.role) && isGoogleAgent(b.member)));
       const hit = hits.find((b) => privilegedRole(b.role)) ?? hits[0];
       if (hit) found = binding(hit, scope);
     }
   } else {
     const runOrFunction = /^(run|cloudfunctions)\.googleapis/.test(svc) || /\.(run|functions)\./i.test(method);
-    const hits = added.filter((b) => resourceBindingHit(b, runOrFunction, projectId));
+    const hits = added.filter((b) => resourceBindingHit(b, runOrFunction, projectId, runtimeSa));
     const hit = hits.find((b) => privilegedRole(b.role)) ?? hits[0];
     if (hit) found = binding(hit, 'resource');
     else if (!delta.hasDelta && (svc.startsWith('storage.googleapis') || svc.startsWith('secretmanager') || /\/(buckets|secrets)\//.test(resource + '/'))) {
@@ -195,7 +208,7 @@ function firestoreDatabaseWeakened(pp: Obj): boolean {
 function requestBodyKeys(pp: Obj): string[] {
   const req = obj(pp['request']);
   const body = obj(req?.['bucket']) ?? obj(req?.['sink']) ?? req;
-  return Object.keys(body ?? {}).filter((k) => !['@type', 'bucket', 'sink', 'name', 'id', 'bucketid', 'updatemask', 'predefinedacl', 'parent'].includes(norm(k)));
+  return Object.keys(body ?? {}).filter((k) => !['@type', 'bucket', 'sink', 'name', 'id', 'bucketid', 'updatemask', 'predefinedacl', 'parent', 'sinkname', 'uniquewriteridentity'].includes(norm(k)));
 }
 
 /**
@@ -295,7 +308,7 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
   if (failed) return null;
 
   if (short === 'setiampolicy' || short === 'setiampermissions') {
-    const r = classifyIam(pp, resource, svc, method, ctx.projectId);
+    const r = classifyIam(pp, resource, svc, method, ctx.projectId, ctx.runtimeSa);
     return r ? make(r.rule, r.details) : null;
   }
 
@@ -325,15 +338,15 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
     if (short === 'deletesink' || short === 'deletebucket') return make('recoveryTampering', { kind: short });
     if (short === 'updatesink') return sinkChanged(pp) ? make('recoveryTampering', { kind: 'sinkChanged' }) : null;
     if (['createexclusion', 'updateexclusion', 'deleteexclusion', 'updatesettings'].includes(short)) return make('recoveryTampering', { kind: short });
-    if (short === 'updatebucket') return logBucketWeakened(pp) ? make('recoveryTampering', { kind: 'logBucketRetention' }) : null;
+    if (short === 'updatebucket' || short === 'updatebucketasync') return logBucketWeakened(pp) ? make('recoveryTampering', { kind: 'logBucketRetention' }) : null;
     return null;
   }
 
   if (inSvc('identitytoolkit')) {
-    if (short !== 'setaccountinfo' || isRuntime) return null;
+    if ((short !== 'setaccountinfo' && short !== 'resetpassword') || isRuntime) return null;
     const req = pp['request'];
     const has = (k: string) => findKey(req, k).some((v) => v !== undefined && v !== null);
-    const kinds = [has('password') ? 'password' : '', has('email') ? 'email' : ''].filter(Boolean);
+    const kinds = short === 'resetpassword' ? ['password'] : [has('password') ? 'password' : '', has('email') ? 'email' : ''].filter(Boolean);
     if (kinds.length === 0) return null;
     const details: Record<string, string> = { kind: kinds.join(',') };
     details['uid'] = [req, pp['response'], pp['metadata']].map((src) => str(findKey(src, 'localid')[0])).find(Boolean) ?? '';
