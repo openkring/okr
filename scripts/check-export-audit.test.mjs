@@ -82,3 +82,8 @@ test('script: exit 0 with audit, and skips specs', () => {
   });
   assert.equal(r.status, 0);
 });
+
+test('a // inside a string before the call is no comment', () => {
+  assert.equal(findViolations(`const u = 'https://x.y'; exportCsv(a, b);`).length, 1);
+  assert.deepEqual(findViolations(`const u = 1; // exportCsv(a, b);`), []);
+});

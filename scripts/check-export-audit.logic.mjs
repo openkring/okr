@@ -72,6 +72,20 @@ export function parseArgs(text, start) {
   return null;
 }
 
+/** true when `s` holds a `//` outside a string / template literal */
+export function hasLineComment(s) {
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = null;
+    } else if (c === '\'' || c === '"' || c === '`') quote = c;
+    else if (c === '/' && s[i + 1] === '/') return true;
+  }
+  return false;
+}
+
 /** @returns {{ line: number, name: string, text: string }[]} */
 export function findViolations(source) {
   const lines = source.split('\n');
@@ -85,7 +99,7 @@ export function findViolations(source) {
     const lineStart = source.lastIndexOf('\n', idx - 1) + 1;
     const before = source.slice(lineStart, idx);
     // a comment, a method call (store.exportCsv()), a declaration (function / async / get ... name()) is no call of the helper
-    if (/\/\/|\*/.test(before.trimStart().slice(0, 2)) || /\/\//.test(before)) continue;
+    if (/^(\/\/|\*|\/\*)/.test(before.trimStart()) || hasLineComment(before)) continue;
     if (/\.\s*$/.test(before)) continue;
     if (/\b(function|async)\s+$/.test(before)) continue;
     const parsed = parseArgs(source, idx + m[0].length);

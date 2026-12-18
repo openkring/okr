@@ -596,9 +596,9 @@ export const _PageStore = signalStore(
             ['okey', 'name', 'type', 'state', 'tags'],
             ...pages.map(p => [p.okey ?? '', p.name ?? '', p.type ?? '', p.state ?? '', p.tags ?? ''])
           ];
-          await exportCsv(rows, getExportFileName('pages', 'csv'), undefined, { feature: 'cms', pii: false });
+          await exportCsv(rows, getExportFileName('pages', 'csv'), undefined, { feature: 'cms', pii: true });
         } else {
-          await downloadTextFile(JSON.stringify(pages, null, 2), getExportFileName('pages', 'json'), { feature: 'cms', pii: false });
+          await downloadTextFile(JSON.stringify(pages, null, 2), getExportFileName('pages', 'json'), { feature: 'cms', pii: true });
         }
       },
 

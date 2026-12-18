@@ -500,9 +500,9 @@ export const _SectionStore = signalStore(
             ['okey', 'name', 'type', 'state', 'tags'],
             ...sections.map(s => [s.okey ?? '', s.name ?? '', s.type ?? '', s.state ?? '', s.tags ?? ''])
           ];
-          await exportCsv(rows, getExportFileName('sections', 'csv'), undefined, { feature: 'cms', pii: false });
+          await exportCsv(rows, getExportFileName('sections', 'csv'), undefined, { feature: 'cms', pii: true });
         } else {
-          await downloadTextFile(JSON.stringify(sections, null, 2), getExportFileName('sections', 'json'), { feature: 'cms', pii: false });
+          await downloadTextFile(JSON.stringify(sections, null, 2), getExportFileName('sections', 'json'), { feature: 'cms', pii: true });
         }
       },
 

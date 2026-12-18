@@ -364,7 +364,7 @@ export const AlbumStore = signalStore(
         doc.dateOfDocLastUpdate,
         doc.url
       ]);
-      await exportCsv([headers, ...rows], getExportFileName(folderName, 'csv'), undefined, { feature: 'cms', pii: false });
+      await exportCsv([headers, ...rows], getExportFileName(folderName, 'csv'), undefined, { feature: 'cms', pii: true });
     },
 
     /** Create a subfolder of the folder currently browsed and step into it. */
