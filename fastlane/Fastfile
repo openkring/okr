@@ -511,7 +511,7 @@ def ship_over_the_air!(app, platform, options)
     UI.user_error!("Missing #{File.join(dir, f)} (skill android-release, Live Updates)") unless File.exist?(File.join(dir, f))
   end
   token_file = File.join(CAPAWESOME_SECRETS, 'token')
-  UI.user_error!("Missing #{token_file} (Capawesome Cloud token, upload scope)") unless File.exist?(token_file)
+  UI.user_error!("Missing #{token_file} (Capawesome Cloud API token)") unless File.exist?(token_file)
 
   record = options[:code] ? native_build_record(app, platform, options[:code]) : newest_native_build(app, platform, kind)
   UI.user_error!("No recorded #{platform} #{kind} store build of #{app} in #{NATIVE_BUILDS_DIR} — OTA goes only to builds made by the store lane") unless record
