@@ -103,14 +103,14 @@ function actOf(entry: Obj, messageId: string, deadline: number): Act {
   };
 }
 
-/** True when an earlier delivery recorded the entry but could not raise its event. A failed read counts as no. */
-async function isRaisePending(id: string): Promise<boolean> {
+/** True when an earlier delivery recorded the entry but could not raise its event; undefined when the read failed. */
+async function isRaisePending(id: string): Promise<boolean | undefined> {
   try {
     const snap = await getFirestore().collection(SecurityActivityCollection).doc(id).get();
     return obj(snap.get('details'))['raiseFailed'] === 'true';
   } catch (error) {
     logger.warn(`${CF_NAME}: reading the recorded activity failed (${safeErrorCode(error)})`);
-    return false;
+    return undefined;
   }
 }
 
@@ -124,15 +124,18 @@ async function markRaise(id: string, failed: boolean): Promise<void> {
   }
 }
 
-/** Why the raise failed for good (an error code), or '' when it went through. */
+/** Why the raise failed for good (an error code), or '' when it went through. Starts no attempt once `state.givenUp`. */
 async function tryRaise(input: RaiseEventInput, autoLock: boolean, state: { givenUp: boolean }): Promise<string> {
   for (let attempt = 0; ; attempt++) {
     try {
       await raiseAndNotify(input, { autoLock });
       return '';
     } catch (error) {
-      if (attempt >= RAISE_PAUSES_MS.length || state.givenUp) return safeErrorCode(error) || 'unknown';
-      await new Promise((resolve) => { setTimeout(resolve, RAISE_PAUSES_MS[attempt]); });
+      if (attempt < RAISE_PAUSES_MS.length && !state.givenUp) {
+        await new Promise((resolve) => { setTimeout(resolve, RAISE_PAUSES_MS[attempt]); });
+        if (!state.givenUp) continue;
+      }
+      return safeErrorCode(error) || 'unknown';
     }
   }
 }
@@ -140,7 +143,8 @@ async function tryRaise(input: RaiseEventInput, autoLock: boolean, state: { give
 /**
  * Raises the event of `act`, trying again after a failure until the deadline of the message. When it fails for good
  * the activity is marked, and a redelivery raises it (`pending`); a raise that goes through then clears the mark.
- * A repeated raise of one finding lands in the same event (its count may be one too high). Never throws.
+ * The attempts for one finding land in the same event; an attempt that failed after storing it counted already, so
+ * with three attempts the count can be up to two too high. Never throws.
  */
 async function raiseSurely(input: RaiseEventInput, autoLock: boolean, act: Act, pending: boolean): Promise<void> {
   const state = { givenUp: false };
@@ -163,6 +167,7 @@ async function recordFinding(f: AuditFinding, rule: InfraRuleId | RansomwareRule
   const infra = isInfraRule(rule);
   const type = infra ? 'infraChange' : 'ransomware';
   const window = await windowStateAt(act.at, AUDIT_WINDOW_READ_MS);
+  const inWindow = window === 'deploy' || window === 'maintenance';
   const { signal: detail, ...found } = f.details; // the classifier's own signal is finer than the rule
   const details: Record<string, string> = {
     ...Object.fromEntries(Object.entries({ ...found, ...(detail ? { detail } : {}) }).map(([k, v]) => [k, clip(v)])),
@@ -174,13 +179,16 @@ async function recordFinding(f: AuditFinding, rule: InfraRuleId | RansomwareRule
     const recorded = await recordActivity(
       { type, tenants: [], at: act.at.toISOString(), functionName: CF_NAME, target: clip(f.resource), ...who, details }, act.id);
     if (!recorded) {
-      pending = await isRaisePending(act.id);
-      if (!pending) return; // a redelivery
+      const marked = await isRaisePending(act.id);
+      if (marked === false) return; // a redelivery
+      // mark unreadable: raise anyway, better counted once too often than lost; a C finding of a window was never raised
+      if (marked === undefined && infra && inWindow) return;
+      pending = true;
     }
   } catch (error) { // the alarm matters more than its record
     logger.error(`${CF_NAME}: recording ${type} failed (${safeErrorCode(error)})`);
   }
-  if (!pending && infra && (window === 'deploy' || window === 'maintenance')) return;
+  if (!pending && infra && inWindow) return;
   await raiseSurely({
     type,
     tenants: [],
@@ -250,7 +258,7 @@ async function recordAccountChange(f: AuditFinding, act: Act): Promise<void> {
     uid, tenantId, kind: emailChanged ? 'email' : 'password', byUid: by ?? uid, ip: act.ip, userAgent: act.userAgent,
     functionName: CF_NAME, source: 'audit', id: act.id, at: act.at, details, budgetMs: AUDIT_BUDGET_MS,
     check: {
-      raise: (input) => raiseSurely(input, false, act, pending), raiseUnrecorded: true, ...(pending ? { recordedKey: act.id } : {}),
+      raise: (input) => raiseSurely(input, false, act, pending === true), raiseUnrecorded: true, ...(pending ? { recordedKey: act.id } : {}),
     },
   });
 }

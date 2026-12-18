@@ -467,6 +467,49 @@ describe('securityAudit: no alarm is lost', () => {
     expect(JSON.stringify(log.error.mock.calls)).toContain('(timeout)');
   });
 
+  it('starts no further raise once the activity is marked', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    // the first attempt fails just before the deadline (27 s), so the pause after it runs past the mark
+    raiseMock.raise.mockImplementation(() => new Promise((_done, fail) => { setTimeout(() => fail(down()), 26_900); }));
+    const done = send(keyCreated());
+    await vi.advanceTimersByTimeAsync(60_000);
+    await done;
+    expect(activity().details['raiseFailed']).toBe('true');
+    expect(raised()).toHaveLength(1);
+  });
+
+  describe('a redelivery whose mark cannot be read', () => {
+    const unreadable = () => {
+      const real = db;
+      dbRef.current = { collection: (name: string) => name !== SecurityActivityCollection ? real.collection(name) : {
+        doc: (id: string) => {
+          const ref = real.collection(name).doc(id);
+          return { get: () => Promise.reject(down()), create: (d: Entry) => ref.create(d), update: (d: Entry) => ref.update(d) };
+        },
+      } };
+    };
+
+    it('raises the finding and clears a mark', async () => {
+      raiseMock.raise.mockRejectedValue(down());
+      await send(keyCreated());
+      raiseMock.raise.mockReset().mockResolvedValue(undefined);
+      unreadable();
+      await send(keyCreated(), 'm2');
+      expect(raised()).toHaveLength(1);
+      expect(activity().details['raiseFailed']).toBeUndefined();
+      expect(logged()).not.toContain(ADMIN);
+    });
+
+    it('leaves a C finding inside a window an activity only', async () => {
+      openWindow('2026-12-18T11:45:00.000Z', '2026-12-18T11:55:00.000Z');
+      await send(rulesRelease());
+      unreadable();
+      await send(rulesRelease(), 'm2');
+      expect(raised()).toEqual([]);
+    });
+  });
+
   it.each([
     ['a finding', () => keyCreated()],
     ['a credential change', () => accountInfo({ localId: 'u1', password: 'x' })],

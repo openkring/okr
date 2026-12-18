@@ -76,6 +76,23 @@ describe('windowStateAt', () => {
     expect(await windowStateAt(new Date(T0 + 11 * 60_000))).toBe('none');
   });
 
+  it('is none when every stored window is valid and over', async () => {
+    await put({ kind: 'deploy', from: iso(-30), until: iso(-20), previous: { kind: 'maintenance', from: iso(-60), until: iso(-40) } });
+    expect(await windowStateAt(new Date(T0))).toBe('none');
+  });
+
+  it.each([
+    ['an empty doc', {}],
+    ['an unknown kind', { kind: 'party', from: iso(-30), until: iso(-20) }],
+    ['a bad time', { kind: 'deploy', from: 'soon', until: iso(-20) }],
+    ['until before from', { kind: 'deploy', from: iso(-20), until: iso(-30) }],
+    ['a malformed previous window', { kind: 'deploy', from: iso(-30), until: iso(-20), previous: { kind: 'deploy' } }],
+  ])('is unknown for %s', async (_name, doc) => {
+    await put(doc);
+    expect(await windowStateAt(new Date(T0))).toBe('unknown');
+    expect(await openWindowAt(new Date(T0))).toBeNull();
+  });
+
   it('is unknown when the read fails or the time is invalid', async () => {
     expect(await windowStateAt('nonsense')).toBe('unknown');
     dbRef.current = { collection: () => { throw new Error('unavailable'); } };
