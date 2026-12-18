@@ -19,7 +19,7 @@ import { JournalStore } from './journal.store';
  * and somebody is signed in) it lists the author's tracker trips, the footprint's day on top, plus the tracks the journal
  * holds; offline only the journal's tracks. Choosing a trip the journal does not hold yet reads its points, imports
  * its visible photos and writes the derived `track` record — `pick` resolves only once the track is in the journal
- * state, so the section that refers to it can be saved at once. The track entity is never archived (ruling R1).
+ * state, so the section that refers to it can be saved at once. Choosing an own trip again updates its copy. The track entity is never archived (ruling R1).
  */
 export class JournalTrackPicker implements SectionTrackPicker {
   private readonly store = inject(JournalStore);
@@ -61,7 +61,9 @@ export class JournalTrackPicker implements SectionTrackPicker {
     const { data, role } = await modal.onWillDismiss<string>();
     const chosen = role === 'confirm' ? items.find((i) => i.key === data) : undefined;
     if (!chosen) return undefined;
-    if (!chosen.inJournal && !(await this.attach(chosen.tripKey))) return undefined;
+    // an own trip the journal holds already takes over its corrections; when that fails the copy is still there to use
+    const refresh = chosen.inJournal && this.trips.has(chosen.tripKey) && this.store.track(this.journalKey, chosen.key)?.authorKey === personKey;
+    if ((refresh || !chosen.inJournal) && !(await this.attach(chosen.tripKey, refresh)) && !chosen.inJournal) return undefined;
     const label = this.label(chosen.key);
     return label ? { trackKey: chosen.key, label } : undefined;
   }
@@ -69,6 +71,7 @@ export class JournalTrackPicker implements SectionTrackPicker {
   /** Online: the day's trips, all my trips and the journal's tracks; offline: the journal's tracks only. */
   private async items(personKey: string | undefined): Promise<TrackPickItem[]> {
     const journalTracks = this.store.tracks(this.journalKey);
+    this.trips = new Map();
     if (!personKey) return trackPickItems(this.journalKey, [], [], journalTracks);
     const date = this.store.footprint(this.footprintKey)?.date ?? '';
     const tenantId = this.appStore.tenantId();
@@ -90,19 +93,29 @@ export class JournalTrackPicker implements SectionTrackPicker {
   }
 
   /** Reads the trip's points, imports its photos and writes the track (decision 8). False when it failed (shown). */
-  private async attach(tripKey: string): Promise<boolean> {
-    const trip = this.trips.get(tripKey);
-    if (!trip?.track) {
+  private async attach(tripKey: string, refresh: boolean): Promise<boolean> {
+    const loading = await this.loadingController.create({ message: this.store.i18n.track_attaching() });
+    await loading.present();
+    let trip = this.trips.get(tripKey);
+    if (refresh) {
+      // the list may come from the cache: a correction is taken from the server only
+      trip = await this.trackService.readFromServer(tripKey).catch(() => undefined);
+      if (!trip?.track) {
+        await loading.dismiss();
+        return true; // not reachable, or gone: the journal keeps its copy
+      }
+    }
+    const track = trip?.track;
+    if (!trip || !track) {
+      await loading.dismiss();
       // the list offered a trip that is gone or has no recording (any more): say so instead of closing silently
       await showJournalError(this.toastController, this.store.i18n, new Error(`trip ${tripKey} has no track`));
       return false;
     }
-    const loading = await this.loadingController.create({ message: this.store.i18n.track_attaching() });
-    await loading.present();
     let result: { skipped: number; slow: boolean };
     try {
-      const reads = await Promise.all(trip.track.sections.map((_, n) => this.trackService.readSection(tripKey, n)));
-      const sections: TrackCopyInput[] = trip.track.sections.map((s, n) => ({ mode: s.mode, points: reads[n].points, distanceM: s.distanceM }));
+      const reads = await Promise.all(track.sections.map((_, n) => this.trackService.readSection(tripKey, n, refresh ? 'server' : 'default')));
+      const sections: TrackCopyInput[] = track.sections.map((s, n) => ({ mode: s.mode, points: reads[n].points, distanceM: s.distanceM }));
       result = await this.store.attachTrack(this.journalKey, trip, sections);
     } catch (error) {
       await loading.dismiss();

@@ -10,7 +10,7 @@ import { MapView, RouteMap, RoutePin, showImageSlider } from '@okr/shared-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyStop, flyoverTimeline, footprintOverlayText, GIBS_BLUE_MARBLE, guestSectionItems, JOURNAL_I18N_KEYS,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyStop, flyoverBounds, flyoverTimeline, footprintOverlayText, guestSectionItems, JOURNAL_I18N_KEYS,
   imageTitle, JournalI18n, parentKeyOf, pickBaseLayer, stopTime, travelStartDate, weatherLine, weatherOf,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
@@ -368,7 +368,8 @@ export class JournalGuestPage {
 
   protected async fly(): Promise<void> {
     const timeline = this.flyover();
-    if (timeline) await openJournalFlyover(this.modalController, timeline, [GIBS_BLUE_MARBLE], this.i18n);
+    if (!timeline) return;
+    await openJournalFlyover(this.modalController, timeline, guestBaseLayers(flyoverBounds(timeline)), this.chosenBaseId(), this.i18n);
   }
 
   protected open(footprintKey: string): void {

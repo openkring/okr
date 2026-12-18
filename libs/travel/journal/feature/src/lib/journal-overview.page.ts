@@ -10,7 +10,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { MapView, RouteMap, RouteOverlay, RoutePin } from '@okr/shared-ui';
 import { FootprintEditModal } from '@okr/travel-journal-ui';
 import {
-  FootprintFormModel, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, JournalWriteSlow, newFootprintFormModel, routeLengthKm,
+  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, JournalWriteSlow, newFootprintFormModel, routeLengthKm,
   isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys,
 } from '@okr/travel-journal-util';
 
@@ -134,8 +134,6 @@ export class JournalOverviewPage {
 
   protected readonly selectedKey = signal<string | undefined>(undefined);
   protected readonly view = signal<MapView | undefined>(undefined);
-  /** The flyover keeps the phase 3 layers (its layer choice is out of scope, phase 4 design §2). */
-  protected readonly mapLayers = computed(() => this.store.mapLayersFor(this.journalKey()));
   // the base-layer switch (phase 4 design §2): offered options in the current view, the effective choice, Google copyright
   private readonly baseLayerOptions = computed(() => this.store.baseLayerOptionsFor(this.journalKey(), this.view()?.bounds));
   protected readonly baseLayers = computed(() => routeBaseLayers(this.baseLayerOptions(), this.store.i18n));
@@ -225,7 +223,10 @@ export class JournalOverviewPage {
 
   protected async fly(): Promise<void> {
     const timeline = this.flyover();
-    if (timeline) await openJournalFlyover(this.modalController, timeline, this.mapLayers(), this.store.i18n);
+    if (!timeline) return;
+    const bounds = flyoverBounds(timeline);
+    const options = this.store.baseLayerOptionsFor(this.journalKey(), bounds);
+    await openJournalFlyover(this.modalController, timeline, options, this.store.selectedBaseLayerFor(this.journalKey(), bounds), this.store.i18n);
   }
 
   protected async menu(event: Event): Promise<void> {

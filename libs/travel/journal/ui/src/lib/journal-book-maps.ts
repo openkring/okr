@@ -5,7 +5,7 @@ import { Box, bookMapBounds, bookMapMaxZoom, bookMapPixels, JournalTileSource, L
 import { loadMapLibre, rasterStyle } from './journal-maplibre';
 
 /**
- * The maps of the printed book (design 2026-10-24 §8): the overview, one map per stretch and the cover back,
+ * The maps of the printed book (design 2026-10-24 §8): the overview, one map per stretch, map and track sections and the cover back,
  * drawn with MapLibre into an off-screen canvas of the frame size at print resolution and returned as a JPEG.
  *
  * The map runs at pixel ratio 1 with a container of the final pixel size, so one screen pixel is one print pixel
@@ -24,6 +24,12 @@ export interface BookMapSpec {
   stops: { lng: number; lat: number; n: number }[];
   /** A great-circle arc ([lng, lat]); drawn instead of the straight `route` line, and part of the fitted area. */
   legPath?: [number, number][];
+  /** Section maps: the lines to draw in place of `route` / `legPath`, not joined to each other (may be empty). */
+  lines?: [number, number][][];
+  /** The positions the map must show, in place of everything drawn. */
+  fit?: [number, number][];
+  /** A close-up: zooms in beyond the imagery when the fitted area is small. */
+  detail?: boolean;
   /** Imagery credit, printed small in the lower left corner; omit it for maps that carry none. */
   credit?: string;
 }
@@ -35,6 +41,8 @@ const PAD_RATIO = 0.12;
 const DOT_DIAMETER_MM = 3.8;
 const LINE_MM = 0.7;
 const CREDIT_MM = 1.9;
+/** How far a close-up zooms in, whatever the imagery. */
+const DETAIL_MAX_ZOOM = 17;
 
 /** Resolves true when `event` fired, false when the shared deadline ran out first. The listener is gone either way. */
 function waitFor(map: MapLibre.Map, event: 'load' | 'idle', deadline: number, before?: () => void): Promise<boolean> {
@@ -106,8 +114,8 @@ export async function renderBookMap(spec: BookMapSpec): Promise<BookMapResult> {
   document.body.appendChild(container);
   let map: MapLibre.Map | undefined;
   try {
-    const line = spec.legPath && spec.legPath.length > 1 ? spec.legPath : spec.route;
-    const fitted: LngLat[] = [...spec.route, ...(spec.legPath ?? []), ...spec.stops.map((s): LngLat => [s.lng, s.lat])];
+    const lines = (spec.lines ?? [spec.legPath && spec.legPath.length > 1 ? spec.legPath : spec.route]).filter((l) => l.length > 1);
+    const fitted: LngLat[] = spec.fit ?? [...spec.route, ...(spec.legPath ?? []), ...spec.stops.map((s): LngLat => [s.lng, s.lat])];
     const bounds = bookMapBounds(fitted, PAD_RATIO);
     if (!bounds) throw new Error('book map: no positions to show');
     const dotPx = mmToPx(DOT_DIAMETER_MM, spec.dpi);
@@ -116,7 +124,7 @@ export async function renderBookMap(spec: BookMapSpec): Promise<BookMapResult> {
       container,
       style: rasterStyle(raster, '#000000'),
       bounds,
-      fitBoundsOptions: { padding: Math.round(dotPx), maxZoom: bookMapMaxZoom(raster.map((l) => l.maxNativeZoom)) },
+      fitBoundsOptions: { padding: Math.round(dotPx), maxZoom: spec.detail ? DETAIL_MAX_ZOOM : bookMapMaxZoom(raster.map((l) => l.maxNativeZoom)) },
       pixelRatio: 1,
       maxCanvasSize: [8192, 8192],
       interactive: false,
@@ -134,8 +142,8 @@ export async function renderBookMap(spec: BookMapSpec): Promise<BookMapResult> {
     let incomplete = false;
     if (!(await waitFor(m, 'load', deadline))) incomplete = true;
     if (!m.isStyleLoaded()) throw new Error('book map: style did not load');
-    if (line.length > 1) {
-      m.addSource('line', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } } });
+    if (lines.length > 0) {
+      m.addSource('line', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } } });
       const w = mmToPx(LINE_MM, spec.dpi);
       m.addLayer({ id: 'line-casing', type: 'line', source: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#10253d', 'line-width': w * 1.8 } });
       m.addLayer({ id: 'line', type: 'line', source: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff7a3d', 'line-width': w } });

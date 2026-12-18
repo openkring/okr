@@ -168,8 +168,8 @@ export function applyManage(
 }
 
 /**
- * The links after an email invite (spec 1.232 §5.7): `create`, but an expired link is reopened (end date cleared) —
- * the invite mails its url, and the author just asked for this guest to get in. An end date still ahead stays.
+ * The links after an email invite (spec 1.232 §5.7) or «Link teilen»: `create`, but an expired link is reopened (end
+ * date cleared) — the url goes out to the guest, and the author just asked for them to get in. An end date still ahead stays.
  */
 export function applyInvite(
   links: JournalGuestLink[], personKey: string, nowIso: string, newCode: () => string,

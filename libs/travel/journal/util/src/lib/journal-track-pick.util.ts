@@ -5,7 +5,7 @@ import { formatKm } from '@okr/mobility-tracker-util';
 import { BaseLayerOption } from './journal-base-layer.util';
 import { JournalTileSource } from './journal-map.util';
 import { Bbox } from './journal-tiles.util';
-import { trackKeyOf, TrackView } from './journal-track.util';
+import { TrackCopy, trackCopyFrom, TrackCopyInput, trackCopyOf, trackKeyOf, TrackView } from './journal-track.util';
 import { ImageView } from './journal-view.util';
 
 /**
@@ -89,7 +89,9 @@ export function trackPhotoPlan(trip: TripModel, images: Iterable<ImageView>): { 
   for (const image of images) {
     if (image.videoPath !== undefined) continue;
     byKey.add(image.key);
-    if (image.localIdentifier) byAsset.set(image.localIdentifier, image.key);
+    // a photo imported twice: every device must take the same one, whatever order its state has
+    const other = byAsset.get(image.localIdentifier);
+    if (image.localIdentifier && (other === undefined || image.key < other)) byAsset.set(image.localIdentifier, image.key);
   }
   const keys: Record<string, string> = {};
   const toImport: TrackPhoto[] = [];
@@ -102,6 +104,53 @@ export function trackPhotoPlan(trip: TripModel, images: Iterable<ImageView>): { 
   return { keys, toImport };
 }
 
+/**
+ * The copy of the trip as it is now. A photo the trip no longer lists leaves the track (the tracker stores hidden photos
+ * on the phone only, so hiding one removes it from the trip); one that cannot be matched to a trip photo is kept.
+ */
+function recopied(track: TrackView, trip: TripModel, sections: TrackCopyInput[], images: ImageView[], imported: Record<string, string>): TrackCopy {
+  const assetOf = new Map(images.map((i) => [i.key, i.localIdentifier]));
+  const held: Record<string, string> = {}; // the image the track shows already wins over another import of the photo
+  for (const p of track.photos) {
+    const asset = assetOf.get(p.imageKey);
+    if (asset) held[asset] = p.imageKey;
+  }
+  const copy = trackCopyOf(trip, sections, { ...trackPhotoPlan(trip, images).keys, ...imported, ...held });
+  const ofTrip = trip.track?.photos as TrackPhoto[] | undefined; // absent on a trip stored without a photo search
+  const known = new Set([...copy.photos.map((p) => p.imageKey), ...(ofTrip ?? []).map((p) => p.imageKey ?? '')]);
+  const kept = track.photos.filter((p) => !known.has(p.imageKey) && (!ofTrip || !assetOf.get(p.imageKey)));
+  const photos = [...copy.photos, ...kept].sort((a, b) => (a.takenAt < b.takenAt ? -1 : a.takenAt > b.takenAt ? 1 : 0));
+  return trackCopyFrom({ ...copy, photos });
+}
+
+/**
+ * Whether the trip was corrected since the journal copied it, judged by what the trip document says (name, times,
+ * sections with their transport and distance, photos) — so the recorded points are read only when something changed.
+ */
+export function isTrackOutdated(track: TrackView, trip: TripModel, images: ImageView[]): boolean {
+  if (trip.isArchived || !trip.track?.sections.length) return false;
+  const facts = (copy: TrackCopy): string =>
+    JSON.stringify({ ...trackCopyFrom({ ...copy }), sections: copy.sections.map((s) => [s.mode, s.distanceM]) });
+  return facts(track) !== facts(recopied(track, trip, trip.track.sections.map((s) => ({ mode: s.mode, points: [], distanceM: s.distanceM })), images, {}));
+}
+
+/**
+ * The fields of a journal track that a correction of its trip changes; undefined when there is nothing to write. A trip
+ * that is archived or has no recording corrects nothing, nor does a section whose points could not be read: the journal
+ * keeps its copy rather than lose the line. `imported`: the images its new photos were imported as (asset id → image key).
+ */
+export function trackCorrection(
+  track: TrackView, trip: TripModel, sections: TrackCopyInput[], images: ImageView[], imported: Record<string, string> = {},
+): Partial<TrackCopy> | undefined {
+  const recorded = trip.track?.sections ?? [];
+  if (trip.isArchived || recorded.length === 0 || sections.length !== recorded.length) return undefined;
+  if (sections.some((s, n) => s.points.length < 2 && recorded[n].distanceM > 0)) return undefined;
+  const now = recopied(track, trip, sections, images, imported);
+  const before = trackCopyFrom({ ...track });
+  const changed = (Object.keys(now) as (keyof TrackCopy)[]).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(before[k]));
+  return changed.length > 0 ? Object.fromEntries(changed.map((k) => [k, now[k]])) : undefined;
+}
+
 /** The box around points, as [west, south, east, north]; undefined without a finite point. */
 export function boundsOf(points: { lat: number; lng: number }[]): Bbox | undefined {
   const finite = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
@@ -112,6 +161,22 @@ export function boundsOf(points: { lat: number; lng: number }[]): Bbox | undefin
 }
 
 const isRasterOnly = (o: BaseLayerOption): boolean => o.kind !== 'google' && o.sources.every((s) => s.kind !== 'vector');
+
+/**
+ * The base layers the flyover offers (its globe draws raster tiles only, no Google: ruling R4), the one it starts on
+ * first: the selected layer when it is among them, else the downloaded satellite map (the look of the globe), else the
+ * first offered; the world map is always the last option.
+ */
+export function flyoverLayers(options: BaseLayerOption[], selectedId: string | undefined): BaseLayerOption[] {
+  const usable = options.filter(isRasterOnly);
+  const start = usable.find((o) => o.id === selectedId) ?? usable.find((o) => o.id === 'offline-satellite');
+  return start ? [start, ...usable.filter((o) => o !== start)] : usable;
+}
+
+/** The box around a flyover's route, for the base layers offered along it. */
+export function flyoverBounds(timeline: { start: { lat: number; lng: number }; legs: { path: [number, number][] }[] }): Bbox | undefined {
+  return boundsOf([timeline.start, ...timeline.legs.flatMap((l) => l.path.map(([lng, lat]) => ({ lat, lng })))]);
+}
 
 /**
  * The tiles of the track map (decision 6, ruling R4): only raster sources that are not Google — swisstopo, the GIBS

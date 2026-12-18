@@ -13,6 +13,7 @@ import { GoogleMapType, GoogleTiles } from '@okr/shared-data-access';
 import { AppVersionConfig, compareAppVersions, CURRENT_APP_VERSION } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 import { convertDateFormatToString, DateFormat, getTodayStr } from '@okr/shared-util-core';
+import { TrackService } from '@okr/mobility-tracker-data-access';
 import {
   ChangeDraft, JournalBookService, JournalDb, JournalIcebergService, JournalIdentityService, JournalLockService, JournalPeerService, JournalPhotos, JournalSyncContext, JournalSyncService, JournalWebWriter, OsmExtract, PickedPhoto, PickedVideo, SkippedPhoto, VideoSkipReason,
   importTrackPhotos as importTrackPhotoFiles, toBase64,
@@ -25,7 +26,7 @@ import {
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
   layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer,
   hourEndsAt, HourQueue, hourProgress, JOURNAL_HOUR_MS, footprintEntityKeys, footprintPhotoFiles, JournalSafety, JournalSafetyData, localHintDue, PhotoRows,
-  knownSafety, safetyOfKeys, waitingClip, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
+  knownSafety, safetyOfKeys, waitingClip, journalAuthorKeys, isTrackOutdated, trackCopyOf, trackCorrection, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
 } from '@okr/travel-journal-util';
 import type { IcebergSnapshot } from '@okr/travel-journal-util';
 
@@ -147,6 +148,8 @@ const initialState: JournalStoreState = {
   videoPreparing: false, presentVideos: {}, icebergsOn: false, icebergs: undefined,
 };
 const LOCK_CLOCK_MS = 15_000;
+/** The trips behind a journal's tracks are compared again at most this often while the app stays open. */
+const TRACK_CHECK_MS = 5 * 60_000;
 type VideoSkip = { localIdentifier: string; reason: VideoSkipReason };
 
 const isWebPhoto = (photo: PickedPhoto): photo is WebPhoto => 'imageKey' in photo && 'printSize' in photo;
@@ -168,6 +171,7 @@ export const JournalStore = signalStore(
     webPhotos: inject(JournalWebPhotos),
     webVideos: inject(JournalWebVideos),
     firestore: inject(FIRESTORE),
+    trackService: inject(TrackService),
     googleTiles: inject(GoogleTiles),
     i18nService: inject(I18nService),
     icebergService: inject(JournalIcebergService),
@@ -512,6 +516,39 @@ export const JournalStore = signalStore(
       if (!store.native()) return { drafts: [], keys: {}, skipped: photos.length };
       const { drafts, keys, skipped } = await importTrackPhotoFiles(journalKey, photos); // shared with the iPhone's outbox
       return { drafts, keys, skipped };
+    }
+
+    const trackChecks = new Map<string, number>(); // journal key → when its tracks were last compared with the trips
+
+    /**
+     * Picks up corrections of recorded trips (mode, distance, cut points, name, hidden photos): each track of the
+     * journal that this author brought in is compared with its trip on the server and the changed fields are written.
+     * Only the owner can correct a track (OWNED_ENTITIES) and read its trip. Runs in the background when a journal
+     * opens or comes online; a failure leaves the copy as it is until the next check. New photos are not imported here
+     * (choosing the track again does that).
+     */
+    async function refreshTracks(journalKey: string): Promise<void> {
+      const me = store.author()?.personKey;
+      if (!journalKey || !me || !store.canWrite() || !store.online()) return;
+      if (Date.now() - (trackChecks.get(journalKey) ?? 0) < TRACK_CHECK_MS) return;
+      const own = tracksOf(store.journalState(), journalKey).filter((t) => t.authorKey === me && t.tripKey !== '');
+      if (own.length === 0) return; // the journal may still be loading
+      trackChecks.set(journalKey, Date.now());
+      for (const { key, tripKey } of own) {
+        try {
+          const trip = await store.trackService.readFromServer(tripKey);
+          const images = (): ImageView[] => [...imagesOf(store.journalState(), journalKey).values()];
+          const before = trackOf(store.journalState(), journalKey, key);
+          if (!trip?.track || !before || !isTrackOutdated(before, trip, images())) continue;
+          const reads = await Promise.all(trip.track.sections.map((_, n) => store.trackService.readSection(tripKey, n, 'server')));
+          const sections = trip.track.sections.map((s, n) => ({ mode: s.mode, points: reads[n].points, distanceM: s.distanceM }));
+          const track = trackOf(store.journalState(), journalKey, key);
+          const fields = track && trackCorrection(track, trip, sections, images());
+          if (fields) await write([{ journalKey, entity: 'track', entityKey: key, op: 'set', fields }]);
+        } catch (error) {
+          console.warn(`journal: track ${key} was not compared with its trip`, error);
+        }
+      }
     }
 
     /** Re-reads the log after a download; keeps records a write added meanwhile. */
@@ -1258,9 +1295,11 @@ export const JournalStore = signalStore(
         void syncNow();
       },
 
+      /** Takes a guest off the list. Not listed here (shown by their link only): nothing is written — this device's list may be out of date. */
       async removeGuest(journalKey: string, personKey: string): Promise<void> {
         const view = viewOf(store.journalState()[entityStateKey('journal', journalKey)]);
         const current = Array.isArray(view?.['guests']) ? (view['guests'] as { person: AvatarInfo }[]) : [];
+        if (!current.some((g) => g.person?.key === personKey)) return;
         await write([{ journalKey, entity: 'journal', entityKey: journalKey, op: 'set', fields: { guests: current.filter((g) => g.person?.key !== personKey) } }]);
         void syncNow();
       },
@@ -1446,9 +1485,11 @@ export const JournalStore = signalStore(
         if (!store.native()) {
           // browser: no SQLite meta, no peers — only the edit locks of this journal
           patchState(store, { activeJournalKey: journalKey });
+          void refreshTracks(journalKey);
           await startLockWatch(journalKey);
           return;
         }
+        void refreshTracks(journalKey);
         if (store.activeJournalKey() === journalKey) {
           void refreshPresentVideos();
           await startLockWatch(journalKey); // restored at startup, or opened offline before
@@ -1815,6 +1856,8 @@ export const JournalStore = signalStore(
         return tracksOf(store.journalState(), journalKey);
       },
 
+      refreshTracks,
+
       /** One track of the journal; undefined before it reached this device, or when the key is another journal's (R6). */
       track(journalKey: string, trackKey: string): TrackView | undefined {
         return trackOf(store.journalState(), journalKey, trackKey);
@@ -1823,24 +1866,29 @@ export const JournalStore = signalStore(
       /**
        * Brings a recorded tracker trip into the journal (decisions 2, 7, 8): its visible photos become journal images
        * (those the journal has are reused, those this device cannot reach are skipped and counted), then the derived
-       * copy is written as the `track` entity — images and track in one write. A track the journal already holds is not
-       * written again (one entity per trip; re-deriving is a separate step). `sections`: the trip's recorded points per
-       * section. Resolves once the track is in the state; a slow browser write keeps its records (they will land) and
+       * copy is written as the `track` entity — images and track in one write. A track the journal already holds takes
+       * over what was corrected in the trip since (its owner's only; another author's stays as it is). `sections`: the
+       * trip's recorded points per section. Resolves once the track is in the state; a slow browser write keeps its records (they will land) and
        * resolves with `slow` set.
        */
       async attachTrack(journalKey: string, trip: TripModel, sections: TrackCopyInput[]): Promise<{ trackKey: string; skipped: number; slow: boolean }> {
         if (!store.author()) throw new JournalWriteRefused('noAuthor');
         const trackKey = trackKeyOf(journalKey, trip.okey);
         if (!trackKey) throw new Error(`journal: trip ${trip.okey} gives no valid track key`);
-        if (trackOf(store.journalState(), journalKey, trackKey)) return { trackKey, skipped: 0, slow: false };
+        const held = trackOf(store.journalState(), journalKey, trackKey);
+        if (held && held.authorKey !== store.author()?.personKey) return { trackKey, skipped: 0, slow: false };
         const plan = trackPhotoPlan(trip, imagesOf(store.journalState(), journalKey).values());
         const imported = await importTrackPhotos(journalKey, plan.toImport);
-        const copy = trackCopyOf(trip, sections, { ...plan.keys, ...imported.keys });
+        const images = [...imagesOf(store.journalState(), journalKey).values()];
+        const fields = held
+          ? trackCorrection(held, trip, sections, images, imported.keys)
+          : trackRecordFields(journalKey, trackCopyOf(trip, sections, { ...plan.keys, ...imported.keys }));
+        if (!fields) return { trackKey, skipped: imported.skipped, slow: false };
         let slow = false;
         try {
           await write([
             ...imported.drafts,
-            { journalKey, entity: 'track', entityKey: trackKey, op: 'create', fields: trackRecordFields(journalKey, copy) },
+            { journalKey, entity: 'track', entityKey: trackKey, op: held ? 'set' : 'create', fields },
           ]);
         } catch (error) {
           if (!(error instanceof JournalWriteSlow)) throw error;
@@ -1870,6 +1918,14 @@ export const JournalStore = signalStore(
         if (!store.native() || !store.ready()) return;
         void [store.changes(), store.syncStatus(), store.peerService.lastExchange(), store.peerStatus()?.received]; // the triggers
         untracked(() => store.scheduleSafety());
+      });
+      // Corrections of recorded trips: once the open journal's tracks are there and the device is online (openJournal may
+      // run before either; refreshTracks itself limits how often it asks)
+      effect(() => {
+        const journalKey = store.activeJournalKey();
+        if (!journalKey || !store.online() || !store.canWrite()) return;
+        store.changes(); // the trigger: the journal's records arrive after it was opened
+        untracked(() => void store.refreshTracks(journalKey));
       });
       // Bind the author whenever a signed-in user with a person is known (online). Offline the binding
       // stored in SQLite is used — AppStore has no user after an offline cold start on iOS.

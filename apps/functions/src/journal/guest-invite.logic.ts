@@ -31,6 +31,20 @@ export function mayRelease(f: ReleaseFacts): boolean {
   return tags.includes(JOURNAL_GUEST_TAG) && !f.hasUser && !f.liveMembership && f.linkHere === 'revoked' && !f.linkInOtherJournal;
 }
 
+/** Whether the person may get a link: live, and of the tenant. Read inside the link transaction (a `release` may be running). */
+export function isLivePerson(person: Record<string, unknown> | undefined, tenantId: string): boolean {
+  return !!person && person['isArchived'] !== true && Array.isArray(person['tenants']) && person['tenants'].includes(tenantId);
+}
+
+/**
+ * Whether a guest person this feature made is gone again (`release`): no new link for it. Any other archived person
+ * (a member who left) keeps its link: archiving a member never cut a guest off.
+ */
+export function isReleasedGuest(person: Record<string, unknown> | undefined, tenantId: string): boolean {
+  const tags = typeof person?.['tags'] === 'string' ? person['tags'].split(',').map((t) => t.trim()) : [];
+  return tags.includes(JOURNAL_GUEST_TAG) && !isLivePerson(person, tenantId);
+}
+
 /** A name of the invite form: trimmed, 1 to `SHORT_NAME_LENGTH` characters, else undefined. */
 export function inviteName(raw: unknown): string | undefined {
   const name = typeof raw === 'string' ? raw.trim() : '';

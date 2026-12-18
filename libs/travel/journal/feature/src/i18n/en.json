@@ -227,6 +227,7 @@
     "add": "Add guest",
     "share": "Share link",
     "share_text": "Follow our trip here: {url}",
+    "gone": "This person was removed as a guest. Invite them again to share the link.",
     "link_copied": "The link is copied. You can pass it on now.",
     "expiry": "Validity",
     "expiry_title": "How long should the link work?",

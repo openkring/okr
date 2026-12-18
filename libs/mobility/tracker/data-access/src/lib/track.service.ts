@@ -225,10 +225,11 @@ export class TrackService {
 
   /**
    * One section's points (with their GPS heights), stroke times (spec 1.122 2c) and stored terrain heights
-   * (spec 1.128; undefined when never looked up); all empty when the doc is missing.
+   * (spec 1.128; undefined when never looked up); all empty when the doc is missing. `server`: never the cache, throws offline.
    */
-  public async readSection(tripKey: string, n: number): Promise<SectionRead> {
-    const snap = await getDoc(doc(this.firestoreService.firestore, `${TripCollection}/${tripKey}/${TRACK_POINTS}/${n}`));
+  public async readSection(tripKey: string, n: number, source: 'default' | 'server' = 'default'): Promise<SectionRead> {
+    const ref = doc(this.firestoreService.firestore, `${TripCollection}/${tripKey}/${TRACK_POINTS}/${n}`);
+    const snap = await (source === 'server' ? getDocFromServer(ref) : getDoc(ref));
     if (!snap.exists()) return { points: [], strokeTimes: [], spikes: 0 };
     const data = snap.data() as TrackPointsDoc;
     const decoded = decodeTrack(data.encoded);
@@ -312,6 +313,12 @@ export class TrackService {
   /** Whether the trip is still on the server (never the cache): false only for a missing doc; throws offline. */
   public async existsOnServer(tripKey: string): Promise<boolean> {
     return (await getDocFromServer(doc(this.firestoreService.firestore, `${TripCollection}/${tripKey}`))).exists();
+  }
+
+  /** A trip as the server has it now (never the cache); undefined for a missing doc; throws offline. */
+  public async readFromServer(tripKey: string): Promise<TripModel | undefined> {
+    const snap = await getDocFromServer(doc(this.firestoreService.firestore, `${TripCollection}/${tripKey}`));
+    return snap.exists() ? { ...(snap.data() as TripModel), okey: snap.id } : undefined;
   }
 
   public async readLogbuch(logbuchKey: string): Promise<TripModel | undefined> {

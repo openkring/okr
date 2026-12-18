@@ -22,7 +22,7 @@ import {
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
 import { createGuestPerson, discardGuestPerson, findGuestPerson, findLinkedGuest, queueInviteMail, releaseGuestPerson } from './guest-invite';
-import { INVITES_PER_AUTHOR_PER_DAY, inviteName, normalizeEmail } from './guest-invite.logic';
+import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, normalizeEmail } from './guest-invite.logic';
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { requireJournalAuthor } from './journal-auth';
@@ -415,18 +415,23 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       // the lookup gets the typed spelling too: a stored address may be mixed-case
       const known = linked ?? (mayReuseByEmail(roles) ? await findGuestPerson(db, typed, caller.tenantId) : undefined);
       if (known && !linked) await storeEmailIfMissing(db, caller.tenantId, known, email);
-      const guestKey = known ?? (await createGuestPerson(db, firstName, lastName, email, caller.tenantId));
-      let link: JournalGuestLink | undefined;
-      try {
-        link = await db.runTransaction(async (tx) => {
-          const result = applyInvite(linksOf((await tx.get(ref)).data()), guestKey, new Date().toISOString(),
-            () => newLinkCode(() => randomBytes(16).toString('hex')));
-          tx.set(ref, { links: result.links, tenants: [caller.tenantId] }, { merge: true });
-          return result.link;
-        });
-      } finally {
-        // a person made here without a link would never be released: archive it again
-        if (!link && !known) await discardGuestPerson(db, caller.journalKey, guestKey, caller.tenantId);
+      // the person is read with the links: a `release` still running after a removal may have archived it just now
+      const linkGuest = (guestKey: string) => db.runTransaction(async (tx) => {
+        const [linksSnap, personSnap] = await tx.getAll(ref, db.collection(PersonCollection).doc(guestKey));
+        if (!isLivePerson(personSnap.data(), caller.tenantId)) return undefined;
+        const result = applyInvite(linksOf(linksSnap.data()), guestKey, new Date().toISOString(), () => newLinkCode(() => randomBytes(16).toString('hex')));
+        tx.set(ref, { links: result.links, tenants: [caller.tenantId] }, { merge: true });
+        return result.link;
+      });
+      let link = known ? await linkGuest(known) : undefined;
+      if (!link) {
+        const guestKey = await createGuestPerson(db, firstName, lastName, email, caller.tenantId);
+        try {
+          link = await linkGuest(guestKey);
+        } finally {
+          // a person made here without a link would never be released: archive it again
+          if (!link) await discardGuestPerson(db, caller.journalKey, guestKey, caller.tenantId);
+        }
       }
       if (!link) throw new HttpsError('internal', 'no link');
       const journal = (await db.collection(JournalCollection).doc(caller.journalKey).get()).data() ?? {};
@@ -455,8 +460,14 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     if (email) await storeEmailIfMissing(db, caller.tenantId, personKey, email);
     const expiresAt = typeof d['expiresAt'] === 'string' && !Number.isNaN(Date.parse(d['expiresAt'])) ? new Date(d['expiresAt']).toISOString() : null;
     const link = await db.runTransaction(async (tx) => {
-      const result = applyManage(linksOf((await tx.get(ref)).data()), action as ManageAction, personKey, new Date().toISOString(),
-        () => newLinkCode(() => randomBytes(16).toString('hex')), expiresAt);
+      const [linksSnap, personSnap] = await tx.getAll(ref, db.collection(PersonCollection).doc(personKey));
+      // picked again while a `release` archived this guest person: no link to a person that is gone
+      if (action === 'create' && isReleasedGuest(personSnap.data(), caller.tenantId)) throw new HttpsError('failed-precondition', 'person archived');
+      const links = linksOf(linksSnap.data());
+      const now = new Date().toISOString();
+      const newCode = () => newLinkCode(() => randomBytes(16).toString('hex'));
+      // handing out the link means the guest should get in: an expired one is reopened, as for an invite
+      const result = action === 'create' ? applyInvite(links, personKey, now, newCode) : applyManage(links, action as ManageAction, personKey, now, newCode, expiresAt);
       tx.set(ref, { links: result.links, tenants: [caller.tenantId] }, { merge: true });
       return result.link;
     });

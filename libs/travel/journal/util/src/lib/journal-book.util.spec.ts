@@ -5,10 +5,14 @@ import { materialize } from './journal-merge.util';
 import { footprintsOf } from './journal-view.util';
 import { routeLengthKm } from './journal-map.util';
 import { templateBoxes } from './journal-book-layout.util';
-import { bookBlockHtml, BookFrame, BookInput, BookLabels, BookPage, bookPrintCandidates, coverImageKeyOf, COVER_PAGE_INDEX, layoutBook, playSymbolOf, PaginateText, stripEmoji, stripUndefined, journalPeriod } from './journal-book.util';
+import { bookBlockHtml, BookFrame, BookInput, BookLabels, BookPage, bookPrintCandidates, coverImageKeyOf, COVER_PAGE_INDEX, layoutBook, playSymbolOf, PaginateText, stripEmoji, stripUndefined, journalPeriod, mapFileOf } from './journal-book.util';
 import { localViewDateTime } from './journal-book-i18n';
 import { coverLayout } from './journal-book-cover.util';
 import { parseParentKey, reactionKey } from './journal-feedback.util';
+import { conflictCopyKey } from './journal-conflict.util';
+import { bookMapPlan, detailMapLayers } from './journal-book-map-plan.util';
+import { GIBS_BLUE_MARBLE } from './journal-map.util';
+import { encodeTrack } from '@okr/mobility-tracker-util';
 
 class Sentinel { constructor(public readonly tag: string) {} }
 
@@ -566,5 +570,128 @@ describe('journalPeriod', () => {
     expect(journalPeriod({ startDate: '', endDate: '20260120' })).toBe('20.1.2026');
     expect(journalPeriod({ startDate: '', endDate: '' })).toBe('');
     expect(journalPeriod({})).toBe('');
+  });
+});
+
+describe('map and track sections', () => {
+  it('the map file of a conflict copy stays within the server limit', () => {
+    const copy = conflictCopyKey('123e4567-e89b-12d3-a456-426614174000', '001797000000000-000001-123e4567-e89b-12d3-a456-426614174001');
+    expect(mapFileOf(copy.padEnd(120, 'x'))).toMatch(/^[A-Za-z0-9_-]{1,100}\.jpg$/);
+    expect(mapFileOf(copy)).toMatch(/^[A-Za-z0-9_-]{1,100}\.jpg$/);
+  });
+
+  const line = (points: [number, number][]) => encodeTrack(points.map(([lat, lng], i) => ({ lat, lng, t: i * 60_000 })));
+  const track = (key: string, fields: Record<string, unknown> = {}) => rec('track', key, {
+    journalKey: 'j1', tripKey: 't1', name: 'Gipfel <Nord>', startedAt: '2027-01-02T08:00:00Z', endedAt: '', distanceM: 12_345, durationS: 60, modes: ['foot', 'train'],
+    sections: [{ mode: 'foot', distanceM: 12_345, encoded: line([[47.1, 8.5], [47.2, 8.6]]) }], photos: [], ...fields,
+  });
+  const trackSection = (key: string, footprintKey: string, order: string, trackKey: string) => rec('section', key, { footprintKey, type: 'track', p_track: { trackKey }, order });
+  const mapSection = (key: string, footprintKey: string, order: string, fields: Record<string, unknown> = {}) => rec('section', key, { footprintKey, type: 'map', p_zoom: 12, order, ...fields });
+  const at = { latitude: 47.1, longitude: 8.5 };
+  const mapsOf = (pages: BookPage[]) => pages.flatMap((p) => p.frames).flatMap((f) => (f.kind === 'map' ? [f.file] : []));
+
+  it('a map section is a page of its own, in the section order', () => {
+    const { pages, mapFiles } = layoutBook(input([
+      journal(), fp('f1', '20270102', at), text('t1', 'f1', 'a', '<p>eins</p>'), mapSection('m1', 'f1', 'b'), text('t2', 'f1', 'c', '<p>zwei</p>'),
+    ]));
+    const own = ofFootprint(pages, 'f1');
+    expect(own.map((p) => p.role)).toEqual(['opening', 'map', 'text']);
+    expect(own[1].blockKey).toBe('m1');
+    expect(mapsOf([own[1]])).toEqual(['book-map-m1.jpg']);
+    expect(mapFiles).toContain('book-map-m1.jpg');
+  });
+
+  it('a map section of a footprint without a position is left out', () => {
+    const { pages, mapFiles } = layoutBook(input([journal(), fp('f1', '20270102'), mapSection('m1', 'f1', 'a')]));
+    expect(ofFootprint(pages, 'f1').map((p) => p.role)).toEqual(['opening']);
+    expect(mapFiles).toEqual([]);
+  });
+
+  it('a track section prints its map with name, distance and transport, then its photos', () => {
+    const { pages, mapFiles, stats } = layoutBook(input([
+      journal(), fp('f1', '20270102'), img('i1'), img('i2'), img('i3'),
+      track('trk1', { photos: [{ imageKey: 'i1', lat: 47.1, lng: 8.5, takenAt: 'a' }, { imageKey: 'i2', lat: 47.1, lng: 8.5, takenAt: 'b' }] }),
+      trackSection('s1', 'f1', 'a', 'trk1'),
+    ]));
+    const own = ofFootprint(pages, 'f1');
+    expect(own.map((p) => p.role)).toEqual(['opening', 'map', 'photos']);
+    expect(mapFiles).toEqual(['book-map-s1.jpg']);
+    expect(texts(own[1])).toContain('Gipfel &lt;Nord&gt;');
+    expect(texts(own[1])).toContain('12 km');
+    expect(texts(own[1])).toContain('zu Fuss, Zug');
+    expect(own[2].blockKey).toBe('s1');
+    expect(photoKeys(own)).toEqual(['i1', 'i2']);
+    expect(stats.photos).toBe(2);
+  });
+
+  it('a track photo that an album of the footprint prints already is not printed twice', () => {
+    const { pages } = layoutBook(input([
+      journal(), fp('f1', '20270102'), img('i1'), img('i2'), img('i3'),
+      track('trk1', { photos: ['i1', 'i3'].map((imageKey) => ({ imageKey, lat: 47.1, lng: 8.5, takenAt: imageKey })) }),
+      trackSection('s1', 'f1', 'a', 'trk1'), photos('p1', 'f1', 'b', ['i1', 'i2']),
+    ]));
+    expect(photoKeys(pages).sort()).toEqual(['i1', 'i2', 'i3']);
+  });
+
+  it('a track that is missing, or has no line to draw, prints no map', () => {
+    const { pages } = layoutBook(input([
+      journal(), fp('f1', '20270102'), trackSection('s1', 'f1', 'a', 'gone'),
+      track('trk2', { sections: [{ mode: 'foot', distanceM: 0, encoded: '' }] }), trackSection('s2', 'f1', 'b', 'trk2'),
+    ]));
+    expect(ofFootprint(pages, 'f1').map((p) => p.role)).toEqual(['opening']);
+  });
+
+  it("the track's photos are print candidates", () => {
+    const { state } = input([
+      journal(), fp('f1', '20270102'), img('i1'), track('trk1', { photos: [{ imageKey: 'i1', lat: 1, lng: 1, takenAt: '' }] }), trackSection('s1', 'f1', 'a', 'trk1'),
+    ]);
+    expect(bookPrintCandidates(state, 'j1', new JournalBookModel(), 'bruno').map((i) => i.key)).toEqual(['i1']);
+  });
+
+  it('bookMapPlan: a track draws its recorded lines without joining the sections', () => {
+    const i = input([
+      journal(), fp('f1', '20270102'), trackSection('s1', 'f1', 'a', 'trk1'),
+      track('trk1', { sections: [
+        { mode: 'foot', distanceM: 1, encoded: line([[47.1, 8.5], [47.2, 8.6]]) }, { mode: 'train', distanceM: 1, encoded: line([[47.5, 8.9], [47.6, 9]]) },
+      ] }),
+    ]);
+    const [plan] = bookMapPlan(i.state, 'j1', i.book, layoutBook(i));
+    expect(plan.file).toBe('book-map-s1.jpg');
+    expect(plan.lines).toEqual([[[8.5, 47.1], [8.6, 47.2]], [[8.9, 47.5], [9, 47.6]]]);
+    expect(plan.fit).toEqual(plan.lines?.flat());
+    expect(plan.detail).toBe(true);
+  });
+
+  it('bookMapPlan: a map section shows the footprint at its zoom, with the route only when chosen', () => {
+    const i = input([
+      journal(), fp('f1', '20270102', at), fp('f2', '20270103', { latitude: 47.3, longitude: 8.9 }),
+      mapSection('m1', 'f2', 'a'), mapSection('m2', 'f2', 'b', { p_showRoute: true, p_zoom: 10 }),
+    ]);
+    const plans = bookMapPlan(i.state, 'j1', i.book, layoutBook(i));
+    const m1 = plans.find((p) => p.file === 'book-map-m1.jpg');
+    const m2 = plans.find((p) => p.file === 'book-map-m2.jpg');
+    expect(m1?.stops).toEqual([{ lng: 8.9, lat: 47.3, n: 2 }]);
+    expect(m1?.lines).toEqual([]);
+    expect(m2?.lines?.length).toBe(1);
+    const width = (p: typeof m1) => Math.max(...(p?.fit ?? []).map(([lng]) => lng)) - Math.min(...(p?.fit ?? []).map(([lng]) => lng));
+    expect(width(m2)).toBeCloseTo(4 * width(m1), 6); // two zoom levels further out
+  });
+
+  it('bookMapPlan: the overview and the stretches keep their plan', () => {
+    const i = input([journal(), fp('f1', '20270102', at), fp('f2', '20270103', { latitude: 47.3, longitude: 8.9 })]);
+    const plans = bookMapPlan(i.state, 'j1', i.book, layoutBook(i));
+    expect(plans.map((p) => [p.file, p.detail])).toEqual([['book-map-overview.jpg', undefined], ['book-map-f2.jpg', undefined]]);
+  });
+});
+
+describe('detailMapLayers', () => {
+  const base = [GIBS_BLUE_MARBLE];
+  it('adds swisstopo for a map within Switzerland, once', () => {
+    const layers = detailMapLayers(base, [[8.5, 47.1], [8.6, 47.2]]);
+    expect(layers.map((l) => l.attribution)).toEqual(['Imagery: NASA GIBS', '© swisstopo']);
+  });
+  it('leaves the layers elsewhere, and without positions', () => {
+    expect(detailMapLayers(base, [[-60, -62], [8.5, 47.1]])).toBe(base);
+    expect(detailMapLayers(base, [])).toBe(base);
   });
 });

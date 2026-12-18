@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { JOURNAL_GUEST_TAG } from '@okr/shared-constants';
 
-import { INVITES_PER_AUTHOR_PER_DAY, inviteName, linkedGuestCandidates, mayRelease, normalizeEmail } from './guest-invite.logic';
+import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, linkedGuestCandidates, mayRelease, normalizeEmail } from './guest-invite.logic';
 
 describe('normalizeEmail', () => {
   it('trims and lower-cases', () => expect(normalizeEmail('  Anna@Example.CH ')).toBe('anna@example.ch'));
@@ -27,6 +27,22 @@ describe('mayRelease', () => {
   it('refuses while the link here is live', () => expect(mayRelease({ ...ok, linkHere: 'live' })).toBe(false));
   it('refuses a link in another journal', () => expect(mayRelease({ ...ok, linkInOtherJournal: true })).toBe(false));
   it('refuses a person with no link here', () => expect(mayRelease({ ...ok, linkHere: 'none' })).toBe(false));
+});
+
+describe('isLivePerson / isReleasedGuest', () => {
+  const guest = { tenants: ['bkg'], tags: JOURNAL_GUEST_TAG };
+  it('a live guest of the tenant may get a link', () => {
+    expect(isLivePerson(guest, 'bkg')).toBe(true);
+    expect(isReleasedGuest(guest, 'bkg')).toBe(false);
+  });
+  it('a released guest may not: archived, or detached from the tenant', () => {
+    for (const gone of [{ ...guest, isArchived: true }, { ...guest, tenants: ['scs'] }]) {
+      expect(isLivePerson(gone, 'bkg')).toBe(false);
+      expect(isReleasedGuest(gone, 'bkg')).toBe(true);
+    }
+  });
+  it('an archived member is no released guest', () => expect(isReleasedGuest({ tenants: ['bkg'], tags: '', isArchived: true }, 'bkg')).toBe(false));
+  it('a missing person is not live', () => expect(isLivePerson(undefined, 'bkg')).toBe(false));
 });
 
 describe('inviteName', () => {

@@ -1,11 +1,11 @@
-import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, signal, ViewEncapsulation } from '@angular/core';
-import { IonButton, ModalController } from '@ionic/angular';
+import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, input, signal, ViewEncapsulation } from '@angular/core';
+import { ActionSheetController, IonButton, ModalController } from '@ionic/angular';
 import type * as MapLibre from 'maplibre-gl';
 
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { CLOSING_MS, FlyLeg, FlyStop, FlyTimeline, JournalI18n, JournalTileSource, OPENING_MS } from '@okr/travel-journal-util';
 
-import { addMapLibreStylesheet, loadMapLibre, rasterStyle } from './journal-maplibre';
+import { addMapLibreStylesheet, loadMapLibre, rasterStyle, replaceRasterLayers } from './journal-maplibre';
 
 /**
  * The flyover (spec 1.113 phase 2, design 2026-10-24): a globe flight over the journal's route, opened as a
@@ -14,6 +14,9 @@ import { addMapLibreStylesheet, loadMapLibre, rasterStyle } from './journal-mapl
  * route and closes. MapLibre is imported here, lazily, so no start bundle carries it; its worker and stylesheet
  * are app assets under `assets/maplibre/` (also offline on the iPad).
  */
+/** A base layer the flyover offers: raster tiles only. */
+export interface FlyoverLayer { id: string; label: string; sources: JournalTileSource[] }
+
 const TRANSPORT_ICON: Record<string, string> = { plane: '✈️', ship: '🚢', bus: '🚌', train: '🚆', car: '🚗', bike: '🚲', foot: '🚶', row: '🚣', ski: '⛷️', motorbike: '🏍️' };
 
 /** Cumulative distances along a path (plain degrees — enough to move a marker evenly). */
@@ -65,21 +68,31 @@ function legZoom(path: [number, number][]): number {
     <div class="okr-flyover-title">{{ caption() }}</div>
     <div class="okr-flyover-bar">
       <ion-button size="small" (click)="togglePause()">{{ paused() ? i18n().flyover_resume() : i18n().flyover_pause() }}</ion-button>
+      @if (layers().length > 1) {
+        <ion-button size="small" fill="outline" color="light" [attr.aria-label]="i18n().layer_switch()" (click)="chooseLayer()">{{ layer()?.label }}</ion-button>
+      }
       <ion-button size="small" fill="outline" color="light" (click)="close()">{{ i18n().flyover_skip() }}</ion-button>
     </div>
   `,
 })
 export class JournalFlyover {
   private readonly modalController = inject(ModalController);
+  private readonly actionSheetController = inject(ActionSheetController);
   private readonly el = inject(ElementRef<HTMLElement>);
 
   public readonly timeline = input.required<FlyTimeline>();
-  /** Raster layers (Blue Marble online, or the journal's downloaded tiles); vector layers are ignored. */
-  public readonly tiles = input<JournalTileSource[]>([]);
+  /** The base layers to choose from, the first is shown at the start (flyoverLayers); a switch lasts for this flight. */
+  public readonly layers = input<FlyoverLayer[]>([]);
   public readonly i18n = input.required<JournalI18n>();
 
   protected readonly paused = signal(false);
   protected readonly caption = signal('');
+
+  private readonly chosenId = signal<string | undefined>(undefined);
+  protected readonly layer = computed(() => this.layers().find((l) => l.id === this.chosenId()) ?? this.layers()[0]);
+  private layerSheet?: HTMLIonActionSheetElement;
+  private shownId = '';
+  private styleLoaded = false;
 
   private map?: MapLibre.Map;
   private lib?: typeof MapLibre;
@@ -93,6 +106,7 @@ export class JournalFlyover {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+      void this.layerSheet?.dismiss(); // the flight ended under the open layer choice
       this.map?.remove();
       this.map = undefined;
     });
@@ -108,6 +122,33 @@ export class JournalFlyover {
     }
   }
 
+  /** The choice of base layers; the flight goes on underneath. */
+  protected async chooseLayer(): Promise<void> {
+    const sheet = await this.actionSheetController.create({
+      header: this.i18n().layer_switch(),
+      buttons: [
+        ...this.layers().map((l) => ({ text: l.label, data: l.id, role: l.id === this.layer()?.id ? 'selected' : undefined })),
+        { text: this.i18n().cancel(), role: 'cancel' },
+      ],
+    });
+    if (this.destroyed) return; // the flight ended meanwhile
+    this.layerSheet = sheet;
+    await sheet.present();
+    const { data, role } = await sheet.onDidDismiss<string>();
+    this.layerSheet = undefined;
+    if (this.destroyed || role === 'cancel' || role === 'backdrop' || !data) return;
+    this.chosenId.set(data);
+    this.showLayer();
+  }
+
+  /** Draws the chosen layer below the route; before the style is loaded the switch waits for it. */
+  private showLayer(): void {
+    const layer = this.layer();
+    if (!this.map || !this.styleLoaded || !layer || layer.id === this.shownId) return;
+    this.shownId = layer.id;
+    replaceRasterLayers(this.map, layer.sources, 'route');
+  }
+
   protected async close(): Promise<void> {
     await dismissOverlay(this.modalController, undefined, 'close');
   }
@@ -119,13 +160,19 @@ export class JournalFlyover {
     this.lib = lib;
     const container = (this.el.nativeElement as HTMLElement).querySelector('.okr-flyover-map') as HTMLElement;
     const timeline = this.timeline();
+    this.shownId = this.layer()?.id ?? '';
     const map = new lib.Map({
       container, attributionControl: { compact: true }, interactive: false,
       center: [timeline.start.lng, timeline.start.lat], zoom: 0.8,
-      style: rasterStyle(this.tiles(), '#163a5f', 'globe'),
+      style: rasterStyle(this.layer()?.sources ?? [], '#163a5f', 'globe'),
     });
     this.map = map;
-    map.on('load', () => void this.fly(map, lib, timeline));
+    map.on('load', () => {
+      const flight = this.fly(map, lib, timeline); // adds the route first: the layers are drawn below it
+      this.styleLoaded = true;
+      this.showLayer();
+      void flight;
+    });
   }
 
   private async fly(map: MapLibre.Map, lib: typeof MapLibre, timeline: FlyTimeline): Promise<void> {

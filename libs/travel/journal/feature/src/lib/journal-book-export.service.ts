@@ -6,7 +6,7 @@ import { JournalBookModel } from '@okr/shared-models';
 import { JournalBookExportResult, JournalBookService } from '@okr/travel-journal-data-access';
 // renderBookMap imports MapLibre itself, lazily (journal-maplibre.ts): this static import keeps it out of the start bundle
 import { renderBookMap } from '@okr/travel-journal-ui';
-import { BookLabels, bookMapPlan, JournalState, JournalTileSource, layoutBook, MAP_BACK } from '@okr/travel-journal-util';
+import { BookLabels, bookMapPlan, detailMapLayers, JournalState, JournalTileSource, layoutBook, MAP_BACK } from '@okr/travel-journal-util';
 
 /**
  * The browser side of the book export (design §5.2, §8): the maps the book needs are drawn with MapLibre at 300 dpi and
@@ -41,6 +41,8 @@ export interface BookExportInput {
 }
 
 const MAP_DPI = 300;
+/** Close-ups show a map with names: at 300 dpi they would be printed too small to read. */
+const DETAIL_MAP_DPI = 150;
 /** Upload URLs are valid for 15 minutes: they are fetched for a few maps at a time, just before drawing them. */
 const MAP_BATCH = 8;
 /** As the function's guard (EXPORT_STALE_MS): a running export older than this is considered dead. */
@@ -83,7 +85,13 @@ export class JournalBookExporter {
           let incomplete = false;
           let failed = false;
           try {
-            const map = await renderBookMap({ box: p.box, dpi: MAP_DPI, layers, route: p.route, stops: p.stops, legPath: p.legPath });
+            const tiles = p.detail ? detailMapLayers(layers, p.fit ?? []) : layers;
+            const map = await renderBookMap({
+              box: p.box, dpi: p.detail ? DETAIL_MAP_DPI : MAP_DPI, layers: tiles, route: p.route, stops: p.stops, legPath: p.legPath,
+              lines: p.lines, fit: p.fit, detail: p.detail,
+              // the book's credit line names the journal's layers only: a layer added for this map is credited on it
+              credit: tiles.filter((t) => !layers.some((l) => l.attribution === t.attribution)).map((t) => t.attribution).join(' · ') || undefined,
+            });
             incomplete = map.incomplete;
             await this.bookService.putFile(upload, map.blob);
           } catch (error) {
