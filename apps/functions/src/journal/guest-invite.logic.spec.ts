@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { JOURNAL_GUEST_TAG } from '@okr/shared-constants';
 
-import { INVITES_PER_AUTHOR_PER_DAY, inviteName, mayRelease, normalizeEmail } from './guest-invite.logic';
+import { INVITES_PER_AUTHOR_PER_DAY, inviteName, linkedGuestCandidates, mayRelease, normalizeEmail } from './guest-invite.logic';
 
 describe('normalizeEmail', () => {
   it('trims and lower-cases', () => expect(normalizeEmail('  Anna@Example.CH ')).toBe('anna@example.ch'));
@@ -35,5 +35,22 @@ describe('inviteName', () => {
     expect(inviteName('   ')).toBeUndefined();
     expect(inviteName('x'.repeat(31))).toBeUndefined();
     expect(inviteName(3)).toBeUndefined();
+  });
+});
+
+describe('linkedGuestCandidates', () => {
+  const T = 'scs';
+  const addr = (parentKey: string, extra: Record<string, unknown> = {}) => ({ parentKey, tenants: [T], addressChannel: 'email', ...extra });
+  const links = [{ personKey: 'p2', revokedAt: '2027-01-01T00:00:00Z' }, { personKey: 'p3' }];
+
+  it('only a person holding a link in this journal is a candidate', () => {
+    expect(linkedGuestCandidates([addr('person.p1')], links, T)).toEqual([]);
+  });
+  it('a live link holder comes before one whose link was revoked', () => {
+    expect(linkedGuestCandidates([addr('person.p2'), addr('person.p3')], links, T)).toEqual(['p3', 'p2']);
+  });
+  it('ignores archived, foreign-tenant and non-email rows; each person once', () => {
+    expect(linkedGuestCandidates([addr('person.p3', { isArchived: true }), addr('person.p3', { tenants: ['x'] }), addr('person.p3', { addressChannel: 'phone' })], links, T)).toEqual([]);
+    expect(linkedGuestCandidates([addr('person.p3'), addr('person.p3')], links, T)).toEqual(['p3']);
   });
 });

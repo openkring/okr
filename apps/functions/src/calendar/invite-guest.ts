@@ -16,8 +16,8 @@ import { addInvitedAttendee, mayChangeCalevent } from '@okr/calendar-calevent-ut
 
 import { checkRateLimit } from '../matrix-simple/shared';
 import {
-  alreadyAttending, eventRefusal, guestAddressDoc, guestAvatar, guestInvitationDoc, guestPersonDoc, hasOpenInvitation, mayReuseByEmail,
-  normalizeEmail, pickExistingPerson, validateInviteGuestInput, type AddressHit, type InviteGuestResult,
+  alreadyAttending, eventRefusal, guestAddressDoc, guestAvatar, guestInvitationDoc, guestPersonDoc, hasOpenInvitation, isJournalGuestPerson, mayReuseByEmail,
+  normalizeEmail, pickExistingPerson, preferMember, validateInviteGuestInput, type AddressHit, type InviteGuestResult,
 } from './invite-guest.logic';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -57,14 +57,19 @@ export async function findExistingPerson(db: Firestore, typedEmail: string, tena
   const spellings = [...new Set([normalizeEmail(typedEmail), typedEmail.trim()])];
   const snaps = await Promise.all(spellings.map((e) => db.collection(AddressCollection).where('email', '==', e).get()));
   let hits = snaps.flatMap((s) => s.docs.map((d) => d.data() as AddressHit));
-  // the address row may outlive its person: skip a missing, archived or foreign person and try the next
+  // the address row may outlive its person: skip a missing, archived or foreign person and try the next.
+  // A member wins over a journal-guest copy with the same address (`preferMember`): stop at the first member.
+  const live: { key: string; tags: unknown }[] = [];
   for (let key = pickExistingPerson(hits, tenantId); key; key = pickExistingPerson(hits, tenantId)) {
     const person = key.includes('/') ? undefined : (await db.collection(PersonCollection).doc(key).get()).data();
-    if (person && person['isArchived'] !== true && ((person['tenants'] ?? []) as string[]).includes(tenantId)) return key;
-    const dead = `person.${key}`;
-    hits = hits.filter((h) => h.parentKey !== dead);
+    if (person && person['isArchived'] !== true && ((person['tenants'] ?? []) as string[]).includes(tenantId)) {
+      live.push({ key, tags: person['tags'] });
+      if (!isJournalGuestPerson(person['tags'])) break;
+    }
+    const seen = `person.${key}`;
+    hits = hits.filter((h) => h.parentKey !== seen);
   }
-  return undefined;
+  return preferMember(live);
 }
 
 export const inviteGuestByEmail = onSecureCall('inviteGuestByEmail',

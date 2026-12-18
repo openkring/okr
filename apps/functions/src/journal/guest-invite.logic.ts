@@ -1,5 +1,6 @@
 import { JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
+import { pickExistingPerson, type AddressHit } from '../calendar/invite-guest.logic';
 import { isGuestEmailShape } from './guest.logic';
 
 /** Invitations one author may send per day, across all journals (spec 1.232 §5.7): a guard against a loop or a typo storm, not a quota. */
@@ -34,4 +35,24 @@ export function mayRelease(f: ReleaseFacts): boolean {
 export function inviteName(raw: unknown): string | undefined {
   const name = typeof raw === 'string' ? raw.trim() : '';
   return name.length >= 1 && name.length <= SHORT_NAME_LENGTH ? name : undefined;
+}
+
+/**
+ * The persons to reuse for a re-invite (final review of 1.232): those that already hold a link in THIS journal and
+ * have a live email row of the tenant among `hits` (the address lookup by that email). Live link holders first, then
+ * those whose link was revoked; within each, `pickExistingPerson` order. No oracle: the author already sees these
+ * guests. The caller still checks that the person is live.
+ */
+export function linkedGuestCandidates(hits: AddressHit[], links: { personKey: string; revokedAt?: string }[], tenantId: string): string[] {
+  const liveHolders = new Set(links.filter((l) => !l.revokedAt).map((l) => l.personKey));
+  const holders = new Set(links.map((l) => l.personKey));
+  const ordered: string[] = [];
+  for (const group of [liveHolders, holders]) {
+    let rest = hits.filter((h) => typeof h.parentKey === 'string' && group.has(h.parentKey.slice('person.'.length)));
+    for (let key = pickExistingPerson(rest, tenantId); key; key = pickExistingPerson(rest, tenantId)) {
+      if (!ordered.includes(key)) ordered.push(key);
+      rest = rest.filter((h) => h.parentKey !== `person.${key}`);
+    }
+  }
+  return ordered;
 }

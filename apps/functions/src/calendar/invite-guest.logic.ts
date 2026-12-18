@@ -3,7 +3,7 @@
  * existing person, the event checks and the documents written. No Firestore and no firebase-functions
  * here — `invite-guest.ts` gathers the facts and writes.
  */
-import { COMMENT_LENGTH, EMAIL_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { COMMENT_LENGTH, EMAIL_LENGTH, JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { AddressModel, AvatarInfo, InvitationModel, PersonModel, PrivacyUsage } from '@okr/shared-models';
 import { addIndexElement, getFullName, getCaleventLastDay } from '@okr/shared-util-core';
 
@@ -66,6 +66,20 @@ export function pickExistingPerson(addresses: AddressHit[], tenantId: string): s
     .map((a) => ({ key: a.parentKey.substring(PERSON_PREFIX.length), fav: a.isFavorite === true }))
     .sort((a, b) => (a.fav === b.fav ? a.key.localeCompare(b.key) : a.fav ? -1 : 1));
   return hits[0]?.key;
+}
+
+/** Whether a person's tags (`PersonModel.tags`, comma-separated) mark a guest made by the journal's email invite. */
+export function isJournalGuestPerson(tags: unknown): boolean {
+  return typeof tags === 'string' && tags.split(',').map((t) => t.trim()).includes(JOURNAL_GUEST_TAG);
+}
+
+/**
+ * Among the live persons an email lookup found (in `pickExistingPerson` order), the one to reuse: the first that is
+ * not a journal guest (the journal's email invite makes a tagged copy for authors who may not look up, spec 1.232
+ * R12 — a later lookup must find the real member, not that copy); a tagged one only when nothing else matches.
+ */
+export function preferMember(candidates: { key: string; tags: unknown }[]): string | undefined {
+  return (candidates.find((c) => !isJournalGuestPerson(c.tags)) ?? candidates[0])?.key;
 }
 
 /** A plain object without `okey` (the document id) and without undefined fields (Firestore rejects them). */

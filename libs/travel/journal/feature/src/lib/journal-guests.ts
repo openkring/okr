@@ -11,7 +11,7 @@ import { copyToClipboardDeferred, okrPrompt } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { GuestLinkView, guestErrorOf, InviteUnlistedError, JournalGuestService } from '@okr/travel-journal-data-access';
 import { JournalGuestName, JournalGuestNameModal, NoticeModal } from '@okr/travel-journal-ui';
-import { GuestName, guestLinksWithoutRow, isEmailShape, journalPersonRows, JournalPersonRow, NoticeFormModel, reconciledGuest } from '@okr/travel-journal-util';
+import { GuestName, isEmailShape, journalPersonRows, JournalPersonRow, NoticeFormModel, reconciledGuest, splitGuestLinksWithoutRow } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
 import { JournalStore } from './journal.store';
@@ -87,7 +87,7 @@ export class JournalGuestsSheet {
    * The rows of the «Autoren/Gäste verwalten» modal. Online only — links and emails live behind a callable.
    * Authors: the journal's author list (yourself when nobody was added yet); only co-authors other than the creator
    * and yourself are removable. Guests: a live link of a person who is no longer on the guest list stays visible, so
-   * it can still be blocked: such a person is added to the guest list (spec 1.232 §5.7, `reconcileGuests`). Emails
+   * it can still be blocked; only this session's own unlisted email invite is written (spec 1.232 §5.7, `reconcileGuests`). Emails
    * come from `people()`, which lists authors and guests holding a link (ruling R9): a guest without a link has no
    * email row yet and shows «noch kein Link» rather than the «keine E-Mail» warning.
    */
@@ -107,28 +107,33 @@ export class JournalGuestsSheet {
   }
 
   /**
-   * A live link whose person has no entry in `journal.guests` — an email invite whose link could not be read back,
-   * or an older removal — is added to the guest list, so the author sees the guest and can block the link. Name:
-   * typed in this session, else the person as the client knows it, else «Gast». Returns the added guests; a failed
-   * write still returns the row (the link must stay visible).
+   * The live links whose person has no entry in `journal.guests` (spec 1.232 §5.7). Only this session's own email
+   * invite whose guest record could not be written (`invitedNames`) is added to the guest list, with the typed name.
+   * Every other such link — an older removal, or an entry this device has not synced yet — is a row only (the
+   * person as the client knows it, else «Gast»), still blockable and revocable, and never written: `addGuest`
+   * replaces the whole array from this device's possibly stale view. A failed write still returns the row.
    */
   private async reconcileGuests(journalKey: string, linkList: GuestLinkView[]): Promise<AvatarInfo[]> {
-    const missing = guestLinksWithoutRow(linkList, this.store.guests(journalKey).map((g) => g.key));
-    const added: AvatarInfo[] = [];
-    for (const personKey of missing) {
-      const url = linkList.find((l) => l.personKey === personKey && !l.revokedAt)?.url ?? '';
-      const person = this.appStore.allPersons().find((p) => p.okey === personKey);
-      const guest = reconciledGuest(personKey, this.invitedNames.get(url),
-        person ? { firstName: person.firstName ?? '', lastName: person.lastName ?? '' } : undefined, this.store.i18n.people_guest_placeholder());
+    const placeholder = this.store.i18n.people_guest_placeholder();
+    const { write, show } = splitGuestLinksWithoutRow(linkList, this.store.guests(journalKey).map((g) => g.key), new Set(this.invitedNames.keys()));
+    const rows: AvatarInfo[] = [];
+    for (const { personKey, url } of write) {
+      const guest = reconciledGuest(personKey, this.invitedNames.get(url), this.knownName(personKey), placeholder);
       try {
         await this.store.addGuest(journalKey, guest);
         this.invitedNames.delete(url);
       } catch (error) {
         console.warn('journal: a guest with a link could not be added to the guest list', error);
       }
-      added.push(guest);
+      rows.push(guest);
     }
-    return added;
+    for (const personKey of show) rows.push(reconciledGuest(personKey, undefined, this.knownName(personKey), placeholder));
+    return rows;
+  }
+
+  private knownName(personKey: string): GuestName | undefined {
+    const person = this.appStore.allPersons().find((p) => p.okey === personKey);
+    return person ? { firstName: person.firstName ?? '', lastName: person.lastName ?? '' } : undefined;
   }
 
   public async isOnline(mode: JournalPeopleMode = 'guests'): Promise<boolean> {

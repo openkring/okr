@@ -542,11 +542,15 @@ export class JournalStoryPage {
 
   protected async comment(comment: FeedbackText): Promise<void> {
     this.sending.set(true);
+    let succeeded = false;
     try {
-      await this.run(() => this.store.addComment(comment.parentKey, this.footprintKey(), comment.text));
+      await this.run(async () => {
+        await this.store.addComment(comment.parentKey, this.footprintKey(), comment.text);
+        succeeded = true;
+      });
     } finally {
       this.sending.set(false);
-      comment.done(true);
+      comment.done(succeeded); // a failed comment keeps the author's text in the composer
     }
   }
 

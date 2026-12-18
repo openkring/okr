@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMENT_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { COMMENT_LENGTH, JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { AddressModel, InvitationModel, PersonModel, PrivacyUsage } from '@okr/shared-models';
 import { getPersonIndex } from '@okr/subject-person-util';
 import { getAddressIndex } from '@okr/subject-address-util';
@@ -13,9 +13,11 @@ import {
   guestInvitationDoc,
   guestPersonDoc,
   hasOpenInvitation,
+  isJournalGuestPerson,
   mayReuseByEmail,
   normalizeEmail,
   pickExistingPerson,
+  preferMember,
   validateInviteGuestInput,
   type InviteGuestInput,
 } from './invite-guest.logic';
@@ -104,6 +106,29 @@ describe('pickExistingPerson', () => {
     expect(pickExistingPerson([addr('person.p2'), addr('person.p1')], T)).toBe('p1');
     expect(pickExistingPerson([addr('person.p1'), addr('person.p2', { isFavorite: true })], T)).toBe('p2');
   });
+});
+
+describe('isJournalGuestPerson', () => {
+  it('is true only when the tags hold the journal-guest tag', () => {
+    expect(isJournalGuestPerson(JOURNAL_GUEST_TAG)).toBe(true);
+    expect(isJournalGuestPerson(`@tag.guest, ${JOURNAL_GUEST_TAG}`)).toBe(true);
+    expect(isJournalGuestPerson('@tag.guest')).toBe(false);
+    expect(isJournalGuestPerson(undefined)).toBe(false);
+    expect(isJournalGuestPerson('')).toBe(false);
+  });
+});
+
+describe('preferMember', () => {
+  it('prefers a person without the journal-guest tag over an earlier tagged copy', () => {
+    expect(preferMember([{ key: 'g1', tags: JOURNAL_GUEST_TAG }, { key: 'm1', tags: '' }])).toBe('m1');
+  });
+  it('keeps the given order among members', () => {
+    expect(preferMember([{ key: 'm1', tags: '@tag.guest' }, { key: 'm2', tags: undefined }])).toBe('m1');
+  });
+  it('falls back to a tagged person when nothing else matches', () => {
+    expect(preferMember([{ key: 'g1', tags: JOURNAL_GUEST_TAG }, { key: 'g2', tags: JOURNAL_GUEST_TAG }])).toBe('g1');
+  });
+  it('is undefined for no candidates', () => expect(preferMember([])).toBeUndefined());
 });
 
 describe('guestPersonDoc', () => {
