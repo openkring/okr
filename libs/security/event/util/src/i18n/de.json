@@ -108,7 +108,7 @@
     "encryptedContent": "Lesbare Inhalte wurden durch unlesbare ersetzt",
     "recoveryTampering": "Sicherungen oder Protokolle wurden verändert oder gelöscht",
     "iamChange": "Zugriffsrechte im Projekt wurden erweitert",
-    "exfiltration": "Datenbank wurde von einer nicht vorgesehenen Stelle exportiert",
+    "exfiltration": "Daten wurden in ungewöhnlichem Umfang gelesen oder exportiert",
     "canary": "Auf einen Köder-Eintrag wurde zugegriffen",
     "rulesRelease": "Neue Zugriffsregeln wurden veröffentlicht",
     "functionDeploy": "Eine Funktion wurde ausserhalb einer Veröffentlichung geändert",
@@ -195,8 +195,43 @@
       "placeholder": "Was hast du festgestellt?",
       "save": "Notiz speichern"
     },
+    "lock": {
+      "lockedBy": "Nur-Lesen-Modus seit {since}, gesetzt von {by}.",
+      "lockedAuto": "Nur-Lesen-Modus seit {since}, automatisch gesetzt. Auslöser: {rule}.",
+      "lockedAutoPlain": "Nur-Lesen-Modus seit {since}, automatisch gesetzt.",
+      "lockedPlain": "Nur-Lesen-Modus seit {since}.",
+      "sinceUnknown": "unbekannter Zeit",
+      "byOperator": "einem Betreiberkonto",
+      "reason": "Grund: {reason}",
+      "open": "Alle können wie gewohnt speichern.",
+      "unknown": "Es ist gerade nicht bekannt, ob das Speichern gesperrt ist.",
+      "loading": "Es wird geprüft, ob das Speichern gesperrt ist.",
+      "lock": "Nur lesen",
+      "unlock": "Schreiben wieder erlauben",
+      "lockConfirm": "Damit kann in allen Apps niemand ausser dir etwas speichern. Lesen und Anmelden gehen weiterhin. Das gilt, bis du das Schreiben wieder erlaubst.",
+      "unlockConfirm": "Damit können alle wieder speichern. Läuft eine grosse Löschung noch, wird das Projekt erneut gesperrt. Öffne für eine geplante Aufräumarbeit zuerst ein Wartungsfenster.",
+      "reasonLabel": "Grund",
+      "reasonPlaceholder": "Warum änderst du das?",
+      "result": {
+        "locked": "Das Speichern ist jetzt für alle ausser dir gesperrt.",
+        "unlocked": "Alle können wieder speichern.",
+        "alreadyLocked": "Das Speichern war schon gesperrt. Dein neuer Grund wurde nicht gespeichert.",
+        "alreadyOpen": "Das Speichern war schon erlaubt. Dein Grund wurde nicht gespeichert."
+      }
+    },
+    "report": {
+      "download": "Forensik-Bericht herunterladen",
+      "running": "Der Bericht wird erstellt. Das kann ein paar Minuten dauern. Lass dieses Fenster so lange offen.",
+      "ready": "Der Bericht ist erstellt und wird heruntergeladen.",
+      "checksum": "Prüfsumme der Datei (SHA-256). Notiere sie dir: Damit lässt sich später zeigen, dass der Bericht unverändert ist.",
+      "copy": "Prüfsumme kopieren",
+      "failed": "Der Bericht konnte nicht erstellt werden. Bitte versuch es nochmals.",
+      "timeout": "Das hat zu lange gedauert. Im Verlauf steht, ob der Bericht trotzdem erstellt wurde.",
+      "openFailed": "Der Bericht ist erstellt, liess sich aber nicht herunterladen. Bitte erstelle ihn nochmals."
+    },
     "validation": {
-      "noteRequired": "Bitte schreib eine Notiz."
+      "noteRequired": "Bitte schreib eine Notiz.",
+      "reasonRequired": "Bitte gib einen Grund an."
     }
   }
 }

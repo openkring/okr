@@ -1,11 +1,14 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { Observable } from 'rxjs';
 
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
+import type { SecurityLockSnapshot } from '@okr/security-event-util';
 import {
-  SecurityActivityCollection, SecurityEventCollection, SecurityEventHistoryCollection,
+  SecurityActivityCollection, SecurityEventCollection, SecurityEventHistoryCollection, SecurityLockCollection,
 } from '@okr/shared-models';
 import type {
   SecurityActivityModel, SecurityEventHistoryEntry, SecurityEventModel,
@@ -32,6 +35,35 @@ export interface HandleSecurityEventResponse {
   brokenAt?: number;
 }
 
+export interface SetSecurityLockRequest {
+  readOnly: boolean;
+  /** 1 to 500 characters */
+  reason: string;
+}
+
+export interface SetSecurityLockResponse {
+  ok: boolean;
+  /** false when that state held already: the new reason was not stored */
+  changed: boolean;
+}
+
+export interface ExportSecurityReportRequest {
+  eventKeys: string[];
+}
+
+export interface ExportSecurityReportResponse {
+  path: string;
+  /** of the ZIP */
+  sha256: string;
+  sizeBytes: number;
+  /** signed link that downloads the ZIP, valid for 5 minutes */
+  downloadUrl: string;
+  expiresAt: string;
+}
+
+/** As long as the function may run (timeoutSeconds 300); the default of the SDK is 70 s. */
+const REPORT_TIMEOUT_MS = 300_000;
+
 /** A case-history entry with its document id (`000001`…). */
 export type SecurityEventHistoryRow = SecurityEventHistoryEntry & { okey: string };
 
@@ -43,6 +75,10 @@ export type SecurityEventHistoryRow = SecurityEventHistoryEntry & { okey: string
 export class SecurityEventService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
+
+  private readonly _isReportRunning = signal(false);
+  /** true while a forensic report is being made; here, so that it also holds after the detail was closed and opened again */
+  public readonly isReportRunning = this._isReportRunning.asReadonly();
 
   private get functions() {
     const fns = getFunctions(activeFirebaseApp(), 'europe-west6');
@@ -88,5 +124,39 @@ export class SecurityEventService {
     const callable = httpsCallable<HandleSecurityEventRequest, HandleSecurityEventResponse>(this.functions, 'handleSecurityEvent');
     const result = await callable(req);
     return result.data;
+  }
+
+  /** The project write lock, live, with what is needed to tell «no lock» from «could not be read» (`securityLockStateOf`). */
+  public lock(): Observable<SecurityLockSnapshot> {
+    return this.firestoreService.searchDataWithMeta<SecurityLockSnapshot['items'][number]>(SecurityLockCollection, [], 'none');
+  }
+
+  /** Locks every client write of the project, or opens them again; throws the callable's error. */
+  public async setLock(req: SetSecurityLockRequest): Promise<SetSecurityLockResponse> {
+    const callable = httpsCallable<SetSecurityLockRequest, SetSecurityLockResponse>(this.functions, 'setSecurityLock');
+    return (await callable(req)).data;
+  }
+
+  /** Makes the forensic report of an event; undefined when one is being made already. Throws the callable's error. */
+  public async exportReport(eventKey: string): Promise<ExportSecurityReportResponse | undefined> {
+    if (this._isReportRunning()) return undefined;
+    this._isReportRunning.set(true);
+    try {
+      const callable = httpsCallable<ExportSecurityReportRequest, ExportSecurityReportResponse>(
+        this.functions, 'exportSecurityReport', { timeout: REPORT_TIMEOUT_MS });
+      return (await callable({ eventKeys: [eventKey] })).data;
+    } finally {
+      this._isReportRunning.set(false);
+    }
+  }
+
+  /**
+   * Downloads the file behind a signed link. The link answers with `Content-Disposition: attachment`, so navigating the
+   * same tab leaves the page in place. It needs neither a user gesture (a `window.open` after the await is blocked) nor a
+   * CSP entry or CORS (a fetch would). The native app hands the link to the in-app browser.
+   */
+  public async downloadReport(downloadUrl: string): Promise<void> {
+    if (Capacitor.isNativePlatform()) await Browser.open({ url: downloadUrl });
+    else window.location.assign(downloadUrl);
   }
 }

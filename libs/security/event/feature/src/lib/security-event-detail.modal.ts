@@ -1,22 +1,22 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, resource } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, resource, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   ActionSheetController, ActionSheetOptions, AlertController, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
-  IonChip, IonCol, IonContent, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, ModalController, ToastController,
+  IonChip, IonCol, IonContent, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, IonSpinner, ModalController, ToastController,
 } from '@ionic/angular';
 import { of } from 'rxjs';
 
 import { SecurityEventService } from '@okr/security-event-data-access';
-import { SecurityEventNoteModal } from '@okr/security-event-ui';
 import {
   activityWindow, availableSecurityActions, formatIsoDateTime, formatStoreDateTime, needsSecurityConfirm,
   SECURITY_EVENT_I18N_KEYS, SECURITY_EVENT_PAGE_I18N_KEYS, securityActionErrorKey, SecurityEventI18n, SecurityEventPageI18n,
-  SecurityOperatorAction, securityEventSubject, severityColor, sortActivitiesNewestFirst, sortHistoryNewestFirst,
+  securityActorOf, SecurityOperatorAction, securityEventSubject, securityReportErrorKey, severityColor, sortActivitiesNewestFirst,
+  sortHistoryNewestFirst,
 } from '@okr/security-event-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { Header, Spinner } from '@okr/shared-ui';
+import { ButtonCopy, Header, Spinner } from '@okr/shared-ui';
 import {
   confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, resourceParams, showToast,
 } from '@okr/shared-util-angular';
@@ -45,15 +45,16 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    Header, Spinner, SvgIconPipe,
+    Header, Spinner, ButtonCopy, SvgIconPipe,
     IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonGrid, IonRow, IonCol, IonLabel, IonNote,
-    IonChip, IonList, IonItem, IonButton, IonIcon,
+    IonChip, IonList, IonItem, IonButton, IonIcon, IonSpinner,
   ],
   styles: [`
     .field-label { opacity: 0.7; }
     ion-col { word-break: break-word; }
     .verified { color: var(--ion-color-success); font-weight: 600; }
     .broken { color: var(--ion-color-danger); font-weight: 600; }
+    .checksum { font-family: monospace; word-break: break-all; user-select: text; }
     .small { font-size: 0.85em; }
   `],
   template: `
@@ -82,6 +83,26 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
               <ion-icon slot="start" src="{{ 'ellipsis-vertical' | svgIcon }}" />
               {{ i18n.detail_actions() }}
             </ion-button>
+            <ion-button fill="outline" [disabled]="isReportRunning()" (click)="downloadReport()">
+              @if (isReportRunning()) {
+                <ion-spinner slot="start" name="crescent" />
+              } @else {
+                <ion-icon slot="start" src="{{ 'download' | svgIcon }}" />
+              }
+              {{ i18n.report_download() }}
+            </ion-button>
+            <div role="status">
+              @if (isReportRunning()) {
+                <p>{{ i18n.report_running() }}</p>
+              } @else if (reportText(); as text) {
+                <p>{{ text }}</p>
+              }
+            </div>
+            @if (checksum(); as sum) {
+              <p class="small">{{ i18n.report_checksum() }}</p>
+              <p class="checksum">{{ sum }}</p>
+              <okr-button-copy [i18n]="{}" [value]="sum" [label]="i18n.report_copy()" />
+            }
           </ion-card-content>
         </ion-card>
 
@@ -112,7 +133,7 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
                   <ion-item>
                     <ion-label class="ion-text-wrap">
                       <h3>{{ h.text || h.kind }}</h3>
-                      <p class="small">{{ formatIso(h.at) }} · {{ h.by }}</p>
+                      <p class="small">{{ formatIso(h.at) }} · {{ actorLabel(h.by) }}</p>
                     </ion-label>
                   </ion-item>
                 }
@@ -244,6 +265,38 @@ export class SecurityEventDetailModal {
 
   protected readonly formatIso = formatIsoDateTime;
 
+  protected readonly isReportRunning = this.service.isReportRunning;
+  /** the outcome of the last report of this event, and the checksum of its file */
+  protected readonly reportText = signal('');
+  protected readonly checksum = signal('');
+
+  /** Makes the forensic report of this event and downloads it (spec 1.228 §6.3). */
+  protected async downloadReport(): Promise<void> {
+    if (this.isReportRunning()) return;
+    this.reportText.set('');
+    this.checksum.set('');
+    try {
+      const report = await this.service.exportReport(this.eventKey());
+      if (!report) return;
+      this.checksum.set(report.sha256);
+      this.reportText.set(this.i18n.report_ready());
+      await this.service.downloadReport(report.downloadUrl);
+    } catch (error) {
+      // never the error itself: it could hold the signed link
+      console.error('SecurityEventDetailModal.downloadReport', (error as { code?: unknown } | undefined)?.code);
+      this.reportText.set(this.checksum() ? this.i18n.report_open_failed() : this.i18n[securityReportErrorKey(error)]());
+    }
+  }
+
+  /** Who wrote a history entry: the label of the rule for an automatic lock, the own name; the trail keeps any other account exact. */
+  protected actorLabel(by: string): string {
+    const actor = securityActorOf(by);
+    if (actor.kind === 'auto') return this.ruleLabel(actor.rule);
+    const user = this.appStore.currentUser();
+    const isSelf = actor.kind === 'user' && actor.uid === this.appStore.fbUser()?.uid;
+    return (isSelf && user && getFullName(user.firstName, user.lastName)) || by;
+  }
+
   protected label<T extends string>(labels: Record<T, () => string>, value: T): string {
     return labels[value]?.() ?? value;
   }
@@ -304,6 +357,8 @@ export class SecurityEventDetailModal {
   }
 
   private async askNote(): Promise<string | undefined> {
+    // dynamic like the lock modal in the list store: one lib is loaded one way
+    const { SecurityEventNoteModal } = await import('@okr/security-event-ui');
     const modal = await this.modalController.create({ component: SecurityEventNoteModal });
     await modal.present();
     const { data, role } = await modal.onDidDismiss<{ note: string }>();

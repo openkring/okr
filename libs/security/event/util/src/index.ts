@@ -10,3 +10,5 @@ export * from './lib/trigger-rules';
 export * from './lib/denial-rules';
 export * from './lib/ransomware-rules';
 export * from './lib/audit-entry';
+export * from './lib/security-lock.util';
+export * from './lib/security-lock.validations';

@@ -108,7 +108,7 @@
     "encryptedContent": "Un contenuto leggibile è stato sostituito da uno illeggibile",
     "recoveryTampering": "Backup o registri sono stati modificati o eliminati",
     "iamChange": "I diritti di accesso del progetto sono stati ampliati",
-    "exfiltration": "Il database è stato esportato da un soggetto inatteso",
+    "exfiltration": "È stata letta o esportata una quantità insolita di dati",
     "canary": "È stato aperto un elemento esca",
     "rulesRelease": "Sono state pubblicate nuove regole di accesso",
     "functionDeploy": "Una funzione è stata modificata al di fuori di una pubblicazione",
@@ -195,8 +195,43 @@
       "placeholder": "Che cosa hai notato?",
       "save": "Salva la nota"
     },
+    "lock": {
+      "lockedBy": "Modalità di sola lettura dal {since}, attivata da {by}.",
+      "lockedAuto": "Modalità di sola lettura dal {since}, attivata automaticamente. Causa: {rule}.",
+      "lockedAutoPlain": "Modalità di sola lettura dal {since}, attivata automaticamente.",
+      "lockedPlain": "Modalità di sola lettura dal {since}.",
+      "sinceUnknown": "momento sconosciuto",
+      "byOperator": "un account del gestore",
+      "reason": "Motivo: {reason}",
+      "open": "Tutti possono salvare come al solito.",
+      "unknown": "Al momento non si sa se il salvataggio è bloccato.",
+      "loading": "Verifica in corso: il salvataggio è bloccato?",
+      "lock": "Sola lettura",
+      "unlock": "Consentire di nuovo il salvataggio",
+      "lockConfirm": "Nessuno tranne te potrà salvare qualcosa, in nessuna app. Leggere e accedere resta possibile. Questo vale finché non consenti di nuovo il salvataggio.",
+      "unlockConfirm": "Tutti potranno di nuovo salvare. Se è ancora in corso una grande eliminazione, il progetto viene bloccato di nuovo. Per una pulizia prevista, apri prima una finestra di manutenzione.",
+      "reasonLabel": "Motivo",
+      "reasonPlaceholder": "Perché fai questa modifica?",
+      "result": {
+        "locked": "Ora il salvataggio è bloccato per tutti tranne te.",
+        "unlocked": "Tutti possono di nuovo salvare.",
+        "alreadyLocked": "Il salvataggio era già bloccato. Il tuo nuovo motivo non è stato memorizzato.",
+        "alreadyOpen": "Il salvataggio era già consentito. Il tuo motivo non è stato memorizzato."
+      }
+    },
+    "report": {
+      "download": "Scaricare il rapporto forense",
+      "running": "Il rapporto è in fase di creazione. Può richiedere qualche minuto. Nel frattempo lascia aperta questa finestra.",
+      "ready": "Il rapporto è stato creato e viene scaricato.",
+      "checksum": "Somma di controllo del file (SHA-256). Annotala: permette di dimostrare in seguito che il rapporto non è stato modificato.",
+      "copy": "Copiare la somma di controllo",
+      "failed": "Non è stato possibile creare il rapporto. Riprova.",
+      "timeout": "Ci è voluto troppo tempo. La cronologia mostra se il rapporto è stato creato comunque.",
+      "openFailed": "Il rapporto è stato creato, ma non è stato possibile scaricarlo. Crealo di nuovo."
+    },
     "validation": {
-      "noteRequired": "Scrivi una nota, per favore."
+      "noteRequired": "Scrivi una nota, per favore.",
+      "reasonRequired": "Indica un motivo, per favore."
     }
   }
 }

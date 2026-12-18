@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import {
-  IonChip, IonCol, IonContent, IonGrid, IonHeader, IonInput, IonLabel, IonMenuButton, IonButtons, IonNote, IonRow,
+  IonButton, IonChip, IonCol, IonIcon, IonContent, IonGrid, IonHeader, IonInput, IonLabel, IonMenuButton, IonButtons, IonNote, IonRow,
   IonSelect, IonSelectOption, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
@@ -9,6 +9,7 @@ import {
   severityColor, storeDateToInput,
 } from '@okr/security-event-util';
 import type { SecurityEventModel } from '@okr/shared-models';
+import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 
 import { SecurityEventStore } from './security-event.store';
@@ -16,16 +17,17 @@ import { SecurityEventStore } from './security-event.store';
 /**
  * «Betreiber › Sicherheit» (spec 1.228 §6.2), route `/operator/security` in bka-app: the security events of every
  * tenant, newest first, filtered by severity, type, status, date range and free text. The header shows the open
- * high and medium events. A row opens the detail; so does the push deep link `/operator/security/:eventKey`.
+ * high and medium events, and below it whether the project is locked for writing, with the switch for it. A row opens
+ * the detail; so does the push deep link `/operator/security/:eventKey`.
  * Operator only (isOperator); anybody else sees a notice and no query is opened.
  */
 @Component({
   selector: 'okr-security-event-list',
   standalone: true,
   imports: [
-    Spinner, EmptyList, ListFilter,
+    Spinner, EmptyList, ListFilter, SvgIconPipe,
     IonHeader, IonToolbar, IonButtons, IonTitle, IonMenuButton, IonContent, IonGrid, IonRow, IonCol, IonLabel,
-    IonChip, IonNote, IonSelect, IonSelectOption, IonInput,
+    IonChip, IonNote, IonSelect, IonSelectOption, IonInput, IonButton, IonIcon,
   ],
   providers: [SecurityEventStore],
   styles: [`
@@ -38,6 +40,12 @@ import { SecurityEventStore } from './security-event.store';
     .severity.primary { border-left-color: var(--ion-color-primary); }
     .filters ion-select, .filters ion-input { min-width: 130px; }
     .filters { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 0 12px; }
+    .lock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; background: var(--ion-background-color, #fff); }
+    .lock.danger { background: var(--ion-color-danger); color: var(--ion-color-danger-contrast); }
+    .lock.warning { background: var(--ion-color-warning); color: var(--ion-color-warning-contrast); }
+    .lock-text { flex: 1 1 240px; word-break: break-word; }
+    .lock-text span { display: block; white-space: pre-line; }
+    .lock ion-button { --color: currentColor; --border-color: currentColor; }
     .counts { font-size: 0.8em; opacity: 0.9; }
   `],
   template: `
@@ -50,6 +58,23 @@ import { SecurityEventStore } from './security-event.store';
         </ion-title>
       </ion-toolbar>
       @if (store.isOperator()) {
+        @let lock = store.lockBanner();
+        <div class="lock" [class.danger]="lock.tone === 'danger'" [class.warning]="lock.tone === 'warning'">
+          <div class="lock-text" role="status">
+            @if (lock.tone === 'danger') { <strong>{{ lock.text }}</strong> } @else { {{ lock.text }} }
+            @if (lock.reason) { <span>{{ lock.reason }}</span> }
+          </div>
+          @if (lock.canLock) {
+            <ion-button size="small" fill="outline" [disabled]="store.isSettingLock()" (click)="store.setLock(true)">
+              <ion-icon slot="start" src="{{ 'lock-closed' | svgIcon }}" />{{ i18n.lock_lock() }}
+            </ion-button>
+          }
+          @if (lock.canUnlock) {
+            <ion-button size="small" fill="outline" [disabled]="store.isSettingLock()" (click)="store.setLock(false)">
+              <ion-icon slot="start" src="{{ 'lock-open' | svgIcon }}" />{{ i18n.lock_unlock() }}
+            </ion-button>
+          }
+        </div>
         <okr-list-filter (searchTermChanged)="store.setSearchTerm($event)" [showIcons]="false" />
         <ion-toolbar>
           <div class="filters">

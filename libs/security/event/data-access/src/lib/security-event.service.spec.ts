@@ -1,12 +1,26 @@
 import { Injector } from '@angular/core';
 import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 
 import { securityActivityQuery, securityEventListQuery, securityEventOpenQuery } from './security-event.query';
 import { SecurityEventService } from './security-event.service';
+
+const native = vi.hoisted(() => ({ isNative: false, open: vi.fn() }));
+vi.mock('@capacitor/core', async (original) => ({
+  ...(await original<typeof import('@capacitor/core')>()), Capacitor: { isNativePlatform: () => native.isNative },
+}));
+vi.mock('@capacitor/browser', () => ({ Browser: { open: native.open } }));
+
+const fns = vi.hoisted(() => ({ call: vi.fn(), httpsCallable: vi.fn() }));
+vi.mock('firebase/functions', async (original) => ({
+  ...(await original<typeof import('firebase/functions')>()), getFunctions: () => 'functions', httpsCallable: fns.httpsCallable,
+}));
+vi.mock('@okr/shared-config', async (original) => ({
+  ...(await original<typeof import('@okr/shared-config')>()), activeFirebaseApp: () => 'app',
+}));
 
 const NONE = { status: 'all', severity: 'all', from: '', to: '' } as const;
 
@@ -55,17 +69,24 @@ describe('securityEventOpenQuery / securityActivityQuery', () => {
 });
 
 describe('SecurityEventService', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    native.isNative = false;
+    fns.httpsCallable.mockReturnValue(fns.call);
+  });
+
   function setup() {
     const searchData = vi.fn(() => of([]));
     const readModel = vi.fn(() => of(undefined));
+    const searchDataWithMeta = vi.fn(() => of({ items: [], fromCache: false, failed: false }));
     const injector = Injector.create({
       providers: [
         { provide: ENV, useValue: { useEmulators: false } },
-        { provide: FirestoreService, useValue: { searchData, readModel } },
+        { provide: FirestoreService, useValue: { searchData, readModel, searchDataWithMeta } },
         { provide: SecurityEventService, useClass: SecurityEventService },
       ],
     });
-    return { service: injector.get(SecurityEventService), searchData, readModel };
+    return { service: injector.get(SecurityEventService), searchData, readModel, searchDataWithMeta };
   }
 
   it('lists security-events newest first with the built query', () => {
@@ -101,5 +122,58 @@ describe('SecurityEventService', () => {
     const { service, readModel } = setup();
     service.read('ev1');
     expect(readModel).toHaveBeenCalledWith('security-events', 'ev1');
+  });
+
+  it('reads the lock live with its metadata, without an order (a lock doc may lack any field)', () => {
+    const { service, searchDataWithMeta } = setup();
+    service.lock();
+    expect(searchDataWithMeta).toHaveBeenCalledWith('security', [], 'none');
+  });
+
+  it('sets the lock', async () => {
+    fns.call.mockResolvedValue({ data: { ok: true, changed: false } });
+    const { service } = setup();
+    expect(await service.setLock({ readOnly: true, reason: 'Test' })).toEqual({ ok: true, changed: false });
+    expect(fns.httpsCallable).toHaveBeenCalledWith('functions', 'setSecurityLock');
+    expect(fns.call).toHaveBeenCalledWith({ readOnly: true, reason: 'Test' });
+  });
+
+  it('makes one report at a time, with the timeout of the function', async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    fns.call.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const { service } = setup();
+    const first = service.exportReport('ev1');
+    expect(service.isReportRunning()).toBe(true);
+    expect(await service.exportReport('ev1')).toBeUndefined();
+    finish({ data: { sha256: 'abc' } });
+    expect(await first).toEqual({ sha256: 'abc' });
+    expect(service.isReportRunning()).toBe(false);
+    expect(fns.call).toHaveBeenCalledTimes(1);
+    expect(fns.call).toHaveBeenCalledWith({ eventKeys: ['ev1'] });
+    expect(fns.httpsCallable).toHaveBeenCalledWith('functions', 'exportSecurityReport', { timeout: 300_000 });
+  });
+
+  it('can make another report after a failed one', async () => {
+    fns.call.mockRejectedValue(new Error('x'));
+    const { service } = setup();
+    await expect(service.exportReport('ev1')).rejects.toThrow('x');
+    expect(service.isReportRunning()).toBe(false);
+  });
+
+  it('downloads in the same tab, in the native app through the in-app browser', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('window', { location: { assign } });
+    try {
+      const { service } = setup();
+      await service.downloadReport('https://storage.googleapis.com/x');
+      expect(assign).toHaveBeenCalledWith('https://storage.googleapis.com/x');
+      expect(native.open).not.toHaveBeenCalled();
+      native.isNative = true;
+      await service.downloadReport('https://storage.googleapis.com/y');
+      expect(native.open).toHaveBeenCalledWith({ url: 'https://storage.googleapis.com/y' });
+      expect(assign).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

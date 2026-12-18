@@ -108,7 +108,7 @@
     "encryptedContent": "Readable content was replaced by unreadable content",
     "recoveryTampering": "Backups or logs were changed or deleted",
     "iamChange": "Access rights in the project were extended",
-    "exfiltration": "The database was exported by an unexpected party",
+    "exfiltration": "An unusual amount of data was read or exported",
     "canary": "A decoy entry was accessed",
     "rulesRelease": "New access rules were published",
     "functionDeploy": "A function was changed outside a release",
@@ -195,8 +195,43 @@
       "placeholder": "What did you find?",
       "save": "Save note"
     },
+    "lock": {
+      "lockedBy": "Read-only mode since {since}, set by {by}.",
+      "lockedAuto": "Read-only mode since {since}, set automatically. Trigger: {rule}.",
+      "lockedAutoPlain": "Read-only mode since {since}, set automatically.",
+      "lockedPlain": "Read-only mode since {since}.",
+      "sinceUnknown": "an unknown time",
+      "byOperator": "an operator account",
+      "reason": "Reason: {reason}",
+      "open": "Everyone can save as usual.",
+      "unknown": "It is currently not known whether saving is blocked.",
+      "loading": "Checking whether saving is blocked.",
+      "lock": "Read only",
+      "unlock": "Allow saving again",
+      "lockConfirm": "Nobody but you will be able to save anything in any app. Reading and signing in still work. This stays in place until you allow saving again.",
+      "unlockConfirm": "Everyone will be able to save again. If a large deletion is still running, the project is locked again. For a planned clean-up, open a maintenance window first.",
+      "reasonLabel": "Reason",
+      "reasonPlaceholder": "Why are you changing this?",
+      "result": {
+        "locked": "Saving is now blocked for everyone but you.",
+        "unlocked": "Everyone can save again.",
+        "alreadyLocked": "Saving was already blocked. Your new reason was not stored.",
+        "alreadyOpen": "Saving was already allowed. Your reason was not stored."
+      }
+    },
+    "report": {
+      "download": "Download forensic report",
+      "running": "The report is being created. This can take a few minutes. Keep this window open until then.",
+      "ready": "The report has been created and is being downloaded.",
+      "checksum": "Checksum of the file (SHA-256). Write it down: it lets you show later that the report is unchanged.",
+      "copy": "Copy checksum",
+      "failed": "The report could not be created. Please try again.",
+      "timeout": "This took too long. The history shows whether the report was created anyway.",
+      "openFailed": "The report was created but could not be downloaded. Please create it again."
+    },
     "validation": {
-      "noteRequired": "Please write a note."
+      "noteRequired": "Please write a note.",
+      "reasonRequired": "Please enter a reason."
     }
   }
 }

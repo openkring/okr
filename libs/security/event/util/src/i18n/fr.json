@@ -108,7 +108,7 @@
     "encryptedContent": "Un contenu lisible a été remplacé par un contenu illisible",
     "recoveryTampering": "Des sauvegardes ou des journaux ont été modifiés ou supprimés",
     "iamChange": "Les droits d'accès du projet ont été étendus",
-    "exfiltration": "La base de données a été exportée par un acteur inattendu",
+    "exfiltration": "Une quantité inhabituelle de données a été lue ou exportée",
     "canary": "Une entrée leurre a été consultée",
     "rulesRelease": "De nouvelles règles d'accès ont été publiées",
     "functionDeploy": "Une fonction a été modifiée en dehors d'une publication",
@@ -195,8 +195,43 @@
       "placeholder": "Qu'as-tu constaté ?",
       "save": "Enregistrer la note"
     },
+    "lock": {
+      "lockedBy": "Mode lecture seule depuis {since}, activé par {by}.",
+      "lockedAuto": "Mode lecture seule depuis {since}, activé automatiquement. Déclencheur : {rule}.",
+      "lockedAutoPlain": "Mode lecture seule depuis {since}, activé automatiquement.",
+      "lockedPlain": "Mode lecture seule depuis {since}.",
+      "sinceUnknown": "un moment inconnu",
+      "byOperator": "un compte d'exploitant",
+      "reason": "Raison : {reason}",
+      "open": "Tout le monde peut enregistrer comme d'habitude.",
+      "unknown": "On ne sait pas pour le moment si l'enregistrement est bloqué.",
+      "loading": "Vérification en cours : l'enregistrement est-il bloqué ?",
+      "lock": "Lecture seule",
+      "unlock": "Autoriser à nouveau l'enregistrement",
+      "lockConfirm": "Plus personne sauf toi ne pourra enregistrer quoi que ce soit, dans aucune app. La lecture et la connexion restent possibles. Cela dure jusqu'à ce que tu autorises à nouveau l'enregistrement.",
+      "unlockConfirm": "Tout le monde pourra à nouveau enregistrer. Si une grande suppression est encore en cours, le projet sera de nouveau bloqué. Pour un nettoyage prévu, ouvre d'abord une fenêtre de maintenance.",
+      "reasonLabel": "Raison",
+      "reasonPlaceholder": "Pourquoi fais-tu ce changement ?",
+      "result": {
+        "locked": "L'enregistrement est maintenant bloqué pour tout le monde sauf toi.",
+        "unlocked": "Tout le monde peut à nouveau enregistrer.",
+        "alreadyLocked": "L'enregistrement était déjà bloqué. Ta nouvelle raison n'a pas été conservée.",
+        "alreadyOpen": "L'enregistrement était déjà autorisé. Ta raison n'a pas été conservée."
+      }
+    },
+    "report": {
+      "download": "Télécharger le rapport forensique",
+      "running": "Le rapport est en cours de création. Cela peut prendre quelques minutes. Laisse cette fenêtre ouverte d'ici là.",
+      "ready": "Le rapport est créé et en cours de téléchargement.",
+      "checksum": "Somme de contrôle du fichier (SHA-256). Note-la : elle permet de montrer plus tard que le rapport n'a pas été modifié.",
+      "copy": "Copier la somme de contrôle",
+      "failed": "Le rapport n'a pas pu être créé. Réessaie.",
+      "timeout": "Cela a pris trop de temps. L'historique indique si le rapport a tout de même été créé.",
+      "openFailed": "Le rapport est créé, mais n'a pas pu être téléchargé. Crée-le à nouveau."
+    },
     "validation": {
-      "noteRequired": "Écris une note, s'il te plaît."
+      "noteRequired": "Écris une note, s'il te plaît.",
+      "reasonRequired": "Indique une raison, s'il te plaît."
     }
   }
 }

@@ -108,7 +108,7 @@
     "encryptedContent": "Un contenido legible fue sustituido por uno ilegible",
     "recoveryTampering": "Se modificaron o eliminaron copias de seguridad o registros",
     "iamChange": "Se ampliaron los derechos de acceso del proyecto",
-    "exfiltration": "La base de datos fue exportada por un actor inesperado",
+    "exfiltration": "Se leyó o exportó una cantidad inusual de datos",
     "canary": "Se accedió a una entrada señuelo",
     "rulesRelease": "Se publicaron nuevas reglas de acceso",
     "functionDeploy": "Se cambió una función fuera de una publicación",
@@ -195,8 +195,43 @@
       "placeholder": "¿Qué has observado?",
       "save": "Guardar la nota"
     },
+    "lock": {
+      "lockedBy": "Modo de solo lectura desde {since}, activado por {by}.",
+      "lockedAuto": "Modo de solo lectura desde {since}, activado automáticamente. Motivo: {rule}.",
+      "lockedAutoPlain": "Modo de solo lectura desde {since}, activado automáticamente.",
+      "lockedPlain": "Modo de solo lectura desde {since}.",
+      "sinceUnknown": "un momento desconocido",
+      "byOperator": "una cuenta del operador",
+      "reason": "Motivo: {reason}",
+      "open": "Todos pueden guardar como siempre.",
+      "unknown": "Ahora mismo no se sabe si está bloqueado guardar cambios.",
+      "loading": "Se está comprobando si está bloqueado guardar cambios.",
+      "lock": "Solo lectura",
+      "unlock": "Permitir guardar de nuevo",
+      "lockConfirm": "Nadie excepto tú podrá guardar nada en ninguna app. Leer e iniciar sesión sigue siendo posible. Esto dura hasta que permitas guardar de nuevo.",
+      "unlockConfirm": "Todos podrán guardar de nuevo. Si todavía hay una eliminación grande en curso, el proyecto se bloqueará otra vez. Para una limpieza prevista, abre primero una ventana de mantenimiento.",
+      "reasonLabel": "Motivo",
+      "reasonPlaceholder": "¿Por qué haces este cambio?",
+      "result": {
+        "locked": "Ahora nadie excepto tú puede guardar cambios.",
+        "unlocked": "Todos pueden guardar de nuevo.",
+        "alreadyLocked": "Ya estaba bloqueado guardar cambios. Tu nuevo motivo no se guardó.",
+        "alreadyOpen": "Ya estaba permitido guardar cambios. Tu motivo no se guardó."
+      }
+    },
+    "report": {
+      "download": "Descargar el informe forense",
+      "running": "Se está creando el informe. Puede tardar unos minutos. Deja esta ventana abierta mientras tanto.",
+      "ready": "El informe está creado y se está descargando.",
+      "checksum": "Suma de comprobación del archivo (SHA-256). Anótala: sirve para demostrar más tarde que el informe no ha cambiado.",
+      "copy": "Copiar la suma de comprobación",
+      "failed": "No se pudo crear el informe. Inténtalo de nuevo.",
+      "timeout": "Ha tardado demasiado. El historial muestra si el informe se creó de todos modos.",
+      "openFailed": "El informe está creado, pero no se pudo descargar. Créalo de nuevo."
+    },
     "validation": {
-      "noteRequired": "Escribe una nota, por favor."
+      "noteRequired": "Escribe una nota, por favor.",
+      "reasonRequired": "Indica un motivo, por favor."
     }
   }
 }
