@@ -506,5 +506,30 @@
     "elevation_title": "Perfil de altitud",
     "elevation_gain": "subida",
     "elevation_loss": "bajada"
+  },
+  "safety": {
+    "local": "Solo en este iPad",
+    "peer": "Guardado en otro iPad",
+    "server": "Guardado",
+    "hint": "Solo en este iPad desde ayer — busca wifi con otro iPad o internet",
+    "video_waiting": "El vídeo espera una conexión rápida",
+    "last_exchange": "Último intercambio con {name}: {time}",
+    "today": "hoy {time}",
+    "yesterday": "ayer {time}",
+    "local_pages": "Páginas solo en este iPad",
+    "skipped": "{count} cambios no se aceptaron. Se quedan en este iPad."
+  },
+  "hour": {
+    "title": "Hora de internet",
+    "start": "Iniciar la hora de internet",
+    "end": "Terminar",
+    "records": "Textos y cambios",
+    "small": "fotos pequeñas",
+    "large": "fotos grandes",
+    "videos": "Vídeos",
+    "row": "{count} · {mb} MB",
+    "estimate": "Unos {minutes} minutos a la última velocidad medida",
+    "progress": "Quedan {photos} fotos y {videos} vídeos, unos {minutes} minutos",
+    "offline": "Puedes iniciar la hora de internet en cuanto el iPad esté conectado a internet."
   }
 }

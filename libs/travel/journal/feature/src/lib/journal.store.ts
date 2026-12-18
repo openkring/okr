@@ -24,7 +24,8 @@ import {
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
   layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer,
-  hourEndsAt, HourQueue, hourProgress, JOURNAL_HOUR_MS, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
+  hourEndsAt, HourQueue, hourProgress, JOURNAL_HOUR_MS, footprintEntityKeys, footprintPhotoFiles, JournalSafety, JournalSafetyData, localHintDue, PhotoRows,
+  safetyOfKeys, waitingClip, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
 } from '@okr/travel-journal-util';
 import type { IcebergSnapshot } from '@okr/travel-journal-util';
 
@@ -48,6 +49,9 @@ const PRESENT_CHUNK = 200;
 const META_ACTIVE_JOURNAL = 'activeJournal'; // the journal last opened: the one P2P runs for
 const META_PHOTOS_PAUSED = 'photosPaused'; // before the three photo modes
 const META_WRITE_MIN_VERSION = 'writeMinVersion'; // app-version/app-version journalWriteMinVersion, cached for offline
+const META_LOCAL_SINCE = 'localSince:'; // + journalKey: when the journal turned «only on this iPad» ('' = it is not)
+const META_UPLOAD_SPEED = 'uploadBytesPerSecond'; // written by JournalSyncService after each upload
+const SAFETY_DEBOUNCE_MS = 1_500; // a burst of writes, a sync round's status changes: one reload of the safety inputs
 
 /**
  * The travel journal on this device (spec 1.113, plan 2). Reads and writes only SQLite through
@@ -68,6 +72,11 @@ interface JournalStoreState {
   hour: { startedAt: number; endsAt: number } | undefined;
   hourQueue: HourQueue | undefined;
   hourMinutesLeft: number | undefined;
+  /** The last measured upload speed (bytes/s) for the hour's estimate; undefined before the first hour. */
+  hourSpeed: number | undefined;
+  /** iPad: per journal what SQLite knows about its safety (spec 1.232 §5.1), reloaded after rounds, receipts, writes. */
+  safety: Record<string, JournalSafetyData & { localSince?: number }>;
+  safetyAt: number; // Date.now() of the last reload: the 24-hour hint's clock
   activeJournalKey: string;
   offlineLayers: Record<string, OfflineLayerStatus>; // this iPad's downloads, keyed `${journalKey}:${areaId}:${kind}` (phase 4 §4)
   online: boolean; // Capacitor Network status (web and native)
@@ -132,7 +141,7 @@ const PRINT_CHUNK = 50; // prepareJournalPhotoUploads takes at most 50 files per
 const printFileOf = (imageKey: string): string => `${imageKey}-print.jpg`;
 
 const initialState: JournalStoreState = {
-  ready: false, native: Capacitor.isNativePlatform(), error: '', changes: [], photoMode: 'all', hour: undefined, hourQueue: undefined, hourMinutesLeft: undefined, activeJournalKey: '', offlineLayers: {}, online: !isOffline(), google: {}, baseLayerId: '', bookPrints: NO_BOOK_PRINTS,
+  ready: false, native: Capacitor.isNativePlatform(), error: '', changes: [], photoMode: 'all', hour: undefined, hourQueue: undefined, hourMinutesLeft: undefined, hourSpeed: undefined, safety: {}, safetyAt: 0, activeJournalKey: '', offlineLayers: {}, online: !isOffline(), google: {}, baseLayerId: '', bookPrints: NO_BOOK_PRINTS,
   webLoaded: false, bookExport: NO_BOOK_EXPORT, locks: {}, writeMinVersion: '', lockClock: 0, webUpload: undefined,
   videoPreparing: false, presentVideos: {}, icebergsOn: false, icebergs: undefined,
 };
@@ -183,6 +192,46 @@ export const JournalStore = signalStore(
       canWrite: computed(() => (store.native() ? !!store.identity.author() : !!store.appStore.currentUser()?.personKey)),
       syncStatus: computed(() => store.syncService.status()),
       peerStatus: computed(() => store.peerService.status()),
+    };
+  }),
+  // «Gesichert» (spec 1.232 §5.1): pure over the records and the SQLite inputs `refreshSafety` loads into `safety`
+  withComputed((store) => {
+    const pageMarks = computed(() => {
+      const marks = new Map<string, { safety: JournalSafety; clipWaiting: boolean }>();
+      const state = store.journalState();
+      const deviceId = store.identity.deviceId();
+      for (const [journalKey, data] of Object.entries(store.safety())) {
+        const images = imagesOf(state, journalKey);
+        for (const fp of footprintsOf(state, journalKey)) {
+          const keys = footprintEntityKeys(fp, state);
+          const files = footprintPhotoFiles(fp.publishState, keys, images);
+          marks.set(fp.key, { safety: safetyOfKeys(keys, files, data, deviceId), clipWaiting: waitingClip(files, data.photoRows) });
+        }
+      }
+      return marks;
+    });
+    const journalSafety = computed<JournalSafety>(() => {
+      const journalKey = store.activeJournalKey();
+      const data = store.safety()[journalKey];
+      if (!data) return 'server';
+      const state = store.journalState();
+      const files = publishedPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state);
+      return safetyOfKeys(undefined, files, data, store.identity.deviceId());
+    });
+    return {
+      /** Footprint key → where the page is safe; empty in the browser (everything there is on the server). */
+      pageSafety: computed(() => new Map([...pageMarks()].map(([key, mark]) => [key, mark.safety]))),
+      /** Footprint keys of pages with a clip on this iPad that waits for upload. */
+      clipWaiting: computed(() => new Set([...pageMarks()].filter(([, mark]) => mark.clipWaiting).map(([key]) => key))),
+      /** The active journal's state (worst of its records and published photos). */
+      journalSafety,
+      /** True once the active journal has been «only on this iPad» for 24 hours. */
+      localHintDue: computed(() => journalSafety() === 'local'
+        && localHintDue(store.safety()[store.activeJournalKey()]?.localSince, Math.max(store.safetyAt(), store.lockClock()))),
+      /** The pages of all journals that exist only on this iPad, by journal and page order. */
+      localPages: computed(() => journalsOf(store.journalState()).flatMap((j) => footprintsOf(store.journalState(), j.key)
+        .filter((fp) => pageMarks().get(fp.key)?.safety === 'local')
+        .map((fp) => ({ key: fp.key, title: fp.title, journalTitle: j.title })))),
     };
   }),
   withMethods((store) => {
@@ -490,6 +539,83 @@ export const JournalStore = signalStore(
         return; // keep the last known set; the next trigger asks again
       }
       if (store.activeJournalKey() === journalKey) patchState(store, { presentVideos: present });
+    }
+
+    /**
+     * iPad: loads what «Gesichert» needs from SQLite for every journal — the records still waiting, the peer receipts
+     * and the photo rows of the published files (unknown ones are looked up on disk and registered, as a sync round
+     * does) — and keeps `localSince:<journalKey>` while a journal is only on this iPad (spec 1.232 §5.1).
+     */
+    let safetyTimer: ReturnType<typeof setTimeout> | undefined;
+    let safetyRunning: Promise<void> | undefined;
+    let safetyAgain = false;
+    function scheduleSafety(): void {
+      if (!store.native()) return;
+      clearTimeout(safetyTimer);
+      safetyTimer = setTimeout(() => void refreshSafety(), SAFETY_DEBOUNCE_MS);
+    }
+
+    async function refreshSafety(): Promise<void> {
+      if (safetyRunning) {
+        safetyAgain = true; // a change during the reload: once more afterwards
+        return safetyRunning;
+      }
+      safetyRunning = (async () => {
+        do {
+          safetyAgain = false;
+          try {
+            await loadSafety();
+          } catch (error) {
+            console.warn('journal: the safety marks could not be read', error); // keep the last known marks
+          }
+        } while (safetyAgain);
+      })().finally(() => (safetyRunning = undefined));
+      return safetyRunning;
+    }
+
+    async function loadSafety(): Promise<void> {
+      if (!store.native() || !store.ready()) return;
+      const state = store.journalState();
+      const deviceId = store.identity.deviceId();
+      const pending = await store.db.pendingKeys();
+      const now = Date.now();
+      const safety: JournalStoreState['safety'] = {};
+      for (const { key: journalKey } of journalsOf(state)) {
+        const published = publishedPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state);
+        let rows = await photoRowsOf(journalKey);
+        const unknown = published.filter((file) => !rows[file]?.present);
+        if (unknown.length > 0) {
+          await store.db.notePhotoFiles(journalKey, unknown, false);
+          for (const chunk of pagesOf(unknown, PRINT_CHUNK)) {
+            await store.db.notePhotoFiles(journalKey, (await JournalPhotos.presentFiles({ journalKey, files: chunk })).files, true);
+          }
+          rows = await photoRowsOf(journalKey);
+        }
+        const data: JournalSafetyData = {
+          pending: pending.filter((p) => p.journalKey === journalKey),
+          peerHeldSeq: await store.db.peerHeldSeq(journalKey),
+          peerPhotos: [...await store.db.peerPhotos(journalKey)],
+          photoRows: rows,
+        };
+        const stored = Number(await store.db.getMeta(META_LOCAL_SINCE + journalKey)) || undefined;
+        let localSince = stored;
+        if (safetyOfKeys(undefined, published, data, deviceId) === 'local') localSince ??= now;
+        else localSince = undefined;
+        if (localSince !== stored) await store.db.setMeta(META_LOCAL_SINCE + journalKey, localSince ? String(localSince) : '');
+        safety[journalKey] = { ...data, localSince };
+      }
+      patchState(store, { safety, safetyAt: now });
+    }
+
+    async function photoRowsOf(journalKey: string): Promise<PhotoRows> {
+      const rows: PhotoRows = {};
+      for (const r of await store.db.photoFiles(journalKey)) rows[r.file] = { uploaded: r.uploaded, present: r.present };
+      return rows;
+    }
+
+    async function loadHourSpeed(): Promise<void> {
+      const speed = Number(await store.db.getMeta(META_UPLOAD_SPEED).catch(() => undefined));
+      patchState(store, { hourSpeed: Number.isFinite(speed) && speed > 0 ? speed : undefined });
     }
 
     function syncContext(photoMode: JournalPhotoMode): JournalSyncContext | undefined {
@@ -994,6 +1120,7 @@ export const JournalStore = signalStore(
       },
 
       syncNow,
+      scheduleSafety,
 
       /**
        * The web view for authors (plan 8): the journals this person writes in, loaded from Firestore and merged
@@ -1374,10 +1501,9 @@ export const JournalStore = signalStore(
         if (!first) return;
         const startedAt = Date.now();
         // set before any await: a second tap during the meta read must not start a second hour
-        patchState(store, { hour: { startedAt, endsAt: startedAt + JOURNAL_HOUR_MS }, hourQueue: undefined, hourMinutesLeft: Math.ceil(JOURNAL_HOUR_MS / 60_000) });
-        const endsAt = hourEndsAt(startedAt, await store.db.getMeta(META_HOUR_MINUTES));
+        patchState(store, { hour: { startedAt, endsAt: startedAt + JOURNAL_HOUR_MS }, hourMinutesLeft: Math.ceil(JOURNAL_HOUR_MS / 60_000) });
         const mine = () => store.hour()?.startedAt === startedAt;
-        if (mine()) patchState(store, { hour: { startedAt, endsAt }, hourMinutesLeft: Math.ceil((endsAt - startedAt) / 60_000) });
+        let endsAt = startedAt + JOURNAL_HOUR_MS;
         const left = () => Math.max(0, Math.ceil((endsAt - Date.now()) / 60_000));
         const refresh = async (ctx: JournalSyncContext): Promise<HourQueue> => {
           const queue = await store.syncService.queue(ctx);
@@ -1388,6 +1514,9 @@ export const JournalStore = signalStore(
           if (mine()) patchState(store, { hourMinutesLeft: left() });
         }, HOUR_TICK_MS);
         try {
+          // inside the try: a failed meta read must not leave `hour` set (it would block syncNow until a restart)
+          endsAt = hourEndsAt(startedAt, await store.db.getMeta(META_HOUR_MINUTES).catch(() => undefined));
+          if (mine()) patchState(store, { hour: { startedAt, endsAt }, hourMinutesLeft: left() });
           let before = await refresh(first);
           let stalled = 0;
           while (mine() && Date.now() < endsAt) {
@@ -1413,6 +1542,16 @@ export const JournalStore = signalStore(
           if (mine()) patchState(store, { hour: undefined, hourMinutesLeft: undefined });
         }
         void syncNow(); // back to normal rounds: the hour is over
+        void loadHourSpeed(); // the hour measured it: the next estimate uses it
+      },
+
+      /** What the Internet hour would upload now, and the last measured speed for its estimate (shown before the start). */
+      async loadHourQueue(): Promise<void> {
+        const ctx = syncContext('uploadOnly');
+        if (!ctx || store.hour()) return;
+        const queue = await store.syncService.queue(ctx);
+        if (!store.hour()) patchState(store, { hourQueue: queue });
+        await loadHourSpeed();
       },
 
       /** Stops the Internet hour; a round in flight finishes, no further one starts. */
@@ -1717,6 +1856,13 @@ export const JournalStore = signalStore(
       patchState(store, { icebergsOn: store.icebergService.isOn(), icebergs: store.icebergService.stored() });
       if (store.icebergsOn()) void store.loadIcebergs();
       store.startNetworkWatch();
+      // «Gesichert» (spec 1.232 §5.1): reload its SQLite inputs after a write or stored records (changes), a sync round
+      // (status), a P2P receipt (lastExchange) or received records
+      effect(() => {
+        if (!store.native() || !store.ready()) return;
+        void [store.changes(), store.syncStatus(), store.peerService.lastExchange(), store.peerStatus()?.received]; // the triggers
+        untracked(() => store.scheduleSafety());
+      });
       // Bind the author whenever a signed-in user with a person is known (online). Offline the binding
       // stored in SQLite is used — AppStore has no user after an offline cold start on iOS.
       effect(() => {

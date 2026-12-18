@@ -22,7 +22,7 @@ import { openJournalInfo } from './journal-info';
 import { openJournalMenu } from './journal-menu-open';
 import { openOfflineMapsModal } from './journal-offline-maps.modal';
 import { openPhotoBookModal } from './journal-photo-book.modal';
-import { openPhotoSyncModal } from './journal-photo-sync.modal';
+import { journalLineParts, openPhotoSyncModal } from './journal-photo-sync.modal';
 import { convertDateFormatToString, DateFormat, fill, registerBundledIcons } from '@okr/shared-util-core';
 import { JOURNAL_ICONS } from './journal-icons';
 import { JournalStore } from './journal.store';
@@ -56,6 +56,12 @@ const WIDE_QUERY = '(min-width: 992px)';
     .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 8px; background: var(--ion-color-light); }
     .badge.check { background: var(--ion-color-warning-tint); margin-left: 4px; }
     .empty { color: var(--ion-color-medium); padding: 12px 4px; }
+    .safety { font-size: 0.75rem; color: var(--ion-color-medium); }
+    .safety.local::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%;
+      background: var(--ion-color-warning); }
+    .journal-line { margin: 0 4px 8px; cursor: pointer; }
+    .journal-line.server { color: var(--ion-color-success); }
+    .mark { display: block; margin-top: 2px; }
   `],
   template: `
     <ion-header>
@@ -80,6 +86,10 @@ const WIDE_QUERY = '(min-width: 992px)';
             (pinClicked)="openFootprint($event)" (viewChanged)="view.set($event)" (googleTileError)="store.renewGoogle($event)" />
         </div>
         <div class="side">
+          @if (journalLine(); as line) {
+            <p class="safety journal-line" [class.local]="store.journalSafety() === 'local'" [class.server]="store.journalSafety() === 'server'"
+              (click)="openSync()">{{ line }}</p>
+          }
           <div class="stats">
             <div class="stat"><b>{{ days() }}</b><span>{{ store.i18n.stats_days() }}</span></div>
             <div class="stat"><b>{{ km() }}</b><span>{{ store.i18n.stats_km() }}</span></div>
@@ -95,6 +105,12 @@ const WIDE_QUERY = '(min-width: 992px)';
                   <p>{{ card.facts }}</p>
                   <span class="badge">{{ card.published ? store.i18n.story_published() : store.i18n.story_draft() }}</span>
                   @if (card.check) { <span class="badge check">{{ store.i18n.footprint_check() }}</span> }
+                  @if (card.safety === 'local') {
+                    <span class="safety mark local">{{ store.i18n.safety_local() }}</span>
+                  } @else if (card.safety === 'peer') {
+                    <span class="safety mark">{{ store.i18n.safety_peer() }}</span>
+                  }
+                  @if (card.clipWaiting) { <span class="safety mark">{{ store.i18n.safety_video_waiting() }}</span> }
                 </div>
               </ion-card-content>
             </ion-card>
@@ -157,9 +173,16 @@ export class JournalOverviewPage {
     journalOverviewMenu({ native: this.store.native(), canWrite: this.store.canWrite(), hasFlyover: !!this.flyover() }));
   protected readonly km = computed(() => routeLengthKm(this.map().route));
   protected readonly days = computed(() => new Set(this.footprints().map((f) => f.date).filter((d) => d !== '')).size);
+  /** iPad: the journal's state and the last P2P exchange (spec 1.232 §5.1–5.2); tapping opens «Fotos synchronisieren». */
+  protected readonly journalLine = computed(() => !this.store.native() ? '' : journalLineParts(this.store.i18n, {
+    safety: this.store.journalSafety(), hintDue: this.store.localHintDue(), lastExchange: this.store.peerService.lastExchange(),
+    nowMs: Math.max(this.store.safetyAt(), this.store.lockClock()),
+  }).join(' · '));
   protected readonly cards = computed(() => {
     const images = this.images();
     const canWrite = this.store.canWrite();
+    const safety = this.store.pageSafety();
+    const clips = this.store.clipWaiting();
     return this.footprints().map((f) => {
       const firstKey = f.sections.flatMap((s) => sectionImageKeys(s)).find((k) => images.has(k)); // the hero's cover first
       return {
@@ -170,6 +193,8 @@ export class JournalOverviewPage {
         // two versions of a section, or a footprint value that lost (spec 1.126 §6.3); only authors resolve them
         check: canWrite && (f.lostValues.length > 0 || f.sections.some((s) => s.conflict)),
         thumbnail: this.fileUrl.url(firstKey ? images.get(firstKey)?.path400 : undefined),
+        safety: safety.get(f.key) ?? 'server',
+        clipWaiting: clips.has(f.key),
       };
     });
   });
@@ -214,6 +239,10 @@ export class JournalOverviewPage {
         if (await openPhotoBookModal(this.modalController, this.journalKey())) this.openBook();
         return;
     }
+  }
+
+  protected openSync(): Promise<void> {
+    return openPhotoSyncModal(this.modalController);
   }
 
   protected openBook(): void {

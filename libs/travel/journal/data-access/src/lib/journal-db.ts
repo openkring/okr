@@ -116,6 +116,13 @@ export class JournalDb {
     return ((rows.values ?? []) as StoredChangeRow[]).map(decodeChangeRow).filter((c): c is JournalChange => c !== undefined);
   }
 
+  /** Who wrote what is still waiting for upload, per journal and entity (the safety marks, spec 1.232 §5.1). */
+  public async pendingKeys(): Promise<{ journalKey: string; entityKey: string; deviceId: string; seq: number }[]> {
+    const db = await this.db();
+    const rows = await db.query('SELECT journalKey, entityKey, deviceId, seq FROM changes WHERE uploadedAt IS NULL;');
+    return (rows.values ?? []) as { journalKey: string; entityKey: string; deviceId: string; seq: number }[];
+  }
+
   public async countPendingUploads(): Promise<number> {
     const db = await this.db();
     const rows = await db.query('SELECT COUNT(*) AS n FROM changes WHERE uploadedAt IS NULL;');

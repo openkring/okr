@@ -506,5 +506,30 @@
     "elevation_title": "Profil d’altitude",
     "elevation_gain": "montée",
     "elevation_loss": "descente"
+  },
+  "safety": {
+    "local": "Uniquement sur cet iPad",
+    "peer": "Sauvegardé sur un autre iPad",
+    "server": "Sauvegardé",
+    "hint": "Uniquement sur cet iPad depuis hier — cherche un Wi-Fi avec un autre iPad ou Internet",
+    "video_waiting": "La vidéo attend une connexion rapide",
+    "last_exchange": "Dernier échange avec {name} : {time}",
+    "today": "aujourd’hui {time}",
+    "yesterday": "hier {time}",
+    "local_pages": "Pages uniquement sur cet iPad",
+    "skipped": "{count} modifications n’ont pas été acceptées. Elles restent sur cet iPad."
+  },
+  "hour": {
+    "title": "Heure Internet",
+    "start": "Démarrer l’heure Internet",
+    "end": "Arrêter",
+    "records": "Textes et modifications",
+    "small": "petites photos",
+    "large": "grandes photos",
+    "videos": "Vidéos",
+    "row": "{count} · {mb} Mo",
+    "estimate": "Environ {minutes} minutes à la dernière vitesse mesurée",
+    "progress": "Encore {photos} photos et {videos} vidéos, environ {minutes} minutes",
+    "offline": "Tu peux démarrer l’heure Internet dès que l’iPad est connecté à Internet."
   }
 }
