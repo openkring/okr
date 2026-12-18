@@ -7,11 +7,13 @@
 //   after it sees at least this write, so the run that reads the threshold or more raises.
 // - A finding raises at the threshold and at each doubling of the count. The claim doc
 //   `wipeClaim_<rule>_<hash16(writer)>_<bucket>_<step>` lets one of the parallel runs through; it is withdrawn when the
-//   raise fails for good, so the next write tries again.
+//   raise fails for good, so the next write tries again. When none comes, the activity keeps `details.raiseFailed` and
+//   `details.autoLock` for a later sweep.
 // - A redelivered event counts twice (at least once delivery, rare): knowing it would cost one more doc per write.
-// - Our own functions are not counted. A writer that may be one of them (own account unknown, or a service account
-//   without an email) is counted, but never locks. A decoy doc raises for every writer.
+// - Our own functions are not counted. A writer that may be one of them (own account unknown, a service account
+//   without an email, or an auth type that names no user for sure) is counted, but never locks. A decoy doc raises for every writer.
 // - Never throws. Activities and events carry the collection, the count and the writer, never a document's content.
+import { randomUUID } from 'node:crypto';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { DocumentData } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -33,7 +35,7 @@ import { writerOf } from './writer';
 const CF_NAME = 'wipeCheck';
 /** gRPC code of a Firestore `create` on an existing document */
 const ALREADY_EXISTS = 6;
-/** W3 compares at most this many changed string fields of a write, and this many characters of each */
+/** W3 compares fewer changed string fields than this (a write with more counts as encrypted), and this many characters of each */
 export const MAX_COMPARED_FIELDS = 100;
 export const MAX_COMPARED_CHARS = 4096;
 
@@ -67,29 +69,45 @@ export function countsOf(before: DocumentData | undefined, after: DocumentData |
 const isNested = (v: unknown): v is Record<string, unknown> =>
   Array.isArray(v) || (v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype);
 
-/** The string values of a doc that the write changed, at the top level and one level into maps and arrays. Pure. */
-function* changedStrings(before: DocumentData, after: DocumentData): Generator<[string, string]> {
-  for (const key of Object.keys(before)) {
-    const [b, a] = [before[key] as unknown, after[key] as unknown];
-    if (typeof b === 'string') {
-      if (typeof a === 'string' && a !== b) yield [b, a];
-    } else if (isNested(b) && isNested(a)) {
-      for (const inner of Object.keys(b)) {
-        const [x, y] = [b[inner], a[inner]];
-        if (typeof x === 'string' && typeof y === 'string' && x !== y) yield [x, y];
-      }
-    }
+/**
+ * The non-empty string values by path, at the top level and one level into maps and arrays. An empty string is no
+ * value: our models store one where others leave the field out. Pure.
+ */
+function stringsOf(d: DocumentData): Map<string, string> {
+  const strings = new Map<string, string>();
+  const add = (path: string[], v: unknown): void => {
+    if (typeof v === 'string' && v) strings.set(JSON.stringify(path), v.slice(0, MAX_COMPARED_CHARS));
+  };
+  for (const [key, value] of Object.entries(d)) {
+    if (isNested(value)) for (const [inner, v] of Object.entries(value)) add([key, inner], v);
+    else add([key], value);
   }
+  return strings;
 }
 
-/** W3: a readable text field became an encrypted-looking one (bounded by MAX_COMPARED_FIELDS and MAX_COMPARED_CHARS). Pure. */
+/** readable for `looksEncrypted`: tells whether a text looks encrypted on its own */
+const READABLE_SAMPLE = 'Das ist ein ganz normaler lesbarer Text';
+
+/**
+ * W3: a readable text became an encrypted-looking one, in the same field, or in a new field while the readable one
+ * was removed or retyped. A write with MAX_COMPARED_FIELDS or more such fields is not judged but taken for encrypted:
+ * many harmless changes must not hide one. Pure.
+ */
 export function turnedEncrypted(before: DocumentData, after: DocumentData): boolean {
-  let compared = 0;
-  for (const [b, a] of changedStrings(before, after)) {
-    if (looksEncrypted(b.slice(0, MAX_COMPARED_CHARS), a.slice(0, MAX_COMPARED_CHARS))) return true;
-    if (++compared >= MAX_COMPARED_FIELDS) return false;
-  }
-  return false;
+  const [old, now] = [stringsOf(before), stringsOf(after)];
+  const changed = [...old].flatMap(([path, b]): [string, string][] => {
+    const a = now.get(path);
+    return a === undefined || a === b ? [] : [[b, a]];
+  });
+  const removed = [...old].filter(([path]) => !now.has(path)).map(([, b]) => b);
+  const added = [...now].filter(([path]) => !old.has(path)).map(([, a]) => a);
+  const moved = removed.length > 0 && added.length > 0;
+  if (changed.length + (moved ? removed.length + added.length : 0) >= MAX_COMPARED_FIELDS) return true;
+  if (changed.some(([b, a]) => looksEncrypted(b, a))) return true;
+  if (!moved) return false;
+  // one encrypted-looking text stands for all: every removed one is judged against it, not against every added one
+  const encrypted = added.find((a) => looksEncrypted(READABLE_SAMPLE, a));
+  return encrypted !== undefined && removed.some((b) => looksEncrypted(b, encrypted));
 }
 
 /** yyyyMMddHHm of a date, UTC, with m the tens digit of the minute. Pure. */
@@ -118,7 +136,9 @@ const FOREIGN_TYPES: readonly string[] = ['app_user', 'user', 'api_key', 'unauth
 
 async function writerOfChange(authType: string, authId: string | undefined): Promise<Writer> {
   const id = authId ?? '';
-  if (writerOf(authType, authId).isUser) return { key: id, label: id.slice(0, MAX_ID), uid: id.slice(0, MAX_ID), isOwn: false, mayBeOwn: false };
+  if (writerOf(authType, authId).isUser) { // also an 'unknown' type with an id, which may be one of our own jobs
+    return { key: id, label: id.slice(0, MAX_ID), uid: id.slice(0, MAX_ID), isOwn: false, mayBeOwn: authType !== 'app_user' };
+  }
   const own = FOREIGN_TYPES.includes(authType) ? '' : await runtimeAccountOf(CF_NAME);
   const isOwn = !!own && id.toLowerCase() === own.toLowerCase();
   const isAccount = authType === 'service_account' || isServiceAccount(id);
@@ -138,13 +158,27 @@ export async function count(key: string, bucket: string, add: WipeCounts): Promi
   return { deletes: total('deletes'), overwrites: total('overwrites'), encrypted: total('encrypted') };
 }
 
-/** True when this run may raise: it created the claim, or the claim could not be written (better twice than never). */
-export async function claim(id: string): Promise<boolean> {
+/** True when the stored claim carries `token`. One that cannot be read is somebody else's. */
+async function isOwnClaim(id: string, token: string): Promise<boolean> {
   try {
-    await counters().doc(id).create({ kind: 'wipeClaim', at: new Date().toISOString(), expireAt: Timestamp.fromMillis(Date.now() + COUNTER_TTL_MS) });
+    return (await counters().doc(id).get()).get('token') === token;
+  } catch (error) {
+    logger.warn(`${CF_NAME}: reading a claim failed (${safeErrorCode(error)})`);
+    return false;
+  }
+}
+
+/**
+ * True when this run may raise: it created the claim, or the claim could not be written (better twice than never).
+ * The SDK may send a `create` again whose answer got lost, and then reports our own claim as existing: the token tells.
+ */
+export async function claim(id: string): Promise<boolean> {
+  const token = randomUUID();
+  try {
+    await counters().doc(id).create({ kind: 'wipeClaim', token, at: new Date().toISOString(), expireAt: Timestamp.fromMillis(Date.now() + COUNTER_TTL_MS) });
     return true;
   } catch (error) {
-    if ((error as { code?: unknown } | undefined)?.code === ALREADY_EXISTS) return false;
+    if ((error as { code?: unknown } | undefined)?.code === ALREADY_EXISTS) return isOwnClaim(id, token);
     logger.warn(`${CF_NAME}: claiming failed (${safeErrorCode(error)})`);
     return true;
   }
@@ -164,13 +198,13 @@ async function raise(
 ): Promise<boolean> {
   const window = await windowStateAt(c.at, AUDIT_WINDOW_READ_MS);
   const details: Record<string, string> = {
-    signal: rule, collection: c.collection, count: String(total ?? 1), writer: w.label, authType: c.authType.slice(0, 32),
+    signal: rule, collection: c.collection, writer: w.label, authType: c.authType.slice(0, 32),
     ...(window === 'none' ? {} : { window }),
   };
   const who = w.uid ? { uid: w.uid } : { loginName: w.label };
   let pending = false; // recorded by an earlier try of the same finding, which may have marked it
   try {
-    pending = !await recordActivity({ type: 'ransomware', tenants: [], at: c.at.toISOString(), functionName: CF_NAME, ...who, details }, activityId);
+    pending = !await recordActivity({ type: 'ransomware', tenants: [], at: c.at.toISOString(), functionName: CF_NAME, ...who, details: { ...details, count: String(total ?? 1) } }, activityId);
   } catch (error) { // the alarm matters more than its record
     logger.error(`${CF_NAME}: recording ${rule} failed (${safeErrorCode(error)})`);
   }

@@ -38,6 +38,14 @@ const raised = (): RaiseEventInput[] => raiseMock.raise.mock.calls.map((c) => c[
 const locks = (): unknown[] => raiseMock.raise.mock.calls.map((c) => (c[1] as { autoLock?: boolean }).autoLock);
 const activities = (): SecurityActivityModel[] =>
   db.ids(SecurityActivityCollection).map((id) => db.dump(`${SecurityActivityCollection}/${id}`) as unknown as SecurityActivityModel);
+/** Runs `work` over the whole 30 s of its attempts on a fake clock. */
+const onFakeClock = async (work: () => Promise<unknown>): Promise<void> => {
+  vi.useFakeTimers();
+  const done = work();
+  await vi.advanceTimersByTimeAsync(30_000);
+  await done;
+  vi.useRealTimers();
+};
 const openWindow = (): void => db.seed(`${SecurityCountersCollection}/deployWindow`,
   { kind: 'maintenance', from: '2026-12-18T10:00:00.000Z', until: '2026-12-18T10:30:00.000Z' });
 
@@ -52,6 +60,7 @@ beforeEach(() => {
   for (const f of Object.values(log)) f.mockReset();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -89,10 +98,31 @@ describe('pure helpers', () => {
     expect(turnedEncrypted({}, { a: cipher() })).toBe(false);
   });
 
-  it('turnedEncrypted judges the start of a very long field, and a bounded number of changed ones', () => {
+  const URL = 'https://example.ch/verein/2026/anlass?id=aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z';
+  it.each([
+    ['a removed field and a new encrypted one', { a: DOC.notes }, { blob: cipher() }, true],
+    ['a text field retyped, its content in a new field', { a: DOC.notes }, { a: 0, blob: cipher() }, true],
+    ['a text field replaced by a map with the encrypted text', { a: DOC.notes }, { a: { v: cipher() } }, true],
+    ['a map replaced by one encrypted string', { m: { a: DOC.notes } }, { m: cipher() }, true],
+    ['a number turned into an encrypted string, the text removed', { a: DOC.notes, n: 3 }, { n: cipher() }, true],
+    ['a cleared text and a formerly empty field', { a: DOC.notes, b: '' }, { a: '', b: cipher() }, true],
+    ['a renamed field', { a: DOC.notes }, { b: DOC.notes }, false],
+    ['a removed field and a new id', { a: DOC.notes }, { key: 'aB3dE5fG7hJ9kL1mN3pQ' }, false],
+    ['a removed field and a new url', { a: DOC.notes }, { url: URL }, false],
+    ['a new encrypted-looking field only', { a: DOC.notes }, { a: DOC.notes, blob: cipher() }, false],
+    ['a removed token and a new one', { a: cipher() }, { b: cipher() }, false],
+  ])('turnedEncrypted: %s', (_n, before, after, expected) => {
+    expect(turnedEncrypted(before, after)).toBe(expected);
+  });
+
+  it('turnedEncrypted judges the start of a very long field, and takes a write with too many changes for encrypted', () => {
     expect(turnedEncrypted({ a: DOC.notes.repeat(5000) }, { a: randomBytes(300_000).toString('base64') })).toBe(true);
     const fields = (v: string): Record<string, string> => Object.fromEntries(Array.from({ length: MAX_COMPARED_FIELDS }, (_, i) => [`f${i}`, v]));
-    expect(turnedEncrypted({ ...fields('a'), z: DOC.notes }, { ...fields('b'), z: cipher() })).toBe(false);
+    expect(turnedEncrypted({ ...fields('a'), z: DOC.notes }, { ...fields('b'), z: cipher() })).toBe(true);
+    expect(turnedEncrypted(fields('a'), fields('b'))).toBe(true);
+    expect(turnedEncrypted({ ...fields('a'), f0: 'b' }, fields('b'))).toBe(false); // one change below the cap
+    expect(turnedEncrypted({ a: DOC.notes }, fields('b'))).toBe(true); // replaced by as many new fields
+    expect(turnedEncrypted(fields('a'), {})).toBe(false); // nothing new: nothing can be encrypted
     expect(turnedEncrypted({ ...fields('a'), z: DOC.notes }, { ...fields('a'), z: cipher() })).toBe(true);
   });
 
@@ -111,8 +141,10 @@ describe('recordWrite: W1 massWipe', () => {
     expect(raised()).toHaveLength(1);
     expect(raised()[0]).toMatchObject({
       type: 'ransomware', subject: 'massWipe:u1', rules: ['massWipe'], score: 90, count: 50, at: AT,
-      fields: { uid: 'u1', details: { signal: 'massWipe', collection: 'persons', count: '50', writer: 'u1', authType: 'app_user' } },
+      fields: { uid: 'u1', details: { signal: 'massWipe', collection: 'persons', writer: 'u1', authType: 'app_user' } },
     });
+    expect(raised()[0].fields.details).not.toHaveProperty('count');
+    expect(activities()[0].details).toMatchObject({ count: '50' });
     expect(locks()).toEqual([true]);
     for (let i = 0; i < 49; i++) await recordWrite(change());
     expect(raised()).toHaveLength(1);
@@ -210,6 +242,12 @@ describe('recordWrite: our own functions and the automatic lock', () => {
     expect(locks()).toEqual([autoLock]);
   });
 
+  it("an 'unknown' writer is counted as a user, but may be one of our jobs: no lock", async () => {
+    await many(50, { authType: 'unknown' });
+    expect(raised()).toMatchObject([{ subject: 'massWipe:u1', fields: { uid: 'u1' } }]);
+    expect(locks()).toEqual([false]);
+  });
+
   it('inside a window, and while it cannot be read, it raises without the lock', async () => {
     openWindow();
     await many(50);
@@ -262,14 +300,44 @@ describe('recordWrite: failures', () => {
   it('a raise that fails for good marks the activity and lets the next write raise, which clears the mark', async () => {
     await many(49);
     raiseMock.raise.mockRejectedValue(new Error('down'));
-    await recordWrite(change());
-    expect(raised()).toHaveLength(3);
+    await onFakeClock(() => recordWrite(change()));
     expect(activities()[0].details).toMatchObject({ raiseFailed: 'true' });
     raiseMock.raise.mockReset().mockResolvedValue(undefined);
     await recordWrite(change());
     expect(raised()).toMatchObject([{ count: 51 }]);
     expect(activities()).toHaveLength(1);
     expect(activities()[0].details['raiseFailed']).toBeUndefined();
+  });
+
+  it.each([['app_user', 'true'], ['unknown', 'false']])(
+    'a parallel burst of an %s whose raise fails for good, and no later write: mark, lock decision, no claim left', async (authType, autoLock) => {
+      raiseMock.raise.mockRejectedValue(new Error('down'));
+      await onFakeClock(() => many(60, { authType }));
+      expect(activities()).toHaveLength(1);
+      expect(activities()[0].details).toMatchObject({ raiseFailed: 'true', autoLock });
+      expect(db.ids(SecurityCountersCollection)).toEqual([expect.stringMatching(/^wipe_/)]);
+    });
+
+  it('a claim that was stored although its create reported an existing doc is its own', async () => {
+    await many(49);
+    const create = FakeDocRef.prototype.create;
+    vi.spyOn(FakeDocRef.prototype, 'create').mockImplementation(async function (this: FakeDocRef, data) {
+      await create.call(this, data);
+      if (this.id.startsWith('wipeClaim_')) await create.call(this, data); // the SDK sends it again after a lost answer
+    });
+    await recordWrite(change());
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('a claim that cannot be read is somebody else\'s', async () => {
+    await many(50);
+    const get = FakeDocRef.prototype.get;
+    vi.spyOn(FakeDocRef.prototype, 'get').mockImplementation(function (this: FakeDocRef) {
+      return this.id.startsWith('wipeClaim_') ? Promise.reject(new Error('secret text u1')) : get.call(this);
+    });
+    await recordWrite(change());
+    expect(raised()).toHaveLength(1);
+    expect(log.warn.mock.calls).toEqual([['wipeCheck: reading a claim failed (Error)']]);
   });
 
   it('raises when the claim or the activity cannot be written', async () => {

@@ -7,28 +7,34 @@ import { withinBudget } from './activity-check';
 import type { RaiseEventInput } from './events';
 import { raiseAndNotify } from './raise-and-notify';
 
-/** the pauses between the three attempts to raise an event */
-const RAISE_PAUSES_MS: readonly number[] = [200, 500];
+/** the pause after the first failed attempt to raise an event; each further one is twice as long */
+const FIRST_PAUSE_MS = 200;
 
-/** Sets or clears `details.raiseFailed` on the activity. Never throws. */
-async function markRaise(caller: string, id: string, failed: boolean): Promise<void> {
+/**
+ * Marks the activity with what a later raise needs: `details.raiseFailed` and the lock as it was decided
+ * (`details.autoLock`). Without `autoLock` both are cleared. Never throws.
+ */
+async function markRaise(caller: string, id: string, autoLock?: boolean): Promise<void> {
+  const isFailed = autoLock !== undefined;
   try {
-    await getFirestore().collection(SecurityActivityCollection).doc(id)
-      .update({ 'details.raiseFailed': failed ? 'true' : FieldValue.delete() });
+    await getFirestore().collection(SecurityActivityCollection).doc(id).update({
+      'details.raiseFailed': isFailed ? 'true' : FieldValue.delete(),
+      'details.autoLock': isFailed ? String(autoLock) : FieldValue.delete(),
+    });
   } catch (error) {
     logger.warn(`${caller}: marking the activity failed (${safeErrorCode(error)})`);
   }
 }
 
-/** Why the raise failed for good (an error code), or '' when it went through. Starts no attempt once `state.givenUp`. */
-async function tryRaise(input: RaiseEventInput, autoLock: boolean, state: { givenUp: boolean }): Promise<string> {
-  for (let attempt = 0; ; attempt++) {
+/** Why the raise failed for good (an error code), or '' when it went through. Starts no attempt after the deadline or once `state.givenUp`. */
+async function tryRaise(input: RaiseEventInput, o: RaiseSurelyOptions, state: { givenUp: boolean }): Promise<string> {
+  for (let pause = FIRST_PAUSE_MS; ; pause *= 2) {
     try {
-      await raiseAndNotify(input, { autoLock });
+      await raiseAndNotify(input, { autoLock: o.autoLock });
       return '';
     } catch (error) {
-      if (attempt < RAISE_PAUSES_MS.length && !state.givenUp) {
-        await new Promise((resolve) => { setTimeout(resolve, RAISE_PAUSES_MS[attempt]); });
+      if (!state.givenUp && Date.now() + pause < o.deadline) {
+        await new Promise((resolve) => { setTimeout(resolve, pause); });
         if (!state.givenUp) continue;
       }
       return safeErrorCode(error) || 'unknown';
@@ -47,20 +53,21 @@ export interface RaiseSurelyOptions {
 }
 
 /**
- * Raises the event, trying again after a failure until the deadline. When it fails for good the activity
- * (`input.activityKey`) is marked `details.raiseFailed`, and a later run can raise it (`pending`).
- * The attempts for one finding land in the same event; an attempt that failed after storing it counted already, so
- * with three attempts a count that is not given can be up to two too high. False when it failed for good. Never throws.
+ * Raises the event, trying again with growing pauses until the deadline (eight attempts in 27 s): a burst may end with
+ * this run, and then nobody else raises it. When it fails for good the activity (`input.activityKey`) is marked
+ * `details.raiseFailed` with the decided `details.autoLock`, and a later run can raise it (`pending`).
+ * The attempts for one finding land in the same event; an attempt that failed after storing it counted already, so a
+ * count that is not given can be too high by the number of such attempts. False when it failed for good. Never throws.
  */
 export async function raiseSurely(input: RaiseEventInput, o: RaiseSurelyOptions): Promise<boolean> {
   const state = { givenUp: false };
-  const failure = await withinBudget(tryRaise(input, o.autoLock, state), Math.max(0, o.deadline - Date.now())) ?? 'timeout';
+  const failure = await withinBudget(tryRaise(input, o, state), Math.max(0, o.deadline - Date.now())) ?? 'timeout';
   state.givenUp = true;
   if (failure) {
     logger.error(`${o.caller}: raising ${input.type} failed for good (${failure})`);
-    await markRaise(o.caller, input.activityKey, true);
+    await markRaise(o.caller, input.activityKey, o.autoLock);
     return false;
   }
-  if (o.pending) await markRaise(o.caller, input.activityKey, false);
+  if (o.pending) await markRaise(o.caller, input.activityKey);
   return true;
 }

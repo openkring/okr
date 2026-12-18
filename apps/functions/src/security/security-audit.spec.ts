@@ -113,6 +113,17 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+/** Sends while every raise fails: runs the whole 30 s of attempts on a fake clock. */
+async function sendFailing(...args: Parameters<typeof send>): Promise<void> {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  const done = send(...args);
+  await vi.advanceTimersByTimeAsync(30_000);
+  await done;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+}
+
 describe('securityAudit: options', () => {
   it('listens on the topic in Zurich without retry', () => {
     const endpoint = (securityAudit as unknown as { __endpoint: { region: string[]; eventTrigger: { eventFilters: Entry; retry: boolean } } }).__endpoint;
@@ -258,9 +269,9 @@ describe('securityAudit: bad input and failures', () => {
 
   it('swallows a failing Firestore and a failing raise', async () => {
     raiseMock.raise.mockRejectedValue(Object.assign(new Error(`boom ${ADMIN}`), { code: 14 }));
-    await expect(send(keyCreated())).resolves.toBeUndefined();
+    await expect(sendFailing(keyCreated())).resolves.toBeUndefined();
     dbRef.current = { collection: () => { throw new Error(`down ${ADMIN}`); } };
-    await expect(send(keyCreated())).resolves.toBeUndefined();
+    await expect(sendFailing(keyCreated())).resolves.toBeUndefined();
     expect(logged()).toContain('(14)');
     expect(logged()).not.toContain(ADMIN);
   });
@@ -434,13 +445,13 @@ describe('securityAudit: no alarm is lost', () => {
   });
 
   it.each([
-    ['a finding', () => keyCreated()],
-    ['a credential change', () => accountInfo({ localId: 'u1', password: 'x' })],
-  ])('%s: a raise that fails for good marks the activity, a redelivery raises and clears the mark', async (_n, make) => {
+    ['a finding', () => keyCreated(), 'true'],
+    ['a credential change', () => accountInfo({ localId: 'u1', password: 'x' }), 'false'],
+  ])('%s: a raise that fails for good marks the activity, a redelivery raises and clears the mark', async (_n, make, autoLock) => {
     raiseMock.raise.mockRejectedValue(down());
-    await send(make());
-    expect(raised()).toHaveLength(3);
-    expect(activity().details['raiseFailed']).toBe('true');
+    await sendFailing(make());
+    expect(raised().length).toBeGreaterThan(3);
+    expect(activity().details).toMatchObject({ raiseFailed: 'true', autoLock });
     expect(log.error).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(log.error.mock.calls)).toContain('(14)');
     expect(logged()).not.toContain(ADMIN);
@@ -451,6 +462,7 @@ describe('securityAudit: no alarm is lost', () => {
     expect(raised()).toHaveLength(1);
     expect(raised()[0].activityKey).toBe(KEY);
     expect(activity().details['raiseFailed']).toBeUndefined();
+    expect(activity().details['autoLock']).toBeUndefined();
 
     await send(make(), 'm3');
     expect(raised()).toHaveLength(1);
@@ -492,7 +504,7 @@ describe('securityAudit: no alarm is lost', () => {
 
     it('raises the finding and clears a mark', async () => {
       raiseMock.raise.mockRejectedValue(down());
-      await send(keyCreated());
+      await sendFailing(keyCreated());
       raiseMock.raise.mockReset().mockResolvedValue(undefined);
       unreadable();
       await send(keyCreated(), 'm2');
