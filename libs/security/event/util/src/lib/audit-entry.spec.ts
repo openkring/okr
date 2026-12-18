@@ -179,10 +179,8 @@ describe('W9 canary', () => {
     expect(rule(list)).toBe('canary');
   });
 
-  it('is not raised by our own runtime account, and honours a list of decoy objects', () => {
+  it('is not raised by our own runtime account, and never with an empty canary bucket', () => {
     const e = fx('storage-canary-get');
-    expect(classifyAuditEntry(e, { ...ctx, canaryObjects: ['decoy/plan.pdf'] })?.rule).toBe('canary');
-    expect(classifyAuditEntry(e, { ...ctx, canaryObjects: ['other.pdf'] })).toBeNull();
     expect(classifyAuditEntry(e, { ...ctx, canaryBucket: '' })).toBeNull();
     e.protoPayload.authenticationInfo.principalEmail = RUNTIME;
     expect(rule(e)).toBeNull();

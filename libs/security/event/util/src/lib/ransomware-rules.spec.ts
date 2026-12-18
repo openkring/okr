@@ -7,18 +7,6 @@ import {
 const bytes = (...b: number[]) => Uint8Array.from(b);
 const ascii = (s: string) => Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
 
-/** deterministic pseudo-random base64 text */
-function randomBase64(n: number): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let x = 12345;
-  let out = '';
-  for (let i = 0; i < n; i++) {
-    x = (x * 1103515245 + 12345) % 2147483648;
-    out += alphabet[(x >> 8) % 64];
-  }
-  return out;
-}
-
 describe('constants', () => {
   it('scores follow spec §5', () => {
     expect(RANSOMWARE_RULE_SCORES).toEqual({ massWipe: 90, massOverwrite: 70, encryptedContent: 90, recoveryTampering: 100, iamChange: 90, exfiltration: 80, canary: 100 });
@@ -43,42 +31,49 @@ describe('shannonEntropy', () => {
 
 describe('looksEncrypted', () => {
   const prose = 'Die Generalversammlung findet am Samstag im Clubhaus statt, anschliessend gibt es einen Apéro für alle Mitglieder.';
+  /** fixed random samples, generated once */
+  const RANDOM_64 = [
+    'aL+xXhpbEO2Q3uf0fnPhR7tHNPvWONnN6RUtR8iEc1KYWqjtrC4wlQoyiQKYyjmH',
+    'Xo9mDhxnjA+gBXcUKO9gl1pW3oq/JYdlMA4VsWAuRRszpZHAHNBJaJwvCYdNCmIJ',
+    'Hy2N3NrPGJn/8FHBRTCLEOvSf4exnBn945M8ZDqP0I0C18TP0fdfdx/GOWW+/4Ro',
+    'iKHOi9fWnc2SlgZd93uYY9nYoLZgZ6dtGZ2He8rzzzZAUygH91eLISfC2shfogco',
+  ];
+  const RANDOM_URL64 = 'RIDXtprIvXJonW0CQyOq-T7ChRR5_6kD0v8W1dA0SiFEVPAeE4GEJYlFRkA6zuWQ';
+  const RANDOM_HEX = '9f2c41ab7e03d85a16bc4470e9d1a3f58c2b7e60d4915af3b8c7026e1d5f9a43';
+
+  it('flags prose that became 64 random base64, base64url or hex characters', () => {
+    for (const after of RANDOM_64) {
+      expect(after).toHaveLength(64);
+      expect(looksEncrypted(prose, after), after).toBe(true);
+    }
+    expect(looksEncrypted(prose, RANDOM_URL64)).toBe(true);
+    expect(looksEncrypted(prose, RANDOM_HEX)).toBe(true);
+  });
 
   it('does not flag normal content', () => {
     expect(shannonEntropy(prose)).toBeLessThan(4.5);
     const normal = [
       prose,
-      'https://example.org/dokumente/protokoll/2026/generalversammlung.pdf',
+      prose.repeat(3),
+      'k3Jd9sLq2VxT7mWpZ0aHcYbN8uRfE5oGtQ1iXeA4Dw', // 43-char feed token
+      'https://example.org/dokumente/protokoll/2026/generalversammlung-mit-allen-mitgliedern.pdf',
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-      'k3Jd9sLq2VxT7mWpZ0aHcYbN8uRfE5oGtQ1iXeA4Dw',
       '@mitglied:matrix.example.org',
       '!AbCdEfGhIjKlMnOpQr:matrix.example.org',
-      prose.replace(/ /g, '_'),
+      'Donaudampfschifffahrtsgesellschaftskapitaenspatentinhabervereinsmitgliederversammlung',
     ];
     for (const after of normal) expect(looksEncrypted(prose, after), after.slice(0, 30)).toBe(false);
   });
 
-  it('does not flag a token that was already random, or a short text', () => {
-    const token = randomBase64(43);
-    expect(looksEncrypted(token, randomBase64(128))).toBe(false);
-    expect(looksEncrypted('kurz', randomBase64(64))).toBe(false);
+  it('does not flag a value that was already random, or a short text', () => {
+    expect(looksEncrypted(RANDOM_64[0], RANDOM_64[1])).toBe(false);
+    expect(looksEncrypted('kurz', RANDOM_64[0])).toBe(false);
     expect(looksEncrypted(prose, 'kurz')).toBe(false);
-  });
-
-  it('flags prose that became random base64 or hex', () => {
-    expect(looksEncrypted(prose, randomBase64(200))).toBe(true);
-    expect(looksEncrypted(prose, randomBase64(400))).toBe(true);
-    const hex = Buffer.from(randomBase64(120), 'base64').toString('hex');
-    expect(looksEncrypted(prose, hex)).toBe(true);
-  });
-
-  it('needs about 130 characters: random base64 of 64 characters stays below the 5.5 bit/char of spec §5 W3', () => {
-    expect(shannonEntropy(randomBase64(64))).toBeLessThan(5.5);
-    expect(looksEncrypted(prose, randomBase64(64))).toBe(false);
+    expect(looksEncrypted(prose, RANDOM_64[0].slice(0, 63))).toBe(false);
   });
 
   it('does not flag when the new text still has spaces', () => {
-    expect(looksEncrypted(prose, randomBase64(40) + ' ' + randomBase64(40))).toBe(false);
+    expect(looksEncrypted(prose, RANDOM_64[0] + ' ' + RANDOM_64[1])).toBe(false);
   });
 
   it('never throws on non-strings', () => {

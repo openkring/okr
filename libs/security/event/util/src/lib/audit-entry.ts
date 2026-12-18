@@ -24,11 +24,9 @@ export interface AuditContext {
   runtimeSa: string;
   /** Principals allowed to export Firestore (the weekly backup of §8b), `SECURITY_TRUSTED_EXPORTERS`. */
   trustedExporters: string[];
-  /** The bucket that holds the canary object. */
+  /** The separate bucket the setup script created for the decoy; any read there by a non-runtime principal is W9. Empty: the rule never fires. */
   canaryBucket: string;
   projectId: string;
-  /** Object names of the canaries; when given, only a read of one of them is W9. */
-  canaryObjects?: string[];
 }
 
 type Obj = Record<string, unknown>;
@@ -232,8 +230,6 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
       (lower.startsWith('google.storage.') && ['readobject', 'getobject', 'listobjects'].includes(short))) {
     const bucket = bucketOf(resource, entry);
     if (!ctx.canaryBucket || bucket !== ctx.canaryBucket || isRuntime) return null;
-    const object = /\/objects\/(.+)$/.exec(resource)?.[1] ?? '';
-    if (ctx.canaryObjects?.length && !ctx.canaryObjects.includes(object)) return null;
     return make('canary', { signal: 'canary', bucket });
   }
 
