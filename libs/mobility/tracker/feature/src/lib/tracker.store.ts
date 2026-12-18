@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { ToastController } from '@ionic/angular';
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
-import { patchState, signalStore, withMethods, withProps, withState } from '@ngrx/signals';
+import { patchState, signalStore, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { captureException } from '@sentry/angular';
 import { distinctUntilChanged } from 'rxjs';
 
@@ -1084,4 +1084,10 @@ export const TrackerStore = signalStore(
       },
     };
   }),
+  withHooks((store) => ({
+    onDestroy(): void {
+      store.session.stopJournalRetry?.();
+      store.session.stopJournalRetry = undefined;
+    },
+  })),
 );

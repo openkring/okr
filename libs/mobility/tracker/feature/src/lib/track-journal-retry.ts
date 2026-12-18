@@ -3,7 +3,7 @@ import { App } from '@capacitor/app';
 import type { PluginListenerHandle } from '@capacitor/core';
 
 import { outboxRetryDue } from '@okr/mobility-tracker-util';
-import { JournalOutboxService } from '@okr/travel-journal-data-access';
+import { JournalOutboxOffline, JournalOutboxService } from '@okr/travel-journal-data-access';
 
 const RETRY_INTERVAL_MS = 2 * 60 * 1000;
 
@@ -21,15 +21,20 @@ export function startJournalOutboxRetry(injector: Injector, tenantId: string, au
     if (stopped) return;
     const me = author();
     if (!me) return;
+    let mine = false; // this tick set `running` (only it may reset it)
     try {
       await outbox.load();
-      if (!outboxRetryDue(outbox.pending().length, running) || !(await outbox.maybeOnline())) return;
-      running = true;
+      if (stopped || !outboxRetryDue(outbox.pending().length, running)) return;
+      running = true; // synchronously after the check: no second tick slips in
+      mine = true;
+      if (!(await outbox.maybeOnline())) return;
+      // the person may have changed, or the retry stopped, while we awaited
+      if (stopped || author()?.personKey !== me.personKey) return;
       await outbox.deliverOnline(tenantId, me.personKey);
     } catch (error) {
-      console.warn('track-journal-retry', error);
+      if (!(error instanceof JournalOutboxOffline)) console.warn('track-journal-retry', error);
     } finally {
-      running = false;
+      if (mine) running = false;
     }
   };
   const run = () => void tick();
