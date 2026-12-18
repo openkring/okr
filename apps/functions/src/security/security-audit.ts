@@ -2,12 +2,14 @@
 // `security-audit`; `classifyAuditEntry` turns one into a finding of W1, W4-W6, W9 (type `ransomware`), of C1-C3
 // (type `infraChange`) or into a client-side password / email change (recordCredentialChange).
 //
-// - Never throws and never retries: an unreadable or irrelevant entry is logged (method and code only) and
+// - Never throws and never retries: an unreadable entry is logged (method and code only), an irrelevant one is not, and both are
 //   acknowledged. No principal, resource or message text reaches the log; they go into event and activity fields.
 // - Once per entry: the activity id `audit_<hash16(insertId)>` is created before anything is raised, so a
-//   redelivered message records and raises nothing.
+//   redelivered message records and raises nothing. The alarm is not lost on an error: the raise is tried again, a
+//   raise that fails for good is marked on the activity (`details.raiseFailed`) and done by a redelivery, and an
+//   activity that cannot be written does not stop the raise.
 // - Inside a deploy or maintenance window (asked with the time of the act) a C finding is an activity only, and a
-//   W finding raises without the automatic lock.
+//   W finding raises without the automatic lock. The lock also stays off while the window cannot be read.
 // - Our own service account: SECURITY_RUNTIME_SA, else the identity of this function from the metadata server.
 //   While it is unknown our own work cannot be told apart: nothing may lock, and secret and credential findings
 //   are only logged.
@@ -19,41 +21,50 @@
 // - SECURITY_CANARY_BUCKET: the bucket of the decoy object. Empty: W9 never fires here.
 import { isIP } from 'node:net';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { classifyAuditEntry, INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES } from '@okr/security-event-util';
 import type { AuditFinding, InfraRuleId, RansomwareRuleId } from '@okr/security-event-util';
-import { SecurityActivityCollection } from '@okr/shared-models';
+import { SecurityActivityCollection, UserCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { withinBudget } from './activity-check';
 import { tenantOf } from './admin-action';
 import { hash16 } from './counters';
 import { recordCredentialChange } from './credential-change';
-import { openWindowAt } from './deploy-window';
-import { AUDIT_BUDGET_MS } from './limits';
+import { windowStateAt } from './deploy-window';
+import type { RaiseEventInput } from './events';
+import { AUDIT_BUDGET_MS, AUDIT_MARK_RESERVE_MS, AUDIT_WINDOW_READ_MS } from './limits';
 import { raiseAndNotify } from './raise-and-notify';
 
 const CF_NAME = 'securityAudit';
 const METADATA_URL = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email';
 const METADATA_MS = 1000;
-/** a server path records its own change within seconds of the act */
-const DUPLICATE_WINDOW_MS = 2 * 60 * 1000;
-const DUPLICATE_LIMIT = 20;
+/** the pauses between the three attempts to raise an event */
+const RAISE_PAUSES_MS: readonly number[] = [200, 500];
+/** `details.by` of a change by somebody who has no login here */
+const UNRESOLVED = 'unresolved';
 const MAX_TEXT = 512;
 
 /** The part of the Pub/Sub event that is read; `json` throws when the data is no JSON. */
 export interface AuditMessageEvent { data: { message: { messageId: string; json: unknown } } }
 
 /** What the entry says about the act beyond the finding. */
-interface Act { id: string; at: Date; ip: string; userAgent: string }
+interface Act {
+  id: string;
+  at: Date;
+  ip: string;
+  userAgent: string;
+  /** the raising stops here (ms since the epoch) */
+  deadline: number;
+}
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const clip = (v: string): string => v.slice(0, MAX_TEXT);
-const isServiceAccount = (email: string): boolean => email.toLowerCase().endsWith('gserviceaccount.com');
+const isServiceAccount = (email: string): boolean => /@([a-z0-9-]+\.)*gserviceaccount\.com$/i.test(email);
 const isInfraRule = (rule: InfraRuleId | RansomwareRuleId): rule is InfraRuleId => rule in INFRA_RULE_SCORES;
 
 let runtimeAccount: string | undefined;
@@ -79,7 +90,7 @@ async function runtimeAccountOf(): Promise<string> {
   return runtimeAccount ?? '';
 }
 
-function actOf(entry: Obj, messageId: string): Act {
+function actOf(entry: Obj, messageId: string, deadline: number): Act {
   const ms = Date.parse(str(entry['timestamp']));
   const meta = obj(obj(entry['protoPayload'])['requestMetadata']);
   const ip = str(meta['callerIp']);
@@ -88,31 +99,99 @@ function actOf(entry: Obj, messageId: string): Act {
     at: Number.isNaN(ms) ? new Date() : new Date(ms),
     ip: isIP(ip) ? ip : '', // also `private` or `gce-internal-ip`
     userAgent: clip(str(meta['callerSuppliedUserAgent'])),
+    deadline,
   };
 }
+
+/** True when an earlier delivery recorded the entry but could not raise its event. A failed read counts as no. */
+async function isRaisePending(id: string): Promise<boolean> {
+  try {
+    const snap = await getFirestore().collection(SecurityActivityCollection).doc(id).get();
+    return obj(snap.get('details'))['raiseFailed'] === 'true';
+  } catch (error) {
+    logger.warn(`${CF_NAME}: reading the recorded activity failed (${safeErrorCode(error)})`);
+    return false;
+  }
+}
+
+/** Sets or clears `details.raiseFailed` on the activity. Never throws. */
+async function markRaise(id: string, failed: boolean): Promise<void> {
+  try {
+    await getFirestore().collection(SecurityActivityCollection).doc(id)
+      .update({ 'details.raiseFailed': failed ? 'true' : FieldValue.delete() });
+  } catch (error) {
+    logger.warn(`${CF_NAME}: marking the activity failed (${safeErrorCode(error)})`);
+  }
+}
+
+/** Why the raise failed for good (an error code), or '' when it went through. */
+async function tryRaise(input: RaiseEventInput, autoLock: boolean, state: { givenUp: boolean }): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await raiseAndNotify(input, { autoLock });
+      return '';
+    } catch (error) {
+      if (attempt >= RAISE_PAUSES_MS.length || state.givenUp) return safeErrorCode(error) || 'unknown';
+      await new Promise((resolve) => { setTimeout(resolve, RAISE_PAUSES_MS[attempt]); });
+    }
+  }
+}
+
+/**
+ * Raises the event of `act`, trying again after a failure until the deadline of the message. When it fails for good
+ * the activity is marked, and a redelivery raises it (`pending`); a raise that goes through then clears the mark.
+ * A repeated raise of one finding lands in the same event (its count may be one too high). Never throws.
+ */
+async function raiseSurely(input: RaiseEventInput, autoLock: boolean, act: Act, pending: boolean): Promise<void> {
+  const state = { givenUp: false };
+  const failure = await withinBudget(tryRaise(input, autoLock, state), Math.max(0, act.deadline - Date.now())) ?? 'timeout';
+  state.givenUp = true;
+  if (failure) {
+    logger.error(`${CF_NAME}: raising ${input.type} failed for good (${failure})`);
+    await markRaise(act.id, true);
+  } else if (pending) {
+    await markRaise(act.id, false);
+  }
+}
+
+/** Method, principal and resource of the call, as every activity and event of this path carries them. */
+const callDetails = (f: AuditFinding): Record<string, string> =>
+  ({ method: clip(f.method), principal: clip(f.principal), resource: clip(f.resource) });
 
 /** W and C findings: one activity, and (except a C finding inside a window) one event. */
 async function recordFinding(f: AuditFinding, rule: InfraRuleId | RansomwareRuleId, act: Act, ownKnown: boolean): Promise<void> {
   const infra = isInfraRule(rule);
   const type = infra ? 'infraChange' : 'ransomware';
-  const window = await openWindowAt(act.at);
+  const window = await windowStateAt(act.at, AUDIT_WINDOW_READ_MS);
+  const { signal: detail, ...found } = f.details; // the classifier's own signal is finer than the rule
   const details: Record<string, string> = {
-    signal: rule, ...f.details, method: clip(f.method), principal: clip(f.principal), resource: clip(f.resource), ...(window ? { window } : {}),
+    ...Object.fromEntries(Object.entries({ ...found, ...(detail ? { detail } : {}) }).map(([k, v]) => [k, clip(v)])),
+    ...callDetails(f), ...(window === 'none' ? {} : { window }), signal: rule,
   };
   const who = { loginName: clip(f.principal), ip: act.ip, userAgent: act.userAgent };
-  const activityKey = await recordActivity(
-    { type, tenants: [], at: act.at.toISOString(), functionName: CF_NAME, target: clip(f.resource), ...who, details }, act.id);
-  if (!activityKey || (infra && window)) return;
-  await raiseAndNotify({
+  let pending = false;
+  try {
+    const recorded = await recordActivity(
+      { type, tenants: [], at: act.at.toISOString(), functionName: CF_NAME, target: clip(f.resource), ...who, details }, act.id);
+    if (!recorded) {
+      pending = await isRaisePending(act.id);
+      if (!pending) return; // a redelivery
+    }
+  } catch (error) { // the alarm matters more than its record
+    logger.error(`${CF_NAME}: recording ${type} failed (${safeErrorCode(error)})`);
+  }
+  if (!pending && infra && (window === 'deploy' || window === 'maintenance')) return;
+  await raiseSurely({
     type,
     tenants: [],
-    subject: f.resource || f.principal || f.method, // raiseEvent hashes it: the event has no uid
+    // one event and one push per rule, principal and resource; raiseEvent hashes it, the event has no uid
+    subject: f.principal || f.resource ? `${rule}:${f.principal}:${f.resource}` : `${rule}:${f.method}`,
     rules: [rule],
     score: infra ? INFRA_RULE_SCORES[rule] : RANSOMWARE_RULE_SCORES[rule],
-    activityKey,
+    activityKey: act.id,
     at: act.at,
     fields: { ...who, details },
-  }, { autoLock: !infra && !window && ownKnown });
+  }, !infra && window === 'none' && ownKnown, act, pending);
 }
 
 /** The uid behind a principal email: '' when there is no such login, undefined when the lookup failed. */
@@ -127,51 +206,57 @@ async function uidOfPrincipal(principal: string): Promise<string | undefined> {
   }
 }
 
-/** The key of a `credentialChange` activity a server path wrote for the same change; '' when there is none or the read fails. */
-async function serverRecordOf(uid: string, kinds: readonly string[], at: Date): Promise<string> {
+/** True when `principal` is the login address still stored for `uid`; undefined when the read failed. */
+async function isStoredLogin(uid: string, principal: string): Promise<boolean | undefined> {
   try {
-    const snap = await getFirestore().collection(SecurityActivityCollection)
-      .where('uid', '==', uid).where('type', '==', 'credentialChange')
-      .where('at', '>=', new Date(at.getTime() - DUPLICATE_WINDOW_MS).toISOString())
-      .orderBy('at', 'desc').limit(DUPLICATE_LIMIT).get();
-    const until = new Date(at.getTime() + DUPLICATE_WINDOW_MS).toISOString();
-    return snap.docs.find((d) => d.get('functionName') !== CF_NAME && str(d.get('at')) <= until
-      && kinds.includes(str(obj(d.get('details'))['kind'])))?.id ?? '';
+    const snap = await getFirestore().collection(UserCollection).doc(uid).get();
+    return str(snap.get('loginEmail')).trim().toLowerCase() === principal.trim().toLowerCase();
   } catch (error) {
-    logger.warn(`${CF_NAME}: looking for a server record failed (${safeErrorCode(error)})`);
-    return '';
+    logger.warn(`${CF_NAME}: reading the login address failed (${safeErrorCode(error)})`);
+    return undefined;
   }
 }
 
+/**
+ * Who changed the credential of `uid`: the uid itself (own), another uid, `unresolved` (somebody else without a login
+ * here, also a service account), or undefined when a lookup failed. Own needs positive evidence: no principal in the
+ * entry, the principal's login is the uid, or an email change under the address still stored for the account.
+ */
+async function changedBy(uid: string, principal: string, principalUid: string | undefined, emailChanged: boolean): Promise<string | undefined> {
+  if (!principal) return uid;
+  if (principalUid !== '') return principalUid;
+  if (!emailChanged || isServiceAccount(principal)) return UNRESOLVED;
+  const stored = await isStoredLogin(uid, principal);
+  return stored === undefined ? undefined : stored ? uid : UNRESOLVED;
+}
+
 async function recordAccountChange(f: AuditFinding, act: Act): Promise<void> {
-  const kinds = (f.details['kind'] ?? '').split(',');
-  const kind = kinds.includes('email') ? 'email' : 'password';
+  const kinds = clip(f.details['kind'] ?? '');
+  const emailChanged = kinds.split(',').includes('email');
   const principalUid = await uidOfPrincipal(f.principal);
   const uid = f.details['uid'] || principalUid || '';
-  const base = {
-    type: 'credentialChange', at: act.at.toISOString(), functionName: CF_NAME,
-    details: { kind, source: 'audit', ...(f.principal ? { principal: clip(f.principal) } : {}) },
-  };
+  const by = uid ? await changedBy(uid, f.principal, principalUid, emailChanged) : principalUid;
+  // a failed lookup is no evidence of somebody else: the change keeps its network and all checks
+  const details = { kind: kinds, ...callDetails(f), ...(by === undefined ? { principalLookup: 'failed' } : {}) };
   if (!uid) { // nobody to judge it against: evidence only
-    await recordActivity({ ...base, tenants: [], ip: act.ip, userAgent: act.userAgent }, act.id);
+    await recordActivity({
+      type: 'credentialChange', tenants: [], at: act.at.toISOString(), functionName: CF_NAME, ip: act.ip, userAgent: act.userAgent,
+      details: { ...details, source: 'audit' },
+    }, act.id);
     return;
   }
-  const tenantId = await tenantOf(uid);
-  // only a service account acts for a server path; a person's change is never taken for a duplicate
-  const duplicateOf = isServiceAccount(f.principal) ? await serverRecordOf(uid, kinds, act.at) : '';
-  if (duplicateOf) {
-    await recordActivity({ ...base, tenants: tenantId ? [tenantId] : [], uid, details: { ...base.details, duplicateOf } }, act.id);
-    return;
-  }
-  // after an email change the owner's principal is the old address, which no login has any more
-  const own = !f.principal || principalUid === uid || (principalUid === '' && kind === 'email' && !isServiceAccount(f.principal));
+  const [tenantId, pending] = await Promise.all([tenantOf(uid), isRaisePending(act.id)]);
   await recordCredentialChange({
-    uid, tenantId, kind, byUid: own ? uid : principalUid || f.principal, ip: act.ip, userAgent: act.userAgent,
-    functionName: CF_NAME, source: 'audit', id: act.id, at: act.at,
+    uid, tenantId, kind: emailChanged ? 'email' : 'password', byUid: by ?? uid, ip: act.ip, userAgent: act.userAgent,
+    functionName: CF_NAME, source: 'audit', id: act.id, at: act.at, details, budgetMs: AUDIT_BUDGET_MS,
+    check: {
+      raise: (input) => raiseSurely(input, false, act, pending), raiseUnrecorded: true, ...(pending ? { recordedKey: act.id } : {}),
+    },
   });
 }
 
 async function runAudit(event: AuditMessageEvent): Promise<void> {
+  const deadline = Date.now() + AUDIT_BUDGET_MS - AUDIT_MARK_RESERVE_MS;
   const { json, messageId } = event.data.message;
   const entry = obj(json);
   const method = clip(str(obj(entry['protoPayload'])['methodName']));
@@ -180,27 +265,20 @@ async function runAudit(event: AuditMessageEvent): Promise<void> {
     return;
   }
   const runtimeSa = await runtimeAccountOf();
-  let failed = false;
   const finding = classifyAuditEntry(entry, {
     runtimeSa,
     trustedExporters: (process.env['SECURITY_TRUSTED_EXPORTERS'] ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     canaryBucket: (process.env['SECURITY_CANARY_BUCKET'] ?? '').trim(),
     projectId: process.env['GCLOUD_PROJECT'] ?? '',
-    onError: (error) => {
-      failed = true;
-      logger.error(`${CF_NAME}: classifying ${method} failed (${safeErrorCode(error)})`);
-    },
+    onError: (error) => { logger.error(`${CF_NAME}: classifying ${method} failed (${safeErrorCode(error)})`); },
   });
-  if (!finding) {
-    if (!failed) logger.info(`${CF_NAME}: ${method} ignored`);
-    return;
-  }
+  if (!finding) return; // irrelevant: no log line, most entries are
   const { rule } = finding;
   if (!runtimeSa && (rule === 'secretChange' || rule === 'credentialChange')) {
     logger.warn(`${CF_NAME}: ${rule} of ${method} not judged (own-account-unknown)`);
     return;
   }
-  const act = actOf(entry, messageId);
+  const act = actOf(entry, messageId, deadline);
   if (rule === 'credentialChange') await recordAccountChange(finding, act);
   else await recordFinding(finding, rule, act, !!runtimeSa);
 }

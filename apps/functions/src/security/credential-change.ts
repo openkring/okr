@@ -35,7 +35,7 @@ export interface CredentialChangeInput {
   /** the owner's app tenant */
   tenantId: string;
   kind: CredentialSignals['kind'];
-  /** who made the change: the uid itself, or an admin */
+  /** who made the change: the uid itself, or an admin; any other value (`unresolved`) is somebody else */
   byUid: string;
   ip: string;
   userAgent: string;
@@ -47,6 +47,12 @@ export interface CredentialChangeInput {
   id?: string;
   /** the time of the change (default now) */
   at?: Date;
+  /** further details of the activity and the event; a `kind` here replaces the single one that is judged */
+  details?: Record<string, string>;
+  /** waits this long instead of ACTIVITY_CHECK_BUDGET_MS */
+  budgetMs?: number;
+  /** how the check stores and raises (securityAudit, which must not lose the event) */
+  check?: Pick<CheckOptions, 'raise' | 'raiseUnrecorded' | 'recordedKey'>;
 }
 
 export type PersistenceKind = 'carddav' | 'calendarFeed' | 'matrix';
@@ -71,9 +77,9 @@ export function callerOriginOf(request: CredentialRequest): { ip: string; userAg
   return { ...originOf(request.rawRequest), ...(impersonatedBy ? { impersonatedBy } : {}) };
 }
 
-/** Runs `work` for at most ACTIVITY_CHECK_BUDGET_MS; a failure is logged with its code only. Never throws. */
-async function bounded(what: string, work: () => Promise<void>): Promise<void> {
-  await withinBudget(work().catch((error: unknown) => { logger.warn(`${what} failed (${safeErrorCode(error)})`); }));
+/** Runs `work` for at most `ms` (default ACTIVITY_CHECK_BUDGET_MS); a failure is logged with its code only. Never throws. */
+async function bounded(what: string, work: () => Promise<void>, ms?: number): Promise<void> {
+  await withinBudget(work().catch((error: unknown) => { logger.warn(`${what} failed (${safeErrorCode(error)})`); }), ms);
 }
 
 const baseActivity = (
@@ -94,12 +100,12 @@ const baseActivity = (
 /**
  * Records a passkey added or removed, or a password or email changed by the client (securityAudit), on `i.uid`
  * and raises its `credentialChanged` event (S1, S2). Awaited by the handler after its success; resolves within
- * ACTIVITY_CHECK_BUDGET_MS and never throws. Without a uid nothing is recorded.
+ * ACTIVITY_CHECK_BUDGET_MS (or `i.budgetMs`) and never throws. Without a uid nothing is recorded.
  */
 export async function recordCredentialChange(i: CredentialChangeInput): Promise<void> {
   if (!i.uid) return;
   const byOther = !!i.byUid && i.byUid !== i.uid;
-  const details: Record<string, string> = { kind: i.kind };
+  const details: Record<string, string> = { kind: i.kind, ...i.details };
   if (byOther) details['by'] = i.byUid.slice(0, MAX_ID);
   if (i.source) details['source'] = i.source;
   // a change by somebody else (an admin) keeps that person's network out of the owner's history: no ip, user
@@ -108,7 +114,9 @@ export async function recordCredentialChange(i: CredentialChangeInput): Promise<
     ...baseActivity('credentialChange', byOther ? { ...i, ip: '', userAgent: '' } : i, details),
     ...(i.at ? { at: i.at.toISOString() } : {}),
   };
-  const once: CheckOptions = i.id ? { id: i.id, onIdTaken: async () => undefined } : {};
+  const opts: CheckOptions = {
+    ...(i.id ? { id: i.id, onIdTaken: async () => undefined } : {}), ...(i.budgetMs ? { budgetMs: i.budgetMs } : {}), ...i.check,
+  };
   const decide: Decide = (ctx) => {
     const r = evaluateCredentialRules({
       kind: i.kind, takeoverWithin24h: ctx.takeoverWithin24h, countryAllowed: byOther ? null : ctx.countryAllowed,
@@ -117,7 +125,7 @@ export async function recordCredentialChange(i: CredentialChangeInput): Promise<
     return { type: 'credentialChanged', rules: r.rules, score: r.score, raise: true };
   };
   await bounded(`recordCredentialChange: ${i.functionName}`, () =>
-    byOther ? checkActivity(activity, '', decide, { ...once, geo: EMPTY_GEO }) : checkActivity(activity, i.ip, decide, once));
+    byOther ? checkActivity(activity, '', decide, { ...opts, geo: EMPTY_GEO }) : checkActivity(activity, i.ip, decide, opts), i.budgetMs);
 }
 
 async function runPersistence(i: PersistenceInput): Promise<void> {

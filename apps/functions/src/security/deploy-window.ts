@@ -40,21 +40,33 @@ export function windowKindAt(data: unknown, atMs: number): WindowKind | null {
   return kindAt(data, atMs) ?? kindAt((data as { previous?: unknown }).previous, atMs);
 }
 
-/** The window open at `now` (the audit entry's time): its kind, or null. Never throws, never waits longer than WINDOW_READ_MS. */
-export async function openWindowAt(now: Date | string | number): Promise<WindowKind | null> {
+/** `none`: read, and no window covers the time. `unknown`: the read failed or took too long, or the time is invalid. */
+export type WindowState = WindowKind | 'none' | 'unknown';
+
+/**
+ * The window at `now` (the audit entry's time), telling «no window» from «not known»: whoever acts on there being
+ * no window (the automatic lock) needs a positive `none`. Never throws, never waits longer than `timeoutMs`.
+ */
+export async function windowStateAt(now: Date | string | number, timeoutMs = WINDOW_READ_MS): Promise<WindowState> {
   try {
     const atMs = now instanceof Date ? now.getTime() : typeof now === 'string' ? Date.parse(now) : now;
-    if (typeof atMs !== 'number' || Number.isNaN(atMs)) return null;
+    if (typeof atMs !== 'number' || Number.isNaN(atMs)) return 'unknown';
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), WINDOW_READ_MS); });
+    const timeout = new Promise<'unknown'>((resolve) => { timer = setTimeout(() => resolve('unknown'), timeoutMs); });
     try {
       const read = getFirestore().collection(SecurityCountersCollection).doc(DEPLOY_WINDOW_DOC).get()
-        .then((snap) => (snap.exists ? windowKindAt(snap.data(), atMs) : null));
+        .then((snap): WindowState => (snap.exists ? windowKindAt(snap.data(), atMs) : null) ?? 'none');
       return await Promise.race([read, timeout]);
     } finally {
       clearTimeout(timer);
     }
   } catch {
-    return null;
+    return 'unknown';
   }
+}
+
+/** The kind of the window open at `now`, or null (none, or unknown). Never throws, never waits longer than WINDOW_READ_MS. */
+export async function openWindowAt(now: Date | string | number): Promise<WindowKind | null> {
+  const state = await windowStateAt(now);
+  return state === 'none' || state === 'unknown' ? null : state;
 }

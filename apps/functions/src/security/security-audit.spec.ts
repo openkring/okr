@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as EventUtil from '@okr/security-event-util';
-import { SecurityActivityCollection, SecurityCountersCollection, UserCollection } from '@okr/shared-models';
+import { AppConfigCollection, SecurityActivityCollection, SecurityCountersCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityActivityModel } from '@okr/shared-models';
 import { FakeFirestore } from './testing/firestore-fake';
 import type { RaiseEventInput } from './events';
@@ -9,6 +9,7 @@ const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
   getFirestore: () => dbRef.current,
+  FieldValue: (await import('./testing/firestore-fake')).FakeFieldValue,
 }));
 
 const auth = vi.hoisted(() => ({ byEmail: vi.fn() }));
@@ -17,10 +18,18 @@ vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ getUserByEmail: auth.b
 const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock('firebase-functions/v2', async (importOriginal) => ({ ...(await importOriginal<typeof import('firebase-functions/v2')>()), logger: log }));
 
-vi.mock('./geo', () => ({
-  EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
-  geoLookup: async () => ({ country: 'CH', asn: 3303, asnOrg: 'Swisscom' }),
-}));
+const geoMock = vi.hoisted(() => ({ lookup: vi.fn() }));
+vi.mock('./geo', () => ({ EMPTY_GEO: { country: '', asn: 0, asnOrg: '' }, geoLookup: geoMock.lookup }));
+
+const recordMock = vi.hoisted(() => ({ fail: false }));
+vi.mock('./activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./activity')>();
+  return {
+    ...actual,
+    recordActivity: (...args: Parameters<typeof actual.recordActivity>) =>
+      recordMock.fail ? Promise.reject(new Error('down ops@example.ch')) : actual.recordActivity(...args),
+  };
+});
 
 const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
 vi.mock('./raise-and-notify', () => ({ raiseAndNotify: raiseMock.raise }));
@@ -95,6 +104,8 @@ beforeEach(() => {
   fetchMock.mockReset().mockRejectedValue(new Error('no metadata server'));
   resetRuntimeAccount();
   classifier.error = undefined;
+  recordMock.fail = false;
+  geoMock.lookup.mockReset().mockResolvedValue({ country: 'CH', asn: 3303, asnOrg: 'Swisscom' });
   raiseMock.raise.mockReset().mockResolvedValue(undefined);
   auth.byEmail.mockReset().mockRejectedValue(Object.assign(new Error('none'), { code: 'auth/user-not-found' }));
   for (const f of Object.values(log)) f.mockReset();
@@ -118,7 +129,7 @@ describe('securityAudit: findings', () => {
     expect(activity()).toMatchObject({ type: 'ransomware', at: '2026-12-18T11:50:00.123Z', tenants: ['system'], uid: '', ip: IP, functionName: 'securityAudit' });
     expect(raised()).toHaveLength(1);
     expect(raised()[0]).toMatchObject({
-      type: 'ransomware', tenants: [], subject: 'projects/-/serviceAccounts/123', rules: ['iamChange'], score: 90,
+      type: 'ransomware', tenants: [], subject: `iamChange:${ADMIN}:projects/-/serviceAccounts/123`, rules: ['iamChange'], score: 90,
       activityKey: `audit_${hash16('ins-1')}`, at: new Date('2026-12-18T11:50:00.123Z'),
       fields: { ip: IP, details: {
         signal: 'iamChange', method: 'google.iam.admin.v1.CreateServiceAccountKey', principal: ADMIN, resource: 'projects/-/serviceAccounts/123',
@@ -132,6 +143,43 @@ describe('securityAudit: findings', () => {
     await send(keyCreated());
     expect(raised()).toHaveLength(1);
     expect(options()[0]).toEqual({ autoLock: false });
+  });
+
+  it('raises without autoLock while the window is unknown', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const real = db;
+    dbRef.current = { collection: (name: string) => name === SecurityCountersCollection
+      ? { doc: () => ({ get: () => new Promise(() => undefined) }) } : real.collection(name) };
+    const done = send(keyCreated());
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(raised()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_100);
+    await done;
+    expect(raised()).toHaveLength(1);
+    expect(options()[0]).toEqual({ autoLock: false });
+    expect(activity().details['window']).toBe('unknown');
+  });
+
+  it('names the method in the subject when the entry has neither principal nor resource', async () => {
+    await send(entry({ serviceName: 'iam.googleapis.com', methodName: 'google.iam.admin.v1.CreateServiceAccountKey', authenticationInfo: {} }));
+    expect(raised()[0].subject).toBe('iamChange:google.iam.admin.v1.CreateServiceAccountKey');
+  });
+
+  it.each([
+    ['google.firestore.admin.v1.FirestoreAdmin.ExportDocuments', 'exfiltration', 'export'],
+    ['google.firestore.admin.v1.FirestoreAdmin.BulkDeleteDocuments', 'massWipe', 'bulkDelete'],
+  ])('%s: the signal is the rule, the classifier\'s own goes under detail', async (methodName, rule, detail) => {
+    await send(entry({ serviceName: 'firestore.googleapis.com', methodName, resourceName: 'db' }));
+    expect(activity().details).toMatchObject({ signal: rule, detail });
+    expect(raised()[0].fields.details).toMatchObject({ signal: rule, detail });
+  });
+
+  it('clips every value of the finding', async () => {
+    await send(keyCreated({ insertId: 'i'.repeat(5000), operation: { id: 'o'.repeat(5000) } }));
+    const values = Object.values(activity().details);
+    expect(values.length).toBeGreaterThan(5);
+    expect(Math.max(...values.map((v) => v.length))).toBe(512);
   });
 
   it('a C finding inside a window is an infraChange activity only', async () => {
@@ -193,12 +241,11 @@ describe('securityAudit: bad input and failures', () => {
     expect(logged()).not.toContain(MEMBER);
   });
 
-  it('ignores an entry of another project or an unknown method, logging the method only', async () => {
+  it('ignores an entry of another project or an unknown method without a log line', async () => {
     await send(keyCreated({ logName: 'projects/other/logs/x' }));
     await send(entry({ serviceName: 'x.googleapis.com', methodName: 'x.Unknown' }));
     expect(ids()).toEqual([]);
-    expect(logged()).toContain('x.Unknown');
-    expect(logged()).not.toContain(ADMIN);
+    expect(logged()).toBe('[[],[],[]]');
   });
 
   it('logs a classifier failure with its code only', async () => {
@@ -297,38 +344,138 @@ describe('securityAudit: credential changes', () => {
     expect(activity()).toMatchObject({ uid: 'u1', ip: '', country: '', details: { by: 'admin1' } });
   });
 
-  it('an email change under the old, now unknown address is the owner\'s own', async () => {
-    await send(accountInfo({ localId: 'u1', email: 'new@example.ch' }, MEMBER));
-    expect(activity()).toMatchObject({ uid: 'u1', ip: IP, details: { kind: 'email' } });
-    expect(activity().details['by']).toBeUndefined();
+  describe('whose change it is', () => {
+    const other = 'other-fn@proj-test.iam.gserviceaccount.com';
+
+    it('an email change by a principal without a login is not the owner\'s own', async () => {
+      await send(accountInfo({ localId: 'u1', email: 'new@example.ch' }, MEMBER));
+      expect(activity()).toMatchObject({ uid: 'u1', ip: '', country: '', details: { kind: 'email', by: 'unresolved', principal: MEMBER } });
+      expect(raised()[0].fields).toMatchObject({ ip: '', details: { by: 'unresolved', principal: MEMBER } });
+    });
+
+    it('an email change under the login address still stored for the account is the owner\'s own', async () => {
+      db.seed(`${UserCollection}/u1`, { tenants: ['scs'], personKey: 'p1', loginEmail: 'Anna@Example.ch' });
+      await send(accountInfo({ localId: 'u1', email: 'new@example.ch' }, MEMBER));
+      expect(activity()).toMatchObject({ uid: 'u1', ip: IP, country: 'CH' });
+      expect(activity().details['by']).toBeUndefined();
+    });
+
+    it('the stored login address proves nothing for a password change alone', async () => {
+      db.seed(`${UserCollection}/u1`, { tenants: ['scs'], personKey: 'p1', loginEmail: MEMBER });
+      await send(accountInfo({ localId: 'u1', password: 'x' }, MEMBER));
+      expect(activity()).toMatchObject({ ip: '', details: { by: 'unresolved' } });
+    });
+
+    it('a failed lookup keeps the network and the full checks, and says so', async () => {
+      auth.byEmail.mockRejectedValue(Object.assign(new Error(`down ${MEMBER}`), { code: 'auth/internal-error' }));
+      db.seed(`${AppConfigCollection}/scs`, { security: { allowedCountries: ['DE'] } });
+      await send(accountInfo({ localId: 'u1', password: 'x' }, MEMBER));
+      expect(activity()).toMatchObject({ ip: IP, country: 'CH', details: { principalLookup: 'failed', principal: MEMBER } });
+      expect(activity().details['by']).toBeUndefined();
+      expect(raised()[0]).toMatchObject({ rules: ['credForeign'] });
+      expect(logged()).not.toContain(MEMBER);
+    });
+
+    it('keeps principal, method, resource and every kind on the activity and the event', async () => {
+      auth.byEmail.mockResolvedValue({ uid: 'admin1' });
+      await send(accountInfo({ localId: 'u1', password: 'x', email: 'new@example.ch' }, ADMIN));
+      const details = {
+        kind: 'password,email', by: 'admin1', principal: ADMIN, source: 'audit', resource: 'projects/proj-test',
+        method: 'google.cloud.identitytoolkit.v1.AccountManagementService.SetAccountInfo',
+      };
+      expect(activity().details).toEqual(details);
+      expect(raised()[0].fields.details).toEqual(details);
+    });
+
+    it('a change by another service account right after a server record raises', async () => {
+      db.seed(`${SecurityActivityCollection}/srv`, {
+        type: 'credentialChange', uid: 'u1', at: '2026-12-18T11:49:58.000Z', functionName: 'setPassword', details: { kind: 'password', by: 'admin1' },
+      });
+      await send(accountInfo({ localId: 'u1', password: 'x' }, other));
+      expect(activity(`audit_${hash16('ins-1')}`)).toMatchObject({ ip: '', details: { by: 'unresolved', principal: other } });
+      expect(raised()).toHaveLength(1);
+      expect(auth.byEmail).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['x@evilgserviceaccount.com', true], ['x@gserviceaccount.com.evil.ch', true], [MEMBER, true],
+      ['1234-compute@developer.gserviceaccount.com', false], ['x@gserviceaccount.com', false],
+    ])('%s is looked up as a person: %s', async (principal, person) => {
+      await send(accountInfo({ localId: 'u1', password: 'x' }, principal));
+      expect(auth.byEmail).toHaveBeenCalledTimes(person ? 1 : 0);
+    });
   });
 
-  describe('already recorded by a server path', () => {
-    const other = 'other-fn@proj-test.iam.gserviceaccount.com';
-    const serverRow = (over: Entry = {}) => db.seed(`${SecurityActivityCollection}/srv`, {
-      type: 'credentialChange', uid: 'u1', at: '2026-12-18T11:49:58.000Z', functionName: 'setPassword', details: { kind: 'password', by: 'admin1' }, ...over,
-    });
-    const auditRow = () => activity(`audit_${hash16('ins-1')}`);
+  it('waits for a slow geo lookup', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    geoMock.lookup.mockImplementation(() => new Promise((done) => { setTimeout(() => done({ country: 'CH', asn: 3303, asnOrg: 'Swisscom' }), 4000); }));
+    const done = send(accountInfo({ localId: 'u1', password: 'x' }));
+    await vi.advanceTimersByTimeAsync(4100);
+    await done;
+    expect(activity()).toMatchObject({ country: 'CH' });
+    expect(raised()).toHaveLength(1);
+  });
+});
 
-    it('a service account change is recorded, not raised again', async () => {
-      serverRow();
-      await send(accountInfo({ localId: 'u1', password: 'x' }, other));
-      expect(auditRow()).toMatchObject({ uid: 'u1', details: { duplicateOf: 'srv' } });
-      expect(raised()).toEqual([]);
-    });
+describe('securityAudit: no alarm is lost', () => {
+  const down = () => Object.assign(new Error(`boom ${ADMIN}`), { code: 14 });
+  const KEY = `audit_${hash16('ins-1')}`;
 
-    it('another kind, or an older change, still raises', async () => {
-      serverRow({ details: { kind: 'loginId' } });
-      await send(accountInfo({ localId: 'u1', password: 'x' }, other));
-      serverRow({ at: '2026-12-18T11:40:00.000Z' });
-      await send({ ...accountInfo({ localId: 'u1', password: 'x' }, other), insertId: 'ins-2' });
-      expect(raised()).toHaveLength(2);
-    });
+  it.each([
+    ['a finding', () => keyCreated()],
+    ['a credential change', () => accountInfo({ localId: 'u1', password: 'x' })],
+  ])('%s: a raise that fails once is tried again', async (_n, make) => {
+    raiseMock.raise.mockRejectedValueOnce(down());
+    await send(make());
+    expect(raised()).toHaveLength(2);
+    expect(activity().details['raiseFailed']).toBeUndefined();
+    expect(log.error).not.toHaveBeenCalled();
+  });
 
-    it('a change by a person is never taken for a duplicate', async () => {
-      serverRow();
-      await send(accountInfo({ localId: 'u1', password: 'x' }));
-      expect(raised()).toHaveLength(1);
-    });
+  it.each([
+    ['a finding', () => keyCreated()],
+    ['a credential change', () => accountInfo({ localId: 'u1', password: 'x' })],
+  ])('%s: a raise that fails for good marks the activity, a redelivery raises and clears the mark', async (_n, make) => {
+    raiseMock.raise.mockRejectedValue(down());
+    await send(make());
+    expect(raised()).toHaveLength(3);
+    expect(activity().details['raiseFailed']).toBe('true');
+    expect(log.error).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(log.error.mock.calls)).toContain('(14)');
+    expect(logged()).not.toContain(ADMIN);
+
+    raiseMock.raise.mockReset().mockResolvedValue(undefined);
+    await send(make(), 'm2');
+    expect(ids()).toEqual([KEY]);
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0].activityKey).toBe(KEY);
+    expect(activity().details['raiseFailed']).toBeUndefined();
+
+    await send(make(), 'm3');
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('a raise that hangs marks the activity before the budget ends', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    raiseMock.raise.mockReturnValue(new Promise(() => undefined));
+    const done = send(keyCreated());
+    await vi.advanceTimersByTimeAsync(29_000);
+    await done;
+    expect(activity().details['raiseFailed']).toBe('true');
+    expect(JSON.stringify(log.error.mock.calls)).toContain('(timeout)');
+  });
+
+  it.each([
+    ['a finding', () => keyCreated()],
+    ['a credential change', () => accountInfo({ localId: 'u1', password: 'x' })],
+  ])('%s: a failed activity write still raises', async (_n, make) => {
+    recordMock.fail = true;
+    await send(make());
+    expect(ids()).toEqual([]);
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0].activityKey).toBe(KEY);
+    expect(logged()).not.toContain(ADMIN);
   });
 });

@@ -115,11 +115,11 @@ export async function takeoverWithin24hOf(uid: string, now: Date): Promise<boole
   });
 }
 
-/** `geoLookup` bounded by GEO_BUDGET_MS; a timeout or failure gives EMPTY_GEO. Never throws. */
-export async function boundedGeo(ip: string): Promise<Geo> {
+/** `geoLookup` bounded by `ms` (default GEO_BUDGET_MS); a timeout or failure gives EMPTY_GEO. Never throws. */
+export async function boundedGeo(ip: string, ms = GEO_BUDGET_MS): Promise<Geo> {
   if (!ip || ip === 'unknown') return EMPTY_GEO;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<Geo>((resolve) => { timer = setTimeout(() => resolve(EMPTY_GEO), GEO_BUDGET_MS); });
+  const timeout = new Promise<Geo>((resolve) => { timer = setTimeout(() => resolve(EMPTY_GEO), ms); });
   try {
     return await Promise.race([geoLookup(ip).catch(() => EMPTY_GEO), timeout]);
   } finally {
@@ -131,12 +131,12 @@ export async function boundedGeo(ip: string): Promise<Geo> {
  * What is known about the actor at `now`. Without a uid nothing is read (geo only). A read that fails counts
  * as empty. `knownGeo`, when given, is the lookup of `ip` done already. With `needsHistory` false the actor's
  * past activities and events are not read (`activities` is empty, `takeoverWithin24h` false); the users doc,
- * the allowed countries and the geo still are. Never throws.
+ * the allowed countries and the geo still are. The geo lookup waits at most `geoMs`. Never throws.
  */
 export async function loadActorContext(
-  uid: string, tenantId: string, ip: string, now: Date, knownGeo?: Geo, needsHistory = true,
+  uid: string, tenantId: string, ip: string, now: Date, knownGeo?: Geo, needsHistory = true, geoMs = GEO_BUDGET_MS,
 ): Promise<ActorContext> {
-  const geoP = knownGeo ? Promise.resolve(knownGeo) : boundedGeo(ip);
+  const geoP = knownGeo ? Promise.resolve(knownGeo) : boundedGeo(ip, geoMs);
   if (!uid) {
     const geo = await geoP;
     return { uid: '', personKey: '', privileged: false, ip, ...geo, countryAllowed: null, takeoverWithin24h: false, activities: [] };
@@ -188,22 +188,33 @@ export interface CheckOptions {
    * actor's 90-day activities and 24-h events are then not loaded. Default true.
    */
   needsHistory?: boolean;
+  /** waits this long for the check, and for the geo lookup in it, instead of ACTIVITY_CHECK_BUDGET_MS and GEO_BUDGET_MS */
+  budgetMs?: number;
+  /** raises the finding instead of `raiseAndNotify` (a caller that tries again) */
+  raise?: (input: RaiseEventInput) => Promise<void>;
+  /** judge and raise also when the activity could not be recorded (default: a failed write ends the check) */
+  raiseUnrecorded?: boolean;
 }
+
+/** Runs a Firestore step of the recording; with `raiseUnrecorded` a failure is logged and gives `fallback`. */
+const recordStep = <T>(opts: CheckOptions, fallback: T, step: () => Promise<T>): Promise<T> =>
+  opts.raiseUnrecorded ? orElse('recording the activity', fallback, step) : step();
 
 async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: CheckOptions): Promise<void> {
   const { count, ...activity } = a;
   const uid = activity.uid ?? '';
   const { id, recordedKey } = opts;
   // a claimed id that exists already is a repeat: one read, then the caller's repeat handling
-  if (id && !recordedKey && (await getFirestore().collection(SecurityActivityCollection).doc(id).get()).exists) {
+  if (id && !recordedKey && await recordStep(opts, false, async () =>
+    (await getFirestore().collection(SecurityActivityCollection).doc(id).get()).exists)) {
     await opts.onIdTaken?.();
     return;
   }
-  const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date(), opts.geo, opts.needsHistory ?? true);
+  const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date(), opts.geo, opts.needsHistory ?? true, opts.budgetMs);
   const ctx: ActorContext = { ...loaded, personKey: activity.personKey || loaded.personKey };
-  const activityKey = recordedKey ?? await recordActivity({
+  const activityKey = recordedKey ?? await recordStep(opts, id ?? '', () => recordActivity({
     ...activity, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg,
-  }, id);
+  }, id));
   if (id && !activityKey) { // lost the race for the id to a parallel call
     await opts.onIdTaken?.();
     return;
@@ -226,13 +237,13 @@ async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: Ch
     },
     ...(COUNTED_TYPES.includes(activity.type) && count !== undefined ? { count } : {}),
   };
-  await raiseAndNotify(input);
+  await (opts.raise ?? raiseAndNotify)(input);
 }
 
 /**
  * Records the activity (with the country and network of `ip`), lets `decide` judge it against the actor's
  * context and raises the event it asks for (only for an activity with a uid; without one it is recorded only).
- * The windows of the context are relative to the wall-clock time of the check, not to `a.at`. Resolves after at most ACTIVITY_CHECK_BUDGET_MS and never throws;
+ * The windows of the context are relative to the wall-clock time of the check, not to `a.at`. Resolves after at most ACTIVITY_CHECK_BUDGET_MS (or `opts.budgetMs`) and never throws;
  * a failure is logged without the IP.
  *
  * With `opts.id` the activity is recorded under that id, once: when the doc exists already (a repeat), nothing
@@ -244,5 +255,6 @@ export async function checkActivity(a: CheckedActivity, ip: string, decide: Deci
     () => 'done' as const,
     (error: unknown) => { logger.warn(`activity check: ${a.type} failed (${safeErrorCode(error)})`); return 'done' as const; },
   );
-  if (await withinBudget(work) === undefined) logger.warn(`activity check: ${a.type} not done within ${ACTIVITY_CHECK_BUDGET_MS} ms`);
+  const ms = opts.budgetMs ?? ACTIVITY_CHECK_BUDGET_MS;
+  if (await withinBudget(work, ms) === undefined) logger.warn(`activity check: ${a.type} not done within ${ms} ms`);
 }

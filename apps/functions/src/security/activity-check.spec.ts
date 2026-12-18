@@ -167,6 +167,42 @@ describe('checkActivity', () => {
   });
 });
 
+describe('checkActivity: options of a caller that must not lose the alarm', () => {
+  const act = { type: 'credentialChange', tenants: ['scs'], uid: 'u1' };
+
+  it('waits for the given budget, also for the geo lookup', async () => {
+    vi.useFakeTimers();
+    geoMock.lookup.mockImplementation(() => new Promise((done) => { setTimeout(() => done(US), 3000); }));
+    void checkActivity(act, IP, () => RAISE, { budgetMs: 30_000 });
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(activities()[0]).toMatchObject(US);
+    expect(raiseMock.raise).toHaveBeenCalledTimes(1);
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('raises through the given function', async () => {
+    const raise = vi.fn().mockResolvedValue(undefined);
+    await checkActivity(act, IP, () => RAISE, { raise });
+    expect(raise).toHaveBeenCalledTimes(1);
+    expect(raiseMock.raise).not.toHaveBeenCalled();
+  });
+
+  it('raises an activity that could not be recorded only with raiseUnrecorded', async () => {
+    recordMock.fail = true;
+    await checkActivity(act, IP, () => RAISE, { id: 'a1' });
+    expect(raiseMock.raise).not.toHaveBeenCalled();
+    await checkActivity(act, IP, () => RAISE, { id: 'a1', raiseUnrecorded: true });
+    expect(raiseMock.raise.mock.calls[0][0]).toMatchObject({ subject: 'u1', activityKey: 'a1' });
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain(IP);
+  });
+
+  it('raiseUnrecorded does not raise a repeat', async () => {
+    await checkActivity(act, IP, () => RAISE, { id: 'a1', raiseUnrecorded: true });
+    await checkActivity(act, IP, () => RAISE, { id: 'a1', raiseUnrecorded: true });
+    expect(raiseMock.raise).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('loadActorContext', () => {
   const seedEvent = (id: string, over: Record<string, unknown>): void =>
     db.seed(`${SecurityEventCollection}/${id}`, {

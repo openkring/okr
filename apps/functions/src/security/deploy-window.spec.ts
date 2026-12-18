@@ -8,7 +8,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   getFirestore: () => dbRef.current,
 }));
 
-import { DEPLOY_WINDOW_DOC, openWindowAt, windowKindAt } from './deploy-window';
+import { DEPLOY_WINDOW_DOC, openWindowAt, windowKindAt, windowStateAt } from './deploy-window';
 
 const T0 = Date.parse('2026-12-18T10:00:00.000Z');
 const iso = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -64,6 +64,33 @@ describe('openWindowAt', () => {
     const result = openWindowAt(new Date(T0));
     await vi.advanceTimersByTimeAsync(2500);
     expect(await result).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe('windowStateAt', () => {
+  it('names the open window, and none when there is no window', async () => {
+    expect(await windowStateAt(new Date(T0))).toBe('none');
+    await put({ kind: 'deploy', from: iso(-10), until: iso(10) });
+    expect(await windowStateAt(new Date(T0))).toBe('deploy');
+    expect(await windowStateAt(new Date(T0 + 11 * 60_000))).toBe('none');
+  });
+
+  it('is unknown when the read fails or the time is invalid', async () => {
+    expect(await windowStateAt('nonsense')).toBe('unknown');
+    dbRef.current = { collection: () => { throw new Error('unavailable'); } };
+    expect(await windowStateAt(new Date(T0))).toBe('unknown');
+  });
+
+  it('is unknown when the read hangs, after the given time', async () => {
+    vi.useFakeTimers();
+    dbRef.current = { collection: () => ({ doc: () => ({ get: () => new Promise(() => undefined) }) }) };
+    let state = '';
+    void windowStateAt(new Date(T0), 10_000).then((s) => { state = s; });
+    await vi.advanceTimersByTimeAsync(9_900);
+    expect(state).toBe('');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(state).toBe('unknown');
     vi.useRealTimers();
   });
 });

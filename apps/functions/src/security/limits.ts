@@ -9,3 +9,7 @@ export const COUNTER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
  * mostly starts cold, and work left over after the answer gets no CPU, so a short cut would lose the alarm.
  */
 export const AUDIT_BUDGET_MS = 30_000;
+/** how long securityAudit waits for the deploy window doc: it decides whether a finding may lock */
+export const AUDIT_WINDOW_READ_MS = 10_000;
+/** the end of AUDIT_BUDGET_MS kept free to mark an activity whose event could not be raised */
+export const AUDIT_MARK_RESERVE_MS = 3000;
