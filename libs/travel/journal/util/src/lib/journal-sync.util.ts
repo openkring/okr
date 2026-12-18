@@ -51,7 +51,7 @@ export function advanceCursor(cursorMs: number | undefined, storedUploadTimes: n
  * that already exists is a retry after a lost response: it counts as uploaded. Denied on a missing record
  * means «not (yet) allowed»: while the journal doc is missing too, the journal is not materialised yet —
  * stop this journal for this round (the caller retries once); when the journal exists, only this record is
- * refused — skip it for this round, it stays pending. Anything else (offline, quota) is retried in the next round.
+ * refused — skip it for this round, it stays pending. `journalOnServer` is false whenever the caller cannot read the journal doc (not an author), so that case stays `stop`. Anything else (offline, quota) is retried in the next round.
  */
 export type UploadOutcome = 'uploaded' | 'stop' | 'skip' | 'retry';
 

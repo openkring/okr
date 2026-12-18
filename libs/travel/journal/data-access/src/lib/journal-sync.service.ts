@@ -97,7 +97,7 @@ export class JournalSyncService {
   }
 
   private async round(ctx: JournalSyncContext): Promise<void> {
-    this.patch({ state: 'syncing', error: '' });
+    this.patch({ state: 'syncing', error: '', skippedRecords: 0 });
     try {
       await ensureAppCheckToken();
       await this.uploadRecords(ctx);
@@ -166,7 +166,7 @@ export class JournalSyncService {
             .then((snap) => snap.exists(), () => false);
           if (!exists && errorCode(recordError) === 'permission-denied') {
             journalOnServer ??= await withTimeout(getDocFromServer(doc(this.firestore, JournalCollection, c.journalKey)))
-              .then((snap) => snap.exists(), () => false);
+              .then((snap) => snap.exists(), (e) => { if (isOffline(e)) throw e; return false; });
           }
           const outcome = classifyUploadError(errorCode(recordError), exists, journalOnServer ?? false);
           if (outcome === 'uploaded') await this.db.markUploaded([c.id], Date.now());
