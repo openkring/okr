@@ -6,7 +6,7 @@ import { FieldValue, Firestore, getFirestore, Timestamp } from 'firebase-admin/f
 import {
   AddressCollection, AddressModel, AvatarInfo, JournalChange, JournalChangeCollection, JournalCollection, JournalCommentCollection, JournalFootprintCollection, JournalGuestLink,
   JournalGuestLinksDoc, JournalGuestSeqDoc, JournalImageCollection, JournalPrivateCollection, JournalReactionCollection,
-  JournalSectionCollection, JournalTrackCollection, PersonCollection,
+  JournalSectionCollection, JournalTrackCollection, PersonCollection, UserCollection,
 } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { acceptRecord, findGuestLink, guestChangeRecord, guestLinkState, likeKey, parseParentKey, reactionKey } from '@okr/travel-journal-util';
@@ -21,8 +21,10 @@ import {
   GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
-import { consumeInvite, createGuestPerson, findGuestPerson, queueInviteMail, releaseGuestPerson } from './guest-invite';
-import { inviteName, normalizeEmail } from './guest-invite.logic';
+import { createGuestPerson, findGuestPerson, queueInviteMail, releaseGuestPerson } from './guest-invite';
+import { INVITES_PER_AUTHOR_PER_DAY, inviteName, normalizeEmail } from './guest-invite.logic';
+import { mayReuseByEmail } from '../calendar/invite-guest.logic';
+import { checkRateLimit } from '../matrix-simple/shared';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
 import { NoticeTooSoon, previewNotice, sendNotice } from './notify';
@@ -356,7 +358,7 @@ async function storeEmailIfMissing(db: Firestore, tenantId: string, personKey: s
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
  * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one);
  * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
- * names alone — finds or creates the person, links it, mails the link — and `release` archives such a person when nothing uses it. The link
+ * names alone — creates a tagged person (a vault reader's invite reuses a known one), links it, mails the link, answers `{ link }` — and `release` archives such a person when nothing uses it. The link
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
  */
 export const manageJournalGuest = onSecureCall('manageJournalGuest',
@@ -395,14 +397,20 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     }
     if (action === 'invite') {
       // a guest named by email alone (spec 1.232 §5.7): checked and counted before anything is read or written
-      const email = normalizeEmail(typeof d['email'] === 'string' ? d['email'] : '');
+      const typed = typeof d['email'] === 'string' ? d['email'].trim() : '';
+      const email = normalizeEmail(typed);
       const firstName = inviteName(d['firstName']);
       const lastName = inviteName(d['lastName']);
       if (!email || !firstName || !lastName) throw new HttpsError('invalid-argument', 'invite');
-      await consumeInvite(db, caller.journalKey, caller.personKey);
-      // the same answer for a found and a created person: never the stored name, never whether the address was known
-      const guestKey = (await findGuestPerson(db, email, caller.tenantId)) ?? (await createGuestPerson(db, firstName, lastName, caller.tenantId));
-      await storeEmailIfMissing(db, caller.tenantId, guestKey, email);
+      // per author across all journals; in-memory per instance, like inviteGuestByEmail (checkRateLimit has no shared store)
+      checkRateLimit(caller.uid, 'manageJournalGuest:invite', INVITES_PER_AUTHOR_PER_DAY, 86_400_000);
+      // Only a vault reader may have a known person reused (R12); everybody else always gets a new guest person, so the
+      // answer ({ link } only) reveals nothing about whether the address was known.
+      const roles = ((await db.collection(UserCollection).doc(caller.uid).get()).data() ?? {})['roles'];
+      // the lookup gets the typed spelling too: a stored address may be mixed-case
+      const known = mayReuseByEmail(roles) ? await findGuestPerson(db, typed, caller.tenantId) : undefined;
+      if (known) await storeEmailIfMissing(db, caller.tenantId, known, email);
+      const guestKey = known ?? (await createGuestPerson(db, firstName, lastName, email, caller.tenantId));
       const link = await db.runTransaction(async (tx) => {
         const result = applyManage(linksOf((await tx.get(ref)).data()), 'create', guestKey, new Date().toISOString(),
           () => newLinkCode(() => randomBytes(16).toString('hex')), null);
@@ -417,7 +425,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
         authorName: `${author?.['firstName'] ?? ''} ${author?.['lastName'] ?? ''}`.trim(),
       });
       logger.info(`manageJournalGuest: invited a guest to ${caller.journalKey}`);
-      return { link: url(link.linkCode), personKey: guestKey };
+      return { link: url(link.linkCode) };
     }
     if (action === 'release') {
       const personKey = d['personKey'];

@@ -1,8 +1,8 @@
-import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 import { isGuestEmailShape } from './guest.logic';
 
-/** Invitations one author may send per day (spec 1.232 §5.7): a guard against a loop or a typo storm, not a quota. */
+/** Invitations one author may send per day, across all journals (spec 1.232 §5.7): a guard against a loop or a typo storm, not a quota. */
 export const INVITES_PER_AUTHOR_PER_DAY = 20;
 
 /** Trimmed, lower-cased email, or undefined when it does not look like one. */
@@ -11,20 +11,23 @@ export function normalizeEmail(raw: string): string | undefined {
   return isGuestEmailShape(email) ? email : undefined;
 }
 
-/** Whether two addresses are the same one, ignoring case and surrounding spaces. A malformed one matches nothing. */
-export function sameEmail(a: string, b: string): boolean {
-  const x = normalizeEmail(a);
-  return x !== undefined && x === normalizeEmail(b);
+/** What the release decision needs to know about a person (all read by `releaseGuestPerson`). */
+export interface ReleaseFacts {
+  tags: unknown;
+  hasUser: boolean;
+  liveMembership: boolean;
+  /** The person's link in THIS journal: none, revoked or live. */
+  linkHere: 'none' | 'revoked' | 'live';
+  linkInOtherJournal: boolean;
 }
 
-/** The author's invite counter of `today` (a store date) allows one more; a counter of an earlier day is spent. */
-export function inviteAllowed(log: { day: string; count: number } | undefined, today: string): boolean {
-  return !log || log.day !== today || log.count < INVITES_PER_AUTHOR_PER_DAY;
-}
-
-/** The counter after one more invitation today. */
-export function nextInviteLog(log: { day: string; count: number } | undefined, today: string): { day: string; count: number } {
-  return { day: today, count: log && log.day === today ? log.count + 1 : 1 };
+/**
+ * Whether `release` may archive the person: created by this feature (tag), a guest of THIS journal who has left
+ * (a revoked link — never someone else's orphan, never a live guest), and used by nothing else.
+ */
+export function mayRelease(f: ReleaseFacts): boolean {
+  const tags = typeof f.tags === 'string' ? f.tags.split(',').map((t) => t.trim()) : [];
+  return tags.includes(JOURNAL_GUEST_TAG) && !f.hasUser && !f.liveMembership && f.linkHere === 'revoked' && !f.linkInOtherJournal;
 }
 
 /** A name of the invite form: trimmed, 1 to `SHORT_NAME_LENGTH` characters, else undefined. */

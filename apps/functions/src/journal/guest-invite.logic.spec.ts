@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { INVITES_PER_AUTHOR_PER_DAY, inviteAllowed, inviteName, nextInviteLog, normalizeEmail, sameEmail } from './guest-invite.logic';
+import { JOURNAL_GUEST_TAG } from '@okr/shared-constants';
+
+import { INVITES_PER_AUTHOR_PER_DAY, inviteName, mayRelease, normalizeEmail } from './guest-invite.logic';
 
 describe('normalizeEmail', () => {
   it('trims and lower-cases', () => expect(normalizeEmail('  Anna@Example.CH ')).toBe('anna@example.ch'));
@@ -11,25 +13,20 @@ describe('normalizeEmail', () => {
   });
 });
 
-describe('sameEmail', () => {
-  it('matches an existing address case- and space-insensitively', () => expect(sameEmail(' ANNA@example.ch', 'anna@Example.ch ')).toBe(true));
-  it('differs for another address', () => expect(sameEmail('anna@example.ch', 'bob@example.ch')).toBe(false));
-  it('never matches a malformed one', () => expect(sameEmail('x', 'x')).toBe(false));
+describe('INVITES_PER_AUTHOR_PER_DAY', () => {
+  it('is 20', () => expect(INVITES_PER_AUTHOR_PER_DAY).toBe(20));
 });
 
-describe('inviteAllowed', () => {
-  it('allows the first of the day', () => expect(inviteAllowed(undefined, '2026-12-18')).toBe(true));
-  it('refuses at the limit', () => expect(inviteAllowed({ day: '2026-12-18', count: INVITES_PER_AUTHOR_PER_DAY }, '2026-12-18')).toBe(false));
-  it('allows below the limit', () => expect(inviteAllowed({ day: '2026-12-18', count: 19 }, '2026-12-18')).toBe(true));
-  it('starts over on a new day', () => expect(inviteAllowed({ day: '2026-12-17', count: 20 }, '2026-12-18')).toBe(true));
-});
-
-describe('nextInviteLog', () => {
-  it('counts up on the same day, restarts on another', () => {
-    expect(nextInviteLog(undefined, '2026-12-18')).toEqual({ day: '2026-12-18', count: 1 });
-    expect(nextInviteLog({ day: '2026-12-18', count: 4 }, '2026-12-18')).toEqual({ day: '2026-12-18', count: 5 });
-    expect(nextInviteLog({ day: '2026-12-17', count: 20 }, '2026-12-18')).toEqual({ day: '2026-12-18', count: 1 });
-  });
+describe('mayRelease', () => {
+  const ok = { tags: `x,${JOURNAL_GUEST_TAG}`, hasUser: false, liveMembership: false, linkHere: 'revoked' as const, linkInOtherJournal: false };
+  it('allows an unused tagged guest whose link here is revoked', () => expect(mayRelease(ok)).toBe(true));
+  it('refuses without the tag', () => expect(mayRelease({ ...ok, tags: 'x' })).toBe(false));
+  it('refuses without any tags', () => expect(mayRelease({ ...ok, tags: undefined })).toBe(false));
+  it('refuses a person with a user doc', () => expect(mayRelease({ ...ok, hasUser: true })).toBe(false));
+  it('refuses a live membership', () => expect(mayRelease({ ...ok, liveMembership: true })).toBe(false));
+  it('refuses while the link here is live', () => expect(mayRelease({ ...ok, linkHere: 'live' })).toBe(false));
+  it('refuses a link in another journal', () => expect(mayRelease({ ...ok, linkInOtherJournal: true })).toBe(false));
+  it('refuses a person with no link here', () => expect(mayRelease({ ...ok, linkHere: 'none' })).toBe(false));
 });
 
 describe('inviteName', () => {
