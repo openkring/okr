@@ -21,6 +21,7 @@ vi.mock('./geo', () => ({
 const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
 vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) => raiseMock.raise(input) }));
 
+import { hash16 } from './counters';
 import {
   adminKeysDiff, handleAppConfigWritten, handleGroupWritten, handleResponsibilityWritten, handleUserWritten,
   rolesDiff, writerOf, zurichHourOf,
@@ -34,8 +35,8 @@ let db: FakeFirestore;
 const snap = (data?: Record<string, unknown>) => ({ exists: data !== undefined, data: () => data });
 const ev = (
   params: Record<string, string>, before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined,
-  authType = 'app_user', authId: string | undefined = 'admin1',
-): AuditWrittenEvent => ({ params, data: { before: snap(before), after: snap(after) }, authType, authId } as unknown as AuditWrittenEvent);
+  authType = 'app_user', authId: string | undefined = 'admin1', id?: string,
+): AuditWrittenEvent => ({ params, data: { before: snap(before), after: snap(after) }, authType, authId, id } as unknown as AuditWrittenEvent);
 
 const raised = (): RaiseEventInput[] => raiseMock.raise.mock.calls.map((c) => c[0] as RaiseEventInput);
 const activities = (): SecurityActivityModel[] =>
@@ -66,9 +67,12 @@ describe('pure helpers', () => {
     expect(adminKeysDiff([{ key: 'a' }], undefined)).toEqual({ added: [], removed: ['a'] });
   });
 
-  it('writerOf: only an app_user is a user', () => {
+  it('writerOf: a candidate user unless the type is a non-user one or the id an email (hashed)', () => {
     expect(writerOf('app_user', 'u1')).toEqual({ writer: 'u1', isUser: true });
-    expect(writerOf('service_account', 'sa@x')).toEqual({ writer: 'service_account:sa@x', isUser: false });
+    expect(writerOf('unknown', 'u1')).toEqual({ writer: 'u1', isUser: true });
+    expect(writerOf('unknown', 'x@gmail.com')).toEqual({ writer: `unknown:${hash16('x@gmail.com')}`, isUser: false });
+    expect(writerOf('user', 'u1')).toEqual({ writer: 'user:u1', isUser: false });
+    expect(writerOf('service_account', 'sa@x')).toEqual({ writer: `service_account:${hash16('sa@x')}`, isUser: false });
     expect(writerOf('system', undefined)).toEqual({ writer: 'system', isUser: false });
   });
 
@@ -85,7 +89,9 @@ describe('securityUserWritten', () => {
     expect(raised()).toHaveLength(1);
     const e = raised()[0];
     expect(e).toMatchObject({ type: 'roleChanged', subject: 'u2', score: 0, rules: [] });
-    expect(e.fields.details).toMatchObject({ added: 'admin', removed: '', by: 'service_account:sa@x', target: 'u2', after: 'admin' });
+    expect(e.fields.details).toMatchObject({
+      added: 'admin', removed: '', by: `service_account:${hash16('sa@x')}`, target: 'u2', after: 'admin', authType: 'service_account',
+    });
     expect(activities()[0]).toMatchObject({ type: 'roleChange', uid: 'u2', tenants: ['scs'] });
   });
 
@@ -105,6 +111,37 @@ describe('securityUserWritten', () => {
     expect(e.rules).toEqual(['roleGrantPriv', 'roleOffHours']);
     expect(e.score).toBe(83);
     expect(e.fields.details).toMatchObject({ before: 'registered', after: 'privileged,registered', by: 'admin1' });
+  });
+
+  it("an 'unknown' writer with a users doc is judged as a user", async () => {
+    await handleUserWritten(ev({ uid: 'u2' }, { roles: {} }, { roles: { privileged: true } }, 'unknown', 'admin1'));
+    expect(raised()[0]).toMatchObject({ rules: ['roleGrantPriv'], score: 60 });
+    expect(raised()[0].fields.details).toMatchObject({ by: 'admin1', authType: 'unknown' });
+  });
+
+  it('a candidate user without a users doc scores 0', async () => {
+    await handleUserWritten(ev({ uid: 'u2' }, { roles: {} }, { roles: { admin: true } }, 'unknown', 'ghost'));
+    expect(raised()[0]).toMatchObject({ rules: [], score: 0 });
+    expect(raised()[0].fields.details).toMatchObject({ by: 'unknown:ghost' });
+  });
+
+  it("a service account creating an account with only 'registered' records but raises nothing", async () => {
+    await handleUserWritten(ev({ uid: 'u3' }, undefined, { tenants: ['scs'], roles: { registered: true } }, 'service_account', 'sa@x'));
+    expect(activities()).toHaveLength(1);
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('a deleted user doc gives all its roles as removed', async () => {
+    await handleUserWritten(ev({ uid: 'u2' }, { tenants: ['scs'], roles: { registered: true, admin: true } }, undefined));
+    expect(raised()[0].fields.details).toMatchObject({ removed: 'admin,registered', added: '', after: '' });
+  });
+
+  it('a repeated delivery of one CloudEvent records and raises once', async () => {
+    const e = ev({ uid: 'u2' }, { roles: {} }, { roles: { admin: true } }, 'app_user', 'admin1', 'evt-1');
+    await handleUserWritten(e);
+    await handleUserWritten(e);
+    expect(activities()).toHaveLength(1);
+    expect(raised()).toHaveLength(1);
   });
 
   it('a user changing their own roles fires roleSelf', async () => {
@@ -157,8 +194,16 @@ describe('securityAppConfigWritten', () => {
     expect(e).toMatchObject({ type: 'adminAction', subject: 'admin1', rules: ['securityConfig'], score: 90, tenants: ['scs'] });
     expect(e.fields.details).toMatchObject({
       action: 'securityConfig',
+      authType: 'app_user',
       before: '{"alertSeverity":"medium","allowedCountries":["CH"]}',
       after: '{"alertSeverity":"medium","allowedCountries":["CH","US"]}',
+    });
+  });
+
+  it('logs only allowedCountries and alertSeverity', async () => {
+    await handleAppConfigWritten(ev({ id: 'scs' }, { security: { alertSeverity: 'high', other: 'x' } }, { security: { alertSeverity: 'low', other: 'y' } }));
+    expect(raised()[0].fields.details).toMatchObject({
+      before: '{"alertSeverity":"high","allowedCountries":null}', after: '{"alertSeverity":"low","allowedCountries":null}',
     });
   });
 

@@ -42,6 +42,8 @@ export interface AdminActionInput {
   /** securityConfig: the old and new `app-config.security` (stable JSON; it holds no secrets) */
   before?: string;
   after?: string;
+  /** a trigger's writer authType, kept so the runtime value can be confirmed */
+  authType?: string;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -115,6 +117,7 @@ async function runAdminAction(i: AdminActionInput): Promise<void> {
       ...(i.denied ? { denied: 'true' } : {}),
       ...(i.before !== undefined ? { before: i.before } : {}),
       ...(i.after !== undefined ? { after: i.after } : {}),
+      ...(i.authType !== undefined ? { authType: i.authType } : {}),
     },
   };
 

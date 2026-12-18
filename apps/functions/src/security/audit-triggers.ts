@@ -12,8 +12,13 @@
 //   (T7) with the old and new settings (allowed countries, alert severity: no secrets).
 //
 // Every trigger returns before any Firestore read when its field did not change (users/{uid} is written on
-// every sign-in). Only an `app_user` writer is judged by P1–P4; a service account, the system or the console
-// is logged as `<authType>:<authId>` and raises `info` with score 0.
+// every sign-in). The docs do not say which authType a signed-in client write carries ('app_user' or
+// 'unknown'), so the writer is a user unless its type is on NON_USER_AUTH_TYPES or its id looks like an email
+// (a service account), and only when users/{authId} exists. Only a user is judged by P1–P4; any other writer
+// is logged as `<authType>:<authId>` (an email-shaped id hashed) and raises `info` with score 0. Every
+// activity and event carries `details.authType`, so the runtime value can be confirmed. A repeated delivery
+// of the same CloudEvent records nothing twice (activity id from `event.id`).
+import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import type { Change } from 'firebase-functions/v2';
 import { onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
@@ -24,7 +29,8 @@ import type { SecurityEventType } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { groupAdminKeys } from '../group/group-admin-keys';
 import { checkActivity, loadActorContext } from './activity-check';
-import type { CheckedActivity, Decide } from './activity-check';
+import type { CheckedActivity, CheckOptions, Decide } from './activity-check';
+import { hash16 } from './counters';
 import { recordAdminAction } from './admin-action';
 import { EMPTY_GEO } from './geo';
 
@@ -58,13 +64,43 @@ export function adminKeysDiff(
   return setDiff(groupAdminKeys(before), groupAdminKeys(after));
 }
 
-/** Who wrote: an end user (`app_user` with a uid) by uid, anything else as `<authType>:<authId>`. Pure. */
-export function writerOf(authType: string, authId: string | undefined): { writer: string; isUser: boolean } {
-  const id = (authId ?? '').slice(0, MAX_ID);
-  if (authType === 'app_user' && id) return { writer: id, isUser: true };
+/** Writer types that are never an end user (exit-settlement.trigger.ts writerCheck, fail closed). */
+export const NON_USER_AUTH_TYPES: readonly string[] = ['service_account', 'system', 'api_key', 'unauthenticated', 'user'];
+
+/** `<authType>:<authId>`, an email-shaped id (a service account) hashed; just the type without an id. Pure. */
+export function nonUserWriter(authType: string, authId: string | undefined): string {
   const type = authType || 'unknown';
-  return { writer: id ? `${type}:${id}` : type, isUser: false };
+  const id = authId ?? '';
+  if (!id) return type;
+  return `${type}:${id.includes('@') ? hash16(id) : id.slice(0, MAX_ID)}`;
 }
+
+/**
+ * Who wrote: a candidate end user by uid (any authType not on NON_USER_AUTH_TYPES, e.g. 'app_user' or
+ * 'unknown', with an id that is not an email), anything else as `nonUserWriter`. A candidate counts as a user
+ * only when users/{uid} exists (checked by the trigger). Pure.
+ */
+export function writerOf(authType: string, authId: string | undefined): { writer: string; isUser: boolean } {
+  const id = authId ?? '';
+  if (id && !id.includes('@') && !NON_USER_AUTH_TYPES.includes(authType)) return { writer: id.slice(0, MAX_ID), isUser: true };
+  return { writer: nonUserWriter(authType, authId), isUser: false };
+}
+
+/** writerOf, with a candidate user confirmed by an existing users/{uid} (else the non-user form). */
+async function resolveWriter(authType: string, authId: string | undefined): Promise<{ writer: string; isUser: boolean }> {
+  const w = writerOf(authType, authId);
+  if (!w.isUser) return w;
+  const exists = (await getFirestore().collection(UserCollection).doc(w.writer).get()).exists;
+  return exists ? w : { writer: nonUserWriter(authType, authId), isUser: false };
+}
+
+/** checkActivity options: one activity per CloudEvent, so a repeated delivery records and raises nothing. */
+const onceOptions = (event: AuditWrittenEvent): CheckOptions => {
+  const id = typeof event.id === 'string' && event.id ? `audit_${hash16(event.id)}` : undefined;
+  return { geo: EMPTY_GEO, ...(id ? { id, onIdTaken: async () => undefined } : {}) };
+};
+
+const authTypeOf = (event: AuditWrittenEvent): string => String(event.authType ?? '') || 'unknown';
 
 const ZURICH_HOUR = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', hourCycle: 'h23' });
 
@@ -111,12 +147,16 @@ interface RoleChange {
   after: string;
   /** P2 roleSelf: is this writer the target? (asked only for a user writer) */
   isSelf: (writerUid: string, writerPersonKey: string) => boolean;
+  /** false: record the activity but raise nothing (a provisioning write) */
+  raise?: (isUser: boolean) => boolean;
   functionName: string;
 }
 
 /** Records a role / group-admin change and raises its event (always; `info` unless P1–P4 fire). Never throws. */
 async function recordRoleChange(c: RoleChange, event: AuditWrittenEvent): Promise<void> {
-  const w = writerOf(String(event.authType ?? ''), event.authId);
+  const authType = authTypeOf(event);
+  const w = await resolveWriter(authType, event.authId);
+  const raise = c.raise ? c.raise(w.isUser) : true;
   const now = new Date();
   const activity: CheckedActivity = {
     type: c.activityType,
@@ -133,10 +173,11 @@ async function recordRoleChange(c: RoleChange, event: AuditWrittenEvent): Promis
       added: c.added.join(','),
       removed: c.removed.join(','),
       by: w.writer,
+      authType: authType.slice(0, 32),
     },
   };
   const decide: Decide = async () => {
-    if (!w.isUser) return { type: c.eventType, rules: [], score: 0, raise: true };
+    if (!w.isUser) return { type: c.eventType, rules: [], score: 0, raise };
     const writer = await loadActorContext(w.writer, c.tenantId, '', now, EMPTY_GEO);
     const self = c.isSelf(w.writer, writer.personKey);
     const r = evaluateRoleRules({
@@ -150,9 +191,9 @@ async function recordRoleChange(c: RoleChange, event: AuditWrittenEvent): Promis
       writerTakeoverWithin24h: writer.takeoverWithin24h,
       zurichHour: zurichHourOf(now),
     });
-    return { type: c.eventType, rules: r.rules, score: r.score, raise: true };
+    return { type: c.eventType, rules: r.rules, score: r.score, raise };
   };
-  await checkActivity(activity, '', decide, { geo: EMPTY_GEO });
+  await checkActivity(activity, '', decide, onceOptions(event));
 }
 
 /** Runs a trigger body; a failure is logged with its code only and never rethrown (a retry would log twice). */
@@ -178,6 +219,8 @@ export async function handleUserWritten(event: AuditWrittenEvent): Promise<void>
       tenantId: tenantOf(before, after), added, removed,
       before: trueRoles(roles(before)).join(','), after: trueRoles(roles(after)).join(','),
       isSelf: (writerUid) => writerUid === uid,
+      // a function creating an account with only 'registered' is provisioning: recorded, not raised
+      raise: (isUser) => isUser || !!before || removed.length > 0 || added.some((r) => r !== 'registered'),
       functionName: 'securityUserWritten',
     }, event);
   });
@@ -228,16 +271,23 @@ export async function handleResponsibilityWritten(event: AuditWrittenEvent): Pro
   });
 }
 
+/** The logged settings of `app-config.security` (allowed countries, alert severity: no secrets), stable JSON. */
+export function securitySettingsOf(config: Data | undefined): string {
+  const security = config?.['security'] as Data | undefined;
+  return stableJson({ allowedCountries: security?.['allowedCountries'] ?? null, alertSeverity: security?.['alertSeverity'] ?? null });
+}
+
 /** app-config/{id}: a change of `security` (stable JSON) is the admin action `securityConfig` (T7). */
 export async function handleAppConfigWritten(event: AuditWrittenEvent): Promise<void> {
   await safely('securityAppConfigWritten', async () => {
-    const before = stableJson(dataOf(event.data?.before)?.['security']);
-    const after = stableJson(dataOf(event.data?.after)?.['security']);
+    const before = securitySettingsOf(dataOf(event.data?.before));
+    const after = securitySettingsOf(dataOf(event.data?.after));
     if (before === after) return;
-    const w = writerOf(String(event.authType ?? ''), event.authId);
+    const authType = authTypeOf(event);
+    const w = await resolveWriter(authType, event.authId);
     await recordAdminAction({
       action: 'securityConfig', byUid: w.writer, tenantId: event.params['id'] ?? '', targetUid: '',
-      before, after, ip: '', userAgent: '', functionName: 'securityAppConfigWritten',
+      before, after, authType: authType.slice(0, 32), ip: '', userAgent: '', functionName: 'securityAppConfigWritten',
     });
   });
 }
