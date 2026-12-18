@@ -4,3 +4,4 @@ export * from './lib/pwd-reset-result';
 export * from './lib/login-result';
 export * from './lib/passkey-error';
 export * from './lib/passkey-host';
+export * from './lib/tenant-handoff';

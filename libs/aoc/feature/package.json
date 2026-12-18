@@ -8,6 +8,7 @@
   "dependencies": {
     "@okr/activity-data-access": "*",
     "@okr/aoc-ui": "*",
+    "@okr/auth-util": "*",
     "@okr/aoc-util": "*",
     "@okr/avatar-ui": "*",
     "@okr/calendar-calevent-util": "*",

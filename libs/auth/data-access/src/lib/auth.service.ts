@@ -201,6 +201,28 @@ export class AuthService {
     }
   }
 
+  /**
+   * Sign in through a handoff code from another tenant's app switcher (2026-12-18): the server trades
+   * it for a custom token of the person's own login here. Returns whether a login is active afterwards.
+   * Never toasts on failure: the caller then shows the normal login page, which is all the user needs.
+   */
+  public async loginWithHandoff(code: string): Promise<boolean> {
+    try {
+      const fn = httpsCallable<{ code: string; tenantId: string }, { token: string; uid: string }>(
+        getFunctions(activeFirebaseApp(), 'europe-west6'), 'redeemTenantHandoff');
+      const { data } = await fn({ code, tenantId: this.env.tenantId });
+      if (this.auth.currentUser?.uid === data.uid) return true;   // already signed in here as that login
+      await setPersistence(this.auth, browserLocalPersistence);
+      await signInWithCustomToken(this.auth, data.token);
+      void this.activityService.logAuth('login', 'handoff: SUCCESS');
+      return true;
+    } catch (ex) {
+      console.warn('AuthService.loginWithHandoff: ', ex);
+      void this.activityService.logAuth('login', `handoff: ERROR (${toLoginFailure(ex)})`);
+      return false;
+    }
+  }
+
   public async loginWithToken(token: string, url: string): Promise<void> {
     try {
       await signInWithCustomToken(this.auth, token);

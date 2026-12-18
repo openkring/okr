@@ -1,6 +1,7 @@
 import type { Type } from '@angular/core';
 
 import type { ConfirmPasswordResetPage } from './confirm-password-reset.page';
+import type { HandoffPage } from './handoff.page';
 import type { LoginPage } from './login.page';
 import type { LogoutPage } from './logout.page';
 import type { PasskeysModal } from './passkeys.modal';
@@ -14,6 +15,10 @@ import type { PasswordResetPage } from './password-reset.page';
  */
 export async function loadLoginPage(): Promise<Type<LoginPage>> {
   return (await import('./login.page')).LoginPage;
+}
+
+export async function loadHandoffPage(): Promise<Type<HandoffPage>> {
+  return (await import('./handoff.page')).HandoffPage;
 }
 
 export async function loadLogoutPage(): Promise<Type<LogoutPage>> {

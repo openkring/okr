@@ -6,10 +6,9 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { IonButton, IonContent, IonIcon, IonPopover } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { browse } from '@okr/shared-ui';
 import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
-import { AppConfigService } from '@okr/shared-data-access';
+import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
 import { resourceParams } from '@okr/shared-util-angular';
 import {
   buildSwitcherEntries,
@@ -18,6 +17,7 @@ import {
   TENANT_SWITCHER_I18N_KEYS,
 } from '@okr/aoc-util';
 
+import { openTenantApp, switchPortalTenant } from './tenant-handoff';
 import { TenantSwitcherGrid } from './tenant-switcher-grid';
 
 import { contextMenuId } from '@okr/shared-util-core';
@@ -55,6 +55,7 @@ export class TenantSwitcher {
   protected readonly popupId = contextMenuId('okr_tenant_switcher_trigger');
   private readonly appStore = inject(AppStore);
   private readonly appConfigService = inject(AppConfigService);
+  private readonly portalDevice = inject(PortalDeviceService);
   protected readonly i18n = inject(I18nService).translateAll(TENANT_SWITCHER_I18N_KEYS);
 
   private readonly currentTenantId = computed(() => this.appStore.env.tenantId);
@@ -111,9 +112,10 @@ export class TenantSwitcher {
   protected readonly isVisible = computed(() => this.entries().some((e) => !e.isCurrent));
 
   protected onSelect(entry: TenantSwitcherEntry, popover: IonPopover): void {
-    // `browse` (Capacitor Browser.open) works on native (in-app browser) AND web (new tab);
-    // a raw window.open('_blank') silently no-ops on native Capacitor builds.
-    void browse(entry.url);
-    popover.dismiss();
+    void popover.dismiss();
+    // Signed in there through a one-time handoff code (2026-12-18), no second login. The portal
+    // reloads into the tenant; every other build opens the tenant's own app via `browse` / a new tab
+    // (a raw window.open('_blank') after an await silently no-ops on native and in Safari).
+    void (this.portalDevice.isPortal ? switchPortalTenant(entry.tenantId, true) : openTenantApp(entry.tenantId, entry.url));
   }
 }

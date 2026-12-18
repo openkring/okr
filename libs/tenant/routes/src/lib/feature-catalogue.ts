@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import type { Route } from '@angular/router';
-import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
+import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadHandoffPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
 import { loadVideoCallLinkPage } from '@okr/video-feature';
 import { loadMenuList } from '@okr/cms-menu-feature';
 import { loadAlbumPage, loadPageDispatcher, loadPageIntegrity, loadPageList, loadPublicAlbumPage, loadVideoPage } from '@okr/cms-page-feature';
@@ -263,6 +263,8 @@ const auth: BlockRoutes = {
     children: [
       { path: '', redirectTo: 'login', pathMatch: 'full' },
       { path: 'login', loadComponent: loadLoginPage },
+      // app switcher without a second sign-in (2026-12-18): redeems the one-time code in the fragment
+      { path: 'handoff', loadComponent: loadHandoffPage },
       { path: 'logout', canActivate: [isAuthenticatedGuard], loadComponent: loadLogoutPage },
       { path: 'pwdreset', loadComponent: loadPasswordResetPage },
       { path: 'confirm', loadComponent: loadConfirmPasswordResetPage },

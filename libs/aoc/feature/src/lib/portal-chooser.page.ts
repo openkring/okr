@@ -15,9 +15,11 @@ import { Header, ImgDirective } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { getImgixUrlWithAutoParams } from '@okr/shared-util-core';
 import {
-  buildChooserEntries, ChooserEntry, ChooserSource, chooserBadgeFor, chooseTenant, PORTAL_I18N_KEYS, readSavedTenants,
+  buildChooserEntries, ChooserEntry, ChooserSource, chooserBadgeFor, PORTAL_I18N_KEYS, readSavedTenants,
   removeSavedTenant, TenantConfigMeta,
 } from '@okr/aoc-util';
+
+import { switchPortalTenant } from './tenant-handoff';
 
 /** Never throws: reading `localStorage` itself throws where site data is blocked. */
 function deviceStorage(): Storage | undefined {
@@ -161,9 +163,9 @@ export class PortalChooserPage {
   }
 
   protected open(entry: ChooserEntry): void {
-    const storage = deviceStorage();
-    if (!storage || !chooseTenant(storage, entry.tenantId, Date.now())) return;
-    globalThis.location.replace('/');
+    // a tenant without a session here is signed in through a one-time handoff code (2026-12-18)
+    const hasSession = entry.tenantId === this.appStore.env.tenantId || this.signedIn().has(entry.tenantId);
+    void switchPortalTenant(entry.tenantId, !hasSession && !!this.appStore.currentUser());
   }
 
   protected remove(entry: ChooserEntry): void {

@@ -80,6 +80,8 @@ export const updateFirebaseUser = Auth.updateFirebaseUser; // uid, email, displa
 export const listFirebaseUsers = Auth.listFirebaseUsers;
 export const listBkUsers = Auth.listBkUsers;
 export const listMyLoginTenants = Auth.listMyLoginTenants;
+// app switcher without a second sign-in (2026-12-18): one-time code for the person's own login in another tenant
+export { createTenantHandoff, redeemTenantHandoff } from './auth/tenant-handoff';
 export const deleteFirebaseAuthUser = Auth.deleteFirebaseAuthUser;
 export const sendEmail = Auth.sendEmail;
 
