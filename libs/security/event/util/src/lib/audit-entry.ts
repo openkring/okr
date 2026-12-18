@@ -108,15 +108,19 @@ const GOOGLE_AGENT_DOMAINS = [
   'compute-system', 'serverless-robot-prod', 'gcf-admin-robot', 'container-engine-robot', 'firebase-rules', 'containerregistry',
   'gcp-gae-service', 'gae-api-prod', 'container-analysis', 'cloud-redis', 'cloud-memcache-sa', 'cloud-filer', 'dlp-api',
   'dataflow-service-producer-prod', 'dataproc-accounts', 'cloudcomposer-accounts', 'cloud-ml', 'remotebuildexecution', 'gs-project-accounts',
+  'service-networking', 'service-consumer-management', 'cloud-tpu', 'storage-transfer-service', 'security-center-api', 'bigquery-encryption',
+  'gcp-ri-aiplatform', 'gcp-ri-contactcenterinsights', 'gcp-ri-identitypool',
 ];
 /**
  * Google-managed service agents. Listed one by one: a project id is attacker-chosen, so a wildcard on the domain would not be safe
  * (`gcp-sa-*` is safe because `gcp-sa-` is reserved by Google).
  */
 const GOOGLE_AGENT = new RegExp(
-  `^serviceaccount:(service-\\d+@(gcp-sa-[a-z0-9-]+|${GOOGLE_AGENT_DOMAINS.join('|')})\\.iam\\.gserviceaccount\\.com|\\d+@cloudservices\\.gserviceaccount\\.com)$`, 'i');
-/** `roles/<service>.serviceAgent` only: never a custom role of a project or an organisation. */
-const SERVICE_AGENT_ROLE = /^roles\/[a-z0-9_-]+(\.[a-z0-9_-]+)*\.serviceagent$/i;
+  `^serviceaccount:(?:service-(\\d+)@(?:gcp-sa-[a-z0-9-]+|${GOOGLE_AGENT_DOMAINS.join('|')})\\.iam\\.gserviceaccount\\.com|(\\d+)@(?:cloudservices|cloudbuild)\\.gserviceaccount\\.com)$`, 'i');
+/** Predefined roles named `...serviceAgent` (any prefix before it); never a custom role of a project or an organisation, which has no `roles/` start. */
+const SERVICE_AGENT_ROLE = /^roles\/[a-z0-9_.-]+serviceagent$/i;
+/** Predefined system roles Google grants its own agents; exact matches only. */
+const AGENT_SYSTEM_ROLES = new Set(['roles/firebaserules.system', 'roles/cloudbuild.builds.builder', 'roles/config.agent']);
 
 /** Owner, editor, `roles/iam.*` and any role with `owner` or `admin` in its name (`storage.objectAdmin`, `storage.legacyBucketOwner`). */
 function privilegedRole(role: string): boolean {
@@ -124,7 +128,18 @@ function privilegedRole(role: string): boolean {
   return r === 'roles/editor' || r.startsWith('roles/iam.') || /owner|admin/.test(r);
 }
 
-const isGoogleAgent = (member: string) => GOOGLE_AGENT.test(member);
+/** Our project number, when the runtime account is a default compute account (`<number>-compute@developer.gserviceaccount.com`). */
+const projectNumberOf = (runtimeSa: string): string => /^(\d+)-compute@developer\.gserviceaccount\.com$/i.exec((runtimeSa ?? '').trim())?.[1] ?? '';
+
+/** A Google-managed agent; when our project number is known, an agent of another project is foreign. */
+function isGoogleAgent(member: string, projectNumber: string): boolean {
+  const m = GOOGLE_AGENT.exec(member);
+  if (!m) return false;
+  const number = m[1] ?? m[2];
+  return !projectNumber || number === projectNumber;
+}
+
+const agentRole = (role: string) => !privilegedRole(role) && (SERVICE_AGENT_ROLE.test(role) || AGENT_SYSTEM_ROLES.has(role.toLowerCase()));
 
 /** A service account of this project: its own `iam.gserviceaccount.com` domain, the App Engine default, or the functions' runtime account (the default compute account of this project). */
 function isOwnServiceAccount(member: string, projectId: string, runtimeSa: string): boolean {
@@ -144,7 +159,7 @@ function resourceBindingHit(b: BindingDelta, runOrFunction: boolean, projectId: 
   const member = b.member.toLowerCase();
   if (PUBLIC_MEMBERS.has(member)) return true;
   const type = member.split(':')[0];
-  if (type === 'serviceaccount') return !(isGoogleAgent(b.member) || isOwnServiceAccount(b.member, projectId, runtimeSa));
+  if (type === 'serviceaccount') return !(isGoogleAgent(b.member, projectNumberOf(runtimeSa)) || isOwnServiceAccount(b.member, projectId, runtimeSa));
   return type !== 'deleted';
 }
 
@@ -172,7 +187,7 @@ function classifyIam(pp: Obj, resource: string, svc: string, method: string, pro
     if (!delta.hasDelta) found = { kind: 'binding', scope, delta: 'unknown' };
     else {
       // a Google service agent with a serviceAgent role is what enabling an API grants
-      const hits = added.filter((b) => !(SERVICE_AGENT_ROLE.test(b.role) && !privilegedRole(b.role) && isGoogleAgent(b.member)));
+      const hits = added.filter((b) => !(agentRole(b.role) && isGoogleAgent(b.member, projectNumberOf(runtimeSa))));
       const hit = hits.find((b) => privilegedRole(b.role)) ?? hits[0];
       if (hit) found = binding(hit, scope);
     }

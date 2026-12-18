@@ -64,7 +64,7 @@ const BASE64_SHAPE = /^[A-Za-z0-9+/_-]+={0,2}$/;
 const HEX_SHAPE = /^(?:[0-9a-fA-F]{2})+$/;
 
 function readable(before: string): boolean {
-  if (HEX_SHAPE.test(before)) return false;
+  if (HEX_SHAPE.test(before.trim())) return false;
   const tokens = before.trim().split(/\s+/);
   if (tokens.length > 1) {
     const wrapped = tokens.slice(0, -1).every((t) => t.length >= WRAPPED_BASE64_MIN_TOKEN && BASE64_SHAPE.test(t));

@@ -235,6 +235,47 @@ describe('W5 iamChange', () => {
     expect(rule(p('roles/owner.serviceAgent'))).toBe('iamChange');
   });
 
+  it('exempts every predefined role named ...ServiceAgent (any prefix), not a custom one, and a few exact system roles', () => {
+    const agent = 'serviceAccount:service-123456789@gcp-sa-firebase.iam.gserviceaccount.com';
+    const p = (role: string, member = agent) => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', role, member) });
+    expect(rule(p('roles/firebase.managementServiceAgent'))).toBeNull();
+    expect(rule(p('roles/aiplatform.customCodeServiceAgent'))).toBeNull();
+    expect(rule(p('projects/proj-test/roles/firebase.managementServiceAgent'))).toBe('iamChange');
+    expect(rule(p('organizations/1/roles/aiplatform.customCodeServiceAgent'))).toBe('iamChange');
+    for (const role of ['roles/firebaserules.system', 'roles/cloudbuild.builds.builder', 'roles/config.agent']) {
+      expect(rule(p(role)), role).toBeNull();
+      expect(rule(p(role, 'user:a@example.org')), role).toBe('iamChange');
+    }
+    expect(rule(p('roles/cloudbuild.builds.builder2'))).toBe('iamChange'); // exact matches only
+    expect(rule(p('roles/config.agentx'))).toBe('iamChange');
+  });
+
+  it('knows the further agent domains and the cloudbuild account', () => {
+    const p = (member: string) => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', 'roles/cloudbuild.builds.builder', member) });
+    for (const d of ['service-networking', 'service-consumer-management', 'cloud-tpu', 'storage-transfer-service', 'security-center-api', 'bigquery-encryption',
+      'gcp-ri-aiplatform', 'gcp-ri-contactcenterinsights', 'gcp-ri-identitypool']) {
+      expect(rule(p(`serviceAccount:service-123456789@${d}.iam.gserviceaccount.com`)), d).toBeNull();
+    }
+    expect(rule(p('serviceAccount:123456789@cloudbuild.gserviceaccount.com'))).toBeNull();
+    expect(rule(p('serviceAccount:123456789@cloudbuild.gserviceaccount.com.evil.org'))).toBe('iamChange');
+  });
+
+  it('an agent of another project is foreign when our project number is known from the runtime account', () => {
+    const own = { ...ctx, runtimeSa: '123456789-compute@developer.gserviceaccount.com' };
+    const project = (member: string) => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', 'roles/firestore.serviceAgent', member) });
+    const bucket = (member: string) => entry('storage.setIamPermissions', { service: 'storage.googleapis.com', resource: 'projects/_/buckets/b', serviceData: delta('ADD', 'roles/storage.objectViewer', member) });
+    const mine = 'serviceAccount:service-123456789@gcp-sa-firestore.iam.gserviceaccount.com';
+    const other = 'serviceAccount:service-999999999@gcp-sa-firestore.iam.gserviceaccount.com';
+    expect(classifyAuditEntry(project(mine), own)).toBeNull();
+    expect(classifyAuditEntry(project(other), own)?.rule).toBe('iamChange');
+    expect(classifyAuditEntry(bucket(mine), own)).toBeNull();
+    expect(classifyAuditEntry(bucket(other), own)?.rule).toBe('iamChange');
+    expect(classifyAuditEntry(project('serviceAccount:999999999@cloudservices.gserviceaccount.com'), own)?.rule).toBe('iamChange');
+    // number not derivable (runtime account is a custom one): today's behaviour, the agent is exempt
+    expect(classifyAuditEntry(project(other), ctx)).toBeNull();
+    expect(classifyAuditEntry(bucket(other), ctx)).toBeNull();
+  });
+
   it('knows the listed Google service agents explicitly, not by wildcard', () => {
     const p = (member: string, role = 'roles/dlp.serviceAgent') => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', role, member) });
     for (const d of ['gcp-gae-service', 'gae-api-prod', 'container-analysis', 'cloud-redis', 'cloud-memcache-sa', 'cloud-filer', 'dlp-api', 'dataflow-service-producer-prod',

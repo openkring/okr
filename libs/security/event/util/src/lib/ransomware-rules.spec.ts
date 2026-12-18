@@ -80,6 +80,11 @@ describe('looksEncrypted', () => {
     expect(looksEncrypted(RANDOM_64[1], RANDOM_64[0])).toBe(false); // base64-shaped and high entropy
   });
 
+  it('tests the hex shape on the trimmed before-text', () => {
+    expect(looksEncrypted(RANDOM_HEX + '\n', RANDOM_64[0])).toBe(false);
+    expect(looksEncrypted('  ' + RANDOM_HEX + ' \r\n', RANDOM_64[0])).toBe(false);
+  });
+
   it('does not treat line-wrapped base64 or space-separated hex pairs as readable', () => {
     const wrapped = (RANDOM_64[0].repeat(2).match(/.{1,48}/g) ?? []).join('\n');
     expect(looksEncrypted(wrapped, RANDOM_64[2])).toBe(false);
