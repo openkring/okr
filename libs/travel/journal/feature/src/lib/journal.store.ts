@@ -24,7 +24,7 @@ import {
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
   layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer,
-  hourEndsAt, HourQueue, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
+  hourEndsAt, HourQueue, hourProgress, JOURNAL_HOUR_MS, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
 } from '@okr/travel-journal-util';
 import type { IcebergSnapshot } from '@okr/travel-journal-util';
 
@@ -39,6 +39,7 @@ const META_PHOTO_MODE = 'photoMode';
 const META_HOUR_MINUTES = 'hourMinutes'; // rehearsal override of the Internet hour's length, in minutes
 const HOUR_RETRY_MS = 15_000; // pause after a round that did not end idle (offline, error)
 const HOUR_TICK_MS = 30_000;
+const HOUR_MAX_STALLED = 3; // rounds in a row without progress that end the hour
 const META_OFFLINE_MAP = 'offlineMap:'; // + journalKey: the phase 3 per-journal state, migrated once (phase 4 design §4)
 const BASE_LAYER_KEY = 'okr.journal.baseLayer'; // the chosen base layer, per device (phase 4 design §2)
 const STATS_CHUNK = 500; // tileStats / deleteTiles take at most 500 paths per call
@@ -1369,33 +1370,43 @@ export const JournalStore = signalStore(
        */
       async startHour(): Promise<void> {
         if (store.hour()) return;
-        const ctx = syncContext('uploadOnly'); // the hour uploads even when photos are paused
-        if (!ctx) return;
+        const first = syncContext('uploadOnly'); // the hour uploads even when photos are paused
+        if (!first) return;
         const startedAt = Date.now();
+        // set before any await: a second tap during the meta read must not start a second hour
+        patchState(store, { hour: { startedAt, endsAt: startedAt + JOURNAL_HOUR_MS }, hourQueue: undefined, hourMinutesLeft: Math.ceil(JOURNAL_HOUR_MS / 60_000) });
         const endsAt = hourEndsAt(startedAt, await store.db.getMeta(META_HOUR_MINUTES));
         const mine = () => store.hour()?.startedAt === startedAt;
-        patchState(store, { hour: { startedAt, endsAt }, hourQueue: undefined, hourMinutesLeft: Math.ceil((endsAt - startedAt) / 60_000) });
-        const refresh = async (): Promise<HourQueue> => {
+        if (mine()) patchState(store, { hour: { startedAt, endsAt }, hourMinutesLeft: Math.ceil((endsAt - startedAt) / 60_000) });
+        const left = () => Math.max(0, Math.ceil((endsAt - Date.now()) / 60_000));
+        const refresh = async (ctx: JournalSyncContext): Promise<HourQueue> => {
           const queue = await store.syncService.queue(ctx);
-          if (mine()) patchState(store, { hourQueue: queue, hourMinutesLeft: Math.max(0, Math.ceil((endsAt - Date.now()) / 60_000)) });
+          if (mine()) patchState(store, { hourQueue: queue, hourMinutesLeft: left() });
           return queue;
         };
         const tick = setInterval(() => {
-          if (mine()) patchState(store, { hourMinutesLeft: Math.max(0, Math.ceil((endsAt - Date.now()) / 60_000)) });
+          if (mine()) patchState(store, { hourMinutesLeft: left() });
         }, HOUR_TICK_MS);
         try {
-          await refresh();
+          let before = await refresh(first);
+          let stalled = 0;
           while (mine() && Date.now() < endsAt) {
+            // re-derived per round: a sign-out or person switch ends the hour
+            const ctx = syncContext('uploadOnly');
+            if (!ctx || ctx.personKey !== first.personKey || ctx.tenantId !== first.tenantId) break;
             if (!(await Network.getStatus()).connected) {
               await new Promise((resolve) => setTimeout(resolve, HOUR_RETRY_MS));
               continue;
             }
             await store.syncService.sync(ctx, { download: false });
             if (!mine()) break;
-            const queue = await refresh();
+            const queue = await refresh(ctx);
             const idle = store.syncService.status().state === 'idle';
             if (idle && queue.records + queue.small.count + queue.large.count + queue.videos.count === 0) break;
-            if (!idle) await new Promise((resolve) => setTimeout(resolve, HOUR_RETRY_MS));
+            stalled = hourProgress(before, queue) ? 0 : stalled + 1;
+            before = queue;
+            if (stalled >= HOUR_MAX_STALLED) break; // nothing gets through: do not keep the device busy
+            if (!idle || stalled > 0) await new Promise((resolve) => setTimeout(resolve, HOUR_RETRY_MS));
           }
         } finally {
           clearInterval(tick);

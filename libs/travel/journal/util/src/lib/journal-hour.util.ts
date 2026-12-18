@@ -58,3 +58,11 @@ export function hourEndsAt(startMs: number, overrideMinutes: string | undefined)
   const n = overrideMinutes !== undefined && /^\d+$/.test(overrideMinutes.trim()) ? Number(overrideMinutes) : 0;
   return startMs + (n > 0 ? n * 60_000 : JOURNAL_HOUR_MS);
 }
+
+const itemsOf = (q: HourQueue): number => q.records + q.small.count + q.large.count + q.videos.count;
+const bytesOf = (q: HourQueue): number => q.small.bytes + q.large.bytes + q.videos.bytes;
+
+/** True when a round got something through: fewer waiting items or fewer waiting bytes than before. */
+export function hourProgress(before: HourQueue, after: HourQueue): boolean {
+  return itemsOf(after) < itemsOf(before) || bytesOf(after) < bytesOf(before);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldSpeed, hourEndsAt, hourEstimateMinutes, hourOrder, hourQueue, hourRank, JOURNAL_HOUR_MS } from './journal-hour.util';
+import { foldSpeed, hourEndsAt, hourEstimateMinutes, hourOrder, hourQueue, hourProgress, hourRank, JOURNAL_HOUR_MS } from './journal-hour.util';
 
 describe('journal-hour.util', () => {
   it('hourRank ranks small, large and video', () => {
@@ -57,5 +57,14 @@ describe('journal-hour.util', () => {
     expect(hourEndsAt(0, '10')).toBe(600_000);
     expect(hourEndsAt(0, 'x')).toBe(JOURNAL_HOUR_MS);
     expect(hourEndsAt(0, '0')).toBe(JOURNAL_HOUR_MS);
+  });
+
+  it('hourProgress is true only when items or bytes dropped', () => {
+    const a = hourQueue(2, [{ file: 'a-400.jpg', bytes: 1000 }, { file: 'b-2048.jpg', bytes: 5000 }]);
+    expect(hourProgress(a, a)).toBe(false);
+    expect(hourProgress(a, hourQueue(1, [{ file: 'a-400.jpg', bytes: 1000 }, { file: 'b-2048.jpg', bytes: 5000 }]))).toBe(true);
+    expect(hourProgress(a, hourQueue(2, [{ file: 'b-2048.jpg', bytes: 5000 }]))).toBe(true);
+    expect(hourProgress(a, hourQueue(2, [{ file: 'a-400.jpg', bytes: 1000 }, { file: 'b-2048.jpg', bytes: 4000 }]))).toBe(true);
+    expect(hourProgress(a, hourQueue(3, [{ file: 'a-400.jpg', bytes: 1000 }, { file: 'b-2048.jpg', bytes: 5000 }]))).toBe(false);
   });
 });
