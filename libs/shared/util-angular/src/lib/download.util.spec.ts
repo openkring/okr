@@ -45,6 +45,7 @@ vi.mock('@okr/shared-config', () => ({
 
 vi.mock('@okr/shared-util-core', () => ({
   getTodayStr: vi.fn(() => '20240117'),
+  auditExport: vi.fn(),
   DateFormat: { StoreDate: 'YYYYMMDD' }
 }));
 

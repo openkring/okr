@@ -96,3 +96,4 @@ export * from './lib/newsletter-scope.util';
 export * from './lib/inline-format.util';
 export * from './lib/zoom-flight.util';
 export * from './lib/gemini-cost.util';
+export * from './lib/activity-audit';

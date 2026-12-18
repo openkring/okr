@@ -31,10 +31,9 @@ import { catchError, concat, defer, delay, firstValueFrom, from, map, MonoTypeOp
 
 import { attestAppCheck, AUTH, ENV, FIRESTORE, isAttested, isFirestoreInitializedCheck, requestFirestoreStreamRestartInOtherTabs, type AppCheckOutcome } from '@okr/shared-config';
 import { OkrModel, CommentCollection, CommentModel, DbQuery, PersonCollection, PersonModel, UserModel } from "@okr/shared-models";
-import { type BadgeSourceMeta, canWriteTenant, debugData, debugMessage, generateRandomString, getDeletePatch, getFullName, getQuery, isBrowser, removeKeyFromOkrModel, removeUndefinedFields, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { auditDelete, type BadgeSourceMeta, canWriteTenant, debugData, debugMessage, generateRandomString, getDeletePatch, getFullName, getQuery, isBrowser, removeKeyFromOkrModel, removeUndefinedFields, SYSTEM_TENANT } from '@okr/shared-util-core';
 import { TOAST_LENGTH } from '@okr/shared-constants';
 import { I18nService } from "@okr/shared-i18n";
-import { auditDelete } from '@okr/shared-util-angular';
 
 import { createComment } from '@okr/comment-util';
 

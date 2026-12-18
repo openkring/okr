@@ -1,5 +1,5 @@
 import { BookingLineModel } from '@okr/shared-models';
-import { auditExport } from '@okr/shared-util-angular';
+import { auditExport } from '@okr/shared-util-core';
 
 export interface AccountBalanceEntry {
   accountKey: string;

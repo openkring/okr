@@ -20,7 +20,6 @@
     { "path": "../constants/tsconfig.lib.json" },
     { "path": "../i18n/tsconfig.lib.json" },
     { "path": "../models/tsconfig.lib.json" },
-    { "path": "../util-angular/tsconfig.lib.json" },
     { "path": "../util-core/tsconfig.lib.json" }
   ]
 }

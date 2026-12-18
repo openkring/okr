@@ -1,4 +1,4 @@
-import { auditExport } from '@okr/shared-util-angular';
+import { auditExport } from '@okr/shared-util-core';
 import { VcardExportResponse } from '@okr/vcard-util';
 
 /**

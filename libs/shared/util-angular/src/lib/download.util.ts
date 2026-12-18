@@ -8,10 +8,9 @@ import { captureException } from '@sentry/angular';
 import { saveAs } from 'file-saver';
 import { FirebaseStorage, deleteObject, getDownloadURL, ref } from "firebase/storage";
 
-import { DateFormat, getTodayStr, toStoragePath } from '@okr/shared-util-core';
+import { auditExport, DateFormat, type ExportAudit, getTodayStr, toStoragePath } from '@okr/shared-util-core';
 
 import { error, showToast } from './alert.util';
-import { auditExport, type ExportAudit } from './activity-audit';
 import { recoverFromStaleChunk } from './chunk-load-error-handler';
 // import * as papa from 'papaparse'; // for csv conversions
 
