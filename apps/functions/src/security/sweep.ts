@@ -129,9 +129,26 @@ async function resolveEmails(emails: string[]): Promise<Resolved> {
   return out;
 }
 
-/** The network to count an entry by, as the counters do; '' when it is (or may be) the address of our own server. */
-async function countedIp(entry: AuthLogEntry, geoOf: GeoOf): Promise<string> {
-  if (entry.proxied && entry.ip && isFromOurServer(entry, await geoOf(entry.ip))) return '';
+const minuteOf = (iso: string): string => iso.slice(0, 16); // yyyy-MM-ddTHH:mm, UTC
+
+/** `uid|minute` of every failed login our own callables counted for a known account. */
+function ownFailures(samples: readonly AttemptSample[]): Set<string> {
+  return new Set(samples
+    .filter((s) => s.source === 'callable' && s.kind === 'loginFailed' && s.known && s.account !== '')
+    .map((s) => `${s.account}|${minuteOf(s.at)}`));
+}
+
+/**
+ * The network to count a failed log entry by, as the counters do; '' when it is the address of our own server.
+ * The proxied flag is set by the caller, so it counts only with proof: our callable counted a failed login of
+ * the same account in the minute of the entry or the next one (it counts after the failure). That count already
+ * holds the client's real address; without the proof the entry counts by its own address like any other.
+ */
+async function countedIp(entry: AuthLogEntry, uid: string, own: ReadonlySet<string>, geoOf: GeoOf): Promise<string> {
+  const at = Date.parse(entry.at);
+  const counted = uid !== '' && !Number.isNaN(at)
+    && [0, 60_000].some((d) => own.has(`${uid}|${minuteOf(new Date(at + d).toISOString())}`));
+  if (counted && entry.proxied && entry.ip && isFromOurServer(entry, await geoOf(entry.ip))) return '';
   return networkOf(entry.ip);
 }
 
@@ -248,12 +265,13 @@ async function sweepBursts({ now, entries, deadline, report }: SweepContext): Pr
   const failed = entries.filter((e) => e.outcome === 'failed');
   const { uids, checked, errors: lookupErrors } = await resolveEmails([...new Set(failed.map((e) => e.email))]);
   errors.push(...lookupErrors);
+  const own = ownFailures(samples);
   for (const e of failed) {
     const uid = uids.get(e.email) ?? '';
     const account = uid || e.email;
     // an email that was not checked counts as known: it must not look like an unknown name
     samples.push({
-      at: e.at, kind: 'loginFailed', source: e.proxied ? 'proxied' : 'log', account, known: uid !== '' || !checked.has(e.email), ip: await countedIp(e, geoOf),
+      at: e.at, kind: 'loginFailed', source: e.proxied ? 'proxied' : 'log', account, known: uid !== '' || !checked.has(e.email), ip: await countedIp(e, uid, own, geoOf),
     });
     remember(account, { uid, loginName: e.email });
   }

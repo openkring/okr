@@ -51,7 +51,7 @@ const SERVER_ASNS: readonly number[] = [15169, 396982];
 /**
  * True when a proxied entry comes from the network of our own server, or may do so (unknown network). This is no
  * proof: its caller sets the flag, and anyone can rent a machine at Google. A success counts as ours only with
- * our own record of it (sign-in-check.ts). A failure from there is counted by its account, but not by its IP.
+ * our own record of it (sign-in-check.ts), a failure only with our own count of it (sweep.ts countedIp).
  */
 export const isFromOurServer = (entry: Pick<AuthLogEntry, 'proxied'>, { asn }: Geo): boolean =>
   entry.proxied && (asn === 0 || SERVER_ASNS.includes(asn));

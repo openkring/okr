@@ -389,13 +389,29 @@ describe('runSecuritySweep: our own server address', () => {
   const proxied = (): AuthLogEntry[] => entries(32, (i) => ({ email: `name${i % 4}@example.ch`, proxied: true }));
 
   it.each([['AS 396982', GOOGLE], ['AS 15169', { ...GOOGLE, asn: 15169 }], ['an unknown AS', { country: '', asn: 0, asnOrg: '' }]])(
-    'does not count our own server address by ip (%s)', async (_name, geo) => {
+    'does not count our own server address by ip when our login counted the same account (%s)', async (_name, geo) => {
+      geoMock.lookup.mockResolvedValue(geo);
+      logReturns(entries(32, () => ({ proxied: true })));
+      await count(32);
+      await runSecuritySweep(NOW);
+      expect(events()).toEqual([expect.objectContaining({ uid: 'u1', ip: '' })]);
+    });
+
+  it.each([['AS 396982', GOOGLE], ['an unknown AS', { country: '', asn: 0, asnOrg: '' }]])(
+    'counts a proxied entry by ip when our login did not count it: the flag is the caller\'s (%s)', async (_name, geo) => {
       geoMock.lookup.mockResolvedValue(geo);
       logReturns(proxied());
       await runSecuritySweep(NOW);
-      expect(events()).toEqual([]);
-      expect(geoMock.lookup).toHaveBeenCalledTimes(1);
+      expect(events()).toEqual([expect.objectContaining({ ip: '203.0.113.5', count: 32 })]);
     });
+
+  it('counts by ip when our login counted the account only in another minute', async () => {
+    geoMock.lookup.mockResolvedValue(GOOGLE);
+    logReturns(entries(32, () => ({ proxied: true })));
+    await count(32, {}, minutesAgo(20));
+    await runSecuritySweep(NOW);
+    expect(events()).toContainEqual(expect.objectContaining({ ip: '203.0.113.5' }));
+  });
 
   it('counts a proxied entry from another network by ip', async () => {
     logReturns(proxied());
