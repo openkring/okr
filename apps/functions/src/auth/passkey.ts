@@ -35,6 +35,7 @@ import { tenantAppDomain } from './login-id';
 import { atMost } from '../_shared/at-most';
 import { errorCode } from '../_shared/error-code';
 import { countAttempt } from '../security/counters';
+import { callerOriginOf, recordCredentialChange } from '../security/credential-change';
 import { clientIpOf } from '../security/geo';
 import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
 import {
@@ -261,6 +262,7 @@ async function registerVerify(request: CallableRequest, data: PasskeyRequest): P
   logger.info(`${CF_NAME}: passkey ${okeyPrefix(okey)}… registered for users/${uid} (${tenantId})`);
 
   await notifyPasskeyAdded(uid, tenantId, label);
+  await logPasskeyChange(request, uid, tenantId, 'passkeyAdded', uid);
   return { item: toPasskeyItem(okey, doc as unknown as Record<string, unknown>) };
 }
 
@@ -444,7 +446,19 @@ async function remove(request: CallableRequest, data: PasskeyRequest): Promise<{
   }
   await ref.delete();
   logger.info(`${CF_NAME}: passkey ${okeyPrefix(okey)}… of users/${String(pk?.['uid'])} deleted by users/${caller.uid}`);
+  await logPasskeyChange(request, String(pk?.['uid'] ?? ''), tenantsOf(pk)[0] ?? '', 'passkeyRemoved', caller.uid);
   return { ok: true };
+}
+
+/** Spec 1.228 S1–S2: records the change (recordCredentialChange). Best effort — never fails the handler. */
+async function logPasskeyChange(
+  request: CallableRequest, uid: string, tenantId: string, kind: 'passkeyAdded' | 'passkeyRemoved', byUid: string,
+): Promise<void> {
+  try {
+    await recordCredentialChange({ uid, tenantId, kind, byUid, ...callerOriginOf(request), functionName: CF_NAME });
+  } catch (err) {
+    logger.warn(`${CF_NAME}: credential change not logged: ${errorCode(err)}`);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

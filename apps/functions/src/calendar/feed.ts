@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
+import { callerOriginOf, recordPersistence } from '../security/credential-change';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { buildICS } from './index';
@@ -41,11 +42,11 @@ export const ensureCalendarFeedToken = onCall(
     // Read-then-write must be atomic, or two concurrent `regenerate:true` calls can each read
     // the same `existing` snapshot before either commits and both mint a fresh token — leaving
     // two live tokens for one uid. A transaction closes that race (all reads before all writes).
-    const token = await db.runTransaction(async tx => {
+    const { token, created } = await db.runTransaction(async tx => {
       const existing = await tx.get(db.collection(FEEDS).where('uid', '==', uid));
 
       if (!regenerate && !existing.empty) {
-        return existing.docs[0].id;
+        return { token: existing.docs[0].id, created: false };
       }
 
       for (const doc of existing.docs) tx.delete(doc.ref);
@@ -59,11 +60,17 @@ export const ensureCalendarFeedToken = onCall(
         createdAt: `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`,
       };
       tx.set(db.collection(FEEDS).doc(fresh), doc);
-      return fresh;
+      return { token: fresh, created: true };
     });
 
     // Nur ein Präfix ins Log — das Token selbst ist der Ausweis.
     logger.info('ensureCalendarFeedToken: issued', { uid, regenerate, tokenPrefix: token.slice(0, 6) });
+    // spec 1.228 I1: only a newly created token is a new way in (a read of the existing one is not logged)
+    if (created) {
+      await recordPersistence({
+        uid, tenantId: user.tenants?.[0] ?? '', kind: 'calendarFeed', ...callerOriginOf(request), functionName: 'ensureCalendarFeedToken',
+      }).catch(() => logger.warn('ensureCalendarFeedToken: persistence not logged'));
+    }
     return { token };
   }
 );

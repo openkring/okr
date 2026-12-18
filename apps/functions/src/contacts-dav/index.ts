@@ -14,6 +14,7 @@ import {
 } from './dav-auth';
 import { BookCard, BookRoot, DavDeps, handleDav } from './dav-handler';
 import { hash16 } from '../security/counters';
+import { callerOriginOf, recordPersistence } from '../security/credential-change';
 import { originOf, recordServerExport } from '../security/server-export';
 import type { ExportRequest } from '../security/server-export';
 
@@ -142,6 +143,9 @@ export const contactsDavAdmin = onCall<ContactsDavAdminRequest>(
           return fresh;
         });
         logger.info(`${CF}: minted`, { uid, tenantId, hashPrefix: hashToken(plainToken).slice(0, 6) });
+        // spec 1.228 I1: an app password is a second way in (never logged itself)
+        await recordPersistence({ uid, tenantId, kind: 'carddav', ...callerOriginOf(request), functionName: CF })
+          .catch((e: unknown) => logger.warn(`${CF}: persistence not logged`, { code: (e as { code?: unknown })?.code }));
         break;
       }
       case 'revoke': {

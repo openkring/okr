@@ -7,6 +7,7 @@ import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/
 import { checkOperatorTenant } from '@okr/shared-util-functions';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { callerOriginOf, recordPersistence } from '../security/credential-change';
 
 import {
   matrixAdminToken,
@@ -92,8 +93,9 @@ export const getMatrixCredentials = onCall(
       // the source of truth, falling back to the Firebase profile photo. This https URL is
       // the image we upload to the Synapse media repo to obtain the spec-compliant mxc://
       // URI actually stored in avatar_url (see the fill block below).
+      const userTenants = await getUserTenants(firebaseUid);
       const desiredAvatarUrl =
-        (await resolvePersonAvatarUrl(personKey, await getUserTenants(firebaseUid))) ||
+        (await resolvePersonAvatarUrl(personKey, userTenants)) ||
         userRecord.photoURL ||
         undefined;
 
@@ -206,6 +208,11 @@ export const getMatrixCredentials = onCall(
           console.warn(`getMatrixCredentials: avatar mxc sync failed for ${matrixUserId}: ${(e as Error).message}`);
         }
       }
+
+      // spec 1.228 I3: credentials issued to a network the user has not been seen on (a known one writes nothing)
+      await recordPersistence({
+        uid: firebaseUid, tenantId: userTenants[0] ?? '', kind: 'matrix', ...callerOriginOf(request), functionName: 'getMatrixCredentials',
+      }).catch(() => console.warn('getMatrixCredentials: persistence not logged'));
 
       return {
         accessToken: loginData.access_token,

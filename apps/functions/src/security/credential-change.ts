@@ -1,0 +1,138 @@
+// Credential changes (spec 1.228 §4.5, rules S1–S2) and persistence (§8a, I1 and I3).
+//
+// `recordCredentialChange`: a passkey added or removed is recorded as a `credentialChange` activity of the
+// account owner and always raises a `credentialChanged` event (`info` unless S1 credAfterSuspicious or S2
+// credForeign fires). A change made by somebody else (an admin removing a passkey) carries `details.by`.
+// The admin callables of auth (setPassword, updateLogin, …) record their target's change in admin-action.ts.
+//
+// `recordPersistence`: a second way in that survives a password change. A CardDAV app password or a
+// calendar feed token created raises `persistence` (credentialMinted). Matrix credentials are fetched on
+// every chat start, so they record and raise only from an ASN the user's known networks do not hold (and
+// that list is not empty, matrixNewNet); a known, unknown (0) or unreadable network records nothing.
+//
+// Both resolve within ACTIVITY_CHECK_BUDGET_MS and never throw, so they never change the answer of the
+// handler that logs. Never logged: keys, app passwords, tokens, credential ids.
+import { logger } from 'firebase-functions/v2';
+import { evaluateCredentialRules, evaluatePersistenceRules } from '@okr/security-event-util';
+import type { CredentialSignals } from '@okr/security-event-util';
+import { safeErrorCode } from '../_shared/error-code';
+import { ACTIVITY_CHECK_BUDGET_MS, boundedGeo, checkActivity } from './activity-check';
+import type { CheckedActivity, Decide } from './activity-check';
+import { loadKnownNetworks } from './known-networks';
+import { impersonatorOf, originOf } from './server-export';
+import type { ExportRequest } from './server-export';
+
+export interface CredentialChangeInput {
+  /** the account whose credential changed */
+  uid: string;
+  /** the owner's app tenant */
+  tenantId: string;
+  kind: CredentialSignals['kind'];
+  /** who made the change: the uid itself, or an admin */
+  byUid: string;
+  ip: string;
+  userAgent: string;
+  impersonatedBy?: string;
+  functionName: string;
+}
+
+export type PersistenceKind = 'carddav' | 'calendarFeed' | 'matrix';
+
+export interface PersistenceInput {
+  uid: string;
+  tenantId: string;
+  kind: PersistenceKind;
+  ip: string;
+  userAgent: string;
+  impersonatedBy?: string;
+  functionName: string;
+}
+
+const MAX_ID = 128;
+
+/** The parts of a CallableRequest the credential log reads. */
+export interface CredentialRequest { auth?: { token?: object }; rawRequest?: ExportRequest }
+
+/** Client IP, user agent and impersonating admin of a callable request (originOf, impersonatorOf). Never throws. */
+export function callerOriginOf(request: CredentialRequest): { ip: string; userAgent: string; impersonatedBy?: string } {
+  const impersonatedBy = impersonatorOf(request.auth?.token);
+  return { ...originOf(request.rawRequest), ...(impersonatedBy ? { impersonatedBy } : {}) };
+}
+
+/** Runs `work` for at most ACTIVITY_CHECK_BUDGET_MS; a failure is logged with its code only. Never throws. */
+async function withinBudget(what: string, work: () => Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = work().catch((error: unknown) => { logger.warn(`${what} failed (${safeErrorCode(error)})`); });
+  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, ACTIVITY_CHECK_BUDGET_MS); });
+  try {
+    await Promise.race([run, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const baseActivity = (
+  type: string, i: { uid: string; tenantId: string; userAgent: string; impersonatedBy?: string; functionName: string; ip: string },
+  details: Record<string, string>,
+): CheckedActivity => ({
+  type,
+  tenants: i.tenantId ? [i.tenantId] : [],
+  uid: i.uid.slice(0, MAX_ID),
+  at: new Date().toISOString(),
+  ip: i.ip,
+  userAgent: i.userAgent.slice(0, 512),
+  functionName: i.functionName,
+  ...(i.impersonatedBy ? { impersonatedBy: i.impersonatedBy.slice(0, MAX_ID) } : {}),
+  details,
+});
+
+/**
+ * Records a passkey added or removed on `i.uid` and raises its `credentialChanged` event (S1, S2). Awaited by
+ * the handler after its success; resolves within ACTIVITY_CHECK_BUDGET_MS and never throws. Without a uid
+ * nothing is recorded.
+ */
+export async function recordCredentialChange(i: CredentialChangeInput): Promise<void> {
+  if (!i.uid) return;
+  const details: Record<string, string> = { kind: i.kind };
+  if (i.byUid && i.byUid !== i.uid) details['by'] = i.byUid.slice(0, MAX_ID);
+  const activity = baseActivity('credentialChange', i, details);
+  const decide: Decide = (ctx) => {
+    const r = evaluateCredentialRules({
+      kind: i.kind, takeoverWithin24h: ctx.takeoverWithin24h, countryAllowed: ctx.countryAllowed, impersonated: !!i.impersonatedBy,
+    });
+    return { type: 'credentialChanged', rules: r.rules, score: r.score, raise: true };
+  };
+  await withinBudget(`recordCredentialChange: ${i.functionName}`, () => checkActivity(activity, i.ip, decide));
+}
+
+async function runPersistence(i: PersistenceInput): Promise<void> {
+  const activity = baseActivity('persistence', i, { kind: i.kind });
+  const decision = (newNetwork: boolean): Decide => () => {
+    const r = evaluatePersistenceRules({ kind: i.kind, newNetwork });
+    return { type: 'persistence', rules: r.rules, score: r.score, raise: r.rules.length > 0 };
+  };
+  if (i.kind !== 'matrix') {
+    await checkActivity(activity, i.ip, decision(false));
+    return;
+  }
+  // Matrix (hot path): one geo lookup and one read decide; only a new network on a non-empty list goes on
+  const [geo, known] = await Promise.all([
+    boundedGeo(i.ip),
+    loadKnownNetworks(i.uid).catch((error: unknown) => {
+      logger.warn(`recordPersistence: reading the known networks failed (${safeErrorCode(error)})`);
+      return undefined;
+    }),
+  ]);
+  if (!known || known.asns.length === 0 || geo.asn <= 0 || known.asns.includes(geo.asn)) return;
+  await checkActivity(activity, i.ip, decision(true), { geo });
+}
+
+/**
+ * Records a persistence credential issued to `i.uid` and raises its `persistence` event (I1 credentialMinted,
+ * I3 matrixNewNet; see the file header for Matrix). Awaited by the handler after its success; resolves within
+ * ACTIVITY_CHECK_BUDGET_MS and never throws. Without a uid nothing is recorded.
+ */
+export async function recordPersistence(i: PersistenceInput): Promise<void> {
+  if (!i.uid) return;
+  await withinBudget(`recordPersistence: ${i.functionName}`, () => runPersistence(i));
+}
