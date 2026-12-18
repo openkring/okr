@@ -33,6 +33,15 @@ describe('contractValidations subscription terms', () => {
     expect(run(sub({ segment: 'bogus' })).getErrors('subscription.segment').length).toBeGreaterThan(0);
     expect(run(sub({ costSource: 'bogus' })).getErrors('subscription.costSource').length).toBeGreaterThan(0);
     expect(run(sub({ segment: 'marketing', costSource: 'api' })).getErrors('subscription.segment')).toEqual([]);
+    expect(run(sub({ segment: 'membership' })).getErrors('subscription.segment')).toEqual([]);
+  });
+  it('accepts a long imported document id (the save bar must appear)', () => {
+    const m = { ...sub({ segment: 'development' }), okey: 'sub_bkg_parallels-desktop-for-mac-pro-1-year', name: 'Parallels Desktop for Mac',
+      state: 'noticeGiven', startDate: '20220215', endDate: '20270215', effectiveEndDate: '20270215', noticeGivenDate: '20260522', noticeGivenBy: 'us',
+      parties: [{ role: 'counterparty', avatar: { key: 'k', name1: '', name2: 'Parallels', label: '', modelType: 'org', type: '', subType: '' } }] } as unknown as ContractModel;
+    const r = run(m);
+    expect(r.getErrors()).toEqual({});
+    expect(r.isValid()).toBe(true);
   });
   it('has no length cap on processorKey or sourceAccountId', () => {
     const long = 'x'.repeat(500);

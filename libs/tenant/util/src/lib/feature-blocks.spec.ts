@@ -199,8 +199,12 @@ describe('aoc-menu hub rows (1.101 phase 5)', () => {
     });
   });
 
-  it('is declared by the aoc block alone', () => {
-    expect(blockOwnersOfMenuKey(FEATURE_BLOCKS, 'aoc-menu')).toEqual(['aoc']);
+  it('is declared by the aoc block, and by contracts for «Plattformkosten» only', () => {
+    expect(blockOwnersOfMenuKey(FEATURE_BLOCKS, 'aoc-menu')).toEqual(['aoc', 'contracts']);
+    const contractsAoc = FEATURE_BLOCKS.find(b => b.id === 'contracts')?.menu.find(m => m.name === 'aoc-menu');
+    expect(contractsAoc?.children).toEqual([
+      { key: 'subscription-cost', name: 'subscription-cost', url: '/subscription-cost', action: 'navigate', roleNeeded: 'admin', icon: 'chart', label: '@item.subscription-cost' },
+    ]);
   });
 
   it('no block declares a row the hub absorbed', () => {

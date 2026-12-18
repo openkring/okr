@@ -15,6 +15,7 @@ export interface MonthTotal {
   month: string;
   operational: number;
   development: number;
+  membership: number;
   marketing: number;
   total: number;
 }
@@ -133,13 +134,92 @@ export function planEstimates(contracts: ContractModel[], months: string[], actu
   return result;
 }
 
+/** Notice was given or the contract has ended: it runs out at its end date. */
+export function isCancelled(contract: ContractModel | undefined): boolean {
+  return contract?.state === 'noticeGiven' || contract?.state === 'ended';
+}
+
+/** The date a cancelled contract ends ('' when it is not cancelled or the date is unknown). */
+export function cancelledEndDate(contract: ContractModel | undefined): string {
+  if (!isCancelled(contract)) return '';
+  return contract?.effectiveEndDate || contract?.endDate || '';
+}
+
+/**
+ * The last month a subscription is expected to cost something ('' = open-ended). A cancelled one
+ * stops at its end date; a running one with auto-renewal goes on past its end date, which is only
+ * the next renewal; a running one without renewal stops at its end date.
+ */
+export function forecastEndMonth(contract: ContractModel): string {
+  const cancelledEnd = cancelledEndDate(contract);
+  if (isCancelled(contract)) return cancelledEnd ? monthKey(cancelledEnd) : monthKey(contract.noticeGivenDate ?? '');
+  if ((contract.autoRenewMonths ?? 0) > 0) return '';
+  return contract.endDate ? monthKey(contract.endDate) : '';
+}
+
+/** Ascending, the `count` months after `month`. */
+export function nextMonths(month: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => addMonths(month, i + 1));
+}
+
+/**
+ * The expected cost of the coming months (the dashed forecast of the trend graph), never stored.
+ * Per subscription and month: the plan price spread over its cycle (as in `planEstimates`); a
+ * subscription whose cost comes from the provider's API uses its last complete month instead, when
+ * that is known. A month after `forecastEndMonth` (the cancellations) or before the start costs nothing.
+ * A one-off fee and a missing exchange rate give no forecast.
+ */
+export function forecastEntries(contracts: ContractModel[], months: string[], actual: CostEntryModel[], latestMonth: string, rates: ExchangeRateModel[]): CostEntryModel[] {
+  const lastActual = new Map<string, number>();
+  for (const e of effectiveEntries(actual)) {
+    if (e.month === latestMonth) lastActual.set(e.contractKey, (lastActual.get(e.contractKey) ?? 0) + e.amountChf);
+  }
+  const result: CostEntryModel[] = [];
+  for (const contract of contracts) {
+    if (!contract.subscription) continue;
+    const first = monthKey(contract.startDate ?? '');
+    const last = forecastEndMonth(contract);
+    const value = contract.value;
+    const cycle = contract.billingCycle as BillingCycle;
+    const fromApi = contract.subscription.costSource === 'api' ? lastActual.get(contract.okey) : undefined;
+    const hasPlan = !!value && value.amount > 0 && cycle !== 'once' && !!cycle;
+    if (fromApi === undefined && !hasPlan) continue;
+    for (const month of months) {
+      if ((first && month < first) || (last && month > last)) continue;
+      const entry = new CostEntryModel(contract.tenants[0]);
+      entry.okey = costEntryId(contract.okey, month, 'plan', 'forecast');
+      entry.contractKey = contract.okey;
+      entry.month = month;
+      entry.item = '';
+      entry.source = 'plan';
+      if (fromApi !== undefined) {
+        entry.amount = new MoneyModel(fromApi, 'CHF');
+        entry.amountChf = fromApi;
+        entry.fxRate = 1;
+      } else if (value) {
+        const monthly = Math.round(value.amount / cycleMonths(cycle));
+        try {
+          const { amountChf, fxRate } = toChf(monthly, value.currency, rates, month);
+          entry.amount = new MoneyModel(monthly, value.currency);
+          entry.amountChf = amountChf;
+          entry.fxRate = fxRate;
+        } catch {
+          continue; // no rate yet: skip the forecast
+        }
+      }
+      result.push(entry);
+    }
+  }
+  return result;
+}
+
 export function segmentOf(contract: ContractModel | undefined): CostSegment {
   return contract?.subscription?.segment ?? 'operational';
 }
 
 export function monthlyTotals(entries: CostEntryModel[], contracts: ContractModel[], months: string[]): MonthTotal[] {
   const byKey = new Map(contracts.map(c => [c.okey, c]));
-  const totals = new Map<string, MonthTotal>(months.map(m => [m, { month: m, operational: 0, development: 0, marketing: 0, total: 0 }]));
+  const totals = new Map<string, MonthTotal>(months.map(m => [m, { month: m, operational: 0, development: 0, membership: 0, marketing: 0, total: 0 }]));
   for (const e of entries) {
     const t = totals.get(e.month);
     if (!t) continue;

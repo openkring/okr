@@ -7,6 +7,7 @@
     "all": "Tutti",
     "operational": "Esercizio",
     "development": "Sviluppo",
+    "membership": "Iscrizioni",
     "marketing": "Marketing"
   },
   "refresh": {
@@ -25,7 +26,8 @@
     "title": "Andamento",
     "total": "Totale",
     "current": "mese in corso",
-    "estimate": "stimato"
+    "estimate": "stimato",
+    "forecast": "Previsione"
   },
   "top3": {
     "title": "Principali voci di costo {month}",
@@ -37,7 +39,8 @@
   "card": {
     "plan": "Piano",
     "missing": "non registrato",
-    "estimate": "stimato"
+    "estimate": "stimato",
+    "cancelled": "disdetto al {date}"
   },
   "detail": {
     "plan": "Piano",

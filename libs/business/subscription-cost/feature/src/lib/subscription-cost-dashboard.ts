@@ -89,21 +89,28 @@ const NARROW_QUERY = '(max-width: 767.98px)';
                     <div class="kpi-note">{{ changeText() }}</div>
                   </ion-card-content></ion-card>
                 </ion-col>
-                <ion-col size="6" size-md="3" class="ion-padding-end ion-padding-bottom">
+                <ion-col size="6" size-md="2" class="ion-padding-end ion-padding-bottom">
                   <ion-card class="kpi"><ion-card-content>
                     <div class="kpi-label">{{ t.segment_operational() }}</div>
                     <div class="kpi-value">CHF {{ chf(store.kpis().operational) }}</div>
                     <div class="kpi-note">{{ latestMonthText() }}</div>
                   </ion-card-content></ion-card>
                 </ion-col>
-                <ion-col size="6" size-md="3" class="ion-padding-end ion-padding-bottom">
+                <ion-col size="6" size-md="2" class="ion-padding-end ion-padding-bottom">
                   <ion-card class="kpi"><ion-card-content>
                     <div class="kpi-label">{{ t.segment_development() }}</div>
                     <div class="kpi-value">CHF {{ chf(store.kpis().development) }}</div>
                     <div class="kpi-note">{{ latestMonthText() }}</div>
                   </ion-card-content></ion-card>
                 </ion-col>
-                <ion-col size="6" size-md="3" class="ion-padding-bottom">
+                <ion-col size="6" size-md="2" class="ion-padding-end ion-padding-bottom">
+                  <ion-card class="kpi"><ion-card-content>
+                    <div class="kpi-label">{{ t.segment_membership() }}</div>
+                    <div class="kpi-value">CHF {{ chf(store.kpis().membership) }}</div>
+                    <div class="kpi-note">{{ latestMonthText() }}</div>
+                  </ion-card-content></ion-card>
+                </ion-col>
+                <ion-col size="12" size-md="3" class="ion-padding-bottom">
                   <ion-card class="kpi"><ion-card-content>
                     <div class="kpi-label">{{ t.kpi_last12() }}</div>
                     <div class="kpi-value">CHF {{ chf(store.kpis().last12) }}</div>
@@ -112,7 +119,7 @@ const NARROW_QUERY = '(max-width: 767.98px)';
               </ion-row>
             </ion-grid>
 
-            <okr-cost-trend-chart [totals]="store.totals()" [planMonths]="planMonths()" [i18n]="t" />
+            <okr-cost-trend-chart [totals]="store.totals()" [forecast]="store.forecastTotals()" [planMonths]="planMonths()" [i18n]="t" />
 
             <ion-card>
               <ion-card-header><ion-card-title>{{ top3Title() }}</ion-card-title></ion-card-header>

@@ -13,6 +13,7 @@ export interface CostKpis {
   change: number | undefined;
   operational: number;
   development: number;
+  membership: number;
   marketing: number;
   /** The 12 complete months up to and including `month`. */
   last12: number;
@@ -29,6 +30,10 @@ export interface CostCard {
   amountChf: number;
   /** Only plan estimates make up the amount. */
   isEstimate: boolean;
+  /** Notice was given or the contract ended (the card is drawn red). */
+  isCancelled: boolean;
+  /** The view date the cancelled contract ends; '' when it is not cancelled or unknown. */
+  endDate: string;
 }
 
 /** A grey card: a catalogue processor without a subscription (spec §6.3). */
@@ -80,9 +85,11 @@ export interface CostLine {
   complete: (number | null)[];
   /** Only the last complete month and the current month: the dashed month-to-date segment. */
   current: (number | null)[];
+  /** The expected cost: the current month as a full month, then the coming months (dotted). Empty without a forecast. */
+  forecast: (number | null)[];
 }
 
-const ZERO_TOTAL = (month: string): MonthTotal => ({ month, operational: 0, development: 0, marketing: 0, total: 0 });
+const ZERO_TOTAL = (month: string): MonthTotal => ({ month, operational: 0, development: 0, membership: 0, marketing: 0, total: 0 });
 
 export function costKpis(totals: MonthTotal[], latestMonth: string): CostKpis {
   const byMonth = new Map(totals.map(t => [t.month, t]));
@@ -96,14 +103,15 @@ export function costKpis(totals: MonthTotal[], latestMonth: string): CostKpis {
     change: previous.total > 0 ? (latest.total - previous.total) / previous.total : undefined,
     operational: latest.operational,
     development: latest.development,
+    membership: latest.membership,
     marketing: latest.marketing,
     last12,
   };
 }
 
-/** Betrieb and Entwicklung always; Marketing once a subscription has it. */
+/** Betrieb, Entwicklung and Mitgliedschaften always; Marketing once a subscription has it. */
 export function availableSegments(contracts: ContractModel[]): CostSegment[] {
-  const segments: CostSegment[] = ['operational', 'development'];
+  const segments: CostSegment[] = ['operational', 'development', 'membership'];
   if (contracts.some(c => segmentOf(c) === 'marketing')) segments.push('marketing');
   return segments;
 }
@@ -218,13 +226,32 @@ export function itemSeries(entries: CostEntryModel[], contractKey: string, month
  * Splits one line of the trend graph: the complete months solid, and the current month as a
  * separate dashed segment from the last complete month (spec §12 Q7). The current month is the
  * last entry of `totals`.
+ *
+ * `forecast` (ascending) adds the coming months after it. A forecast entry for the current month
+ * itself is not a new point on the axis: it anchors the forecast line there, as the expected full
+ * month (the month-to-date value is usually far lower). All three arrays cover `totals` plus the
+ * forecast months beyond them.
  */
-export function costLine(totals: MonthTotal[], field: keyof Omit<MonthTotal, 'month'>): CostLine {
+export function costLine(totals: MonthTotal[], field: keyof Omit<MonthTotal, 'month'>, forecast: MonthTotal[] = []): CostLine {
   const last = totals.length - 1;
+  const currentMonth = totals[last]?.month ?? '';
+  const ahead = forecast.filter(f => f.month > currentMonth);
+  const anchor = forecast.find(f => f.month === currentMonth);
+  const pad = ahead.map(() => null);
   return {
-    complete: totals.map((t, i) => (i === last ? null : t[field])),
-    current: totals.map((t, i) => (i >= last - 1 && last >= 1 ? t[field] : null)),
+    complete: [...totals.map((t, i) => (i === last ? null : t[field])), ...pad],
+    current: [...totals.map((t, i) => (i >= last - 1 && last >= 1 ? t[field] : null)), ...pad],
+    forecast: ahead.length === 0 ? [] : [
+      ...totals.map((t, i) => (i === last ? (anchor ?? t)[field] : null)),
+      ...ahead.map(f => f[field]),
+    ],
   };
+}
+
+/** The months of the trend graph's axis: the shown months plus the forecast months after the last. */
+export function chartMonths(totals: MonthTotal[], forecast: MonthTotal[]): string[] {
+  const currentMonth = totals[totals.length - 1]?.month ?? '';
+  return [...totals.map(t => t.month), ...forecast.filter(f => f.month > currentMonth).map(f => f.month)];
 }
 
 /** Months whose amount is made only of plan estimates (drawn lighter). */

@@ -9,7 +9,10 @@ import { AddressableModel, AvatarInfo, DeliveryChannel, OkrModel, isAddressableM
 export function baseValidations(model: OkrModel, givenTenants: string, givenTags: string, nameLength = NAME_LENGTH) {
 
   omitWhen(!isBaseModel(model), () => {
-    stringValidations('okey', model.okey, SHORT_NAME_LENGTH);
+    // No length cap on `okey`: it is the document id, which no form shows or edits. Ids are random
+    // (20 chars), content hashes (64) or readable import slugs (`sub_bkg_parallels-desktop-for-mac-pro-1-year`,
+    // 44). A cap rejected such a record on every edit, and the modal never offered its save bar.
+    stringValidations('okey', model.okey);
   });
 
   omitWhen(!isNamedModel(model), () => {

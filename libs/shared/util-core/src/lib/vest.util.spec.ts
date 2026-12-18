@@ -4,7 +4,7 @@ import { create, staticSuite } from 'vest';
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { DeliveryChannel } from '@okr/shared-models';
 
-import { deliveryChannelsValidations, imageUrlValidations, partialDateValidations, stringValidations, tagValidations, urlValidations } from './vest.util';
+import { baseValidations, deliveryChannelsValidations, imageUrlValidations, partialDateValidations, stringValidations, tagValidations, urlValidations } from './vest.util';
 
 /**
  * Tags are picked from chips, so only the string and its length are checked. A tag that is not (or
@@ -213,5 +213,13 @@ describe('deliveryChannelsValidations', () => {
   it('rejects an unknown channel and a duplicate', () => {
     expect(suite(['fax']).isValid()).toBe(false);
     expect(suite([DeliveryChannel.Email, DeliveryChannel.Email]).isValid()).toBe(false);
+  });
+});
+
+describe('baseValidations — okey', () => {
+  const suite = staticSuite((m: { okey: string }) => baseValidations(m as never, '', ''));
+  it('puts no length cap on the document id (no form shows or edits it)', () => {
+    expect(suite({ okey: 'sub_bkg_parallels-desktop-for-mac-pro-1-year' }).getErrors('okey')).toEqual([]);
+    expect(suite({ okey: 'a'.repeat(64) }).getErrors('okey')).toEqual([]);
   });
 });

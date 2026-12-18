@@ -7,6 +7,7 @@
     "all": "Alle",
     "operational": "Betrieb",
     "development": "Entwicklung",
+    "membership": "Mitgliedschaften",
     "marketing": "Marketing"
   },
   "refresh": {
@@ -25,7 +26,8 @@
     "title": "Verlauf",
     "total": "Total",
     "current": "laufender Monat",
-    "estimate": "geschätzt"
+    "estimate": "geschätzt",
+    "forecast": "Prognose"
   },
   "top3": {
     "title": "Grösste Kostentreiber {month}",
@@ -37,7 +39,8 @@
   "card": {
     "plan": "Plan",
     "missing": "nicht erfasst",
-    "estimate": "geschätzt"
+    "estimate": "geschätzt",
+    "cancelled": "gekündigt per {date}"
   },
   "detail": {
     "plan": "Plan",

@@ -9,6 +9,7 @@ import { coalesceContract, newSubscriptionTerms } from '@okr/business-contract-u
 import { CostEntryService } from '@okr/business-subscription-cost-data-access';
 import {
   availableSegments,
+  cancelledEndDate,
   contractTotal,
   CostCard,
   CostDetail,
@@ -18,7 +19,10 @@ import {
   dropStaleApiEntries,
   cycleText,
   effectiveEntries,
+  filterBySegment,
+  forecastEntries,
   isBillingCycle,
+  isCancelled,
   itemSeries,
   lastMonths,
   latestCompleteMonth,
@@ -26,7 +30,9 @@ import {
   MissingCostCard,
   missingProcessors,
   monthKey,
+  monthlyTotals,
   monthRows,
+  nextMonths,
   planEstimates,
   providerAvatarKey,
   providerName,
@@ -47,6 +53,8 @@ import { convertDateFormatToString, DateFormat, debugListLoaded, fill, hasRole, 
 
 /** Number of months on the dashboard: 12 complete months plus the current month-to-date. */
 const MONTH_COUNT = 13;
+/** Months the trend graph looks ahead, after the current month (with the cancellations). */
+const FORECAST_MONTHS = 6;
 
 export type SubscriptionCostState = {
   segment: CostSegmentFilter;
@@ -58,6 +66,10 @@ export type SubscriptionCostState = {
 
 const CATALOGUE_NAMES = new Map(PROCESSOR_CATALOGUE.map(e => [e.key, e.name]));
 const CATALOGUE_DPA = new Map(PROCESSOR_CATALOGUE.map(e => [e.key, e.dpaUrl]));
+
+function viewDate(storeDate: string): string {
+  return storeDate ? convertDateFormatToString(storeDate, DateFormat.StoreDate, DateFormat.ViewDate, false) : '';
+}
 
 /**
  * «Plattformkosten» (spec 1.198 §7.1): monthly cost per subscription contract.
@@ -94,6 +106,8 @@ export const SubscriptionCostStore = signalStore(
       currentMonth,
       months,
       completeMonths: computed(() => months().slice(0, -1)),
+      /** The current month (as a full month) and the months after it. */
+      forecastMonths: computed(() => [currentMonth(), ...nextMonths(currentMonth(), FORECAST_MONTHS)]),
       latestMonth: computed(() => latestCompleteMonth(state.today())),
     };
   }),
@@ -157,9 +171,15 @@ export const SubscriptionCostStore = signalStore(
       ...planEstimates(state.contracts(), state.completeMonths(), actual(), rates()),
     ]);
     const view = computed(() => costView(allEntries(), state.contracts(), state.months(), state.latestMonth(), state.segment()));
+    const forecast = computed(() => forecastEntries(state.contracts(), state.forecastMonths(), actual(), state.latestMonth(), rates()));
     return {
       segments: computed(() => availableSegments(state.contracts())),
       allEntries,
+      /** Expected monthly totals of the selected segment: the current month as a full month, then the next months. */
+      forecastTotals: computed(() => {
+        const keys = new Set(filterBySegment(state.contracts(), state.segment()).map(c => c.okey));
+        return monthlyTotals(forecast().filter(e => keys.has(e.contractKey)), state.contracts(), state.forecastMonths());
+      }),
       view,
       viewContracts: computed(() => view().contracts),
       entries: computed(() => view().entries),
@@ -182,6 +202,8 @@ export const SubscriptionCostStore = signalStore(
           plan: c.subscription?.plan ?? '',
           amountChf: contractTotal(entries, c.okey, month),
           isEstimate: own.length > 0 && own.every(e => e.source === 'plan'),
+          isCancelled: isCancelled(c),
+          endDate: viewDate(cancelledEndDate(c)),
         };
       }));
     });

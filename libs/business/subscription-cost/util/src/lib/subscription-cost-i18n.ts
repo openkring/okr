@@ -16,6 +16,7 @@ export const SUBSCRIPTION_COST_I18N_KEYS = {
   segment_all:         PFX + 'segment.all',
   segment_operational: PFX + 'segment.operational',
   segment_development: PFX + 'segment.development',
+  segment_membership:  PFX + 'segment.membership',
   segment_marketing:   PFX + 'segment.marketing',
 
   refresh:            PFX + 'refresh.label',
@@ -32,6 +33,7 @@ export const SUBSCRIPTION_COST_I18N_KEYS = {
   chart_total:        PFX + 'chart.total',
   chart_current:      PFX + 'chart.current',
   chart_estimate:     PFX + 'chart.estimate',
+  chart_forecast:     PFX + 'chart.forecast',
 
   top3_title:         PFX + 'top3.title',
   top3_empty:         PFX + 'top3.empty',
@@ -40,6 +42,7 @@ export const SUBSCRIPTION_COST_I18N_KEYS = {
   card_plan:          PFX + 'card.plan',
   card_missing:       PFX + 'card.missing',
   card_estimate:      PFX + 'card.estimate',
+  card_cancelled:     PFX + 'card.cancelled',
 
   detail_plan:        PFX + 'detail.plan',
   detail_cycle:       PFX + 'detail.cycle',

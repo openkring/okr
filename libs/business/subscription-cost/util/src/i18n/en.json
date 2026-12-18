@@ -7,6 +7,7 @@
     "all": "All",
     "operational": "Operations",
     "development": "Development",
+    "membership": "Memberships",
     "marketing": "Marketing"
   },
   "refresh": {
@@ -25,7 +26,8 @@
     "title": "Trend",
     "total": "Total",
     "current": "current month",
-    "estimate": "estimated"
+    "estimate": "estimated",
+    "forecast": "Forecast"
   },
   "top3": {
     "title": "Top cost drivers {month}",
@@ -37,7 +39,8 @@
   "card": {
     "plan": "Plan",
     "missing": "not recorded",
-    "estimate": "estimated"
+    "estimate": "estimated",
+    "cancelled": "cancelled as of {date}"
   },
   "detail": {
     "plan": "Plan",

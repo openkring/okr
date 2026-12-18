@@ -1,4 +1,8 @@
 /**
+ * SUPERSEDED 2026-12-18: the row is now a catalogue row of the `contracts` block under `aoc-menu`, and
+ * scripts/move-subscription-cost-menu.mjs moves the live bkg row there. Do not re-run this script with the
+ * default `--parent=main_bkg`: it would hang the row into the main menu again.
+ *
  * ONE-TIME DATA SEED — the bkg menu row for the platform cost dashboard (spec 1.198):
  *   - `subscription-cost`, a `navigate` row (url `/subscription-cost`, role `admin`, icon `chart`,
  *     label `@business/subscription-cost/util.title`), tenants `['bkg']`,

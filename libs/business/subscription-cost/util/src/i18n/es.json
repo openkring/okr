@@ -7,6 +7,7 @@
     "all": "Todos",
     "operational": "Operación",
     "development": "Desarrollo",
+    "membership": "Membresías",
     "marketing": "Marketing"
   },
   "refresh": {
@@ -25,7 +26,8 @@
     "title": "Evolución",
     "total": "Total",
     "current": "mes en curso",
-    "estimate": "estimado"
+    "estimate": "estimado",
+    "forecast": "Previsión"
   },
   "top3": {
     "title": "Mayores costes {month}",
@@ -37,7 +39,8 @@
   "card": {
     "plan": "Plan",
     "missing": "no registrado",
-    "estimate": "estimado"
+    "estimate": "estimado",
+    "cancelled": "cancelado a partir del {date}"
   },
   "detail": {
     "plan": "Plan",

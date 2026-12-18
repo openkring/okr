@@ -7,6 +7,7 @@
     "all": "Tous",
     "operational": "Exploitation",
     "development": "Développement",
+    "membership": "Adhésions",
     "marketing": "Marketing"
   },
   "refresh": {
@@ -25,7 +26,8 @@
     "title": "Évolution",
     "total": "Total",
     "current": "mois en cours",
-    "estimate": "estimé"
+    "estimate": "estimé",
+    "forecast": "Prévision"
   },
   "top3": {
     "title": "Principaux postes de coûts {month}",
@@ -37,7 +39,8 @@
   "card": {
     "plan": "Formule",
     "missing": "non saisi",
-    "estimate": "estimé"
+    "estimate": "estimé",
+    "cancelled": "résilié au {date}"
   },
   "detail": {
     "plan": "Formule",

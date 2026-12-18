@@ -483,7 +483,7 @@ const aoc: FeatureBlock = {
       // gone), `aoc-sessions`, `aoc-email`, `workflow-all`
       // and `tenant-features` here, plus `user-all` (user), `priv-register`/`priv-audit`
       // (security), `activity-all` (activity) and `ticket-all` (business), which no longer hang
-      // under `aoc-menu` — so `aoc` is now the only block declaring the shared parent. Their live
+      // under `aoc-menu` — so `aoc` was then the only block declaring the shared parent (`contracts` joined on 2026-12-18). Their live
       // docs: scripts/aoc-phase5-menu.mjs archives all ten absorbed rows, each only when nothing
       // outside `aoc-menu*` references it. The old `@item.*` labels stay in the menu bundle until
       // then, plus one release.
@@ -528,7 +528,7 @@ const aoc: FeatureBlock = {
     // the `aoc` block is one of the SIX to co-declare that shared parent — counted, not estimated
     // (spec 1.185): `cmsMenuParent()` is invoked by `aoc`, `cms`, `category`, `geo`, `forms` and
     // `learning`; `document`, `pdf-template` and `esign` moved to `docsMenuParent()`. The tag row
-    // sits in the nested «Stammdaten» submenu (`cmsMasterdataParent`). (`aocMenuParent()` has one caller left, `aoc`: `user`, `security`,
+    // sits in the nested «Stammdaten» submenu (`cmsMasterdataParent`). (`aocMenuParent()` callers: `aoc` and, since 2026-12-18, `contracts` («Plattformkosten»); `user`, `security`,
     // `activity` and `business` stopped co-declaring it in spec 1.101 phase 5; `mobility` in phase 1.)
     //
     // The doc for `/aoc/tag` is named `tag-all`, not `aoc-tag` — copied as found; `key`/`name`
@@ -3653,6 +3653,8 @@ const energy: FeatureBlock = {
  *
  * `dependsOn: ['subject']` — parties are persons/orgs (`@okr/subject-*` pickers and avatars).
  * `ga` since 2026-12-11: offered to every tenant (the live `feature-rollout/contracts` doc says the same).
+ *
+ * `subscription-cost` («Plattformkosten», admin) sits in the AOC submenu (`aocMenuParent`), since 2026-12-18.
  */
 const contracts: FeatureBlock = {
   id: 'contracts',
@@ -3670,6 +3672,13 @@ const contracts: FeatureBlock = {
     ]),
     accountingMenuParent([
       { key: 'contract-all-treasurer', name: 'contract-all-treasurer', url: '/contract/all/c-contracts', action: 'navigate', roleNeeded: 'treasurer', icon: 'contract', label: '@item.contract-all' },
+    ]),
+    // «Plattformkosten» (spec 1.198, the `/subscription-cost` route of this block): an admin tool, so it hangs
+    // under the shared `aoc-menu` (co-declared here, gate 2 is «ANY owning block»), not the main menu.
+    // It was a bkg main-menu row from scripts/seed-subscription-cost-menu.mjs until 2026-12-18; the live move is
+    // scripts/move-subscription-cost-menu.mjs (release first: the label is new).
+    aocMenuParent([
+      { key: 'subscription-cost', name: 'subscription-cost', url: '/subscription-cost', action: 'navigate', roleNeeded: 'admin', icon: 'chart', label: '@item.subscription-cost' },
     ]),
     { key: 'c-contracts', name: 'c-contracts', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'contract-add', name: 'contract-add', url: 'add', action: 'call', roleNeeded: 'treasurer', icon: 'add-circle', label: '@item.contract-add' },

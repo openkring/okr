@@ -7,6 +7,11 @@ import {
   cycleMonths,
   dropStaleApiEntries,
   effectiveEntries,
+  forecastEndMonth,
+  forecastEntries,
+  isCancelled,
+  cancelledEndDate,
+  nextMonths,
   lastMonths,
   latestCompleteMonth,
   missingProcessors,
@@ -169,6 +174,56 @@ describe('planEstimates', () => {
   });
 });
 
+describe('cancellations', () => {
+  it('a contract with notice given or ended is cancelled, and ends at its effective end date', () => {
+    expect(isCancelled(contractWith({ state: 'noticeGiven' }))).toBe(true);
+    expect(isCancelled(contractWith({ state: 'ended' }))).toBe(true);
+    expect(isCancelled(contractWith({ state: 'active' }))).toBe(false);
+    expect(cancelledEndDate(contractWith({ state: 'noticeGiven', endDate: '20270215', effectiveEndDate: '20270131' }))).toBe('20270131');
+    expect(cancelledEndDate(contractWith({ state: 'noticeGiven', endDate: '20270215', effectiveEndDate: '' }))).toBe('20270215');
+    expect(cancelledEndDate(contractWith({ state: 'active', endDate: '20270215' }))).toBe('');
+  });
+
+  it('forecastEndMonth: cancelled stops at the end, auto-renewal runs on, no renewal stops at the end date', () => {
+    expect(forecastEndMonth(contractWith({ state: 'noticeGiven', endDate: '20270215', effectiveEndDate: '20270215' }))).toBe('202702');
+    expect(forecastEndMonth(contractWith({ state: 'active', endDate: '20270103', autoRenewMonths: 12 }))).toBe('');
+    expect(forecastEndMonth(contractWith({ state: 'active', endDate: '20270103', autoRenewMonths: 0 }))).toBe('202701');
+    expect(forecastEndMonth(contractWith({ state: 'active', endDate: '' }))).toBe('');
+  });
+
+  it('nextMonths counts the months after a month', () => expect(nextMonths('202611', 3)).toEqual(['202612', '202701', '202702']));
+});
+
+describe('forecastEntries', () => {
+  const chf = (amount: number, cycle = 'monthly') => ({ value: { amount, currency: 'CHF', periodicity: cycle } as never, billingCycle: cycle as ContractModel['billingCycle'] });
+  const months = ['202701', '202702', '202703'];
+
+  it('spreads the plan price and stops after a cancelled contract ends', () => {
+    const cancelled = contractWith({ key: 'p', ...chf(12000, 'yearly'), state: 'noticeGiven', endDate: '20270215', effectiveEndDate: '20270215' });
+    const running = contractWith({ key: 'r', ...chf(900), state: 'active', endDate: '20270110', autoRenewMonths: 12 });
+    const result = forecastEntries([cancelled, running], months, [], '202612', []);
+    expect(result.filter(e => e.contractKey === 'p').map(e => [e.month, e.amountChf])).toEqual([['202701', 1000], ['202702', 1000]]);
+    expect(result.filter(e => e.contractKey === 'r').map(e => e.amountChf)).toEqual([900, 900, 900]);
+    expect(result.every(e => e.source === 'plan')).toBe(true);
+  });
+
+  it('takes the last complete month for an api subscription, the plan otherwise', () => {
+    const api = contractWith({ key: 'a', ...chf(5000), state: 'active' });
+    api.subscription = { ...api.subscription, costSource: 'api' } as SubscriptionTerms;
+    const actual = [entry({ contractKey: 'a', month: '202612', amountChf: 7300, source: 'api' }), entry({ contractKey: 'a', month: '202611', amountChf: 100, source: 'api' })];
+    expect(forecastEntries([api], ['202701'], actual, '202612', []).map(e => e.amountChf)).toEqual([7300]);
+    expect(forecastEntries([api], ['202701'], [], '202612', []).map(e => e.amountChf)).toEqual([5000]);
+  });
+
+  it('nothing before the start, for a free or one-off plan, or without a rate', () => {
+    const later = contractWith({ key: 'l', ...chf(900), startDate: '20270301' });
+    const free = contractWith({ key: 'f', ...chf(0) });
+    const once = contractWith({ key: 'o', ...chf(900, 'once') });
+    const usd = contractWith({ key: 'u', value: { amount: 900, currency: 'USD', periodicity: 'monthly' } as never, billingCycle: 'monthly' });
+    expect(forecastEntries([later, free, once, usd], months, [], '202612', []).map(e => `${e.contractKey}${e.month}`)).toEqual(['l202703']);
+  });
+});
+
 describe('totals', () => {
   const contracts = [
     contractWith({ key: 'c1', segment: 'operational' }),
@@ -189,8 +244,8 @@ describe('totals', () => {
   });
   it('segment totals and total', () => {
     const [oct, nov, dec] = monthlyTotals(entries, contracts, ['202610', '202611', '202612']);
-    expect(oct).toEqual({ month: '202610', operational: 70, development: 0, marketing: 0, total: 70 });
-    expect(nov).toEqual({ month: '202611', operational: 350, development: 200, marketing: 100, total: 650 });
+    expect(oct).toEqual({ month: '202610', operational: 70, development: 0, membership: 0, marketing: 0, total: 70 });
+    expect(nov).toEqual({ month: '202611', operational: 350, development: 200, membership: 0, marketing: 100, total: 650 });
     expect(dec.total).toBe(0);
   });
   it('contractTotal sums one contract and month', () => {

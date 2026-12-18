@@ -54,8 +54,8 @@ export interface LoanTerms {
   outstandingAsOf: string;
 }
 
-export type CostSegment = 'operational' | 'development' | 'marketing';
-export const COST_SEGMENTS: CostSegment[] = ['operational', 'development', 'marketing'];
+export type CostSegment = 'operational' | 'development' | 'membership' | 'marketing';
+export const COST_SEGMENTS: CostSegment[] = ['operational', 'development', 'membership', 'marketing'];
 export type CostSource = 'api' | 'csv' | 'pdf' | 'manual';
 export const COST_SOURCES: CostSource[] = ['api', 'csv', 'pdf', 'manual'];
 export type BillingCycle = 'monthly' | 'quarterly' | 'yearly' | 'once';

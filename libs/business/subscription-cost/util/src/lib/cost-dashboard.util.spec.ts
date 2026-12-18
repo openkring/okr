@@ -5,6 +5,7 @@ import { ContractModel, CostEntryModel, CostEntrySource, MoneyModel } from '@okr
 import {
   availableSegments,
   costKpis,
+  chartMonths,
   costLine,
   costView,
   cycleText,
@@ -46,18 +47,18 @@ function entry(contractKey: string, month: string, amountChf: number, source: Co
 }
 
 function total(month: string, operational: number, development = 0): MonthTotal {
-  return { month, operational, development, marketing: 0, total: operational + development };
+  return { month, operational, development, membership: 0, marketing: 0, total: operational + development };
 }
 
 describe('costKpis', () => {
   it('takes the latest complete month and the change against the month before', () => {
     const kpis = costKpis([total('202610', 1000, 0), total('202611', 1000, 200), total('202612', 50)], '202611');
-    expect(kpis).toEqual({ month: '202611', total: 1200, change: 0.2, operational: 1000, development: 200, marketing: 0, last12: 2200 });
+    expect(kpis).toEqual({ month: '202611', total: 1200, change: 0.2, operational: 1000, development: 200, membership: 0, marketing: 0, last12: 2200 });
   });
 
   it('has no change (never NaN or Infinity) when the month before cost nothing', () => {
     expect(costKpis([total('202610', 0), total('202611', 500)], '202611').change).toBeUndefined();
-    expect(costKpis([], '202611')).toEqual({ month: '202611', total: 0, change: undefined, operational: 0, development: 0, marketing: 0, last12: 0 });
+    expect(costKpis([], '202611')).toEqual({ month: '202611', total: 0, change: undefined, operational: 0, development: 0, membership: 0, marketing: 0, last12: 0 });
   });
 
   it('sums exactly the 12 complete months up to the latest one', () => {
@@ -68,8 +69,8 @@ describe('costKpis', () => {
 
 describe('segments', () => {
   it('offers Marketing only once a subscription has it', () => {
-    expect(availableSegments([contract('a', { subscription: terms() })])).toEqual(['operational', 'development']);
-    expect(availableSegments([contract('a', { subscription: terms({ segment: 'marketing' }) })])).toEqual(['operational', 'development', 'marketing']);
+    expect(availableSegments([contract('a', { subscription: terms() })])).toEqual(['operational', 'development', 'membership']);
+    expect(availableSegments([contract('a', { subscription: terms({ segment: 'marketing' }) })])).toEqual(['operational', 'development', 'membership', 'marketing']);
   });
 
   it('filters by segment, legacy terms count as Betrieb', () => {
@@ -180,11 +181,27 @@ describe('entries of one contract', () => {
 describe('costLine', () => {
   it('draws the current month as a separate segment from the last complete month', () => {
     const totals = [total('202610', 100), total('202611', 200), total('202612', 30)];
-    expect(costLine(totals, 'total')).toEqual({ complete: [100, 200, null], current: [null, 200, 30] });
+    expect(costLine(totals, 'total')).toEqual({ complete: [100, 200, null], current: [null, 200, 30], forecast: [] });
   });
 
   it('copes with a single month', () => {
-    expect(costLine([total('202612', 30)], 'operational')).toEqual({ complete: [null], current: [null] });
+    expect(costLine([total('202612', 30)], 'operational')).toEqual({ complete: [null], current: [null], forecast: [] });
+  });
+
+  it('adds the forecast months, anchored at the current month as a full month', () => {
+    const totals = [total('202611', 200), total('202612', 30)];
+    const forecast = [total('202612', 210), total('202701', 220), total('202702', 120)];
+    expect(costLine(totals, 'total', forecast)).toEqual({
+      complete: [200, null, null, null],
+      current: [200, 30, null, null],
+      forecast: [null, 210, 220, 120],
+    });
+    expect(chartMonths(totals, forecast)).toEqual(['202611', '202612', '202701', '202702']);
+  });
+
+  it('anchors at the month-to-date value when the forecast has no entry for the current month', () => {
+    const totals = [total('202611', 200), total('202612', 30)];
+    expect(costLine(totals, 'total', [total('202701', 220)]).forecast).toEqual([null, 30, 220]);
   });
 });
 
