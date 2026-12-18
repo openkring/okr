@@ -24,7 +24,7 @@ import { isJournalKey } from './apply-journal-change.logic';
 import { createGuestPerson, findGuestPerson, queueInviteMail, releaseGuestPerson } from './guest-invite';
 import { INVITES_PER_AUTHOR_PER_DAY, inviteName, normalizeEmail } from './guest-invite.logic';
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
-import { checkRateLimit } from '../matrix-simple/shared';
+import { checkRateLimit } from '../publicApi/rateLimit';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
 import { NoticeTooSoon, previewNotice, sendNotice } from './notify';
@@ -402,8 +402,10 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       const firstName = inviteName(d['firstName']);
       const lastName = inviteName(d['lastName']);
       if (!email || !firstName || !lastName) throw new HttpsError('invalid-argument', 'invite');
-      // per author across all journals; in-memory per instance, like inviteGuestByEmail (checkRateLimit has no shared store)
-      checkRateLimit(caller.uid, 'manageJournalGuest:invite', INVITES_PER_AUTHOR_PER_DAY, 86_400_000);
+      // per author (uid) across all journals; Firestore-backed fixed 24 h window, so a cold start cannot reset it.
+      // Fails closed: this sends mail, so an unreachable datastore must not lift the limit.
+      const limit = await checkRateLimit('journalInvite', caller.uid, { limit: INVITES_PER_AUTHOR_PER_DAY, windowMs: 86_400_000, failClosed: true });
+      if (!limit.allowed) throw new HttpsError('resource-exhausted', limit.unavailable ? 'invite-unavailable' : 'invite-limit');
       // Only a vault reader may have a known person reused (R12); everybody else always gets a new guest person, so the
       // answer ({ link } only) reveals nothing about whether the address was known.
       const roles = ((await db.collection(UserCollection).doc(caller.uid).get()).data() ?? {})['roles'];
