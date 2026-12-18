@@ -4,6 +4,8 @@ import * as admin from 'firebase-admin';
 import { BankProfileCollection, PaymentCollection, PaymentOrderCollection, PaymentReferenceType } from '@okr/shared-models';
 import { buildPain001Xml, normalizeIban, validateIban } from '@okr/finance-payment-util';
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
+import { callerOriginOf } from '../security/credential-change';
+import { recordPaymentRelease } from '../security/payment-check';
 
 const CF = 'generatePain001';
 
@@ -101,6 +103,11 @@ export const generatePain001 = onCall(
     selected.forEach(d => batch.update(d.ref, { status: 'transmitted' }));
     await batch.commit();
     logger.info(`${CF}: generated XML for order ${paymentOrderKey}, ${payments.length} payments (tenant=${tenantId})`);
+    // spec 1.228 F1/F2: awaited, bounded, never throws, never changes the answer
+    await recordPaymentRelease({
+      uid: request.auth?.uid ?? '', tenantId, books: accountingTenantId, orderKey: paymentOrderKey,
+      ibans: payments.map(p => (p['recipientIban'] as string | undefined) ?? ''), ...callerOriginOf(request), functionName: CF,
+    }).catch(() => undefined);
 
     return { xml };
   }

@@ -382,6 +382,8 @@ export { handleSecurityEvent } from './security';
 export { securitySweep } from './security';
 // role, group-admin, payment-approver and app-config security changes with the role rules P1–P4 and T7 (spec 1.228 §4.6–4.7)
 export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityWritten, securityUserWritten } from './security';
+// IBAN changes (addresses, bills) and accounting backend switches for the payment fraud rules F1 and F3 (spec 1.228 §8a)
+export { securityAccountingConfigWritten, securityAddressWritten, securityBillWritten } from './security';
 
 // task notifications
 export { onTaskDocWritten } from './task/on-task-doc-written';

@@ -4,6 +4,8 @@ import * as admin from 'firebase-admin';
 import { BankProfileCollection, PaymentCollection, PaymentOrderCollection } from '@okr/shared-models';
 import { approveBlocker, normalizeIban, validateIban } from '@okr/finance-payment-util';
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
+import { callerOriginOf } from '../security/credential-change';
+import { recordPaymentRelease } from '../security/payment-check';
 
 const CF = 'approvePaymentOrder';
 
@@ -25,6 +27,9 @@ export const approvePaymentOrder = onCall(
     const db = admin.firestore();
     const orderRef = db.collection(PaymentOrderCollection).doc(key);
     const approverKey = request.auth!.uid;
+    // the books and recipient IBANs of the last (committed) attempt, for the payment fraud check
+    let books = '';
+    let ibans: string[] = [];
     await db.runTransaction(async (tx) => {
       const orderSnap = await tx.get(orderRef);
       const order = orderSnap.data();
@@ -43,8 +48,14 @@ export const approvePaymentOrder = onCall(
       // ---- writes ----
       tx.update(orderRef, { status: 'approved', approvedBy: approverKey });
       payments.docs.forEach(d => tx.update(d.ref, { status: 'approved' }));
+      books = (order['accountingTenantId'] as string | undefined) ?? '';
+      ibans = payments.docs.map(d => (d.data()['recipientIban'] as string | undefined) ?? '');
     });
     logger.info(`${CF}: order ${key} approved by ${approverKey} (tenant=${tenantId})`);
+    // spec 1.228 F1/F2: awaited, bounded, never throws, never changes the answer
+    await recordPaymentRelease({
+      uid: approverKey, tenantId, books, orderKey: key, ibans, ...callerOriginOf(request), functionName: CF,
+    }).catch(() => undefined);
     return { ok: true };
   },
 );

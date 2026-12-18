@@ -11,6 +11,13 @@
 // - `securityAppConfigWritten` (app-config/{id}): a change of `security` is a `securityConfig` admin action
 //   (T7) with the old and new settings (allowed countries, alert severity: no secrets).
 //
+// Payment fraud (§8a, F1 and F3):
+// - `securityAddressWritten` (addresses/{id}, channel `bankaccount` only: a new or changed IBAN) and
+//   `securityBillWritten` (bills/{id}: a replaced `creditorIban`) record a `bankDetailChange` activity with
+//   `details.ibanHash` (never the IBAN) and no event; payment-check.ts matches a later payment to it (F1).
+// - `securityAccountingConfigWritten` (accounting-configs/{id}): a change of `accountingBackend` records an
+//   `accountingBackendChange` and always raises `paymentFraud` with `accountingBackend` (F3, 60).
+//
 // Every trigger returns before any Firestore read when its field did not change (users/{uid} is written on
 // every sign-in). The docs do not say which authType a signed-in client write carries ('app_user' or 'unknown'), so every
 // writer whose type is not on NON_USER_AUTH_TYPES and whose id is not an email is scored as a user (fail
@@ -22,8 +29,11 @@ import { logger } from 'firebase-functions/v2';
 import type { Change } from 'firebase-functions/v2';
 import { onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
 import type { DocumentSnapshot, FirestoreAuthEvent } from 'firebase-functions/v2/firestore';
-import { evaluateRoleRules } from '@okr/security-event-util';
-import { AppConfigCollection, GroupCollection, ResponsibilityCollection, UserCollection } from '@okr/shared-models';
+import { evaluateRoleRules, TRIGGER_RULE_SCORES } from '@okr/security-event-util';
+import {
+  AccountingConfigCollection, AddressCollection, AppConfigCollection, BillCollection, GroupCollection, ResponsibilityCollection,
+  UserCollection,
+} from '@okr/shared-models';
 import type { SecurityEventType } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { groupAdminKeys } from '../group/group-admin-keys';
@@ -32,6 +42,7 @@ import type { CheckedActivity, CheckOptions, Decide } from './activity-check';
 import { hash16 } from './counters';
 import { recordAdminAction } from './admin-action';
 import { EMPTY_GEO } from './geo';
+import { BANK_DETAIL_CHANGE, ibanHashOf } from './payment-check';
 
 const REGION = 'europe-west6';
 const MAX_ID = 128;
@@ -290,6 +301,95 @@ export async function handleAppConfigWritten(event: AuditWrittenEvent): Promise<
   });
 }
 
+const BANK_ACCOUNT_CHANNEL = 'bankaccount';
+
+/** Records a new IBAN of `collection/id` as a `bankDetailChange` (its hash only; no event). */
+async function recordBankDetailChange(
+  event: AuditWrittenEvent, collection: string, before: Data | undefined, after: Data | undefined, ibanHash: string,
+  functionName: string,
+): Promise<void> {
+  const authType = authTypeOf(event);
+  const w = writerOf(authType, event.authId);
+  const tenantId = tenantOf(before, after);
+  const activity: CheckedActivity = {
+    type: BANK_DETAIL_CHANGE,
+    tenants: tenantId ? [tenantId] : [],
+    uid: w.isUser ? w.writer : '',
+    at: new Date().toISOString(),
+    ip: '',
+    userAgent: '',
+    functionName,
+    target: `${collection}/${event.params['id'] ?? ''}`.slice(0, MAX_ID),
+    details: { ibanHash, collection, by: w.writer, authType: authType.slice(0, 32) },
+  };
+  await checkActivity(activity, '', () => ({ type: 'paymentFraud', rules: [], score: 0, raise: false }), onceOptions(event));
+}
+
+/** The IBAN of an address: its `iban` on the `bankaccount` channel, '' on any other. Pure. */
+const addressIbanOf = (d: Data | undefined): string =>
+  d?.['addressChannel'] === BANK_ACCOUNT_CHANNEL && typeof d['iban'] === 'string' ? d['iban'] : '';
+
+/** addresses/{id}: a changed IBAN of a `bankaccount` address (any other channel returns at once). */
+export async function handleAddressWritten(event: AuditWrittenEvent): Promise<void> {
+  await safely('securityAddressWritten', async () => {
+    const before = dataOf(event.data?.before);
+    const after = dataOf(event.data?.after);
+    if (before?.['addressChannel'] !== BANK_ACCOUNT_CHANNEL && after?.['addressChannel'] !== BANK_ACCOUNT_CHANNEL) return;
+    const oldHash = ibanHashOf(addressIbanOf(before));
+    const newHash = ibanHashOf(addressIbanOf(after));
+    // a removed IBAN cannot redirect a payment; a new one on a person or org can (also on a create)
+    if (!newHash || oldHash === newHash) return;
+    await recordBankDetailChange(event, AddressCollection, before, after, newHash, 'securityAddressWritten');
+  });
+}
+
+/** bills/{id}: a replaced `creditorIban` (a first one, from the QR slip, is not a change). */
+export async function handleBillWritten(event: AuditWrittenEvent): Promise<void> {
+  await safely('securityBillWritten', async () => {
+    const before = dataOf(event.data?.before);
+    const after = dataOf(event.data?.after);
+    const ibanOf = (d: Data | undefined): string => (typeof d?.['creditorIban'] === 'string' ? d['creditorIban'] : '');
+    const oldHash = ibanHashOf(ibanOf(before));
+    const newHash = ibanHashOf(ibanOf(after));
+    // a bill gets its IBAN from the QR slip when it is entered and is paid within days: only a replaced IBAN counts
+    if (!oldHash || !newHash || oldHash === newHash) return;
+    await recordBankDetailChange(event, BillCollection, before, after, newHash, 'securityBillWritten');
+  });
+}
+
+/** accounting-configs/{id}: a changed `accountingBackend` raises `paymentFraud` with F3 accountingBackend (60). */
+export async function handleAccountingConfigWritten(event: AuditWrittenEvent): Promise<void> {
+  await safely('securityAccountingConfigWritten', async () => {
+    const before = dataOf(event.data?.before);
+    const after = dataOf(event.data?.after);
+    const backendOf = (d: Data | undefined): string =>
+      (typeof d?.['accountingBackend'] === 'string' ? d['accountingBackend'] : '').slice(0, 32);
+    const oldBackend = backendOf(before);
+    const newBackend = backendOf(after);
+    if (oldBackend === newBackend) return;
+    const authType = authTypeOf(event);
+    const w = writerOf(authType, event.authId);
+    // the doc id is the books (accountingTenantId); the app tenant comes from the doc's tenants[]
+    const books = (event.params['id'] ?? '').slice(0, MAX_ID);
+    const tenantId = tenantOf(before, after);
+    const activity: CheckedActivity = {
+      type: 'accountingBackendChange',
+      tenants: tenantId ? [tenantId] : [],
+      uid: w.writer,
+      at: new Date().toISOString(),
+      ip: '',
+      userAgent: '',
+      functionName: 'securityAccountingConfigWritten',
+      target: `${AccountingConfigCollection}/${books}`.slice(0, MAX_ID),
+      details: { books, before: oldBackend, after: newBackend, by: w.writer, authType: authType.slice(0, 32) },
+    };
+    const decide: Decide = () => ({
+      type: 'paymentFraud', rules: ['accountingBackend'], score: TRIGGER_RULE_SCORES.accountingBackend, raise: true,
+    });
+    await checkActivity(activity, '', decide, onceOptions(event));
+  });
+}
+
 export const securityUserWritten = onDocumentWrittenWithAuthContext(
   { document: `${UserCollection}/{uid}`, region: REGION },
   (event) => handleUserWritten(event as AuditWrittenEvent),
@@ -308,4 +408,19 @@ export const securityResponsibilityWritten = onDocumentWrittenWithAuthContext(
 export const securityAppConfigWritten = onDocumentWrittenWithAuthContext(
   { document: `${AppConfigCollection}/{id}`, region: REGION },
   (event) => handleAppConfigWritten(event as AuditWrittenEvent),
+);
+
+export const securityAddressWritten = onDocumentWrittenWithAuthContext(
+  { document: `${AddressCollection}/{id}`, region: REGION },
+  (event) => handleAddressWritten(event as AuditWrittenEvent),
+);
+
+export const securityBillWritten = onDocumentWrittenWithAuthContext(
+  { document: `${BillCollection}/{id}`, region: REGION },
+  (event) => handleBillWritten(event as AuditWrittenEvent),
+);
+
+export const securityAccountingConfigWritten = onDocumentWrittenWithAuthContext(
+  { document: `${AccountingConfigCollection}/{id}`, region: REGION },
+  (event) => handleAccountingConfigWritten(event as AuditWrittenEvent),
 );

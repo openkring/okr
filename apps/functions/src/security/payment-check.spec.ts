@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SecurityActivityCollection, UserCollection } from '@okr/shared-models';
+import type { SecurityActivityModel } from '@okr/shared-models';
+import { FakeFirestore } from './testing/firestore-fake';
+import type { RaiseEventInput } from './events';
+
+const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => dbRef.current,
+}));
+
+const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('firebase-functions/v2', () => ({ logger: log }));
+
+vi.mock('./geo', () => ({
+  EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
+  geoLookup: async () => ({ country: '', asn: 0, asnOrg: '' }),
+}));
+
+const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
+vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) => raiseMock.raise(input) }));
+
+import { ibanHashOf, recordPaymentRelease } from './payment-check';
+import type { PaymentReleaseInput } from './payment-check';
+
+const NOW = new Date('2026-12-14T10:15:00.000Z');
+const DAY = 24 * 60 * 60 * 1000;
+const IBAN = 'CH93 0076 2011 6238 5295 7';
+let db: FakeFirestore;
+
+const raised = (): RaiseEventInput[] => raiseMock.raise.mock.calls.map((c) => c[0] as RaiseEventInput);
+const activities = (): SecurityActivityModel[] =>
+  db.ids(SecurityActivityCollection).map((id) => db.dump(`${SecurityActivityCollection}/${id}`) as unknown as SecurityActivityModel);
+
+const daysAgo = (n: number): string => new Date(NOW.getTime() - n * DAY).toISOString();
+const seedActivity = (id: string, a: Partial<SecurityActivityModel>): void =>
+  db.seed(`${SecurityActivityCollection}/${id}`, { tenants: ['scs'], uid: '', details: {}, ...a } as Record<string, unknown>);
+
+const release = (over: Partial<PaymentReleaseInput> = {}): PaymentReleaseInput => ({
+  uid: 't1', tenantId: 'scs', books: 'gss', orderKey: 'o1', ibans: [IBAN], ip: '1.2.3.4', userAgent: 'ua',
+  functionName: 'approvePaymentOrder', ...over,
+});
+
+beforeEach(() => {
+  db = new FakeFirestore();
+  dbRef.current = db;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  raiseMock.raise.mockReset().mockResolvedValue(undefined);
+  log.warn.mockReset();
+  db.seed(`${UserCollection}/t1`, { tenants: ['scs'], personKey: 'p1', roles: { treasurer: true } });
+});
+
+describe('ibanHashOf', () => {
+  it('normalises case and whitespace before hashing', () => {
+    expect(ibanHashOf('ch93 0076 2011 6238 5295 7')).toBe(ibanHashOf('CH9300762011623852957'));
+    expect(ibanHashOf('CH9300762011623852957')).toHaveLength(16);
+  });
+
+  it("gives '' for an empty IBAN", () => {
+    expect(ibanHashOf('')).toBe('');
+    expect(ibanHashOf('   ')).toBe('');
+  });
+});
+
+describe('recordPaymentRelease', () => {
+  it('records a paymentRelease with the books and the order, without any IBAN, and raises nothing', async () => {
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(0);
+    const [a] = activities();
+    expect(a).toMatchObject({ type: 'paymentRelease', uid: 't1', tenants: ['scs'], functionName: 'approvePaymentOrder' });
+    expect(a.details).toMatchObject({ books: 'gss', orderKey: 'o1', count: '1' });
+    const stored = JSON.stringify(a);
+    expect(stored).not.toContain('CH93');
+    expect(stored).not.toContain('CH9300762011623852957');
+  });
+
+  it('F1: paying an IBAN changed 3 days ago raises ibanThenPayment (80)', async () => {
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(3), details: { ibanHash: ibanHashOf('CH9300762011623852957') } });
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss' } });
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(1);
+    const e = raised()[0];
+    expect(e).toMatchObject({ type: 'paymentFraud', subject: 't1', rules: ['ibanThenPayment'], score: 80 });
+    expect(e.fields.details).toMatchObject({ books: 'gss', orderKey: 'o1', ibanHash: ibanHashOf(IBAN) });
+    expect(JSON.stringify(e)).not.toContain('CH93');
+  });
+
+  it('F1: an IBAN changed 8 days ago does not fire', async () => {
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(8), details: { ibanHash: ibanHashOf(IBAN) } });
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss' } });
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('F1: a change of another IBAN does not fire', async () => {
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(1), details: { ibanHash: ibanHashOf('DE89370400440532013000') } });
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss' } });
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('F2: the first release by a new holder of books with an earlier holder raises paymentNewHolder (40)', async () => {
+    seedActivity('r0', { type: 'paymentRelease', uid: 'old', at: daysAgo(20), details: { books: 'gss' } });
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({ type: 'paymentFraud', rules: ['paymentNewHolder'], score: 40 });
+  });
+
+  it('F2: the very first release of the books, or a holder who released before, does not fire', async () => {
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(0);
+    seedActivity('r0', { type: 'paymentRelease', uid: 'old', at: daysAgo(20), details: { books: 'gss' } });
+    await recordPaymentRelease(release({ orderKey: 'o2' }));
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('F2: an earlier holder of other books does not count', async () => {
+    seedActivity('r0', { type: 'paymentRelease', uid: 'old', at: daysAgo(20), details: { books: 'scs' } });
+    await recordPaymentRelease(release());
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('F1 and F2 together add up to 120', async () => {
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(3), details: { ibanHash: ibanHashOf(IBAN) } });
+    seedActivity('r0', { type: 'paymentRelease', uid: 'old', at: daysAgo(20), details: { books: 'gss' } });
+    await recordPaymentRelease(release());
+    expect(raised()[0]).toMatchObject({ rules: ['ibanThenPayment', 'paymentNewHolder'], score: 120 });
+  });
+
+  it('without a uid or books records nothing', async () => {
+    await recordPaymentRelease(release({ uid: '' }));
+    await recordPaymentRelease(release({ books: '' }));
+    expect(activities()).toHaveLength(0);
+  });
+
+  it('never throws when Firestore fails', async () => {
+    dbRef.current = { collection: () => { throw new Error('down'); } };
+    await expect(recordPaymentRelease(release())).resolves.toBeUndefined();
+    expect(raised()).toHaveLength(0);
+  });
+});

@@ -23,9 +23,10 @@ vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) 
 
 import { hash16 } from './counters';
 import {
-  adminKeysDiff, handleAppConfigWritten, handleGroupWritten, handleResponsibilityWritten, handleUserWritten,
-  rolesDiff, writerOf, zurichHourOf,
+  adminKeysDiff, handleAccountingConfigWritten, handleAddressWritten, handleAppConfigWritten, handleBillWritten, handleGroupWritten,
+  handleResponsibilityWritten, handleUserWritten, rolesDiff, writerOf, zurichHourOf,
 } from './audit-triggers';
+import { ibanHashOf } from './payment-check';
 import type { AuditWrittenEvent } from './audit-triggers';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z'); // 11:15 Zurich
@@ -225,10 +226,89 @@ describe('securityAppConfigWritten', () => {
   });
 });
 
+describe('securityAddressWritten / securityBillWritten (IBAN changes)', () => {
+  const RAW = 'CH93 0076 2011 6238 5295 7';
+  const bank = (iban: string) => ({ tenants: ['scs'], addressChannel: 'bankaccount', iban, parentKey: 'person.p2' });
+
+  it('a changed IBAN records a bankDetailChange with the hash only, and no event', async () => {
+    await handleAddressWritten(ev({ id: 'a1' }, bank('CH5604835012345678009'), bank(RAW), 'app_user', 'admin1', 'e1'));
+    expect(raised()).toHaveLength(0);
+    const [a] = activities();
+    expect(a).toMatchObject({ type: 'bankDetailChange', uid: 'admin1', tenants: ['scs'], target: 'addresses/a1' });
+    expect(a.details).toMatchObject({ ibanHash: ibanHashOf(RAW), collection: 'addresses', authType: 'app_user' });
+    const stored = JSON.stringify(a);
+    for (const raw of [RAW, 'CH9300762011623852957', 'CH5604835012345678009', '0076', '5295']) expect(stored).not.toContain(raw);
+  });
+
+  it('only reformatting the IBAN (spaces, case) records nothing', async () => {
+    await handleAddressWritten(ev({ id: 'a1' }, bank('ch9300762011623852957'), bank(RAW)));
+    expect(activities()).toHaveLength(0);
+  });
+
+  it('an address of another channel returns before any read', async () => {
+    await handleAddressWritten(ev({ id: 'a1' }, { addressChannel: 'email', email: 'a@b.ch' }, { addressChannel: 'email', email: 'c@d.ch' }));
+    expect(dbRef.calls).toBe(0);
+    expect(activities()).toHaveLength(0);
+  });
+
+  it('a non-user writer is recorded without a uid', async () => {
+    await handleAddressWritten(ev({ id: 'a1' }, undefined, bank(RAW), 'service_account', 'sa@x'));
+    expect(activities()[0]).toMatchObject({ uid: '' });
+    expect(activities()[0].details).toMatchObject({ by: `service_account:${hash16('sa@x')}` });
+  });
+
+  it('a removed IBAN records nothing', async () => {
+    await handleAddressWritten(ev({ id: 'a1' }, bank(RAW), undefined));
+    expect(dbRef.calls).toBe(0);
+  });
+
+  it('a replaced creditorIban of a bill records a bankDetailChange; a first IBAN or other bill writes read nothing', async () => {
+    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: RAW, status: 'a' }, { tenants: ['scs'], creditorIban: RAW, status: 'b' }));
+    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: '' }, { tenants: ['scs'], creditorIban: RAW }));
+    await handleBillWritten(ev({ id: 'b1' }, undefined, { tenants: ['scs'], creditorIban: RAW }));
+    expect(dbRef.calls).toBe(0);
+    await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: 'CH5604835012345678009' }, { tenants: ['scs'], creditorIban: RAW }));
+    const [a] = activities();
+    expect(a).toMatchObject({ type: 'bankDetailChange', target: 'bills/b1' });
+    expect(a.details).toMatchObject({ ibanHash: ibanHashOf(RAW), collection: 'bills' });
+    expect(JSON.stringify(a)).not.toContain('CH93');
+    expect(raised()).toHaveLength(0);
+  });
+});
+
+describe('securityAccountingConfigWritten (F3)', () => {
+  it('a backend change from bexio to okr raises paymentFraud with accountingBackend (60)', async () => {
+    await handleAccountingConfigWritten(ev({ id: 'gss' }, { tenants: ['scs'], accountingBackend: 'bexio' },
+      { tenants: ['scs'], accountingBackend: 'okr' }));
+    expect(raised()).toHaveLength(1);
+    const e = raised()[0];
+    expect(e).toMatchObject({ type: 'paymentFraud', subject: 'admin1', rules: ['accountingBackend'], score: 60, tenants: ['scs'] });
+    expect(e.fields.details).toMatchObject({ books: 'gss', before: 'bexio', after: 'okr', by: 'admin1', authType: 'app_user' });
+    expect(activities()[0]).toMatchObject({ type: 'accountingBackendChange', target: 'accounting-configs/gss' });
+  });
+
+  it('another config field changed reads nothing', async () => {
+    await handleAccountingConfigWritten(ev({ id: 'gss' }, { accountingBackend: 'bexio', reminderFee: 1 }, { accountingBackend: 'bexio', reminderFee: 2 }));
+    expect(dbRef.calls).toBe(0);
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('a redelivered event records and raises once', async () => {
+    const e = ev({ id: 'gss' }, { accountingBackend: 'native' }, { accountingBackend: 'bexio' }, 'app_user', 'admin1', 'evt-1');
+    await handleAccountingConfigWritten(e);
+    await handleAccountingConfigWritten(e);
+    expect(raised()).toHaveLength(1);
+    expect(activities()).toHaveLength(1);
+  });
+});
+
 describe('missing before or after', () => {
   it('no trigger throws on a create, a delete or an empty change', async () => {
     const empty = { params: { uid: 'u2', groupId: 'g1', id: 'scs' }, authType: 'app_user', authId: 'admin1' } as unknown as AuditWrittenEvent;
-    for (const handle of [handleUserWritten, handleGroupWritten, handleResponsibilityWritten, handleAppConfigWritten]) {
+    for (const handle of [
+      handleUserWritten, handleGroupWritten, handleResponsibilityWritten, handleAppConfigWritten, handleAddressWritten, handleBillWritten,
+      handleAccountingConfigWritten,
+    ]) {
       await expect(handle(empty)).resolves.toBeUndefined();
     }
     await expect(handleUserWritten(ev({ uid: 'u2' }, undefined, { roles: { admin: true } }))).resolves.toBeUndefined();
