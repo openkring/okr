@@ -31,6 +31,12 @@ import { captureMessage, flush } from '@sentry/angular';
  *   `queryView` that this tab's sync engine never registered. It surfaces as an unhandled
  *   rejection of its own, then as the b815 flood that triggers this recovery — so expect
  *   one such event per recovery, in the same trace as the "auto-reloading" report.
+ * - WebKit IndexedDB: "Attempt to open a cursor in database without an in-progress
+ *   transaction" (KRING-Q / KRING-P, @firebase/firestore 12.16.0, native iOS app in
+ *   WKWebView, iOS 18.7). Seen ~20 s after the app resumed from a 40-minute background
+ *   suspension: WebKit had ended the IndexedDB transaction the SDK was still using, the SDK
+ *   does not catch the UnknownError, and the queue fails. Not tab-manager related and not
+ *   fixable from our side short of dropping the persistent cache; the reload recovered it.
  *
  * All are SDK-internal and neither tab manager is safe, so recovery — not configuration —
  * is what actually protects the user. Matching the assertion itself covers whatever the
