@@ -32,9 +32,12 @@ const BY = 'system:raiseEvent';
 /** activityKeys kept on one event (the newest; `count` keeps counting): bounds the doc size of a long burst */
 export const MAX_ACTIVITY_KEYS = 200;
 
+/** yyyyMMddHH of a date, UTC. */
+export const utcHourOf = (d: Date): string => d.toISOString().slice(0, 13).replace(/[-T]/g, '');
+
 /** `subject|type|yyyyMMddHH`, the hour in UTC. */
 export function dedupeKeyOf(subject: string, type: SecurityEventType, now: Date): string {
-  return `${subject}|${type}|${now.toISOString().slice(0, 13).replace(/[-T]/g, '')}`;
+  return `${subject}|${type}|${utcHourOf(now)}`;
 }
 
 /** Deterministic id of the (first) event of a dedupe key. */

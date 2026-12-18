@@ -235,7 +235,7 @@ export async function handleDav(req: DavRequest, deps: DavDeps): Promise<DavResp
   const texts = wantsData ? await cardsWithPhotos(cards, deps, started) : new Map<string, ServedCard>();
   const byUid = new Map(cards.map((c) => [c.uid, c]));
   deps.log?.('contactsDav: multiget', { hrefs: hrefs.length, found: cards.length });
-  if (cards.length) await deps.onCardsServed?.(auth, cards.length);
+  if (wantsData && cards.length) await deps.onCardsServed?.(auth, cards.length);
 
   const responses = hrefs.map((href) => {
     const uid = uidOfHref(href);

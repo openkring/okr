@@ -84,6 +84,12 @@ describe('handleDav', () => {
       onCardsServed: async (a, n) => { served.push([a, n]); },
     }));
     expect(served).toEqual([[auth, CARDS.length]]);
+    // a getetag-only multiget hands out no contact data
+    await handleDav(req('REPORT', '/books/main/', MULTIGET.replace('    <B:address-data/>\n', '')), deps({
+      authorize: async () => auth,
+      onCardsServed: async (a, n) => { served.push([a, n]); },
+    }));
+    expect(served).toHaveLength(1);
   });
 
   it('serves a card without photo when the fetch fails', async () => {

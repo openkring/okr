@@ -37,7 +37,8 @@ export const TAKEOVER_EVENT_TYPES: readonly SecurityEventType[] = [
 ];
 
 const EXPORT_BURST_COUNT = 5;
-const EXPORT_BURST_ROWS = 500;
+/** E1: pii rows of one user in one hour */
+export const EXPORT_BURST_ROWS = 500;
 const ADMIN_BURST = { impersonate: 3, setPassword: 3, listUsers: 20 } as const;
 const PRIVILEGED_WRITER_FACTOR = 1.5;
 

@@ -94,7 +94,7 @@ async function takeoverWithin24hOf(uid: string, now: Date): Promise<boolean> {
 }
 
 /** `geoLookup` bounded by GEO_BUDGET_MS; a timeout or failure gives EMPTY_GEO. Never throws. */
-async function boundedGeo(ip: string): Promise<Geo> {
+export async function boundedGeo(ip: string): Promise<Geo> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<Geo>((resolve) => { timer = setTimeout(() => resolve(EMPTY_GEO), GEO_BUDGET_MS); });
   try {
@@ -145,14 +145,23 @@ export const countSince = (
 /** Judges an activity against the actor's context; may be async (e.g. to read the known networks). */
 export type Decide = (ctx: ActorContext) => Decision | Promise<Decision>;
 
-async function runCheck(a: CheckedActivity, ip: string, decide: Decide, id?: string): Promise<void> {
+/** How `checkActivity` stores the activity. */
+export interface CheckOptions {
+  /** record under this id, once: an existing doc (a repeat) is neither recorded nor judged */
+  id?: string;
+  /** the activity is stored already under this key: judge (and raise) only, record nothing */
+  recordedKey?: string;
+}
+
+async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: CheckOptions): Promise<void> {
   const { count, ...activity } = a;
   const uid = activity.uid ?? '';
+  const { id, recordedKey } = opts;
   // a claimed id that exists already is a repeat: one read, nothing else
-  if (id && (await getFirestore().collection(SecurityActivityCollection).doc(id).get()).exists) return;
+  if (id && !recordedKey && (await getFirestore().collection(SecurityActivityCollection).doc(id).get()).exists) return;
   const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date());
   const ctx: ActorContext = { ...loaded, personKey: activity.personKey || loaded.personKey };
-  const activityKey = await recordActivity({
+  const activityKey = recordedKey ?? await recordActivity({
     ...activity, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg,
   }, id);
   if (id && !activityKey) return; // lost the race for the id to a parallel call
@@ -181,12 +190,13 @@ async function runCheck(a: CheckedActivity, ip: string, decide: Decide, id?: str
  * The windows of the context are relative to the wall-clock time of the check, not to `a.at`. Resolves after at most ACTIVITY_CHECK_BUDGET_MS and never throws;
  * a failure is logged without the IP.
  *
- * With `id` the activity is recorded under that id, once: when the doc exists already (a repeat), nothing is
- * loaded, recorded, decided or raised.
+ * With `opts.id` the activity is recorded under that id, once: when the doc exists already (a repeat), nothing
+ * is loaded, recorded, decided or raised. With `opts.recordedKey` the stored activity is judged again and
+ * nothing is recorded (its doc is in `ctx.activities`).
  */
-export async function checkActivity(a: CheckedActivity, ip: string, decide: Decide, id?: string): Promise<void> {
+export async function checkActivity(a: CheckedActivity, ip: string, decide: Decide, opts: CheckOptions = {}): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const work = runCheck(a, ip, decide, id).then(
+  const work = runCheck(a, ip, decide, opts).then(
     () => 'done' as const,
     (error: unknown) => { logger.warn(`activity check: ${a.type} failed (${safeErrorCode(error)})`); return 'done' as const; },
   );

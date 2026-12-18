@@ -245,7 +245,7 @@ export const exportJournalBook = onCall(
       await ref.update({ export: exp });
       // spec 1.228 §4.4; the `links` op only re-signs a finished book and is polled, so it is not logged
       await recordServerExport({
-        uid: request.auth?.uid ?? '', tenantId: caller.tenantId, kind: 'pdf', feature: 'journal', pii: true, rows: 1,
+        uid: caller.uid, tenantId: caller.tenantId, kind: 'pdf', feature: 'journal', pii: true, rows: 1,
         ...originOf(request.rawRequest), impersonatedBy: impersonatorOf(request.auth?.token), functionName: 'exportJournalBook',
       });
       return result;

@@ -41,6 +41,14 @@ const exp = (over: Partial<ServerExport> = {}): ServerExport => ({
   userAgent: 'UA', functionName: 'exportMyData', ...over,
 });
 
+/** an earlier pii export (two days ago), so E4 firstExport stays quiet */
+const seedPiiExport = (): void => {
+  db.seed(`${SecurityActivityCollection}/old`, {
+    type: 'export', tenants: ['scs'], uid: 'u1', at: new Date(NOW.getTime() - 48 * 3_600_000).toISOString(),
+    details: { kind: 'csv', pii: 'true', rows: '1' },
+  });
+};
+
 beforeEach(() => {
   db = new FakeFirestore();
   dbRef.current = db;
@@ -76,12 +84,54 @@ describe('recordServerExport', () => {
     expect(raised()[0].rules).toContain('exportAfterSuspicious');
   });
 
-  it('records one activity for the same onceKey twice in one hour', async () => {
+  it('records one activity for the same onceKey and network twice in one hour, adding the rows', async () => {
     const onceKey = `ics_${hash16('u1')}`;
-    await recordServerExport(exp({ kind: 'ics', feature: 'calendarFeed', pii: false, onceKey }));
-    await recordServerExport(exp({ kind: 'ics', feature: 'calendarFeed', pii: false, onceKey }));
-    expect(activities().map((a) => a.okey)).toEqual([`${onceKey}_2026121410`]);
+    await recordServerExport(exp({ kind: 'ics', feature: 'calendarFeed', pii: false, rows: 4, onceKey }));
+    await recordServerExport(exp({ kind: 'ics', feature: 'calendarFeed', pii: false, rows: 4, onceKey }));
+    expect(activities().map((a) => a.okey)).toEqual([`${onceKey}_3303_2026121410`]);
+    expect(activities()[0].details).toMatchObject({ rows: '8' });
+  });
+
+  it('raises a repeating export only when a rule fires, and records it always', async () => {
+    await recordServerExport(exp({ kind: 'ics', feature: 'calendarFeed', pii: false, onceKey: 'ics_x' }));
+    expect(activities()).toHaveLength(1);
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('keys the claim by country, else noasn, when the ASN is unknown', async () => {
+    geoMock.geo = { country: 'CH', asn: 0, asnOrg: '' };
+    await recordServerExport(exp({ kind: 'ics', pii: false, onceKey: 'ics_x' }));
+    geoMock.geo = { country: '', asn: 0, asnOrg: '' };
+    await recordServerExport(exp({ kind: 'ics', pii: false, onceKey: 'ics_x' }));
+    expect(activities().map((a) => a.okey).sort()).toEqual(['ics_x_CH_2026121410', 'ics_x_noasn_2026121410']);
+  });
+
+  it('judges a second network in the same hour on its own and raises carddavNew for an unknown one', async () => {
+    db.seed(`${KnownNetworksCollection}/u1`, { asns: [{ asn: 3303, firstSeen: NOW.toISOString(), lastSeen: NOW.toISOString() }], devices: [], countries: [] });
+    seedPiiExport();
+    const onceKey = `carddav_${hash16('u1')}`;
+    await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 3, onceKey }));
+    expect(raised()).toHaveLength(0);
+    geoMock.geo = { country: 'CH', asn: 6830, asnOrg: 'Sunrise' };
+    await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 3, onceKey }));
+    expect(activities()).toHaveLength(3); // the seeded one and one per network
     expect(raised()).toHaveLength(1);
+    expect(raised()[0].rules).toEqual(['carddavNew']);
+  });
+
+  it('raises E1 exactly once when 60 CardDAV batches of 10 cards cross 500 rows in one hour', async () => {
+    seedPiiExport();
+    const onceKey = `carddav_${hash16('u1')}`;
+    for (let i = 0; i < 60; i++) await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey }));
+    expect(activities().find((a) => a.okey === `${onceKey}_3303_2026121410`)?.details).toMatchObject({ rows: '600' });
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({ type: 'exportBurst', rules: ['exportBurst'], count: 500 });
+  });
+
+  it('does not raise repeats below the E1 row threshold', async () => {
+    seedPiiExport();
+    for (let i = 0; i < 40; i++) await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 10, onceKey: 'carddav_x' }));
+    expect(raised()).toHaveLength(0);
   });
 
   it('records the same onceKey again in the next UTC hour', async () => {
