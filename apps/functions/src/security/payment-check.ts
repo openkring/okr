@@ -5,7 +5,8 @@
 // (`details.books`, the accountingTenantId of the order, never the app tenant) and the order key. It raises
 // `paymentFraud` only when a rule fires:
 // - F1 ibanThenPayment: a recipient IBAN of the order was changed (a `bankDetailChange` activity, recorded by
-//   the address and bill triggers) within IBAN_PAYMENT_WINDOW_MS (7 days); once per order;
+//   the address and bill triggers) within IBAN_PAYMENT_WINDOW_MS (7 days); a change already reported at an earlier release of the order
+//   (it carried that hash, and the change came before it) is not counted again;
 // - F2 paymentNewHolder: the first release of these books by this user within 90 days, while another user
 //   released for them.
 // Both read by hash / books (index: type, details.ibanHash | details.books, at), so unrelated activities cannot
@@ -85,7 +86,9 @@ async function readIbanChanges(hashes: readonly string[], sinceIso: string): Pro
 
 /**
  * The F1/F2 signals of a release, from the activities read (the current release excluded by its key). F1 is
- * counted once per order: not again when the order was released before (approval, then the pain.001 file). Pure.
+ * counted once per IBAN change and order: a change of a hash that the latest earlier release of this order
+ * (`prior`, e.g. the approval before the pain.001 file) carried already, made before that release, was
+ * reported then. A change after it, or of a hash it did not carry, fires again. Pure.
  */
 export function paymentSignalsOf(
   i: { uid: string; books: string; orderKey: string; ibanHashes: readonly string[] },
@@ -94,10 +97,14 @@ export function paymentSignalsOf(
   currentKey: string,
 ): { changedIbanHash: string; firstReleaseByHolder: boolean; booksHaveOtherHolder: boolean } {
   const ofBooks = releases.filter((a) => a.okey !== currentKey && a.details?.['books'] === i.books);
-  const orderReleasedBefore = ofBooks.some((a) => a.details?.['orderKey'] === i.orderKey);
-  const changed = orderReleasedBefore
-    ? undefined
-    : ibanChanges.find((a) => !!a.details?.['ibanHash'] && i.ibanHashes.includes(a.details['ibanHash']));
+  const prior = ofBooks
+    .filter((a) => a.details?.['orderKey'] === i.orderKey)
+    .reduce<SecurityActivityModel | undefined>((latest, a) => (!latest || a.at > latest.at ? a : latest), undefined);
+  const priorHashes = (prior?.details?.['ibanHashes'] ?? '').split(',').filter((h) => !!h);
+  const reportedBefore = (a: SecurityActivityModel): boolean =>
+    !!prior && priorHashes.includes(a.details['ibanHash']) && a.at <= prior.at;
+  const changed = ibanChanges.find((a) =>
+    !!a.details?.['ibanHash'] && i.ibanHashes.includes(a.details['ibanHash']) && !reportedBefore(a));
   return {
     changedIbanHash: changed?.details['ibanHash'] ?? '',
     firstReleaseByHolder: !ofBooks.some((a) => a.uid === i.uid),
@@ -112,7 +119,7 @@ export function paymentSignalsOf(
 export async function recordPaymentRelease(i: PaymentReleaseInput): Promise<void> {
   try {
     if (!i.uid || !i.books) return;
-    const ibanHashes = [...new Set(i.ibans.map(ibanHashOf).filter((h) => !!h))];
+    const ibanHashes = [...new Set(i.ibans.map(ibanHashOf).filter((h) => !!h))].sort();
     const now = new Date();
     // our own id, so the rules can leave the release being recorded out of the releases they read
     const id = getFirestore().collection(SecurityActivityCollection).doc().id;
@@ -126,7 +133,11 @@ export async function recordPaymentRelease(i: PaymentReleaseInput): Promise<void
       functionName: i.functionName,
       target: i.orderKey.slice(0, MAX_ID),
       ...(i.impersonatedBy ? { impersonatedBy: i.impersonatedBy.slice(0, MAX_ID) } : {}),
-      details: { books: i.books.slice(0, MAX_ID), orderKey: i.orderKey.slice(0, MAX_ID), count: String(i.ibans.length) },
+      // ibanHashes: the sorted hashes the release paid (never an IBAN), so a later release of the order knows them
+      details: {
+        books: i.books.slice(0, MAX_ID), orderKey: i.orderKey.slice(0, MAX_ID), count: String(i.ibans.length),
+        ibanHashes: ibanHashes.join(','),
+      },
     };
     const decide: Decide = async () => {
       const [ibanChanges, releases] = await Promise.all([

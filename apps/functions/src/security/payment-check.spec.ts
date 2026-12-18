@@ -133,13 +133,56 @@ describe('recordPaymentRelease', () => {
     expect(raised()[0]).toMatchObject({ rules: ['ibanThenPayment', 'paymentNewHolder'], score: 120 });
   });
 
-  it('F1 fires once per order: not again when the pain.001 file of an approved order is generated', async () => {
+  it('F1: approve, then generate fires once', async () => {
     seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(3), details: { ibanHash: ibanHashOf(IBAN) } });
     seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss', orderKey: 'o0' } });
     await recordPaymentRelease(release());
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
     await recordPaymentRelease(release({ functionName: 'generatePain001' }));
     expect(raised()).toHaveLength(1);
     expect(raised()[0].rules).toEqual(['ibanThenPayment']);
+  });
+
+  it('F1: approve, then the IBAN changes, then generate fires again', async () => {
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss', orderKey: 'o0' } });
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(3), details: { ibanHash: ibanHashOf(IBAN) } });
+    await recordPaymentRelease(release());
+    vi.setSystemTime(new Date(NOW.getTime() + 60 * 60_000));
+    seedActivity('c2', { type: 'bankDetailChange', at: new Date(NOW.getTime() + 30 * 60_000).toISOString(), details: { ibanHash: ibanHashOf(IBAN) } });
+    await recordPaymentRelease(release({ functionName: 'generatePain001' }));
+    expect(raised()).toHaveLength(2);
+    expect(raised()[1].rules).toEqual(['ibanThenPayment']);
+  });
+
+  it('F1: approve with IBAN A, then the order gains a recently changed IBAN B: fires for B', async () => {
+    const B = 'DE89370400440532013000';
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss', orderKey: 'o0' } });
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(3), details: { ibanHash: ibanHashOf(IBAN) } });
+    seedActivity('c2', { type: 'bankDetailChange', at: daysAgo(2), details: { ibanHash: ibanHashOf(B) } });
+    await recordPaymentRelease(release());
+    expect(activities().find((a) => a.functionName === 'approvePaymentOrder')?.details['ibanHashes']).toBe(ibanHashOf(IBAN));
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
+    await recordPaymentRelease(release({ functionName: 'generatePain001', ibans: [IBAN, B] }));
+    expect(raised()).toHaveLength(2);
+    expect(raised()[1].fields.details).toMatchObject({ ibanHash: ibanHashOf(B) });
+  });
+
+  it('F1 reads more than 30 hashes in chunks and finds a change in the second chunk', async () => {
+    const ibans = Array.from({ length: 45 }, (_, n) => `CH00TEST${String(n).padStart(4, '0')}`);
+    // the IBAN whose hash sorts last lands in the second chunk
+    const last = [...ibans].sort((a, b) => (ibanHashOf(a) < ibanHashOf(b) ? -1 : 1))[44];
+    seedActivity('c1', { type: 'bankDetailChange', at: daysAgo(1), details: { ibanHash: ibanHashOf(last) } });
+    seedActivity('r0', { type: 'paymentRelease', uid: 't1', at: daysAgo(30), details: { books: 'gss', orderKey: 'o0' } });
+    const queryProto = Object.getPrototypeOf(db.collection('x').where('a', '==', 1)) as { where: (...a: unknown[]) => unknown };
+    const whereSpy = vi.spyOn(queryProto, 'where');
+    await recordPaymentRelease(release({ ibans }));
+    const inSizes = whereSpy.mock.calls.filter((c) => c[1] === 'in').map((c) => (c[2] as unknown[]).length);
+    whereSpy.mockRestore();
+    expect(inSizes).toEqual([30, 15]);
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0].fields.details).toMatchObject({ ibanHash: ibanHashOf(last) });
+    expect(activities().find((a) => a.type === 'paymentRelease' && a.details['orderKey'] === 'o1')?.details['ibanHashes'].split(','))
+      .toHaveLength(45);
   });
 
   it('F1 still matches behind 600 unrelated IBAN changes (read by hash)', async () => {
