@@ -60,7 +60,8 @@
     "reset": "Beaucoup de demandes de nouveau mot de passe",
     "rejected": "Nettement plus de requêtes refusées que d'habitude",
     "sweepDown": "Le contrôle régulier ne fonctionne plus",
-    "pushFailed": "Une alerte de sécurité n'est pas arrivée"
+    "pushFailed": "Une alerte de sécurité n'est pas arrivée",
+    "overload": "Trop d'opérations à la fois, le contrôle était incomplet"
   },
   "page": {
     "title": "Sécurité",

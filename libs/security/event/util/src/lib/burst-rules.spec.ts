@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AttemptSample, BURST_RULE_SCORES, evaluateBursts, isRejectedSpike } from './burst-rules';
+import { AttemptSample, BURST_RULE_SCORES, BURST_THRESHOLDS, evaluateBursts, isRejectedSpike } from './burst-rules';
 
 const T0 = Date.parse('2026-12-14T12:00:00.000Z');
 const at = (minutes: number, seconds = 0) => new Date(T0 + minutes * 60_000 + seconds * 1000).toISOString();
@@ -14,6 +14,10 @@ function spread(n: number, spanMinutes: number, make: (i: number) => Partial<Att
 }
 
 describe('evaluateBursts', () => {
+  it('exposes the thresholds', () => {
+    expect(BURST_THRESHOLDS).toEqual({ failByAccount: 10, failByIp: 30, enumNames: 20, resetByAccount: 5 });
+  });
+
   it('exposes the scores', () => {
     expect(BURST_RULE_SCORES).toEqual({ failBurst: 60, enum: 60, reset: 40, rejected: 30 });
   });

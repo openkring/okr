@@ -25,8 +25,8 @@ describe('security rule labels', () => {
     });
   });
 
-  it('has the watchdog type and its two rules, scored 90', () => {
-    expect(HEALTH_RULE_IDS).toEqual(['sweepDown', 'pushFailed']);
+  it('has the watchdog type and its three rules, scored 90', () => {
+    expect(HEALTH_RULE_IDS).toEqual(['sweepDown', 'pushFailed', 'overload']);
     expect(HEALTH_RULE_SCORE).toBe(90);
     expect(SECURITY_EVENT_I18N_KEYS.type.detectionDown).toBe('@security/event/util.type.detectionDown');
     for (const lang of LANGS) {

@@ -4,6 +4,7 @@
 // | finding     | condition                                          | event | push | Sentry  |
 // | sweepDown   | `sweepAt` (else `watchedSince`) more than 30 min old | yes | yes  | error   |
 // | pushFailed  | `pushFailedAt` newer than the failure reported      | yes   | no   | error   |
+// | overload    | `truncatedAt` newer than the one reported            | yes   | yes  | error   |
 // | sweepError  | `sweepError` not empty while `sweepAt` is fresh     | no    | no   | warning |
 //
 // While the sweep never wrote a valid `sweepAt`, its age counts from `watchedSince`: the time the watchdog
@@ -53,13 +54,17 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const minutesSince = (iso: string, now: Date): number => Math.floor((now.getTime() - Date.parse(iso)) / 60_000);
 const isTime = (iso: string): boolean => !Number.isNaN(Date.parse(iso));
 
-/** True when the finding was reported less than 6 h 15 ago, or (push failures) this very failure was reported before. */
+/** Findings about a single moment: the field of the health doc, also kept in `reported`, so that the same moment is never reported twice. */
+const MOMENT_FIELDS: Partial<Record<Finding, string>> = { pushFailed: 'pushFailedAt', overload: 'truncatedAt' };
+
+/** True when the finding was reported less than 6 h 15 ago, or this very moment was reported before. */
 function isHeld(finding: Finding, reported: Reported, health: Record<string, unknown>, now: Date): boolean {
   const last = text(reported[finding]);
   if (last && now.getTime() - Date.parse(last) < WINDOW_MS) return true;
-  if (finding !== 'pushFailed') return false;
-  const seen = text(reported['pushFailedAt']);
-  return seen !== '' && text(health['pushFailedAt']) <= seen;
+  const field = MOMENT_FIELDS[finding];
+  if (!field) return false;
+  const seen = text(reported[field]);
+  return seen !== '' && text(health[field]) <= seen;
 }
 
 function plansOf(health: Record<string, unknown>, now: Date): Plan[] {
@@ -82,6 +87,14 @@ function plansOf(health: Record<string, unknown>, now: Date): Plan[] {
       finding: 'pushFailed', subject: 'operatorPush', push: false, level: 'error',
       message: 'Security watchdog: an operator push could not be delivered',
       extra: { pushFailedAgeMinutes: minutesSince(pushFailedAt, now) },
+    });
+  }
+  const truncatedAt = text(health['truncatedAt']);
+  if (isTime(truncatedAt)) {
+    plans.push({
+      finding: 'overload', subject: 'securitySweepOverload', push: true, level: 'error',
+      message: 'Security watchdog: the security sweep could not read everything',
+      extra: { truncatedAgeMinutes: minutesSince(truncatedAt, now) },
     });
   }
   const sweepError = text(health['sweepError']);
@@ -120,9 +133,14 @@ async function claim(finding: Finding, nowIso: string): Promise<Claim | undefine
     const now = new Date(nowIso);
     if (!plansOf(health, now).some((p) => p.finding === finding) || isHeld(finding, reported, health, now)) return undefined;
     const patch: Reported = { [finding]: nowIso };
-    if (finding === 'pushFailed') patch['pushFailedAt'] = text(health['pushFailedAt']);
+    const before: Reported = { [finding]: text(reported[finding]) };
+    const field = MOMENT_FIELDS[finding];
+    if (field) {
+      patch[field] = text(health[field]);
+      before[field] = text(reported[field]);
+    }
     tx.set(ref, { reported: patch }, { merge: true });
-    return { before: { [finding]: text(reported[finding]), ...(finding === 'pushFailed' ? { pushFailedAt: text(reported['pushFailedAt']) } : {}) } };
+    return { before };
   });
 }
 

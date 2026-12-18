@@ -30,10 +30,8 @@ export interface BurstFinding {
 
 const FAIL_WINDOW_MS = 15 * 60_000;
 const HOUR_MS = 60 * 60_000;
-const FAIL_BY_ACCOUNT = 10;
-const FAIL_BY_IP = 30;
-const ENUM_NAMES = 20;
-const RESET_BY_ACCOUNT = 5;
+/** Attempts (enumNames: distinct names) that make a finding. Whoever limits the samples must keep at least this many per subject. */
+export const BURST_THRESHOLDS = { failByAccount: 10, failByIp: 30, enumNames: 20, resetByAccount: 5 } as const;
 const REJECTED_FACTOR = 5;
 
 interface Timed {
@@ -128,14 +126,14 @@ export function evaluateBursts(samples: readonly AttemptSample[]): BurstFinding[
   };
 
   const logins = timed.filter((x) => x.s.kind === 'loginFailed');
-  scan('failBurst', 'loginFailedBurst', 'account', logins, (s) => s.account, FAIL_WINDOW_MS, accountTally, FAIL_BY_ACCOUNT);
-  scan('failBurst', 'loginFailedBurst', 'ip', logins, (s) => s.ip, FAIL_WINDOW_MS, plainTally, FAIL_BY_IP);
+  scan('failBurst', 'loginFailedBurst', 'account', logins, (s) => s.account, FAIL_WINDOW_MS, accountTally, BURST_THRESHOLDS.failByAccount);
+  scan('failBurst', 'loginFailedBurst', 'ip', logins, (s) => s.ip, FAIL_WINDOW_MS, plainTally, BURST_THRESHOLDS.failByIp);
 
   const unknown = logins.filter((x) => !x.s.known && x.s.account !== '');
-  scan('enum', 'enumeration', 'ip', unknown, (s) => s.ip, HOUR_MS, distinctNameTally, ENUM_NAMES);
+  scan('enum', 'enumeration', 'ip', unknown, (s) => s.ip, HOUR_MS, distinctNameTally, BURST_THRESHOLDS.enumNames);
 
   const resets = timed.filter((x) => x.s.kind === 'resetRequested');
-  scan('reset', 'resetBurst', 'account', resets, (s) => s.account, HOUR_MS, accountTally, RESET_BY_ACCOUNT);
+  scan('reset', 'resetBurst', 'account', resets, (s) => s.account, HOUR_MS, accountTally, BURST_THRESHOLDS.resetByAccount);
 
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return findings.sort(

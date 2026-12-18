@@ -17,7 +17,7 @@ import type { Geo } from './geo';
 import { rememberNetwork } from './known-networks';
 import { accountSignals, checkSession } from './session-signals';
 import { networkOf } from './network-of';
-import { allInTime, forEachInTime, geoCache, isFromOurServer, reportTruncated, SWEEP_NAME, throwCollected, withClaim } from './sweep-step';
+import { allInTime, forEachInTime, geoCache, isFromOurServer, reportTruncated, SWEEP_NAME, takeTurns, throwCollected, withClaim } from './sweep-step';
 import type { GeoOf, SweepContext } from './sweep-step';
 
 /** a login answer waits at most this long for recordSignIn */
@@ -104,7 +104,7 @@ export async function recordSignIn(s: SignIn): Promise<void> {
 
 const activityIdOf = (e: AuthLogEntry): string => `log_${hash16(e.id)}`;
 
-/** The newest entry of each user and network before all others, so that a flood from one place comes last. Pure. */
+/** The users take turns, each with the newest entry per network first: a flood of one user or from one place comes last. Pure. */
 function newestFirst(entries: readonly AuthLogEntry[]): AuthLogEntry[] {
   const seen = new Set<string>();
   const first: AuthLogEntry[] = [];
@@ -114,7 +114,7 @@ function newestFirst(entries: readonly AuthLogEntry[]): AuthLogEntry[] {
     (seen.has(key) ? rest : first).push(e);
     seen.add(key);
   }
-  return [...first, ...rest];
+  return takeTurns([...first, ...rest], (e) => e.uid);
 }
 
 async function notRecorded(entries: readonly AuthLogEntry[]): Promise<AuthLogEntry[]> {
@@ -205,8 +205,9 @@ const claimKeyOf = (a: Activity): string => `signin|${a.okey}`;
 
 /** Adds country and network to the sign-ins recorded without them, here and in the stored activity. Never throws. */
 function addMissingGeo(signIns: readonly Activity[], deadline: number, geoOf: GeoOf): Promise<unknown[]> {
-  const missing = signIns.filter((a) => !a.country && !a.asn);
-  return allInTime(missing, deadline, 'adding the network of a sign-in', async (a) => {
+  const missing = takeTurns(signIns.filter((a) => !a.country && !a.asn), (a) => a.uid);
+  const geoDeadline = Date.now() + (deadline - Date.now()) / 2; // the check needs the rest
+  return allInTime(missing, geoDeadline, 'adding the network of a sign-in', async (a) => {
     const { country, asn, asnOrg } = await geoOf(a.ip);
     if (!country && !asn) return; // still unknown
     Object.assign(a, { country, asn, asnOrg });
@@ -224,7 +225,7 @@ function isCovered(signIn: Activity, sessionStarts: readonly Activity[]): boolea
 }
 
 /**
- * The sign-ins to evaluate, oldest first (they leave the window first): per user, network and country the
+ * The sign-ins to evaluate, the users in turns, the oldest first (they leave the window first): per user, network and country the
  * newest uncovered one. A claimed sign-in settles all older ones of the same three, so they never come back. Pure.
  */
 function uncheckedSignIns(signIns: readonly Activity[], sessionStarts: readonly Activity[], claimed: ReadonlyMap<string, number>): Activity[] {
@@ -238,7 +239,7 @@ function uncheckedSignIns(signIns: readonly Activity[], sessionStarts: readonly 
     settled.add(pair);
     if (!isClaimed) found.push(a);
   }
-  return found.reverse();
+  return takeTurns(found.reverse(), (a) => a.uid);
 }
 
 async function checkSignIn(a: Activity, now: Date): Promise<void> {

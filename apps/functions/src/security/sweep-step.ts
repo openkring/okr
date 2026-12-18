@@ -19,14 +19,30 @@ export interface SweepContext {
   signIns: AuthLogEntry[];
   /** wall-clock epoch ms after which a step starts no new work; `now` stays the clock of the rule windows */
   deadline: number;
-  /** names a problem in `sweepError` of the health doc without failing the step */
-  report: (problem: string) => void;
+  /**
+   * Names an incomplete evaluation in `sweepError` of the health doc without failing the step. `truncated`: entries
+   * were not read at all, which the watchdog reports loudly; `shortened`: only what one subject has in excess.
+   */
+  report: (name: string, what: 'truncated' | 'shortened') => void;
 }
 
 /** Says in the log and the health doc that a read stopped at its limit. */
 export function reportTruncated(report: SweepContext['report'], name: string, limit: number): void {
   logger.warn(`${SWEEP_NAME}: ${name} truncated, only the newest ${limit} entries are evaluated`);
-  report(`${name}: truncated`);
+  report(name, 'truncated');
+}
+
+/** The items in rounds: the first one of each key, then the second one, and so on. So a flood of one key cannot crowd out the others. Pure. */
+export function takeTurns<T>(items: readonly T[], keyOf: (item: T) => string): T[] {
+  const seen = new Map<string, number>();
+  const rounds: T[][] = [];
+  for (const item of items) {
+    const key = keyOf(item);
+    const round = seen.get(key) ?? 0;
+    seen.set(key, round + 1);
+    (rounds[round] ??= []).push(item);
+  }
+  return rounds.flat();
 }
 
 /** Google's own networks: a proxied sign-in from there is our server asking, not the user */

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BURST_THRESHOLDS } from '@okr/security-event-util';
 import { SecurityActivityCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityActivityModel, SecurityEventModel } from '@okr/shared-models';
 import { FakeFieldValue, FakeFirestore } from './testing/firestore-fake';
@@ -37,7 +38,7 @@ vi.mock('./sign-in-check', () => ({ checkSignIns: (ctx: SweepContext) => signInM
 import type { AuthLogEntry } from './auth-log';
 import { COUNTER_LIMITS, countAttempt } from './counters';
 import type { Attempt, CounterDoc } from './counters';
-import { groupSamples, raisingOrder, runSecuritySweep, SWEEP_STEPS } from './sweep';
+import { groupSamples, MAX_SAMPLES, raisingOrder, runSecuritySweep, SWEEP_STEPS } from './sweep';
 import type { SweepContext } from './sweep-step';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z');
@@ -327,27 +328,37 @@ describe('groupSamples', () => {
   const since = Date.parse('2026-12-14T10:00:00.000Z');
 
   it('makes one sample per attempt', () => {
-    expect(groupSamples([doc('a', { '01': 2 }), doc('b', { '02': 1 })], since)).toMatchObject({ samples: [{ ip: 'a' }, { ip: 'a' }, { ip: 'b' }], truncated: false });
+    expect(groupSamples([doc('a', { '01': 2 }), doc('b', { '02': 1 })], since)).toMatchObject({ samples: [{ ip: 'a' }, { ip: 'a' }, { ip: 'b' }], shortened: false });
   });
 
-  it('cuts the minutes first, so that every address keeps enough for a finding', () => {
-    const docs = Array.from({ length: 400 }, (_, i) => doc(`ip${i}`, minutes(2, 1000)));
-    const { samples, truncated } = groupSamples(docs, since);
-    expect(truncated).toBe(true);
-    expect(samples.length).toBeLessThanOrEqual(100_000);
-    const perIp = new Map<string, number>();
-    for (const s of samples) perIp.set(s.ip, (perIp.get(s.ip) ?? 0) + 1);
-    expect(perIp.size).toBe(400);
-    expect(Math.min(...perIp.values())).toBeGreaterThanOrEqual(60);
+  it('puts the unknown names of an ip doc on its first attempts', () => {
+    const { samples } = groupSamples([{ ...doc('a', { '01': 1, '09': 2 }), unknownNames: ['n1', 'n2'] }], since);
+    expect(samples.map((s) => [s.at.slice(14, 16), s.account])).toEqual([['01', 'n1'], ['09', 'n2'], ['09', '']]);
   });
 
-  it('then leaves out the last docs, the oldest', () => {
-    const docs = Array.from({ length: 400 }, (_, i) => doc(`ip${i}`, minutes(60, 1000)));
-    const { samples, truncated } = groupSamples(docs, since);
-    expect(truncated).toBe(true);
-    expect(samples).toHaveLength(99_000); // 55 docs of 60 minutes of 30
-    expect(samples[0].ip).toBe('ip0');
-    expect(samples[samples.length - 1].ip).toBe('ip54');
+  it('gives every doc the same share when there are too many, and keeps its newest', () => {
+    const docs = [...Array.from({ length: 400 }, (_, i) => doc(`ip${i}`, minutes(60, 1000))), doc('quiet', { '01': 31 })];
+    const { samples, shortened } = groupSamples(docs, since);
+    expect(shortened).toBe(true);
+    const of = (ip: string) => samples.filter((s) => s.ip === ip);
+    const share = Math.floor(MAX_SAMPLES / 401);
+    expect([of('ip0').length, of('ip399').length, of('quiet').length]).toEqual([share, share, 31]);
+    expect(new Set(of('ip399').map((s) => s.at))).toEqual(new Set(['2026-12-14T10:59:00.000Z']));
+  });
+
+  it('a share keeps enough attempts for every rule that uses the group', () => {
+    const { failByAccount, failByIp, enumNames, resetByAccount } = BURST_THRESHOLDS;
+    const needed = { known: Math.max(failByAccount, resetByAccount), unknown: Math.max(failByAccount, resetByAccount), ip: Math.max(failByIp, enumNames) };
+    for (const group of ['known', 'ip', 'unknown'] as const) {
+      expect(Math.floor(MAX_SAMPLES / COUNTER_LIMITS[group])).toBeGreaterThanOrEqual(needed[group]);
+    }
+  });
+
+  it('keeps the unknown names of a shortened ip doc', () => {
+    const names = Array.from({ length: 25 }, (_, i) => `h${i}`);
+    const flood = Array.from({ length: 399 }, (_, i) => doc(`ip${i}`, minutes(60, 1000)));
+    const { samples } = groupSamples([...flood, { ...doc('enum', minutes(60, 1000)), unknownNames: names }], since);
+    expect(new Set(samples.filter((s) => s.ip === 'enum' && s.account).map((s) => s.account))).toEqual(new Set(names));
   });
 });
 
@@ -448,7 +459,21 @@ describe('runSecuritySweep: counters', () => {
       flood(COUNTER_LIMITS.unknown + 1);
       await runSecuritySweep(NOW);
       expect(events()).toEqual([expect.objectContaining({ uid: 'u1', count: 12 })]);
-      expect(db.dump(HEALTH)?.['sweepError']).toBe('countersUnknown: truncated');
+      expect(db.dump(HEALTH)).toEqual({ sweepAt: NOW.toISOString(), sweepError: 'countersUnknown: truncated', truncatedAt: NOW.toISOString() });
+    });
+
+    it('60 flooding accounts do not hide a quieter, older one; nothing was lost, so it is no truncation', async () => {
+      await count(11, {}, minutesAgo(50));
+      const m = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [String(i).padStart(2, '0'), 1000]));
+      for (let i = 0; i < 60; i++) {
+        db.seed(`${SecurityCountersCollection}/f${i}`, {
+          kind: 'loginFailed', by: 'account', known: true, subject: `f${i}`, loginName: '', hour: '2026121410', m, updatedAt: NOW.toISOString(),
+        });
+      }
+      await runSecuritySweep(NOW);
+      expect(events().find((e) => e.uid === 'u1')).toMatchObject({ type: 'loginFailedBurst', count: 11 });
+      expect(db.dump(HEALTH)?.['sweepError']).toBe('countersKnown: shortened');
+      expect(db.dump(HEALTH)).not.toHaveProperty('truncatedAt');
     });
 
     it('reports nothing at the limit', async () => {
@@ -576,6 +601,18 @@ describe('runSecuritySweep: health', () => {
     await runSecuritySweep(NOW);
     expect(log.warn).toHaveBeenCalledTimes(3);
     expect(db.dump(HEALTH)?.['sweepError']).toBe('authLog: truncated; signInLog: truncated');
+  });
+
+  it.each(['authLog', 'signInLog', 'a step'])('notes the time of a truncated read (%s), and keeps it when the next run reads all', async (what) => {
+    if (what === 'authLog') logReturns([], true);
+    if (what === 'signInLog') logMock.readSuccesses.mockResolvedValue({ entries: [], truncated: true });
+    if (what === 'a step') signInMock.check.mockImplementationOnce(async (ctx: SweepContext) => ctx.report('signInActivities', 'truncated'));
+    await runSecuritySweep(NOW);
+    expect(db.dump(HEALTH)?.['truncatedAt']).toBe(NOW.toISOString());
+    logReturns([]);
+    logMock.readSuccesses.mockResolvedValue({ entries: [], truncated: false });
+    await runSecuritySweep(minutesAgo(-10));
+    expect(db.dump(HEALTH)).toEqual({ sweepAt: minutesAgo(-10).toISOString(), sweepError: '', truncatedAt: NOW.toISOString() });
   });
 
   it('hands the successes to the steps, also when the general read fails', async () => {

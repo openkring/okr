@@ -60,7 +60,8 @@
     "reset": "Many requests for a new password",
     "rejected": "Clearly more rejected requests than usual",
     "sweepDown": "The regular check is no longer running",
-    "pushFailed": "A security alert did not arrive"
+    "pushFailed": "A security alert did not arrive",
+    "overload": "Too much activity at once, the check was incomplete"
   },
   "page": {
     "title": "Security",

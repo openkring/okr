@@ -60,7 +60,8 @@
     "reset": "Molte richieste di una nuova password",
     "rejected": "Molte più richieste respinte del solito",
     "sweepDown": "Il controllo regolare non è più in funzione",
-    "pushFailed": "Un avviso di sicurezza non è arrivato"
+    "pushFailed": "Un avviso di sicurezza non è arrivato",
+    "overload": "Troppe operazioni in una volta, il controllo è rimasto incompleto"
   },
   "page": {
     "title": "Sicurezza",

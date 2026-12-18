@@ -45,7 +45,7 @@ const minutesAgo = (min: number): string => new Date(NOW.getTime() - min * 60_00
 const entry = (over: Partial<AuthLogEntry> = {}): AuthLogEntry => ({
   id: 'e1', at: minutesAgo(5), email: 'anna@example.ch', uid: 'u1', ip: '203.0.113.5', userAgent: 'UA', outcome: 'ok', proxied: false, ...over,
 });
-const run = (signIns: AuthLogEntry[] = [], now = NOW, deadline = Date.now() + 25_000): Promise<void> => checkSignIns({ now, entries: [], signIns, deadline, report: (p) => void reported.push(p) });
+const run = (signIns: AuthLogEntry[] = [], now = NOW, deadline = Date.now() + 25_000): Promise<void> => checkSignIns({ now, entries: [], signIns, deadline, report: (name, what) => void reported.push(`${name}: ${what}`) });
 const keyOf = (id: string): string => `log_${hash16(id)}`;
 
 let db: FakeFirestore;
@@ -477,6 +477,40 @@ describe('checkSignIns: failures and time', () => {
     const flood = Array.from({ length: 50 }, (_, i) => entry({ id: `f${i}`, ip: `2001:db8:1:2::${i + 1}` }));
     await run([...flood, entry({ id: 'direct', uid: 'u2' })]).catch(() => undefined);
     expect(db.ids(SecurityActivityCollection)).toContain(keyOf('direct'));
+  });
+
+  describe('the flood of one account, from ever new networks, leaves the others their turn', () => {
+    const networkNo = (ip: string): number => Number(ip.split('.')[3]);
+    const own = (i: number, over: Partial<AuthLogEntry> = {}): AuthLogEntry => entry({ id: `f${i}`, ip: `100.64.0.${i}`, at: minutesAgo(30), ...over });
+
+    it('when recording the log', async () => {
+      geoMock.lookup.mockImplementation(async () => { vi.setSystemTime(NOW.getTime() + 11_000); return CH; });
+      const flood = Array.from({ length: 50 }, (_, i) => own(i));
+      await run([...flood, entry({ id: 'other', uid: 'u2' })]).catch(() => undefined);
+      expect(db.ids(SecurityActivityCollection)).toContain(keyOf('other'));
+    });
+
+    it('when checking', async () => {
+      geoMock.lookup.mockImplementation(async (ip: string) => ({ ...US, asn: 1000 + networkNo(ip) }));
+      pushMock.notify.mockImplementation(async () => { vi.setSystemTime(Date.now() + 13_000); return true; }); // time for two
+      const flood = Array.from({ length: 10 }, (_, i) => own(i));
+      await run([...flood, entry({ id: 'other', uid: 'u2', at: minutesAgo(4) })]).catch(() => undefined);
+      expect(events().map((e) => e.uid).sort()).toEqual(['u1', 'u2']);
+    });
+
+    it('when adding missing networks, which also leaves time for the check', async () => {
+      for (let i = 0; i < 40; i++) {
+        db.seed(`${SecurityActivityCollection}/a${String(i).padStart(2, '0')}`, { type: 'signIn', uid: 'u1', at: minutesAgo(4), ip: `100.64.0.${i}`, country: '', asn: 0 });
+      }
+      db.seed(`${SecurityActivityCollection}/other`, { type: 'signIn', uid: 'u2', at: minutesAgo(20), ip: '203.0.113.5', country: '', asn: 0, authMethod: 'loginId', tenants: ['scs'] });
+      geoMock.lookup.mockImplementation(async (ip: string) => {
+        if (ip !== '203.0.113.5') vi.setSystemTime(Date.now() + 700); // 20 at once take more than half of the 25 s
+        return US;
+      });
+      await run().catch(() => undefined);
+      expect(activity('other')).toMatchObject(US);
+      expect(events().map((e) => e.uid)).toContain('u2');
+    });
   });
 
   it('records the newest entry of each user and address first', async () => {

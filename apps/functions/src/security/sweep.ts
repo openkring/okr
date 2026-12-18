@@ -44,13 +44,10 @@ const REJECTED_BUDGET_MS = 10_000;
 const WINDOW_MS = 70 * 60_000;
 /** counter input is attacker-driven: more attempts than this per minute add nothing to a finding */
 const MAX_PER_MINUTE = 1000;
-/** Under a flood the attempts per minute are cut further, but not below the highest threshold of the burst rules
- *  (30 by IP): so a finding is never lost this way, only its count is too low. */
-const MIN_PER_MINUTE = 30;
-/** Samples made of one counter group. A sample takes at most 170 B in the burst rules (two objects, its places in
- *  lists and groups): 3 x 100 000 = 51 MB. With the counter docs (190 MB, COUNTER_LIMITS), the log entries and geo
- *  databases (40 MB) and the process itself (about 150 MB) the sweep stays below 450 of its 512 MiB. */
-const MAX_SAMPLES = 100_000;
+/** Samples made of one counter group at most. A sample takes at most 170 B in the burst rules (two objects, its
+ *  places in lists and groups): 3 x 100 000 = 51 MB. With the counter docs (190 MB, COUNTER_LIMITS), the log entries
+ *  and geo databases (40 MB) and the process itself (about 150 MB) the sweep stays below 450 of its 512 MiB. */
+export const MAX_SAMPLES = 100_000;
 /** group → its name in the health doc */
 const COUNTER_GROUPS: Readonly<Record<CounterGroup, string>> = { known: 'countersKnown', ip: 'countersIp', unknown: 'countersUnknown' };
 const MAX_EMAILS = 500;
@@ -69,56 +66,35 @@ const sinceOf = (now: Date): Date => new Date(now.getTime() - WINDOW_MS);
 
 /*-------------------------------- samples --------------------------------*/
 
-interface CountedMinutes {
-  doc: CounterDoc;
-  minutes: { at: string; count: number }[];
-}
-
-/** The minutes of a doc since `sinceMs`, in order. */
-const minutesOf = (doc: CounterDoc, sinceMs: number): CountedMinutes => ({
-  doc,
-  minutes: Object.keys(doc.m).sort()
-    .map((minute) => ({ at: minuteIso(doc.hour, minute), count: doc.m[minute] }))
-    .filter(({ at }) => Date.parse(at) >= sinceMs), // also drops a malformed time
-});
-
-const sampleCount = ({ minutes }: CountedMinutes, perMinute: number): number =>
-  minutes.reduce((n, { count }) => n + Math.min(count, perMinute), 0);
-
-/** One sample per counted attempt, dated at its minute; the unknown names of an ip doc go to its first samples. */
-function counterSamples({ doc, minutes }: CountedMinutes, perMinute: number): AttemptSample[] {
-  const names = doc.by === 'ip' ? doc.unknownNames : [];
-  const samples: AttemptSample[] = [];
-  for (const { at, count } of minutes) {
-    for (let i = 0; i < Math.min(count, perMinute); i++) {
-      samples.push({
-        at,
-        kind: doc.kind,
-        source: 'callable',
-        account: doc.by === 'account' ? doc.subject : names[samples.length] ?? '',
-        known: doc.by === 'account' && doc.known === true,
-        ip: doc.by === 'ip' ? doc.subject : '',
-      });
-    }
+/** One sample per counted attempt since `sinceMs`, dated at its minute, the newest `max` of them; the unknown names of an ip doc go to the first samples. */
+function counterSamples(doc: CounterDoc, sinceMs: number, max: number): AttemptSample[] {
+  const times: string[] = []; // newest first
+  for (const minute of Object.keys(doc.m).sort().reverse()) {
+    const at = minuteIso(doc.hour, minute);
+    if (!(Date.parse(at) >= sinceMs)) continue; // also skips a malformed time
+    for (let i = 0; i < Math.min(doc.m[minute], MAX_PER_MINUTE) && times.length < max; i++) times.push(at);
   }
-  return samples;
+  const names = doc.by === 'ip' ? doc.unknownNames : [];
+  return times.reverse().map((at, i) => ({
+    at,
+    kind: doc.kind,
+    source: 'callable',
+    account: doc.by === 'account' ? doc.subject : names[i] ?? '',
+    known: doc.by === 'account' && doc.known === true,
+    ip: doc.by === 'ip' ? doc.subject : '',
+  }));
 }
 
 /**
- * The samples of one counter group, whose docs come newest first; truncated when they were cut to MAX_SAMPLES:
- * first every minute, then, when that is not enough, the oldest docs are left out. Pure.
+ * The samples of one counter group. When they are more than MAX_SAMPLES, every doc keeps the same share, its newest
+ * ones: no flood pushes another account or address out, and a share holds more than any burst rule needs. Pure.
  */
-export function groupSamples(docs: readonly CounterDoc[], sinceMs: number): { samples: AttemptSample[]; truncated: boolean } {
-  const counted = docs.map((doc) => minutesOf(doc, sinceMs));
-  const total = (cap: number): number => counted.reduce((n, c) => n + sampleCount(c, cap), 0);
-  let perMinute = MAX_PER_MINUTE;
-  while (perMinute > MIN_PER_MINUTE && total(perMinute) > MAX_SAMPLES) perMinute = Math.max(MIN_PER_MINUTE, Math.floor(perMinute / 2));
-  const samples: AttemptSample[] = [];
-  for (const c of counted) {
-    if (samples.length + sampleCount(c, perMinute) > MAX_SAMPLES) return { samples, truncated: true };
-    for (const s of counterSamples(c, perMinute)) samples.push(s);
-  }
-  return { samples, truncated: perMinute < MAX_PER_MINUTE };
+export function groupSamples(docs: readonly CounterDoc[], sinceMs: number): { samples: AttemptSample[]; shortened: boolean } {
+  const total = docs.reduce((n, doc) => n + Object.entries(doc.m).reduce(
+    (sum, [minute, count]) => (Date.parse(minuteIso(doc.hour, minute)) >= sinceMs ? sum + Math.min(count, MAX_PER_MINUTE) : sum), 0), 0);
+  const shortened = total > MAX_SAMPLES;
+  const share = shortened ? Math.floor(MAX_SAMPLES / docs.length) : Infinity;
+  return { samples: docs.flatMap((doc) => counterSamples(doc, sinceMs, share)), shortened };
 }
 
 /** The account of a counter doc. An unknown login name is stored as `tenant:name`, an unknown email as it is. */
@@ -264,7 +240,7 @@ async function sweepBursts({ now, entries, deadline, report }: SweepContext): Pr
   const docsOfGroups = await Promise.all(groups.map((group) => readGroup(group, since, report, errors)));
   docsOfGroups.forEach((docs, i) => {
     const counted = groupSamples(docs, since.getTime());
-    if (counted.truncated) reportTruncated(report, `${COUNTER_GROUPS[groups[i]]}Attempts`, MAX_SAMPLES);
+    if (counted.shortened) report(COUNTER_GROUPS[groups[i]], 'shortened');
     for (const s of counted.samples) samples.push(s);
     for (const doc of docs) if (doc.by === 'account') remember(doc.subject, counterAccount(doc));
   });
@@ -311,52 +287,58 @@ export const SWEEP_STEPS: { name: string; run: (ctx: SweepContext) => Promise<vo
   { name: 'bursts', run: sweepBursts },
 ];
 
-async function writeHealth(now: Date, sweepError: string): Promise<void> {
+async function writeHealth(now: Date, sweepError: string, truncated: boolean): Promise<void> {
   try {
-    await getFirestore().collection(SecurityCountersCollection).doc(HEALTH_DOC_ID).set({ sweepAt: now.toISOString(), sweepError }, { merge: true });
+    await getFirestore().collection(SecurityCountersCollection).doc(HEALTH_DOC_ID).set(
+      { sweepAt: now.toISOString(), sweepError, ...(truncated ? { truncatedAt: now.toISOString() } : {}) }, { merge: true });
   } catch (error) {
     logger.error(`${SWEEP_NAME}: health not written (${safeErrorCode(error)})`);
   }
 }
 
-/** Reads one log, [] when that fails; what went wrong is added to `failures` under `name`. */
-async function readLog(name: string, since: Date, successesOnly: boolean, failures: string[]): Promise<AuthLogEntry[]> {
+interface LogRead {
+  entries: AuthLogEntry[];
+  truncated: boolean;
+  /** the code of a failed read */
+  failure?: string;
+}
+
+/** Reads one log, without entries when that fails. */
+async function readLog(name: string, since: Date, successesOnly: boolean): Promise<LogRead> {
   try {
-    const { entries, truncated } = await readPasswordSignIns(since, { successesOnly });
-    if (truncated) {
-      logger.warn(`${SWEEP_NAME}: ${name} truncated, only the newest ${entries.length} entries are evaluated`);
-      failures.push(`${name}: truncated`);
-    }
-    return entries;
+    return await readPasswordSignIns(since, { successesOnly });
   } catch (error) {
     // auth-log's own messages carry the HTTP status and no personal data
     logger.error(`${SWEEP_NAME}: reading ${name} failed (${errorCode(error)})`);
-    failures.push(`${name}: ${safeErrorCode(error)}`);
-    return [];
+    return { entries: [], truncated: false, failure: safeErrorCode(error) };
   }
 }
 
 /** One sweep. Never throws: what failed is logged and named in `sweepError` of the health doc. */
 export async function runSecuritySweep(now: Date): Promise<void> {
   const deadline = Date.now() + RAISE_BUDGET_MS;
-  const logFailures: string[] = [];
-  const signInFailures: string[] = [];
-  const [entries, signIns] = await Promise.all([
-    readLog('authLog', sinceOf(now), false, logFailures),
-    readLog('signInLog', sinceOf(now), true, signInFailures),
-  ]);
-  const failures = [...logFailures, ...signInFailures]; // in a fixed order, whichever read ended first
+  const failures: string[] = [];
+  let truncated = false;
+  const report: SweepContext['report'] = (name, what) => {
+    failures.push(`${name}: ${what}`);
+    truncated ||= what === 'truncated';
+  };
+  const [all, successes] = await Promise.all([readLog('authLog', sinceOf(now), false), readLog('signInLog', sinceOf(now), true)]);
+  for (const [name, read] of [['authLog', all], ['signInLog', successes]] as const) {
+    if (read.truncated) reportTruncated(report, name, read.entries.length);
+    if (read.failure !== undefined) failures.push(`${name}: ${read.failure}`);
+  }
   for (const step of SWEEP_STEPS) {
     try {
       await step.run({
-        now, entries, signIns, deadline: Math.min(deadline, Date.now() + (step.budgetMs ?? Infinity)), report: (problem) => void failures.push(problem),
+        now, entries: all.entries, signIns: successes.entries, deadline: Math.min(deadline, Date.now() + (step.budgetMs ?? Infinity)), report,
       });
     } catch (error) {
       logger.error(`${SWEEP_NAME}: step ${step.name} failed (${safeErrorCode(error)})`);
       failures.push(`${step.name}: ${safeErrorCode(error)}`);
     }
   }
-  await writeHealth(now, failures.join('; '));
+  await writeHealth(now, failures.join('; '), truncated);
 }
 
 export const securitySweep = onSchedule(

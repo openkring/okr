@@ -60,7 +60,8 @@
     "reset": "Muchas solicitudes de una contraseña nueva",
     "rejected": "Claramente más solicitudes rechazadas de lo habitual",
     "sweepDown": "La comprobación periódica ya no se ejecuta",
-    "pushFailed": "Un aviso de seguridad no llegó"
+    "pushFailed": "Un aviso de seguridad no llegó",
+    "overload": "Demasiadas operaciones a la vez, la comprobación quedó incompleta"
   },
   "page": {
     "title": "Seguridad",

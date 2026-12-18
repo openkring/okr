@@ -60,7 +60,8 @@
     "reset": "Viele Anfragen für ein neues Passwort",
     "rejected": "Deutlich mehr abgewiesene Anfragen als üblich",
     "sweepDown": "Die regelmässige Prüfung läuft nicht mehr",
-    "pushFailed": "Eine Sicherheitsmeldung kam nicht an"
+    "pushFailed": "Eine Sicherheitsmeldung kam nicht an",
+    "overload": "Zu viele Vorgänge auf einmal, die Prüfung war unvollständig"
   },
   "page": {
     "title": "Sicherheit",

@@ -185,6 +185,43 @@ describe('runSecurityWatchdog: pushFailed', () => {
   });
 });
 
+describe('runSecurityWatchdog: overload', () => {
+  it('reports a truncated read loudly, also when the last run was complete again, and each only once', async () => {
+    db.seed(HEALTH, { sweepAt: ago(5), sweepError: '', truncatedAt: ago(25) });
+    await runSecurityWatchdog(NOW);
+    expect(events()).toEqual([expect.objectContaining({ type: 'detectionDown', tenants: ['system'], rules: ['overload'], score: 90 })]);
+    expect(pushMock.notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ rules: ['overload'] }));
+    expect(reports()).toEqual([expect.objectContaining({
+      level: 'error', tags: { finding: 'overload' }, fingerprint: ['securityWatchdog', 'overload'], extra: { truncatedAgeMinutes: 25 },
+    })]);
+    const later = new Date(NOW.getTime() + 7 * 3_600_000);
+    db.seed(HEALTH, { ...health(), sweepAt: ago(5, later) });
+    await runSecurityWatchdog(later);
+    expect(reports()).toHaveLength(1);
+    db.seed(HEALTH, { ...health(), truncatedAt: ago(5, later) });
+    await runSecurityWatchdog(later);
+    expect(reports()).toHaveLength(2);
+  });
+
+  it('holds a newer one back until the window has passed', async () => {
+    db.seed(HEALTH, { sweepAt: ago(5), truncatedAt: ago(5) });
+    await runSecurityWatchdog(NOW);
+    const soon = new Date(NOW.getTime() + 6 * 3_600_000);
+    db.seed(HEALTH, { ...health(), sweepAt: ago(5, soon), truncatedAt: ago(5, soon) });
+    await runSecurityWatchdog(soon);
+    expect(reports()).toHaveLength(1);
+  });
+
+  it('frees the window, and the truncation seen, when the event cannot be raised', async () => {
+    db.seed(HEALTH, { sweepAt: ago(5), truncatedAt: ago(5) });
+    eventsMock.raise.mockRejectedValueOnce(new Error('x'));
+    await expect(runSecurityWatchdog(NOW)).rejects.toBeDefined();
+    const next = new Date(NOW.getTime() + 15 * 60_000);
+    await runSecurityWatchdog(next);
+    expect(events().map((e) => e.rules)).toEqual([['overload']]);
+  });
+});
+
 describe('runSecurityWatchdog: failures', () => {
   const down = Object.assign(new Error('nope for a@b.ch'), { code: 'unavailable' });
   const both = { sweepAt: ago(31), pushFailedAt: ago(3) };

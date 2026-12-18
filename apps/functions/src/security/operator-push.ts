@@ -18,7 +18,7 @@ const DEFAULT_THRESHOLD: SecuritySeverity = 'medium';
 const PUSH_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** a claim is deleted by the Firestore TTL on `expireAt`, long after the 6 h it must hold */
 const CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** `security-counters/<id>`: health of the detection (`sweepAt`, `sweepError`, `pushFailedAt`, `pushFailedEventKey`, and of the watchdog `reported`,
+/** `security-counters/<id>`: health of the detection (`sweepAt`, `sweepError`, `truncatedAt`, `pushFailedAt`, `pushFailedEventKey`, and of the watchdog `reported`,
  *  `watchedSince`), ISO times; written with merge. */
 export const HEALTH_DOC_ID = 'health';
 const MAX_NAME = 40;
@@ -88,7 +88,9 @@ export function pushBodyOf(event: SecurityEventModel, personName: string): strin
     case 'enumeration': return `Jemand probiert Anmeldenamen aus: ${event.count} unbekannte Namen, ${werOf(event, personName)}`;
     case 'resetBurst': return `Viele Passwort-Rücksetzungen: ${event.count} Anfragen, ${werOf(event, personName)}`;
     case 'rejectedBurst': return `Ungewöhnlich viele abgewiesene Anfragen: ${event.count} in einer Stunde`;
-    case 'detectionDown': return 'Die Sicherheitsüberwachung läuft nicht mehr';
+    case 'detectionDown': return event.rules.includes('overload')
+      ? 'Die Sicherheitsüberwachung war überlastet, einzelne Vorgänge wurden nicht geprüft'
+      : 'Die Sicherheitsüberwachung läuft nicht mehr';
     default: return sessionBodyOf(event, personName || event.loginName || 'ein unbekanntes Konto');
   }
 }
