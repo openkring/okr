@@ -555,7 +555,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
   },
   {
     key: 'swisstopo',
-    name: 'swisstopo (amtliches Gebäudeadressverzeichnis, Adresssuche, Karten)',
+    name: 'swisstopo (amtliches Gebäudeadressverzeichnis, Adress- und Ortssuche, Karten, Geländehöhen)',
     // Adresse und Datenschutzkontakt: Seite «Rechtliches» von swisstopo, geprüft am 2026-11-19.
     legalEntity: 'Bundesamt für Landestopografie swisstopo, Seftigenstrasse 264, 3084 Wabern, CH',
     // Ein Bundesamt, das den Dienst auf eigener gesetzlicher Grundlage betreibt (GeoIV), nicht in
@@ -568,19 +568,26 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     purposes: [
       'Suchen und Prüfen von Schweizer Wohnadressen beim Erfassen eines Umzugs',
       'Zuordnen bestehender Postadressen zum amtlichen Gebäudeadressverzeichnis (einmalige Übernahme und Prüfung bei jeder Änderung)',
+      'Suchen von Orten in der Schweiz',
+      'Ermitteln der Geländehöhen entlang einer aufgezeichneten Strecke',
       'Anzeigen von Landeskarten und Luftbildern',
     ],
     // Adresssuche: übermittelt wird nur Text einer Adresse (Strasse, Nummer, PLZ, Ort) als Suchbegriff —
     // nie ein Name, nie eine Personen-ID. Die Anfrage geht von unseren Cloud Functions aus, nicht vom Gerät.
+    // Ortssuche (`searchPlaces`): nur der eingegebene Suchtext, ebenfalls über unsere Cloud Functions.
+    // Geländehöhen (`getTerrainElevations`): bis zu 100 Punkte einer aufgezeichneten Strecke (`content`), wenn sie
+    // ganz in der Schweiz liegt; sonst und als Ausweg geht die Anfrage an Open-Meteo, nicht an swisstopo.
     // Karten und Luftbilder: die Kacheln (wmts.geo.admin.ch) lädt das Gerät direkt; swisstopo sieht dabei
     // die IP-Adresse und den angezeigten Kartenausschnitt (`log`).
-    dataClasses: ['contact', 'log'],
+    dataClasses: ['contact', 'content', 'log'],
     retentionText:
       'Gemäss swisstopo werden Verbindungsdaten (IP-Adresse, Zeitpunkt, Anfrage) aufgrund der gesetzlichen Pflicht (BÜPF) sechs Monate aufbewahrt; ob dies für den Geodienst gleich gilt, ist dort nicht ausdrücklich festgehalten',
     securityMeasures: [
       'Verschlüsselte Übertragung',
       'Adresssuche: Nur der Adresstext wird gesendet, ohne Namen oder Kennung der Person',
-      'Adresssuche: Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht swisstopo dabei nicht',
+      'Ortssuche: Nur der eingegebene Suchtext wird gesendet, ohne Namen oder Kennung der Person',
+      'Geländehöhen: Höchstens 100 Punkte der Strecke werden gesendet, ohne Namen, Kennung oder Zeitangaben; zwischengespeichert werden nur Distanzen und Höhen, keine Koordinaten',
+      'Adresssuche, Ortssuche und Geländehöhen: Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht swisstopo dabei nicht',
       'Karten und Luftbilder: Das Gerät lädt die Bilder direkt von swisstopo und übermittelt dabei IP-Adresse und Kartenausschnitt, aber weder Namen noch Kennung der Person',
       'Adresssuche: Antworten werden nur im Speicher der Function kurz zwischengespeichert',
     ],
@@ -597,9 +604,11 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'address/recordPostalMove',
       'replication/onAddressChange',
       'address/migratePostalResidences',
+      '_gateway/searchPlaces',
+      'elevation/getTerrainElevations',
     ],
     memberNoticeDe:
-      'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Beim Anzeigen einer Karte oder eines Luftbilds von swisstopo wurden deine IP-Adresse und der Kartenausschnitt direkt an swisstopo übermittelt. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
+      'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Bei einer Ortssuche wurde dein Suchtext, beim Ermitteln der Höhen einer aufgezeichneten Strecke wurden einzelne Punkte dieser Strecke ohne deinen Namen an swisstopo gesendet. Beim Anzeigen einer Karte oder eines Luftbilds von swisstopo wurden deine IP-Adresse und der Kartenausschnitt direkt an swisstopo übermittelt. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
   },
   {
     key: 'infomaniak',
