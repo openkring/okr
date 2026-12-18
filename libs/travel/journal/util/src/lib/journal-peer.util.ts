@@ -88,7 +88,7 @@ export function parsePeerMessage(text: string, journalKey: string): PeerMessage 
       return { t: 'vv', journalKey, vv: cleanVv(m['vv']) };
     case 'have': {
       if (typeof m['deviceId'] !== 'string' || m['deviceId'] === '') return undefined;
-      const photos = Array.isArray(m['photos']) ? (m['photos'] as unknown[]).filter((f): f is string => typeof f === 'string') : [];
+      const photos = Array.isArray(m['photos']) ? (m['photos'] as unknown[]).filter((f): f is string => typeof f === 'string' && FILE_NAME.test(f)) : [];
       return { t: 'have', journalKey, deviceId: m['deviceId'], vv: cleanVv(m['vv']), photos };
     }
     case 'records':

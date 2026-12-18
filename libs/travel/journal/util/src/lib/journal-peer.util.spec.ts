@@ -143,8 +143,8 @@ describe('have receipts', () => {
   });
 
   it('drops non-string photo names and negative seqs', () => {
-    const text = JSON.stringify({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: { d1: -1 }, photos: ['a', 3] });
-    expect(parsePeerMessage(text, 'j')).toEqual({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: {}, photos: ['a'] });
+    const text = JSON.stringify({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: { d1: -1 }, photos: ['a.jpg', 3, 'a.png', '../x.jpg'] });
+    expect(parsePeerMessage(text, 'j')).toEqual({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: {}, photos: ['a.jpg'] });
   });
 
   it('drops a have message without a device id', () => {

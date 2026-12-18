@@ -174,6 +174,8 @@ export class JournalPeerService {
     switch (message.t) {
       case 'vv':
         await this.sendRecords(peerId, missingFor(ctx.changes(), ctx.journalKey, message.vv));
+        // the peer's own vector is a receipt too (also from older peers, and on a reconnect with nothing new)
+        await this.recordReceipt(peerId, ctx.journalKey, message.vv);
         return;
       case 'records': {
         const wellFormed = acceptPeerRecords(message.records, ctx.journalKey, Date.now());
@@ -184,7 +186,7 @@ export class JournalPeerService {
         this.statusSignal.update((s) => ({ ...s, received: s.received + accepted.length }));
         await ctx.onRecordsStored();
         // receipt: tell the sender how far this iPad now holds its records
-        await this.send(peerId, { t: 'have', journalKey: ctx.journalKey, deviceId: this.identity.deviceId(), vv: versionVector(ctx.changes(), ctx.journalKey), photos: [] });
+        await this.send(peerId, { t: 'have', journalKey: ctx.journalKey, deviceId: this.identity.deviceId(), vv: versionVector(ctx.changes(), ctx.journalKey), photos: [] }).catch(() => undefined);
         await this.requestPhotos(peerId); // new image records name files this iPad does not have yet
         // records were dropped while this page changed the authors (an earlier page held a new co-author's records):
         // a fresh vector makes the peer offer them again now, without waiting for the next connection
@@ -198,10 +200,8 @@ export class JournalPeerService {
         // a `have` is only about the sender's own store: never forwarded, and ignored when it names another device
         const peer = this.peerInfos.get(peerId);
         if (!peer || !acceptHave(message.deviceId, peer.deviceId)) return;
-        const atMs = Date.now();
-        await this.db.notePeerReceipt(ctx.journalKey, message.deviceId, peer.name, heldOwnSeq(message.vv, this.identity.deviceId()), atMs);
+        await this.recordReceipt(peerId, ctx.journalKey, message.vv);
         await this.db.notePeerPhotos(ctx.journalKey, message.photos);
-        this.lastExchangeSignal.set({ name: peer.name, atMs });
         return;
       }
       case 'lock':
@@ -213,6 +213,15 @@ export class JournalPeerService {
         return;
       }
     }
+  }
+
+  /** Stores that the connected peer holds this device's records up to `vv`, and shows it as the last exchange. */
+  private async recordReceipt(peerId: string, journalKey: string, vv: Record<string, number>): Promise<void> {
+    const peer = this.peerInfos.get(peerId);
+    if (!peer) return;
+    const atMs = Date.now();
+    await this.db.notePeerReceipt(journalKey, peer.deviceId, peer.name, heldOwnSeq(vv, this.identity.deviceId()), atMs);
+    this.lastExchangeSignal.set({ name: peer.name, atMs });
   }
 
   private async requestPhotos(peerId: string): Promise<void> {
