@@ -49,14 +49,21 @@ export function advanceCursor(cursorMs: number | undefined, storedUploadTimes: n
 /**
  * What a failed record upload means. A record is only ever created, so `permission-denied` on a record
  * that already exists is a retry after a lost response: it counts as uploaded. Denied on a missing record
- * means «not (yet) allowed» — the journal is not materialised or the person is no author: stop this journal
- * for this round. Anything else (offline, quota) is retried in the next round.
+ * means «not (yet) allowed»: while the journal doc is missing too, the journal is not materialised yet —
+ * stop this journal for this round (the caller retries once); when the journal exists, only this record is
+ * refused — skip it for this round, it stays pending. Anything else (offline, quota) is retried in the next round.
  */
-export type UploadOutcome = 'uploaded' | 'stop' | 'retry';
+export type UploadOutcome = 'uploaded' | 'stop' | 'skip' | 'retry';
 
-export function classifyUploadError(code: string | undefined, existsOnServer: boolean): UploadOutcome {
+export function classifyUploadError(code: string | undefined, existsOnServer: boolean, journalOnServer: boolean): UploadOutcome {
   if (existsOnServer) return 'uploaded';
-  return code === 'permission-denied' ? 'stop' : 'retry';
+  if (code !== 'permission-denied') return 'retry';
+  return journalOnServer ? 'skip' : 'stop';
+}
+
+/** The records still to upload this round: not in a stopped journal and not skipped (refused) this round. */
+export function nextPending(pending: JournalChange[], stopped: Set<string>, skipped: Set<string>): JournalChange[] {
+  return pending.filter((c) => !stopped.has(c.journalKey) && !skipped.has(c.id));
 }
 
 /** The file name of a device path (`journals/<jk>/<uuid>-400.jpg` → `<uuid>-400.jpg`). */

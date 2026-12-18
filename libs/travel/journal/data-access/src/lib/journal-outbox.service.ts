@@ -351,7 +351,7 @@ export class JournalOutboxService {
           } catch (recordError) {
             if (isOfflineError(recordError)) throw recordError;
             const exists = await withTimeout(getDocFromServer(doc(this.firestore, JournalChangeCollection, c.id))).then((s) => s.exists(), () => false);
-            if (classifyUploadError(errorCode(recordError), exists) !== 'uploaded') throw recordError;
+            if (classifyUploadError(errorCode(recordError), exists, false) !== 'uploaded') throw recordError;
           }
         }
       }

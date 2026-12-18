@@ -8,7 +8,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { FIRESTORE, ensureAppCheckToken, activeFirebaseApp } from '@okr/shared-config';
 import { DiaryWeather, JournalChange, JournalChangeCollection, JournalCollection } from '@okr/shared-models';
 import {
-  acceptRecord, advanceCursor, remoteChangeOf, withCheckedBases, classifyUploadError, DOWNLOAD_PAGE, downloadStart, JournalPhotoMode, pagesOf, pendingVideoStats, shouldRefreshPeerSecret, uploadOrder, UPLOAD_PAGE,
+  acceptRecord, advanceCursor, remoteChangeOf, withCheckedBases, classifyUploadError, DOWNLOAD_PAGE, downloadStart, JournalPhotoMode, nextPending, pagesOf, pendingVideoStats, shouldRefreshPeerSecret, uploadOrder, UPLOAD_PAGE,
 } from '@okr/travel-journal-util';
 
 import { JournalDb, RemoteChange } from './journal-db';
@@ -45,6 +45,8 @@ export interface JournalSyncStatus {
   pendingVideoBytes: number;
   lastSyncAt?: number;
   error: string;
+  /** Records refused by the server in the last round (skipped, still pending). */
+  skippedRecords: number;
 }
 
 const CALL_TIMEOUT_MS = 30_000;
@@ -79,7 +81,7 @@ export class JournalSyncService {
   private readonly peerSecretFetchedAt = new Map<string, number>();
   private readonly identity = inject(JournalIdentityService);
   private readonly firestore = inject(FIRESTORE);
-  private readonly statusSignal = signal<JournalSyncStatus>({ state: 'idle', pendingRecords: 0, pendingPhotos: 0, pendingVideos: 0, pendingVideoBytes: 0, error: '' });
+  private readonly statusSignal = signal<JournalSyncStatus>({ state: 'idle', pendingRecords: 0, pendingPhotos: 0, pendingVideos: 0, pendingVideoBytes: 0, error: '', skippedRecords: 0 });
   private running?: Promise<void>;
 
   public readonly status = this.statusSignal.asReadonly();
@@ -119,12 +121,13 @@ export class JournalSyncService {
 
   private async uploadRecords(ctx: JournalSyncContext): Promise<void> {
     const stopped = new Set<string>(); // journals not (yet) accepted this round
+    const skipped = new Set<string>(); // records the server refused this round; they stay pending
     let retried = false;
     for (;;) {
-      const pending = (await this.db.pendingUploads(UPLOAD_PAGE * 5)).filter((c) => !stopped.has(c.journalKey));
+      const pending = nextPending(await this.db.pendingUploads(UPLOAD_PAGE * 5), stopped, skipped);
       if (pending.length === 0) {
         // a new journal stops after its own create record: give the function a moment, then try once more
-        if (stopped.size === 0 || retried) return;
+        if (stopped.size === 0 || retried) { this.patch({ skippedRecords: skipped.size }); return; }
         retried = true;
         stopped.clear();
         await new Promise((resolve) => setTimeout(resolve, NEW_JOURNAL_RETRY_MS));
@@ -134,14 +137,14 @@ export class JournalSyncService {
       for (const c of pending) byJournal.set(c.journalKey, [...(byJournal.get(c.journalKey) ?? []), c]);
       for (const [journalKey, changes] of byJournal) {
         for (const page of pagesOf(changes, UPLOAD_PAGE)) {
-          if (!(await this.uploadPage(page, ctx))) { stopped.add(journalKey); break; }
+          if (!(await this.uploadPage(page, ctx, skipped))) { stopped.add(journalKey); break; }
         }
       }
     }
   }
 
-  /** False when the journal does not accept records yet (stop it for this round). */
-  private async uploadPage(page: JournalChange[], ctx: JournalSyncContext): Promise<boolean> {
+  /** False when the journal does not accept records yet (stop it for this round). A refused record of an existing journal goes into `skipped`. */
+  private async uploadPage(page: JournalChange[], ctx: JournalSyncContext, skipped: Set<string>): Promise<boolean> {
     const docOf = (c: JournalChange) => ({ ...c, tenants: [ctx.tenantId], uploadedAt: serverTimestamp() });
     try {
       const batch = writeBatch(this.firestore);
@@ -152,6 +155,7 @@ export class JournalSyncService {
     } catch (error) {
       if (isOffline(error)) throw error;
       // one record already there (a lost response) or not yet allowed: decide record by record
+      let journalOnServer: boolean | undefined; // read once per page, only after a refusal
       for (const c of page) {
         try {
           await withTimeout(setDoc(doc(this.firestore, JournalChangeCollection, c.id), docOf(c)));
@@ -160,8 +164,13 @@ export class JournalSyncService {
           if (isOffline(recordError)) throw recordError;
           const exists = await withTimeout(getDocFromServer(doc(this.firestore, JournalChangeCollection, c.id)))
             .then((snap) => snap.exists(), () => false);
-          const outcome = classifyUploadError(errorCode(recordError), exists);
+          if (!exists && errorCode(recordError) === 'permission-denied') {
+            journalOnServer ??= await withTimeout(getDocFromServer(doc(this.firestore, JournalCollection, c.journalKey)))
+              .then((snap) => snap.exists(), () => false);
+          }
+          const outcome = classifyUploadError(errorCode(recordError), exists, journalOnServer ?? false);
           if (outcome === 'uploaded') await this.db.markUploaded([c.id], Date.now());
+          else if (outcome === 'skip') skipped.add(c.id);
           else if (outcome === 'stop') return false;
           else throw recordError;
         }

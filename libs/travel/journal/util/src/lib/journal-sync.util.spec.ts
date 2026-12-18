@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceCursor, allPhotoFiles, classifyUploadError, CURSOR_OVERLAP_MS, downloadStart, pagesOf, parsePhotoMode, photoFileName, publishedPhotoFiles,
-  remoteChangeOf, retryWithBackoff, PEER_SECRET_REFRESH_MS, shouldRefreshPeerSecret,
+  nextPending, remoteChangeOf, retryWithBackoff, PEER_SECRET_REFRESH_MS, shouldRefreshPeerSecret,
 } from './journal-sync.util';
 import { formatHlc } from './journal-hlc.util';
 import { FootprintView, ImageView } from './journal-view.util';
@@ -23,10 +23,19 @@ describe('journal sync util', () => {
     expect(pages.flat()).toEqual(records);
   });
 
-  it('an existing record counts as uploaded', () => {
-    expect(classifyUploadError('permission-denied', true)).toBe('uploaded');
-    expect(classifyUploadError('permission-denied', false)).toBe('stop');
-    expect(classifyUploadError('unavailable', false)).toBe('retry');
+  it('exists → uploaded', () => expect(classifyUploadError('permission-denied', true, true)).toBe('uploaded'));
+  it('denied, journal missing → stop', () => expect(classifyUploadError('permission-denied', false, false)).toBe('stop'));
+  it('denied, journal there → skip', () => expect(classifyUploadError('permission-denied', false, true)).toBe('skip'));
+  it('other → retry', () => expect(classifyUploadError('internal', false, true)).toBe('retry'));
+  it('unavailable, journal missing → retry', () => expect(classifyUploadError('unavailable', false, false)).toBe('retry'));
+
+  it('skips a refused record whose author is missing on the server, keeps it pending', () => {
+    const rec = (id: string, journalKey: string) => ({ id, journalKey }) as never;
+    const pending = [rec('a', 'j1'), rec('b', 'j1'), rec('c', 'j2')];
+    expect(nextPending(pending, new Set(), new Set(['b'])).map((c) => c.id)).toEqual(['a', 'c']);
+    expect(nextPending(pending, new Set(['j2']), new Set(['b'])).map((c) => c.id)).toEqual(['a']);
+    // the next round starts with a fresh skipped set: the record is offered again
+    expect(nextPending(pending, new Set(), new Set()).map((c) => c.id)).toEqual(['a', 'b', 'c']);
   });
 
   it('cursor advances only past stored pages', () => {
