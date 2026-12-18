@@ -4,7 +4,10 @@ import type { SecurityEventHistoryEntry, SecurityEventModel } from '@okr/shared-
 import { FakeFirestore } from './testing/firestore-fake';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
-vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
+vi.mock('firebase-admin/firestore', async () => ({
+  getFirestore: () => dbRef.current,
+  FieldValue: (await import('./testing/firestore-fake')).FakeFieldValue,
+}));
 
 import { MAX_ACTIVITY_KEYS, dedupeKeyOf, raiseEvent } from './events';
 import type { RaiseEventInput } from './events';
@@ -249,5 +252,21 @@ describe('raiseEvent with a forced severity', () => {
     await raiseEvent(input({ score: 50, severity: 'info' }));
     const r = await raiseEvent(input({ score: 70 }));
     expect(r.severity).toBe('medium');
+  });
+
+  it('a later raise without it drops the observeOnly marker and keeps the other details', async () => {
+    const observeOnly = { fields: { uid: 'u1', details: { functions: 'a', observeOnly: 'true' } } };
+    await raiseEvent(input({ type: 'callDenied', score: 50, severity: 'info', ...observeOnly }));
+    await raiseEvent(input({ type: 'callDenied', score: 70, fields: { uid: 'u1', details: { functions: 'b' } } }));
+    const [e] = events();
+    expect(e.severity).toBe('medium');
+    expect(e.details).toEqual({ functions: 'a' });
+  });
+
+  it('a later raise with it keeps the observeOnly marker', async () => {
+    const observeOnly = { fields: { uid: 'u1', details: { observeOnly: 'true' } } };
+    await raiseEvent(input({ type: 'callDenied', score: 50, severity: 'info', ...observeOnly }));
+    await raiseEvent(input({ type: 'callDenied', score: 50, severity: 'info', ...observeOnly }));
+    expect(events()[0].details).toEqual({ observeOnly: 'true' });
   });
 });

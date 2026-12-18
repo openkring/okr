@@ -6,6 +6,9 @@
 //   when its count grew. The hour is that of the subject's newest doc, as in the event's dedupe key.
 // - Observe-only (spec change 5): for 14 days after the first run of this step (`deniedObserveSince` on the health
 //   doc, set once) the events get severity `info`, `details.observeOnly: 'true'` and no push.
+// - The uid and the ip docs are read one by one, each with its own limit: a flood of rotating addresses must not
+//   push out a member (as Plan B's counter groups). The field is `denyBy`, not `by`, so Plan B's `by == 'ip'` read
+//   never sees a denial doc.
 // - Logs carry error codes only, never a uid or IP.
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -21,15 +24,16 @@ import { raiseAndNotify } from './raise-and-notify';
 import { forEachInTime, reportTruncated, SWEEP_NAME, takeTurns, throwCollected } from './sweep-step';
 import type { SweepContext } from './sweep-step';
 
-/** Denial counter docs read per run (spec §4.8: every read is bounded). */
+/** Denial counter docs read per run and group (spec §4.8: every read is bounded). */
 export const DENIAL_COUNTER_LIMIT = 2000;
 /** D2–D4 raise observe-only for this long after the first run of the step. */
 export const OBSERVE_MS = 14 * 24 * 60 * 60 * 1000;
 const WINDOW_MS = 60 * 60_000;
 /** labels named in `details.functions` */
 const MAX_FUNCTIONS = 10;
-/** its name in the health doc */
-const READ_NAME = 'deniedCounters';
+type DenyBy = 'uid' | 'ip';
+/** each group's name in the health doc */
+const READ_NAMES: Readonly<Record<DenyBy, string>> = { uid: 'deniedUid', ip: 'deniedIp' };
 
 type BaseRule = Extract<DenialRuleId, 'deniedBurst' | 'notFoundProbe' | 'unauthBurst'>;
 
@@ -53,7 +57,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typ
 export function denialSubjects(docs: readonly Record<string, unknown>[]): DenialSubject[] {
   const out = new Map<string, DenialSubject>();
   for (const doc of docs) {
-    const by = doc['by'];
+    const by = doc['denyBy'];
     if (doc['kind'] !== 'callDenied' || (by !== 'uid' && by !== 'ip')) continue;
     const subject = doc[by];
     const updatedAt = typeof doc['updatedAt'] === 'string' ? doc['updatedAt'] : '';
@@ -91,9 +95,10 @@ const claimKeyOf = (s: DenialSubject, rule: BaseRule): string =>
 
 const ruleCount = (s: DenialSubject, rule: BaseRule): number => totalOf(s.counts[BASE_RULES[rule]]);
 
-async function readDenialCounters(since: Date): Promise<{ docs: Record<string, unknown>[]; truncated: boolean }> {
+/** The denial docs of one group updated at or after `since`, newest first. Index: kind, denyBy, updatedAt DESC. */
+async function readDenialCounters(by: DenyBy, since: Date): Promise<{ docs: Record<string, unknown>[]; truncated: boolean }> {
   const snap = await getFirestore().collection(SecurityCountersCollection)
-    .where('kind', '==', 'callDenied').where('updatedAt', '>=', since.toISOString())
+    .where('kind', '==', 'callDenied').where('denyBy', '==', by).where('updatedAt', '>=', since.toISOString())
     .orderBy('updatedAt', 'desc').limit(DENIAL_COUNTER_LIMIT + 1).get();
   return { docs: snap.docs.slice(0, DENIAL_COUNTER_LIMIT).map((d) => d.data() ?? {}), truncated: snap.docs.length > DENIAL_COUNTER_LIMIT };
 }
@@ -180,8 +185,19 @@ export async function checkDenials({ now, deadline, report }: SweepContext): Pro
   }
   const observeOnly = now.getTime() < since + OBSERVE_MS;
 
-  const { docs, truncated } = await readDenialCounters(new Date(now.getTime() - WINDOW_MS));
-  if (truncated) reportTruncated(report, READ_NAME, DENIAL_COUNTER_LIMIT);
+  // one group failing leaves the other evaluated (as Plan B's counter groups)
+  const windowStart = new Date(now.getTime() - WINDOW_MS);
+  const docs: Record<string, unknown>[] = [];
+  for (const by of ['uid', 'ip'] as const) {
+    try {
+      const read = await readDenialCounters(by, windowStart);
+      if (read.truncated) reportTruncated(report, READ_NAMES[by], DENIAL_COUNTER_LIMIT);
+      docs.push(...read.docs);
+    } catch (error) {
+      logger.error(`${SWEEP_NAME}: reading ${READ_NAMES[by]} failed (${safeErrorCode(error)})`);
+      errors.push(error);
+    }
+  }
 
   // D5 only adds to a finding: a subject without a base rule is never looked up
   const findings = denialSubjects(docs).filter((s) => s.at && evaluateDenials(s, { suspicious: false }).rules.some(isBaseRule));

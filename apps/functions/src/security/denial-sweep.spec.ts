@@ -30,6 +30,7 @@ vi.mock('./geo', () => ({
 vi.unmock('./denials');
 
 import { checkDenials, DENIAL_COUNTER_LIMIT, OBSERVE_MS } from './denial-sweep';
+import { countAttempt, COUNTER_LIMITS, readCounters } from './counters';
 import { denialCounterId, recordDenial } from './denials';
 import type { Denial } from './denials';
 import { networkOf } from './network-of';
@@ -100,15 +101,57 @@ describe('checkDenials: the window', () => {
     expect(pushMock.notify).toHaveBeenCalledTimes(2);
   });
 
-  it('reports a truncated read and evaluates the newest docs', async () => {
-    for (let i = 0; i <= DENIAL_COUNTER_LIMIT; i++) {
-      db.seed(`${SecurityCountersCollection}/${denialCounterId('ip', `198.51.100.${i}`, '2026121810')}`, {
-        kind: 'callDenied', by: 'ip', ip: `x${i}`, hour: '2026121810', n: { 'not-found': { tripList: 1 } },
-        updatedAt: new Date(minutesAgo(5).getTime() + i).toISOString(),
+  /** `n` anonymous denial docs, one per address, newer than every other denial of the test */
+  const floodIps = (n: number): void => {
+    for (let i = 0; i < n; i++) {
+      db.seed(`${SecurityCountersCollection}/${denialCounterId('ip', `x${i}`, '2026121810')}`, {
+        kind: 'callDenied', denyBy: 'ip', ip: `x${i}`, hour: '2026121810', n: { 'not-found': { tripList: 1 } },
+        updatedAt: new Date(minutesAgo(1).getTime() + i).toISOString(),
       });
     }
+  };
+
+  it('reports a truncated ip group by its own name', async () => {
+    floodIps(DENIAL_COUNTER_LIMIT + 1);
     await checkDenials(ctx());
-    expect(report).toHaveBeenCalledWith('deniedCounters', 'truncated');
+    expect(report).toHaveBeenCalledWith('deniedIp', 'truncated');
+    expect(report).not.toHaveBeenCalledWith('deniedUid', 'truncated');
+  });
+
+  it('still sees a uid doc when the ip group is truncated', async () => {
+    await deny(20, {}, minutesAgo(10)); // older than every flood doc
+    floodIps(DENIAL_COUNTER_LIMIT + 1);
+    await checkDenials(ctx());
+    expect(report).toHaveBeenCalledWith('deniedIp', 'truncated');
+    expect(events()).toHaveLength(1);
+    expect(events()[0]).toMatchObject({ uid: 'u1', rules: ['notFoundProbe'], count: 20 });
+  });
+
+  it('raises the same count again in a later hour (the claim is per hour)', async () => {
+    observed();
+    await deny(20, {}, minutesAgo(5)); // 10:10
+    await checkDenials(ctx());
+    expect(events()).toHaveLength(1);
+    const later = minutesAgo(-60); // 11:15
+    await deny(20, {}, minutesAgo(5, later)); // 11:10, the 10:10 doc is out of the window
+    await checkDenials(ctx(later));
+    expect(events()).toHaveLength(2);
+    expect(events().map((e) => e.count)).toEqual([20, 20]);
+    expect(pushMock.notify).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('denial docs and the attempt counters of Plan B', () => {
+  it('keeps 450 anonymous denial docs out of the ip burst read', async () => {
+    const since = minutesAgo(70).toISOString();
+    await countAttempt({ kind: 'loginFailed', account: '', known: false, ip: '192.0.2.9', loginName: '' }, minutesAgo(30));
+    for (let i = 0; i < COUNTER_LIMITS.ip + 50; i++) {
+      await recordDenial(denial({ uid: '', code: 'unauthenticated', ip: `198.51.${i >> 8}.${i & 255}` }), minutesAgo(5));
+    }
+    const { docs, truncated } = await readCounters('ip', since);
+    expect(truncated).toBe(false);
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({ kind: 'loginFailed', by: 'ip' });
   });
 });
 

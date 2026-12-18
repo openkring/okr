@@ -2,9 +2,10 @@
 // answer of a callable is counted in an hourly doc of `security-counters`, one write per denial:
 //
 //   callDenied_<by>_<hash16(subject)>_<yyyyMMddHH>  (by = uid for a signed-in caller, else ip, IPv6 per /64)
-//   { kind: 'callDenied', by, uid? | ip?, hour, n: { <code>: { <label>: count } }, imp?: true, updatedAt, expireAt }
+//   { kind: 'callDenied', denyBy, uid? | ip?, hour, n: { <code>: { <label>: count } }, imp?: true, updatedAt, expireAt }
 //
-// The sweep reads these docs for D2–D6 (index kind, updatedAt DESC). D1 is immediate: a signed-in caller refused
+// `denyBy` (uid | ip), not `by`: Plan B's attempt counters read `by == 'ip'` from the same collection, and a flood
+// of denial docs must not crowd them out. The sweep reads these docs for D2–D6 (index kind, denyBy, updatedAt DESC). D1 is immediate: a signed-in caller refused
 // (`permission-denied`) on an admin callable (ADMIN_CALLABLES) raises a `callDenied` event and pushes.
 // `recordDenial` resolves within ACTIVITY_CHECK_BUDGET_MS and never throws: it only delays a denial.
 import { FieldPath, FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -14,7 +15,7 @@ import type { DenialCode } from '@okr/security-event-util';
 import { SecurityCountersCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { ADMIN_CALLABLES } from './admin-callables';
-import { tenantOf } from './admin-action';
+import { userOf } from './admin-action';
 import { takeoverWithin24hOf, withinBudget } from './activity-check';
 import { hash16 } from './counters';
 import { utcHourOf } from './events';
@@ -48,7 +49,7 @@ async function count(d: Denial, now: Date): Promise<void> {
   const hour = utcHourOf(now);
   const data = {
     kind: 'callDenied',
-    by,
+    denyBy: by,
     [by]: subject,
     hour,
     n: { [d.code]: { [d.label]: FieldValue.increment(1) } },
@@ -57,21 +58,25 @@ async function count(d: Denial, now: Date): Promise<void> {
     expireAt: Timestamp.fromMillis(now.getTime() + COUNTER_TTL_MS),
   };
   // mergeFields: the label is one field name (a FieldPath segment), never parsed as a dotted path
-  const fields: (string | FieldPath)[] = ['kind', 'by', by, 'hour', 'updatedAt', 'expireAt', new FieldPath('n', d.code, d.label)];
+  const fields: (string | FieldPath)[] = ['kind', 'denyBy', by, 'hour', 'updatedAt', 'expireAt', new FieldPath('n', d.code, d.label)];
   if (d.impersonated) fields.push('imp');
   await getFirestore().collection(SecurityCountersCollection).doc(denialCounterId(by, subject, hour)).set(data, { mergeFields: fields });
 }
 
-/** D1: a signed-in caller refused on an admin callable. D5 from the takeover lookup (false on failure), D6 from the token. */
+/**
+ * D1: a signed-in caller refused on an admin callable. D5 from the takeover lookup (false on failure), D6 from the
+ * token. The one read of users/{uid} gives the tenant (when the denial has none), the person and the login name.
+ */
 async function raiseAdminDenial(d: Denial, now: Date): Promise<void> {
   const uid = d.uid.slice(0, MAX_ID);
-  const [suspicious, tenantId] = await Promise.all([
+  const [suspicious, user] = await Promise.all([
     takeoverWithin24hOf(uid, now).catch((error: unknown) => {
       logger.warn(`recordDenial: reading the events failed (${safeErrorCode(error)})`);
       return false;
     }),
-    d.tenantId ? Promise.resolve(d.tenantId) : tenantOf(uid),
+    userOf(uid),
   ]);
+  const tenantId = d.tenantId || user.tenantId;
   const r = evaluateAdminDenial({ suspicious, impersonated: d.impersonated });
   await raiseAndNotify({
     type: 'callDenied',
@@ -81,7 +86,7 @@ async function raiseAdminDenial(d: Denial, now: Date): Promise<void> {
     score: r.score,
     activityKey: '',
     fields: {
-      uid, ip: d.ip,
+      uid, ip: d.ip, personKey: user.personKey, loginName: user.loginName,
       details: { functions: d.label, codes: d.code, ...(d.impersonated ? { impersonated: 'true' } : {}) },
     },
   });

@@ -4,7 +4,7 @@
 // written in one transaction, so two concurrent raises end in one doc. Once that event is handled,
 // later raises in the hour aggregate into one follow-up event (`followUpKey` on the keyed doc).
 import { createHash } from 'node:crypto';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { severityAtLeast, severityOf } from '@okr/security-event-util';
 import { SecurityEventCollection, SecurityEventHistoryCollection, SecurityEventModel } from '@okr/shared-models';
@@ -87,7 +87,9 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
       if (!activityKeys.includes(input.activityKey)) activityKeys.push(input.activityKey);
       if (activityKeys.length > MAX_ACTIVITY_KEYS) activityKeys.splice(0, activityKeys.length - MAX_ACTIVITY_KEYS);
       const rules = [...new Set([...(prev.rules ?? []), ...input.rules])];
-      tx.update(target, { count, score, severity, activityKeys, rules });
+      // a raise that scores normally ends the observe-only marker of the open event (spec 1.228 change 5)
+      const scored = input.severity === undefined && prev.details?.['observeOnly'] !== undefined;
+      tx.update(target, { count, score, severity, activityKeys, rules, ...(scored ? { 'details.observeOnly': FieldValue.delete() } : {}) });
       return { eventKey: target.id, created: false, severity, prevCount: prev.count ?? 1, prevScore: prev.score ?? 0, count, score };
     }
 

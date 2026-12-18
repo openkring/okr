@@ -120,6 +120,9 @@ export function pushBodyOf(event: SecurityEventModel, personName: string, writer
     case 'groupAdminChanged': return `Gruppenleitung geändert durch ${tidy(writerName) || 'ein unbekanntes Konto'}`;
     case 'credentialChanged': return `Zugangsdaten geändert: ${wer(event, personName)}`;
     case 'adminAction': return `Admin-Aktion ${tidy(event.details?.['action'] ?? '') || 'unbekannt'}: ${wer(event, personName)}`;
+    case 'callDenied': return event.rules.includes('deniedAdminCall')
+      ? `Admin-Funktion verweigert: ${deniedWer(event, personName)}`
+      : `Viele abgewiesene Aufrufe: ${event.count ?? 0} in einer Stunde, ${deniedWer(event, personName)}`;
     case 'detectionDown': return event.rules.includes('overload')
       ? 'Die Sicherheitsüberwachung war überlastet, einzelne Vorgänge wurden nicht geprüft'
       : 'Die Sicherheitsüberwachung läuft nicht mehr';
@@ -130,6 +133,14 @@ export function pushBodyOf(event: SecurityEventModel, personName: string, writer
 /** The actor of an activity finding: the person, else the login name, else a generic phrase (never the uid). */
 function wer(event: SecurityEventModel, personName: string): string {
   return tidy(personName) || tidy(event.loginName ?? '') || 'ein unbekanntes Konto';
+}
+
+/**
+ * Who a denied call concerns: the person only. The login name of a denial is the login email, and the subject of
+ * an anonymous one is its network: neither is printed.
+ */
+function deniedWer(event: SecurityEventModel, personName: string): string {
+  return tidy(personName) || (event.uid ? 'ein unbekanntes Konto' : 'eine Netzwerkadresse');
 }
 
 function sessionBodyOf(event: SecurityEventModel, personName: string): string {

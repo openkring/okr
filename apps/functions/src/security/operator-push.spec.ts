@@ -179,6 +179,26 @@ describe('pushBodyOf for counted findings', () => {
     expect(b('loginFailedBurst', { loginName: ' \n\t ' })).toContain('einem unbekannten Netz');
   });
 
+  it('names a denied admin function after the person, and a count of refused calls otherwise', () => {
+    expect(b('callDenied', { uid: 'u9', rules: ['deniedAdminCall'], count: 1 }, 'Anna Muster')).toBe('Admin-Funktion verweigert: Anna Muster');
+    expect(b('callDenied', { uid: 'u9', rules: ['deniedBurst', 'deniedAdminCall'] }, 'Anna Muster')).toBe('Admin-Funktion verweigert: Anna Muster');
+    expect(b('callDenied', { uid: 'u9', rules: ['deniedBurst', 'deniedAfterSuspicious'] }, 'Anna Muster'))
+      .toBe('Viele abgewiesene Aufrufe: 12 in einer Stunde, Anna Muster');
+    expect(b('callDenied', { uid: '', ip: '203.0.113.0', rules: ['unauthBurst'] })).toBe('Viele abgewiesene Aufrufe: 12 in einer Stunde, eine Netzwerkadresse');
+  });
+
+  it('never prints the uid, the login email or the IP of a denied call', () => {
+    const admin = b('callDenied', { uid: 'secretUid123', loginName: 'anna@example.ch', ip: '203.0.113.5', rules: ['deniedAdminCall'] });
+    expect(admin).toBe('Admin-Funktion verweigert: ein unbekanntes Konto');
+    const anon = b('callDenied', { uid: '', loginName: 'anna@example.ch', ip: '2001:db8:1:2::', rules: ['notFoundProbe'] });
+    for (const body of [admin, anon]) {
+      expect(body).not.toContain('secretUid123');
+      expect(body).not.toContain('anna@example.ch');
+      expect(body).not.toMatch(/203\.0\.113|2001:db8/);
+      expect(body).not.toContain('Ungewöhnliche Sitzung');
+    }
+  });
+
   it('keeps the session text for every other type', () => {
     expect(b('signInForeign', { country: 'DE', asnOrg: 'Telekom' }, 'Anna Muster')).toBe('Ungewöhnliche Sitzung: Anna Muster aus Deutschland (Telekom)');
     expect(b('unusualSession', { uid: 'u9', loginName: 'anna' })).toContain('Ungewöhnliche Sitzung: anna aus');

@@ -11,7 +11,8 @@
 // the other's write — is the same. A `readOnly` transaction (a consistent snapshot on the server)
 // is modelled the same way: it reruns until its reads were not changed underneath it.
 // Writes understand nested maps (`set(..., { merge: true })` merges them key by key, like the server)
-// and the `FieldValue` sentinels `increment` and `arrayUnion` — mock `FieldValue` with `FakeFieldValue`.
+// and the `FieldValue` sentinels `increment`, `arrayUnion` and `delete` — mock `FieldValue` with `FakeFieldValue`.
+// An `update` key with a dot (`details.observeOnly`) is a field path into nested maps, like the server.
 // A doc `set(data, { mergeFields })` writes only the listed fields (strings are dotted paths, a `FieldPath`
 // — mock it with `FakeFieldPath` — keeps its segments literal), and fails when `data` lacks one, like the server.
 // `holdCommits(n)` makes the first n attempts wait at commit until all n have finished reading,
@@ -58,8 +59,9 @@ function matches(value: unknown, op: Op, expected: unknown): boolean {
 
 /** Stand-in for `FieldValue`: only the sentinels the security functions use. */
 export class FakeFieldValue {
-  private constructor(public readonly kind: 'increment' | 'arrayUnion', public readonly arg: number | unknown[]) {}
+  private constructor(public readonly kind: 'increment' | 'arrayUnion' | 'delete', public readonly arg: number | unknown[]) {}
   public static increment(n: number): FakeFieldValue { return new FakeFieldValue('increment', n); }
+  public static delete(): FakeFieldValue { return new FakeFieldValue('delete', []); }
   public static arrayUnion(...items: unknown[]): FakeFieldValue { return new FakeFieldValue('arrayUnion', items); }
   public applyTo(prev: unknown): unknown {
     if (this.kind === 'increment') return (typeof prev === 'number' ? prev : 0) + (this.arg as number);
@@ -95,9 +97,25 @@ function cloneValue<T>(value: T): T {
 function applyWrite(prev: Data | undefined, incoming: Data, merge: boolean): Data {
   const out: Data = merge && prev ? cloneValue(prev) : {};
   for (const [k, v] of Object.entries(incoming)) {
-    if (v instanceof FakeFieldValue) out[k] = v.applyTo(out[k]);
+    if (v instanceof FakeFieldValue && v.kind === 'delete') delete out[k];
+    else if (v instanceof FakeFieldValue) out[k] = v.applyTo(out[k]);
     else if (isPlainObject(v)) out[k] = applyWrite(merge && isPlainObject(out[k]) ? out[k] : undefined, v, merge);
     else out[k] = cloneValue(v);
+  }
+  return out;
+}
+
+/** An update's dotted keys (`details.observeOnly`) as nested maps: the server reads them as field paths. */
+function nestDottedKeys(data: Data): Data {
+  const out: Data = {};
+  for (const [k, v] of Object.entries(data)) {
+    const segs = k.split('.');
+    let dst = out;
+    for (const seg of segs.slice(0, -1)) {
+      if (!isPlainObject(dst[seg])) dst[seg] = {};
+      dst = dst[seg] as Data;
+    }
+    dst[segs[segs.length - 1]] = v;
   }
   return out;
 }
@@ -143,7 +161,7 @@ export class FakeDocRef {
   }
   public async update(data: Data): Promise<void> {
     if (!this.db.read(this.path)) throw new Error(`NOT_FOUND: ${this.path}`);
-    this.db.write(this.path, data, true);
+    this.db.write(this.path, nestDottedKeys(data), true);
   }
   public async delete(): Promise<void> { this.db.remove(this.path); }
 }
@@ -352,7 +370,7 @@ export class FakeFirestore {
       if (w.kind === 'delete') this.remove(w.path);
       else if (w.kind === 'update') {
         if (!this.read(w.path)) throw new Error(`NOT_FOUND: ${w.path}`);
-        this.write(w.path, w.data, true);
+        this.write(w.path, nestDottedKeys(w.data), true);
       } else if (w.kind === 'create') {
         if (this.read(w.path)) throw new Error(`ALREADY_EXISTS: ${w.path}`);
         this.write(w.path, w.data, false);

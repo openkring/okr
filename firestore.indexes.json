@@ -4017,6 +4017,10 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "denyBy",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "updatedAt",
           "order": "DESCENDING"
         }

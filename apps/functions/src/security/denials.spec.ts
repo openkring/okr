@@ -45,7 +45,7 @@ beforeEach(() => {
   dbRef.current = db;
   raiseMock.raise.mockReset().mockResolvedValue(undefined);
   log.warn.mockReset();
-  db.seed(`${UserCollection}/u1`, { tenants: ['kring'], personKey: 'p1' });
+  db.seed(`${UserCollection}/u1`, { tenants: ['kring'], personKey: 'p1', loginEmail: 'anna@example.ch' });
 });
 
 afterEach(() => {
@@ -64,8 +64,9 @@ describe('recordDenial: the counter', () => {
     await recordDenial(denial(), NOW);
     await recordDenial(denial(), NOW);
     const doc = counter('uid', 'u1');
-    expect(doc).toMatchObject({ kind: 'callDenied', by: 'uid', uid: 'u1', hour: HOUR, updatedAt: NOW.toISOString() });
+    expect(doc).toMatchObject({ kind: 'callDenied', denyBy: 'uid', uid: 'u1', hour: HOUR, updatedAt: NOW.toISOString() });
     expect((doc?.['n'] as Record<string, Record<string, number>>)['permission-denied']['authAdmin:setPassword']).toBe(2);
+    expect(doc?.['by']).toBeUndefined();
     expect(doc?.['ip']).toBeUndefined();
     expect(doc?.['imp']).toBeUndefined();
     expect((doc?.['expireAt'] as { toMillis(): number }).toMillis()).toBe(NOW.getTime() + 7 * 24 * 3_600_000);
@@ -75,7 +76,8 @@ describe('recordDenial: the counter', () => {
   it('counts an anonymous denial on the IP doc', async () => {
     await recordDenial(denial({ uid: '', code: 'unauthenticated', label: 'getMatrixCredentials' }), NOW);
     const doc = counter('ip', '203.0.113.5');
-    expect(doc).toMatchObject({ kind: 'callDenied', by: 'ip', ip: '203.0.113.5', hour: HOUR });
+    expect(doc).toMatchObject({ kind: 'callDenied', denyBy: 'ip', ip: '203.0.113.5', hour: HOUR });
+    expect(doc?.['by']).toBeUndefined(); // Plan B's attempt counters read `by`
     expect((doc?.['n'] as Record<string, Record<string, number>>)['unauthenticated']['getMatrixCredentials']).toBe(1);
     expect(doc?.['uid']).toBeUndefined();
   });
@@ -172,6 +174,19 @@ describe('recordDenial: D1 (deniedAdminCall)', () => {
   it('takes the tenants from users/{uid} when the denial has none', async () => {
     await recordDenial(denial({ tenantId: '' }), NOW);
     expect(raised()[0].tenants).toEqual(['kring']);
+  });
+
+  it('names the person and the login name from the same read of users/{uid}', async () => {
+    const get = vi.spyOn(db, 'collection');
+    await recordDenial(denial({ tenantId: '' }), NOW);
+    expect(raised()[0].fields).toMatchObject({ personKey: 'p1', loginName: 'anna@example.ch' });
+    expect(get.mock.calls.filter(([name]) => name === UserCollection)).toHaveLength(1);
+    get.mockRestore();
+  });
+
+  it('raises without a person when users/{uid} is missing', async () => {
+    await recordDenial(denial({ uid: 'u2', tenantId: '' }), NOW);
+    expect(raised()[0]).toMatchObject({ tenants: [], fields: { uid: 'u2', personKey: '', loginName: '' } });
   });
 
   it('still counts when raising fails', async () => {

@@ -76,14 +76,28 @@ async function targetOf(uid: string): Promise<TargetInfo> {
   }
 }
 
+/** Who a user is, from one read of `users/{uid}`: its app tenant (`tenants[0]`), person and login name. */
+export interface UserOf { tenantId: string; personKey: string; loginName: string }
+
+/** The tenant, person and login name of a user; '' each when missing or when the read fails. Never throws. */
+export async function userOf(uid: string): Promise<UserOf> {
+  try {
+    const snap = await getFirestore().collection(UserCollection).doc(uid).get();
+    const tenants = snap.get('tenants') as unknown;
+    const text = (field: string): string => { const v = snap.get(field) as unknown; return typeof v === 'string' ? v : ''; };
+    return {
+      tenantId: Array.isArray(tenants) && typeof tenants[0] === 'string' ? tenants[0] : '',
+      personKey: text('personKey'),
+      loginName: text('loginEmail'),
+    };
+  } catch {
+    return { tenantId: '', personKey: '', loginName: '' };
+  }
+}
+
 /** The app tenant of a user (`users/{uid}.tenants[0]`); '' when it has none or the read fails. Never throws. */
 export async function tenantOf(uid: string): Promise<string> {
-  try {
-    const tenants = (await getFirestore().collection(UserCollection).doc(uid).get()).get('tenants') as unknown;
-    return Array.isArray(tenants) && typeof tenants[0] === 'string' ? tenants[0] : '';
-  } catch {
-    return '';
-  }
+  return (await userOf(uid)).tenantId;
 }
 
 /** A successful admin action of `action` (refusals are not counted). */
