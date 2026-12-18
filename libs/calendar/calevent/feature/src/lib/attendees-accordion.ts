@@ -7,13 +7,13 @@ import { Attendee, CalEventModel, InvitationModel, MembershipModel, UserModel } 
 import { FullNamePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { CountPill, EmptyList, ImgDirective } from '@okr/shared-ui';
 import { coerceBoolean, fill, getAttendanceColor, getAttendanceIcon, getAvatarInfoForCurrentUser, isOngoing, isPerson } from '@okr/shared-util-core';
-import { createActionSheetButton, createActionSheetOptions, error } from '@okr/shared-util-angular';
+import { createActionSheetButton, createActionSheetOptions, error, showToast } from '@okr/shared-util-angular';
 import { PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
-import { CALEVENT_I18N_KEYS, CaleventI18n, isAttendanceClosed, splitAttendees, withoutCourseFields } from '@okr/calendar-calevent-util';
+import { CALEVENT_I18N_KEYS, CaleventI18n, isAttendanceClosed, splitAttendees } from '@okr/calendar-calevent-util';
 
 import { MandateStore, GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
@@ -387,7 +387,7 @@ export class AttendeesAccordion {
             },
             state: 'accepted',
         };
-        await this.saveAttendees([...this.attendees(), attendee]);
+        await this.saveAttendees(list => list.some(att => att.person.key === attendee.person.key) ? list : [...list, attendee]);
       }
     }
   }
@@ -399,14 +399,16 @@ export class AttendeesAccordion {
    * Same rule as CalEventStore.changeAttendanceState.
    */
   private async changeState(attendee: Attendee, newState: 'accepted' | 'declined'): Promise<void> {
-    await this.saveAttendees(this.withState(attendee, newState));
+    await this.saveAttendees(list => this.withState(list, attendee, newState));
   }
 
-  private withState(attendee: Attendee, newState: 'accepted' | 'declined'): Attendee[] {
-    if ((newState === 'accepted' && attendee.state !== 'accepted') || !this.attendees().includes(attendee)) {
-      return [...this.attendees().filter(a => a !== attendee), { ...attendee, state: newState }];
+  /** Matched by person key, not identity: the list may be the stored one, re-read for the write. */
+  private withState(list: Attendee[], attendee: Attendee, newState: 'accepted' | 'declined'): Attendee[] {
+    const current = list.find(a => a.person.key === attendee.person.key);
+    if (!current || (newState === 'accepted' && current.state !== 'accepted')) {
+      return [...list.filter(a => a !== current), { ...(current ?? attendee), state: newState }];
     }
-    return this.attendees().map(a => a === attendee ? { ...a, state: newState } : a);
+    return list.map(a => a === current ? { ...a, state: newState } : a);
   }
 
   private async changeAnyState(attendee: Attendee, newState: 'accepted' | 'declined'): Promise<void> {
@@ -434,7 +436,7 @@ export class AttendeesAccordion {
       return;
     }
     // show the answer at once; the service writes it to Firestore
-    const attendees = this.withState(attendee, newState);
+    const attendees = this.withState(this.attendees(), attendee, newState);
     this.calevent().attendees = attendees;
     this.attendees.set(attendees);
     await this.invitationService.respond(invitation, newState, this.currentUser());
@@ -458,15 +460,28 @@ export class AttendeesAccordion {
   protected async remove(attendee: Attendee, event: Event): Promise<void> {
     event.stopPropagation();   // do not open the attendance ActionSheet of the row
     if (this.isReadOnly() || this.calevent().isLocked) return;
-    await this.saveAttendees(this.attendees().filter(a => a !== attendee));
+    await this.saveAttendees(list => list.filter(a => a.person.key !== attendee.person.key));
   }
 
-  /** Publishes the new attendee list to the template, the shared calevent object (the parent form saves it) and Firestore. */
-  private async saveAttendees(attendees: Attendee[]): Promise<void> {
+  /**
+   * Applies `change` to the STORED attendee list and writes only `attendees`, then shows the result. Never the list
+   * on screen, never the whole model: the copy loaded when the modal opened can be days old, and writing it back
+   * erases every answer given since (2026-12-17: 31 answers reset to 13). A new event (no okey yet) keeps the
+   * list on the shared calevent object; the parent form creates it with the event.
+   */
+  private async saveAttendees(change: (attendees: Attendee[]) => Attendee[]): Promise<void> {
     const calevent = this.calevent();
-    calevent.attendees = attendees;
-    this.attendees.set(attendees);
-    await this.firestoreService.updateModel<CalEventModel>('calevents', withoutCourseFields(calevent), false, this.i18n.update_conf(), this.i18n.update_error(), this.currentUser());
+    if (!calevent.okey) {
+      calevent.attendees = change(this.attendees());
+      this.attendees.set(calevent.attendees);
+      return;
+    }
+    const written = await this.firestoreService.updateFieldsFromStored<CalEventModel>('calevents', calevent.okey,
+      stored => ({ attendees: change(stored.attendees ?? []) }), this.i18n.update_error());
+    if (!written) return;
+    calevent.attendees = written['attendees'] as Attendee[];
+    this.attendees.set(calevent.attendees);
+    await showToast(this.toastController, this.i18n.update_conf());
   }
 
   protected getAttendanceIcon(state: string): string {

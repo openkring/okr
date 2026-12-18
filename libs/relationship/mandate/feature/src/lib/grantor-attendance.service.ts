@@ -138,7 +138,7 @@ export class GrantorAttendanceService {
       : newAvatarInfo(grantorKey, mandate.grantor?.name1 || context.name, mandate.grantor?.name2 ?? '', 'person', '', '', '');
 
     // the waiting-list hint is read from the event as loaded, before the write — as for my own sign-up
-    const { attendees, waitlisted } = applyAttendanceFor(calEvent.attendees, subject, newState, actor.key, calEvent.maxAttendees);
+    const { waitlisted } = applyAttendanceFor(calEvent.attendees, subject, newState, actor.key, calEvent.maxAttendees);
     const invitation = context.invitations.find(inv => inv.caleventKey === calEvent.okey);
     if (invitation) {
       if (invitation.isLocked) {
@@ -147,9 +147,13 @@ export class GrantorAttendanceService {
       }
       if (!await this.invitationService.respond(invitation, newState, currentUser, undefined, actor.key)) return false;
     } else {
-      const key = await this.appStore.firestoreService.updateFields(CalEventCollection, calEvent.okey, { attendees }, this.i18n.update_error());
-      if (!key) return false;
-      calEvent.attendees = attendees;
+      // computed from the STORED list, never from calEvent.attendees: a stale copy would erase every answer
+      // given since it was loaded (2026-12-17)
+      const written = await this.appStore.firestoreService.updateFieldsFromStored<CalEventModel>(CalEventCollection, calEvent.okey, stored =>
+        ({ attendees: applyAttendanceFor(stored.attendees, subject, newState, actor.key, stored.maxAttendees).attendees }),
+        this.i18n.update_error());
+      if (!written) return false;
+      calEvent.attendees = written['attendees'] as CalEventModel['attendees'];
       await showToast(this.toastController, this.i18n.update_conf());
     }
     if (waitlisted) await showToast(this.toastController, this.i18n.attendance_waitlist_hint());

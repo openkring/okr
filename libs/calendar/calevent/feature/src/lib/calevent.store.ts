@@ -10,7 +10,7 @@ import { combineLatest, from, firstValueFrom, map, of } from 'rxjs';
 
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
-import { AddressCollection, AddressModel, Attendee, AvatarInfo, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, CategoryListModel, CourseModel, GroupModel, InvitationCollection, InvitationModel, TrainerAgreementModel, WorkEntryModel } from '@okr/shared-models';
+import { AddressCollection, AddressModel, Attendee, AvatarInfo, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, CategoryListModel, CourseModel, GroupModel, InvitationCollection, InvitationModel, InvitationState, TrainerAgreementModel, WorkEntryModel } from '@okr/shared-models';
 import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterOrEqualDate, nameMatches, pad, prettyFormatDate, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
 import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
@@ -742,7 +742,8 @@ export const CalEventStore = signalStore(
         const personKey = currentUser?.personKey ?? '';
         if (!currentUser || !personKey || row.key !== personKey) return;
         const today = getTodayStr(DateFormat.StoreDateTime);
-        const writes: { path: string; fields: Record<string, unknown> }[] = [];
+        // an event write carries the answer (applied to the stored list in the transaction), an invitation write its fields
+        const writes: { path: string; fields?: Record<string, unknown>; answer?: InvitationState }[] = [];
         let changed = 0;
 
         for (const calevent of seriesEvents) {
@@ -762,8 +763,7 @@ export const CalEventStore = signalStore(
           if (current !== desired) {
             // only the attendees field: a full model spread would carry okey into the document.
             // A self answer drops a stamp an earlier answer under a Vollmacht left (R9).
-            writes.push({ path: `${CalEventCollection}/${calevent.okey}`,
-              fields: { attendees: stampActedBy(applyInvitationAnswer(calevent.attendees, avatar, newState), personKey, personKey) } });
+            writes.push({ path: `${CalEventCollection}/${calevent.okey}`, answer: newState });
           }
           if (invitationStale) {
             writes.push({ path: `${InvitationCollection}/${invitation.okey}`,
@@ -774,8 +774,20 @@ export const CalEventStore = signalStore(
           changed++;
         }
         if (changed === 0) return;
-        await store.firestoreService.commitBatch('saveSeriesResponses', (batch) => {
-          for (const { path, fields } of writes) batch.update(doc(store.firestoreService.firestore, path), fields);
+        // a transaction: each occurrence's answer is applied to its STORED attendee list (re-read here), not to the
+        // loaded copy, which may be days old and would erase every answer given since (2026-12-17)
+        const avatar = getAvatarInfoForCurrentUser(currentUser);
+        await store.firestoreService.runTransactionWithRetry('saveSeriesResponses', async (transaction) => {
+          const eventWrites = writes.filter(write => write.answer);
+          const refs = eventWrites.map(write => doc(store.firestoreService.firestore, write.path));
+          const snapshots = await Promise.all(refs.map(ref => transaction.get(ref)));   // every read before the first write
+          snapshots.forEach((snapshot, index) => {
+            const answer = eventWrites[index].answer;
+            if (!snapshot.exists() || !answer || !avatar) return;
+            const stored = (snapshot.data() as CalEventModel).attendees;
+            transaction.update(refs[index], { attendees: stampActedBy(applyInvitationAnswer(stored, avatar, answer), personKey, personKey) });
+          });
+          for (const { path, fields } of writes) if (fields) transaction.update(doc(store.firestoreService.firestore, path), fields);
         });
         // Who answered what, for a whole series, in one batch — the write that decides whether two
         // members end up on the same occurrence. It had no audit entry at all until now.
@@ -1473,8 +1485,13 @@ export const CalEventStore = signalStore(
         try {
           const key = generateRandomString(18);
           let attendees: Attendee[] = [];
-          await store.firestoreService.commitBatch('invitePersons', (batch) => {
-            attendees = calevent.attendees ?? [];
+          // a transaction, not a batch: the attendee list is extended from the STORED one; the copy on screen
+          // may be days old and would erase every answer given since it was loaded (2026-12-17)
+          await store.firestoreService.runTransactionWithRetry('invitePersons', async (transaction) => {
+            const eventRef = doc(store.firestoreService.firestore, `${CalEventCollection}/${calevent.okey}`);
+            const snapshot = await transaction.get(eventRef);   // every read before the first write
+            if (!snapshot.exists()) throw new Error(`calevent ${calevent.okey} does not exist`);
+            attendees = (snapshot.data() as CalEventModel).attendees ?? [];
             data.invitees.forEach((avatar, index) => {
               const inv = new InvitationModel(store.tenantId());
               inv.inviteeKey = extractSecondPartOfOptionalTupel(avatar.key);
@@ -1487,13 +1504,13 @@ export const CalEventStore = signalStore(
               inv.caleventKey = calevent.okey;
               inv.name = calevent.name;
               inv.date = calevent.startDate;
-              inv.sentAt = getTodayStr(DateFormat.StoreDateTime);   // the batch bypasses InvitationService.create()
+              inv.sentAt = getTodayStr(DateFormat.StoreDateTime);   // the transaction bypasses InvitationService.create()
               inv.index = getInvitationIndex(inv);   // same format as InvitationService.create()
-              batch.set(doc(store.firestoreService.firestore, `${InvitationCollection}/${key + pad(index, 2)}`),
+              transaction.set(doc(store.firestoreService.firestore, `${InvitationCollection}/${key + pad(index, 2)}`),
                 removeKeyFromOkrModel(structuredClone(inv)));
               attendees = addInvitedAttendee(attendees, { ...avatar, key: inv.inviteeKey });
             });
-            batch.update(doc(store.firestoreService.firestore, `${CalEventCollection}/${calevent.okey}`), { attendees });
+            transaction.update(eventRef, { attendees });
           });
           calevent.attendees = attendees;
           await showToast(store.toastController, fill(store.i18n.invite_persons_conf(), { count: data.invitees.length }));
@@ -1659,11 +1676,16 @@ export const CalEventStore = signalStore(
         const subject = getAttendee(calEvent, currentUser.personKey ?? '')?.person ?? getAvatarInfoForCurrentUser(currentUser);
         if (!subject) return;
         // the cap is read BEFORE the write: afterwards this user is part of the accepted count
-        const { attendees, waitlisted } = applyAttendanceFor(calEvent.attendees, subject, newState, subject.key, calEvent.maxAttendees);
-        calEvent.attendees = attendees;
-        // a field write, not the whole model: attendance fields must never ride along (only trainers may write them)
-        const key = await store.appStore.firestoreService.updateFields(CalEventCollection, calEvent.okey, { attendees: calEvent.attendees }, store.i18n.update_error());
-        if (!key) return;
+        let waitlisted = false;
+        // computed from the STORED list, never from calEvent.attendees: a stale copy would erase every answer
+        // given since it was loaded (2026-12-17). A field write: attendance fields must never ride along.
+        const written = await store.appStore.firestoreService.updateFieldsFromStored<CalEventModel>(CalEventCollection, calEvent.okey, stored => {
+          const result = applyAttendanceFor(stored.attendees, subject, newState, subject.key, stored.maxAttendees);
+          waitlisted = result.waitlisted;
+          return { attendees: result.attendees };
+        }, store.i18n.update_error());
+        if (!written) return;
+        calEvent.attendees = written['attendees'] as Attendee[];
         await showToast(store.toastController, store.i18n.update_conf());
         if (waitlisted) await showToast(store.toastController, store.i18n.attendance_waitlist_hint());
       },

@@ -940,6 +940,53 @@ export class FirestoreService {
   }
 
   /**
+   * Partial update computed from the STORED document: reads it in a transaction, lets `decide` derive
+   * the fields from it, and writes them. Use it instead of {@link updateFields} whenever a field is
+   * a list several people edit (e.g. `calevent.attendees`): a value computed from the client's copy
+   * replaces everything written since that copy was loaded. That copy can be days old (a tab left
+   * open, a stale cache) — on 2026-12-17 one sign-up reset an event's 31 answers to last week's 13.
+   *
+   * Unlike `updateDoc`, a transaction is not queued offline: it fails (error toast) instead of
+   * being sent later over newer answers.
+   *
+   * @param decide gets the stored document (without `okey`) and returns the fields to write, or
+   *        undefined to write nothing. Runs again when the transaction is retried: no side effects.
+   * @returns the fields written, `null` when `decide` wrote nothing or the document does not
+   *        exist, undefined on error
+   */
+  public async updateFieldsFromStored<T>(
+    collectionName: string,
+    key: string,
+    decide: (stored: T) => Record<string, unknown> | undefined,
+    errorMessage?: string,
+  ): Promise<Record<string, unknown> | null | undefined> {
+    if (!isBrowser(this.platformId)) {
+      return this.okrError(undefined, 'FirestoreService.updateFieldsFromStored: This method can only be called in the browser context.', true);
+    }
+    if (!collectionName || !key) {
+      return this.okrError(undefined, 'FirestoreService.updateFieldsFromStored: collectionName and key are mandatory.', true);
+    }
+    try {
+      let written: Record<string, unknown> | null = null;
+      await this.runTransactionWithRetry(`updateFieldsFromStored(${collectionName}/${key})`, async (transaction) => {
+        written = null;   // a retried transaction starts over
+        const ref = doc(this.firestore, `${collectionName}/${key}`);
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists()) return;
+        const fields = decide(snapshot.data() as T);
+        if (!fields) return;
+        transaction.update(ref, { ...fields });
+        written = fields;
+      });
+      return written;
+    }
+    catch (ex) {
+      console.error(`FirestoreService.updateFieldsFromStored(${collectionName}/${key}) -> ERROR: `, ex);
+      return this.okrError(this.toastController, errorMessage ?? `Could not update ${collectionName}/${key} in the database.`);
+    }
+  }
+
+  /**
    * Partial update by FIELD PATH: writes ONLY the given `[path, value]` pairs in ONE `updateDoc`.
    * Where {@link updateFields} takes a map (a dotted key such as `attendance.p1` is split on the dot,
    * so a key that itself contains a dot would write a different field), this takes `FieldPath`

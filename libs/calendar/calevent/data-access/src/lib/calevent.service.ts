@@ -66,8 +66,12 @@ export class CalEventService {
   public async update(calEvent: CalEventModel, currentUser?: UserModel): Promise<string | undefined> {
     calEvent.index = getCaleventIndex(calEvent);
     // never resends courseKey or the attendance record: no caller of update() changes them (course assignment goes
-    // through CourseService.setCourseKey, attendance through field paths), and a stale copy would revert them
-    const key = await this.firestoreService.updateModel<CalEventModel>(CalEventCollection, withoutCourseFields(calEvent), false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
+    // through CourseService.setCourseKey, attendance through field paths), and a stale copy would revert them.
+    // Nor `attendees`: every sign-up and the attendee accordion write it themselves, from the stored list. An edit
+    // made from a copy loaded days ago would otherwise reset every answer given since (2026-12-17).
+    // updateModel merges, so the stored list stays as it is.
+    const { attendees: _attendees, ...fields } = withoutCourseFields(calEvent);
+    const key = await this.firestoreService.updateModel<CalEventModel>(CalEventCollection, fields as CalEventModel, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${calEvent.startDate} ${calEvent.startTime}: ${calEvent.name}`;
     void this.activityService.log('calevent', 'update', currentUser, payload);
     return key;

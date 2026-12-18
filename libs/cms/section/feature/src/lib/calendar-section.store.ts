@@ -7,7 +7,7 @@ import { map, of } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { Attendee, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CategoryListModel, DbQuery, GroupCollection, GroupModel, InvitationModel } from '@okr/shared-models';
-import { getAttendanceStates, getAttendee, getAvatarInfoForCurrentUser, getInvitationStates, getSystemQuery, getTodayStr, isAfterDate, isAfterOrEqualDate } from '@okr/shared-util-core';
+import { getAttendanceStates, getAvatarInfoForCurrentUser, getInvitationStates, getSystemQuery, getTodayStr, isAfterDate, isAfterOrEqualDate } from '@okr/shared-util-core';
 import { notify, resourceParams, showToast } from '@okr/shared-util-angular';
 
 import { CalEventService } from '@okr/calendar-calevent-data-access';
@@ -348,23 +348,24 @@ export const CalendarStore = signalStore(
       async changeAttendanceState(calEvent: CalEventModel, newState: 'accepted' | 'declined' | 'invited'): Promise<void> {
         const currentUser = store.currentUser();
         if (!currentUser) return;
-        const attendee = getAttendee(calEvent, currentUser.personKey ?? '');
-        if (attendee) {
-          attendee.state = newState;
-        } else {
-          const avatar = getAvatarInfoForCurrentUser(currentUser);
-          if (!avatar) return;
-          const newAttendee: Attendee = {
-            person: avatar,
-            state: newState
-          };
-          calEvent.attendees.push(newAttendee);
-        }
-        // a self answer drops a stamp an earlier answer under a Vollmacht left (R9); unchanged list otherwise
-        calEvent.attendees = stampActedBy(calEvent.attendees, currentUser.personKey ?? '', currentUser.personKey);
-        // sign-up writes only `attendees`; the whole model would resend attendance fields (trainer-only)
-        const key = await store.appStore.firestoreService.updateFields(CalEventCollection, calEvent.okey, { attendees: calEvent.attendees }, store.i18n.calevent_update_error());
-        if (key) await showToast(store.toastController, store.i18n.calevent_update_conf());
+        const personKey = currentUser.personKey ?? '';
+        const avatar = getAvatarInfoForCurrentUser(currentUser);
+        // computed from the STORED list, never from calEvent.attendees: a stale copy would erase every answer
+        // given since it was loaded (2026-12-17). A field write: the whole model would resend attendance fields.
+        const written = await store.appStore.firestoreService.updateFieldsFromStored<CalEventModel>(CalEventCollection, calEvent.okey, stored => {
+          const attendees = stored.attendees ?? [];
+          let next: Attendee[];
+          if (attendees.some(attendee => attendee.person.key === personKey)) {
+            next = attendees.map(attendee => attendee.person.key === personKey ? { ...attendee, state: newState } : attendee);
+          } else {
+            if (!avatar) return undefined;
+            next = [...attendees, { person: avatar, state: newState }];
+          }
+          // a self answer drops a stamp an earlier answer under a Vollmacht left (R9); unchanged list otherwise
+          return { attendees: stampActedBy(next, personKey, currentUser.personKey) };
+        }, store.i18n.calevent_update_error());
+        if (written) calEvent.attendees = written['attendees'] as Attendee[];
+        if (written) await showToast(store.toastController, store.i18n.calevent_update_conf());
       },
 
       /** The grantors I may sign up or off for on this event, with their state — the checks run for the grantor. */
