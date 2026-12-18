@@ -44,12 +44,14 @@
 //   FUNCTIONS_FORCE=1         # pass --force to every batch (batches with a retry:true trigger get it anyway)
 //   FUNCTIONS_BATCH=20        # functions per firebase deploy call
 //   FUNCTIONS_PAUSE=60        # seconds between batches (retries: batches of 12, 90 s)
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import { transformSync } from 'esbuild';
 import { readManifest, splitFunctions } from './split-functions.mjs';
+import { openWindowSafe } from './security-window.mjs';
+import { deployMinutes } from './security-window.logic.mjs';
 import { adoptable, batches, priorParamLists, sharedParams, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
   resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports } from './deploy-functions.logic.mjs';
 
@@ -400,6 +402,23 @@ if (plan.skip.length) {
 }
 if (!plan.deploy.length) { console.log('\n✔ Nothing to deploy.'); process.exit(0); }
 
+// ---- 3b. Deploy window (spec 1.228) ---------------------------------------------------------------
+// While functions are created, updated or deleted, the security event detection must not read that as an
+// attack (C2) nor lock the project. The window covers the expected duration + 15 min, at most 120 min, and is
+// refreshed before every batch; it is closed again on every way out of this process (an 'exit' handler, so
+// abort() and a failed deploy close it too). A failure to write it only warns. A dry run never gets here.
+let windowOpened = false;
+const refreshWindow = async (count, size, pause) => {
+  if (await openWindowSafe('deploy', deployMinutes(count, size, pause))) windowOpened = true;
+};
+process.on('exit', () => {
+  if (!windowOpened) return;
+  const r = spawnSync('node', [join(repoRoot, 'scripts/security-window.mjs'), 'close', 'deploy'], { stdio: 'inherit', timeout: 30_000 });
+  if (r.status !== 0) console.warn('  ⚠ Could not close the deploy window; it ends by itself at its end time.');
+});
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+await refreshWindow(plan.deploy.length, BATCH, PAUSE);
+
 // ---- 4. Canary (only when trying a pin other than the last-verified one) -------------------------
 if (pin !== verified) {
   console.log(`\n⚠ Trying buildpack pnpm pin ${verified} → ${pin}. Canary-deploying '${canary}' to verify the buildpack…`);
@@ -427,6 +446,7 @@ const errors = {};
 async function deployRound(names, size, pause, label) {
   const groups = batches(names, size);
   for (const [i, group] of groups.entries()) {
+    await refreshWindow(names.length - i * size, size, pause);
     const force = process.env.FUNCTIONS_FORCE === '1' || group.some((n) => retrying.has(n)) ? ['--force'] : [];
     const start = new Date().toISOString();
     console.log(`\n${label} ${i + 1}/${groups.length}: ${group.join(', ')}${force.length ? ' (--force)' : ''}`);

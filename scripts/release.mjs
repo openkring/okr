@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { stampNgswVersion } from './stamp-ngsw-version.mjs';
 import { parseReleaseArgs, singleAppProblem, appVersionPatch, fillMissingEnv } from './release-all.logic.mjs';
 import { releaseApps, writeAppVersion } from './release-all.mjs';
+import { openWindowSafe, closeWindowSafe } from './security-window.mjs';
 import {
   repoRoot, SITES, PROD_APP, run, capture, ask, confirm, closePrompts, abort, bump, readVersion, writeVersion,
   preflight, runGates, verifyLive, commitSubmoduleStamp, commitPointers,
@@ -246,8 +247,17 @@ async function releaseFunctions() {
 // ---- rules ---------------------------------------------------------------
 async function releaseRules() {
   console.log('\n=== Deploy security rules ===  (no version bump, no tag)');
-  if (await confirm('Deploy firestore:rules?', true)) run('firebase', ['deploy', '--only', 'firestore:rules']);
-  if (await confirm('Deploy storage rules?', true)) run('firebase', ['deploy', '--only', 'storage']);
+  const firestore = await confirm('Deploy firestore:rules?', true);
+  const storage = await confirm('Deploy storage rules?', true);
+  // A rules release is our own work: C1 stays quiet and the project is not locked for 15 minutes (spec 1.228).
+  // A failure to write the window only warns; the window is closed in the finally and `run` throws on a failed deploy.
+  const windowed = (firestore || storage) && await openWindowSafe('deploy', 15);
+  try {
+    if (firestore) run('firebase', ['deploy', '--only', 'firestore:rules']);
+    if (storage) run('firebase', ['deploy', '--only', 'storage']);
+  } finally {
+    if (windowed) await closeWindowSafe('deploy');
+  }
   console.log('\n✔ Rules deployed. Commit any pending rules-file changes separately.');
 }
 
