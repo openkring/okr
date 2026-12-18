@@ -47,6 +47,7 @@ export function hourEstimateMinutes(queue: HourQueue, bytesPerSecond: number | u
 
 /** Folds a measured upload (bytes in ms) into the running speed; short or small samples are ignored. */
 export function foldSpeed(previous: number | undefined, bytes: number, ms: number): number | undefined {
+  if (!Number.isFinite(bytes) || !Number.isFinite(ms)) return previous;
   if (bytes < MIN_SAMPLE_BYTES || ms < MIN_SAMPLE_MS) return previous;
   const sample = bytes / (ms / 1000);
   return previous === undefined ? sample : (previous + sample) / 2;

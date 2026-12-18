@@ -35,6 +35,16 @@ describe('journal-hour.util', () => {
     expect(hourEstimateMinutes(q, 99_000)).toBe(2);
   });
 
+  it('foldSpeed ignores NaN and infinite samples', () => {
+    expect(foldSpeed(80_000, NaN, 10_000)).toBe(80_000);
+    expect(foldSpeed(80_000, 1_000_000, NaN)).toBe(80_000);
+    expect(foldSpeed(undefined, Infinity, 10_000)).toBeUndefined();
+  });
+
+  it('hourRank of a non-video file with an unknown suffix is 1', () => {
+    expect(hourRank('x.jpg')).toBe(1);
+  });
+
   it('foldSpeed ignores small or short samples and averages with the previous one', () => {
     expect(foldSpeed(undefined, 100_000, 10_000)).toBeUndefined();
     expect(foldSpeed(80_000, 1_000_000, 4_000)).toBe(80_000);

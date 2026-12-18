@@ -8,7 +8,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { FIRESTORE, ensureAppCheckToken, activeFirebaseApp } from '@okr/shared-config';
 import { DiaryWeather, JournalChange, JournalChangeCollection, JournalCollection } from '@okr/shared-models';
 import {
-  acceptRecord, advanceCursor, remoteChangeOf, withCheckedBases, classifyUploadError, DOWNLOAD_PAGE, downloadStart, JournalPhotoMode, nextPending, pagesOf, pendingVideoStats, shouldRefreshPeerSecret, uploadOrder, UPLOAD_PAGE,
+  acceptRecord, advanceCursor, remoteChangeOf, withCheckedBases, classifyUploadError, DOWNLOAD_PAGE, downloadStart, foldSpeed, HourQueue, hourOrder, hourQueue, JournalPhotoMode, nextPending, pagesOf, pendingVideoStats, shouldRefreshPeerSecret, uploadOrder, UPLOAD_PAGE,
 } from '@okr/travel-journal-util';
 
 import { JournalDb, RemoteChange } from './journal-db';
@@ -55,6 +55,7 @@ const NEW_JOURNAL_RETRY_MS = 4_000;
 const PHOTO_CHUNK = 50;
 const META_CURSOR = 'cursor:';
 const META_PEER = 'peerSecret:';
+const META_UPLOAD_SPEED = 'uploadBytesPerSecond';
 
 class SyncTimeout extends Error {
   public readonly code = 'deadline-exceeded';
@@ -86,17 +87,57 @@ export class JournalSyncService {
 
   public readonly status = this.statusSignal.asReadonly();
 
-  /** One round at a time: a second call while a round runs joins it. */
-  public sync(ctx: JournalSyncContext): Promise<void> {
-    this.running ??= this.round(ctx).finally(() => (this.running = undefined));
+  /**
+   * One round at a time: a second call while a round runs joins it (a timer round and an hour round never overlap).
+   * `download: false` (the Internet hour) skips the photo download; records are still downloaded.
+   */
+  public sync(ctx: JournalSyncContext, opts?: { download?: boolean }): Promise<void> {
+    this.running ??= this.round(ctx, opts?.download !== false).finally(() => (this.running = undefined));
     return this.running;
+  }
+
+  /** What is waiting for upload now: records and the published photo files this device holds, by kind. Never throws. */
+  public async queue(ctx: JournalSyncContext): Promise<HourQueue> {
+    let records = 0;
+    try {
+      records = await this.db.countPendingUploads();
+    } catch {
+      // status only
+    }
+    const files: { file: string; bytes?: number }[] = [];
+    try {
+      const journalKeys = await this.journalKeys(ctx).catch(async () => [...new Set((await this.db.listChanges()).filter((c) => c.entity === 'journal').map((c) => c.journalKey))]);
+      for (const journalKey of journalKeys) {
+        const published = new Set(ctx.photoFiles(journalKey).published);
+        const names = (await this.db.photoFiles(journalKey)).filter((r) => published.has(r.file) && r.present && !r.uploaded).map((r) => r.file);
+        if (names.length === 0) continue;
+        const sizes = await this.sizesOf(journalKey, names);
+        for (const file of names) files.push({ file, bytes: sizes[file] });
+      }
+    } catch {
+      // status only
+    }
+    return hourQueue(records, files);
+  }
+
+  /** Native file sizes; {} with an older plugin or on failure (sizes then count as assumed). */
+  private async sizesOf(journalKey: string, files: string[]): Promise<Record<string, number>> {
+    const sizes: Record<string, number> = {};
+    for (const chunk of pagesOf(files, PHOTO_CHUNK)) {
+      try {
+        Object.assign(sizes, (await JournalPhotos.fileSizes({ journalKey, files: chunk })).sizes);
+      } catch {
+        // older plugin: sizes unknown
+      }
+    }
+    return sizes;
   }
 
   private patch(p: Partial<JournalSyncStatus>): void {
     this.statusSignal.update((s) => ({ ...s, ...p }));
   }
 
-  private async round(ctx: JournalSyncContext): Promise<void> {
+  private async round(ctx: JournalSyncContext, download: boolean): Promise<void> {
     this.patch({ state: 'syncing', error: '', skippedRecords: 0 });
     try {
       await ensureAppCheckToken();
@@ -106,7 +147,7 @@ export class JournalSyncService {
       for (const journalKey of journalKeys) stored += await this.downloadRecords(journalKey);
       if (stored > 0) await ctx.onRecordsStored();
       for (const journalKey of journalKeys) await this.ensurePeerSecret(journalKey);
-      const pendingPhotos = await this.photoPhase(ctx, journalKeys);
+      const pendingPhotos = await this.photoPhase(ctx, journalKeys, download);
       this.patch({ state: 'idle', lastSyncAt: Date.now(), pendingRecords: await this.db.countPendingUploads(), pendingPhotos, ...await this.pendingVideos(ctx, journalKeys) });
     } catch (error) {
       this.patch({
@@ -253,10 +294,10 @@ export class JournalSyncService {
    * Photos never fail the round: the records are through by now, and a refused photo call (offline aside —
    * e.g. the region's Cloud Run quota) only leaves photos waiting for the next round.
    */
-  private async photoPhase(ctx: JournalSyncContext, journalKeys: string[]): Promise<number> {
+  private async photoPhase(ctx: JournalSyncContext, journalKeys: string[], download: boolean): Promise<number> {
     if (ctx.photoMode === 'paused') return this.countPendingPhotos(ctx, journalKeys);
     try {
-      return await this.syncPhotos(ctx, journalKeys, ctx.photoMode === 'all');
+      return await this.syncPhotos(ctx, journalKeys, download && ctx.photoMode === 'all');
     } catch (error) {
       if (isOffline(error)) throw error;
       return this.countPendingPhotos(ctx, journalKeys);
@@ -300,12 +341,15 @@ export class JournalSyncService {
   }
 
   /**
-   * Uploads published photos this device holds and, with `download`, fetches the missing ones; returns
-   * what is still waiting for upload.
+   * Uploads published photos this device holds — small photos of all journals first, then large ones, then
+   * videos (`hourOrder`) — and, with `download`, fetches the missing ones; returns what is still waiting
+   * for upload. Uploaded bytes and time are folded into the measured upload speed.
    */
   private async syncPhotos(ctx: JournalSyncContext, journalKeys: string[], download: boolean): Promise<number> {
     let pending = 0;
     let downloaded = 0;
+    const toUpload: { journalKey: string; file: string }[] = [];
+    const rowsOf = new Map<string, { file: string; present: boolean }[]>();
     for (const journalKey of journalKeys) {
       const { published, all } = ctx.photoFiles(journalKey);
       await this.db.notePhotoFiles(journalKey, all, false);
@@ -314,23 +358,38 @@ export class JournalSyncService {
         const { files } = await JournalPhotos.presentFiles({ journalKey, files: chunk });
         await this.db.notePhotoFiles(journalKey, files, true);
       }
-
       const rows = await this.db.photoFiles(journalKey);
+      rowsOf.set(journalKey, rows);
       const publishedSet = new Set(published);
-      const toUpload = rows.filter((f) => publishedSet.has(f.file) && f.present && !f.uploaded).map((f) => f.file);
-      for (const chunk of pagesOf(uploadOrder(toUpload), PHOTO_CHUNK)) {
-        const { uploads } = await this.call<{ uploads: { file: string; done: boolean; url?: string; headers?: Record<string, string> }[] }>(
-          'prepareJournalPhotoUploads', { journalKey, files: chunk });
-        for (const upload of uploads) {
-          try {
-            if (!upload.done && upload.url) await JournalPhotos.uploadFile({ journalKey, file: upload.file, url: upload.url, headers: upload.headers ?? {} });
-            await this.db.markPhotosUploaded([upload.file]);
-          } catch {
-            pending += 1; // stays pending, retried next round; records are unaffected
+      for (const f of rows) if (publishedSet.has(f.file) && f.present && !f.uploaded) toUpload.push({ journalKey, file: f.file });
+    }
+
+    let uploadedBytes = 0;
+    let uploadMs = 0;
+    for (const { journalKey, files } of this.journalChunks(hourOrder(toUpload))) {
+      const sizes = await this.sizesOf(journalKey, files);
+      const { uploads } = await this.call<{ uploads: { file: string; done: boolean; url?: string; headers?: Record<string, string> }[] }>(
+        'prepareJournalPhotoUploads', { journalKey, files });
+      for (const upload of uploads) {
+        try {
+          if (!upload.done && upload.url) {
+            const started = Date.now();
+            await JournalPhotos.uploadFile({ journalKey, file: upload.file, url: upload.url, headers: upload.headers ?? {} });
+            if (sizes[upload.file] !== undefined) {
+              uploadedBytes += sizes[upload.file];
+              uploadMs += Date.now() - started;
+            }
           }
+          await this.db.markPhotosUploaded([upload.file]);
+        } catch {
+          pending += 1; // stays pending, retried next round; records are unaffected
         }
       }
+    }
+    await this.recordSpeed(uploadedBytes, uploadMs);
 
+    for (const journalKey of journalKeys) {
+      const rows = rowsOf.get(journalKey) ?? [];
       const missing = download ? rows.filter((f) => !f.present).map((f) => f.file) : [];
       for (const chunk of pagesOf(missing, PHOTO_CHUNK)) {
         const { urls } = await this.call<{ urls: Record<string, string> }>('signJournalPhotos', { journalKey, files: chunk });
@@ -347,6 +406,28 @@ export class JournalSyncService {
     }
     if (downloaded > 0) ctx.onPhotosStored?.();
     return pending + await this.countPendingPhotos(ctx, journalKeys);
+  }
+
+  /** Consecutive files of one journal, at most PHOTO_CHUNK each — keeps the global order. */
+  private journalChunks(ordered: { journalKey: string; file: string }[]): { journalKey: string; files: string[] }[] {
+    const chunks: { journalKey: string; files: string[] }[] = [];
+    for (const { journalKey, file } of ordered) {
+      const last = chunks[chunks.length - 1];
+      if (last && last.journalKey === journalKey && last.files.length < PHOTO_CHUNK) last.files.push(file);
+      else chunks.push({ journalKey, files: [file] });
+    }
+    return chunks;
+  }
+
+  /** Folds this round's measured upload into meta `uploadBytesPerSecond` (short or small rounds are ignored). */
+  private async recordSpeed(bytes: number, ms: number): Promise<void> {
+    try {
+      const previous = Number(await this.db.getMeta(META_UPLOAD_SPEED)) || undefined;
+      const next = foldSpeed(previous, bytes, ms);
+      if (next !== undefined && next !== previous) await this.db.setMeta(META_UPLOAD_SPEED, String(Math.round(next)));
+    } catch {
+      // status only
+    }
   }
 
   /**

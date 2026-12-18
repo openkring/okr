@@ -14,7 +14,7 @@ import { AppVersionConfig, compareAppVersions, CURRENT_APP_VERSION } from '@okr/
 import { I18nService } from '@okr/shared-i18n';
 import { convertDateFormatToString, DateFormat, getTodayStr } from '@okr/shared-util-core';
 import {
-  ChangeDraft, JournalBookService, JournalDb, JournalIcebergService, JournalIdentityService, JournalLockService, JournalPeerService, JournalPhotos, JournalSyncService, JournalWebWriter, OsmExtract, PickedPhoto, PickedVideo, SkippedPhoto, VideoSkipReason,
+  ChangeDraft, JournalBookService, JournalDb, JournalIcebergService, JournalIdentityService, JournalLockService, JournalPeerService, JournalPhotos, JournalSyncContext, JournalSyncService, JournalWebWriter, OsmExtract, PickedPhoto, PickedVideo, SkippedPhoto, VideoSkipReason,
   importTrackPhotos as importTrackPhotoFiles, toBase64,
 } from '@okr/travel-journal-data-access';
 import {
@@ -24,7 +24,7 @@ import {
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
   layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer,
-  journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
+  hourEndsAt, HourQueue, journalAuthorKeys, trackCopyOf, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
 } from '@okr/travel-journal-util';
 import type { IcebergSnapshot } from '@okr/travel-journal-util';
 
@@ -36,6 +36,9 @@ import { JournalWebVideos } from './journal-web-videos.service';
 
 const SYNC_INTERVAL_MS = 2 * 60 * 1000;
 const META_PHOTO_MODE = 'photoMode';
+const META_HOUR_MINUTES = 'hourMinutes'; // rehearsal override of the Internet hour's length, in minutes
+const HOUR_RETRY_MS = 15_000; // pause after a round that did not end idle (offline, error)
+const HOUR_TICK_MS = 30_000;
 const META_OFFLINE_MAP = 'offlineMap:'; // + journalKey: the phase 3 per-journal state, migrated once (phase 4 design §4)
 const BASE_LAYER_KEY = 'okr.journal.baseLayer'; // the chosen base layer, per device (phase 4 design §2)
 const STATS_CHUNK = 500; // tileStats / deleteTiles take at most 500 paths per call
@@ -60,6 +63,10 @@ interface JournalStoreState {
   error: string;
   changes: JournalChange[];
   photoMode: JournalPhotoMode;
+  /** The Internet hour running on this device (memory only: not restored after a restart). */
+  hour: { startedAt: number; endsAt: number } | undefined;
+  hourQueue: HourQueue | undefined;
+  hourMinutesLeft: number | undefined;
   activeJournalKey: string;
   offlineLayers: Record<string, OfflineLayerStatus>; // this iPad's downloads, keyed `${journalKey}:${areaId}:${kind}` (phase 4 §4)
   online: boolean; // Capacitor Network status (web and native)
@@ -124,7 +131,7 @@ const PRINT_CHUNK = 50; // prepareJournalPhotoUploads takes at most 50 files per
 const printFileOf = (imageKey: string): string => `${imageKey}-print.jpg`;
 
 const initialState: JournalStoreState = {
-  ready: false, native: Capacitor.isNativePlatform(), error: '', changes: [], photoMode: 'all', activeJournalKey: '', offlineLayers: {}, online: !isOffline(), google: {}, baseLayerId: '', bookPrints: NO_BOOK_PRINTS,
+  ready: false, native: Capacitor.isNativePlatform(), error: '', changes: [], photoMode: 'all', hour: undefined, hourQueue: undefined, hourMinutesLeft: undefined, activeJournalKey: '', offlineLayers: {}, online: !isOffline(), google: {}, baseLayerId: '', bookPrints: NO_BOOK_PRINTS,
   webLoaded: false, bookExport: NO_BOOK_EXPORT, locks: {}, writeMinVersion: '', lockClock: 0, webUpload: undefined,
   videoPreparing: false, presentVideos: {}, icebergsOn: false, icebergs: undefined,
 };
@@ -484,15 +491,14 @@ export const JournalStore = signalStore(
       if (store.activeJournalKey() === journalKey) patchState(store, { presentVideos: present });
     }
 
-    async function syncNow(): Promise<void> {
+    function syncContext(photoMode: JournalPhotoMode): JournalSyncContext | undefined {
       const author = store.author();
       const tenantId = store.appStore.tenantId();
-      if (!store.native() || !store.ready() || !author || !tenantId) return;
-      if (!(await Network.getStatus()).connected) return;
-      await store.syncService.sync({
+      if (!store.native() || !store.ready() || !author || !tenantId) return undefined;
+      return {
         tenantId,
         personKey: author.personKey,
-        photoMode: store.photoMode(),
+        photoMode,
         photoFiles: (journalKey) => {
           const images = imagesOf(store.journalState(), journalKey);
           return { published: publishedPhotoFiles(footprintsOf(store.journalState(), journalKey), images, store.journalState()), all: allPhotoFiles(images) };
@@ -505,7 +511,15 @@ export const JournalStore = signalStore(
           store.fileUrl.refresh();
           void refreshPresentVideos();
         },
-      });
+      };
+    }
+
+    async function syncNow(): Promise<void> {
+      if (store.hour()) return; // the hour loop owns the rounds
+      const ctx = syncContext(store.photoMode());
+      if (!ctx) return;
+      if (!(await Network.getStatus()).connected) return;
+      await store.syncService.sync(ctx);
       // the peer secret arrives with the first sync of a journal: P2P can start now
       if (store.peerService.status().state === 'noSecret') void startPeers();
       void fillWeather();
@@ -1346,6 +1360,53 @@ export const JournalStore = signalStore(
         store.lockClock();
         const me = store.author()?.personKey ?? '';
         return lockedBy(store.locks(), entityKey, me, Date.now());
+      },
+
+      /**
+       * The Internet hour (spec 1.232 §5.3): rounds back to back — records first, then small photos of all journals,
+       * large ones, videos; no photo downloads — until the hour ends, `endHour()` is called, or a round ends with
+       * nothing waiting. The measured upload speed is saved by the sync service for the next estimate.
+       */
+      async startHour(): Promise<void> {
+        if (store.hour()) return;
+        const ctx = syncContext('uploadOnly'); // the hour uploads even when photos are paused
+        if (!ctx) return;
+        const startedAt = Date.now();
+        const endsAt = hourEndsAt(startedAt, await store.db.getMeta(META_HOUR_MINUTES));
+        const mine = () => store.hour()?.startedAt === startedAt;
+        patchState(store, { hour: { startedAt, endsAt }, hourQueue: undefined, hourMinutesLeft: Math.ceil((endsAt - startedAt) / 60_000) });
+        const refresh = async (): Promise<HourQueue> => {
+          const queue = await store.syncService.queue(ctx);
+          if (mine()) patchState(store, { hourQueue: queue, hourMinutesLeft: Math.max(0, Math.ceil((endsAt - Date.now()) / 60_000)) });
+          return queue;
+        };
+        const tick = setInterval(() => {
+          if (mine()) patchState(store, { hourMinutesLeft: Math.max(0, Math.ceil((endsAt - Date.now()) / 60_000)) });
+        }, HOUR_TICK_MS);
+        try {
+          await refresh();
+          while (mine() && Date.now() < endsAt) {
+            if (!(await Network.getStatus()).connected) {
+              await new Promise((resolve) => setTimeout(resolve, HOUR_RETRY_MS));
+              continue;
+            }
+            await store.syncService.sync(ctx, { download: false });
+            if (!mine()) break;
+            const queue = await refresh();
+            const idle = store.syncService.status().state === 'idle';
+            if (idle && queue.records + queue.small.count + queue.large.count + queue.videos.count === 0) break;
+            if (!idle) await new Promise((resolve) => setTimeout(resolve, HOUR_RETRY_MS));
+          }
+        } finally {
+          clearInterval(tick);
+          if (mine()) patchState(store, { hour: undefined, hourMinutesLeft: undefined });
+        }
+        void syncNow(); // back to normal rounds: the hour is over
+      },
+
+      /** Stops the Internet hour; a round in flight finishes, no further one starts. */
+      endHour(): void {
+        patchState(store, { hour: undefined, hourMinutesLeft: undefined });
       },
 
       async setPhotoMode(mode: JournalPhotoMode): Promise<void> {
