@@ -28,6 +28,11 @@ const SCHEMA = [
   // plan 4: photo files of the journal and whether this device uploaded them / holds them
   'CREATE TABLE IF NOT EXISTS photo_files (' +
     'file TEXT PRIMARY KEY, journalKey TEXT NOT NULL, uploaded INTEGER NOT NULL DEFAULT 0, present INTEGER NOT NULL DEFAULT 0);',
+  // plan 1.232 §5.2: what other iPads confirmed to hold (receipts), per peer and journal; photo copies on other iPads
+  'CREATE TABLE IF NOT EXISTS peer_receipts (' +
+    'journalKey TEXT NOT NULL, peerDeviceId TEXT NOT NULL, name TEXT NOT NULL, seq INTEGER NOT NULL, atMs INTEGER NOT NULL, ' +
+    'PRIMARY KEY (journalKey, peerDeviceId));',
+  'CREATE TABLE IF NOT EXISTS peer_photos (journalKey TEXT NOT NULL, file TEXT NOT NULL, PRIMARY KEY (journalKey, file));',
 ].join('\n');
 
 /**
@@ -176,6 +181,44 @@ export class JournalDb {
     if (files.length === 0) return;
     const db = await this.db();
     await db.executeSet(files.map((file) => ({ statement: 'UPDATE photo_files SET uploaded = 1, present = 1 WHERE file = ?;', values: [file] })), true);
+  }
+
+  /** A peer confirmed it holds this device's records up to `seq` (only grows); remembers the name and time of the exchange. */
+  public async notePeerReceipt(journalKey: string, peerDeviceId: string, name: string, seq: number, atMs: number): Promise<void> {
+    const db = await this.db();
+    await db.run(
+      'INSERT INTO peer_receipts (journalKey, peerDeviceId, name, seq, atMs) VALUES (?, ?, ?, ?, ?) ' +
+        'ON CONFLICT (journalKey, peerDeviceId) DO UPDATE SET name = excluded.name, atMs = excluded.atMs, ' +
+        'seq = MAX(peer_receipts.seq, excluded.seq);',
+      [journalKey, peerDeviceId, name, seq, atMs],
+    );
+  }
+
+  /** Photo files another iPad holds a copy of. */
+  public async notePeerPhotos(journalKey: string, files: string[]): Promise<void> {
+    if (files.length === 0) return;
+    const db = await this.db();
+    await db.executeSet(files.map((file) => ({ statement: 'INSERT OR IGNORE INTO peer_photos (journalKey, file) VALUES (?, ?);', values: [journalKey, file] })), true);
+  }
+
+  /** How far this device's own records are held by some other iPad (the max over peers); 0 = none. */
+  public async peerHeldSeq(journalKey: string): Promise<number> {
+    const db = await this.db();
+    const rows = await db.query('SELECT MAX(seq) AS seq FROM peer_receipts WHERE journalKey = ?;', [journalKey]);
+    return ((rows.values ?? [])[0] as { seq: number | null } | undefined)?.seq ?? 0;
+  }
+
+  public async peerPhotos(journalKey: string): Promise<Set<string>> {
+    const db = await this.db();
+    const rows = await db.query('SELECT file FROM peer_photos WHERE journalKey = ?;', [journalKey]);
+    return new Set(((rows.values ?? []) as { file: string }[]).map((r) => r.file));
+  }
+
+  public async lastPeerExchange(journalKey: string): Promise<{ name: string; atMs: number } | undefined> {
+    const db = await this.db();
+    const rows = await db.query('SELECT name, atMs FROM peer_receipts WHERE journalKey = ? ORDER BY atMs DESC LIMIT 1;', [journalKey]);
+    const row = (rows.values ?? [])[0] as { name: string; atMs: number } | undefined;
+    return row ? { name: row.name, atMs: row.atMs } : undefined;
   }
 
   public async hasAnyJournal(): Promise<boolean> {

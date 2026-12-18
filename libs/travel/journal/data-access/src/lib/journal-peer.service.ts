@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { PluginListenerHandle } from '@capacitor/core';
 
 import { JournalChange } from '@okr/shared-models';
-import { acceptPeerRecords, fromJournalAuthors, JournalLock, missingFor, pagesOf, parsePeerMessage, PEER_RECORD_PAGE, PeerMessage, versionVector } from '@okr/travel-journal-util';
+import { acceptHave, acceptPeerRecords, fromJournalAuthors, heldOwnSeq, JournalLock, missingFor, pagesOf, parsePeerMessage, PEER_RECORD_PAGE, PeerMessage, versionVector } from '@okr/travel-journal-util';
 
 import { JournalDb } from './journal-db';
 import { JournalIdentityService } from './journal-identity.service';
@@ -53,11 +53,15 @@ export class JournalPeerService {
   private ctx?: JournalPeerContext;
   private handles: PluginListenerHandle[] = [];
   private readonly peers = new Map<string, string>(); // peerId → name
+  private readonly peerInfos = new Map<string, PeerInfo>(); // peerId → the connected peer (device id for `have` checks)
+  private readonly lastExchangeSignal = signal<{ name: string; atMs: number } | undefined>(undefined);
   // files already asked for per peer: records arrive in pages, and each page would ask again
   private readonly requested = new Map<string, Set<string>>();
   private queue: Promise<unknown> = Promise.resolve();
 
   public readonly status = this.statusSignal.asReadonly();
+  /** The last P2P exchange for the current journal (name + time); survives `stop` (spec 1.232 §5.2). */
+  public readonly lastExchange = this.lastExchangeSignal.asReadonly();
 
   /** Starts P2P for one journal; a second call for the same journal only refreshes the context. */
   public start(ctx: JournalPeerContext): Promise<void> {
@@ -67,6 +71,7 @@ export class JournalPeerService {
         return;
       }
       await this.stopNow();
+      this.lastExchangeSignal.set(await this.db.lastPeerExchange(ctx.journalKey));
       const secret = await this.db.getMeta(META_PEER + ctx.journalKey);
       if (!secret) {
         this.statusSignal.set({ state: 'noSecret', peers: [], received: 0 });
@@ -113,6 +118,7 @@ export class JournalPeerService {
     for (const h of this.handles) await h.remove();
     this.handles = [];
     this.peers.clear();
+    this.peerInfos.clear();
     this.requested.clear();
     this.ctx = undefined;
     await LocalPeer.stop().catch(() => undefined);
@@ -146,6 +152,7 @@ export class JournalPeerService {
     const ctx = this.ctx;
     if (!ctx) return;
     this.peers.set(peer.peerId, peer.name);
+    this.peerInfos.set(peer.peerId, peer);
     this.requested.set(peer.peerId, new Set()); // a (re)connect starts over
     this.publishPeers();
     await this.send(peer.peerId, { t: 'vv', journalKey: ctx.journalKey, vv: versionVector(ctx.changes(), ctx.journalKey) });
@@ -154,6 +161,7 @@ export class JournalPeerService {
 
   private onDisconnected(peer: PeerInfo): void {
     this.peers.delete(peer.peerId);
+    this.peerInfos.delete(peer.peerId);
     this.requested.delete(peer.peerId);
     this.publishPeers();
   }
@@ -175,6 +183,8 @@ export class JournalPeerService {
         await this.identity.receiveClocks(accepted.map((c) => c.hlc));
         this.statusSignal.update((s) => ({ ...s, received: s.received + accepted.length }));
         await ctx.onRecordsStored();
+        // receipt: tell the sender how far this iPad now holds its records
+        await this.send(peerId, { t: 'have', journalKey: ctx.journalKey, deviceId: this.identity.deviceId(), vv: versionVector(ctx.changes(), ctx.journalKey), photos: [] });
         await this.requestPhotos(peerId); // new image records name files this iPad does not have yet
         // records were dropped while this page changed the authors (an earlier page held a new co-author's records):
         // a fresh vector makes the peer offer them again now, without waiting for the next connection
@@ -182,6 +192,16 @@ export class JournalPeerService {
         if (accepted.length < wellFormed.length && authorsChanged) {
           await this.send(peerId, { t: 'vv', journalKey: ctx.journalKey, vv: versionVector(ctx.changes(), ctx.journalKey) });
         }
+        return;
+      }
+      case 'have': {
+        // a `have` is only about the sender's own store: never forwarded, and ignored when it names another device
+        const peer = this.peerInfos.get(peerId);
+        if (!peer || !acceptHave(message.deviceId, peer.deviceId)) return;
+        const atMs = Date.now();
+        await this.db.notePeerReceipt(ctx.journalKey, message.deviceId, peer.name, heldOwnSeq(message.vv, this.identity.deviceId()), atMs);
+        await this.db.notePeerPhotos(ctx.journalKey, message.photos);
+        this.lastExchangeSignal.set({ name: peer.name, atMs });
         return;
       }
       case 'lock':
@@ -215,6 +235,10 @@ export class JournalPeerService {
     const ctx = this.ctx;
     if (!ctx) return;
     await this.db.notePhotoFiles(ctx.journalKey, [file], true);
+    await this.db.notePeerPhotos(ctx.journalKey, [file]); // it came from another iPad: a copy exists there
     ctx.onPhotosStored();
+    for (const peerId of this.peers.keys()) {
+      await this.send(peerId, { t: 'have', journalKey: ctx.journalKey, deviceId: this.identity.deviceId(), vv: versionVector(ctx.changes(), ctx.journalKey), photos: [file] }).catch(() => undefined);
+    }
   }
 }

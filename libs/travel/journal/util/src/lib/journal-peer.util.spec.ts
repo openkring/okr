@@ -3,7 +3,7 @@ import { JournalChange } from '@okr/shared-models';
 import { guestDeviceId } from './journal-guest.util';
 import { formatHlc } from './journal-hlc.util';
 import { materialize } from './journal-merge.util';
-import { acceptPeerRecords, fromJournalAuthors, journalAuthorKeys, missingFor, parsePeerMessage, versionVector } from './journal-peer.util';
+import { acceptHave, acceptPeerRecords, fromJournalAuthors, heldOwnSeq, journalAuthorKeys, missingFor, parsePeerMessage, versionVector } from './journal-peer.util';
 
 const NOW = 1_800_000_000_000;
 function rec(deviceId: string, seq: number, journalKey = 'j1', wall = NOW - 1000): JournalChange {
@@ -128,5 +128,36 @@ describe('peer records only from the journal\'s authors (upload wedge guard)', (
 
   it('passes everything while the device does not know the journal yet', () => {
     expect(fromJournalAuthors([by('mallory', 1)], undefined)).toHaveLength(1);
+  });
+});
+
+describe('have receipts', () => {
+  it('parses a have message', () => {
+    const text = JSON.stringify({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: { d1: 4 }, photos: ['a-400.jpg'] });
+    expect(parsePeerMessage(text, 'j')).toEqual({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: { d1: 4 }, photos: ['a-400.jpg'] });
+  });
+
+  it('drops a have message with a foreign journal', () => {
+    const text = JSON.stringify({ t: 'have', journalKey: 'x', deviceId: 'd2', vv: {}, photos: [] });
+    expect(parsePeerMessage(text, 'j')).toBeUndefined();
+  });
+
+  it('drops non-string photo names and negative seqs', () => {
+    const text = JSON.stringify({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: { d1: -1 }, photos: ['a', 3] });
+    expect(parsePeerMessage(text, 'j')).toEqual({ t: 'have', journalKey: 'j', deviceId: 'd2', vv: {}, photos: ['a'] });
+  });
+
+  it('drops a have message without a device id', () => {
+    expect(parsePeerMessage(JSON.stringify({ t: 'have', journalKey: 'j', vv: {}, photos: [] }), 'j')).toBeUndefined();
+  });
+
+  it('heldOwnSeq reads the own device from the vector', () => {
+    expect(heldOwnSeq({ d1: 4 }, 'd1')).toBe(4);
+    expect(heldOwnSeq({}, 'd1')).toBe(0);
+  });
+
+  it('a have message about another device is ignored', () => {
+    expect(acceptHave('d2', 'd3')).toBe(false);
+    expect(acceptHave('d2', 'd2')).toBe(true);
   });
 });

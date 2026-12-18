@@ -15,7 +15,9 @@ export type PeerMessage =
   | { t: 'vv'; journalKey: string; vv: Record<string, number> }
   | { t: 'records'; journalKey: string; records: unknown[] }
   | { t: 'photoReq'; journalKey: string; files: string[] }
-  | { t: 'lock'; journalKey: string; lock: JournalLock };
+  | { t: 'lock'; journalKey: string; lock: JournalLock }
+  /** Sent by the RECEIVER after storing: its own device id, its vector, and the photo files it just stored. */
+  | { t: 'have'; journalKey: string; deviceId: string; vv: Record<string, number>; photos: string[] };
 
 export const PEER_RECORD_PAGE = 200;
 
@@ -52,6 +54,25 @@ export function missingFor(changes: JournalChange[], journalKey: string, peerVv:
     .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : a.seq - b.seq));
 }
 
+/** How far the peer holds this device's own records: its vector's entry for `ownDeviceId`. */
+export function heldOwnSeq(vv: Record<string, number>, ownDeviceId: string): number {
+  return vv[ownDeviceId] ?? 0;
+}
+
+/** A `have` is only ever about the sender's own store: it counts only when it names the connected peer's device. */
+export function acceptHave(messageDeviceId: string, peerDeviceId: string): boolean {
+  return messageDeviceId !== '' && messageDeviceId === peerDeviceId;
+}
+
+function cleanVv(value: unknown): Record<string, number> {
+  const vv: Record<string, number> = {};
+  const source = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  for (const [deviceId, seq] of Object.entries(source)) {
+    if (typeof seq === 'number' && Number.isInteger(seq) && seq >= 0) vv[deviceId] = seq;
+  }
+  return vv;
+}
+
 export function parsePeerMessage(text: string, journalKey: string): PeerMessage | undefined {
   let raw: unknown;
   try {
@@ -63,13 +84,12 @@ export function parsePeerMessage(text: string, journalKey: string): PeerMessage 
   const m = raw as Record<string, unknown>;
   if (m['journalKey'] !== journalKey) return undefined;
   switch (m['t']) {
-    case 'vv': {
-      const vv: Record<string, number> = {};
-      const source = typeof m['vv'] === 'object' && m['vv'] !== null ? (m['vv'] as Record<string, unknown>) : {};
-      for (const [deviceId, seq] of Object.entries(source)) {
-        if (typeof seq === 'number' && Number.isInteger(seq) && seq >= 0) vv[deviceId] = seq;
-      }
-      return { t: 'vv', journalKey, vv };
+    case 'vv':
+      return { t: 'vv', journalKey, vv: cleanVv(m['vv']) };
+    case 'have': {
+      if (typeof m['deviceId'] !== 'string' || m['deviceId'] === '') return undefined;
+      const photos = Array.isArray(m['photos']) ? (m['photos'] as unknown[]).filter((f): f is string => typeof f === 'string') : [];
+      return { t: 'have', journalKey, deviceId: m['deviceId'], vv: cleanVv(m['vv']), photos };
     }
     case 'records':
       return Array.isArray(m['records']) ? { t: 'records', journalKey, records: m['records'] } : undefined;
