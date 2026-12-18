@@ -130,8 +130,23 @@ describe('magicMismatch', () => {
     expect(magicMismatch(junk, type)).toBe(true);
   });
 
-  it('flags a PNG declared as JPEG and a WebP without its WEBP tag', () => {
-    expect(magicMismatch(png, 'image/jpeg')).toBe(true);
+  it('a known type under another label is no finding: phones send HEIC, WebP and PNG as image/jpeg', () => {
+    const heic = bytes(0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0, 0, 0, 0);
+    expect(magicMismatch(heic, 'image/jpeg')).toBe(false);
+    expect(magicMismatch(webp, 'image/jpeg')).toBe(false);
+    expect(magicMismatch(png, 'image/jpeg')).toBe(false);
+    expect(magicMismatch(ascii('BM\u0000\u0000\u0000\u0000\u0000\u0000'), 'image/png')).toBe(false);
+    expect(magicMismatch(bytes(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0), 'image/jpeg')).toBe(false);
+    expect(magicMismatch(bytes(0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8), 'image/jpeg')).toBe(false);
+    expect(magicMismatch(ascii('<svg xmlns="http'), 'image/png')).toBe(false);
+    expect(magicMismatch(ascii('<?xml version="1.'), 'image/png')).toBe(false);
+    expect(magicMismatch(pdf, 'image/jpeg')).toBe(false);
+  });
+
+  it('a head that fits none of the known signatures is a finding, whatever the label', () => {
+    const random = bytes(0x9c, 0x1f, 0xe3, 0x55, 0x07, 0xa1, 0xbb, 0x42, 0x10, 0x99, 0xc3, 0x6e, 0x2d, 0x84, 0x71, 0xf0);
+    expect(magicMismatch(random, 'image/jpeg')).toBe(true);
+    expect(magicMismatch(random, 'application/pdf')).toBe(true);
     expect(magicMismatch(ascii('RIFF\u0000\u0000\u0000\u0000WAVEfmt '), 'image/webp')).toBe(true);
   });
 
@@ -143,9 +158,9 @@ describe('magicMismatch', () => {
 });
 
 describe('ransomName', () => {
-  it.each(['photo.locked', 'a/b/report.pdf.ENCRYPTED', 'x.crypt', 'y.enc', 'docs/README_TO_DECRYPT.txt', 'readme-decrypt.html', 'HOW_TO_RECOVER_FILES.txt', 'pay_RANSOM_note.txt'])(
+  it.each(['photo.locked', 'a/b/report.pdf.ENCRYPTED', 'x.crypt', 'y.enc', 'docs/README_TO_DECRYPT.txt', 'readme-decrypt.html', 'HOW_TO_RECOVER_FILES.txt', 'pay_RANSOM_note.txt', 'RANSOM_NOTE.txt', 'ransom-letter.html', 'Ransom Payment.txt', 'ransominfo.txt'])(
     'flags %s', (name) => expect(ransomName(name)).toBe(true));
 
-  it.each(['photo.JPG', 'bericht.pdf', 'README.md', 'encoding.txt', 'folder.enc/readme.txt', 'recover-plan.pdf', 'sync.encode', ''])(
+  it.each(['photo.JPG', 'Ransomware-Schulung.pdf', 'Anleitung.pdf', 'readme.txt', 'bericht.pdf', 'README.md', 'encoding.txt', 'folder.enc/readme.txt', 'recover-plan.pdf', 'sync.encode', ''])(
     'accepts %s', (name) => expect(ransomName(name)).toBe(false));
 });

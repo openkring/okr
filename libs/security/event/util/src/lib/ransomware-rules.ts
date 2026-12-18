@@ -87,19 +87,28 @@ export function looksEncrypted(before: string, after: string): boolean {
 
 type Signature = { offset: number; bytes: number[] };
 
+const ascii = (text: string): number[] => [...text].map((c) => c.charCodeAt(0));
+
+/** Every kind of file we know by its first bytes; each kind has alternatives, each alternative several signatures that must all fit. */
 const SIGNATURES: Readonly<Record<string, readonly (readonly Signature[])[]>> = {
   jpeg: [[{ offset: 0, bytes: [0xff, 0xd8, 0xff] }]],
   png: [[{ offset: 0, bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }]],
-  gif: [[{ offset: 0, bytes: [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] }], [{ offset: 0, bytes: [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] }]],
-  webp: [[{ offset: 0, bytes: [0x52, 0x49, 0x46, 0x46] }, { offset: 8, bytes: [0x57, 0x45, 0x42, 0x50] }]],
-  pdf: [[{ offset: 0, bytes: [0x25, 0x50, 0x44, 0x46] }]],
+  gif: [[{ offset: 0, bytes: ascii('GIF87a') }], [{ offset: 0, bytes: ascii('GIF89a') }]],
+  webp: [[{ offset: 0, bytes: ascii('RIFF') }, { offset: 8, bytes: ascii('WEBP') }]],
+  pdf: [[{ offset: 0, bytes: ascii('%PDF') }]],
   zip: [
     [{ offset: 0, bytes: [0x50, 0x4b, 0x03, 0x04] }],
     [{ offset: 0, bytes: [0x50, 0x4b, 0x05, 0x06] }],
     [{ offset: 0, bytes: [0x50, 0x4b, 0x07, 0x08] }],
   ],
+  bmp: [[{ offset: 0, bytes: ascii('BM') }]],
+  tiff: [[{ offset: 0, bytes: [0x49, 0x49, 0x2a, 0x00] }], [{ offset: 0, bytes: [0x4d, 0x4d, 0x00, 0x2a] }]],
+  /** HEIC, HEIF, AVIF, MP4, MOV: `ftyp` at offset 4 */
+  isoMedia: [[{ offset: 4, bytes: ascii('ftyp') }]],
+  xml: [[{ offset: 0, bytes: ascii('<?xml') }], [{ offset: 0, bytes: ascii('<svg') }], [{ offset: 0, bytes: ascii('<!DOCTYPE') }]],
 };
 
+/** The declared types we judge. */
 const CONTENT_TYPE_KIND: Readonly<Record<string, string>> = {
   'image/jpeg': 'jpeg', 'image/jpg': 'jpeg', 'image/pjpeg': 'jpeg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
   'application/pdf': 'pdf', 'application/zip': 'zip', 'application/x-zip-compressed': 'zip', 'application/x-zip': 'zip',
@@ -111,18 +120,19 @@ function matches(head: Uint8Array, alternative: readonly Signature[]): boolean {
 }
 
 /**
- * W3 (Storage): the first bytes do not fit the declared content type. Only JPEG, PNG, GIF, WebP, PDF and ZIP are judged;
- * any other type, and an empty head, never mismatch.
+ * W3 (Storage): the first bytes fit none of the known signatures (JPEG, PNG, GIF, WebP, PDF, ZIP, BMP, TIFF, ISO media,
+ * XML/SVG text) although the declared type is one we judge (JPEG, PNG, GIF, WebP, PDF, ZIP). A known type under another
+ * label is no finding: phones send HEIC and WebP photos as `image/jpeg`. Any other declared type and an empty head
+ * never mismatch.
  */
 export function magicMismatch(head: Uint8Array, contentType: string): boolean {
   if (!(head instanceof Uint8Array) || head.length === 0 || typeof contentType !== 'string') return false;
-  const kind = CONTENT_TYPE_KIND[contentType.split(';')[0].trim().toLowerCase()];
-  if (!kind) return false;
-  return !SIGNATURES[kind].some((alt) => matches(head, alt));
+  if (!CONTENT_TYPE_KIND[contentType.split(';')[0].trim().toLowerCase()]) return false;
+  return !Object.values(SIGNATURES).some((alternatives) => alternatives.some((alt) => matches(head, alt)));
 }
 
 const RANSOM_EXTENSIONS = ['.locked', '.encrypted', '.crypt', '.enc'];
-const RANSOM_NAMES = [/^README.*DECRYPT/i, /^HOW_TO_RECOVER/i, /RANSOM/i];
+const RANSOM_NAMES = [/^README.*DECRYPT/i, /^HOW_TO_RECOVER/i, /RANSOM[ _-]?(NOTE|LETTER|INFO|INSTRUCTIONS?|PAY|PAYMENT)/i];
 
 /** W3 (Storage): a ransomware extension or ransom-note name; the path prefix is ignored, case too. */
 export function ransomName(name: string): boolean {
