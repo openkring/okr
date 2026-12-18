@@ -22,7 +22,7 @@ const live = [
 
 test('creates the shared parent in TRAVEL order for every tenant with a row', () => {
   assert.deepEqual(planTravelMenu(live).parent, {
-    create: true, tenants: ['bka', 'scs'],
+    create: true, tenants: ['bka'],
     menuItems: ['diary', 'journal', 'trip-tracker', 'flighttracker'],
   });
 });
@@ -30,9 +30,9 @@ test('creates the shared parent in TRAVEL order for every tenant with a row', ()
 test('strips moved rows and places the parent in each root', () => {
   const byId = Object.fromEntries(planTravelMenu(live).strip.map((s) => [s.id, s.to]));
   assert.deepEqual(byId['main_bka'], ['home', 'travel-menu', 'tools-menu', 'version']); // where diary was
-  assert.deepEqual(byId['main_scs'], ['home', 'sport-menu', 'travel-menu', 'tools-menu', 'version']); // before tools
+  assert.equal(byId['main_scs'], undefined);   // one row only: stays in sport-menu, no «Reisen»
   assert.equal(byId['main_kwa'], undefined);
-  assert.deepEqual(byId['sport-menu'], ['logbuch']);
+  assert.equal(byId['sport-menu'], undefined);
   assert.equal(byId['c-diary'], undefined);
 });
 
@@ -58,5 +58,10 @@ test('the duplicate tracker row is stripped, not moved', () => {
   const { parent, strip } = planTravelMenu(live);
   assert.ok(!parent.menuItems.includes('tracker'));
   assert.ok(!parent.tenants.includes('bkg'));
-  assert.deepEqual(strip.find((s) => s.id === 'main_bkg').to, ['home', 'version']);
+  assert.equal(strip.find((s) => s.id === 'main_bkg'), undefined);   // bkg here has no travel row besides it
+});
+
+test('a menu shared by a migrating and a staying tenant is refused', () => {
+  const mixed = [...live, doc('shared-sub', 'shared-sub', 'sub', ['bka', 'kwa'], ['diary'])];
+  assert.throws(() => planTravelMenu(mixed), /resolve by hand/);
 });

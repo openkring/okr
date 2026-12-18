@@ -6,9 +6,9 @@
  * feature-blocks.ts). Each row keeps its own block, so each stays separately switchable. A picker save would
  * create the parent but never remove the rows from where they live today (the root, or `sport-menu` for the
  * tracker), nor reorder. AFTER the release (the label `@item.travel-menu` must be live — `assertMenuLabelsLive`):
- *   1. `menuItems/travel-menu`: created / extended — tenants = every tenant that has at least one of the rows,
- *      children in TRAVEL_ORDER.
- *   2. every other live `sub`/`main` doc loses the moved rows.
+ *   1. `menuItems/travel-menu`: created / extended — tenants = every tenant whose own menus list at least
+ *      MIN_ROWS (2) of the rows, children in TRAVEL_ORDER. A tenant with one row keeps it where it is.
+ *   2. every other live `sub`/`main` doc of those tenants loses the moved rows.
  *   3. `main_<tenant>` gets `travel-menu` where the first moved root row was, else before `tools-menu`, else
  *      before `version`, else at the end.
  *
@@ -35,6 +35,11 @@ export const TRAVEL_ORDER = ['diary', 'journal', 'trip-tracker', 'flighttracker'
  * `trip-tracker`. Stripped from the menus like the moved rows, but NOT added to the parent (the doc stays).
  */
 export const DUPLICATES = ['tracker'];
+/**
+ * A tenant whose menus hold fewer travel rows than this is left as it is: a submenu with one entry makes no
+ * sense (scs keeps «Strecke aufzeichnen» in its `sport-menu`, owner ruling 2026-12-18).
+ */
+export const MIN_ROWS = 2;
 
 /**
  * Pure plan over the live, non-archived menu docs: `[{ id, name, action, tenants, menuItems }]`.
@@ -52,7 +57,7 @@ export function planTravelMenu(docs) {
   const rowsOf = (tenant) => TRAVEL_ORDER.filter((n) => listed(tenant).includes(n));
   const moved = (n) => TRAVEL_ORDER.includes(n) || DUPLICATES.includes(n);
   const roots = docs.filter((d) => d.action === 'main' && d.id === `main_${(d.tenants ?? [])[0]}`);
-  const tenants = roots.map((r) => r.tenants[0]).filter((t) => rowsOf(t).length > 0).sort();
+  const tenants = roots.map((r) => r.tenants[0]).filter((t) => rowsOf(t).length >= MIN_ROWS).sort();
 
   // 1. the parent
   const existing = docs.filter((d) => d.name === PARENT);
@@ -76,6 +81,13 @@ export function planTravelMenu(docs) {
   for (const d of docs) {
     if (d.name === PARENT || (d.action !== 'sub' && d.action !== 'main')) continue;
     const from = d.menuItems ?? [];
+    // only menus of migrating tenants change; a shared menu with a tenant that stays as it is stays too
+    if (!(d.tenants ?? []).length || !(d.tenants ?? []).every((t) => tenants.includes(t))) {
+      if (from.some((n) => moved(n)) && (d.tenants ?? []).some((t) => tenants.includes(t))) {
+        throw new Error(`menuItems/${d.id} is shared by migrating and staying tenants ${JSON.stringify(d.tenants)} — resolve by hand`);
+      }
+      continue;
+    }
     const isRoot = roots.includes(d);
     const wantsParent = isRoot && tenants.includes(d.tenants[0]) && !from.includes(PARENT);
     if (!from.some((n) => moved(n)) && !wantsParent) continue;
