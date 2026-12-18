@@ -1,0 +1,175 @@
+// The core of the activity checks (spec 1.228 §4.4–4.7): load what is known about the actor, record the
+// activity, let the caller's rules decide and raise the finding. Every server hook and the logActivity
+// callable go through `checkActivity`; it awaits at most ACTIVITY_CHECK_BUDGET_MS and never throws, so a
+// broken log never changes the answer of the action it logs.
+import { getFirestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions/v2';
+import { TAKEOVER_EVENT_TYPES } from '@okr/security-event-util';
+import { SecurityActivityCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
+import type { Roles, SecurityActivityModel, SecurityEventModel, SecurityEventType } from '@okr/shared-models';
+import { zurichStoreDateTime } from '@okr/shared-util-core';
+import { safeErrorCode } from '../_shared/error-code';
+import { recordActivity } from './activity';
+import type { ActivityInput } from './activity';
+import { geoLookup } from './geo';
+import type { RaiseEventInput } from './events';
+import { raiseAndNotify } from './raise-and-notify';
+import { allowedCountriesOf, isPrivilegedRoles } from './session-signals';
+
+/** a server hook waits at most this long for the check */
+export const ACTIVITY_CHECK_BUDGET_MS = 2000;
+/** activities of the actor the rules look back on */
+const ACTIVITY_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+const ACTIVITY_LIMIT = 500;
+/** events of the actor that make a takeover suspect */
+const EVENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+const EVENT_LIMIT = 50;
+/** severities of at least `low` */
+const TAKEOVER_SEVERITIES: readonly string[] = ['low', 'medium', 'high'];
+/** activity types whose `count` (rows, deleted docs) goes onto the event */
+const COUNTED_TYPES: readonly string[] = ['export', 'delete'];
+
+export interface ActorContext {
+  uid: string;
+  personKey: string;
+  privileged: boolean;
+  ip: string;
+  country: string;
+  asn: number;
+  asnOrg: string;
+  /** null when the country is unknown (or there is no uid) */
+  countryAllowed: boolean | null;
+  /** an open or handled (not falsePositive) takeover event of at least `low` in the last 24 h */
+  takeoverWithin24h: boolean;
+  /** the actor's last 90 days, newest first, at most 500 (before this one) */
+  activities: SecurityActivityModel[];
+}
+
+export interface Decision {
+  type: SecurityEventType;
+  rules: string[];
+  score: number;
+  raise: boolean;
+}
+
+/** An activity to check: `count` (rows, deleted docs) goes onto the event only and is not stored on the activity. */
+export type CheckedActivity = ActivityInput & { count?: number };
+
+/** The value of `read`, or `fallback` when it fails (only the error code is logged). */
+async function orElse<T>(what: string, fallback: T, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    logger.warn(`activity check: ${what} failed (${safeErrorCode(error)})`);
+    return fallback;
+  }
+}
+
+async function userOf(uid: string): Promise<{ personKey: string; roles: Roles | undefined }> {
+  const snap = await getFirestore().collection(UserCollection).doc(uid).get();
+  return { personKey: String(snap.get('personKey') ?? ''), roles: snap.get('roles') as Roles | undefined };
+}
+
+async function activitiesOf(uid: string, now: Date): Promise<SecurityActivityModel[]> {
+  const since = new Date(now.getTime() - ACTIVITY_WINDOW_MS).toISOString();
+  const snap = await getFirestore().collection(SecurityActivityCollection)
+    .where('uid', '==', uid).where('at', '>=', since)
+    .orderBy('at', 'desc').limit(ACTIVITY_LIMIT).get();
+  return snap.docs.map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id }));
+}
+
+async function takeoverWithin24hOf(uid: string, now: Date): Promise<boolean> {
+  const since = zurichStoreDateTime(new Date(now.getTime() - EVENT_WINDOW_MS));
+  const snap = await getFirestore().collection(SecurityEventCollection)
+    .where('uid', '==', uid).where('createdAt', '>=', since)
+    .orderBy('createdAt', 'desc').limit(EVENT_LIMIT).get();
+  return snap.docs.some((d) => {
+    const e = d.data() as Partial<SecurityEventModel>;
+    return e.status !== 'falsePositive' && TAKEOVER_SEVERITIES.includes(e.severity ?? '')
+      && !!e.type && TAKEOVER_EVENT_TYPES.includes(e.type);
+  });
+}
+
+/**
+ * What is known about the actor at `now`. Without a uid nothing is read (geo only). A read that fails counts
+ * as empty. Never throws.
+ */
+export async function loadActorContext(uid: string, tenantId: string, ip: string, now: Date): Promise<ActorContext> {
+  const geoP = geoLookup(ip);
+  if (!uid) {
+    const geo = await geoP;
+    return { uid: '', personKey: '', privileged: false, ip, ...geo, countryAllowed: null, takeoverWithin24h: false, activities: [] };
+  }
+  const [geo, allowed, user, activities, takeoverWithin24h] = await Promise.all([
+    geoP,
+    orElse('reading the allowed countries', null, () => allowedCountriesOf(tenantId)),
+    orElse('reading the user', { personKey: '', roles: undefined }, () => userOf(uid)),
+    orElse('reading the activities', [], () => activitiesOf(uid, now)),
+    orElse('reading the events', false, () => takeoverWithin24hOf(uid, now)),
+  ]);
+  return {
+    uid,
+    personKey: user.personKey,
+    privileged: isPrivilegedRoles(user.roles),
+    ip,
+    ...geo,
+    countryAllowed: geo.country && allowed ? allowed.includes(geo.country) : null,
+    takeoverWithin24h,
+    activities,
+  };
+}
+
+/** Activities of `type` in `acts` since `now - sinceMs` (that match `pred`). The current one is not in `acts`. Pure. */
+export const countSince = (
+  acts: readonly SecurityActivityModel[], type: string, sinceMs: number, now: Date,
+  pred?: (a: SecurityActivityModel) => boolean,
+): number => {
+  const from = now.getTime() - sinceMs;
+  return acts.filter((a) => a.type === type && Date.parse(a.at) >= from && (!pred || pred(a))).length;
+};
+
+async function runCheck(a: CheckedActivity, ip: string, decide: (ctx: ActorContext) => Decision): Promise<void> {
+  const { count, ...activity } = a;
+  const uid = activity.uid ?? '';
+  const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date());
+  const ctx: ActorContext = { ...loaded, personKey: activity.personKey || loaded.personKey };
+  const activityKey = await recordActivity({
+    ...activity, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg,
+  });
+  const decision = decide(ctx);
+  if (!decision.raise) return;
+  const input: RaiseEventInput = {
+    type: decision.type,
+    tenants: activity.tenants,
+    subject: uid,
+    rules: decision.rules,
+    score: decision.score,
+    activityKey,
+    fields: {
+      uid, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg, userAgent: activity.userAgent ?? '',
+      details: { ...activity.details, ...(activity.impersonatedBy ? { impersonatedBy: activity.impersonatedBy } : {}) },
+    },
+    ...(COUNTED_TYPES.includes(activity.type) && count !== undefined ? { count } : {}),
+  };
+  await raiseAndNotify(input);
+}
+
+/**
+ * Records the activity (with the country and network of `ip`), lets `decide` judge it against the actor's
+ * context and raises the event it asks for. Resolves after at most ACTIVITY_CHECK_BUDGET_MS and never throws;
+ * a failure is logged without the IP.
+ */
+export async function checkActivity(a: CheckedActivity, ip: string, decide: (ctx: ActorContext) => Decision): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const work = runCheck(a, ip, decide).then(
+    () => 'done' as const,
+    (error: unknown) => { logger.warn(`activity check: ${a.type} failed (${safeErrorCode(error)})`); return 'done' as const; },
+  );
+  const timeout = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), ACTIVITY_CHECK_BUDGET_MS); });
+  try {
+    const outcome = await Promise.race([work, timeout]);
+    if (outcome === 'timeout') logger.warn(`activity check: ${a.type} not done within ${ACTIVITY_CHECK_BUDGET_MS} ms`);
+  } finally {
+    clearTimeout(timer);
+  }
+}

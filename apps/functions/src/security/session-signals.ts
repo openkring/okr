@@ -223,7 +223,8 @@ export interface SessionCheck {
   details: Record<string, string>;
 }
 
-async function allowedCountriesOf(tenantId: string | undefined): Promise<readonly string[]> {
+/** The countries a sign-in of the tenant may come from: `app-config/{tenantId}.security.allowedCountries`, else the defaults. */
+export async function allowedCountriesOf(tenantId: string | undefined): Promise<readonly string[]> {
   if (!tenantId) return DEFAULT_ALLOWED_COUNTRIES;
   const config = await getFirestore().collection(AppConfigCollection).doc(tenantId).get();
   const security = config.get('security') as SecurityConfig | undefined;
