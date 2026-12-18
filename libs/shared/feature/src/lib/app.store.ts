@@ -6,12 +6,13 @@ import { captureMessage } from '@sentry/angular';
 import { authState } from 'rxfire/auth';
 import { combineLatest, from, map, of, takeUntil, timer } from 'rxjs';
 import { App } from '@capacitor/app';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped } from '@okr/shared-config';
+import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
 import { AddressDirectoryCollection, AddressDirectoryModel, AppConfig, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { appLinkOrigins, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, openInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, withOfflineSnapshot } from '@okr/shared-util-core';
-import { AppNavigationService, armStartupStallCheck, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
+import { AppNavigationService, armStartupStallCheck, auditActivity, CURRENT_APP_VERSION, flushAuditDeletes, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams, isPiiRoute, setActivityAuditor, type AuditActivity } from '@okr/shared-util-angular';
 
 import { authPhase, isDegradedBoot, openBootGate, type BootState } from './boot-readiness.util';
 import { I18nService } from '@okr/shared-i18n';
@@ -32,6 +33,27 @@ function sessionStorageOrUndefined(): Storage | undefined {
     return undefined;
   }
 }
+
+const LOG_ACTIVITY_REGION = 'europe-west6';
+
+/**
+ * Spec 1.228 §4.4: sends exports, prints, deletes and failed vault unlocks to `logActivity`, fire-and-forget —
+ * a rejected call (validation, quota, offline) is dropped silently and never reaches the user or Sentry.
+ */
+function installActivityAuditor(tenantId: string): void {
+  // Built on first use: the Firebase app is certain to exist by the time the user exports or deletes.
+  let logActivity: ReturnType<typeof httpsCallable<AuditActivity & { tenantId: string; appVersion: string }, unknown>> | undefined;
+  setActivityAuditor(a => {
+    logActivity ??= httpsCallable(getFunctions(activeFirebaseApp(), LOG_ACTIVITY_REGION), 'logActivity');
+    logActivity({ ...a, tenantId, appVersion: CURRENT_APP_VERSION }).catch(() => undefined);
+  });
+  window.addEventListener('beforeprint', () => {
+    const route = location.pathname;
+    auditActivity({ type: 'print', kind: 'print', route, pii: isPiiRoute(route) });
+  });
+  window.addEventListener('pagehide', () => flushAuditDeletes());
+}
+
 export type AppState = {
   tenantId: string;
   production: boolean;
@@ -800,6 +822,9 @@ export const AppStore = signalStore(
       });
 
       if (!isBrowser(store.platformId)) return;
+
+      // Spec 1.228 §4.4: report exports, prints, deletes and vault failures (never blocks the user's action).
+      installActivityAuditor(store.env.tenantId);
 
       // Persistent "no connection" toast while offline (see offline-notice.service.ts).
       inject(OfflineNoticeService).start();

@@ -11,6 +11,7 @@ import { FirebaseStorage, deleteObject, getDownloadURL, ref } from "firebase/sto
 import { DateFormat, getTodayStr, toStoragePath } from '@okr/shared-util-core';
 
 import { error, showToast } from './alert.util';
+import { auditExport, type ExportAudit } from './activity-audit';
 import { recoverFromStaleChunk } from './chunk-load-error-handler';
 // import * as papa from 'papaparse'; // for csv conversions
 
@@ -40,18 +41,20 @@ import { recoverFromStaleChunk } from './chunk-load-error-handler';
  * @param data The data to export, as a 2D array of string cells.
  * @param fileName The output file name; any extension is normalized to `.csv`.
  * @param _sheetName Ignored; kept for signature compatibility with the old export.
+ * @param audit What the export contains, for the activity audit (spec 1.228); rows default to the data rows.
  * @returns A promise that resolves when the download has been triggered.
  */
     export async function exportCsv(
         data: string[][],
         fileName: string,
         // CSV has no sheets; ~14 callers still pass one, so the parameter stays.
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        _sheetName?: string): Promise<void> {
+        _sheetName?: string,
+        audit?: ExportAudit): Promise<void> {
       // Leading BOM (U+FEFF) makes Excel read it as UTF-8 (correct umlauts).
       const bom = String.fromCharCode(0xfeff);
       const blob = new Blob([bom + rowsToCsv(data)], { type: 'text/csv;charset=utf-8' });
       saveAs(blob, toCsvFileName(fileName));
+      auditExport('csv', audit, Math.max(data.length - 1, 0));
     }
 
     /**
@@ -82,7 +85,7 @@ import { recoverFromStaleChunk } from './chunk-load-error-handler';
  * @param filename 
  * @returns 
  */
-export async function downloadZipFile(data: string, filename: string): Promise<void> {
+export async function downloadZipFile(data: string, filename: string, audit?: ExportAudit): Promise<void> {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   zip.file(filename, data, { binary: true });
@@ -90,6 +93,7 @@ export async function downloadZipFile(data: string, filename: string): Promise<v
   // Generate the ZIP content as a blob
   const _zippedBlob = await zip.generateAsync({ type: 'blob' });
   saveAs(_zippedBlob, filename + '.zip');
+  auditExport('zip', audit, 1);
 }
 
 /** One entry of a bulk download: a fetchable URL plus the name the file gets inside the archive. */
@@ -116,6 +120,7 @@ export async function downloadFilesAsZip(
   entries: ZipEntry[],
   zipName: string,
   maxEntries = 200,
+  audit?: ExportAudit,
 ): Promise<{ zipped: number; failed: string[] }> {
   const failed: string[] = [];
   if (entries.length === 0) return { zipped: 0, failed };
@@ -139,6 +144,7 @@ export async function downloadFilesAsZip(
   const zipped = entries.slice(0, maxEntries).length - failed.length;
   if (zipped > 0) {
     saveAs(await zip.generateAsync({ type: 'blob' }), zipName.endsWith('.zip') ? zipName : `${zipName}.zip`);
+    auditExport('zip', audit, zipped);
   }
   return { zipped, failed };
 }
@@ -162,9 +168,10 @@ function uniqueName(fileName: string, used: Set<string>): string {
 }
 
     /*---------------------------------------- TEXT  -----------------------------------*/
-export async function downloadTextFile(data: string, filename: string): Promise<void> {
+export async function downloadTextFile(data: string, filename: string, audit?: ExportAudit): Promise<void> {
   const blob = new Blob([data], { type: 'text/plain;charset=utf-8' });
   saveAs(blob, filename);
+  auditExport('txt', audit, data.length === 0 ? 0 : data.split('\n').length);
 }
 
     /*---------------------------------------- JSON  -----------------------------------*/

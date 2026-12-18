@@ -12,6 +12,7 @@
     "@okr/shared-util-core": "*",
     "@okr/shared-i18n": "*",
     "@okr/comment-util": "*",
-    "@sentry/angular": "*"
+    "@sentry/angular": "*",
+    "@okr/shared-util-angular": "*"
   }
 }

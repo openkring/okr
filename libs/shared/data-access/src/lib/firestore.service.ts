@@ -34,6 +34,7 @@ import { OkrModel, CommentCollection, CommentModel, DbQuery, PersonCollection, P
 import { type BadgeSourceMeta, canWriteTenant, debugData, debugMessage, generateRandomString, getDeletePatch, getFullName, getQuery, isBrowser, removeKeyFromOkrModel, removeUndefinedFields, SYSTEM_TENANT } from '@okr/shared-util-core';
 import { TOAST_LENGTH } from '@okr/shared-constants';
 import { I18nService } from "@okr/shared-i18n";
+import { auditDelete } from '@okr/shared-util-angular';
 
 import { createComment } from '@okr/comment-util';
 
@@ -1105,7 +1106,9 @@ export class FirestoreService {
   ): Promise<string | undefined> 
   {
     Object.assign(model, getDeletePatch(model.tenants, this.env.tenantId));
-    return await this.updateModel(collectionName, model, false, confirmMessage, errorMessage, currentUser);
+    const key = await this.updateModel(collectionName, model, false, confirmMessage, errorMessage, currentUser);
+    if (key) auditDelete(collectionName); // spec 1.228 X1: batched, fire-and-forget
+    return key;
   }
 
   /**
@@ -1128,6 +1131,7 @@ export class FirestoreService {
     }
     try {
       await deleteDoc(doc(this.firestore, `${collectionName}/${key}`));
+      auditDelete(collectionName); // spec 1.228 X1: batched, fire-and-forget
       if (confirmMessage) {
         await this.okrShowToast(this.toastController, confirmMessage);
       }

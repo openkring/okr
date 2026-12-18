@@ -33,6 +33,9 @@
     },
     {
       "path": "../../comment/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../util-angular/tsconfig.lib.json"
     }
   ]
 }

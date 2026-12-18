@@ -7,7 +7,7 @@ import { firstValueFrom, type Subscription } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyModel, VaultModel, VaultOwnerKind, VaultShareModel, type VaultPreviousKey } from '@okr/shared-models';
-import { copyToClipboardDeferred } from '@okr/shared-util-angular';
+import { auditActivity, copyToClipboardDeferred } from '@okr/shared-util-angular';
 import { DateFormat, fill, getTodayStr, hasRole, parseDate } from '@okr/shared-util-core';
 import {
   PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultItemsChangedError, VaultMembersTimeoutError, VaultService,
@@ -945,7 +945,10 @@ export const VaultStore = signalStore(
           return false;
         }
         // never log the error object of a crypto failure in detail: it is enough to know the kind
-        patchState(store, { lastError: errorKind(e) });
+        const kind = errorKind(e);
+        patchState(store, { lastError: kind });
+        // spec 1.228 V1: a wrong password is reported (fire-and-forget), no other failure kind is
+        if (kind === 'password') auditActivity({ type: 'vaultUnlockFailed' });
         return false;
       } finally {
         if (!superseded) patchState(store, { isBusy: false });
