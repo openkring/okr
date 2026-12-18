@@ -17,7 +17,7 @@ import { tenantLinks } from '../calendar/deliver';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { windowExpiry } from '../video/video-sign.util';
 import {
-  applyManage, clipReadUrl, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
+  applyInvite, applyManage, clipReadUrl, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
   GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
@@ -409,7 +409,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       // Only a vault reader may have a known person reused (R12); everybody else always gets a new guest person, so the
       // answer ({ link } only) reveals nothing about whether the address was known.
       // A re-invite of an email a guest of THIS journal already has reuses that guest (any author: they see these
-      // guests already); its live link is kept, and the mail goes out again — the author asked again.
+      // guests already); its live link is kept (an expired one is reopened), and the mail goes out again — the author asked again.
       const linked = await findLinkedGuest(db, caller.journalKey, typed, caller.tenantId);
       const roles = linked ? undefined : ((await db.collection(UserCollection).doc(caller.uid).get()).data() ?? {})['roles'];
       // the lookup gets the typed spelling too: a stored address may be mixed-case
@@ -419,14 +419,14 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       let link: JournalGuestLink | undefined;
       try {
         link = await db.runTransaction(async (tx) => {
-          const result = applyManage(linksOf((await tx.get(ref)).data()), 'create', guestKey, new Date().toISOString(),
-            () => newLinkCode(() => randomBytes(16).toString('hex')), null);
+          const result = applyInvite(linksOf((await tx.get(ref)).data()), guestKey, new Date().toISOString(),
+            () => newLinkCode(() => randomBytes(16).toString('hex')));
           tx.set(ref, { links: result.links, tenants: [caller.tenantId] }, { merge: true });
           return result.link;
         });
       } finally {
         // a person made here without a link would never be released: archive it again
-        if (!link && !known) await discardGuestPerson(db, guestKey, caller.tenantId);
+        if (!link && !known) await discardGuestPerson(db, caller.journalKey, guestKey, caller.tenantId);
       }
       if (!link) throw new HttpsError('internal', 'no link');
       const journal = (await db.collection(JournalCollection).doc(caller.journalKey).get()).data() ?? {};

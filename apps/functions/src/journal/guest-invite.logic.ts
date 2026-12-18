@@ -40,7 +40,7 @@ export function inviteName(raw: unknown): string | undefined {
 /**
  * The persons to reuse for a re-invite (final review of 1.232): those that already hold a link in THIS journal and
  * have a live email row of the tenant among `hits` (the address lookup by that email). Live link holders first, then
- * those whose link was revoked; within each, `pickExistingPerson` order. No oracle: the author already sees these
+ * those whose link was revoked; within each, `pickExistingPerson` order. The author already sees these
  * guests. The caller still checks that the person is live.
  */
 export function linkedGuestCandidates(hits: AddressHit[], links: { personKey: string; revokedAt?: string }[], tenantId: string): string[] {

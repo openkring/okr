@@ -25,7 +25,7 @@ export function findGuestPerson(db: Firestore, email: string, tenantId: string):
 /**
  * A live person of the tenant that already holds a link in THIS journal and has this email (both spellings, as the
  * calendar's lookup): a re-invite reuses that guest instead of making a second person, link and mail. Open to every
- * author — they already see these guests, so it reveals nothing.
+ * author — they already see these guests; at most it confirms a guessed second address of one of them (daily limit).
  */
 export async function findLinkedGuest(db: Firestore, journalKey: string, typedEmail: string, tenantId: string): Promise<string | undefined> {
   const links = linksIn((await privateRef(db, journalKey, JournalGuestLinksDoc).get()).data());
@@ -115,10 +115,13 @@ async function archivePersonAndAddresses(db: Firestore, personKey: string, tenan
 
 /**
  * Best effort: archives a guest person `createGuestPerson` just made when its link could not be written — no link
- * means `release` would never find it. Never throws; logs no PII.
+ * means `release` would never find it. The links are read again first: a commit whose answer got lost did write the
+ * link, and that guest must stay (so must one whose links cannot be read). Never throws; logs no PII.
  */
-export async function discardGuestPerson(db: Firestore, personKey: string, tenantId: string): Promise<void> {
+export async function discardGuestPerson(db: Firestore, journalKey: string, personKey: string, tenantId: string): Promise<void> {
   try {
+    const links = linksIn((await privateRef(db, journalKey, JournalGuestLinksDoc).get()).data());
+    if (links.some((l) => l.personKey === personKey)) return;
     await archivePersonAndAddresses(db, personKey, [tenantId], tenantId);
   } catch (error) {
     logger.warn(`manageJournalGuest: an unlinked guest person could not be archived: ${(error as Error)?.message ?? 'unknown'}`);
