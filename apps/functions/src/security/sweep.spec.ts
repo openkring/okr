@@ -405,6 +405,14 @@ describe('runSecuritySweep: our own server address', () => {
       expect(events()).toEqual([expect.objectContaining({ ip: '203.0.113.5', count: 32 })]);
     });
 
+  it('lets one count of our login excuse one log entry only', async () => {
+    geoMock.lookup.mockResolvedValue(GOOGLE);
+    logReturns(entries(32, () => ({ proxied: true })));
+    await count(1);
+    await runSecuritySweep(NOW);
+    expect(events()).toContainEqual(expect.objectContaining({ ip: '203.0.113.5', count: 31 }));
+  });
+
   it('counts by ip when our login counted the account only in another minute', async () => {
     geoMock.lookup.mockResolvedValue(GOOGLE);
     logReturns(entries(32, () => ({ proxied: true })));

@@ -131,25 +131,32 @@ async function resolveEmails(emails: string[]): Promise<Resolved> {
 
 const minuteOf = (iso: string): string => iso.slice(0, 16); // yyyy-MM-ddTHH:mm, UTC
 
-/** `uid|minute` of every failed login our own callables counted for a known account. */
-function ownFailures(samples: readonly AttemptSample[]): Set<string> {
-  return new Set(samples
-    .filter((s) => s.source === 'callable' && s.kind === 'loginFailed' && s.known && s.account !== '')
-    .map((s) => `${s.account}|${minuteOf(s.at)}`));
+/** How many failed logins our own callables counted per `uid|minute`, for a known account. */
+function ownFailures(samples: readonly AttemptSample[]): Map<string, number> {
+  const own = new Map<string, number>();
+  for (const s of samples) {
+    if (s.source !== 'callable' || s.kind !== 'loginFailed' || !s.known || s.account === '') continue;
+    const key = `${s.account}|${minuteOf(s.at)}`;
+    own.set(key, (own.get(key) ?? 0) + 1);
+  }
+  return own;
 }
 
 /**
  * The network to count a failed log entry by, as the counters do; '' when it is the address of our own server.
  * The proxied flag is set by the caller, so it counts only with proof: our callable counted a failed login of
  * the same account in the minute of the entry or the next one (it counts after the failure). That count already
- * holds the client's real address; without the proof the entry counts by its own address like any other.
+ * holds the client's real address. Each count excuses one entry only, and is used up by it; without the proof
+ * the entry counts by its own address like any other.
  */
-async function countedIp(entry: AuthLogEntry, uid: string, own: ReadonlySet<string>, geoOf: GeoOf): Promise<string> {
+async function countedIp(entry: AuthLogEntry, uid: string, own: Map<string, number>, geoOf: GeoOf): Promise<string> {
+  if (uid === '' || !entry.proxied || !entry.ip) return networkOf(entry.ip);
   const at = Date.parse(entry.at);
-  const counted = uid !== '' && !Number.isNaN(at)
-    && [0, 60_000].some((d) => own.has(`${uid}|${minuteOf(new Date(at + d).toISOString())}`));
-  if (counted && entry.proxied && entry.ip && isFromOurServer(entry, await geoOf(entry.ip))) return '';
-  return networkOf(entry.ip);
+  if (Number.isNaN(at)) return networkOf(entry.ip);
+  const key = [0, 60_000].map((d) => `${uid}|${minuteOf(new Date(at + d).toISOString())}`).find((k) => (own.get(k) ?? 0) > 0);
+  if (key === undefined || !isFromOurServer(entry, await geoOf(entry.ip))) return networkOf(entry.ip);
+  own.set(key, (own.get(key) ?? 0) - 1);
+  return '';
 }
 
 /*-------------------------------- bursts --------------------------------*/
