@@ -369,3 +369,6 @@ export const SHARED_PLACE_PROPERTY_KEYS = [
   'plz',
   'officialName',
 ] as const;
+
+/** Tag of a person the travel journal created from an email address alone (spec 1.232 §5.7); `release` archives it again. */
+export const JOURNAL_GUEST_TAG = '@tag.reisetagebuch-gast';

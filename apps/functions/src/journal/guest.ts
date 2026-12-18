@@ -21,6 +21,8 @@ import {
   GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
+import { consumeInvite, createGuestPerson, findGuestPerson, queueInviteMail, releaseGuestPerson } from './guest-invite';
+import { inviteName, normalizeEmail } from './guest-invite.logic';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
 import { NoticeTooSoon, previewNotice, sendNotice } from './notify';
@@ -353,7 +355,8 @@ async function storeEmailIfMissing(db: Firestore, tenantId: string, personKey: s
  * notices — `previewNotice` (what changed since the last notice, the proposed text, who would receive it) and
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
  * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one);
- * `create` takes an optional `email`, stored for a person who has none. The link
+ * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
+ * names alone — finds or creates the person, links it, mails the link — and `release` archives such a person when nothing uses it. The link
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
  */
 export const manageJournalGuest = onSecureCall('manageJournalGuest',
@@ -389,6 +392,39 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       if (!isJournalKey(personKey)) throw new HttpsError('invalid-argument', 'personKey');
       if (!(await personInTenant(db, personKey, [caller.tenantId]))) throw new HttpsError('failed-precondition', 'person not in tenant');
       return { hasEmail: (await createFirestoreDeps().emailFor(personKey, caller.tenantId)) !== '' };
+    }
+    if (action === 'invite') {
+      // a guest named by email alone (spec 1.232 §5.7): checked and counted before anything is read or written
+      const email = normalizeEmail(typeof d['email'] === 'string' ? d['email'] : '');
+      const firstName = inviteName(d['firstName']);
+      const lastName = inviteName(d['lastName']);
+      if (!email || !firstName || !lastName) throw new HttpsError('invalid-argument', 'invite');
+      await consumeInvite(db, caller.journalKey, caller.personKey);
+      // the same answer for a found and a created person: never the stored name, never whether the address was known
+      const guestKey = (await findGuestPerson(db, email, caller.tenantId)) ?? (await createGuestPerson(db, firstName, lastName, caller.tenantId));
+      await storeEmailIfMissing(db, caller.tenantId, guestKey, email);
+      const link = await db.runTransaction(async (tx) => {
+        const result = applyManage(linksOf((await tx.get(ref)).data()), 'create', guestKey, new Date().toISOString(),
+          () => newLinkCode(() => randomBytes(16).toString('hex')), null);
+        tx.set(ref, { links: result.links, tenants: [caller.tenantId] }, { merge: true });
+        return result.link;
+      });
+      if (!link) throw new HttpsError('internal', 'no link');
+      const journal = (await db.collection(JournalCollection).doc(caller.journalKey).get()).data() ?? {};
+      const author = (await db.collection(PersonCollection).doc(caller.personKey).get()).data();
+      await queueInviteMail(db, {
+        journalKey: caller.journalKey, tenantId: caller.tenantId, to: email, link: url(link.linkCode), journalTitle: String(journal['title'] ?? ''),
+        authorName: `${author?.['firstName'] ?? ''} ${author?.['lastName'] ?? ''}`.trim(),
+      });
+      logger.info(`manageJournalGuest: invited a guest to ${caller.journalKey}`);
+      return { link: url(link.linkCode), personKey: guestKey };
+    }
+    if (action === 'release') {
+      const personKey = d['personKey'];
+      if (!isJournalKey(personKey)) throw new HttpsError('invalid-argument', 'personKey');
+      const released = await releaseGuestPerson(db, caller.journalKey, personKey, caller.tenantId);
+      logger.info(`manageJournalGuest: release in ${caller.journalKey}: ${released ? 'archived' : 'kept'}`);
+      return {};
     }
     if (action !== 'create' && action !== 'expiry' && action !== 'revoke') throw new HttpsError('invalid-argument', 'action');
     const personKey = d['personKey'];

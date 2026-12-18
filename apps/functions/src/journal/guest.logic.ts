@@ -94,6 +94,11 @@ const EMAIL_MAX = 254;
 /** Deliberately loose: one `@`, a dot in the domain, no whitespace — the mail provider is the real judge. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** The shape check of `parseGuestEmail` on an already trimmed, lower-cased address (also used by the email invite). */
+export function isGuestEmailShape(email: string): boolean {
+  return email.length <= EMAIL_MAX && EMAIL.test(email);
+}
+
 /**
  * Shape check of the optional email of `manageJournalGuest` `create` (spec 1.154 §9): a guest's email, entered by an author.
  * Trimmed and lower-cased; a malformed address or person key is refused before anything is read or stored.

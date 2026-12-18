@@ -53,7 +53,7 @@ export async function isCourseTrainer(db: Firestore, courseKey: string, personKe
 }
 
 /** Both spellings (normalised and as typed), two single-field equality queries — no composite index. */
-async function findExistingPerson(db: Firestore, typedEmail: string, tenantId: string): Promise<string | undefined> {
+export async function findExistingPerson(db: Firestore, typedEmail: string, tenantId: string): Promise<string | undefined> {
   const spellings = [...new Set([normalizeEmail(typedEmail), typedEmail.trim()])];
   const snaps = await Promise.all(spellings.map((e) => db.collection(AddressCollection).where('email', '==', e).get()));
   let hits = snaps.flatMap((s) => s.docs.map((d) => d.data() as AddressHit));
