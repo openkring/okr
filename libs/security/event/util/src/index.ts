@@ -6,3 +6,4 @@ export * from './lib/security-rules';
 export * from './lib/security-event-list.util';
 export * from './lib/security-event-note.validations';
 export * from './lib/activity-rules';
+export * from './lib/trigger-rules';
