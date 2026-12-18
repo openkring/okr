@@ -331,7 +331,7 @@ describe('securityMailJobCreated (M1–M2)', () => {
     const [a] = activities();
     expect(db.ids(SecurityActivityCollection)).toEqual([massMailingIdOf('mailJob', 'j1')]);
     expect(a).toMatchObject({ type: 'massMailing', uid: 'admin1', tenants: ['scs'], functionName: 'securityMailJobCreated' });
-    expect(a.details).toEqual({ channel: 'mailJob', count: '60', key: 'j1', authType: 'app_user' });
+    expect(a.details).toEqual({ channel: 'mailJob', count: '60', windowCount: '60', key: 'j1', authType: 'app_user' });
     expect(JSON.stringify(a)).not.toContain('@x.ch');
     expect(raised()[0]).toMatchObject({ type: 'massMailing', rules: ['firstMassMailing'] });
   });

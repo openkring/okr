@@ -21,7 +21,7 @@ import { allowedCountriesOf, isPrivilegedRoles } from './session-signals';
 export const ACTIVITY_CHECK_BUDGET_MS = 2000;
 /** activities of the actor the rules look back on */
 const ACTIVITY_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
-const ACTIVITY_LIMIT = 500;
+export const ACTIVITY_LIMIT = 500;
 /** events of the actor that make a takeover suspect */
 const EVENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const EVENT_LIMIT = 50;

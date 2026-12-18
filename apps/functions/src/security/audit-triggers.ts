@@ -32,7 +32,7 @@ import { logger } from 'firebase-functions/v2';
 import type { Change } from 'firebase-functions/v2';
 import { onDocumentCreatedWithAuthContext, onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
 import type { DocumentSnapshot, FirestoreAuthEvent, QueryDocumentSnapshot } from 'firebase-functions/v2/firestore';
-import { evaluateRoleRules, MASS_MAILING_MIN, TRIGGER_RULE_SCORES } from '@okr/security-event-util';
+import { evaluateRoleRules, TRIGGER_RULE_SCORES } from '@okr/security-event-util';
 import {
   AccountingConfigCollection, AddressCollection, AppConfigCollection, BillCollection, GroupCollection, ResponsibilityCollection,
   UserCollection,
@@ -399,8 +399,9 @@ export async function handleAccountingConfigWritten(event: AuditWrittenEvent): P
 const MAIL_JOBS = 'mailJobs';
 
 /**
- * mailJobs/{id}: a job a user wrote directly (privileged / memberAdmin, firestore.rules) to at least
- * MASS_MAILING_MIN unique to/cc/bcc/personal addresses is a mass mailing (M1–M2, mailing-check.ts). A job written
+ * mailJobs/{id}: a job a user wrote directly (privileged / memberAdmin, firestore.rules) adds its unique
+ * to/cc/bcc/personal addresses to the sender's count; at MASS_MAILING_MIN, alone or as the window total, it is a
+ * mass mailing (M1–M2, mailing-check.ts). A job written
  * by a function (onMailing, sendGroupEmail) records nothing here: it is logged at its source.
  */
 export async function handleMailJobCreated(event: AuditCreatedEvent): Promise<void> {
@@ -410,11 +411,11 @@ export async function handleMailJobCreated(event: AuditCreatedEvent): Promise<vo
     if (!w.isUser) return;
     const job = dataOf(event.data);
     if (!job) return;
-    const recipients = uniqueRecipientCount(job['to'], job['cc'], job['bcc'], job['personal']);
-    if (recipients < MASS_MAILING_MIN) return;
+    // every job counts toward the sender's hourly total; recordMassMailing judges at MASS_MAILING_MIN or on the crossing
     await recordMassMailing({
-      uid: w.writer, tenantId: tenantOf(undefined, job), recipients, channel: 'mailJob', ip: '', userAgent: '',
-      functionName: 'securityMailJobCreated', key: event.params['id'] ?? '', authType,
+      uid: w.writer, tenantId: tenantOf(undefined, job), recipients: uniqueRecipientCount(job['to'], job['cc'], job['bcc'], job['personal']),
+      channel: 'mailJob', ip: '', userAgent: '', functionName: 'securityMailJobCreated', key: event.params['id'] ?? '', authType,
+      geo: EMPTY_GEO,
     });
   });
 }
