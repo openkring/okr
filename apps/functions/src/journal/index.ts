@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 import {
@@ -14,6 +14,7 @@ import { privateBucket } from '../_storage/private-bucket';
 import { isJournalFileName, journalObjectPath, uploadHeadersFor, planEntityWrite, planFootprintSections, peerSecretTenants, planPeerSecret, planSectionWrites, StoredRecord, mayOverwrite } from './apply-journal-change.logic';
 import { requireJournalAuthor } from './journal-auth';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const URL_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FILES_PER_CALL = 50;
@@ -141,7 +142,7 @@ export interface JournalPhotoUpload { file: string; done: boolean; url?: string;
  * bound by the headers the device must send verbatim. A file already in the bucket
  * comes back `done` (a retry after a lost response).
  */
-export const prepareJournalPhotoUploads = onCall(
+export const prepareJournalPhotoUploads = onSecureCall('prepareJournalPhotoUploads',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ uploads: JournalPhotoUpload[] }> => {
     checkAppCheckToken(request as never, 'prepareJournalPhotoUploads');
@@ -166,7 +167,7 @@ export const prepareJournalPhotoUploads = onCall(
 );
 
 /** Signed GET URLs (15 min) for a journal's photo files; files not (yet) in the bucket are left out. */
-export const signJournalPhotos = onCall(
+export const signJournalPhotos = onSecureCall('signJournalPhotos',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ urls: Record<string, string> }> => {
     checkAppCheckToken(request as never, 'signJournalPhotos');
@@ -189,7 +190,7 @@ export const signJournalPhotos = onCall(
  * the secret's transaction. Removing an author renews it (syncPeerSecret, spec 1.154 §9, ruling R13); the other iPads
  * fetch it on their next online contact.
  */
-export const ensureJournalPeerSecret = onCall(
+export const ensureJournalPeerSecret = onSecureCall('ensureJournalPeerSecret',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ secret: string }> => {
     checkAppCheckToken(request as never, 'ensureJournalPeerSecret');

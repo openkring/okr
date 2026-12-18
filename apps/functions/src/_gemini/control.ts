@@ -1,17 +1,18 @@
 import { GeminiControlCollection, GeminiControlDoc, GeminiControlKey, GeminiUsageCollection, GeminiUsageDoc } from '@okr/shared-models';
 import { DateFormat, geminiStatus } from '@okr/shared-util-core';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { monthKey } from '../_gateway/quota';
 import { REGION } from '../uhu/shared';
 import { assertOperator } from '../website/operator';
 import { ControlError, RequestError, activityRow, parseControlRequest, planControl } from './control.util';
 import { utcStamp } from './usage.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const FN = 'updateGeminiControl';
 
 /** Budget, block and unblock of the Gemini spend (spec 1.231 §5). Control, claimed warnings and activity go in one transaction. */
-export const updateGeminiControl = onCall({ region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
+export const updateGeminiControl = onSecureCall('updateGeminiControl', { region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
   const db = getFirestore();
   const { personKey } = await assertOperator(db, request, FN);
 

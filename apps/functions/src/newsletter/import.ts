@@ -5,7 +5,7 @@
 // browser; the rows arrive here and are re-validated. The response is five counts; an address is never
 // returned or logged.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { UserCollection } from '@okr/shared-models';
@@ -16,6 +16,7 @@ import { countResult, emptySummary, entryDate, MAX_IMPORT_ROWS, validateImportRo
 import { checkNewsletterGroup } from './signup';
 import { subscribePerson, type SubscribeInput, type SubscribeResult } from './subscriber';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CONCURRENCY = 5;
 
@@ -57,7 +58,7 @@ export async function runImport(
   return summary;
 }
 
-export const importNewsletterSubscribers = onCall(
+export const importNewsletterSubscribers = onSecureCall('importNewsletterSubscribers',
   { region: REGION, enforceAppCheck: true, cors: true, timeoutSeconds: 540, memory: '512MiB' },
   async (request: CallableRequest<ImportRequest>): Promise<ImportSummary> => {
     const CF_NAME = 'importNewsletterSubscribers';

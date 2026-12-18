@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -17,6 +17,7 @@ import {
 } from './payment-confirmation.logic';
 import { writeFinanceHistory } from '../finance-history/finance-history';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'createPaymentConfirmation';
 
@@ -37,7 +38,7 @@ interface CreatePaymentConfirmationResult {
  * is not changed. Allowed for whoever may read the invoice PDF (showInvoicePdf): treasurer, privileged,
  * admin, or the invoice's receiver for their own invoice.
  */
-export const createPaymentConfirmation = onCall(
+export const createPaymentConfirmation = onSecureCall('createPaymentConfirmation',
   // Renders a PDF with Puppeteer: one request per instance, like issueInvoice.
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10 },
   async (request: CallableRequest<CreatePaymentConfirmationData>): Promise<CreatePaymentConfirmationResult> => {

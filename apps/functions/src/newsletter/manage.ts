@@ -11,7 +11,7 @@
 // Every callable is tenant-scoped (the newsletter's `tenants` must contain the caller's tenant — a newsletter of
 // another tenant is answered like a missing one) and refuses while the `newsletter` block is off for the tenant.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 
@@ -29,6 +29,7 @@ import { subscriptionDoc } from './subscriber';
 import { activeSubscriberKeys } from './subscribers';
 import { isActiveSubscription } from './tenant-link.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const SCOPES: readonly NewsletterScope[] = ['group', 'tenant', 'public'];
 /** At most this many persons per `addNewsletterSubscriber` call (one membership dialog adds a handful). */
@@ -132,7 +133,7 @@ function assertInvariants(nl: Pick<GroupModel, 'kind' | 'newsletterScope' | 'par
   if (errors.length > 0) throw new HttpsError('invalid-argument', `Invalid newsletter: ${errors.join(', ')}.`);
 }
 
-export const saveNewsletter = onCall(
+export const saveNewsletter = onSecureCall('saveNewsletter',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<SaveRequest>): Promise<{ key: string }> => {
     const CF_NAME = 'saveNewsletter';
@@ -195,7 +196,7 @@ export const saveNewsletter = onCall(
 
 interface NewsletterRequest { tenantId?: unknown; newsletterKey?: unknown }
 
-export const subscribeNewsletter = onCall(
+export const subscribeNewsletter = onSecureCall('subscribeNewsletter',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<NewsletterRequest>): Promise<{ state: 'subscribed' | 'alreadyActive' }> => {
     const CF_NAME = 'subscribeNewsletter';
@@ -240,7 +241,7 @@ function hasManagerRole(viewer: NewsletterViewer): boolean {
 
 interface AddRequest { tenantId?: unknown; newsletterKey?: unknown; personKeys?: unknown }
 
-export const addNewsletterSubscriber = onCall(
+export const addNewsletterSubscriber = onSecureCall('addNewsletterSubscriber',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<AddRequest>): Promise<{ added: number; already: number }> => {
     const CF_NAME = 'addNewsletterSubscriber';
@@ -292,7 +293,7 @@ async function requireIssueReader(db: Firestore, viewer: NewsletterViewer, loade
   if (!allowed) throw new HttpsError('permission-denied', 'Only an active subscriber or a manager may read the past issues.');
 }
 
-export const listNewsletterIssues = onCall(
+export const listNewsletterIssues = onSecureCall('listNewsletterIssues',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<NewsletterRequest>): Promise<{ issues: NewsletterIssue[] }> => {
     const CF_NAME = 'listNewsletterIssues';
@@ -319,7 +320,7 @@ export const listNewsletterIssues = onCall(
 /** One past issue as the notice page draws it: subject, send time and the sanitised HTML body. No sender, no recipients. */
 export interface NewsletterIssueContent { key: string; subject: string; sentAt: string; body: string }
 
-export const getNewsletterIssue = onCall(
+export const getNewsletterIssue = onSecureCall('getNewsletterIssue',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<NewsletterRequest & { noticeKey?: unknown }>): Promise<NewsletterIssueContent> => {
     const CF_NAME = 'getNewsletterIssue';

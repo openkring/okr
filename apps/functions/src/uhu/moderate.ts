@@ -12,7 +12,7 @@
 // caller's tenant enabling UHU or on a personKey. A volunteer moderator is refused (`ownTarget`) on a report about
 // themselves (`uhuReportTargetPersonKeys`); the operator is not.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import {
@@ -24,6 +24,7 @@ import { uhuReportTargetPersonKeys } from '@okr/social-uhu-util';
 import { checkRateLimit } from '../matrix-simple/shared';
 import { checkUhuModeratorCaller, readKey, REGION } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 const FN = 'moderateUhu';
 const COLLECTION_OF: Record<UhuReportTarget, string> = {
   helper: UhuHelperCollection,
@@ -93,7 +94,7 @@ export async function handleModerateUhu(request: CallableRequest<Record<string, 
   return { ok: true };
 }
 
-export const moderateUhu = onCall(
+export const moderateUhu = onSecureCall('moderateUhu',
   { cors: true, region: REGION, enforceAppCheck: true },
   handleModerateUhu,
 );

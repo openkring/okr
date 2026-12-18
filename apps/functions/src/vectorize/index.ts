@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import * as admin from 'firebase-admin';
@@ -6,6 +6,7 @@ import * as admin from 'firebase-admin';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { DocumentRendering, renderingPath, upsertRendering } from './vectorize-path.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const DOCS_COLLECTION = 'docs';
 
@@ -33,7 +34,7 @@ interface VectorizeRequest {
  * Idempotent: re-running overwrites both the Storage object and the `renderings[]` entry, which is
  * what makes the "tune and regenerate until it looks right" loop in the modal work.
  */
-export const vectorizeDocument = onCall(
+export const vectorizeDocument = onSecureCall('vectorizeDocument',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120 },
   async (request: CallableRequest<VectorizeRequest>): Promise<DocumentRendering> => {
     checkAppCheckToken(request as any, 'vectorizeDocument');

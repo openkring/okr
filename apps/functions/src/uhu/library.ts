@@ -11,7 +11,7 @@
 // Refused: a missing, unpublished (draft or hidden) or archived entry, and the author on their own entry.
 // The marker and the counter / queue change are written in one transaction.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
@@ -26,6 +26,7 @@ import {
   uhuRatingSecret, type UhuCaller,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** The marker id of «this person rated this entry». */
 export function entryRateMarkerId(entryKey: string, personKey: string, secret: string): string {
   return ratedMarkerId(`entry-rate:${entryKey}:${personKey}`, secret);
@@ -127,17 +128,17 @@ export async function handleGetUhuEntryState(request: CallableRequest<Record<str
   return { isRated: rated.exists, isThanked: thanked.exists };
 }
 
-export const thankUhuEntry = onCall(
+export const thankUhuEntry = onSecureCall('thankUhuEntry',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [uhuRatingSecret] },
   handleThankUhuEntry,
 );
 
-export const rateUhuEntry = onCall(
+export const rateUhuEntry = onSecureCall('rateUhuEntry',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [uhuRatingSecret] },
   handleRateUhuEntry,
 );
 
-export const getUhuEntryState = onCall(
+export const getUhuEntryState = onSecureCall('getUhuEntryState',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [uhuRatingSecret] },
   handleGetUhuEntryState,
 );

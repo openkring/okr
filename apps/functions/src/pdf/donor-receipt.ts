@@ -3,7 +3,7 @@
 // A donor downloads their own Gönnerbestätigung (spec 1.210). The books are read server-side: a
 // member never reads bookings, and the amounts on the receipt cannot be forged by the client.
 // The caller's person comes from users/{uid}.personKey only, never from the request.
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 
@@ -42,6 +42,7 @@ import { renderDocument } from './render-document';
 import { resolveIsAdmin } from './resolve-admin';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** `bookingKey in [...]`: Firestore allows 30 values. */
 const IN_CHUNK = 30;
 
@@ -127,7 +128,7 @@ function validYear(year: unknown): number {
   return year;
 }
 
-export const getDonorReceipt = onCall<DonorReceiptRequest, Promise<DonorReceiptSummary | DonorReceiptRendered>>(
+export const getDonorReceipt = onSecureCall<DonorReceiptRequest, Promise<DonorReceiptSummary | DonorReceiptRendered>>('getDonorReceipt',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

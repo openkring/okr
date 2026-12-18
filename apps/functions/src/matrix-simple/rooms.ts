@@ -3,7 +3,7 @@
 // Group-room lifecycle and admin room management: resolve/create, access,
 // invite/kick, rename, list, details, members, delete, aliases.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import {
@@ -29,6 +29,7 @@ import {
 } from './shared';
 import { fetchBotUserId, isPersonalNotesRoom, requireNotPersonalNotesRoom } from './notes-room';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * Matrix power level a caller must hold to ring a kiosk device. 100 = room admin.
  * Kept in sync with KIOSK_CALLER_MIN_POWER_LEVEL in `@okr/chat-data-access`, which is the
@@ -124,7 +125,7 @@ export async function handleRequestGroupRoomAccess(request: CallableRequest<any>
   return { roomId, joined: true };
 }
 
-export const requestGroupRoomAccess = onCall(
+export const requestGroupRoomAccess = onSecureCall('requestGroupRoomAccess',
   {
     cors: true,
     region: 'europe-west6',
@@ -170,7 +171,7 @@ export async function handleInvitePersonToGroupRoom(request: CallableRequest<any
   return { roomId, joined: true };
 }
 
-export const invitePersonToGroupRoom = onCall(
+export const invitePersonToGroupRoom = onSecureCall('invitePersonToGroupRoom',
   {
     cors: true,
     region: 'europe-west6',
@@ -213,7 +214,7 @@ export async function handleKickPersonFromGroupRoom(request: CallableRequest<any
   return { roomId, kicked };
 }
 
-export const kickPersonFromGroupRoom = onCall(
+export const kickPersonFromGroupRoom = onSecureCall('kickPersonFromGroupRoom',
   {
     cors: true,
     region: 'europe-west6',
@@ -271,7 +272,7 @@ export async function handleRenameMatrixRoom(request: CallableRequest<any>): Pro
   return { roomId, name };
 }
 
-export const renameMatrixRoom = onCall(
+export const renameMatrixRoom = onSecureCall('renameMatrixRoom',
   {
     cors: true,
     region: 'europe-west6',
@@ -401,7 +402,7 @@ export async function handleListMatrixRooms(request: CallableRequest<any>): Prom
   return { rooms, total: rooms.length };
 }
 
-export const listMatrixRooms = onCall(
+export const listMatrixRooms = onSecureCall('listMatrixRooms',
   {
     cors: true,
     region: 'europe-west6',
@@ -583,7 +584,7 @@ export async function handleGetRoomDetails(request: CallableRequest<any>): Promi
   };
 }
 
-export const getRoomDetails = onCall(
+export const getRoomDetails = onSecureCall('getRoomDetails',
   {
     cors: true,
     region: 'europe-west6',
@@ -633,7 +634,7 @@ export async function handleGetAllMembersFromRoom(request: CallableRequest<any>)
   return { members, total: members.length };
 }
 
-export const getAllMembersFromRoom = onCall(
+export const getAllMembersFromRoom = onSecureCall('getAllMembersFromRoom',
   {
     cors: true,
     region: 'europe-west6',
@@ -699,7 +700,7 @@ export async function handleGetMemberDetails(request: CallableRequest<any>): Pro
   };
 }
 
-export const getMemberDetails = onCall(
+export const getMemberDetails = onSecureCall('getMemberDetails',
   {
     cors: true,
     region: 'europe-west6',
@@ -817,7 +818,7 @@ export async function handleGetRoomMessages(request: CallableRequest<any>): Prom
   return { messages, end: data.end };
 }
 
-export const getRoomMessages = onCall(
+export const getRoomMessages = onSecureCall('getRoomMessages',
   {
     cors: true,
     region: 'europe-west6',
@@ -874,7 +875,7 @@ export async function handleDeleteMatrixRoom(request: CallableRequest<any>): Pro
   return { deleteId: data.delete_id };
 }
 
-export const deleteMatrixRoom = onCall(
+export const deleteMatrixRoom = onSecureCall('deleteMatrixRoom',
   {
     cors: true,
     region: 'europe-west6',
@@ -923,7 +924,7 @@ export async function handleAddMatrixRoomAlias(request: CallableRequest<any>): P
   return { alias: fullAlias };
 }
 
-export const addMatrixRoomAlias = onCall(
+export const addMatrixRoomAlias = onSecureCall('addMatrixRoomAlias',
   {
     cors: true,
     region: 'europe-west6',
@@ -1009,7 +1010,7 @@ export async function handleSetKioskCallRoomPolicy(request: CallableRequest<any>
   return { roomId, adminUserIds };
 }
 
-export const setKioskCallRoomPolicy = onCall(
+export const setKioskCallRoomPolicy = onSecureCall('setKioskCallRoomPolicy',
   {
     cors: true,
     region: 'europe-west6',

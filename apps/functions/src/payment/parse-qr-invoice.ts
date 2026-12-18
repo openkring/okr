@@ -1,7 +1,8 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { parseSwissQrBill } from '@okr/shared-util-core';
 
+import { onSecureCall } from '../_shared/secure-call';
 interface ParseQrInvoiceData {
   qrContent: string;
 }
@@ -31,7 +32,7 @@ export function parseQrContent(raw: string): ParsedQrInvoice {
   };
 }
 
-export const parseQrInvoice = onCall(
+export const parseQrInvoice = onSecureCall('parseQrInvoice',
   // 256MiB (the v2 default), not 128MiB: every function loads the one shared
   // esbuild bundle at startup, so container memory tracks the whole codebase and
   // not this handler (which only parses a string). At 128MiB the container OOMed

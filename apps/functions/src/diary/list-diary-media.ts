@@ -1,5 +1,5 @@
 // apps/functions/src/diary/list-diary-media.ts
-import { CallableRequest, onCall, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -10,6 +10,7 @@ import { logger } from 'firebase-functions/v2';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { driveFetch, getDriveAccessToken } from './drive-client';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 const DIARY_DRIVE_CLIENT_ID = defineSecret('DIARY_DRIVE_CLIENT_ID');
@@ -218,7 +219,7 @@ const MEDIA_OPTIONS = {
  * §2.3), each with its thumbnail inlined as a `data:` URL (the browser cannot read a private
  * file's `thumbnailLink`). Nothing is stored.
  */
-export const listDiaryMedia = onCall<{ diaryKey?: string }, Promise<DiaryMediaResult>>(
+export const listDiaryMedia = onSecureCall<{ diaryKey?: string }, Promise<DiaryMediaResult>>('listDiaryMedia',
   MEDIA_OPTIONS,
   async (request) => {
     const { folderId, token } = await openDiaryFolder(request, 'listDiaryMedia');
@@ -249,7 +250,7 @@ export const listDiaryMedia = onCall<{ diaryKey?: string }, Promise<DiaryMediaRe
  * rendition). The file must sit directly in the entry's own day folder — `fileId` comes from the
  * client and would otherwise open any file of the owner's Drive.
  */
-export const getDiaryMediaImage = onCall<{ diaryKey?: string; fileId?: string }, Promise<{ url: string }>>(
+export const getDiaryMediaImage = onSecureCall<{ diaryKey?: string; fileId?: string }, Promise<{ url: string }>>('getDiaryMediaImage',
   MEDIA_OPTIONS,
   async (request) => {
     const fileId = request.data?.fileId ?? '';

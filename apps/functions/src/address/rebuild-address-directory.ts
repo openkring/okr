@@ -1,11 +1,12 @@
 // apps/functions/src/address/rebuild-address-directory.ts
-import { onCall } from 'firebase-functions/v2/https';
+
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Query, DocumentData } from 'firebase-admin/firestore';
 
 import { OrgCollection, PersonCollection } from '@okr/shared-models';
 import { checkAdminRole, checkAppCheckToken, checkAuthentication, checkOperatorTenant, writeAddressDirectory } from '@okr/shared-util-functions';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const BATCH = 400;
 
@@ -46,7 +47,7 @@ async function forEachDocId(base: Query<DocumentData>, fn: (id: string) => Promi
  * new filter removed, `parentsAffected` the persons/orgs that were being served
  * cross-tenant. Both are 0 on every later run.
  */
-export const rebuildAddressDirectory = onCall(
+export const rebuildAddressDirectory = onSecureCall('rebuildAddressDirectory',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 540 },
   async (request): Promise<{ persons: number; orgs: number; crossTenantAddresses: number; parentsAffected: number }> => {
     checkAppCheckToken(request, 'rebuildAddressDirectory');

@@ -4,7 +4,7 @@
  * a transaction that reads the call, runs `expireRinging` through the pure logic and writes the
  * result → after the commit the pushes, which never fail the call. Refusals are a normal result.
  */
-import { onCall, HttpsError, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { JITSI_DOMAIN } from '@okr/shared-constants';
@@ -32,6 +32,7 @@ import {
 import { sendMissedPush, sendRingPush } from './video-call.push';
 import { calleeTenantOf, checkUhuParty, uhuRequestKeyOf, uhuRoomName, type UhuCall } from './video-call.uhu';
 
+import { onSecureCall } from '../_shared/secure-call';
 const OPTIONS: CallableOptions = { cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [jitsiAppSecret] };
 
 /** Upper bound of keys one request may name — the picker never sends more; a guard against fan-out. */
@@ -122,7 +123,7 @@ async function notifyMissed(call: CallModel, missedKeys: string[]): Promise<void
 
 // ---------------------------------------------------------------------------------------------
 
-export const startVideoCall = onCall(
+export const startVideoCall = onSecureCall('startVideoCall',
   { ...OPTIONS, secrets: [jitsiAppSecret, matrixAdminToken] },
   async (request): Promise<StartVideoCallResponse> => {
     const db = getFirestore();
@@ -198,7 +199,7 @@ export const startVideoCall = onCall(
   },
 );
 
-export const answerVideoCall = onCall(OPTIONS, async (request): Promise<AnswerVideoCallResponse> => {
+export const answerVideoCall = onSecureCall('answerVideoCall', OPTIONS, async (request): Promise<AnswerVideoCallResponse> => {
   const db = getFirestore();
   const { callId, accept } = (request.data ?? {}) as { callId?: unknown; accept?: unknown };
   const uhuKey = await uhuKeyOfCallId(db, callId);
@@ -219,7 +220,7 @@ export const answerVideoCall = onCall(OPTIONS, async (request): Promise<AnswerVi
   }
 });
 
-export const inviteToVideoCall = onCall(OPTIONS, async (request): Promise<InviteToVideoCallResponse> => {
+export const inviteToVideoCall = onSecureCall('inviteToVideoCall', OPTIONS, async (request): Promise<InviteToVideoCallResponse> => {
   const db = getFirestore();
   const { callId, inviteeKeys } = (request.data ?? {}) as { callId?: unknown; inviteeKeys?: unknown };
   // A UHU call is between the two parties of the request; nobody is added to it.
@@ -244,7 +245,7 @@ export const inviteToVideoCall = onCall(OPTIONS, async (request): Promise<Invite
   return { ok: true, rungKeys: out.result.rungKeys };
 });
 
-export const rejoinVideoCall = onCall(OPTIONS, async (request): Promise<RejoinVideoCallResponse> => {
+export const rejoinVideoCall = onSecureCall('rejoinVideoCall', OPTIONS, async (request): Promise<RejoinVideoCallResponse> => {
   const db = getFirestore();
   const { callId } = (request.data ?? {}) as { callId?: unknown };
   const uhuKey = await uhuKeyOfCallId(db, callId);
@@ -264,7 +265,7 @@ export const rejoinVideoCall = onCall(OPTIONS, async (request): Promise<RejoinVi
  * one was never part of changes nothing. The `video` gate is not applied: a call must always be
  * closable, even when the add-on was switched off meanwhile.
  */
-export const leaveVideoCall = onCall(OPTIONS, async (request): Promise<LeaveVideoCallResponse> => {
+export const leaveVideoCall = onSecureCall('leaveVideoCall', OPTIONS, async (request): Promise<LeaveVideoCallResponse> => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Must be authenticated');
   const db = getFirestore();

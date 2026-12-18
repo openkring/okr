@@ -1,7 +1,7 @@
 //
 // «Antrag stellen» (spec 1.87 §6.2). Checks eligibility synchronously — a member must hear
 // "not possible" at once, not in a chat later — then emits 'contract.requested'; the rest is rules.
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
@@ -11,6 +11,7 @@ import { claimCooldown } from '../workflow/ui-event';
 import { EligibilityRefusal, checkContractEligibility } from './contract-request.util';
 import { loadRequestContext, verifyContractSource } from './contract-request.loader';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'requestContract';
 
@@ -22,7 +23,7 @@ export type RequestContractResult =
 
 export { verifyContractSource };
 
-export const requestContract = onCall(
+export const requestContract = onSecureCall('requestContract',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<RequestContractData>): Promise<RequestContractResult> => {
     checkAppCheckToken(request as any, CF_NAME);

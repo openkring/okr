@@ -10,7 +10,7 @@
 // the guaranteed mechanism; the client calls remain a latency optimization (both
 // paths are idempotent — "already in room" / "not in room" are tolerated).
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr, isActiveMembership } from '@okr/shared-util-core';
@@ -31,6 +31,7 @@ import {
 } from './shared';
 import type { MembershipWrittenEvent } from '../membership/membership-written-event';
 
+import { onSecureCall } from '../_shared/secure-call';
 const MEMBERSHIP_COLLECTION = 'memberships';
 const GROUP_COLLECTION = 'groups';
 
@@ -209,7 +210,7 @@ export async function handleReconcileGroupRoomMembers(request: CallableRequest<a
   return { roomId, joined, alreadyIn, extras };
 }
 
-export const reconcileGroupRoomMembers = onCall(
+export const reconcileGroupRoomMembers = onSecureCall('reconcileGroupRoomMembers',
   {
     cors: true,
     region: 'europe-west6',
@@ -345,7 +346,7 @@ export async function handleAuditGroupRoomMembers(request: CallableRequest<any>)
   return { groups };
 }
 
-export const auditGroupRoomMembers = onCall(
+export const auditGroupRoomMembers = onSecureCall('auditGroupRoomMembers',
   {
     cors: true,
     region: 'europe-west6',
@@ -411,7 +412,7 @@ export async function handlePruneGroupRoomExtras(request: CallableRequest<any>):
   return { roomId, kicked, refused };
 }
 
-export const pruneGroupRoomExtras = onCall(
+export const pruneGroupRoomExtras = onSecureCall('pruneGroupRoomExtras',
   {
     cors: true,
     region: 'europe-west6',

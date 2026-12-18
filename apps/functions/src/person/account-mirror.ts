@@ -21,7 +21,7 @@
 //
 // This module is the ONLY writer of `persons/{id}.accountTenants`. The app never writes it.
 
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -31,6 +31,7 @@ import { checkAdminRole, checkAppCheckToken, checkAuthentication, checkOperatorT
 
 import { affectedPersonKeys, PersonMirrorDoc, personMirrorPatch, UserAccountDoc } from './account-mirror.decide';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const BATCH = 400;
 
@@ -87,7 +88,7 @@ export const onUserWritten = onDocumentWritten(
  * `dryRun: true` computes the same patches but writes nothing; `pending` is the number of docs a
  * real run would write (0 after a real run).
  */
-export const backfillAccountTenants = onCall(
+export const backfillAccountTenants = onSecureCall('backfillAccountTenants',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 540, memory: '512MiB' },
   async (request): Promise<{ users: number; persons: number; written: number; pending: number }> => {
     checkAppCheckToken(request, 'backfillAccountTenants');

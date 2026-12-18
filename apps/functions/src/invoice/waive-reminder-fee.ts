@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -16,6 +16,7 @@ import { invoiceBookingIndex, issuePeriodKeys, withoutUndefined } from './invoic
 import { chfText, historyDetails, writeFinanceHistory } from '../finance-history/finance-history';
 import { allocateBookingNo } from '../booking/booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'waiveReminderFee';
 const BOOKING_COLLECTION = 'bookings';
@@ -63,7 +64,7 @@ const storedResult = (invoice: Doc, stored: ReminderLike): WaiveReminderFeeResul
  * to the notes and flips a payable invoice to `paid` when the payments cover total plus the remaining
  * fees. The reminder PDF stays as sent. A retry finds `waiveBookingKey` and returns the stored result.
  */
-export const waiveReminderFee = onCall(
+export const waiveReminderFee = onSecureCall('waiveReminderFee',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB', timeoutSeconds: 60 },
   async (request: CallableRequest<WaiveReminderFeeData>): Promise<WaiveReminderFeeResult> => {
     checkAppCheckToken(request as never, CF_NAME);

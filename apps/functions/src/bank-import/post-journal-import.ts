@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Transaction } from 'firebase-admin/firestore';
 
@@ -8,6 +8,7 @@ import { buildJournalBookingHeader, buildJournalBookingLines, JournalEntry, peri
 import { costCenterKeyForLine, loadCostCenterContext } from '../cost-center/cost-center-context';
 import { allocateBookingNo } from '../booking/booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'postJournalImport';
 const ACCOUNT_COLLECTION = 'accounts';
@@ -32,7 +33,7 @@ class EntryError extends Error {
  * the same or an overlapping export finds the booking and counts it as replayed. `sums` returns
  * debit − credit per account over posted + replayed entries for the client's post-check.
  */
-export const postJournalImport = onCall(
+export const postJournalImport = onSecureCall('postJournalImport',
   { region: REGION, enforceAppCheck: true, cors: true, timeoutSeconds: 540, memory: '512MiB' },
   async (request: CallableRequest<PostJournalImportData>): Promise<Result> => {
     checkAppCheckToken(request as never, CF_NAME);

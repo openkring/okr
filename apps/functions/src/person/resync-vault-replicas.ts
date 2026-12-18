@@ -1,5 +1,5 @@
 // apps/functions/src/person/resync-vault-replicas.ts
-import { onCall } from 'firebase-functions/v2/https';
+
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Query, DocumentData } from 'firebase-admin/firestore';
 
@@ -9,6 +9,7 @@ import {
   syncBirthYearReplicas, syncDateOfDeathReplicas,
 } from '@okr/shared-util-functions';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const BATCH = 400;
 
@@ -47,7 +48,7 @@ async function forEachDocId(base: Query<DocumentData>, fn: (id: string) => Promi
  * would clear `isDeceased`/`deathYear` for everyone whose date of death still sits on
  * the legacy `persons.dateOfDeath` field.
  */
-export const resyncVaultReplicas = onCall(
+export const resyncVaultReplicas = onSecureCall('resyncVaultReplicas',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 540 },
   async (request): Promise<{ persons: number; documentsWritten: number }> => {
     checkAppCheckToken(request, 'resyncVaultReplicas');

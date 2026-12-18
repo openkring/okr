@@ -1,5 +1,5 @@
 // apps/functions/src/esign/esign-send-by-email.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
@@ -11,17 +11,18 @@ import {
 } from './shared';
 import { EsignCollection } from '@okr/shared-models';
 
+import { onSecureCall } from '../_shared/secure-call';
 const mailtrapApiKey = defineSecret('MAILTRAP_APIKEY');
 // EMAIL_FROM must be an address on the verified Mailtrap sending domain (e.g. app@seeclub.org).
 const emailFrom      = defineSecret('EMAIL_FROM');
 
-export const esignSendByEmail = onCall<{
+export const esignSendByEmail = onSecureCall<{
   esignId: string;
   recipients: string[];
   subject?: string;
   body?: string;
   includeSignedPdf: boolean;
-}>(
+}>('esignSendByEmail',
   {
     region: REGION,
     enforceAppCheck: true,

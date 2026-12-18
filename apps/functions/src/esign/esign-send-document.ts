@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import axios from 'axios';
@@ -11,6 +11,7 @@ import {
 } from './shared';
 import { EsignCollection } from '@okr/shared-models';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface EsignSendDocumentRequest {
   storagePath: string;
   documentName?: string;
@@ -186,7 +187,7 @@ export async function startSignatureRun(
   }
 }
 
-export const esignSendDocument = onCall<EsignSendDocumentRequest>(
+export const esignSendDocument = onSecureCall<EsignSendDocumentRequest>('esignSendDocument',
   { region: REGION, enforceAppCheck: true, secrets: ALL_ESIGN_SECRETS },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');

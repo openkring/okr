@@ -4,7 +4,7 @@
 // (spec 1.104 §3.1–3.2). One room per (person, tenant), created by @bk2-bot, identified
 // solely by its alias `#notes_<tenantId>_<personKey>` — nothing is persisted in Firestore.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import {
@@ -27,6 +27,7 @@ import {
   fetchBotUserId,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * Power level of the room's owner. 50 may post (events_default 0) and redact (redact 50), but
  * every reshaping action — invite/kick/ban and all state, incl. the room name, the canonical
@@ -317,7 +318,7 @@ export async function handleResolveNotesRoom(request: CallableRequest<any>): Pro
   return { roomId };
 }
 
-export const resolveNotesRoom = onCall(
+export const resolveNotesRoom = onSecureCall('resolveNotesRoom',
   {
     cors: true,
     region: 'europe-west6',

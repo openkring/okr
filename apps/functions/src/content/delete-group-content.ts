@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 
@@ -10,6 +10,7 @@ import {
   assertCallerIsGroupAdmin, db, folderHasContent, groupAdminDeleteRefusal, isInsideGroupFolder, REGION, requireString,
 } from './group-content.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'deleteGroupContent';
 
 export type GroupContentTarget = 'folder' | 'document';
@@ -42,7 +43,7 @@ export interface DeleteGroupContentResult {
  * was the last tenant. Nothing is ever hard-deleted, and Storage files are left in place —
  * exactly like `DocumentService.delete`.
  */
-export const deleteGroupContent = onCall(
+export const deleteGroupContent = onSecureCall('deleteGroupContent',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<DeleteGroupContentRequest>): Promise<DeleteGroupContentResult> => {
     checkAppCheckToken(request, CF_NAME);

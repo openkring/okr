@@ -16,7 +16,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server';
@@ -45,6 +45,7 @@ import {
 } from './passkey.decide';
 import { isImpersonated } from '../_shared/impersonation';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'passkey';
 const REGION = 'europe-west6';
 /** Every loginVerify failure answers no earlier than this (same floor as loginWithLoginId). */
@@ -463,7 +464,7 @@ async function logPasskeyChange(
 
 // ---------------------------------------------------------------------------------------------
 
-export const passkey = onCall(
+export const passkey = onSecureCall('passkey',
   { region: REGION, enforceAppCheck: true, cors: true, secrets: MAIL_SECRETS },
   async (request) => {
     checkAppCheckToken(request, CF_NAME);

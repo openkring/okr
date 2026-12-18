@@ -1,5 +1,5 @@
 /** Paid options on the subscription (plan 2 Task 7) and the billing e-mail (Task 12). */
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
@@ -12,6 +12,7 @@ import { assertCallerIsAdmin, ensureSubscription } from '../collection/payment-m
 import { applySelection } from '../tenant/apply-feature-selection';
 import { isPaidOptionId, paidOptionChanges } from './paid-options.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 export { paidOptionChanges } from './paid-options.logic';
 
 const REGION = 'europe-west6';
@@ -21,7 +22,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Admin of the caller's own tenant: replace the paid options, then switch the matching blocks on/off. */
 export const createSetSubscriptionOptions = (
   catalogue: FeatureBlock[], blockMap: Record<string, readonly string[]> = ADD_ON_BLOCKS,
-) => onCall(
+) => onSecureCall(
+  'setSubscriptionOptions',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<{ options: string[] }> => {
     const CF_NAME = 'setSubscriptionOptions';
@@ -89,7 +91,7 @@ export const createSetSubscriptionOptions = (
 export const setSubscriptionOptions = createSetSubscriptionOptions(FEATURE_BLOCKS);
 
 /** Admin of the caller's own tenant: the address the billing mails and the Stripe customer use. */
-export const setBillingEmail = onCall(
+export const setBillingEmail = onSecureCall('setBillingEmail',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<{ email: string }> => {
     const CF_NAME = 'setBillingEmail';

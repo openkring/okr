@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 
@@ -16,6 +16,7 @@ import {
   requireString,
 } from './group-content.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'updateGroupFolder';
 
 /**
@@ -67,7 +68,7 @@ function optionalText(value: unknown, name: string): string {
  * `index` is recomputed server-side with the same `getFolderIndex` the client uses, so a
  * folder renamed here stays findable by the search filter.
  */
-export const updateGroupFolder = onCall(
+export const updateGroupFolder = onSecureCall('updateGroupFolder',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<UpdateGroupFolderRequest>): Promise<UpdateGroupFolderResult> => {
     checkAppCheckToken(request, CF_NAME);

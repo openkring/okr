@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { Firestore, getFirestore } from 'firebase-admin/firestore';
 
@@ -16,6 +16,7 @@ import { invoiceBookingIndex, issuePeriodKeys, withoutUndefined } from './invoic
 import { historyDetails, writeFinanceHistory } from '../finance-history/finance-history';
 import { allocateBookingNo } from '../booking/booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'cancelInvoice';
 const BOOKING_COLLECTION = 'bookings';
@@ -48,7 +49,7 @@ const toAmount = (a: Amount): { amount: number; currency: 'CHF' } | undefined =>
  * a storno dated before the invoice date are refused. A retry finds the storno booking
  * and the cancelled state and returns the stored result without writing.
  */
-export const cancelInvoice = onCall(
+export const cancelInvoice = onSecureCall('cancelInvoice',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<CancelInvoiceData>): Promise<CancelInvoiceResult> => {
     checkAppCheckToken(request as never, CF_NAME);

@@ -12,7 +12,7 @@
 // `webToken` in one batch. Who may: privileged / admin / memberAdmin of the mailing's tenant, the readers of
 // `mailings` (firestore.rules). Turning one on again is not supported (v1).
 
-import { CallableRequest, HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { MailingWebCollection } from '@okr/shared-models';
@@ -22,6 +22,7 @@ import { neutralizeMeta } from '../mailing-answer.logic';
 import { isElevated } from '../mailing-recipients';
 import { errorCodeOf, WEB_VERSION_HEADERS, WEB_VERSION_NOT_FOUND_PAGE, webTokenFromRequest } from './web-version.logic';
 
+import { onSecureCall } from '../../_shared/secure-call';
 const REGION = 'europe-west6';
 /** `MailingCollection` of mailing.ts, not imported from there: that module loads the whole send pipeline. */
 const MAILINGS = 'mailings';
@@ -56,7 +57,7 @@ export interface SetMailingWebVersionRequest {
   on: boolean;
 }
 
-export const setMailingWebVersion = onCall(
+export const setMailingWebVersion = onSecureCall('setMailingWebVersion',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<SetMailingWebVersionRequest>): Promise<{ ok: true }> => {
     const CF_NAME = 'setMailingWebVersion';

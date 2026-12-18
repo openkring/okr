@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -19,6 +19,7 @@ import { assertProjectKeyShapes, assertProjectsAssignable, assertProjectsOnProfi
 import { writeFinanceHistory } from '../finance-history/finance-history';
 import { allocateBookingNo } from '../booking/booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'bookBill';
 const BOOKING_COLLECTION = 'bookings';
@@ -31,7 +32,7 @@ const BOOKING_LINE_COLLECTION = 'booking-lines';
  * transaction; the period lock is checked. Idempotent: a bill already carrying its booking returns it.
  * Deleting the booking in the journal returns the bill to `draft` (writeBooking clean-up).
  */
-export const bookBill = onCall(
+export const bookBill = onSecureCall('bookBill',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ billKey?: string; paymentAccountKey?: string }>): Promise<{ bookingKey: string; bookingNo: number; state: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

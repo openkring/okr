@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -10,6 +10,7 @@ import {
   effectiveDisposition, FileDisposition, issueFileUrl, logFileTransferEvent, memberEvent, memberFileAccess, toFileTransferView,
 } from './file-transfer-access';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * Logged-in member access to a quick file transfer (spec 1.115 §4.2): the links in the push and
  * the group-room card open `/private/file-transfer/<transferKey>`, which uses these callables.
@@ -50,7 +51,7 @@ async function resolveMember(request: CallableRequest<unknown>, cfName: string, 
 }
 
 /** callable 'getFileTransfer' {transferKey} → FileTransferView (needsPassword is always false for members) */
-export const getFileTransfer = onCall<unknown, Promise<FileTransferView>>(
+export const getFileTransfer = onSecureCall<unknown, Promise<FileTransferView>>('getFileTransfer',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request) => {
     const { transfer } = await resolveMember(request, 'getFileTransfer', parseKey(request.data));
@@ -59,7 +60,7 @@ export const getFileTransfer = onCall<unknown, Promise<FileTransferView>>(
 );
 
 /** callable 'openFileTransferFile' {transferKey, fileIndex, disposition} → {url}; logs opened/downloaded with actorKey */
-export const openFileTransferFile = onCall<unknown, Promise<{ url: string }>>(
+export const openFileTransferFile = onSecureCall<unknown, Promise<{ url: string }>>('openFileTransferFile',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request) => {
     const CF_NAME = 'openFileTransferFile';

@@ -5,7 +5,7 @@
  * (`open`, `invoiceKey ''`). The PDF, its finance-document and the invoice number stay: they are the voucher of
  * what was sent. Afterwards the trainer gets a task with the reason.
  */
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -19,6 +19,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { zurichStoreDateTime } from '../finance-history/finance-history.logic';
 import { loadBooksInvoice } from './treasurer-caller';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'rejectTrainerInvoice';
 const TASK_COLLECTION = 'tasks';
@@ -106,7 +107,7 @@ async function writeTrainerTask(
 }
 
 /** Callable: `{ invoiceKey, reason }`; refusals carry `details.reason`. */
-export const rejectTrainerInvoice = onCall(
+export const rejectTrainerInvoice = onSecureCall('rejectTrainerInvoice',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ invoiceKey: string; reason: string }>): Promise<void> => {
     checkAppCheckToken(request as never, CF_NAME);

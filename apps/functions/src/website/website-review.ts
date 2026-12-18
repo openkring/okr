@@ -1,5 +1,5 @@
 // Operator-only review list of all tenant websites (spec 1.223): one row per `websites` doc with probes of the live site.
-import { onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, WebsiteCollection, type WebsiteModel } from '@okr/shared-models';
@@ -7,6 +7,7 @@ import { findReviewPages, type ReviewPageKind, type WebsiteReviewRow } from '@ok
 import { assertOperator } from './operator';
 import { guardedFetch, type FetchLike } from './guarded-fetch';
 
+import { onSecureCall } from '../_shared/secure-call';
 export type { FetchLike };
 
 const REGION = 'europe-west6';
@@ -124,7 +125,7 @@ export function productionReviewDeps(sites: WebsiteModel[], cookieBanner: (tenan
   return { sites, cookieBanner, timeoutMs: PROBE_TIMEOUT_MS };
 }
 
-export const listWebsiteReview = onCall(
+export const listWebsiteReview = onSecureCall('listWebsiteReview',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 300 },
   async (request: CallableRequest): Promise<{ rows: WebsiteReviewRow[] }> => {
     const CF_NAME = 'listWebsiteReview';

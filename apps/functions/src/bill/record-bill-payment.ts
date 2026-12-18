@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -20,6 +20,7 @@ import { chfText, historyDetails, writeFinanceHistory } from '../finance-history
 import { viewDate } from '../invoice/invoice.logic';
 import { allocateBookingNo } from '../booking/booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'recordBillPayment';
 const BOOKING_COLLECTION = 'bookings';
@@ -69,7 +70,7 @@ const storedPayments = (bill: Doc): StoredBillPayment[] =>
  * one transaction against the freshly read bill, so concurrent payments cannot overpay, and a booking
  * cannot be linked to two bills (all bills of the books are read inside the transaction).
  */
-export const recordBillPayment = onCall(
+export const recordBillPayment = onSecureCall('recordBillPayment',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<RecordBillPaymentData>): Promise<RecordBillPaymentResult> => {
     checkAppCheckToken(request as never, CF_NAME);

@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
@@ -6,6 +6,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { checkRateLimit } from '../matrix-simple/shared';
 import { CHAT_JPEG_QUALITY, jpegFileName, validateChatHeicRequest } from './chat-image.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'convertChatHeic';
 /** Burst brake per user and instance: room for a batch of photos, not for a decode loop. */
 const MAX_CONVERSIONS_PER_MINUTE = 30;
@@ -27,7 +28,7 @@ export interface ChatHeicConversion {
  * in chat-util). libheif applies the image's rotation, and the JPEG carries no EXIF, so GPS
  * coordinates in the original never reach the room.
  */
-export const convertChatHeic = onCall(
+export const convertChatHeic = onSecureCall('convertChatHeic',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 60, maxInstances: 5 },
   async (request: CallableRequest<unknown>): Promise<ChatHeicConversion> => {
     checkAppCheckToken(request as never, CF_NAME);

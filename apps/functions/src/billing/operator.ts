@@ -1,5 +1,5 @@
 /** Operator callables (plan 2 Task 9): the billing board of all tenants, billing mode and state switches. */
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import { platformBilling } from '../collection/platform';
 import { toStoreDate } from '../srv/zurich-time';
 import { buildOverview, optionsFromEnabledBlocks, type BillingOverviewRow } from './operator.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const IN_LIMIT = 30;
 const STATE_FLAGS = ['run-failed'] as const;
@@ -46,7 +47,7 @@ async function assertTenant(db: Firestore, tenantId: unknown, cf: string): Promi
   return tenantId;
 }
 
-export const getBillingOverview = onCall(
+export const getBillingOverview = onSecureCall('getBillingOverview',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<BillingOverviewRow[]> => {
     const CF_NAME = 'getBillingOverview';
@@ -89,7 +90,7 @@ export const getBillingOverview = onCall(
   },
 );
 
-export const setTenantBilling = onCall(
+export const setTenantBilling = onSecureCall('setTenantBilling',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<{ ok: true; addedOptions: string[] }> => {
     const CF_NAME = 'setTenantBilling';
@@ -122,7 +123,7 @@ export const setTenantBilling = onCall(
   },
 );
 
-export const setTenantState = onCall(
+export const setTenantState = onSecureCall('setTenantState',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<{ ok: true }> => {
     const CF_NAME = 'setTenantState';
@@ -147,7 +148,7 @@ export const setTenantState = onCall(
  * Only known BillingFlag values; the subscription doc must exist. `overpaid` / `disputed` also derive from the
  * payment attempts on the board, so they stay visible while such an attempt is open.
  */
-export const clearBillingFlags = onCall(
+export const clearBillingFlags = onSecureCall('clearBillingFlags',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<{ ok: true; flags: BillingFlag[] }> => {
     const CF_NAME = 'clearBillingFlags';

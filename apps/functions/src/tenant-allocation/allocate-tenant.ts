@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
@@ -15,6 +15,7 @@ import { openAccount } from '../auth/account-sync';
 
 import { AllocationDoc, buildAllocationPlan, SUBJECT_COLLECTION } from './allocation-plan';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 // Firestore batches cap at 500 writes; person + addresses + the log entry is
@@ -81,7 +82,7 @@ function isSubjectType(value: unknown): value is AllocationSubjectType {
  * never from the payload — a client can send any string, and trusting one would turn this
  * into a cross-tenant write primitive for anybody with an account.
  */
-export const allocateTenant = onCall(
+export const allocateTenant = onSecureCall('allocateTenant',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 540 },
   async (request): Promise<AllocateTenantResponse> => {
   // belt and braces, matching the other admin callables (rebuildAddressDirectory, erasure-callables)

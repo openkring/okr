@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -7,12 +7,13 @@ import { checkAppCheckToken, checkAuthentication, checkStringField } from '@okr/
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import { isActiveGroupMembership, isClosedGroup, isTaskStaff } from '@okr/project-task-util';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * Spec 1.75: the tasks of a closed group (chatMode 'members'). The read rule admits them only to
  * author, assignee and staff, because a rule cannot query memberships; this callable checks the
  * caller's membership with the Admin SDK instead. Open groups are read directly by the client.
  */
-export const listGroupTasks = onCall(
+export const listGroupTasks = onSecureCall('listGroupTasks',
   { region: 'europe-west6', enforceAppCheck: true },
   async (request) => {
     const CF_NAME = 'listGroupTasks';

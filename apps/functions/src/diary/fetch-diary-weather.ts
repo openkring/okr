@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import { isDiaryCalendarDay } from '@okr/content-diary-util';
 import type { DiaryWeather } from '@okr/shared-models';
@@ -7,6 +7,7 @@ import { checkAppCheckToken } from '@okr/shared-util-functions';
 
 import { chooseWeatherApi, fetchWeatherRange, mergeWeather } from './weather';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface DiaryWeatherRequest {
   date: string;
   latitude: number;
@@ -41,7 +42,7 @@ export async function weatherForDay(request: DiaryWeatherRequest, today: string)
  * "Antwortet Open-Meteo nicht, bleibt der Eintrag draft"). Any signed-in user may call it — the
  * request carries no diary and no personal data, only a date and a coordinate.
  */
-export const fetchDiaryWeather = onCall<DiaryWeatherRequest, Promise<DiaryWeather | null>>(
+export const fetchDiaryWeather = onSecureCall<DiaryWeatherRequest, Promise<DiaryWeather | null>>('fetchDiaryWeather',
   { region: 'europe-west6', memory: '256MiB', timeoutSeconds: 30, enforceAppCheck: true },
   async (request) => {
     checkAppCheckToken(request, 'fetchDiaryWeather');

@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -8,6 +8,7 @@ import { checkAppCheckToken } from '@okr/shared-util-functions';
 
 import { sendToDiaries, summariseDiaryResults, type DiarySummary } from './diary-transfer';
 
+import { onSecureCall } from '../_shared/secure-call';
 export const DIARY_LINE_MAX = 500;
 
 export interface DiaryLineRequest {
@@ -54,7 +55,7 @@ export function rejectsForOldClient(hadSource: boolean, status: DiarySummary): b
  * No matching diary is not an error: `{ status: 'skipped-no-target' }` — except for old
  * clients without `source`, which get `failed-precondition` (see `rejectsForOldClient`).
  */
-export const recordDiaryLine = onCall<DiaryLineRequest, Promise<{ status: DiarySummary; written: string[] }>>(
+export const recordDiaryLine = onSecureCall<DiaryLineRequest, Promise<{ status: DiarySummary; written: string[] }>>('recordDiaryLine',
   { region: 'europe-west6', memory: '256MiB', timeoutSeconds: 30, enforceAppCheck: true },
   async (request) => {
     checkAppCheckToken(request, 'recordDiaryLine');

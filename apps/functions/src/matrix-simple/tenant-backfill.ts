@@ -8,7 +8,7 @@
 // rooms that already existed before the marker was introduced. DMs are out of scope by
 // design — see the doc comment on the function.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { checkOperatorTenant } from '@okr/shared-util-functions';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -21,6 +21,7 @@ import {
   setRoomTenants,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 interface BackfillResult {
   /** rooms stamped in this run */
   stamped: number;
@@ -137,7 +138,7 @@ export async function handleBackfillMatrixRoomTenants(request: CallableRequest<a
   return result;
 }
 
-export const backfillMatrixRoomTenants = onCall(
+export const backfillMatrixRoomTenants = onSecureCall('backfillMatrixRoomTenants',
   {
     cors: true,
     region: 'europe-west6',

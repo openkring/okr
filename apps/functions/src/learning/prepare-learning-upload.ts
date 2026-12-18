@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -15,6 +15,7 @@ import {
   parseUploadRequest,
 } from './learning-auth';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'prepareLearningUpload';
 const UPLOAD_WINDOW_MS = 15 * 60 * 1000;
 
@@ -46,7 +47,7 @@ function stripKey<T extends { okey: string }>(model: T): Omit<T, 'okey'> {
  * with exactly `Content-Type: <contentType>` and `x-goog-content-length-range: 0,<maxBytes>`, then
  * calls completeLearningUpload, which verifies the object and sets the download token and `doc.url`.
  */
-export const prepareLearningUpload = onCall(
+export const prepareLearningUpload = onSecureCall('prepareLearningUpload',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<LearningUpload> => {
     checkAppCheckToken(request as never, CF_NAME);

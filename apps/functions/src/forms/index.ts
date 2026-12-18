@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
@@ -54,6 +54,7 @@ import {
 import { checkRateLimit as checkBucketLimit } from '../publicApi/rateLimit';
 import { trustedClientIp } from './client-ip';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const formsHmacSecret = defineSecret('FORMS_HMAC_SECRET');
 const mailtrapApiKey = defineSecret('MAILTRAP_APIKEY');
@@ -256,7 +257,7 @@ async function checkRateLimit(
 // getFormToken — issues an HMAC token (§10.3, see form-token.ts)
 // ──────────────────────────────────────────
 
-export const getFormToken = onCall(
+export const getFormToken = onSecureCall('getFormToken',
   { region: REGION, secrets: [formsHmacSecret] },
   async (request: CallableRequest<{ formKey: string }>) => {
     const formKey = request.data?.formKey;
@@ -275,7 +276,7 @@ export const getFormToken = onCall(
 // without exposing the formDefinitions collection to client reads. Returns only
 // the fields the renderer/submit need; never the encryption key hash or audit data.
 // ──────────────────────────────────────────
-export const getFormDefinition = onCall(
+export const getFormDefinition = onSecureCall('getFormDefinition',
   { region: REGION },
   async (request: CallableRequest<{ formKey: string; tenantId: string; sectionId?: string; withCategories?: boolean }>) => {
     const formKey = request.data?.formKey;
@@ -577,7 +578,7 @@ async function sendFillerConfirmation(
 // submitForm
 // ──────────────────────────────────────────
 
-export const submitForm = onCall(
+export const submitForm = onSecureCall('submitForm',
   { region: REGION, secrets: [formsHmacSecret, mailtrapApiKey] },
   async (request: CallableRequest<SubmitFormPayload>) => {
     const CF_NAME = 'submitForm';

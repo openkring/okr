@@ -1,6 +1,6 @@
 // apps/functions/src/pdf/generate-document.ts
 import { getFirestore } from 'firebase-admin/firestore';
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import { AccountingConfigCollection } from '@okr/shared-models';
 
@@ -13,9 +13,10 @@ import { renderDocument } from './render-document';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
+import { onSecureCall } from '../_shared/secure-call';
 export type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
-export const generateDocument = onCall<GenerateDocumentRequest, Promise<GenerateDocumentResponse>>(
+export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<GenerateDocumentResponse>>('generateDocument',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

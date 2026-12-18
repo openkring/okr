@@ -1,4 +1,4 @@
-import { onCall } from 'firebase-functions/v2/https';
+
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -7,6 +7,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 
 import { effectiveOf, liveUsers, PullUser, readDiarySourceDocs, readPullUsers, readTenantFacts } from './diary-pull';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface DiaryRequest {
   tenantId: string;
   title: string;
@@ -59,7 +60,7 @@ export function buildDiaryRequests(input: {
 }
 
 /** Self-scoped (spec 1.77 §12.4): the diaries asking this app. Called when the profile opens, never at boot. */
-export const listMyDiaryRequests = onCall(
+export const listMyDiaryRequests = onSecureCall('listMyDiaryRequests',
   { region: 'europe-west6', enforceAppCheck: true },
   async (request) => {
     const CF_NAME = 'listMyDiaryRequests';

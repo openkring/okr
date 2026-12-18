@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -22,6 +22,7 @@ import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
 import { ADD_ON_BLOCKS } from '@okr/business-metering-util';
 import { paidOptionChanges } from '../billing/paid-options.logic';
+import { onSecureCall } from '../_shared/secure-call';
 
 const REGION = 'europe-west6';
 const CF_NAME = 'applyFeatureSelection';
@@ -989,7 +990,8 @@ export async function applySelection(
 export function createApplyFeatureSelection(
   catalogue: FeatureBlock[], optionBlocksMap: Record<string, readonly string[]> = ADD_ON_BLOCKS,
 ) {
-  return onCall(
+  return onSecureCall(
+    CF_NAME,
     { region: REGION, enforceAppCheck: true, cors: true },
     async (request: CallableRequest): Promise<ApplyFeatureResponse> => {
       checkAppCheckToken(request, CF_NAME);

@@ -1,4 +1,4 @@
-import { onCall, CallableRequest } from 'firebase-functions/v2/https';
+import { CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
@@ -7,6 +7,7 @@ import {
   INVOICE_MAIL_SECRETS, InvoiceEmailRequest, prepareInvoiceMail, SendInvoiceEmailData, SendInvoiceEmailResult, sendInvoiceMail,
 } from './send-invoice-email.core';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'sendInvoiceEmail';
 const DRAFT_CF_NAME = 'getInvoiceEmailDraft';
@@ -32,7 +33,7 @@ async function guard(request: CallableRequest<unknown>, cfName: string): Promise
  * composer before sending: the receiver's favourite email, the tenant sender, the fixed subject and body
  * (spec 1.76 D12). Treasurer-only; the treasurer sees and may change every recipient.
  */
-export const getInvoiceEmailDraft = onCall(
+export const getInvoiceEmailDraft = onSecureCall('getInvoiceEmailDraft',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '256MiB', timeoutSeconds: 30 },
   async (request: CallableRequest<InvoiceEmailRequest>): Promise<InvoiceEmailDraft> => {
     const tenantId = await guard(request, DRAFT_CF_NAME);
@@ -48,7 +49,7 @@ export const getInvoiceEmailDraft = onCall(
  * carry recipient counts only. Treasurer-only. A send is not idempotent: a retry mails again.
  * `orgName` in the default subject and body is the tenant's `appName` (app-config). The work is sendInvoiceMail.
  */
-export const sendInvoiceEmail = onCall(
+export const sendInvoiceEmail = onSecureCall('sendInvoiceEmail',
   {
     region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB', timeoutSeconds: 60,
     secrets: INVOICE_MAIL_SECRETS,

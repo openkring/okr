@@ -1,5 +1,5 @@
 // apps/functions/src/business/ticket.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -14,6 +14,7 @@ import { redactSensitive } from '@okr/shared-util-core';
 import { PLATFORM_TENANT, REGION, nowStamp, requireAdmin, requirePartner } from './shared';
 import { installedVersion } from './push';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * C4 §3/§4 — the 3LS escalation queue's API. One queue, at bkaiser, in `kring`.
  *
@@ -102,7 +103,7 @@ async function loadTicket(okey: string): Promise<TicketModel> {
  * **unsupported version** IS stored, as `rejected` — §5 counts how often the window bites, and the
  * partner needs the record to show their customer why.
  */
-export const submitTicket = onCall(
+export const submitTicket = onSecureCall('submitTicket',
   { region: REGION },
   async (request) => {
     const partner = await requirePartner(request, 'submitTicket');
@@ -168,7 +169,7 @@ async function write(ticket: TicketModel): Promise<string> {
  * Both in one callable because they are one question asked at two zoom levels, and a second
  * callable would be a second place the "never another partner's" check has to be right.
  */
-export const listTickets = onCall(
+export const listTickets = onSecureCall('listTickets',
   { region: REGION },
   async (request) => {
     const partner = await requirePartner(request, 'listTickets');
@@ -226,7 +227,7 @@ async function threadOf(ticketKey: string): Promise<{ authorName: string; descri
  * from bkaiser's own admins are not redacted: they are written by staff inside the product, on data
  * bkaiser is already the controller of, and redacting our own words would mangle the answers.
  */
-export const commentTicket = onCall(
+export const commentTicket = onSecureCall('commentTicket',
   { region: REGION },
   async (request) => {
     const values = (request.data ?? {}) as Record<string, unknown>;
@@ -278,7 +279,7 @@ export const commentTicket = onCall(
  * reason is empty; that refusal is the audit requirement, not a validation nicety, so it is a hard
  * error here rather than a silent no-op.
  */
-export const classifyTicket = onCall(
+export const classifyTicket = onSecureCall('classifyTicket',
   { region: REGION },
   async (request) => {
     await requireAdmin(request, 'classifyTicket');
@@ -315,7 +316,7 @@ type TriageAction = 'accept' | 'wait' | 'resume' | 'workaround' | 'fix' | 'close
  * themselves are the util's — `waitOnPartner` / `resumeFromPartner` bank the waiting time, and
  * `setSeverity` decides whether the released-fix leg is owed at all (§8).
  */
-export const triageTicket = onCall(
+export const triageTicket = onSecureCall('triageTicket',
   { region: REGION },
   async (request) => {
     await requireAdmin(request, 'triageTicket');

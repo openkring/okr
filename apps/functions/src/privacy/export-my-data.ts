@@ -1,7 +1,7 @@
 // apps/functions/src/privacy/export-my-data.ts
 import { randomUUID } from 'crypto';
 import JSZip from 'jszip';
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -19,6 +19,7 @@ import { gatherSubjectData } from './gather';
 import { renderExportReport, renderReadme } from './report';
 import type { SubjectCtx } from './types';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /** One export per user per hour (D-P5-1 rate limit). */
@@ -191,7 +192,7 @@ function avatarStoragePath(bundleFull: Record<string, unknown[]>): string | unde
  * it, uploads it to a Cloud-Function-only Storage prefix, and returns a 15-minute signed
  * URL. No role check and no on-behalf-of parameter — see `buildSubjectCtx` above.
  */
-export const exportMyData = onCall<void, Promise<ExportMyDataResponse>>(
+export const exportMyData = onSecureCall<void, Promise<ExportMyDataResponse>>('exportMyData',
   { region: REGION, enforceAppCheck: true, memory: '512MiB', timeoutSeconds: 300 },
   async (request) => {
     checkAppCheckToken(request, 'exportMyData');

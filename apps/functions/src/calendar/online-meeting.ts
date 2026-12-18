@@ -2,7 +2,7 @@
  * Callable `getOnlineMeetingToken` (spec 1.184, §5 and §6): gathers the facts from Firestore, lets the pure
  * logic decide, and hands out a short-lived Jitsi pass. Refusals are a normal result, not an error.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
@@ -12,6 +12,7 @@ import { zurichStoreDate, zurichStoreDateTime, type OnlineMeetingTokenResponse }
 import { isActiveMembership } from '../newsletter/tenant-link.logic';
 import { decideOnlineMeetingAccess, isValidCalEventKey, onlineMeetingRoomName, passExpiry, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 export const jitsiAppSecret = defineSecret('JITSI_APP_SECRET');
 
 type Doc = Record<string, any>;
@@ -84,7 +85,7 @@ async function gatherFacts(db: Firestore, uid: string, calEventKey: string, user
   };
 }
 
-export const getOnlineMeetingToken = onCall(
+export const getOnlineMeetingToken = onSecureCall('getOnlineMeetingToken',
   { cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [jitsiAppSecret] },
   async (request): Promise<OnlineMeetingTokenResponse> => {
     const uid = request.auth?.uid;

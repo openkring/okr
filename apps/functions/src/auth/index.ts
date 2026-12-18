@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import * as functions from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getAuth, UserRecord } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
@@ -23,6 +23,7 @@ import { reportToSentry } from '../srv/sentry';
 import { checkAdminLogged, logAdminAction } from './admin-log';
 import { privateBucket } from '../_storage/private-bucket';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** Storage prefixes that `generateDocument` writes generated documents to. */
 const ALLOWED_ATTACHMENT_PREFIXES = ['generated-docs/', 'generated-docs-ephemeral/'];
 
@@ -71,7 +72,7 @@ export async function resolveAttachments(
     if ('contentBase64' in ref) {
       const content = Buffer.from(ref.contentBase64, 'base64');
       if (content.length > MAX_INLINE_ATTACHMENT_BYTES) {
-        throw new functions.HttpsError('invalid-argument', `${cfName}: attachment too large: ${ref.filename}`);
+        throw new HttpsError('invalid-argument', `${cfName}: attachment too large: ${ref.filename}`);
       }
       resolved.push({
         filename: ref.filename || 'attachment',
@@ -84,7 +85,7 @@ export async function resolveAttachments(
     if ('privatePath' in ref) {
       const path = ref.privatePath ?? '';
       if (!privatePrefix || !path.startsWith(privatePrefix) || path.includes('..')) {
-        throw new functions.HttpsError('invalid-argument', `${cfName}: attachment path not allowed: ${path}`);
+        throw new HttpsError('invalid-argument', `${cfName}: attachment path not allowed: ${path}`);
       }
       const [content] = await privateBucket().file(path).download();
       resolved.push({ filename: ref.filename || 'attachment', content, contentType: ref.contentType || 'application/octet-stream' });
@@ -94,7 +95,7 @@ export async function resolveAttachments(
     const path = ref.storagePath ?? '';
     const isAllowed = ALLOWED_ATTACHMENT_PREFIXES.some(p => path.startsWith(tenantId ? `${p}${tenantId}/` : p));
     if (!isAllowed || path.includes('..')) {
-      throw new functions.HttpsError('invalid-argument', `${cfName}: attachment path not allowed: ${path}`);
+      throw new HttpsError('invalid-argument', `${cfName}: attachment path not allowed: ${path}`);
     }
     const [content] = await bucket.file(path).download();
     resolved.push({
@@ -114,7 +115,7 @@ export async function resolveAttachments(
  * @param: uid the firebase user id of the user to impersonate
  * @return: the custom token of the given user
  */
-export async function handleCreateCustomToken(request: functions.CallableRequest<any>) {
+export async function handleCreateCustomToken(request: CallableRequest<any>) {
   const CF_NAME = 'createCustomToken';
   logger.info(`${CF_NAME}: Processing request`, {
     uid: request.data.uid,
@@ -133,7 +134,7 @@ export async function handleCreateCustomToken(request: functions.CallableRequest
     const target = await loadTenantUser(request.data.uid, caller.tenantId);
     if (isOperatorUserData(target.data())) {
       logger.warn(`${CF_NAME}: refused, target ${request.data.uid} is an operator login`);
-      throw new functions.HttpsError('permission-denied', 'Dieses Benutzerkonto kannst du nicht übernehmen.');
+      throw new HttpsError('permission-denied', 'Dieses Benutzerkonto kannst du nicht übernehmen.');
     }
   }
 
@@ -147,13 +148,13 @@ export async function handleCreateCustomToken(request: functions.CallableRequest
     logger.info(`${CF_NAME}: custom token created successfully for uid ${request.data.uid}`);
   } catch (error: any) {
     console.error(`${CF_NAME}: ERROR: `, error);
-    throw new functions.HttpsError('internal', `Could not create custom token: ${error.message}`);
+    throw new HttpsError('internal', `Could not create custom token: ${error.message}`);
   }
   // T1 (spec 1.228 §4.7): the target uid only, never the token
   await logAdminAction(request, { action: 'impersonate', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: request.data.uid });
   return { success: true, token: _customToken };
 }
-export const createCustomToken = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleCreateCustomToken);
+export const createCustomToken = onSecureCall('createCustomToken', { region: 'europe-west6', enforceAppCheck: true }, handleCreateCustomToken);
 
 /**
  * Create a new firebase user.
@@ -161,7 +162,7 @@ export const createCustomToken = functions.onCall({ region: 'europe-west6', enfo
  * @param password the password of the new user
  * @param displayName the display name fo the new user
  */
-export async function handleCreateFirebaseUser(request: functions.CallableRequest<any>) {
+export async function handleCreateFirebaseUser(request: CallableRequest<any>) {
   const CF_NAME = 'createFirebaseUser';
   // Do NOT log email/password/displayName — PII + credential (privacy inventory §7.1).
   logger.info(`${CF_NAME}: Processing request`, {
@@ -176,7 +177,7 @@ export async function handleCreateFirebaseUser(request: functions.CallableReques
   // a `…@login.<domain>` address belongs to a Benutzername account; only openAccount hands those out
   if (isSyntheticLoginEmail(request.data?.email)) {
     logger.warn(`${CF_NAME}: refused a Benutzername login address`);
-    throw new functions.HttpsError('failed-precondition', 'Eine Benutzername-Adresse vergibt nur die Konto-Eröffnung.');
+    throw new HttpsError('failed-precondition', 'Eine Benutzername-Adresse vergibt nur die Konto-Eröffnung.');
   }
 
   let uid: string;
@@ -190,21 +191,21 @@ export async function handleCreateFirebaseUser(request: functions.CallableReques
     console.log(`${CF_NAME}: OK`);
   } catch (error: any) {
     console.error(`${CF_NAME}: ERROR: `, error);
-    throw new functions.HttpsError('internal', `Failed to create user: ${error.message}`);
+    throw new HttpsError('internal', `Failed to create user: ${error.message}`);
   }
   // an initial password set by the admin counts as setting a credential (T2); the password itself is never logged
   const initialPassword = typeof request.data?.password === 'string' && request.data.password !== '';
   await logAdminAction(request, { action: 'createLogin', functionName: CF_NAME, targetUid: uid, initialPassword });
   return { uid };
 }
-export const createFirebaseUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleCreateFirebaseUser);
+export const createFirebaseUser = onSecureCall('createFirebaseUser', { region: 'europe-west6', enforceAppCheck: true }, handleCreateFirebaseUser);
 
 /**
  * Lookup a firebase user by its loginEmail and return its uid.
  * @param: email the login email of the user to lookup
  * @return: the firebase uid of the user with the given email
  */
-export async function handleGetUidByEmail(request: functions.CallableRequest<any>) {
+export async function handleGetUidByEmail(request: CallableRequest<any>) {
   const CF_NAME = 'getUidByEmail';
   // Do NOT log the looked-up email — PII (privacy inventory §7.2).
   logger.info(`${CF_NAME}: Processing request`, {
@@ -232,19 +233,19 @@ export async function handleGetUidByEmail(request: functions.CallableRequest<any
     uid = user.uid;
   } catch (error: any) {
     console.error('getUidByEmail: ERROR: ', error);
-    throw new functions.HttpsError('internal', `Failed to get the uid: ${error.message}`);
+    throw new HttpsError('internal', `Failed to get the uid: ${error.message}`);
   }
   await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: uid });
   return { uid };
 }
-export const getUidByEmail = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleGetUidByEmail);
+export const getUidByEmail = onSecureCall('getUidByEmail', { region: 'europe-west6', enforceAppCheck: true }, handleGetUidByEmail);
 
 /**
  * Lookup a firebase user by its uid.
  * @param: uid the firebase user id to lookup
  * @return: limited user data to avoid exposing sensitive fields
  */
-export async function handleGetFirebaseUser(request: functions.CallableRequest<any>) {
+export async function handleGetFirebaseUser(request: CallableRequest<any>) {
   const CF_NAME = 'getFirebaseUser';
   logger.info(`${CF_NAME}: Processing request`, {
     uid: request.data.uid,
@@ -267,10 +268,10 @@ export async function handleGetFirebaseUser(request: functions.CallableRequest<a
     console.log(`${CF_NAME}: OK`);
   } catch (error: any) {
     if (error?.code === 'auth/user-not-found') {
-      throw new functions.HttpsError('not-found', 'Dieses Benutzerkonto gibt es nicht.');
+      throw new HttpsError('not-found', 'Dieses Benutzerkonto gibt es nicht.');
     }
     console.error(`${CF_NAME}: ERROR: `, error);
-    throw new functions.HttpsError('internal', `Failed to get the firebase user: ${error.message}`);
+    throw new HttpsError('internal', `Failed to get the firebase user: ${error.message}`);
   }
   await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: user.uid });
   return {
@@ -284,14 +285,14 @@ export async function handleGetFirebaseUser(request: functions.CallableRequest<a
   };
   // tbd: customClaims, multiFactor
 }
-export const getFirebaseUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleGetFirebaseUser);
+export const getFirebaseUser = onSecureCall('getFirebaseUser', { region: 'europe-west6', enforceAppCheck: true }, handleGetFirebaseUser);
 
 /**
  * Change the password to a given value.
  * @param uid firebase user id of the user to set its password for
  * @param password the new password
  */
-export async function handleSetPassword(request: functions.CallableRequest<any>) {
+export async function handleSetPassword(request: CallableRequest<any>) {
   const CF_NAME = 'setPassword';
   // Do NOT log the password — credential in plaintext (privacy inventory §7.1).
   logger.info(`${CF_NAME}: Processing request`, {
@@ -313,12 +314,12 @@ export async function handleSetPassword(request: functions.CallableRequest<any>)
     console.log(`${CF_NAME}: OK`);
   } catch (error: any) {
     console.error(`${CF_NAME}: ERROR: `, error);
-    throw new functions.HttpsError('internal', `Failed to set the password: ${error.message}`);
+    throw new HttpsError('internal', `Failed to set the password: ${error.message}`);
   }
   // T2 (spec 1.228 §4.7): the target uid only, never the password
   await logAdminAction(request, { action: 'setPassword', functionName: CF_NAME, tenantId, targetUid: request.data.uid });
 }
-export const setPassword = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleSetPassword);
+export const setPassword = onSecureCall('setPassword', { region: 'europe-west6', enforceAppCheck: true }, handleSetPassword);
 
 /**
  * True when an admin edit would change the Auth email of a Benutzername account, or turn a real
@@ -343,7 +344,7 @@ export function isBlockedSyntheticEmailChange(currentEmail: string | undefined, 
  * @param phone the new phone number
  * @param photoUrl the new url to the picture of the user
  */
-export async function handleUpdateFirebaseUser(request: functions.CallableRequest<any>) {
+export async function handleUpdateFirebaseUser(request: CallableRequest<any>) {
   const CF_NAME = 'updateFirebaseUser';
   // Do NOT log email/displayName/phone/photoUrl — PII (privacy inventory §7.2).
   logger.info(CF_NAME + ': Processing request', {
@@ -368,14 +369,14 @@ export async function handleUpdateFirebaseUser(request: functions.CallableReques
   } catch (error: any) {
     if (error?.code === 'auth/user-not-found') {
       logger.warn(CF_NAME + ': unknown uid', { uid: request.data.uid });
-      throw new functions.HttpsError('not-found', 'Dieses Benutzerkonto gibt es nicht.');
+      throw new HttpsError('not-found', 'Dieses Benutzerkonto gibt es nicht.');
     }
     console.error(CF_NAME + ': ERROR: ', error);
-    throw new functions.HttpsError('internal', `Failed to read the firebase user: ${error.message}`);
+    throw new HttpsError('internal', `Failed to read the firebase user: ${error.message}`);
   }
   if (isBlockedSyntheticEmailChange(currentEmail, request.data.email)) {
     logger.warn(CF_NAME + ': refused an email change on a Benutzername account', { uid: request.data.uid });
-    throw new functions.HttpsError('failed-precondition', 'Die Anmelde-Adresse eines Benutzername-Kontos ändert sich nur über «Benutzername ändern» oder «E-Mail tauschen».');
+    throw new HttpsError('failed-precondition', 'Die Anmelde-Adresse eines Benutzername-Kontos ändert sich nur über «Benutzername ändern» oder «E-Mail tauschen».');
   }
   let updatedEmail: string | undefined;
   try {
@@ -390,7 +391,7 @@ export async function handleUpdateFirebaseUser(request: functions.CallableReques
     console.log(CF_NAME + ': OK');
   } catch (error: any) {
     console.error(CF_NAME + ': ERROR: ', error);
-    throw new functions.HttpsError('internal', `Failed to update the firebase user: ${error.message}`);
+    throw new HttpsError('internal', `Failed to update the firebase user: ${error.message}`);
   }
   // users/{uid}.loginEmail is "the Auth email" and only the functions write it (the admin form shows
   // it read-only) — so it is reconciled here, index included: after an email change, and also when
@@ -403,7 +404,7 @@ export async function handleUpdateFirebaseUser(request: functions.CallableReques
     } catch (error: any) {
       logger.error(CF_NAME + ': could not carry the Auth email over to the users doc', { uid: request.data.uid, error: error?.message });
       if (currentEmail && isLoginEmailChange(currentEmail, newEmail)) await restoreAuthEmail(request.data.uid, currentEmail, CF_NAME);
-      throw new functions.HttpsError('internal', 'Die Anmelde-E-Mail konnte nicht geändert werden.');
+      throw new HttpsError('internal', 'Die Anmelde-E-Mail konnte nicht geändert werden.');
     }
   }
   await logAdminAction(request, {
@@ -411,7 +412,7 @@ export async function handleUpdateFirebaseUser(request: functions.CallableReques
     emailChanged: isLoginEmailChange(currentEmail, newEmail),
   });
 }
-export const updateFirebaseUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleUpdateFirebaseUser);
+export const updateFirebaseUser = onSecureCall('updateFirebaseUser', { region: 'europe-west6', enforceAppCheck: true }, handleUpdateFirebaseUser);
 
 /** True when `newEmail` is a different address than `currentEmail` (compared case-insensitively, as Firebase does). */
 export function isLoginEmailChange(currentEmail: string | undefined, newEmail: string | undefined): boolean {
@@ -442,7 +443,7 @@ function toFirebaseAuthUser(u: UserRecord): FirebaseAuthUser {
 }
 
 /** Firebase Auth users — all of them for the operator tenant, the caller tenant's own otherwise (spec 1.101 §6). Admin-only. */
-export async function handleListFirebaseUsers(request: functions.CallableRequest<any>): Promise<{ users: FirebaseAuthUser[] }> {
+export async function handleListFirebaseUsers(request: CallableRequest<any>): Promise<{ users: FirebaseAuthUser[] }> {
   const CF_NAME = 'listFirebaseUsers';
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
@@ -475,14 +476,14 @@ export async function handleListFirebaseUsers(request: functions.CallableRequest
   await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: '' });
   return { users };
 }
-export const listFirebaseUsers = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleListFirebaseUsers);
+export const listFirebaseUsers = onSecureCall('listFirebaseUsers', { region: 'europe-west6', enforceAppCheck: true }, handleListFirebaseUsers);
 
 /**
  * List non-archived BK user documents — of ALL tenants for the operator tenant (to tell
  * "no BK account anywhere" apart from "BK account in another tenant"), of the caller's tenant
  * otherwise (spec 1.101 §6). Admin SDK bypasses the rules. Admin-only.
  */
-export async function handleListBkUsers(request: functions.CallableRequest<any>): Promise<{ users: any[] }> {
+export async function handleListBkUsers(request: CallableRequest<any>): Promise<{ users: any[] }> {
   const CF_NAME = 'listBkUsers';
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
@@ -502,7 +503,7 @@ export async function handleListBkUsers(request: functions.CallableRequest<any>)
   await logAdminAction(request, { action: 'listUsers', functionName: CF_NAME, tenantId: caller.tenantId, targetUid: '' });
   return { users };
 }
-export const listBkUsers = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleListBkUsers);
+export const listBkUsers = onSecureCall('listBkUsers', { region: 'europe-west6', enforceAppCheck: true }, handleListBkUsers);
 
 /**
  * Tenants the CALLER can actually log in to.
@@ -515,12 +516,12 @@ export const listBkUsers = functions.onCall({ region: 'europe-west6', enforceApp
  *
  * Self-scoped: it only ever reports on the caller's own person, so it needs no admin role.
  */
-export const listMyLoginTenants = functions.onCall(
+export const listMyLoginTenants = onSecureCall('listMyLoginTenants',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
   },
-  async (request: functions.CallableRequest): Promise<{ tenants: string[]; badges?: Record<string, number> }> => {
+  async (request: CallableRequest): Promise<{ tenants: string[]; badges?: Record<string, number> }> => {
     const CF_NAME = 'listMyLoginTenants';
     checkAppCheckToken(request as any, CF_NAME);
     checkAuthentication(request as any, CF_NAME);
@@ -546,7 +547,7 @@ export const listMyLoginTenants = functions.onCall(
   }
 );
 
-export async function handleDeleteFirebaseAuthUser(request: functions.CallableRequest<any>): Promise<void> {
+export async function handleDeleteFirebaseAuthUser(request: CallableRequest<any>): Promise<void> {
   const CF_NAME = 'deleteFirebaseAuthUser';
   checkAppCheckToken(request as any, CF_NAME);
   checkAuthentication(request as any, CF_NAME);
@@ -559,7 +560,7 @@ export async function handleDeleteFirebaseAuthUser(request: functions.CallableRe
   const target = await getFirestore().collection('users').doc(uid).get();
   if (!mayDeleteAuthUser(caller, target.data())) {
     logger.error(`${CF_NAME}: tenant ${caller.tenantId} may not delete login ${uid}`);
-    throw new functions.HttpsError('permission-denied', 'Dieses Login gehört nicht zu deiner App. Du kannst es hier nicht löschen.');
+    throw new HttpsError('permission-denied', 'Dieses Login gehört nicht zu deiner App. Du kannst es hier nicht löschen.');
   }
   await getAuth().deleteUser(uid);
   logger.info(`${CF_NAME}: deleted user ${uid}`);
@@ -582,10 +583,10 @@ export async function handleDeleteFirebaseAuthUser(request: functions.CallableRe
     ...(typeof target.data()?.['personKey'] === 'string' ? { targetPersonKey: target.data()?.['personKey'] } : {}),
   });
 }
-export const deleteFirebaseAuthUser = functions.onCall({ region: 'europe-west6', enforceAppCheck: true }, handleDeleteFirebaseAuthUser);
+export const deleteFirebaseAuthUser = onSecureCall('deleteFirebaseAuthUser', { region: 'europe-west6', enforceAppCheck: true }, handleDeleteFirebaseAuthUser);
 
 /** The caller's IP for the security counters; never throws (a request without a raw request counts as 'unknown'). */
-function resetRequestIp(request: functions.CallableRequest<unknown>): string {
+function resetRequestIp(request: CallableRequest<unknown>): string {
   try { return clientIpOf(request.rawRequest); } catch { return 'unknown'; }
 }
 
@@ -703,13 +704,13 @@ export function callerMaySendFor(userData: Record<string, unknown> | undefined, 
  * @param loginId           reset by Benutzername instead of email (spec 1.71 §5.2) — `to` is then `[]`
  * @param tenantId           the tenant to resolve `loginId` in; falls back to `appId` when omitted
  */
-export const sendEmail = functions.onCall(
+export const sendEmail = onSecureCall('sendEmail',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
     secrets: ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS', 'SENTRY_FUNCTIONS_DSN'],
   },
-  async (request: functions.CallableRequest<{ to: string[]; cc?: string[]; bcc?: string[]; appId: string; html?: string; body?: string; layout?: EmailLayoutChoice; attachmentName?: string; from?: string; subject?: string; provider?: string; template?: string; templateVariables?: Record<string, string>; attachments?: AttachmentRef[]; loginId?: string; tenantId?: string }>) => {
+  async (request: CallableRequest<{ to: string[]; cc?: string[]; bcc?: string[]; appId: string; html?: string; body?: string; layout?: EmailLayoutChoice; attachmentName?: string; from?: string; subject?: string; provider?: string; template?: string; templateVariables?: Record<string, string>; attachments?: AttachmentRef[]; loginId?: string; tenantId?: string }>) => {
     const CF_NAME = 'sendEmail';
     checkAppCheckToken(request as any, CF_NAME);
 
@@ -730,7 +731,7 @@ export const sendEmail = functions.onCall(
       const callerSnap = await getFirestore().collection('users').doc(request.auth!.uid).get();
       if (!callerMaySendFor(callerSnap.data(), appId)) {
         logger.warn(`${CF_NAME}: refused, caller ${request.auth!.uid} is not a member of the requested app`);
-        throw new functions.HttpsError('permission-denied', 'Du kannst für diese App keine E-Mails senden.');
+        throw new HttpsError('permission-denied', 'Du kannst für diese App keine E-Mails senden.');
       }
     }
 
@@ -773,7 +774,7 @@ export const sendEmail = functions.onCall(
     }
 
     if (!Array.isArray(recipients) || recipients.length === 0) {
-      throw new functions.HttpsError('invalid-argument', 'to must be a non-empty array.');
+      throw new HttpsError('invalid-argument', 'to must be a non-empty array.');
     }
     checkStringField(request as any, CF_NAME, 'appId');
     // The server decides the provider from the tenant's app-config; `request.data.provider` is
@@ -783,7 +784,7 @@ export const sendEmail = functions.onCall(
     // A composer body is wrapped by the server (design 7.7); `html` alone is an old client and goes out as sent.
     if (!isPasswordReset && request.data.body !== undefined) {
       if (typeof request.data.body !== 'string' || !request.data.body.trim()) {
-        throw new functions.HttpsError('invalid-argument', 'body must not be empty.');
+        throw new HttpsError('invalid-argument', 'body must not be empty.');
       }
       try {
         ({ html, text } = await composeBody(appId, {
@@ -800,7 +801,7 @@ export const sendEmail = functions.onCall(
           tags: { appId, code },
           fingerprint: ['sendEmail-render', code],
         });
-        throw new functions.HttpsError('failed-precondition', 'Die E-Mail konnte nicht aufgebaut werden. Es wurde nichts gesendet.');
+        throw new HttpsError('failed-precondition', 'Die E-Mail konnte nicht aufgebaut werden. Es wurde nichts gesendet.');
       }
     }
 
@@ -878,8 +879,8 @@ export const sendEmail = functions.onCall(
     // address (same one used for password-reset) so the provider accepts the from-domain.
     // The reset path already has `config.from`; anywhere else the caller's sender must be on the tenant's domain.
     if (!isPasswordReset) from = effectiveSender(from, await getAppEmailConfig(appId));
-    if (!from) throw new functions.HttpsError('invalid-argument', 'from is required.');
-    if (!subject) throw new functions.HttpsError('invalid-argument', 'subject is required.');
+    if (!from) throw new HttpsError('invalid-argument', 'from is required.');
+    if (!subject) throw new HttpsError('invalid-argument', 'subject is required.');
 
     // The reset path ignores the request's recipients beyond the one the link is for.
     const envelope = isPasswordReset ? resetEnvelope(recipients) : { to: recipients, cc, bcc };
@@ -902,7 +903,7 @@ export const sendEmail = functions.onCall(
         tags: { appId, provider, template: templateRef ?? 'none' },
         extra: { error: error.message, hint: 'is the sender domain verified with the provider?' },
       });
-      throw new functions.HttpsError('internal', 'Failed to send email.');
+      throw new HttpsError('internal', 'Failed to send email.');
     }
     // a reset mail a signed-in caller sent for somebody else (spec 1.228 §4.7); never for a self-service reset
     if (isPasswordReset && request.auth?.uid) await logResetByAdmin(request, resetUid, resetAuthEmail || recipients[0]);
@@ -914,7 +915,7 @@ export const sendEmail = functions.onCall(
  * Logs `resetMailByAdmin` when the reset account (its uid, else looked up by `email`) is not the caller's own.
  * Only the target uid is logged, never the link or the address. Never throws.
  */
-async function logResetByAdmin(request: functions.CallableRequest<unknown>, resolvedUid: string, email: string): Promise<void> {
+async function logResetByAdmin(request: CallableRequest<unknown>, resolvedUid: string, email: string): Promise<void> {
   try {
     // the lookup is bounded like the log itself (ACTIVITY_CHECK_BUDGET_MS): a slow Auth never holds the answer
     const targetUid = resolvedUid || (await withinBudget(getAuth().getUserByEmail(email)))?.uid;

@@ -19,7 +19,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { SecurityActivityCollection, SecurityEventCollection, SessionCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventHistoryEntry, SecurityEventModel, SecurityEventStatus } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
@@ -29,6 +29,7 @@ import { rememberNetwork } from './known-networks';
 import { CLEAR_AFTER_MS } from './retention';
 import { zurichStoreDateTimeToIso } from './register-session';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'handleSecurityEvent';
 const REGION = 'europe-west6';
 
@@ -328,7 +329,7 @@ async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventMo
 }
 
 /** handleSecurityEvent callable (spec 1.228 §6.2), operator only. */
-export const handleSecurityEvent = onCall({ region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
+export const handleSecurityEvent = onSecureCall('handleSecurityEvent', { region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
   checkAppCheckToken(request, CF_NAME);
   return processSecurityEvent({ data: request.data, auth: request.auth ? { uid: request.auth.uid } : undefined });
 });

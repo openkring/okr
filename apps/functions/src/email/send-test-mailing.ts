@@ -6,7 +6,7 @@
 import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { isSyntheticLoginEmail } from '@okr/user-util';
@@ -22,6 +22,7 @@ import { EmailTemplateError, type RenderedEmail } from './render-email';
 import { asLayoutChoice } from './render-email.logic';
 import { assertVersandSender } from './versand-sender';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'sendTestMailing';
 /** Not `mailing.<key>`: the Mailtrap events of a test mail belong to no Versand (mailing-deliveries, trustedCategory). */
@@ -139,7 +140,7 @@ export async function runTestMailing(deps: TestMailingDeps, caller: TestMailingC
   return { sent: true };
 }
 
-export const sendTestMailing = onCall(
+export const sendTestMailing = onSecureCall('sendTestMailing',
   {
     region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB', timeoutSeconds: 120,
     secrets: ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS'],

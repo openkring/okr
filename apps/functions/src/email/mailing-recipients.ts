@@ -10,7 +10,7 @@
 // newsletter group, whoever manages it (spec 1.213 §5.2), who learns about its active subscribers only
 // (spec 1.169 §5.6; a newsletter has no memberships).
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { HouseholdBundle, HouseholdCollection } from '@okr/shared-models';
@@ -28,6 +28,7 @@ import { checkNewsletterGroup } from '../newsletter/signup';
 import { activeSubscriberKeys } from '../newsletter/subscribers';
 import { prospectEmailsByKey } from './prospect-recipient';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'getMailingRecipients';
 /** Firestore's `in` filter takes at most 30 values. */
@@ -220,7 +221,7 @@ async function readHouseholds(db: Firestore, tenantId: string, keys: string[], f
   return buildMailingHouseholds(households, allFacts, names);
 }
 
-export const getMailingRecipients = onCall(
+export const getMailingRecipients = onSecureCall('getMailingRecipients',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB', timeoutSeconds: 120 },
   async (request: CallableRequest<MailingRecipientsRequest>): Promise<{ recipients: MailingRecipientChannels[]; households: MailingHousehold[] }> => {
     checkAppCheckToken(request as never, CF_NAME);

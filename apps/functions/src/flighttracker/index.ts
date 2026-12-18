@@ -1,9 +1,10 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import axios from 'axios';
 
+import { onSecureCall } from '../_shared/secure-call';
 const aviationApiKey = defineSecret('AVIATIONSTACK_APIKEY');
 const AVIATION_BASE = 'https://api.aviationstack.com/v1';
 
@@ -123,7 +124,7 @@ async function fetchLivePosition(icao24: string): Promise<FlightLivePosition | u
   }
 }
 
-export const getFlightInfo = onCall(
+export const getFlightInfo = onSecureCall('getFlightInfo',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

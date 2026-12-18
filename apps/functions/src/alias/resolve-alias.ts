@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -12,6 +12,7 @@ import { resolveCaller } from './create-alias';
 import { assertMayMint, assertTargetAcceptable, loadSpace, mintAlias } from './mint-alias';
 import { appBaseUrl, shortUrl } from './tenant-domains';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 export interface ResolveAliasRequest {
@@ -64,7 +65,7 @@ export async function findExistingAlias(
  * der Alias die Identität des Ziels oder ein Messpunkt auf dem Weg dorthin?** Beide Fälle
  * kommen real vor, deshalb entscheidet der Aufrufer per Operation und nicht per Flag.
  */
-export const resolveAlias = onCall<ResolveAliasRequest, Promise<ResolveAliasResponse>>(
+export const resolveAlias = onSecureCall<ResolveAliasRequest, Promise<ResolveAliasResponse>>('resolveAlias',
   { region: REGION, enforceAppCheck: true },
   async (request) => {
     checkAppCheckToken(request, 'resolveAlias');

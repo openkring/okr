@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -9,6 +9,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { assertDraftBooks, cleanReceiver, DraftHeader, writeDraft } from './invoice-issue.core';
 import { draftWriteRefusal, PositionInput } from './invoice.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'writeInvoice';
 const MAX_POSITIONS = 100;
@@ -50,7 +51,7 @@ function refuse(reason: string, message: string): HttpsError {
  * path. Drafts may be incomplete (no positions, empty account) but never malformed; completeness is
  * checked when the invoice is issued. Refusals carry `details.reason` for the client.
  */
-export const writeInvoice = onCall(
+export const writeInvoice = onSecureCall('writeInvoice',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<WriteInvoiceData>): Promise<{ invoiceKey: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

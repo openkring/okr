@@ -3,13 +3,14 @@
 // «Als Vorgabe speichern» of the Post step (spec 1.150): an administrator of a tenant stores the letter options as
 // the tenant's default (`app-config/{tenantId}.postDeliveryProduct / postPrintSpectrum / postPrintMode`).
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { POST_DELIVERY_PRODUCTS, type PostDeliveryProduct, type PostOptions } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, getCallerTenantId } from '@okr/shared-util-functions';
 import { callerIsAdmin } from '../collection/payment-method';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /** Strict, unlike the quote's `parseOptions`: a default is stored, so an unknown value is refused, not replaced. */
@@ -42,7 +43,7 @@ export async function setPostDefaultsCore(deps: SetPostDefaultsDeps, data: { ten
   return { ok: true };
 }
 
-export const setPostDefaults = onCall(
+export const setPostDefaults = onSecureCall('setPostDefaults',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ tenantId?: unknown; options?: unknown }>): Promise<{ ok: true }> => {
     const CF_NAME = 'setPostDefaults';

@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -11,6 +11,7 @@ import { privateBucket } from '../_storage/private-bucket';
 import { loadOwnedAccountingConfig, refuse } from './invoice-context';
 import { mergePdfs, printFilename, printItemRefusal, printItemsRefusal, PrintItem } from './reminder-print.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'getReminderPrintPdf';
 const LOAD_CHUNK = 10;
@@ -21,7 +22,7 @@ const URL_TTL_MS = 10 * 60 * 1000;
  * `attachInvoice`, merged in item order. Written to a temporary path of the private bucket (lifecycle-deleted
  * after one day) and handed out as a short-lived signed URL. Marks nothing as sent. Treasurer-only, native books.
  */
-export const getReminderPrintPdf = onCall(
+export const getReminderPrintPdf = onSecureCall('getReminderPrintPdf',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120 },
   async (request: CallableRequest<{ items?: unknown }>): Promise<{ url: string; filename: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

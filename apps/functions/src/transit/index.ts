@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 
 import type { TransitRouteReq, TransitRouteRes } from '@okr/mobility-tracker-util';
 import type { DeparturesReq, DeparturesRes, PlanTripReq, PlanTripRes, SearchStopsReq, SearchStopsRes } from '@okr/mobility-transit-util';
@@ -10,6 +10,7 @@ import { transitTripsAdapter, TransitTripsParams } from '../_gateway/adapters/tr
 import { transitDeparturesAdapter, TransitDeparturesParams } from '../_gateway/adapters/transit-departures';
 import { transitStopsAdapter, TransitStopsParams } from '../_gateway/adapters/transit-stops';
 
+import { onSecureCall } from '../_shared/secure-call';
 const MODES = ['train', 'bus', 'ship'] as const;
 /** a section longer than this is no single ride worth a timetable lookup */
 const MAX_DURATION_MS = 12 * 60 * 60_000;
@@ -60,7 +61,7 @@ export function validRoute(data: unknown): OjpRouteParams {
  * and the app keeps the dashed line. Cache (per user: a route is personal data), quota, retry and timeout come from
  * `runGateway`. The points are never logged.
  */
-export const getTransitRoute = onCall(
+export const getTransitRoute = onSecureCall('getTransitRoute',
   // 512MiB: a long multi-change trip's OJP answer (6 results with leg projection) went past 256MiB (2026-10-31, 11-02)
   { region: 'europe-west6', enforceAppCheck: true, secrets: ojpTripAdapter.secrets, memory: '512MiB' },
   async (request: CallableRequest<TransitRouteReq>): Promise<TransitRouteRes> => {
@@ -101,7 +102,7 @@ export function validPlan(data: unknown, now = Date.now()): TransitTripsParams {
  * Outside Switzerland the answer is empty. Cache (per user: the source is usually the viewer's position), quota,
  * retry and timeout come from `runGateway`. The points are never logged.
  */
-export const planTrip = onCall(
+export const planTrip = onSecureCall('planTrip',
   { region: 'europe-west6', enforceAppCheck: true, secrets: transitTripsAdapter.secrets },
   async (request: CallableRequest<PlanTripReq>): Promise<PlanTripRes> => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'User must be authenticated');
@@ -158,7 +159,7 @@ export function validStops(data: unknown): TransitStopsParams {
  * Public-transport stops near a point or by name (spec 1.130 §5.2), from the Swiss timetable (OJP 2.0). A point
  * outside Switzerland finds nothing. Shared cache (30 days), quota, retry and timeout come from `runGateway`.
  */
-export const searchStops = onCall(
+export const searchStops = onSecureCall('searchStops',
   { region: 'europe-west6', enforceAppCheck: true, secrets: transitStopsAdapter.secrets },
   async (request: CallableRequest<SearchStopsReq>): Promise<SearchStopsRes> => {
     const ctx = sharedContext(request);
@@ -183,7 +184,7 @@ export function validDepartures(data: unknown): TransitDeparturesParams & { limi
  * OJP 2.0 StopEventRequest. The adapter always fetches the same number of departures, so the cache entry is per
  * stop and shared by every viewer; the limit is applied here, after the cache.
  */
-export const getDepartures = onCall(
+export const getDepartures = onSecureCall('getDepartures',
   { region: 'europe-west6', enforceAppCheck: true, secrets: transitDeparturesAdapter.secrets },
   async (request: CallableRequest<DeparturesReq>): Promise<DeparturesRes> => {
     const ctx = sharedContext(request);

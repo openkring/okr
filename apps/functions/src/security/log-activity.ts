@@ -8,7 +8,7 @@
 // It never fails the user's action: past validation the answer is always `{ ok: true }`.
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { evaluateDeleteRules, evaluateVaultRules } from '@okr/security-event-util';
 import { SecurityCountersCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityActivityModel } from '@okr/shared-models';
@@ -25,6 +25,7 @@ import { countHourlyWindow } from './hourly-counter';
 import { COUNTER_TTL_MS } from './limits';
 import { clientIpOf } from './geo';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'logActivity';
 const REGION = 'europe-west6';
 
@@ -217,7 +218,7 @@ export async function handleLogActivity(request: LogActivityCall): Promise<{ ok:
 }
 
 /** logActivity callable (spec 1.228 §4.4). Signed-in callers only. */
-export const logActivity = onCall({ region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
+export const logActivity = onSecureCall('logActivity', { region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
   checkAppCheckToken(request, CF_NAME);
   return handleLogActivity({
     auth: request.auth ? { uid: request.auth.uid, token: request.auth.token as unknown as Record<string, unknown> } : undefined,

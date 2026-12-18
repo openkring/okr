@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import type { StorageEvent } from 'firebase-functions/v2/storage';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -21,6 +21,7 @@ import {
     tenantIdFromPath,
 } from './rag-config.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 // --------------------------------- Storage triggers ---------------------------------
 
 /**
@@ -80,7 +81,7 @@ export async function handleRagFileDeleted(event: StorageEvent): Promise<void> {
  * store name — the name is derived from the caller's tenant, so an admin of tenant A
  * cannot reach into tenant B.
  */
-export const getOrCreateStore = onCall(
+export const getOrCreateStore = onSecureCall('getOrCreateStore',
     {
         region: 'europe-west6',
         enforceAppCheck: true,
@@ -226,7 +227,7 @@ const RAG_WINDOW = { limit: 10, windowMs: 60_000 };
 /** Upstream generateContent calls per month, all tenants. Our key → our bill. */
 const RAG_MONTHLY_CAP = 5_000;
 
-export const queryRag = onCall(
+export const queryRag = onSecureCall('queryRag',
     {
         region: 'europe-west6',
         enforceAppCheck: true,

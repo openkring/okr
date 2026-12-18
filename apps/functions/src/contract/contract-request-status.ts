@@ -2,7 +2,7 @@
 //
 // What the member sees under a request button (spec 1.88 §5.3). Derived on every call from the
 // same documents the eligibility reads, so the status and a refusal can never disagree.
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { ContractRequestState } from '@okr/shared-models';
@@ -12,13 +12,14 @@ import { translateMessage } from '../workflow/firestore-deps';
 import { loadRequestContext } from './contract-request.loader';
 import { deriveRequestState, newestOpenApproval, requestStatusParams } from './contract-request.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'getContractRequestStatus';
 
 export interface RequestStatusData { tenantId: string; sectionKey: string; }
 export interface RequestStatusResult { state: ContractRequestState; text: string; roomId?: string; }
 
-export const getContractRequestStatus = onCall(
+export const getContractRequestStatus = onSecureCall('getContractRequestStatus',
   { region: REGION, enforceAppCheck: true, cors: true, secrets: [matrixAdminToken] },
   async (request: CallableRequest<RequestStatusData>): Promise<RequestStatusResult> => {
     checkAppCheckToken(request as any, CF_NAME);

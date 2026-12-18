@@ -1,15 +1,16 @@
 // Callable for the UI: asks Infomaniak to resend the confirmation mail of a role alias (spec 1.186). The API resends
 // to every unconfirmed target of the redirection (R4), so the count is of the targets still unconfirmed.
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, MailAliasCollection, UserCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { createInfomaniakClient, describeError, infomaniakApiToken, InfomaniakError } from './infomaniak-client';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface ResendMailAliasConfirmationRequest { aliasKey: string }
 export interface ResendMailAliasConfirmationResponse { resent: number }
 
-export const resendMailAliasConfirmation = onCall<ResendMailAliasConfirmationRequest, Promise<ResendMailAliasConfirmationResponse>>(
+export const resendMailAliasConfirmation = onSecureCall<ResendMailAliasConfirmationRequest, Promise<ResendMailAliasConfirmationResponse>>('resendMailAliasConfirmation',
   { region: 'europe-west6', enforceAppCheck: true, secrets: [infomaniakApiToken] },
   async (request) => {
     checkAppCheckToken(request, 'resendMailAliasConfirmation');

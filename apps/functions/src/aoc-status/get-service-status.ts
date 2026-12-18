@@ -1,4 +1,4 @@
-import { onCall } from 'firebase-functions/v2/https';
+
 import { logger } from 'firebase-functions/v2';
 
 import { AOC_STATUS_SERVICES, ServiceStatusResult } from '@okr/aoc-util';
@@ -18,6 +18,7 @@ import { createInfomaniakClient, describeError, infomaniakApiToken } from '../in
 import { makeInfomaniakProbe, withInfomaniak } from './infomaniak-status';
 import { newestRealWebhookMs, withPingenForOperator, type PingenOrganisationRead } from './pingen-status';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'getServiceStatus';
 const CACHE_PROVIDER = 'serviceStatus';
 const CACHE_SCOPE = 'shared';
@@ -78,7 +79,7 @@ export async function loadServiceStatus(deps: StatusDeps, nowMs: number): Promis
  * comes from the catalogue, so there is nothing to forge. `maxInstances` is deliberately low, as
  * europe-west6's CPU quota is full and the default of 20 is what eats it.
  */
-export const getServiceStatus = onCall(
+export const getServiceStatus = onSecureCall('getServiceStatus',
   { region: 'europe-west6', enforceAppCheck: true, maxInstances: 2, secrets: [infomaniakApiToken, pingenClientId, pingenClientSecret, pingenOrganisationId, pingenWebhookSecret] },
   async (request): Promise<ServiceStatusResult> => {
     await requireAdmin(request, CF_NAME);

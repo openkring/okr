@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 
 import type { TerrainElevationsReq, TerrainElevationsRes } from '@okr/mobility-tracker-util';
@@ -6,6 +6,7 @@ import { runGateway } from '../_gateway/gateway';
 import type { GatewayContext } from '../_gateway/provider';
 import { ElevationParams, inSwitzerland, openMeteoElevationAdapter, swisstopoElevationAdapter } from '../_gateway/adapters/elevation';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** TERRAIN_MAX_SAMPLES of the tracker util; also Open-Meteo's limit per request. */
 const MAX_POINTS = 100;
 /** swisstopo leaving more than this share without a height (the box reaches beyond the border) → Open-Meteo instead. */
@@ -37,7 +38,7 @@ export function tooSparse(alts: (number | null)[]): boolean {
  * two gateway adapters like `convertLocation` — cache (per user: a route is personal data), quota, retry and
  * timeout come from `runGateway`. The points are never logged.
  */
-export const getTerrainElevations = onCall(
+export const getTerrainElevations = onSecureCall('getTerrainElevations',
   { region: 'europe-west6', enforceAppCheck: true },
   async (request: CallableRequest<TerrainElevationsReq>): Promise<TerrainElevationsRes> => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'User must be authenticated');

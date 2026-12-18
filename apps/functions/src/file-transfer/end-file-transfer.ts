@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -8,6 +8,7 @@ import { checkAppCheckToken, checkAuthentication, getCallerTenantId } from '@okr
 import { privateBucket } from '../_storage/private-bucket';
 import { fileTransferPrefix } from './file-transfer-storage';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'endFileTransfer';
 
 export type EndAction = 'noop' | 'end' | 'cancelUpload' | 'notOpen';
@@ -37,7 +38,7 @@ export function endAction(fresh: Pick<FileTransferModel, 'state'> | undefined, i
  * after prepare): the doc is deleted and an 'ended' event is logged. Idempotent: an already
  * 'ended'/'expired'/deleted transfer is a no-op success. Foreign tenants get 'not-found'.
  */
-export const endFileTransfer = onCall<unknown, Promise<Record<string, never>>>(
+export const endFileTransfer = onSecureCall<unknown, Promise<Record<string, never>>>('endFileTransfer',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request) => {
     checkAppCheckToken(request, CF_NAME);

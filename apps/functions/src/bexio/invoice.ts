@@ -1,4 +1,3 @@
-import { onCall } from 'firebase-functions/v2/https';
 import { checkAdminRole, checkRoles } from '@okr/shared-util-functions';
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
@@ -13,6 +12,7 @@ import { privateBucket } from '../_storage/private-bucket';
 import { invoiceSyncFields } from './invoice.mapper';
 import { checkInvoiceReadAccess } from '../invoice/invoice-access';
 
+import { onSecureCall } from '../_shared/secure-call';
 interface BexioInvoice {
   id: number;
   document_nr: string;
@@ -339,7 +339,7 @@ export async function handleShowInvoicePdf(request: CallableRequest<{ invoiceId:
   }
 }
 
-export const showInvoicePdf = onCall(
+export const showInvoicePdf = onSecureCall('showInvoicePdf',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
@@ -476,7 +476,7 @@ export async function handleCreateBexioInvoice(request: CallableRequest<{
   }
 }
 
-export const createBexioInvoice = onCall(
+export const createBexioInvoice = onSecureCall('createBexioInvoice',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

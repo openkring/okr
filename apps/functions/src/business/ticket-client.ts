@@ -1,10 +1,11 @@
 // apps/functions/src/business/ticket-client.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { REGION, requireAdmin } from './shared';
 import { callPlatform, installedVersion, meteringConfig, readConfig } from './push';
 import type { MeteringConfig } from './push';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * C4 §4 — the **partner side** of the escalation queue, shipped inside the product.
  *
@@ -48,7 +49,7 @@ function partnerConfig(fnName: string): MeteringConfig {
  * The Firebase project id and the running version are filled in here, from this installation. What
  * the partner's staff supply is what only they know: what broke, where, and how to reproduce it.
  */
-export const submitSupportTicket = onCall(
+export const submitSupportTicket = onSecureCall('submitSupportTicket',
   { region: REGION, secrets: [meteringConfig] },
   async (request) => {
     await requireAdmin(request, 'submitSupportTicket');
@@ -71,7 +72,7 @@ export const submitSupportTicket = onCall(
 );
 
 /** This partner's own queue; with a `ticketKey`, that one ticket plus its comment thread. */
-export const listSupportTickets = onCall(
+export const listSupportTickets = onSecureCall('listSupportTickets',
   { region: REGION, secrets: [meteringConfig] },
   async (request) => {
     await requireAdmin(request, 'listSupportTickets');
@@ -85,7 +86,7 @@ export const listSupportTickets = onCall(
  * here, so that there is one redaction and it runs where the record is created, on code a partner
  * cannot weaken without shipping a fork.
  */
-export const commentSupportTicket = onCall(
+export const commentSupportTicket = onSecureCall('commentSupportTicket',
   { region: REGION, secrets: [meteringConfig] },
   async (request) => {
     await requireAdmin(request, 'commentSupportTicket');

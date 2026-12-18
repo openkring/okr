@@ -4,7 +4,7 @@
  * tenant binding → ONE transaction that reads the stored doc, the tenant's active households of the incoming
  * members and the member persons (live, of this tenant), runs the refusal and shape checks and writes.
  */
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 
@@ -14,6 +14,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 
 import { coerceBundle, decideArchive, prepareHouseholdWrite } from './household.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'saveHousehold';
 const IN_CHUNK = 30; // Firestore: at most 30 values in array-contains-any
@@ -163,7 +164,7 @@ export async function runSaveHousehold(db: Firestore, uid: string, req: SaveHous
   });
 }
 
-export const saveHousehold = onCall(
+export const saveHousehold = onSecureCall('saveHousehold',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<SaveHouseholdRequest>): Promise<{ okey: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import type { GetLogbuchTrackRes } from '@okr/mobility-tracker-util';
@@ -10,6 +10,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { toStoreDate } from '../srv/zurich-time';
 import { decideCrewAccess, loadClippedTrack, toCrewSections } from './crew-track';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface GetLogbuchTrackReq {
   tenantId: string;
   /** okey of the LOGBUCH trip (not of the recording) */
@@ -22,7 +23,7 @@ export interface GetLogbuchTrackReq {
  * on the Logbuch crew (`participants`, by personKey); the recording itself stays owner-only.
  * The response name is the trip's own name.
  */
-export const getLogbuchTrack = onCall<GetLogbuchTrackReq, Promise<GetLogbuchTrackRes>>(
+export const getLogbuchTrack = onSecureCall<GetLogbuchTrackReq, Promise<GetLogbuchTrackRes>>('getLogbuchTrack',
   { region: 'europe-west6', memory: '256MiB', timeoutSeconds: 30, enforceAppCheck: true },
   async (request) => {
     checkAppCheckToken(request, 'getLogbuchTrack');

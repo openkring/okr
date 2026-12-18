@@ -1,5 +1,5 @@
 // apps/functions/src/org/index.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
 import { OrgCollection } from '@okr/shared-models';
@@ -8,6 +8,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 
 import { requireMemberAdmin } from '../person';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /**
@@ -20,7 +21,7 @@ const REGION = 'europe-west6';
  * `address-directory` rows are written per tenant, and nothing else re-fires for the
  * newly added tenant until the org's next address write.
  */
-export const mergeOrgIntoTenant = onCall(
+export const mergeOrgIntoTenant = onSecureCall('mergeOrgIntoTenant',
   { region: REGION },
   async (request): Promise<{ okey: string }> => {
     checkAppCheckToken(request, 'mergeOrgIntoTenant');

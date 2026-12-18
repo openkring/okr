@@ -33,7 +33,7 @@
 // Narrowed against §7.6 (plan decision): no voucher file in v1 — the treasurer reads the course table through the
 // task link.
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldPath, getFirestore, type DocumentReference, type Firestore, type Transaction } from 'firebase-admin/firestore';
 
@@ -47,6 +47,7 @@ import { assertExplicitCostCenter, costCenterKeyForLine, loadCostCenterContext }
 import { resolveTreasurer } from '../ocr/resolve-treasurer';
 import { zurichDateTimeParts } from '../trip';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'requestCourseCompensation';
 
@@ -610,7 +611,7 @@ export async function requestCompensation(db: Firestore, uid: string, data: Requ
  * Callable: `{ courseKey, accountingTenantId }` → `RequestCourseCompensationResult` (spec 1.132 §7.6).
  * Options as `reviewBooking` (region, App Check enforced, cors).
  */
-export const requestCourseCompensation = onCall(
+export const requestCourseCompensation = onSecureCall('requestCourseCompensation',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<RequestCourseCompensationData>): Promise<RequestCourseCompensationResult> => {
     checkAppCheckToken(request as never, CF_NAME);

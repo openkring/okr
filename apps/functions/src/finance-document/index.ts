@@ -1,4 +1,4 @@
-import { onCall, CallableRequest } from 'firebase-functions/v2/https';
+import { CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -10,6 +10,7 @@ import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage
 import { privateBucket } from '../_storage/private-bucket';
 import { canThumbnail, validVoucherKeys, VoucherView, voucherView } from './voucher-view';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'signFinanceDocuments';
 const URL_TTL_MS = 10 * 60 * 1000;
 /** 2× the 120 px tile, cropped from the top so a PDF shows its letterhead. */
@@ -21,7 +22,7 @@ const THUMBNAIL_PARAMS = { w: 240, h: 240, fit: 'crop', crop: 'top', fm: 'jpg' }
  * pass through the public imgix source: thumbnails (images and a PDF's first page) come from the
  * private imgix source `bkaiser-private` with signed, expiring Secure URLs.
  */
-export const signFinanceDocuments = onCall(
+export const signFinanceDocuments = onSecureCall('signFinanceDocuments',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken] },
   async (request: CallableRequest<{ documentKeys?: string[] }>): Promise<{ vouchers: (VoucherView & { url: string; thumbnailUrl: string })[] }> => {
     checkAppCheckToken(request as never, CF_NAME);

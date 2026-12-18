@@ -8,7 +8,7 @@
 // Matching and privacy: see mailing-deliveries.logic.ts. The events live 30 days (the webhook's TTL), and
 // only a Versand sent after the category was introduced has any.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { DeliveryChannel } from '@okr/shared-models';
@@ -21,6 +21,7 @@ import { keysFor, MailingCollection, type MailingDelivery, recipientEmailsByKey 
 import { deliveriesByAddress, eventLogsByAddress, joinDeliveries, mailingCategory, withEventLogs, type EmailEventRow, type MailingDeliveriesResult } from './mailing-deliveries.logic';
 import { isElevated } from './mailing-recipients';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'getMailingDeliveries';
 /** 3000 recipients (sendMailing's cap) times a few events each; more is cut off and logged. */
@@ -50,7 +51,7 @@ export function mayReadMailingDeliveries(mailing: Pick<MailingDeliveriesDoc, 'te
   return !!tenant && (caller.tenants ?? []).includes(tenant) && isElevated(caller.roles);
 }
 
-export const getMailingDeliveries = onCall(
+export const getMailingDeliveries = onSecureCall('getMailingDeliveries',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB' },
   async (request: CallableRequest<{ mailingKey: string }>): Promise<MailingDeliveriesResult & { truncated?: boolean }> => {
     checkAppCheckToken(request as never, CF_NAME);

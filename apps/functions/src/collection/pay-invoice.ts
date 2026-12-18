@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import { appOriginOf, callerIsAdmin, ensureStripeCustomer, ensureSubscription } 
 import { platformBilling } from './platform';
 import { stripePort, stripeSecretKey } from './stripe-port';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'createInvoicePaymentSession';
 const REUSE_MS = 23 * 60 * 60 * 1000;
@@ -21,7 +22,7 @@ const REUSE_MS = 23 * 60 * 60 * 1000;
 const storeDateTimeUtc = (d: Date): string => d.toISOString().replace(/\D/g, '').slice(0, 14);
 
 /** Fresh Stripe Checkout (card, TWINT, PayPal) for one of our invoices. Success arrives by webhook, not the redirect. */
-export const createInvoicePaymentSession = onCall(
+export const createInvoicePaymentSession = onSecureCall('createInvoicePaymentSession',
   { region: REGION, enforceAppCheck: true, cors: true, secrets: [stripeSecretKey] },
   async (request: CallableRequest<{ invoiceKey?: string }>): Promise<{ url: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

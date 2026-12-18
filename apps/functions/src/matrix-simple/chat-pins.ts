@@ -5,7 +5,7 @@
 // Members of bot-created rooms sit at power level 0 and cannot write either state event, so
 // they come here; the bot writes both after checking who may pin.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import {
@@ -30,6 +30,7 @@ import {
   PinRoomKind,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 export type PinOp = 'pin' | 'unpin' | 'cleanup';
 
 /** Upper bound of shared pins per room — keeps the state event far below Matrix's 64 KiB. */
@@ -241,7 +242,7 @@ export async function handleSetChatPins(request: CallableRequest<any>): Promise<
   return { pinned: next.pinned };
 }
 
-export const setChatPins = onCall(
+export const setChatPins = onSecureCall('setChatPins',
   {
     cors: true,
     region: 'europe-west6',

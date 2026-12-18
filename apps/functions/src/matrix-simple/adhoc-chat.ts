@@ -15,7 +15,7 @@
 //  - der Client schreibt damit gar nicht nach `groups`, und die offene Schreibregel
 //    (TOC 2.105) kann verschaerft werden, ohne diesen Weg zu brechen.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr, isActiveMembership } from '@okr/shared-util-core';
@@ -41,6 +41,7 @@ import {
   nextAdhocAdmin,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** Hoechstzahl Mitglieder eines Ad-hoc-Chats (die anlegende Person eingerechnet). */
 export const ADHOC_CHAT_MAX_MEMBERS = 20;
 
@@ -244,7 +245,7 @@ export async function handleCreateAdhocChat(request: CallableRequest<any>): Prom
   return { groupKey, roomId, name: chatName };
 }
 
-export const createAdhocChat = onCall(
+export const createAdhocChat = onSecureCall('createAdhocChat',
   {
     cors: true,
     region: 'europe-west6',
@@ -400,7 +401,7 @@ export async function handleAddAdhocChatMembers(request: CallableRequest<any>): 
   return { added: persons.map((p) => p.okey) };
 }
 
-export const addAdhocChatMembers = onCall(
+export const addAdhocChatMembers = onSecureCall('addAdhocChatMembers',
   {
     cors: true,
     region: 'europe-west6',
@@ -452,7 +453,7 @@ export async function handleLeaveAdhocChat(request: CallableRequest<any>): Promi
   return { left: true };
 }
 
-export const leaveAdhocChat = onCall(
+export const leaveAdhocChat = onSecureCall('leaveAdhocChat',
   {
     cors: true,
     region: 'europe-west6',
@@ -594,7 +595,7 @@ export async function handleRemoveAdhocChatMember(request: CallableRequest<any>)
   return { removed: true };
 }
 
-export const removeAdhocChatMember = onCall(
+export const removeAdhocChatMember = onSecureCall('removeAdhocChatMember',
   {
     cors: true,
     region: 'europe-west6',

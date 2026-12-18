@@ -5,7 +5,7 @@
 // abgeleitet aus `sourceGroupKeys` — `onMembershipDocWritten` macht daraus unveraendert den
 // Zwangsbeitritt und den Kick. Hier steht nur, WER Mitglied ist.
 
-import { onCall, HttpsError, CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr, isActiveMembership } from '@okr/shared-util-core';
@@ -25,6 +25,7 @@ import {
   pinboardKey, isEligibleSource, isEligibleForPinboard, PinboardMembershipState, PinboardPlan,
 } from './pinboard.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 type MembershipFlags = { dateOfExit?: string; isArchived?: boolean; isOptedOut?: boolean };
 
 export type GroupDoc = {
@@ -310,7 +311,7 @@ export async function handleCreatePinboard(request: CallableRequest<any>): Promi
   }
 }
 
-export const createPinboard = onCall(CALLABLE, handleCreatePinboard);
+export const createPinboard = onSecureCall('createPinboard', CALLABLE, handleCreatePinboard);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function handleUpdatePinboard(request: CallableRequest<any>): Promise<{ updated: true }> {
@@ -348,7 +349,7 @@ export async function handleUpdatePinboard(request: CallableRequest<any>): Promi
   return { updated: true };
 }
 
-export const updatePinboard = onCall(CALLABLE, handleUpdatePinboard);
+export const updatePinboard = onSecureCall('updatePinboard', CALLABLE, handleUpdatePinboard);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function handleArchivePinboard(request: CallableRequest<any>): Promise<{ archived: true }> {
@@ -373,7 +374,7 @@ export async function handleArchivePinboard(request: CallableRequest<any>): Prom
   return { archived: true };
 }
 
-export const archivePinboard = onCall(CALLABLE, handleArchivePinboard);
+export const archivePinboard = onSecureCall('archivePinboard', CALLABLE, handleArchivePinboard);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function handleLeavePinboard(request: CallableRequest<any>): Promise<{ left: boolean }> {
@@ -394,7 +395,7 @@ export async function handleLeavePinboard(request: CallableRequest<any>): Promis
   return { left: true };
 }
 
-export const leavePinboard = onCall(CALLABLE, handleLeavePinboard);
+export const leavePinboard = onSecureCall('leavePinboard', CALLABLE, handleLeavePinboard);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function handleJoinPinboard(request: CallableRequest<any>): Promise<{ roomId: string }> {
@@ -449,7 +450,7 @@ export async function handleJoinPinboard(request: CallableRequest<any>): Promise
   return { roomId };
 }
 
-export const joinPinboard = onCall(CALLABLE, handleJoinPinboard);
+export const joinPinboard = onSecureCall('joinPinboard', CALLABLE, handleJoinPinboard);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function handleListAvailablePinboards(request: CallableRequest<any>): Promise<{ pinboards: { groupKey: string; name: string; description: string; roomId: string }[] }> {
@@ -479,4 +480,4 @@ export async function handleListAvailablePinboards(request: CallableRequest<any>
   return { pinboards };
 }
 
-export const listAvailablePinboards = onCall(CALLABLE, handleListAvailablePinboards);
+export const listAvailablePinboards = onSecureCall('listAvailablePinboards', CALLABLE, handleListAvailablePinboards);

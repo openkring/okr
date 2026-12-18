@@ -1,5 +1,5 @@
 // apps/functions/src/esign/esign-resend-invitation.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import axios from 'axios';
 import {
@@ -8,7 +8,8 @@ import {
 } from './shared';
 import { EsignCollection } from '@okr/shared-models';
 
-export const esignResendInvitation = onCall<{ esignId: string; signeeId: string }>(
+import { onSecureCall } from '../_shared/secure-call';
+export const esignResendInvitation = onSecureCall<{ esignId: string; signeeId: string }>('esignResendInvitation',
   { region: REGION, enforceAppCheck: true, secrets: ALL_ESIGN_SECRETS },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');

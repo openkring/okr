@@ -13,7 +13,7 @@
 // Nothing is ever written for an account without a valid, unrevoked ID token, and no other account's
 // data is returned than the proven ones' badge sums.
 
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -23,6 +23,7 @@ import { removeMatrixPushers } from '../matrix-simple/push';
 import { platformOf } from '../srv/push';
 import { readBadgeSums } from './ledger';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** The chooser keeps at most 50 tenants (`portal.util` MAX_SAVED). */
 export const MAX_PORTAL_ACCOUNTS = 50;
 /** FCM tokens are ~160 characters; anything far longer is not one. */
@@ -64,7 +65,7 @@ async function verifiedUids(idTokens: string[]): Promise<string[]> {
   return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.uid] : []));
 }
 
-export const syncPortalDevice = onCall(
+export const syncPortalDevice = onSecureCall('syncPortalDevice',
   { cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [matrixAdminToken] },
   async (request): Promise<{ badges: PortalDeviceBadge[] }> => {
     const callerUid = request.auth?.uid;

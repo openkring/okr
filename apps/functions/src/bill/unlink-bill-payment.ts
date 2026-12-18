@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -12,6 +12,7 @@ import { isPeriodOpen, loadBillConfig, loadOwnBill } from './bill-context';
 import { touchedPeriodKeys } from '../booking/period-lock';
 import { writeFinanceHistory } from '../finance-history/finance-history';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'unlinkBillPayment';
 const BOOKING_COLLECTION = 'bookings';
@@ -24,7 +25,7 @@ interface UnlinkBillPaymentData { billKey?: string; bookingKey?: string; }
  * the journal, and `writeBooking` then removes the payment. Idempotent: a payment that is already gone
  * returns the bill as it is.
  */
-export const unlinkBillPayment = onCall(
+export const unlinkBillPayment = onSecureCall('unlinkBillPayment',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<UnlinkBillPaymentData>): Promise<{ state: string; payments: StoredBillPayment[] }> => {
     checkAppCheckToken(request as never, CF_NAME);

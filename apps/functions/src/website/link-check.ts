@@ -1,6 +1,6 @@
 // checkWebsiteLinks (spec 1.223): crawl one site's same-host pages and test every distinct link once.
 // Every request goes through guardedFetch (SSRF guard); the global fetch is never used.
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { WebsiteCollection, type WebsiteModel } from '@okr/shared-models';
@@ -10,6 +10,7 @@ import { guardedFetch, type FetchLike } from './guarded-fetch';
 import { siteUrl } from './website-review';
 import { SAFE_SITE_ID } from './publish-website';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 export interface CrawlCaps {
@@ -144,7 +145,7 @@ export async function crawlAndCheck(startUrl: string, caps: CrawlCaps, seams: Cr
   return { pagesCrawled, urlsChecked, truncated, broken: [...broken.values()] };
 }
 
-export const checkWebsiteLinks = onCall(
+export const checkWebsiteLinks = onSecureCall('checkWebsiteLinks',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB', timeoutSeconds: 180 },
   async (request: CallableRequest<{ siteId?: string }>): Promise<LinkCheckResult> => {
     const CF_NAME = 'checkWebsiteLinks';

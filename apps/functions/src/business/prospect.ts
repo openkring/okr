@@ -1,5 +1,5 @@
 // apps/functions/src/business/prospect.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import { deleteProspectSignups, endProspectSubscriptions } from '../marketing/pr
 import { toStoreDate } from '../srv/zurich-time';
 import { PLATFORM_TENANT, REGION, nowStamp, requireAdmin, requirePartner } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * C5 §5 — the partner-facing half of the prospect pool.
  *
@@ -195,7 +196,7 @@ async function poolFor(partner: PartnerModel): Promise<ProspectModel[]> {
  * would need a composite index plus a scheduled job to keep `status` honest. There is no sweep
  * for the same reason — an expired claim is already back in the pool the moment it expires.
  */
-export const listProspects = onCall(
+export const listProspects = onSecureCall('listProspects',
   { region: REGION },
   async (request) => {
     const partner = await requirePartner(request, 'listProspects');
@@ -231,7 +232,7 @@ export const listProspects = onCall(
  * In a transaction because that is the entire point: two partners racing on the same Verein is
  * the conflict this registry exists to settle, and a read-then-write would let both win.
  */
-export const claimProspect = onCall(
+export const claimProspect = onSecureCall('claimProspect',
   { region: REGION },
   async (request) => {
     const partner = await requirePartner(request, 'claimProspect');
@@ -275,7 +276,7 @@ export const claimProspect = onCall(
  * remainder of the three months, and the record says `open` rather than `expired`: "gave it back"
  * and "sat on it" are different facts about a partner and the pool should not blur them.
  */
-export const releaseProspect = onCall(
+export const releaseProspect = onSecureCall('releaseProspect',
   { region: REGION },
   async (request) => {
     const partner = await requirePartner(request, 'releaseProspect');
@@ -313,7 +314,7 @@ export const releaseProspect = onCall(
  * address for the partner, which lives on their Org in `bkg` and is not modelled as a
  * notification channel yet; wire it to `sendEmail` once it is.
  */
-export const revokeProspect = onCall(
+export const revokeProspect = onSecureCall('revokeProspect',
   { region: REGION },
   async (request) => {
     await requireAdmin(request, 'revokeProspect');

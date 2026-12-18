@@ -1,5 +1,5 @@
 // apps/functions/src/person/index.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
@@ -15,6 +15,7 @@ import type {
   PersonDuplicateCandidate,
 } from '@okr/subject-person-util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const ALLOWED_ROLES = ['admin', 'memberAdmin'];
 
@@ -99,7 +100,7 @@ function toCandidate(
  * Queries are single-field equalities (automatic indexes); isArchived and the firstName
  * case-insensitive comparison are applied in memory (no composite indexes needed).
  */
-export const findPersonDuplicates = onCall(
+export const findPersonDuplicates = onSecureCall('findPersonDuplicates',
   { region: REGION },
   async (request): Promise<FindPersonDuplicatesResponse> => {
     checkAppCheckToken(request, 'findPersonDuplicates');
@@ -154,7 +155,7 @@ export const findPersonDuplicates = onCall(
  * Shares an existing person into the caller's tenant (arrayUnion, idempotent) and applies the
  * resolved scalar fields chosen during reconciliation, recomputing the search index.
  */
-export const mergePersonIntoTenant = onCall(
+export const mergePersonIntoTenant = onSecureCall('mergePersonIntoTenant',
   { region: REGION },
   async (request): Promise<MergePersonIntoTenantResponse> => {
     checkAppCheckToken(request, 'mergePersonIntoTenant');

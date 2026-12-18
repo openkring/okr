@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, Firestore, getFirestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import {
   BookingVoucherRequest, bookingVoucherKey, bookingVoucherPath, bookingVoucherRefusal, isUploadId, MAX_BOOKING_VOUCHER_BYTES, validateBookingVoucherRequest,
 } from './booking-voucher.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const PREPARE_CF_NAME = 'prepareBookingVoucherUpload';
 const ATTACH_CF_NAME = 'attachBookingVoucher';
@@ -52,7 +53,7 @@ async function assertBookingOfBooks(db: Firestore, cfName: string, tenantId: str
  * never happens leaves nothing behind. The client uploads with exactly `Content-Type: <contentType>`
  * and `x-goog-content-length-range: 0,<maxBytes>`, then calls `attachBookingVoucher`.
  */
-export const prepareBookingVoucherUpload = onCall(
+export const prepareBookingVoucherUpload = onSecureCall('prepareBookingVoucherUpload',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<BookingVoucherUpload> => {
     checkAppCheckToken(request as never, PREPARE_CF_NAME);
@@ -79,7 +80,7 @@ export const prepareBookingVoucherUpload = onCall(
  * appended to `booking.documentKeys` (never `documentKey`: writeBooking writes that one from the
  * client's copy). Retry-safe: the document key is deterministic and the append is an arrayUnion.
  */
-export const attachBookingVoucher = onCall(
+export const attachBookingVoucher = onSecureCall('attachBookingVoucher',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ documentKey: string }> => {
     checkAppCheckToken(request as never, ATTACH_CF_NAME);

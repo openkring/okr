@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import * as admin from 'firebase-admin';
 import { BankProfileCollection, PaymentCollection, PaymentOrderCollection, PaymentReferenceType } from '@okr/shared-models';
@@ -7,6 +7,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { callerOriginOf } from '../security/credential-change';
 import { recordPaymentRelease } from '../security/payment-check';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF = 'generatePain001';
 
 interface GeneratePain001Data {
@@ -30,7 +31,7 @@ interface GeneratePain001Data {
  * second-level scope within the tenant, and reading it from the payload let a caller
  * widen or narrow which payments were pulled into someone else's file.
  */
-export const generatePain001 = onCall(
+export const generatePain001 = onSecureCall('generatePain001',
   { region: 'europe-west6', enforceAppCheck: true, memory: '256MiB' },
   async (request: CallableRequest<GeneratePain001Data>) => {
     checkAppCheckToken(request, CF);

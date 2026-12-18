@@ -3,7 +3,7 @@
 // Matrix account lifecycle: Firebase→Matrix token exchange, user provisioning,
 // profile sync, and deactivation.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { checkOperatorTenant } from '@okr/shared-util-functions';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -27,6 +27,7 @@ import {
   serverHostname,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface MatrixAuthResponse {
   accessToken: string;
   userId: string;
@@ -48,7 +49,7 @@ const TOKEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
  * 
  * Call this from your app after Firebase authentication
  */
-export const getMatrixCredentials = onCall(
+export const getMatrixCredentials = onSecureCall('getMatrixCredentials',
   {
     cors: true,
     region: 'europe-west6',
@@ -304,7 +305,7 @@ export async function handleProvisionMatrixUser(request: CallableRequest<any>): 
   return { matrixUserId };
 }
 
-export const provisionMatrixUser = onCall(
+export const provisionMatrixUser = onSecureCall('provisionMatrixUser',
   {
     cors: true,
     region: 'europe-west6',
@@ -361,7 +362,7 @@ export async function handleDeactivateMatrixUser(request: CallableRequest<any>):
   return { matrixUserId, deactivated: true };
 }
 
-export const deactivateMatrixUser = onCall(
+export const deactivateMatrixUser = onSecureCall('deactivateMatrixUser',
   {
     cors: true,
     region: 'europe-west6',
@@ -547,7 +548,7 @@ export async function handleRepairMatrixDisplayNames(request: CallableRequest<an
   return result;
 }
 
-export const repairMatrixDisplayNames = onCall(
+export const repairMatrixDisplayNames = onSecureCall('repairMatrixDisplayNames',
   {
     cors: true,
     region: 'europe-west6',
@@ -702,7 +703,7 @@ export async function handleRepairMatrixAvatars(request: CallableRequest<any>): 
   return result;
 }
 
-export const repairMatrixAvatars = onCall(
+export const repairMatrixAvatars = onSecureCall('repairMatrixAvatars',
   {
     cors: true,
     region: 'europe-west6',

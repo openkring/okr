@@ -1,7 +1,7 @@
 // Operator-only website administration (spec 1.223): add a website (incl. its Hosting site), archive/unarchive
 // it, and edit its non-server fields. Every callable starts with assertOperator. The logic takes its
 // collaborators as arguments so it is unit-tested without Firestore or Hosting.
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, WebsiteCollection, type WebsiteModel } from '@okr/shared-models';
@@ -10,6 +10,7 @@ import { createSite, getSite, HostingSiteExistsError, HostingSiteIdInvalidError 
 import { isPublishRunning } from './publish-lock';
 import { realDeps, runPublish, SAFE_SITE_ID, type PublishWebsiteResult } from './publish-website';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const HOSTING_SUFFIX = '-website-54aef';
 const LANGUAGES = ['de', 'en', 'fr', 'es', 'it'];
@@ -201,7 +202,7 @@ function loadSiteFrom(db: Firestore): (siteId: string) => Promise<WebsiteModel |
   };
 }
 
-export const createWebsite = onCall(OPTIONS, async (request: CallableRequest<Record<string, unknown>>): Promise<CreateWebsiteResult> => {
+export const createWebsite = onSecureCall('createWebsite', OPTIONS, async (request: CallableRequest<Record<string, unknown>>): Promise<CreateWebsiteResult> => {
   const CF_NAME = 'createWebsite';
   const db = getFirestore();
   await assertOperator(db, request, CF_NAME);
@@ -222,7 +223,7 @@ export const createWebsite = onCall(OPTIONS, async (request: CallableRequest<Rec
   return result;
 });
 
-export const setWebsiteArchived = onCall(
+export const setWebsiteArchived = onSecureCall('setWebsiteArchived',
   { ...OPTIONS, memory: '1GiB', timeoutSeconds: 300 },
   async (request: CallableRequest<Record<string, unknown>>): Promise<PublishWebsiteResult> => {
     const CF_NAME = 'setWebsiteArchived';
@@ -245,7 +246,7 @@ export const setWebsiteArchived = onCall(
   },
 );
 
-export const updateWebsiteOperator = onCall(OPTIONS, async (request: CallableRequest<Record<string, unknown>>): Promise<void> => {
+export const updateWebsiteOperator = onSecureCall('updateWebsiteOperator', OPTIONS, async (request: CallableRequest<Record<string, unknown>>): Promise<void> => {
   const CF_NAME = 'updateWebsiteOperator';
   const db = getFirestore();
   await assertOperator(db, request, CF_NAME);

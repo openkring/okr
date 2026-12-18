@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
@@ -19,6 +19,7 @@ import { executeErasure, firestoreErasureOps } from './erasure-execute';
 import type { ErasureResult } from './erasure-execute';
 import type { SubjectCtx } from './types';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * The two erasure callables (5B, task C3).
  *
@@ -156,7 +157,7 @@ async function subjectCtxOf(uid: string): Promise<SubjectCtx> {
 }
 
 /** The honest four-plus-one-section preflight report for the CALLER'S OWN data. */
-export const previewMyErasure = onCall<void, Promise<ErasurePreview>>(
+export const previewMyErasure = onSecureCall<void, Promise<ErasurePreview>>('previewMyErasure',
   { region: REGION, enforceAppCheck: true, memory: '512MiB', timeoutSeconds: 300 },
   async (request) => {
     checkAppCheckToken(request, 'previewMyErasure');
@@ -171,7 +172,7 @@ export const previewMyErasure = onCall<void, Promise<ErasurePreview>>(
 );
 
 /** Executes the erasure the member confirmed — tenant-scoped, never global (D-P5-2). */
-export const eraseMyData = onCall<{ previewToken?: string }, Promise<EraseMyDataResponse>>(
+export const eraseMyData = onSecureCall<{ previewToken?: string }, Promise<EraseMyDataResponse>>('eraseMyData',
   { region: REGION, enforceAppCheck: true, memory: '512MiB', timeoutSeconds: 540, secrets: ERASURE_SECRETS },
   async (request) => {
     checkAppCheckToken(request, 'eraseMyData');

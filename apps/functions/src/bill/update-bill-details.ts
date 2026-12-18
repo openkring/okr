@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
@@ -18,6 +18,7 @@ import { BillLineInput } from './bill.logic';
 import { BillDetailsBill, BillDetailsInput, planBillDetailsUpdate } from './bill-details.logic';
 import { loadBillConfig, loadOwnBill } from './bill-context';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'updateBillDetails';
 const BOOKING_COLLECTION = 'bookings';
@@ -82,7 +83,7 @@ function cleanInput(d: UpdateBillDetailsData): BillDetailsInput {
  * change. Whatever lands on the booking needs an open period; `notes` and payment data do not.
  * A bill without its own booking (migrated from bexio) is updated on the bill only.
  */
-export const updateBillDetails = onCall(
+export const updateBillDetails = onSecureCall('updateBillDetails',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<UpdateBillDetailsData>): Promise<{ billKey: string; changed: boolean }> => {
     checkAppCheckToken(request as never, CF_NAME);

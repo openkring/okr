@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -7,6 +7,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { UserCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'listTenantStorageFiles';
 
@@ -66,7 +67,7 @@ export function toTenantStorageFiles(objects: StorageObject[], tenantId: string)
  * bypasses rules entirely, so authorisation is enforced here instead: admin role AND
  * membership of the requested tenant, both read from the caller's own `users/{uid}` doc.
  */
-export const listTenantStorageFiles = onCall(
+export const listTenantStorageFiles = onSecureCall('listTenantStorageFiles',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<{ files: TenantStorageFile[] }> => {
     checkAppCheckToken(request, CF_NAME);

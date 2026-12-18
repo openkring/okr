@@ -10,7 +10,7 @@
  * Every postal write sets `locationKey` and the snapshot together, so `onAddressChange` does not
  * re-heal it (it relinks only a snapshot change under an unchanged `locationKey`).
  */
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, Firestore, getFirestore, Timestamp, WriteBatch } from 'firebase-admin/firestore';
 
@@ -27,6 +27,7 @@ import {
   recorderTenantId, requireAddressUsage, requireAddressValue2, requireDocKey, requireParentKey, requireQuery, requireStoreDate, strayFields,
 } from './residence.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 export interface PostalTarget {
@@ -184,7 +185,7 @@ function guard(request: CallableRequest<unknown>, fn: string): string {
 // ---------------------------------------------------------------------------------------------
 
 /** swisstopo address search for the move modal (§6.2). Signed-in users only; only the query leaves the app. */
-export const searchSwissAddress = onCall<SearchSwissAddressRequest, Promise<{ hits: SwissAddressHit[] }>>(
+export const searchSwissAddress = onSecureCall<SearchSwissAddressRequest, Promise<{ hits: SwissAddressHit[] }>>('searchSwissAddress',
   { region: REGION, enforceAppCheck: true },
   async (request) => {
     guard(request, 'searchSwissAddress');
@@ -194,7 +195,7 @@ export const searchSwissAddress = onCall<SearchSwissAddressRequest, Promise<{ hi
 );
 
 /** «Ich ziehe um» / «Umzug erfassen»: a new residence from `validFrom`, the open one ends the day before. */
-export const recordPostalMove = onCall<RecordPostalMoveRequest, Promise<{ residenceKey: string }>>(
+export const recordPostalMove = onSecureCall<RecordPostalMoveRequest, Promise<{ residenceKey: string }>>('recordPostalMove',
   { region: REGION, enforceAppCheck: true },
   async (request) => {
     const fn = 'recordPostalMove';
@@ -278,7 +279,7 @@ export const recordPostalMove = onCall<RecordPostalMoveRequest, Promise<{ reside
  * «Adresse korrigieren»: relink and rewrite the snapshot, dates unchanged. Never a move. («Umzug
  * bearbeiten» does not come here: the client runs cancelPostalMove + recordPostalMove, see checkEditMove.)
  */
-export const correctPostalAddress = onCall<CorrectPostalAddressRequest, Promise<{ locationKey: string }>>(
+export const correctPostalAddress = onSecureCall<CorrectPostalAddressRequest, Promise<{ locationKey: string }>>('correctPostalAddress',
   { region: REGION, enforceAppCheck: true },
   async (request) => {
     const fn = 'correctPostalAddress';
@@ -306,7 +307,7 @@ export const correctPostalAddress = onCall<CorrectPostalAddressRequest, Promise<
 );
 
 /** «Umzug absagen»: archives an announced (future) residence and reopens the row it would have closed. */
-export const cancelPostalMove = onCall<CancelPostalMoveRequest, Promise<void>>(
+export const cancelPostalMove = onSecureCall<CancelPostalMoveRequest, Promise<void>>('cancelPostalMove',
   { region: REGION, enforceAppCheck: true },
   async (request) => {
     const fn = 'cancelPostalMove';

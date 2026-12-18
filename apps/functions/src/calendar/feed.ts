@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from 'node:crypto';
-import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
+import { onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { callerOriginOf, recordPersistence } from '../security/credential-change';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -10,6 +10,7 @@ import { appBaseUrl } from '../alias/tenant-domains';
 import { hash16 } from '../security/counters';
 import { originOf, recordServerExport } from '../security/server-export';
 
+import { onSecureCall } from '../_shared/secure-call';
 const FEEDS = 'calendarFeeds';
 
 interface FeedDoc { uid: string; personKey: string; tenantId: string; createdAt: string }
@@ -25,7 +26,7 @@ function mintToken(): string {
  * `{ regenerate: true }` widerruft das alte und gibt ein neues aus — bestehende Abos
  * hören damit sofort auf zu funktionieren.
  */
-export const ensureCalendarFeedToken = onCall(
+export const ensureCalendarFeedToken = onSecureCall('ensureCalendarFeedToken',
   { cors: true, region: 'europe-west6', enforceAppCheck: true },
   async (request): Promise<{ token: string }> => {
     const uid = request.auth?.uid;

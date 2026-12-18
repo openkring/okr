@@ -14,7 +14,7 @@
 // only through `getMailingLetters` (a signed URL for the sender or memberAdmin / privileged), and the
 // nightly `mailingLettersReap` deletes the combined file after 7 days (a per-letter PDF of a sending follows its record, 90 days).
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { PDFDocument } from 'pdf-lib';
@@ -34,6 +34,7 @@ import { embedLetterImages, LetterPictureError } from './letter-images';
 import type { HouseholdRecipient } from './household-recipient.logic';
 import { isElevated } from './mailing-recipients';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 export const LETTERS_PREFIX = 'mailing-letters/';
 /** How long the letters wait for their download. */
@@ -595,7 +596,7 @@ export function mayGetLetters(mailing: MailingLettersDoc, uid: string, caller: {
  * The state of a Versand's letters, and while they are ready a 10-minute download URL. The composer
  * asks again until the state is no longer `pending`.
  */
-export const getMailingLetters = onCall(
+export const getMailingLetters = onSecureCall('getMailingLetters',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ mailingKey: string }>): Promise<{ state: string; url?: string; count?: number; missing?: number }> => {
     const CF_NAME = 'getMailingLetters';

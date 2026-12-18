@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { DocumentData, DocumentReference, Firestore, getFirestore, WriteBatch } from 'firebase-admin/firestore';
 
@@ -20,6 +20,7 @@ import {
   billedPositions, groupFeesByHousehold, householdInvoiceDraft, sameAddress, withReviewNote,
 } from './household-fees.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /**
@@ -108,7 +109,7 @@ export function memberFeeDraft(
  * the payer do not share one favourite postal address, those rows go to `review` with a note instead;
  * without a cap the address is not checked (§5.1).
  */
-export const postMemberFees = onCall(
+export const postMemberFees = onSecureCall('postMemberFees',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 540 },
   async (request: CallableRequest<{ tenantId?: string; accountingTenantId?: string }>) => {
     const CF_NAME = 'postMemberFees';

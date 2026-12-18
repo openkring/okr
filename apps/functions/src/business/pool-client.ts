@@ -1,11 +1,12 @@
 // apps/functions/src/business/pool-client.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 
 import { REGION, requireAdmin } from './shared';
 import { callPlatform, meteringConfig, readConfig } from './push';
 import type { MeteringConfig } from './push';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * C5 §5 — the **partner side** of the prospect pool, shipped inside the product.
  *
@@ -43,7 +44,7 @@ function prospectKeyOf(data: unknown): { prospectKey: string } {
 }
 
 /** The open pool plus this partner's own claims — bkaiser decides which is which. */
-export const listPoolProspects = onCall(
+export const listPoolProspects = onSecureCall('listPoolProspects',
   { region: REGION, secrets: [meteringConfig] },
   async (request) => {
     await requireAdmin(request, 'listPoolProspects');
@@ -61,7 +62,7 @@ export const listPoolProspects = onCall(
  * this installation stores of them from here on, it stores as an independent controller
  * (Vertragswerk Teil III.2) — including the erasure duty when bkaiser reports a revocation.
  */
-export const claimPoolProspect = onCall(
+export const claimPoolProspect = onSecureCall('claimPoolProspect',
   { region: REGION, secrets: [meteringConfig] },
   async (request) => {
     await requireAdmin(request, 'claimPoolProspect');
@@ -74,7 +75,7 @@ export const claimPoolProspect = onCall(
 );
 
 /** C5 §7 — early decline: give a lead back before the three months are up. */
-export const releasePoolProspect = onCall(
+export const releasePoolProspect = onSecureCall('releasePoolProspect',
   { region: REGION, secrets: [meteringConfig] },
   async (request) => {
     await requireAdmin(request, 'releasePoolProspect');

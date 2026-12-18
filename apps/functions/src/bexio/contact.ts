@@ -1,10 +1,11 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { checkAdminRole } from '@okr/shared-util-functions';
 import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
 
 import { bexioApiKey, bexioUserId, BEXIO_BASE } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * Bexio's `mail` field only accepts a valid email address; sending anything else
  * (e.g. a phone number that ended up in the email field) fails with HTTP 422
@@ -82,7 +83,7 @@ export async function handleCreateBexioContact(request: CallableRequest<{ name_1
   }
 }
 
-export const createBexioContact = onCall(
+export const createBexioContact = onSecureCall('createBexioContact',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
@@ -143,7 +144,7 @@ export async function handleUpdateBexioContact(request: CallableRequest<{ id: st
   }
 }
 
-export const updateBexioContact = onCall(
+export const updateBexioContact = onSecureCall('updateBexioContact',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
@@ -220,7 +221,7 @@ export async function handleGetBexioContacts(request: CallableRequest) {
   }
 }
 
-export const getBexioContacts = onCall(
+export const getBexioContacts = onSecureCall('getBexioContacts',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

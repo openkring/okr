@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -9,6 +9,7 @@ import { getHtmlSanitizer } from '../publicApi/sanitize';
 import { zurichStoreDate } from '@okr/shared-util-core';
 import { assertDocInRoom, decideSave, learningActor, loadCaller, loadRoom, parseSaveRequest } from './learning-auth';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'saveLearningItem';
 
 /**
@@ -16,7 +17,7 @@ const CF_NAME = 'saveLearningItem';
  * links, attachments. Only the provided fields are written, each behind its rule (learning-auth).
  * Notes are sanitised with the public API's sanitizer — a public room hands them to a static site.
  */
-export const saveLearningItem = onCall(
+export const saveLearningItem = onSecureCall('saveLearningItem',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ ok: true }> => {
     checkAppCheckToken(request as never, CF_NAME);

@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -12,6 +12,7 @@ import { asInvoiceLike, BOOKING_COLLECTION, BOOKING_LINE_COLLECTION, InvoiceDoc,
 import { viewDate, withoutUndefined } from './invoice.logic';
 import { chfText, historyDetails, writeFinanceHistory } from '../finance-history/finance-history';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'recordInvoicePayment';
 
@@ -42,7 +43,7 @@ type LineDoc = { accountKey: string; debitAmount?: { amount: number } | null; cr
  * already stored on the invoice and returns it without writing. Everything is decided inside one
  * transaction against the freshly read invoice, so concurrent payments cannot overpay.
  */
-export const recordInvoicePayment = onCall(
+export const recordInvoicePayment = onSecureCall('recordInvoicePayment',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<RecordInvoicePaymentData>): Promise<RecordInvoicePaymentResult> => {
     checkAppCheckToken(request as never, CF_NAME);

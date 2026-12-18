@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -23,6 +23,7 @@ import { buildReminderPayload } from './reminder-payload.logic';
 import { chfText, historyDetails, writeFinanceHistory } from '../finance-history/finance-history';
 import { allocateBookingNo } from '../booking/booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'createInvoiceReminder';
 const BOOKING_COLLECTION = 'bookings';
@@ -66,7 +67,7 @@ const reminderAsLike = (invoice: Doc) => ({ state: String(invoice['state'] ?? ''
  * returns the stored reminder; a crash between render and transaction is repaired by the retry because the
  * PDF path and document key are deterministic.
  */
-export const createInvoiceReminder = onCall(
+export const createInvoiceReminder = onSecureCall('createInvoiceReminder',
   // Renders a PDF with Puppeteer: one request per instance, like createPaymentConfirmation.
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10 },
   async (request: CallableRequest<CreateInvoiceReminderData>): Promise<CreateInvoiceReminderResult> => {

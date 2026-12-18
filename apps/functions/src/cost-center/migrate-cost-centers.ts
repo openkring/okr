@@ -10,7 +10,7 @@
 //               names the year and how many of the filled lines lie in a locked period.
 // Idempotent: a second run finds nothing to change. `dryRun` counts and lists without writing.
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore, type WriteBatch } from 'firebase-admin/firestore';
 
@@ -24,6 +24,7 @@ import { backfillYear, bookOfDoc, decideFreeText, freeTextBlocker, lockedBooking
 import { booksOf } from '../ledger/ledger-books';
 import { refreshLedgerBalances } from '../ledger/refresh-ledger-balances';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'migrateCostCenters';
 const BATCH = 400;
@@ -58,7 +59,7 @@ class BatchWriter {
   }
 }
 
-export const migrateCostCenters = onCall(
+export const migrateCostCenters = onSecureCall('migrateCostCenters',
   { region: REGION, enforceAppCheck: true, cors: true, timeoutSeconds: 540, memory: '512MiB' },
   async (request: CallableRequest<MigrateRequest>): Promise<MigrateResponse> => {
     checkAppCheckToken(request as never, CF_NAME);

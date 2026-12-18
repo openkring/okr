@@ -4,7 +4,7 @@
 // can read; this callable checks that the caller may read the notice — a recipient, or memberAdmin /
 // privileged / admin of its tenant (the rule on `notices`) — and returns a short-lived signed URL.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { NoticeCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
@@ -12,6 +12,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { privateBucket } from '../_storage/private-bucket';
 import { isElevated } from './mailing-recipients';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'getNoticeAttachment';
 const URL_LIFETIME_MS = 10 * 60 * 1000;
@@ -36,7 +37,7 @@ export function mayReadNotice(notice: NoticeDoc, caller: CallerDoc): boolean {
   return isRecipient || (inTenant && isElevated(caller.roles));
 }
 
-export const getNoticeAttachment = onCall(
+export const getNoticeAttachment = onSecureCall('getNoticeAttachment',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ noticeKey: string; filename: string }>): Promise<{ url: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -10,6 +10,7 @@ import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import { assertMayMint, assertTargetAcceptable, loadSpace, mintAlias } from './mint-alias';
 import { appBaseUrl, shortUrl } from './tenant-domains';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 export interface CreateAliasRequest {
@@ -60,7 +61,7 @@ export async function resolveCaller(uid: string, tenantId: string): Promise<{
  * `resolveAlias` — die Entscheidung trifft der Aufrufer per Operation, nicht per Flag
  * (Spec, Entscheid 4).
  */
-export const createAlias = onCall<CreateAliasRequest, Promise<CreateAliasResponse>>(
+export const createAlias = onSecureCall<CreateAliasRequest, Promise<CreateAliasResponse>>('createAlias',
   { region: REGION, enforceAppCheck: true },
   async (request) => {
     checkAppCheckToken(request, 'createAlias');

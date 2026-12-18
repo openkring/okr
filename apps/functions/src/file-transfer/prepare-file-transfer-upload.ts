@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -15,6 +15,7 @@ import {
 import { privateBucket } from '../_storage/private-bucket';
 import { fileTransferFilePath, normalizeUploadOrigin } from './file-transfer-storage';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'prepareFileTransferUpload';
 const MAX_FILES = 100;
 
@@ -60,7 +61,7 @@ function parseRequest(data: unknown): PrepareFileTransferUploadRequest {
  * Each session is bound to its declared size (X-Upload-Content-Length) and to the browser origin.
  * The client PUTs the bytes to `sessionUrl`; `sendFileTransfer` later activates the transfer.
  */
-export const prepareFileTransferUpload = onCall(
+export const prepareFileTransferUpload = onSecureCall('prepareFileTransferUpload',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<PrepareFileTransferUploadResponse> => {
     checkAppCheckToken(request as never, CF_NAME);

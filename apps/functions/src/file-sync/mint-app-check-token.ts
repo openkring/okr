@@ -9,10 +9,11 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAppCheck } from 'firebase-admin/app-check';
 import { logger } from 'firebase-functions/v2';
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import { decideMint, MINT_TTL_MILLIS, MINT_WINDOW_MILLIS } from './mint-app-check-token.decide';
 
+import { onSecureCall } from '../_shared/secure-call';
 // The «file-sync» Web App (project bkaiser-org). Its id is public, so it is a code constant: a
 // defineString param has nowhere to live here, because .env files are git-ignored and dist/apps/functions
 // is rebuilt on every deploy (see auth/login-with-login-id.ts). Empty would make the callable answer
@@ -24,7 +25,7 @@ const rateDocPath = (uid: string) => `rate-limits/fileSyncMint_${uid}`;
 
 export interface MintResult { token: string; expireTimeMillis: number }
 
-export const mintFileSyncAppCheckToken = onCall(
+export const mintFileSyncAppCheckToken = onSecureCall('mintFileSyncAppCheckToken',
   // No App Check on the callable itself: the caller is exactly the client that has no token yet.
   { region: 'europe-west6', enforceAppCheck: false, cors: false },
   async (request): Promise<MintResult> => {

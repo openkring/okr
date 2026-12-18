@@ -7,7 +7,7 @@
 // person doc, and the channels are pruned to what the helper offers. The client may send a whole
 // UhuRequestModel; only the fields below are read.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr, UHU_TENANT } from '@okr/shared-util-core';
@@ -22,6 +22,7 @@ import {
   toHelper, UHU_CHANNELS, UHU_OPEN_STATES, uhuRequestPath,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 const FN = 'sendUhuRequest';
 
 /** The requested channels the helper offers; the helper's first channel when none of them is offered. */
@@ -117,7 +118,7 @@ async function helperClub(helper: UhuHelperModel): Promise<string> {
   return tenantOfPerson(helper.personKey);
 }
 
-export const sendUhuRequest = onCall(
+export const sendUhuRequest = onSecureCall('sendUhuRequest',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [...MAIL_SECRETS] },
   handleSendUhuRequest,
 );

@@ -21,7 +21,7 @@
 // ein Zustandsereignis und jederzeit umkehrbar — genau deshalb ist sie das richtige Werkzeug
 // fuer persoenliche Bruecken-Chats, wo Loeschen die falsche Antwort waere.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { checkOperatorTenant } from '@okr/shared-util-functions';
 
 import {
@@ -34,6 +34,7 @@ import {
   setRoomTenants,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 interface RoomAssignment {
   roomId: string;
   name: string;
@@ -116,7 +117,7 @@ export async function handleListUnassignedMatrixRooms(request: CallableRequest<a
   return { rooms: result };
 }
 
-export const listUnassignedMatrixRooms = onCall(
+export const listUnassignedMatrixRooms = onSecureCall('listUnassignedMatrixRooms',
   {
     cors: true,
     region: 'europe-west6',
@@ -191,7 +192,7 @@ export async function handleAssignMatrixRoomTenants(request: CallableRequest<any
   return { roomId, tenants: wanted };
 }
 
-export const assignMatrixRoomTenants = onCall(
+export const assignMatrixRoomTenants = onSecureCall('assignMatrixRoomTenants',
   {
     cors: true,
     region: 'europe-west6',

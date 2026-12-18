@@ -6,7 +6,7 @@
 //   → lastPublished* on the site → close the lock.
 // The orchestration (runPublish) takes its collaborators as arguments so it is unit-tested without
 // Firestore, Storage or Hosting; the callable wires the real ones.
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
 import { PageCollection, WebsiteCollection, type PageModel, type WebsiteModel, type WebsiteNode } from '@okr/shared-models';
@@ -42,6 +42,7 @@ import { cloneStaticAssets, finalizeAndRelease, getLiveVersion, uploadFiles } fr
 import { acquireLock, closeLock, type PublishLock, type PublishState } from './publish-lock';
 import { loadTemplates, TemplateMissingError } from './template-store';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 /** Who publishes and rolls back; admin always passes checkRoles. */
 export const PUBLISH_ROLES = ['contentAdmin'];
@@ -373,7 +374,7 @@ export function realDeps(db: Firestore): PublishDeps {
 }
 
 /** Renders and releases a website; `dryRun` renders and validates only. Problems are returned, not thrown. */
-export const publishWebsite = onCall(
+export const publishWebsite = onSecureCall('publishWebsite',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 300 },
   async (request: CallableRequest<{ siteId?: unknown; dryRun?: unknown }>): Promise<PublishWebsiteResult> => {
     const CF_NAME = 'publishWebsite';

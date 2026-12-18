@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -11,6 +11,7 @@ import { FIRESTORE_CHECKS } from './checks-firestore';
 import { REGISTER_CHECKS } from './checks-register';
 import type { AuditCheck, AuditCtx, AuditDoc, AuditResult, Finding } from './types';
 
+import { onSecureCall } from '../../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /** Documents read per collection. An audit is a spot check, not a full export. */
@@ -128,7 +129,7 @@ export interface RunPrivacyAuditRequest {
  * reports on the whole tenant, so the caller must be an admin OF the tenant they ask
  * about. The result is ephemeral — nothing is persisted in this slice.
  */
-export const runPrivacyAudit = onCall<RunPrivacyAuditRequest, Promise<AuditResult>>(
+export const runPrivacyAudit = onSecureCall<RunPrivacyAuditRequest, Promise<AuditResult>>('runPrivacyAudit',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 300, memory: '1GiB' },
   async (request) => {
     checkAppCheckToken(request, 'runPrivacyAudit');

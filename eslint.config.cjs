@@ -20,6 +20,35 @@ const CROSS_CUTTING = ['scope:activity', 'scope:avatar', 'scope:comment', 'scope
 /** What every constrained domain gets before its own specific dependencies. */
 const SCOPE_BASE = (own) => [`scope:${own}`, 'scope:shared', ...LAYER_TYPES, ...CROSS_CUTTING];
 
+/** Restricted imports of every TypeScript file; the apps/functions block repeats them (a later block REPLACES the option array). */
+const RESTRICTED_IMPORTS = [
+    'error',
+    { paths: [{ name: '@ionic/angular', importNames: ['IonImg'], message: 'Use <img okrImg> (ImgDirective from @okr/shared-ui) instead of the deprecated ion-img.' }] },
+  ];
+
+/** Restricted syntax of every TypeScript file; the apps/functions block repeats them. */
+const RESTRICTED_SYNTAX = [
+    'error',
+    {
+      selector: "ImportExpression[source.value='@okr/cms-article-feature']",
+      message: 'An import() of this barrel makes the article editor eager. Use a loader function of @okr/cms-article-feature (relative import() inside the lib).',
+    },
+    {
+      selector: 'ImportExpression > TemplateLiteral > TemplateElement[value.raw="@okr/cms-article-feature"]',
+      message: 'An import() of this barrel makes the article editor eager. Use a loader function of @okr/cms-article-feature (relative import() inside the lib).',
+    },
+    {
+      selector: "ExportAllDeclaration[source.value='@okr/cms-article-feature'][exportKind='value'], ExportNamedDeclaration[source.value='@okr/cms-article-feature'][exportKind='value']:has(ExportSpecifier[exportKind='value'])",
+      message: 'Do not pass on this barrel: an import() of yours would make the article editor eager. Import from @okr/cms-article-feature where it is used; types may be passed on.',
+    },
+    {
+      selector: "Program:has(ImportDeclaration[source.value='@okr/cms-article-feature'][importKind='value']) TemplateElement[value.raw=/@defer\\s*[({]/]",
+      message: 'A component of @okr/cms-article-feature that is used only inside @defer becomes an import() of its barrel and makes the article editor eager. Create it with a loader function and createComponent.',
+    },
+  ];
+
+const ON_CALL_MESSAGE = 'Use onSecureCall (_shared/secure-call.ts): it counts denied calls (spec 1.228).';
+
 module.exports = [
   {
     files: ['**/*.json'],
@@ -119,32 +148,34 @@ module.exports = [
         },
       ],
       // ion-img is deprecated in Ionic 9 and removed in 10 (spec 1.96): use <img okrImg> (ImgDirective).
-      'no-restricted-imports': [
-        'error',
-        { paths: [{ name: '@ionic/angular', importNames: ['IonImg'], message: 'Use <img okrImg> (ImgDirective from @okr/shared-ui) instead of the deprecated ion-img.' }] },
-      ],
+      'no-restricted-imports': RESTRICTED_IMPORTS,
       // Spec 1.176: readers import the barrel of @okr/cms-article-feature statically, and it also exports the canvas and the
       // surface of the editor. An import() of it makes every export eager (lazy-loading skill). The Angular
       // compiler writes such an import() itself for a component that a file uses only inside @defer. Passed on by another
       // barrel it would be out of reach of this guard.
-      'no-restricted-syntax': [
+      'no-restricted-syntax': RESTRICTED_SYNTAX,
+    },
+  },
+  // Spec 1.228 Plan D: every callable goes through onSecureCall, which counts denied calls. Only the wrapper itself may
+  // import onCall. Repeats the entries of the general block above: a rule of a later block REPLACES the earlier options.
+  {
+    files: ['apps/functions/src/**/*.ts'],
+    ignores: ['apps/functions/src/_shared/secure-call.ts'],
+    rules: {
+      'no-restricted-imports': [
         'error',
         {
-          selector: "ImportExpression[source.value='@okr/cms-article-feature']",
-          message: 'An import() of this barrel makes the article editor eager. Use a loader function of @okr/cms-article-feature (relative import() inside the lib).',
+          paths: [
+            ...RESTRICTED_IMPORTS[1].paths,
+            { name: 'firebase-functions/v2/https', importNames: ['onCall'], message: ON_CALL_MESSAGE, allowTypeImports: true },
+            { name: 'firebase-functions/https', importNames: ['onCall'], message: ON_CALL_MESSAGE, allowTypeImports: true },
+          ],
         },
-        {
-          selector: 'ImportExpression > TemplateLiteral > TemplateElement[value.raw="@okr/cms-article-feature"]',
-          message: 'An import() of this barrel makes the article editor eager. Use a loader function of @okr/cms-article-feature (relative import() inside the lib).',
-        },
-        {
-          selector: "ExportAllDeclaration[source.value='@okr/cms-article-feature'][exportKind='value'], ExportNamedDeclaration[source.value='@okr/cms-article-feature'][exportKind='value']:has(ExportSpecifier[exportKind='value'])",
-          message: 'Do not pass on this barrel: an import() of yours would make the article editor eager. Import from @okr/cms-article-feature where it is used; types may be passed on.',
-        },
-        {
-          selector: "Program:has(ImportDeclaration[source.value='@okr/cms-article-feature'][importKind='value']) TemplateElement[value.raw=/@defer\\s*[({]/]",
-          message: 'A component of @okr/cms-article-feature that is used only inside @defer becomes an import() of its barrel and makes the article editor eager. Create it with a loader function and createComponent.',
-        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...RESTRICTED_SYNTAX.slice(1),
+        { selector: "MemberExpression[property.name='onCall']", message: ON_CALL_MESSAGE },
       ],
     },
   },

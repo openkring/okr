@@ -1,17 +1,18 @@
 import { getFirestore } from 'firebase-admin/firestore';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { checkAuthentication } from '@okr/shared-util-functions';
 import { REGION } from '../business/shared';
 import { runGcpCostSync } from './gcp-billing';
 import { gcpBillingAccounts } from './gcp-billing-secret';
 
+import { onSecureCall } from '../_shared/secure-call';
 export { runGcpCostSync, gcpBillingAccounts };
 
 /**
  * Admin button «Google-Kosten jetzt abrufen» (spec 1.198 §6.1): the nightly job, scoped to the
  * caller's tenant. Role and tenant are read from `users/{uid}` (role claims are never minted).
  */
-export const syncGcpCostNow = onCall(
+export const syncGcpCostNow = onSecureCall('syncGcpCostNow',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 300, secrets: [gcpBillingAccounts] },
   async (request) => {
     checkAuthentication(request, 'syncGcpCostNow');

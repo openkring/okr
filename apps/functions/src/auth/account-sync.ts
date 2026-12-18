@@ -18,7 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { getFirestore, DocumentReference, FieldValue } from 'firebase-admin/firestore';
 import { getAuth, UserRecord } from 'firebase-admin/auth';
 import { logger } from 'firebase-functions/v2';
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 
 import { AvatarInfo, UserModel } from '@okr/shared-models';
 import { DateFormat, getTodayStr, isActiveMembership } from '@okr/shared-util-core';
@@ -33,6 +33,7 @@ import { decideAccountAction, MembershipDoc, relLogAbbrs, shiftDaysBack, UserDef
 import { allocateLoginId, stampPersonKey, syntheticAddressFree, SyntheticCandidateStatus, syntheticCandidateStatus, tenantAppDomain } from './login-id';
 import { decideLoginIdentity, decideOwnAccount, PERSON_KEY_CLAIM } from './login-id.decide';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'accountSync';
 
 /** Author stamped on activities written by this function. */
@@ -698,4 +699,4 @@ export async function handleSyncPersonAccount(request: CallableRequest<any>) {
   await closeAccount(personKey, tenantId);
   return { ok: true };
 }
-export const syncPersonAccount = onCall({ cors: true, region: 'europe-west6', enforceAppCheck: true }, handleSyncPersonAccount);
+export const syncPersonAccount = onSecureCall('syncPersonAccount', { cors: true, region: 'europe-west6', enforceAppCheck: true }, handleSyncPersonAccount);

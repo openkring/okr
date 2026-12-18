@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import {
   assertChatFolders, chatAlbumRootName, humanMemberCount, chatFolderKeys, chatVideoPath, MAX_CHAT_VIDEO_BYTES, safeVideoTitle, validateChatVideoRequest,
 } from './chat-video.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'prepareChatVideoUpload';
 const ALREADY_EXISTS = 6;
 const UPLOAD_WINDOW_MS = 15 * 60 * 1000;
@@ -75,7 +76,7 @@ async function createIfAbsent(db: Firestore, key: string, data: object): Promise
  * signed v4 PUT URL bound to the content type and the size limit. The client uploads with exactly
  * `Content-Type: <contentType>` and `x-goog-content-length-range: 0,<maxBytes>`.
  */
-export const prepareChatVideoUpload = onCall(
+export const prepareChatVideoUpload = onSecureCall('prepareChatVideoUpload',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [matrixAdminToken] },
   async (request: CallableRequest<unknown>): Promise<ChatVideoUpload> => {
     checkAppCheckToken(request as never, CF_NAME);

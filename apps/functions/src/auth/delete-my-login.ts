@@ -14,7 +14,7 @@
 // and loses only this tenant. The Matrix account belongs to the person and stays (other tenants use it). A
 // deleted login can be opened again by the tenant (`syncPersonAccount` 'open').
 
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -31,6 +31,7 @@ import { removeMatrixPushers } from '../matrix-simple/push';
 import { effectiveProvider, sendEmailViaProvider } from './email-transport';
 import { getAppEmailConfig } from './email-templates';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'deleteMyLogin';
 
 const MAIL_SECRETS = ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS'];
@@ -136,7 +137,7 @@ async function logSelfDeletion(tenantId: string, payload: Record<string, unknown
 }
 
 /** Input: { tenantId } — the tenant the app is signed in to; it must be one of the caller's `users` doc tenants. */
-export const deleteMyLogin = onCall(
+export const deleteMyLogin = onSecureCall('deleteMyLogin',
   { cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [matrixAdminToken, ...MAIL_SECRETS] },
   async (request): Promise<DeleteMyLoginResponse> => {
     checkAppCheckToken(request as never, CF_NAME);

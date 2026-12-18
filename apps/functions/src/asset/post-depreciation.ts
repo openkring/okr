@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -12,6 +12,7 @@ import { assertPeriodsOpen, loadFiscalYearStart, touchedPeriodKeys } from '../bo
 import { allocateBookingNo } from '../booking/booking-no';
 import { isBexioBackend } from '../bexio/backend-gate';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'postDepreciation';
 
@@ -27,7 +28,7 @@ export interface PostDepreciationResult { bookingKey: string; bookingNo: number;
  * computed here from the assets and their earlier movements (`depreciationPlan`, the same function
  * the screen previews with); the client sends only books and year.
  */
-export const postDepreciation = onCall(
+export const postDepreciation = onSecureCall('postDepreciation',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<PostDepreciationData>): Promise<PostDepreciationResult> => {
     checkAppCheckToken(request as never, CF_NAME);

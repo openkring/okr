@@ -1,4 +1,4 @@
-import { onCall, CallableRequest } from 'firebase-functions/v2/https';
+import { CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -11,6 +11,7 @@ import { getJoinedMemberIds, matrixAdminToken, requireUserPersonKey, serverHostn
 import { Audience, audienceOf, MAX_FOLDER_DEPTH, missingAncestors } from './video-audience.util';
 import { albumFolderKeyOfPath, contentDisposition, isSafeDocId, MP4_PARAMS, POSTER_PARAMS, validVideoKeys, videoAccessPath, windowExpiry } from './video-sign.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'signVideoUrls';
 
 export interface SignedVideo {
@@ -30,7 +31,7 @@ export interface SignedVideo {
  * `download: true` adds a signed GCS URL of the original (one IAM signBlob per document, so the
  * album list never asks for it — only the player and the zip download do).
  */
-export const signVideoUrls = onCall(
+export const signVideoUrls = onSecureCall('signVideoUrls',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken, matrixAdminToken] },
   async (request: CallableRequest<{ docKeys?: string[]; download?: boolean }>): Promise<{ videos: SignedVideo[]; expires: number }> => {
     checkAppCheckToken(request as never, CF_NAME);

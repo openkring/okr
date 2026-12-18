@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -27,6 +27,7 @@ import {
 } from './file-transfer-notify';
 import { hashPassword, hashToken, newToken } from './file-transfer-tokens';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'sendFileTransfer';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_GROUPS = 50;
@@ -111,7 +112,7 @@ interface CardTarget { groupKey: string; postPolicy: string | undefined; roomId?
  * Notification is best-effort and happens after the commit: a failing mail provider or homeserver
  * must not leave the transfer stuck in 'uploading'.
  */
-export const sendFileTransfer = onCall<unknown, Promise<SendFileTransferResponse>>(
+export const sendFileTransfer = onSecureCall<unknown, Promise<SendFileTransferResponse>>('sendFileTransfer',
   {
     region: 'europe-west6', enforceAppCheck: true, cors: true, timeoutSeconds: 300,
     secrets: [...EMAIL_SECRETS, matrixAdminToken, matrixBotToken],

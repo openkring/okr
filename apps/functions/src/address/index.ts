@@ -5,12 +5,13 @@ import { createWriteStream } from 'fs';
 
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { AddressCollection, UserCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, getCallerTenantId } from '@okr/shared-util-functions';
 import * as logger from 'firebase-functions/logger';
 import type { Data } from 'swissqrbill/types';
 
+import { onSecureCall } from '../_shared/secure-call';
 export type { Data as QrBillData };
 
 export interface GenerateQrBillRequest {
@@ -88,7 +89,7 @@ const CF = 'generateQrBill';
  * tenant-scoped), which is exactly the tier that can already read the document directly, so
  * no legitimate caller loses access.
  */
-export const generateQrBill = onCall<GenerateQrBillRequest, Promise<GenerateQrBillResponse>>(
+export const generateQrBill = onSecureCall<GenerateQrBillRequest, Promise<GenerateQrBillResponse>>('generateQrBill',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

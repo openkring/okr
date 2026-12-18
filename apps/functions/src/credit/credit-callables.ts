@@ -2,7 +2,7 @@
 //
 // Callables of the prepaid credit (plan 1.149 Task 9): the quote a sender shows before sending, a top-up invoice
 // an admin pays now (card / TWINT / PayPal on the pay page, or by QR bill), and the auto top-up settings.
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { CreditAccountCollection, SubscriptionCollection } from '@okr/shared-models';
@@ -17,6 +17,7 @@ import { issueTopUpInvoice } from './topup.core';
 import { billingRecipient } from '../billing/billing-mail';
 import { INVOICE_MAIL_SECRETS, sendInvoiceMail } from '../invoice/send-invoice-email.core';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /**
@@ -26,7 +27,7 @@ const REGION = 'europe-west6';
 export const QUOTE_ROLES = ['privileged', 'contentAdmin', 'treasurer'];
 
 /** Price of a send and whether the tenant's credit covers it. */
-export const quoteCredit = onCall(
+export const quoteCredit = onSecureCall('quoteCredit',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ product?: unknown; units?: unknown; pages?: unknown }>): Promise<TransactionQuote & { balance: number; sufficient: boolean }> => {
     const CF_NAME = 'quoteCredit';
@@ -51,7 +52,7 @@ export const TOPUP_QR_MAIL_HTML = '<p>Im Anhang findest du die Rechnung mit dem 
  * `delivery: 'qr'` also mails the invoice PDF (QR slip) to the billing e-mail; `mailed` says whether that worked
  * (the invoice stays issued and listed either way).
  */
-export const createTopUpInvoice = onCall(
+export const createTopUpInvoice = onSecureCall('createTopUpInvoice',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10, secrets: INVOICE_MAIL_SECRETS },
   async (request: CallableRequest<{ amount?: unknown; delivery?: unknown }>): Promise<{ invoiceKey: string; payUrl: string; mailed: boolean }> => {
     const CF_NAME = 'createTopUpInvoice';
@@ -98,7 +99,7 @@ async function mailTopUpInvoice(
 }
 
 /** Auto top-up: when a send takes the credit below `threshold`, `amount` is charged to the saved payment method. */
-export const setAutoTopUp = onCall(
+export const setAutoTopUp = onSecureCall('setAutoTopUp',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ enabled?: unknown; threshold?: unknown; amount?: unknown }>): Promise<{ ok: true }> => {
     const CF_NAME = 'setAutoTopUp';

@@ -14,7 +14,7 @@
  * also resumes a run that crashed after the storno.
  */
 import { randomUUID } from 'node:crypto';
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { DocumentData, DocumentReference, Firestore, getFirestore, Transaction } from 'firebase-admin/firestore';
 
@@ -41,6 +41,7 @@ import {
   refundPaymentId, refundReference, replacementInvoiceId, replacementPositions, stornoReason, withInvoice,
 } from './settle-membership-exit.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'settleMembershipExit';
 const PURPOSE = 'membership-refund';
@@ -64,7 +65,7 @@ function refusal(reason: string, message = reason): HttpsError {
   return new HttpsError('failed-precondition', message, { reason });
 }
 
-export const settleMembershipExit = onCall(
+export const settleMembershipExit = onSecureCall('settleMembershipExit',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<SettleData>): Promise<SettleResult> => {
     checkAppCheckToken(request as never, CF_NAME);

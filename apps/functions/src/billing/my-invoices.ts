@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -10,6 +10,7 @@ import { platformBilling } from '../collection/platform';
 import { privateBucket } from '../_storage/private-bucket';
 import { isTenantInvoice, myInvoiceViews, type MyBillingInvoice } from './my-invoices.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const URL_TTL_MS = 10 * 60 * 1000;
 
@@ -17,7 +18,7 @@ const URL_TTL_MS = 10 * 60 * 1000;
  * The tenant's own bkaiser invoices (operator books). The Firestore rules keep the operator books away from tenant
  * admins, so this projection is the only way a tenant reads them: its own invoices, nothing else.
  */
-export const listMyBillingInvoices = onCall(
+export const listMyBillingInvoices = onSecureCall('listMyBillingInvoices',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest): Promise<MyBillingInvoice[]> => {
     const CF_NAME = 'listMyBillingInvoices';
@@ -39,7 +40,7 @@ export const listMyBillingInvoices = onCall(
 );
 
 /** A short-lived signed link to the PDF of one of the tenant's own bkaiser invoices. */
-export const getMyBillingInvoicePdf = onCall(
+export const getMyBillingInvoicePdf = onSecureCall('getMyBillingInvoicePdf',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ invoiceKey?: string }>): Promise<{ url: string }> => {
     const CF_NAME = 'getMyBillingInvoicePdf';

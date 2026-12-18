@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import { writeDraftBillTx } from './bill-draft';
 import { attachBillScan, billScanRefusal } from './bill-voucher';
 import { chfText, writeFinanceHistory } from '../finance-history/finance-history';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'writeBill';
 const STORE_DATE = /^\d{8}$/;
@@ -66,7 +67,7 @@ function cleanVendor(v: unknown): AvatarInfo | undefined {
  * (`bookBill`). The total is always Σ lines. A booked bill is not written here: its booking is deleted
  * in the journal first, which returns it to `draft`.
  */
-export const writeBill = onCall(
+export const writeBill = onSecureCall('writeBill',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<WriteBillData>): Promise<{ billKey: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

@@ -11,7 +11,7 @@
 // getUhuRequestState tells the requester (only) whether their request is rated, for the «Bewerten» action.
 
 import { createHash } from 'node:crypto';
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
@@ -21,6 +21,7 @@ import { ratingMonth, UHU_RATING_TEXT_MAX, uhuRatingScope } from '@okr/social-uh
 import { checkRateLimit } from '../matrix-simple/shared';
 import { readKey, readText, REGION, requireAuthUid, requireUhuCaller, toRequest, UHU_FINISHED_STATES, uhuRatingSecret, type UhuCaller } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** The marker id of a request: hex sha256 of the request key followed by the secret. */
 export function ratedMarkerId(requestKey: string, secret: string): string {
   if (!secret) throw new HttpsError('internal', 'Rating secret is not configured.');
@@ -87,12 +88,12 @@ export async function handleGetUhuRequestState(request: CallableRequest<Record<s
   return { isRated: marker.exists };
 }
 
-export const rateUhuHelp = onCall(
+export const rateUhuHelp = onSecureCall('rateUhuHelp',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [uhuRatingSecret] },
   handleRateUhuHelp,
 );
 
-export const getUhuRequestState = onCall(
+export const getUhuRequestState = onSecureCall('getUhuRequestState',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [uhuRatingSecret] },
   handleGetUhuRequestState,
 );

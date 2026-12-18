@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import { billAfterPaymentRemoval, invoiceAfterPaymentRemoval, issueBookingBillKe
 import { isBexioBackend } from '../bexio/backend-gate';
 import { allocateBookingNo } from './booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'reviewBooking';
 const WRITE_CF_NAME = 'writeBooking';
@@ -62,7 +63,7 @@ interface ReviewBookingData {
  * Idempotent: a booking that is already `posted`/`cancelled` returns its current state instead of
  * failing, so a retried call after a dropped response cannot double-number a booking.
  */
-export const reviewBooking = onCall(
+export const reviewBooking = onSecureCall('reviewBooking',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<ReviewBookingData>): Promise<{ bookingNo: number; status: string }> => {
     checkAppCheckToken(request as never, CF_NAME);
@@ -235,7 +236,7 @@ const WRITABLE_HEADER_FIELDS = ['title', 'date', 'notes', 'periodKey', 'document
  * `tenants` are server-owned, and `forReview` bookings are refused here: those belong to
  * `reviewBooking`, which also closes the OCR task and the expense.
  */
-export const writeBooking = onCall(
+export const writeBooking = onSecureCall('writeBooking',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<WriteBookingData>): Promise<{ bookingKey: string; bookingNo: number }> => {
     checkAppCheckToken(request as never, WRITE_CF_NAME);

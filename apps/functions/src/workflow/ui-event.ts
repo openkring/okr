@@ -13,7 +13,7 @@
 // there is no document to trigger on. The client must not be able to emit an arbitrary
 // event, so the event name is derived HERE from `kind`, never taken from the request.
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'node:crypto';
@@ -23,6 +23,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 
 import { emitEvent } from './emit';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'emitUiEvent';
 const USERS_COLLECTION = 'users';
@@ -132,7 +133,7 @@ export async function claimCooldown(db: Firestore, uid: string, sourceKey: strin
  * The cooldown above is what bounds the volume; the key is what keeps distinct intents
  * distinct.
  */
-export const emitUiEvent = onCall(
+export const emitUiEvent = onSecureCall('emitUiEvent',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<EmitUiEventData>): Promise<EmitUiEventResult> => {
     checkAppCheckToken(request as any, CF_NAME);

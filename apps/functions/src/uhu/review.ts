@@ -8,7 +8,7 @@
 // (`changed`), so an author cannot swap the text between reading and approval. One transaction; the
 // author's push comes after the commit and is best effort.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { zurichStoreDateTime } from '@okr/shared-util-core';
@@ -19,6 +19,7 @@ import { checkRateLimit } from '../matrix-simple/shared';
 import { pushToPersons } from '../srv/push';
 import { bestEffort, checkUhuModeratorCaller, readKey, readText, REGION, tenantOfPerson, uhuLibraryEntryPath } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 const FN = 'reviewUhuEntry';
 
 export async function handleReviewUhuEntry(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
@@ -66,7 +67,7 @@ export async function handleReviewUhuEntry(request: CallableRequest<Record<strin
   return { ok: true };
 }
 
-export const reviewUhuEntry = onCall(
+export const reviewUhuEntry = onSecureCall('reviewUhuEntry',
   { cors: true, region: REGION, enforceAppCheck: true },
   handleReviewUhuEntry,
 );

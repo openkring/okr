@@ -8,7 +8,7 @@
 // collection is CF-write-only in firestore.rules — a decision a client could write
 // directly is not an audit trail.
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -22,6 +22,7 @@ import { emitEvent } from '../workflow/emit';
 import { resolveWriteBack } from './write-back';
 import { approvalSubjectPersonKey } from './approval-person';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'decideApproval';
 const TASK_COLLECTION = 'tasks';
@@ -46,7 +47,7 @@ const OUTCOME: Record<DecideApprovalData['decision'], ApprovalState> = {
  * approval was requested precisely so a handover cannot silently move a pending decision.
  * `withdraw` is the exception: it is a cancellation, so the requester may do it too.
  */
-export const decideApproval = onCall(
+export const decideApproval = onSecureCall('decideApproval',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<DecideApprovalData>): Promise<{ state: ApprovalState }> => {
     checkAppCheckToken(request as never, CF_NAME);

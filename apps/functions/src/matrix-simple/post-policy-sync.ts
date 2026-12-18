@@ -9,7 +9,7 @@
 
 import type { GroupWrittenEvent } from '../group/group-written-event';
 import { getFirestore } from 'firebase-admin/firestore';
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 
 import {
   MATRIX_HOMESERVER,
@@ -28,6 +28,7 @@ import {
   type PrivilegeUserDoc,
 } from './post-policy';
 
+import { onSecureCall } from '../_shared/secure-call';
 const GROUP_COLLECTION = 'groups';
 const POWER_LEVELS_EVENT = 'm.room.power_levels';
 
@@ -252,7 +253,7 @@ export async function handleSyncRoomPostPolicy(request: CallableRequest<any>): P
   return { result };
 }
 
-export const syncRoomPostPolicy = onCall(
+export const syncRoomPostPolicy = onSecureCall('syncRoomPostPolicy',
   {
     cors: true,
     region: 'europe-west6',

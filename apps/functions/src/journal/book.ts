@@ -2,7 +2,7 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { logger } from 'firebase-functions/v2';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 import { JournalBookCollection, JournalBookExport, JournalBookModel, JournalChange, JournalChangeCollection } from '@okr/shared-models';
@@ -19,6 +19,7 @@ import {
 } from './book.logic';
 import { JournalCaller, requireJournalAuthor } from './journal-auth';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const SIGNED_URL_MS = 24 * 60 * 60 * 1000;
 const PROGRESS_EVERY = 10; // pages
@@ -207,7 +208,7 @@ async function streamPdf(bucket: Bucket, doc: PDFKit.PDFDocument, path: string, 
  * which the page shows as busy and retries for `links`). The client must call it with a long callable timeout
  * (httpsCallable option `timeout`).
  */
-export const exportJournalBook = onCall(
+export const exportJournalBook = onSecureCall('exportJournalBook',
   { region: REGION, cpu: 'gcf_gen1', memory: '1GiB', timeoutSeconds: 3600, maxInstances: 2, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<ExportJournalBookResult | JournalBookLinksResult> => {
     checkAppCheckToken(request as never, 'exportJournalBook');

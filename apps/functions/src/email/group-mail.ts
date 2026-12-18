@@ -15,7 +15,7 @@
 // keeps their email from the other members is not mailed here either (privacy-model skill). The
 // sender is always the tenant's, never the caller's input.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import type { EmailLayoutChoice } from '@okr/shared-models';
@@ -30,6 +30,7 @@ import { asLayoutChoice } from './render-email.logic';
 import { callerOriginOf } from '../security/credential-change';
 import { recordMassMailing, uniqueRecipientCount } from '../security/mailing-check';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'sendGroupEmail';
 
@@ -123,7 +124,7 @@ async function directoryEmails(db: Firestore, tenantId: string, parentKeys: stri
   return snaps.map((snap) => String(snap.data()?.['favEmail'] ?? '')).filter((email) => email.length > 0);
 }
 
-export const sendGroupEmail = onCall(
+export const sendGroupEmail = onSecureCall('sendGroupEmail',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<GroupEmailRequest>): Promise<{ recipients: number }> => {
     checkAppCheckToken(request as never, CF_NAME);

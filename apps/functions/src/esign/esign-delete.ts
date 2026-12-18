@@ -1,5 +1,5 @@
 // apps/functions/src/esign/esign-delete.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -10,7 +10,8 @@ import {
 } from './shared';
 import { EsignCollection, EsignAuditCollection } from '@okr/shared-models';
 
-export const esignDelete = onCall<{ esignId: string; reason?: string }>(
+import { onSecureCall } from '../_shared/secure-call';
+export const esignDelete = onSecureCall<{ esignId: string; reason?: string }>('esignDelete',
   { region: REGION, enforceAppCheck: true, secrets: ALL_ESIGN_SECRETS },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');

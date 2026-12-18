@@ -5,7 +5,7 @@
 // payment_approver (or its active delegate) of the books. The books come from the request or the bill — never from
 // the app tenant (tenant 'scs' keeps the books 'scs' AND 'gss').
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
@@ -21,6 +21,7 @@ import { canReadBillsForApproval } from './bill-approval-access';
 import { bookedBillKeys, dayWindow, HistoryRow, selectDigestBills, toDigestBill, vendorNameOf } from './bill-approver.logic';
 import { loadPayingAccounts } from './bill-approver.load';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'getBillsForApproval';
 const PAYMENT_APPROVER = 'payment_approver';
 const URL_TTL_MS = 10 * 60 * 1000;
@@ -34,7 +35,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const reqStr = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
-export const getBillsForApproval = onCall(
+export const getBillsForApproval = onSecureCall('getBillsForApproval',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request: CallableRequest<ApprovalRequest>): Promise<BillApprovalResult> => {
     checkAppCheckToken(request as never, CF_NAME);

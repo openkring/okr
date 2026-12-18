@@ -1,6 +1,6 @@
 import type { StorageEvent } from 'firebase-functions/v2/storage';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -25,6 +25,7 @@ import { emitEvent } from '../workflow/emit';
 import { SYSTEM_AUTHOR } from '../workflow/activity';
 import { getTodayStr, DateFormat } from '@okr/shared-util-core';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 export const geminiApiKey = defineSecret('GEMINI_API_KEY');
 
@@ -743,7 +744,7 @@ async function createReviewTask(
  * receipt via extractReceipt() — the resulting writes drive onOcrResultWritten (booking + task).
  * Refused once the expense is booked (bookingKey set).
  */
-export const redoExpenseOcr = onCall(
+export const redoExpenseOcr = onSecureCall('redoExpenseOcr',
   { region: REGION, enforceAppCheck: true, cors: true, secrets: [geminiApiKey] },
   async (request: CallableRequest<{ expenseKey: string }>): Promise<{ reprocessed: number }> => {
     checkAppCheckToken(request as any, 'redoExpenseOcr');

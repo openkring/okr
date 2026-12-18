@@ -4,7 +4,7 @@
 // known vulnerability with a fix. The deploy script records `packages` per function in `function-deploy-state`;
 // they are checked against OSV.dev. Only package names and versions leave the platform; nothing is cached.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import type { PackageFinding, PackageScanResult } from '@okr/aoc-util';
@@ -14,6 +14,7 @@ import { checkRateLimit } from '../matrix-simple/shared';
 import { requireAuthUid } from '../uhu/shared';
 import { chunk, fixedVersion, severityOf, sortFindings, type OsvVuln } from './osv';
 
+import { onSecureCall } from '../_shared/secure-call';
 const OSV = 'https://api.osv.dev/v1';
 const BATCH_SIZE = 1000;
 const DETAIL_CONCURRENCY = 8;
@@ -137,7 +138,7 @@ export async function handleCheckFunctionPackages(
   return result;
 }
 
-export const checkFunctionPackages = onCall(
+export const checkFunctionPackages = onSecureCall('checkFunctionPackages',
   { cors: true, region: 'europe-west6', enforceAppCheck: true, timeoutSeconds: 120, memory: '256MiB' },
   (request) => handleCheckFunctionPackages(request as CallableRequest<Record<string, unknown>>),
 );

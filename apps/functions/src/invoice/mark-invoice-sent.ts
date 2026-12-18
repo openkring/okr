@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -13,6 +13,7 @@ import { withoutUndefined } from './invoice.logic';
 import { writeFinanceHistory } from '../finance-history/finance-history';
 import { historyDetails } from '../finance-history/finance-history.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'markInvoiceSent';
 
@@ -26,7 +27,7 @@ interface MarkInvoiceSentData {
  * `sentVia = 'post'`. The email path (sendInvoiceEmail) sets `sentVia = 'email'` itself. Treasurer-only;
  * invoices are written by Cloud Functions only.
  */
-export const markInvoiceSent = onCall(
+export const markInvoiceSent = onSecureCall('markInvoiceSent',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<MarkInvoiceSentData>): Promise<{ sentAt: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

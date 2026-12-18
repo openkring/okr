@@ -1,5 +1,5 @@
 // apps/functions/src/esign/esign-get-document-details.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import axios from 'axios';
 import {
@@ -8,7 +8,8 @@ import {
 } from './shared';
 import { EsignCollection } from '@okr/shared-models';
 
-export const esignGetDocumentDetails = onCall<{ esignId: string }>(
+import { onSecureCall } from '../_shared/secure-call';
+export const esignGetDocumentDetails = onSecureCall<{ esignId: string }>('esignGetDocumentDetails',
   { region: REGION, enforceAppCheck: true, secrets: ALL_ESIGN_SECRETS },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');

@@ -1,5 +1,5 @@
 // apps/functions/src/business/index.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -26,6 +26,7 @@ export { prospectUserHistory } from './user-history';
 import { createProspect } from './prospect';
 import { addSystemComment } from './prospect-timeline';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * C3 §6 — the metering ingest. Push, never pull: a pull would mean every partner exposing an
  * inbound API on infrastructure bkaiser does not operate, secured by a party who may not be
@@ -36,7 +37,7 @@ import { addSystemComment } from './prospect-timeline';
  * C2 §13.3's termination trigger is an ABSENT heartbeat, and a payload that arrives but fails
  * validation is a support case, not a breach of the reporting duty.
  */
-export const pushMetering = onCall(
+export const pushMetering = onSecureCall('pushMetering',
   { region: REGION },
   async (request) => {
     const partner = await requirePartner(request, 'pushMetering');
@@ -138,7 +139,7 @@ export const pushMetering = onCall(
  *
  * Rebuilding a period is safe — the entry id matches the record id, so a re-run overwrites.
  */
-export const runCommission = onCall(
+export const runCommission = onSecureCall('runCommission',
   { region: REGION },
   async (request) => {
     checkAppCheckToken(request, 'runCommission');
@@ -234,7 +235,7 @@ export async function runPartnerHeartbeats(): Promise<void> {
  * (C5 §5), not as fields on the prospect: a lead's e-mail belongs in the same vault as every other
  * contact datum, under the same rules and the same erasure path.
  */
-export const submitProspect = onCall(
+export const submitProspect = onSecureCall('submitProspect',
   { region: REGION },
   async (request) => {
     checkAppCheckToken(request, 'submitProspect');

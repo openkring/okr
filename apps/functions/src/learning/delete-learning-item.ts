@@ -1,4 +1,4 @@
-import { onCall, CallableRequest } from 'firebase-functions/v2/https';
+import { CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -8,6 +8,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { zurichStoreDate } from '@okr/shared-util-core';
 import { assertDocInRoom, decideDelete, learningActor, loadCaller, loadRoom, parseDeleteRequest } from './learning-auth';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'deleteLearningItem';
 
 /**
@@ -15,7 +16,7 @@ const CF_NAME = 'deleteLearningItem';
  * folders only leaves the room folder; otherwise it is archived (or its tenant detached) per the
  * deleting-models rule. Nothing is hard-deleted, neither the document nor its Storage object.
  */
-export const deleteLearningItem = onCall(
+export const deleteLearningItem = onSecureCall('deleteLearningItem',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ ok: true }> => {
     checkAppCheckToken(request as never, CF_NAME);

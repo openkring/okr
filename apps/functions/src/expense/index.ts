@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { checkAppCheckToken, checkAuthentication, lockedExpenseFields, nextStatusForCompletedTask } from '@okr/shared-util-functions';
@@ -9,6 +9,7 @@ import { emitEvent } from '../workflow/emit';
 import type { TaskWrittenEvent } from '../task/task-written-event';
 import { CreateExpenseFields, memberExpenseFields, pickMemberIban, tasksToCancelOnDelete, taskToCompleteOnDone } from './expense.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'createExpense';
 const EXPENSE_COLLECTION = 'expenses';
@@ -26,7 +27,7 @@ interface CreateExpenseData extends CreateExpenseFields {
  * The client cannot write the `expenses` collection directly (CF-only rules) —
  * this callable is the only way to create one.
  */
-export const createExpense = onCall(
+export const createExpense = onSecureCall('createExpense',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<CreateExpenseData>): Promise<{ expenseKey: string }> => {
     checkAppCheckToken(request as any, CF_NAME);
@@ -110,7 +111,7 @@ export const createExpense = onCall(
  * Cancels the review task of an unbooked expense. The submit flow also calls it when a receipt
  * could not be uploaded.
  */
-export const deleteExpense = onCall(
+export const deleteExpense = onSecureCall('deleteExpense',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ expenseKey: string }>): Promise<{ ok: true }> => {
     checkAppCheckToken(request as any, 'deleteExpense');
@@ -172,7 +173,7 @@ const VALID_STATUS = ['processing', 'done', 'cancelled'];
  * Once the expense is booked the accounting fields are refused rather than silently dropped —
  * a treasurer who thinks they corrected an amount must find out that they did not.
  */
-export const updateExpense = onCall(
+export const updateExpense = onSecureCall('updateExpense',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<UpdateExpenseData>): Promise<{ ok: true }> => {
     checkAppCheckToken(request as any, 'updateExpense');

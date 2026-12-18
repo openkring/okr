@@ -1,7 +1,7 @@
 // getHostingDomains: every host a tenant's Hosting site answers on — its custom domains (with status and
 // redirect) and the two built-in `<site>.web.app` / `<site>.firebaseapp.com` hosts. Shown above the segments
 // of the app sitemap (kind 'app') and the website sitemap (kind 'website').
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
@@ -9,6 +9,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { listSiteDomains, type SiteDomainInfo } from './hosting-client';
 import { authorizeSite, isWebsiteHostingSite, PUBLISH_ROLES } from './publish-website';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 /** Every tenant app is served from `<tenantId>-app-54aef` (firebase.json); the app config does not store the site id. */
 export const APP_HOSTING_SITE_SUFFIX = '-app-54aef';
@@ -54,7 +55,7 @@ export function toHostingDomains(site: string, custom: SiteDomainInfo[]): Hostin
   return [...own, ...builtIn];
 }
 
-export const getHostingDomains = onCall(
+export const getHostingDomains = onSecureCall('getHostingDomains',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ kind?: unknown; siteId?: unknown }>): Promise<HostingDomainsResult> => {
     const CF_NAME = 'getHostingDomains';

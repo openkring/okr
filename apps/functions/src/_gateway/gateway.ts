@@ -6,11 +6,12 @@
 // makeGatewayCallable() turns an adapter into an onCall with the right region,
 // AppCheck, secrets and error mapping.
 
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { tenantIdOfUserData } from '@okr/shared-util-functions';
 import type { ProviderAdapter, GatewayContext, GatewayResult, CacheScope } from './provider';
+import { onSecureCall } from '../_shared/secure-call';
 import { cacheKey } from './cache-key';
 import { readCache, writeCache, isExpired, CacheEntry } from './cache';
 import { checkWindowQuota, getMonthlyCount, incrementMonthlyCount } from './quota';
@@ -173,8 +174,9 @@ export function makeGatewayHandler<P, R, M>(adapter: ProviderAdapter<P, R, M>) {
  * Turn an adapter into a callable. Resolves auth/tenant context, enforces
  * requiresAuth, binds region + AppCheck + declared secrets.
  */
-export function makeGatewayCallable<P, R, M>(adapter: ProviderAdapter<P, R, M>) {
-  return onCall(
+export function makeGatewayCallable<P, R, M>(name: string, adapter: ProviderAdapter<P, R, M>) {
+  return onSecureCall(
+    name,
     { region: 'europe-west6', enforceAppCheck: true, secrets: adapter.secrets },
     makeGatewayHandler(adapter),
   );

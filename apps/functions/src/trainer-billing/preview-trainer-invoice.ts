@@ -8,7 +8,7 @@
  * bucket (it carries the trainer's IBAN; the default bucket is readable through imgix), read back, returned
  * as base64 and deleted.
  */
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -22,6 +22,7 @@ import { privateBucket } from '../_storage/private-bucket';
 import { ExistingInvoice, invoiceFilename, planSend } from './send-trainer-invoice';
 import { isDocKey, isMonth, loadInvoiceContext, renderTrainerInvoicePdf } from './trainer-invoice-context';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'previewTrainerInvoice';
 
@@ -58,7 +59,7 @@ export async function previewInvoice(db: Firestore, uid: string, data: { agreeme
 }
 
 /** Callable: `{ agreementKey, month }` → `{ pdfBase64, filename }`; refusals carry `details.reason`. */
-export const previewTrainerInvoice = onCall(
+export const previewTrainerInvoice = onSecureCall('previewTrainerInvoice',
   // Renders a PDF with Puppeteer: one request per instance, like previewInvoicePdf.
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10 },
   async (request: CallableRequest<{ agreementKey: string; month: string }>): Promise<{ pdfBase64: string; filename: string }> => {

@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Transaction } from 'firebase-admin/firestore';
 
@@ -17,6 +17,7 @@ import { isBexioBackend } from '../bexio/backend-gate';
 import { costCenterKeyForLine, loadCostCenterContext } from '../cost-center/cost-center-context';
 import { allocateBookingNo } from '../booking/booking-no';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'postBankImport';
 const ROW_COLLECTION = 'bank-import-rows';
@@ -72,7 +73,7 @@ class RowError extends Error {
  * the booking id is `bank-{importKey}`, so a replay finds the booking and only flips the row.
  * `bookings`/`booking-lines` are CF-write-only; this is the bank import's only door into the ledger.
  */
-export const postBankImport = onCall(
+export const postBankImport = onSecureCall('postBankImport',
   { region: REGION, enforceAppCheck: true, cors: true, timeoutSeconds: 540, memory: '512MiB' },
   async (request: CallableRequest<PostBankImportData>): Promise<{ posted: number; failed: Failure[]; unsettled: Unsettled[] }> => {
     checkAppCheckToken(request as never, CF_NAME);

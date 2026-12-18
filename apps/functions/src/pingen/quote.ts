@@ -6,7 +6,7 @@
 //
 // Privacy: postal addresses are read only for their country code; only counts leave the server.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { CreditAccountCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
@@ -23,6 +23,7 @@ import {
   type QuoteCaller, type QuoteDeps, type QuoteEnv, type QuoteInput,
 } from './post-order';
 
+import { onSecureCall } from '../_shared/secure-call';
 // the pricing and signing live in post-order.ts, shared with `sendMailing`
 export { assertMayPost, draftHashOf, QUOTE_TTL_MS, quoteTokenSecret, signQuote, verifyQuote } from './post-order';
 export type { QuoteCaller, QuoteDeps, QuoteEnv, QuoteInput, QuotePayload } from './post-order';
@@ -130,7 +131,7 @@ export async function quoteWithCaller(env: QuoteCallableEnv, data: unknown, call
 }
 
 // 2GiB: one sample letter is rendered in Chromium, as onMailing and generateDocument do
-export const quoteMailingLetters = onCall(
+export const quoteMailingLetters = onSecureCall('quoteMailingLetters',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '2GiB', timeoutSeconds: 120, secrets: [quoteTokenSecret] },
   async (request: CallableRequest<unknown>): Promise<PostQuoteResult> => {
     const CF_NAME = 'quoteMailingLetters';

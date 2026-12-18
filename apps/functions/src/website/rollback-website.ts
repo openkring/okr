@@ -1,7 +1,7 @@
 // rollbackWebsite (design §7.2 «Vorherige Version wiederherstellen»): re-releases the Hosting version of
 // the release before the current one. Takes the publish lock, so it never races a publish, and logs a
 // `publishes` doc with state `rollback`.
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import type { WebsiteModel } from '@okr/shared-models';
@@ -11,6 +11,7 @@ import { listReleases, releaseExisting, type ReleaseInfo } from './hosting-clien
 import { acquireLock, closeLock, type PublishLock, type PublishState } from './publish-lock';
 import { authorizeSite, isWebsiteHostingSite, markSitePublished, type SitePublishedFields } from './publish-website';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /** Spec §7.2: rolling back is an admin action (publishing is open to contentAdmin). */
@@ -69,7 +70,7 @@ function realDeps(db: Firestore): RollbackDeps {
 }
 
 /** Restores the previously released version of a website. */
-export const rollbackWebsite = onCall(
+export const rollbackWebsite = onSecureCall('rollbackWebsite',
   { region: REGION, enforceAppCheck: true, cors: true, timeoutSeconds: 120 },
   async (request: CallableRequest<{ siteId?: unknown }>): Promise<{ version: string }> => {
     const CF_NAME = 'rollbackWebsite';

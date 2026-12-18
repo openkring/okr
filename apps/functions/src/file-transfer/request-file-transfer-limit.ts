@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'crypto';
@@ -13,6 +13,7 @@ import { checkRateLimit, refundRateLimit } from '../publicApi/rateLimit';
 import { matrixBotToken, postGroupChatMessage } from '../workflow/matrix-bot';
 import { logFileTransferEvent } from './file-transfer-access';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'requestFileTransferLimit';
 const MAX_REASON = 500;
 const GB = 1024 ** 3;
@@ -33,7 +34,7 @@ export function limitRequestMessage(senderName: string, limits: { maxFileTransfe
  * higher limits; the request is posted to the tenant's support room for the admins to act on
  * (overrides live in app-config). 3 per person per 24 h; event 'limitRequested'.
  */
-export const requestFileTransferLimit = onCall<unknown, Promise<Record<string, never>>>(
+export const requestFileTransferLimit = onSecureCall<unknown, Promise<Record<string, never>>>('requestFileTransferLimit',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [matrixAdminToken, matrixBotToken] },
   async (request) => {
     checkAppCheckToken(request, CF_NAME);

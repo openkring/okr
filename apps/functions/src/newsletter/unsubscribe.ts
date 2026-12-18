@@ -11,7 +11,7 @@
 //   contentAdmin / memberAdmin / privileged / admin of the tenant, an admin of the parent group or of the newsletter).
 // Both end the subscription with `endSubscription`, which then applies the only-link rule (tenant-link.ts).
 
-import { CallableRequest, HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 import { GroupCollection, NewsletterSubscriptionCollection } from '@okr/shared-models';
@@ -28,6 +28,7 @@ import { verifyNewsletterUnsubscribe } from './newsletter-link';
 import { releasePersonIfUnlinked } from './tenant-link';
 import { isActiveSubscription } from './tenant-link.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const TITLE = 'Newsletter';
 const INVALID = 'Dieser Link ist ungültig.';
@@ -250,7 +251,7 @@ async function choicesOf(db: Firestore, active: { key: string; data: DocumentDat
 
 interface LeaveRequest { tenantId?: unknown; subscriptionKey?: unknown }
 
-export const leaveNewsletter = onCall(
+export const leaveNewsletter = onSecureCall('leaveNewsletter',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<LeaveRequest>): Promise<{ ok: true }> => {
     const CF_NAME = 'leaveNewsletter';

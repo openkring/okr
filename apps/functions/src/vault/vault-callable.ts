@@ -13,7 +13,7 @@
 // No op ever receives key material: shares are ciphertext, and nothing here logs them.
 import { getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import {
   TrusteeShareSubcollection, UserCollection, UserKeysCollection, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel,
   VaultCollection, VaultRecoveryCollection, VaultRecoveryModel, VaultShareSubcollection, VaultTrusteeChangeCollection, VaultTrusteeChangeModel,
@@ -34,6 +34,7 @@ import {
   TRUSTEE_CHANGE_TTL_MS, VAULT_FILE_CONTENT_TYPE, VAULT_FILE_MAX_BYTES, VAULT_FILE_URL_TTL_MS, vaultFilePath, type ParsedShare, type Refusal, type VaultCaller,
 } from './vault.decide';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'vault';
 const REGION = 'europe-west6';
 /** One batch / transaction holds at most 500 writes; the backup key, 2 × 10 trustee shares and the rest. */
@@ -431,7 +432,7 @@ async function proposeTrusteeChangeOp(caller: VaultCaller, data: VaultRequest): 
 
 // ---------------------------------------------------------------------------------------------
 
-export const vault = onCall(
+export const vault = onSecureCall('vault',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request) => {
     checkAppCheckToken(request, CF_NAME);

@@ -7,7 +7,7 @@
  * so cannot de-duplicate. The answer is the same whether the address was known: no oracle (§10).
  * Never log the email, the names or the guest's keys.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { AddressCollection, CalEventCollection, InvitationCollection, PersonCollection, type Attendee, type UserModel } from '@okr/shared-models';
@@ -20,6 +20,7 @@ import {
   normalizeEmail, pickExistingPerson, validateInviteGuestInput, type AddressHit, type InviteGuestResult,
 } from './invite-guest.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'inviteGuestByEmail';
 const RATE_LIMIT_MAX = 50;
 const RATE_LIMIT_WINDOW_MS = 86_400_000;
@@ -66,7 +67,7 @@ async function findExistingPerson(db: Firestore, typedEmail: string, tenantId: s
   return undefined;
 }
 
-export const inviteGuestByEmail = onCall(
+export const inviteGuestByEmail = onSecureCall('inviteGuestByEmail',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request): Promise<InviteGuestResult> => {
     const uid = request.auth?.uid;

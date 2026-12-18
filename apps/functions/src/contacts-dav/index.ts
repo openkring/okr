@@ -1,4 +1,4 @@
-import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
+import { onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
@@ -18,6 +18,7 @@ import { callerOriginOf, recordPersistence } from '../security/credential-change
 import { originOf, recordServerExport } from '../security/server-export';
 import type { ExportRequest } from '../security/server-export';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * The contacts mirror (spec 1.159 Part B): `contactsDav` answers CardDAV for Apple Contacts,
  * `contactsDavAdmin` serves the modal «Adressbuch auf Mac und iPhone».
@@ -100,7 +101,7 @@ interface UserData {
 }
 
 /** Status, password and refresh for the modal (§7.2, §7.4). Admin of the tenant, block enabled. */
-export const contactsDavAdmin = onCall<ContactsDavAdminRequest>(
+export const contactsDavAdmin = onSecureCall<ContactsDavAdminRequest>('contactsDavAdmin',
   { region: REGION, enforceAppCheck: true, timeoutSeconds: 300, memory: '512MiB' },
   async (request): Promise<ContactsDavStatus> => {
     const CF = 'contactsDavAdmin';

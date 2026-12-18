@@ -14,7 +14,7 @@
 // are reaped by the nightly uhuMaintenance after 48 h.
 
 import { randomUUID } from 'node:crypto';
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -29,6 +29,7 @@ import { checkRateLimit } from '../matrix-simple/shared';
 import { MP4_PARAMS, POSTER_PARAMS, windowExpiry } from '../video/video-sign.util';
 import { readKey, readText, REGION, requireAuthUid, requireUhuCaller, isUhuModeratorUserData } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 const PREPARE_FN = 'prepareUhuEntryVideoUpload';
 const SIGN_FN = 'signUhuEntryVideo';
 /** The signed PUT stays valid for 15 minutes. */
@@ -133,12 +134,12 @@ export async function handleSignUhuEntryVideo(request: CallableRequest<Record<st
   };
 }
 
-export const prepareUhuEntryVideoUpload = onCall(
+export const prepareUhuEntryVideoUpload = onSecureCall('prepareUhuEntryVideoUpload',
   { cors: true, region: REGION, enforceAppCheck: true },
   handlePrepareUhuEntryVideoUpload,
 );
 
-export const signUhuEntryVideo = onCall(
+export const signUhuEntryVideo = onSecureCall('signUhuEntryVideo',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [imgixPrivateToken] },
   handleSignUhuEntryVideo,
 );

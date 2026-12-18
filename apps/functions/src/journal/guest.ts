@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { FieldValue, Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 import {
@@ -25,6 +25,7 @@ import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
 import { NoticeTooSoon, previewNotice, sendNotice } from './notify';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 /** europe-west6 has no CPU quota left (memory «functions deploy CPU quota»): small and few instances. */
 const SMALL = { region: REGION, cpu: 'gcf_gen1' as const, memory: '256MiB' as const, maxInstances: 2 };
@@ -232,7 +233,7 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
  * mute, unmute. A comment or reaction is refused unless its parent is in a published footprint of this journal with its
  * switch on (decision 5). App Check enforced.
  */
-export const journalGuest = onCall(
+export const journalGuest = onSecureCall('journalGuest',
   { ...SMALL, enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken] },
   async (request: CallableRequest<unknown>): Promise<Data> => {
     checkAppCheckToken(request as never, 'journalGuest');
@@ -355,7 +356,7 @@ async function storeEmailIfMissing(db: Firestore, tenantId: string, personKey: s
  * `create` takes an optional `email`, stored for a person who has none. The link
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
  */
-export const manageJournalGuest = onCall(
+export const manageJournalGuest = onSecureCall('manageJournalGuest',
   { ...SMALL, timeoutSeconds: 300, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<Data> => {
     checkAppCheckToken(request as never, 'manageJournalGuest');

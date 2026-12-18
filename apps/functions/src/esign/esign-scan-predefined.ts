@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
 import {
@@ -6,9 +6,10 @@ import {
   getDeepSignAccessToken, getEsignApiBase, downloadFromStorage, getCallerTenants,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 interface ScanPredefinedRequest { storagePath: string }
 
-export const esignScanPredefined = onCall<ScanPredefinedRequest>(
+export const esignScanPredefined = onSecureCall<ScanPredefinedRequest>('esignScanPredefined',
   { region: REGION, enforceAppCheck: true, secrets: ALL_ESIGN_SECRETS },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');

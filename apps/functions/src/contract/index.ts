@@ -1,5 +1,5 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
@@ -17,6 +17,7 @@ import {
 } from './contract-document.util';
 import { loadViewer, loadWritableContract } from './caller';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CALLABLE = { region: REGION, enforceAppCheck: true, cors: true } as const;
 const URL_TTL_MS = 10 * 60 * 1000;
@@ -84,7 +85,7 @@ export const onContractWritten = onDocumentWritten({ document: `${ContractCollec
 });
 
 /** Step 1 of an upload (spec 1.5 §7.1): a short-lived V4 signed PUT URL into the private bucket and a fresh docKey. */
-export const requestContractUpload = onCall(CALLABLE, async (
+export const requestContractUpload = onSecureCall('requestContractUpload', CALLABLE, async (
   request: CallableRequest<{ contractKey?: string; fileName?: string; mimeType?: string; size?: number }>,
 ): Promise<{ docKey: string; uploadUrl: string }> => {
   const cf = 'requestContractUpload';
@@ -105,7 +106,7 @@ export const requestContractUpload = onCall(CALLABLE, async (
  * Step 2 of an upload (spec 1.5 §7.1): verifies the object, hashes it (SHA-256), writes the
  * contract-documents doc stamped like the contract, and appends or replaces the ContractDocumentRef.
  */
-export const registerContractDocument = onCall(CALLABLE, async (request: CallableRequest<{
+export const registerContractDocument = onSecureCall('registerContractDocument', CALLABLE, async (request: CallableRequest<{
   contractKey?: string; docKey?: string; fileName?: string; role?: string; title?: string; docState?: string; priorVersionKey?: string;
 }>): Promise<{ ref: ContractDocumentRef }> => {
   const cf = 'registerContractDocument';
@@ -171,7 +172,7 @@ export const registerContractDocument = onCall(CALLABLE, async (request: Callabl
  * Signed, short-lived links to contract files (spec 1.5 §7.2), sibling of signFinanceDocuments.
  * §5.1 is evaluated per document; unreadable documents are silently left out.
  */
-export const signContractDocuments = onCall({ ...CALLABLE, secrets: [imgixPrivateToken] }, async (
+export const signContractDocuments = onSecureCall('signContractDocuments', { ...CALLABLE, secrets: [imgixPrivateToken] }, async (
   request: CallableRequest<{ documentKeys?: string[] }>,
 ): Promise<{ documents: { key: string; name: string; mimeType: string; size: number; url: string; thumbnailUrl: string }[] }> => {
   const cf = 'signContractDocuments';
@@ -205,7 +206,7 @@ export const signContractDocuments = onCall({ ...CALLABLE, secrets: [imgixPrivat
  * Shares one dossier file with every member of the contract's tenant, or stops sharing it (spec 1.97 §5.2).
  * `documents[]` is server-owned (rules: contractServerFieldsUnchanged), hence a callable.
  */
-export const setContractDocumentShared = onCall(CALLABLE, async (
+export const setContractDocumentShared = onSecureCall('setContractDocumentShared', CALLABLE, async (
   request: CallableRequest<{ contractKey?: string; docKey?: string; shared?: boolean }>,
 ): Promise<{ documents: ContractDocumentRef[] }> => {
   const cf = 'setContractDocumentShared';
@@ -237,7 +238,7 @@ export const setContractDocumentShared = onCall(CALLABLE, async (
  * ButtonAction.ContractDocument button. Returns titles and URLs only, never contract data; every
  * refusal reads as not-found.
  */
-export const openSharedContractDocument = onCall(CALLABLE, async (
+export const openSharedContractDocument = onSecureCall('openSharedContractDocument', CALLABLE, async (
   request: CallableRequest<{ contractKey?: string }>,
 ): Promise<{ documents: { title: string; url: string }[] }> => {
   const cf = 'openSharedContractDocument';

@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -12,6 +12,7 @@ import { buildInvoicePayload } from './invoice.logic';
 import { loadOwnedAccountingConfig, receiverAddress, receiverGender, ReceiverRef, refuse, treasurerContact } from './invoice-context';
 import { readPositions } from './invoice-issue.core';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'previewInvoicePdf';
 
@@ -32,7 +33,7 @@ interface PreviewInvoiceData {
  * on every call in the private bucket (invoices carry receiver PII; the default bucket is readable via
  * imgix) and returned as base64, like showInvoicePdf. Treasurer-only.
  */
-export const previewInvoicePdf = onCall(
+export const previewInvoicePdf = onSecureCall('previewInvoicePdf',
   // Renders a PDF with Puppeteer: one request per instance, like issueInvoice.
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10 },
   async (request: CallableRequest<PreviewInvoiceData>): Promise<{ content: string }> => {

@@ -12,7 +12,7 @@
 // on, and the client must not be able to emit arbitrary events: the event name is derived
 // here from `kind`, never taken from the request.
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'node:crypto';
@@ -21,6 +21,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 
 import { emitEvent } from '../workflow/emit';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'reportIncident';
 const USERS_COLLECTION = 'users';
@@ -52,7 +53,7 @@ export interface ReportIncidentData {
  * would make the SECOND report of the day silently disappear. Every report is a distinct
  * incident, so every report gets its own key. The trip and the boat travel in `params`.
  */
-export const reportIncident = onCall(
+export const reportIncident = onSecureCall('reportIncident',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<ReportIncidentData>): Promise<{ event: string; relatedKey: string }> => {
     checkAppCheckToken(request as any, CF_NAME);

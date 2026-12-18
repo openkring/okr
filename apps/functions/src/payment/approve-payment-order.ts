@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import * as admin from 'firebase-admin';
 import { BankProfileCollection, PaymentCollection, PaymentOrderCollection } from '@okr/shared-models';
@@ -7,6 +7,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { callerOriginOf } from '../security/credential-change';
 import { recordPaymentRelease } from '../security/payment-check';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF = 'approvePaymentOrder';
 
 /**
@@ -14,7 +15,7 @@ const CF = 'approvePaymentOrder';
  * client. Checks readiness via approveBlocker; four-eyes is given in e-banking (spec 1.80 §5.5). The approver
  * key is the caller's users/{uid} okey, which is what PaymentStore writes into createdBy.
  */
-export const approvePaymentOrder = onCall(
+export const approvePaymentOrder = onSecureCall('approvePaymentOrder',
   { region: 'europe-west6', enforceAppCheck: true },
   async (request: CallableRequest<{ paymentOrderKey: string }>): Promise<{ ok: true }> => {
     checkAppCheckToken(request, CF);

@@ -10,7 +10,7 @@
  *
  * Never log names, addresses or the message text.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { CalEventCollection, PersonCollection, type UserModel } from '@okr/shared-models';
@@ -24,6 +24,7 @@ import { eventWhen, organiserEmail } from './mail';
 import { caleventDeepLink } from './recipients';
 import { isReminderDue, madeLatestOrganiserChange, messageableRecipients, messageWithSender, organiserKeysOf, reminderText, validateOrganiserMessageInput } from './organiser.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'notifyCaleventOrganiser';
 const RATE_LIMIT_MAX = 100;
 const RATE_LIMIT_WINDOW_MS = 86_400_000;
@@ -31,7 +32,7 @@ const RATE_LIMIT_WINDOW_MS = 86_400_000;
 type Doc = Record<string, any>;
 type Result = { ok: true; reached: number } | { ok: false; reason: 'not-allowed' | 'invalid' };
 
-export const notifyCaleventOrganiser = onCall(
+export const notifyCaleventOrganiser = onSecureCall('notifyCaleventOrganiser',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request): Promise<Result> => {
     const uid = request.auth?.uid;

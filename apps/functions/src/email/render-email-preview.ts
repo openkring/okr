@@ -4,7 +4,7 @@
 // the composer, which has a body and a layout choice, and the template builder, which has a template
 // document and the version it is editing (a draft included).
 import { getFirestore } from 'firebase-admin/firestore';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import type { EmailLayoutChoice } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, checkRoles } from '@okr/shared-util-functions';
@@ -18,6 +18,7 @@ import { composeBody, EmailTemplateError, firestoreTemplateReader, RenderedEmail
 import { answerBlockHtml, AnswerEventLine } from './personal-mail.logic';
 import { asLayoutChoice, StoredTemplate } from './render-email.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'renderEmailPreview';
 
@@ -129,7 +130,7 @@ async function previewTemplate(request: CallableRequest<RenderPreviewRequest>, t
   throw new HttpsError('invalid-argument', 'Only email templates can be previewed here.');
 }
 
-export const renderEmailPreview = onCall(
+export const renderEmailPreview = onSecureCall('renderEmailPreview',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '256MiB' },
   async (request: CallableRequest<RenderPreviewRequest>): Promise<RenderedEmail> => {
     checkAppCheckToken(request as never, CF_NAME);

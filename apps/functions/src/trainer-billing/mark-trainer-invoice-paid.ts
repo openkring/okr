@@ -2,7 +2,7 @@
  * Callable `markTrainerInvoicePaid({ invoiceKey })` (spec 1.167 §7.5): in books kept outside Kring (bexio) there is
  * no Kreditor that delivers the status, so the treasurer closes a `sent` trainer invoice by hand.
  */
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -12,6 +12,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 
 import { loadBooksInvoice } from './treasurer-caller';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'markTrainerInvoicePaid';
 
@@ -37,7 +38,7 @@ export async function markInvoicePaid(db: Firestore, uid: string, data: { invoic
 }
 
 /** Callable: `{ invoiceKey }`; refusals carry `details.reason`. */
-export const markTrainerInvoicePaid = onCall(
+export const markTrainerInvoicePaid = onSecureCall('markTrainerInvoicePaid',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ invoiceKey: string }>): Promise<void> => {
     checkAppCheckToken(request as never, CF_NAME);

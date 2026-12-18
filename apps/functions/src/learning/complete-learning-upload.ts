@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -13,6 +13,7 @@ import {
   learningBucketOf, loadCaller, loadRoom, parseCompleteRequest,
 } from './learning-auth';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'completeLearningUpload';
 
 /**
@@ -23,7 +24,7 @@ const CF_NAME = 'completeLearningUpload';
  * lower-cased by GCS and never be honoured) and `doc.url` becomes the token URL. Private-bucket
  * videos are only verified: they have no token URL, signVideoUrls signs them.
  */
-export const completeLearningUpload = onCall(
+export const completeLearningUpload = onSecureCall('completeLearningUpload',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ url: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

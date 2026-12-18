@@ -6,7 +6,7 @@
 // unmasked; a board member sees the Kostenstellen their responsibilities name (with every
 // descendant), bookings projected and masked (D22). Nothing is stored; the client aggregates.
 
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
@@ -21,6 +21,7 @@ import { fiscalYear } from '../bank-import/bank-import.util';
 import { loadFiscalYearStart } from '../booking/period-lock';
 import { isPersonRelated, projectBooking, RespLike, visibleCostCenterKeys } from './cost-center-report.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'getMyCostCenterReport';
 const IN_CHUNK = 30;
@@ -33,7 +34,7 @@ type Data = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 
-export const getMyCostCenterReport = onCall(
+export const getMyCostCenterReport = onSecureCall('getMyCostCenterReport',
   { region: REGION, enforceAppCheck: true, cors: true, timeoutSeconds: 120, memory: '512MiB' },
   async (request: CallableRequest<ReportRequest>): Promise<MyCostCenterReport> => {
     checkAppCheckToken(request as never, CF_NAME);

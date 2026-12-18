@@ -31,7 +31,7 @@
 // `sendMailing`. `body` holds the mail; letter and Mitteilung stand in `mailings/{key}/content/sent`, which is written with
 // the mailing and read by `onMailing`. Server only, and not on the mailing, which the Versand list downloads whole.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
@@ -78,6 +78,7 @@ import { getCreditPort } from '../pingen/credit-port';
 import '../pingen/credit-binding'; // binds the port: each function loads only its own modules
 import { answerEventsOf, type MailingPost, type PostLock, type PostOrderDoc, PostOrderCollection, parsePostRequest, postMailingKey, quoteTokenSecret, readCountryCodes, type QuoteEnv, withPostOrder } from '../pingen/post-order';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 export const MailingCollection = 'mailings';
 /** `mailings/{key}/content/sent` (SentContent): only of a Versand whose page has blocks. */
@@ -499,7 +500,7 @@ async function createPageMailing(
   });
 }
 
-export const sendMailing = onCall(
+export const sendMailing = onSecureCall('sendMailing',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '2GiB', timeoutSeconds: 120, secrets: [quoteTokenSecret] },
   async (request: CallableRequest<MailingRequest>): Promise<{ mailingKey: string }> => {
     const CF_NAME = 'sendMailing';

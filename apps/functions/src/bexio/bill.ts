@@ -1,4 +1,3 @@
-import { onCall } from 'firebase-functions/v2/https';
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
@@ -15,6 +14,7 @@ import { readFinanceDocument } from './finance-document';
 import { privateBucket } from '../_storage/private-bucket';
 import { checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
 
+import { onSecureCall } from '../_shared/secure-call';
 interface BexioBillsResponse {
   data: BexioBill[];
   paging: {
@@ -164,7 +164,7 @@ export async function handleShowBillPdf(request: CallableRequest<{ attachmentId:
   }
 }
 
-export const showBillPdf = onCall(
+export const showBillPdf = onSecureCall('showBillPdf',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

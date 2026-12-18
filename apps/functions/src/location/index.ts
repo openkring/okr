@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 
 import { runGateway } from '../_gateway/gateway';
@@ -12,6 +12,7 @@ import {
   gmapReverseAdapter,
 } from '../_gateway/adapters/location';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface ConvertLocationRequest {
   address?: string;
   lat?: number;
@@ -55,7 +56,7 @@ function logStepFailure(step: string, err: unknown): void {
  * The response shape is unchanged from the pre-gateway version apart from the
  * additive `attributions`, so no client change is required.
  */
-export const convertLocation = onCall(
+export const convertLocation = onSecureCall('convertLocation',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -9,6 +9,7 @@ import { checkAppCheckToken } from '@okr/shared-util-functions';
 import { sweepRecordings } from '../trip/recording-diary';
 import { liveUsers, readPullUsers, type PullUser } from './diary-pull';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface SetDiaryConsentRequest {
   /** the Tagebuch-App that asked */
   diaryTenantId: string;
@@ -71,7 +72,7 @@ export function decideConsent(input: {
  * the consent newly gains `tracker` it sweeps once (§12.9), so the rule forbids the field to every client. The consent
  * is written first: a failed sweep leaves a valid consent and is logged.
  */
-export const setDiaryConsent = onCall<SetDiaryConsentRequest, Promise<SetDiaryConsentResult>>(
+export const setDiaryConsent = onSecureCall<SetDiaryConsentRequest, Promise<SetDiaryConsentResult>>('setDiaryConsent',
   { region: 'europe-west6', memory: '256MiB', timeoutSeconds: 120, enforceAppCheck: true },
   async (request) => {
     const CF_NAME = 'setDiaryConsent';

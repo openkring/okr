@@ -4,7 +4,7 @@
 // `thankedAt` and the helper's `thanksCount` in one transaction (the counters are function-only). Thanks are
 // not anonymous: the optional note goes into the DM as a bot message and the helper gets a push.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
@@ -19,6 +19,7 @@ import {
   UHU_FINISHED_STATES, uhuRequestPath,
 } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 const FN = 'thankUhuHelp';
 
 export function thanksMessage(requesterName: string, note: string): string {
@@ -64,7 +65,7 @@ export async function handleThankUhuHelp(request: CallableRequest<Record<string,
   return { ok: true };
 }
 
-export const thankUhuHelp = onCall(
+export const thankUhuHelp = onSecureCall('thankUhuHelp',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [matrixAdminToken] },
   handleThankUhuHelp,
 );

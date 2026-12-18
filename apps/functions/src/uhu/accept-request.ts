@@ -6,7 +6,7 @@
 // changed meanwhile (cancelled, or a concurrent accept that won) is deleted again, so the two persons never
 // see a second, empty DM.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
@@ -17,6 +17,7 @@ import { pushToPersons } from '../srv/push';
 import { createUhuRoom, deleteUhuRoom, postUhuMessage } from './room';
 import { bestEffort, readKey, REGION, requesterTenantOf, requireAuthUid, requireUhuCaller, toRequest, uhuRequestPath } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 const FN = 'acceptUhuRequest';
 
 export async function handleAcceptUhuRequest(request: CallableRequest<Record<string, unknown>>): Promise<{ matrixRoomId: string }> {
@@ -77,7 +78,7 @@ export async function handleAcceptUhuRequest(request: CallableRequest<Record<str
   return { matrixRoomId: roomId };
 }
 
-export const acceptUhuRequest = onCall(
+export const acceptUhuRequest = onSecureCall('acceptUhuRequest',
   { cors: true, region: REGION, enforceAppCheck: true, secrets: [matrixAdminToken] },
   handleAcceptUhuRequest,
 );

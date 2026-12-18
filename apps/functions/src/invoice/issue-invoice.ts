@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
@@ -6,6 +6,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { issueDraftInvoice, IssueInvoiceResult } from './invoice-issue.core';
 
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'issueInvoice';
 
@@ -19,7 +20,7 @@ interface IssueInvoiceData {
  * The callable shell: App Check, authentication, the treasurer role and the caller's tenant; the
  * idempotent, resumable issue itself is `issueDraftInvoice` (invoice-issue.core.ts).
  */
-export const issueInvoice = onCall(
+export const issueInvoice = onSecureCall('issueInvoice',
   // Renders a PDF with Puppeteer: one request per instance, like generateDocument.
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10 },
   async (request: CallableRequest<IssueInvoiceData>): Promise<IssueInvoiceResult> => {

@@ -1,4 +1,4 @@
-import { onCall } from 'firebase-functions/v2/https';
+
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -10,6 +10,7 @@ import { FEATURE_BLOCKS, type FeatureBlock, type FeatureRollout } from '@okr/ten
 import { loginTenantsOf } from '../auth/login-tenants';
 import { effectiveOf, PullUser, readPullUsers, readTenantFacts } from './diary-pull';
 
+import { onSecureCall } from '../_shared/secure-call';
 export interface DiaryPullColumn {
   tenantId: string;
   title: string;
@@ -53,7 +54,7 @@ export function buildDiaryPullOptions(input: {
 }
 
 /** Self-scoped (spec 1.77 §12.4): a client can read neither another tenant's user doc nor every rollout doc. */
-export const listMyDiaryPullOptions = onCall(
+export const listMyDiaryPullOptions = onSecureCall('listMyDiaryPullOptions',
   { region: 'europe-west6', enforceAppCheck: true },
   async (request) => {
     const CF_NAME = 'listMyDiaryPullOptions';

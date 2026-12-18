@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -34,6 +34,7 @@ import {
 import { fetchAvatarBase64, FsData, toVcardRecord } from './record';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 
+import { onSecureCall } from '../_shared/secure-call';
 export { resolveBdayIso } from './record';
 
 const REGION = 'europe-west6';
@@ -153,7 +154,7 @@ function slugify(name: string): string {
  * with the shared generator, writes one activity entry, and returns the payload
  * inline (or as a signed Storage URL when large).
  */
-export const vcardExport = onCall<VcardExportRequest>(
+export const vcardExport = onSecureCall<VcardExportRequest>('vcardExport',
   { region: REGION, enforceAppCheck: true },
   async (request): Promise<VcardExportResponse> => {
     const CF = 'vcardExport';

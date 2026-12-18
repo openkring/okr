@@ -9,7 +9,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { defineSecret } from 'firebase-functions/params';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import { checkAppCheckToken } from '@okr/shared-util-functions';
 import { isValidLoginId, normalizeLoginIdInput } from '@okr/user-util';
@@ -22,6 +22,7 @@ import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/c
 import { clientIpOf } from '../security/geo';
 import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
 
+import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'loginWithLoginId';
 // The Firebase Web API key (public — it already ships in every app's environment.ts). Declared as a
 // secret purely for delivery, matching the repo convention (see DIARY_OWNER_UID in diary/list-diary-media.ts):
@@ -45,7 +46,7 @@ async function verifyPassword(email: string, password: string, appCheckToken: st
   return mapSignInError(body.error?.message ?? String(response.status));
 }
 
-export const loginWithLoginId = onCall(
+export const loginWithLoginId = onSecureCall('loginWithLoginId',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [WEB_API_KEY] },
   async (request) => {
     checkAppCheckToken(request, CF_NAME);

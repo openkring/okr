@@ -1,4 +1,4 @@
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { checkRoles } from '@okr/shared-util-functions';
 import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
@@ -25,6 +25,7 @@ import {
 import { marksTestEmails, regasoftApiKey, regasoftBaseUrl, regasoftClubId } from './shared';
 import { buildSrvCreatePayload, runSrvPreview, runSrvUpdate } from './srv-update';
 
+import { onSecureCall } from '../_shared/secure-call';
 /**
  * Regasoft's PUT replaces the whole record and a record can never be deleted: the old payloads
  * sent only part of it, so every update erased salutation, streetAdditional, countryId, telefon,
@@ -183,7 +184,7 @@ export async function handleGetSrvContacts(request: CallableRequest) {
   return res.data.map((m) => mapSrvContact(m, testSystem));
 }
 
-export const getSrvContacts = onCall(
+export const getSrvContacts = onSecureCall('getSrvContacts',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
@@ -242,7 +243,7 @@ export async function handleGetSrvMemberDetail(request: CallableRequest<{ rids: 
   return details;
 }
 
-export const getSrvMemberDetail = onCall(
+export const getSrvMemberDetail = onSecureCall('getSrvMemberDetail',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
@@ -343,7 +344,7 @@ export async function handleCreateSrvContact(request: CallableRequest<SrvContact
   }
 }
 
-export const createSrvContact = onCall(
+export const createSrvContact = onSecureCall('createSrvContact',
   {
     region: 'europe-west6',
     enforceAppCheck: true,
@@ -389,7 +390,7 @@ export async function handleUpdateSrvContact(
   }
 }
 
-export const updateSrvContact = onCall(
+export const updateSrvContact = onSecureCall('updateSrvContact',
   {
     region: 'europe-west6',
     enforceAppCheck: true,

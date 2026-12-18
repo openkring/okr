@@ -8,7 +8,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { DocumentReference, DocumentSnapshot, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 
 import { checkAppCheckToken, getCallerTenantId } from '@okr/shared-util-functions';
 import { isSyntheticLoginEmail, isValidLoginId, normalizeLoginIdInput, syntheticLoginEmail } from '@okr/user-util';
@@ -17,6 +17,7 @@ import { checkAdminLogged, logAdminAction, requestTargetOf } from './admin-log';
 import { findUserByLoginId, syntheticAddressFree, tenantAppDomain } from './login-id';
 import { loadTenantUser, restoreAuthEmail, withIndex } from './tenant-user';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const LOGIN_ID_TAKEN = 'Diesen Benutzernamen gibt es schon.';
 
@@ -104,7 +105,7 @@ export async function handleSwapLoginEmail(request: CallableRequest<any>) {
   });
   return { holderLoginId };
 }
-export const swapLoginEmail = onCall({ region: REGION, enforceAppCheck: true, cors: true }, handleSwapLoginEmail);
+export const swapLoginEmail = onSecureCall('swapLoginEmail', { region: REGION, enforceAppCheck: true, cors: true }, handleSwapLoginEmail);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function handleSetLoginId(request: CallableRequest<any>) {
@@ -157,4 +158,4 @@ export async function handleSetLoginId(request: CallableRequest<any>) {
   });
   return { loginId };
 }
-export const setLoginId = onCall({ region: REGION, enforceAppCheck: true, cors: true }, handleSetLoginId);
+export const setLoginId = onSecureCall('setLoginId', { region: REGION, enforceAppCheck: true, cors: true }, handleSetLoginId);

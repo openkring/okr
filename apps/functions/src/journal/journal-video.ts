@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { stat, unlink } from 'node:fs/promises';
 import * as path from 'node:path';
 import { logger } from 'firebase-functions/v2';
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { getFirestore } from 'firebase-admin/firestore';
 
@@ -18,6 +18,7 @@ import {
   JOURNAL_VIDEO_MAX_SOURCE_BYTES, journalVideoName, parseFfmpegInfo, posterSecond,
 } from './journal-video.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const URL_WINDOW_MS = 15 * 60 * 1000;
 
@@ -37,7 +38,7 @@ function requestName(data: unknown): string {
 }
 
 /** Signed PUT URL (15 min) for the browser original `<name>-source`, any video up to 500 MB. */
-export const prepareJournalVideoUpload = onCall(
+export const prepareJournalVideoUpload = onSecureCall('prepareJournalVideoUpload',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<unknown>): Promise<{ url: string; headers: Record<string, string> }> => {
     checkAppCheckToken(request as never, 'prepareJournalVideoUpload');
@@ -62,7 +63,7 @@ export const prepareJournalVideoUpload = onCall(
  * all next to it in the private bucket. The original is deleted on every outcome; refusals are
  * `failed-precondition` with `tooLong` | `tooLarge` | `unreadable`.
  */
-export const convertJournalVideo = onCall(
+export const convertJournalVideo = onSecureCall('convertJournalVideo',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '2GiB', cpu: 2, timeoutSeconds: 300, maxInstances: 3 },
   async (request: CallableRequest<unknown>): Promise<JournalVideoResult> => {
     checkAppCheckToken(request as never, 'convertJournalVideo');

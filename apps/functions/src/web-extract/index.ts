@@ -2,7 +2,7 @@ import { type Schema, Type } from '@google/genai';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
-import { type CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { type CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 
 import { AddressCollection, AppConfigCollection, OrgCollection, PersonCollection } from '@okr/shared-models';
 import { zurichStoreDate } from '@okr/shared-util-core';
@@ -19,6 +19,7 @@ import { readSite } from './read-site';
 import { ruleAnswer } from './rule-answer.util';
 import { WebFetcher } from './web-fetch';
 
+import { onSecureCall } from '../_shared/secure-call';
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ROLES = ['memberAdmin', 'admin'];
@@ -110,7 +111,7 @@ async function askModel(prompt: string, input: string, tenantId: string, cf: str
 }
 
 /** Reads the website of a stored web address and returns what it says about its owner. Stores nothing (spec 1.230 §4). */
-export const extractWebAddress = onCall(
+export const extractWebAddress = onSecureCall('extractWebAddress',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [geminiApiKey], timeoutSeconds: 180, memory: '512MiB' },
   async (request: CallableRequest<ExtractWebAddressRequest>): Promise<ExtractWebAddressResponse> => {
     const cf = 'extractWebAddress';
@@ -130,7 +131,7 @@ export const extractWebAddress = onCall(
 );
 
 /** Returns the bytes of a portrait or logo found by extractWebAddress; the browser may not load it itself (spec 1.230 §7). */
-export const fetchWebImage = onCall(
+export const fetchWebImage = onSecureCall('fetchWebImage',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [geminiApiKey], timeoutSeconds: 60, memory: '256MiB' },
   async (request: CallableRequest<FetchWebImageRequest>): Promise<FetchWebImageResponse> => {
     const cf = 'fetchWebImage';

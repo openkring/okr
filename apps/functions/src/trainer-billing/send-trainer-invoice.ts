@@ -12,7 +12,7 @@
  * The PDF path carries a run nonce: two concurrent sends never overwrite each other's file, the loser deletes
  * its own, and the winner's finance-document points at exactly the PDF its transaction priced.
  */
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -34,6 +34,7 @@ import { writeFinanceHistory } from '../finance-history/finance-history';
 import { withoutUndefined } from '../invoice/invoice.logic';
 import { InvoiceContext, isDocKey, isMonth, loadInvoiceContext, renderTrainerInvoicePdf } from './trainer-invoice-context';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'sendTrainerInvoice';
 const TASK_COLLECTION = 'tasks';
@@ -354,7 +355,7 @@ async function writeTreasurerTask(db: Firestore, ctx: InvoiceContext, plan: Send
 }
 
 /** Callable: `{ agreementKey, month }` → `{ invoiceKey, invoiceNo, billKey }`; refusals carry `details.reason`. */
-export const sendTrainerInvoice = onCall(
+export const sendTrainerInvoice = onSecureCall('sendTrainerInvoice',
   // Renders a PDF with Puppeteer: one request per instance, like issueInvoice.
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10 },
   async (request: CallableRequest<{ agreementKey: string; month: string }>): Promise<{ invoiceKey: string; invoiceNo: string; billKey: string }> => {

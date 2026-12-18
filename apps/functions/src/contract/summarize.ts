@@ -1,4 +1,4 @@
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Type } from '@google/genai';
@@ -12,13 +12,14 @@ import { pickSummarySource } from './contract-document.util';
 import { contractTextFromFields } from './contract-text.util';
 import { checkSummarySource, parseSummaryResponse } from './summarize.util';
 
+import { onSecureCall } from '../_shared/secure-call';
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 const PROMPT = `Du erhältst einen Vertrag. Fasse ihn sachlich auf Deutsch in höchstens 8 Sätzen zusammen:
 Parteien, Gegenstand, Laufzeit, Kündigung, Geldbeträge, Besonderheiten. Keine Personendaten ausser Namen
 der Parteien. Schlage zusätzlich bis zu 5 kurze Stichworte vor.`;
 
 /** On-demand abstract (spec 1.5 §7.3). Writes nothing: the form shows the proposal for review. */
-export const summarizeContract = onCall(
+export const summarizeContract = onSecureCall('summarizeContract',
   { region: 'europe-west6', enforceAppCheck: true, cors: true, secrets: [geminiApiKey], timeoutSeconds: 120, memory: '512MiB' },
   async (request: CallableRequest<{ contractKey?: string }>) => {
     const cf = 'summarizeContract';

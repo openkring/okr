@@ -1,11 +1,12 @@
 // apps/functions/src/address/get-address-view.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { AddressModel, OrgCollection, PersonCollection, PrivacyAccessor, UserCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, getProjectedAddresses } from '@okr/shared-util-functions';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const MAX_KEYS = 50;
 
@@ -27,7 +28,7 @@ export interface GetAddressViewResponse {
  *  - any other authenticated member of a shared tenant → 'registered' view
  * Parents not sharing a tenant with the caller are silently omitted.
  */
-export const getAddressView = onCall<GetAddressViewRequest, Promise<GetAddressViewResponse>>(
+export const getAddressView = onSecureCall<GetAddressViewRequest, Promise<GetAddressViewResponse>>('getAddressView',
   { region: REGION, enforceAppCheck: true },
   async (request) => {
     checkAppCheckToken(request, 'getAddressView');

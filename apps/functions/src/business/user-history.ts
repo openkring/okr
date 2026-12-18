@@ -1,5 +1,5 @@
 // apps/functions/src/business/user-history.ts
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { MeteringRecordCollection, ProspectCollection } from '@okr/shared-models';
@@ -13,6 +13,7 @@ import { PLATFORM_TENANT, REGION, nowStamp } from './shared';
 import { mergeSources, monthRange, totalsByMonth } from './user-history.logic';
 import type { TenantMonthValue } from './user-history.logic';
 
+import { onSecureCall } from '../_shared/secure-call';
 const MONTHS = 24;
 
 /**
@@ -20,7 +21,7 @@ const MONTHS = 24;
  * from the billing runs (`subscriptions/{t}/billing-runs/{yyyyMM}`) and the partner metering records,
  * plus the tenants that went live (the `live` milestone of a prospect), with their name and logo.
  */
-export const prospectUserHistory = onCall(
+export const prospectUserHistory = onSecureCall('prospectUserHistory',
   { region: REGION },
   async (request): Promise<UserHistory> => {
     const caller = await loadAdminCaller(request);

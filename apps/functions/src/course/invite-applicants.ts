@@ -22,7 +22,7 @@
 // Applications are queried by `tenants` only (plus `courseKey` for the counts) and filtered in code: form
 // submissions are written without `isArchived`, so a `== false` filter would silently drop them.
 
-import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { projectID } from 'firebase-functions/params';
 import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
@@ -47,6 +47,7 @@ import { sendEmailViaProvider } from '../auth/email-transport';
 import { toStoreDate, toStoreDateTime } from '../srv/zurich-time';
 import { courseInvitationMail } from './course-mail';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const MAIL_SECRETS = ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS'];
 /** Mails sent at the same time; 100 one after the other would take most of a minute. */
@@ -323,7 +324,7 @@ async function courseNames(db: Firestore, keys: string[], tenantId: string): Pro
 
 /*------------------------------------ listCourseApplicants ------------------------------------*/
 
-export const listCourseApplicants = onCall(
+export const listCourseApplicants = onSecureCall('listCourseApplicants',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ courseKey?: unknown }>): Promise<CourseApplicantsResult> => {
     const cfName = 'listCourseApplicants';
@@ -377,7 +378,7 @@ async function logInviteActivity(db: Firestore, tenantId: string, personKey: str
   }
 }
 
-export const inviteApplicantsToCourse = onCall(
+export const inviteApplicantsToCourse = onSecureCall('inviteApplicantsToCourse',
   { region: REGION, enforceAppCheck: true, cors: true, timeoutSeconds: 300, secrets: [invitationLinkSecret, ...MAIL_SECRETS] },
   async (request: CallableRequest<unknown>): Promise<InviteApplicantsResult> => {
     const cfName = 'inviteApplicantsToCourse';
@@ -445,7 +446,7 @@ export const inviteApplicantsToCourse = onCall(
 
 /*------------------------------------ courseApplicantCounts ------------------------------------*/
 
-export const courseApplicantCounts = onCall(
+export const courseApplicantCounts = onSecureCall('courseApplicantCounts',
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<{ courseKeys?: unknown }>): Promise<CourseApplicantCountsResult> => {
     const cfName = 'courseApplicantCounts';

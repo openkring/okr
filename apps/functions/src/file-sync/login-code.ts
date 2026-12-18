@@ -13,7 +13,7 @@ import { getAppCheck } from 'firebase-admin/app-check';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import {
   CODE_TTL_MILLIS, CODE_WINDOW_MILLIS, codeId, decideCreate, decideRedeem, generateCode, isRedeemBurst, keepsRedeemReservation,
@@ -23,11 +23,12 @@ import { trustedClientIp } from '../forms/client-ip';
 import { checkRateLimit, refundRateLimit } from '../publicApi/rateLimit';
 import { FILE_SYNC_APP_ID } from './mint-app-check-token';
 
+import { onSecureCall } from '../_shared/secure-call';
 const rateDocPath = (uid: string) => `rate-limits/fileSyncLoginCode_${uid}`;
 
 export interface CreateLoginCodeResult { code: string; expiresAt: number }
 
-export const createFileSyncLoginCode = onCall(
+export const createFileSyncLoginCode = onSecureCall('createFileSyncLoginCode',
   { region: 'europe-west6', enforceAppCheck: true, cors: true },
   async (request): Promise<CreateLoginCodeResult> => {
     const uid = request.auth?.uid;
@@ -65,7 +66,7 @@ export interface RedeemLoginCodeResult {
   email: string;
 }
 
-export const redeemFileSyncLoginCode = onCall(
+export const redeemFileSyncLoginCode = onSecureCall('redeemFileSyncLoginCode',
   // No App Check and no auth: the caller is the Mac program that has neither yet. The code is the proof.
   { region: 'europe-west6', enforceAppCheck: false, cors: false },
   async (request): Promise<RedeemLoginCodeResult> => {

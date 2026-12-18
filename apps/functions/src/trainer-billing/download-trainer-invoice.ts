@@ -3,7 +3,7 @@
  * bucket (finance-documents are private — imgix reads the whole default bucket). Allowed to the trainer of the
  * invoice and to treasurer, admin and privileged of its tenant (§6), as the `trainer-invoices` read rule.
  */
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -15,6 +15,7 @@ import { privateBucket } from '../_storage/private-bucket';
 import { invoiceFilename } from './send-trainer-invoice';
 import { isDocKey } from './trainer-invoice-context';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 const CF_NAME = 'downloadTrainerInvoice';
 
@@ -52,7 +53,7 @@ export async function downloadInvoice(db: Firestore, uid: string, data: { invoic
 }
 
 /** Callable: `{ invoiceKey }` → `{ pdfBase64, filename }`. */
-export const downloadTrainerInvoice = onCall(
+export const downloadTrainerInvoice = onSecureCall('downloadTrainerInvoice',
   { region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB' },
   async (request: CallableRequest<{ invoiceKey: string }>): Promise<{ pdfBase64: string; filename: string }> => {
     checkAppCheckToken(request as never, CF_NAME);

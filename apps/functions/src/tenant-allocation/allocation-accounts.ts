@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -6,6 +6,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { AddressCollection, PersonCollection } from '@okr/shared-models';
 import { checkAdminRole, checkAppCheckToken, checkOperatorTenant } from '@okr/shared-util-functions';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 export interface GetAllocationEmailsRequest {
@@ -32,7 +33,7 @@ export interface GetAllocationEmailsResponse {
  * an account. An admin can already do that with `getUidByEmail`, but there is no reason to
  * add a second, cheaper way to do it.
  */
-export const getAllocationEmails = onCall(
+export const getAllocationEmails = onSecureCall('getAllocationEmails',
   { region: REGION, enforceAppCheck: true },
   async (request): Promise<GetAllocationEmailsResponse> => {
     const CF_NAME = 'getAllocationEmails';

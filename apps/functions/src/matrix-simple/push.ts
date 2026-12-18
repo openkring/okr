@@ -4,7 +4,7 @@
 // registration, and the Matrix→FCM push gateway endpoint.
 
 import { createHash } from 'node:crypto';
-import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
+import { onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 
@@ -44,6 +44,7 @@ import {
   appNameFor, buildTokenMessage, collectTokens, platformOf, withAppName, type TokenEntry,
 } from '../srv/push';
 
+import { onSecureCall } from '../_shared/secure-call';
 const chatPageCache = new BoundedTtlCache<boolean>(2_000, 5 * 60_000);
 /** FCM allows 500 messages per `sendEach`. */
 const CALL_SEND_CHUNK = 500;
@@ -84,7 +85,7 @@ export async function hasGroupChatPage(groupKey: string): Promise<boolean> {
  * The CF extracts the personKey, looks up the Firebase UID in Firestore,
  * then sends a high-priority FCM message to every registered device.
  */
-export const sendCallNotification = onCall(
+export const sendCallNotification = onSecureCall('sendCallNotification',
   { cors: true, region: 'europe-west6', enforceAppCheck: true },
   async (request): Promise<{ sent: number }> => {
     if (!request.auth?.uid) {
@@ -279,7 +280,7 @@ export function stalePushersToPrune(
  *
  * Input: { pushkey (FCM token), deviceDisplayName?, lang?, appId?, tenantId? (the app's tenant) }
  */
-export const registerMatrixPusher = onCall(
+export const registerMatrixPusher = onSecureCall('registerMatrixPusher',
   {
     cors: true,
     region: 'europe-west6',
@@ -400,7 +401,7 @@ export const registerMatrixPusher = onCall(
  *
  * Input: { pushkey (FCM token), appId? (the portal's per-tenant app_id) }
  */
-export const unregisterMatrixPusher = onCall(
+export const unregisterMatrixPusher = onSecureCall('unregisterMatrixPusher',
   {
     cors: true,
     region: 'europe-west6',

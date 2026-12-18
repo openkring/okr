@@ -12,7 +12,7 @@ import { getAuth } from 'firebase-admin/auth';
 import type { UserRecord } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { AppConfigCollection, SessionCollection, SessionModel, UserCollection } from '@okr/shared-models';
 import type { BrowserName, OsName, Roles } from '@okr/shared-models';
 import { getSessionIndex } from '@okr/session-util';
@@ -25,6 +25,7 @@ import { rememberNetwork } from './known-networks';
 import { accountSignals, checkSession, NO_ACCOUNT_SIGNALS, zurichStoreDateTimeToIso } from './session-signals';
 import type { SessionDoc } from './session-signals';
 
+import { onSecureCall } from '../_shared/secure-call';
 export { zurichStoreDateTimeToIso };
 
 const CF_NAME = 'registerSession';
@@ -272,7 +273,7 @@ async function detect(x: DetectInput): Promise<void> {
 }
 
 /** registerSession callable (spec 1.228 §4.2). Anonymous callers are allowed (a visitor's session). */
-export const registerSession = onCall({ region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
+export const registerSession = onSecureCall('registerSession', { region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
   checkAppCheckToken(request, CF_NAME);
   return handleRegisterSession({
     data: request.data,

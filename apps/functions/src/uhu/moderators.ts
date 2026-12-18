@@ -5,7 +5,7 @@
 // `partnerKey` and `partnerName`, so these callables are the only writers. A moderator who is not the operator
 // is refused here (checkOperatorTenant), on purpose.
 
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { checkOperatorTenant } from '@okr/shared-util-functions';
@@ -14,6 +14,7 @@ import { OrgCollection, PartnerCollection, UhuHelperCollection } from '@okr/shar
 import { checkRateLimit } from '../matrix-simple/shared';
 import { readKey, readText, REGION, requireAuthUid } from './shared';
 
+import { onSecureCall } from '../_shared/secure-call';
 /** `roles.uhuModerator` on every `users` doc of the person: `true`, or the field deleted (never `false`). */
 export async function handleSetUhuModerator(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
   const uid = requireAuthUid(request);
@@ -115,7 +116,7 @@ export async function handleSetUhuHelperPartner(request: CallableRequest<Record<
   return { ok: true };
 }
 
-export const setUhuModerator = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuModerator);
-export const setUhuHelperPartner = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuHelperPartner);
-export const listUhuModerators = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleListUhuModerators);
-export const listUhuPartners = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleListUhuPartners);
+export const setUhuModerator = onSecureCall('setUhuModerator', { cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuModerator);
+export const setUhuHelperPartner = onSecureCall('setUhuHelperPartner', { cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuHelperPartner);
+export const listUhuModerators = onSecureCall('listUhuModerators', { cors: true, region: REGION, enforceAppCheck: true }, handleListUhuModerators);
+export const listUhuPartners = onSecureCall('listUhuPartners', { cors: true, region: REGION, enforceAppCheck: true }, handleListUhuPartners);

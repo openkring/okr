@@ -1,4 +1,4 @@
-import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
+import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
@@ -10,6 +10,7 @@ import { SubscriptionCollection, SubscriptionModel } from '@okr/shared-models';
 import { stripeCustomerEmail } from './collection-access.logic';
 import { stripePort, stripeSecretKey } from './stripe-port';
 
+import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
 /** Reads the subscription doc, creating it with the model defaults (billing 'exempt') when missing. */
@@ -62,7 +63,7 @@ export async function ensureStripeCustomer(
 }
 
 /** Hosted Stripe Checkout (setup mode) to save a card or PayPal. Caller: admin of their own tenant. */
-export const createPaymentMethodSession = onCall(
+export const createPaymentMethodSession = onSecureCall('createPaymentMethodSession',
   { region: REGION, enforceAppCheck: true, cors: true, secrets: [stripeSecretKey] },
   async (request: CallableRequest): Promise<{ url: string }> => {
     const CF_NAME = 'createPaymentMethodSession';
@@ -84,7 +85,7 @@ export const createPaymentMethodSession = onCall(
 );
 
 /** Detaches the saved payment method at Stripe and clears it (and autopay) on the subscription. */
-export const removePaymentMethod = onCall(
+export const removePaymentMethod = onSecureCall('removePaymentMethod',
   { region: REGION, enforceAppCheck: true, cors: true, secrets: [stripeSecretKey] },
   async (request: CallableRequest): Promise<{ ok: true }> => {
     const CF_NAME = 'removePaymentMethod';
