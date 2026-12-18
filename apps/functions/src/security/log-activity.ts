@@ -96,7 +96,10 @@ async function checkTenant(uid: string, tenantId: string): Promise<void> {
 /** yyyyMMddHH of a date, UTC. */
 const hourOf = (d: Date): string => d.toISOString().slice(0, 13).replace(/[-T]/g, '');
 
-/** The caller's calls in this UTC hour, this one included. Fails open (0) when the counter cannot be written. */
+/**
+ * The caller's calls in this UTC hour, this one included. Once past the cap the doc is only read, never written
+ * again, so a flood costs one read per call (the count stays at CAP + 1). Fails open (0) when the counter fails.
+ */
 async function countCall(uid: string, now: Date): Promise<number> {
   try {
     const ref = getFirestore().collection(SecurityCountersCollection).doc(`activity_${hash16(uid)}_${hourOf(now)}`);
@@ -104,6 +107,7 @@ async function countCall(uid: string, now: Date): Promise<number> {
       const snap = await tx.get(ref);
       const prev = snap.data()?.['count'];
       const count = (typeof prev === 'number' ? prev : 0) + 1;
+      if (count > LOG_ACTIVITY_CAP_PER_HOUR + 1) return count; // already capped: no more writes
       tx.set(ref, {
         kind: 'activity', hour: hourOf(now), count, updatedAt: now.toISOString(),
         expireAt: Timestamp.fromMillis(now.getTime() + COUNTER_TTL_MS),
@@ -189,27 +193,27 @@ export async function handleLogActivity(request: LogActivityCall): Promise<{ ok:
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'sign in to log an activity');
   const req = parseRequest(request.data);
+  const now = new Date();
+  // the cap comes before the tenant check: a capped call costs the counter read only
+  const calls = await countCall(uid, now);
+  if (calls > LOG_ACTIVITY_CAP_PER_HOUR && calls !== LOG_ACTIVITY_CAP_PER_HOUR + 1) return { ok: true };
   await checkTenant(uid, req.tenantId);
 
-  const now = new Date();
   const ip = clientIpOf(request.rawRequest as { headers: Record<string, string | string[] | undefined>; ip?: string });
   const userAgent = header(request.rawRequest.headers, 'user-agent').slice(0, 512);
   const token = request.auth?.token;
   const impersonated = isImpersonated(token);
-  const impersonatedBy = impersonated ? text(String(token?.['impersonatedBy'])) : '';
+  const impersonatedBy = impersonated ? text(token?.['impersonatedBy']) : '';
   const base = {
     tenants: [req.tenantId], at: now.toISOString(), uid, ip, userAgent, appVersion: req.appVersion, functionName: CF_NAME,
     ...(impersonatedBy ? { impersonatedBy } : {}),
   };
 
-  const calls = await countCall(uid, now);
-  if (calls > LOG_ACTIVITY_CAP_PER_HOUR) {
-    if (calls === LOG_ACTIVITY_CAP_PER_HOUR + 1) {
-      try {
-        await recordActivity({ ...base, type: 'activityCapped', details: { cap: String(LOG_ACTIVITY_CAP_PER_HOUR), type: req.type } });
-      } catch (error) {
-        logger.warn(`${CF_NAME}: recording the cap failed (${errorCode(error)})`);
-      }
+  if (calls > LOG_ACTIVITY_CAP_PER_HOUR) { // the crossing call: one marker, nothing else
+    try {
+      await recordActivity({ ...base, type: 'activityCapped', details: { cap: String(LOG_ACTIVITY_CAP_PER_HOUR), type: req.type } });
+    } catch (error) {
+      logger.warn(`${CF_NAME}: recording the cap failed (${errorCode(error)})`);
     }
     return { ok: true };
   }
@@ -218,7 +222,7 @@ export async function handleLogActivity(request: LogActivityCall): Promise<{ ok:
     ...base,
     type: req.type,
     details: detailsOf(req),
-    ...(req.type === 'export' || req.type === 'print' ? { count: req.rows } : req.type === 'delete' ? { count: req.count } : {}),
+    ...(req.type === 'export' ? { count: req.rows } : req.type === 'delete' ? { count: req.count } : {}),
   };
   await checkActivity(activity, ip, (ctx) => decide(req, impersonated, ctx, now));
   return { ok: true };

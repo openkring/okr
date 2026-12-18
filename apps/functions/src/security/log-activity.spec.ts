@@ -144,12 +144,30 @@ describe('handleLogActivity', () => {
   it('records nothing past the hourly cap, except one activityCapped at the crossing', async () => {
     const id = `activity_${hash16('u1')}_2026121410`;
     db.seed(`${SecurityCountersCollection}/${id}`, { count: LOG_ACTIVITY_CAP_PER_HOUR });
-    await expect(call({ type: 'delete', collection: 'persons', count: 1 })).resolves.toEqual({ ok: true });
-    await expect(call({ type: 'delete', collection: 'persons', count: 1 })).resolves.toEqual({ ok: true });
+    for (let i = 0; i < 3; i++) await expect(call({ type: 'delete', collection: 'persons', count: 1 })).resolves.toEqual({ ok: true });
     expect(activities().map((a) => a.type)).toEqual(['activityCapped']);
     expect(raised()).toEqual([]);
-    const counter = db.dump(`${SecurityCountersCollection}/${id}`);
-    expect(counter['count']).toBe(LOG_ACTIVITY_CAP_PER_HOUR + 2);
+    // no more writes after the crossing: the counter stays at CAP + 1
+    expect(db.dump(`${SecurityCountersCollection}/${id}`)['count']).toBe(LOG_ACTIVITY_CAP_PER_HOUR + 1);
+  });
+
+  it('records call 120 itself normally', async () => {
+    const id = `activity_${hash16('u1')}_2026121410`;
+    db.seed(`${SecurityCountersCollection}/${id}`, { count: LOG_ACTIVITY_CAP_PER_HOUR - 1 });
+    await call({ type: 'delete', collection: 'persons', count: 1 });
+    expect(activities().map((a) => a.type)).toEqual(['delete']);
+    expect(db.dump(`${SecurityCountersCollection}/${id}`)['count']).toBe(LOG_ACTIVITY_CAP_PER_HOUR);
+  });
+
+  it('skips the tenant check for a capped call', async () => {
+    db.seed(`${SecurityCountersCollection}/activity_${hash16('u1')}_2026121410`, { count: LOG_ACTIVITY_CAP_PER_HOUR + 1 });
+    await expect(call({ type: 'export', tenantId: 'other' })).resolves.toEqual({ ok: true });
+    expect(activities()).toEqual([]);
+  });
+
+  it('ignores an impersonatedBy that is not a string', async () => {
+    await call({ type: 'export', kind: 'csv', pii: false }, { impersonatedBy: { evil: true } });
+    expect(activities()[0].impersonatedBy ?? '').toBe('');
   });
 
   it('counts calls on an hourly counter doc that expires after 7 days', async () => {
