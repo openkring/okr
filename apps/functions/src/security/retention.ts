@@ -1,6 +1,7 @@
 // Nightly retention of the security event detection (spec 1.228 §7): ip/userAgent of activities and
 // events are cleared after 90 days, activities and events (with their case history) are deleted after
-// 1 year, known-networks docs not touched for 90 days are dropped. A hold (activity `hold`, event
+// 1 year, known-networks docs not touched for 90 days are dropped. Forensic reports (`security-reports/` in the private
+// bucket) are deleted after 1 year, also those about a held event: they are copies. A hold (activity `hold`, event
 // `legalHold`) exempts a doc from all of it. The case history of an event is never edited: it is
 // either kept whole or deleted whole together with its event.
 //
@@ -23,6 +24,8 @@ import {
   SecurityEventHistoryCollection,
 } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
+import { safeErrorCode } from '../_shared/error-code';
+import { privateBucket } from '../_storage/private-bucket';
 import { KNOWN_NETWORK_RETENTION_MS } from './known-networks';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,6 +36,10 @@ const BATCH_SIZE = 400;
 export const MAX_WRITES_PER_RUN = 20_000;
 /** documents read per collection and run: held docs are re-read every night and must not starve the rest */
 export const MAX_READS_PER_RUN = 100_000;
+/** The forensic reports (security-report.ts) in the private bucket. A name starts with its UTC time, yyyyMMddHHmmss. */
+export const REPORT_PREFIX = 'security-reports/';
+/** report files listed, and so deleted, per run */
+export const MAX_REPORTS_PER_RUN = 500;
 
 const isoBefore = (now: string, ms: number): string => new Date(Date.parse(now) - ms).toISOString();
 const isoCutoff = (ms: number): string => new Date(ms).toISOString();
@@ -159,6 +166,27 @@ async function sweep(db: Firestore, plan: Plan, now: string, caps: RetentionCaps
   return { cleared, deleted };
 }
 
+/**
+ * Deletes the report files older than 1 year, at most MAX_REPORTS_PER_RUN. The list comes in the order of the names, so the
+ * oldest are first. One that cannot be deleted does not stop the others.
+ */
+async function deleteOldReports(now: string): Promise<number> {
+  const [files] = await privateBucket().getFiles({ prefix: REPORT_PREFIX, autoPaginate: false, maxResults: MAX_REPORTS_PER_RUN });
+  const cutoff = Date.parse(now) - DELETE_AFTER_MS;
+  let deleted = 0;
+  for (const file of files) {
+    const created = Date.parse(String(file.metadata.timeCreated ?? ''));
+    if (Number.isNaN(created) || created >= cutoff) continue;
+    try {
+      await file.delete({ ignoreNotFound: true });
+      deleted++;
+    } catch (error) {
+      logger.error('runSecurityRetention: a report file was not deleted', { errorCode: safeErrorCode(error) });
+    }
+  }
+  return deleted;
+}
+
 /** NIGHTLY job: see the file header. */
 export async function runSecurityRetention(now: string = new Date().toISOString(), caps: RetentionCaps = DEFAULT_CAPS): Promise<void> {
   const db = getFirestore();
@@ -181,5 +209,6 @@ export async function runSecurityRetention(now: string = new Date().toISOString(
     await batch.commit();
     networks += snap.size;
   }
-  logger.info('runSecurityRetention', { activities, events, knownNetworksDeleted: networks });
+  const reportsDeleted = await deleteOldReports(now); // last: a failing bucket must not stop the rest
+  logger.info('runSecurityRetention', { activities, events, knownNetworksDeleted: networks, reportsDeleted });
 }

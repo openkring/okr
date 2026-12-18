@@ -8,11 +8,34 @@ import {
 } from '@okr/security-event-util';
 import type { SecurityActivityModel, SecurityEventModel } from '@okr/shared-models';
 import type { HistoryCheck, HistoryRead } from './history';
+import type { LogSearchResult } from './platform-logs';
 import { pushBodyOf } from './operator-push';
 import { zurichStoreDateTimeToIso } from './session-signals';
 
 export type EventRow = SecurityEventModel;
 export interface EventHistory extends HistoryRead { eventKey: string }
+
+/** What the texts need of an activity; its whole row is in activity.json. */
+export interface ActivityInfo {
+  okey: string;
+  at: string;
+  uid: string;
+  ip: string;
+  loginName: string;
+  impersonatedBy: string;
+  traceId: string;
+  details: { principal: string };
+  hold: boolean;
+}
+
+/** How far the activities of one user or network were read. They are read from the newest to the oldest. */
+export interface SubjectState {
+  field: 'uid' | 'ip';
+  id: string;
+  /** all: the whole window; since: without a gap after `since`; none: not read */
+  read: 'all' | 'since' | 'none';
+  since?: string;
+}
 
 export const sha256 = (data: Buffer | string): string => createHash('sha256').update(data).digest('hex');
 
@@ -34,15 +57,22 @@ const CSV_FIELDS = [
   'userAgent', 'appVersion', 'functionName', 'traceId', 'target', 'before', 'after', 'details', 'hold', 'tenants', 'isArchived',
 ] as const satisfies readonly (keyof SecurityActivityModel)[];
 
-/** A spreadsheet runs a cell that begins with one of these characters as a formula. */
+/** A spreadsheet runs a cell as a formula that begins with one of these characters, for some after a line break. */
 function csvCell(value: unknown): string {
   const raw = value === undefined || value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const text = /^[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-export function activityCsv(rows: readonly SecurityActivityModel[]): string {
-  return [CSV_FIELDS.map(csvCell), ...rows.map((r) => CSV_FIELDS.map((f) => csvCell(r[f])))].map((cells) => `${cells.join(',')}\r\n`).join('');
+const csvLine = (cells: readonly unknown[]): string => `${cells.map(csvCell).join(',')}\r\n`;
+export const CSV_HEADER = csvLine(CSV_FIELDS);
+export const csvRow = (row: SecurityActivityModel): string => csvLine(CSV_FIELDS.map((f) => row[f]));
+
+/** The encoded rows as a JSON array, one per line: readable, and no text or object of the whole list is ever made. */
+export function jsonArray(rows: readonly Buffer[]): Buffer {
+  if (!rows.length) return Buffer.from('[]');
+  const comma = Buffer.from(',\n');
+  return Buffer.concat([Buffer.from('[\n'), ...rows.flatMap((r, i) => (i ? [comma, r] : [r])), Buffer.from('\n]')]);
 }
 
 /** The format of `shasum -a 256 -c manifest.sha256`. */
@@ -63,43 +93,120 @@ export interface ReadmeInput {
   generatedAt: string;
   from: string;
   to: string;
-  uids: readonly string[];
-  ips: readonly string[];
-  activities: number;
-  logEntries: number;
-  logError?: string;
-  /** one sentence per limit that was reached */
-  limits: readonly string[];
+  subjects: readonly SubjectState[];
+  activities: readonly ActivityInfo[];
+  /** the searches in the platform logs and in the admin activity audit logs */
+  platform: readonly LogSearchResult[];
+  admin: readonly LogSearchResult[];
+  /** one sentence per limit that was reached and per part that could not be read */
+  gaps: readonly string[];
 }
 
+const SEARCH_NAMES: Readonly<Record<string, string>> = {
+  trace: 'Kennungen (traceId)', ip: 'Netzwerkadressen', uid: 'Konten', incident: 'alle Änderungen rund um die Vorfälle', account: 'Konten und Netzwerkadressen',
+};
+const isCut = (r: LogSearchResult): boolean => !!(r.limit || r.error);
+function searchLine(r: LogSearchResult): string {
+  const state = r.error ? `unvollständig, Fehler ${code(r.error)}`
+    : r.limit ? `unvollständig, Obergrenze der ${r.limit === 'count' ? 'Anzahl' : 'Datenmenge'} erreicht, ältere fehlen` : 'ohne Abbruch gelesen';
+  return `- Suche nach ${SEARCH_NAMES[r.name] ?? r.name}: ${r.entries} Einträge, ${state}`;
+}
+const searchLines = (rs: readonly LogSearchResult[]): string => (rs.length ? rs.map(searchLine).join('\n') : '- Keine Suche: Es gab keine passende Angabe.');
+
+const nameOf = (s: { field: 'uid' | 'ip'; id: string }): string => `${s.field === 'uid' ? 'Konto' : 'Netzwerkadresse'} ${code(s.id)}`;
+
+/** The activities of the report without protection, by user, or by network when they name no user. */
+function unprotectedLines(activities: readonly ActivityInfo[]): string[] {
+  const groups = new Map<string, { name: string; count: number; first: string; last: string }>();
+  for (const a of activities) {
+    if (a.hold) continue;
+    const name = a.uid ? nameOf({ field: 'uid', id: a.uid }) : a.ip ? nameOf({ field: 'ip', id: a.ip }) : 'Ohne Konto und Netzwerkadresse';
+    const g = groups.get(name);
+    if (!g) groups.set(name, { name, count: 1, first: a.at, last: a.at });
+    else Object.assign(g, { count: g.count + 1, first: a.at < g.first ? a.at : g.first, last: a.at > g.last ? a.at : g.last });
+  }
+  return [...groups.values()].map((g) => `- ${g.name}: ${g.count}, von ${code(g.first)} bis ${code(g.last)}`);
+}
+
+function completeness(r: ReadmeInput): string {
+  const partly = r.subjects.filter((s) => s.read !== 'all');
+  const cut = r.gaps.length > 0 || partly.length > 0 || [...r.platform, ...r.admin].some(isCut);
+  return `${cut ? 'Dieser Bericht ist nicht vollständig. Was fehlt, steht in diesem Abschnitt.' : 'Keine Obergrenze wurde erreicht, und alle Teile konnten gelesen werden.'}
+${r.gaps.length ? `\n${r.gaps.map((g) => `- ${g}`).join('\n')}\n` : ''}
+### Aktivitäten
+
+${partly.length ? `Die Aktivitäten dieser Konten und Netzwerkadressen sind im Zeitraum nicht vollständig:
+
+${partly.map((s) => `- ${nameOf(s)}: ${s.read === 'since' ? `lückenlos nur für die Zeit nach ${code(s.since)}` : 'nicht gelesen'}`).join('\n')}`
+    : 'Die Aktivitäten aller beteiligten Konten und Netzwerkadressen wurden für den ganzen Zeitraum gelesen.'}
+
+Eine Aktivität ohne Schutz verliert nach 90 Tagen die Netzwerkadresse und das Gerät und wird nach einem Jahr gelöscht.
+Was vor diesem Bericht gelöscht wurde, fehlt hier, und eine Aktivität ohne Netzwerkadresse wird nur über das Konto gefunden.
+
+### Plattform-Protokolle
+
+${searchLines(r.platform)}
+
+Sie reichen höchstens 30 Tage zurück. Ältere Einträge liegen im Archiv der Protokolle und sind hier nicht enthalten.
+
+### Änderungen an der Infrastruktur
+
+${searchLines(r.admin)}
+
+Sie stammen aus dem Protokoll-Speicher _Required und reichen höchstens 400 Tage zurück. Gesucht wurde im Zeitraum nach den
+Anmeldeadressen der beteiligten Konten und nach den Netzwerkadressen. Bei Vorfällen, welche die Infrastruktur oder
+Zugangsdaten betreffen, kommen alle Änderungen von einer Stunde vor bis eine Stunde nach den verknüpften Aktivitäten dazu.`;
+}
+
+function protection(activities: readonly ActivityInfo[]): string {
+  const open = unprotectedLines(activities);
+  return `Beim Erstellen wurden die Vorfälle, ihre verknüpften Aktivitäten und die Aktivitäten ihrer Konten und Netzwerkadressen ab
+7 Tagen vor der ersten verknüpften Aktivität vor dem Löschen geschützt. Für zusätzlich angegebene Konten und
+Netzwerkadressen und für jene der verknüpften Aktivitäten gilt dieser Schutz nicht. Die Protokolle der Plattform sind in
+der Plattform nicht geschützt.
+
+${open.length ? `Diese Aktivitäten stehen im Bericht, sind in der Datenbank aber nicht geschützt und werden dort nach der üblichen Frist gelöscht:
+
+${open.join('\n')}` : 'Alle Aktivitäten in diesem Bericht waren beim Lesen geschützt.'}
+
+Diese ZIP-Datei wird im Speicher ein Jahr nach dem Erstellen gelöscht. Bewahre eine Kopie auf, wenn du sie länger brauchst.`;
+}
+
+const total = (rs: readonly LogSearchResult[]): number => rs.reduce((n, r) => n + r.entries, 0);
+
 export function readmeOf(r: ReadmeInput): string {
+  const uids = r.subjects.filter((s) => s.field === 'uid').map((s) => s.id);
+  const ips = r.subjects.filter((s) => s.field === 'ip').map((s) => s.id);
   return `# Forensik-Bericht
 
-Dieser Bericht enthält Personendaten. Gib ihn nur an Stellen weiter, die ihn für die Abklärung brauchen.
+Dieser Bericht enthält Personendaten. Gib ihn nur an Stellen weiter, die ihn für die Abklärung brauchen. In
+platform-logs.json stehen aufgerufene Adressen im Wortlaut. Sie können Zugangslinks enthalten, mit denen sich jemand
+ohne Anmeldung Zugriff verschaffen kann. Gib die ZIP-Datei deshalb nur mit Bedacht weiter.
 
 ## Umfang
 
 - Vorfälle: ${codes(r.eventKeys)}
 - Zeitraum: ${r.from} bis ${r.to}
-- Beteiligte Konten (${r.uids.length}): ${codes(r.uids)}
-- Beteiligte Netzwerkadressen (${r.ips.length}): ${codes(r.ips)}
-- Aktivitäten: ${r.activities}
-- Einträge aus den Plattform-Protokollen: ${r.logEntries}
+- Beteiligte Konten (${uids.length}): ${codes(uids)}
+- Beteiligte Netzwerkadressen (${ips.length}): ${codes(ips)}
+- Aktivitäten: ${r.activities.length}
+- Einträge aus den Plattform-Protokollen: ${total(r.platform)}
+- Änderungen an der Infrastruktur: ${total(r.admin)}
 - Erstellt am: ${r.generatedAt}
 - Erstellt durch: ${code(r.operator)} (uid des Betreibers)
 - Version des Regelkatalogs: ${RULE_CATALOGUE_VERSION}
 
 Beteiligt sind die Konten und Netzwerkadressen der Vorfälle und der mit ihnen verknüpften Aktivitäten sowie jene,
 die beim Erstellen zusätzlich angegeben wurden. Verknüpfte Aktivitäten sind auch dann enthalten, wenn sie ausserhalb
-des Zeitraums liegen. Vor dem Lesen wurden alle Vorfälle und die Aktivitäten ihrer Konten und Netzwerkadressen vor
-dem Löschen geschützt. Für zusätzlich angegebene Konten und Netzwerkadressen gilt dieser Schutz nicht.
+des Zeitraums liegen.
 
 ## Vollständigkeit
 
-${r.limits.length ? r.limits.map((l) => `- ${l}`).join('\n') : 'Keine Obergrenze wurde erreicht.'}
-${r.logError ? `\nDie Plattform-Protokolle konnten nicht vollständig gelesen werden (Fehler ${code(r.logError)}).\n` : ''}
-Die Plattform-Protokolle reichen höchstens 30 Tage zurück. Ältere Einträge liegen im Archiv der Protokolle, und
-Änderungen an der Infrastruktur liegen im Protokoll-Speicher _Required. Beide sind hier nicht enthalten.
+${completeness(r)}
+
+## Schutz vor dem Löschen
+
+${protection(r.activities)}
 
 ## Zeitangaben
 
@@ -110,12 +217,12 @@ Alle Zeiten sind UTC. Ausnahme: \`createdAt\` in events.json ist Schweizer Zeit 
 - summary.md: Zusammenfassung der Vorfälle
 - events.json: die Vorfälle mit allen Feldern
 - history.json: der Verlauf jedes Vorfalls und der Schreibsperre, mit dem Ergebnis der Prüfung
-- activity.json und activity.csv: alle Aktivitäten der beteiligten Konten und Netzwerkadressen, ungekürzt
+- activity.json und activity.csv: die gelesenen Aktivitäten der beteiligten Konten und Netzwerkadressen, mit allen Feldern
 - context.json: Rollen, Gruppenleitungen, Administratoren, Sicherheitseinstellungen, Stand der Regeln und Funktionen
-- platform-logs.json: Einträge aus den Protokollen der Plattform
+- platform-logs.json: Einträge aus den Protokollen der Plattform, unter \`adminActivity\` die Änderungen an der Infrastruktur
 - manifest.sha256: sha256 jeder Datei, prüfbar mit \`shasum -a 256 -c manifest.sha256\`
 
-In activity.csv steht vor Zellen, die mit = + - @, Tabulator oder Wagenrücklauf beginnen, ein Apostroph. So führt
+In activity.csv steht vor Zellen, die mit = + - @, Tabulator oder Zeilenumbruch beginnen, ein Apostroph. So führt
 eine Tabellenkalkulation sie nicht als Formel aus. Massgebend ist activity.json.
 
 ## Verlauf prüfen
@@ -162,7 +269,7 @@ function findingOf(e: EventRow): string {
 
 const checkText = (c: HistoryCheck): string => (c.ok ? 'unverändert' : `beschädigt ab Eintrag ${c.brokenAt}`);
 
-function eventSummary(e: EventRow, history: EventHistory | undefined, rows: ReadonlyMap<string, SecurityActivityModel>): string {
+function eventSummary(e: EventRow, history: EventHistory | undefined, rows: ReadonlyMap<string, ActivityInfo>): string {
   const linked = (Array.isArray(e.activityKeys) ? e.activityKeys : []).flatMap((k) => rows.get(k) ?? []);
   const ats = linked.map((a) => String(a.at ?? '')).filter(Boolean).sort();
   const actions = (history?.entries ?? []).filter(({ entry }) => ['action', 'legalHold', 'statusChanged', 'note', 'reportExported'].includes(entry.kind));
@@ -187,7 +294,7 @@ export interface SummaryInput {
   events: readonly EventRow[];
   histories: readonly EventHistory[];
   lockHistory: HistoryRead;
-  activities: readonly SecurityActivityModel[];
+  activities: readonly ActivityInfo[];
   uids: readonly string[];
 }
 

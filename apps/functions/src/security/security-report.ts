@@ -8,53 +8,57 @@
 // - The ZIP is for the operator only. storage-private.rules lets no client read `security-reports/`, and no other callable
 //   signs a path given by a client. The link in the answer is made here, after the operator check, and is valid for 5 minutes.
 // - The export is recorded as an activity without raising an event or counting towards the export rules (REPORT_FUNCTION).
-// - Every read has a limit (count, size, time), so the report fits into 1 GiB and 300 s; README.md names a limit that was reached.
+// - Time: the 300 s of the call are divided into steps (UNTIL), each with a fixed end since the start. Holds, histories and
+//   linked activities are needed: when their time is over the call fails. Activities, context and logs are then cut, and the
+//   README names what is missing. After UNTIL.zip no upload starts. Both failures are `deadline-exceeded`.
+// - Memory: rows and log entries are encoded one by one and counted in UTF-8 bytes; only the encoded form is kept, and it is
+//   released once the files are made.
+// - README.md names every user and network that was not read completely, every limit that was reached and every part that
+//   failed. It calls the report complete only when there is none of them.
+// - The file is deleted after one year by the nightly retention job.
 // - Logs carry no uid, IP address, path or content.
 import { isIP } from 'node:net';
 import { getFirestore } from 'firebase-admin/firestore';
-import type { DocumentSnapshot, Query } from 'firebase-admin/firestore';
+import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { SecurityActivityCollection, SecurityEventCollection, SecurityLockCollection, SecurityLockDocId } from '@okr/shared-models';
-import type { SecurityActivityModel } from '@okr/shared-models';
-import { chunk, checkAppCheckToken, OPERATOR_TENANT_ID } from '@okr/shared-util-functions';
+import { SecurityEventCollection, SecurityLockCollection, SecurityLockDocId } from '@okr/shared-models';
+import type { SecurityEventType } from '@okr/shared-models';
+import { checkAppCheckToken, OPERATOR_TENANT_ID } from '@okr/shared-util-functions';
 import { safeErrorCode } from '../_shared/error-code';
 import { onSecureCall } from '../_shared/secure-call';
 import { privateBucket } from '../_storage/private-bucket';
 import { recordActivity } from './activity';
+import { checkTime, within } from './deadline';
 import { REPORT_FUNCTION } from './export-decision';
-import { holdFrom, setLegalHold } from './handle-event';
+import { setLegalHolds } from './handle-event';
 import { appendHistoryAt, chainHeadOf, readHistory } from './history';
-import { readPlatformLogs } from './platform-logs';
+import { linkedKeys } from './hold-activities';
+import { readAdminLogs, readPlatformLogs } from './platform-logs';
+import type { LogRead } from './platform-logs';
+import { ActivityRows, MAX_ACTIVITIES, MAX_SUBJECTS, readLinked, readSubjects, subjectsOf } from './report-activities';
 import { reportContext } from './report-context';
-import { activityCsv, manifestOf, readmeOf, sha256, summaryOf } from './report-files';
-import type { EventHistory, EventRow } from './report-files';
+import { jsonArray, manifestOf, readmeOf, sha256, summaryOf } from './report-files';
+import type { ActivityInfo, EventHistory, EventRow } from './report-files';
 import { requireOperator } from './require-operator';
+import { REPORT_PREFIX } from './retention';
 import { originOf } from './server-export';
+import { zurichStoreDateTimeToIso } from './session-signals';
 
 const CF_NAME = REPORT_FUNCTION;
 const REGION = 'europe-west6';
-const PREFIX = 'security-reports/';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_WINDOW_MS = 400 * DAY_MS;
 const DEFAULT_LOOKBACK_MS = 7 * DAY_MS;
 const LINK_VALID_MS = 5 * 60 * 1000;
 const MAX_EVENTS = 20;
 const MAX_GIVEN = 50;
-/** users and networks whose activities are read; a distributed attack can name thousands */
-const MAX_SUBJECTS = 200;
 const MAX_TRACES = 1000;
-const MAX_ACTIVITIES = 20_000;
-/** characters of JSON kept in memory */
-const MAX_ACTIVITY_CHARS = 40_000_000;
-const PAGE_SIZE = 500;
-const PARALLEL = 10;
-/** after this time since the start of the call no further activities are read */
-const ACTIVITIES_UNTIL_MS = 150_000;
-/** the platform logs end by this time since the start, the rest of the 300 s is for the ZIP and the upload */
-const LOGS_UNTIL_MS = 220_000;
-const LOGS_MAX_MS = 60_000;
-const LOGS_MIN_MS = 5_000;
+/** end of each step, ms since the start of the call; the rest of the 300 s is for the link, the histories and the cleanup */
+export const UNTIL = { holds: 90_000, histories: 110_000, activities: 165_000, context: 185_000, adminLogs: 200_000, logs: 220_000, zip: 240_000, upload: 280_000 } as const;
+/** every change of the infrastructure this long before and after an event of INFRA_TYPES is in the report */
+const AROUND_MS = 60 * 60 * 1000;
+const INFRA_TYPES: readonly SecurityEventType[] = ['ransomware', 'infraChange', 'credentialChanged'];
 const DOC_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const ISO_UTC = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?Z$/;
 
@@ -129,118 +133,84 @@ async function loadEvents(eventKeys: readonly string[]): Promise<EventRow[]> {
   return snaps.map((s) => rowOf<EventRow>(s));
 }
 
-/** Collects activities, each once, until one of the limits is reached (`full`). */
-class ActivityRows {
-  public readonly rows = new Map<string, SecurityActivityModel>();
-  public full: 'count' | 'size' | undefined;
-  private chars = 0;
-
-  public add(snap: DocumentSnapshot): void {
-    if (this.full || this.rows.has(snap.id)) return;
-    if (this.rows.size >= MAX_ACTIVITIES) { this.full = 'count'; return; }
-    const row = rowOf<SecurityActivityModel>(snap);
-    this.chars += JSON.stringify(row).length;
-    if (this.chars > MAX_ACTIVITY_CHARS) { this.full = 'size'; return; }
-    this.rows.set(snap.id, row);
-  }
-}
-
-async function readLinked(events: readonly EventRow[], into: ActivityRows): Promise<void> {
-  const db = getFirestore();
-  const keys = [...new Set(events.flatMap((e) => (Array.isArray(e.activityKeys) ? e.activityKeys : [])))].filter((k) => typeof k === 'string' && DOC_ID.test(k));
-  for (const part of chunk(keys, PAGE_SIZE)) {
-    for (const snap of await db.getAll(...part.map((k) => db.collection(SecurityActivityCollection).doc(k)))) if (snap.exists) into.add(snap);
-  }
-}
-
-interface Subjects { uids: string[]; ips: string[]; capped: boolean }
-
-/** The users and networks of the request, the events and the linked activities, in this order. */
-function subjectsOf(req: ReportRequest, events: readonly EventRow[], linked: Iterable<SecurityActivityModel>): Subjects {
-  const uids = new Set(req.uids);
-  const ips = new Set(req.ips);
-  for (const row of [...events, ...linked]) {
-    for (const uid of [row.uid, 'impersonatedBy' in row ? row.impersonatedBy : '']) if (typeof uid === 'string' && DOC_ID.test(uid)) uids.add(uid);
-    if (typeof row.ip === 'string' && isIP(row.ip)) ips.add(row.ip); // never 'unknown': it would match everybody's
-  }
-  return { uids: [...uids].slice(0, MAX_SUBJECTS), ips: [...ips].slice(0, MAX_SUBJECTS), capped: uids.size > MAX_SUBJECTS || ips.size > MAX_SUBJECTS };
-}
-
-/**
- * The activities of all subjects in the window, newest first, one page per subject and round: a noisy network cannot
- * use up the limit before the others had their turn. True when the time ran out.
- */
-async function readActivities(s: Subjects, from: string, to: string, into: ActivityRows, deadlineMs: number): Promise<boolean> {
-  const col = getFirestore().collection(SecurityActivityCollection);
-  const base = [...s.uids.map((uid) => col.where('uid', '==', uid)), ...s.ips.map((ip) => col.where('ip', '==', ip))]
-    .map((q) => q.where('at', '>=', from).where('at', '<=', to).orderBy('at', 'desc').limit(PAGE_SIZE));
-  let open: { query: Query; next: Query }[] = base.map((query) => ({ query, next: query }));
-  while (open.length) {
-    const more: typeof open = [];
-    for (const part of chunk(open, PARALLEL)) {
-      if (into.full) return false;
-      if (Date.now() > deadlineMs) return true;
-      const snaps = await Promise.all(part.map((p) => p.next.get()));
-      for (const [i, snap] of snaps.entries()) {
-        snap.docs.forEach((d) => into.add(d));
-        if (snap.size === PAGE_SIZE) more.push({ query: part[i].query, next: part[i].query.startAfter(snap.docs[snap.size - 1]) });
-      }
-    }
-    open = more;
-  }
-  return false;
-}
-
-/** The given start, else 7 days before the first linked activity, at most 400 days before the end. */
-async function windowStart(req: ReportRequest, events: readonly EventRow[]): Promise<{ from: string; capped: boolean }> {
+/** The given start, else the earliest start of a hold, at most 400 days before the end. */
+function windowStart(req: ReportRequest, holdStarts: readonly string[]): { from: string; capped: boolean } {
   if (req.from) return { from: req.from, capped: false };
-  const starts = await Promise.all(events.map((e) => holdFrom(e)));
   const to = Date.parse(req.to);
-  const wanted = Math.min(...starts.map((s) => Date.parse(s)), to - DEFAULT_LOOKBACK_MS);
+  const wanted = Math.min(...holdStarts.map((s) => Date.parse(s)), to - DEFAULT_LOOKBACK_MS);
   const from = Math.max(wanted, to - MAX_WINDOW_MS);
   return { from: new Date(from).toISOString(), capped: from > wanted };
 }
 
+/** For each event that concerns the infrastructure: from one hour before its first to one hour after its last activity. */
+function timesAround(events: readonly EventRow[], activities: readonly ActivityInfo[]): { from: string; to: string }[] {
+  const at = new Map(activities.map((a) => [a.okey, Date.parse(a.at)]));
+  return events.filter((e) => INFRA_TYPES.includes(e.type)).flatMap((e) => {
+    const times = [...linkedKeys(e).map((k) => at.get(k) ?? NaN), Date.parse(zurichStoreDateTimeToIso(String(e.createdAt ?? '')))].filter((ms) => !Number.isNaN(ms));
+    return times.length ? [{ from: new Date(Math.min(...times) - AROUND_MS).toISOString(), to: new Date(Math.max(...times) + AROUND_MS).toISOString() }] : [];
+  });
+}
+
+/** Login addresses of the accounts, and the principals and login names that the events and their activities name. */
+const addressesOf = (emails: readonly string[], rows: readonly { loginName: string; details?: { principal?: string } }[]): string[] =>
+  [...new Set([...emails, ...rows.flatMap((r) => [r.loginName, r.details?.principal ?? ''])].filter((v) => typeof v === 'string' && v.includes('@')))];
+
 /*-------------------------------- the ZIP --------------------------------*/
 
-/** One array element per line: readable, and small enough for 20 000 of them. */
-const jsonLines = (rows: readonly unknown[]): Buffer => Buffer.from(rows.length ? `[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]\n` : '[]\n');
 const json = (value: unknown): Buffer => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
 
+/** platform-logs.json: one log entry per line; the admin activity audit logs have their own list. */
+function logsJson(from: string, to: string, platform: LogRead, admin: LogRead): Buffer {
+  return Buffer.concat([
+    Buffer.from(`{"from":${JSON.stringify(from)},"to":${JSON.stringify(to)},"searches":${JSON.stringify(platform.searches)},"entries":`), jsonArray(platform.entries),
+    Buffer.from(`,"adminActivity":{"searches":${JSON.stringify(admin.searches)},"entries":`), jsonArray(admin.entries), Buffer.from('}}\n'),
+  ]);
+}
+
 /** Reads everything and gives the files of the report. The holds are set already. */
-async function buildFiles(req: ReportRequest, operator: string, startMs: number): Promise<Map<string, Buffer>> {
+async function buildFiles(req: ReportRequest, operator: string, holdStarts: readonly string[], startMs: number): Promise<Map<string, Buffer>> {
   const db = getFirestore();
-  const events = await loadEvents(req.eventKeys);
-  const window = await windowStart(req, events);
-  const found = new ActivityRows();
-  await readLinked(events, found);
-  const subjects = subjectsOf(req, events, found.rows.values());
-  const outOfTime = await readActivities(subjects, window.from, req.to, found, startMs + ACTIVITIES_UNTIL_MS);
-  const activities = [...found.rows.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.okey < b.okey ? -1 : 1));
-  const traces = [...new Set(activities.map((a) => a.traceId).filter(Boolean))];
-
+  const needed = startMs + UNTIL.histories;
+  const events = await within(needed, () => loadEvents(req.eventKeys));
+  const window = windowStart(req, holdStarts);
   const histories: EventHistory[] = [];
-  for (const { okey } of events) histories.push({ eventKey: okey, ...(await readHistory(db.collection(SecurityEventCollection).doc(okey))) });
-  const lockHistory = await readHistory(db.collection(SecurityLockCollection).doc(SecurityLockDocId), { headOnOwner: false });
-  const context = await reportContext(subjects.uids, events.flatMap((e) => (Array.isArray(e.tenants) ? e.tenants : [])));
-  const logs = await readPlatformLogs({
-    uids: subjects.uids, ips: subjects.ips, traceIds: traces.slice(0, MAX_TRACES), from: window.from, to: req.to,
-    timeoutMs: Math.max(LOGS_MIN_MS, Math.min(LOGS_MAX_MS, startMs + LOGS_UNTIL_MS - Date.now())),
-  });
+  for (const { okey } of events) histories.push({ eventKey: okey, ...(await within(needed, () => readHistory(db.collection(SecurityEventCollection).doc(okey)))) });
+  const lockHistory = await within(needed, () => readHistory(db.collection(SecurityLockCollection).doc(SecurityLockDocId), { headOnOwner: false }));
 
-  const limits = [
+  const rows = new ActivityRows();
+  const gone = await readLinked(events, rows, needed);
+  const linkedFull = rows.full !== undefined;
+  const linked = rows.infos();
+  const subjects = subjectsOf(req, events, linked);
+  const { states, outOfTime } = await readSubjects(subjects, window.from, req.to, rows, startMs + UNTIL.activities);
+  const full = rows.full;
+  const { infos: activities, json: activityJson, csv: activityCsv } = rows.take();
+
+  const uids = subjects.uids.slice(0, MAX_SUBJECTS);
+  const ips = subjects.ips.slice(0, MAX_SUBJECTS);
+  const context = await reportContext(uids, events.flatMap((e) => (Array.isArray(e.tenants) ? e.tenants : [])), startMs + UNTIL.context);
+  const admin = await readAdminLogs({
+    emails: addressesOf(context.emails, [...events, ...linked]), ips, from: window.from, to: req.to, around: timesAround(events, activities), untilMs: startMs + UNTIL.adminLogs,
+  });
+  const traces = [...new Set(activities.map((a) => a.traceId).filter(Boolean).reverse())]; // the newest first: the logs go back 30 days only
+  const platform = await readPlatformLogs({ uids, ips, traceIds: traces.slice(0, MAX_TRACES), from: window.from, to: req.to, untilMs: startMs + UNTIL.logs });
+
+  const gaps = [
     ...(window.capped ? ['Der Zeitraum wurde auf 400 Tage begrenzt.'] : []),
-    ...(subjects.capped ? [`Es wurden nur ${MAX_SUBJECTS} Konten und ${MAX_SUBJECTS} Netzwerkadressen berücksichtigt.`] : []),
-    ...(found.full === 'count' ? ['Die Obergrenze von 20 000 Aktivitäten wurde erreicht. Ältere fehlen.'] : []),
-    ...(found.full === 'size' ? ['Die Obergrenze für die Datenmenge der Aktivitäten wurde erreicht. Ältere fehlen.'] : []),
-    ...(outOfTime ? ['Die Zeit zum Lesen der Aktivitäten lief ab. Ältere fehlen.'] : []),
-    ...(traces.length > MAX_TRACES ? [`Die Plattform-Protokolle wurden nur nach ${MAX_TRACES} Kennungen (traceId) durchsucht.`] : []),
-    ...(logs.truncated && !logs.error ? ['Die Obergrenze der Plattform-Protokolle (5000 Einträge oder Datenmenge) wurde erreicht. Weitere fehlen.'] : []),
+    ...(gone ? [`Verknüpfte Aktivitäten, die es nicht mehr gibt: ${gone}.`] : []),
+    ...(linkedFull ? ['Die Obergrenze für die Datenmenge der Aktivitäten wurde schon bei den verknüpften erreicht. Ein Teil von ihnen fehlt.'] : []),
+    ...(subjects.uids.length > MAX_SUBJECTS ? [`Nur die ersten ${MAX_SUBJECTS} Konten wurden gelesen, auch für context.json und platform-logs.json.`] : []),
+    ...(subjects.ips.length > MAX_SUBJECTS ? [`Nur die ersten ${MAX_SUBJECTS} Netzwerkadressen wurden gelesen, auch für platform-logs.json.`] : []),
+    ...(full === 'count' ? [`Die Obergrenze von ${MAX_ACTIVITIES / 1000} 000 Aktivitäten wurde erreicht.`] : []),
+    ...(full === 'size' ? ['Die Obergrenze für die Datenmenge der Aktivitäten wurde erreicht.'] : []),
+    ...(outOfTime ? ['Die Zeit zum Lesen der Aktivitäten lief ab.'] : []),
+    ...(traces.length > MAX_TRACES ? [`Die Plattform-Protokolle wurden nur nach den neusten ${MAX_TRACES} Kennungen (traceId) durchsucht.`] : []),
+    ...context.gaps.map((g) => `context.json, ${g}`),
   ];
   const files = new Map<string, Buffer>([
     ['README.md', Buffer.from(readmeOf({
-      eventKeys: req.eventKeys, operator, generatedAt: new Date().toISOString(), from: window.from, to: req.to, uids: subjects.uids, ips: subjects.ips,
-      activities: activities.length, logEntries: logs.entries.length, limits, ...(logs.error ? { logError: logs.error } : {}),
+      eventKeys: req.eventKeys, operator, generatedAt: new Date().toISOString(), from: window.from, to: req.to, subjects: states, activities,
+      platform: platform.searches, admin: admin.searches, gaps,
     }))],
     ['summary.md', Buffer.from(summaryOf({ events, histories, lockHistory, activities, uids: subjects.uids }))],
     ['events.json', json(events)],
@@ -248,19 +218,21 @@ async function buildFiles(req: ReportRequest, operator: string, startMs: number)
       events: histories.map(({ eventKey, check, head, entries }) => ({ eventKey, check, historyCount: head.count, historyHash: head.hash, entries })),
       lock: { check: lockHistory.check, entries: lockHistory.entries },
     })],
-    ['activity.json', jsonLines(activities)],
-    ['activity.csv', Buffer.from(activityCsv(activities))],
-    ['context.json', json(context)],
-    ['platform-logs.json', json({ from: window.from, to: req.to, ...logs })],
+    ['activity.json', activityJson],
+    ['activity.csv', activityCsv],
+    ['context.json', json(context.data)],
+    ['platform-logs.json', logsJson(window.from, req.to, platform, admin)],
   ]);
   files.set('manifest.sha256', Buffer.from(manifestOf(files)));
   return files;
 }
 
-async function zipOf(files: ReadonlyMap<string, Buffer>): Promise<Buffer> {
+/** Empties `files`. */
+async function zipOf(files: Map<string, Buffer>): Promise<Buffer> {
   const { default: JSZip } = await import('jszip'); // only this function needs it: not part of the cold start
   const zip = new JSZip();
   for (const [name, data] of files) zip.file(name, data);
+  files.clear();
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
@@ -279,16 +251,21 @@ async function recordInHistories(eventKeys: readonly string[], operator: string,
   });
 }
 
-/** Uploads the ZIP, makes the link and writes the histories. Whatever fails, no file stays behind. */
-async function store(zip: Buffer, req: ReportRequest, operator: string): Promise<ExportSecurityReportResponse> {
+/**
+ * Uploads the ZIP, makes the link and writes the histories. Whatever fails, the file is deleted. An upload given up for lack
+ * of time can still arrive after that: no history names such a file, and the nightly retention deletes it with the others.
+ */
+async function store(zip: Buffer, req: ReportRequest, operator: string, untilMs: number): Promise<ExportSecurityReportResponse> {
   const hash = sha256(zip);
   const name = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}_${hash.slice(0, 16)}.zip`;
-  const path = `${PREFIX}${name}`;
+  const path = `${REPORT_PREFIX}${name}`;
   const file = privateBucket().file(path);
   try {
-    await file.save(zip, { contentType: 'application/zip', resumable: false, metadata: { cacheControl: 'private, no-store' }, preconditionOpts: { ifGenerationMatch: 0 } });
+    await within(untilMs, () => file.save(zip, {
+      contentType: 'application/zip', resumable: false, metadata: { cacheControl: 'private, no-store' }, preconditionOpts: { ifGenerationMatch: 0 },
+    }));
     const expires = Date.now() + LINK_VALID_MS;
-    const [downloadUrl] = await file.getSignedUrl({ action: 'read', expires, responseDisposition: `attachment; filename="forensik-bericht_${name}"` });
+    const [downloadUrl] = await file.getSignedUrl({ version: 'v4', action: 'read', expires, responseDisposition: `attachment; filename="forensik-bericht_${name}"` });
     await recordInHistories(req.eventKeys, operator, { sha256: hash, path, sizeBytes: String(zip.length) });
     return { path, sha256: hash, sizeBytes: zip.length, downloadUrl, expiresAt: new Date(expires).toISOString() };
   } catch (error) {
@@ -310,13 +287,14 @@ export const exportSecurityReport = onSecureCall(CF_NAME, {
   await loadEvents(req.eventKeys); // refuses an unknown event before any hold is set
   let step = 'hold';
   try {
-    for (const eventKey of req.eventKeys) await setLegalHold(eventKey, operator);
+    const { starts } = await setLegalHolds(req.eventKeys, operator, start + UNTIL.holds);
     step = 'read';
-    const files = await buildFiles(req, operator, start);
+    const files = await buildFiles(req, operator, starts, start);
     step = 'zip';
     const zip = await zipOf(files);
+    checkTime(start + UNTIL.zip);
     step = 'store';
-    const res = await store(zip, req, operator);
+    const res = await store(zip, req, operator, start + UNTIL.upload);
     await recordActivity({
       type: 'export', tenants: [OPERATOR_TENANT_ID], uid: operator, ...originOf(request.rawRequest), functionName: CF_NAME, target: res.path,
       details: { kind: 'zip', feature: 'security', pii: 'true' },
@@ -324,7 +302,9 @@ export const exportSecurityReport = onSecureCall(CF_NAME, {
     logger.info(`${CF_NAME}: ${req.eventKeys.length} events, ${res.sizeBytes} bytes`);
     return res;
   } catch (error) {
-    logger.error(`${CF_NAME}: failed at step ${step}`, { errorCode: safeErrorCode(error) });
+    const errorCode = safeErrorCode(error);
+    logger.error(`${CF_NAME}: failed at step ${step}`, { errorCode });
+    if (errorCode === 'deadline-exceeded') throw new HttpsError(errorCode, 'the report took too long');
     throw new HttpsError('internal', 'the report could not be created');
   }
 });

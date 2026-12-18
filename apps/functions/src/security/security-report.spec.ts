@@ -106,7 +106,7 @@ describe('exportSecurityReport: the file', () => {
     expect(Object.keys(files).sort()).toEqual([...FILES, 'manifest.sha256'].sort());
     expect(files['manifest.sha256'].trimEnd().split('\n').sort()).toEqual(FILES.map((f) => `${sha(files[f])}  ${f}`).sort());
     expect(bucket.save).toHaveBeenCalledWith(res.path, expect.objectContaining({ contentType: 'application/zip', preconditionOpts: { ifGenerationMatch: 0 } }));
-    expect(bucket.sign).toHaveBeenCalledWith(res.path, expect.objectContaining({ action: 'read', expires: Date.parse('2026-12-14T10:20:00.000Z') }));
+    expect(bucket.sign).toHaveBeenCalledWith(res.path, expect.objectContaining({ version: 'v4', action: 'read', expires: Date.parse('2026-12-14T10:20:00.000Z') }));
   });
 
   it('holds the activities of the involved users and networks in the window, once each, oldest first', async () => {
@@ -137,10 +137,10 @@ describe('exportSecurityReport: the file', () => {
   });
 
   it('defuses formulas in the CSV and quotes separators', async () => {
-    activity('a1', '2026-12-14T10:00:00.000Z', { loginName: '=HYPERLINK("http://x","y")', userAgent: '+1', functionName: '-1', appVersion: '@a', country: '\tx', asnOrg: '\rx', target: 'a,"b"\nc' });
+    activity('a1', '2026-12-14T10:00:00.000Z', { loginName: '=HYPERLINK("http://x","y")', userAgent: '+1', functionName: '-1', appVersion: '@a', country: '\tx', asnOrg: '\rx', sessionKey: '\n=1', target: 'a,"b"\nc' });
     const csv = (await open(await call({ eventKeys: ['ev1'] })))['activity.csv'];
     expect(csv).toContain(`"'=HYPERLINK(""http://x"",""y"")"`);
-    for (const cell of [`"'+1"`, `"'-1"`, `"'@a"`, `"'\tx"`, `"'\rx"`, `"a,""b""\nc"`]) expect(csv).toContain(cell);
+    for (const cell of [`"'+1"`, `"'-1"`, `"'@a"`, `"'\tx"`, `"'\rx"`, `"'\n=1"`, `"a,""b""\nc"`]) expect(csv).toContain(cell);
   });
 
   it('carries histories that verify, the one of the lock included', async () => {
@@ -183,9 +183,15 @@ describe('exportSecurityReport: the file', () => {
   it('is complete, with the error noted, when the platform logs and the rules release cannot be read', async () => {
     fetchMock.mockImplementation(async () => new Response('no', { status: 403 }));
     const files = await open(await call({ eventKeys: ['ev1'] }));
-    expect(JSON.parse(files['platform-logs.json'])).toMatchObject({ error: '403', entries: [] });
+    expect(JSON.parse(files['platform-logs.json'])).toEqual({
+      from: '2026-12-07T10:00:00.000Z', to: '2026-12-14T10:15:00.000Z', entries: [],
+      searches: [{ name: 'ip', entries: 0, error: '403' }, { name: 'uid', entries: 0, error: '403' }],
+      adminActivity: { entries: [], searches: [{ name: 'account', entries: 0, error: '403' }] },
+    });
     expect(JSON.parse(files['context.json'])).toMatchObject({ rulesReleases: { error: '403' } });
-    expect(files['README.md']).toContain('403');
+    expect(files['README.md']).toContain('Dieser Bericht ist nicht vollständig');
+    expect(files['README.md']).toContain('Suche nach Konten: 0 Einträge, unvollständig, Fehler `403`');
+    expect(files['README.md']).toContain('Stand der Regeln: konnte nicht gelesen werden (Fehler 403)');
   });
 
   it('says in the README which limit was reached', async () => {
@@ -195,7 +201,132 @@ describe('exportSecurityReport: the file', () => {
     const files = await open(await call({ eventKeys: ['ev1'] }));
     expect(JSON.parse(files['activity.json'])).toHaveLength(20_000);
     expect(files['README.md']).toContain('20 000 Aktivitäten');
+    expect(files['README.md']).not.toContain('Keine Obergrenze wurde erreicht');
   }, 60_000);
+});
+
+describe('exportSecurityReport: what is missing or not protected', () => {
+  const readme = async (data: unknown): Promise<string> => (await open(await call(data)))['README.md'];
+  const T0 = Date.parse('2026-12-14T10:15:00.000Z');
+  /** Sets the clock to `seconds` after the start as soon as `when` is true for a query. */
+  const jump = (seconds: number, when: (q: FakeQuery) => boolean): void => {
+    const get = FakeQuery.prototype.get;
+    vi.spyOn(FakeQuery.prototype, 'get').mockImplementation(function (this: FakeQuery) {
+      if (when(this)) vi.setSystemTime(T0 + seconds * 1000);
+      return get.call(this);
+    });
+  };
+  const isHeld = (k: string): boolean => db.dump(eventPath(k))?.['legalHold'] === true;
+
+  it('reads every user before a noisy one gets more, and names the noisy one with the time from which it is complete', async () => {
+    for (let i = 0; i < 20_100; i++) activity(`m${i}`, new Date(Date.parse('2026-12-12T00:00:00.000Z') + i).toISOString());
+    activity('q1', '2026-12-08T00:00:00.000Z', { uid: 'u2', ip: '' });
+    const files = await open(await call({ eventKeys: ['ev1'], uids: ['u2'] }));
+    const rows = JSON.parse(files['activity.json']) as { okey: string; at: string }[];
+    expect(rows.map((r) => r.okey)).toContain('q1');
+    const since = /Konto `u1`: lückenlos nur für die Zeit nach `([^`]+)`/.exec(files['README.md'])?.[1] ?? '';
+    expect(since > '2026-12-12T00:00:00.000Z').toBe(true);
+    const all = Array.from({ length: 20_100 }, (_, i) => new Date(Date.parse('2026-12-12T00:00:00.000Z') + i).toISOString());
+    expect(rows.filter((r) => r.okey.startsWith('m') && r.at > since)).toHaveLength(all.filter((at) => at > since).length);
+    expect(files['README.md']).toContain('Dieser Bericht ist nicht vollständig');
+    expect(files['README.md']).not.toMatch(/Konto `u2`: (lückenlos|nicht gelesen)/);
+  }, 60_000);
+
+  it('reads at most 200 networks and names the others as not read', async () => {
+    const keys = Array.from({ length: 200 }, (_, i) => `n${i}`);
+    keys.forEach((k, i) => activity(k, '2026-12-14T09:00:00.000Z', { uid: '', ip: `192.0.2.${i}` }));
+    event('ev1', { activityKeys: keys });
+    const text = await readme({ eventKeys: ['ev1'] });
+    expect(text).toContain('Nur die ersten 200 Netzwerkadressen wurden gelesen');
+    expect(text).toContain('Netzwerkadresse `192.0.2.199`: nicht gelesen');
+    expect(text).not.toContain('Netzwerkadresse `192.0.2.198`: nicht gelesen');
+  });
+
+  it('counts the size in UTF-8 bytes and says that it was reached', async () => {
+    const details = { text: '日'.repeat(100_000) };
+    for (let i = 0; i < 130; i++) activity(`s${i}`, `2026-12-13T10:00:00.${String(i).padStart(3, '0')}Z`, { details });
+    const files = await open(await call({ eventKeys: ['ev1'] }));
+    const bytes = Buffer.byteLength(files['activity.json']) + Buffer.byteLength(files['activity.csv']);
+    expect(bytes).toBeLessThan(50_100_000);
+    expect(bytes).toBeGreaterThan(49_000_000);
+    expect(files['README.md']).toContain('Obergrenze für die Datenmenge der Aktivitäten');
+    expect(files['README.md']).toContain('Konto `u1`: lückenlos nur für die Zeit nach');
+  }, 60_000);
+
+  it('cuts the activities when their time is over, and still gives a report that says so', async () => {
+    let reads = 0;
+    jump(170, (q) => isHeld('ev1') && q.path === SecurityActivityCollection && ++reads === 1);
+    for (let i = 0; i < 600; i++) activity(`m${i}`, new Date(Date.parse('2026-12-12T00:00:00.000Z') + i).toISOString());
+    const text = await readme({ eventKeys: ['ev1'] });
+    expect(text).toContain('Die Zeit zum Lesen der Aktivitäten lief ab');
+    expect(text).toMatch(/Konto `u1`: (lückenlos nur|nicht gelesen)/);
+  });
+
+  it('starts no upload after 240 s and says so with the code the page knows', async () => {
+    fetchMock.mockImplementation(async () => { vi.setSystemTime(T0 + 241_000); return new Response('{}', { status: 200 }); });
+    await expect(call({ eventKeys: ['ev1'] })).rejects.toMatchObject({ code: 'deadline-exceeded' });
+    expect(bucket.save).not.toHaveBeenCalled();
+    expect(historyOf(eventPath('ev1')).map((h) => h.kind)).toEqual(['legalHold']);
+  });
+
+  it('reads nothing for the report when the holds take too long', async () => {
+    jump(100, (q) => q.path === SecurityActivityCollection);
+    await expect(call({ eventKeys: ['ev1'] })).rejects.toMatchObject({ code: 'deadline-exceeded' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(bucket.save).not.toHaveBeenCalled();
+  });
+
+  it('gives the rest of the context when its time is over', async () => {
+    jump(190, (q) => q.path === GroupCollection);
+    const files = await open(await call({ eventKeys: ['ev1'] }));
+    expect(JSON.parse(files['context.json'])).toMatchObject({ tenants: { error: 'deadline-exceeded' } });
+    expect(files['README.md']).toContain('context.json, Mandanten: konnte nicht gelesen werden (Fehler deadline-exceeded)');
+  });
+
+  it('names a list of the context that was cut', async () => {
+    for (let i = 0; i < 200; i++) db.seed(`${UserCollection}/more${i}`, { tenants: ['scs'], roles: { admin: true } });
+    const files = await open(await call({ eventKeys: ['ev1'] }));
+    expect((JSON.parse(files['context.json']) as { tenants: { admins: unknown[] }[] }).tenants[0].admins).toHaveLength(200);
+    expect(files['README.md']).toContain('context.json, Administratoren des Mandanten `scs`: Es gibt mehr als 200, nur 200 sind enthalten');
+  });
+
+  it('names linked activities that no longer exist', async () => {
+    event('ev1', { activityKeys: ['a1', 'gone'] });
+    expect(await readme({ eventKeys: ['ev1'] })).toContain('Verknüpfte Aktivitäten, die es nicht mehr gibt: 1');
+  });
+
+  it('protects a linked activity of somebody else, and names who and when is in the report without protection', async () => {
+    event('ev1', { activityKeys: ['a1', 'b1'] });
+    activity('b2', '2026-12-12T10:00:00.000Z', { uid: 'u2', ip: '' });
+    activity('b3', '2026-12-11T10:00:00.000Z', { uid: '', ip: '192.0.2.1' });
+    const text = await readme({ eventKeys: ['ev1'] });
+    expect(db.dump(`${SecurityActivityCollection}/b1`)?.['hold']).toBe(true);
+    expect(text).toContain('- Konto `u2`: 1, von `2026-12-12T10:00:00.000Z` bis `2026-12-12T10:00:00.000Z`');
+    expect(text).toContain('- Netzwerkadresse `192.0.2.1`: 1, von `2026-12-11T10:00:00.000Z`');
+    expect(text).not.toContain('- Konto `u1`: 2, von');
+  });
+
+  it('warns about access links and says when the file is deleted', async () => {
+    const text = await readme({ eventKeys: ['ev1'] });
+    expect(text).toContain('Zugangslinks');
+    expect(text).toContain('ein Jahr nach dem Erstellen gelöscht');
+    expect(text).toContain('Alle Aktivitäten in diesem Bericht waren beim Lesen geschützt.');
+  });
+
+  it('reads the admin activity audit logs of the accounts, and all of them around an infrastructure event', async () => {
+    const required = (): string[] => fetchMock.mock.calls.map(([, init]) => String((init as RequestInit | undefined)?.body ?? ''))
+      .filter((b) => b.includes('_Required')).map((b) => (JSON.parse(b) as { filter: string }).filter);
+    await call({ eventKeys: ['ev1'] });
+    expect(required()).toEqual([expect.stringContaining('principalEmail="anna@x.ch"')]);
+    fetchMock.mockClear();
+    event('ev2', { type: 'infraChange', createdAt: '20261214100000', uid: '', ip: '', loginName: '', activityKeys: ['c1'] });
+    activity('c1', '2026-12-14T08:00:00.000Z', { type: 'infraChange', uid: '', ip: '', loginName: 'dev@x.ch', details: { principal: 'sa@p1.iam.gserviceaccount.com' } });
+    const files = await open(await call({ eventKeys: ['ev2'] }));
+    expect(required()[0]).toContain('(timestamp>="2026-12-14T07:00:00.000Z" AND timestamp<="2026-12-14T10:00:00.000Z")');
+    expect(required()[1]).toContain('principalEmail="sa@p1.iam.gserviceaccount.com"');
+    expect(JSON.parse(files['platform-logs.json'])).toMatchObject({ adminActivity: { entries: [{ insertId: 'i1' }], searches: [{ name: 'incident', entries: 1 }, { name: 'account', entries: 0 }] } });
+    expect(files['README.md']).toContain('- Änderungen an der Infrastruktur: 1');
+  });
 });
 
 describe('exportSecurityReport: the order of things', () => {
@@ -257,6 +388,17 @@ describe('exportSecurityReport: the order of things', () => {
     expect(two.path).not.toBe(one.path);
     expect(bucket.files.size).toBe(2);
     expect(historyOf(eventPath('ev1')).filter((h) => h.kind === 'reportExported')).toHaveLength(2);
+    expect(await verifyHistory('ev1')).toEqual({ ok: true });
+  });
+
+  it('a second report also holds what was recorded since the first hold', async () => {
+    await call({ eventKeys: ['ev1'] });
+    vi.setSystemTime(new Date('2026-12-14T11:00:00.000Z'));
+    activity('a9', '2026-12-14T10:30:00.000Z');
+    const files = await open(await call({ eventKeys: ['ev1'] }));
+    expect(db.dump(`${SecurityActivityCollection}/a9`)?.['hold']).toBe(true);
+    expect((JSON.parse(files['activity.json']) as { okey: string; hold: boolean }[]).find((r) => r.okey === 'a9')?.hold).toBe(true);
+    expect(historyOf(eventPath('ev1')).map((h) => h.kind)).toEqual(['legalHold', 'reportExported', 'legalHold', 'reportExported']);
   });
 
   it('deletes the file and fails when one history entry cannot be written, and leaves no entry behind', async () => {

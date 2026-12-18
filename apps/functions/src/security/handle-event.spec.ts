@@ -3,7 +3,7 @@ import {
   KnownNetworksCollection, SecurityActivityCollection, SecurityEventCollection, SecurityEventHistoryCollection, SessionCollection, UserCollection,
 } from '@okr/shared-models';
 import type { SecurityEventHistoryEntry } from '@okr/shared-models';
-import { FakeFirestore } from './testing/firestore-fake';
+import { FakeFirestore, FakeQuery } from './testing/firestore-fake';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
@@ -12,8 +12,9 @@ const authMock = vi.hoisted(() => ({ revokeRefreshTokens: vi.fn(), updateUser: v
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
 
 import { appendHistory } from './history';
-import { processSecurityEvent, setLegalHold, HOLD_LOOKBACK_MS } from './handle-event';
+import { processSecurityEvent, setLegalHolds } from './handle-event';
 import type { HandleSecurityEventAction, HandleSecurityEventCall } from './handle-event';
+import { HOLD_LOOKBACK_MS } from './hold-activities';
 
 const OPERATOR = 'op1';
 const EVENT = 'ev1';
@@ -257,10 +258,10 @@ describe('handleSecurityEvent', () => {
   });
 });
 
-describe('setLegalHold (also used by the forensic report)', () => {
+describe('setLegalHolds (for the forensic report)', () => {
   it('holds the event and its activities like the action, with one history entry', async () => {
     activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
-    await setLegalHold(EVENT, OPERATOR);
+    await setLegalHolds([EVENT], OPERATOR, Infinity);
     expect(held()).toEqual(['a1']);
     expect(event()['legalHold']).toBe(true);
     expect(history()).toEqual([expect.objectContaining({ by: OPERATOR, kind: 'legalHold', text: 'Beweise gesichert', details: expect.objectContaining({ hold: 'set' }) })]);
@@ -268,11 +269,77 @@ describe('setLegalHold (also used by the forensic report)', () => {
 
   it('holds more activities than one page of the query', async () => {
     for (let i = 0; i < 1200; i++) activity(`m${i}`, '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
-    await setLegalHold(EVENT, OPERATOR);
+    await setLegalHolds([EVENT], OPERATOR, Infinity);
     expect(held()).toHaveLength(1200);
   });
 
   it('fails for an unknown event', async () => {
-    await expect(setLegalHold('nope', OPERATOR)).rejects.toMatchObject({ code: 'not-found' });
+    await expect(setLegalHolds(['nope'], OPERATOR, Infinity)).rejects.toMatchObject({ code: 'not-found' });
+  });
+
+  it('reads a user and a network that two events share once, over the widest window', async () => {
+    db.seed(`${SecurityEventCollection}/ev2`, {
+      tenants: ['scs'], createdAt: '20261210110000', status: 'open', uid: 'u1', ip: '203.0.113.5', activityKeys: [], legalHold: false, historyCount: 0, historyHash: '',
+    });
+    activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    activity('a2', '2026-12-04T10:10:00.000Z', 'u1', '203.0.113.5'); // only in the window of ev2
+    const get = vi.spyOn(FakeQuery.prototype, 'get');
+    const res = await setLegalHolds([EVENT, 'ev2'], OPERATOR, Infinity);
+    expect(get.mock.contexts.filter((q) => (q as FakeQuery).path === SecurityActivityCollection)).toHaveLength(2); // one per user, one per network
+    expect(held()).toEqual(['a1', 'a2']);
+    expect(res).toEqual({ starts: ['2026-12-07T10:10:00.000Z', '2026-12-03T10:00:00.000Z'], to: '2026-12-14T10:15:00.000Z' });
+    expect(history()[0].details).toMatchObject({ activities: '1' });
+    expect(db.dump(`${SecurityEventCollection}/ev2`)).toMatchObject({ legalHold: true, historyCount: 1 });
+  });
+
+  it('gives up with its own code when the time is over, and says so in the history', async () => {
+    for (let i = 0; i < 900; i++) activity(`m${i}`, '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    const until = Date.now() + 60_000;
+    const batch = db.batch.bind(db);
+    vi.spyOn(db, 'batch').mockImplementation(() => { vi.setSystemTime(until); return batch(); }); // the first batch takes all the time
+    await expect(setLegalHolds([EVENT], OPERATOR, until)).rejects.toMatchObject({ code: 'deadline-exceeded' });
+    expect(held()).toHaveLength(400);
+    expect(history()).toEqual([expect.objectContaining({ details: expect.objectContaining({ outcome: 'partial', errorCode: 'deadline-exceeded' }) })]);
+  });
+});
+
+describe('what a legal hold covers', () => {
+  const other = (over: Record<string, unknown> = {}): void => db.seed(`${SecurityEventCollection}/ev2`, {
+    tenants: ['scs'], createdAt: '20261214110000', status: 'open', uid: '', ip: '', activityKeys: ['x1'], legalHold: true, ...over,
+  });
+
+  it('holds the linked activities of other users and networks, and releases them', async () => {
+    db.tamper(eventPath, { activityKeys: ['a1', 'x1', 'gone'] });
+    activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    activity('x1', '2026-12-14T10:11:00.000Z', 'u7', '192.0.2.9');
+    await processSecurityEvent(call('legalHold'));
+    expect(held()).toEqual(['a1', 'x1']);
+    await processSecurityEvent(call('releaseHold'));
+    expect(held()).toEqual([]);
+  });
+
+  it('keeps a linked activity that another held event links too', async () => {
+    db.tamper(eventPath, { activityKeys: ['x1'] });
+    activity('x1', '2026-12-14T10:11:00.000Z', 'u7', '192.0.2.9');
+    other();
+    await processSecurityEvent(call('legalHold'));
+    await processSecurityEvent(call('releaseHold'));
+    expect(held()).toEqual(['x1']);
+  });
+
+  it.each(['unknown', ''])('the network "%s" selects no activity', async (ip) => {
+    db.tamper(eventPath, { uid: '', ip, activityKeys: [] });
+    activity('s1', '2026-12-14T10:00:00.000Z', 'u8', ip);
+    await processSecurityEvent(call('legalHold'));
+    expect(held()).toEqual([]);
+  });
+
+  it('a release frees what an earlier version held for the network "unknown", and another such event does not stop it', async () => {
+    db.tamper(eventPath, { uid: '', ip: 'unknown', activityKeys: [], legalHold: true });
+    other({ ip: 'unknown', activityKeys: [] });
+    activity('s1', '2026-12-14T10:00:00.000Z', 'u8', 'unknown');
+    db.tamper(`${SecurityActivityCollection}/s1`, { hold: true });
+    await processSecurityEvent(call('releaseHold'));
+    expect(held()).toEqual([]);
   });
 });

@@ -7,14 +7,26 @@ const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { MAX_READS_PER_RUN, MAX_WRITES_PER_RUN, runSecurityRetention, watermarkIdOf } from './retention';
+const store = vi.hoisted(() => ({ files: [] as { name: string; metadata: { timeCreated?: string } }[], deleted: [] as string[], failing: '', list: undefined as unknown }));
+vi.mock('../_storage/private-bucket', () => ({
+  privateBucket: () => ({
+    getFiles: async (opts: { prefix: string; maxResults: number }) => {
+      store.list = opts;
+      return [store.files.filter((f) => f.name.startsWith(opts.prefix)).slice(0, opts.maxResults).map((f) => ({
+        ...f, delete: async () => { if (f.name === store.failing) throw Object.assign(new Error(f.name), { code: 503 }); store.deleted.push(f.name); },
+      }))];
+    },
+  }),
+}));
+
+import { MAX_READS_PER_RUN, MAX_REPORTS_PER_RUN, MAX_WRITES_PER_RUN, runSecurityRetention, watermarkIdOf } from './retention';
 
 const NOW = '2026-12-14T03:00:00.000Z';
 const DAY = 24 * 60 * 60 * 1000;
 const ago = (days: number): string => new Date(Date.parse(NOW) - days * DAY).toISOString();
 
 let db: FakeFirestore;
-beforeEach(() => { db = new FakeFirestore(); dbRef.current = db; });
+beforeEach(() => { db = new FakeFirestore(); dbRef.current = db; Object.assign(store, { files: [], deleted: [], failing: '', list: undefined }); });
 
 const activity = (at: string, hold = false) => ({ at, type: 'signIn', ip: '1.2.3.4', userAgent: 'UA', hold, tenants: ['scs'] });
 const storeAgo = (days: number): string => zurichStoreDateTime(new Date(Date.parse(NOW) - days * DAY));
@@ -120,5 +132,23 @@ describe('runSecurityRetention', () => {
     db.seed(`${KnownNetworksCollection}/live`, { asns: [], devices: [], countries: [], updatedAt: ago(5) });
     await runSecurityRetention(NOW);
     expect(db.ids(KnownNetworksCollection)).toEqual(['live']);
+  });
+
+  it('deletes forensic reports after 1 year, and nothing else in the bucket', async () => {
+    const file = (name: string, timeCreated?: string) => ({ name, metadata: { ...(timeCreated ? { timeCreated } : {}) } });
+    store.files = [
+      file('security-reports/old1.zip', ago(400)), file('security-reports/old2.zip', ago(366)), file('security-reports/young.zip', ago(364)),
+      file('security-reports/undated.zip'), file('tenant/scs/old.pdf', ago(900)),
+    ];
+    store.failing = 'security-reports/old1.zip'; // one that fails does not stop the others
+    await runSecurityRetention(NOW);
+    expect(store.deleted).toEqual(['security-reports/old2.zip']);
+  });
+
+  it('deletes at most the capped number of reports per run', async () => {
+    store.files = Array.from({ length: MAX_REPORTS_PER_RUN + 20 }, (_, i) => ({ name: `security-reports/${String(i).padStart(6, '0')}.zip`, metadata: { timeCreated: ago(400) } }));
+    await runSecurityRetention(NOW);
+    expect(store.list).toEqual({ prefix: 'security-reports/', autoPaginate: false, maxResults: MAX_REPORTS_PER_RUN });
+    expect(store.deleted).toHaveLength(MAX_REPORTS_PER_RUN);
   });
 });

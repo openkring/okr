@@ -10,21 +10,25 @@
 // the previous status is read there. A refusal before any effect (not operator, bad input, no
 // user on the event, own account) changes nothing and writes no entry. `verify` only reads.
 //
-// Legal hold covers the event and every security-activity of the event's uid and ip from 7 days
-// before its earliest activity (or its creation) until now. Releasing a hold keeps an activity
-// held while another held event involves the activity's uid or ip and the activity is not older
-// than that event's window start — a deliberate over-approximation (the other hold's end is not
-// stored), so a release never drops evidence another case still needs.
+// Legal hold covers the event, its linked activities (`activityKeys`) and every security-activity of
+// the event's uid and ip from 7 days before its earliest activity (or its creation) until now (see
+// hold-activities.ts). Releasing a hold keeps an activity held while another held event links it, or
+// involves the activity's uid or ip and the activity is not older than that event's window start — a
+// deliberate over-approximation (the other hold's end is not stored), so a release never drops
+// evidence another case still needs.
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { SecurityActivityCollection, SecurityEventCollection, SessionCollection } from '@okr/shared-models';
+import { SecurityEventCollection, SessionCollection } from '@okr/shared-models';
 import type { SecurityEventHistoryEntry, SecurityEventModel, SecurityEventStatus } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
+import { checkTime } from './deadline';
 import { appendHistory, verifyHistory } from './history';
+import { HoldActivities, isCovered, linkedKeys } from './hold-activities';
+import type { ActivityHit, HoldEvent } from './hold-activities';
 import { rememberNetwork } from './known-networks';
 import { CLEAR_AFTER_MS } from './retention';
 import { zurichStoreDateTimeToIso } from './register-session';
@@ -51,12 +55,8 @@ export interface HandleSecurityEventCall {
   auth?: { uid: string };
 }
 
-/** A legal hold reaches this far before the event's first activity (spec 1.228 §6.2). */
-export const HOLD_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Writes per batch (Firestore allows 500; headroom for the next schema change). */
 const BATCH_SIZE = 400;
-/** Activities per read: an address of a long attack can have very many. */
-const PAGE_SIZE = 1000;
 const NOTE_MAX = 2000;
 const DOC_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -98,12 +98,15 @@ function parseRequest(raw: unknown): HandleSecurityEventRequest {
 /** The step flags of an action, recorded in its history entry (strings only, like all details). */
 type Steps = Record<string, string>;
 
-/** Applies `patch` to every ref in chunks of BATCH_SIZE; `steps.batchesCommitted` tracks 'k/m'. */
-async function updateAll(refs: DocumentReference[], patch: Record<string, unknown> | ((ref: DocumentReference) => Record<string, unknown>), steps: Steps): Promise<void> {
+/** Applies `patch` to every ref in chunks of BATCH_SIZE; `steps.batchesCommitted` tracks 'k/m'. No batch starts after `untilMs`. */
+async function updateAll(
+  refs: DocumentReference[], patch: Record<string, unknown> | ((ref: DocumentReference) => Record<string, unknown>), steps: Steps, untilMs = Infinity,
+): Promise<void> {
   const db = getFirestore();
   const total = Math.ceil(refs.length / BATCH_SIZE);
   steps['batchesCommitted'] = `0/${total}`;
   for (let i = 0; i < refs.length; i += BATCH_SIZE) {
+    checkTime(untilMs);
     const batch = db.batch();
     for (const ref of refs.slice(i, i + BATCH_SIZE)) batch.update(ref, typeof patch === 'function' ? patch(ref) : patch);
     await batch.commit();
@@ -130,53 +133,15 @@ async function endActiveSessions(uid: string, now: Date, steps: Steps): Promise<
   steps['sessionsEnded'] = String(snap.size);
 }
 
-/** Window start of a legal hold: 7 days before the earlier of the event's creation and its earliest linked activity. */
-export async function holdFrom(event: Pick<SecurityEventModel, 'activityKeys' | 'createdAt'>): Promise<string> {
-  const keys = (Array.isArray(event.activityKeys) ? event.activityKeys : []).filter((k) => typeof k === 'string' && DOC_ID.test(k));
-  const col = getFirestore().collection(SecurityActivityCollection);
-  const ats = (await Promise.all(keys.map((k) => col.doc(k).get())))
-    .map((s) => (s.exists ? String(s.get('at') ?? '') : ''))
-    .filter((at) => !Number.isNaN(Date.parse(at)));
-  const created = zurichStoreDateTimeToIso(String(event.createdAt ?? ''));
-  // createdAt always counts: activityKeys is capped (newest kept), so the earliest kept key can move
-  // later while a hold is set — the window must not shrink, or releaseHold strands older holds.
-  const starts = [...ats, ...(created ? [created] : [])];
-  const earliest = starts.length ? Math.min(...starts.map((s) => Date.parse(s))) : Date.now();
-  return new Date(earliest - HOLD_LOOKBACK_MS).toISOString();
-}
-
-interface ActivityHit { ref: DocumentReference; uid: string; ip: string; at: string; hold: boolean }
-
-/** Activities of `uid` and of `ip` with from ≤ at ≤ to, de-duplicated (index uid/at and ip/at). */
-async function activitiesInWindow(uid: string, ip: string, from: string, to: string): Promise<ActivityHit[]> {
-  const col = getFirestore().collection(SecurityActivityCollection);
-  const queries = [
-    ...(uid ? [col.where('uid', '==', uid)] : []),
-    ...(ip ? [col.where('ip', '==', ip)] : []),
-  ].map((q) => q.where('at', '>=', from).where('at', '<=', to).orderBy('at', 'desc').limit(PAGE_SIZE));
-  const hits = new Map<string, ActivityHit>();
-  await Promise.all(queries.map(async (query) => {
-    for (let snap = await query.get(); ; snap = await query.startAfter(snap.docs[snap.docs.length - 1]).get()) {
-      for (const doc of snap.docs) {
-        hits.set(doc.ref.path, {
-          ref: doc.ref, uid: String(doc.get('uid') ?? ''), ip: String(doc.get('ip') ?? ''), at: String(doc.get('at') ?? ''), hold: doc.get('hold') === true,
-        });
-      }
-      if (snap.size < PAGE_SIZE) return;
-    }
-  }));
-  return [...hits.values()];
-}
-
 /**
- * Every other held event with its uid, ip and window start. All of them, not only those sharing the
+ * Every other held event with its window start and linked activities. All of them, not only those sharing the
  * event's uid or ip: an activity of this window can belong to another case through its own uid or
  * ip (same user, different network). Holds are few — the page lists each one so none is forgotten.
  */
-async function otherHolds(eventKey: string): Promise<{ uid: string; ip: string; from: string }[]> {
+async function otherHolds(eventKey: string, activities: HoldActivities): Promise<{ event: HoldEvent; from: string; keys: Set<string> }[]> {
   const snap = await getFirestore().collection(SecurityEventCollection).where('legalHold', '==', true).get();
   const others = snap.docs.filter((d) => d.id !== eventKey).map((d) => d.data() as SecurityEventModel);
-  return Promise.all(others.map(async (e) => ({ uid: String(e.uid ?? ''), ip: String(e.ip ?? ''), from: await holdFrom(e) })));
+  return Promise.all(others.map(async (event) => ({ event, from: await activities.from(event), keys: new Set(linkedKeys(event)) })));
 }
 
 /*-------------------------------- handler --------------------------------*/
@@ -190,11 +155,22 @@ export async function processSecurityEvent(request: HandleSecurityEventCall): Pr
 }
 
 /**
- * The legal hold of one event, exactly as the action `legalHold` sets it (activities, event, one history entry).
- * Throws when it was not applied completely. The caller has checked that `operator` is the operator.
+ * The legal hold of each event, exactly as the action `legalHold` sets it (activities, event, one history entry), with
+ * shared reads. Throws when one was not applied completely, `deadline-exceeded` when that is for lack of time; the
+ * events before it stay held. Gives the start of each event's window and the end of all. The caller has checked that
+ * `operator` is the operator.
  */
-export async function setLegalHold(eventKey: string, operator: string): Promise<void> {
-  await perform(operator, { eventKey, action: 'legalHold' }, await loadEvent(eventKey));
+export async function setLegalHolds(eventKeys: readonly string[], operator: string, untilMs: number): Promise<{ starts: string[]; to: string }> {
+  const events: SecurityEventModel[] = [];
+  for (const eventKey of eventKeys) events.push(await loadEvent(eventKey));
+  const activities = new HoldActivities(new Date().toISOString(), untilMs);
+  await activities.prepare(events);
+  const starts: string[] = [];
+  for (const [i, event] of events.entries()) {
+    await perform(operator, { eventKey: eventKeys[i], action: 'legalHold' }, event, activities);
+    starts.push(await activities.from(event));
+  }
+  return { starts, to: activities.to };
 }
 
 async function loadEvent(eventKey: string): Promise<SecurityEventModel> {
@@ -206,9 +182,8 @@ async function loadEvent(eventKey: string): Promise<SecurityEventModel> {
 type EffectRequest = HandleSecurityEventRequest & { action: Exclude<HandleSecurityEventAction, 'verify'> };
 
 /** Carries out one action: its effect, the changes of the event and the history entry. */
-async function perform(operator: string, req: EffectRequest, event: SecurityEventModel): Promise<{ ok: true }> {
+async function perform(operator: string, req: EffectRequest, event: SecurityEventModel, activities?: HoldActivities): Promise<{ ok: true }> {
   const uid = String(event.uid ?? '');
-  const ip = String(event.ip ?? '');
   const now = new Date();
   const nowIso = now.toISOString();
 
@@ -222,7 +197,7 @@ async function perform(operator: string, req: EffectRequest, event: SecurityEven
   let outcome: Outcome = 'ok';
   let errorCode = '';
   try {
-    await runEffect(req, event, uid, ip, now, steps);
+    await runEffect(req, event, uid, now, steps, activities ?? new HoldActivities(nowIso));
   } catch (err) {
     outcome = partiallyApplied(steps) ? 'partial' : 'failed';
     errorCode = errorCodeOf(err);
@@ -264,7 +239,7 @@ async function perform(operator: string, req: EffectRequest, event: SecurityEven
     return { patch, entry: { text, details: extra } };
   });
 
-  if (outcome !== 'ok') throw new HttpsError('internal', `${req.action} ${outcome}`);
+  if (outcome !== 'ok') throw new HttpsError(errorCode === 'deadline-exceeded' ? errorCode : 'internal', `${req.action} ${outcome}`);
   logger.info(`${CF_NAME}: ${req.action} on ${req.eventKey}`);
   return { ok: true };
 }
@@ -284,7 +259,7 @@ function partiallyApplied(steps: Steps): boolean {
   return !!committed && Number(committed[1]) > 0;
 }
 
-async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventModel, uid: string, ip: string, now: Date, steps: Steps): Promise<void> {
+async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventModel, uid: string, now: Date, steps: Steps, activities: HoldActivities): Promise<void> {
   const nowIso = now.toISOString();
   switch (req.action) {
     case 'falsePositive':
@@ -312,19 +287,19 @@ async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventMo
       await endActiveSessions(uid, now, steps);
       return;
     case 'legalHold': {
-      const from = await holdFrom(event);
-      Object.assign(steps, { from, to: nowIso });
-      const hits = await activitiesInWindow(uid, ip, from, nowIso);
+      Object.assign(steps, { from: await activities.from(event), to: activities.to });
+      const hits = await activities.of(event);
       steps['activities'] = String(hits.length);
-      await updateAll(hits.filter((h) => !h.hold).map((h) => h.ref), { hold: true }, steps);
+      const unheld = hits.filter((h) => !h.hold);
+      await updateAll(unheld.map((h) => h.ref), { hold: true }, steps, activities.untilMs);
+      for (const h of unheld) h.hold = true;
       return;
     }
     case 'releaseHold': {
-      const from = await holdFrom(event);
-      const others = await otherHolds(req.eventKey);
-      const stillNeeded = (h: ActivityHit): boolean =>
-        others.some((o) => ((o.uid && o.uid === h.uid) || (o.ip && o.ip === h.ip)) && h.at >= o.from);
-      const release = (await activitiesInWindow(uid, ip, from, nowIso)).filter((h) => h.hold && !stillNeeded(h));
+      const others = await otherHolds(req.eventKey, activities);
+      const stillNeeded = (h: ActivityHit): boolean => others.some((o) => isCovered(h, o));
+      const hits = new Set([...await activities.of(event), ...await activities.ofUnknownNetwork(event)]);
+      const release = [...hits].filter((h) => h.hold && !stillNeeded(h));
       steps['activities'] = String(release.length);
       // the nightly clear pass has moved past a held doc (its watermark), so a released activity older
       // than 90 days loses ip/userAgent here, in the same write (spec 1.228 §7)
