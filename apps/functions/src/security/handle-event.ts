@@ -20,14 +20,15 @@ import { getFirestore } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { SecurityActivityCollection, SecurityEventCollection, SessionCollection, UserCollection } from '@okr/shared-models';
+import { SecurityActivityCollection, SecurityEventCollection, SessionCollection } from '@okr/shared-models';
 import type { SecurityEventHistoryEntry, SecurityEventModel, SecurityEventStatus } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
-import { checkAppCheckToken, isOperatorUserData } from '@okr/shared-util-functions';
+import { checkAppCheckToken } from '@okr/shared-util-functions';
 import { appendHistory, verifyHistory } from './history';
 import { rememberNetwork } from './known-networks';
 import { CLEAR_AFTER_MS } from './retention';
 import { zurichStoreDateTimeToIso } from './register-session';
+import { requireOperator } from './require-operator';
 
 import { onSecureCall } from '../_shared/secure-call';
 const CF_NAME = 'handleSecurityEvent';
@@ -88,17 +89,6 @@ function parseRequest(raw: unknown): HandleSecurityEventRequest {
   if (note.length > NOTE_MAX) throw new HttpsError('invalid-argument', `note is longer than ${NOTE_MAX} characters`);
   if (action === 'note' && !note) throw new HttpsError('invalid-argument', 'note is required');
   return { eventKey, action: action as HandleSecurityEventAction, ...(note ? { note } : {}) };
-}
-
-async function requireOperator(auth: HandleSecurityEventCall['auth']): Promise<string> {
-  const uid = auth?.uid;
-  if (!uid) throw new HttpsError('unauthenticated', 'user must be authenticated.');
-  const snap = await getFirestore().collection(UserCollection).doc(uid).get();
-  if (!isOperatorUserData(snap.data())) {
-    logger.error(`${CF_NAME}: ${uid} is not the operator`);
-    throw new HttpsError('permission-denied', 'Diese Funktion gibt es nur in der Betreiber-App.');
-  }
-  return uid;
 }
 
 /*-------------------------------- effects --------------------------------*/
@@ -187,7 +177,7 @@ async function otherHolds(eventKey: string): Promise<{ uid: string; ip: string; 
 /*-------------------------------- handler --------------------------------*/
 
 export async function processSecurityEvent(request: HandleSecurityEventCall): Promise<HandleSecurityEventResponse> {
-  const operator = await requireOperator(request.auth);
+  const operator = await requireOperator(request.auth?.uid, CF_NAME);
   const req = parseRequest(request.data);
   const eventRef = getFirestore().collection(SecurityEventCollection).doc(req.eventKey);
   const snap = await eventRef.get();

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canonicalHistoryEntry } from '@okr/security-event-util';
 import type { SecurityEventHistoryEntry } from '@okr/shared-models';
 import { FakeFirestore } from './testing/firestore-fake';
@@ -69,6 +69,19 @@ describe('appendHistory', () => {
     const texts = ['000001', '000002'].map((id) => (db.dump(`${EVENT}/history/${id}`) as { text: string }).text);
     expect(texts.sort()).toEqual(['a', 'b']);
     expect(await verifyHistory('e1')).toEqual({ ok: true });
+  });
+});
+
+describe('appendHistory: the stored chain', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('keeps ids, fields and hashes of an event history byte-identical', async () => {
+    await appendHistory('e1', { by: 'op', kind: 'action', text: 'Abmelden erzwungen', details: { outcome: 'ok', action: 'forceLogout' } });
+    await appendHistory('e1', note('zweite'), { legalHold: true });
+    expect(JSON.stringify(db.dump(`${EVENT}/history/000001`))).toBe('{"by":"op","kind":"action","text":"Abmelden erzwungen","details":{"outcome":"ok","action":"forceLogout"},"at":"2026-12-14T10:15:00.000Z","prevHash":"","hash":"9a8dddc4c0b406adc72108f6dbfab0e451364c7d3b85e9e050290541d7a83f5b"}');
+    expect(JSON.stringify(db.dump(`${EVENT}/history/000002`))).toBe('{"by":"u1","kind":"note","text":"zweite","details":{},"at":"2026-12-14T10:15:00.000Z","prevHash":"9a8dddc4c0b406adc72108f6dbfab0e451364c7d3b85e9e050290541d7a83f5b","hash":"775cc39a0a672897f81c125f7a299cf6fddffb1f8d5dc3a6b0581e885ea4c441"}');
+    expect(JSON.stringify(db.dump(EVENT))).toBe('{"type":"export","status":"open","historyCount":2,"historyHash":"775cc39a0a672897f81c125f7a299cf6fddffb1f8d5dc3a6b0581e885ea4c441","legalHold":true}');
   });
 });
 

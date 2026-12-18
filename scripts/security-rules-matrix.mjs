@@ -88,6 +88,8 @@ const SEED = {
   'users/uMember': user({ registered: true }, ['scs']),
   'security-events/e1': { status: 'open', severity: 'high', uid: 'uMember', createdAt: '20261214' },
   'security-events/e1/history/h1': { kind: 'created', at: '20261214' },
+  'security/lock': { readOnly: true, since: '2026-12-18T10:00:00.000Z', by: 'uOp', reason: 'r', eventKey: '' },
+  'security/lock/history/000001': { kind: 'action', at: '2026-12-18T10:00:00.000Z' },
   'security-activity/a1': { uid: 'uMember', ip: '203.0.113.1', at: '20261214' },
   'known-networks/uMember': { asns: [] },
   'security-counters/c1': { n: 1 },
@@ -103,7 +105,7 @@ async function reseed() {
   }
 }
 const S = (p) => SEED[p];
-const PATHS = ['security-events/e1', 'security-events/e1/history/h1', 'security-activity/a1', 'known-networks/uMember', 'security-counters/c1'];
+const PATHS = ['security-events/e1', 'security-events/e1/history/h1', 'security-activity/a1', 'known-networks/uMember', 'security-counters/c1', 'security/lock', 'security/lock/history/000001'];
 
 // ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
 const C = [
@@ -114,6 +116,12 @@ const C = [
   ['R2c', 'tenant admin cannot read event history', 'deny', () => get('uAdmin', 'security-events/e1/history/h1')],
   ['R3', 'operator reads security-activity', 'allow', () => get('uOp', 'security-activity/a1')],
   ['R3c', 'tenant admin cannot read security-activity', 'deny', () => get('uAdmin', 'security-activity/a1')],
+  ['L1c', 'operator reads the lock (control)', 'allow', () => get('uOp', 'security/lock')],
+  ['L1', 'tenant admin cannot read the lock', 'deny', () => get('uAdmin', 'security/lock')],
+  ['L1m', 'member cannot read the lock', 'deny', () => get('uMember', 'security/lock')],
+  ['L2', 'operator reads the lock history', 'allow', () => get('uOp', 'security/lock/history/000001')],
+  ['L2c', 'tenant admin cannot read the lock history', 'deny', () => get('uAdmin', 'security/lock/history/000001')],
+  ['L3', 'operator cannot create another doc next to the lock', 'deny', () => create('uOp', 'security/other', { x: 1 })],
   ...PATHS.flatMap((p, i) => [
     ['W' + i, `operator cannot write ${p}`, 'deny', () => set('uOp', p, { x: 1 })],
     ['W' + i + 'a', `tenant admin cannot write ${p}`, 'deny', () => set('uAdmin', p, { x: 1 })],

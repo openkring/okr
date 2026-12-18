@@ -87,7 +87,7 @@ export class SecurityEventModel implements OkrModel {
 /** Case history `security-events/{id}/history/{entryId}`, append-only hash chain. */
 export interface SecurityEventHistoryEntry {
   at: string; // ISO 8601 UTC with milliseconds
-  by: string; // uid of the operator, or 'system:<function>'
+  by: string; // uid of the operator, 'system:<function>', or 'auto:<rule>' for an automatic lock
   kind:
     | 'created'
     | 'scoreRaised'
@@ -120,7 +120,7 @@ export const SecurityEventModelName = 'securityEvent';
 export class SecurityLockModel {
   public readOnly = false;
   public since = ''; // ISO 8601 UTC
-  public by = ''; // uid of the operator, or 'system:<function>'
+  public by = ''; // uid of the operator, or 'auto:<rule>' for an automatic lock
   public reason = '';
   public eventKey = ''; // the security event that caused the lock, if any
 }

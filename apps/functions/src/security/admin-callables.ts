@@ -40,7 +40,7 @@ export const MATRIX_ADMIN_EXCLUDED: Readonly<Record<string, string>> = {
 const OPERATOR_CALLABLES = [
   'createWebsite', 'setWebsiteArchived', 'updateWebsiteOperator', 'checkWebsiteLinks', 'listWebsiteReview',
   'updateGeminiControl', 'getBillingOverview', 'setTenantBilling', 'setTenantState', 'clearBillingFlags',
-  'handleSecurityEvent',
+  'handleSecurityEvent', 'setSecurityLock',
 ] as const;
 
 /** Labels (`<export>` or `<router>:<op>`) of the callables whose denial is rule D1 (deniedAdminCall). */

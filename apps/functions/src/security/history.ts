@@ -7,6 +7,7 @@
 // Entry ids are the zero-padded sequence number, so ordering by document id is the chain order.
 import { createHash } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
+import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 import { canonicalHistoryEntry } from '@okr/security-event-util';
 import { SecurityEventCollection, SecurityEventHistoryCollection } from '@okr/shared-models';
 import type { SecurityEventHistoryEntry } from '@okr/shared-models';
@@ -24,6 +25,24 @@ function hashOf(entry: Omit<SecurityEventHistoryEntry, 'hash'>): string {
 export function chainedEntry(entry: HistoryInput, prevHash: string): SecurityEventHistoryEntry {
   const unhashed = { ...entry, at: new Date().toISOString(), prevHash };
   return { ...unhashed, hash: hashOf(unhashed) };
+}
+
+/** The end of a chain: how many entries it has, and the hash of the last one ('' before the first). */
+export interface ChainHead { count: number; hash: string }
+
+/** The head as stored on the doc that owns the history. */
+export const chainHeadOf = (snap: DocumentSnapshot): ChainHead =>
+  ({ count: Number(snap.get('historyCount')) || 0, hash: String(snap.get('historyHash') ?? '') });
+
+/**
+ * Writes the entry that follows `head` to `<owner>/history` and returns the new head fields, which the caller must write
+ * to the owner doc in the same transaction. `head` must have been read in that transaction too (see the top of this file).
+ */
+export function appendHistoryAt(tx: Transaction, owner: DocumentReference, head: ChainHead, entry: HistoryInput): { historyCount: number; historyHash: string } {
+  const n = head.count + 1;
+  const full = chainedEntry(entry, head.hash);
+  tx.set(owner.collection(SecurityEventHistoryCollection).doc(historyId(n)), { ...full });
+  return { historyCount: n, historyHash: full.hash };
 }
 
 /**
@@ -47,11 +66,7 @@ export async function appendHistory(eventKey: string, entry: HistoryInput, event
     const resolved = typeof eventPatch === 'function' ? eventPatch(snap.data() ?? {}) : { patch: eventPatch ?? {} };
     const extra = resolved.entry ?? {};
     const input: HistoryInput = { ...entry, ...extra, details: { ...entry.details, ...(extra.details ?? {}) } };
-    const n = (Number(snap.get('historyCount')) || 0) + 1;
-    const prevHash = String(snap.get('historyHash') ?? '');
-    const full = chainedEntry(input, prevHash);
-    tx.set(eventRef.collection(SecurityEventHistoryCollection).doc(historyId(n)), { ...full });
-    tx.update(eventRef, { ...resolved.patch, historyCount: n, historyHash: full.hash });
+    tx.update(eventRef, { ...resolved.patch, ...appendHistoryAt(tx, eventRef, chainHeadOf(snap), input) });
   });
 }
 

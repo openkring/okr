@@ -5,7 +5,7 @@
 //
 // - Document ids carry a sha256 prefix only, never an email, login name, uid or IP.
 // - Attempt docs expire after 7 days (Firestore TTL on `expireAt`).
-// - `raised_<hash>` docs are the sweep's claims on a finding (claimFinding / releaseFinding).
+// - `raised_<hash>` docs are claims on a finding: the sweep's (claimFinding / releaseFinding) and the automatic lock's (lock.ts).
 import { createHash } from 'node:crypto';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -167,7 +167,9 @@ export async function lastAttemptAt(kind: CounterKind, account: string, now: Dat
   return '';
 }
 
-const claimRef = (key: string) => collection().doc(`raised_${hash16(key)}`);
+/** The claim doc of a key and its content, for a caller that claims inside its own transaction (lock.ts); others use claimFinding. */
+export const claimRef = (key: string) => collection().doc(`raised_${hash16(key)}`);
+export const claimOf = (count: number) => ({ at: new Date().toISOString(), count, expireAt: Timestamp.fromMillis(Date.now() + TTL_MS) });
 
 /** The claimed count of each key that has a claim. A snapshot for planning only: claimFinding decides. */
 export async function claimedCounts(keys: readonly string[]): Promise<Map<string, number>> {
@@ -190,7 +192,7 @@ export async function claimFinding(key: string, count: number): Promise<boolean>
     const snap = await tx.get(ref);
     const stored = snap.data()?.['count'];
     if (typeof stored === 'number' && stored >= count) return false;
-    tx.set(ref, { at: new Date().toISOString(), count, expireAt: Timestamp.fromMillis(Date.now() + TTL_MS) });
+    tx.set(ref, claimOf(count));
     return true;
   });
 }

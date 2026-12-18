@@ -3738,6 +3738,16 @@ service cloud.firestore {
         allow write: if false;
       }
     }
+    // The project write lock `security/lock` (§4.9): the callable setSecurityLock and the automatic lock write it.
+    // Rules read it with get()/exists(), which need no read access of the caller.
+    match /security/{id} {
+      allow read: if isOperator();
+      allow write: if false;
+      match /history/{historyId} {
+        allow read: if isOperator();
+        allow write: if false;
+      }
+    }
     match /security-activity/{activityId} {
       allow read: if isOperator();
       allow write: if false;
