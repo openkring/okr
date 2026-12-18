@@ -27,7 +27,9 @@
     "massDelete": "Many deletions",
     "persistence": "New permanent access",
     "vaultProbe": "Vault: wrong passwords",
-    "detectionDown": "Monitoring is down"
+    "detectionDown": "Monitoring is down",
+    "ransomware": "Possible ransomware",
+    "infraChange": "Infrastructure change"
   },
   "severity": {
     "info": "For information",
@@ -100,7 +102,17 @@
     "notFoundProbe": "Search for unknown entries",
     "unauthBurst": "Many calls without signing in",
     "deniedAfterSuspicious": "After a suspicious sign-in",
-    "deniedImpersonated": "During a substitution"
+    "deniedImpersonated": "During a substitution",
+    "massWipe": "Very many deletions or archivings by the same person",
+    "massOverwrite": "Very many changes to existing entries or files",
+    "encryptedContent": "Readable content was replaced by unreadable content",
+    "recoveryTampering": "Backups or logs were changed or deleted",
+    "iamChange": "Access rights in the project were extended",
+    "exfiltration": "The database was exported by an unexpected party",
+    "canary": "A decoy entry was accessed",
+    "rulesRelease": "New access rules were published",
+    "functionDeploy": "A function was changed outside a release",
+    "secretChange": "A secret was changed or read outside a release"
   },
   "page": {
     "title": "Security",

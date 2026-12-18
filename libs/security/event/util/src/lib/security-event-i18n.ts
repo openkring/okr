@@ -5,6 +5,7 @@ import { TRIGGER_RULE_IDS, type TriggerRuleId } from './trigger-rules';
 import { DENIAL_RULE_IDS, type DenialRuleId } from './denial-rules';
 import { BURST_RULE_IDS, type BurstRuleId } from './burst-rules';
 import { HEALTH_RULE_IDS, type HealthRuleId } from './health-rules';
+import { INFRA_RULE_IDS, RANSOMWARE_RULE_IDS, type InfraRuleId, type RansomwareRuleId } from './ransomware-rules';
 import { SESSION_RULE_IDS, type SessionRuleId } from './security-rules';
 
 /**
@@ -19,7 +20,7 @@ export const SECURITY_EVENT_TYPES: readonly SecurityEventType[] = [
   'loginFailedBurst', 'resetBurst', 'enumeration', 'rejectedBurst', 'signInForeign', 'impossibleTravel',
   'newDevicePrivileged', 'signInWhileRowing', 'parallelSessions', 'unusualSession', 'blockedSignIn', 'export', 'print',
   'exportBurst', 'exportAfterSuspicious', 'roleChanged', 'groupAdminChanged', 'credentialChanged',
-  'stepUp', 'stepUpFailed', 'adminAction', 'callDenied', 'paymentFraud', 'massMailing', 'massDelete', 'persistence', 'vaultProbe', 'detectionDown',
+  'stepUp', 'stepUpFailed', 'adminAction', 'callDenied', 'paymentFraud', 'massMailing', 'massDelete', 'persistence', 'vaultProbe', 'ransomware', 'infraChange', 'detectionDown',
 ];
 export const SECURITY_SEVERITIES: readonly SecuritySeverity[] = ['info', 'low', 'medium', 'high'];
 export const SECURITY_STATUSES: readonly SecurityEventStatus[] = ['open', 'acknowledged', 'falsePositive', 'actioned'];
@@ -27,9 +28,10 @@ export const SECURITY_OPERATOR_ACTIONS: readonly SecurityOperatorAction[] = [
   'acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold', 'releaseHold',
 ];
 
-/** Every rule label the operator page can show: the session, burst, watchdog, activity, trigger and denial rules. */
-export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId | DenialRuleId)[] = [
+/** Every rule label the operator page can show: the session, burst, watchdog, activity, trigger, denial, ransomware and infra rules. */
+export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId | DenialRuleId | RansomwareRuleId | InfraRuleId)[] = [
   ...SESSION_RULE_IDS, ...BURST_RULE_IDS, ...HEALTH_RULE_IDS, ...ACTIVITY_RULE_IDS, ...TRIGGER_RULE_IDS, ...DENIAL_RULE_IDS,
+  ...RANSOMWARE_RULE_IDS, ...INFRA_RULE_IDS,
 ];
 
 const keyMap = <T extends string>(group: string, ids: readonly T[]) =>
@@ -58,7 +60,7 @@ export interface SecurityEventI18n {
   severity: Record<SecuritySeverity, Signal<string>>;
   status: Record<SecurityEventStatus, Signal<string>>;
   action: Record<SecurityOperatorAction, Signal<string>>;
-  rule: Record<SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId | DenialRuleId, Signal<string>>;
+  rule: Record<SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId | DenialRuleId | RansomwareRuleId | InfraRuleId, Signal<string>>;
 }
 
 /** Static keys of the operator page `/operator/security` (spec 1.228 §6.2). */

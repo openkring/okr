@@ -33,6 +33,8 @@ export type SecurityEventType =
   | 'massDelete'
   | 'persistence'
   | 'vaultProbe'
+  | 'ransomware' // W1-W6, W9; details.signal names the finding (spec 1.228 plan E)
+  | 'infraChange' // C1-C3: rules release, function deploy, secret change outside a deploy window
   | 'detectionDown'; // the watchdog: the detection itself stopped or cannot push
 
 /** Per-tenant security settings (`AppConfig.security`). Absent = defaults. */
@@ -108,3 +110,20 @@ export const SecurityEventHistoryCollection = 'history';
 export const KnownNetworksCollection = 'known-networks'; // server-only, per uid
 export const SecurityCountersCollection = 'security-counters'; // server-only, hourly counters
 export const SecurityEventModelName = 'securityEvent';
+
+/**
+ * The project write lock: the single doc `security/lock` (spec 1.228 §4.9). Written by functions only
+ * (Admin SDK), readable by the operator only. A missing doc or `readOnly != true` never locks.
+ * Its case history lives in `security/lock/history/{n}` (`SecurityEventHistoryEntry`, kind `action`,
+ * `details.action` `lock` | `unlock`).
+ */
+export class SecurityLockModel {
+  public readOnly = false;
+  public since = ''; // ISO 8601 UTC
+  public by = ''; // uid of the operator, or 'system:<function>'
+  public reason = '';
+  public eventKey = ''; // the security event that caused the lock, if any
+}
+
+export const SecurityLockCollection = 'security';
+export const SecurityLockDocId = 'lock';

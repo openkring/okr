@@ -27,7 +27,9 @@
     "massDelete": "Viele Löschungen",
     "persistence": "Neuer dauerhafter Zugang",
     "vaultProbe": "Tresor: falsche Passwörter",
-    "detectionDown": "Überwachung ausgefallen"
+    "detectionDown": "Überwachung ausgefallen",
+    "ransomware": "Verdacht auf Erpressungssoftware",
+    "infraChange": "Änderung an der Infrastruktur"
   },
   "severity": {
     "info": "Zur Kenntnis",
@@ -100,7 +102,17 @@
     "notFoundProbe": "Suche nach unbekannten Einträgen",
     "unauthBurst": "Viele Aufrufe ohne Anmeldung",
     "deniedAfterSuspicious": "Nach verdächtiger Anmeldung",
-    "deniedImpersonated": "Während einer Vertretung"
+    "deniedImpersonated": "Während einer Vertretung",
+    "massWipe": "Sehr viele Löschungen oder Archivierungen durch dieselbe Person",
+    "massOverwrite": "Sehr viele Änderungen bestehender Einträge oder Dateien",
+    "encryptedContent": "Lesbare Inhalte wurden durch unlesbare ersetzt",
+    "recoveryTampering": "Sicherungen oder Protokolle wurden verändert oder gelöscht",
+    "iamChange": "Zugriffsrechte im Projekt wurden erweitert",
+    "exfiltration": "Datenbank wurde von einer nicht vorgesehenen Stelle exportiert",
+    "canary": "Auf einen Köder-Eintrag wurde zugegriffen",
+    "rulesRelease": "Neue Zugriffsregeln wurden veröffentlicht",
+    "functionDeploy": "Eine Funktion wurde ausserhalb einer Veröffentlichung geändert",
+    "secretChange": "Ein Geheimnis wurde ausserhalb einer Veröffentlichung geändert oder gelesen"
   },
   "page": {
     "title": "Sicherheit",

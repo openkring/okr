@@ -1,0 +1,115 @@
+/** Spec 1.228 §5, rules W1-W9 (ransomware) and C1-C3 (infrastructure changes). Pure; the functions feed them counters and bytes. */
+
+export type RansomwareRuleId =
+  | 'massWipe' | 'massOverwrite' | 'encryptedContent' | 'recoveryTampering' | 'iamChange' | 'exfiltration' | 'canary';
+
+export const RANSOMWARE_RULE_IDS: readonly RansomwareRuleId[] = [
+  'massWipe', 'massOverwrite', 'encryptedContent', 'recoveryTampering', 'iamChange', 'exfiltration', 'canary',
+];
+
+/** W1 `massWipe` (not `massDelete`: that is X1), W2, W3, W4, W5, W6, W9. */
+export const RANSOMWARE_RULE_SCORES: Readonly<Record<RansomwareRuleId, number>> = {
+  massWipe: 90, massOverwrite: 70, encryptedContent: 90, recoveryTampering: 100, iamChange: 90, exfiltration: 80, canary: 100,
+};
+
+export type InfraRuleId = 'rulesRelease' | 'functionDeploy' | 'secretChange';
+
+export const INFRA_RULE_IDS: readonly InfraRuleId[] = ['rulesRelease', 'functionDeploy', 'secretChange'];
+
+/** C1, C2, C3. */
+export const INFRA_RULE_SCORES: Readonly<Record<InfraRuleId, number>> = { rulesRelease: 60, functionDeploy: 60, secretChange: 70 };
+
+/** Per writer (Firestore) or per bucket (Storage) within one 10-minute bucket. */
+export const WIPE_THRESHOLDS = { deletes: 50, overwrites: 100, encrypted: 5, storage: 100, windowMin: 10 } as const;
+
+/** W1 project part and W6 (hourly baseline): the last full hour must exceed `multiplier` x the mean of the `hours` before AND the floor. */
+export const BASELINE_FLOORS = { deletes: 500, reads: 500_000, egressBytes: 5 * 1024 ** 3 } as const;
+export const BASELINE_MULTIPLIER = 10;
+export const BASELINE_HOURS = 168;
+
+/** Only these rules lock the project automatically (at severity high, outside a deploy window). */
+const LOCK_AUTO_RULES: ReadonlySet<string> = new Set<RansomwareRuleId>(['massWipe', 'iamChange', 'canary']);
+
+export function isLockAutoRule(rule: string): boolean {
+  return LOCK_AUTO_RULES.has(rule);
+}
+
+/** Shannon entropy in bit per character (UTF-16 code unit); 0 for the empty string. */
+export function shannonEntropy(s: string): number {
+  if (!s) return 0;
+  const counts = new Map<string, number>();
+  for (const ch of s) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  const n = [...counts.values()].reduce((a, b) => a + b, 0);
+  let h = 0;
+  for (const c of counts.values()) {
+    const p = c / n;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+const MIN_TEXT_LENGTH = 20;
+const READABLE_MAX_ENTROPY = 4.5;
+const ENCRYPTED_MIN_ENTROPY = 5.5;
+/** Hex has 16 symbols, so its entropy cannot exceed 4 bit/char: the 5.5 of the base64 shape would never be reached. */
+const HEX_MIN_ENTROPY = 3.5;
+const BASE64_SHAPE = /^[A-Za-z0-9+/_-]+={0,2}$/;
+const HEX_SHAPE = /^(?:[0-9a-fA-F]{2})+$/;
+
+/** W3 (Firestore): a readable text field (>= 20 chars, entropy < 4.5) became an encrypted-looking one (no spaces, base64 or hex shape). */
+export function looksEncrypted(before: string, after: string): boolean {
+  if (typeof before !== 'string' || typeof after !== 'string') return false;
+  if (before.length < MIN_TEXT_LENGTH || after.length < MIN_TEXT_LENGTH) return false;
+  if (shannonEntropy(before) >= READABLE_MAX_ENTROPY) return false;
+  if (/\s/.test(after)) return false;
+  const h = shannonEntropy(after);
+  if (HEX_SHAPE.test(after)) return h >= HEX_MIN_ENTROPY;
+  return BASE64_SHAPE.test(after) && h >= ENCRYPTED_MIN_ENTROPY;
+}
+
+type Signature = { offset: number; bytes: number[] };
+
+const SIGNATURES: Readonly<Record<string, readonly (readonly Signature[])[]>> = {
+  jpeg: [[{ offset: 0, bytes: [0xff, 0xd8, 0xff] }]],
+  png: [[{ offset: 0, bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }]],
+  gif: [[{ offset: 0, bytes: [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] }], [{ offset: 0, bytes: [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] }]],
+  webp: [[{ offset: 0, bytes: [0x52, 0x49, 0x46, 0x46] }, { offset: 8, bytes: [0x57, 0x45, 0x42, 0x50] }]],
+  pdf: [[{ offset: 0, bytes: [0x25, 0x50, 0x44, 0x46] }]],
+  zip: [
+    [{ offset: 0, bytes: [0x50, 0x4b, 0x03, 0x04] }],
+    [{ offset: 0, bytes: [0x50, 0x4b, 0x05, 0x06] }],
+    [{ offset: 0, bytes: [0x50, 0x4b, 0x07, 0x08] }],
+  ],
+};
+
+const CONTENT_TYPE_KIND: Readonly<Record<string, string>> = {
+  'image/jpeg': 'jpeg', 'image/jpg': 'jpeg', 'image/pjpeg': 'jpeg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
+  'application/pdf': 'pdf', 'application/zip': 'zip', 'application/x-zip-compressed': 'zip', 'application/x-zip': 'zip',
+};
+
+/** A signature matches when every byte present in `head` agrees (a head shorter than the signature is not held against it). */
+function matches(head: Uint8Array, alternative: readonly Signature[]): boolean {
+  return alternative.every(({ offset, bytes }) => bytes.every((b, i) => offset + i >= head.length || head[offset + i] === b));
+}
+
+/**
+ * W3 (Storage): the first bytes do not fit the declared content type. Only JPEG, PNG, GIF, WebP, PDF and ZIP are judged;
+ * any other type, and an empty head, never mismatch.
+ */
+export function magicMismatch(head: Uint8Array, contentType: string): boolean {
+  if (!(head instanceof Uint8Array) || head.length === 0 || typeof contentType !== 'string') return false;
+  const kind = CONTENT_TYPE_KIND[contentType.split(';')[0].trim().toLowerCase()];
+  if (!kind) return false;
+  return !SIGNATURES[kind].some((alt) => matches(head, alt));
+}
+
+const RANSOM_EXTENSIONS = ['.locked', '.encrypted', '.crypt', '.enc'];
+const RANSOM_NAMES = [/^README.*DECRYPT/i, /^HOW_TO_RECOVER/i, /RANSOM/i];
+
+/** W3 (Storage): a ransomware extension or ransom-note name; the path prefix is ignored, case too. */
+export function ransomName(name: string): boolean {
+  if (typeof name !== 'string' || !name) return false;
+  const base = name.slice(name.lastIndexOf('/') + 1);
+  const lower = base.toLowerCase();
+  return RANSOM_EXTENSIONS.some((ext) => lower.endsWith(ext)) || RANSOM_NAMES.some((re) => re.test(base));
+}

@@ -27,7 +27,9 @@
     "massDelete": "Nombreuses suppressions",
     "persistence": "Nouvel accès permanent",
     "vaultProbe": "Coffre : mots de passe erronés",
-    "detectionDown": "Surveillance en panne"
+    "detectionDown": "Surveillance en panne",
+    "ransomware": "Rançongiciel possible",
+    "infraChange": "Modification de l'infrastructure"
   },
   "severity": {
     "info": "Pour information",
@@ -100,7 +102,17 @@
     "notFoundProbe": "Recherche d'entrées inconnues",
     "unauthBurst": "Nombreux appels sans connexion",
     "deniedAfterSuspicious": "Après une connexion inhabituelle",
-    "deniedImpersonated": "Pendant un remplacement"
+    "deniedImpersonated": "Pendant un remplacement",
+    "massWipe": "Très nombreuses suppressions ou archivages par la même personne",
+    "massOverwrite": "Très nombreuses modifications d'entrées ou de fichiers existants",
+    "encryptedContent": "Un contenu lisible a été remplacé par un contenu illisible",
+    "recoveryTampering": "Des sauvegardes ou des journaux ont été modifiés ou supprimés",
+    "iamChange": "Les droits d'accès du projet ont été étendus",
+    "exfiltration": "La base de données a été exportée par un acteur inattendu",
+    "canary": "Une entrée leurre a été consultée",
+    "rulesRelease": "De nouvelles règles d'accès ont été publiées",
+    "functionDeploy": "Une fonction a été modifiée en dehors d'une publication",
+    "secretChange": "Un secret a été modifié ou lu en dehors d'une publication"
   },
   "page": {
     "title": "Sécurité",

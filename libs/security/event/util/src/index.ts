@@ -8,3 +8,5 @@ export * from './lib/security-event-note.validations';
 export * from './lib/activity-rules';
 export * from './lib/trigger-rules';
 export * from './lib/denial-rules';
+export * from './lib/ransomware-rules';
+export * from './lib/audit-entry';
