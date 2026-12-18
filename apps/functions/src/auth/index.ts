@@ -7,10 +7,11 @@ import { DocumentData, getFirestore } from 'firebase-admin/firestore';
 import { checkAppCheckToken, checkAuthentication, checkStringField, chunk, getCallerContext, getCallerTenantId, isOperatorUserData, isSoleTenantUserData, mayDeleteAuthUser } from '@okr/shared-util-functions';
 import { EmailLayoutChoice, PasskeyCollection } from '@okr/shared-models';
 import { isSyntheticLoginEmail, isValidLoginId, normalizeLoginIdInput } from '@okr/user-util';
-import { errorCode } from '../_shared/error-code';
+import { errorCode, safeErrorCode } from '../_shared/error-code';
 import { effectiveSender, getAppEmailConfig, getEmailProvider } from './email-templates';
 import { EmailAttachment, sendEmailViaProvider } from './email-transport';
 import { findUserByLoginId } from './login-id';
+import { withinBudget } from '../security/activity-check';
 import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/counters';
 import { clientIpOf } from '../security/geo';
 import { loginTenantBadges, loginTenantsOf } from './login-tenants';
@@ -915,11 +916,12 @@ export const sendEmail = functions.onCall(
  */
 async function logResetByAdmin(request: functions.CallableRequest<unknown>, resolvedUid: string, email: string): Promise<void> {
   try {
-    const targetUid = resolvedUid || (await getAuth().getUserByEmail(email)).uid;
+    // the lookup is bounded like the log itself (ACTIVITY_CHECK_BUDGET_MS): a slow Auth never holds the answer
+    const targetUid = resolvedUid || (await withinBudget(getAuth().getUserByEmail(email)))?.uid;
     if (!targetUid || targetUid === request.auth?.uid) return;
     await logAdminAction(request, { action: 'resetMailByAdmin', functionName: 'sendEmail', targetUid });
   } catch (error) {
-    logger.warn(`sendEmail: the admin reset mail was not logged (${errorCode(error)})`);
+    logger.warn(`sendEmail: the admin reset mail was not logged (${safeErrorCode(error)})`);
   }
 }
 

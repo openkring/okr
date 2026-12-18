@@ -56,6 +56,26 @@ async function personNameOf(event: SecurityEventModel): Promise<string> {
   }
 }
 
+/** Types whose `details.by` names the writer (a uid, or `<authType>:<id>` for a function or the console). */
+const WRITER_TYPES: readonly string[] = ['roleChanged', 'groupAdminChanged'];
+
+/**
+ * The name of the writer of a role or group-admin change (`details.by`): the person of that user, empty when
+ * the writer is no user (a function or the console), unknown or unreadable. Never throws.
+ */
+async function writerNameOf(event: SecurityEventModel): Promise<string> {
+  const by = String(event.details?.['by'] ?? '');
+  if (!WRITER_TYPES.includes(event.type) || !by || by.includes(':') || by.includes('/')) return '';
+  try {
+    const personKey = String((await getFirestore().collection(UserCollection).doc(by).get()).get('personKey') ?? '');
+    if (!personKey) return '';
+    const snap = await getFirestore().collection(PersonCollection).doc(personKey).get();
+    return `${snap.get('firstName') ?? ''} ${snap.get('lastName') ?? ''}`.trim();
+  } catch {
+    return '';
+  }
+}
+
 function countryName(code: string): string {
   if (!code) return '';
   try {
@@ -81,8 +101,10 @@ function werOf(event: SecurityEventModel, personName: string): string {
 /**
  * The push text. Pure. `personName` is the person's name, empty when there is none. Session
  * findings name the person, else the login name (never the uid); the Logbuch clause appears only when the rowing rule fired.
+ * `writerName` is the name of who changed a role or group leadership (writerNameOf), empty when unknown; no uid,
+ * group key or `details.target` is ever printed.
  */
-export function pushBodyOf(event: SecurityEventModel, personName: string): string {
+export function pushBodyOf(event: SecurityEventModel, personName: string, writerName = ''): string {
   switch (event.type) {
     case 'loginFailedBurst': return `Viele fehlgeschlagene Anmeldungen: ${event.count} Versuche, ${werOf(event, personName)}`;
     case 'enumeration': return `Jemand probiert Anmeldenamen aus: ${event.count} unbekannte Namen, ${werOf(event, personName)}`;
@@ -94,7 +116,8 @@ export function pushBodyOf(event: SecurityEventModel, personName: string): strin
     case 'persistence': return `Neuer Zugang eingerichtet: ${wer(event, personName)}`;
     case 'vaultProbe': return `Mehrere falsche Tresor-Passwörter: ${wer(event, personName)}`;
     case 'export': case 'exportBurst': case 'exportAfterSuspicious': return `Datenexport: ${wer(event, personName)}, ${event.count ?? 0} Zeilen`;
-    case 'roleChanged': case 'groupAdminChanged': return `Rollen geändert bei ${tidy(event.details?.['target'] ?? '') || 'unbekannt'}: ${wer(event, personName)}`;
+    case 'roleChanged': return `Rollen geändert bei ${wer(event, personName)}, durch ${tidy(writerName) || 'ein unbekanntes Konto'}`;
+    case 'groupAdminChanged': return `Gruppenleitung geändert durch ${tidy(writerName) || 'ein unbekanntes Konto'}`;
     case 'credentialChanged': return `Zugangsdaten geändert: ${wer(event, personName)}`;
     case 'adminAction': return `Admin-Aktion ${tidy(event.details?.['action'] ?? '') || 'unbekannt'}: ${wer(event, personName)}`;
     case 'detectionDown': return event.rules.includes('overload')
@@ -196,7 +219,8 @@ export async function notifyOperators(event: SecurityEventModel): Promise<boolea
       const nowIso = new Date().toISOString();
       if (!(await claimPush(event, nowIso))) return false;
       claimedAt = nowIso;
-      const body = pushBodyOf(event, await personNameOf(event));
+      const [personName, writerName] = await Promise.all([personNameOf(event), writerNameOf(event)]);
+      const body = pushBodyOf(event, personName, writerName);
       const res = await pushToPersons(recipients, {
         type: 'security', tenantId: OPERATOR_TENANT_ID, title: 'Sicherheitshinweis', body,
         url: `/operator/security/${event.okey}`, channelId: `security-${event.okey}`,

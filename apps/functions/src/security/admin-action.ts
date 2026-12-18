@@ -17,9 +17,10 @@ import type { Roles, SecurityActivityModel } from '@okr/shared-models';
 import { isOperatorUserData } from '@okr/shared-util-functions';
 import { safeErrorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
-import { ACTIVITY_CHECK_BUDGET_MS, checkActivity, countSince } from './activity-check';
+import { checkActivity, countSince, withinBudget } from './activity-check';
 import type { CheckedActivity, Decide } from './activity-check';
 import { isPrivilegedRoles } from './session-signals';
+import { MAX_ID } from './limits';
 
 export interface AdminActionInput {
   action: AdminAction;
@@ -49,7 +50,6 @@ export interface AdminActionInput {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
-const MAX_ID = 128;
 
 /** The credential kind a successful action changes on its target, or undefined. */
 function credentialKindOf(i: AdminActionInput): 'password' | 'email' | 'loginId' | undefined {
@@ -169,14 +169,7 @@ export async function recordAdminAction(i: AdminActionInput): Promise<void> {
     targetUid: (i.targetUid ?? '').slice(0, MAX_ID),
     ...(i.secondTargetUid ? { secondTargetUid: i.secondTargetUid.slice(0, MAX_ID) } : {}),
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const work = runAdminAction(input).catch((error: unknown) => {
+  await withinBudget(runAdminAction(input).catch((error: unknown) => {
     logger.warn(`recordAdminAction: ${i.functionName} failed (${safeErrorCode(error)})`);
-  });
-  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, ACTIVITY_CHECK_BUDGET_MS); });
-  try {
-    await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+  }));
 }

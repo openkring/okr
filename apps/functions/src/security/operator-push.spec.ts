@@ -293,12 +293,29 @@ describe('pushBodyOf: activity and trigger types', () => {
     for (const type of ['export', 'exportBurst', 'exportAfterSuspicious'] as const) {
       expect(body({ type, count: 800 })).toBe('Datenexport: Anna Muster, 800 Zeilen');
     }
-    for (const type of ['roleChanged', 'groupAdminChanged'] as const) {
-      expect(body({ type, details: { target: 'g1' } })).toBe('Rollen geändert bei g1: Anna Muster');
-    }
+    expect(body({ type: 'roleChanged', details: { target: 'u1', by: 'w1' } })).toBe('Rollen geändert bei Anna Muster, durch ein unbekanntes Konto');
+    expect(pushBodyOf(event({ type: 'roleChanged', details: { target: 'u1', by: 'w1' } }), 'Anna Muster', 'Bea Admin'))
+      .toBe('Rollen geändert bei Anna Muster, durch Bea Admin');
+    expect(pushBodyOf(event({ type: 'groupAdminChanged', uid: 'g1', personKey: '', loginName: '', details: { target: 'g1', by: 'w1' } }), '', 'Bea Admin'))
+      .toBe('Gruppenleitung geändert durch Bea Admin');
     expect(body({ type: 'credentialChanged' })).toBe('Zugangsdaten geändert: Anna Muster');
     expect(body({ type: 'adminAction', details: { action: 'impersonate' } })).toBe('Admin-Aktion impersonate: Anna Muster');
   });
+  it('names the writer of a role change from details.by, never a uid, group key or target', async () => {
+    db.seed(`${UserCollection}/w1`, { tenants: ['scs'], personKey: 'pw' });
+    db.seed(`${PersonCollection}/pw`, { firstName: 'Bea', lastName: 'Admin' });
+    await run({ type: 'roleChanged', severity: 'high', uid: 'uTarget', details: { target: 'uTarget', by: 'w1' } });
+    expect(pushMock.fn.mock.calls[0][1].body).toBe('Rollen geändert bei Anna Muster, durch Bea Admin');
+    pushMock.fn.mockClear();
+    await run({
+      okey: 'e2', type: 'groupAdminChanged', severity: 'high', uid: 'grp_secret', personKey: '', loginName: '',
+      details: { target: 'grp_secret', by: 'service:abc123' },
+    });
+    const body = String(pushMock.fn.mock.calls[0][1].body);
+    expect(body).toBe('Gruppenleitung geändert durch ein unbekanntes Konto');
+    for (const raw of ['grp_secret', 'uTarget', 'w1', 'abc123']) expect(body).not.toContain(raw);
+  });
+
   it('falls back to the login name for wer', () => {
     expect(pushBodyOf(event({ type: 'persistence', loginName: 'x@y.ch' }), '')).toBe('Neuer Zugang eingerichtet: x@y.ch');
   });

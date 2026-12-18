@@ -62,6 +62,20 @@ export interface Decision {
 /** An activity to check: `count` (rows, deleted docs) goes onto the event only and is not stored on the activity. */
 export type CheckedActivity = ActivityInput & { count?: number };
 
+/**
+ * The value of `promise`, or undefined when it does not settle within `ms`. A rejection within `ms` rejects
+ * (pass a promise that catches its own failure to never throw). The timer is always cleared.
+ */
+export async function withinBudget<T>(promise: Promise<T>, ms = ACTIVITY_CHECK_BUDGET_MS): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), ms); });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The value of `read`, or `fallback` when it fails (only the error code is logged). */
 async function orElse<T>(what: string, fallback: T, read: () => Promise<T>): Promise<T> {
   try {
@@ -99,6 +113,7 @@ async function takeoverWithin24hOf(uid: string, now: Date): Promise<boolean> {
 
 /** `geoLookup` bounded by GEO_BUDGET_MS; a timeout or failure gives EMPTY_GEO. Never throws. */
 export async function boundedGeo(ip: string): Promise<Geo> {
+  if (!ip || ip === 'unknown') return EMPTY_GEO;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<Geo>((resolve) => { timer = setTimeout(() => resolve(EMPTY_GEO), GEO_BUDGET_MS); });
   try {
@@ -110,9 +125,13 @@ export async function boundedGeo(ip: string): Promise<Geo> {
 
 /**
  * What is known about the actor at `now`. Without a uid nothing is read (geo only). A read that fails counts
- * as empty. `knownGeo`, when given, is the lookup of `ip` done already. Never throws.
+ * as empty. `knownGeo`, when given, is the lookup of `ip` done already. With `needsHistory` false the actor's
+ * past activities and events are not read (`activities` is empty, `takeoverWithin24h` false); the users doc,
+ * the allowed countries and the geo still are. Never throws.
  */
-export async function loadActorContext(uid: string, tenantId: string, ip: string, now: Date, knownGeo?: Geo): Promise<ActorContext> {
+export async function loadActorContext(
+  uid: string, tenantId: string, ip: string, now: Date, knownGeo?: Geo, needsHistory = true,
+): Promise<ActorContext> {
   const geoP = knownGeo ? Promise.resolve(knownGeo) : boundedGeo(ip);
   if (!uid) {
     const geo = await geoP;
@@ -122,8 +141,8 @@ export async function loadActorContext(uid: string, tenantId: string, ip: string
     geoP,
     orElse('reading the allowed countries', null, () => allowedCountriesOf(tenantId)),
     orElse('reading the user', { personKey: '', roles: undefined }, () => userOf(uid)),
-    orElse('reading the activities', [], () => activitiesOf(uid, now)),
-    orElse('reading the events', false, () => takeoverWithin24hOf(uid, now)),
+    needsHistory ? orElse('reading the activities', [], () => activitiesOf(uid, now)) : Promise.resolve([]),
+    needsHistory ? orElse('reading the events', false, () => takeoverWithin24hOf(uid, now)) : Promise.resolve(false),
   ]);
   return {
     uid,
@@ -160,6 +179,11 @@ export interface CheckOptions {
   geo?: Geo;
   /** called instead of recording when `id` is taken (a repeat, or a parallel first call that won the create) */
   onIdTaken?: () => Promise<void>;
+  /**
+   * false when `decide` reads neither `ctx.activities` nor `ctx.takeoverWithin24h` (a non-pii export): the
+   * actor's 90-day activities and 24-h events are then not loaded. Default true.
+   */
+  needsHistory?: boolean;
 }
 
 async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: CheckOptions): Promise<void> {
@@ -171,7 +195,7 @@ async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: Ch
     await opts.onIdTaken?.();
     return;
   }
-  const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date(), opts.geo);
+  const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date(), opts.geo, opts.needsHistory ?? true);
   const ctx: ActorContext = { ...loaded, personKey: activity.personKey || loaded.personKey };
   const activityKey = recordedKey ?? await recordActivity({
     ...activity, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg,
@@ -212,16 +236,9 @@ async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: Ch
  * nothing is recorded (its doc is in `ctx.activities`).
  */
 export async function checkActivity(a: CheckedActivity, ip: string, decide: Decide, opts: CheckOptions = {}): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const work = runCheck(a, ip, decide, opts).then(
     () => 'done' as const,
     (error: unknown) => { logger.warn(`activity check: ${a.type} failed (${safeErrorCode(error)})`); return 'done' as const; },
   );
-  const timeout = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), ACTIVITY_CHECK_BUDGET_MS); });
-  try {
-    const outcome = await Promise.race([work, timeout]);
-    if (outcome === 'timeout') logger.warn(`activity check: ${a.type} not done within ${ACTIVITY_CHECK_BUDGET_MS} ms`);
-  } finally {
-    clearTimeout(timer);
-  }
+  if (await withinBudget(work) === undefined) logger.warn(`activity check: ${a.type} not done within ${ACTIVITY_CHECK_BUDGET_MS} ms`);
 }

@@ -7,7 +7,7 @@
 // - M2 firstMassMailing: the sender sent no mass mailing within 90 days before this one.
 // Every mailing of a user also adds its recipients to the sender's hourly counter
 // (`security-counters/mailRecipients_<hash16(uid)>_<yyyyMMddHH>`, UTC hour, 7-day TTL on `expireAt`; window: the
-// previous plus the current bucket, as export-rows.ts). A mailing is recorded and judged when it alone reaches
+// previous plus the current bucket, see hourly-counter.ts). A mailing is recorded and judged when it alone reaches
 // MASS_MAILING_MIN (50), or when it makes the window total cross it (before < 50 <= after), so a send split into
 // batches of 49 is still seen once. Any other mailing only counts.
 //
@@ -19,24 +19,21 @@
 // No address, subject or body ever enters an activity, event or log line: only the count, the channel and the key.
 // With a key the activity id is derived from channel and key, so a retried call or a redelivered trigger records
 // and raises once (its recipients are counted again: an over-count errs toward detecting). Resolves within ACTIVITY_CHECK_BUDGET_MS and never throws.
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { evaluateMailingRules, MASS_MAILING_MIN } from '@okr/security-event-util';
-import { SecurityActivityCollection, SecurityCountersCollection } from '@okr/shared-models';
+import { SecurityActivityCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
-import { ACTIVITY_LIMIT, checkActivity, countSince } from './activity-check';
+import { ACTIVITY_LIMIT, checkActivity, countSince, withinBudget } from './activity-check';
 import type { ActorContext, CheckedActivity, Decide } from './activity-check';
 import { hash16 } from './counters';
-import { utcHourOf } from './events';
 import type { Geo } from './geo';
+import { countHourlyWindow } from './hourly-counter';
+import { MAX_ID } from './limits';
 
 export const MASS_MAILING = 'massMailing';
 /** M2 looks back on the mass mailings of this window */
 const MAILING_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
-const MAX_ID = 128;
-const HOUR_MS = 60 * 60 * 1000;
-/** the counter docs expire like the export rows counter */
-const COUNTER_TTL_MS = 7 * 24 * HOUR_MS;
 
 export type MailingChannel = 'mailing' | 'groupMail' | 'mailJob';
 
@@ -129,80 +126,56 @@ async function massMailingIn90d(ctx: ActorContext, uid: string, currentId: strin
   }
 }
 
-const counterRef = (uid: string, hour: string) =>
-  getFirestore().collection(SecurityCountersCollection).doc(`mailRecipients_${hash16(uid)}_${hour}`);
-
-const recipientsIn = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
-
-/**
- * Adds `recipients` to the sender's current hourly bucket. Returns the window totals (previous bucket + current)
- * before and after this mailing; undefined when the counter transaction fails (logged with its code only).
- * Never throws.
- */
-export async function countMailRecipients(uid: string, recipients: number, now: Date): Promise<{ before: number; after: number } | undefined> {
-  const hour = utcHourOf(now);
-  const ref = counterRef(uid, hour);
-  const [prev, current] = await Promise.all([
-    counterRef(uid, utcHourOf(new Date(now.getTime() - HOUR_MS))).get()
-      .then((snap) => recipientsIn(snap.get('recipients')), () => 0),
-    getFirestore().runTransaction(async (tx) => {
-      const before = recipientsIn((await tx.get(ref)).get('recipients'));
-      const after = before + recipients;
-      tx.set(ref, { kind: 'mailRecipients', hour, recipients: after, expireAt: Timestamp.fromMillis(now.getTime() + COUNTER_TTL_MS) });
-      return { before, after };
-    }).catch((error: unknown) => {
-      logger.warn(`mail recipients: counting failed (${safeErrorCode(error)})`);
-      return undefined;
-    }),
-  ]);
-  return current ? { before: prev + current.before, after: prev + current.after } : undefined;
-}
-
 /**
  * Counts the mailing of `i.uid` and records it as a mass mailing, raising `massMailing` when M1 or M2 fires, when
  * it alone reaches MASS_MAILING_MIN or makes the sender's window total cross it (see the file header). Without a
  * uid or recipients it returns at once. Never throws.
  */
 export async function recordMassMailing(i: MassMailingInput): Promise<void> {
-  try {
-    if (!i.uid || !(i.recipients > 0)) return;
-    const now = new Date();
-    const counted = await countMailRecipients(i.uid, i.recipients, now);
-    const single = i.recipients >= MASS_MAILING_MIN;
-    const crossed = !!counted && counted.before < MASS_MAILING_MIN && MASS_MAILING_MIN <= counted.after;
-    if (!single && !crossed) return;
-    // a batch that crosses is judged by the window total
-    const count = single ? i.recipients : (counted?.after ?? i.recipients);
-    const key = (i.key ?? '').slice(0, MAX_ID);
-    const activity: CheckedActivity = {
-      type: MASS_MAILING,
-      tenants: i.tenantId ? [i.tenantId] : [],
-      uid: i.uid.slice(0, MAX_ID),
-      at: now.toISOString(),
-      ip: i.ip,
-      userAgent: (i.userAgent ?? '').slice(0, 512),
-      functionName: i.functionName,
-      ...(key ? { target: key } : {}),
-      ...(i.impersonatedBy ? { impersonatedBy: i.impersonatedBy.slice(0, MAX_ID) } : {}),
-      details: {
-        channel: i.channel, count: String(count),
-        ...(counted ? { windowCount: String(counted.after) } : {}),
-        ...(key ? { key } : {}),
-        ...(i.authType ? { authType: i.authType.slice(0, 32) } : {}),
-      },
-    };
-    // our own id, so the M2 read can leave the mailing being recorded out
-    const id = massMailingIdOf(i.channel, key) ?? getFirestore().collection(SecurityActivityCollection).doc().id;
-    const decide: Decide = async (ctx) => {
-      const r = evaluateMailingRules({
-        recipients: count,
-        takeoverWithin24h: ctx.takeoverWithin24h,
-        massMailingIn90d: await massMailingIn90d(ctx, i.uid, id, now),
-      });
-      return { type: 'massMailing', rules: r.rules, score: r.score, raise: r.rules.length > 0 };
-    };
-    await checkActivity(activity, i.ip, decide, { id, onIdTaken: async () => undefined, ...(i.geo ? { geo: i.geo } : {}) });
-  } catch (error) {
+  if (!i.uid || !(i.recipients > 0)) return;
+  // the counter, the check and the M2 read share one budget: a hung counter transaction never holds the send
+  const outcome = await withinBudget(runMassMailing(i).then(() => 'done' as const, (error: unknown) => {
     logger.warn(`recordMassMailing: ${i.functionName} failed (${safeErrorCode(error)})`);
-  }
+    return 'done' as const;
+  }));
+  if (outcome === undefined) logger.warn(`recordMassMailing: ${i.functionName} not done within the budget`);
+}
+
+async function runMassMailing(i: MassMailingInput): Promise<void> {
+  const now = new Date();
+  const counted = await countHourlyWindow('mailRecipients', i.uid, i.recipients, now);
+  const single = i.recipients >= MASS_MAILING_MIN;
+  const crossed = !!counted && counted.before < MASS_MAILING_MIN && MASS_MAILING_MIN <= counted.after;
+  if (!single && !crossed) return;
+  // a batch that crosses is judged by the window total
+  const count = single ? i.recipients : (counted?.after ?? i.recipients);
+  const key = (i.key ?? '').slice(0, MAX_ID);
+  const activity: CheckedActivity = {
+    type: MASS_MAILING,
+    tenants: i.tenantId ? [i.tenantId] : [],
+    uid: i.uid.slice(0, MAX_ID),
+    at: now.toISOString(),
+    ip: i.ip,
+    userAgent: (i.userAgent ?? '').slice(0, 512),
+    functionName: i.functionName,
+    ...(key ? { target: key } : {}),
+    ...(i.impersonatedBy ? { impersonatedBy: i.impersonatedBy.slice(0, MAX_ID) } : {}),
+    details: {
+      channel: i.channel, count: String(count),
+      ...(counted ? { windowCount: String(counted.after) } : {}),
+      ...(key ? { key } : {}),
+      ...(i.authType ? { authType: i.authType.slice(0, 32) } : {}),
+    },
+  };
+  // our own id, so the M2 read can leave the mailing being recorded out
+  const id = massMailingIdOf(i.channel, key) ?? getFirestore().collection(SecurityActivityCollection).doc().id;
+  const decide: Decide = async (ctx) => {
+    const r = evaluateMailingRules({
+      recipients: count,
+      takeoverWithin24h: ctx.takeoverWithin24h,
+      massMailingIn90d: await massMailingIn90d(ctx, i.uid, id, now),
+    });
+    return { type: 'massMailing', rules: r.rules, score: r.score, raise: r.rules.length > 0 };
+  };
+  await checkActivity(activity, i.ip, decide, { id, onIdTaken: async () => undefined, ...(i.geo ? { geo: i.geo } : {}) });
 }

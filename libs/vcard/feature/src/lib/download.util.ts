@@ -1,4 +1,3 @@
-import { auditExport } from '@okr/shared-util-core';
 import { VcardExportResponse } from '@okr/vcard-util';
 
 /**
@@ -6,12 +5,12 @@ import { VcardExportResponse } from '@okr/vcard-util';
  * Large exports arrive as a signed Storage `downloadUrl`; small exports inline as
  * base64. On iOS Safari the download opens the share/import sheet directly, which
  * is the intended Apple Contacts hand-off.
+ * The export is audited server-side (`recordServerExport` in the vcard function), never here.
  */
 export function downloadVcfResponse(res: VcardExportResponse): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (res.downloadUrl) {
     window.location.assign(res.downloadUrl);
-    auditExport('vcard', { feature: 'vcard', pii: true }, res.recordCount);
     return;
   }
   if (!res.vcardBase64) return;
@@ -23,5 +22,4 @@ export function downloadVcfResponse(res: VcardExportResponse): void {
   a.download = res.filename;
   a.click();
   URL.revokeObjectURL(url);
-  auditExport('vcard', { feature: 'vcard', pii: true }, res.recordCount);
 }

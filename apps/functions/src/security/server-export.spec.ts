@@ -4,7 +4,7 @@ import {
 } from '@okr/shared-models';
 import type { SecurityActivityModel } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
-import { FakeDocRef, FakeFirestore } from './testing/firestore-fake';
+import { FakeDocRef, FakeFirestore, FakeQuery } from './testing/firestore-fake';
 import type { RaiseEventInput } from './events';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
@@ -259,6 +259,21 @@ describe('recordServerExport', () => {
     db.seed(`${KnownNetworksCollection}/u1`, { asns: [{ asn: 3303, firstSeen: NOW.toISOString(), lastSeen: NOW.toISOString() }], devices: [], countries: [] });
     await recordServerExport(exp({ kind: 'carddav', feature: 'contactsDav', rows: 3 }));
     expect(raised()[1].rules).not.toContain('carddavNew');
+  });
+
+  it('loads no activities or events for a non-pii repeating export (the ics feed)', async () => {
+    const queries = vi.spyOn(FakeQuery.prototype, 'get');
+    try {
+      await recordServerExport(exp({ kind: 'ics', pii: false, rows: 40, onceKey: 'ics_u1' }));
+      await recordServerExport(exp({ kind: 'ics', pii: false, rows: 40, onceKey: 'ics_u1' }));
+      const paths = queries.mock.contexts.map((q) => (q as FakeQuery).path);
+      expect(paths).not.toContain(SecurityActivityCollection);
+      expect(paths).not.toContain(SecurityEventCollection);
+    } finally {
+      queries.mockRestore();
+    }
+    expect(activities()).toHaveLength(1);
+    expect(activities()[0]).toMatchObject({ personKey: 'p1', details: { kind: 'ics', pii: 'false', rows: '80' } });
   });
 
   it('leaves the caller resolved when Firestore throws', async () => {

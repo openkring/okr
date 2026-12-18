@@ -4,6 +4,7 @@
 //
 // Abuse-safe: strings and numbers are clamped and each caller may log LOG_ACTIVITY_CAP_PER_HOUR activities per
 // UTC hour; past that the call is answered and dropped (one `activityCapped` activity marks the crossing).
+// When the call counter itself fails, the call is answered and dropped too (fail closed).
 // It never fails the user's action: past validation the answer is always `{ ok: true }`.
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -13,13 +14,15 @@ import { SecurityCountersCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityActivityModel } from '@okr/shared-models';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
 import { isImpersonated } from '../_shared/impersonation';
-import { errorCode } from '../_shared/error-code';
+import { safeErrorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { checkActivity, countSince } from './activity-check';
 import type { ActorContext, CheckedActivity, Decision } from './activity-check';
 import { exportDecision } from './export-decision';
-import { countPiiRows } from './export-rows';
 import { hash16 } from './counters';
+import { utcHourOf } from './events';
+import { countHourlyWindow } from './hourly-counter';
+import { COUNTER_TTL_MS } from './limits';
 import { clientIpOf } from './geo';
 
 const CF_NAME = 'logActivity';
@@ -54,7 +57,6 @@ const MAX_CHARS = 100;
 const MAX_NUMBER = 1_000_000;
 const HOUR_MS = 60 * 60 * 1000;
 const QUARTER_HOUR_MS = 15 * 60 * 1000;
-const COUNTER_TTL_MS = 7 * 24 * HOUR_MS;
 const TENANT_ID = /^[\w-]{1,40}$/;
 
 /*-------------------------------- input --------------------------------*/
@@ -94,30 +96,28 @@ async function checkTenant(uid: string, tenantId: string): Promise<void> {
 
 /*-------------------------------- rate cap --------------------------------*/
 
-/** yyyyMMddHH of a date, UTC. */
-const hourOf = (d: Date): string => d.toISOString().slice(0, 13).replace(/[-T]/g, '');
-
 /**
  * The caller's calls in this UTC hour, this one included. Once past the cap the doc is only read, never written
- * again, so a flood costs one read per call (the count stays at CAP + 1). Fails open (0) when the counter fails.
+ * again, so a flood costs one read per call (the count stays at CAP + 1). Undefined when the counter fails: the
+ * caller then fails closed (answers, records nothing), so a broken counter never lifts the cap.
  */
-async function countCall(uid: string, now: Date): Promise<number> {
+async function countCall(uid: string, now: Date): Promise<number | undefined> {
   try {
-    const ref = getFirestore().collection(SecurityCountersCollection).doc(`activity_${hash16(uid)}_${hourOf(now)}`);
+    const ref = getFirestore().collection(SecurityCountersCollection).doc(`activity_${hash16(uid)}_${utcHourOf(now)}`);
     return await getFirestore().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const prev = snap.data()?.['count'];
       const count = (typeof prev === 'number' ? prev : 0) + 1;
       if (count > LOG_ACTIVITY_CAP_PER_HOUR + 1) return count; // already capped: no more writes
       tx.set(ref, {
-        kind: 'activity', hour: hourOf(now), count, updatedAt: now.toISOString(),
+        kind: 'activity', hour: utcHourOf(now), count, updatedAt: now.toISOString(),
         expireAt: Timestamp.fromMillis(now.getTime() + COUNTER_TTL_MS),
       }, { merge: true });
       return count;
     });
   } catch (error) {
-    logger.warn(`${CF_NAME}: counting the call failed (${errorCode(error)})`);
-    return 0;
+    logger.warn(`${CF_NAME}: counting the call failed (${safeErrorCode(error)})`);
+    return undefined;
   }
 }
 
@@ -179,6 +179,7 @@ export async function handleLogActivity(request: LogActivityCall): Promise<{ ok:
   const now = new Date();
   // the cap comes before the tenant check: a capped call costs the counter read only
   const calls = await countCall(uid, now);
+  if (calls === undefined) return { ok: true }; // fail closed: no context load, no record
   if (calls > LOG_ACTIVITY_CAP_PER_HOUR && calls !== LOG_ACTIVITY_CAP_PER_HOUR + 1) return { ok: true };
   await checkTenant(uid, req.tenantId);
 
@@ -196,7 +197,7 @@ export async function handleLogActivity(request: LogActivityCall): Promise<{ ok:
     try {
       await recordActivity({ ...base, type: 'activityCapped', details: { cap: String(LOG_ACTIVITY_CAP_PER_HOUR), type: req.type } });
     } catch (error) {
-      logger.warn(`${CF_NAME}: recording the cap failed (${errorCode(error)})`);
+      logger.warn(`${CF_NAME}: recording the cap failed (${safeErrorCode(error)})`);
     }
     return { ok: true };
   }
@@ -209,7 +210,7 @@ export async function handleLogActivity(request: LogActivityCall): Promise<{ ok:
   };
   // pii export/print rows also go to the shared export rows counter (E1 with server exports; best-effort)
   const counted = (req.type === 'export' || req.type === 'print') && req.pii && req.rows > 0
-    ? await countPiiRows(uid, req.rows, now)
+    ? await countHourlyWindow('exportRows', uid, req.rows, now)
     : undefined;
   await checkActivity(activity, ip, (ctx) => decide(req, impersonated, ctx, now, counted?.after));
   return { ok: true };

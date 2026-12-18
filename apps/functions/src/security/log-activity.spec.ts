@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfigCollection, SecurityActivityCollection, SecurityCountersCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityActivityModel } from '@okr/shared-models';
-import { FakeFirestore } from './testing/firestore-fake';
+import { FakeFirestore, FakeQuery } from './testing/firestore-fake';
 import type { RaiseEventInput } from './events';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
@@ -175,5 +175,18 @@ describe('handleLogActivity', () => {
     const counter = db.dump(`${SecurityCountersCollection}/activity_${hash16('u1')}_2026121410`);
     expect(counter['count']).toBe(1);
     expect((counter['expireAt'] as { toMillis(): number }).toMillis()).toBe(NOW.getTime() + 7 * 24 * 3_600_000);
+  });
+
+  it('fails closed when the call counter fails: answers ok, loads no context and records nothing', async () => {
+    db.runTransaction = () => Promise.reject(new Error('contention'));
+    const queries = vi.spyOn(FakeQuery.prototype, 'get');
+    try {
+      await expect(call({ type: 'export', kind: 'csv', pii: true, rows: 600 })).resolves.toEqual({ ok: true });
+      expect(queries).not.toHaveBeenCalled();
+    } finally {
+      queries.mockRestore();
+    }
+    expect(activities()).toEqual([]);
+    expect(raised()).toEqual([]);
   });
 });

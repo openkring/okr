@@ -23,6 +23,7 @@ vi.mock('./geo', () => ({
 const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
 vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) => raiseMock.raise(input) }));
 
+import { ACTIVITY_CHECK_BUDGET_MS } from './activity-check';
 import { hash16 } from './counters';
 import { massMailingIdOf, recordMassMailing, uniqueRecipientCount } from './mailing-check';
 import type { MassMailingInput } from './mailing-check';
@@ -176,6 +177,24 @@ describe('recordMassMailing', () => {
   it('without a uid nothing is recorded', async () => {
     await recordMassMailing(mailing({ uid: '' }));
     expect(activities()).toHaveLength(0);
+  });
+
+  it('resolves within the budget when the counter transaction never settles', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    try {
+      db.runTransaction = () => new Promise<never>(() => undefined);
+      let done = false;
+      const p = recordMassMailing(mailing()).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(ACTIVITY_CHECK_BUDGET_MS - 1);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await p;
+      expect(done).toBe(true);
+      expect(activities()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('never throws', async () => {

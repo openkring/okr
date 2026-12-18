@@ -47,9 +47,9 @@ import { recordAdminAction } from './admin-action';
 import { EMPTY_GEO } from './geo';
 import { recordMassMailing, uniqueRecipientCount } from './mailing-check';
 import { BANK_DETAIL_CHANGE, ibanHashOf } from './payment-check';
+import { MAX_ID } from './limits';
 
 const REGION = 'europe-west6';
-const MAX_ID = 128;
 const PAYMENT_APPROVER = 'payment_approver';
 const PAYMENT_APPROVER_ROLE = 'paymentApprover';
 

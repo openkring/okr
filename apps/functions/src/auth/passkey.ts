@@ -33,7 +33,7 @@ import { getAppEmailConfig, getEmailProvider } from './email-templates';
 import { sendEmailViaProvider } from './email-transport';
 import { tenantAppDomain } from './login-id';
 import { atMost } from '../_shared/at-most';
-import { errorCode } from '../_shared/error-code';
+import { errorCode, safeErrorCode } from '../_shared/error-code';
 import { countAttempt } from '../security/counters';
 import { callerOriginOf, recordCredentialChange } from '../security/credential-change';
 import { clientIpOf } from '../security/geo';
@@ -457,7 +457,7 @@ async function logPasskeyChange(
   try {
     await recordCredentialChange({ uid, tenantId, kind, byUid, ...callerOriginOf(request), functionName: CF_NAME });
   } catch (err) {
-    logger.warn(`${CF_NAME}: credential change not logged: ${errorCode(err)}`);
+    logger.warn(`${CF_NAME}: credential change not logged: ${safeErrorCode(err)}`);
   }
 }
 

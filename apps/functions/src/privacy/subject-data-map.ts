@@ -2613,7 +2613,8 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   prefix only. They expire by a Firestore TTL policy on `expireAt` 7 days after the attempt, the sweep's claims
 //   `raised_<hash>` the same way; nothing outlives that, so there is no erasure or export row (same reason as
 //   `webauthn-challenges`). Also holds, per uid and UTC hour, logActivity's call cap `activity_<hash16(uid)>_<hour>`
-//   (a call count) and the export rows counter `exportRows_<hash16(uid)>_<hour>` (pii rows exported); both carry
+//   (a call count), the export rows counter `exportRows_<hash16(uid)>_<hour>` (pii rows exported) and the mail
+//   recipients counter `mailRecipients_<hash16(uid)>_<hour>` (recipients mailed, no address); all three carry
 //   a sha256-prefix id and counts only and expire by the same 7-day TTL. Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal
 //   data), the push claims `push_<hash>` (sha256 prefix of subject|type; lastPushAt and the event type) and the
 //   health doc `health` (ISO times and error codes of the sweep, the push and the watchdog; no personal data).

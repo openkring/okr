@@ -17,7 +17,7 @@ import { logger } from 'firebase-functions/v2';
 import { evaluateCredentialRules, evaluatePersistenceRules } from '@okr/security-event-util';
 import type { CredentialSignals } from '@okr/security-event-util';
 import { safeErrorCode } from '../_shared/error-code';
-import { ACTIVITY_CHECK_BUDGET_MS, boundedGeo, checkActivity } from './activity-check';
+import { boundedGeo, checkActivity, withinBudget } from './activity-check';
 import type { CheckedActivity, Decide } from './activity-check';
 import { hash16 } from './counters';
 import { utcHourOf } from './events';
@@ -25,6 +25,7 @@ import { EMPTY_GEO } from './geo';
 import { loadKnownNetworks } from './known-networks';
 import { impersonatorOf, originOf } from './server-export';
 import type { ExportRequest } from './server-export';
+import { MAX_ID } from './limits';
 
 export interface CredentialChangeInput {
   /** the account whose credential changed */
@@ -52,7 +53,6 @@ export interface PersistenceInput {
   functionName: string;
 }
 
-const MAX_ID = 128;
 
 /** The parts of a CallableRequest the credential log reads. */
 export interface CredentialRequest { auth?: { token?: object }; rawRequest?: ExportRequest }
@@ -64,15 +64,8 @@ export function callerOriginOf(request: CredentialRequest): { ip: string; userAg
 }
 
 /** Runs `work` for at most ACTIVITY_CHECK_BUDGET_MS; a failure is logged with its code only. Never throws. */
-async function withinBudget(what: string, work: () => Promise<void>): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const run = work().catch((error: unknown) => { logger.warn(`${what} failed (${safeErrorCode(error)})`); });
-  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, ACTIVITY_CHECK_BUDGET_MS); });
-  try {
-    await Promise.race([run, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+async function bounded(what: string, work: () => Promise<void>): Promise<void> {
+  await withinBudget(work().catch((error: unknown) => { logger.warn(`${what} failed (${safeErrorCode(error)})`); }));
 }
 
 const baseActivity = (
@@ -110,7 +103,7 @@ export async function recordCredentialChange(i: CredentialChangeInput): Promise<
     });
     return { type: 'credentialChanged', rules: r.rules, score: r.score, raise: true };
   };
-  await withinBudget(`recordCredentialChange: ${i.functionName}`, () =>
+  await bounded(`recordCredentialChange: ${i.functionName}`, () =>
     byOther ? checkActivity(activity, '', decide, { geo: EMPTY_GEO }) : checkActivity(activity, i.ip, decide));
 }
 
@@ -146,5 +139,5 @@ async function runPersistence(i: PersistenceInput): Promise<void> {
  */
 export async function recordPersistence(i: PersistenceInput): Promise<void> {
   if (!i.uid) return;
-  await withinBudget(`recordPersistence: ${i.functionName}`, () => runPersistence(i));
+  await bounded(`recordPersistence: ${i.functionName}`, () => runPersistence(i));
 }

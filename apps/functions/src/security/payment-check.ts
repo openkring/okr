@@ -24,12 +24,12 @@ import { safeErrorCode } from '../_shared/error-code';
 import { checkActivity } from './activity-check';
 import type { CheckedActivity, Decide } from './activity-check';
 import { hash16 } from './counters';
+import { MAX_ID } from './limits';
 
 /** F2 looks back on the releases of this window */
 const RELEASE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 /** activities of one type a rule reads */
 const TYPE_LIMIT = 500;
-const MAX_ID = 128;
 /** Firestore's cap on the values of one `in` filter */
 const IN_LIMIT = 30;
 
