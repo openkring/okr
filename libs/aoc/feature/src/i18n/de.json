@@ -122,7 +122,17 @@
   "switcher": {
     "title": "App wechseln",
     "tooltip": "Zu einer anderen App wechseln",
-    "current": "Aktuell"
+    "current": "Aktuell",
+    "link": {
+      "title": "Mit {app} verbinden",
+      "message": "Gib einmal das Passwort deines Kontos bei {app} ein. Danach wechselst du ohne erneute Anmeldung zwischen den beiden Apps.",
+      "placeholder": "Passwort",
+      "confirm": "Verbinden",
+      "plain": "In der App anmelden",
+      "cancel": "Abbrechen",
+      "wrong": "Das Passwort stimmt nicht.",
+      "tooMany": "Zu viele Versuche. Versuche es später nochmals oder melde dich direkt in der App an."
+    }
   },
   "portal": {
     "title": "Apps",

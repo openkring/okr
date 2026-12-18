@@ -122,7 +122,17 @@
   "switcher": {
     "title": "Cambiare app",
     "tooltip": "Passare a un'altra app",
-    "current": "Attuale"
+    "current": "Attuale",
+    "link": {
+      "title": "Collega con {app}",
+      "message": "Inserisci una sola volta la password del tuo account {app}. Dopo passi da un’app all’altra senza accedere di nuovo.",
+      "placeholder": "Password",
+      "confirm": "Collega",
+      "plain": "Accedi nell’app",
+      "cancel": "Annulla",
+      "wrong": "La password non è corretta.",
+      "tooMany": "Troppi tentativi. Riprova più tardi o accedi direttamente nell’app."
+    }
   },
   "portal": {
     "title": "App",

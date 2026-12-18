@@ -28,14 +28,14 @@ const CF_NAME = 'loginWithLoginId';
 // secret purely for delivery, matching the repo convention (see DIARY_OWNER_UID in diary/list-diary-media.ts):
 // every .env file is git-ignored and dist/apps/functions is rebuilt on every deploy, so a defineString
 // param has nowhere to persist and would prompt on every unrelated functions deploy.
-const WEB_API_KEY = defineSecret('IDENTITY_TOOLKIT_APIKEY');
+export const WEB_API_KEY = defineSecret('IDENTITY_TOOLKIT_APIKEY');
 /** Every failure answers no earlier than this, so "unknown Benutzername" is not measurably faster. */
 const FAILURE_FLOOR_MS = 900;
 
 const throttleRef = (tenantId: string, loginId: string) =>
   getFirestore().collection('login-throttle').doc(createHash('sha256').update(`${tenantId}:${loginId}`).digest('hex'));
 
-async function verifyPassword(email: string, password: string, appCheckToken: string, appDomain: string): Promise<'ok' | 'invalid' | 'throttled' | 'error'> {
+export async function verifyPassword(email: string, password: string, appCheckToken: string, appDomain: string): Promise<'ok' | 'invalid' | 'throttled' | 'error'> {
   const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${WEB_API_KEY.value()}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Firebase-AppCheck': appCheckToken, Referer: `https://${appDomain}/` },

@@ -5,8 +5,15 @@
 // switcher used to land on a login wall every time. Now the switcher asks for a one-time handoff code
 // (createTenantHandoff, signed in, App Check) for the person's own login in the target tenant, opens
 // the target app with it in the URL fragment, and the target app trades it for a custom token
-// (redeemTenantHandoff, App Check, no auth). Decided with the owner: every login switches without a
-// password, admin roles included. The pure parts live here — no Firebase.
+// (redeemTenantHandoff, App Check, no auth). Admin roles included (owner's decision).
+//
+// A shared personKey is NOT proof that two logins belong to one human: a tenant admin can create a
+// users doc with any personKey. So two logins switch freely only once they are LINKED, and a link is
+// made by the person: on the first switch they type the target login's password inside their own
+// session of the source app (password checked server-side). Links are transitive (A–B and B–C let A
+// switch to C), and a link dies when either login's email changes (the link keeps a hash of each) or
+// an admin sets its password (setPassword drops it). Sessions an admin opened by impersonation
+// (`impersonatedBy` claim) never hand over. The pure parts live here — no Firebase.
 
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -18,6 +25,60 @@ export const HANDOFF_TTL_MILLIS = 2 * 60 * 1000;
 export const HANDOFF_LIMIT = { bucket: 'tenantHandoffCreate', limit: 60, windowMs: 60 * 60 * 1000 } as const;
 /** Server-only collection: no client rule, so the default deny applies. Doc id = sha256 of the code. */
 export const HANDOFF_COLLECTION = 'tenant-handoffs';
+
+/** Server-only, like HANDOFF_COLLECTION. Doc id = linkId(a, b). */
+export const LINK_COLLECTION = 'tenant-login-links';
+/** Password attempts per target login per window when making a link (fail closed). */
+export const LINK_PASSWORD_LIMIT = { bucket: 'tenantLinkPassword', limit: 5, windowMs: 15 * 60 * 1000, failClosed: true } as const;
+
+export interface LoginLinkDoc {
+  /** the two linked logins, sorted */
+  uids: [string, string];
+  personKey: string;
+  /** sha256 of each login's Auth email when linked: an email change on either side ends the link */
+  emailHashes: Record<string, string>;
+  createdAt: number;
+}
+
+/** The doc id of the link between two logins, the same in both directions. */
+export function linkId(a: string, b: string): string {
+  return [a, b].sort().join('_');
+}
+
+export function emailHash(email: string): string {
+  return createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+}
+
+/** A new link doc between two logins of one person, with their current emails. */
+export function newLink(a: string, b: string, personKey: string, emails: ReadonlyMap<string, string>, now: number): LoginLinkDoc {
+  const [x, y] = [a, b].sort() as [string, string];
+  return { uids: [x, y], personKey, emailHashes: { [x]: emailHash(emails.get(x) ?? ''), [y]: emailHash(emails.get(y) ?? '') }, createdAt: now };
+}
+
+/**
+ * The logins `from` may switch to without a password: every login reachable through links that are
+ * still valid — both ends among the person's live logins (`emails`: uid → current Auth email) and
+ * neither email changed since the link was made. `from` itself is included.
+ */
+export function linkedLogins(from: string, links: readonly LoginLinkDoc[], emails: ReadonlyMap<string, string>): Set<string> {
+  const valid = links.filter((l) => l.uids.every((u) => {
+    const email = emails.get(u);
+    return !!email && l.emailHashes?.[u] === emailHash(email);
+  }));
+  const reached = new Set([from]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const { uids: [a, b] } of valid) {
+      if (reached.has(a) !== reached.has(b)) {
+        reached.add(a);
+        reached.add(b);
+        grew = true;
+      }
+    }
+  }
+  return reached;
+}
 
 export interface HandoffDoc {
   /** the login the code signs in to (the person's account in the target tenant) */

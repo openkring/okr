@@ -15,6 +15,7 @@ import { withinBudget } from '../security/activity-check';
 import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/counters';
 import { clientIpOf } from '../security/geo';
 import { loginTenantBadges, loginTenantsOf } from './login-tenants';
+import { dropLoginLinks, linkedLoginTenants } from './tenant-handoff';
 import { readBadgeSums } from '../badge/ledger';
 import { loadTenantUser, restoreAuthEmail, withIndex } from './tenant-user';
 import { composeBody, EmailTemplateError, renderPasswordResetEmail } from '../email/render-email';
@@ -312,6 +313,8 @@ export async function handleSetPassword(request: CallableRequest<any>) {
   try {
     await getAuth().updateUser(request.data.uid, { password: request.data.password });
     console.log(`${CF_NAME}: OK`);
+    // a password the admin knows proves nothing about the person: the login's app-switch links end
+    await dropLoginLinks(request.data.uid);
   } catch (error: any) {
     console.error(`${CF_NAME}: ERROR: `, error);
     throw new HttpsError('internal', `Failed to set the password: ${error.message}`);
@@ -521,7 +524,7 @@ export const listMyLoginTenants = onSecureCall('listMyLoginTenants',
     region: 'europe-west6',
     enforceAppCheck: true,
   },
-  async (request: CallableRequest): Promise<{ tenants: string[]; badges?: Record<string, number> }> => {
+  async (request: CallableRequest): Promise<{ tenants: string[]; badges?: Record<string, number>; linked?: string[] }> => {
     const CF_NAME = 'listMyLoginTenants';
     checkAppCheckToken(request as any, CF_NAME);
     checkAuthentication(request as any, CF_NAME);
@@ -543,7 +546,9 @@ export const listMyLoginTenants = onSecureCall('listMyLoginTenants',
     } catch (error) {
       logger.warn(`${CF_NAME}: badge ledger read failed, no counts`, { error: String(error) });
     }
-    return { tenants, badges };
+    // the tenants the switcher opens without asking for a password (linked logins, tenant-handoff.ts)
+    const linked = await linkedLoginTenants(db, uid, personKey, accounts);
+    return { tenants, badges, linked };
   }
 );
 

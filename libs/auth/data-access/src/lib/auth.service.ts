@@ -207,11 +207,14 @@ export class AuthService {
    * Never toasts on failure: the caller then shows the normal login page, which is all the user needs.
    */
   public async loginWithHandoff(code: string): Promise<boolean> {
+    // A session here is never replaced: the same login needs nothing, and a different one may be
+    // someone else on this device — or a link crafted with the sender's own code (login CSRF).
+    await this.auth.authStateReady();
+    if (this.auth.currentUser) return true;
     try {
       const fn = httpsCallable<{ code: string; tenantId: string }, { token: string; uid: string }>(
         getFunctions(activeFirebaseApp(), 'europe-west6'), 'redeemTenantHandoff');
       const { data } = await fn({ code, tenantId: this.env.tenantId });
-      if (this.auth.currentUser?.uid === data.uid) return true;   // already signed in here as that login
       await setPersistence(this.auth, browserLocalPersistence);
       await signInWithCustomToken(this.auth, data.token);
       void this.activityService.logAuth('login', 'handoff: SUCCESS');

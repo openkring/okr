@@ -122,7 +122,17 @@
   "switcher": {
     "title": "Changer d'app",
     "tooltip": "Passer à une autre app",
-    "current": "Actuelle"
+    "current": "Actuelle",
+    "link": {
+      "title": "Relier à {app}",
+      "message": "Saisis une seule fois le mot de passe de ton compte {app}. Ensuite, tu passes d’une app à l’autre sans te reconnecter.",
+      "placeholder": "Mot de passe",
+      "confirm": "Relier",
+      "plain": "Se connecter dans l’app",
+      "cancel": "Annuler",
+      "wrong": "Le mot de passe n’est pas correct.",
+      "tooMany": "Trop de tentatives. Réessaie plus tard ou connecte-toi directement dans l’app."
+    }
   },
   "portal": {
     "title": "Apps",

@@ -1,15 +1,15 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { combineLatest, from, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { IonButton, IonContent, IonIcon, IonPopover } from '@ionic/angular';
+import { AlertController, IonButton, IonContent, IonIcon, IonPopover } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
 import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
-import { resourceParams } from '@okr/shared-util-angular';
+import { AlertService, resourceParams } from '@okr/shared-util-angular';
 import {
   buildSwitcherEntries,
   TenantConfigMeta,
@@ -17,7 +17,7 @@ import {
   TENANT_SWITCHER_I18N_KEYS,
 } from '@okr/aoc-util';
 
-import { openTenantApp, switchPortalTenant } from './tenant-handoff';
+import { switchToTenant } from './tenant-handoff';
 import { TenantSwitcherGrid } from './tenant-switcher-grid';
 
 import { contextMenuId } from '@okr/shared-util-core';
@@ -56,6 +56,8 @@ export class TenantSwitcher {
   private readonly appStore = inject(AppStore);
   private readonly appConfigService = inject(AppConfigService);
   private readonly portalDevice = inject(PortalDeviceService);
+  private readonly alertController = inject(AlertController);
+  private readonly alertService = inject(AlertService);
   protected readonly i18n = inject(I18nService).translateAll(TENANT_SWITCHER_I18N_KEYS);
 
   private readonly currentTenantId = computed(() => this.appStore.env.tenantId);
@@ -69,17 +71,22 @@ export class TenantSwitcher {
   private readonly loginTenantsResource = rxResource({
     params: resourceParams(() => ({ uid: this.appStore.currentUser()?.okey ?? '' })),
     stream: ({ params }) => {
-      const none = { tenants: [] as string[], badges: {} as Record<string, number> };
+      const none = { tenants: [] as string[], badges: {} as Record<string, number>, linked: [] as string[] };
       if (!params.uid) return of(none);
-      const fn = httpsCallable<void, { tenants: string[]; badges?: Record<string, number> }>(
+      const fn = httpsCallable<void, { tenants: string[]; badges?: Record<string, number>; linked?: string[] }>(
         getFunctions(activeFirebaseApp(), 'europe-west6'), 'listMyLoginTenants');
-      return from(fn().then((result) => ({ tenants: result.data.tenants ?? [], badges: result.data.badges ?? {} }))).pipe(
+      return from(fn().then((result) => ({
+        tenants: result.data.tenants ?? [], badges: result.data.badges ?? {}, linked: result.data.linked ?? [],
+      }))).pipe(
         // A failed lookup hides the switcher rather than guessing from person.tenants.
         catchError(() => of(none)),
       );
     },
   });
   private readonly tenantIds = computed(() => this.loginTenantsResource.value()?.tenants ?? []);
+  /** Tenants whose login is linked to this one: they open signed in without asking (2026-12-18). */
+  private readonly linkedNow = signal<ReadonlySet<string>>(new Set());
+  private readonly linked = computed(() => new Set([...(this.loginTenantsResource.value()?.linked ?? []), ...this.linkedNow()]));
 
   // Read every login tenant's app-config doc (world-readable) into a metadata map.
   private readonly configsResource = rxResource({
@@ -113,9 +120,24 @@ export class TenantSwitcher {
 
   protected onSelect(entry: TenantSwitcherEntry, popover: IonPopover): void {
     void popover.dismiss();
-    // Signed in there through a one-time handoff code (2026-12-18), no second login. The portal
-    // reloads into the tenant; every other build opens the tenant's own app via `browse` / a new tab
-    // (a raw window.open('_blank') after an await silently no-ops on native and in Safari).
-    void (this.portalDevice.isPortal ? switchPortalTenant(entry.tenantId, true) : openTenantApp(entry.tenantId, entry.url));
+    // Signed in there through a one-time handoff code (2026-12-18). A login that is not linked yet asks
+    // for its password once. The portal reloads into the tenant; every other build opens the tenant's
+    // own app in a new tab / `browse` (a raw window.open('_blank') after an await no-ops on native and in Safari).
+    switchToTenant({
+      alertController: this.alertController,
+      toast: (message) => void this.alertService.showToast(message),
+      labels: {
+        title: this.i18n.switcher_link_title(), message: this.i18n.switcher_link_message(),
+        placeholder: this.i18n.switcher_link_placeholder(), link: this.i18n.switcher_link_confirm(),
+        plain: this.i18n.switcher_link_plain(), cancel: this.i18n.switcher_link_cancel(),
+        wrongPassword: this.i18n.switcher_link_wrong(), tooManyAttempts: this.i18n.switcher_link_tooMany(),
+      },
+      isPortal: this.portalDevice.isPortal,
+      linked: this.linked().has(entry.tenantId),
+      tenantId: entry.tenantId,
+      appName: entry.label,
+      appUrl: entry.url,
+      onLinked: (tenantId) => this.linkedNow.update((set) => new Set([...set, tenantId])),
+    });
   }
 }

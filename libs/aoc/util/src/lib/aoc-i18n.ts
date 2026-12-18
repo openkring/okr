@@ -153,6 +153,15 @@ export const TENANT_SWITCHER_I18N_KEYS = {
   switcher_title:   PFX + 'switcher.title',
   switcher_tooltip: PFX + 'switcher.tooltip',
   switcher_current: PFX + 'switcher.current',
+  // first switch to a login that is not linked yet (2026-12-18); {app} via fill()
+  switcher_link_title:       PFX + 'switcher.link.title',
+  switcher_link_message:     PFX + 'switcher.link.message',
+  switcher_link_placeholder: PFX + 'switcher.link.placeholder',
+  switcher_link_confirm:     PFX + 'switcher.link.confirm',
+  switcher_link_plain:       PFX + 'switcher.link.plain',
+  switcher_link_cancel:      PFX + 'switcher.link.cancel',
+  switcher_link_wrong:       PFX + 'switcher.link.wrong',
+  switcher_link_tooMany:     PFX + 'switcher.link.tooMany',
 };
 
 // ─── Kring portal (spec 1.179) ──────────────────────────────────────────────

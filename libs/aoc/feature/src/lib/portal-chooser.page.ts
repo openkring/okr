@@ -4,7 +4,7 @@ import { combineLatest, from, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
-  IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
+  AlertController, IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
 } from '@ionic/angular';
 
 import { activeFirebaseApp } from '@okr/shared-config';
@@ -12,14 +12,14 @@ import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { Header, ImgDirective } from '@okr/shared-ui';
-import { resourceParams } from '@okr/shared-util-angular';
+import { AlertService, resourceParams } from '@okr/shared-util-angular';
 import { getImgixUrlWithAutoParams } from '@okr/shared-util-core';
 import {
-  buildChooserEntries, ChooserEntry, ChooserSource, chooserBadgeFor, PORTAL_I18N_KEYS, readSavedTenants,
-  removeSavedTenant, TenantConfigMeta,
+  buildChooserEntries, ChooserEntry, ChooserSource, chooserBadgeFor, chooseTenant, PORTAL_I18N_KEYS, readSavedTenants,
+  removeSavedTenant, TENANT_SWITCHER_I18N_KEYS, TenantConfigMeta,
 } from '@okr/aoc-util';
 
-import { switchPortalTenant } from './tenant-handoff';
+import { switchToTenant } from './tenant-handoff';
 
 /** Never throws: reading `localStorage` itself throws where site data is blocked. */
 function deviceStorage(): Storage | undefined {
@@ -85,6 +85,9 @@ export class PortalChooserPage {
   private readonly appConfigService = inject(AppConfigService);
   private readonly portalDevice = inject(PortalDeviceService);
   protected readonly i18n = inject(I18nService).translateAll(PORTAL_I18N_KEYS);
+  private readonly switcherI18n = inject(I18nService).translateAll(TENANT_SWITCHER_I18N_KEYS);
+  private readonly alertController = inject(AlertController);
+  private readonly alertService = inject(AlertService);
   private readonly imgixBaseUrl = computed(() => this.appStore.env.services.imgixBaseUrl);
 
   private readonly saved = signal(readSavedTenants(deviceStorage()));
@@ -100,11 +103,13 @@ export class PortalChooserPage {
   private readonly loginTenantsResource = rxResource({
     params: resourceParams(() => ({ uid: this.appStore.currentUser()?.okey ?? '' })),
     stream: ({ params }) => {
-      const none = { tenants: [] as string[], badges: {} as Record<string, number> };
+      const none = { tenants: [] as string[], badges: {} as Record<string, number>, linked: [] as string[] };
       if (!params.uid) return of(none);
-      const fn = httpsCallable<void, { tenants: string[]; badges?: Record<string, number> }>(
+      const fn = httpsCallable<void, { tenants: string[]; badges?: Record<string, number>; linked?: string[] }>(
         getFunctions(activeFirebaseApp(), 'europe-west6'), 'listMyLoginTenants');
-      return from(fn().then((result) => ({ tenants: result.data.tenants ?? [], badges: result.data.badges ?? {} })))
+      return from(fn().then((result) => ({
+        tenants: result.data.tenants ?? [], badges: result.data.badges ?? {}, linked: result.data.linked ?? [],
+      })))
         .pipe(catchError(() => of(none)));
     },
   });
@@ -163,9 +168,32 @@ export class PortalChooserPage {
   }
 
   protected open(entry: ChooserEntry): void {
-    // a tenant without a session here is signed in through a one-time handoff code (2026-12-18)
+    const storage = deviceStorage();
+    const loginTenants = this.loginTenantsResource.value();
     const hasSession = entry.tenantId === this.appStore.env.tenantId || this.signedIn().has(entry.tenantId);
-    void switchPortalTenant(entry.tenantId, !hasSession && !!this.appStore.currentUser());
+    // no session there yet, but a login of the person: hand over signed in (2026-12-18); a login that
+    // is not linked yet asks for its password once. Any other tenant opens at its login, as before.
+    if (hasSession || !this.appStore.currentUser() || !loginTenants?.tenants.includes(entry.tenantId)) {
+      if (!storage || !chooseTenant(storage, entry.tenantId, Date.now())) return;
+      globalThis.location.replace('/');
+      return;
+    }
+    switchToTenant({
+      alertController: this.alertController,
+      toast: (message) => void this.alertService.showToast(message),
+      labels: {
+        title: this.switcherI18n.switcher_link_title(), message: this.switcherI18n.switcher_link_message(),
+        placeholder: this.switcherI18n.switcher_link_placeholder(), link: this.switcherI18n.switcher_link_confirm(),
+        plain: this.switcherI18n.switcher_link_plain(), cancel: this.switcherI18n.switcher_link_cancel(),
+        wrongPassword: this.switcherI18n.switcher_link_wrong(), tooManyAttempts: this.switcherI18n.switcher_link_tooMany(),
+      },
+      isPortal: true,
+      linked: loginTenants.linked.includes(entry.tenantId),
+      tenantId: entry.tenantId,
+      appName: entry.name,
+      appUrl: '/',
+      onLinked: () => undefined,   // the app reloads into the tenant anyway
+    });
   }
 
   protected remove(entry: ChooserEntry): void {

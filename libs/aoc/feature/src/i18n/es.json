@@ -122,7 +122,17 @@
   "switcher": {
     "title": "Cambiar de app",
     "tooltip": "Cambiar a otra app",
-    "current": "Actual"
+    "current": "Actual",
+    "link": {
+      "title": "Conectar con {app}",
+      "message": "Introduce una sola vez la contraseña de tu cuenta de {app}. Después cambias entre las dos apps sin volver a iniciar sesión.",
+      "placeholder": "Contraseña",
+      "confirm": "Conectar",
+      "plain": "Iniciar sesión en la app",
+      "cancel": "Cancelar",
+      "wrong": "La contraseña no es correcta.",
+      "tooMany": "Demasiados intentos. Vuelve a intentarlo más tarde o inicia sesión directamente en la app."
+    }
   },
   "portal": {
     "title": "Apps",

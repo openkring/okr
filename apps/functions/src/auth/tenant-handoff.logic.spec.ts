@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { decideRedeem, generateHandoffCode, handoffId, isHandoffCode, pickTargetAccount, type HandoffDoc } from './tenant-handoff.logic';
+import {
+  decideRedeem, generateHandoffCode, handoffId, isHandoffCode, linkedLogins, linkId, newLink, pickTargetAccount, type HandoffDoc,
+} from './tenant-handoff.logic';
 
 describe('handoff code', () => {
   it('is 43 base64url characters and passes the format check', () => {
@@ -57,5 +59,43 @@ describe('decideRedeem', () => {
     expect(decideRedeem({ ...ok, userDoc: { tenants: ['scs'] } }).ok).toBe(false);
     expect(decideRedeem({ ...ok, authDisabled: true }).ok).toBe(false);
     expect(decideRedeem({ ...ok, authDisabled: undefined }).ok).toBe(false);
+  });
+});
+
+describe('login links', () => {
+  const emails = new Map([['a', 'a@x.ch'], ['b', 'b@x.ch'], ['c', 'c@login.x.ch'], ['d', 'd@x.ch']]);
+
+  it('has one id for both directions', () => {
+    expect(linkId('b', 'a')).toBe(linkId('a', 'b'));
+  });
+
+  it('reaches nothing without links', () => {
+    expect([...linkedLogins('a', [], emails)]).toEqual(['a']);
+  });
+
+  it('is transitive', () => {
+    const links = [newLink('a', 'b', 'p', emails, 0), newLink('c', 'b', 'p', emails, 0)];
+    expect([...linkedLogins('a', links, emails)].sort()).toEqual(['a', 'b', 'c']);
+    expect(linkedLogins('c', links, emails).has('a')).toBe(true);
+    expect(linkedLogins('a', links, emails).has('d')).toBe(false);
+  });
+
+  it('ends when an email changes on either side (case and blanks do not count)', () => {
+    const links = [newLink('a', 'b', 'p', emails, 0)];
+    expect(linkedLogins('a', links, new Map(emails).set('b', ' B@X.CH ')).has('b')).toBe(true);
+    expect(linkedLogins('a', links, new Map(emails).set('b', 'attacker@evil.ch')).has('b')).toBe(false);
+    expect(linkedLogins('a', links, new Map(emails).set('a', 'attacker@evil.ch')).has('b')).toBe(false);
+  });
+
+  it('ends when a login is gone', () => {
+    const links = [newLink('a', 'b', 'p', emails, 0)];
+    const withoutB = new Map(emails);
+    withoutB.delete('b');
+    expect(linkedLogins('a', links, withoutB).has('b')).toBe(false);
+  });
+
+  it('does not let a broken link carry the chain on', () => {
+    const links = [newLink('a', 'b', 'p', emails, 0), newLink('b', 'c', 'p', emails, 0)];
+    expect(linkedLogins('a', links, new Map(emails).set('b', 'new@x.ch')).has('c')).toBe(false);
   });
 });
