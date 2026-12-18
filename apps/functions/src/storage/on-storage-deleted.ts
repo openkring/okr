@@ -3,7 +3,9 @@ import { onObjectDeleted, type StorageEvent } from 'firebase-functions/v2/storag
 import { runHandlers, type NamedHandler } from '../_fanout';
 import { geminiApiKey } from '../ocr';
 import { handleRagFileDeleted } from '../rag';
+import { securityCanaries } from '../security/canaries';
 import { handleAlbumSourceDeleted } from '../video';
+import { handleSecurityDeleted } from './security-storage';
 
 /**
  * The two former default-bucket delete triggers (`onRagFileDeleted`, `onAlbumSourceDeleted`), one handler
@@ -12,6 +14,8 @@ import { handleAlbumSourceDeleted } from '../video';
 export const STORAGE_DELETED_HANDLERS: NamedHandler<StorageEvent>[] = [
   { name: 'rag', run: handleRagFileDeleted },
   { name: 'albumSource', run: handleAlbumSourceDeleted },
+  // W2 and W9 (Plan E): counts one delete per event in a Firestore counter, isolated from the others
+  { name: 'security', run: handleSecurityDeleted },
 ];
 
 export const onStorageDeleted = onObjectDeleted(
@@ -22,7 +26,7 @@ export const onStorageDeleted = onObjectDeleted(
     concurrency: 10,
     timeoutSeconds: 60,
     maxInstances: 10,
-    secrets: [geminiApiKey, 'SENTRY_FUNCTIONS_DSN'],
+    secrets: [geminiApiKey, 'SENTRY_FUNCTIONS_DSN', securityCanaries],
   },
   async (event) => {
     await runHandlers('onStorageDeleted', event, STORAGE_DELETED_HANDLERS);

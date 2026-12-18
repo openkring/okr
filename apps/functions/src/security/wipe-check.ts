@@ -129,7 +129,7 @@ async function writerOfChange(authType: string, authId: string | undefined): Pro
 const counters = () => getFirestore().collection(SecurityCountersCollection);
 
 /** Adds to the writer's counter of the bucket and gives its totals, this write included. Throws when Firestore fails. */
-async function count(key: string, bucket: string, add: WipeCounts): Promise<WipeCounts> {
+export async function count(key: string, bucket: string, add: WipeCounts): Promise<WipeCounts> {
   const ref = counters().doc(`wipe_${hash16(key)}_${bucket}`);
   const increments = Object.fromEntries(Object.entries(add).filter(([, n]) => n > 0).map(([k, n]) => [k, FieldValue.increment(n)]));
   await ref.set({ kind: 'wipe', bucket, ...increments, expireAt: Timestamp.fromMillis(Date.now() + COUNTER_TTL_MS) }, { merge: true });
@@ -139,7 +139,7 @@ async function count(key: string, bucket: string, add: WipeCounts): Promise<Wipe
 }
 
 /** True when this run may raise: it created the claim, or the claim could not be written (better twice than never). */
-async function claim(id: string): Promise<boolean> {
+export async function claim(id: string): Promise<boolean> {
   try {
     await counters().doc(id).create({ kind: 'wipeClaim', at: new Date().toISOString(), expireAt: Timestamp.fromMillis(Date.now() + COUNTER_TTL_MS) });
     return true;
@@ -150,7 +150,7 @@ async function claim(id: string): Promise<boolean> {
   }
 }
 
-async function release(id: string): Promise<void> {
+export async function release(id: string): Promise<void> {
   try {
     await counters().doc(id).delete();
   } catch (error) {
