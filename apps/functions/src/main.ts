@@ -374,6 +374,8 @@ export const getFlightInfo = Flighttracker.getFlightInfo;
 export const endSession = Session.endSession;
 // session start / heartbeat with country + ASN and the session rules (security event detection, spec 1.228 §4.2)
 export { registerSession } from './security';
+// exports, prints, deletes and failed vault unlocks reported by the app, with the export/delete/vault rules (spec 1.228 §4.4)
+export { logActivity } from './security';
 // operator actions on a security event: status, note, force logout, disable, legal hold, verify (spec 1.228 §6.2)
 export { handleSecurityEvent } from './security';
 // every 10 minutes: login, enumeration and reset bursts from the sign-in log and the attempt counters (spec 1.228 §5)
