@@ -39,6 +39,9 @@ export interface AdminActionInput {
   userAgent: string;
   impersonatedBy?: string;
   functionName: string;
+  /** securityConfig: the old and new `app-config.security` (stable JSON; it holds no secrets) */
+  before?: string;
+  after?: string;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -110,6 +113,8 @@ async function runAdminAction(i: AdminActionInput): Promise<void> {
       ...(targetPersonKey ? { targetPersonKey } : {}),
       ...(i.secondTargetUid ? { secondTarget: i.secondTargetUid } : {}),
       ...(i.denied ? { denied: 'true' } : {}),
+      ...(i.before !== undefined ? { before: i.before } : {}),
+      ...(i.after !== undefined ? { after: i.after } : {}),
     },
   };
 

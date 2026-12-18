@@ -4,3 +4,4 @@ export { registerSession } from './register-session';
 export { logActivity } from './log-activity';
 export { handleSecurityEvent } from './handle-event';
 export { securitySweep } from './sweep';
+export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityWritten, securityUserWritten } from './audit-triggers';

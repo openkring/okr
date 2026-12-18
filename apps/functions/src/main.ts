@@ -380,6 +380,8 @@ export { logActivity } from './security';
 export { handleSecurityEvent } from './security';
 // every 10 minutes: login, enumeration and reset bursts from the sign-in log and the attempt counters (spec 1.228 §5)
 export { securitySweep } from './security';
+// role, group-admin, payment-approver and app-config security changes with the role rules P1–P4 and T7 (spec 1.228 §4.6–4.7)
+export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityWritten, securityUserWritten } from './security';
 
 // task notifications
 export { onTaskDocWritten } from './task/on-task-doc-written';

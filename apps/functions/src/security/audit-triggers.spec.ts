@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SecurityActivityCollection, UserCollection } from '@okr/shared-models';
+import type { SecurityActivityModel } from '@okr/shared-models';
+import { FakeFirestore } from './testing/firestore-fake';
+import type { RaiseEventInput } from './events';
+
+const dbRef = vi.hoisted(() => ({ current: undefined as unknown, calls: 0 }));
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => { dbRef.calls++; return dbRef.current; },
+}));
+
+const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('firebase-functions/v2', () => ({ logger: log }));
+
+vi.mock('./geo', () => ({
+  EMPTY_GEO: { country: '', asn: 0, asnOrg: '' },
+  geoLookup: async () => ({ country: '', asn: 0, asnOrg: '' }),
+}));
+
+const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
+vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) => raiseMock.raise(input) }));
+
+import {
+  adminKeysDiff, handleAppConfigWritten, handleGroupWritten, handleResponsibilityWritten, handleUserWritten,
+  rolesDiff, writerOf, zurichHourOf,
+} from './audit-triggers';
+import type { AuditWrittenEvent } from './audit-triggers';
+
+const NOW = new Date('2026-12-14T10:15:00.000Z'); // 11:15 Zurich
+const NIGHT = new Date('2026-12-14T22:30:00.000Z'); // 23:30 Zurich (CET)
+let db: FakeFirestore;
+
+const snap = (data?: Record<string, unknown>) => ({ exists: data !== undefined, data: () => data });
+const ev = (
+  params: Record<string, string>, before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined,
+  authType = 'app_user', authId: string | undefined = 'admin1',
+): AuditWrittenEvent => ({ params, data: { before: snap(before), after: snap(after) }, authType, authId } as unknown as AuditWrittenEvent);
+
+const raised = (): RaiseEventInput[] => raiseMock.raise.mock.calls.map((c) => c[0] as RaiseEventInput);
+const activities = (): SecurityActivityModel[] =>
+  db.ids(SecurityActivityCollection).map((id) => db.dump(`${SecurityActivityCollection}/${id}`) as unknown as SecurityActivityModel);
+
+beforeEach(() => {
+  db = new FakeFirestore();
+  dbRef.current = db;
+  dbRef.calls = 0;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  raiseMock.raise.mockReset().mockResolvedValue(undefined);
+  log.warn.mockReset();
+  db.seed(`${UserCollection}/admin1`, { tenants: ['scs'], personKey: 'pa', roles: { admin: true } });
+  db.seed(`${UserCollection}/u2`, { tenants: ['scs'], personKey: 'p2', roles: { registered: true } });
+});
+
+describe('pure helpers', () => {
+  it('rolesDiff gives added and removed true roles', () => {
+    expect(rolesDiff(undefined, { admin: true })).toEqual({ added: ['admin'], removed: [] });
+    expect(rolesDiff({ admin: true, privileged: true }, undefined)).toEqual({ added: [], removed: ['admin', 'privileged'] });
+    expect(rolesDiff({ admin: true, registered: true }, { registered: true, admin: true })).toEqual({ added: [], removed: [] });
+    expect(rolesDiff({ admin: true }, { admin: false })).toEqual({ added: [], removed: ['admin'] });
+  });
+
+  it('adminKeysDiff compares the admin keys', () => {
+    expect(adminKeysDiff([{ key: 'a' }], [{ key: 'a' }, { key: 'b' }, { key: '' }])).toEqual({ added: ['b'], removed: [] });
+    expect(adminKeysDiff([{ key: 'a' }], undefined)).toEqual({ added: [], removed: ['a'] });
+  });
+
+  it('writerOf: only an app_user is a user', () => {
+    expect(writerOf('app_user', 'u1')).toEqual({ writer: 'u1', isUser: true });
+    expect(writerOf('service_account', 'sa@x')).toEqual({ writer: 'service_account:sa@x', isUser: false });
+    expect(writerOf('system', undefined)).toEqual({ writer: 'system', isUser: false });
+  });
+
+  it('zurichHourOf follows CET and CEST', () => {
+    expect(zurichHourOf(NIGHT)).toBe(23);
+    expect(zurichHourOf(new Date('2026-07-01T04:00:00.000Z'))).toBe(6);
+  });
+});
+
+describe('securityUserWritten', () => {
+  it('a service_account adding admin raises info with score 0', async () => {
+    await handleUserWritten(ev({ uid: 'u2' }, { tenants: ['scs'], roles: {} }, { tenants: ['scs'], roles: { admin: true } },
+      'service_account', 'sa@x'));
+    expect(raised()).toHaveLength(1);
+    const e = raised()[0];
+    expect(e).toMatchObject({ type: 'roleChanged', subject: 'u2', score: 0, rules: [] });
+    expect(e.fields.details).toMatchObject({ added: 'admin', removed: '', by: 'service_account:sa@x', target: 'u2', after: 'admin' });
+    expect(activities()[0]).toMatchObject({ type: 'roleChange', uid: 'u2', tenants: ['scs'] });
+  });
+
+  it('a write that changes only lastLogin reads nothing and records nothing', async () => {
+    const roles = { registered: true };
+    await handleUserWritten(ev({ uid: 'u2' }, { roles, lastLogin: 'a' }, { roles: { registered: true }, lastLogin: 'b' }));
+    expect(dbRef.calls).toBe(0);
+    expect(activities()).toHaveLength(0);
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('an admin granting privileged at 23:30 Zurich scores (40 + 15) × 1.5 = 83', async () => {
+    vi.setSystemTime(NIGHT);
+    await handleUserWritten(ev({ uid: 'u2' }, { tenants: ['scs'], roles: { registered: true } },
+      { tenants: ['scs'], roles: { registered: true, privileged: true } }));
+    const e = raised()[0];
+    expect(e.rules).toEqual(['roleGrantPriv', 'roleOffHours']);
+    expect(e.score).toBe(83);
+    expect(e.fields.details).toMatchObject({ before: 'registered', after: 'privileged,registered', by: 'admin1' });
+  });
+
+  it('a user changing their own roles fires roleSelf', async () => {
+    await handleUserWritten(ev({ uid: 'u2' }, { roles: {} }, { roles: { registered: true } }, 'app_user', 'u2'));
+    expect(raised()[0].rules).toEqual(['roleSelf']);
+  });
+});
+
+describe('securityGroupWritten', () => {
+  it('an added admin raises groupAdminChanged on the group', async () => {
+    await handleGroupWritten(ev({ groupId: 'g1' }, { tenants: ['scs'], admins: [] }, { tenants: ['scs'], admins: [{ key: 'p2' }] }));
+    expect(raised()[0]).toMatchObject({ type: 'groupAdminChanged', subject: 'g1', rules: [], score: 0 });
+    expect(raised()[0].fields.details).toMatchObject({ added: 'p2', target: 'g1', by: 'admin1' });
+  });
+
+  it('a group write without an admin change reads nothing', async () => {
+    await handleGroupWritten(ev({ groupId: 'g1' }, { name: 'a', admins: [{ key: 'p2' }] }, { name: 'b', admins: [{ key: 'p2' }] }));
+    expect(dbRef.calls).toBe(0);
+  });
+});
+
+describe('securityResponsibilityWritten', () => {
+  const resp = (key?: string) => ({ tenants: ['scs'], name: 'payment_approver', ...(key ? { responsibleAvatar: { key } } : {}) });
+
+  it('a new payment approver is a paymentApprover role change (P1)', async () => {
+    await handleResponsibilityWritten(ev({ id: 'r1' }, resp('p2'), resp('p3')));
+    const e = raised()[0];
+    expect(e).toMatchObject({ type: 'roleChanged', subject: 'r1', rules: ['roleGrantPriv'], score: 60 });
+    expect(e.fields.details).toMatchObject({ added: 'paymentApprover', removed: 'paymentApprover', target: 'p3', before: 'p2', after: 'p3' });
+  });
+
+  it('assigning yourself fires roleSelf', async () => {
+    await handleResponsibilityWritten(ev({ id: 'r1' }, resp(), resp('pa')));
+    expect(raised()[0].rules).toEqual(['roleGrantPriv', 'roleSelf']);
+  });
+
+  it('another responsibility or an unchanged key reads nothing', async () => {
+    await handleResponsibilityWritten(ev({ id: 'r2' }, { name: 'treasurer', responsibleAvatar: { key: 'a' } }, { name: 'treasurer', responsibleAvatar: { key: 'b' } }));
+    await handleResponsibilityWritten(ev({ id: 'r1' }, resp('p2'), { ...resp('p2'), notes: 'x' }));
+    expect(dbRef.calls).toBe(0);
+  });
+});
+
+describe('securityAppConfigWritten', () => {
+  it('a changed allowedCountries raises adminAction with securityConfig (90)', async () => {
+    await handleAppConfigWritten(ev({ id: 'scs' },
+      { security: { allowedCountries: ['CH'], alertSeverity: 'medium' } },
+      { security: { alertSeverity: 'medium', allowedCountries: ['CH', 'US'] } }));
+    const e = raised()[0];
+    expect(e).toMatchObject({ type: 'adminAction', subject: 'admin1', rules: ['securityConfig'], score: 90, tenants: ['scs'] });
+    expect(e.fields.details).toMatchObject({
+      action: 'securityConfig',
+      before: '{"alertSeverity":"medium","allowedCountries":["CH"]}',
+      after: '{"alertSeverity":"medium","allowedCountries":["CH","US"]}',
+    });
+  });
+
+  it('an unchanged security (keys reordered) with another field changed raises nothing', async () => {
+    await handleAppConfigWritten(ev({ id: 'scs' },
+      { name: 'a', security: { allowedCountries: ['CH'], alertSeverity: 'high' } },
+      { name: 'b', security: { alertSeverity: 'high', allowedCountries: ['CH'] } }));
+    expect(dbRef.calls).toBe(0);
+    expect(raised()).toHaveLength(0);
+  });
+});
+
+describe('missing before or after', () => {
+  it('no trigger throws on a create, a delete or an empty change', async () => {
+    const empty = { params: { uid: 'u2', groupId: 'g1', id: 'scs' }, authType: 'app_user', authId: 'admin1' } as unknown as AuditWrittenEvent;
+    for (const handle of [handleUserWritten, handleGroupWritten, handleResponsibilityWritten, handleAppConfigWritten]) {
+      await expect(handle(empty)).resolves.toBeUndefined();
+    }
+    await expect(handleUserWritten(ev({ uid: 'u2' }, undefined, { roles: { admin: true } }))).resolves.toBeUndefined();
+    await expect(handleUserWritten(ev({ uid: 'u2' }, { roles: { admin: true } }, undefined))).resolves.toBeUndefined();
+    await expect(handleGroupWritten(ev({ groupId: 'g1' }, { admins: [{ key: 'a' }] }, undefined))).resolves.toBeUndefined();
+    await expect(handleResponsibilityWritten(ev({ id: 'r1' }, undefined, { name: 'payment_approver', responsibleAvatar: { key: 'p2' } })))
+      .resolves.toBeUndefined();
+    await expect(handleAppConfigWritten(ev({ id: 'scs' }, undefined, { security: { alertSeverity: 'high' } }))).resolves.toBeUndefined();
+    await expect(handleAppConfigWritten(ev({ id: 'scs' }, { security: { alertSeverity: 'high' } }, undefined))).resolves.toBeUndefined();
+    expect(raised().map((e) => e.type)).toEqual(['roleChanged', 'roleChanged', 'groupAdminChanged', 'roleChanged', 'adminAction', 'adminAction']);
+  });
+});
