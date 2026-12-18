@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { deleteField } from 'firebase/firestore';
-import { map, Observable, of } from 'rxjs';
+import { map, Observable, of, scan } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
@@ -13,6 +13,22 @@ import { PFX } from './scope';
 
 /** A contract list plus whether its listener failed (denied, missing index) — `[]` alone cannot tell. */
 export type ContractListResult = { items: ContractModel[]; failed: boolean };
+
+/**
+ * A failed listener stays failed until the SERVER answers again. Every slow re-attach of a denied
+ * listener first replays the local cache (`fromCache`, `failed: false`) before it is denied again,
+ * so passing each emission through made the list flip between the cached contracts and «können
+ * gerade nicht geladen werden» on every retry (2026-12-18, bkg-app).
+ */
+function stickyFailure(pick: (items: ContractModel[]) => ContractModel[]) {
+  return (source: Observable<{ items: ContractModel[]; fromCache: boolean; failed: boolean }>): Observable<ContractListResult> =>
+    source.pipe(
+      scan<{ items: ContractModel[]; fromCache: boolean; failed: boolean }, ContractListResult>(
+        (prev, r) => ({ items: pick(r.items), failed: r.failed || (prev.failed && r.fromCache) }),
+        { items: [], failed: false },
+      ),
+    );
+}
 
 @Injectable({ providedIn: 'root' })
 export class ContractService {
@@ -79,7 +95,7 @@ export class ContractService {
   public listStaffChecked(includeStrict: boolean): Observable<ContractListResult> {
     return this.firestoreService
       .searchDataWithMeta<ContractModel>(ContractCollection, this.staffQuery(includeStrict), 'name', 'asc')
-      .pipe(map(({ items, failed }) => ({ items, failed })));
+      .pipe(stickyFailure((items) => items));
   }
 
   /** {@link listMine} that also says when the listener failed (see {@link listStaffChecked}). */
@@ -87,7 +103,7 @@ export class ContractService {
     if (!personKey) return of({ items: [], failed: false });
     return this.firestoreService
       .searchDataWithMeta<ContractModel>(ContractCollection, this.mineQuery(personKey), 'name', 'asc')
-      .pipe(map(({ items, failed }) => ({ items: this.ownTenant(items), failed })));
+      .pipe(stickyFailure((items) => this.ownTenant(items)));
   }
 
   /** Own-party list: ONE array filter (partyPersonKeys); tenant filtered client-side. */

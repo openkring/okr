@@ -11,6 +11,7 @@ export const SUBSCRIPTION_COST_I18N_KEYS = {
   title:              PFX + 'title',
   subtitle:           PFX + 'subtitle',
   empty:              PFX + 'empty',
+  loadFailed:         PFX + 'loadFailed',
 
   segment_all:         PFX + 'segment.all',
   segment_operational: PFX + 'segment.operational',

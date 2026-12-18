@@ -2873,8 +2873,12 @@ service cloud.firestore {
       return isAdmin() || hasRole('treasurer')
              || ((isPrivileged() || hasRole('auditor')) && d.get('isStrictlyConfidential', true) == false);
     }
+    // READ path, so tenant membership only — NOT canWriteTenant: its UHU-marker clause
+    // `!tenants.hasAny(['uhu'])` (1.188) cannot be proven from a list query's constraints
+    // (`tenants array-contains <tenant>` says nothing about other entries), so production denied
+    // every contracts list query while the emulator, which checks per document, allowed it.
     function contractReader(d) {
-      return (canWriteTenant(d) && contractStaffReader(d))
+      return (d.tenants.hasAny(callerTenants()) && contractStaffReader(d))
              || (callerPersonKey() != '' && callerPersonKey() in d.get('partyPersonKeys', []));
     }
     // documents[] (registerContractDocument) and remindersSent (scanner) are server-owned: a client

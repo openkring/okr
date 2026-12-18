@@ -2,6 +2,7 @@
   "title": "Costes de la plataforma",
   "subtitle": "Importes en CHF por mes",
   "empty": "Todavía no hay suscripciones. En cuanto registres una suscripción como contrato, verás aquí sus costes.",
+  "loadFailed": "Ahora mismo no se pueden cargar los costes. Se volverá a intentar automáticamente.",
   "segment": {
     "all": "Todos",
     "operational": "Operación",

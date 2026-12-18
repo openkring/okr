@@ -73,6 +73,8 @@ const NARROW_QUERY = '(max-width: 767.98px)';
       <p class="subtitle">{{ t.subtitle() }}</p>
       @if (store.isLoading()) {
         <okr-spinner />
+      } @else if (store.loadFailed()) {
+        <okr-empty-list [message]="t.loadFailed()" />
       } @else {
         <div class="page">
           @if (store.contracts().length === 0) {

@@ -2,6 +2,7 @@
   "title": "Costi della piattaforma",
   "subtitle": "Importi in CHF al mese",
   "empty": "Ancora nessun abbonamento. Appena registri un abbonamento come contratto, qui vedi i suoi costi.",
+  "loadFailed": "Al momento non è possibile caricare i costi. Si riproverà automaticamente.",
   "segment": {
     "all": "Tutti",
     "operational": "Esercizio",

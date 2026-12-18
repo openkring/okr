@@ -102,10 +102,10 @@ export const SubscriptionCostStore = signalStore(
     contractsResource: rxResource({
       params: resourceParams(() => ({ isAdmin: store.isAdmin(), tenantId: store.tenantId() })),
       stream: ({ params }) => {
-        if (!params.isAdmin) return of([] as ContractModel[]);
-        return store.contractService.listStaff(true).pipe(
-          map(list => list.filter(c => c.contractType === 'subscription').map(coalesceContract)),
-          debugListLoaded<ContractModel>('SubscriptionCostStore.contracts', store.currentUser()),
+        if (!params.isAdmin) return of({ items: [] as ContractModel[], failed: false });
+        // Checked: a failed listener must not read as «no subscriptions» (same as the contract list)
+        return store.contractService.listStaffChecked(true).pipe(
+          map(({ items, failed }) => ({ items: items.filter(c => c.contractType === 'subscription').map(coalesceContract), failed })),
         );
       },
     }),
@@ -121,9 +121,11 @@ export const SubscriptionCostStore = signalStore(
   })),
 
   withComputed((state) => {
-    const contracts = computed(() => (state.contractsResource.hasValue() ? state.contractsResource.value() : undefined) ?? []);
+    const contracts = computed(() => (state.contractsResource.hasValue() ? state.contractsResource.value()?.items : undefined) ?? []);
     return {
       contracts,
+      /** the contracts listener failed (e.g. denied): not the same as «no subscriptions» */
+      loadFailed: computed(() => state.contractsResource.hasValue() && !!state.contractsResource.value()?.failed),
       actualEntries: computed(() => (state.entriesResource.hasValue() ? state.entriesResource.value() : undefined) ?? []),
       /** The foreign currencies of the subscriptions, sorted (a stable resource key). */
       currencies: computed(() => [...new Set(contracts().map(c => c.value?.currency).filter((c): c is string => !!c && c !== 'CHF'))].sort()),

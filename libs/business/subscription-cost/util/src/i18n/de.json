@@ -2,6 +2,7 @@
   "title": "Plattformkosten",
   "subtitle": "Beträge in CHF pro Monat",
   "empty": "Noch keine Abos erfasst. Sobald du ein Abo als Vertrag anlegst, siehst du hier seine Kosten.",
+  "loadFailed": "Die Kosten können gerade nicht geladen werden. Es wird automatisch erneut versucht.",
   "segment": {
     "all": "Alle",
     "operational": "Betrieb",

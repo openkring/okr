@@ -2,6 +2,7 @@
   "title": "Coûts de la plateforme",
   "subtitle": "Montants en CHF par mois",
   "empty": "Aucun abonnement pour l’instant. Dès que tu enregistres un abonnement comme contrat, tu verras ses coûts ici.",
+  "loadFailed": "Les coûts ne peuvent pas être chargés pour le moment. Une nouvelle tentative aura lieu automatiquement.",
   "segment": {
     "all": "Tous",
     "operational": "Exploitation",

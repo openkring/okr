@@ -2,6 +2,7 @@
   "title": "Platform costs",
   "subtitle": "Amounts in CHF per month",
   "empty": "No subscriptions yet. As soon as you add a subscription as a contract, you will see its costs here.",
+  "loadFailed": "The costs cannot be loaded right now. It will try again automatically.",
   "segment": {
     "all": "All",
     "operational": "Operations",
