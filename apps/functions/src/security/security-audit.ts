@@ -21,7 +21,7 @@
 // - SECURITY_CANARY_BUCKET: the bucket of the decoy object. Empty: W9 never fires here.
 import { isIP } from 'node:net';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { classifyAuditEntry, INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES } from '@okr/security-event-util';
@@ -34,15 +34,13 @@ import { tenantOf } from './admin-action';
 import { hash16 } from './counters';
 import { recordCredentialChange } from './credential-change';
 import { windowStateAt } from './deploy-window';
-import type { RaiseEventInput } from './events';
 import { AUDIT_BUDGET_MS, AUDIT_MARK_RESERVE_MS, AUDIT_WINDOW_READ_MS } from './limits';
-import { raiseAndNotify } from './raise-and-notify';
+import { raiseSurely } from './raise-surely';
+import { isServiceAccount, runtimeAccountOf } from './runtime-account';
+
+export { resetRuntimeAccount } from './runtime-account';
 
 const CF_NAME = 'securityAudit';
-const METADATA_URL = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email';
-const METADATA_MS = 1000;
-/** the pauses between the three attempts to raise an event */
-const RAISE_PAUSES_MS: readonly number[] = [200, 500];
 /** `details.by` of a change by somebody who has no login here */
 const UNRESOLVED = 'unresolved';
 const MAX_TEXT = 512;
@@ -64,31 +62,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const clip = (v: string): string => v.slice(0, MAX_TEXT);
-const isServiceAccount = (email: string): boolean => /@([a-z0-9-]+\.)*gserviceaccount\.com$/i.test(email);
 const isInfraRule = (rule: InfraRuleId | RansomwareRuleId): rule is InfraRuleId => rule in INFRA_RULE_SCORES;
-
-let runtimeAccount: string | undefined;
-
-/** Forgets the cached identity (tests). */
-export function resetRuntimeAccount(): void {
-  runtimeAccount = undefined;
-}
-
-/** Our own service account; '' when unknown (asked again with the next entry). Never throws. */
-async function runtimeAccountOf(): Promise<string> {
-  const override = (process.env['SECURITY_RUNTIME_SA'] ?? '').trim();
-  if (override) return override;
-  if (runtimeAccount) return runtimeAccount;
-  try {
-    const res = await fetch(METADATA_URL, { headers: { 'Metadata-Flavor': 'Google' }, signal: AbortSignal.timeout(METADATA_MS) });
-    const email = res.ok ? (await res.text()).trim() : '';
-    if (/^[^\s@<>]+@[^\s@<>]+$/.test(email)) runtimeAccount = email;
-    else logger.warn(`${CF_NAME}: own service account unknown (${res.status})`);
-  } catch (error) {
-    logger.warn(`${CF_NAME}: own service account unknown (${safeErrorCode(error)})`);
-  }
-  return runtimeAccount ?? '';
-}
 
 function actOf(entry: Obj, messageId: string, deadline: number): Act {
   const ms = Date.parse(str(entry['timestamp']));
@@ -111,50 +85,6 @@ async function isRaisePending(id: string): Promise<boolean | undefined> {
   } catch (error) {
     logger.warn(`${CF_NAME}: reading the recorded activity failed (${safeErrorCode(error)})`);
     return undefined;
-  }
-}
-
-/** Sets or clears `details.raiseFailed` on the activity. Never throws. */
-async function markRaise(id: string, failed: boolean): Promise<void> {
-  try {
-    await getFirestore().collection(SecurityActivityCollection).doc(id)
-      .update({ 'details.raiseFailed': failed ? 'true' : FieldValue.delete() });
-  } catch (error) {
-    logger.warn(`${CF_NAME}: marking the activity failed (${safeErrorCode(error)})`);
-  }
-}
-
-/** Why the raise failed for good (an error code), or '' when it went through. Starts no attempt once `state.givenUp`. */
-async function tryRaise(input: RaiseEventInput, autoLock: boolean, state: { givenUp: boolean }): Promise<string> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await raiseAndNotify(input, { autoLock });
-      return '';
-    } catch (error) {
-      if (attempt < RAISE_PAUSES_MS.length && !state.givenUp) {
-        await new Promise((resolve) => { setTimeout(resolve, RAISE_PAUSES_MS[attempt]); });
-        if (!state.givenUp) continue;
-      }
-      return safeErrorCode(error) || 'unknown';
-    }
-  }
-}
-
-/**
- * Raises the event of `act`, trying again after a failure until the deadline of the message. When it fails for good
- * the activity is marked, and a redelivery raises it (`pending`); a raise that goes through then clears the mark.
- * The attempts for one finding land in the same event; an attempt that failed after storing it counted already, so
- * with three attempts the count can be up to two too high. Never throws.
- */
-async function raiseSurely(input: RaiseEventInput, autoLock: boolean, act: Act, pending: boolean): Promise<void> {
-  const state = { givenUp: false };
-  const failure = await withinBudget(tryRaise(input, autoLock, state), Math.max(0, act.deadline - Date.now())) ?? 'timeout';
-  state.givenUp = true;
-  if (failure) {
-    logger.error(`${CF_NAME}: raising ${input.type} failed for good (${failure})`);
-    await markRaise(act.id, true);
-  } else if (pending) {
-    await markRaise(act.id, false);
   }
 }
 
@@ -199,7 +129,7 @@ async function recordFinding(f: AuditFinding, rule: InfraRuleId | RansomwareRule
     activityKey: act.id,
     at: act.at,
     fields: { ...who, details },
-  }, !infra && window === 'none' && ownKnown, act, pending);
+  }, { caller: CF_NAME, autoLock: !infra && window === 'none' && ownKnown, deadline: act.deadline, pending });
 }
 
 /** The uid behind a principal email: '' when there is no such login, undefined when the lookup failed. */
@@ -258,7 +188,8 @@ async function recordAccountChange(f: AuditFinding, act: Act): Promise<void> {
     uid, tenantId, kind: emailChanged ? 'email' : 'password', byUid: by ?? uid, ip: act.ip, userAgent: act.userAgent,
     functionName: CF_NAME, source: 'audit', id: act.id, at: act.at, details, budgetMs: AUDIT_BUDGET_MS,
     check: {
-      raise: (input) => raiseSurely(input, false, act, pending === true), raiseUnrecorded: true, ...(pending ? { recordedKey: act.id } : {}),
+      raise: async (input) => { await raiseSurely(input, { caller: CF_NAME, autoLock: false, deadline: act.deadline, pending: pending === true }); },
+      raiseUnrecorded: true, ...(pending ? { recordedKey: act.id } : {}),
     },
   });
 }
@@ -272,7 +203,7 @@ async function runAudit(event: AuditMessageEvent): Promise<void> {
     logger.warn(`${CF_NAME}: unreadable entry (no-method)`);
     return;
   }
-  const runtimeSa = await runtimeAccountOf();
+  const runtimeSa = await runtimeAccountOf(CF_NAME);
   const finding = classifyAuditEntry(entry, {
     runtimeSa,
     trustedExporters: (process.env['SECURITY_TRUSTED_EXPORTERS'] ?? '').split(',').map((s) => s.trim()).filter(Boolean),

@@ -2602,6 +2602,8 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   after 1 year (legal hold exempt). No erasure/export row yet; the retention job is the only cleanup. The types
 //   `ransomware`, `infraChange` and `credentialChange` of securityAudit (plan E) also carry the principal email of the
 //   cloud console or API caller (loginName, details.principal, details.by): operators mostly, deleted after 1 year.
+//   `ransomware` of the write counters (wipe-check.ts) carries the writer (uid, or loginName and details.writer) and a
+//   count, never a document's content; its event does too.
 // gap: security-events — a security finding (spec 1.228): uid, personKey, loginName, ip, userAgent. Same retention
 //   as security-activity (1 year, legal hold exempt), the principal email of `ransomware` and `infraChange` events
 //   included; no erasure/export row yet.
@@ -2624,7 +2626,10 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   a sha256-prefix id and counts only and expire by the same 7-day TTL. Also holds the denied-call counters
 //   `callDenied_<uid|ip>_<hash16(subject)>_<hour>` (spec 1.228 §4.8): per signed-in uid, or per IP (IPv6: its /64)
 //   for an anonymous caller, the counts of refused calls per answer and function, the uid or IP in the body and
-//   `imp` for an impersonation session; a sha256-prefix id and the same 7-day TTL, so no erasure or export row. Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal
+//   `imp` for an impersonation session; a sha256-prefix id and the same 7-day TTL, so no erasure or export row. Also holds the
+//   write counters of the ransomware rules `wipe_<hash16(writer)>_<10 minutes>` (counts of deletes, overwrites and
+//   encrypted-looking updates) and their claims `wipeClaim_<rule>_<hash16(writer)>_<10 minutes>_<step>`: a sha256-prefix
+//   id, no uid or email in the body, the same 7-day TTL, so no erasure or export row. Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal
 //   data), the push claims `push_<hash>` (sha256 prefix of subject|type; lastPushAt and the event type) and the
 //   health doc `health` (ISO times and error codes of the sweep, the push and the watchdog; no personal data).
 // not personal data: cost-allocations — an Umlage rule (1.65 D24): fiscalYear, side, from/to Kostenstelle keys,

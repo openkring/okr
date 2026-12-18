@@ -21,10 +21,14 @@ vi.mock('./geo', () => ({
 const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
 vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) => raiseMock.raise(input) }));
 
+const write = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock('./wipe-check', () => ({ recordWrite: write.record }));
+
 import { hash16 } from './counters';
 import {
   adminKeysDiff, handleAccountingConfigWritten, handleAddressWritten, handleAppConfigWritten, handleBillWritten, handleGroupWritten,
-  handleMailJobCreated, handleResponsibilityWritten, handleUserWritten, rolesDiff, writerOf, zurichHourOf,
+  handleDocumentWritten, handleJournalWritten, handleMailJobCreated, handlePersonWritten, handleResponsibilityWritten, handleTripWritten,
+  handleUserWritten, rolesDiff, writerOf, zurichHourOf,
 } from './audit-triggers';
 import { massMailingIdOf } from './mailing-check';
 import { ibanHashOf } from './payment-check';
@@ -52,6 +56,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   raiseMock.raise.mockReset().mockResolvedValue(undefined);
   log.warn.mockReset();
+  write.record.mockReset().mockResolvedValue(undefined);
   db.seed(`${UserCollection}/admin1`, { tenants: ['scs'], personKey: 'pa', roles: { admin: true } });
   db.seed(`${UserCollection}/u2`, { tenants: ['scs'], personKey: 'p2', roles: { registered: true } });
 });
@@ -285,6 +290,42 @@ describe('securityAddressWritten / securityBillWritten (IBAN changes)', () => {
     await handleBillWritten(ev({ id: 'b1' }, { tenants: ['scs'], creditorIban: '' }, { tenants: ['scs'], creditorIban: RAW }, 'app_user', 'admin1', 'e2'));
     expect(activities()).toHaveLength(1);
     expect(activities()[0].details).toMatchObject({ ibanHash: ibanHashOf(RAW) });
+  });
+});
+
+describe('counting the writes of the high-value collections', () => {
+  it.each([
+    ['persons', handlePersonWritten], ['docs', handleDocumentWritten], ['bookings', handleJournalWritten], ['trips', handleTripWritten],
+    ['addresses', handleAddressWritten], ['bills', handleBillWritten],
+  ])('%s: hands every write over with its writer and the time of the write', async (collection, handle) => {
+    const e = { ...ev({ id: 'x1' }, { name: 'a' }, undefined, 'service_account', 'sa@x'), time: '2026-12-14T09:59:58.000Z' } as AuditWrittenEvent;
+    await handle(e);
+    expect(write.record).toHaveBeenCalledExactlyOnceWith({
+      collection, docId: 'x1', before: { name: 'a' }, after: undefined, authType: 'service_account', authId: 'sa@x',
+      at: new Date('2026-12-14T09:59:58.000Z'),
+    });
+    expect(activities()).toHaveLength(0);
+  });
+
+  const bill = (creditorIban: string) => ({ tenants: ['scs'], creditorIban });
+  const change = () => ev({ id: 'b1' }, bill('CH5604835012345678009'), bill('CH9300762011623852957'));
+
+  it('a failing count does not stop the IBAN check', async () => {
+    write.record.mockRejectedValue(new Error('boom'));
+    await expect(handleBillWritten(change())).resolves.toBeUndefined();
+    expect(activities()).toHaveLength(1);
+  });
+
+  it('a count that hangs does not hold the IBAN check back', async () => {
+    write.record.mockReturnValue(new Promise(() => undefined));
+    void handleBillWritten(change());
+    await vi.waitFor(() => expect(activities()).toHaveLength(1));
+  });
+
+  it('a failing IBAN check does not stop the count', async () => {
+    dbRef.current = undefined;
+    await expect(handleBillWritten(change())).resolves.toBeUndefined();
+    expect(write.record).toHaveBeenCalledTimes(1);
   });
 });
 

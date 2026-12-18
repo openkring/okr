@@ -1,0 +1,287 @@
+import { randomBytes } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SecurityActivityCollection, SecurityCountersCollection } from '@okr/shared-models';
+import type { SecurityActivityModel } from '@okr/shared-models';
+import { FakeDocRef, FakeFieldValue, FakeFirestore } from './testing/firestore-fake';
+import type { RaiseEventInput } from './events';
+
+const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => dbRef.current,
+  FieldValue: (await import('./testing/firestore-fake')).FakeFieldValue,
+}));
+const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('firebase-functions/v2', () => ({ logger: log }));
+const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
+vi.mock('./raise-and-notify', () => ({ raiseAndNotify: raiseMock.raise }));
+
+import { resetCanaries } from './canaries';
+import { hash16 } from './counters';
+import { resetRuntimeAccount } from './runtime-account';
+import { bucketOf, countsOf, MAX_COMPARED_FIELDS, recordWrite, stepOf, turnedEncrypted } from './wipe-check';
+import type { WriteChange } from './wipe-check';
+
+const AT = new Date('2026-12-18T10:15:00.000Z');
+const OWN = 'runtime@proj-test.iam.gserviceaccount.com';
+const LEAKED = 'leaked@proj-test.iam.gserviceaccount.com';
+const DOC = { tenants: ['scs'], isArchived: false, notes: 'Ein ganz normaler Text über das Rudern' };
+const cipher = (): string => randomBytes(96).toString('base64');
+let db: FakeFirestore;
+
+const change = (o: Partial<WriteChange> = {}): WriteChange =>
+  ({ collection: 'persons', docId: 'd1', before: DOC, after: undefined, authType: 'app_user', authId: 'u1', at: AT, ...o });
+const many = (n: number, o: Partial<WriteChange> = {}): Promise<unknown> =>
+  Promise.all(Array.from({ length: n }, (_, i) => recordWrite(change({ docId: `d${i}`, ...o }))));
+const update = { after: { ...DOC, notes: 'Ein anderer Text' } };
+const raised = (): RaiseEventInput[] => raiseMock.raise.mock.calls.map((c) => c[0] as RaiseEventInput);
+const locks = (): unknown[] => raiseMock.raise.mock.calls.map((c) => (c[1] as { autoLock?: boolean }).autoLock);
+const activities = (): SecurityActivityModel[] =>
+  db.ids(SecurityActivityCollection).map((id) => db.dump(`${SecurityActivityCollection}/${id}`) as unknown as SecurityActivityModel);
+const openWindow = (): void => db.seed(`${SecurityCountersCollection}/deployWindow`,
+  { kind: 'maintenance', from: '2026-12-18T10:00:00.000Z', until: '2026-12-18T10:30:00.000Z' });
+
+beforeEach(() => {
+  db = new FakeFirestore();
+  dbRef.current = db;
+  vi.stubEnv('SECURITY_RUNTIME_SA', OWN);
+  vi.stubEnv('SECURITY_CANARIES', '{"docs":["decoy1"],"objects":[]}');
+  resetCanaries();
+  resetRuntimeAccount();
+  raiseMock.raise.mockReset().mockResolvedValue(undefined);
+  for (const f of Object.values(log)) f.mockReset();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('pure helpers', () => {
+  const counts = (deletes: number, overwrites: number, encrypted = 0) => ({ deletes, overwrites, encrypted });
+
+  it.each([
+    ['a create', undefined, DOC, counts(0, 0)],
+    ['a delete', DOC, undefined, counts(1, 0)],
+    ['an update', DOC, { ...DOC, notes: 'x' }, counts(0, 1)],
+    ['an archive', DOC, { ...DOC, isArchived: true }, counts(1, 0)],
+    ['an update of an archived doc', { ...DOC, isArchived: true }, { ...DOC, isArchived: true, notes: 'x' }, counts(0, 1)],
+    ['a restore', { ...DOC, isArchived: true }, DOC, counts(0, 1)],
+    ['a lost tenant', { ...DOC, tenants: ['scs', 'kring'] }, { ...DOC, tenants: ['kring'] }, counts(1, 0)],
+    ['a replaced tenant', DOC, { ...DOC, tenants: ['kring'] }, counts(1, 0)],
+    ['an added tenant', DOC, { ...DOC, tenants: ['scs', 'kring'] }, counts(0, 1)],
+    ['the tenants field removed', DOC, { isArchived: false }, counts(1, 0)],
+  ])('countsOf: %s', (_n, before, after, expected) => {
+    expect(countsOf(before, after)).toEqual(expected);
+  });
+
+  it('countsOf: an archive that encrypts the content is both', () => {
+    expect(countsOf(DOC, { ...DOC, isArchived: true, notes: cipher() })).toEqual(counts(1, 0, 1));
+  });
+
+  it('turnedEncrypted looks at the top level and one level down, not deeper', () => {
+    const text = DOC.notes;
+    expect(turnedEncrypted({ a: text }, { a: cipher() })).toBe(true);
+    expect(turnedEncrypted({ m: { a: text } }, { m: { a: cipher() } })).toBe(true);
+    expect(turnedEncrypted({ l: ['x', text] }, { l: ['x', cipher()] })).toBe(true);
+    expect(turnedEncrypted({ m: { n: { a: text } } }, { m: { n: { a: cipher() } } })).toBe(false);
+    expect(turnedEncrypted({ a: text, n: null, t: 3 }, { a: `${text} und mehr`, n: null, t: 4 })).toBe(false);
+    expect(turnedEncrypted({}, { a: cipher() })).toBe(false);
+  });
+
+  it('turnedEncrypted judges the start of a very long field, and a bounded number of changed ones', () => {
+    expect(turnedEncrypted({ a: DOC.notes.repeat(5000) }, { a: randomBytes(300_000).toString('base64') })).toBe(true);
+    const fields = (v: string): Record<string, string> => Object.fromEntries(Array.from({ length: MAX_COMPARED_FIELDS }, (_, i) => [`f${i}`, v]));
+    expect(turnedEncrypted({ ...fields('a'), z: DOC.notes }, { ...fields('b'), z: cipher() })).toBe(false);
+    expect(turnedEncrypted({ ...fields('a'), z: DOC.notes }, { ...fields('a'), z: cipher() })).toBe(true);
+  });
+
+  it('bucketOf and stepOf', () => {
+    expect(bucketOf(AT)).toBe('20261218101');
+    expect(bucketOf(new Date('2026-12-18T10:20:00.000Z'))).toBe('20261218102');
+    expect([0, 49, 50, 99, 100, 199, 200].map((n) => stepOf(n, 50))).toEqual([-1, -1, 0, 0, 1, 1, 2]);
+  });
+});
+
+describe('recordWrite: W1 massWipe', () => {
+  it('49 deletes raise nothing, the 50th raises once with the count, the next raise comes at 100', async () => {
+    for (let i = 0; i < 49; i++) await recordWrite(change());
+    expect(raised()).toHaveLength(0);
+    await recordWrite(change());
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({
+      type: 'ransomware', subject: 'massWipe:u1', rules: ['massWipe'], score: 90, count: 50, at: AT,
+      fields: { uid: 'u1', details: { signal: 'massWipe', collection: 'persons', count: '50', writer: 'u1', authType: 'app_user' } },
+    });
+    expect(locks()).toEqual([true]);
+    for (let i = 0; i < 49; i++) await recordWrite(change());
+    expect(raised()).toHaveLength(1);
+    await recordWrite(change());
+    expect(raised().map((r) => r.count)).toEqual([50, 100]);
+    expect(activities()).toHaveLength(2);
+    expect(activities().map((a) => a.type)).toEqual(['ransomware', 'ransomware']);
+  });
+
+  it('parallel runs lose no count and raise once per step', async () => {
+    await many(80);
+    expect(db.dump(`${SecurityCountersCollection}/wipe_${hash16('u1')}_20261218101`)).toMatchObject({ deletes: 80 });
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('counts archives, detached tenants and deletes of all collections together', async () => {
+    await many(20, { collection: 'bills' });
+    await many(20, { after: { ...DOC, isArchived: true } });
+    await many(9, { after: { ...DOC, tenants: [] } });
+    expect(raised()).toHaveLength(0);
+    await many(1, { collection: 'trips' });
+    expect(raised()).toMatchObject([{ count: 50, fields: { details: { collection: 'trips' } } }]);
+  });
+
+  it('counts per writer and per bucket of the write time', async () => {
+    await many(49);
+    await many(49, { authId: 'u2' });
+    await many(49, { at: new Date('2026-12-18T10:20:00.000Z') });
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('a create counts nothing and touches no doc', async () => {
+    await many(120, { before: undefined, after: DOC });
+    await recordWrite(change({ before: undefined }));
+    expect(db.ids(SecurityCountersCollection)).toEqual([]);
+  });
+
+  it('keeps no uid, email or content in a counter or a log line, and no content in the finding', async () => {
+    await many(50, { authType: 'service_account', authId: LEAKED });
+    const stored = db.ids(SecurityCountersCollection).map((id) => `${id} ${JSON.stringify(db.dump(`${SecurityCountersCollection}/${id}`))}`).join();
+    expect(stored).not.toContain(LEAKED);
+    expect(JSON.stringify([raised(), activities()])).not.toContain('Rudern');
+    expect(raised()[0]).toMatchObject({ subject: `massWipe:${LEAKED}`, fields: { loginName: LEAKED } });
+    expect(raised()[0].fields.uid).toBeUndefined();
+    expect(JSON.stringify([log.warn.mock.calls, log.error.mock.calls])).not.toContain(LEAKED);
+  });
+});
+
+describe('recordWrite: W2 massOverwrite and W3 encryptedContent', () => {
+  it('99 updates raise nothing, the 100th raises W2', async () => {
+    await many(99, update);
+    expect(raised()).toHaveLength(0);
+    await many(1, update);
+    expect(raised()).toMatchObject([{ rules: ['massOverwrite'], score: 70, count: 100 }]);
+  });
+
+  it('4 docs turned encrypted raise nothing, the 5th raises W3', async () => {
+    const encrypted = () => ({ after: { ...DOC, notes: cipher() } });
+    await many(4, encrypted());
+    expect(raised()).toHaveLength(0);
+    await many(1, encrypted());
+    expect(raised()).toMatchObject([{ rules: ['encryptedContent'], score: 90, count: 5 }]);
+  });
+});
+
+describe('recordWrite: our own functions and the automatic lock', () => {
+  it('does not count our own service account, whatever its case', async () => {
+    await many(120, { authType: 'service_account', authId: OWN.toUpperCase() });
+    expect(db.ids(SecurityCountersCollection)).toEqual([]);
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('a user whose uid is the address of our account is counted', async () => {
+    await many(50, { authId: OWN });
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('own account unknown: counts a service account without the lock, a member with it', async () => {
+    vi.stubEnv('SECURITY_RUNTIME_SA', '');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no metadata server')));
+    await many(50, { authType: 'service_account', authId: LEAKED });
+    await many(50);
+    expect(raised()).toHaveLength(2);
+    expect(locks()).toEqual([false, true]);
+  });
+
+  it.each([
+    ['another service account', 'service_account', LEAKED, true],
+    ['a console user', 'user', 'someone@example.ch', true],
+    ['a service account without an email', 'service_account', '1234567890', false],
+    ['a writer without an id', 'system', undefined, false],
+  ])('%s: counted, lock %s', async (_n, authType, authId, autoLock) => {
+    await many(50, { authType, authId });
+    expect(raised()).toHaveLength(1);
+    expect(locks()).toEqual([autoLock]);
+  });
+
+  it('inside a window, and while it cannot be read, it raises without the lock', async () => {
+    openWindow();
+    await many(50);
+    expect(raised()[0].fields.details).toMatchObject({ window: 'maintenance' });
+    db.seed(`${SecurityCountersCollection}/deployWindow`, { kind: 'x' });
+    await many(50, { authId: 'u2' });
+    expect(raised()[1].fields.details).toMatchObject({ window: 'unknown' });
+    expect(locks()).toEqual([false, false]);
+  });
+
+  it('asks for the window of the write, not of its processing', async () => {
+    openWindow();
+    await many(50, { at: new Date('2026-12-18T10:31:00.000Z') });
+    expect(locks()).toEqual([true]);
+  });
+});
+
+describe('recordWrite: W9 canary', () => {
+  it.each([
+    ['a delete', {}], ['an update', update], ['a create', { before: undefined, after: DOC }],
+  ])('%s of a decoy doc raises at once and does not name the decoy', async (_n, o) => {
+    await recordWrite(change({ docId: 'decoy1', ...o }));
+    expect(raised()).toMatchObject([{ subject: 'canary:u1', rules: ['canary'], score: 100 }]);
+    expect(locks()).toEqual([true]);
+    expect(JSON.stringify([raised(), activities()])).not.toContain('decoy1');
+  });
+
+  it('raises for our own account (without the lock) and inside a window', async () => {
+    await recordWrite(change({ docId: 'decoy1', authType: 'service_account', authId: OWN }));
+    openWindow();
+    await recordWrite(change({ docId: 'decoy1' }));
+    expect(raised().map((r) => r.subject)).toEqual([`canary:${OWN}`, 'canary:u1']);
+    expect(locks()).toEqual([false, false]);
+  });
+
+  it('raises although the counter fails', async () => {
+    vi.spyOn(FakeDocRef.prototype, 'set').mockRejectedValue(new Error('down'));
+    await recordWrite(change({ docId: 'decoy1' }));
+    expect(raised()).toHaveLength(1);
+  });
+});
+
+describe('recordWrite: failures', () => {
+  it('a failing counter write never throws and logs only a code', async () => {
+    vi.spyOn(FakeDocRef.prototype, 'set').mockRejectedValue(new Error('secret text u1'));
+    await expect(recordWrite(change())).resolves.toBeUndefined();
+    expect(log.error.mock.calls).toEqual([['wipeCheck: failed (Error)']]);
+  });
+
+  it('a raise that fails for good marks the activity and lets the next write raise, which clears the mark', async () => {
+    await many(49);
+    raiseMock.raise.mockRejectedValue(new Error('down'));
+    await recordWrite(change());
+    expect(raised()).toHaveLength(3);
+    expect(activities()[0].details).toMatchObject({ raiseFailed: 'true' });
+    raiseMock.raise.mockReset().mockResolvedValue(undefined);
+    await recordWrite(change());
+    expect(raised()).toMatchObject([{ count: 51 }]);
+    expect(activities()).toHaveLength(1);
+    expect(activities()[0].details['raiseFailed']).toBeUndefined();
+  });
+
+  it('raises when the claim or the activity cannot be written', async () => {
+    await many(49);
+    vi.spyOn(FakeDocRef.prototype, 'create').mockRejectedValue(new Error('down'));
+    await recordWrite(change());
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('uses the increment sentinel, not a read value', async () => {
+    const set = vi.spyOn(FakeDocRef.prototype, 'set');
+    await recordWrite(change());
+    expect((set.mock.calls[0][0] as Record<string, unknown>)['deletes']).toEqual(FakeFieldValue.increment(1));
+  });
+});

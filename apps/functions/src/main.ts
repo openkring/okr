@@ -386,6 +386,9 @@ export { securitySweep } from './security';
 export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityWritten, securityUserWritten } from './security';
 // IBAN changes (addresses, bills) and accounting backend switches for the payment fraud rules F1 and F3 (spec 1.228 §8a)
 export { securityAccountingConfigWritten, securityAddressWritten, securityBillWritten } from './security';
+// deletes, overwrites and encrypted-looking content per writer, and decoy docs, on persons, docs, bookings and trips (rules W1–W3, W9;
+// addresses and bills are counted by the two triggers above; spec 1.228 Plan E)
+export { securityDocumentWritten, securityJournalWritten, securityPersonWritten, securityTripWritten } from './security';
 // mail jobs a user wrote directly to at least 50 recipients, with the mass mailing rules M1–M2 (spec 1.228 §8a)
 export { securityMailJobCreated } from './security';
 // Cloud Audit Log entries from the log sink's topic `security-audit`: ransomware and infrastructure rules, client password and email changes (spec 1.228 Plan E)

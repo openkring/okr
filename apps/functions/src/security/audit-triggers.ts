@@ -18,11 +18,16 @@
 // - `securityAccountingConfigWritten` (accounting-configs/{id}): a change of `accountingBackend` records an
 //   `accountingBackendChange` and always raises `paymentFraud` with `accountingBackend` (F3, 60).
 //
+// Ransomware (§4.9, W1–W3 and W9): the two above and `securityPersonWritten`, `securityDocumentWritten` (docs),
+// `securityJournalWritten` (bookings, the accounting journal) and `securityTripWritten` hand every write to
+// `recordWrite` (wipe-check.ts), which counts per writer. The count and the IBAN check run side by side: neither
+// waits for the other, and neither stops it.
+//
 // Mass mailing (§8a, M1–M2): `securityMailJobCreated` (mailJobs/{id}, created by a user) hands the job's unique
 // recipient count to `recordMassMailing` (mailing-check.ts); no address, subject or body is kept.
 //
-// Every trigger returns before any Firestore read when its field did not change (users/{uid} is written on
-// every sign-in). The docs do not say which authType a signed-in client write carries ('app_user' or 'unknown'), so every
+// Every trigger but the counting ones returns before any Firestore read when its field did not change (users/{uid}
+// is written on every sign-in). The docs do not say which authType a signed-in client write carries ('app_user' or 'unknown'), so every
 // writer whose type is not on NON_USER_AUTH_TYPES and whose id is not an email is scored as a user (fail
 // closed); one without a users/{uid} doc is still scored and flagged `details.writerNoUserDoc`. Any other
 // writer is logged as `<authType>:<authId>` (an email-shaped id hashed) and raises `info` with score 0. Every
@@ -34,8 +39,8 @@ import { onDocumentCreatedWithAuthContext, onDocumentWrittenWithAuthContext } fr
 import type { DocumentSnapshot, FirestoreAuthEvent, QueryDocumentSnapshot } from 'firebase-functions/v2/firestore';
 import { evaluateRoleRules, TRIGGER_RULE_SCORES } from '@okr/security-event-util';
 import {
-  AccountingConfigCollection, AddressCollection, AppConfigCollection, BillCollection, GroupCollection, ResponsibilityCollection,
-  UserCollection,
+  AccountingConfigCollection, AddressCollection, AppConfigCollection, BillCollection, BookingCollection, DocumentCollection,
+  GroupCollection, PersonCollection, ResponsibilityCollection, TripCollection, UserCollection,
 } from '@okr/shared-models';
 import type { SecurityEventType } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
@@ -48,6 +53,11 @@ import { EMPTY_GEO } from './geo';
 import { recordMassMailing, uniqueRecipientCount } from './mailing-check';
 import { BANK_DETAIL_CHANGE, ibanHashOf } from './payment-check';
 import { MAX_ID } from './limits';
+import { recordWrite } from './wipe-check';
+import { securityCanaries } from './canaries';
+import { writerOf } from './writer';
+
+export { writerOf } from './writer';
 
 const REGION = 'europe-west6';
 const PAYMENT_APPROVER = 'payment_approver';
@@ -77,27 +87,6 @@ export function adminKeysDiff(
   before: { key?: string }[] | undefined, after: { key?: string }[] | undefined,
 ): { added: string[]; removed: string[] } {
   return setDiff(groupAdminKeys(before), groupAdminKeys(after));
-}
-
-/** Writer types that are never an end user (exit-settlement.trigger.ts writerCheck, fail closed). */
-export const NON_USER_AUTH_TYPES: readonly string[] = ['service_account', 'system', 'api_key', 'unauthenticated', 'user'];
-
-/** `<authType>:<authId>`, an email-shaped id (a service account) hashed; just the type without an id. Pure. */
-export function nonUserWriter(authType: string, authId: string | undefined): string {
-  const type = authType || 'unknown';
-  const id = authId ?? '';
-  if (!id) return type;
-  return `${type}:${id.includes('@') ? hash16(id) : id}`.slice(0, MAX_ID);
-}
-
-/**
- * Who wrote: an end user by uid (any authType not on NON_USER_AUTH_TYPES, e.g. 'app_user' or 'unknown', with
- * an id that is not an email), anything else as `nonUserWriter`. Pure.
- */
-export function writerOf(authType: string, authId: string | undefined): { writer: string; isUser: boolean } {
-  const id = authId ?? '';
-  if (id && !id.includes('@') && !NON_USER_AUTH_TYPES.includes(authType)) return { writer: id.slice(0, MAX_ID), isUser: true };
-  return { writer: nonUserWriter(authType, authId), isUser: false };
 }
 
 /** The activity id of a CloudEvent (`audit_<hash16(event.id)>`), so a redelivery records and raises nothing. */
@@ -306,6 +295,33 @@ export async function handleAppConfigWritten(event: AuditWrittenEvent): Promise<
   });
 }
 
+/** The time of the write, not of its processing; now when the event carries none. */
+const writtenAt = (event: AuditWrittenEvent): Date => {
+  const ms = Date.parse(String(event.time ?? ''));
+  return Number.isNaN(ms) ? new Date() : new Date(ms);
+};
+
+/** Counts a write of `collection/{id}` for its writer (W1–W3) and checks it against the canaries (W9). Never throws. */
+async function countWrite(event: AuditWrittenEvent, collection: string, name: string): Promise<void> {
+  await safely(name, () => recordWrite({
+    collection, docId: event.params['id'] ?? '', before: dataOf(event.data?.before), after: dataOf(event.data?.after),
+    authType: authTypeOf(event), authId: event.authId, at: writtenAt(event),
+  }));
+}
+
+/** persons/{id}: counted only. */
+export const handlePersonWritten = (event: AuditWrittenEvent): Promise<void> => countWrite(event, PersonCollection, 'securityPersonWritten');
+
+/** docs/{id}: counted only. */
+export const handleDocumentWritten = (event: AuditWrittenEvent): Promise<void> =>
+  countWrite(event, DocumentCollection, 'securityDocumentWritten');
+
+/** bookings/{id}, the accounting journal: counted only. */
+export const handleJournalWritten = (event: AuditWrittenEvent): Promise<void> => countWrite(event, BookingCollection, 'securityJournalWritten');
+
+/** trips/{id}: counted only. */
+export const handleTripWritten = (event: AuditWrittenEvent): Promise<void> => countWrite(event, TripCollection, 'securityTripWritten');
+
 const BANK_ACCOUNT_CHANNEL = 'bankaccount';
 
 /** Records a new IBAN of `collection/id` as a `bankDetailChange` (its hash only; no event). */
@@ -334,8 +350,13 @@ async function recordBankDetailChange(
 const addressIbanOf = (d: Data | undefined): string =>
   d?.['addressChannel'] === BANK_ACCOUNT_CHANNEL && typeof d['iban'] === 'string' ? d['iban'] : '';
 
-/** addresses/{id}: a changed IBAN of a `bankaccount` address (any other channel returns at once). */
+/** addresses/{id}: every write is counted, and a changed IBAN of a `bankaccount` address is recorded. */
 export async function handleAddressWritten(event: AuditWrittenEvent): Promise<void> {
+  await Promise.all([countWrite(event, AddressCollection, 'securityAddressWritten'), recordAddressIban(event)]);
+}
+
+/** A changed IBAN of a `bankaccount` address (any other channel returns at once). */
+async function recordAddressIban(event: AuditWrittenEvent): Promise<void> {
   await safely('securityAddressWritten', async () => {
     const before = dataOf(event.data?.before);
     const after = dataOf(event.data?.after);
@@ -348,8 +369,13 @@ export async function handleAddressWritten(event: AuditWrittenEvent): Promise<vo
   });
 }
 
-/** bills/{id}: a new `creditorIban` on an existing bill (the IBAN a bill is created with is not a change). */
+/** bills/{id}: every write is counted, and a new `creditorIban` on an existing bill is recorded. */
 export async function handleBillWritten(event: AuditWrittenEvent): Promise<void> {
+  await Promise.all([countWrite(event, BillCollection, 'securityBillWritten'), recordBillIban(event)]);
+}
+
+/** A new `creditorIban` on an existing bill (the IBAN a bill is created with is not a change). */
+async function recordBillIban(event: AuditWrittenEvent): Promise<void> {
   await safely('securityBillWritten', async () => {
     const before = dataOf(event.data?.before);
     const after = dataOf(event.data?.after);
@@ -441,13 +467,33 @@ export const securityAppConfigWritten = onDocumentWrittenWithAuthContext(
 );
 
 export const securityAddressWritten = onDocumentWrittenWithAuthContext(
-  { document: `${AddressCollection}/{id}`, region: REGION },
+  { document: `${AddressCollection}/{id}`, region: REGION, secrets: [securityCanaries] },
   (event) => handleAddressWritten(event as AuditWrittenEvent),
 );
 
 export const securityBillWritten = onDocumentWrittenWithAuthContext(
-  { document: `${BillCollection}/{id}`, region: REGION },
+  { document: `${BillCollection}/{id}`, region: REGION, secrets: [securityCanaries] },
   (event) => handleBillWritten(event as AuditWrittenEvent),
+);
+
+export const securityPersonWritten = onDocumentWrittenWithAuthContext(
+  { document: `${PersonCollection}/{id}`, region: REGION, secrets: [securityCanaries] },
+  (event) => handlePersonWritten(event as AuditWrittenEvent),
+);
+
+export const securityDocumentWritten = onDocumentWrittenWithAuthContext(
+  { document: `${DocumentCollection}/{id}`, region: REGION, secrets: [securityCanaries] },
+  (event) => handleDocumentWritten(event as AuditWrittenEvent),
+);
+
+export const securityJournalWritten = onDocumentWrittenWithAuthContext(
+  { document: `${BookingCollection}/{id}`, region: REGION, secrets: [securityCanaries] },
+  (event) => handleJournalWritten(event as AuditWrittenEvent),
+);
+
+export const securityTripWritten = onDocumentWrittenWithAuthContext(
+  { document: `${TripCollection}/{id}`, region: REGION, secrets: [securityCanaries] },
+  (event) => handleTripWritten(event as AuditWrittenEvent),
 );
 
 export const securityAccountingConfigWritten = onDocumentWrittenWithAuthContext(
