@@ -18,10 +18,14 @@
  *
  * Usage (bundled first: the repo runs .ts scripts as ESM, where extension-less imports fail):
  *   pnpm exec esbuild scripts/backfill-notice-sender.ts --bundle --platform=node --packages=external \
- *     --format=cjs --outfile=dist/scripts/backfill-notice-sender.cjs
+ *     --format=cjs --tsconfig=tsconfig.base.json --outfile=dist/scripts/backfill-notice-sender.cjs
+ *   export NODE_PATH=apps/functions/node_modules            # nodemailer (via email-transport) lives there only
  *   node dist/scripts/backfill-notice-sender.cjs            # dry run
  *   node dist/scripts/backfill-notice-sender.cjs --apply
  *   node dist/scripts/backfill-notice-sender.cjs --orphans=kommunikation@seeclub.org --apply
+ *
+ * Without NODE_PATH the bundle stops with MODULE_NOT_FOUND 'nodemailer'. Checked 2026-12-18: 40 notices,
+ * all right (with --orphans), nothing left to write.
  *
  * Requires: gcloud auth application-default login (or GOOGLE_APPLICATION_CREDENTIALS).
  */
