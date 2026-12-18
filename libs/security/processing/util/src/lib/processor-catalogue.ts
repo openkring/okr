@@ -555,7 +555,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
   },
   {
     key: 'swisstopo',
-    name: 'swisstopo (amtliches Gebäudeadressverzeichnis, Adresssuche)',
+    name: 'swisstopo (amtliches Gebäudeadressverzeichnis, Adresssuche, Karten)',
     // Adresse und Datenschutzkontakt: Seite «Rechtliches» von swisstopo, geprüft am 2026-11-19.
     legalEntity: 'Bundesamt für Landestopografie swisstopo, Seftigenstrasse 264, 3084 Wabern, CH',
     // Ein Bundesamt, das den Dienst auf eigener gesetzlicher Grundlage betreibt (GeoIV), nicht in
@@ -568,24 +568,29 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     purposes: [
       'Suchen und Prüfen von Schweizer Wohnadressen beim Erfassen eines Umzugs',
       'Zuordnen bestehender Postadressen zum amtlichen Gebäudeadressverzeichnis (einmalige Übernahme und Prüfung bei jeder Änderung)',
+      'Anzeigen von Landeskarten und Luftbildern',
     ],
-    // Übermittelt wird nur Text einer Adresse (Strasse, Nummer, PLZ, Ort) als Suchbegriff — nie ein
-    // Name, nie eine Personen-ID. Die Anfrage geht von unseren Cloud Functions aus, nicht vom Gerät.
-    dataClasses: ['contact'],
+    // Adresssuche: übermittelt wird nur Text einer Adresse (Strasse, Nummer, PLZ, Ort) als Suchbegriff —
+    // nie ein Name, nie eine Personen-ID. Die Anfrage geht von unseren Cloud Functions aus, nicht vom Gerät.
+    // Karten und Luftbilder: die Kacheln (wmts.geo.admin.ch) lädt das Gerät direkt; swisstopo sieht dabei
+    // die IP-Adresse und den angezeigten Kartenausschnitt (`log`).
+    dataClasses: ['contact', 'log'],
     retentionText:
       'Gemäss swisstopo werden Verbindungsdaten (IP-Adresse, Zeitpunkt, Anfrage) aufgrund der gesetzlichen Pflicht (BÜPF) sechs Monate aufbewahrt; ob dies für den Geodienst gleich gilt, ist dort nicht ausdrücklich festgehalten',
     securityMeasures: [
       'Verschlüsselte Übertragung',
-      'Nur der Adresstext wird gesendet, ohne Namen oder Kennung der Person',
-      'Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht swisstopo nicht',
-      'Antworten werden nur im Speicher der Function kurz zwischengespeichert',
+      'Adresssuche: Nur der Adresstext wird gesendet, ohne Namen oder Kennung der Person',
+      'Adresssuche: Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht swisstopo dabei nicht',
+      'Karten und Luftbilder: Das Gerät lädt die Bilder direkt von swisstopo und übermittelt dabei IP-Adresse und Kartenausschnitt, aber weder Namen noch Kennung der Person',
+      'Adresssuche: Antworten werden nur im Speicher der Function kurz zwischengespeichert',
     ],
     // swisstopo veröffentlicht keinen Auftragsverarbeitungsvertrag (kein Auftragsverhältnis, offene
     // Behördendaten mit Nutzungsbedingungen der BGDI). Bewusst leer.
     dpaUrl: '',
     privacyUrl: 'https://www.swisstopo.admin.ch/de/rechtliches',
     contact: 'datenschutz@swisstopo.ch',
-    // Kein Mandanten-Schalter: die Adressen gehören zum Block «subject», wie bei Pingen.
+    // Kein Mandanten-Schalter: die Adressen gehören zum Block «subject», wie bei Pingen. Karten zeigen auch
+    // andere Blöcke; alle Mandanten haben «subject», der Eintrag erscheint also überall.
     enabledWhen: byFeatureBlock('subject'),
     cloudFunctions: [
       'address/searchSwissAddress',
@@ -594,7 +599,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'address/migratePostalResidences',
     ],
     memberNoticeDe:
-      'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
+      'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Beim Anzeigen einer Karte oder eines Luftbilds von swisstopo wurden deine IP-Adresse und der Kartenausschnitt direkt an swisstopo übermittelt. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
   },
   {
     key: 'infomaniak',

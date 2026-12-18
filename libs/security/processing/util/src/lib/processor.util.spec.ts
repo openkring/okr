@@ -78,7 +78,10 @@ describe('PROCESSOR_CATALOGUE', () => {
     const swisstopo = PROCESSOR_CATALOGUE.find((p) => p.key === 'swisstopo');
     expect(swisstopo).toMatchObject({ legalEntity: expect.stringContaining('Bundesamt für Landestopografie swisstopo'), country: 'CH', transferMechanism: 'domestic', dpaUrl: '' });
     expect(swisstopo?.privacyUrl).toBe('https://www.swisstopo.admin.ch/de/rechtliches');
-    expect(swisstopo?.dataClasses).toEqual(['contact']);
+    expect(swisstopo?.dataClasses).toEqual(['contact', 'log']);
+    // map tiles load straight from the device: the register and the member notice must say that the IP address is sent
+    expect(swisstopo?.securityMeasures.join(' ')).toContain('lädt die Bilder direkt von swisstopo');
+    expect(swisstopo?.memberNoticeDe).toContain('IP-Adresse');
     expect(swisstopo?.cloudFunctions).toEqual(expect.arrayContaining(['address/searchSwissAddress', 'address/recordPostalMove', 'replication/onAddressChange', 'address/migratePostalResidences']));
     expect(activeProcessors(config({ enabledFeatures: ['subject'] })).map((p) => p.key)).toContain('swisstopo');
     expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('swisstopo');
