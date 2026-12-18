@@ -271,7 +271,9 @@ for _dk, _fks, _arch, _ak, _ts in [("dTakeMv", ["fUp"], False, "pC", ["t1"]), ("
                                    ("dClosedA", ["fClosed"], False, "pA", ["t1"]),
                                    ("dClosedDetA", ["fClosed"], False, "pA", ["t1", "t2"]),
                                    ("dThreeClosedA", ["fUp", "fUp2", "fClosed"], False, "pA", ["t1"]),
-                                   ("dThreeClosedDetA", ["fUp", "fUp2", "fClosed"], False, "pA", ["t1", "t2"])]:
+                                   ("dThreeClosedDetA", ["fUp", "fUp2", "fClosed"], False, "pA", ["t1", "t2"]),
+                                   ("dOwnFolderArc", ["fOwnA", "fUp2", "fNo"], False, "pC", ["t1"]),
+                                   ("dOwnFolderDet", ["fOwnA", "fUp2", "fNo"], False, "pC", ["t1", "t2"])]:
     seed(f"docs/{_dk}", {"tenants": _ts, "isArchived": _arch, "authorKey": _ak, "folderKeys": _fks,
                          "fullPath": _dk, "title": _dk, "priorVersionKey": ""})
 # privacy 1.19 Phase 5B: erasure-log — CF-written evidence, tenant-admin read only.
@@ -1285,6 +1287,11 @@ single_cases = [
      "docs/dThreeClosedA", A, body({"isArchived": True}), ["isArchived"]),
     ("1.190 userA(author) self-detach own dThreeClosedDetA in [fUp, fUp2, fClosed] -> ALLOW (budget)", True, PATCH,
      "docs/dThreeClosedDetA", A, body({"tenants": ["t2"]}), ["tenants"]),
+    # the folder owner is the last alternative of the docs update, so the most expensive one (spec 1.228 lock)
+    ("1.190 userA(folder owner) archive dOwnFolderArc in [fOwnA, fUp2, fNo] -> ALLOW (budget)", True, PATCH,
+     "docs/dOwnFolderArc", A, body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA(folder owner) self-detach dOwnFolderDet in [fOwnA, fUp2, fNo] -> ALLOW (budget)", True, PATCH,
+     "docs/dOwnFolderDet", A, body({"tenants": ["t2"]}), ["tenants"]),
     # spec 1.115 §7.2: groups — create by privileged/memberAdmin (no adminKeys); update/detach/delete by
     # privileged, memberAdmin or a person in the STORED adminKeys; no client may change adminKeys.
     ("userA(member) PATCH group name -> DENY", False, PATCH, "groups/gAdm", A,

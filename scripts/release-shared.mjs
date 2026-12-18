@@ -167,6 +167,12 @@ export async function runGates({ nonInteractive = false, acceptDrift = false, ac
   try { run('node', ['scripts/check-export-audit.mjs']); }
   catch { abort('check-export-audit failed — release aborted (no version bump made). Pass { feature, pii } to the export call above.'); }
 
+  // 1a*''. project write lock (spec 1.228): a write rule without writesOpen() deploys and works, and is a hole only
+  //        while the project is locked. Breaks no build and no test.
+  console.log('\n[1/6] Checking the write lock in the security rules (pnpm check-rules-lock)…');
+  try { run('node', ['scripts/rules-lock-codemod.mjs', '--check']); }
+  catch { abort('check-rules-lock failed — release aborted (no version bump made). Run `node scripts/rules-lock-codemod.mjs`.'); }
+
   // 1a**. article readers (spec 1.173): an article may hold blocks, so a reader of its text that does not
   //       go through withClassicFields shows an empty article. Also the barrel of @okr/cms-article-feature
   //       (spec 1.176): an import() of it, or anything but `export *` / `export type` in it, makes the article

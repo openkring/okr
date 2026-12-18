@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+/**
+ * The project write lock in the security rules (spec 1.228 §4.9, Plan E): every client write in firestore.rules,
+ * storage.rules and storage-private.rules must end with `&& writesOpen()`, so that `security/lock` stops all of them.
+ * A new `allow` without it compiles, deploys and works, and is a hole only while the project is locked.
+ *
+ * Puts the lock on every write allow that lacks it (idempotent; reads and `if false` stay as they are, a mixed
+ * `allow read, write` is split). The few exemptions, with reasons, are EXEMPT in rules-lock-codemod.logic.mjs.
+ *
+ * Usage: node scripts/rules-lock-codemod.mjs            write the files
+ *        node scripts/rules-lock-codemod.mjs --check    change nothing, exit 1 on any finding (pnpm check-rules-lock)
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { applyLock, checkLock, countAllows, EXEMPT, MAX_SOURCE_BYTES, RULES_FILES } from './rules-lock-codemod.logic.mjs';
+
+const isCheck = process.argv.includes('--check');
+let failed = false;
+
+for (const file of RULES_FILES) {
+  const path = fileURLToPath(new URL(`../${file}`, import.meta.url));
+  const exempt = EXEMPT[file] ?? [];
+  let src = readFileSync(path, 'utf8');
+  if (!isCheck) {
+    const locked = applyLock(src, exempt);
+    if (locked !== src) writeFileSync(path, locked);
+    src = locked;
+  }
+  const findings = checkLock(src, exempt);
+  for (const f of findings) console.error(`${file}:${f.line}  ${f.message}`);
+  const bytes = Buffer.byteLength(src);
+  if (bytes > MAX_SOURCE_BYTES) console.error(`${file}  ${bytes} bytes: Firebase refuses a ruleset above ${MAX_SOURCE_BYTES} bytes, shorten comments`);
+  if (findings.length > 0 || bytes > MAX_SOURCE_BYTES) failed = true;
+  const n = countAllows(src, exempt);
+  console.log(`${file}: ${n.locked} write allows with the lock, ${n.exempt} exempt, ${n.denied} always denied, ${bytes} of ${MAX_SOURCE_BYTES} bytes`);
+}
+
+if (failed) {
+  console.error('\nrules-lock: findings above. Run `node scripts/rules-lock-codemod.mjs`, or add an exemption with its reason.');
+  process.exit(1);
+}
+console.log('rules-lock: OK');

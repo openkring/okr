@@ -2,7 +2,6 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ============================================================================
     //  Helpers — authorization is derived from the caller's users/{uid} document,
     //  NOT from custom claims. Custom claims (token.admin / token.contentAdmin /
     //  token.tenantId) are never minted anywhere in this project, so claim-based
@@ -11,7 +10,6 @@ service cloud.firestore {
     //    - tenants: string[]              (always exactly one tenant per user)
     //  Every stored model carries tenants: string[]; the 'system' tenant denotes
     //  shared/global data readable by every tenant.
-    // ============================================================================
 
     function signedIn() {
       return request.auth != null;
@@ -53,6 +51,17 @@ service cloud.firestore {
     function isOperator() {
       return isAdmin() && userData().tenants == ['bka'];
     }
+    // Project write lock (spec 1.228 §4.9): while security/lock says readOnly true, only the operator writes.
+    // Last in every write condition; `pnpm check-rules-lock` finds a write without it, and
+    // scripts/rules-lock-codemod.mjs adds it. A missing doc or field, or anything but `true`, means open; a
+    // failing read of the doc is a rules error, which denies. It costs every write two of its 10 accesses
+    // (exists and get of one doc count separately), so no other condition may use more than 8.
+    function lockPath() {
+      return /databases/$(database)/documents/security/lock;
+    }
+    function writesOpen() {
+      return !exists(lockPath()) || get(lockPath()).data.get('readOnly', false) != true || isOperator();
+    }
     // UHU moderator (spec 1.188 Q2): the operator, or a user with roles.uhuModerator. A tenant admin is not one
     // (hasRole('admin') does not imply it). Only the operator's setUhuModerator callable writes the role; the
     // users rule refuses any client change of it. Mirrors isUhuModerator in @okr/shared-util-core (auth.util.ts).
@@ -92,7 +101,7 @@ service cloud.firestore {
         || ((resource == null || resource.data.get('type', '') != 'learning')
             && (request.resource == null || request.resource.data.get('type', '') != 'learning'));
     }
-    // ── addresses vault (privacy 1.19 Phase 4 lock) ─────────────────────────────
+    // ── addresses vault (privacy 1.19 Phase 4 lock) ──
     // The caller owns an address when its parentKey points at their own person.
     function ownsParent(data) {
       return userExists() && data.parentKey == 'person.' + userData().personKey;
@@ -252,16 +261,9 @@ service cloud.firestore {
       let t = avatarTenantPrefix(id);
       return t != '' && t in callerTenants() && avatarTenantRoleOk(id);
     }
-    // A document belongs to the caller's tenant when their tenant is listed on the
-    // document, or when the document is shared via the 'system' tenant.
-    //
-    // READ ONLY. The 'system' sentinel makes a document readable fleet-wide; it must never
-    // make one WRITABLE fleet-wide. Those are different questions and, until 2026-08-25, this
-    // one predicate answered both — so every `tenantCreate()`/`tenantUpdate()`/`tenantDelete()`
-    // would have let ANY signed-in user of ANY tenant rewrite or archive a shared document that
-    // the whole fleet reads. That never fired only because no document actually carried
-    // 'system' (verified across all 72 collections); the icons migration is the first, which is
-    // why the split lands with it. Writes go through canWriteTenant() below.
+    // A document belongs to the caller's tenant when their tenant is listed on it, or when it is shared via
+    // the 'system' tenant. READ ONLY: 'system' makes a document readable fleet-wide, never writable — else any
+    // user of any tenant could rewrite a document the whole fleet reads. Writes go through canWriteTenant().
     function belongsToTenant(data) {
       return data.tenants.hasAny(callerTenants()) || data.tenants.hasAny(['system']);
     }
@@ -281,27 +283,21 @@ service cloud.firestore {
              && (data.tenants.hasAny(ts)
                  || (data.tenants.hasAny(['system']) && isOperator()));
     }
-    // A get() on a NON-EXISTENT document evaluates rules with resource == null.
-    // Dereferencing resource.data.tenants there raises an error → the client sees
-    // "Missing or insufficient permissions" instead of a clean not-found (breaks the
-    // common read-then-create / existence-check pattern, e.g. FolderService.
-    // ensureGroupFolder). Reading a non-existent doc returns nothing, so allow it;
-    // list/query results always have a concrete resource, so belongsToTenant still
-    // fully gates real data.
+    // A get() on a NON-EXISTENT document evaluates with resource == null; reading resource.data there is an
+    // error, and the client sees "insufficient permissions" instead of a clean not-found (breaks read-then-
+    // create, e.g. FolderService.ensureGroupFolder). Nothing is returned, so allow it; list results always have
+    // a concrete resource, so belongsToTenant still gates real data.
     function tenantRead() {
       return userExists() && (resource == null || belongsToTenant(resource.data));
     }
     function tenantCreate() {
       return userExists() && canWriteTenant(request.resource.data);
     }
-    // Deleting a SHARED document in one tenant detaches that tenant instead of archiving
-    // it (FirestoreService.deleteModel / getDeletePatch) — the doc stays live for the
-    // others. That write leaves a document the caller no longer belongs to, which
-    // belongsToTenant(request.resource.data) would deny. Allow exactly that shape:
-    // `tenants` is the ONLY changed field, the new value is the old minus the caller's own
-    // tenant (so nobody can evict a foreign tenant), and at least one tenant survives —
-    // a doc with tenants: [] would be readable by nobody and recoverable by no one, which
-    // is precisely why the last tenant sets isArchived instead.
+    // Deleting a SHARED document in one tenant detaches that tenant instead of archiving it
+    // (FirestoreService.deleteModel / getDeletePatch). The caller no longer belongs to the result, which
+    // belongsToTenant(request.resource.data) would deny. Allow exactly that shape: `tenants` is the ONLY changed
+    // field, the new value is the old minus the caller's own tenant (nobody evicts a foreign tenant), and at
+    // least one tenant survives — tenants: [] would be readable by nobody; the last tenant sets isArchived.
     function selfDetach() {
       return userExists()
              && canWriteTenant(resource.data)
@@ -351,11 +347,9 @@ service cloud.firestore {
     function tenantDelete() {
       return userExists() && canWriteTenant(resource.data);
     }
-    // The `index` search string is a plain field on a tenant-readable document, so a
-    // sensitive value embedded there (`dob:19850101`) leaks past the field-level
-    // resurrection guard — that is exactly how the stripped dob survived Phase 4 in
-    // production until 2026-07-27 (rebuilt by scripts/rebuild-person-index.mjs).
-    // matches() is full-string RE2, hence the leading/trailing `.*`.
+    // The `index` search string is a plain field on a tenant-readable document, so a sensitive value in it
+    // (`dob:19850101`) leaks past the field-level guard (a stripped dob survived that way until 2026-07-27,
+    // rebuilt by scripts/rebuild-person-index.mjs). matches() is full-string RE2, hence the `.*`.
     function indexHasNoSensitivePii() {
       return !request.resource.data.get('index', '').matches('.*(dob|ssn|iban):.*');
     }
@@ -509,57 +503,41 @@ service cloud.firestore {
         && docAllFoldersOk(o.get('folderKeys', []), ts, pk)
         && mayPutIntoFor(n.folderKeys[0], o, ts, pk);
     }
+    // Any other change of a doc that keeps its author and folders `ks`: by the author, as a listing image, or by
+    // the owner of the first folder. `pk` = callerPersonKey() is bound once: the folder owner's archive of a
+    // doc in three folders is the last alternative and hit the 1000-expression limit with the write lock.
+    function docOwnWriteOk(o, n, ks, pk) {
+      return n.get('authorKey', '') == o.get('authorKey', '') && n.get('folderKeys', []) == ks
+        && ((pk != '' && !inLearningRoom(ks) && (o.get('authorKey', '') == pk
+              || (ks.size() > 0 && docFolderOwnedBy(folderData(ks[0]), pk))))
+            || (ks.size() == 1 && listingImageWriteOk(ks[0], o.get('authorKey', ''), pk)));
+    }
+    function docFolderOwnedBy(folder, pk) {
+      return belongsToTenant(folder) && folder.get('ownerKey', '') == pk;
+    }
 
-    // ============================================================================
-    //  Public read — only what an unauthenticated client genuinely renders.
-    //
-    //  The public-facing static websites (apps/*-website) do NOT read Firestore
-    //  directly — they fetch curated, field-mapped JSON from the publicApi Cloud
-    //  Function (server-side, Admin SDK), which is the single public gateway.
-    //
-    //  The only browser path that reads Firestore anonymously is the PWA's
-    //  public/* landing (cms-page PageDispatcher → pages + sections, ungated),
-    //  plus the app-config / app-version bootstrap docs. Everything else
-    //  (orgs/resources/tags/categories) is loaded by AppStore only after login
-    //  (its resources are gated on fbUser), so it must NOT be world-readable.
-    //
-    //  CMS content (pages/sections/menuItems/categories) writes are content-role
-    //  gated (M-7).
-    // ============================================================================
-
+    // Public read: only what an unauthenticated client renders — the PWA's public/* landing (PageDispatcher →
+    // pages + sections, ungated) and the app-config / app-version bootstrap docs. Everything else is loaded
+    // only after login and must NOT be world-readable. The static websites (apps/*-website) do not read
+    // Firestore; they fetch curated JSON from the publicApi function. CMS writes are content-role gated (M-7).
     match /app-config/{tenant} {
       allow read: if true;
-      // App configuration is admin territory — but only for your OWN tenant: the
-      // doc id IS the tenantId, so without this check a privileged user of tenant A
-      // could overwrite app-config/B.
-      //
-      // Create and delete are SERVER-ONLY (plan 2 Task 7). The update guards below protect
-      // `enabledFeatures` and `fileTransferLimits`, but an admin who could delete the doc and
-      // recreate it with any `enabledFeatures` would walk around them — and around the paid-option
-      // fence in `applyFeatureSelection` (a stripe tenant may only enable options it subscribed to).
-      // No client creates or deletes app-config today (provisioning uses the Admin SDK).
+      // Admin territory, but only for your OWN tenant: the doc id IS the tenantId.
+      // Create and delete are SERVER-ONLY (plan 2 Task 7): an admin who could delete and recreate the doc would
+      // walk around the update guards below (`enabledFeatures`, `fileTransferLimits`) and the paid-option fence
+      // in `applyFeatureSelection`. No client does either today (provisioning uses the Admin SDK).
       allow create, delete: if false;
-      // ...except for the fields that are NOT the tenant's own business.
-      //
-      // `enabledFeatures` is a BILLING boundary (1.32 §8.5): a tenant admin who can
-      // switch on a paid add-on is one who can stop paying for it. Feature selection is
-      // server-side by design anyway (D-BB-9 — the `applyFeatureSelection` callable uses
-      // the Admin SDK and bypasses rules), so denying it here costs the client nothing;
-      // `feature-selection.service.ts` never writes the field.
-      //
-      // The same list takes the E2EE key-management flag when 1.33 lands. There it is a
-      // SECURITY boundary, and sharpest in the DOWNGRADE direction — a tenant admin must
-      // not be able to turn self-managed keys back off for everyone.
-      //
-      // `affectedKeys()` reports only keys whose value actually CHANGED, so the AOC
-      // config editor writing the whole document back with the field untouched still passes.
+      // `enabledFeatures` is a BILLING boundary (1.32 §8.5): it is written only by the `applyFeatureSelection`
+      // callable (Admin SDK, D-BB-9), never by the client. The E2EE key-management flag of 1.33 belongs on the
+      // same list: a tenant admin must not be able to turn self-managed keys back off for everyone.
+      // `affectedKeys()` reports only keys whose value CHANGED, so writing the whole document back still passes.
       //
       // D9: platform fields (domains, mail, URLs, integrations, ownership) are operator-only.
       // D10: editing the rest needs admin, not privileged (this also covers `fileTransferLimits`).
       function appConfigChanged() {
         return request.resource.data.diff(resource.data).affectedKeys();
       }
-      allow update: if !appConfigChanged().hasAny(['enabledFeatures'])
+      allow update: if (!appConfigChanged().hasAny(['enabledFeatures'])
         && (isOperator()
             || (isAdmin() && (tenant in callerTenants())
                 && !appConfigChanged().hasAny([
@@ -573,7 +551,7 @@ service cloud.firestore {
                      'isArchived', 'showDebugInfo',
                      // spec 1.228: alert threshold and allowed countries of the security event detection —
                      // a tenant admin (or whoever took over the account) could silence the operator's alerts.
-                     'security'])));
+                     'security'])))) && writesOpen();
     }
     match /app-version/{doc} {
       allow read: if true;
@@ -585,7 +563,7 @@ service cloud.firestore {
     // Only the chat doc: any other app-status/* falls through to the default deny.
     match /app-status/chat {
       allow read: if signedIn();
-      allow write: if isOperator();
+      allow write: if (isOperator()) && writesOpen();
     }
     // Stripe tenant billing (spec 1.149): written by Cloud Functions only (Admin SDK).
     // subscriptions, credit-accounts (+ entries): the tenant's own admin reads. One user-doc get()
@@ -656,7 +634,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
     // CMS content rendered by the anonymous PWA landing — public read.
-    match /pages/{id}           { allow read: if true; allow create: if isContentManager() && tenantCreateOrDetach() && learningPageCreateOk(); allow update: if isContentManager() && tenantCreateOrDetach() && learningPublishOk(); allow delete: if isContentManager() && canWriteTenant(resource.data) && learningPageDeleteOk(); }
+    match /pages/{id}           { allow read: if true; allow create: if (isContentManager() && tenantCreateOrDetach() && learningPageCreateOk()) && writesOpen(); allow update: if (isContentManager() && tenantCreateOrDetach() && learningPublishOk()) && writesOpen(); allow delete: if (isContentManager() && canWriteTenant(resource.data) && learningPageDeleteOk()) && writesOpen(); }
     // websites (spec 1.153): the sitemap tree of a tenant's public site. Tenant read; contentAdmin or admin writes; never deleted.
     // Create: the site id must be one of the doc's own tenants (siteId = tenant id, one site per tenant) so a
     // contentAdmin cannot squat another tenant's site id. Relax when a site picker arrives.
@@ -667,15 +645,15 @@ service cloud.firestore {
       return d.get('hostingSite', '') in ['', null] && d.get('domain', '') in ['', null] && d.get('templateVersion', '') in ['', null]
         && d.get('lastPublishedAt', '') in ['', null] && d.get('lastPublishedBy', '') in ['', null] && d.get('lastPublishedVersion', '') in ['', null];
     }
-    match /websites/{id} { allow read: if tenantRead(); allow create: if isContentAdminOrAdmin() && tenantCreateOrDetach() && id in request.resource.data.tenants && websiteServerFieldsUnset(request.resource.data); allow update: if isContentAdminOrAdmin() && tenantCreateOrDetach() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostingSite', 'domain', 'templateVersion', 'lastPublishedAt', 'lastPublishedBy', 'lastPublishedVersion']); allow delete: if false; }
+    match /websites/{id} { allow read: if tenantRead(); allow create: if (isContentAdminOrAdmin() && tenantCreateOrDetach() && id in request.resource.data.tenants && websiteServerFieldsUnset(request.resource.data)) && writesOpen(); allow update: if (isContentAdminOrAdmin() && tenantCreateOrDetach() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostingSite', 'domain', 'templateVersion', 'lastPublishedAt', 'lastPublishedBy', 'lastPublishedVersion'])) && writesOpen(); allow delete: if false; }
     // Publish log + lock (spec 1.153 §7.2), written only by publishWebsite/rollbackWebsite (Admin SDK).
     // Read: contentAdmin/admin of a tenant of the PARENT site (the log docs' own tenants[] is a copy).
     match /websites/{id}/publishes/{p} { allow read: if isContentAdminOrAdmin() && belongsToTenant(get(/databases/$(database)/documents/websites/$(id)).data); allow write: if false; }
-    match /sections/{id}        { allow read: if true; allow create, update: if isContentManager() && tenantCreateOrDetach() && learningSectionWriteOk(); allow delete: if isContentManager() && canWriteTenant(resource.data) && learningSectionWriteOk(); }
+    match /sections/{id}        { allow read: if true; allow create, update: if (isContentManager() && tenantCreateOrDetach() && learningSectionWriteOk()) && writesOpen(); allow delete: if (isContentManager() && canWriteTenant(resource.data) && learningSectionWriteOk()) && writesOpen(); }
     // menuItems/categories: navigation + select metadata. menuItems is read by the
     // app shell's menu store (ungated); categories are CMS select-lists. Low
     // sensitivity, kept public-readable; writes are content-role gated.
-    match /categories/{id}      { allow read: if true; allow create, update: if isContentManager() && tenantCreateOrDetach(); allow delete: if isContentManager() && canWriteTenant(resource.data); }
+    match /categories/{id}      { allow read: if true; allow create, update: if (isContentManager() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen(); }
     // Fork-on-edit (feature-building-blocks D-BB-8): a tenant customising a SHARED,
     // catalogue-owned menu doc copies it and then detaches itself from the original. That
     // detach leaves a document the caller no longer belongs to, so the ordinary
@@ -696,18 +674,18 @@ service cloud.firestore {
     function keepsForeignTenants() {
       return request.resource.data.tenants.hasAll(resource.data.tenants.removeAll(callerTenants()));
     }
-    match /menuItems/{id}       { allow read: if true; allow create: if isContentManager() && canWriteTenant(request.resource.data); allow update: if keepsForeignTenants() && ((isContentManager() && canWriteTenant(request.resource.data)) || isSelfDetach()); allow delete: if isContentManager() && canWriteTenant(resource.data); }
+    match /menuItems/{id}       { allow read: if true; allow create: if (isContentManager() && canWriteTenant(request.resource.data)) && writesOpen(); allow update: if (keepsForeignTenants() && ((isContentManager() && canWriteTenant(request.resource.data)) || isSelfDetach())) && writesOpen(); allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen(); }
     // tags/orgs/resources: NOT public. Read only by authenticated tenant members
     // (AppStore loads them post-login). The static websites get any org info via
     // the publicApi CF, never by reading these collections directly. (M-7)
-    match /tags/{id}            { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /tags/{id}            { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // orgs: resurrection guard (spec 1.19 Phase 4) — stripped favEmail/favPhone
     // must never reappear on the doc.
     match /orgs/{id} {
       allow read:   if tenantRead();
-      allow create: if tenantCreateOwnOnly() && !request.resource.data.keys().hasAny(['favEmail', 'favPhone']);
-      allow update: if tenantUpdateNoForeignAdd() && !request.resource.data.keys().hasAny(['favEmail', 'favPhone']);
-      allow delete: if tenantDelete();
+      allow create: if (tenantCreateOwnOnly() && !request.resource.data.keys().hasAny(['favEmail', 'favPhone'])) && writesOpen();
+      allow update: if (tenantUpdateNoForeignAdd() && !request.resource.data.keys().hasAny(['favEmail', 'favPhone'])) && writesOpen();
+      allow delete: if (tenantDelete()) && writesOpen();
     }
     // A marketplace item (spec 1.183 §6.9, D11) is resources/<listing okey> of type 'marketplace': only the
     // listing's author or a board admin writes it, it keeps its type and the listing's tenants, and only the
@@ -725,13 +703,11 @@ service cloud.firestore {
     }
     match /resources/{id} {
       allow read: if tenantRead();
-      allow create, update: if tenantCreateOrDetach() && (!isMarketplaceItemWrite() || marketplaceItemWriteOk(id));
-      allow delete: if tenantDelete() && resource.data.get('type', '') != 'marketplace';
+      allow create, update: if (tenantCreateOrDetach() && (!isMarketplaceItemWrite() || marketplaceItemWriteOk(id))) && writesOpen();
+      allow delete: if (tenantDelete() && resource.data.get('type', '') != 'marketplace') && writesOpen();
     }
 
-    // ============================================================================
     //  Users — own doc, with role/tenant/personKey escalation blocked. (C-1)
-    // ============================================================================
 
     match /users/{userId} {
       // loginId / loginEmail are the login identity. Only Cloud Functions (Admin SDK) write them —
@@ -760,15 +736,9 @@ service cloud.firestore {
             && callerTenants().hasAll(data.tenants);
       }
 
-      // Read your own doc; admins/privileged may read others within their tenant.
-      // The `resource == null` arm is the same guard tenantRead() carries: a get() on a
-      // NON-EXISTENT user doc evaluates rules with resource == null, and dereferencing
-      // resource.data.tenants there raises an error → the client sees "Missing or
-      // insufficient permissions" instead of a clean not-found. That broke the
-      // read-then-create pattern in FirestoreService.createModel, whose existence-guard
-      // transaction GETS users/{uid} before writing it — so an admin could not provision a
-      // user account at all (kwa-app, 2026-09-10). A list/query always has a concrete
-      // resource, so belongsToTenant still fully gates real data.
+      // Read your own doc; admins/privileged may read others within their tenant. `resource == null` is the
+      // guard of tenantRead(): without it FirestoreService.createModel, which GETS users/{uid} before writing
+      // it, is denied, and an admin cannot provision a user (kwa-app, 2026-09-10).
       allow read: if signedIn() && (request.auth.uid == userId
                     || (isPrivileged() && (resource == null || belongsToTenant(resource.data))));
 
@@ -780,10 +750,10 @@ service cloud.firestore {
       // allocateTenant), which bypasses rules.
       // A client-created user doc may never carry a Benutzername — admins provision
       // accounts through the openAccount callable, which writes loginId server-side.
-      allow create: if signedIn() && request.resource.data.get('loginId', '') == ''
+      allow create: if (signedIn() && request.resource.data.get('loginId', '') == ''
                     && isAdmin() && canWriteTenant(request.resource.data)
                     && singleOwnTenant(request.resource.data)
-                    && !('uhuModerator' in request.resource.data.get('roles', {}));
+                    && !('uhuModerator' in request.resource.data.get('roles', {}))) && writesOpen();
 
       // Update your own doc but NOT roles / tenants / personKey / loginId / loginEmail;
       // admins may update users of their own tenant only (both before and after the
@@ -793,7 +763,7 @@ service cloud.firestore {
       // spec 1.158: `activeTripKey` is written by the trips trigger only (client writes strip it).
       // spec 1.188 Q2: roles.uhuModerator is written by the operator's setUhuModerator callable only (Admin SDK);
       // no client — the user, a tenant admin, the operator in the app — adds, changes or removes it.
-      allow update: if signedIn() && loginIdentityUnchanged() && uhuModeratorRoleUnchanged() && (
+      allow update: if (signedIn() && loginIdentityUnchanged() && uhuModeratorRoleUnchanged() && (
                        (request.auth.uid == userId
                           && !request.resource.data.diff(resource.data).affectedKeys()
                                 .hasAny(['roles', 'tenants', 'personKey', 'diaryConsents', 'activeTripKey']))
@@ -802,21 +772,23 @@ service cloud.firestore {
                                      && canWriteTenant(request.resource.data)
                                      && !request.resource.data.diff(resource.data).affectedKeys()
                                            .hasAny(['tenants', 'personKey', 'diaryConsents', 'activeTripKey']))
-                    );
+                    )) && writesOpen();
 
-      allow delete: if isAdmin() && canWriteTenant(resource.data)
-                    && callerTenants().hasAll(resource.data.tenants);
+      allow delete: if (isAdmin() && canWriteTenant(resource.data)
+                    && callerTenants().hasAll(resource.data.tenants)) && writesOpen();
 
       // FCM push tokens are owned by the user. (C-1 — previously any authed user
       // could read/write anyone's tokens via the catch-all.)
       match /fcmTokens/{tokenId} {
-        allow read, write: if signedIn() && request.auth.uid == userId;
+        allow read: if signedIn() && request.auth.uid == userId;
+        allow write: if (signedIn() && request.auth.uid == userId) && writesOpen();
       }
 
       // "I have looked at this" markers (SeenModel): one doc per parent key, e.g.
       // seen/calevent.<okey> — the unseen-activity badge on events. Owned by the user.
       match /seen/{parentKey} {
-        allow read, write: if signedIn() && request.auth.uid == userId;
+        allow read: if signedIn() && request.auth.uid == userId;
+        allow write: if (signedIn() && request.auth.uid == userId) && writesOpen();
       }
 
       // Server badge ledger (spec 1.127 §3.7): badge/counts holds the parts of the app-icon
@@ -824,9 +796,9 @@ service cloud.firestore {
       // The values reach aps.badge unchecked, so a write must be the exact shape the server reads.
       match /badge/{docId} {
         allow read: if signedIn() && request.auth.uid == userId;
-        allow create, update: if signedIn() && request.auth.uid == userId
-          && docId == 'counts' && validBadgeLedger(request.resource.data);
-        allow delete: if signedIn() && request.auth.uid == userId && docId == 'counts';
+        allow create, update: if (signedIn() && request.auth.uid == userId
+          && docId == 'counts' && validBadgeLedger(request.resource.data)) && writesOpen();
+        allow delete: if (signedIn() && request.auth.uid == userId && docId == 'counts') && writesOpen();
       }
     }
 
@@ -861,18 +833,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // ============================================================================
     //  Tenant-scoped, client-writable collections.
     //  Phase 1: any authenticated member of the document's tenant. Per-collection
     //  role tightening (memberAdmin for persons, treasurer for accounting, …) is
     //  Phase 2.
-    // ============================================================================
 
-    match /accounting-configs/{id} { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
-    match /accounts/{id}           { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /accounting-configs/{id} { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
+    match /accounts/{id}           { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // Kostenstellen (spec 1.65 §8.3): treasurer/admin only; archive instead of delete.
     // read also for privileged (spec 1.65 D26): the project page's Umlagen need the Kostenstelle tree; no personal data
-    match /cost-centers/{id} { allow read: if tenantRead() && (hasRole('treasurer') || hasRole('privileged') || isAdmin()); allow create, update: if (hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach(); allow delete: if false; }
+    match /cost-centers/{id} { allow read: if tenantRead() && (hasRole('treasurer') || hasRole('privileged') || isAdmin()); allow create, update: if ((hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach()) && writesOpen(); allow delete: if false; }
 
     // Budgets (spec 1.65 §8.3): treasurer/admin only. approved → only superseded; superseded frozen.
     // A budget line may be written only while its version is a draft (getAfter: a copy creates the
@@ -880,35 +850,35 @@ service cloud.firestore {
     function isTreasurerOrAdmin() { return hasRole('treasurer') || isAdmin(); }
     match /budget-versions/{id} {
       allow read: if tenantRead() && isTreasurerOrAdmin();
-      allow create: if isTreasurerOrAdmin() && tenantCreateOrDetach() && request.resource.data.status == 'draft';
+      allow create: if (isTreasurerOrAdmin() && tenantCreateOrDetach() && request.resource.data.status == 'draft') && writesOpen();
       // update: tenantUpdate() also checks the OLD tenants, so another tenant's treasurer cannot rewrite them.
-      allow update: if isTreasurerOrAdmin() && tenantUpdate() && (
+      allow update: if (isTreasurerOrAdmin() && tenantUpdate() && (
         (resource.data.status == 'draft' && resource.data.get('isArchived', false) == false)
         || (resource.data.status == 'approved' && request.resource.data.status == 'superseded'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])))) && writesOpen();
       allow delete: if false;
     }
     // Umlagen (spec 1.65 D24): report-level allocation rules — treasurer/admin; archived, never deleted.
     match /cost-allocations/{id} {
       // read also for privileged (D26): every viewer of the project page sees the same result; writes stay treasurer/admin
       allow read: if tenantRead() && (isTreasurerOrAdmin() || hasRole('privileged'));
-      allow create: if isTreasurerOrAdmin() && tenantCreateOrDetach();
-      allow update: if isTreasurerOrAdmin() && tenantUpdate();
+      allow create: if (isTreasurerOrAdmin() && tenantCreateOrDetach()) && writesOpen();
+      allow update: if (isTreasurerOrAdmin() && tenantUpdate()) && writesOpen();
       allow delete: if false;
     }
     match /budget-lines/{id} {
       allow read: if tenantRead() && isTreasurerOrAdmin();
-      allow create: if isTreasurerOrAdmin() && tenantCreateOrDetach()
+      allow create: if (isTreasurerOrAdmin() && tenantCreateOrDetach()
         && getAfter(/databases/$(database)/documents/budget-versions/$(request.resource.data.versionKey)).data.status == 'draft'
-        && getAfter(/databases/$(database)/documents/budget-versions/$(request.resource.data.versionKey)).data.get('isArchived', false) == false;
+        && getAfter(/databases/$(database)/documents/budget-versions/$(request.resource.data.versionKey)).data.get('isArchived', false) == false) && writesOpen();
       // update: a cell cannot move between versions, and its (current) version must be a live draft.
-      allow update: if isTreasurerOrAdmin() && tenantUpdate()
+      allow update: if (isTreasurerOrAdmin() && tenantUpdate()
         && request.resource.data.versionKey == resource.data.versionKey
         && get(/databases/$(database)/documents/budget-versions/$(resource.data.versionKey)).data.status == 'draft'
-        && get(/databases/$(database)/documents/budget-versions/$(resource.data.versionKey)).data.get('isArchived', false) == false;
-      allow delete: if isTreasurerOrAdmin() && tenantDelete()
+        && get(/databases/$(database)/documents/budget-versions/$(resource.data.versionKey)).data.get('isArchived', false) == false) && writesOpen();
+      allow delete: if (isTreasurerOrAdmin() && tenantDelete()
         && get(/databases/$(database)/documents/budget-versions/$(resource.data.versionKey)).data.status == 'draft'
-        && get(/databases/$(database)/documents/budget-versions/$(resource.data.versionKey)).data.get('isArchived', false) == false;
+        && get(/databases/$(database)/documents/budget-versions/$(resource.data.versionKey)).data.get('isArchived', false) == false) && writesOpen();
     }
     // Trainer-Abrechnung (spec 1.167 §6): rates, amounts and invoices are salary-like personal data.
     // Read: the trainer (own records, via personKey), privileged, treasurer and admin of the tenant —
@@ -986,11 +956,11 @@ service cloud.firestore {
     }
     match /trainer-agreements/{id} {
       allow read: if trainerBillingRead();
-      allow create: if isTreasurerOrAdmin() && tenantCreateOwnOnly()
-                    && trainerPersonInCallerTenants(request.resource.data.get('personKey', ''));
-      allow update: if isTreasurerOrAdmin() && tenantUpdateNoForeignAdd()
+      allow create: if (isTreasurerOrAdmin() && tenantCreateOwnOnly()
+                    && trainerPersonInCallerTenants(request.resource.data.get('personKey', ''))) && writesOpen();
+      allow update: if (isTreasurerOrAdmin() && tenantUpdateNoForeignAdd()
                     && (request.resource.data.get('personKey', '') == resource.data.get('personKey', '')
-                        || trainerPersonInCallerTenants(request.resource.data.get('personKey', '')));
+                        || trainerPersonInCallerTenants(request.resource.data.get('personKey', '')))) && writesOpen();
       allow delete: if false;
     }
     // Doc id = personKey: one profile per person across all clubs; `tenants` (the clubs with an
@@ -998,18 +968,18 @@ service cloud.firestore {
     match /trainer-profiles/{personKey} {
       allow read: if personKey == callerPersonKey()
                   || (tenantRead() && (isPrivileged() || hasRole('treasurer')));
-      allow create: if personKey == callerPersonKey()
+      allow create: if (personKey == callerPersonKey()
                     && request.resource.data.tenants == []
-                    && request.resource.data.nextNumber == 1;
-      allow update: if personKey == callerPersonKey()
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['nextNumber', 'tenants']);
+                    && request.resource.data.nextNumber == 1) && writesOpen();
+      allow update: if (personKey == callerPersonKey()
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['nextNumber', 'tenants'])) && writesOpen();
       allow delete: if false;
     }
     match /work-entries/{id} {
       allow read: if trainerBillingRead();
-      allow create: if workEntryWriteOk(request.resource.data, callerPersonKey());
-      allow update: if workEntryUpdateOk();
-      allow delete: if workEntryStoredOpenOwn(callerPersonKey());
+      allow create: if (workEntryWriteOk(request.resource.data, callerPersonKey())) && writesOpen();
+      allow update: if (workEntryUpdateOk()) && writesOpen();
+      allow delete: if (workEntryStoredOpenOwn(callerPersonKey())) && writesOpen();
     }
     match /trainer-invoices/{id} {
       allow read: if trainerBillingRead();
@@ -1111,8 +1081,8 @@ service cloud.firestore {
     match /mandates/{id} {
       // resource == null: a get() on a missing doc — the clean not-found (same rationale as tenantRead()).
       allow read: if userExists() && (resource == null || mandateReadOk(resource.data, callerPersonKey()));
-      allow create: if tenantCreate() && mandateCreateOk(request.resource.data, callerPersonKey());
-      allow update: if tenantUpdate() && mandateUpdateOk(resource.data, request.resource.data, callerPersonKey());
+      allow create: if (tenantCreate() && mandateCreateOk(request.resource.data, callerPersonKey())) && writesOpen();
+      allow update: if (tenantUpdate() && mandateUpdateOk(resource.data, request.resource.data, callerPersonKey())) && writesOpen();
       allow delete: if false;
     }
     // Activities are the audit log. Authenticated tenant members write normal activities.
@@ -1122,13 +1092,13 @@ service cloud.firestore {
     // and racing logins still land in the audit trail — mirrors the sessions anonymous create.
     match /activities/{id} {
       allow read:   if tenantRead();
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
                      || (request.resource.data.scope == 'auth'
                           && request.resource.data.author.key == ''
                           && request.resource.data.tenants.size() == 1
-                          && !request.resource.data.tenants.hasAny(['uhu']));
-      allow update: if tenantUpdate();
-      allow delete: if tenantDelete();
+                          && !request.resource.data.tenants.hasAny(['uhu']))) && writesOpen();
+      allow update: if (tenantUpdate()) && writesOpen();
+      allow delete: if (tenantDelete()) && writesOpen();
     }
     // addresses = PII vault (spec 1.19 Phase 4 lock): raw read only for the owner,
     // privileged, or memberAdmin (D-P4-1 as amended); plain members read the
@@ -1159,21 +1129,21 @@ service cloud.firestore {
                              // address can never carry these (prospectAddressWriteOk on every write).
                              || resource.data.addressChannel in ['dob', 'ssn', 'dod', 'bankaccount']
                              || resource.data.isCc == true)));
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
                      && (isAdmin() || !isProspectAddress(request.resource.data))
                      && prospectAddressWriteOk(request.resource.data)
                      && (!(isGuardedChannel(request.resource.data) || isPersonAddress(request.resource.data))
                          || canWriteSensitive(request.resource.data))
-                     && collectedByCreateOk(request.resource.data);
-      allow update: if tenantUpdate()
+                     && collectedByCreateOk(request.resource.data)) && writesOpen();
+      allow update: if (tenantUpdate()
                      && (isAdmin() || !(isProspectAddress(resource.data) || isProspectAddress(request.resource.data)))
                      && prospectAddressWriteOk(request.resource.data)
                      && (!(isGuardedChannel(resource.data) || isGuardedChannel(request.resource.data))
                          || canWriteSensitiveUpdate(resource.data, request.resource.data))
-                     && addressUpdateOk(resource.data, request.resource.data);
-      allow delete: if tenantDelete()
+                     && addressUpdateOk(resource.data, request.resource.data)) && writesOpen();
+      allow delete: if (tenantDelete()
                      && (isAdmin() || !isProspectAddress(resource.data))
-                     && (!isGuardedChannel(resource.data) || canWriteSensitive(resource.data));
+                     && (!isGuardedChannel(resource.data) || canWriteSensitive(resource.data))) && writesOpen();
     }
     // Read is NOT id-conditional: AvatarService streams the whole collection
     // (tenants array-contains-any [<tenant>, 'system'], person + org + resource docs mixed), and a rule
@@ -1182,14 +1152,14 @@ service cloud.firestore {
     // the bytes are served unsigned from imgix. Writes are decided by id shape (helpers above).
     match /avatars/{id} {
       allow read: if userExists();
-      allow create: if isSharedAvatar(id) ? avatarSharedCreateOk(id) : avatarTenantWriteOk(id);
-      allow update: if isSharedAvatar(id) ? avatarSharedUpdateOk(id) : avatarTenantWriteOk(id);
-      allow delete: if isSharedAvatar(id) ? avatarSharedDeleteOk(id) : avatarTenantDeleteOk(id);
+      allow create: if (isSharedAvatar(id) ? avatarSharedCreateOk(id) : avatarTenantWriteOk(id)) && writesOpen();
+      allow update: if (isSharedAvatar(id) ? avatarSharedUpdateOk(id) : avatarTenantWriteOk(id)) && writesOpen();
+      allow delete: if (isSharedAvatar(id) ? avatarSharedDeleteOk(id) : avatarTenantDeleteOk(id)) && writesOpen();
     }
     // Bootseinteilung target counts — document id IS the tenantId (like app-config).
-    match /boat-targets/{id}       { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
-    match /calendars/{id}          { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
-    // ── training courses on calevents (spec 1.132 §6.1) ─────────────────────────────
+    match /boat-targets/{id}       { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
+    match /calendars/{id}          { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
+    // ── training courses on calevents (spec 1.132 §6.1) ──
     // calevents stay tenant-wide (tenantCreateOrDetach) for everything but the course fields:
     // the attendance record (attendance, attendanceConfirmedBy, attendanceConfirmedAt) and the
     // course assignment (courseKey) are written only by a course editor of a course that is not
@@ -1258,8 +1228,9 @@ service cloud.firestore {
     function courseEventWriteOk(courseKey) {
       return courseEventWriteOkFor(courseKey, callerTenants(), callerPersonKey(), callerIsEventEditor());
     }
+    // No exists(): it would cost a third access per course move (writesOpen). A missing course errors = denies.
     function courseEventWriteOkFor(courseKey, ts, pk, ea) {
-      return isDocKey(courseKey) && exists(coursePath(courseKey))
+      return isDocKey(courseKey)
         && courseDataWriteOk(get(coursePath(courseKey)).data, ts, pk, ea);
     }
     function courseDataWriteOk(course, ts, pk, ea) {
@@ -1341,7 +1312,7 @@ service cloud.firestore {
         || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 1, pk, ts)
         || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 2, pk, ts)
         || isCalendarGroupAdminAt(ev.get('calendars', []), 0, pk, ts)
-        || isCalendarGroupAdminAt(ev.get('calendars', []), 1, pk, ts));
+        || isSecondCalendarGroupAdmin(ev.get('calendars', []), pk, ts));
     }
     function isStoredOrganiser(r, pk) {
       return (r.size() > 0 && r[0].get('key', '') == pk) || (r.size() > 1 && r[1].get('key', '') == pk)
@@ -1361,6 +1332,16 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/calendars/$(cals[i]))
         && isCalendarOwnerGroupAdmin(get(/databases/$(database)/documents/calendars/$(cals[i])).data.get('owner', ''), pk, ts);
     }
+    // The same for the second calendar, without exists() to stay inside the 10 accesses (see writesOpen): a
+    // missing doc errors, so this must stay the last alternative of caleventOrganiserUpdateOkFor.
+    function isSecondCalendarGroupAdmin(cals, pk, ts) {
+      return cals.size() > 1 && isDocKey(cals[1])
+        && isOwnerGroupAdmin(get(/databases/$(database)/documents/calendars/$(cals[1])).data.get('owner', ''), pk, ts);
+    }
+    function isOwnerGroupAdmin(owner, pk, ts) {
+      return owner is string && owner.matches('group[.][^/.]+')
+        && isAdminOfGroupData(get(/databases/$(database)/documents/groups/$(owner.split('[.]')[1])).data, pk, ts);
+    }
     function isCalendarOwnerGroupAdmin(owner, pk, ts) {
       return owner is string && owner.matches('group[.][^/.]+')
         && isAdminOfGroupAtFor(/databases/$(database)/documents/groups/$(owner.split('[.]')[1]), pk, ts);
@@ -1370,9 +1351,9 @@ service cloud.firestore {
     }
     match /calevents/{id} {
       allow read: if tenantRead();
-      allow create: if tenantCreate() && caleventCourseCreateOk();
-      allow update: if tenantCreateOrDetach() && caleventUpdateOk(callerTenants(), callerPersonKey(), callerIsEventEditor());
-      allow delete: if tenantDelete() && storedCourseEventWriteOk();
+      allow create: if (tenantCreate() && caleventCourseCreateOk()) && writesOpen();
+      allow update: if (tenantCreateOrDetach() && caleventUpdateOk(callerTenants(), callerPersonKey(), callerIsEventEditor())) && writesOpen();
+      allow delete: if (tenantDelete() && storedCourseEventWriteOk()) && writesOpen();
     }
     // Comments on a marketplace listing (parentKey 'listing.<okey>', ruling F15) have their own branch: the
     // generic one-liner does not pin authorKey, and CommentService.create writes with a client-generated id, so
@@ -1388,13 +1369,13 @@ service cloud.firestore {
       // on parentKey takes the default '' and passes, so a member would list prospect comments (F-C1).
       // userData().roles is bound once (1000-expression limit); tenantRead() has already checked userExists().
       allow read: if tenantRead() && (resource == null || commentReadOk(userData().roles));
-      allow create, update: if (commentOnProspect()
+      allow create, update: if ((commentOnProspect()
           && isAdmin() && tenantCreateOrDetach() && !commentOnListing())
         || (!commentOnProspect() && !commentOnListing() && tenantCreateOrDetach())
-        || (!commentOnProspect() && commentOnListing() && listingCommentWriteOk(callerPersonKey()));
-      allow delete: if tenantDelete()
+        || (!commentOnProspect() && commentOnListing() && listingCommentWriteOk(callerPersonKey()))) && writesOpen();
+      allow delete: if (tenantDelete()
         && (!isProspectComment(resource.data) || isAdmin())
-        && (!isListingComment(resource.data) || listingCommentDeleteOk(resource.data, callerPersonKey()));
+        && (!isListingComment(resource.data) || listingCommentDeleteOk(resource.data, callerPersonKey()))) && writesOpen();
     }
     // Who reads a stored comment, by its parentKey. Admin reads every comment (checked first, so an admin's
     // list query need not filter on parentKey). Prospect comments are admin-only. Application comments (the
@@ -1463,7 +1444,7 @@ service cloud.firestore {
     function listingCommentBoardAdminAt(path) {
       return exists(path) && isMarketplaceBoardAdminOf(get(path).data.boardKey);
     }
-    // ── marketplace (spec 1.183 §9) ──────────────────────────────────────────────────────
+    // ── marketplace (spec 1.183 §9) ──
     // Boards, listings and inquiries. A board admin is a tenant admin, or — for a board owned by a
     // group ('group.<okey>') — an admin of that group (isAdminOfGroup, the course helper). Each rule
     // resolves the board with ONE get(), handed down as an argument (1000-expression limit); the get()
@@ -1585,21 +1566,22 @@ service cloud.firestore {
     }
     match /marketplace-boards/{id} {
       allow read: if tenantRead();
-      allow create: if tenantCreate() && isMarketplaceBoardAdmin(request.resource.data);
+      allow create: if (tenantCreate() && isMarketplaceBoardAdmin(request.resource.data)) && writesOpen();
       // Admin of the stored AND of the new owner: a group admin cannot hand the board to another owner.
-      allow update: if tenantUpdate() && isMarketplaceBoardAdmin(resource.data) && isMarketplaceBoardAdmin(request.resource.data);
+      allow update: if (tenantUpdate() && isMarketplaceBoardAdmin(resource.data) && isMarketplaceBoardAdmin(request.resource.data)) && writesOpen();
       allow delete: if false; // archived, never deleted
     }
     match /marketplace-listings/{id} {
       allow read: if tenantRead() && (resource == null || listingVisible(resource.data, callerPersonKey()));
-      allow create: if tenantCreate() && isDocKey(request.resource.data.boardKey)
-        && listingCreateOk(request.resource.data, marketplaceBoard(request.resource.data.boardKey), callerPersonKey(), id);
-      allow update: if tenantUpdate() && listingUpdateOk(callerPersonKey());
+      allow create: if (tenantCreate() && isDocKey(request.resource.data.boardKey)
+        && listingCreateOk(request.resource.data, marketplaceBoard(request.resource.data.boardKey), callerPersonKey(), id)) && writesOpen();
+      allow update: if (tenantUpdate() && listingUpdateOk(callerPersonKey())) && writesOpen();
       // Only a draft is ever deleted (ListingService.remove); everything else is archived.
-      allow delete: if tenantDelete() && resource.data.state == 'draft' && isListingAuthorOrBoardAdmin(resource.data, callerPersonKey());
+      allow delete: if (tenantDelete() && resource.data.state == 'draft' && isListingAuthorOrBoardAdmin(resource.data, callerPersonKey())) && writesOpen();
       // The placement names the taker: author and board admins only, never the other readers.
       match /private/{doc} {
-        allow read, write: if userExists() && listingPrivateOk(get(/databases/$(database)/documents/marketplace-listings/$(id)).data);
+        allow read: if userExists() && listingPrivateOk(get(/databases/$(database)/documents/marketplace-listings/$(id)).data);
+        allow write: if (userExists() && listingPrivateOk(get(/databases/$(database)/documents/marketplace-listings/$(id)).data)) && writesOpen();
       }
     }
     function listingPrivateOk(listing) {
@@ -1607,12 +1589,12 @@ service cloud.firestore {
     }
     match /marketplace-inquiries/{id} {
       allow read: if tenantRead() && (resource == null || inquiryVisible(resource.data, callerPersonKey()));
-      allow create: if tenantCreate() && inquiryCreateOk(request.resource.data, callerPersonKey());
+      allow create: if (tenantCreate() && inquiryCreateOk(request.resource.data, callerPersonKey())) && writesOpen();
       // A board admin only moves the inquiry along (state, forwardedAt) or archives it; who sent it, to whom
       // and about which listing never change.
-      allow update: if tenantUpdate()
+      allow update: if (tenantUpdate()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'forwardedAt', 'isArchived'])
-        && isMarketplaceBoardAdminOf(resource.data.boardKey);
+        && isMarketplaceBoardAdminOf(resource.data.boardKey)) && writesOpen();
       allow delete: if false;
     }
     // A member's «neue Inserate» on one board (phase B, owner decision B1): only the subscriber reads and writes
@@ -1622,23 +1604,18 @@ service cloud.firestore {
       // whether another member subscribes to a board
       allow read: if tenantRead() && callerPersonKey() != ''
         && (resource == null ? id.matches('.+_' + callerPersonKey()) : resource.data.personKey == callerPersonKey());
-      allow create: if tenantCreate() && callerPersonKey() != '' && request.resource.data.personKey == callerPersonKey()
+      allow create: if (tenantCreate() && callerPersonKey() != '' && request.resource.data.personKey == callerPersonKey()
         && id == request.resource.data.boardKey + '_' + callerPersonKey()
         && isDocKey(request.resource.data.boardKey)
-        && marketplaceBoard(request.resource.data.boardKey).tenants == request.resource.data.tenants;
-      allow update: if tenantUpdate() && callerPersonKey() != '' && resource.data.personKey == callerPersonKey()
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personKey', 'boardKey', 'tenants']);
-      allow delete: if tenantDelete() && callerPersonKey() != '' && resource.data.personKey == callerPersonKey();
+        && marketplaceBoard(request.resource.data.boardKey).tenants == request.resource.data.tenants) && writesOpen();
+      allow update: if (tenantUpdate() && callerPersonKey() != '' && resource.data.personKey == callerPersonKey()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personKey', 'boardKey', 'tenants'])) && writesOpen();
+      allow delete: if (tenantDelete() && callerPersonKey() != '' && resource.data.personKey == callerPersonKey()) && writesOpen();
     }
-    // diaries + diaryImports (diary-import feature, 2026-08): a diary entry/run is authored by
-    // exactly ONE person, identified by their Firebase Auth uid on `authorKey` — NOT their
-    // personKey, unlike `docs.authorKey` above. `apps/functions/src/privacy/subject-data-map.ts`
-    // (the "diaries"/"diaryImports" rows) resolves the export/erasure subject the same way —
-    // `authorKey == request.auth.uid`, for read and for write alike — and its comment there
-    // states that is "what the collection's rule compares against". These two match blocks are
-    // what makes that premise true; keep both in sync if either side changes. Nobody but the
-    // author may ever read or write their own diary, admin included — a private diary has no
-    // "moderator" role the way CMS content or docs do.
+    // diaries + diaryImports (2026-08): authored by exactly ONE person, identified by their Firebase Auth
+    // uid on `authorKey` — NOT their personKey, unlike `docs.authorKey` above. The export/erasure subject in
+    // `apps/functions/src/privacy/subject-data-map.ts` ("diaries"/"diaryImports") relies on it; keep both in
+    // sync. Nobody but the author may read or write a diary, admin included.
     //
     // READ is owner-only WITHOUT a tenant clause (spec 1.114 §3): the album queries filter on
     // `authorKey ==` + `albumKeys array-contains` and cannot also carry `tenants array-contains`,
@@ -1649,11 +1626,11 @@ service cloud.firestore {
     }
     match /diaries/{id} {
       allow read: if userExists() && (resource == null || isDiaryOwner(resource.data));
-      allow create: if userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
-      allow update: if userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
+      allow create: if (userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data)) && writesOpen();
+      allow update: if (userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
                       && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
-                      && !request.resource.data.tenants.hasAny(['uhu']);
-      allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
+                      && !request.resource.data.tenants.hasAny(['uhu'])) && writesOpen();
+      allow delete: if (userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data)) && writesOpen();
     }
     // A non-existent album may be read (createModel's existence check, the archived-album
     // lookup) only under the caller's OWN id — `<tenant>__<uid>__<kind>__<ref>` — so nobody can
@@ -1661,25 +1638,25 @@ service cloud.firestore {
     match /diaryAlbums/{id} {
       allow read: if userExists() && ((resource == null && id.matches('^[^_]+__' + request.auth.uid + '__.*'))
                       || isDiaryOwner(resource.data));
-      allow create: if userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
-      allow update: if userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
+      allow create: if (userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data)) && writesOpen();
+      allow update: if (userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
                       && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
-                      && !request.resource.data.tenants.hasAny(['uhu']);
-      allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
+                      && !request.resource.data.tenants.hasAny(['uhu'])) && writesOpen();
+      allow delete: if (userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data)) && writesOpen();
     }
     // Hörtraining (spec 2026-09-28-hearing-quiz-spec.md). The content tree is authored in the
     // app by content admins and read by every member of the tenant.
     match /hearingQuizNodes/{id} {
       allow read: if tenantRead();
-      allow create, update: if isContentManager() && tenantCreateOrDetach();
-      allow delete: if isContentManager() && canWriteTenant(resource.data);
+      allow create, update: if (isContentManager() && tenantCreateOrDetach()) && writesOpen();
+      allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
     }
     // Kreuzworträtsel (spec 2026-09-29-crossword-spec.md). Topics are authored in the app by
     // content admins and read by every member of the tenant, mirroring hearingQuizNodes.
     match /crosswordTopics/{id} {
       allow read: if tenantRead();
-      allow create, update: if isContentManager() && tenantCreateOrDetach();
-      allow delete: if isContentManager() && canWriteTenant(resource.data);
+      allow create, update: if (isContentManager() && tenantCreateOrDetach()) && writesOpen();
+      allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
     }
     // Training results are HEALTH DATA (revDSG Art. 5 lit. c): readable and writable by the one
     // user they belong to — `userKey` is the Firebase Auth uid — and by nobody else, admin
@@ -1690,10 +1667,10 @@ service cloud.firestore {
     }
     match /hearingQuizResults/{id} {
       allow read: if userExists() && (resource == null || (isResultOwner(resource.data) && belongsToTenant(resource.data)));
-      allow create: if isResultOwner(request.resource.data) && canWriteTenant(request.resource.data);
-      allow update: if isResultOwner(resource.data) && isResultOwner(request.resource.data)
-                      && belongsToTenant(resource.data) && canWriteTenant(request.resource.data);
-      allow delete: if isResultOwner(resource.data) && canWriteTenant(resource.data);
+      allow create: if (isResultOwner(request.resource.data) && canWriteTenant(request.resource.data)) && writesOpen();
+      allow update: if (isResultOwner(resource.data) && isResultOwner(request.resource.data)
+                      && belongsToTenant(resource.data) && canWriteTenant(request.resource.data)) && writesOpen();
+      allow delete: if (isResultOwner(resource.data) && canWriteTenant(resource.data)) && writesOpen();
     }
     // chatReminders (spec 1.104): one doc per «remind me» on a bookmarked chat message. Owner-only.
     // Created pending by the client; the owner may only snooze (dueAt, while pending) or cancel.
@@ -1703,7 +1680,7 @@ service cloud.firestore {
                       && resource.data.personKey == callerPersonKey()));
       // Exact keys (createModel strips okey): in particular no `failures`, the sweep's retry
       // counter — a client-seeded negative count would keep a broken doc in the sweep forever.
-      allow create: if canWriteTenant(request.resource.data)
+      allow create: if (canWriteTenant(request.resource.data)
                       && request.resource.data.keys().hasOnly(['tenants', 'personKey', 'dueAt', 'state',
                            'notesRoomId', 'bookmarkEventId', 'roomId', 'eventId', 'title'])
                       && callerPersonKey() != ''
@@ -1711,13 +1688,13 @@ service cloud.firestore {
                       && request.resource.data.state == 'pending'
                       && request.resource.data.dueAt is int
                       && request.resource.data.title is string
-                      && request.resource.data.title.size() <= 200;
-      allow update: if belongsToTenant(resource.data)
+                      && request.resource.data.title.size() <= 200) && writesOpen();
+      allow update: if (belongsToTenant(resource.data)
                       && resource.data.personKey == callerPersonKey()
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dueAt', 'state'])
                       && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['dueAt'])
                           || (resource.data.state == 'pending' && request.resource.data.dueAt is int))
-                      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['state']) || request.resource.data.state == 'cancelled');
+                      && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['state']) || request.resource.data.state == 'cancelled')) && writesOpen();
       allow delete: if false;
     }
     // calls (spec 1.187 §4): ad-hoc video calls. Written only by the video callables (Admin SDK);
@@ -1767,7 +1744,7 @@ service cloud.firestore {
     }
     match /schieber-tables/{id} {
       allow get, list: if belongsToTenant(resource.data) && sbIsMember(resource.data);
-      allow create: if canWriteTenant(request.resource.data) && request.resource.data.tenants.size() == 1
+      allow create: if (canWriteTenant(request.resource.data) && request.resource.data.tenants.size() == 1
         && sbIsHost(request.resource.data)
         && request.resource.data.guestPersonKey is string && request.resource.data.guestPersonKey != ''
         && request.resource.data.guestPersonKey != request.resource.data.hostPersonKey
@@ -1776,14 +1753,14 @@ service cloud.firestore {
         && request.resource.data.guestName is string && request.resource.data.guestName.size() <= 60
         && request.resource.data.status == 'invited'
         && request.resource.data.get('pendingAction', null) == null
-        && request.resource.data.get('guestReplaced', false) == false;
-      allow update: if belongsToTenant(resource.data)
-        && (sbHostUpdate(request.resource.data, resource.data) || sbGuestUpdate(request.resource.data, resource.data));
-      allow delete: if sbIsHost(resource.data);
+        && request.resource.data.get('guestReplaced', false) == false) && writesOpen();
+      allow update: if (belongsToTenant(resource.data)
+        && (sbHostUpdate(request.resource.data, resource.data) || sbGuestUpdate(request.resource.data, resource.data))) && writesOpen();
+      allow delete: if (sbIsHost(resource.data)) && writesOpen();
       match /hands/{pk} {
         allow get: if pk == callerPersonKey()
           && sbIsGuest(get(/databases/$(database)/documents/schieber-tables/$(id)).data);
-        allow write: if sbIsHost(get(/databases/$(database)/documents/schieber-tables/$(id)).data);
+        allow write: if (sbIsHost(get(/databases/$(database)/documents/schieber-tables/$(id)).data)) && writesOpen();
       }
     }
     // spec 1.227 «Live play»: a live KringDog table, parallel to schieber-tables. Host and guests (one guest in mode
@@ -1897,22 +1874,24 @@ service cloud.firestore {
     }
     match /kringdog-tables/{id} {
       allow get, list: if belongsToTenant(resource.data) && kdIsMember(resource.data);
-      allow create: if canWriteTenant(request.resource.data) && request.resource.data.tenants.size() == 1
-        && kdCreateOk(request.resource.data, callerPersonKey());
-      allow update: if belongsToTenant(resource.data) && kdUpdateOk(request.resource.data, resource.data);
-      allow delete: if kdIsHost(resource.data, callerPersonKey());
+      allow create: if (canWriteTenant(request.resource.data) && request.resource.data.tenants.size() == 1
+        && kdCreateOk(request.resource.data, callerPersonKey())) && writesOpen();
+      allow update: if (belongsToTenant(resource.data) && kdUpdateOk(request.resource.data, resource.data)) && writesOpen();
+      allow delete: if (kdIsHost(resource.data, callerPersonKey())) && writesOpen();
       match /hands/{pk} {
         allow get: if pk == callerPersonKey()
           && kdIsGuest(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk);
-        allow create, update: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
-          callerPersonKey()) && kdTtlOk(request.resource.data);
-        allow delete: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, callerPersonKey());
+        allow create, update: if (kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
+          callerPersonKey()) && kdTtlOk(request.resource.data)) && writesOpen();
+        allow delete: if (kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, callerPersonKey())) && writesOpen();
       }
       match /actions/{pk} {
-        allow create, update: if kdActionOk(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk,
-          request.resource.data);
-        allow get, list, delete: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
+        allow create, update: if (kdActionOk(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk,
+          request.resource.data)) && writesOpen();
+        allow get, list: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
           callerPersonKey());
+        allow delete: if (kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
+          callerPersonKey())) && writesOpen();
         // the guest reads its own pending move back: once the host deleted it, the move is answered
         allow get: if pk == callerPersonKey()
           && kdIsGuest(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk);
@@ -1923,13 +1902,13 @@ service cloud.firestore {
     // with the Admin SDK.
     match /diarySources/{uid} {
       allow read: if userExists() && (resource == null || isDiaryOwner(resource.data));
-      allow create: if userExists() && uid == request.auth.uid
-                      && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
-      allow update: if userExists() && uid == request.auth.uid
+      allow create: if (userExists() && uid == request.auth.uid
+                      && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data)) && writesOpen();
+      allow update: if (userExists() && uid == request.auth.uid
                       && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
                       && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
-                      && !request.resource.data.tenants.hasAny(['uhu']);
-      allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
+                      && !request.resource.data.tenants.hasAny(['uhu'])) && writesOpen();
+      allow delete: if (userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data)) && writesOpen();
     }
     match /diaryImports/{id} {
       allow read: if userExists() && (resource == null || (isDiaryOwner(resource.data) && belongsToTenant(resource.data)));
@@ -1956,7 +1935,7 @@ service cloud.firestore {
     // authors manage their own docs; the folder owner may moderate (delete/update) docs in their folder.
     match /docs/{id} {
       allow read: if tenantRead();
-      allow create: if tenantCreate() && (
+      allow create: if (tenantCreate() && (
         isContentManager()
         || (request.resource.data.get('folderKeys', []).size() == 1
             && listingImageWriteOk(request.resource.data.folderKeys[0], request.resource.data.get('authorKey', ''), callerPersonKey()))
@@ -1966,10 +1945,10 @@ service cloud.firestore {
             && request.resource.data.get('folderKeys', []).size() == 1
             && mayUploadInto(request.resource.data.folderKeys[0])
             && (request.resource.data.get('priorVersionKey', '') == ''
-                || priorVersionOk(request.resource.data.priorVersionKey, request.resource.data.folderKeys[0]))));
+                || priorVersionOk(request.resource.data.priorVersionKey, request.resource.data.folderKeys[0]))))) && writesOpen();
       // ratingCount/ratingSum are the onRatingWritten aggregate (Admin SDK, bypasses rules): no client
       // path but an admin's may change them (spec 1.115 §7.2). DocumentService.update never sends them.
-      allow update: if tenantUpdate()
+      allow update: if (tenantUpdate()
         && (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ratingCount', 'ratingSum']))
         && (
         isContentManager()
@@ -1977,23 +1956,8 @@ service cloud.firestore {
         // into. Evaluated early on purpose: it fails cheaply on any other diff (affectedKeys first), while
         // the branches below are costly enough that a self-detach behind them hit the 1000-expression limit.
         || docMemberWriteOk(resource.data, request.resource.data)
-        || (callerPersonKey() != ''
-            && !inLearningRoom(resource.data.get('folderKeys', []))
-            && resource.data.get('authorKey', '') == callerPersonKey()
-            && request.resource.data.get('authorKey', '') == resource.data.get('authorKey', '')
-            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', []))
-        || (resource.data.get('folderKeys', []).size() == 1
-            && request.resource.data.get('authorKey', '') == resource.data.get('authorKey', '')
-            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', [])
-            && listingImageWriteOk(resource.data.folderKeys[0], resource.data.get('authorKey', ''), callerPersonKey()))
-        || (callerPersonKey() != ''
-            && resource.data.get('folderKeys', []).size() > 0
-            && !inLearningRoom(resource.data.folderKeys)
-            && belongsToTenant(folderData(resource.data.folderKeys[0]))
-            && folderData(resource.data.folderKeys[0]).get('ownerKey', '') == callerPersonKey()
-            && request.resource.data.get('authorKey', '') == resource.data.get('authorKey', '')
-            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', [])));
-      allow delete: if tenantDelete() && (
+        || docOwnWriteOk(resource.data, request.resource.data, resource.data.get('folderKeys', []), callerPersonKey()))) && writesOpen();
+      allow delete: if (tenantDelete() && (
         isAdmin()
         || (resource.data.get('folderKeys', []).size() == 1
             && listingImageWriteOk(resource.data.folderKeys[0], resource.data.get('authorKey', ''), callerPersonKey()))
@@ -2004,7 +1968,7 @@ service cloud.firestore {
             && resource.data.get('folderKeys', []).size() > 0
             && !inLearningRoom(resource.data.folderKeys)
             && belongsToTenant(folderData(resource.data.folderKeys[0]))
-            && folderData(resource.data.folderKeys[0]).get('ownerKey', '') == callerPersonKey()));
+            && folderData(resource.data.folderKeys[0]).get('ownerKey', '') == callerPersonKey()))) && writesOpen();
     }
     // travel journal (spec 1.113 plan 4). Devices only APPEND change records; the applyJournalChange
     // function materialises them under journals/{jk} with the Admin SDK. Authors are the person keys in
@@ -2018,7 +1982,7 @@ service cloud.firestore {
       allow read: if userExists() && isJournalAuthor(resource.data.journalKey);
       // A new journal's first record creates it: only its own 'journal' create, before the
       // function has written journals/{jk}. Every other record needs the caller to be an author.
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
         && callerPersonKey() != ''
         && request.resource.data.get('id', '') == id
         && request.resource.data.get('uploadedAt', null) == request.time
@@ -2030,13 +1994,13 @@ service cloud.firestore {
                 && !exists(/databases/$(database)/documents/journals/$(request.resource.data.journalKey))
                 && request.resource.data.get('entity', '') == 'journal'
                 && request.resource.data.get('op', '') == 'create'
-                && request.resource.data.get('entityKey', '') == request.resource.data.journalKey));
+                && request.resource.data.get('entityKey', '') == request.resource.data.journalKey))) && writesOpen();
       allow update, delete: if false;
     }
     // Ephemeral edit locks (spec 1.126 §6.2): doc id journalKey_entityKey, any author may clear a stale one.
     match /journal-locks/{id} {
       allow read: if userExists() && isJournalAuthor(resource.data.journalKey);
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
         && callerPersonKey() != ''
         && isJournalAuthor(request.resource.data.get('journalKey', ''))
         && request.resource.data.get('personKey', '') == callerPersonKey()
@@ -2045,8 +2009,8 @@ service cloud.firestore {
         && request.resource.data.name.size() < 200
         && request.resource.data.get('until', null) is timestamp
         && request.resource.data.until < request.time + duration.value(5, 'm')
-        && id == request.resource.data.get('journalKey', '') + '_' + request.resource.data.get('entityKey', '');
-      allow update: if tenantCreate()
+        && id == request.resource.data.get('journalKey', '') + '_' + request.resource.data.get('entityKey', '')) && writesOpen();
+      allow update: if (tenantCreate()
         && callerPersonKey() != ''
         && isJournalAuthor(resource.data.journalKey)
         && request.resource.data.get('journalKey', '') == resource.data.journalKey
@@ -2056,8 +2020,8 @@ service cloud.firestore {
         && request.resource.data.name.size() < 200
         && request.resource.data.get('until', null) is timestamp
         && request.resource.data.until < request.time + duration.value(5, 'm')
-        && id == request.resource.data.get('journalKey', '') + '_' + request.resource.data.get('entityKey', '');
-      allow delete: if userExists() && isJournalAuthor(resource.data.journalKey);
+        && id == request.resource.data.get('journalKey', '') + '_' + request.resource.data.get('entityKey', '')) && writesOpen();
+      allow delete: if (userExists() && isJournalAuthor(resource.data.journalKey)) && writesOpen();
     }
     match /journals/{jk} {
       allow read: if userExists() && resource != null && callerPersonKey() != ''
@@ -2073,9 +2037,9 @@ service cloud.firestore {
     // (the iPad records its uploaded print photos). Tenants must equal the journal's.
     match /journal-books/{jk} {
       allow read: if userExists() && isJournalAuthor(jk);
-      allow create, update: if userExists() && isJournalAuthor(jk)
+      allow create, update: if (userExists() && isJournalAuthor(jk)
         && !request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasAny(['export'])
-        && request.resource.data.tenants == get(/databases/$(database)/documents/journals/$(jk)).data.tenants;
+        && request.resource.data.tenants == get(/databases/$(database)/documents/journals/$(jk)).data.tenants) && writesOpen();
       allow delete: if false;
     }
     // ratings (learning rooms, spec 1.115): one star rating per person and document, okey =
@@ -2084,7 +2048,7 @@ service cloud.firestore {
     match /ratings/{id} {
       allow read: if tenantRead()
         && (resource == null || resource.data.get('personKey', '') == callerPersonKey());
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
         && callerPersonKey() != ''
         && request.resource.data.get('personKey', '') == callerPersonKey()
         && request.resource.data.get('parentKey', '').matches('document\\.[^.]+')
@@ -2093,18 +2057,18 @@ service cloud.firestore {
         && belongsToTenant(get(/databases/$(database)/documents/docs/$(request.resource.data.parentKey.split('\\.')[1])).data)
         && id == request.resource.data.parentKey.split('\\.')[1] + '__' + callerPersonKey()
         && request.resource.data.get('stars', 0) is int
-        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5;
-      allow update: if tenantUpdate()
+        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5) && writesOpen();
+      allow update: if (tenantUpdate()
         && callerPersonKey() != ''
         && resource.data.get('personKey', '') == callerPersonKey()
         && request.resource.data.get('personKey', '') == resource.data.get('personKey', '')
         && request.resource.data.get('parentKey', '') == resource.data.get('parentKey', '')
         && request.resource.data.keys().hasOnly(['tenants', 'parentKey', 'personKey', 'stars', 'updatedAt', 'isArchived'])
         && request.resource.data.get('stars', 0) is int
-        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5;
-      allow delete: if tenantDelete()
+        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5) && writesOpen();
+      allow delete: if (tenantDelete()
         && callerPersonKey() != ''
-        && resource.data.get('personKey', '') == callerPersonKey();
+        && resource.data.get('personKey', '') == callerPersonKey()) && writesOpen();
     }
     // learningRoom (spec 1.115 §7.2): only a content admin / admin may set it on create or change it.
     match /folders/{id} {
@@ -2113,7 +2077,7 @@ service cloud.firestore {
       // the public tag). Keys are immutable, so gating the CREATE is enough: only a content manager
       // may make a folder publishable — a member's own folder could otherwise put unreviewed photos
       // on the public site (open uploads, upload, close again).
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
         && (request.resource.data.get('learningRoom', false) != true || isContentAdminOrAdmin())
         && (!id.matches('.*-public$') || isContentManager())
         // `<tenantId>-groups` is the «Gruppen» folder every group folder sits below (spec 1.189): a member who
@@ -2121,22 +2085,22 @@ service cloud.firestore {
         && (!id.matches('.*-groups$') || isContentManager())
         && (
         isContentManager()
-        || (callerPersonKey() != '' && request.resource.data.get('ownerKey', '') == callerPersonKey()));
+        || (callerPersonKey() != '' && request.resource.data.get('ownerKey', '') == callerPersonKey()))) && writesOpen();
       // ownerKey is what gates a website's album tree (manifest folderGalleries.ownerKeys): only a content manager
       // may hand a folder to somebody else, or a member could claim a content manager's key on an own folder.
-      allow update: if tenantUpdate()
+      allow update: if (tenantUpdate()
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['learningRoom']) || isContentAdminOrAdmin())
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerKey']) || isContentManager())
         && (
         isContentManager()
-        || (callerPersonKey() != '' && resource.data.get('ownerKey', '') == callerPersonKey()));
+        || (callerPersonKey() != '' && resource.data.get('ownerKey', '') == callerPersonKey()))) && writesOpen();
       // a room folder is deletable only by contentAdmin/admin: delete + recreate unflagged would reopen
       // author/owner writes on all room files
-      allow delete: if tenantDelete()
+      allow delete: if (tenantDelete()
         && (resource.data.get('learningRoom', false) != true || isContentAdminOrAdmin())
         && (
         isContentManager()
-        || (callerPersonKey() != '' && resource.data.get('ownerKey', '') == callerPersonKey()));
+        || (callerPersonKey() != '' && resource.data.get('ownerKey', '') == callerPersonKey()))) && writesOpen();
     }
     // courses (spec 1.132 §6.1): read tenant-wide; created and changed by privileged, a responsible
     // (STORED responsibleKeys) or an admin of the course group. On create the mirrors are empty, so a
@@ -2155,22 +2119,22 @@ service cloud.firestore {
         return isPrivileged() || isCourseResponsible(course) || isAdminOfGroup(course.get('groupKey', ''));
       }
       allow read: if tenantRead();
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
         && isCourseManager(request.resource.data)
         && request.resource.data.get('trainerKeys', []) == []
-        && request.resource.data.get('responsibleKeys', []) == [];
-      allow update: if tenantUpdate()
+        && request.resource.data.get('responsibleKeys', []) == []) && writesOpen();
+      allow update: if (tenantUpdate()
         && isCourseManager(resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['trainerKeys', 'responsibleKeys'])
         && (request.resource.data.get('groupKey', '') == resource.data.get('groupKey', '')
-            || isPrivileged() || isAdminOfGroup(request.resource.data.get('groupKey', '')));
+            || isPrivileged() || isAdminOfGroup(request.resource.data.get('groupKey', '')))) && writesOpen();
       allow delete: if false;
       // courses/{id}/finance/settings: the amounts — Firestore cannot hide fields, hence a subdoc.
       // Read: responsible, group admin, treasurer, privileged. Write: responsible, group admin, privileged —
       // the treasurer sees the rates but does not set them (spec §6). Tenant taken from the parent course.
       match /finance/{doc} {
         allow read: if userExists() && exists(coursePath(id)) && courseFinanceOk(get(coursePath(id)).data);
-        allow write: if userExists() && exists(coursePath(id)) && courseFinanceWriteOk(get(coursePath(id)).data);
+        allow write: if (userExists() && exists(coursePath(id)) && courseFinanceWriteOk(get(coursePath(id)).data)) && writesOpen();
       }
     }
     // groups (spec 1.115 §7.2): created by privileged/memberAdmin only; changed, archived, detached
@@ -2204,16 +2168,16 @@ service cloud.firestore {
                .hasAny(['kind', 'newsletterScope', 'parentModelType', 'parentKey', 'tenants']);
       }
       allow read: if tenantRead();
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
         && (isPrivileged() || hasRole('memberAdmin'))
         && !isNewsletterDoc(request.resource.data)
         && request.resource.data.get('adminKeys', []) == []
-        && request.resource.data.get('memberKeys', []) == [];
-      allow update: if tenantUpdateNoForeignAdd()
+        && request.resource.data.get('memberKeys', []) == []) && writesOpen();
+      allow update: if (tenantUpdateNoForeignAdd()
         && isGroupManager()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminKeys', 'memberKeys'])
-        && newsletterFieldsKept();
-      allow delete: if tenantDelete() && isGroupManager();
+        && newsletterFieldsKept()) && writesOpen();
+      allow delete: if (tenantDelete() && isGroupManager()) && writesOpen();
     }
     // List section (spec 1.195 §5): entries of a shared list live in their own collection so several
     // members can tick at once. groupKey '' = open to every member of the tenant; otherwise only the
@@ -2250,14 +2214,14 @@ service cloud.firestore {
       // A content manager may also read: the section delete / regroup cascade lists the entries
       // before deleting them, and a content admin who places the section is often no group member.
       allow read: if tenantRead() && (resource == null || listMember(resource.data) || isContentManager());
-      allow create: if tenantCreate() && listMember(request.resource.data)
+      allow create: if (tenantCreate() && listMember(request.resource.data)
         && request.resource.data.get('listKey', null) is string
         && request.resource.data.get('groupKey', null) is string
         && request.resource.data.get('createdBy', {}).get('key', '') == callerPersonKey()
         && avatarIsCallerOrAbsent(request.resource.data, 'completedBy')
         && request.resource.data.name is string
-        && request.resource.data.name.size() <= 200;
-      allow update: if tenantUpdate() && listMember(resource.data)
+        && request.resource.data.name.size() <= 200) && writesOpen();
+      allow update: if (tenantUpdate() && listMember(resource.data)
         && request.resource.data.listKey == resource.data.listKey
         && request.resource.data.groupKey == resource.data.groupKey
         && request.resource.data.tenants == resource.data.tenants
@@ -2265,11 +2229,11 @@ service cloud.firestore {
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['completedBy'])
             || avatarIsCallerOrAbsent(request.resource.data, 'completedBy'))
         && request.resource.data.name is string
-        && request.resource.data.name.size() <= 200;
-      allow delete: if tenantDelete() && (listMember(resource.data) || isContentManager());
+        && request.resource.data.name.size() <= 200) && writesOpen();
+      allow delete: if (tenantDelete() && (listMember(resource.data) || isContentManager())) && writesOpen();
     }
-    match /i18nTenantOverride/{id} { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
-    match /icons/{id}              { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /i18nTenantOverride/{id} { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
+    match /icons/{id}              { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // An invitation belongs to one tenant and one event for life. `caleventKey` names the event the
     // Cloud Functions read and write with the Admin SDK, and the signed answer link stays valid after
     // issue, so a second tenant on the doc (or a self-detach down to the foreign one) or a repointed
@@ -2277,12 +2241,12 @@ service cloud.firestore {
     // field afterwards. An invitation is never shared, so there is nothing to detach.
     match /invitations/{id} {
       allow read: if tenantRead();
-      allow create: if tenantCreate() && request.resource.data.tenants.size() == 1;
-      allow update: if tenantUpdate()
-                      && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tenants', 'caleventKey']);
-      allow delete: if tenantDelete();
+      allow create: if (tenantCreate() && request.resource.data.tenants.size() == 1) && writesOpen();
+      allow update: if (tenantUpdate()
+                      && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tenants', 'caleventKey'])) && writesOpen();
+      allow delete: if (tenantDelete()) && writesOpen();
     }
-    // ── address register (spec 1.164 §5.1) ─────────────────────────────────────────
+    // ── address register (spec 1.164 §5.1) ──
     // A postal address is one shared `locations` doc whose only tenant is the register marker
     // 'address-register' (ADDRESS_REGISTER_TENANT). Any signed-in user may GET one by key (to render
     // an own address or a map). NO client may LIST them, privileged and admin included: the register
@@ -2308,10 +2272,10 @@ service cloud.firestore {
       allow get: if userExists()
                     && (resource == null || isRegisterLocation(resource.data) || belongsToTenant(resource.data));
       allow list: if canListLocation(resource.data);
-      allow create, update: if (resource == null || !isRegisterLocation(resource.data))
+      allow create, update: if ((resource == null || !isRegisterLocation(resource.data))
                                && !isRegisterLocation(request.resource.data)
-                               && tenantCreateOrDetach();
-      allow delete: if !isRegisterLocation(resource.data) && tenantDelete();
+                               && tenantCreateOrDetach()) && writesOpen();
+      allow delete: if (!isRegisterLocation(resource.data) && tenantDelete()) && writesOpen();
     }
     // ── Users help users (UHU, spec 1.188 §6, §12; matrix planning/reference/uhu-rules-matrix.md) ──
     // The shared first-level scope (1LS) lives in the marker tenant 'uhu', which no user belongs to:
@@ -2411,11 +2375,11 @@ service cloud.firestore {
                         || (resource.data.tenants.hasAny(['uhu']) && uhuReaderOk())
                         || uhuClubReadOk(resource.data)
                         || isUhuModerator());
-      allow create: if uhuHelperCreateOk(id);
-      allow update: if uhuHelperUpdateOk();
+      allow create: if (uhuHelperCreateOk(id)) && writesOpen();
+      allow update: if (uhuHelperUpdateOk()) && writesOpen();
       // Not while archived by moderation: delete + re-create would shed the archive (and re-open the library).
-      allow delete: if callerPersonKey() != '' && resource.data.personKey == callerPersonKey()
-                      && resource.data.get('isArchived', false) == false;
+      allow delete: if (callerPersonKey() != '' && resource.data.personKey == callerPersonKey()
+                      && resource.data.get('isArchived', false) == false) && writesOpen();
     }
     // Requests: created and accepted only by callables (sendUhuRequest / acceptUhuRequest). Lists always
     // filter by requesterPersonKey or helperPersonKey == the caller, which this rule proves.
@@ -2458,12 +2422,12 @@ service cloud.firestore {
     match /uhu-requests/{requestId} {
       allow read: if uhuRequestParty(resource.data) || isUhuModerator();
       allow create, delete: if false;
-      allow update: if uhuTransitionAllowed(resource.data, request.resource.data);
+      allow update: if (uhuTransitionAllowed(resource.data, request.resource.data)) && writesOpen();
       match /private/contact {
         allow read: if uhuRequestParty(uhuRequestData(requestId));
-        allow create: if uhuContactWriteOk(requestId, true);
-        allow update: if uhuContactWriteOk(requestId, false);
-        allow delete: if callerPersonKey() != '' && uhuRequestData(requestId).helperPersonKey == callerPersonKey();
+        allow create: if (uhuContactWriteOk(requestId, true)) && writesOpen();
+        allow update: if (uhuContactWriteOk(requestId, false)) && writesOpen();
+        allow delete: if (callerPersonKey() != '' && uhuRequestData(requestId).helperPersonKey == callerPersonKey()) && writesOpen();
       }
     }
     // Ratings: written only by the nightly job. A 1LS rating (['uhu']) is read by any UHU reader; a 2LS rating
@@ -2486,7 +2450,7 @@ service cloud.firestore {
     }
     match /uhu-reports/{id} {
       allow read: if isUhuModerator();
-      allow create: if uhuReportCreateOk();
+      allow create: if (uhuReportCreateOk()) && writesOpen();
       allow update, delete: if false;
     }
     // Help library (phase B, spec 1.188 §6.4, §10; matrix rows L1–L11, M2–M5). An entry is a 1LS doc (tenants
@@ -2575,8 +2539,8 @@ service cloud.firestore {
                       && ((uhuReaderOk() && resource.data.state == 'published' && resource.data.isArchived == false)
                           || (uhuCallerFor(callerTenants()) && uhuIsOwnEntry(resource.data.authorPersonKey))))
                     || isUhuModerator();
-      allow create: if uhuLibraryCreateOk(id);
-      allow update: if uhuLibraryEditOk(id);
+      allow create: if (uhuLibraryCreateOk(id)) && writesOpen();
+      allow update: if (uhuLibraryEditOk(id)) && writesOpen();
       allow delete: if false;
     }
     // Followed topics (1.188 B5; matrix rows F1–F4): uhu-follows/<personKey>, a 1LS doc (tenants exactly ['uhu'])
@@ -2592,8 +2556,9 @@ service cloud.firestore {
              && d.topicKeys is list && d.topicKeys.size() <= 20 && uhuIsStamp(d.updatedAt);
     }
     match /uhu-follows/{pk} {
-      allow read, delete: if userExists() && pk != '' && pk == callerPersonKey();
-      allow create, update: if uhuFollowWriteOk(pk);
+      allow read: if userExists() && pk != '' && pk == callerPersonKey();
+      allow delete: if (userExists() && pk != '' && pk == callerPersonKey()) && writesOpen();
+      allow create, update: if (uhuFollowWriteOk(pk)) && writesOpen();
     }
     // Functions-only (Admin SDK): pending ratings and the «already rated» marks.
     match /uhu-rating-queue/{id} { allow read, write: if false; }
@@ -2624,47 +2589,47 @@ service cloud.firestore {
                    && callerPersonKey() in get(/databases/$(database)/documents/groups/$(data.get('orgKey', '-'))).data.get('adminKeys', []));
       }
       allow read: if tenantRead();
-      allow create, update: if tenantCreateOrDetach()
+      allow create, update: if (tenantCreateOrDetach()
                                && groupMembershipWriter(request.resource.data)
-                               && (resource == null || groupMembershipWriter(resource.data));
-      allow delete: if tenantDelete();
+                               && (resource == null || groupMembershipWriter(resource.data))) && writesOpen();
+      allow delete: if (tenantDelete()) && writesOpen();
     }
-    match /ownerships/{id}         { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
-    match /personal-rels/{id}      { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /ownerships/{id}         { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
+    match /personal-rels/{id}      { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // persons: resurrection guard (spec 1.19 Phase 4) — the stripped PII fields
     // (ssnId/dateOfBirth/dateOfDeath/favEmail/favPhone) must never reappear on the doc.
     // dateOfDeath moved to the 'dod' vault channel; persons keep only the isDeceased flag.
     match /persons/{id} {
       allow read:   if tenantRead();  // C-2: no longer public
-      allow create: if tenantCreateOwnOnly()
+      allow create: if (tenantCreateOwnOnly()
                      && !request.resource.data.keys().hasAny(['ssnId', 'dateOfBirth', 'dateOfDeath', 'favEmail', 'favPhone'])
-                     && indexHasNoSensitivePii();
-      allow update: if tenantUpdateNoForeignAdd()
+                     && indexHasNoSensitivePii()) && writesOpen();
+      allow update: if (tenantUpdateNoForeignAdd()
                      && !request.resource.data.keys().hasAny(['ssnId', 'dateOfBirth', 'dateOfDeath', 'favEmail', 'favPhone'])
-                     && indexHasNoSensitivePii();
-      allow delete: if tenantDelete();
+                     && indexHasNoSensitivePii()) && writesOpen();
+      allow delete: if (tenantDelete()) && writesOpen();
     }
     // Meetings (spec 2.7). Group scoping is enforced in MeetingStore.visibleMeetings, NOT
     // here: a rules-level group check costs a get() per document read. A tenant member with
     // API access can therefore read another group's minutes — recorded ceiling, not an
     // oversight. Tightening this is the upgrade path named in the spec.
-    match /meetings/{id}           { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /meetings/{id}           { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // damages and locks (reason maintenance/blocked/damage) are the Schadensliste's history:
     // they are ended, never deleted — keep the list in sync with DAMAGE_REASONS (reservation-util).
     // Their reason is frozen too: re-classing one (e.g. to 'course') would make it deletable.
     match /reservations/{id} {
       allow read: if tenantRead();
-      allow create: if tenantCreateOrDetach();
-      allow update: if tenantCreateOrDetach()
+      allow create: if (tenantCreateOrDetach()) && writesOpen();
+      allow update: if (tenantCreateOrDetach()
         && !(resource.data.get('reason', '') in ['maintenance', 'blocked', 'damage']
-             && request.resource.data.get('reason', '') != resource.data.get('reason', ''));
-      allow delete: if tenantDelete() && !(resource.data.get('reason', '') in ['maintenance', 'blocked', 'damage']);
+             && request.resource.data.get('reason', '') != resource.data.get('reason', ''))) && writesOpen();
+      allow delete: if (tenantDelete() && !(resource.data.get('reason', '') in ['maintenance', 'blocked', 'damage'])) && writesOpen();
     }
-    match /member-fees/{id}        { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /member-fees/{id}        { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // Pre-rename home of the member-fee rows; the retired migrateMemberFees migration copied
     // them id-for-id and left the originals in place, so they stay readable/erasable until the
     // owner drops the collection.
-    match /scs-memberfees/{id}     { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /scs-memberfees/{id}     { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // tasks (spec 1.72 §2, §3.1, §4): readable/writable by author, assignee and staff
     // (privileged/eventAdmin); shared tasks (shareKey = group key or 'meeting.<okey>') are
     // tenant-readable. Archiving (isArchived -> true, or a self-detach) is author/privileged only.
@@ -2721,48 +2686,48 @@ service cloud.firestore {
       // spec 1.105: no client may create an exit-* id (predictable settlement task id exit-<tenantId>-<membershipKey>); Admin SDK only
       // spec 1.132: the same for the course tasks course-<courseKey>-end / course-<courseKey>-compensation
       // spec 1.164: and for the move-notice tasks umzug-<hash> (deterministic id, so a pre-created doc would swallow the notice)
-      allow create: if tenantCreate() && !id.matches('exit-.*') && !id.matches('umzug-.*')
+      allow create: if (tenantCreate() && !id.matches('exit-.*') && !id.matches('umzug-.*')
         && !id.matches('course-.*-end') && !id.matches('course-.*-compensation')
-        && (isPrivileged() || taskAuthor(request.resource.data));
+        && (isPrivileged() || taskAuthor(request.resource.data))) && writesOpen();
       // tenantUpdate(): the caller's tenant must be on the stored doc, not just on the new one
-      allow update: if tenantUpdate() && (isPrivileged() || taskAuthorKept()) && taskDelegationOk() && (
+      allow update: if (tenantUpdate() && (isPrivileged() || taskAuthorKept()) && taskDelegationOk() && (
         (taskArchiving() || selfDetach())
           ? (isPrivileged() || taskAuthor(resource.data))
-          : (taskStaff() || taskMember(resource.data)));
-      allow delete: if tenantDelete() && isPrivileged();
+          : (taskStaff() || taskMember(resource.data)))) && writesOpen();
+      allow delete: if (tenantDelete() && isPrivileged()) && writesOpen();
     }
     // spec 3.14 R2: project names are tenant-readable (task and booking pickers); only staff
     // create or change projects. Tasks keep their own rules — a project grants no task access.
     match /projects/{id} {
       allow read: if tenantRead();
-      allow create, update: if tenantCreateOrDetach() && isPrivileged();
-      allow delete: if tenantDelete() && isPrivileged();
+      allow create, update: if (tenantCreateOrDetach() && isPrivileged()) && writesOpen();
+      allow delete: if (tenantDelete() && isPrivileged()) && writesOpen();
     }
-    match /transfers/{id}          { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /transfers/{id}          { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // resource == null: a get() of a missing trip must not dereference resource.data (see tenantRead).
     match /trips/{tripId} {
       allow get:    if tenantRead() && (resource == null || isTrackOwner(resource.data));
       allow list:   if tenantRead() && isListableTrip(resource.data);
-      allow create: if tenantCreate() && isTrackOwner(request.resource.data);
+      allow create: if (tenantCreate() && isTrackOwner(request.resource.data)) && writesOpen();
       // A trip may not change into or out of 'tracker': a member could otherwise hide any club trip
       // as «their» tracker trip, and the stats function would then subtract its km.
-      allow update: if tenantUpdate() && isTrackOwner(resource.data) && isTrackOwner(request.resource.data)
-                    && (resource.data.get('type', '') == 'tracker') == (request.resource.data.get('type', '') == 'tracker');
-      allow delete: if tenantDelete() && isTrackOwner(resource.data);
+      allow update: if (tenantUpdate() && isTrackOwner(resource.data) && isTrackOwner(request.resource.data)
+                    && (resource.data.get('type', '') == 'tracker') == (request.resource.data.get('type', '') == 'tracker')) && writesOpen();
+      allow delete: if (tenantDelete() && isTrackOwner(resource.data)) && writesOpen();
 
       // Recorded tracker points (encoded polyline per section). Only the recording person
       // (trip.track.personKey) may read or write them, like the tracker trip doc itself.
       match /track-points/{n} {
         allow read: if isTrackOwnerOf(get(/databases/$(database)/documents/trips/$(tripId)).data);
         // getAfter: a corrected re-upload deletes stale points in the batch that may also create the trip
-        allow delete: if isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data);
+        allow delete: if (isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data)) && writesOpen();
         // getAfter: trip and points are written in one batch, so the trip may not exist yet before the commit
-        allow create, update: if isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data)
+        allow create, update: if (isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data)
                               && request.resource.data.tenants.hasAny(callerTenants())
-                              && !request.resource.data.tenants.hasAny(['uhu']);
+                              && !request.resource.data.tenants.hasAny(['uhu'])) && writesOpen();
       }
     }
-    match /workrels/{id}           { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    match /workrels/{id}           { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
 
     // Kiosk device telemetry (battery + heartbeat), document id = the kiosk user's uid.
     // A device may only write its OWN doc; any member of the tenant may read it, admins
@@ -2771,18 +2736,16 @@ service cloud.firestore {
       allow read: if tenantRead();
       // the device writes its own telemetry; an admin may write the doc too, to set
       // `reloadAt` (the remote "reload yourself" command the kiosk listens for)
-      allow create, update: if signedIn()
+      allow create, update: if (signedIn()
                             && (isAdmin() || (request.auth.uid == uid && request.resource.data.uid == uid))
                             && belongsToTenant(request.resource.data)
-                            && !request.resource.data.tenants.hasAny(['uhu']);
-      allow delete: if isAdmin() && canWriteTenant(resource.data);
+                            && !request.resource.data.tenants.hasAny(['uhu'])) && writesOpen();
+      allow delete: if (isAdmin() && canWriteTenant(resource.data)) && writesOpen();
     }
 
-    // ============================================================================
     //  Read-only on the client (written by Cloud Functions / bexio sync / seed).
     //  Tenant-scoped read; writes denied. If an admin UI legitimately writes one
     //  of these, switch its write to: isPrivileged() && belongsToTenant(request.resource.data)
-    // ============================================================================
 
     // Materialized privacy projection of addresses (spec 1.19 Phase 4): built by
     // the replication CFs from the §A3 formula; contains ONLY registered-visible
@@ -2802,11 +2765,11 @@ service cloud.firestore {
     // a create tagged 'note' on an invoice/bill, authored by the caller. Never updated or deleted (audit trail).
     match /finance-comments/{id}  {
       allow read: if tenantRead() && (isPrivileged() || hasRole('treasurer'));
-      allow create: if tenantCreate() && (isPrivileged() || hasRole('treasurer'))
+      allow create: if (tenantCreate() && (isPrivileged() || hasRole('treasurer'))
         && request.resource.data.tags == 'note'
         && request.resource.data.parentKey.matches('^(invoice|bill)[.].+')
         && request.resource.data.authorKey == userData().personKey
-        && request.resource.data.isArchived == false;
+        && request.resource.data.isArchived == false) && writesOpen();
       allow update, delete: if false;
     }
     // The ledger (spec 1.132 §16, 2026-11-02): bookings and their lines carry every amount of the books,
@@ -2850,15 +2813,12 @@ service cloud.firestore {
       allow write: if false;
     }
     match /invoice-positions/{id} { allow read: if tenantRead(); allow write: if false; }
-    // An invoice names what a member owes and for what — not tenant-wide reading
-    // material. Since the member-facing `my-invoice` route exists, plain members read
-    // ONLY invoices addressed to them (receiver.key == their personKey); the books
-    // themselves stay with treasurer/privileged. Firestore validates a list request
-    // against the QUERY, so the 'my' list must carry the matching where-clause —
-    // InvoiceStore adds it (an unconstrained query is denied below treasurer, which is
-    // the intent). NOT tightened here: `invoice-positions` stays tenantRead — the line
-    // items would need a get() on the parent invoice per row, which no list query can
-    // validate. The amounts still leak there until positions carry their own receiver.
+    // An invoice names what a member owes and for what — not tenant-wide reading material. Plain members read
+    // ONLY invoices addressed to them (receiver.key == their personKey); the books stay with
+    // treasurer/privileged. A list request is validated against the QUERY, so the 'my' list must carry the
+    // matching where-clause (InvoiceStore adds it). NOT tightened: `invoice-positions` stays tenantRead, as the
+    // line items would need a get() on the parent invoice per row, which no list query can validate. The
+    // amounts still leak there until positions carry their own receiver.
     match /invoices/{id} {
       allow read: if tenantRead()
                    && (isPrivileged() || hasRole('treasurer')
@@ -2890,10 +2850,10 @@ service cloud.firestore {
     }
     match /contracts/{id} {
       allow read: if userExists() && (resource == null || contractReader(resource.data));
-      allow create: if (hasRole('treasurer') || isAdmin()) && tenantCreate()
+      allow create: if ((hasRole('treasurer') || isAdmin()) && tenantCreate()
                     && request.resource.data.get('documents', []).size() == 0
-                    && request.resource.data.get('remindersSent', []).size() == 0;
-      allow update: if (hasRole('treasurer') || isAdmin()) && tenantUpdate() && contractServerFieldsUnchanged();
+                    && request.resource.data.get('remindersSent', []).size() == 0) && writesOpen();
+      allow update: if ((hasRole('treasurer') || isAdmin()) && tenantUpdate() && contractServerFieldsUnchanged()) && writesOpen();
       allow delete: if false;
     }
     match /contract-documents/{id} {
@@ -2916,8 +2876,8 @@ service cloud.firestore {
     }
     match /payment-orders/{id} {
       allow read: if isTreasurer() && tenantRead();
-      allow create: if isTreasurer() && tenantCreate() && staysDraft() && createdByCaller();
-      allow update: if isTreasurer() && tenantUpdate() && resource.data.status == 'draft' && staysDraft() && createdByCaller();
+      allow create: if (isTreasurer() && tenantCreate() && staysDraft() && createdByCaller()) && writesOpen();
+      allow update: if (isTreasurer() && tenantUpdate() && resource.data.status == 'draft' && staysDraft() && createdByCaller()) && writesOpen();
       allow delete: if false;
     }
     // Payments are written by onExpenseDone (admin SDK) only. A client may do exactly one thing to a
@@ -2926,61 +2886,57 @@ service cloud.firestore {
     match /payments/{id} {
       allow read: if isTreasurer() && tenantRead();
       allow create: if false;
-      allow update: if isTreasurer() && tenantUpdate() && resource.data.status == 'draft'
+      allow update: if (isTreasurer() && tenantUpdate() && resource.data.status == 'draft'
                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['needsReview'])
                      && request.resource.data.needsReview == false
-                     && orderIsDraft(resource.data.paymentOrderKey);
-      allow delete: if isTreasurer() && canWriteTenant(resource.data) && resource.data.status == 'draft';
+                     && orderIsDraft(resource.data.paymentOrderKey)) && writesOpen();
+      allow delete: if (isTreasurer() && canWriteTenant(resource.data) && resource.data.status == 'draft') && writesOpen();
     }
     match /i18nDefault/{id}       { allow read: if tenantRead(); allow write: if false; }
     match /swissCities/{id}       { allow read: if tenantRead(); allow write: if false; }
 
-    // ============================================================================
     //  OCR pipeline — ocr-results are written only by the OCR Cloud Functions
     //  (admin SDK bypasses rules); ocr-rules (vendor→account matching rules) are
     //  authored by treasurer/admin.
-    // ============================================================================
 
     match /ocr-results/{id} { allow read: if tenantRead(); allow write: if false; }
-    match /ocr-rules/{id}   { allow read: if tenantRead(); allow create, update: if (hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach(); allow delete: if (hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data); }
+    match /ocr-rules/{id}   { allow read: if tenantRead(); allow create, update: if ((hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach()) && writesOpen(); allow delete: if ((hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data)) && writesOpen(); }
 
-    // ============================================================================
     //  Bank import (spec 1.60) — profiles and rules are treasurer config; the staging
     //  rows are client-written but a client may never mark one posted: only the
     //  postBankImport callable (admin SDK) sets status 'posted' / bookingKey.
-    // ============================================================================
-    match /bank-profiles/{id} { allow read: if tenantRead(); allow create, update: if (hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach(); allow delete: if (hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data); }
-    match /bank-rules/{id}    { allow read: if tenantRead(); allow create, update: if (hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach(); allow delete: if (hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data); }
+    match /bank-profiles/{id} { allow read: if tenantRead(); allow create, update: if ((hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach()) && writesOpen(); allow delete: if ((hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data)) && writesOpen(); }
+    match /bank-rules/{id}    { allow read: if tenantRead(); allow create, update: if ((hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach()) && writesOpen(); allow delete: if ((hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data)) && writesOpen(); }
     match /bank-import-rows/{id} {
       allow read: if tenantRead();
-      allow create: if (hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach()
+      allow create: if ((hasRole('treasurer') || isAdmin()) && tenantCreateOrDetach()
                     && request.resource.data.status in ['unmapped', 'mapped']
-                    && request.resource.data.bookingKey == '';
-      allow update: if (hasRole('treasurer') || isAdmin()) && tenantUpdate()
+                    && request.resource.data.bookingKey == '') && writesOpen();
+      allow update: if ((hasRole('treasurer') || isAdmin()) && tenantUpdate()
                     && resource.data.status != 'posted'
                     && request.resource.data.status in ['unmapped', 'mapped']
-                    && request.resource.data.bookingKey == '';
-      allow delete: if (hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data) && resource.data.status != 'posted';
+                    && request.resource.data.bookingKey == '') && writesOpen();
+      allow delete: if ((hasRole('treasurer') || isAdmin()) && canWriteTenant(resource.data) && resource.data.status != 'posted') && writesOpen();
     }
 
     // Reference data that may have an admin authoring UI — allow privileged writes.
-    match /assets/{id}             { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
-    match /asset-categories/{id}   { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
+    match /assets/{id}             { allow read: if tenantRead(); allow create, update: if (isPrivileged() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isPrivileged() && tenantDelete()) && writesOpen(); }
+    match /asset-categories/{id}   { allow read: if tenantRead(); allow create, update: if (isPrivileged() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isPrivileged() && tenantDelete()) && writesOpen(); }
     // competition-levels keep their full dateOfBirth (SRV admin data) — read is
     // privileged-only (D-P4-3): only the AOC admin console consumes them.
-    match /competition-levels/{id} { allow read: if isPrivileged() && tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
-    match /formDefinitions/{id}    { allow read: if tenantRead(); allow create, update: if isContentManager() && tenantCreateOrDetach(); allow delete: if isContentManager() && tenantDelete(); }
+    match /competition-levels/{id} { allow read: if isPrivileged() && tenantRead(); allow create, update: if (isPrivileged() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isPrivileged() && tenantDelete()) && writesOpen(); }
+    match /formDefinitions/{id}    { allow read: if tenantRead(); allow create, update: if (isContentManager() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isContentManager() && tenantDelete()) && writesOpen(); }
     // formStats (1.125 B, spec §11/§19): the response counter of a form (or of one section's own places).
     // Written only by submitForm (Admin SDK); authors read it for «7 von 8 Antworten». No personal data.
     match /formStats/{id}          { allow read: if isContentManager() && tenantRead(); allow write: if false; }
-    match /periods/{id}            { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
+    match /periods/{id}            { allow read: if tenantRead(); allow create, update: if (isPrivileged() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isPrivileged() && tenantDelete()) && writesOpen(); }
     // Managed mail aliases (spec 1.186): sync state, written by Cloud Functions only.
     match /mailAliases/{id}        { allow read: if isPrivileged() && tenantRead(); allow write: if false; }
     // A responsibility drives a tenant's mail domain (spec 1.186): create for the caller's own tenants only and never
     // add a foreign tenant on update, or a privileged user of A could 'create with [A, B], then detach A' (R12).
-    match /responsibilities/{id}   { allow read: if tenantRead(); allow create: if isPrivileged() && tenantCreateOwnOnly(); allow update: if isPrivileged() && tenantUpdateNoForeignAdd(); allow delete: if isPrivileged() && tenantDelete(); }
+    match /responsibilities/{id}   { allow read: if tenantRead(); allow create: if (isPrivileged() && tenantCreateOwnOnly()) && writesOpen(); allow update: if (isPrivileged() && tenantUpdateNoForeignAdd()) && writesOpen(); allow delete: if (isPrivileged() && tenantDelete()) && writesOpen(); }
 
-    // ── Vault «Tresor» (spec 1.196 §9.2) ─────────────────────────────────────────────────────────
+    // ── Vault «Tresor» (spec 1.196 §9.2) ──
     // End-to-end encrypted: the documents hold ciphertext and public keys only. Three rules run through
     // the whole block:
     //  * No vault access in an impersonation session — every rule needs notImpersonated(); the claim is
@@ -3236,8 +3192,8 @@ service cloud.firestore {
         && (resource == null || isVaultMember(resource.data) || isVaultTrustee(resource.data)
             || (callerPersonKey() != '' && resource.data.createdBy == callerPersonKey() && resource.data.keyEpoch == 1
                 && resource.data.get('hasRecoveryShare', false) != true && resource.data.get('needsRotation', false) != true));
-      allow create: if notImpersonated() && vaultCreateOk(vk, request.resource.data);
-      allow update: if notImpersonated() && vaultUpdateOk(vk, resource.data, request.resource.data);
+      allow create: if (notImpersonated() && vaultCreateOk(vk, request.resource.data)) && writesOpen();
+      allow update: if (notImpersonated() && vaultUpdateOk(vk, resource.data, request.resource.data)) && writesOpen();
       allow delete: if false;
 
       // The person's own share; the recovery share is also readable by members and trustees. Rows are
@@ -3249,32 +3205,32 @@ service cloud.firestore {
         allow read: if notImpersonated() && userExists()
           && ((sid != '_recovery' && sid == callerPersonKey())
               || (sid == '_recovery' && (isVaultMember(get(vaultPath(vk)).data) || isVaultTrustee(get(vaultPath(vk)).data))));
-        allow create: if notImpersonated() && shareCreateOk(vk, sid, request.resource.data);
-        allow update: if notImpersonated() && shareUpdateOk(vk, sid, request.resource.data);
+        allow create: if (notImpersonated() && shareCreateOk(vk, sid, request.resource.data)) && writesOpen();
+        allow update: if (notImpersonated() && shareUpdateOk(vk, sid, request.resource.data)) && writesOpen();
         allow delete: if false;
       }
       // C1: confirmed members only (listed AND a share at the current keyEpoch).
       match /items/{ik} {
         allow read: if notImpersonated() && userExists() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey());
         // §15.6: new writes at the current epoch; getAfter keeps an older client's epoch-raise batch working.
-        allow create, update: if notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey())
+        allow create, update: if (notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey())
           && request.resource.data.tenants == get(vaultPath(vk)).data.tenants
-          && request.resource.data.keyEpoch == getAfter(vaultPath(vk)).data.keyEpoch;
-        allow delete: if notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey());
+          && request.resource.data.keyEpoch == getAfter(vaultPath(vk)).data.keyEpoch) && writesOpen();
+        allow delete: if (notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey())) && writesOpen();
       }
     }
 
     // userKeys: public keys and the sealed keyset; readable by the tenant (others need the public key).
     match /userKeys/{pk} {
       allow read: if notImpersonated() && tenantRead();
-      allow create: if notImpersonated() && userKeysCreateOk(pk);
-      allow update: if notImpersonated() && userKeysUpdateOk(pk);
+      allow create: if (notImpersonated() && userKeysCreateOk(pk)) && writesOpen();
+      allow update: if (notImpersonated() && userKeysUpdateOk(pk)) && writesOpen();
       allow delete: if false;
     }
 
     match /vaultBackupKeys/{tenantId} {
       allow read: if notImpersonated() && tenantRead();
-      allow create: if notImpersonated() && resource == null && backupCreateOk(tenantId);
+      allow create: if (notImpersonated() && resource == null && backupCreateOk(tenantId)) && writesOpen();
       allow update, delete: if false;
 
       // A trustee share is readable by its own trustee only.
@@ -3284,36 +3240,36 @@ service cloud.firestore {
       // `replaceBackupKey` op (Admin SDK).
       match /trusteeShares/{pk} {
         allow read: if notImpersonated() && userExists() && trusteeShareReadOk(tenantId, pk);
-        allow create: if notImpersonated() && backupWriteOk(tenantId) && !exists(vaultBackupPath(tenantId))
+        allow create: if (notImpersonated() && backupWriteOk(tenantId) && !exists(vaultBackupPath(tenantId))
           && getAfter(vaultBackupPath(tenantId)).data.dealerPersonKey == callerPersonKey()
           && getAfter(vaultBackupPath(tenantId)).data.backupKeyId == request.resource.data.backupKeyId
-          && pk in getAfter(vaultBackupPath(tenantId)).data.trusteePersonKeys;
+          && pk in getAfter(vaultBackupPath(tenantId)).data.trusteePersonKeys) && writesOpen();
         allow update, delete: if false;
       }
     }
 
     match /vaultRecoveries/{rk} {
       allow read: if notImpersonated() && userExists() && (resource == null || recoveryReadOk(resource.data));
-      allow create: if notImpersonated() && recoveryCreateOk(request.resource.data);
-      allow update: if notImpersonated() && recoveryUpdateOk(resource.data, request.resource.data);
+      allow create: if (notImpersonated() && recoveryCreateOk(request.resource.data)) && writesOpen();
+      allow update: if (notImpersonated() && recoveryUpdateOk(resource.data, request.resource.data)) && writesOpen();
       allow delete: if false;
     }
 
     match /vaultTrusteeChanges/{ck} {
       allow read: if notImpersonated() && userExists() && (resource == null || trusteeChangeReadOk(resource.data));
       allow create, delete: if false;
-      allow update: if notImpersonated() && trusteeChangeUpdateOk(resource.data, request.resource.data);
+      allow update: if (notImpersonated() && trusteeChangeUpdateOk(resource.data, request.resource.data)) && writesOpen();
     }
-    match /vat-codes/{id}          { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
+    match /vat-codes/{id}          { allow read: if tenantRead(); allow create, update: if (isPrivileged() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isPrivileged() && tenantDelete()) && writesOpen(); }
     // workflow-rules decide who gets notified about a membership event (spec 1.35).
     // Admin-only writes: a mis-edited rule silently stops a notification. The engine
     // itself runs in a Cloud Function and bypasses these rules.
-    match /workflow-rules/{id}     { allow read: if tenantRead(); allow create, update: if isAdmin() && tenantCreateOrDetach(); allow delete: if isAdmin() && tenantDelete(); }
+    match /workflow-rules/{id}     { allow read: if tenantRead(); allow create, update: if (isAdmin() && tenantCreateOrDetach()) && writesOpen(); allow delete: if (isAdmin() && tenantDelete()) && writesOpen(); }
 
     // Alias-Spaces sind Konfiguration: nur Admins legen sie an und ändern sie
     // (spec 2026-08-22-alias-service-spec.md). Gelöscht wird nicht — ein gelöschter Space
     // macht jeden seiner Aliase unauflösbar, auch die gedruckten; die UI archiviert.
-    match /aliasSpaces/{id}  { allow read: if tenantRead(); allow create, update: if isAdmin() && tenantCreateOrDetach(); allow delete: if false; }
+    match /aliasSpaces/{id}  { allow read: if tenantRead(); allow create, update: if (isAdmin() && tenantCreateOrDetach()) && writesOpen(); allow delete: if false; }
 
     // Aliase sind CF-write-only. Grund ist NICHT nur die Rolle: die Document-ID ist
     // deterministisch (<tenant>__<space>__<alias>, wobei das Alias-Segment gemäss
@@ -3323,17 +3279,13 @@ service cloud.firestore {
     // Lesen darf jeder Tenant-Nutzer: ein lookup-Space (Diary) löst clientseitig auf.
     match /aliases/{id}      { allow read: if tenantRead(); allow write: if false; }
 
-    // TTL-Policies sind AKTIV (2026-08-22, Teilprojekt 4) — geprüft mit
-    // `gcloud firestore fields ttls list`. Sie sind der einzige Aufräummechanismus; es gibt
-    // bewusst KEINE Aufräum-Function. Damit sie greifen, MUSS `expiresAt` ein echter
-    // Firestore-Timestamp sein und nicht die sonst übliche StoreDate-Zeichenkette — eine
-    // Zeichenkette liefe nie ab, und bei aliasEvents wäre das eine unbefristete Sammlung
-    // von Personendaten. Gesetzt wurden sie mit:
+    // TTL-Policies sind AKTIV (2026-08-22, Teilprojekt 4; `gcloud firestore fields ttls list`) und der einzige
+    // Aufräummechanismus. `expiresAt` MUSS deshalb ein echter Firestore-Timestamp sein, keine StoreDate-
+    // Zeichenkette — die liefe nie ab, und aliasEvents wäre eine unbefristete Sammlung von Personendaten.
+    // Gesetzt mit (ebenso für aliasEvents):
     // gcloud firestore fields ttls update expiresAt --collection-group=aliasStats  --enable-ttl
-    // gcloud firestore fields ttls update expiresAt --collection-group=aliasEvents --enable-ttl
-    // Zugriffsstatistik: vom Resolver geschrieben, von der Detailseite gelesen.
-    // aliasEvents trägt personenbezogene Daten (gehashte IP, uid) und ist deshalb
-    // privilegiert — anders als das Aggregat.
+    // Zugriffsstatistik: vom Resolver geschrieben, von der Detailseite gelesen. aliasEvents trägt
+    // personenbezogene Daten (gehashte IP, uid) und ist deshalb privilegiert — anders als das Aggregat.
     match /aliasStats/{id}   { allow read: if tenantRead(); allow write: if false; }
     match /aliasEvents/{id}  { allow read: if isPrivileged() && tenantRead(); allow write: if false; }
 
@@ -3351,9 +3303,9 @@ service cloud.firestore {
       allow read:   if (isPrivileged() || hasRole('memberAdmin')) && tenantRead();
       // Exactly one tenant: `onMailJob` checks the sender against it and sends under it.
       // `category` ties the job's Mailtrap events to a Versand (getMailingDeliveries): only onMailing sets it.
-      allow create: if (isPrivileged() || hasRole('memberAdmin')) && tenantCreate()
+      allow create: if ((isPrivileged() || hasRole('memberAdmin')) && tenantCreate()
                        && request.resource.data.tenants.size() == 1
-                       && !('category' in request.resource.data);
+                       && !('category' in request.resource.data)) && writesOpen();
       allow update, delete: if false;
     }
     // mailings (spec 1.145 §10): one doc per Versand, written only by `sendMailing` (Admin SDK) and
@@ -3391,26 +3343,26 @@ service cloud.firestore {
       allow read:   if signedIn() && (resource == null || canReadMailPage(resource.data));
       // mailingKey is server-only: not even an empty one may come from a client. createdAt is required: the
       // nightly reap of unsent drafts queries `createdAt < cutoff`, so a draft without it would never be deleted.
-      allow create: if signedIn() && !('mailingKey' in request.resource.data)
+      allow create: if (signedIn() && !('mailingKey' in request.resource.data)
                        && request.resource.data.get('createdAt', null) is string
                        && request.resource.data.createdAt != ''
-                       && isOwnMailDraft(request.resource.data, callerTenants());
+                       && isOwnMailDraft(request.resource.data, callerTenants())) && writesOpen();
       // Same sender, same tenants, unsent before and after, mailingKey untouched (the tenant check runs on
       // the new data).
-      allow update: if signedIn()
+      allow update: if (signedIn()
                        && resource.data.senderUid == request.auth.uid && !isMailPageSent(resource.data)
                        && request.resource.data.tenants == resource.data.tenants
                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['mailingKey'])
-                       && isOwnMailDraft(request.resource.data, callerTenants());
-      allow delete: if signedIn() && isOwnMailDraft(resource.data, callerTenants());
+                       && isOwnMailDraft(request.resource.data, callerTenants())) && writesOpen();
+      allow delete: if (signedIn() && isOwnMailDraft(resource.data, callerTenants())) && writesOpen();
       // sections delegate to the parent page, one fetch per rule. getAfter on create/update: the composer
       // creates the page and its first section in one batch. get() on delete: a discard deletes the
       // sections and the page in one batch, so the page is gone after it.
       match /sections/{sk} {
         allow read:   if signedIn() && mailSectionReadOk(get(/databases/$(database)/documents/mailPages/$(pk)));
-        allow create, update: if signedIn()
-                                 && mailSectionWriteOk(getAfter(/databases/$(database)/documents/mailPages/$(pk)));
-        allow delete: if signedIn() && mailSectionWriteOk(get(/databases/$(database)/documents/mailPages/$(pk)));
+        allow create, update: if (signedIn()
+                                 && mailSectionWriteOk(getAfter(/databases/$(database)/documents/mailPages/$(pk)))) && writesOpen();
+        allow delete: if (signedIn() && mailSectionWriteOk(get(/databases/$(database)/documents/mailPages/$(pk)))) && writesOpen();
       }
       function mailSectionReadOk(p) {
         return p != null && canReadMailPage(p.data);
@@ -3446,12 +3398,12 @@ service cloud.firestore {
       match /reads/{personKey} {
         allow read:   if (callerPersonKey() != '' && personKey == callerPersonKey())
                          || ((isPrivileged() || hasRole('memberAdmin')) && tenantRead());
-        allow create: if callerPersonKey() != '' && personKey == callerPersonKey()
+        allow create: if (callerPersonKey() != '' && personKey == callerPersonKey()
                          && callerPersonKey() in get(/databases/$(database)/documents/notices/$(id)).data.get('recipients', [])
                          && request.resource.data.keys().hasOnly(['tenants', 'readAt'])
                          && request.resource.data.readAt is string
                          && request.resource.data.tenants == get(/databases/$(database)/documents/notices/$(id)).data.tenants
-                         && tenantCreate();
+                         && tenantCreate()) && writesOpen();
         allow update, delete: if false;
       }
     }
@@ -3461,13 +3413,11 @@ service cloud.firestore {
     // is history (a wrong one is archived via isArchived, never removed).
     match /external-reports/{id}   {
       allow read:   if (isPrivileged() || hasRole('memberAdmin')) && tenantRead();
-      allow create: if (isPrivileged() || hasRole('memberAdmin')) && tenantCreate();
-      allow update: if (isPrivileged() || hasRole('memberAdmin')) && tenantUpdate();
+      allow create: if ((isPrivileged() || hasRole('memberAdmin')) && tenantCreate()) && writesOpen();
+      allow update: if ((isPrivileged() || hasRole('memberAdmin')) && tenantUpdate()) && writesOpen();
     }
 
-    // ============================================================================
     //  Templates (PDF) — role-gated; converted from dead claim checks to get()-roles.
-    // ============================================================================
 
     // Until 2026-11-02 create/update checked only the role, neither the stored nor the new
     // `tenants`, so a privileged user of any tenant could rewrite any tenant's template (and its
@@ -3515,25 +3465,23 @@ service cloud.firestore {
       }
 
       allow read:   if userExists() && (resource == null || belongsToTenant(resource.data));
-      allow create: if isTemplateEditor() && templateCreateAllowed();
-      allow update: if isTemplateEditor() && templateUpdateAllowed();
-      allow delete: if isAdmin() && tenantDelete();
+      allow create: if (isTemplateEditor() && templateCreateAllowed()) && writesOpen();
+      allow update: if (isTemplateEditor() && templateUpdateAllowed()) && writesOpen();
+      allow delete: if (isAdmin() && tenantDelete()) && writesOpen();
 
       match /versions/{versionId} {
         allow read:   if userExists() && parentTemplateExists() && belongsToTenant(parentTemplate());
-        allow create: if canEditParentTemplate();
-        allow update: if canEditParentTemplate() && resource.data.status == 'draft';
+        allow create: if (canEditParentTemplate()) && writesOpen();
+        allow update: if (canEditParentTemplate() && resource.data.status == 'draft') && writesOpen();
         // Einen unveröffentlichten Entwurf verwerfen gehört zum Editor ('Auf letzte Version
         // zurücksetzen' → TemplateService.discardDraft). Mit `if false` schlug dieser Löschvorgang
         // immer fehl, der Entwurf blieb liegen. Veröffentlichte Versionen bleiben unantastbar —
         // sie sind die Historie.
-        allow delete: if canEditParentTemplate() && resource.data.status == 'draft';
+        allow delete: if (canEditParentTemplate() && resource.data.status == 'draft') && writesOpen();
       }
     }
 
-    // ============================================================================
     //  Cloud-Function-owned collections (read constrained, writes denied).
-    // ============================================================================
 
     match /docGenerations/{genId} {
       allow read:  if signedIn() && (resource == null || request.auth.uid == resource.data.userId || isAdmin());
@@ -3564,30 +3512,30 @@ service cloud.firestore {
     // only on `viaRelay` channels — a member-writable channel would be an SSRF/allowlist bypass.
     match /news-channels/{docId} {
       allow read:   if tenantRead();
-      allow create: if isContentAdminOrAdmin() && tenantCreate();
-      allow update: if isContentAdminOrAdmin() && tenantUpdate();
+      allow create: if (isContentAdminOrAdmin() && tenantCreate()) && writesOpen();
+      allow update: if (isContentAdminOrAdmin() && tenantUpdate()) && writesOpen();
       allow delete: if false;
     }
     // Per-user subscriptions: doc id = the owner's uid. The tenants[] check keeps a doc from leaking across tenants.
     match /news-subscriptions/{uid} {
       allow read:   if signedIn() && request.auth.uid == uid && tenantRead();
-      allow create: if signedIn() && request.auth.uid == uid && tenantCreate();
-      allow update: if signedIn() && request.auth.uid == uid && tenantUpdate();
-      allow delete: if signedIn() && request.auth.uid == uid && tenantDelete();
+      allow create: if (signedIn() && request.auth.uid == uid && tenantCreate()) && writesOpen();
+      allow update: if (signedIn() && request.auth.uid == uid && tenantUpdate()) && writesOpen();
+      allow delete: if (signedIn() && request.auth.uid == uid && tenantDelete()) && writesOpen();
     }
     // Channel requests: a member files one (open), the requester and content admins read, content admins decide.
     match /news-channel-requests/{docId} {
       allow read:   if tenantRead() && (resource == null || resource.data.requesterUid == request.auth.uid || isContentAdminOrAdmin());
-      allow create: if tenantCreate()
+      allow create: if (tenantCreate()
                        && request.resource.data.requesterUid == request.auth.uid
                        && request.resource.data.status == 'open'
                        && request.resource.data.keys().hasOnly(['tenants', 'isArchived', 'segment', 'url', 'note', 'requesterUid', 'requesterName', 'status', 'createdAt', 'decidedAt', 'channelKey'])
                        && request.resource.data.tenants.size() == 1
                        && request.resource.data.get('decidedAt', '') == ''
-                       && request.resource.data.get('channelKey', '') == '';
-      allow update: if isContentAdminOrAdmin() && tenantUpdate()
+                       && request.resource.data.get('channelKey', '') == '') && writesOpen();
+      allow update: if (isContentAdminOrAdmin() && tenantUpdate()
                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'channelKey'])
-                       && request.resource.data.status in ['open', 'accepted', 'rejected'];
+                       && request.resource.data.status in ['open', 'accepted', 'rejected']) && writesOpen();
       allow delete: if false;
     }
     match /file-transfer-events/{docId} {
@@ -3646,15 +3594,11 @@ service cloud.firestore {
     match /esignAudit/{tenantId}/{subcollection=**} {
       allow read, write: if false;
     }
-    // Feature rollout (spec 2026-08-01-feature-building-blocks, D-BB-9/D-BB-10): a GLOBAL,
-    // operator-owned collection — one doc per catalogue block id, no tenants[] field.
-    // Readable by any authenticated user: the picker must show *withheld* blocks with
-    // their reason, so a tenant can see a feature exists but is not available to them.
-    // `allow write: if false` is deliberate, not an oversight — there is no operator
-    // role in RoleName yet, and the sole writer is the applyFeatureSelection callable,
-    // which uses the Admin SDK and bypasses rules entirely. Do not "fix" this by adding
-    // an isAdmin()-style write rule; that would let a tenant admin grant themselves a
-    // beta/internal block outside the operator's control.
+    // Feature rollout (spec 2026-08-01-feature-building-blocks, D-BB-9/D-BB-10): a GLOBAL, operator-owned
+    // collection, one doc per catalogue block id, no tenants[]. Readable by any authenticated user: the picker
+    // shows *withheld* blocks with their reason. `allow write: if false` is deliberate: the sole writer is the
+    // applyFeatureSelection callable (Admin SDK); an isAdmin()-style write rule would let a tenant admin grant
+    // themselves a beta/internal block.
     match /feature-rollout/{blockId} {
       allow read:  if signedIn();
       allow write: if false;
@@ -3667,11 +3611,9 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ============================================================================
     //  Applications — anonymous membership submissions (shape-constrained), with
     //  privileged review. (C-1 catch-all removal also makes this flow actually
     //  work — the previous undefined helper functions failed closed. M-11.)
-    // ============================================================================
 
     match /applications/{appId} {
       // privileged or memberAdmin (the Anmeldungen list under Mitglieder, 2026-11-26)
@@ -3680,7 +3622,7 @@ service cloud.firestore {
       // goes through submitForm (Admin SDK, which checks audience and places), and courseState /
       // invitedAt / answeredAt are written by the course callables only. Missing = '' (old clients).
       // 'open' since 2026-12-14; 'applied' from clients older than that release
-      allow create: if request.resource.data.state in ['open', 'applied']
+      allow create: if (request.resource.data.state in ['open', 'applied']
                      && request.resource.data.taskKey == ''
                      && request.resource.data.personKey == ''
                      && request.resource.data.tenants.size() == 1
@@ -3688,14 +3630,12 @@ service cloud.firestore {
                      && request.resource.data.get('courseKey', '') == ''
                      && request.resource.data.get('courseState', '') == ''
                      && request.resource.data.get('invitedAt', '') == ''
-                     && request.resource.data.get('answeredAt', '') == '';
-      allow update: if (isPrivileged() || hasRole('memberAdmin')) && canWriteTenant(resource.data);
+                     && request.resource.data.get('answeredAt', '') == '') && writesOpen();
+      allow update: if ((isPrivileged() || hasRole('memberAdmin')) && canWriteTenant(resource.data)) && writesOpen();
       allow delete: if false;
     }
 
-    // ============================================================================
     //  Sessions — anonymous sessions created pre-auth, upgraded after login. (M-8)
-    // ============================================================================
 
     match /sessions/{sessionId} {
       // Sessions carry userEmail — only the AOC admin console reads them, so
@@ -3703,32 +3643,30 @@ service cloud.firestore {
       // privacy inventory §7.1).
       allow read:   if isAdmin() && (resource == null || belongsToTenant(resource.data));
       // Anonymous create: inactive userKey, single tenant.
-      allow create: if request.resource.data.isActive == true
+      allow create: if (request.resource.data.isActive == true
                      && request.resource.data.userKey == ''
                      && request.resource.data.tenants.size() == 1
                      && !request.resource.data.tenants.hasAny(['uhu'])
                      && (!('country' in request.resource.data) || request.resource.data.country == '')
                      && (!('asn' in request.resource.data) || request.resource.data.asn == 0)
-                     && request.resource.data.get('endedBy', '') == '';
+                     && request.resource.data.get('endedBy', '') == '') && writesOpen();
       // Update must not change the tenant, and must NOT forge userKey:
       // either userKey is unchanged (heartbeat / end-session) or it is being set
       // to the authenticated caller's own uid (login upgrade). (M-8)
-      allow update: if resource.data.tenants == request.resource.data.tenants
+      allow update: if (resource.data.tenants == request.resource.data.tenants
                      && (
                           request.resource.data.userKey == resource.data.userKey
                           || (signedIn() && request.resource.data.userKey == request.auth.uid)
                         )
                      && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['country', 'asn', 'endedBy'])
                      // a session the operator force-ended (spec 1.228) is closed for good
-                     && resource.data.get('endedBy', '') == '';
+                     && resource.data.get('endedBy', '') == '') && writesOpen();
       allow delete: if false;
     }
 
-    // ============================================================================
     //  Security event detection (spec 1.228) — written by Cloud Functions only.
     //  The operator reads events, their history and the activity log; the
     //  baseline (known-networks) and counters are server-internal.
-    // ============================================================================
 
     match /security-events/{eventId} {
       allow read: if isOperator();
@@ -3759,22 +3697,20 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // ============================================================================
     //  Partner channel (spec 1.25 / C3) — bkaiser's back office, in tenant `kring`.
     //  Admin-read only: the registry carries a partner's contractual status and the
     //  credential-like `serviceUid`, and the ledger is the evidence the 10 % share is
     //  audited from.
-    // ============================================================================
 
     match /partners/{partnerId} {
       allow read:   if isAdmin() && (resource == null || belongsToTenant(resource.data));
-      allow create: if isAdmin() && canWriteTenant(request.resource.data);
+      allow create: if (isAdmin() && canWriteTenant(request.resource.data)) && writesOpen();
       // `lastHeartbeatAt` and `reportedVersion` are the ingest function's to write.
       // An admin who could set them could fake the very heartbeat C2 §13.3's
       // termination right is read from.
-      allow update: if isAdmin() && canWriteTenant(resource.data)
+      allow update: if (isAdmin() && canWriteTenant(resource.data)
                      && request.resource.data.lastHeartbeatAt == resource.data.lastHeartbeatAt
-                     && request.resource.data.reportedVersion == resource.data.reportedVersion;
+                     && request.resource.data.reportedVersion == resource.data.reportedVersion) && writesOpen();
       allow delete: if false;   // the UI archives (isArchived); history stays readable
     }
 
@@ -3794,20 +3730,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // The prospect pool (spec 1.30 / C5). Without this match the collection falls through to
-    // the default deny below and the registry reads as permanently empty — the exact trap
-    // that cost C3 a silent-empty screen.
-    //
-    // Admin-only, and no partner clause at all. A partner's access is "the open pool plus my
-    // own claims, never another partner's": that is a predicate over document CONTENT, which
-    // Firestore cannot evaluate for a list query. Any rule written to make such a list pass
-    // grants more than it appears to. Partners therefore read and claim through the callables
-    // (`listProspects` / `claimProspect` / `releaseProspect`), authenticated by
+    // The prospect pool (spec 1.30 / C5). Admin-only, no partner clause: "the open pool plus my own claims" is
+    // a predicate over document CONTENT, which Firestore cannot evaluate for a list query. Partners read and
+    // claim through the callables (`listProspects` / `claimProspect` / `releaseProspect`), authenticated by
     // `PartnerModel.serviceUid` — never against a role and never against this rule.
     //
-    // Writes are the Admin SDK's alone: `submitProspect` creates the record, `pushMetering`
-    // observes the conversion (C5 §7 — never self-declared), and `revokeProspect` terminates
-    // a claim. An admin who could edit a claim here could also register a conversion by hand.
+    // Writes are the Admin SDK's: `submitProspect` creates, `pushMetering` observes the conversion (C5 §7 —
+    // never self-declared), `revokeProspect` terminates a claim.
     //
     // Spec 1.192 (marketing agent): the one exception is the CRM side of the record. A tenant admin may
     // create a manual prospect (any source of the tenant's list except 'self-signup' and 'kring.ch', 1..40 chars; open, empty claim /
@@ -3817,9 +3746,9 @@ service cloud.firestore {
     // Delete stays denied.
     match /prospects/{prospectId} {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
-      allow create: if isAdmin() && canWriteTenant(request.resource.data) && prospectCreateOk(request.resource.data);
-      allow update: if isAdmin() && belongsToTenant(resource.data)
-        && prospectUpdateOk(request.resource.data.diff(resource.data).affectedKeys());
+      allow create: if (isAdmin() && canWriteTenant(request.resource.data) && prospectCreateOk(request.resource.data)) && writesOpen();
+      allow update: if (isAdmin() && belongsToTenant(resource.data)
+        && prospectUpdateOk(request.resource.data.diff(resource.data).affectedKeys())) && writesOpen();
       allow delete: if false;
     }
     // Private prospect files (spec 1.209 §4.6): metadata of an attachment whose bytes sit in the private
@@ -3828,10 +3757,11 @@ service cloud.firestore {
     // create there is no resource, and a `resource.data` read would deny it (null-resource trap).
     // `docs` could not hold these — it is readable by every tenant member.
     match /prospects/{prospectId}/files/{fileId} {
-      allow read, delete: if prospectFilesAdmin(prospectId);
-      allow create: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data, prospectId, fileId);
-      allow update: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data, prospectId, fileId)
-        && request.resource.data.storagePath == resource.data.storagePath;
+      allow read: if prospectFilesAdmin(prospectId);
+      allow delete: if (prospectFilesAdmin(prospectId)) && writesOpen();
+      allow create: if (prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data, prospectId, fileId)) && writesOpen();
+      allow update: if (prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data, prospectId, fileId)
+        && request.resource.data.storagePath == resource.data.storagePath) && writesOpen();
     }
     function prospectFilesAdmin(prospectId) {
       return isAdmin() && belongsToTenant(get(/databases/$(database)/documents/prospects/$(prospectId)).data);
@@ -3922,18 +3852,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // The 3LS escalation queue (spec 1.29 / C4). Same shape as `prospects` above, and the
-    // argument is not re-derived: "my tickets, never another partner's" is a predicate over
-    // document CONTENT, which Firestore cannot evaluate for a list query, so a partner reads
-    // and writes through the callables (`submitTicket` / `listTickets` / `commentTicket`),
-    // authenticated by `PartnerModel.serviceUid` — never a `partner` role, never this rule.
+    // The 3LS escalation queue (spec 1.29 / C4). As for `prospects` above, a partner reads and writes through
+    // the callables (`submitTicket` / `listTickets` / `commentTicket`), authenticated by
+    // `PartnerModel.serviceUid` — never a `partner` role, never this rule.
     //
-    // Writes are the Admin SDK's alone even for bkaiser's own admins, and that is the point.
-    // `classification` decides free vs. chargeable (C4 §4) and is an AUDITED field: it may only
-    // be set together with a reason and an author, which `classifyTicket` enforces and a rule
-    // cannot. An admin who could write this document directly could bill a partner with no
-    // reason on the record. Status and the two SLA legs go through `triageTicket` for the same
-    // reason — `waitingDays` is banked on each transition and is not reconstructible afterwards.
+    // Writes are the Admin SDK's alone, even for bkaiser's own admins: `classification` decides free vs.
+    // chargeable (C4 §4) and may only be set with a reason and an author, which `classifyTicket` enforces and
+    // a rule cannot. Status and the two SLA legs go through `triageTicket`: `waitingDays` is banked on each
+    // transition and cannot be reconstructed afterwards.
     match /tickets/{ticketId} {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
       allow write: if false;
@@ -3965,11 +3891,9 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ============================================================================
     //  Default deny — no catch-all grant. Any collection not matched above is
     //  denied. (C-1: the previous `match /{document=**} { allow read, write:
     //  if request.auth != null }` is removed entirely.)
-    // ============================================================================
 
     match /{document=**} {
       allow read, write: if false;

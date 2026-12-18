@@ -247,6 +247,8 @@ async function releaseFunctions() {
 // ---- rules ---------------------------------------------------------------
 async function releaseRules() {
   console.log('\n=== Deploy security rules ===  (no version bump, no tag)');
+  try { run('node', ['scripts/rules-lock-codemod.mjs', '--check']); }
+  catch { abort('check-rules-lock failed — nothing deployed. Run `node scripts/rules-lock-codemod.mjs`.'); }
   const firestore = await confirm('Deploy firestore:rules?', true);
   const storage = await confirm('Deploy storage rules?', true);
   // A rules release is our own work: C1 stays quiet and the project is not locked for 15 minutes (spec 1.228).

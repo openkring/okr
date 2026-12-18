@@ -39,6 +39,19 @@ service firebase.storage {
     function isPrivileged() {
       return hasRole('admin') || hasRole('privileged');
     }
+    // Project write lock (spec 1.228 §4.9), as in firestore.rules: while security/lock says readOnly true, only the
+    // operator writes. Last in every write condition (`pnpm check-rules-lock`). A missing doc or field, or anything
+    // but `true`, means open; a failing read of the doc is a rules error, which denies. The users doc and the lock are
+    // the two Firestore docs one evaluation may read: a write condition here cannot read a third.
+    function isOperator() {
+      return hasRole('admin') && userData().tenants == ['bka'];
+    }
+    function lockPath() {
+      return /databases/(default)/documents/security/lock;
+    }
+    function writesOpen() {
+      return !firestore.exists(lockPath()) || firestore.get(lockPath()).data.get('readOnly', false) != true || isOperator();
+    }
     // CF-only sub-prefix under tenant/{tenantId}/ — currently `private/exports/` (D-P5-1
     // subject-access export ZIPs: AHV number, dob, IBAN in plaintext). NOTE: Storage
     // Security Rules OR every matching `match` block's `allow` condition together, so a
@@ -144,8 +157,8 @@ service firebase.storage {
     // No other block grants this path: the album block below only matches `section` and `folder` under `.../album/`.
     match /tenant/{tenantId}/{sub}/{path=**} {
       allow read:           if inTenant(tenantId) && sub != 'private';
-      allow create, update: if inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && sizeOk() && contentTypeOk() && uploaderOk();
-      allow delete:         if inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin'));
+      allow create, update: if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
+      allow delete:         if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin'))) && writesOpen();
     }
 
     // ---- album video uploads: the one place the 25 MB cap is lifted ----
@@ -169,10 +182,10 @@ service firebase.storage {
     // keeps this block from widening their cap too -- a member could otherwise write directly
     // into `renderings/` under the 200 MB video cap instead of the general 25 MB one.
     match /tenant/{tenantId}/{modelType}/{key}/album/{sub}/{path=**} {
-      allow create, update: if inTenant(tenantId)
+      allow create, update: if (inTenant(tenantId)
         && (modelType == 'section' || modelType == 'folder')
         && sub != 'renderings'
-        && isVideoUpload() && videoSizeOk() && contentTypeOk() && uploaderOk();
+        && isVideoUpload() && videoSizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
     }
 
     // ---- CF-only private data (D-P5-1): subject-access export ZIPs ----
@@ -190,8 +203,8 @@ service firebase.storage {
     // ---- esign (plural prefix) ----
     match /tenants/{tenantId}/{path=**} {
       allow read:           if inTenant(tenantId);
-      allow create, update: if inTenant(tenantId) && sizeOk() && contentTypeOk() && uploaderOk();
-      allow delete:         if inTenant(tenantId);
+      allow create, update: if (inTenant(tenantId) && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
+      allow delete:         if (inTenant(tenantId)) && writesOpen();
     }
 
     // ---- bare-tenant document path: {tenantId}/{modelType}/{key}/documents/... ----
@@ -199,8 +212,8 @@ service firebase.storage {
     // tenants/, forms/, logo/ or generated-docs/ prefixes.
     match /{tenantId}/{modelType}/{key}/documents/{path=**} {
       allow read:           if inTenant(tenantId);
-      allow create, update: if inTenant(tenantId) && sizeOk() && contentTypeOk() && uploaderOk();
-      allow delete:         if inTenant(tenantId);
+      allow create, update: if (inTenant(tenantId) && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
+      allow delete:         if (inTenant(tenantId)) && writesOpen();
     }
 
     // ---- form file uploads (not tenant-scoped; keyed by formKey) ----
@@ -209,8 +222,8 @@ service firebase.storage {
     // Mutating existing form files / deletion is restricted to privileged users.
     match /forms/{formKey}/{path=**} {
       allow read:    if signedIn();
-      allow create:  if signedIn() && sizeOk() && contentTypeOk() && uploaderOk();
-      allow update, delete: if isPrivileged();
+      allow create:  if (signedIn() && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
+      allow update, delete: if (isPrivileged()) && writesOpen();
     }
 
     // ---- global shared brand assets / icons (public, non-sensitive) ----
@@ -219,7 +232,7 @@ service firebase.storage {
       // `write` covers delete, where request.resource is null — calling contentTypeOk()
       // here would raise "Null value error" and deny every logo deletion. Same reason
       // sizeOk() is never used on a `write`/`delete` rule.
-      allow write: if isPrivileged();
+      allow write: if (isPrivileged()) && writesOpen();
     }
 
     // ---- Cloud-Function-written, served via signed URL (functions bypass rules) ----

@@ -12,6 +12,20 @@ service firebase.storage {
       return request.auth != null && firestore.exists(userPath())
         && (tenantId in firestore.get(userPath()).data.tenants);
     }
+    // Project write lock (spec 1.228 §4.9), as in firestore.rules: while security/lock says readOnly true, only the
+    // operator writes. Last in every write condition (`pnpm check-rules-lock`). A missing doc or field, or anything
+    // but `true`, means open; a failing read of the doc is a rules error, which denies. One evaluation may read two
+    // Firestore docs: the writes that already read two (album video in a folder, tracker thumbnails) stay without the
+    // lock and are the exemptions of scripts/rules-lock-codemod.logic.mjs.
+    function isOperator() {
+      return request.auth != null && firestore.exists(userPath())
+        && firestore.get(userPath()).data.roles.get('admin', false) == true
+        && firestore.get(userPath()).data.tenants == ['bka'];
+    }
+    function lockPath() { return /databases/(default)/documents/security/lock; }
+    function writesOpen() {
+      return !firestore.exists(lockPath()) || firestore.get(lockPath()).data.get('readOnly', false) != true || isOperator();
+    }
     // Same 200 MB as MAX_VIDEO_BYTES (libs/shared/util-core/src/lib/video.util.ts), album uploads only:
     // chat videos come through prepareChatVideoUpload's signed URL (MAX_CHAT_VIDEO_BYTES, 100 MB),
     // which bypasses these rules. `<=` like the client check (size > max is refused).
@@ -28,8 +42,12 @@ service firebase.storage {
     }
 
     match /tenant/{tenantId}/{modelType}/{key}/album/{sub}/{path=**} {
-      allow create: if inTenant(tenantId)
-        && (modelType == 'section' || (modelType == 'folder' && folderHasNoRoom(key)))
+      // Two allows for one reason: the folder case already reads two Firestore docs (users, folders), the limit of
+      // one evaluation, so it cannot read the write lock as well. The section case can.
+      allow create: if (inTenant(tenantId) && modelType == 'section'
+        && sub != 'renderings'
+        && isVideoUpload() && videoSizeOk()) && writesOpen();
+      allow create: if inTenant(tenantId) && modelType == 'folder' && folderHasNoRoom(key)
         && sub != 'renderings'
         && isVideoUpload() && videoSizeOk();
     }
@@ -60,8 +78,9 @@ service firebase.storage {
         && firestore.get(userPath()).data.roles.get('admin', false) == true;
     }
     match /tenant/{tenantId}/prospect/{prospectKey}/files/{file} {
-      allow read, delete: if isTenantAdmin(tenantId);
-      allow create, update: if isTenantAdmin(tenantId) && request.resource.size < 25 * 1024 * 1024;
+      allow read: if isTenantAdmin(tenantId);
+      allow delete: if (isTenantAdmin(tenantId)) && writesOpen();
+      allow create, update: if (isTenantAdmin(tenantId) && request.resource.size < 25 * 1024 * 1024) && writesOpen();
     }
     // UHU library videos (spec 1.188 B4, uhu/library/<entryKey>/<uuid>.<ext>): no match on purpose. The only
     // writer is prepareUhuEntryVideoUpload's signed URL (Admin SDK, bypasses rules); readers get a signed URL

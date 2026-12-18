@@ -82,19 +82,34 @@ async function commit(uid, writes) {
 // ---- seed ----------------------------------------------------------------------------------
 const user = (roles, tenants) => ({ tenants, roles, personKey: 'p' });
 const session = (o) => ({ isActive: true, userKey: '', tenants: ['scs'], startedAt: '20261214', lastSeenAt: '20261214', ...o });
+const vault = (t) => ({
+  ownerKind: 'person', ownerKey: 'p', name: 'Kasse', icon: 'key', color: '', memberPersonKeys: ['p'], keyEpoch: 1, needsRotation: false,
+  hasRecoveryShare: true, createdBy: 'p', createdAt: '20261201', updatedAt: '20261201', tenants: [t], isArchived: false,
+});
+const vaultItem = (t) => ({ ciphertext: 'Y3Q=', iv: 'aXY=', keyEpoch: 1, createdAt: '20261201', updatedAt: '20261201', updatedBy: 'p', tenants: [t], isArchived: false });
 const SEED = {
   'users/uOp': user({ admin: true }, ['bka']),
   'users/uAdmin': user({ admin: true }, ['scs']),
   'users/uMember': user({ registered: true }, ['scs']),
   'security-events/e1': { status: 'open', severity: 'high', uid: 'uMember', createdAt: '20261214' },
   'security-events/e1/history/h1': { kind: 'created', at: '20261214' },
-  'security/lock': { readOnly: true, since: '2026-12-18T10:00:00.000Z', by: 'uOp', reason: 'r', eventKey: '' },
+  'security/lock': { readOnly: false, since: '2026-12-18T10:00:00.000Z', by: 'uOp', reason: 'r', eventKey: '' },
   'security/lock/history/000001': { kind: 'action', at: '2026-12-18T10:00:00.000Z' },
   'security-activity/a1': { uid: 'uMember', ip: '203.0.113.1', at: '20261214' },
   'known-networks/uMember': { asns: [] },
   'security-counters/c1': { n: 1 },
   'sessions/s1': session({}),
   'app-config/scs': { tenantId: 'scs', appName: 'SCS' },
+  // what the lock cases write to: the member's in scs, the operator's in bka
+  ...Object.fromEntries([['scs', 'uMember'], ['bka', 'uOp']].flatMap(([t, uid]) => [
+    [`tags/${t}`, { tenants: [t], isArchived: false, name: 'a' }],
+    [`vaults/${t}`, vault(t)],
+    [`vaults/${t}/shares/p`, { wrapped: { epk: {}, iv: 'aXY=', ct: 'Y3Q=' }, keyEpoch: 1, grantedBy: 'p', signature: 'c2ln', tenants: [t], isArchived: false }],
+    [`vaults/${t}/items/i1`, vaultItem(t)],
+    [`users/${uid}/badge/counts`, { chat: 1 }],
+    [`users/${uid}/fcmTokens/t1`, { token: 't' }],
+    [`users/${uid}/seen/calevent.1`, { count: 1 }],
+  ])),
 };
 async function reseed() {
   const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
@@ -150,6 +165,42 @@ const C = [
   ['S2', 'client cannot set country on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), country: 'CH' })],
   ['S2b', 'client cannot set asn on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), asn: 3303 })],
 ];
+
+// ---- the project write lock (spec 1.228 §4.9): the same writes and reads under every state of security/lock ----
+const LOCK_STATES = [
+  ['locked', { readOnly: true }, false],
+  ['readOnly false', { readOnly: false }, true],
+  ['no lock doc', null, true],
+  ['field missing', { reason: 'r' }, true],
+  ['readOnly a string', { readOnly: 'true' }, true],
+];
+const lockWrites = (uid, t) => [
+  ['creates a tag', () => create(uid, 'tags/new', { tenants: [t], isArchived: false, name: 'n' })],
+  ['updates a tag', () => set(uid, `tags/${t}`, { ...S(`tags/${t}`), name: 'b' })],
+  ['deletes a tag', () => del(uid, `tags/${t}`)],
+  ['creates a vault item', () => create(uid, `vaults/${t}/items/new`, vaultItem(t))],
+  ['updates a vault item', () => set(uid, `vaults/${t}/items/i1`, { ...vaultItem(t), updatedAt: '20261202' })],
+  ['writes the badge', () => set(uid, `users/${uid}/badge/counts`, { chat: 2 })],
+  ['deletes the badge', () => del(uid, `users/${uid}/badge/counts`)],
+  ['writes a push token (split allow)', () => set(uid, `users/${uid}/fcmTokens/t2`, { token: 'x' })],
+  ['writes a seen marker (split allow)', () => set(uid, `users/${uid}/seen/calevent.1`, { count: 2 })],
+  ['writes three docs in one batch', () => commit(uid, ['a', 'b', 'c'].map((k) => ({ path: `tags/${k}`, data: { tenants: [t], isArchived: false, name: k } })))],
+];
+const lockReads = (uid, t) => [`tags/${t}`, `vaults/${t}`, `vaults/${t}/items/i1`, `users/${uid}`, `users/${uid}/badge/counts`, `users/${uid}/fcmTokens/t1`, `users/${uid}/seen/calevent.1`];
+const anonymousSession = () => fetch(`${BASE}/sessions?documentId=anon`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: fields(session({})) }),
+}).then(async (r) => ({ status: r.status, text: await r.text() }));
+const setLock = async (doc) => { const r = await (doc ? set('owner', 'security/lock', doc) : del('owner', 'security/lock')); if (r.status !== 200) throw new Error(`lock: ${r.status}`); };
+for (const [i, [state, doc, isOpen]] of LOCK_STATES.entries()) {
+  const under = (row, label, want, fn) => C.push([`X${i}${row}`, `${state}: ${label}`, want, async () => { await setLock(doc); return fn(); }]);
+  lockWrites('uMember', 'scs').forEach(([label, fn], k) => under(`m${k}`, `member ${label}`, isOpen ? 'allow' : 'deny', fn));
+  lockWrites('uOp', 'bka').forEach(([label, fn], k) => under(`o${k}`, `operator ${label}`, 'allow', fn));
+  under('a', 'tenant admin edits the app-config', isOpen ? 'allow' : 'deny', () => set('uAdmin', 'app-config/scs', { ...S('app-config/scs'), appName: 'X' }));
+  under('s', 'anonymous session create', isOpen ? 'allow' : 'deny', anonymousSession);
+  lockReads('uMember', 'scs').forEach((path, k) => under(`r${k}`, `member reads ${path}`, 'allow', () => get('uMember', path)));
+  under('rf', 'member cannot read a foreign tag', 'deny', () => get('uMember', 'tags/bka'));
+  under('rt', "another user's push token stays unreadable", 'deny', () => get('uAdmin', 'users/uMember/fcmTokens/t1'));
+}
 
 let fail = 0;
 for (const [row, label, want, fn] of C) {

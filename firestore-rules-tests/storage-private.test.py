@@ -57,6 +57,13 @@ def seed_doc(coll, doc_id, d):
     except urllib.error.HTTPError as e:
         raise SystemExit(f"seed {coll}/{doc_id} failed {e.code}: {e.read().decode()}")
 
+def set_lock(read_only):
+    """security/lock (spec 1.228 §4.9); None deletes the doc."""
+    data = None if read_only is None else json.dumps({"fields": {"readOnly": fsval(read_only)}}).encode()
+    r = urllib.request.Request(f"{FS_BASE}/security/lock", data=data, method="DELETE" if data is None else "PATCH",
+                               headers={"Content-Type": "application/json", "Authorization": "Bearer owner"})
+    urllib.request.urlopen(r)
+
 def obj_url(path): return f"http://{ST}/v0/b/{BUCKET}/o/{urllib.parse.quote(path, safe='')}"
 
 def call(req):
@@ -209,6 +216,29 @@ for label, expect, fn in prospect_cases:
 c = get_obj(PF, "owner"); report(c == 200, c, "prospect file survives the denied deletes")
 # the denied deletes must have left the object in place
 c = get_obj(EXISTING, "owner"); report(c == 200, c, "existing video survives the denied deletes")
+
+# The project write lock. The folder album and the thumbnails already read two Firestore docs, the limit of one
+# evaluation: they are the exemptions of scripts/rules-lock-codemod.logic.mjs and stay open while locked.
+seed_doc("users", "uidOp", {"tenants": ["bka"], "roles": {"admin": True}})
+OP = jwt("uidOp")
+for state, name in [(True, "locked"), (False, "readOnly false"), (None, "no lock doc")]:
+    put_obj("tenant/t1/prospect/pr1/files/lk.pdf", "owner", "application/pdf")
+    set_lock(state)
+    is_open = state is not True
+    lock_cases = [
+        (is_open, "uidA create section album video", lambda: put_obj("tenant/t1/section/s1/album/a/lk.mp4", A)),
+        (is_open, "uidD(admin t1) uploads prospect file", lambda: put_jpeg("tenant/t1/prospect/pr1/files/lk2.pdf", D, "application/pdf")),
+        (is_open, "uidD(admin t1) deletes prospect file", lambda: delete_obj("tenant/t1/prospect/pr1/files/lk.pdf", D)),
+        (True, "uidD(admin t1) reads prospect file", lambda: get_obj(PF, D)),
+        (True, "owner reads thumbnail", lambda: get_obj(THUMB, T1)),
+        (True, "operator create section album video", lambda: put_obj("tenant/bka/section/s1/album/a/lk.mp4", OP)),
+        (True, "operator uploads prospect file", lambda: put_jpeg("tenant/bka/prospect/pr1/files/lk.pdf", OP, "application/pdf")),
+        (True, "EXEMPT: uidA create folder album video", lambda: put_obj("tenant/t1/folder/fPlain/album/a/lk.mp4", A)),
+        (True, "EXEMPT: owner uploads thumbnail", lambda: put_jpeg("tenant/t1/tracks/trTrack/9.jpg", T1)),
+        (True, "EXEMPT: owner deletes thumbnail", lambda: delete_obj("tenant/t1/tracks/trTrack/9.jpg", T1)),
+    ]
+    for expect, label, fn in lock_cases:
+        c = fn(); report((c in (200, 204)) if expect else c == 403, c, f"{name}: {label} -> {'ALLOW' if expect else 'DENY'}")
 
 print(f"\n{passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

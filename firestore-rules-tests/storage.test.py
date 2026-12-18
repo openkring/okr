@@ -51,6 +51,13 @@ def seed_user(uid, d):
     except urllib.error.HTTPError as e:
         raise SystemExit(f"seed {uid} failed {e.code}: {e.read().decode()}")
 
+def set_lock(read_only):
+    """security/lock (spec 1.228 §4.9); None deletes the doc."""
+    data = None if read_only is None else json.dumps({"fields": {"readOnly": fsval(read_only)}}).encode()
+    r = urllib.request.Request(f"{FS_BASE}/security/lock", data=data, method="DELETE" if data is None else "PATCH",
+                               headers={"Content-Type": "application/json", "Authorization": "Bearer owner"})
+    urllib.request.urlopen(r)
+
 def get_obj(path, token=None):
     enc = urllib.parse.quote(path, safe="")
     hdr = {"Authorization": f"Bearer {token}"} if token else {}
@@ -170,6 +177,35 @@ for label, expect, path, tok in delete_cases:
     c = del_obj(path, tok); ok = (c in (200, 204)) == expect
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'} [{c}] {label}")
+
+# The project write lock: member and tenant admin writes stop, the operator (admin of exactly ['bka']) and reads go on.
+# (want while locked, label, fn); with readOnly false and without the doc every write is allowed again.
+seed_user("uidOp", {"tenants": ["bka"], "roles": {"admin": True}})
+OP = jwt("uidOp")
+for state, name in [(True, "locked"), (False, "readOnly false"), (None, "no lock doc")]:
+    for p in ("tenant/t1/section/lk.png", "tenants/t1/esign/lk.pdf", "tenant/bka/section/lk.png"):
+        assert put_obj(p, "owner") == 200
+    set_lock(state)
+    is_open = state is not True
+    lock_cases = [
+        (is_open, "uidA PUT tenant/t1", put_obj("tenant/t1/section/lk1.png", A)),
+        (is_open, "uidA PUT album video", put_obj("tenant/t1/section/s1/album/a/lk.mp4", A, "video/mp4")),
+        (is_open, "uidA PUT tenants/t1 esign", put_obj("tenants/t1/esign/lk1.pdf", A)),
+        (is_open, "uidA PUT t1/p/k/documents", put_obj("t1/person/k/documents/lk.pdf", A)),
+        (is_open, "uidA PUT forms/fk", put_obj("forms/fk/lk.enc", A)),
+        (is_open, "uidD(admin t1) PUT app/ image", put_obj("tenant/t1/app/lk.png", D)),
+        (is_open, "uidB(admin t2) PUT logo", put_obj("logo/icons/lk.svg", B)),
+        (is_open, "uidA DELETE tenant/t1", del_obj("tenant/t1/section/lk.png", A)),
+        (is_open, "uidA DELETE tenants/t1 esign", del_obj("tenants/t1/esign/lk.pdf", A)),
+        (True, "operator PUT tenant/bka", put_obj("tenant/bka/section/lk1.png", OP)),
+        (True, "operator PUT logo", put_obj("logo/icons/lk2.svg", OP)),
+        (True, "operator DELETE tenant/bka", del_obj("tenant/bka/section/lk.png", OP)),
+        (True, "uidA GET tenant/t1 (missing object)", get_obj("tenant/t1/missing.pdf", A)),
+    ]
+    for expect, label, c in lock_cases:
+        ok = (c != 403) == expect and c in (200, 204, 403, 404)
+        passed += ok; failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'} [{c}] {name}: {label} -> {'ALLOW' if expect else 'DENY'}")
 
 print(f"\n{passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)
