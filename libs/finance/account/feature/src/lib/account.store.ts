@@ -263,7 +263,7 @@ export const AccountStore = signalStore(
         return;
       }
       const fileName = roots.length === 1 ? roots[0].name : 'kontoplan';
-      await exportCsv(chartOfAccountsToRows(accounts, roots), `${fileName}.csv`);
+      await exportCsv(chartOfAccountsToRows(accounts, roots), `${fileName}.csv`, undefined, { feature: 'finance', pii: false });
     },
 
     getTitleLabel(readOnly: boolean, key?: string): string {

@@ -192,7 +192,7 @@ export const AocSessionStore = signalStore(
         fmt(s.startedAt), fmt(s.endedAt), fmt(s.lastSeenAt),
         String(s.durationSeconds), s.userKey, s.okey,
       ]);
-      await exportCsv([header, ...rows], getExportFileName('sessions', 'csv'));
+      await exportCsv([header, ...rows], getExportFileName('sessions', 'csv'), undefined, { feature: 'aoc', pii: true });
       showToast(store.toastController, store.i18n.session_export_conf());
     },
 

@@ -886,7 +886,7 @@ export const InvoiceStore = signalStore(
 
     async export(type: string, invoices: InvoiceModel[]): Promise<void> {
       if (type === 'raw') {
-        await exportCsv(getInvoiceExportData(invoices), 'invoices.xlsx', 'Invoices');
+        await exportCsv(getInvoiceExportData(invoices), 'invoices.xlsx', 'Invoices', { feature: 'finance', pii: true });
       }
     },
 

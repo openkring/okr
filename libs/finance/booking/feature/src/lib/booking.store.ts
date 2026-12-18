@@ -528,7 +528,7 @@ export const BookingStore = signalStore(
         name:   store.i18n.col_name(),
         amount: store.i18n.col_amount(),
       });
-      await exportCsv(data, `journal-${getTodayStr()}`);
+      await exportCsv(data, `journal-${getTodayStr()}`, undefined, { feature: 'finance', pii: true });
     },
 
     /** Everything the edit modal needs beyond the booking: leaf accounts, VAT codes, the locale of the date input. */

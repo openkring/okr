@@ -271,7 +271,7 @@ export const ApplicationStore = signalStore(
         app => stateLabelOf(app, i),
         app => courseNameOf(app, store.courseNames(), store.unknownCourse()),
       );
-      await exportCsv(rows, i.list_csv_file());
+      await exportCsv(rows, i.list_csv_file(), undefined, { feature: 'application', pii: true });
     },
 
     async sendEmail(app: ApplicationModel): Promise<void> {

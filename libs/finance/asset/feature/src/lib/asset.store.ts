@@ -91,7 +91,7 @@ export const AssetStore = signalStore(
         rows.push([a.assetNo, a.name, this.categoryName(a.categoryKey), a.acquisitionDate,
           ((a.acquisitionValue?.amount ?? 0) / 100).toFixed(2), String(a.usefulLifeMonths ?? '')]);
       }
-      await exportCsv(rows, `anlagen-${getTodayStr()}`);
+      await exportCsv(rows, `anlagen-${getTodayStr()}`, undefined, { feature: 'finance', pii: false });
     },
 
     async openEdit(asset: AssetModel, readOnly = true): Promise<void> {

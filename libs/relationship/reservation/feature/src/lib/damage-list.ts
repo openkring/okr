@@ -175,7 +175,7 @@ export class DamageList {
     // category item labels are i18n keys — resolved before the synchronous cell accessors run
     const boatType = await this.store.i18nService.createLabelResolver(this.boatTypes());
     const columns = getDamageExportColumns(this.store.i18n, boatType);
-    await exportCsv(buildExportTable(damages, columns), getExportFileName('schadensliste', 'csv'));
+    await exportCsv(buildExportTable(damages, columns), getExportFileName('schadensliste', 'csv'), undefined, { feature: 'reservation', pii: true });
     showToast(this.store.toastController, this.store.i18n.export_conf());
   }
 

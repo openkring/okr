@@ -137,7 +137,7 @@ export const ApprovalStore = signalStore(
 
     async export(): Promise<void> {
       const columns = getApprovalExportColumns(store.i18n as WorkflowI18n);
-      await exportCsv(buildExportTable(store.filteredApprovals(), columns), getExportFileName('approvals', 'csv'));
+      await exportCsv(buildExportTable(store.filteredApprovals(), columns), getExportFileName('approvals', 'csv'), undefined, { feature: 'workflow', pii: true });
       showToast(store.toastController, store.i18n.approval_export_conf());
     },
   })),

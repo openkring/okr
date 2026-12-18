@@ -933,7 +933,7 @@ export const _MembershipStore = signalStore(
           case 'srv':
             table.push(['Clubname', 'MGRART_Titel', 'Beitrag', 'LastName', 'FirstName', 'SrvId', 'Birthday', 'Street', 'Postcode', 'City', 'Mobile', 'Email', 'Funktion', 'Kommentar']);
             await this.exportSrv(table, postalByPersonKey);
-            exportCsv(table, fn, 'SRV Mitgliedschaften');
+            exportCsv(table, fn, 'SRV Mitgliedschaften', { feature: 'membership', pii: true });
             return;
           case 'address':
             table.push(['Vorname', 'Name', 'Strasse', 'PLZ', 'Ort', 'Tel', 'E-Mail']);
@@ -942,7 +942,7 @@ export const _MembershipStore = signalStore(
               if (!person) continue;
               table.push(convertToAddressDataRow(person, this.getMemberContact(member.memberKey), postalByPersonKey.get(member.memberKey)));
             }
-            exportCsv(table, fn, 'Adressliste');
+            exportCsv(table, fn, 'Adressliste', { feature: 'membership', pii: true });
             return;
           case 'clubdesk': {
             table.push(['Vorname', 'Nachname', 'Geschlecht', 'Anrede', 'Adresse', 'Ort', 'PLZ', 'Land', 'E-Mail', 'Telefon', 'Geburtsdatum', 'Eintritt', 'BexioId', 'Kategorie', 'Status', 'Funktion', 'RelLog']);
@@ -952,7 +952,7 @@ export const _MembershipStore = signalStore(
               if (!person) continue;
               table.push(convertToClubdeskImportRow(member, person, this.getMemberContact(member.memberKey, dobByKey), postalByPersonKey.get(member.memberKey)));
             }
-            exportCsv(table, fn, 'Clubdesk Import');
+            exportCsv(table, fn, 'Clubdesk Import', { feature: 'membership', pii: true });
             return;
           }
           case 'member':
@@ -967,7 +967,7 @@ export const _MembershipStore = signalStore(
         for (const member of memberships) {
           table.push(getDataRow<MembershipModel>(member, keys));
         }
-        exportCsv(table, fn, tableName);
+        exportCsv(table, fn, tableName, { feature: 'membership', pii: true });
       },
 
       async exportSrv(table: string[][], postalByPersonKey: Map<string, AddressModel>): Promise<void> {

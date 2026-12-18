@@ -656,7 +656,7 @@ export class BoatAllocation {
       table.push([row.type, ...row.targets.slice(1)]);
       for (const slot of row.slots) table.push(slot);
     }
-    await exportCsv(table, getExportFileName(`allocation-${this.year()}`, 'csv'));
+    await exportCsv(table, getExportFileName(`allocation-${this.year()}`, 'csv'), undefined, { feature: 'resource', pii: true });
   }
 
   /**

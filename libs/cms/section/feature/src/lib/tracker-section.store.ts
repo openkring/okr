@@ -131,7 +131,7 @@ export const TrackerSectionStore = signalStore(
         switch(store.exportFormat()) {
           case 'kmz': {
             const kml = convertToKml(store.positions());
-            await downloadZipFile(kml, 'positions.kmz');
+            await downloadZipFile(kml, 'positions.kmz', { feature: 'cms', pii: true });
             break;
           }
           case 'csv': {
@@ -139,7 +139,7 @@ export const TrackerSectionStore = signalStore(
             break;
           }
           case 'json': {
-            await downloadZipFile(JSON.stringify(store.positions()), 'positions.json');
+            await downloadZipFile(JSON.stringify(store.positions()), 'positions.json', { feature: 'cms', pii: true });
             break;
           }
           default: {

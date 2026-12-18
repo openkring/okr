@@ -105,13 +105,13 @@ export const PaymentStore = signalStore(
 
     async downloadPain001(order: PaymentOrderModel): Promise<void> {
       const xml = await store.paymentOrderService.generatePain001(order.okey);
-      await downloadTextFile(xml, `${order.messageId || order.okey}.xml`);
+      await downloadTextFile(xml, `${order.messageId || order.okey}.xml`, { feature: 'finance', pii: true });
       store.ordersResource.reload();
     },
 
     /** Saves the pain.001 stored on a transmitted order again — no callable, no status change. */
     async downloadStoredPain001(order: PaymentOrderModel): Promise<void> {
-      await downloadTextFile(order.pain001Xml ?? '', `${order.messageId || order.okey}.xml`);
+      await downloadTextFile(order.pain001Xml ?? '', `${order.messageId || order.okey}.xml`, { feature: 'finance', pii: true });
     },
 
     async confirmPayment(payment: PaymentModel): Promise<void> {

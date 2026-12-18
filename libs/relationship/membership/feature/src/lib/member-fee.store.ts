@@ -385,7 +385,7 @@ export const _MemberFeesStore = signalStore(
         for (const fee of fees) {
           table.push(getDataRow<MemberFeeModel>(fee, keys));
         }
-        exportCsv(table, fn, store.i18n.memberFee_export_title());
+        exportCsv(table, fn, store.i18n.memberFee_export_title(), { feature: 'membership', pii: true });
       }
     },
 

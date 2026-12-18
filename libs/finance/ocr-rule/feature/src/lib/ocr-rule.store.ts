@@ -114,7 +114,7 @@ export const OcrRuleStore = signalStore(
 
     /** Download all rules of the current tenant as a pretty-printed JSON file. */
     async export(): Promise<void> {
-      await downloadTextFile(JSON.stringify(store.rules(), null, 2), 'ocr-rules.json');
+      await downloadTextFile(JSON.stringify(store.rules(), null, 2), 'ocr-rules.json', { feature: 'finance', pii: false });
     },
   })),
 );

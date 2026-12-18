@@ -536,12 +536,12 @@ export const MenuGraphStore = signalStore(
         case 'raw': {
           const rows: string[][] = [['nodeType', 'name', 'state', 'roleNeeded', 'model']];
           flattenTree(tree, rows);
-          await exportCsv(rows, getExportFileName('dependencies', 'xlsx'), 'Dependencies');
+          await exportCsv(rows, getExportFileName('dependencies', 'xlsx'), 'Dependencies', { feature: 'cms', pii: false });
           break;
         }
         case 'xml': {
           const xml = buildSitemap(tree);
-          await downloadTextFile(xml, getExportFileName('sitemap', 'xml'));
+          await downloadTextFile(xml, getExportFileName('sitemap', 'xml'), { feature: 'cms', pii: false });
           break;
         }
       }

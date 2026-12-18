@@ -1,4 +1,5 @@
 import { BookingLineModel } from '@okr/shared-models';
+import { auditExport } from '@okr/shared-util-angular';
 
 export interface AccountBalanceEntry {
   accountKey: string;
@@ -32,17 +33,22 @@ export function exportToCsv(rows: AccountBalanceEntry[]): string {
 }
 
 export function downloadCsv(csv: string, filename: string): void {
-  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename, Math.max(csv.split('\n').length - 1, 0));
 }
 
-/** Hands a blob to the browser's downloader under `filename`. */
-export function downloadBlob(blob: Blob, filename: string): void {
+/**
+ * Hands a blob to the browser's downloader under `filename` and reports the export to the activity audit
+ * (spec 1.228): `csv` for a CSV blob, `pdf` for a PDF, else `file`. `rows` is 0 where it is not cheaply known.
+ */
+export function downloadBlob(blob: Blob, filename: string, rows = 0): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  const kind = blob.type.includes('csv') ? 'csv' : blob.type.includes('pdf') ? 'pdf' : 'file';
+  auditExport(kind, { feature: 'finance', pii: true }, rows);
 }
 
 /**

@@ -337,7 +337,7 @@ export const AlbumStore = signalStore(
       const entries: ZipEntry[] = documents
         .map((doc) => ({ url: downloadUrl(doc), fileName: doc.fullPath.split('/').pop() || doc.okey }))
         .filter((e) => !!e.url);
-      const { zipped, failed } = await downloadFilesAsZip(entries, getExportFileName(folderName, 'zip'));
+      const { zipped, failed } = await downloadFilesAsZip(entries, getExportFileName(folderName, 'zip'), undefined, { feature: 'cms', pii: false });
 
       const message = failed.length === 0
         ? fill(store.i18n.album_download_done(), { count: zipped })
@@ -364,7 +364,7 @@ export const AlbumStore = signalStore(
         doc.dateOfDocLastUpdate,
         doc.url
       ]);
-      await exportCsv([headers, ...rows], getExportFileName(folderName, 'csv'));
+      await exportCsv([headers, ...rows], getExportFileName(folderName, 'csv'), undefined, { feature: 'cms', pii: false });
     },
 
     /** Create a subfolder of the folder currently browsed and step into it. */

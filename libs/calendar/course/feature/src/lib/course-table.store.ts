@@ -392,7 +392,7 @@ export const CourseTableStore = signalStore(
           amount: `${i18n.table_compensation_amount()} (${store.currency()})`,
         },
       } : undefined);
-      await exportCsv(rows, `${courseFileBase(course.name, 'kurs')}.csv`);
+      await exportCsv(rows, `${courseFileBase(course.name, 'kurs')}.csv`, undefined, { feature: 'course', pii: true });
     },
 
     /**
@@ -417,7 +417,7 @@ export const CourseTableStore = signalStore(
       const message = escapeHtml(i18n.export_js_hints()) + findingsHtml + '<br><br>' + escapeHtml(i18n.export_js_continue());
       if (!await store.alertService.confirm(message, true)) return;
       const base = courseFileBase(course.reportSettings?.courseNumber || course.name, 'js');
-      await exportCsv(result.rows, `${base}_awk.csv`);
+      await exportCsv(result.rows, `${base}_awk.csv`, undefined, { feature: 'course', pii: true });
     },
 
     findingLine(f: ExportFinding): string {

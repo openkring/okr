@@ -338,7 +338,7 @@ export class MembershipService {
      for (const exit of exits) {
        this.addExitedMembershipsToTable(table, exit);
      }
-     exportCsv(table, getExportFileName('scsSrv', EXPORT_FORMATS[ExportFormat.XLSX].abbreviation), tableName);
+     exportCsv(table, getExportFileName('scsSrv', EXPORT_FORMATS[ExportFormat.XLSX].abbreviation), tableName, { feature: 'membership', pii: true });
    } */
 
   /*   private async addSrvRowToTable(table: string[][], member: BaseModel): Promise<void> {
@@ -429,7 +429,7 @@ export class MembershipService {
           ]);
         }
       }
-      exportCsv(table, fn, tableName);
+      exportCsv(table, fn, tableName, { feature: 'membership', pii: true });
     } */
 
   /*  public async exportAddressesFromJoinedList(tableName: string): Promise<void> {
@@ -453,7 +453,7 @@ export class MembershipService {
          getCategoryAbbreviation(ScsMemberTypes, member.subType)
        ]);
      }
-     exportCsv(table, fn, tableName);
+     exportCsv(table, fn, tableName, { feature: 'membership', pii: true });
    } */
 
   /*   public async getMembershipByDate(subjectKey: string, evalDate = getTodayStr(DateFormat.StoreDate), orgKey = OrgKey.SCS): Promise<number | undefined> {

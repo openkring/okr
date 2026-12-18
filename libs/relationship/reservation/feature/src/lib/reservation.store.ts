@@ -492,7 +492,7 @@ export const ReservationStore = signalStore(
         // listId, not the route input: 'my' is rewritten to 'p_<personKey>' by setListId.
         const listId = store.listId();
         const columns = getReservationExportColumns(listId, store.i18n, { state, reason });
-        await exportCsv(buildExportTable(reservations, columns), getExportFileName(getReservationExportFileName(listId), 'csv'));
+        await exportCsv(buildExportTable(reservations, columns), getExportFileName(getReservationExportFileName(listId), 'csv'), undefined, { feature: 'reservation', pii: true });
         showToast(store.toastController, store.i18n.export_conf());
       },
 

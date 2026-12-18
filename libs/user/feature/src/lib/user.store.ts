@@ -257,7 +257,7 @@ export const UserStore = signalStore(
         for (const user of store.users() ?? []) {
           table.push(getDataRow<UserModel>(user, keys));
         }
-        exportCsv(table, fn, tableName);
+        exportCsv(table, fn, tableName, { feature: 'user', pii: true });
       },
     }
   }),

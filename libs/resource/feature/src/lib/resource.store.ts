@@ -360,7 +360,7 @@ export const ResourceStore = signalStore(
           store.i18nService.createLabelResolver(store.appStore.getCategory('gender')),
         ]);
         const columns = getResourceExportColumns(listType, store.i18n, { resourceType, rboatType, rboatUsage, gender });
-        await exportCsv(buildExportTable(resources, columns), getExportFileName(getResourceExportFileName(listType), 'csv'));
+        await exportCsv(buildExportTable(resources, columns), getExportFileName(getResourceExportFileName(listType), 'csv'), undefined, { feature: 'resource', pii: false });
         showToast(store.toastController, store.i18n.export_conf());
       }
     }

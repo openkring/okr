@@ -734,7 +734,7 @@ export const OwnershipStore = signalStore(
           store.i18nService.createValueResolver('@relationship/ownership/feature.ostate', ownerships.map(o => o.state)),
         ]);
         const columns = getOwnershipExportColumns(listId, store.i18n, { resourceType, rboatType, gender, type: ownershipType, state });
-        await exportCsv(buildExportTable(ownerships, columns), getExportFileName(getOwnershipExportFileName(listId), 'csv'));
+        await exportCsv(buildExportTable(ownerships, columns), getExportFileName(getOwnershipExportFileName(listId), 'csv'), undefined, { feature: 'ownership', pii: true });
         showToast(store.toastController, store.i18n.export_conf());
       },
 

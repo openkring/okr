@@ -128,7 +128,7 @@ export const WorkflowRuleStore = signalStore(
 
     async export(): Promise<void> {
       const columns = getWorkflowRuleExportColumns(store.i18n as WorkflowI18n, (key) => this.responsibilityName(key));
-      await exportCsv(buildExportTable(store.filteredRules(), columns), getExportFileName('workflow-rules', 'csv'));
+      await exportCsv(buildExportTable(store.filteredRules(), columns), getExportFileName('workflow-rules', 'csv'), undefined, { feature: 'workflow', pii: true });
       showToast(store.toastController, store.i18n.export_conf());
     },
 

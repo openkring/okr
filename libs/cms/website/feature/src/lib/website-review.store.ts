@@ -213,7 +213,7 @@ export const _WebsiteReviewStore = signalStore(
         const headers: Record<string, string> = {};
         for (const key of [...REVIEW_CSV_COLUMNS, 'yes', 'no', 'unknown']) headers[key] = i18n[`review_csv_${key}`]?.() ?? key;
         const csv = reviewRowsToCsv(store.filteredRows(), headers);
-        await downloadTextFile(csv, `websites-${new Date().toISOString().slice(0, 10)}.csv`);
+        await downloadTextFile(csv, `websites-${new Date().toISOString().slice(0, 10)}.csv`, { feature: 'cms', pii: false });
       },
 
       /** The browser's print dialog on the list's print stylesheet (save as PDF there). */

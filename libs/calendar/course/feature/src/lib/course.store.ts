@@ -296,7 +296,7 @@ export const CourseStore = signalStore(
         locked: store.i18n.list_status_locked(),
         reported: store.i18n.list_status_reported(),
       });
-      await exportCsv(rows, store.i18n.list_csvFile());
+      await exportCsv(rows, store.i18n.list_csvFile(), undefined, { feature: 'course', pii: true });
     },
 
     /** Opens the edit modal; the result of a confirmed dialog, else `undefined`. */

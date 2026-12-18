@@ -1,3 +1,4 @@
+import { auditExport } from '@okr/shared-util-angular';
 import { VcardExportResponse } from '@okr/vcard-util';
 
 /**
@@ -10,6 +11,7 @@ export function downloadVcfResponse(res: VcardExportResponse): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (res.downloadUrl) {
     window.location.assign(res.downloadUrl);
+    auditExport('vcard', { feature: 'vcard', pii: true }, res.recordCount);
     return;
   }
   if (!res.vcardBase64) return;
@@ -21,4 +23,5 @@ export function downloadVcfResponse(res: VcardExportResponse): void {
   a.download = res.filename;
   a.click();
   URL.revokeObjectURL(url);
+  auditExport('vcard', { feature: 'vcard', pii: true }, res.recordCount);
 }
