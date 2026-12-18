@@ -33,6 +33,7 @@ vi.mock('./operator-push', () => ({ HEALTH_DOC_ID: 'health', notifyOperators: (e
 
 const signInMock = vi.hoisted(() => ({ check: vi.fn() }));
 vi.mock('./rejected-rate', () => ({ checkRejectedRate: async () => undefined }));
+vi.mock('./denial-sweep', () => ({ checkDenials: async () => undefined })); // denial-sweep.spec.ts
 vi.mock('./sign-in-check', () => ({ checkSignIns: (ctx: SweepContext) => signInMock.check(ctx) }));
 
 import type { AuthLogEntry } from './auth-log';
@@ -240,7 +241,7 @@ describe('runSecuritySweep: time budget', () => {
   });
 
   it('checks the sign-ins first, with 25 s of their own, and leaves the bursts their time', async () => {
-    expect(SWEEP_STEPS.map((s) => s.name)).toEqual(['signIns', 'rejectedRate', 'bursts']);
+    expect(SWEEP_STEPS.map((s) => s.name)).toEqual(['signIns', 'rejectedRate', 'bursts', 'denials']);
     const list = entries(12);
     logReturns(list);
     signInMock.check.mockImplementation(async () => {

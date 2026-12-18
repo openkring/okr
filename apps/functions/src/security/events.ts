@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
-import { severityOf } from '@okr/security-event-util';
+import { severityAtLeast, severityOf } from '@okr/security-event-util';
 import { SecurityEventCollection, SecurityEventHistoryCollection, SecurityEventModel } from '@okr/shared-models';
 import type { SecurityEventType, SecuritySeverity } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
@@ -26,6 +26,11 @@ export interface RaiseEventInput {
   count?: number;
   /** Time of the last attempt: decides the dedupe hour (default now). `createdAt` stays the time of raising. */
   at?: Date;
+  /**
+   * Forces the severity, whatever the score (observe-only rules): a new event takes it, an open one keeps the
+   * higher of its own and this. The score is stored as usual. Absent: the severity of the score.
+   */
+  severity?: SecuritySeverity;
 }
 
 const BY = 'system:raiseEvent';
@@ -75,7 +80,8 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
 
     if (target && prev) {
       const score = Math.max(prev.score ?? 0, input.score);
-      const severity = severityOf(score);
+      const severity = input.severity === undefined ? severityOf(score)
+        : severityAtLeast(prev.severity ?? 'info', input.severity) ? prev.severity ?? 'info' : input.severity;
       const count = input.count === undefined ? (prev.count ?? 1) + 1 : Math.max(prev.count ?? 1, input.count);
       const activityKeys = [...(prev.activityKeys ?? [])];
       if (!activityKeys.includes(input.activityKey)) activityKeys.push(input.activityKey);
@@ -91,7 +97,7 @@ export async function raiseEvent(input: RaiseEventInput): Promise<{ eventKey: st
     // concurrent raises conflict on it, so exactly one follow-up is opened.
     const ref = keyed.exists ? events.doc() : keyedRef;
     if (keyed.exists) tx.update(keyedRef, { followUpKey: ref.id });
-    const severity = severityOf(input.score);
+    const severity = input.severity ?? severityOf(input.score);
     const tenants = securityTenants(input.tenants);
     const model: SecurityEventModel = Object.assign(new SecurityEventModel(tenants[0]), toSecurityDoc(input.fields), {
       tenants,

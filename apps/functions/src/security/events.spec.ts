@@ -230,3 +230,24 @@ describe('raiseEvent with a counted finding', () => {
     expect(r3.eventKey).not.toBe(r1.eventKey);
   });
 });
+
+describe('raiseEvent with a forced severity', () => {
+  it('a new event takes it and keeps its score', async () => {
+    const r = await raiseEvent(input({ score: 90, severity: 'info' }));
+    expect(r.severity).toBe('info');
+    expect(events()[0]).toMatchObject({ score: 90, severity: 'info' });
+  });
+
+  it('an open event keeps its own severity when it is higher', async () => {
+    await raiseEvent(input({ score: 70 }));
+    const r = await raiseEvent(input({ score: 90, severity: 'info' }));
+    expect(r.severity).toBe('medium');
+    expect(events()[0]).toMatchObject({ score: 90, severity: 'medium' });
+  });
+
+  it('a later raise without it takes the severity of the higher score', async () => {
+    await raiseEvent(input({ score: 50, severity: 'info' }));
+    const r = await raiseEvent(input({ score: 70 }));
+    expect(r.severity).toBe('medium');
+  });
+});

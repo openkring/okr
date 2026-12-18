@@ -20,6 +20,7 @@ import { readPasswordSignIns } from './auth-log';
 import type { AuthLogEntry } from './auth-log';
 import { claimedCounts, COUNTER_LIMITS, minuteIso, readCounters } from './counters';
 import type { CounterDoc, CounterGroup, CounterKind } from './counters';
+import { checkDenials } from './denial-sweep';
 import { dedupeKeyOf } from './events';
 import { EMPTY_GEO } from './geo';
 import { networkOf } from './network-of';
@@ -40,6 +41,8 @@ const RAISE_BUDGET_MS = 75_000;
 const SIGN_IN_BUDGET_MS = 25_000;
 /** Of that, the rejected-requests check: two cheap requests, a login flood must not keep it from running. */
 const REJECTED_BUDGET_MS = 10_000;
+/** Of that, the denials step (D2–D6, denial-sweep.ts). */
+const DENIALS_BUDGET_MS = 30_000;
 /** the longest rule window (1 h) plus one interval */
 const WINDOW_MS = 70 * 60_000;
 /** counter input is attacker-driven: more attempts than this per minute add nothing to a finding */
@@ -310,6 +313,7 @@ export const SWEEP_STEPS: { name: string; run: (ctx: SweepContext) => Promise<vo
   { name: 'signIns', run: checkSignIns, budgetMs: SIGN_IN_BUDGET_MS },
   { name: 'rejectedRate', run: checkRejectedRate, budgetMs: REJECTED_BUDGET_MS },
   { name: 'bursts', run: sweepBursts },
+  { name: 'denials', run: checkDenials, budgetMs: DENIALS_BUDGET_MS },
 ];
 
 async function writeHealth(now: Date, sweepError: string, truncated: boolean): Promise<void> {
