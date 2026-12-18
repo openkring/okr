@@ -50,7 +50,7 @@ export async function getMonthlyCount(providerId: string, nowMs: number): Promis
     const snap = await ref.get();
     return snap.exists ? ((snap.data()?.['count'] as number) ?? 0) : 0;
   } catch (err) {
-    logger.warn('_apiQuota read failed', { providerId, message: (err as Error).message });
+    logger.warn('_apiQuota read failed', { providerId, error: (err as Error).message });
     return 0; // fail open on read — the write-side increment still bounds growth
   }
 }
@@ -71,6 +71,6 @@ export async function incrementMonthlyCount(providerId: string, nowMs: number): 
       { merge: true },
     );
   } catch (err) {
-    logger.warn('_apiQuota increment failed', { providerId, message: (err as Error).message });
+    logger.warn('_apiQuota increment failed', { providerId, error: (err as Error).message });
   }
 }

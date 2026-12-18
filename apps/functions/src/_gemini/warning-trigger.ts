@@ -42,7 +42,7 @@ export async function handleUsageWritten(before: Partial<GeminiUsageDoc> | undef
   try {
     control = await deps.control();
   } catch (err) {
-    logger.error(`${FN}: control document not readable, amounts are shown at 1 USD = 1 CHF`, { message: (err as Error).message });
+    logger.error(`${FN}: control document not readable, amounts are shown at 1 USD = 1 CHF`, { error: (err as Error).message });
   }
   const items = newsItems(before, after, control, await deps.pageUrl());
 
@@ -52,12 +52,12 @@ export async function handleUsageWritten(before: Partial<GeminiUsageDoc> | undef
       if (!(await deps.claim(item))) continue;
     } catch (err) {
       // not claimed, so a redelivery may mail again: better than a missing warning
-      logger.error(`${FN}: ${item.action} not claimed`, { message: (err as Error).message });
+      logger.error(`${FN}: ${item.action} not claimed`, { error: (err as Error).message });
     }
     try {
       await deps.logActivity(item);
     } catch (err) {
-      logger.error(`${FN}: ${item.action} not logged`, { message: (err as Error).message });
+      logger.error(`${FN}: ${item.action} not logged`, { error: (err as Error).message });
     }
     toSend.push(item);
   }
@@ -67,7 +67,7 @@ export async function handleUsageWritten(before: Partial<GeminiUsageDoc> | undef
   try {
     recipients = await deps.recipients();
   } catch (err) {
-    logger.error(`${FN}: recipients not readable, ${toSend.length} mail(s) not sent`, { message: (err as Error).message });
+    logger.error(`${FN}: recipients not readable, ${toSend.length} mail(s) not sent`, { error: (err as Error).message });
     return;
   }
   if (recipients.length === 0) {

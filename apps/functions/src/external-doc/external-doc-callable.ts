@@ -84,7 +84,7 @@ export function toHttpsError(err: unknown, context: Record<string, string>): Htt
   if (err instanceof ExportTooLargeError) return new HttpsError('failed-precondition', EXTDOC_ERROR.tooLarge);
   if (err instanceof UnsupportedFileError) return new HttpsError('failed-precondition', EXTDOC_ERROR.unsupported);
   if (err instanceof FolderNotAllowedError) return new HttpsError('permission-denied', EXTDOC_CALL_ERROR.notAllowed);
-  logger.error(`${CF_NAME}: failed`, { ...context, error: errName(err), message: errMessage(err) });
+  logger.error(`${CF_NAME}: failed`, { ...context, error: errName(err), detail: errMessage(err) });
   return new HttpsError('internal', EXTDOC_ERROR.failed);
 }
 

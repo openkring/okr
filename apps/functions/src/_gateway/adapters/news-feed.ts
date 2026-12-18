@@ -238,7 +238,7 @@ export function makeNewsFeedAdapter(overrides: Partial<NewsRelayDeps>): Provider
           rss = htmlToRss(text, res.finalUrl, channel.scrape, channel.name);
         } catch (error) {
           // an admin-entered selector css-select cannot parse: a channel misconfiguration, not a relay fault
-          logger.warn('newsCenter: scrape failed', { host: hostOf(channel.feedUrl), message: (error as Error)?.message });
+          logger.warn('newsCenter: scrape failed', { host: hostOf(channel.feedUrl), error: (error as Error)?.message });
           throw new HttpsError('failed-precondition', 'scrape failed', { reason: 'scrape' });
         }
         return { body: rss, contentType: 'application/rss+xml; charset=utf-8', fetchedAt: deps.now().toISOString() };

@@ -83,7 +83,7 @@ export async function runGateway<P, R, M>(
     if (err instanceof HttpsError) throw err;
     logger.error('gateway: upstream fetch failed', {
       provider: adapter.id,
-      message: err instanceof Error ? err.message : String(err),
+      error: err instanceof Error ? err.message : String(err),
     });
     // Stale-if-error: prefer serving something over failing hard.
     if (cached) return wrap(cached.raw, true, true);

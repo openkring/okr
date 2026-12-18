@@ -87,7 +87,7 @@ export async function handleSwapLoginEmail(request: CallableRequest<any>) {
       try {
         await fn();
       } catch (rollbackError) {
-        logger.error(`${CF_NAME}: rollback step ${step} failed for users/${uid} (${tenantId})`, { message: rollbackError instanceof Error ? rollbackError.message : 'unknown' });
+        logger.error(`${CF_NAME}: rollback step ${step} failed for users/${uid} (${tenantId})`, { error: rollbackError instanceof Error ? rollbackError.message : 'unknown' });
       }
     };
     if (newcomerMoved) await undo('newcomerAuth', newcomerUid, () => getAuth().updateUser(newcomerUid, { email: newcomerEmail }));

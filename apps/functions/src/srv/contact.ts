@@ -231,7 +231,7 @@ export async function handleGetSrvMemberDetail(request: CallableRequest<{ rids: 
       if (r.value.data) details.push(r.value.data);
     } else {
       logger.warn(`${CF_NAME}: failed to fetch rid ${unique[i]}`, {
-        message: r.reason instanceof Error ? r.reason.message : String(r.reason),
+        error: r.reason instanceof Error ? r.reason.message : String(r.reason),
       });
     }
   }
@@ -275,7 +275,7 @@ export async function handleGetSrvMembersAll(request: CallableRequest): Promise<
     runGateway(srvCountriesAdapter, {}, ctx).then(
       (r): SrvCountry[] => r.data,
       (e: unknown): SrvCountry[] => {
-        logger.warn(`${CF_NAME}: country list unavailable`, { message: e instanceof Error ? e.message : String(e) });
+        logger.warn(`${CF_NAME}: country list unavailable`, { error: e instanceof Error ? e.message : String(e) });
         return [];
       },
     ),

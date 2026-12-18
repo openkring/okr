@@ -173,7 +173,7 @@ export const assignMissingLoginIds = onSchedule(
         await allocateLoginId(doc.ref, tenantId, String(data['firstName'] ?? ''), String(data['lastName'] ?? ''));
         assigned++;
       } catch (error) {
-        logger.error(`${CF_NAME}: could not assign a Benutzername to users/${doc.id}`, { message: error instanceof Error ? error.message : 'unknown' });
+        logger.error(`${CF_NAME}: could not assign a Benutzername to users/${doc.id}`, { error: error instanceof Error ? error.message : 'unknown' });
       }
     }
     logger.info(`${CF_NAME}: ${assigned} of ${snap.size} users got a Benutzername`);
@@ -188,7 +188,7 @@ export const assignMissingLoginIds = onSchedule(
         await stampPersonKey(uid, personKey, claims);
         stamped++;
       } catch (error) {
-        logger.error(`${CF_NAME}: could not stamp ${PERSON_KEY_CLAIM} on users/${uid}`, { message: error instanceof Error ? error.message : 'unknown' });
+        logger.error(`${CF_NAME}: could not stamp ${PERSON_KEY_CLAIM} on users/${uid}`, { error: error instanceof Error ? error.message : 'unknown' });
       }
     }
     logger.info(`${CF_NAME}: ${stamped} of ${due.length} accounts got their ${PERSON_KEY_CLAIM} claim`);

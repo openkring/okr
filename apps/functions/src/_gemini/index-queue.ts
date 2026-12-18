@@ -69,7 +69,7 @@ export async function recordIndexed(): Promise<void> {
   try {
     await firestoreGeminiStore.record(monthKey(Date.now()), { kind: 'indexed' });
   } catch (err) {
-    logger.error('gemini indexed count not recorded', { message: (err as Error).message });
+    logger.error('gemini indexed count not recorded', { error: (err as Error).message });
   }
 }
 

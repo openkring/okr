@@ -42,7 +42,7 @@ export async function readCache<R>(key: string): Promise<CacheEntry<R> | null> {
     };
   } catch (err) {
     // A cache read must never break the request — fall through to a live fetch.
-    logger.warn('apiCache read failed', { key, message: (err as Error).message });
+    logger.warn('apiCache read failed', { key, error: (err as Error).message });
     return null;
   }
 }
@@ -65,7 +65,7 @@ export async function writeCache<R>(
     });
   } catch (err) {
     // Fail-soft: log and serve. A cache-write failure must not fail the request.
-    logger.warn('apiCache write failed', { key, message: (err as Error).message });
+    logger.warn('apiCache write failed', { key, error: (err as Error).message });
   }
 }
 
@@ -126,7 +126,7 @@ export async function invalidateProvider(
       providerId,
       scope,
       deleted,
-      message: (err as Error).message,
+      error: (err as Error).message,
     });
     return 0;
   }

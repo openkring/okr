@@ -382,7 +382,7 @@ export async function handleUpdateFirebaseUser(request: functions.CallableReques
     try {
       await userSnap.ref.update(withIndex(userSnap, { loginEmail: newEmail }));
     } catch (error: any) {
-      logger.error(CF_NAME + ': could not carry the Auth email over to the users doc', { uid: request.data.uid, message: error?.message });
+      logger.error(CF_NAME + ': could not carry the Auth email over to the users doc', { uid: request.data.uid, error: error?.message });
       if (currentEmail && isLoginEmailChange(currentEmail, newEmail)) await restoreAuthEmail(request.data.uid, currentEmail, CF_NAME);
       throw new functions.HttpsError('internal', 'Die Anmelde-E-Mail konnte nicht geändert werden.');
     }

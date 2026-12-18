@@ -58,7 +58,7 @@ export const getTerrainElevations = onCall(
       } catch (err: unknown) {
         logger.warn('getTerrainElevations: swisstopo failed, trying Open-Meteo', {
           code: err instanceof HttpsError ? err.code : undefined,
-          message: err instanceof Error ? err.message : String(err),
+          error: err instanceof Error ? err.message : String(err),
         });
       }
     }

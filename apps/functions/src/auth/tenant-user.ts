@@ -40,6 +40,6 @@ export async function restoreAuthEmail(uid: string, email: string, cfName: strin
   try {
     await getAuth().updateUser(uid, { email });
   } catch (error) {
-    logger.error(`${cfName}: could not restore the Auth email of users/${uid}`, { message: error instanceof Error ? error.message : 'unknown' });
+    logger.error(`${cfName}: could not restore the Auth email of users/${uid}`, { error: error instanceof Error ? error.message : 'unknown' });
   }
 }

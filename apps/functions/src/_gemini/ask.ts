@@ -41,7 +41,7 @@ async function tryRecord(store: GeminiStore, month: string, change: UsageChange,
       await store.record(month, change);
       return;
     } catch (err) {
-      if (attempt === attempts) logger.error('gemini usage not recorded', { kind: change.kind, month, message: (err as Error).message });
+      if (attempt === attempts) logger.error('gemini usage not recorded', { kind: change.kind, month, error: (err as Error).message });
     }
   }
 }
@@ -51,7 +51,7 @@ async function isBlocked(deps: Pick<AskDeps, 'store' | 'now'>, month: string): P
     const { control, usage } = await deps.store.read(month);
     return geminiStatus(control, usage, month) !== 'active';
   } catch (err) {
-    logger.error('gemini state unreadable, treated as blocked', { message: (err as Error).message });
+    logger.error('gemini state unreadable, treated as blocked', { error: (err as Error).message });
     return true;
   }
 }
