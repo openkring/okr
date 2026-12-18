@@ -27,6 +27,8 @@ import { AttachmentRef } from '../auth';
 import { assertCallerIsGroupAdmin } from '../content/group-content.util';
 import { MailJobCollection, MailJobDoc } from './mail-job';
 import { asLayoutChoice } from './render-email.logic';
+import { callerOriginOf } from '../security/credential-change';
+import { recordMassMailing, uniqueRecipientCount } from '../security/mailing-check';
 
 const REGION = 'europe-west6';
 const CF_NAME = 'sendGroupEmail';
@@ -157,8 +159,13 @@ export const sendGroupEmail = onCall(
     }
 
     const job: MailJobDoc = { tenants: [tenantId], to, cc, bcc, subject, ...content, attachments: inlineAttachments(request.data.attachments), state: 'pending' };
-    await db.collection(MailJobCollection).add(job);
+    const jobRef = await db.collection(MailJobCollection).add(job);
     logger.info(`${CF_NAME}: queued a mail to ${to.length + cc.length + bcc.length} recipient(s) (tenant ${tenantId})`);
+    // spec 1.228 M1–M2: awaited, bounded, never throws, never changes the answer or the delivery
+    await recordMassMailing({
+      uid: request.auth?.uid ?? '', tenantId, recipients: uniqueRecipientCount(to, cc, bcc), channel: 'groupMail',
+      ...callerOriginOf(request), functionName: CF_NAME, key: jobRef.id,
+    }).catch(() => undefined);
     return { recipients: bcc.length };
   },
 );

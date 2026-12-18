@@ -384,6 +384,8 @@ export { securitySweep } from './security';
 export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityWritten, securityUserWritten } from './security';
 // IBAN changes (addresses, bills) and accounting backend switches for the payment fraud rules F1 and F3 (spec 1.228 §8a)
 export { securityAccountingConfigWritten, securityAddressWritten, securityBillWritten } from './security';
+// mail jobs a user wrote directly to at least 50 recipients, with the mass mailing rules M1–M2 (spec 1.228 §8a)
+export { securityMailJobCreated } from './security';
 
 // task notifications
 export { onTaskDocWritten } from './task/on-task-doc-written';

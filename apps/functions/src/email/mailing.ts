@@ -72,6 +72,8 @@ import { lettersResult, makePostFanOut, postFanOutDeps } from './mailing-sending
 import { assertVersandSender } from './versand-sender';
 import { assertProspectRecipients, emailOnlyForProspects, prospectEmailsByKey, recordProspectMails, redactProspectAddresses } from './prospect-recipient';
 import { toStoreDateTime } from '../srv/zurich-time';
+import { callerOriginOf } from '../security/credential-change';
+import { recordMassMailing } from '../security/mailing-check';
 import { getCreditPort } from '../pingen/credit-port';
 import '../pingen/credit-binding'; // binds the port: each function loads only its own modules
 import { answerEventsOf, type MailingPost, type PostLock, type PostOrderDoc, PostOrderCollection, parsePostRequest, postMailingKey, quoteTokenSecret, readCountryCodes, type QuoteEnv, withPostOrder } from '../pingen/post-order';
@@ -669,6 +671,12 @@ export const sendMailing = onCall(
       await build(undefined);
     }
     logger.info(`${CF_NAME}: Versand ${ref.id} to ${deliveries.length} recipient(s) (tenant ${tenantId})`);
+    // spec 1.228 M1–M2: the unique recipients of every channel; keyed by the Versand, so a Pingen replay records once.
+    // Awaited, bounded, never throws, never changes the answer or the delivery
+    await recordMassMailing({
+      uid, tenantId, recipients: new Set(deliveries.map((d) => d.personKey)).size, channel: 'mailing',
+      ...callerOriginOf(request), functionName: CF_NAME, key: ref.id,
+    }).catch(() => undefined);
     return { mailingKey: ref.id };
   },
 );

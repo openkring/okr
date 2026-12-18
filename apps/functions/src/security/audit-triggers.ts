@@ -18,6 +18,9 @@
 // - `securityAccountingConfigWritten` (accounting-configs/{id}): a change of `accountingBackend` records an
 //   `accountingBackendChange` and always raises `paymentFraud` with `accountingBackend` (F3, 60).
 //
+// Mass mailing (§8a, M1–M2): `securityMailJobCreated` (mailJobs/{id}, created by a user) hands the job's unique
+// recipient count to `recordMassMailing` (mailing-check.ts); no address, subject or body is kept.
+//
 // Every trigger returns before any Firestore read when its field did not change (users/{uid} is written on
 // every sign-in). The docs do not say which authType a signed-in client write carries ('app_user' or 'unknown'), so every
 // writer whose type is not on NON_USER_AUTH_TYPES and whose id is not an email is scored as a user (fail
@@ -27,9 +30,9 @@
 // of the same CloudEvent records nothing twice (activity id from `event.id`).
 import { logger } from 'firebase-functions/v2';
 import type { Change } from 'firebase-functions/v2';
-import { onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
-import type { DocumentSnapshot, FirestoreAuthEvent } from 'firebase-functions/v2/firestore';
-import { evaluateRoleRules, TRIGGER_RULE_SCORES } from '@okr/security-event-util';
+import { onDocumentCreatedWithAuthContext, onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
+import type { DocumentSnapshot, FirestoreAuthEvent, QueryDocumentSnapshot } from 'firebase-functions/v2/firestore';
+import { evaluateRoleRules, MASS_MAILING_MIN, TRIGGER_RULE_SCORES } from '@okr/security-event-util';
 import {
   AccountingConfigCollection, AddressCollection, AppConfigCollection, BillCollection, GroupCollection, ResponsibilityCollection,
   UserCollection,
@@ -42,6 +45,7 @@ import type { CheckedActivity, CheckOptions, Decide } from './activity-check';
 import { hash16 } from './counters';
 import { recordAdminAction } from './admin-action';
 import { EMPTY_GEO } from './geo';
+import { recordMassMailing, uniqueRecipientCount } from './mailing-check';
 import { BANK_DETAIL_CHANGE, ibanHashOf } from './payment-check';
 
 const REGION = 'europe-west6';
@@ -51,6 +55,7 @@ const PAYMENT_APPROVER_ROLE = 'paymentApprover';
 
 type Data = Record<string, unknown>;
 export type AuditWrittenEvent = FirestoreAuthEvent<Change<DocumentSnapshot> | undefined, Record<string, string>>;
+export type AuditCreatedEvent = FirestoreAuthEvent<QueryDocumentSnapshot | undefined, Record<string, string>>;
 
 /** The true role names of a `roles` map, sorted. */
 const trueRoles = (roles: Record<string, unknown> | undefined): string[] =>
@@ -105,7 +110,7 @@ const onceOptions = (event: AuditWrittenEvent): CheckOptions => {
   return { geo: EMPTY_GEO, ...(id ? { id, onIdTaken: async () => undefined } : {}) };
 };
 
-const authTypeOf = (event: AuditWrittenEvent): string => String(event.authType ?? '') || 'unknown';
+const authTypeOf = (event: Pick<AuditWrittenEvent, 'authType'>): string => String(event.authType ?? '') || 'unknown';
 
 const ZURICH_HOUR = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', hourCycle: 'h23' });
 
@@ -391,6 +396,29 @@ export async function handleAccountingConfigWritten(event: AuditWrittenEvent): P
   });
 }
 
+const MAIL_JOBS = 'mailJobs';
+
+/**
+ * mailJobs/{id}: a job a user wrote directly (privileged / memberAdmin, firestore.rules) to at least
+ * MASS_MAILING_MIN unique to/cc/bcc/personal addresses is a mass mailing (M1–M2, mailing-check.ts). A job written
+ * by a function (onMailing, sendGroupEmail) records nothing here: it is logged at its source.
+ */
+export async function handleMailJobCreated(event: AuditCreatedEvent): Promise<void> {
+  await safely('securityMailJobCreated', async () => {
+    const authType = authTypeOf(event);
+    const w = writerOf(authType, event.authId);
+    if (!w.isUser) return;
+    const job = dataOf(event.data);
+    if (!job) return;
+    const recipients = uniqueRecipientCount(job['to'], job['cc'], job['bcc'], job['personal']);
+    if (recipients < MASS_MAILING_MIN) return;
+    await recordMassMailing({
+      uid: w.writer, tenantId: tenantOf(undefined, job), recipients, channel: 'mailJob', ip: '', userAgent: '',
+      functionName: 'securityMailJobCreated', key: event.params['id'] ?? '', authType,
+    });
+  });
+}
+
 export const securityUserWritten = onDocumentWrittenWithAuthContext(
   { document: `${UserCollection}/{uid}`, region: REGION },
   (event) => handleUserWritten(event as AuditWrittenEvent),
@@ -424,4 +452,9 @@ export const securityBillWritten = onDocumentWrittenWithAuthContext(
 export const securityAccountingConfigWritten = onDocumentWrittenWithAuthContext(
   { document: `${AccountingConfigCollection}/{id}`, region: REGION },
   (event) => handleAccountingConfigWritten(event as AuditWrittenEvent),
+);
+
+export const securityMailJobCreated = onDocumentCreatedWithAuthContext(
+  { document: `${MAIL_JOBS}/{id}`, region: REGION },
+  (event) => handleMailJobCreated(event as AuditCreatedEvent),
 );

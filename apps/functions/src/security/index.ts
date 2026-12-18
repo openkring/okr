@@ -6,3 +6,4 @@ export { handleSecurityEvent } from './handle-event';
 export { securitySweep } from './sweep';
 export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityWritten, securityUserWritten } from './audit-triggers';
 export { securityAccountingConfigWritten, securityAddressWritten, securityBillWritten } from './audit-triggers';
+export { securityMailJobCreated } from './audit-triggers';

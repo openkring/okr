@@ -24,10 +24,11 @@ vi.mock('./raise-and-notify', () => ({ raiseAndNotify: (input: RaiseEventInput) 
 import { hash16 } from './counters';
 import {
   adminKeysDiff, handleAccountingConfigWritten, handleAddressWritten, handleAppConfigWritten, handleBillWritten, handleGroupWritten,
-  handleResponsibilityWritten, handleUserWritten, rolesDiff, writerOf, zurichHourOf,
+  handleMailJobCreated, handleResponsibilityWritten, handleUserWritten, rolesDiff, writerOf, zurichHourOf,
 } from './audit-triggers';
+import { massMailingIdOf } from './mailing-check';
 import { ibanHashOf } from './payment-check';
-import type { AuditWrittenEvent } from './audit-triggers';
+import type { AuditCreatedEvent, AuditWrittenEvent } from './audit-triggers';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z'); // 11:15 Zurich
 const NIGHT = new Date('2026-12-14T22:30:00.000Z'); // 23:30 Zurich (CET)
@@ -310,6 +311,47 @@ describe('securityAccountingConfigWritten (F3)', () => {
     await handleAccountingConfigWritten(e);
     expect(raised()).toHaveLength(1);
     expect(activities()).toHaveLength(1);
+  });
+});
+
+describe('securityMailJobCreated (M1–M2)', () => {
+  const addrs = (n: number, from = 0): string[] => Array.from({ length: n }, (_, k) => `m${k + from}@x.ch`);
+  const job = (bcc: string[], over: Record<string, unknown> = {}) => ({ tenants: ['scs'], to: ['club@x.ch'], cc: [], bcc, subject: 'S', body: 'B', ...over });
+  const created = (data: Record<string, unknown> | undefined, authType = 'app_user', authId: string | undefined = 'admin1', id = 'j1') =>
+    ({ params: { id }, data: data ? snap(data) : undefined, authType, authId, id: 'e1' } as unknown as AuditCreatedEvent);
+
+  it('a mail job written by a service account records nothing', async () => {
+    await handleMailJobCreated(created(job(addrs(80)), 'service_account', 'sa@x'));
+    expect(activities()).toHaveLength(0);
+    expect(raised()).toHaveLength(0);
+  });
+
+  it('a user job to 60 unique addresses records a massMailing without any address, subject or body', async () => {
+    await handleMailJobCreated(created(job([...addrs(59), 'M0@x.ch', ' m1@x.ch'])));
+    const [a] = activities();
+    expect(db.ids(SecurityActivityCollection)).toEqual([massMailingIdOf('mailJob', 'j1')]);
+    expect(a).toMatchObject({ type: 'massMailing', uid: 'admin1', tenants: ['scs'], functionName: 'securityMailJobCreated' });
+    expect(a.details).toEqual({ channel: 'mailJob', count: '60', key: 'j1', authType: 'app_user' });
+    expect(JSON.stringify(a)).not.toContain('@x.ch');
+    expect(raised()[0]).toMatchObject({ type: 'massMailing', rules: ['firstMassMailing'] });
+  });
+
+  it("an end user arriving as authType 'unknown' is still judged", async () => {
+    await handleMailJobCreated(created(job(addrs(60)), 'unknown'));
+    expect(activities()).toHaveLength(1);
+  });
+
+  it('49 recipients record nothing; a redelivery records once', async () => {
+    await handleMailJobCreated(created(job(addrs(48))));
+    expect(activities()).toHaveLength(0);
+    await handleMailJobCreated(created(job(addrs(60))));
+    await handleMailJobCreated(created(job(addrs(60))));
+    expect(activities()).toHaveLength(1);
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('a missing snapshot never throws', async () => {
+    await expect(handleMailJobCreated(created(undefined))).resolves.toBeUndefined();
   });
 });
 
