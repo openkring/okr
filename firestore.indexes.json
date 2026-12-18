@@ -4009,6 +4009,21 @@
       "density": "SPARSE_ALL"
     },
     {
+      "collectionGroup": "security-counters",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "kind",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "updatedAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "density": "SPARSE_ALL"
+    },
+    {
       "collectionGroup": "security-events",
       "queryScope": "COLLECTION",
       "fields": [

@@ -12,6 +12,8 @@
 // is modelled the same way: it reruns until its reads were not changed underneath it.
 // Writes understand nested maps (`set(..., { merge: true })` merges them key by key, like the server)
 // and the `FieldValue` sentinels `increment` and `arrayUnion` — mock `FieldValue` with `FakeFieldValue`.
+// A doc `set(data, { mergeFields })` writes only the listed fields (strings are dotted paths, a `FieldPath`
+// — mock it with `FakeFieldPath` — keeps its segments literal), and fails when `data` lacks one, like the server.
 // `holdCommits(n)` makes the first n attempts wait at commit until all n have finished reading,
 // so a test can force a genuine interleaving.
 import { randomBytes } from 'node:crypto';
@@ -66,6 +68,19 @@ export class FakeFieldValue {
   }
 }
 
+/** Stand-in for `FieldPath`: its segments are field names taken literally (a '.' or ':' in one is no separator). */
+export class FakeFieldPath {
+  public readonly segments: readonly string[];
+  public constructor(...segments: string[]) {
+    if (!segments.length || segments.some((x) => typeof x !== 'string' || !x)) throw new Error('INVALID_ARGUMENT: empty field path segment');
+    this.segments = segments;
+  }
+  public static documentId(): string { return '__name__'; }
+}
+
+type MergeField = string | FakeFieldPath | { segments: readonly string[] };
+const segmentsOf = (f: MergeField): readonly string[] => (typeof f === 'string' ? f.split('.') : f.segments);
+
 const isPlainObject = (v: unknown): v is Data =>
   v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
@@ -118,7 +133,10 @@ export class FakeDocRef {
   public get id(): string { return this.path.slice(this.path.lastIndexOf('/') + 1); }
   public collection(name: string): FakeCollectionRef { return new FakeCollectionRef(this.db, `${this.path}/${name}`); }
   public async get(): Promise<FakeDocSnapshot> { return new FakeDocSnapshot(this, this.db.read(this.path)); }
-  public async set(data: Data, opts?: { merge?: boolean }): Promise<void> { this.db.write(this.path, data, opts?.merge ?? false); }
+  public async set(data: Data, opts?: { merge?: boolean; mergeFields?: MergeField[] }): Promise<void> {
+    if (opts?.mergeFields) this.db.writeFields(this.path, data, opts.mergeFields);
+    else this.db.write(this.path, data, opts?.merge ?? false);
+  }
   public async create(data: Data): Promise<void> {
     if (this.db.read(this.path)) throw Object.assign(new Error(`ALREADY_EXISTS: ${this.path}`), { code: 6 }); // the gRPC code
     this.db.write(this.path, data, false);
@@ -300,6 +318,26 @@ export class FakeFirestore {
     rejectUndefined(data, '');
     const next = applyWrite(prev?.data, data, merge);
     this.docs.set(path, { data: next, version: nextVersion() });
+  }
+  /** `set(data, { mergeFields })`: only the listed fields of `data` go over the stored doc. */
+  public writeFields(path: string, data: Data, fields: MergeField[]): void {
+    rejectUndefined(data, '');
+    const out: Data = cloneValue(this.docs.get(path)?.data ?? {});
+    for (const f of fields) {
+      const segs = segmentsOf(f);
+      let src: unknown = data;
+      for (const seg of segs) src = isPlainObject(src) && seg in src ? src[seg] : undefined;
+      if (src === undefined) throw new Error(`Input data is missing for field "${segs.join('.')}".`);
+      let dst = out;
+      for (const seg of segs.slice(0, -1)) {
+        if (!isPlainObject(dst[seg])) dst[seg] = {};
+        dst = dst[seg] as Data;
+      }
+      const last = segs[segs.length - 1];
+      dst[last] = src instanceof FakeFieldValue ? src.applyTo(dst[last])
+        : isPlainObject(src) ? applyWrite(undefined, src, false) : cloneValue(src);
+    }
+    this.docs.set(path, { data: out, version: nextVersion() });
   }
   public remove(path: string): void { this.docs.delete(path); }
   public children(collectionPath: string): [string, Stored][] {

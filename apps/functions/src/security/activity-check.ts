@@ -99,7 +99,11 @@ async function activitiesOf(uid: string, now: Date): Promise<SecurityActivityMod
   return snap.docs.map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id }));
 }
 
-async function takeoverWithin24hOf(uid: string, now: Date): Promise<boolean> {
+/**
+ * An open or handled (not falsePositive) takeover event of at least `low` of `uid` in the 24 h before `now`
+ * (at most 50 events read). Throws when the read fails: callers bound it and fall back to false.
+ */
+export async function takeoverWithin24hOf(uid: string, now: Date): Promise<boolean> {
   const since = zurichStoreDateTime(new Date(now.getTime() - EVENT_WINDOW_MS));
   const snap = await getFirestore().collection(SecurityEventCollection)
     .where('uid', '==', uid).where('createdAt', '>=', since)

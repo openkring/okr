@@ -76,7 +76,8 @@ async function targetOf(uid: string): Promise<TargetInfo> {
   }
 }
 
-async function tenantOf(uid: string): Promise<string> {
+/** The app tenant of a user (`users/{uid}.tenants[0]`); '' when it has none or the read fails. Never throws. */
+export async function tenantOf(uid: string): Promise<string> {
   try {
     const tenants = (await getFirestore().collection(UserCollection).doc(uid).get()).get('tenants') as unknown;
     return Array.isArray(tenants) && typeof tenants[0] === 'string' ? tenants[0] : '';

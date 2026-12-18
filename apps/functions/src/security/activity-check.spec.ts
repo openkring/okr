@@ -33,7 +33,7 @@ vi.mock('./activity', async (importOriginal) => {
   };
 });
 
-import { ACTIVITY_CHECK_BUDGET_MS, GEO_BUDGET_MS, checkActivity, countSince, loadActorContext } from './activity-check';
+import { ACTIVITY_CHECK_BUDGET_MS, GEO_BUDGET_MS, checkActivity, countSince, loadActorContext, takeoverWithin24hOf } from './activity-check';
 import type { ActorContext, Decision } from './activity-check';
 
 const IP = '203.0.113.5';
@@ -182,6 +182,13 @@ describe('loadActorContext', () => {
     expect((await loadActorContext('u1', 'scs', IP, NOW)).takeoverWithin24h).toBe(false);
     seedEvent('e6', { type: 'unusualSession', severity: 'low', status: 'acknowledged' });
     expect((await loadActorContext('u1', 'scs', IP, NOW)).takeoverWithin24h).toBe(true);
+  });
+
+  it('takeoverWithin24hOf is the same lookup, exported for the denial recorder', async () => {
+    expect(await takeoverWithin24hOf('u1', NOW)).toBe(false);
+    seedEvent('e1', { type: 'unusualSession', severity: 'low' });
+    expect(await takeoverWithin24hOf('u1', NOW)).toBe(true);
+    expect(await takeoverWithin24hOf('u2', NOW)).toBe(false);
   });
 
   it('reads at most 500 activities and 50 events', async () => {

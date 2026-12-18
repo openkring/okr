@@ -2615,7 +2615,10 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   `webauthn-challenges`). Also holds, per uid and UTC hour, logActivity's call cap `activity_<hash16(uid)>_<hour>`
 //   (a call count), the export rows counter `exportRows_<hash16(uid)>_<hour>` (pii rows exported) and the mail
 //   recipients counter `mailRecipients_<hash16(uid)>_<hour>` (recipients mailed, no address); all three carry
-//   a sha256-prefix id and counts only and expire by the same 7-day TTL. Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal
+//   a sha256-prefix id and counts only and expire by the same 7-day TTL. Also holds the denied-call counters
+//   `callDenied_<uid|ip>_<hash16(subject)>_<hour>` (spec 1.228 §4.8): per signed-in uid, or per IP (IPv6: its /64)
+//   for an anonymous caller, the counts of refused calls per answer and function, the uid or IP in the body and
+//   `imp` for an impersonation session; a sha256-prefix id and the same 7-day TTL, so no erasure or export row. Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal
 //   data), the push claims `push_<hash>` (sha256 prefix of subject|type; lastPushAt and the event type) and the
 //   health doc `health` (ISO times and error codes of the sweep, the push and the watchdog; no personal data).
 // not personal data: cost-allocations — an Umlage rule (1.65 D24): fiscalYear, side, from/to Kostenstelle keys,
