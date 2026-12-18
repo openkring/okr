@@ -43,14 +43,16 @@ interface Point {
   value?: { int64Value?: unknown };
 }
 
-/** Rejected requests per hour: the last full hour (0 without a point) and the mean of the 168 hours before it. */
-async function readHours(source: Source, hourEnd: number): Promise<{ lastHour: number; mean: number }> {
+/**
+ * The hourly sums of a metric (Cloud Monitoring `timeSeries`, summed over all series) of the `hours` hours that end at `endMs`:
+ * the end of an hour (ms since the epoch) -> its sum. An hour without a point is missing, which counts as 0. Throws the status as `code`.
+ */
+export async function readHourlySeries(filter: string, endMs: number, hours: number): Promise<Map<number, number>> {
   const project = process.env['GCLOUD_PROJECT'];
-  if (!project) throw new Error('rejected-rate: GCLOUD_PROJECT is not set');
   const params = new URLSearchParams({
-    filter: source.filter,
-    'interval.startTime': new Date(hourEnd - (MEAN_HOURS + 1) * HOUR_MS).toISOString(),
-    'interval.endTime': new Date(hourEnd).toISOString(),
+    filter,
+    'interval.startTime': new Date(endMs - hours * HOUR_MS).toISOString(),
+    'interval.endTime': new Date(endMs).toISOString(),
     'aggregation.alignmentPeriod': '3600s',
     'aggregation.perSeriesAligner': 'ALIGN_DELTA',
     'aggregation.crossSeriesReducer': 'REDUCE_SUM',
@@ -61,15 +63,21 @@ async function readHours(source: Source, hourEnd: number): Promise<{ lastHour: n
   });
   if (!res.ok) throw Object.assign(new Error(`rejected-rate: Cloud Monitoring answered ${res.status}`), { code: res.status });
   const body = (await res.json()) as { timeSeries?: { points?: Point[] }[] };
-  let lastHour = 0;
-  let before = 0;
+  const sums = new Map<number, number>();
   for (const point of body.timeSeries?.flatMap((s) => s.points ?? []) ?? []) {
     const value = Number(point.value?.int64Value); // a string in the answer
-    if (!Number.isFinite(value)) continue;
-    if (Date.parse(String(point.interval?.endTime)) === hourEnd) lastHour += value;
-    else before += value;
+    const end = Date.parse(String(point.interval?.endTime));
+    if (Number.isFinite(value) && !Number.isNaN(end)) sums.set(end, (sums.get(end) ?? 0) + value);
   }
-  return { lastHour, mean: before / MEAN_HOURS };
+  return sums;
+}
+
+/** Rejected requests per hour: the last full hour (0 without a point) and the mean of the 168 hours before it. */
+async function readHours(source: Source, hourEnd: number): Promise<{ lastHour: number; mean: number }> {
+  const sums = await readHourlySeries(source.filter, hourEnd, MEAN_HOURS + 1);
+  let before = 0;
+  for (const [end, value] of sums) if (end !== hourEnd) before += value;
+  return { lastHour: sums.get(hourEnd) ?? 0, mean: before / MEAN_HOURS };
 }
 
 async function raiseSpike(source: Source, count: number, hourEnd: number): Promise<void> {

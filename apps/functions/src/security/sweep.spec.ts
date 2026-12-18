@@ -33,6 +33,7 @@ vi.mock('./operator-push', () => ({ HEALTH_DOC_ID: 'health', notifyOperators: (e
 
 const signInMock = vi.hoisted(() => ({ check: vi.fn() }));
 vi.mock('./rejected-rate', () => ({ checkRejectedRate: async () => undefined }));
+vi.mock('./baselines', () => ({ checkBaselines: async () => undefined })); // baselines.spec.ts
 vi.mock('./denial-sweep', () => ({ checkDenials: async () => undefined })); // denial-sweep.spec.ts
 vi.mock('./sign-in-check', () => ({ checkSignIns: (ctx: SweepContext) => signInMock.check(ctx) }));
 
@@ -241,7 +242,8 @@ describe('runSecuritySweep: time budget', () => {
   });
 
   it('checks the sign-ins first, with 25 s of their own, and leaves the bursts their time', async () => {
-    expect(SWEEP_STEPS.map((s) => s.name)).toEqual(['signIns', 'rejectedRate', 'bursts', 'denials']);
+    expect(SWEEP_STEPS.find((s) => s.name === 'baselines')?.budgetMs).toBe(30_000);
+    expect(SWEEP_STEPS.map((s) => s.name)).toEqual(['signIns', 'rejectedRate', 'baselines', 'bursts', 'denials']);
     const list = entries(12);
     logReturns(list);
     signInMock.check.mockImplementation(async () => {

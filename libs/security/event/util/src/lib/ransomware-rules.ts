@@ -27,6 +27,11 @@ export const BASELINE_FLOORS = { deletes: 500, reads: 500_000, egressBytes: 5 * 
 export const BASELINE_MULTIPLIER = 10;
 export const BASELINE_HOURS = 168;
 
+/** W1 project part, W6: the hour is above the floor and more than `BASELINE_MULTIPLIER` x the usual hour (the mean of the `BASELINE_HOURS` before it; 0 without history). */
+export function isBaselineSpike(lastHour: number, usualHour: number, floor: number): boolean {
+  return lastHour > floor && lastHour > BASELINE_MULTIPLIER * usualHour;
+}
+
 /** Only these rules lock the project automatically (at severity high, outside a deploy window). */
 const LOCK_AUTO_RULES: ReadonlySet<string> = new Set<RansomwareRuleId>(['massWipe', 'iamChange', 'canary']);
 

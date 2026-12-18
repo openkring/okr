@@ -26,6 +26,7 @@ import { EMPTY_GEO } from './geo';
 import { networkOf } from './network-of';
 import { HEALTH_DOC_ID } from './operator-push';
 import { raiseAndNotify } from './raise-and-notify';
+import { checkBaselines } from './baselines';
 import { checkRejectedRate } from './rejected-rate';
 import { checkSignIns } from './sign-in-check';
 import { forEachInTime, geoCache, isFromOurServer, reportTruncated, SWEEP_NAME, withClaim } from './sweep-step';
@@ -41,6 +42,8 @@ const RAISE_BUDGET_MS = 75_000;
 const SIGN_IN_BUDGET_MS = 25_000;
 /** Of that, the rejected-requests check: two cheap requests, a login flood must not keep it from running. */
 const REJECTED_BUDGET_MS = 10_000;
+/** Of that, the project baselines and the pickup of failed raises (baselines.ts). */
+const BASELINES_BUDGET_MS = 30_000;
 /** Of that, the denials step (D2–D6, denial-sweep.ts). */
 const DENIALS_BUDGET_MS = 30_000;
 /** the longest rule window (1 h) plus one interval */
@@ -312,6 +315,7 @@ async function sweepBursts({ now, entries, deadline, report }: SweepContext): Pr
 export const SWEEP_STEPS: { name: string; run: (ctx: SweepContext) => Promise<void>; budgetMs?: number }[] = [
   { name: 'signIns', run: checkSignIns, budgetMs: SIGN_IN_BUDGET_MS },
   { name: 'rejectedRate', run: checkRejectedRate, budgetMs: REJECTED_BUDGET_MS },
+  { name: 'baselines', run: checkBaselines, budgetMs: BASELINES_BUDGET_MS },
   { name: 'bursts', run: sweepBursts },
   { name: 'denials', run: checkDenials, budgetMs: DENIALS_BUDGET_MS },
 ];

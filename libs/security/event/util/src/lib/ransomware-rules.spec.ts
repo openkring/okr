@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASELINE_FLOORS, INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES, WIPE_THRESHOLDS, isLockAutoRule, looksEncrypted, magicMismatch, ransomName,
+  BASELINE_FLOORS, BASELINE_HOURS, BASELINE_MULTIPLIER, INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES, WIPE_THRESHOLDS, isBaselineSpike, isLockAutoRule, looksEncrypted, magicMismatch, ransomName,
   shannonEntropy,
 } from './ransomware-rules';
 
@@ -163,4 +163,22 @@ describe('ransomName', () => {
 
   it.each(['photo.JPG', 'Ransomware-Schulung.pdf', 'Anleitung.pdf', 'readme.txt', 'bericht.pdf', 'README.md', 'encoding.txt', 'folder.enc/readme.txt', 'recover-plan.pdf', 'sync.encode', ''])(
     'accepts %s', (name) => expect(ransomName(name)).toBe(false));
+});
+
+describe('isBaselineSpike', () => {
+  const floor = BASELINE_FLOORS.deletes;
+  it('needs more than 10x the usual hour and more than the floor', () => {
+    expect(BASELINE_MULTIPLIER).toBe(10);
+    expect(BASELINE_HOURS).toBe(168);
+    expect(isBaselineSpike(6000, 100, floor)).toBe(true);
+    expect(isBaselineSpike(1001, 100, floor)).toBe(true);
+    expect(isBaselineSpike(1000, 100, floor)).toBe(false); // exactly 10x
+    expect(isBaselineSpike(450, 1, floor)).toBe(false); // 10x but below the floor
+    expect(isBaselineSpike(500, 1, floor)).toBe(false); // the floor itself is not above it
+    expect(isBaselineSpike(501, 1, floor)).toBe(true);
+  });
+  it('with no usual level only the floor decides', () => {
+    expect(isBaselineSpike(501, 0, floor)).toBe(true);
+    expect(isBaselineSpike(500, 0, floor)).toBe(false);
+  });
 });
