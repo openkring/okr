@@ -41,7 +41,9 @@ for (const d of snap.docs) {
   }
   changes++;
   console.log(`${d.id} [tenants: ${tenants}] current: "${current}" -> add ${TAG}`);
-  if (WRITE) await d.ref.update({ tags: [...list, TAG].join(',') });
+  // appended in the document's own style: ', ' when it already separates with a space, else ','
+  const separator = current.trim() === '' ? '' : (current.includes(', ') ? ', ' : ',');
+  if (WRITE) await d.ref.update({ tags: `${current.replace(/[,\s]+$/, '')}${separator}${TAG}` });
 }
 console.log(WRITE ? `>>> WRITTEN — ${changes} person tag definition(s) updated.`
                   : `>>> DRY RUN — would update ${changes} person tag definition(s).`);

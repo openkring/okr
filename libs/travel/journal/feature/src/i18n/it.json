@@ -485,7 +485,9 @@
     "invite_first_name_ph": "Nome dell’ospite",
     "invite_last_name": "Cognome",
     "invite_last_name_ph": "Cognome dell’ospite",
-    "invite_save": "Invita"
+    "invite_save": "Invita",
+    "invite_unlisted": "L’invito è stato inviato. Apri di nuovo l’elenco degli ospiti perché l’ospite compaia.",
+    "guest_placeholder": "Ospite"
   },
   "hero": {
     "day": "Giorno {day}"

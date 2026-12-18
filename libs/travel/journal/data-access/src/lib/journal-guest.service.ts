@@ -117,13 +117,22 @@ export class JournalGuestService {
   /**
    * Invites a guest named by email alone (spec 1.232 §5.7): the server makes (or, for a vault reader, reuses) a
    * small person, creates the link and mails it. The answer is the link's url only — it never says whether the
-   * email was known — so the link, with the guest's person key, is read back from `list` by that url.
+   * email was known — so the link, with the guest's person key, is read back from `list` by that url, tried
+   * again after 0.5, 1 and 2 s. When it still cannot be read, the invite has gone out all the same: the error is
+   * an {@link InviteUnlistedError} carrying the url (the guests sheet adds the guest when its list loads next).
    */
   public async invite(journalKey: string, email: string, firstName: string, lastName: string): Promise<GuestLinkView> {
     const { link: url } = await this.call<{ link: string }>('manageJournalGuest', { journalKey, action: 'invite', email, firstName, lastName });
-    const link = (await this.links(journalKey)).find((l) => l.url === url);
-    if (!link) throw Object.assign(new Error('invited link not listed'), { code: 'not-found' });
-    return link;
+    for (const wait of INVITE_LIST_RETRIES_MS) {
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        const link = (await this.links(journalKey)).find((l) => l.url === url);
+        if (link) return link;
+      } catch (error) {
+        console.warn('JournalGuestService.invite: the link list could not be read', error);
+      }
+    }
+    throw new InviteUnlistedError(url);
   }
 
   /**
@@ -147,6 +156,17 @@ export class JournalGuestService {
   public act(journalKey: string, code: string, action: 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute',
     extra: { footprintKey?: string; parentKey?: string; emoji?: string; commentKey?: string; text?: string; channel?: GuestChannel } = {}): Promise<void> {
     return this.call<unknown>('journalGuest', { journalKey, code, action, ...extra }).then(() => undefined);
+  }
+}
+
+/** Waits before each read of the link list after an invite: at once, then 0.5, 1 and 2 s. */
+const INVITE_LIST_RETRIES_MS = [0, 500, 1000, 2000];
+
+/** The invite went out (person, link, mail), but its link could not be read back: no guest record was written. */
+export class InviteUnlistedError extends Error {
+  public readonly code = 'invite-unlisted';
+  public constructor(public readonly url: string) {
+    super('invited link not listed');
   }
 }
 

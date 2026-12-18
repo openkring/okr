@@ -267,6 +267,8 @@ export const JOURNAL_I18N_KEYS = {
   people_invite_last_name: PFX + 'people.invite_last_name',
   people_invite_last_name_ph: PFX + 'people.invite_last_name_ph',
   people_invite_save: PFX + 'people.invite_save',
+  people_invite_unlisted: PFX + 'people.invite_unlisted',
+  people_guest_placeholder: PFX + 'people.guest_placeholder',
   section_locked: PFX + 'section.locked',
   section_conflict: PFX + 'section.conflict',
   footprint_overwritten: PFX + 'footprint_conflict.overwritten',

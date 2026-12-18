@@ -485,7 +485,9 @@
     "invite_first_name_ph": "The guest’s first name",
     "invite_last_name": "Last name",
     "invite_last_name_ph": "The guest’s last name",
-    "invite_save": "Invite"
+    "invite_save": "Invite",
+    "invite_unlisted": "The invitation has been sent. Open the guest list again so the guest appears.",
+    "guest_placeholder": "Guest"
   },
   "hero": {
     "day": "Day {day}"

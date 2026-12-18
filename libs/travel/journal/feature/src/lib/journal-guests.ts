@@ -6,12 +6,12 @@ import { ActionSheetController, AlertController, ModalController, ToastControlle
 
 import { DEFAULT_LABEL, DEFAULT_TAGS } from '@okr/shared-constants';
 import { AvatarInfo } from '@okr/shared-models';
-import { ModelSelectService } from '@okr/shared-feature';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { copyToClipboardDeferred, okrPrompt } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
-import { GuestLinkView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
+import { GuestLinkView, guestErrorOf, InviteUnlistedError, JournalGuestService } from '@okr/travel-journal-data-access';
 import { JournalGuestName, JournalGuestNameModal, NoticeModal } from '@okr/travel-journal-ui';
-import { isEmailShape, journalPersonRows, JournalPersonRow, NoticeFormModel } from '@okr/travel-journal-util';
+import { GuestName, guestLinksWithoutRow, isEmailShape, journalPersonRows, JournalPersonRow, NoticeFormModel, reconciledGuest } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
 import { JournalStore } from './journal.store';
@@ -47,6 +47,9 @@ export class JournalGuestsSheet {
   private readonly toastController = inject(ToastController);
   private readonly modalController = inject(ModalController);
   private readonly alertController = inject(AlertController);
+  private readonly appStore = inject(AppStore);
+  /** The names typed for an email invite in this session, by link url: for a guest whose record is still missing. */
+  private readonly invitedNames = new Map<string, GuestName>();
 
   /**
    * «Gäste benachrichtigen» (plan 8): the server collects what changed since the last notice and proposes a
@@ -84,8 +87,9 @@ export class JournalGuestsSheet {
    * The rows of the «Autoren/Gäste verwalten» modal. Online only — links and emails live behind a callable.
    * Authors: the journal's author list (yourself when nobody was added yet); only co-authors other than the creator
    * and yourself are removable. Guests: a live link of a person who is no longer on the guest list stays visible, so
-   * it can still be blocked. Emails come from `people()`, which lists authors and guests holding a link (ruling R9):
-   * a guest without a link has no email row yet and shows «noch kein Link» rather than the «keine E-Mail» warning.
+   * it can still be blocked: such a person is added to the guest list (spec 1.232 §5.7, `reconcileGuests`). Emails
+   * come from `people()`, which lists authors and guests holding a link (ruling R9): a guest without a link has no
+   * email row yet and shows «noch kein Link» rather than the «keine E-Mail» warning.
    */
   public async rows(journalKey: string, mode: JournalPeopleMode): Promise<JournalPeopleRow[]> {
     if (mode === 'authors') {
@@ -98,13 +102,33 @@ export class JournalGuestsSheet {
     }
     const [linkList, emails] = await Promise.all([this.guestService.links(journalKey), this.guestService.people(journalKey)]);
     const links = new Map(linkList.filter((l) => !l.revokedAt).map((l) => [l.personKey, l]));
-    const guests = [...this.store.guests(journalKey)];
-    for (const personKey of links.keys()) {
-      if (!guests.some((g) => g.key === personKey)) {
-        guests.push({ key: personKey, name1: personKey, name2: '', modelType: 'person', type: '', subType: '', label: personKey });
-      }
-    }
+    const guests = [...this.store.guests(journalKey), ...(await this.reconcileGuests(journalKey, linkList))];
     return journalPersonRows(guests, emails, guests.map((g) => g.key), true).map((row) => ({ ...row, state: this.stateOf(links.get(row.person.key)) }));
+  }
+
+  /**
+   * A live link whose person has no entry in `journal.guests` — an email invite whose link could not be read back,
+   * or an older removal — is added to the guest list, so the author sees the guest and can block the link. Name:
+   * typed in this session, else the person as the client knows it, else «Gast». Returns the added guests; a failed
+   * write still returns the row (the link must stay visible).
+   */
+  private async reconcileGuests(journalKey: string, linkList: GuestLinkView[]): Promise<AvatarInfo[]> {
+    const missing = guestLinksWithoutRow(linkList, this.store.guests(journalKey).map((g) => g.key));
+    const added: AvatarInfo[] = [];
+    for (const personKey of missing) {
+      const url = linkList.find((l) => l.personKey === personKey && !l.revokedAt)?.url ?? '';
+      const person = this.appStore.allPersons().find((p) => p.okey === personKey);
+      const guest = reconciledGuest(personKey, this.invitedNames.get(url),
+        person ? { firstName: person.firstName ?? '', lastName: person.lastName ?? '' } : undefined, this.store.i18n.people_guest_placeholder());
+      try {
+        await this.store.addGuest(journalKey, guest);
+        this.invitedNames.delete(url);
+      } catch (error) {
+        console.warn('journal: a guest with a link could not be added to the guest list', error);
+      }
+      added.push(guest);
+    }
+    return added;
   }
 
   public async isOnline(mode: JournalPeopleMode = 'guests'): Promise<boolean> {
@@ -173,11 +197,19 @@ export class JournalGuestsSheet {
     if (role !== 'confirm' || !data) return;
     try {
       const link = await this.guestService.invite(journalKey, email, data.firstName, data.lastName);
+      this.invitedNames.set(link.url, data); // kept until the guest record is written
       const guest: AvatarInfo = { key: link.personKey, name1: data.firstName, name2: data.lastName, label: DEFAULT_LABEL, modelType: 'person', type: '', subType: '' };
       await this.store.addGuest(journalKey, guest);
+      this.invitedNames.delete(link.url);
       changed();
       await this.share(journalKey, guest, Promise.resolve(link.url));
     } catch (error) {
+      if (error instanceof InviteUnlistedError) {
+        // the invite went out, but no guest record yet: the next guest list adds it with these names
+        this.invitedNames.set(error.url, data);
+        await this.toast(i18n.people_invite_unlisted());
+        return;
+      }
       await showJournalError(this.toastController, i18n, error);
     }
   }

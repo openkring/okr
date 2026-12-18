@@ -485,7 +485,9 @@
     "invite_first_name_ph": "Vorname des Gasts",
     "invite_last_name": "Nachname",
     "invite_last_name_ph": "Nachname des Gasts",
-    "invite_save": "Einladen"
+    "invite_save": "Einladen",
+    "invite_unlisted": "Die Einladung ist verschickt. Öffne die Gästeliste nochmals, damit der Gast erscheint.",
+    "guest_placeholder": "Gast"
   },
   "hero": {
     "day": "Tag {day}"
