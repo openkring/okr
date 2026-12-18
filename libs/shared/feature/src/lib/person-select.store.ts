@@ -6,7 +6,7 @@ import { of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { MembershipCollection, MembershipModel, PersonModel, UserModel } from '@okr/shared-models';
-import { allTermsMatch, chipMatches, DateFormat, getSystemQuery, getTodayStr, isActiveMembership, isAfterDate } from '@okr/shared-util-core';
+import { allTermsMatch, chipMatches, customEntryAllowed, DateFormat, getSystemQuery, getTodayStr, isActiveMembership, isAfterDate, isJournalGuestPerson, PersonCustomAs } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { AppStore } from './app.store';
@@ -35,6 +35,10 @@ export type PersonSelectState = {
   groupKey: string;
   /** Multi-select: rows get a checkbox, nothing is dismissed on tap, and no custom entry is offered. */
   multiple: boolean;
+  /** What the custom row stands for: a name (default) or an email to invite (spec 1.232 §5.7). */
+  customAs: PersonCustomAs;
+  /** List the travel-journal guests created by email (tag JOURNAL_GUEST_TAG); hidden by default. */
+  includeJournalGuests: boolean;
 };
 
 export const personInitialState: PersonSelectState = {
@@ -47,6 +51,8 @@ export const personInitialState: PersonSelectState = {
   excludeKeys: [],
   groupKey: '',
   multiple: false,
+  customAs: 'name',
+  includeJournalGuests: false,
 };
 
 export const PersonSelectStore = signalStore(
@@ -99,12 +105,14 @@ export const PersonSelectStore = signalStore(
     return {
       /**
        * Never offered, on either level: a deceased person, and a technical one (`isSystem`, e.g. the
-       * kiosk tablet's 'Logbuch' person). `?? false` because older documents lack the field.
+       * kiosk tablet's 'Logbuch' person). `?? false` because older documents lack the field. A travel-journal
+       * guest created by email (JOURNAL_GUEST_TAG) only where the caller asks for them (the journal's guest picker).
        */
       persons: computed(() => {
         const excluded = new Set(store.excludeKeys());
+        const guests = store.includeJournalGuests();
         return store.appStore.allPersons().filter((p: PersonModel) =>
-          !p.isDeceased && !(p.isSystem ?? false) && !excluded.has(p.okey));
+          !p.isDeceased && !(p.isSystem ?? false) && !excluded.has(p.okey) && (guests || !isJournalGuestPerson(p.tags)));
       }),
       isLoading: computed(() => store.appStore.isReferenceDataLoading()
         || (store.groupKey().length > 0 && store.groupMembershipsResource.isLoading())),
@@ -175,7 +183,7 @@ export const PersonSelectStore = signalStore(
     showCustomEntry: computed(() =>
       store.allowCustom()
       && !store.multiple()
-      && store.customLabel().length >= MIN_CUSTOM_SEARCH_LENGTH
+      && customEntryAllowed(store.customLabel(), store.customAs(), MIN_CUSTOM_SEARCH_LENGTH)
       && !store.hasExactMatch()
     ),
     /**
@@ -238,6 +246,14 @@ export const PersonSelectStore = signalStore(
 
       setMultiple(multiple: boolean) {
         patchState(store, { multiple });
+      },
+
+      setCustomAs(customAs: PersonCustomAs) {
+        patchState(store, { customAs });
+      },
+
+      setIncludeJournalGuests(includeJournalGuests: boolean) {
+        patchState(store, { includeJournalGuests });
       }
     }
   }),

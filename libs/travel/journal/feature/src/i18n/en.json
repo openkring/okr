@@ -477,7 +477,15 @@
     "no_email": "no email",
     "email_prompt": "Guests need an email address. What is {name}'s?",
     "email_placeholder": "Email address",
-    "email_invalid": "That is not a valid email address."
+    "email_invalid": "That is not a valid email address.",
+    "invite_title": "Invite a guest by email",
+    "invite_email": "Email address",
+    "invite_email_helper": "We send the link to the travel journal to this address.",
+    "invite_first_name": "First name",
+    "invite_first_name_ph": "The guest’s first name",
+    "invite_last_name": "Last name",
+    "invite_last_name_ph": "The guest’s last name",
+    "invite_save": "Invite"
   },
   "hero": {
     "day": "Day {day}"

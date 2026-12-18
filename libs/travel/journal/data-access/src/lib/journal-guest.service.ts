@@ -6,7 +6,7 @@ import { activeFirebaseApp } from '@okr/shared-config';
 
 /**
  * The guest callables of the travel journal (spec 1.113 §7, plan 7): `manageJournalGuest` for the authors
- * (links: list, create, expiry, revoke; notices; people, hasEmail) and `journalGuest` for the guest page, where the link code is the
+ * (links: list, create, expiry, revoke; notices; people, hasEmail; invite, release) and `journalGuest` for the guest page, where the link code is the
  * only credential (view, comment, deleteComment, react, unreact, settings, mute, unmute; like/unlike for old pages only).
  */
 export interface GuestLinkView { personKey: string; url: string; expiresAt: string; revokedAt: string; mutedAt: string }
@@ -112,6 +112,26 @@ export class JournalGuestService {
   /** Whether a person of the tenant has an email (the address itself is never returned); for a guest about to be added. */
   public async hasEmail(journalKey: string, personKey: string): Promise<boolean> {
     return (await this.call<{ hasEmail: boolean }>('manageJournalGuest', { journalKey, action: 'hasEmail', personKey })).hasEmail;
+  }
+
+  /**
+   * Invites a guest named by email alone (spec 1.232 §5.7): the server makes (or, for a vault reader, reuses) a
+   * small person, creates the link and mails it. The answer is the link's url only — it never says whether the
+   * email was known — so the link, with the guest's person key, is read back from `list` by that url.
+   */
+  public async invite(journalKey: string, email: string, firstName: string, lastName: string): Promise<GuestLinkView> {
+    const { link: url } = await this.call<{ link: string }>('manageJournalGuest', { journalKey, action: 'invite', email, firstName, lastName });
+    const link = (await this.links(journalKey)).find((l) => l.url === url);
+    if (!link) throw Object.assign(new Error('invited link not listed'), { code: 'not-found' });
+    return link;
+  }
+
+  /**
+   * Archives a guest person created by `invite` once nothing uses it (spec 1.232 §5.7). The server only does so
+   * when the person's link in THIS journal is already revoked: call it after `revoke`. A kept person is no error.
+   */
+  public async release(journalKey: string, personKey: string): Promise<void> {
+    await this.call<unknown>('manageJournalGuest', { journalKey, action: 'release', personKey });
   }
 
   // ---- guests (link code) ----

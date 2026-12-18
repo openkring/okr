@@ -6,6 +6,8 @@ export * from './lib/journal-comments';
 export * from './lib/journal-feedback.sheet';
 export * from './lib/notice.form';
 export * from './lib/notice.modal';
+export * from './lib/journal-guest-name.form';
+export * from './lib/journal-guest-name.modal';
 export * from './lib/journal-flyover';
 export * from './lib/journal-book-maps';
 export * from './lib/journal-book-styles';

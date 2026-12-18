@@ -16,6 +16,7 @@
     "select": "Person wählen",
     "empty": "Keine Personen gefunden.",
     "custom_use": "als Gast verwenden",
+    "custom_email": "per E-Mail einladen",
     "label": "Person",
     "beyond_members": "Weitere Personen – keine Mitglieder",
     "beyond_accounts": "Weitere Personen – ohne App-Zugang",

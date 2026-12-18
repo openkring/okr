@@ -45,6 +45,8 @@ export class ModelSelectService implements ModelSelector {
         groupKey: options.groupKey ?? '',
         showGroupSelect: options.showGroupSelect,
         lettersOnly: options.lettersOnly ?? false,
+        customAs: options.customAs ?? 'name',
+        includeJournalGuests: options.includeJournalGuests ?? false,
         multiple,
       },
     });
@@ -85,6 +87,10 @@ export class ModelSelectService implements ModelSelector {
     const result = await this.openPersonSelect(selectedTag, allowCustom, membersFirst, options);
     if (!result || result.kind === 'multi') return undefined;
     if (result.kind === 'custom') {
+      // an email to invite (customAs 'email') is not a name: handed back whole in name2, key ''
+      if (options.customAs === 'email') {
+        return { key: '', name1: '', name2: result.label.trim(), label, modelType: 'person', type: '', subType: '' };
+      }
       const parts = normalizeWhitespace(result.label).split(' ');
       const name1 = parts.length > 1 ? parts.slice(0, -1).join(' ') : '';
       const name2 = parts[parts.length - 1] ?? result.label;

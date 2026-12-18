@@ -477,7 +477,15 @@
     "no_email": "keine E-Mail",
     "email_prompt": "Gäste brauchen eine E-Mail-Adresse. Welche hat {name}?",
     "email_placeholder": "E-Mail-Adresse",
-    "email_invalid": "Das ist keine gültige E-Mail-Adresse."
+    "email_invalid": "Das ist keine gültige E-Mail-Adresse.",
+    "invite_title": "Gast per E-Mail einladen",
+    "invite_email": "E-Mail-Adresse",
+    "invite_email_helper": "An diese Adresse schicken wir den Link zum Reisetagebuch.",
+    "invite_first_name": "Vorname",
+    "invite_first_name_ph": "Vorname des Gasts",
+    "invite_last_name": "Nachname",
+    "invite_last_name_ph": "Nachname des Gasts",
+    "invite_save": "Einladen"
   },
   "hero": {
     "day": "Tag {day}"

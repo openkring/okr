@@ -23,6 +23,16 @@ export type PersonSelectOptions = {
   showGroupSelect?: boolean;
   /** The search accepts letters and spaces only (the kiosk crew picker: no digits, no emoji). */
   lettersOnly?: boolean;
+  /**
+   * What the custom row (`allowCustom`) stands for: a typed name (default) or an email to invite — then the row
+   * is offered only for a term shaped like an address and reads «„{email}" per E-Mail einladen» (spec 1.232 §5.7).
+   */
+  customAs?: 'name' | 'email';
+  /**
+   * List the persons created for a travel-journal guest invited by email (tag `JOURNAL_GUEST_TAG`). Default
+   * false: every ordinary picker hides them; the journal's guest picker shows them.
+   */
+  includeJournalGuests?: boolean;
 };
 
 /** What the location picker hands back (mirrors `LocationSelectResult` in `@okr/shared-feature`). */

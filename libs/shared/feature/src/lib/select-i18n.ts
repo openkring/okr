@@ -16,6 +16,7 @@ export const SHARED_FEATURE_I18N_KEYS = {
   person_select: PFX + 'person.select',
   person_empty:  PFX + 'person.empty',
   person_custom_use: PFX + 'person.custom_use',
+  person_custom_email: PFX + 'person.custom_email',
   person_beyond_members: PFX + 'person.beyond_members',
   person_beyond_accounts: PFX + 'person.beyond_accounts',
   person_select_multi: PFX + 'person.select_multi',

@@ -477,7 +477,15 @@
     "no_email": "nessuna e-mail",
     "email_prompt": "Gli ospiti hanno bisogno di un indirizzo e-mail. Qual è quello di {name}?",
     "email_placeholder": "Indirizzo e-mail",
-    "email_invalid": "Questo non è un indirizzo e-mail valido."
+    "email_invalid": "Questo non è un indirizzo e-mail valido.",
+    "invite_title": "Invita un ospite via e-mail",
+    "invite_email": "Indirizzo e-mail",
+    "invite_email_helper": "Inviamo il link al diario di viaggio a questo indirizzo.",
+    "invite_first_name": "Nome",
+    "invite_first_name_ph": "Nome dell’ospite",
+    "invite_last_name": "Cognome",
+    "invite_last_name_ph": "Cognome dell’ospite",
+    "invite_save": "Invita"
   },
   "hero": {
     "day": "Giorno {day}"

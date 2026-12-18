@@ -10,7 +10,8 @@ import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, SelectedBooks } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, CategoryListModel, DefaultLanguage, MembershipCollection, MembershipModel, OrgModel, PersonCollection, PersonModel, PersonModelName, ResourceModel } from '@okr/shared-models';
 import { AlertService, copyToClipboardWithConfirmation, getCcEmailAddresses, getMainEmailAddresses, lazyService, navigateByUrl, showToast } from '@okr/shared-util-angular';
-import { chipMatches, debugItemLoaded, pickCurrentFavoritePostal, getSystemQuery, hasRole, isPerson, nameMatches, PHOTO_USAGE_ALL, photoUsageMatches, chatBlockedAlertMessage, isChatBlockedError } from '@okr/shared-util-core';
+import { chipMatches, debugItemLoaded, pickCurrentFavoritePostal, getSystemQuery, hasRole, isPerson, nameMatches, PHOTO_USAGE_ALL, photoUsageMatches, chatBlockedAlertMessage, isChatBlockedError, isJournalGuestPerson } from '@okr/shared-util-core';
+import { JOURNAL_GUEST_TAG } from '@okr/shared-constants';
 import { EmailAddressesModal, MapViewModal, openReport } from '@okr/shared-ui';
 import { openBulkEmailFlow, toVersandRecipients } from '@okr/content-pdf-template-feature';
 import { Languages } from '@okr/shared-categories';
@@ -76,7 +77,10 @@ export const PersonStore = signalStore(
 
   withComputed((state) => {
     return {
-      persons: computed(() => state.appStore.allPersons()),
+      // a travel-journal guest created by email (JOURNAL_GUEST_TAG, spec 1.232 §5.7) is no club person: listed only when
+      // that tag is the chosen filter
+      persons: computed(() => state.selectedTag() === JOURNAL_GUEST_TAG ? state.appStore.allPersons()
+        : state.appStore.allPersons().filter((person: PersonModel) => !isJournalGuestPerson(person.tags))),
       // the books a scoped external id (bexio contact) can name: the ones this user can see (treasurers) plus the
       // app's default books. Never the app tenant — the books are not the deployment (accountingTenantId ≠ tenantId).
       accountingTenantIds: computed(() => [...new Set([...state.selectedBooks.available(), state.appStore.appConfig().defaultAccountingTenantId ?? ''])].filter((id) => id !== '')),

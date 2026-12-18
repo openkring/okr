@@ -11,6 +11,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n, EmptyList, Header, Spinner,
 
 import { AvatarPipe } from '@okr/avatar-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
+import { PersonCustomAs } from '@okr/shared-util-core';
 
 import { PersonSelectStore } from './person-select.store';
 
@@ -89,7 +90,7 @@ const PAGE_SIZE = 50;
               <ion-icon src="{{ 'edit' | svgIcon }}" slot="start" />
               <ion-label>
                 <h3>„{{ store.customLabel() }}"</h3>
-                <p>{{ store.i18n.person_custom_use() }}</p>
+                <p>{{ store.customAs() === 'email' ? store.i18n.person_custom_email() : store.i18n.person_custom_use() }}</p>
               </ion-label>
             </ion-item>
           </ion-list>
@@ -167,6 +168,10 @@ export class PersonSelectModal {
    * preselected, hidden otherwise — so existing single-select callers look unchanged.
    */
   public showGroupSelect = input<boolean | undefined>(undefined);
+  /** What the custom row stands for (PersonSelectOptions.customAs): a name, or an email to invite. */
+  public customAs = input<PersonCustomAs>('name');
+  /** List the travel-journal guests created by email (PersonSelectOptions.includeJournalGuests). */
+  public includeJournalGuests = input<boolean>(false);
 
   protected searchTerm = linkedSignal(() => this.store.searchTerm());
   protected memberSection = computed(() => this.store.memberSection() ?? []);
@@ -237,6 +242,12 @@ export class PersonSelectModal {
     });
     effect(() => {
       this.store.setMultiple(this.multiple());
+    });
+    effect(() => {
+      this.store.setCustomAs(this.customAs());
+    });
+    effect(() => {
+      this.store.setIncludeJournalGuests(this.includeJournalGuests());
     });
   }
 

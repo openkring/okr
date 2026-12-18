@@ -16,6 +16,7 @@ export * from './lib/journal-map.util';
 export * from './lib/journal-story.util';
 export * from './lib/journal-guest-section.util';
 export * from './lib/journal-forms.util';
+export * from './lib/journal-guest-name.validations';
 export * from './lib/journal-i18n';
 export * from './lib/journal-menu.util';
 export * from './lib/journal-video.util';

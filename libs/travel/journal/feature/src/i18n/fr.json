@@ -477,7 +477,15 @@
     "no_email": "pas d’e-mail",
     "email_prompt": "Les invités ont besoin d’une adresse e-mail. Quelle est celle de {name} ?",
     "email_placeholder": "Adresse e-mail",
-    "email_invalid": "Ce n’est pas une adresse e-mail valide."
+    "email_invalid": "Ce n’est pas une adresse e-mail valide.",
+    "invite_title": "Inviter un invité par e-mail",
+    "invite_email": "Adresse e-mail",
+    "invite_email_helper": "Nous envoyons le lien vers le carnet de voyage à cette adresse.",
+    "invite_first_name": "Prénom",
+    "invite_first_name_ph": "Prénom de l’invité",
+    "invite_last_name": "Nom",
+    "invite_last_name_ph": "Nom de l’invité",
+    "invite_save": "Inviter"
   },
   "hero": {
     "day": "Jour {day}"

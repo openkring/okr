@@ -16,6 +16,7 @@
     "select": "Seleccionar persona",
     "empty": "No se encontraron personas.",
     "custom_use": "usar como invitado",
+    "custom_email": "invitar por correo electrónico",
     "label": "Persona",
     "beyond_members": "Otras personas: no son socios",
     "beyond_accounts": "Otras personas: sin acceso a la app",

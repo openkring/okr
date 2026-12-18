@@ -43,6 +43,7 @@ export * from './lib/mail-target.util';
 export * from './lib/mail-picture.util';
 export * from './lib/popover.util';
 export * from './lib/membership.util';
+export * from './lib/person-select.util';
 export * from './lib/photo-declaration.util';
 export * from './lib/query.util';
 export * from './lib/rank.util';

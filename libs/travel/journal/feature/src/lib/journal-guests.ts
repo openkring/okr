@@ -4,12 +4,13 @@ import { Network } from '@capacitor/network';
 import { Share } from '@capacitor/share';
 import { ActionSheetController, AlertController, ModalController, ToastController } from '@ionic/angular';
 
+import { DEFAULT_LABEL, DEFAULT_TAGS } from '@okr/shared-constants';
 import { AvatarInfo } from '@okr/shared-models';
 import { ModelSelectService } from '@okr/shared-feature';
 import { copyToClipboardDeferred, okrPrompt } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { GuestLinkView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
-import { NoticeModal } from '@okr/travel-journal-ui';
+import { JournalGuestName, JournalGuestNameModal, NoticeModal } from '@okr/travel-journal-ui';
 import { isEmailShape, journalPersonRows, JournalPersonRow, NoticeFormModel } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
@@ -130,11 +131,14 @@ export class JournalGuestsSheet {
    * Adds a guest (spec 1.154 §9, rulings R10/R14): person picker → does the person have an email? → if not, ask for
    * one (cancel = nobody is added) → the link, created with that email → only then the guest record → the link
    * through the share sheet. A failed link adds nobody (the guest is added only once an email exists).
+   * The picker also takes a typed email (spec 1.232 §5.7): see `inviteByEmail`.
    */
   public async add(journalKey: string, changed: () => void): Promise<void> {
     const i18n = this.store.i18n;
-    const person = await this.modelSelectService.selectPersonAvatar();
-    if (!person?.key) return; // cancelled, or a free-text name without a person
+    const person = await this.modelSelectService.selectPersonAvatar(DEFAULT_TAGS, DEFAULT_LABEL, true, true,
+      { customAs: 'email', includeJournalGuests: true });
+    if (!person) return; // cancelled
+    if (!person.key) return this.inviteByEmail(journalKey, person.name2, changed);
     try {
       let email: string | undefined;
       if (!(await this.guestService.hasEmail(journalKey, person.key))) {
@@ -151,6 +155,28 @@ export class JournalGuestsSheet {
       await this.store.addGuest(journalKey, person);
       changed();
       await this.share(journalKey, person, Promise.resolve(link.url));
+    } catch (error) {
+      await showJournalError(this.toastController, i18n, error);
+    }
+  }
+
+  /**
+   * A guest named by email alone (spec 1.232 §5.7): the name modal → `invite` (the server makes or reuses a small
+   * person, links and mails it) → the guest record with the person key read back from the link list → the link
+   * through the share sheet, as for a picked person. Closing the modal invites nobody.
+   */
+  private async inviteByEmail(journalKey: string, email: string, changed: () => void): Promise<void> {
+    const i18n = this.store.i18n;
+    const modal = await this.modalController.create({ component: JournalGuestNameModal, componentProps: { email } });
+    await modal.present();
+    const { data, role } = await modal.onWillDismiss<JournalGuestName>();
+    if (role !== 'confirm' || !data) return;
+    try {
+      const link = await this.guestService.invite(journalKey, email, data.firstName, data.lastName);
+      const guest: AvatarInfo = { key: link.personKey, name1: data.firstName, name2: data.lastName, label: DEFAULT_LABEL, modelType: 'person', type: '', subType: '' };
+      await this.store.addGuest(journalKey, guest);
+      changed();
+      await this.share(journalKey, guest, Promise.resolve(link.url));
     } catch (error) {
       await showJournalError(this.toastController, i18n, error);
     }
@@ -277,7 +303,10 @@ export class JournalGuestsSheet {
                 // only «no live link» means there is nothing to block; anything else must not look like success
                 if (guestErrorOf(error).code !== 'not-found') throw error;
               }
-              if (remove) await this.store.removeGuest(journalKey, guest.key);
+              if (remove) {
+                await this.store.removeGuest(journalKey, guest.key);
+                void this.release(journalKey, guest.key);
+              }
               changed();
             } catch (error) {
               await showJournalError(this.toastController, i18n, error);
@@ -288,6 +317,18 @@ export class JournalGuestsSheet {
       ],
     });
     await sheet.present();
+  }
+
+  /**
+   * After a guest was removed (link revoked, record gone): the server archives a person `invite` created once
+   * nothing uses it (spec 1.232 §5.7). Never blocks or undoes the removal — a failure is only logged.
+   */
+  private async release(journalKey: string, personKey: string): Promise<void> {
+    try {
+      await this.guestService.release(journalKey, personKey);
+    } catch (error) {
+      console.warn('journal: the removed guest could not be released', error);
+    }
   }
 
   private async toast(message: string): Promise<void> {

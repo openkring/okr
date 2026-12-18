@@ -477,7 +477,15 @@
     "no_email": "sin correo",
     "email_prompt": "Los invitados necesitan una dirección de correo. ¿Cuál es la de {name}?",
     "email_placeholder": "Dirección de correo",
-    "email_invalid": "Esa no es una dirección de correo válida."
+    "email_invalid": "Esa no es una dirección de correo válida.",
+    "invite_title": "Invitar a un invitado por correo",
+    "invite_email": "Dirección de correo",
+    "invite_email_helper": "Enviamos el enlace al diario de viaje a esta dirección.",
+    "invite_first_name": "Nombre",
+    "invite_first_name_ph": "Nombre del invitado",
+    "invite_last_name": "Apellido",
+    "invite_last_name_ph": "Apellido del invitado",
+    "invite_save": "Invitar"
   },
   "hero": {
     "day": "Día {day}"
