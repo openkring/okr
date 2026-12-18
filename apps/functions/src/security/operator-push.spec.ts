@@ -279,3 +279,27 @@ describe('notifyOperators failures', () => {
     expect(health()).toBeUndefined();
   });
 });
+
+describe('pushBodyOf: activity and trigger types', () => {
+  const body = (over: Partial<SecurityEventModel>) => pushBodyOf(event(over), 'Anna Muster');
+  it('words the new event types', () => {
+    expect(body({ type: 'paymentFraud' })).toBe('Mögliche Zahlungsumleitung: Anna Muster');
+    expect(body({ type: 'massMailing', count: 120 })).toBe('Massenversand an 120 Empfänger: Anna Muster');
+    expect(body({ type: 'massDelete', count: 31 })).toBe('Viele Löschungen: 31 in einer Stunde, Anna Muster');
+    expect(body({ type: 'persistence' })).toBe('Neuer Zugang eingerichtet: Anna Muster');
+    expect(body({ type: 'vaultProbe' })).toBe('Mehrere falsche Tresor-Passwörter: Anna Muster');
+  });
+  it('words export, role, credential and admin events', () => {
+    for (const type of ['export', 'exportBurst', 'exportAfterSuspicious'] as const) {
+      expect(body({ type, count: 800 })).toBe('Datenexport: Anna Muster, 800 Zeilen');
+    }
+    for (const type of ['roleChanged', 'groupAdminChanged'] as const) {
+      expect(body({ type, details: { target: 'g1' } })).toBe('Rollen geändert bei g1: Anna Muster');
+    }
+    expect(body({ type: 'credentialChanged' })).toBe('Zugangsdaten geändert: Anna Muster');
+    expect(body({ type: 'adminAction', details: { action: 'impersonate' } })).toBe('Admin-Aktion impersonate: Anna Muster');
+  });
+  it('falls back to the login name for wer', () => {
+    expect(pushBodyOf(event({ type: 'persistence', loginName: 'x@y.ch' }), '')).toBe('Neuer Zugang eingerichtet: x@y.ch');
+  });
+});

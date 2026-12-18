@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BURST_RULE_IDS } from './burst-rules';
 import { HEALTH_RULE_IDS, HEALTH_RULE_SCORE } from './health-rules';
-import { SECURITY_EVENT_I18N_FLAT_KEYS, SECURITY_EVENT_I18N_KEYS } from './security-event-i18n';
+import { SECURITY_EVENT_I18N_FLAT_KEYS, SECURITY_EVENT_I18N_KEYS, SECURITY_EVENT_TYPES, SECURITY_RULE_LABEL_IDS } from './security-event-i18n';
 import { SESSION_RULE_IDS } from './security-rules';
 
 const LANGS = ['de', 'en', 'fr', 'es', 'it'];
@@ -42,5 +42,13 @@ describe('security rule labels', () => {
   it.each(LANGS)('%s has a non-empty label for every rule', (lang) => {
     const bundle = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', `${lang}.json`), 'utf8')) as { rule: Record<string, string> };
     for (const id of ids) expect(bundle.rule[id]?.trim(), `${lang}.rule.${id}`).toBeTruthy();
+  });
+
+  it.each(LANGS)('%s labels every event type and rule id (incl. activity and trigger rules)', (lang) => {
+    const bundle = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', `${lang}.json`), 'utf8')) as { type: Record<string, string>; rule: Record<string, string> };
+    for (const t of SECURITY_EVENT_TYPES) expect(bundle.type[t]?.trim(), `${lang}.type.${t}`).toBeTruthy();
+    for (const id of SECURITY_RULE_LABEL_IDS) expect(bundle.rule[id]?.trim(), `${lang}.rule.${id}`).toBeTruthy();
+    for (const t of ['paymentFraud', 'massMailing', 'massDelete', 'persistence', 'vaultProbe']) expect(SECURITY_EVENT_TYPES as readonly string[]).toContain(t);
+    for (const id of ['exportBurst', 'vaultProbe', 'securityConfig']) expect(SECURITY_RULE_LABEL_IDS as readonly string[]).toContain(id);
   });
 });

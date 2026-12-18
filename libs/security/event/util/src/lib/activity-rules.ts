@@ -12,7 +12,7 @@ export type AdminAction =
   | 'impersonate' | 'setPassword' | 'createLogin' | 'updateLogin' | 'deleteLogin' | 'swapLoginEmail'
   | 'setLoginId' | 'syncAccount' | 'resetMailByAdmin' | 'listUsers' | 'securityConfig';
 
-type ActivityRuleId = ExportRuleId | RoleRuleId | CredentialRuleId | AdminRuleId;
+export type ActivityRuleId = ExportRuleId | RoleRuleId | CredentialRuleId | AdminRuleId;
 
 /** Each id once (impersonatedSensitive belongs to export and credential rules). Order = evaluation and output order within a group. */
 export const ACTIVITY_RULE_IDS: readonly ActivityRuleId[] = [

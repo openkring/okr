@@ -28,6 +28,11 @@ export type SecurityEventType =
   | 'stepUpFailed'
   | 'adminAction'
   | 'callDenied'
+  | 'paymentFraud'
+  | 'massMailing'
+  | 'massDelete'
+  | 'persistence'
+  | 'vaultProbe'
   | 'detectionDown'; // the watchdog: the detection itself stopped or cannot push
 
 /** Per-tenant security settings (`AppConfig.security`). Absent = defaults. */

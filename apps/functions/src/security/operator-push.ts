@@ -88,11 +88,25 @@ export function pushBodyOf(event: SecurityEventModel, personName: string): strin
     case 'enumeration': return `Jemand probiert Anmeldenamen aus: ${event.count} unbekannte Namen, ${werOf(event, personName)}`;
     case 'resetBurst': return `Viele Passwort-Rücksetzungen: ${event.count} Anfragen, ${werOf(event, personName)}`;
     case 'rejectedBurst': return `Ungewöhnlich viele abgewiesene Anfragen: ${event.count} in einer Stunde`;
+    case 'paymentFraud': return `Mögliche Zahlungsumleitung: ${wer(event, personName)}`;
+    case 'massMailing': return `Massenversand an ${event.count ?? 0} Empfänger: ${wer(event, personName)}`;
+    case 'massDelete': return `Viele Löschungen: ${event.count ?? 0} in einer Stunde, ${wer(event, personName)}`;
+    case 'persistence': return `Neuer Zugang eingerichtet: ${wer(event, personName)}`;
+    case 'vaultProbe': return `Mehrere falsche Tresor-Passwörter: ${wer(event, personName)}`;
+    case 'export': case 'exportBurst': case 'exportAfterSuspicious': return `Datenexport: ${wer(event, personName)}, ${event.count ?? 0} Zeilen`;
+    case 'roleChanged': case 'groupAdminChanged': return `Rollen geändert bei ${tidy(event.details?.['target'] ?? '') || 'unbekannt'}: ${wer(event, personName)}`;
+    case 'credentialChanged': return `Zugangsdaten geändert: ${wer(event, personName)}`;
+    case 'adminAction': return `Admin-Aktion ${tidy(event.details?.['action'] ?? '') || 'unbekannt'}: ${wer(event, personName)}`;
     case 'detectionDown': return event.rules.includes('overload')
       ? 'Die Sicherheitsüberwachung war überlastet, einzelne Vorgänge wurden nicht geprüft'
       : 'Die Sicherheitsüberwachung läuft nicht mehr';
     default: return sessionBodyOf(event, personName || event.loginName || 'ein unbekanntes Konto');
   }
+}
+
+/** The actor of an activity finding: the person, else the login name, else a generic phrase (never the uid). */
+function wer(event: SecurityEventModel, personName: string): string {
+  return tidy(personName) || tidy(event.loginName ?? '') || 'ein unbekanntes Konto';
 }
 
 function sessionBodyOf(event: SecurityEventModel, personName: string): string {
