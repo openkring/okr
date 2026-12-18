@@ -15,6 +15,7 @@ export * from './lib/menu-outline.util';
 export * from './lib/plan-summary.util';
 export * from './lib/menu-ownership.util';
 export * from './lib/menu-seed.util';
+export * from './lib/menu-companion.util';
 export * from './lib/root-menu.util';
 export * from './lib/tenant-scope.util';
 export * from './lib/core-bootstrap.util';

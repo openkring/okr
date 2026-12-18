@@ -65,3 +65,21 @@ test('a menu shared by a migrating and a staying tenant is refused', () => {
   const mixed = [...live, doc('shared-sub', 'shared-sub', 'sub', ['bka', 'kwa'], ['diary'])];
   assert.throws(() => planTravelMenu(mixed), /resolve by hand/);
 });
+
+test('Strecke aufzeichnen stays with the Logbuch and does not count towards «Reisen»', () => {
+  const docs = [
+    doc('main_okr', 'main_okr', 'main', ['okr'], ['home', 'logbuch', 'flighttracker', 'trip-tracker', 'diary', 'version']),
+    doc('logbuch', 'logbuch', 'navigate', ['okr']),
+    doc('flighttracker', 'flighttracker', 'navigate', ['okr']),
+    doc('trip-tracker', 'trip-tracker', 'navigate', ['okr']),
+    doc('diary', 'diary', 'navigate', ['okr']),
+  ];
+  const { parent, strip } = planTravelMenu(docs);
+  assert.deepEqual(parent.menuItems, ['diary', 'journal', 'trip-tracker', 'flighttracker'].filter((n) => docs.some((d) => d.name === n)));
+  assert.deepEqual(parent.tenants, ['okr']);
+  assert.deepEqual(strip.find((s) => s.id === 'main_okr').to, ['home', 'logbuch', 'travel-menu', 'trip-tracker', 'version']);
+  // with only the flight tracker left besides it, nothing happens
+  const one = planTravelMenu(docs.map((d) => d.id === 'main_okr' ? { ...d, menuItems: ['home', 'logbuch', 'flighttracker', 'trip-tracker'] } : d));
+  assert.equal(one.parent, null);
+  assert.deepEqual(one.strip, []);
+});

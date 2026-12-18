@@ -1023,10 +1023,11 @@ const tracker: FeatureBlock = {
   dependsOn: [],
   collections: [],
   menu: [
-    // Under «Reisen» (`travelMenuParent`, 2026-12-18); before that a root row. The key keeps its old `trip-`
-    // prefix: live `menuItems` docs and parents reference it by name.
+    // Under «Reisen» (`travelMenuParent`, 2026-12-18); before that a root row. `goesWith: 'logbuch'`: a tenant
+    // whose menus list the Logbuch (scs: `sport-menu`) gets the row right after it instead, and no «Reisen» for
+    // it alone. The key keeps its old `trip-` prefix: live `menuItems` docs and parents reference it by name.
     travelMenuParent([
-      { key: 'trip-tracker', name: 'trip-tracker', url: '/tracker', action: 'navigate', roleNeeded: 'registered', icon: 'track', label: '@item.trip-tracker' },
+      { key: 'trip-tracker', name: 'trip-tracker', url: '/tracker', action: 'navigate', roleNeeded: 'registered', icon: 'track', label: '@item.trip-tracker', goesWith: 'logbuch' },
     ]),
   ],
 };

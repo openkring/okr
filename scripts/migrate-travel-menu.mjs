@@ -8,6 +8,8 @@
  * tracker), nor reorder. AFTER the release (the label `@item.travel-menu` must be live — `assertMenuLabelsLive`):
  *   1. `menuItems/travel-menu`: created / extended — tenants = every tenant whose own menus list at least
  *      MIN_ROWS (2) of the rows, children in TRAVEL_ORDER. A tenant with one row keeps it where it is.
+ *      A row in GOES_WITH stays next to its companion when the tenant's menus list it («Strecke aufzeichnen»
+ *      goes with the Logbuch) and does not count.
  *   2. every other live `sub`/`main` doc of those tenants loses the moved rows.
  *   3. `main_<tenant>` gets `travel-menu` where the first moved root row was, else before `tools-menu`, else
  *      before `version`, else at the end.
@@ -40,6 +42,8 @@ export const DUPLICATES = ['tracker'];
  * sense (scs keeps «Strecke aufzeichnen» in its `sport-menu`, owner ruling 2026-12-18).
  */
 export const MIN_ROWS = 2;
+/** Same as `goesWith` in the catalogue: a row whose companion the tenant's menus list stays next to it. */
+export const GOES_WITH = { 'trip-tracker': 'logbuch' };
 
 /**
  * Pure plan over the live, non-archived menu docs: `[{ id, name, action, tenants, menuItems }]`.
@@ -54,7 +58,8 @@ export function planTravelMenu(docs) {
   const listed = (tenant) => docs
     .filter((d) => (d.action === 'main' || d.action === 'sub') && (d.tenants ?? []).includes(tenant))
     .flatMap((d) => d.menuItems ?? []);
-  const rowsOf = (tenant) => TRAVEL_ORDER.filter((n) => listed(tenant).includes(n));
+  const staysWithCompanion = (tenant, n) => !!GOES_WITH[n] && listed(tenant).includes(GOES_WITH[n]);
+  const rowsOf = (tenant) => TRAVEL_ORDER.filter((n) => listed(tenant).includes(n) && !staysWithCompanion(tenant, n));
   const moved = (n) => TRAVEL_ORDER.includes(n) || DUPLICATES.includes(n);
   const roots = docs.filter((d) => d.action === 'main' && d.id === `main_${(d.tenants ?? [])[0]}`);
   const tenants = roots.map((r) => r.tenants[0]).filter((t) => rowsOf(t).length >= MIN_ROWS).sort();
@@ -90,12 +95,13 @@ export function planTravelMenu(docs) {
     }
     const isRoot = roots.includes(d);
     const wantsParent = isRoot && tenants.includes(d.tenants[0]) && !from.includes(PARENT);
-    if (!from.some((n) => moved(n)) && !wantsParent) continue;
-    const to = from.filter((n) => !moved(n));
+    if (!from.some((n) => moved(n) && !(d.tenants ?? []).every((t) => staysWithCompanion(t, n))) && !wantsParent) continue;
+    const keeps = (n) => (d.tenants ?? []).every((t) => staysWithCompanion(t, n));
+    const to = from.filter((n) => !moved(n) || keeps(n));
     if (wantsParent) {
-      const firstMoved = from.findIndex((n) => moved(n));
+      const firstMoved = from.findIndex((n) => moved(n) && !keeps(n));
       const before = (key) => to.indexOf(key);
-      let at = firstMoved >= 0 ? from.slice(0, firstMoved).filter((n) => !moved(n)).length : -1;
+      let at = firstMoved >= 0 ? from.slice(0, firstMoved).filter((n) => !moved(n) || keeps(n)).length : -1;
       if (at < 0) at = before('tools-menu');
       if (at < 0) at = before('version');
       if (at < 0) at = to.length;

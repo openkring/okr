@@ -666,6 +666,43 @@ describe('planEnableBlock', () => {
     expect(writes.map(w => w.ref.id)).toContain('calevent-all');
   });
 
+  // owner ruling 2026-12-18: «Strecke aufzeichnen» goes with the Logbuch (`goesWith`).
+  const TRAVEL_CATALOGUE: FeatureBlock[] = [
+    ...TEST_CATALOGUE,
+    block('tracker', { menu: [menuSpec({ key: 'travel-menu', url: '', action: 'sub', children: [
+      menuSpec({ key: 'trip-tracker', url: '/tracker', goesWith: 'logbuch' }),
+    ] })] }),
+  ];
+
+  it('places a goesWith row right after its companion and creates no carrier submenu', async () => {
+    const db = fakeDb({
+      menuItems: [
+        { id: 'main_scs', name: 'main_scs', action: 'main', tenants: ['scs'], menuItems: ['sport-menu', 'version'], isArchived: false },
+        { id: 'sport-menu', name: 'sport-menu', action: 'sub', tenants: ['scs'], menuItems: ['logbuch', 'weather'], isArchived: false },
+        { id: 'logbuch', name: 'logbuch', action: 'navigate', tenants: ['scs'], isArchived: false },
+      ],
+      'app-config': [{ id: 'scs', enabledFeatures: [] }],
+    });
+    const { writes } = await planEnableBlock(
+      run(db), TRAVEL_CATALOGUE, [], 'scs', 'uid1', 'tracker', ['travel-menu', 'trip-tracker']);
+    const ids = writes.filter(w => w.ref.parent.id === 'menuItems').map(w => w.ref.id);
+    expect(ids).toContain('trip-tracker');
+    expect(ids).not.toContain('travel-menu');
+    expect(writes.find(w => w.ref.id === 'sport-menu')?.data['menuItems']).toEqual(['logbuch', 'trip-tracker', 'weather']);
+    expect(writes.find(w => w.ref.id === 'main_scs')).toBeUndefined();
+  });
+
+  it('keeps a goesWith row at its declared place without the companion', async () => {
+    const db = fakeDb({
+      menuItems: [{ id: 'main_bka', name: 'main_bka', action: 'main', tenants: ['bka'], menuItems: ['version'], isArchived: false }],
+      'app-config': [{ id: 'bka', enabledFeatures: [] }],
+    });
+    const { writes } = await planEnableBlock(
+      run(db), TRAVEL_CATALOGUE, [], 'bka', 'uid1', 'tracker', ['travel-menu', 'trip-tracker']);
+    expect(writes.find(w => w.ref.id === 'travel-menu')?.data['menuItems']).toEqual(['trip-tracker']);
+    expect(writes.find(w => w.ref.id === 'main_bka')?.data['menuItems']).toEqual(['travel-menu', 'version']);
+  });
+
   it('rejects an unknown block id', async () => {
     const db = fakeDb({ menuItems: [], 'app-config': [{ id: 'scs', enabledFeatures: [] }] });
     await expect(planEnableBlock(run(db), TEST_CATALOGUE, [], 'scs', 'uid1', 'nope', []))

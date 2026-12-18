@@ -10,10 +10,11 @@ import {
   type FeatureEvent, type MenuItemModel,
 } from '@okr/shared-models';
 import {
-  blockOwnersOfMenuKey, coreBootstrapBlocks, holdersOf, indexMenuDocsByName, isFieldPinned, menuSpecNames, planMenuOps,
+  blockOwnersOfMenuKey, coreBootstrapBlocks, holdersOf, indexMenuDocsByName, insertAfterCompanion, isFieldPinned,
+  isListedInMenus, menuSpecNames, planCompanionPlacement, planMenuOps,
   planRootMenuOp, resolveAvailability, resolveWithDeps, STRUCTURAL_FIELDS, withoutPin, withPin,
   type ApplyFeatureResponse, type ApplyPlanPreview, type FeatureBlock, type FeatureIntent,
-  type FeatureRollout,
+  type CompanionPlacement, type FeatureRollout,
   type MenuNameCollision, type MenuOp, type MenuSpec, type PlanEntry, type StructuralField,
 } from '@okr/tenant-util';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
@@ -359,7 +360,9 @@ function planRowsOfBlock(
     const children = (spec.children ?? []).map(prune).filter((s): s is MenuSpec => !!s);
     return { ...spec, children };
   };
-  const specs = block.menu.map(prune).filter((s): s is MenuSpec => !!s);
+  // A row with `goesWith` whose companion this tenant already shows lands next to it, not under its parent.
+  const { specs, placed } = planCompanionPlacement(
+    block.menu.map(prune).filter((s): s is MenuSpec => !!s), tenantId, existing);
 
   const ops: MenuOp[] = [];
   for (const spec of specs) {
@@ -371,6 +374,7 @@ function planRowsOfBlock(
       ops.push({ ...op, blockId: op.blockId ?? block.id });
     }
   }
+  for (const placement of placed) ops.push(...planPlacedRow(placement, tenantId, existing, block.id));
 
   // Only a `navigate` or `sub` top-level spec belongs in a tenant's root nav — `context`
   // wrappers attach via the `:contextMenuName` route param and carry no url/label, and
@@ -541,6 +545,31 @@ function locateSpec(specs: MenuSpec[], key: string): SpecLocation | undefined {
 }
 
 /**
+ * The ops for a row placed next to its companion (`planCompanionPlacement`): the row's own doc (created or
+ * extended, never rewritten — `planMenuOps`) and the host menu, which gets the key right after the companion.
+ * Folds each op into `existing`, like the callers do.
+ */
+function planPlacedRow(
+  placement: CompanionPlacement, tenantId: string, existing: Map<string, MenuItemModel>, blockId: string,
+): MenuOp[] {
+  const ops: MenuOp[] = [];
+  const fold = (op: MenuOp): void => {
+    existing.set(op.key, { ...(existing.get(op.key) ?? ({ okey: op.docId } as MenuItemModel)), ...op.fields });
+    ops.push({ ...op, blockId: op.blockId ?? blockId });
+  };
+  planMenuOps([placement.spec], tenantId, existing).forEach(fold);
+  // Already in one of the tenant's menus (wherever an admin put it): never a second copy.
+  if (isListedInMenus(placement.spec.key, tenantId, existing)) return ops;
+  const host = existing.get(placement.host.name) ?? placement.host;
+  const items = host.menuItems ?? [];
+  const next = insertAfterCompanion(items, placement.spec.key, placement.companion);
+  if (next !== items) {
+    fold({ key: host.name, docId: host.okey, op: 'update-structure', fields: { menuItems: next } });
+  }
+  return ops;
+}
+
+/**
  * Plan the requested rows of one block BY KEY — the `addMenuRows` half of `planRowsOfBlock`.
  *
  * `planRowsOfBlock` starts from a block's TOP-LEVEL specs, which is right when a block is
@@ -586,7 +615,16 @@ function planRowsByKey(
     // re-derive the same ops against an already-folded snapshot.
     if (found.ancestors.some(a => wanted.has(a))) continue;
 
-    for (const op of planMenuOps([prune(found.spec)], tenantId, existing)) {
+    // The row (or a requested child of it) goes next to its companion for this tenant.
+    const split = planCompanionPlacement([prune(found.spec)], tenantId, existing);
+    for (const placement of split.placed) {
+      const placedOps = planPlacedRow(placement, tenantId, existing, block.id);
+      ops.push(...placedOps);
+      if (placedOps.length > 0) planned.add(placement.spec.key);
+    }
+    if (split.specs.length === 0) continue;
+
+    for (const op of planMenuOps(split.specs, tenantId, existing)) {
       existing.set(op.key, {
         ...(existing.get(op.key) ?? ({ okey: op.docId } as MenuItemModel)),
         ...op.fields,

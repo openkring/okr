@@ -49,6 +49,14 @@ export interface MenuSpec {
    */
   iconAlt?: string;
   labelAlt?: string;
+  /**
+   * Key of a companion row this row belongs next to (owner ruling 2026-12-18: «Strecke aufzeichnen» goes with
+   * the Logbuch). When the picker plans this row for a tenant whose own menus already list the companion, the
+   * row lands right after it in that menu instead of under its declared parent (`planCompanionPlacement`,
+   * menu-companion.util.ts). Without the companion the declared place applies. The picker never moves a row
+   * the tenant already has.
+   */
+  goesWith?: string;
   children?: MenuSpec[];
 }
 
