@@ -119,10 +119,11 @@ describe('securityUserWritten', () => {
     expect(raised()[0].fields.details).toMatchObject({ by: 'admin1', authType: 'unknown' });
   });
 
-  it('a candidate user without a users doc scores 0', async () => {
+  it('a candidate user without a users doc is still scored, and flagged', async () => {
     await handleUserWritten(ev({ uid: 'u2' }, { roles: {} }, { roles: { admin: true } }, 'unknown', 'ghost'));
-    expect(raised()[0]).toMatchObject({ rules: [], score: 0 });
-    expect(raised()[0].fields.details).toMatchObject({ by: 'unknown:ghost' });
+    expect(raised()[0]).toMatchObject({ rules: ['roleGrantPriv'], score: 40 });
+    expect(raised()[0].fields.details).toMatchObject({ by: 'ghost', writerNoUserDoc: 'true' });
+    expect(activities()[0].details).not.toHaveProperty('writerNoUserDoc');
   });
 
   it("a service account creating an account with only 'registered' records but raises nothing", async () => {
@@ -198,6 +199,14 @@ describe('securityAppConfigWritten', () => {
       before: '{"alertSeverity":"medium","allowedCountries":["CH"]}',
       after: '{"alertSeverity":"medium","allowedCountries":["CH","US"]}',
     });
+  });
+
+  it('a redelivered app-config event records and raises once', async () => {
+    const e = ev({ id: 'scs' }, { security: { alertSeverity: 'high' } }, { security: { alertSeverity: 'low' } }, 'app_user', 'admin1', 'evt-9');
+    await handleAppConfigWritten(e);
+    await handleAppConfigWritten(e);
+    expect(activities().filter((a) => a.type === 'adminAction')).toHaveLength(1);
+    expect(raised()).toHaveLength(1);
   });
 
   it('logs only allowedCountries and alertSeverity', async () => {

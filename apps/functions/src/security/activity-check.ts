@@ -46,6 +46,8 @@ export interface ActorContext {
   takeoverWithin24h: boolean;
   /** the actor's last 90 days, newest first, at most 500 (before this one) */
   activities: SecurityActivityModel[];
+  /** false when users/{uid} does not exist; absent without a uid or when the read failed */
+  userExists?: boolean;
 }
 
 export interface Decision {
@@ -53,6 +55,8 @@ export interface Decision {
   rules: string[];
   score: number;
   raise: boolean;
+  /** added to the raised event's details (not to the activity, recorded before the decision) */
+  details?: Record<string, string>;
 }
 
 /** An activity to check: `count` (rows, deleted docs) goes onto the event only and is not stored on the activity. */
@@ -68,9 +72,9 @@ async function orElse<T>(what: string, fallback: T, read: () => Promise<T>): Pro
   }
 }
 
-async function userOf(uid: string): Promise<{ personKey: string; roles: Roles | undefined }> {
+async function userOf(uid: string): Promise<{ personKey: string; roles: Roles | undefined; exists?: boolean }> {
   const snap = await getFirestore().collection(UserCollection).doc(uid).get();
-  return { personKey: String(snap.get('personKey') ?? ''), roles: snap.get('roles') as Roles | undefined };
+  return { personKey: String(snap.get('personKey') ?? ''), roles: snap.get('roles') as Roles | undefined, exists: snap.exists };
 }
 
 async function activitiesOf(uid: string, now: Date): Promise<SecurityActivityModel[]> {
@@ -130,6 +134,7 @@ export async function loadActorContext(uid: string, tenantId: string, ip: string
     countryAllowed: geo.country && allowed ? allowed.includes(geo.country) : null,
     takeoverWithin24h,
     activities,
+    ...(user.exists !== undefined ? { userExists: user.exists } : {}),
   };
 }
 
@@ -187,7 +192,9 @@ async function runCheck(a: CheckedActivity, ip: string, decide: Decide, opts: Ch
     activityKey,
     fields: {
       uid, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg, userAgent: activity.userAgent ?? '',
-      details: { ...activity.details, ...(activity.impersonatedBy ? { impersonatedBy: activity.impersonatedBy } : {}) },
+      details: {
+        ...activity.details, ...(activity.impersonatedBy ? { impersonatedBy: activity.impersonatedBy } : {}), ...decision.details,
+      },
     },
     ...(COUNTED_TYPES.includes(activity.type) && count !== undefined ? { count } : {}),
   };

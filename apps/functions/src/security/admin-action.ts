@@ -44,6 +44,8 @@ export interface AdminActionInput {
   after?: string;
   /** a trigger's writer authType, kept so the runtime value can be confirmed */
   authType?: string;
+  /** record under this activity id, once (a trigger's redelivered CloudEvent records and raises nothing) */
+  id?: string;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -148,7 +150,7 @@ async function runAdminAction(i: AdminActionInput): Promise<void> {
     }
   };
   await Promise.all([
-    checkActivity(activity, i.ip, decide),
+    checkActivity(activity, i.ip, decide, i.id ? { id: i.id, onIdTaken: async () => undefined } : {}),
     kind && i.targetUid ? credentialChange(i.targetUid, targetPersonKey) : Promise.resolve(),
     kind && i.secondTargetUid ? credentialChange(i.secondTargetUid, second?.personKey ?? '') : Promise.resolve(),
   ]);
