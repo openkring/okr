@@ -49,6 +49,7 @@ interface Point {
  */
 export async function readHourlySeries(filter: string, endMs: number, hours: number): Promise<Map<number, number>> {
   const project = process.env['GCLOUD_PROJECT'];
+  if (!project) throw new Error('rejected-rate: GCLOUD_PROJECT is not set');
   const params = new URLSearchParams({
     filter,
     'interval.startTime': new Date(endMs - hours * HOUR_MS).toISOString(),

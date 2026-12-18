@@ -188,4 +188,10 @@ describe('checkRejectedRate', () => {
     await run();
     expect(spy).toHaveBeenCalledWith(4_000);
   });
+
+  it('fails without GCLOUD_PROJECT instead of asking for project undefined', async () => {
+    delete process.env['GCLOUD_PROJECT'];
+    await expect(run()).rejects.toThrow('GCLOUD_PROJECT is not set');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

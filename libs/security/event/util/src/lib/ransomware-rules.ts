@@ -27,9 +27,18 @@ export const BASELINE_FLOORS = { deletes: 500, reads: 500_000, egressBytes: 5 * 
 export const BASELINE_MULTIPLIER = 10;
 export const BASELINE_HOURS = 168;
 
-/** W1 project part, W6: the hour is above the floor and more than `BASELINE_MULTIPLIER` x the usual hour (the mean of the `BASELINE_HOURS` before it; 0 without history). */
-export function isBaselineSpike(lastHour: number, usualHour: number, floor: number): boolean {
-  return lastHour > floor && lastHour > BASELINE_MULTIPLIER * usualHour;
+/** How much more than the same hour of the previous days a spike must be. */
+export const BASELINE_PEAK_FACTOR = 2;
+
+/**
+ * W1 project part, W6: the hour is above the floor, more than `BASELINE_MULTIPLIER` x the usual hour (the mean of the
+ * `BASELINE_HOURS` before it; 0 without history) AND more than `BASELINE_PEAK_FACTOR` x `sameHourPeak`: the highest value
+ * of the same UTC hour or its two neighbours (summer time, late starts) on the previous 7 days. A job that runs every night
+ * (our retention job deletes 8000 to 12000 documents at 03:00 UTC) is thus no spike after its first night.
+ * Known limit: a wipe at that hour below twice the job is only seen by the per-writer counters.
+ */
+export function isBaselineSpike(lastHour: number, usualHour: number, floor: number, sameHourPeak: number): boolean {
+  return lastHour > floor && lastHour > BASELINE_MULTIPLIER * usualHour && lastHour > BASELINE_PEAK_FACTOR * sameHourPeak;
 }
 
 /** Only these rules lock the project automatically (at severity high, outside a deploy window). */

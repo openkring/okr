@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SecurityActivityCollection, SecurityCountersCollection, SecurityEventCollection } from '@okr/shared-models';
+import { SecurityActivityCollection, SecurityCountersCollection, SecurityEventCollection, SecurityLockCollection, SecurityLockDocId } from '@okr/shared-models';
 import type { SecurityEventModel } from '@okr/shared-models';
 import { FakeFieldValue, FakeFirestore } from './testing/firestore-fake';
 
@@ -30,6 +30,7 @@ vi.mock('./raise-and-notify', async (importOriginal) => {
 });
 
 import { checkBaselines } from './baselines';
+import { storedRaiseOf } from './raise-surely';
 
 const HOUR_END = '2026-12-17T13:00:00.000Z';
 const NOW = new Date('2026-12-17T13:15:00.000Z');
@@ -45,7 +46,7 @@ const point = (end: number, value: number): unknown => ({
   value: { int64Value: String(value) },
 });
 /** an answer with `each` for the hours before and `last` for the hours in `lastHours` (hours back from the last full hour, 0 = the last) */
-const answer = (last: number, each = 10, lastHours: number[] = [0], from = 1, to = 171): unknown => ({
+const answer = (last: number, each = 10, lastHours: number[] = [0], from = 1, to = 172): unknown => ({
   timeSeries: [{
     points: [
       ...lastHours.map((h) => point(Date.parse(HOUR_END) - h * HOUR_MS, last)),
@@ -97,7 +98,7 @@ describe('checkBaselines: the hourly metrics', () => {
     const urls = (fetchMock.mock.calls as [URL][]).map(([u]) => u);
     expect(urls.map(metricOf)).toEqual([DELETES, READS, EGRESS]);
     expect(urls[0].searchParams.get('interval.endTime')).toBe(HOUR_END);
-    expect(urls[0].searchParams.get('interval.startTime')).toBe(new Date(Date.parse(HOUR_END) - 171 * HOUR_MS).toISOString());
+    expect(urls[0].searchParams.get('interval.startTime')).toBe(new Date(Date.parse(HOUR_END) - 172 * HOUR_MS).toISOString());
     expect(urls[0].searchParams.get('aggregation.perSeriesAligner')).toBe('ALIGN_DELTA');
   });
 
@@ -198,21 +199,43 @@ describe('checkBaselines: the hourly metrics', () => {
     expect(activities()[0]['details']).toMatchObject({ window: 'unknown' });
   });
 
-  it('a failing raise marks its activity for the pickup and keeps the claim', async () => {
+  it('the same hour on the previous days: a nightly job is no spike, a bigger one is', async () => {
+    // 6000 now and 6000 and 5000 at the same hour one and two days back
+    respond.mockImplementation((url) => (metricOf(url) === DELETES ? answer(6000, 10, [0, 24, 48]) : quiet()));
+    await run();
+    expect(events()).toHaveLength(0);
+    db = new FakeFirestore();
+    dbRef.current = db;
+    respond.mockImplementation((url) => (metricOf(url) === DELETES ? answer(12001, 10, [0], 1, 172) : quiet()));
+    await run();
+    expect(events()).toHaveLength(1);
+    // the neighbour hour of the day before counts too (late start)
+    db = new FakeFirestore();
+    dbRef.current = db;
+    respond.mockImplementation((url) => {
+      if (metricOf(url) !== DELETES) return quiet();
+      const base = answer(6000, 10) as { timeSeries: { points: unknown[] }[] };
+      base.timeSeries[0].points.push(point(Date.parse(HOUR_END) - 25 * HOUR_MS, 4000));
+      return base;
+    });
+    await run();
+    expect(events()).toHaveLength(0);
+  });
+
+  it('a failing raise marks its activity with the raise, keeps the claim; the next sweep raises it again', async () => {
     respond.mockImplementation((url) => (metricOf(url) === DELETES ? answer(6000, 10) : quiet()));
     pushMock.notify.mockRejectedValue(Object.assign(new Error('x'), { code: 'unavailable' }));
     vi.useFakeTimers();
-    const done = run(NOW, Date.now() + 30_000).catch((e: unknown) => e);
+    const done = run(NOW, Date.now() + 30_000);
     await vi.advanceTimersByTimeAsync(40_000);
-    expect(await done).toMatchObject({ code: 'raiseFailed' }); // the pickup of the same sweep fails again too
+    await done; // the pickup runs first: nothing marked yet, so the run itself ends well
     vi.useRealTimers();
     expect(activities()[0]['details']).toMatchObject({ raiseFailed: 'true', autoLock: 'false' });
-    fetchMock.mockClear();
     pushMock.notify.mockResolvedValue(true);
     await run(new Date(NOW.getTime() + 5 * 60_000));
-    // the pickup raised it again, the metric was not read again for that hour
     expect((activities()[0]['details'] as Record<string, unknown>)['raiseFailed']).toBeUndefined();
     expect(events()).toHaveLength(1);
+    expect(events()[0]).toMatchObject({ count: 6000, rules: ['massWipe'] });
   });
 });
 
@@ -221,7 +244,14 @@ describe('checkBaselines: alarms that could not be sent', () => {
   const mark = (id: string, minAgo: number, over: Record<string, unknown> = {}, details: Record<string, string> = {}): void => {
     db.seed(`${SecurityActivityCollection}/${id}`, {
       type: 'ransomware', tenants: ['system'], at: at(minAgo), functionName: 'wipeCheck', loginName: 'acct@x', uid: '',
-      details: { signal: 'massWipe', writer: 'acct@x', count: '120', raiseFailed: 'true', autoLock: 'true', ...details }, ...over,
+      details: {
+        signal: 'massWipe', writer: 'acct@x', raiseFailed: 'true', autoLock: 'true',
+        ...storedRaiseOf({
+          type: 'ransomware', tenants: [], subject: `massWipe:${details['writer'] ?? 'acct@x'}`, rules: ['massWipe'], score: 90, activityKey: id,
+          at: new Date(NOW.getTime() - minAgo * 60_000), count: 120, fields: {},
+        }),
+        ...details,
+      }, ...over,
     });
   };
 
@@ -255,6 +285,17 @@ describe('checkBaselines: alarms that could not be sent', () => {
     expect(lockOf('massWipe:acct@x')).toBe(false);
   });
 
+  it('a picked-up alarm locks at most once: it reaches the claims of the original raise', async () => {
+    mark('a1', 20);
+    await run();
+    const lock = (): Record<string, unknown> | undefined => db.dump(`${SecurityLockCollection}/${SecurityLockDocId}`);
+    expect(lock()).toMatchObject({ readOnly: true });
+    db.seed(`${SecurityLockCollection}/${SecurityLockDocId}`, { ...lock(), readOnly: false }); // the operator lifts it
+    mark('a1', 20); // marked again, as after a failed push
+    await run(new Date(NOW.getTime() + 60_000));
+    expect(lock()).toMatchObject({ readOnly: false });
+  });
+
   it('leaves what is older than 24 hours and activities without the mark, takes the oldest 50 first', async () => {
     mark('stale', 25 * 60);
     db.seed(`${SecurityActivityCollection}/clean`, { type: 'ransomware', tenants: ['system'], at: at(5), details: { signal: 'massWipe', writer: 'c@x' } });
@@ -263,8 +304,41 @@ describe('checkBaselines: alarms that could not be sent', () => {
     expect(events()).toHaveLength(50);
     expect(raiseSpy.calls.some((c) => c.input.subject === 'massWipe:w0@x')).toBe(true);
     expect(raiseSpy.calls.some((c) => c.input.subject === 'massWipe:w51@x')).toBe(false);
-    expect((db.dump(`${SecurityActivityCollection}/stale`)['details'] as Record<string, unknown>)['raiseFailed']).toBe('true');
+    expect(db.dump(`${SecurityActivityCollection}/stale`)?.['details']).toMatchObject({ raiseExpired: 'true' });
     expect((db.dump(`${SecurityActivityCollection}/m51`)['details'] as Record<string, unknown>)['raiseFailed']).toBe('true');
+  });
+
+  it('closes marks older than 24 hours or without readable data; a full read makes room for a fresh one', async () => {
+    for (let i = 0; i < 250; i++) mark(`old${i}`, 25 * 60 + i);
+    db.seed(`${SecurityActivityCollection}/blank`, { type: 'ransomware', tenants: ['system'], at: at(5), details: { signal: 'massWipe', raiseFailed: 'true' } });
+    mark('fresh', 10, {}, { writer: 'fresh@x' });
+    await run();
+    expect(raiseSpy.calls.map((c) => c.input.subject)).toEqual(['massWipe:fresh@x']);
+    const closed = db.dump(`${SecurityActivityCollection}/old249`)?.['details'] as Record<string, unknown>;
+    expect(closed).toMatchObject({ raiseExpired: 'true' });
+    expect(closed['raiseFailed']).toBeUndefined();
+    expect(Object.keys(closed).some((k) => k.startsWith('raiseInput'))).toBe(false);
+    expect(db.dump(`${SecurityActivityCollection}/blank`)?.['details']).toMatchObject({ raiseExpired: 'true' });
+    expect(log.error.mock.calls).toContainEqual(['securitySweep: 251 failed raises closed, stale or unreadable']);
+    fetchMock.mockClear();
+    raiseSpy.calls.length = 0;
+    await run(new Date(NOW.getTime() + 60_000));
+    expect(raiseSpy.calls).toHaveLength(0); // nothing is read again
+  });
+
+  it('runs before the metrics and leaves them 10 s of the step', async () => {
+    mark('a1', 20);
+    const order: string[] = [];
+    pushMock.notify.mockImplementation(async () => { order.push('raise'); return true; });
+    fetchMock.mockImplementation(async (url: URL) => { order.push('read'); return { ok: true, status: 200, json: async () => respond(url) }; });
+    await run();
+    expect(order[0]).toBe('raise');
+    expect(order).toContain('read');
+    // a step with 9 s left leaves nothing to the pickup
+    pushMock.notify.mockClear();
+    mark('a2', 20, {}, { writer: 'late@x' });
+    await run(new Date(NOW.getTime() + 60 * 60_000 + 1000), Date.now() + 9_000);
+    expect(pushMock.notify).not.toHaveBeenCalled();
   });
 
   it('one that fails again keeps its mark and does not stop the others; the step reports it', async () => {
@@ -282,6 +356,7 @@ describe('checkBaselines: alarms that could not be sent', () => {
     expect(result).toMatchObject({ code: 'raiseFailed' });
     const markOf = (id: string): unknown => (db.dump(`${SecurityActivityCollection}/${id}`)?.['details'] as Record<string, unknown>)['raiseFailed'];
     expect(markOf('bad')).toBe('true');
+    expect(db.dump(`${SecurityActivityCollection}/bad`)?.['details']).toMatchObject({ autoLock: 'true' }); // the stored decision stays
     expect(markOf('good')).toBeUndefined();
   });
 

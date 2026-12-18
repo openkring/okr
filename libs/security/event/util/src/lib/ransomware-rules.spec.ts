@@ -170,15 +170,23 @@ describe('isBaselineSpike', () => {
   it('needs more than 10x the usual hour and more than the floor', () => {
     expect(BASELINE_MULTIPLIER).toBe(10);
     expect(BASELINE_HOURS).toBe(168);
-    expect(isBaselineSpike(6000, 100, floor)).toBe(true);
-    expect(isBaselineSpike(1001, 100, floor)).toBe(true);
-    expect(isBaselineSpike(1000, 100, floor)).toBe(false); // exactly 10x
-    expect(isBaselineSpike(450, 1, floor)).toBe(false); // 10x but below the floor
-    expect(isBaselineSpike(500, 1, floor)).toBe(false); // the floor itself is not above it
-    expect(isBaselineSpike(501, 1, floor)).toBe(true);
+    expect(isBaselineSpike(6000, 100, floor, 0)).toBe(true);
+    expect(isBaselineSpike(1001, 100, floor, 0)).toBe(true);
+    expect(isBaselineSpike(1000, 100, floor, 0)).toBe(false); // exactly 10x
+    expect(isBaselineSpike(450, 1, floor, 0)).toBe(false); // 10x but below the floor
+    expect(isBaselineSpike(500, 1, floor, 0)).toBe(false); // the floor itself is not above it
+    expect(isBaselineSpike(501, 1, floor, 0)).toBe(true);
   });
   it('with no usual level only the floor decides', () => {
-    expect(isBaselineSpike(501, 0, floor)).toBe(true);
-    expect(isBaselineSpike(500, 0, floor)).toBe(false);
+    expect(isBaselineSpike(501, 0, floor, 0)).toBe(true);
+    expect(isBaselineSpike(500, 0, floor, 0)).toBe(false);
+  });
+  it('a nightly job is a spike on its first night only (hourly deletes at 03:00 UTC, 2026-12-15 to 17)', () => {
+    expect(isBaselineSpike(12037, 15, floor, 0)).toBe(true); // first night: nothing before it
+    expect(isBaselineSpike(10007, 437, floor, 12037)).toBe(false);
+    expect(isBaselineSpike(8305, 496, floor, 12037)).toBe(false);
+    expect(isBaselineSpike(24074, 496, floor, 12037)).toBe(false); // exactly 2x
+    expect(isBaselineSpike(30000, 496, floor, 12037)).toBe(true); // a real wipe at that hour
+    expect(isBaselineSpike(58854, 496, floor, 400)).toBe(true); // at noon
   });
 });
