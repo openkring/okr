@@ -5,10 +5,10 @@
 //
 // - authAdmin: every op (admin, syncPersonAccount also memberAdmin; all go through checkAdminLogged or an
 //   admin/memberAdmin guard).
-// - auth/index.ts: every stand-alone callable (checkAdminLogged) except listMyLoginTenants and sendEmail.
-// - matrixAdmin: every op guarded by requireRole(…, ['admin']). Left out: auditGroupRoomMembers,
-//   pruneGroupRoomExtras, reconcileGroupRoomMembers and syncRoomPostPolicy, which also admit memberAdmin and
-//   groupAdmin (a group admin refused for another group is no attack signal).
+// - auth/index.ts: every stand-alone callable (checkAdminLogged) except listMyLoginTenants and sendEmail; and the
+//   stand-alone swapLoginEmail / setLoginId of login-id-admin.ts (checkAdminLogged).
+// - matrixAdmin: every op guarded by requireRole(…, ['admin']), both as `matrixAdmin:<op>` and as its stand-alone
+//   alias in main.ts (each alias is an onCall over the same handler). MATRIX_ADMIN_EXCLUDED lists the ops left out.
 // - operator callables whose handler starts with assertOperator / requireOperator.
 
 const AUTH_ADMIN_OPS = [
@@ -21,11 +21,21 @@ const AUTH_CALLABLES = [
   'listFirebaseUsers', 'listBkUsers', 'deleteFirebaseAuthUser',
 ] as const;
 
+const LOGIN_ID_CALLABLES = ['swapLoginEmail', 'setLoginId'] as const;
+
 const MATRIX_ADMIN_OPS = [
   'listMatrixRooms', 'getRoomDetails', 'getAllMembersFromRoom', 'getRoomMessages', 'getMemberDetails', 'addMatrixRoomAlias',
   'deleteMatrixRoom', 'renameMatrixRoom', 'setKioskCallRoomPolicy', 'deactivateMatrixUser', 'repairMatrixDisplayNames',
   'repairMatrixAvatars', 'backfillMatrixRoomTenants', 'listUnassignedMatrixRooms', 'assignMatrixRoomTenants',
 ] as const;
+
+/** matrixAdmin ops (and their stand-alone aliases) not on the list, with the reason. */
+export const MATRIX_ADMIN_EXCLUDED: Readonly<Record<string, string>> = {
+  auditGroupRoomMembers: 'also admits memberAdmin and groupAdmin: a group admin refused for another group is no attack signal',
+  pruneGroupRoomExtras: 'also admits memberAdmin and groupAdmin',
+  reconcileGroupRoomMembers: 'also admits memberAdmin and groupAdmin',
+  syncRoomPostPolicy: 'also admits memberAdmin and groupAdmin',
+};
 
 const OPERATOR_CALLABLES = [
   'createWebsite', 'setWebsiteArchived', 'updateWebsiteOperator', 'checkWebsiteLinks', 'listWebsiteReview',
@@ -37,6 +47,8 @@ const OPERATOR_CALLABLES = [
 export const ADMIN_CALLABLES: ReadonlySet<string> = new Set<string>([
   ...AUTH_ADMIN_OPS.map((op) => `authAdmin:${op}`),
   ...AUTH_CALLABLES,
+  ...LOGIN_ID_CALLABLES,
   ...MATRIX_ADMIN_OPS.map((op) => `matrixAdmin:${op}`),
+  ...MATRIX_ADMIN_OPS,
   ...OPERATOR_CALLABLES,
 ]);

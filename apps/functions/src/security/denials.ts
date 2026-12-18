@@ -43,7 +43,7 @@ export function denialCounterId(by: 'uid' | 'ip', subject: string, hour: string)
 /** One increment of `n.<code>.<label>` on the uid doc (signed in) or the IP doc (anonymous; none without an IP). */
 async function count(d: Denial, now: Date): Promise<void> {
   const by = d.uid ? 'uid' : 'ip';
-  const subject = d.uid ? d.uid.slice(0, MAX_ID) : networkOf(d.ip ?? '');
+  const subject = d.uid ? d.uid.slice(0, MAX_ID) : networkOf(d.ip);
   if (!subject || subject === 'unknown') return;
   const hour = utcHourOf(now);
   const data = {

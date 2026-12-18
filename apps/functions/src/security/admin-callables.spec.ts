@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADMIN_CALLABLES } from './admin-callables';
+import { ADMIN_CALLABLES, MATRIX_ADMIN_EXCLUDED } from './admin-callables';
 
 // Read as text: importing main.ts would load every function.
 const SRC = join(__dirname, '..');
@@ -52,7 +52,8 @@ describe('ADMIN_CALLABLES', () => {
   });
 
   it('holds the critical auth admin ops and callables', () => {
-    for (const label of ['authAdmin:setPassword', 'authAdmin:createCustomToken', 'setPassword', 'createCustomToken', 'matrixAdmin:deleteMatrixRoom', 'handleSecurityEvent']) {
+    for (const label of ['authAdmin:setPassword', 'authAdmin:createCustomToken', 'setPassword', 'createCustomToken', 'matrixAdmin:deleteMatrixRoom', 'handleSecurityEvent',
+      'deleteMatrixRoom', 'swapLoginEmail', 'setLoginId']) {
       expect(ADMIN_CALLABLES.has(label)).toBe(true);
     }
   });
@@ -63,8 +64,23 @@ describe('ADMIN_CALLABLES', () => {
     expect(ops.filter((op) => !ADMIN_CALLABLES.has(`authAdmin:${op}`))).toEqual([]);
   });
 
+  it('lists or excludes (with a reason) every matrixAdmin op and its stand-alone alias in main.ts', () => {
+    const ops = opsOf('matrixAdmin');
+    const exports = mainExports();
+    expect(ops.length).toBeGreaterThan(0);
+    for (const op of Object.keys(MATRIX_ADMIN_EXCLUDED)) {
+      expect(ops).toContain(op);
+      expect(MATRIX_ADMIN_EXCLUDED[op].length).toBeGreaterThan(0);
+    }
+    const undecided = ops.filter((op) => {
+      if (op in MATRIX_ADMIN_EXCLUDED) return ADMIN_CALLABLES.has(`matrixAdmin:${op}`) || ADMIN_CALLABLES.has(op);
+      return !ADMIN_CALLABLES.has(`matrixAdmin:${op}`) || (exports.has(op) && !ADMIN_CALLABLES.has(op));
+    });
+    expect(undecided).toEqual([]);
+  });
+
   it('leaves out the member callables and the matrix ops a group admin may call', () => {
-    for (const label of ['listMyLoginTenants', 'sendEmail', 'matrixAdmin:auditGroupRoomMembers', 'matrixAdmin:syncRoomPostPolicy']) {
+    for (const label of ['listMyLoginTenants', 'sendEmail', 'matrixAdmin:auditGroupRoomMembers', 'matrixAdmin:syncRoomPostPolicy', 'auditGroupRoomMembers', 'syncRoomPostPolicy']) {
       expect(ADMIN_CALLABLES.has(label)).toBe(false);
     }
   });
