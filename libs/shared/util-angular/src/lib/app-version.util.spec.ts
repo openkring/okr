@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareAppVersions, nativeUpdateRequired } from './app-version.util';
+import { compareAppVersions, nativeUpdateRequired, webUpdateForced } from './app-version.util';
 
 describe('compareAppVersions', () => {
   it('orders by the first differing part', () => {
@@ -37,5 +37,22 @@ describe('nativeUpdateRequired', () => {
     for (const minVersion of ['', 'latest', '7.62', '7.62.3-beta', ' 7.62.3', 7 as unknown as string]) {
       expect(nativeUpdateRequired({ native: { scs: { android: { minVersion } } } }, 'scs', 'android', '1.0.0')).toBeUndefined();
     }
+  });
+});
+
+describe('webUpdateForced', () => {
+  it('forces a build below the floor', () => {
+    expect(webUpdateForced({ minVersion: '7.71.0' }, '7.27.0')).toBe(true);
+  });
+
+  it('leaves a build at or above the floor alone', () => {
+    expect(webUpdateForced({ minVersion: '7.71.0' }, '7.71.0')).toBe(false);
+    expect(webUpdateForced({ minVersion: '7.71.0' }, '7.71.4')).toBe(false);
+  });
+
+  it('fails open without a config, a floor, or a plain version number', () => {
+    expect(webUpdateForced(undefined, '7.27.0')).toBe(false);
+    expect(webUpdateForced({}, '7.27.0')).toBe(false);
+    expect(webUpdateForced({ minVersion: 'latest' }, '7.27.0')).toBe(false);
   });
 });

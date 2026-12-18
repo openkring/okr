@@ -579,7 +579,8 @@
     "nativeHeader": "Update required",
     "nativeMessage": "This version of the app ({current}) is no longer supported. Please install the latest version to continue.",
     "nativeMessageNoLink": "This version of the app ({current}) is no longer supported. Please install the latest version to continue. You can find it in the App Store or on Google Play.",
-    "nativeButton": "Update"
+    "nativeButton": "Update",
+    "forcedLoading": "This version of the app ({current}) is no longer supported. Loading the new version …"
   },
   "boot": {
     "degraded1": "The app could not finish starting.",

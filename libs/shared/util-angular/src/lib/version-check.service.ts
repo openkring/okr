@@ -1,6 +1,6 @@
 import { inject, Injectable, PLATFORM_ID, computed, signal } from '@angular/core';
 import { isBrowser, isNativePlatform } from './platform.util';
-import { AlertController } from '@ionic/angular';
+import { AlertController, LoadingController } from '@ionic/angular';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { SwUpdate } from '@angular/service-worker';
@@ -13,7 +13,7 @@ import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-co
 // The one place that reads the monorepo version; everything else imports CURRENT_APP_VERSION.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- root package.json is data, not the root project's code
 import packageJson from '../../../../../package.json';
-import { compareAppVersions, NativeVersionMap, nativeUpdateRequired } from './app-version.util';
+import { compareAppVersions, NativeVersionMap, nativeUpdateRequired, webUpdateForced } from './app-version.util';
 
 /** The version of this build (the monorepo version). */
 export const CURRENT_APP_VERSION: string = packageJson.version;
@@ -74,9 +74,13 @@ const UNRECOVERABLE_RELOAD_MIN_INTERVAL_MS = 60 * 1000; // 1 minute
 /** A burst of missing i18n keys asks the server for its version at most once in this window. */
 const I18N_SKEW_CHECK_INTERVAL_MS = 60 * 1000; // 1 minute
 
+/** How long a build below minVersion waits behind the «loading» overlay for its update. */
+const FORCED_UPDATE_TIMEOUT_MS = 20 * 1000; // 20 seconds
+
 @Injectable({ providedIn: 'root' })
 export class VersionCheckService {
   private readonly alertController = inject(AlertController);
+  private readonly loadingController = inject(LoadingController);
   // Main-bundle keys (no scope): they are in memory at startup, which this service needs.
   private readonly updateI18n = inject(I18nService).translateAll({
     header: '@appUpdate.header', message: '@appUpdate.message',
@@ -85,6 +89,7 @@ export class VersionCheckService {
     menuDownloading: '@appUpdate.menuDownloading', menuRetry: '@appUpdate.menuRetry',
     nativeHeader: '@appUpdate.nativeHeader', nativeMessage: '@appUpdate.nativeMessage',
     nativeMessageNoLink: '@appUpdate.nativeMessageNoLink', nativeButton: '@appUpdate.nativeButton',
+    forcedLoading: '@appUpdate.forcedLoading',
   });
   private readonly platformId = inject(PLATFORM_ID);
   private readonly swUpdate = inject(SwUpdate);
@@ -97,6 +102,8 @@ export class VersionCheckService {
   private readonly currentVersion = CURRENT_APP_VERSION;
   private versionConfig: AppVersionConfig | undefined;
   private alertShown = false;
+  /** The startup update of a build below minVersion: not tried yet, behind its overlay, or over. */
+  private forcedUpdate: 'idle' | 'running' | 'done' = 'idle';
   /** The blocking native update alert while it is up (or being created), so it is never stacked. */
   private nativeAlert: HTMLIonAlertElement | 'creating' | undefined;
   private lastCheckAt = 0;
@@ -227,9 +234,55 @@ export class VersionCheckService {
       const config = snapshot.data() as AppVersionConfig | undefined;
       if (config) this.versionConfig = config;
       void this.checkNativeFloor();
+      void this.enforceMinVersion();
     }, (error) => {
       console.error('VersionCheckService: Firestore listener error:', error);
     });
+  }
+
+  /**
+   * Web only: a build below `minVersion` updates in front of the user instead of in the background.
+   *
+   * The quiet background update leaves a returning user in the old build until the download is
+   * done, and that build already renders today's Firestore data (menus, sections) with its old code
+   * and labels (KWA-9/A/B). Below the floor that window is not acceptable, so the update runs behind
+   * a blocking overlay right away: fetched, activated, reloaded (`upgradeNow`, which also unsticks a
+   * worker that reports nothing new). Builds between minVersion and the live one are not touched:
+   * they keep the background download and the prompt, so daily releases never make anyone wait.
+   *
+   * Once per page load, and not right after an automatic reload (loop guard). Gives up after
+   * FORCED_UPDATE_TIMEOUT_MS or when this build already is the live one (a floor above the deploy);
+   * then the overlay goes and the forced prompt takes over. A download still running at that point
+   * may finish later and reload — this build is below the floor, so that is wanted.
+   */
+  private async enforceMinVersion(): Promise<void> {
+    if (this.forcedUpdate !== 'idle' || isNativePlatform() || !this.swUpdate.isEnabled) return;
+    if (!webUpdateForced(this.versionConfig, this.currentVersion)) return;
+    if (!this.claimReloadSlot()) {
+      this.forcedUpdate = 'done';
+      return;
+    }
+    this.forcedUpdate = 'running';
+    let outcome: { reloading: boolean } | undefined;
+    try {
+      const loading = await this.loadingController.create({
+        message: fill(this.updateI18n.forcedLoading(), { current: this.currentVersion }),
+        backdropDismiss: false,
+        keyboardClose: true,
+      });
+      await loading.present();
+      outcome = await Promise.race([
+        this.upgradeNow(),
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), FORCED_UPDATE_TIMEOUT_MS)),
+      ]);
+      if (!outcome?.reloading) await loading.dismiss();
+    } catch (error) {
+      console.error('VersionCheckService: the forced update failed:', error);
+    }
+    if (outcome?.reloading) return;
+    this.forcedUpdate = 'done';
+    // a download that finished behind the overlay did not prompt: prompt now
+    if (this._updateState() === 'ready') void this.promptForUpdate(this._incomingVersion());
   }
 
   /** Native only: re-check the floor whenever the app returns, e.g. from the store (spec 1.194 §4). */
@@ -461,6 +514,7 @@ export class VersionCheckService {
    */
   private async promptForUpdate(incomingVersion?: string): Promise<void> {
     if (this.alertShown) return; // a prompt is already open — don't stack alerts
+    if (this.forcedUpdate === 'running') return; // the forced update is already installing it
     this.alertShown = true;
 
     const config = this.versionConfig;

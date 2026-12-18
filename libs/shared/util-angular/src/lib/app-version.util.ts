@@ -46,3 +46,12 @@ export function nativeUpdateRequired(
   if (typeof minVersion !== 'string' || !PLAIN_VERSION_RE.test(minVersion)) return undefined;
   return compareAppVersions(current, minVersion) < 0 ? policy : undefined;
 }
+
+/**
+ * Whether a web build is below the global floor `app-version.minVersion` and must update before it
+ * is used at all. Fails open: no config, no floor, or a floor that is not a plain version number.
+ */
+export function webUpdateForced(config: { minVersion?: string } | undefined, currentVersion: string): boolean {
+  const floor = config?.minVersion;
+  return !!floor && PLAIN_VERSION_RE.test(floor) && compareAppVersions(currentVersion, floor) < 0;
+}

@@ -13,6 +13,7 @@ vi.mock('@angular/core', async (importOriginal) => {
 
 vi.mock('@ionic/angular', () => ({
   AlertController: class AlertController {},
+  LoadingController: class LoadingController {},
 }));
 
 vi.mock('@angular/service-worker', () => ({
@@ -43,7 +44,7 @@ vi.mock('@capacitor/app', () => ({
 }));
 
 import { inject, PLATFORM_ID } from '@angular/core';
-import { AlertController } from '@ionic/angular';
+import { AlertController, LoadingController } from '@ionic/angular';
 import { SwUpdate } from '@angular/service-worker';
 import { ENV, FIRESTORE } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
@@ -57,6 +58,7 @@ import { CURRENT_APP_VERSION, UNRECOVERABLE_RELOAD_KEY, VersionCheckService } fr
 
 describe('VersionCheckService unrecoverable-state handling', () => {
   const mockAlertController = { create: vi.fn() };
+  const mockLoadingController = { create: vi.fn() };
   // fresh per test (see makeService) so emissions never reach service instances of previous tests
   let unrecoverable: Subject<UnrecoverableStateEvent>;
   let mockSwUpdate: {
@@ -70,6 +72,7 @@ describe('VersionCheckService unrecoverable-state handling', () => {
   function makeService(env: Record<string, string> = { appId: 'p13' }): { service: VersionCheckService; reloadSpy: ReturnType<typeof vi.spyOn> } {
     (inject as ReturnType<typeof vi.fn>).mockImplementation((token: unknown) => {
       if (token === AlertController) return mockAlertController;
+      if (token === LoadingController) return mockLoadingController;
       if (token === SwUpdate) return mockSwUpdate;
       if (token === PLATFORM_ID) return 'browser';
       if (token === FIRESTORE) return {};
@@ -458,6 +461,101 @@ describe('VersionCheckService unrecoverable-state handling', () => {
       await Promise.resolve();
       expect(mockAlertController.create).not.toHaveBeenCalled();
       expect(App.addListener).not.toHaveBeenCalled();
+    });
+  });
+
+  // A build below minVersion updates behind a blocking overlay at startup instead of running
+  // until the background download is done (KWA-9/A/B); newer builds keep the quiet update.
+  describe('forced update below minVersion', () => {
+    let pushConfig: (config: AppVersionConfig) => void;
+    let loading: { present: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+    const floor = (minVersion: string): AppVersionConfig => ({ minVersion, latestVersion: '999.0.0' });
+    const serveManifest = (version: string) =>
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: () => Promise.resolve({ appData: { version } }) } as Response);
+
+    beforeEach(() => {
+      loading = { present: vi.fn(), dismiss: vi.fn() };
+      mockLoadingController.create.mockResolvedValue(loading);
+      vi.mocked(onSnapshot).mockImplementation(((_ref: unknown, next: (snap: { data(): unknown }) => void) => {
+        pushConfig = (config) => next({ data: () => config });
+        return () => undefined;
+      }) as unknown as typeof onSnapshot);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it('updates and reloads behind an overlay when the build is below the floor', async () => {
+      serveManifest('999.0.0');
+      mockSwUpdate.checkForUpdate.mockResolvedValue(true);
+      const { reloadSpy } = makeService();
+      pushConfig(floor('999.0.0'));
+      await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
+      expect(mockLoadingController.create).toHaveBeenCalledWith(expect.objectContaining({ backdropDismiss: false }));
+      expect(loading.present).toHaveBeenCalled();
+      expect(mockSwUpdate.activateUpdate).toHaveBeenCalled();
+      expect(loading.dismiss).not.toHaveBeenCalled();
+    });
+
+    it('leaves a build at or above the floor to the background update', async () => {
+      const fetchSpy = serveManifest('999.0.0');
+      const { reloadSpy } = makeService();
+      pushConfig(floor(CURRENT_APP_VERSION));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mockLoadingController.create).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(reloadSpy).not.toHaveBeenCalled();
+    });
+
+    it('runs once per page load, however often the config changes', async () => {
+      mockSwUpdate.activateUpdate.mockResolvedValue(false);
+      serveManifest(CURRENT_APP_VERSION);       // nothing newer live: gives up without reloading
+      makeService();
+      pushConfig(floor('999.0.0'));
+      await vi.waitFor(() => expect(loading.dismiss).toHaveBeenCalled());
+      pushConfig(floor('999.0.1'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mockLoadingController.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not start again right after an automatic reload', async () => {
+      sessionStorage.setItem(UNRECOVERABLE_RELOAD_KEY, String(Date.now()));
+      const { reloadSpy } = makeService();
+      pushConfig(floor('999.0.0'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mockLoadingController.create).not.toHaveBeenCalled();
+      expect(reloadSpy).not.toHaveBeenCalled();
+    });
+
+    it('drops the overlay and prompts when the update takes too long', async () => {
+      vi.useFakeTimers();
+      serveManifest('999.0.0');
+      mockSwUpdate.checkForUpdate.mockImplementation(() => new Promise(() => undefined)); // slow network
+      mockAlertController.create.mockResolvedValue({
+        present: vi.fn(), onWillDismiss: () => new Promise(() => undefined),
+      });
+      makeService();
+      pushConfig(floor('999.0.0'));
+      await vi.advanceTimersByTimeAsync(0);
+      // the download finishes behind the overlay: no alert on top of it
+      mockSwUpdate.versionUpdates.next(
+        { type: 'VERSION_READY', latestVersion: { hash: 'h', appData: { version: '999.0.0' } } } as unknown as VersionEvent);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockAlertController.create).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(loading.dismiss).toHaveBeenCalled();
+      expect(mockAlertController.create).toHaveBeenCalledWith(expect.objectContaining({ backdropDismiss: false }));
+    });
+
+    it('does nothing on native, where the store floor applies', async () => {
+      vi.mocked(isNativePlatform).mockReturnValue(true);
+      makeService();
+      pushConfig(floor('999.0.0'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mockLoadingController.create).not.toHaveBeenCalled();
+      vi.mocked(isNativePlatform).mockReturnValue(false);
     });
   });
 });
