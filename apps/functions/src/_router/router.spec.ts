@@ -89,3 +89,32 @@ describe('dispatchOp', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('makeOpRouter (onSecureCall)', () => {
+  type Runnable = { run: (request: CallableRequest<unknown>) => Promise<unknown> };
+  let makeOpRouter: typeof import('./make-op-router').makeOpRouter;
+  let recordDenial: ReturnType<typeof vi.fn>;
+
+  beforeAll(async () => {
+    ({ makeOpRouter } = await import('./make-op-router'));
+    // test-setup.ts mocks the recorder for every spec
+    recordDenial = (await import('../security/denials')).recordDenial as unknown as ReturnType<typeof vi.fn>;
+  });
+
+  it('a denied op is recorded as <router>:<op> and re-thrown identical', async () => {
+    recordDenial.mockClear();
+    const err = new HttpsError('permission-denied', 'nope');
+    const router = makeOpRouter('authAdmin', {}, { setPassword: () => Promise.reject(err), other: vi.fn() }) as unknown as Runnable;
+    await expect(router.run(req({ op: 'setPassword' }))).rejects.toBe(err);
+    expect(recordDenial).toHaveBeenCalledTimes(1);
+    expect(recordDenial.mock.calls[0][0]).toMatchObject({ label: 'authAdmin:setPassword', code: 'permission-denied', uid: 'u1' });
+  });
+
+  it('an unknown op is invalid-argument and records nothing; a success records nothing', async () => {
+    recordDenial.mockClear();
+    const router = makeOpRouter('r', {}, { a: () => Promise.resolve('ok') }) as unknown as Runnable;
+    await expect(router.run(req({ op: 'invented' }))).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(await router.run(req({ op: 'a' }))).toBe('ok');
+    expect(recordDenial).not.toHaveBeenCalled();
+  });
+});

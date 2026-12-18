@@ -23,6 +23,9 @@ vi.mock('./raise-and-notify', () => ({
   raiseAndNotify: (input: RaiseEventInput, opts?: unknown) => raiseMock.raise(input, opts),
 }));
 
+// test-setup.ts mocks this module for every spec; this one tests the real recorder.
+vi.unmock('./denials');
+
 import { denialCounterId, recordDenial } from './denials';
 import type { Denial } from './denials';
 import { hash16 } from './counters';

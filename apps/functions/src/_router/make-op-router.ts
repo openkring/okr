@@ -1,5 +1,6 @@
 import { logger } from 'firebase-functions/v2';
-import { HttpsError, onCall, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableOptions, type CallableRequest, type onCall } from 'firebase-functions/v2/https';
+import { onSecureCall } from '../_shared/secure-call';
 
 // Handlers keep their own request typing (and their own role guard): the router checks nothing per op.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,8 +28,11 @@ export async function dispatchOp(name: string, ops: Record<string, OpHandler>, r
   }
 }
 
-/** One callable from an op table. No Sentry reporting here: it needs a secret none of the ops has. */
+/**
+ * One callable from an op table. Denials are counted as `<name>:<op>` (onSecureCall; the op only when it is
+ * one of the table's own). No Sentry reporting here: it needs a secret none of the ops has.
+ */
 export function makeOpRouter(name: string, options: CallableOptions, ops: Record<string, OpHandler>): ReturnType<typeof onCall> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return onCall(options, (request: CallableRequest<any>) => dispatchOp(name, ops, request));
+  return onSecureCall(name, options, (request: CallableRequest<any>) => dispatchOp(name, ops, request), Object.keys(ops));
 }
