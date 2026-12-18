@@ -3,6 +3,10 @@
     "openFailed": "Impossible d'ouvrir le fichier. Réessaie, s'il te plaît."
   },
   "map": "Carte",
+  "mapLayer": {
+    "showAerial": "Afficher la photo aérienne",
+    "showMap": "Afficher la carte"
+  },
   "allYears": "Toutes les années",
   "year": "Année",
   "quarter": "Trimestre",
