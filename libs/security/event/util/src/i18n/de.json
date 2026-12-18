@@ -94,7 +94,13 @@
     "massDelete": "Viele Löschungen in kurzer Zeit",
     "credentialMinted": "Neuer dauerhafter Zugang erstellt",
     "matrixNewNet": "Chat-Anmeldung über ein neues Netz",
-    "vaultProbe": "Mehrere falsche Tresor-Passwörter"
+    "vaultProbe": "Mehrere falsche Tresor-Passwörter",
+    "deniedAdminCall": "Verweigerter Admin-Aufruf",
+    "deniedBurst": "Viele verweigerte Aufrufe",
+    "notFoundProbe": "Suche nach unbekannten Einträgen",
+    "unauthBurst": "Viele Aufrufe ohne Anmeldung",
+    "deniedAfterSuspicious": "Nach verdächtiger Anmeldung",
+    "deniedImpersonated": "Während einer Vertretung"
   },
   "page": {
     "title": "Sicherheit",

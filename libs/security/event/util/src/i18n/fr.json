@@ -94,7 +94,13 @@
     "massDelete": "Nombreuses suppressions en peu de temps",
     "credentialMinted": "Nouvel accès permanent créé",
     "matrixNewNet": "Connexion au chat depuis un nouveau réseau",
-    "vaultProbe": "Plusieurs mots de passe de coffre erronés"
+    "vaultProbe": "Plusieurs mots de passe de coffre erronés",
+    "deniedAdminCall": "Appel d'administration refusé",
+    "deniedBurst": "Nombreux appels refusés",
+    "notFoundProbe": "Recherche d'entrées inconnues",
+    "unauthBurst": "Nombreux appels sans connexion",
+    "deniedAfterSuspicious": "Après une connexion inhabituelle",
+    "deniedImpersonated": "Pendant un remplacement"
   },
   "page": {
     "title": "Sécurité",

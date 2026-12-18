@@ -94,7 +94,13 @@
     "massDelete": "Muchas eliminaciones en poco tiempo",
     "credentialMinted": "Nuevo acceso permanente creado",
     "matrixNewNet": "Inicio de sesión en el chat desde una red nueva",
-    "vaultProbe": "Varias contraseñas erróneas de la caja fuerte"
+    "vaultProbe": "Varias contraseñas erróneas de la caja fuerte",
+    "deniedAdminCall": "Llamada de administración denegada",
+    "deniedBurst": "Muchas llamadas denegadas",
+    "notFoundProbe": "Búsqueda de entradas desconocidas",
+    "unauthBurst": "Muchas llamadas sin iniciar sesión",
+    "deniedAfterSuspicious": "Tras un inicio de sesión inusual",
+    "deniedImpersonated": "Durante una suplencia"
   },
   "page": {
     "title": "Seguridad",

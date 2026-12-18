@@ -2,6 +2,7 @@ import type { Signal } from '@angular/core';
 import type { SecurityEventStatus, SecurityEventType, SecuritySeverity } from '@okr/shared-models';
 import { ACTIVITY_RULE_IDS, type ActivityRuleId } from './activity-rules';
 import { TRIGGER_RULE_IDS, type TriggerRuleId } from './trigger-rules';
+import { DENIAL_RULE_IDS, type DenialRuleId } from './denial-rules';
 import { BURST_RULE_IDS, type BurstRuleId } from './burst-rules';
 import { HEALTH_RULE_IDS, type HealthRuleId } from './health-rules';
 import { SESSION_RULE_IDS, type SessionRuleId } from './security-rules';
@@ -26,9 +27,9 @@ export const SECURITY_OPERATOR_ACTIONS: readonly SecurityOperatorAction[] = [
   'acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold', 'releaseHold',
 ];
 
-/** Every rule label the operator page can show: the session, burst, watchdog, activity and trigger rules. */
-export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId)[] = [
-  ...SESSION_RULE_IDS, ...BURST_RULE_IDS, ...HEALTH_RULE_IDS, ...ACTIVITY_RULE_IDS, ...TRIGGER_RULE_IDS,
+/** Every rule label the operator page can show: the session, burst, watchdog, activity, trigger and denial rules. */
+export const SECURITY_RULE_LABEL_IDS: readonly (SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId | DenialRuleId)[] = [
+  ...SESSION_RULE_IDS, ...BURST_RULE_IDS, ...HEALTH_RULE_IDS, ...ACTIVITY_RULE_IDS, ...TRIGGER_RULE_IDS, ...DENIAL_RULE_IDS,
 ];
 
 const keyMap = <T extends string>(group: string, ids: readonly T[]) =>
@@ -57,7 +58,7 @@ export interface SecurityEventI18n {
   severity: Record<SecuritySeverity, Signal<string>>;
   status: Record<SecurityEventStatus, Signal<string>>;
   action: Record<SecurityOperatorAction, Signal<string>>;
-  rule: Record<SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId, Signal<string>>;
+  rule: Record<SessionRuleId | BurstRuleId | HealthRuleId | ActivityRuleId | TriggerRuleId | DenialRuleId, Signal<string>>;
 }
 
 /** Static keys of the operator page `/operator/security` (spec 1.228 §6.2). */

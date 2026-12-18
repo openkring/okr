@@ -94,7 +94,13 @@
     "massDelete": "Molte eliminazioni in poco tempo",
     "credentialMinted": "Nuovo accesso permanente creato",
     "matrixNewNet": "Accesso alla chat da una nuova rete",
-    "vaultProbe": "Più password della cassaforte errate"
+    "vaultProbe": "Più password della cassaforte errate",
+    "deniedAdminCall": "Chiamata di amministrazione rifiutata",
+    "deniedBurst": "Molte chiamate rifiutate",
+    "notFoundProbe": "Ricerca di voci sconosciute",
+    "unauthBurst": "Molte chiamate senza accesso",
+    "deniedAfterSuspicious": "Dopo un accesso insolito",
+    "deniedImpersonated": "Durante una sostituzione"
   },
   "page": {
     "title": "Sicurezza",

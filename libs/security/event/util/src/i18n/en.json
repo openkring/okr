@@ -94,7 +94,13 @@
     "massDelete": "Many deletions in a short time",
     "credentialMinted": "New permanent access created",
     "matrixNewNet": "Chat sign-in from a new network",
-    "vaultProbe": "Several wrong vault passwords"
+    "vaultProbe": "Several wrong vault passwords",
+    "deniedAdminCall": "Denied admin call",
+    "deniedBurst": "Many denied calls",
+    "notFoundProbe": "Search for unknown entries",
+    "unauthBurst": "Many calls without signing in",
+    "deniedAfterSuspicious": "After a suspicious sign-in",
+    "deniedImpersonated": "During a substitution"
   },
   "page": {
     "title": "Security",
