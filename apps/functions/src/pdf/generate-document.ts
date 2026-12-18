@@ -10,6 +10,7 @@ import { checkRateLimit } from './rate-limiter';
 import { assertBooksShared } from './donor-receipt-auth';
 import { assertReceiptTemplateAllowed, assertValidTemplateId, hasAdminRole, receiptBooksOf, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
+import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
 export type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
@@ -72,6 +73,13 @@ export const generateDocument = onCall<GenerateDocumentRequest, Promise<Generate
       await checkRateLimit(userId, isAdmin);
     }
 
-    return renderDocument(request.data ?? {}, userId, tenantId);
+    const result = await renderDocument(request.data ?? {}, userId, tenantId);
+    if (templateId === 'page-print') {
+      await recordServerExport({
+        uid: userId, tenantId, kind: 'pdf', feature: 'page', pii: false, rows: 1,
+        ...originOf(request.rawRequest), impersonatedBy: impersonatorOf(request.auth.token), functionName: 'generateDocument',
+      });
+    }
+    return result;
   }
 );

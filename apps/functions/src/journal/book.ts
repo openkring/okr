@@ -10,6 +10,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { acceptRecord, BookLayout, coverLayout, DEFAULT_BLEED_MM, imagesOf, layoutBook, materialize } from '@okr/travel-journal-util';
 
 import { privateBucket } from '../_storage/private-bucket';
+import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 import { journalObjectPath } from './apply-journal-change.logic';
 import { applyPdfX4, createBookDoc, pdfkitPaginate, writeBookPdf, writeCoverPdf } from './book-pdf';
 import {
@@ -242,6 +243,11 @@ export const exportJournalBook = onCall(
         ...(written.coverPath ? { coverPath: written.coverPath } : {}),
       };
       await ref.update({ export: exp });
+      // spec 1.228 §4.4; the `links` op only re-signs a finished book and is polled, so it is not logged
+      await recordServerExport({
+        uid: request.auth?.uid ?? '', tenantId: caller.tenantId, kind: 'pdf', feature: 'journal', pii: true, rows: 1,
+        ...originOf(request.rawRequest), impersonatedBy: impersonatorOf(request.auth?.token), functionName: 'exportJournalBook',
+      });
       return result;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

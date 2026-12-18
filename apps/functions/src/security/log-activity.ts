@@ -8,15 +8,16 @@
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { evaluateDeleteRules, evaluateExportRules, evaluateVaultRules } from '@okr/security-event-util';
+import { evaluateDeleteRules, evaluateVaultRules } from '@okr/security-event-util';
 import { SecurityCountersCollection, UserCollection } from '@okr/shared-models';
-import type { SecurityActivityModel, SecurityEventType } from '@okr/shared-models';
+import type { SecurityActivityModel } from '@okr/shared-models';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
 import { isImpersonated } from '../_shared/impersonation';
 import { errorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { checkActivity, countSince } from './activity-check';
 import type { ActorContext, CheckedActivity, Decision } from './activity-check';
+import { exportDecision } from './export-decision';
 import { hash16 } from './counters';
 import { clientIpOf } from './geo';
 
@@ -52,7 +53,6 @@ const MAX_CHARS = 100;
 const MAX_NUMBER = 1_000_000;
 const HOUR_MS = 60 * 60 * 1000;
 const QUARTER_HOUR_MS = 15 * 60 * 1000;
-const NINETY_DAYS_MS = 90 * 24 * HOUR_MS;
 const COUNTER_TTL_MS = 7 * 24 * HOUR_MS;
 const TENANT_ID = /^[\w-]{1,40}$/;
 
@@ -122,35 +122,16 @@ async function countCall(uid: string, now: Date): Promise<number> {
 
 /*-------------------------------- decisions --------------------------------*/
 
-const isPiiExport = (a: SecurityActivityModel): boolean => a.details?.['pii'] === 'true';
-const rowsOf = (a: SecurityActivityModel): number => amount(Number(a.details?.['rows']));
 const countOf = (a: SecurityActivityModel): number => amount(Number(a.details?.['count']));
 const since = (acts: readonly SecurityActivityModel[], type: string, ms: number, now: Date): SecurityActivityModel[] =>
   acts.filter((a) => a.type === type && Date.parse(a.at) >= now.getTime() - ms);
 
-/** Rules that turn an export or print into `exportAfterSuspicious`: E2, E3, T6. */
-const SUSPICIOUS_EXPORT_RULES: readonly string[] = ['exportAfterSuspicious', 'exportForeign', 'impersonatedSensitive'];
-
-function decideExport(req: ParsedRequest, impersonated: boolean, ctx: ActorContext, now: Date): Decision {
-  const pastPii = since(ctx.activities, 'export', HOUR_MS, now).filter(isPiiExport);
-  const r = evaluateExportRules({
+const decideExport = (req: ParsedRequest, impersonated: boolean, ctx: ActorContext, now: Date): Decision =>
+  exportDecision(ctx, {
+    type: req.type === 'print' ? 'print' : 'export',
     kind: req.type === 'print' ? 'print' : req.kind,
-    pii: req.pii,
-    rows: req.rows,
-    piiExportsLastHour: pastPii.length + (req.pii ? 1 : 0),
-    piiRowsLastHour: pastPii.reduce((sum, a) => sum + rowsOf(a), 0) + (req.pii ? req.rows : 0),
-    piiExportIn90d: countSince(ctx.activities, 'export', NINETY_DAYS_MS, now, (a) => isPiiExport(a) && a.details?.['kind'] !== 'print') > 0,
-    takeoverWithin24h: ctx.takeoverWithin24h,
-    countryAllowed: ctx.countryAllowed,
-    impersonated,
-    carddavNewNetwork: false,
-  });
-  const fired = r.rules as readonly string[];
-  const type: SecurityEventType = fired.some((id) => SUSPICIOUS_EXPORT_RULES.includes(id))
-    ? 'exportAfterSuspicious'
-    : fired.includes('exportBurst') ? 'exportBurst' : req.type === 'print' ? 'print' : 'export';
-  return { type, rules: r.rules, score: r.score, raise: true };
-}
+    pii: req.pii, rows: req.rows, impersonated, carddavNewNetwork: false,
+  }, now);
 
 function decide(req: ParsedRequest, impersonated: boolean, ctx: ActorContext, now: Date): Decision {
   switch (req.type) {

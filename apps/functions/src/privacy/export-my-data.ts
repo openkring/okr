@@ -7,6 +7,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import { privateBucket } from '../_storage/private-bucket';
+import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 
 import { AppConfigCollection, UserCollection } from '@okr/shared-models';
 import type { ExportMyDataResponse } from '@okr/shared-models';
@@ -205,6 +206,11 @@ export const exportMyData = onCall<void, Promise<ExportMyDataResponse>>(
     }
     const userData = userSnap.data();
     const ctx = buildSubjectCtx(uid, userData, await loadFavEmailIfSynthetic(userData));
+    // spec 1.228 §4.4: both answers (a fresh or a reused artifact) hand out the caller's whole record
+    const logExport = (): Promise<void> => recordServerExport({
+      uid, tenantId: ctx.tenantId, kind: 'pdf', feature: 'ownData', pii: true, rows: 1,
+      ...originOf(request.rawRequest), impersonatedBy: impersonatorOf(request.auth?.token), functionName: 'exportMyData',
+    });
 
     // One export per hour (D-P5-1) — but the cooldown must not cost the member the export
     // they already paid for: if the artifact from the last hour is still there, hand back a
@@ -216,6 +222,7 @@ export const exportMyData = onCall<void, Promise<ExportMyDataResponse>>(
       const downloadUrl = await signDownloadUrl(reusable, expiresAtMs);
       const sizeBytes = Number(reusable.metadata.size ?? 0);
       logger.info(`exportMyData: uid=${uid} tenant=${ctx.tenantId} reused existing artifact`);
+      await logExport();
       return { downloadUrl, expiresAt: new Date(expiresAtMs).toISOString(), sizeBytes };
     }
 
@@ -255,6 +262,7 @@ export const exportMyData = onCall<void, Promise<ExportMyDataResponse>>(
 
     // no PII in logs — uid, tenant and byte count only
     logger.info(`exportMyData: uid=${uid} tenant=${ctx.tenantId} bytes=${buf.length}`);
+    await logExport();
 
     return {
       downloadUrl,

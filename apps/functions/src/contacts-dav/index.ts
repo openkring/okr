@@ -13,6 +13,9 @@ import {
   CARDDAV_TOKENS, CarddavTokenDoc, carddavVerdict, checkCarddavRequest, forgetVerdict, hashToken, mintToken, tenantFeatures,
 } from './dav-auth';
 import { BookCard, BookRoot, DavDeps, handleDav } from './dav-handler';
+import { hash16 } from '../security/counters';
+import { originOf, recordServerExport } from '../security/server-export';
+import type { ExportRequest } from '../security/server-export';
 
 /**
  * The contacts mirror (spec 1.159 Part B): `contactsDav` answers CardDAV for Apple Contacts,
@@ -37,11 +40,11 @@ const GETALL_BATCH = 300;
 const REFRESH_MIN_GAP_MS = 5 * 60_000;
 const INTERVALS: RebuildInterval[] = ['weekly', 'daily', 'manual'];
 
-function davDeps(db: Firestore): DavDeps {
+function davDeps(db: Firestore, raw: ExportRequest): DavDeps {
   return {
     async authorize(header) {
       const token = await checkCarddavRequest(db, tenantFeatures, header);
-      return token ? { tenantId: token.tenantId } : undefined;
+      return token ? { tenantId: token.tenantId, uid: token.uid } : undefined;
     },
     async readBook(tenantId) {
       const snap = await db.collection(CONTACTS_DAV_BOOKS).doc(tenantId).get();
@@ -59,6 +62,14 @@ function davDeps(db: Firestore): DavDeps {
     },
     fetchPhoto: (path) => fetchAvatarBase64ByPath(path, AbortSignal.timeout(PHOTO_TIMEOUT_MS)),
     log: (message, data) => logger.info(message, data),
+    // spec 1.228 §4.4: one export per user and hour (onceKey), not one per multiget; the tenant is the token's
+    async onCardsServed(auth, cards) {
+      if (!auth.uid) return;
+      await recordServerExport({
+        uid: auth.uid, tenantId: auth.tenantId, kind: 'carddav', feature: 'contactsDav', pii: true, rows: cards,
+        ...originOf(raw), functionName: 'contactsDav', onceKey: `carddav_${hash16(auth.uid)}`,
+      });
+    },
   };
 }
 
@@ -70,7 +81,7 @@ export const contactsDav = onRequest(
       const headers: Record<string, string | undefined> = {};
       for (const [k, v] of Object.entries(req.headers)) headers[k.toLowerCase()] = Array.isArray(v) ? v[0] : v;
       const rawBody = (req as unknown as { rawBody?: Buffer }).rawBody;
-      const r = await handleDav({ method: req.method, path: req.path, headers, body: rawBody ? rawBody.toString('utf8') : '' }, davDeps(getFirestore()));
+      const r = await handleDav({ method: req.method, path: req.path, headers, body: rawBody ? rawBody.toString('utf8') : '' }, davDeps(getFirestore(), req));
       for (const [k, v] of Object.entries(r.headers)) res.set(k, v);
       res.status(r.status).send(r.body);
     } catch (e) {

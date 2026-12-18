@@ -32,6 +32,7 @@ import {
   VcardTargetKind,
 } from '@okr/vcard-util';
 import { fetchAvatarBase64, FsData, toVcardRecord } from './record';
+import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 
 export { resolveBdayIso } from './record';
 
@@ -220,6 +221,11 @@ export const vcardExport = onCall<VcardExportRequest>(
       author: null,
       createdAt: FieldValue.serverTimestamp(),
     });
+    // spec 1.228 §4.4: logged after success, before either answer
+    const logExport = (): Promise<void> => recordServerExport({
+      uid, tenantId, kind: 'vcard', feature: targetKind, pii: true, rows: recordCount,
+      ...originOf(request.rawRequest), impersonatedBy: impersonatorOf(request.auth?.token), functionName: CF,
+    });
 
     if (bytes > VCARD_INLINE_LIMIT_BYTES) {
       const objectPath = `tmp/vcard-export/${tenantId}/${uid}-${ts}.vcf`;
@@ -227,10 +233,12 @@ export const vcardExport = onCall<VcardExportRequest>(
       await file.save(Buffer.from(vcf, 'utf8'), { contentType: 'text/vcard; charset=utf-8', resumable: false });
       const [downloadUrl] = await file.getSignedUrl({ action: 'read', expires: Date.now() + SIGNED_URL_TTL_MS });
       logger.info(`${CF}: ${recordCount} record(s), ${bytes} bytes → signed URL`);
+      await logExport();
       return { filename, downloadUrl, recordCount };
     }
 
     logger.info(`${CF}: ${recordCount} record(s), ${bytes} bytes → inline`);
+    await logExport();
     return { filename, vcardBase64: Buffer.from(vcf, 'utf8').toString('base64'), recordCount };
   },
 );

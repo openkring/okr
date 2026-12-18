@@ -142,15 +142,21 @@ export const countSince = (
   return acts.filter((a) => a.type === type && Date.parse(a.at) >= from && (!pred || pred(a))).length;
 };
 
-async function runCheck(a: CheckedActivity, ip: string, decide: (ctx: ActorContext) => Decision): Promise<void> {
+/** Judges an activity against the actor's context; may be async (e.g. to read the known networks). */
+export type Decide = (ctx: ActorContext) => Decision | Promise<Decision>;
+
+async function runCheck(a: CheckedActivity, ip: string, decide: Decide, id?: string): Promise<void> {
   const { count, ...activity } = a;
   const uid = activity.uid ?? '';
+  // a claimed id that exists already is a repeat: one read, nothing else
+  if (id && (await getFirestore().collection(SecurityActivityCollection).doc(id).get()).exists) return;
   const loaded = await loadActorContext(uid, activity.tenants[0] ?? '', ip, new Date());
   const ctx: ActorContext = { ...loaded, personKey: activity.personKey || loaded.personKey };
   const activityKey = await recordActivity({
     ...activity, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg,
-  });
-  const decision = decide(ctx);
+  }, id);
+  if (id && !activityKey) return; // lost the race for the id to a parallel call
+  const decision = await decide(ctx);
   // an anonymous actor is never raised here: an empty subject would share one dedupe key across all of them
   if (!decision.raise || !uid) return;
   const input: RaiseEventInput = {
@@ -174,10 +180,13 @@ async function runCheck(a: CheckedActivity, ip: string, decide: (ctx: ActorConte
  * context and raises the event it asks for (only for an activity with a uid; without one it is recorded only).
  * The windows of the context are relative to the wall-clock time of the check, not to `a.at`. Resolves after at most ACTIVITY_CHECK_BUDGET_MS and never throws;
  * a failure is logged without the IP.
+ *
+ * With `id` the activity is recorded under that id, once: when the doc exists already (a repeat), nothing is
+ * loaded, recorded, decided or raised.
  */
-export async function checkActivity(a: CheckedActivity, ip: string, decide: (ctx: ActorContext) => Decision): Promise<void> {
+export async function checkActivity(a: CheckedActivity, ip: string, decide: Decide, id?: string): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const work = runCheck(a, ip, decide).then(
+  const work = runCheck(a, ip, decide, id).then(
     () => 'done' as const,
     (error: unknown) => { logger.warn(`activity check: ${a.type} failed (${safeErrorCode(error)})`); return 'done' as const; },
   );

@@ -76,6 +76,16 @@ describe('handleDav', () => {
     expect(r.body).toMatch(/person-gone\.vcf<\/href><status>HTTP\/1.1 404 Not Found/);
   });
 
+  it('reports the served cards of a multiget to onCardsServed (export log)', async () => {
+    const served: [unknown, number][] = [];
+    const auth = { tenantId: 'bka', uid: 'u1' };
+    await handleDav(req('REPORT', '/books/main/', MULTIGET), deps({
+      authorize: async () => auth,
+      onCardsServed: async (a, n) => { served.push([a, n]); },
+    }));
+    expect(served).toEqual([[auth, CARDS.length]]);
+  });
+
   it('serves a card without photo when the fetch fails', async () => {
     const r = await handleDav(req('REPORT', '/books/main/', MULTIGET), deps({ fetchPhoto: async () => undefined }));
     expect(r.status).toBe(207);

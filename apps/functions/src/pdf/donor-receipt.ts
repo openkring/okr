@@ -40,6 +40,7 @@ import { assertBooksShared, isBooksShared, personKeyOf, resolveReceiptAction } f
 import { checkRateLimit } from './rate-limiter';
 import { renderDocument } from './render-document';
 import { resolveIsAdmin } from './resolve-admin';
+import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 
 /** `bookingKey in [...]`: Firestore allows 30 values. */
 const IN_CHUNK = 30;
@@ -224,6 +225,11 @@ export const getDonorReceipt = onCall<DonorReceiptRequest, Promise<DonorReceiptS
       uid,
       tenantId,
     );
+    // pii when the receipt is about another person than the caller's (today it is always the caller's own)
+    await recordServerExport({
+      uid, tenantId, kind: 'pdf', feature: 'donorReceipt', pii: person.okey !== personKey, rows: 1,
+      ...originOf(request.rawRequest), impersonatedBy: impersonatorOf(request.auth.token), functionName: 'getDonorReceipt',
+    });
     return { url: res.url };
   },
 );

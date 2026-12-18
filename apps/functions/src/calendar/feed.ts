@@ -6,6 +6,8 @@ import { buildICS } from './index';
 import { computeWindow, filterMyFeed, isCalendarSubscribable, isEventVisibleTo, resolveListId, toPartstat } from './feed.util';
 import { isSyntheticLoginEmail } from '@okr/user-util';
 import { appBaseUrl } from '../alias/tenant-domains';
+import { hash16 } from '../security/counters';
+import { originOf, recordServerExport } from '../security/server-export';
 
 const FEEDS = 'calendarFeeds';
 
@@ -263,6 +265,11 @@ export const calendarFeed = onRequest(
       const cacheableIcs = ics.replace(/^DTSTAMP:.*$/gm, '');
       const etag = `"${createHash('sha1').update(cacheableIcs).digest('hex')}"`;
       res.set('ETag', etag);
+      // spec 1.228 §4.4: a 200 and a 304 alike are a served poll; once per user and hour (onceKey)
+      await recordServerExport({
+        uid: feed.uid, tenantId: feed.tenantId, kind: 'ics', feature: 'calendarFeed', pii: false, rows: events.length,
+        ...originOf(req), functionName: 'calendarFeed', onceKey: `ics_${hash16(feed.uid)}`,
+      });
       // Vor dem 304-Pfad setzen: eine 304-Antwort muss dieselben Caching-Header tragen wie ihr
       // 200-Gegenstück (RFC 7232 §4.1).
       res.set('Cache-Control', 'private, max-age=900');

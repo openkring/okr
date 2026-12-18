@@ -41,14 +41,16 @@ export interface BookCard {
 }
 
 export interface DavDeps {
-  /** undefined → 401 */
-  authorize(authHeader: string | undefined): Promise<{ tenantId: string } | undefined>;
+  /** undefined → 401; `uid` is the app password's owner */
+  authorize(authHeader: string | undefined): Promise<{ tenantId: string; uid?: string } | undefined>;
   /** undefined before the first rebuild → an empty book */
   readBook(tenantId: string): Promise<BookRoot | undefined>;
   readCards(tenantId: string, uids: string[]): Promise<BookCard[]>;
   /** base64 JPEG, undefined when it cannot be fetched in time */
   fetchPhoto(avatarPath: string): Promise<string | undefined>;
   log?(message: string, data: Record<string, unknown>): void;
+  /** a multiget handed out `cards` cards (spec 1.228 §4.4 export log); must not throw */
+  onCardsServed?(auth: { tenantId: string; uid?: string }, cards: number): Promise<void>;
   /** clock for the photo deadline (tests); defaults to Date.now */
   now?(): number;
 }
@@ -233,6 +235,7 @@ export async function handleDav(req: DavRequest, deps: DavDeps): Promise<DavResp
   const texts = wantsData ? await cardsWithPhotos(cards, deps, started) : new Map<string, ServedCard>();
   const byUid = new Map(cards.map((c) => [c.uid, c]));
   deps.log?.('contactsDav: multiget', { hrefs: hrefs.length, found: cards.length });
+  if (cards.length) await deps.onCardsServed?.(auth, cards.length);
 
   const responses = hrefs.map((href) => {
     const uid = uidOfHref(href);
