@@ -611,6 +611,46 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Bei einer Ortssuche wurde dein Suchtext, beim Ermitteln der Höhen einer aufgezeichneten Strecke wurden einzelne Punkte dieser Strecke ohne deinen Namen an swisstopo gesendet. Beim Anzeigen einer Karte oder eines Luftbilds von swisstopo wurden deine IP-Adresse und der Kartenausschnitt direkt an swisstopo übermittelt. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
   },
   {
+    key: 'openmeteo',
+    name: 'Open-Meteo (Geländehöhen und Wetter)',
+    // Firma, Adresse, Kontakt und Datenschutzhinweis: Seite «Terms», geprüft am 2026-12-18.
+    legalEntity: 'OpenMeteo GmbH, Hintere Schilligmatte 6, 6463 Bürglen (UR), CH',
+    // Open-Meteo bezeichnet sich selbst als eigenständig Verantwortliche («independent data controller»);
+    // `jointController` ist die nächste Rolle im Modell, wie bei swisstopo.
+    role: 'jointController',
+    category: 'externalParty',
+    country: 'CH',
+    // Empfängerin ist eine Schweizer Firma. Ihre Server stehen laut Preisseite in Europa und Nordamerika;
+    // welcher eine Anfrage beantwortet, ist nicht angegeben. Darum steht es ausdrücklich in `securityMeasures`.
+    transferMechanism: 'domestic',
+    purposes: [
+      'Ermitteln der Geländehöhen aufgezeichneter Strecken und von Orten, wenn sie ausserhalb der Schweiz liegen oder swisstopo keine ausreichende Antwort liefert',
+      'Abrufen des gemessenen Wetters zu Ort und Tag eines Tagebucheintrags',
+    ],
+    // Strecken: bis zu 100 Punkte je Anfrage. Tagebuch: Koordinaten des Ortes und Datum. Beides über unsere Cloud
+    // Functions, ohne Name und Personen-ID. Die Wettervorhersage (`weatherFetch`) sendet nur Koordinaten
+    // der Orte, die der Verein dafür markiert hat — keine Personendaten, darum hier nicht aufgeführt.
+    dataClasses: ['content'],
+    retentionText:
+      'Gemäss Open-Meteo können die Server-Protokolle Koordinaten enthalten; sie werden nach 90 Tagen gelöscht',
+    securityMeasures: [
+      'Verschlüsselte Übertragung',
+      'Nur Koordinaten und beim Wetter das Datum werden gesendet, ohne Namen oder Kennung der Person',
+      'Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht Open-Meteo nicht',
+      'Strecken in der Schweiz gehen zuerst an swisstopo',
+      'Hinweis: Die Server von Open-Meteo stehen gemäss Anbieter in Europa und Nordamerika',
+    ],
+    // Auf den geprüften Seiten ist kein Auftragsverarbeitungsvertrag veröffentlicht. Bewusst leer.
+    dpaUrl: '',
+    // Der Datenschutzhinweis steht auf der Seite mit den Nutzungsbedingungen, eine eigene Seite gibt es nicht.
+    privacyUrl: 'https://open-meteo.com/en/terms',
+    contact: 'info@open-meteo.com',
+    enabledWhen: (config) => ['tracker', 'journal', 'diary'].some((blockId) => byFeatureBlock(blockId)(config)),
+    cloudFunctions: ['elevation/getTerrainElevations', 'diary/fetchDiaryWeather'],
+    memberNoticeDe:
+      'Für die Höhen aufgezeichneter Strecken und für das Wetter in Tagebucheinträgen wurden Koordinaten, beim Wetter auch das Datum, ohne deinen Namen an den Schweizer Wetterdienst Open-Meteo gesendet. Seine Protokolle werden nach 90 Tagen gelöscht.',
+  },
+  {
     key: 'infomaniak',
     name: 'Infomaniak (E-Mail-Weiterleitungen und Domains)',
     legalEntity: 'Infomaniak Network SA, Genf, CH',
