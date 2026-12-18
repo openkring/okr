@@ -249,7 +249,7 @@ describe('checkBaselines: alarms that could not be sent', () => {
         ...storedRaiseOf({
           type: 'ransomware', tenants: [], subject: `massWipe:${details['writer'] ?? 'acct@x'}`, rules: ['massWipe'], score: 90, activityKey: id,
           at: new Date(NOW.getTime() - minAgo * 60_000), count: 120, fields: {},
-        }),
+        }).fields,
         ...details,
       }, ...over,
     });
@@ -294,6 +294,16 @@ describe('checkBaselines: alarms that could not be sent', () => {
     mark('a1', 20); // marked again, as after a failed push
     await run(new Date(NOW.getTime() + 60_000));
     expect(lock()).toMatchObject({ readOnly: false });
+  });
+
+  it('clears the mark by the document id, not by the stored activity key', async () => {
+    mark('a1', 20);
+    const details = db.dump(`${SecurityActivityCollection}/a1`)?.['details'] as Record<string, string>;
+    db.seed(`${SecurityActivityCollection}/a1`, { ...db.dump(`${SecurityActivityCollection}/a1`), details: { ...details, ...storedRaiseOf({
+      type: 'ransomware', tenants: [], subject: 'massWipe:acct@x', rules: ['massWipe'], score: 90, activityKey: 'other', at: new Date(NOW.getTime() - 20 * 60_000), fields: {} }).fields } });
+    await run();
+    expect((db.dump(`${SecurityActivityCollection}/a1`)?.['details'] as Record<string, unknown>)['raiseFailed']).toBeUndefined();
+    expect(events()[0].activityKeys).toEqual(['a1']);
   });
 
   it('leaves what is older than 24 hours and activities without the mark, takes the oldest 50 first', async () => {

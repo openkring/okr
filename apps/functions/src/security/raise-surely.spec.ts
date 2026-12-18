@@ -14,7 +14,8 @@ vi.mock('firebase-functions/v2', () => ({ logger: log }));
 const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
 vi.mock('./raise-and-notify', () => ({ raiseAndNotify: raiseMock.raise }));
 
-import { raiseInputOf, raiseSurely } from './raise-surely';
+import { dedupeKeyOf } from './events';
+import { raiseInputOf, raiseSurely, storedRaiseOf } from './raise-surely';
 
 const START = new Date('2026-12-18T10:15:00.000Z').getTime();
 const DEADLINE_MS = 27_000;
@@ -105,19 +106,83 @@ describe('raiseSurely', () => {
     expect(db.dump(PATH)?.['details']).toMatchObject({ raiseFailed: 'true', autoLock: 'true' });
   });
 
-  it.each([
-    ['a storage rule', { ...input, subject: 'canary:bucket-1', rules: ['canary'], score: 100, fields: {} }],
-    ['an infra change', { ...input, type: 'infraChange' as const, subject: 'secretChange:p:projects/x/secrets/y', rules: ['secretChange'], score: 70, fields: {} }],
-    ['a credential change', { ...input, type: 'credentialChanged' as const, subject: 'u1', rules: ['password'], score: 40, severity: 'medium' as const }],
-    ['a long subject', { ...input, subject: `massWipe:${'p'.repeat(1900)}` }],
-  ])('stores %s so that the raise can be rebuilt exactly', async (_name, original) => {
+  const { count: _count, ...noCount } = input;
+  const keyOf = (i: RaiseEventInput): string => dedupeKeyOf(i.fields.uid ? i.subject : `anon:${i.subject}`, i.type, i.at ?? new Date(0));
+  const failFor = async (original: RaiseEventInput): Promise<Record<string, string>> => {
     raiseMock.raise.mockRejectedValue(Object.assign(new Error('x'), { code: 14 }));
     const done = raiseSurely(original, { caller: 'test', autoLock: false, deadline: START + 1000 });
     await vi.advanceTimersByTimeAsync(5000);
     await done;
+    return db.dump(PATH)?.['details'] as Record<string, string>;
+  };
+
+  it.each([
+    ['wipe-check', input],
+    ['a storage rule: mass overwrite', { ...input, subject: 'massOverwrite:bucket-1', rules: ['massOverwrite'], score: 70, fields: {} }],
+    ['a storage rule: encrypted content', { ...input, subject: 'encryptedContent:bucket-1', rules: ['encryptedContent'], score: 90, fields: {} }],
+    ['a storage rule: canary', { ...input, subject: 'canary:bucket-1', rules: ['canary'], score: 100, fields: {} }],
+    ['an audit ransomware finding', { ...noCount, subject: 'iamChange:sa@p.iam.gserviceaccount.com:projects/p', rules: ['iamChange'], score: 90, fields: { loginName: 'sa@p' } }],
+    ['an infra change', { ...noCount, type: 'infraChange' as const, subject: 'secretChange:p:projects/x/secrets/y', rules: ['secretChange'], score: 70, fields: {} }],
+    ['a credential change', { ...noCount, type: 'credentialChanged' as const, subject: 'u1', rules: ['password'], score: 40, severity: 'medium' as const }],
+    ['baselines', { ...input, subject: 'exfiltration:reads', rules: ['exfiltration'], score: 80, count: 2_000_000, fields: { details: { metric: 'reads' } } }],
+  ])('%s: the raise is rebuilt with the same dedupe key', async (_name, original) => {
+    const details = await failFor(original);
+    const rebuilt = raiseInputOf({ details });
+    expect(rebuilt).toMatchObject({ ...original, fields: expect.anything() });
+    expect(keyOf(rebuilt as RaiseEventInput)).toBe(keyOf(original));
+  });
+
+  it('a raise that does not fit is reduced, not dropped: rule, type, score, severity, count and time stay', async () => {
+    const big = { ...input, severity: 'high' as const, subject: `secretChange:p:projects/x/${'r'.repeat(10_000)}`, rules: ['secretChange'], type: 'infraChange' as const, score: 70 };
+    const details = await failFor(big);
+    for (const [k, v] of Object.entries(details)) if (k.startsWith('raiseInput')) expect(Buffer.byteLength(v)).toBeLessThanOrEqual(1400);
+    const rebuilt = raiseInputOf({ details }) as RaiseEventInput;
+    expect(rebuilt).toMatchObject({ type: 'infraChange', rules: ['secretChange'], score: 70, severity: 'high', count: 120, at: AT });
+    expect(rebuilt.subject).toMatch(/^secretChange:p:projects\/x\/r{100,}#[0-9a-f]{16}$/);
+    expect([...rebuilt.subject].length).toBe(200 + 17);
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain('rrrr');
+    expect(log.warn).toHaveBeenCalledWith('test: the raise to store was reduced (subject)');
+  });
+
+  it('cuts by code point within 1400 bytes: umlauts, emoji and CJK across a border read back whole', () => {
+    for (const unit of ['ä', '😀', '漢', 'aä😀漢']) {
+      for (let pad = 0; pad < 8; pad++) {
+        const subject = `${'x'.repeat(pad)}${unit.repeat(180)}`;
+        const { fields, reduced } = storedRaiseOf({ ...input, subject, fields: {} });
+        expect(reduced).toBe(false);
+        for (const v of Object.values(fields)) expect(Buffer.byteLength(v)).toBeLessThanOrEqual(1400);
+        expect(Object.keys(fields).length).toBeGreaterThan(0);
+        expect(raiseInputOf({ details: fields })?.subject).toBe(subject);
+      }
+    }
+    const long = '漢'.repeat(600); // 1800 bytes of subject, so a border falls inside the JSON
+    const { fields } = storedRaiseOf({ ...input, subject: long, fields: {} });
+    expect(Object.keys(fields).length).toBeGreaterThan(1);
+    expect(raiseInputOf({ details: fields })?.subject).toBe(long);
+  });
+
+  it('fixes the time of the act before the first attempt when the caller gave none', async () => {
+    vi.setSystemTime(new Date('2026-12-18T10:59:50.000Z'));
+    const t0 = Date.now();
+    raiseMock.raise.mockRejectedValue(Object.assign(new Error('x'), { code: 14 }));
+    const done = raiseSurely({ ...input, at: undefined }, { caller: 'test', autoLock: false, deadline: t0 + 25_000 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await done;
+    const times = raiseMock.raise.mock.calls.map(([i]) => (i as RaiseEventInput).at?.getTime());
+    expect(new Set(times)).toEqual(new Set([t0]));
     const details = db.dump(PATH)?.['details'] as Record<string, string>;
-    for (const [k, v] of Object.entries(details)) if (k.startsWith('raiseInput')) expect(v.length).toBeLessThanOrEqual(1000);
-    expect(raiseInputOf({ details })).toMatchObject({ ...original, fields: expect.anything() });
+    expect(raiseInputOf({ details })?.at.getTime()).toBe(t0);
+  });
+
+  it('closes what it cannot trust: an unknown type or severity, wrong value types', () => {
+    const ok = storedRaiseOf({ ...input, fields: {} }).fields;
+    const edit = (patch: Record<string, unknown>): Record<string, string> => ({ raiseInput0: JSON.stringify({ ...JSON.parse(Object.values(ok).join('')), ...patch }) });
+    expect(raiseInputOf({ details: edit({}) })).toBeDefined();
+    expect(raiseInputOf({ details: edit({ type: 'bogus' }) })).toBeUndefined();
+    expect(raiseInputOf({ details: edit({ severity: 'critical' }) })).toBeUndefined();
+    expect(raiseInputOf({ details: edit({ rules: [1] }) })).toBeUndefined();
+    expect(raiseInputOf({ details: edit({ tenants: 'x' }) })).toBeUndefined();
+    expect(raiseInputOf({ details: edit({ at: 'nope' }) })).toBeUndefined();
   });
 
   it('an activity without readable data gives no input', () => {

@@ -193,7 +193,7 @@ async function raiseMarked({ now, deadline: stepDeadline }: SweepContext): Promi
   const errors = await forEachInTime(marked, deadline, 'raising a marked activity', async (m) => {
     // the lock goes through the same claims as the original raise (event key and activity key): at most one lock
     const autoLock = mayLock(m) && lockWindow === 'none';
-    if (!await raiseSurely(m.input, { caller: SWEEP_NAME, autoLock, storeAutoLock: decided(m), deadline: itemDeadline(deadline), pending: true })) failed++;
+    if (!await raiseSurely({ ...m.input, activityKey: m.id }, { caller: SWEEP_NAME, autoLock, storeAutoLock: decided(m), deadline: itemDeadline(deadline), pending: true })) failed++;
   });
   if (failed) errors.push(Object.assign(new Error(`${failed} marked raises failed again`), { code: 'raiseFailed' }));
   return errors;
