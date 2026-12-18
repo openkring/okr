@@ -2,7 +2,7 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
-import { getTodayStr, DateFormat, subDuration } from '@okr/shared-util-core';
+import { DateFormat, subDuration, zurichStoreDateTime } from '@okr/shared-util-core';
 
 const REGION = 'europe-west6';
 const SESSION_COLLECTION = 'sessions';
@@ -41,7 +41,8 @@ export const endSession = onRequest(
         res.status(403).send('Forbidden');
         return;
       }
-      const endedAt = getTodayStr(DateFormat.StoreDateTime);
+      // Swiss wall-clock time like startedAt/lastSeenAt (the functions run in UTC)
+      const endedAt = zurichStoreDateTime();
       const durationSeconds = calcDurationSeconds(data['startedAt'] as string, endedAt);
       await ref.update({ isActive: false, endedAt, durationSeconds });
       logger.info(`endSession: closed session ${sessionKey}`);
@@ -59,7 +60,7 @@ export const endSession = onRequest(
  */
 export async function runOrphanSessionCleanup(): Promise<void> {
   const db = getFirestore();
-  const thresholdStr = subDuration(getTodayStr(DateFormat.StoreDateTime), { minutes: 30 }, DateFormat.StoreDateTime);
+  const thresholdStr = subDuration(zurichStoreDateTime(), { minutes: 30 }, DateFormat.StoreDateTime);
 
   // ponytail: single-field query + in-memory cutoff filter, so no composite index is needed.
   // Bounded by the number of concurrently-open sessions; add an (isActive, lastSeenAt) index

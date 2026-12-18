@@ -30,6 +30,8 @@ export class SessionService {
 
   private session: SessionModel | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  /** a user signed in before the session was recorded; applied once startSession() has a key */
+  private pendingUser: UserModel | null = null;
   private startInFlight = false;
   private readonly HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000; // must stay < 30-min orphan cleanup threshold
   // Backoff between attestation attempts on session start. Attestation is slowest exactly when it
@@ -78,6 +80,8 @@ export class SessionService {
           session.okey = key;
           this.session = session;
           this.startHeartbeat();
+          const pending = this.pendingUser;
+          if (pending) await this.upgradeSession(pending);
         }
         return;
       }
@@ -87,7 +91,9 @@ export class SessionService {
   }
 
   public async upgradeSession(user: UserModel): Promise<void> {
-    if (!this.session) return;
+    // the bootstrap effect fires while startSession() is still in flight: keep the user for then (BKA-D)
+    if (!this.session) { this.pendingUser = user; return; }
+    this.pendingUser = null;
     if (this.session.userKey === user.okey) return;  // already upgraded, skip redundant write
     this.session.userKey = user.okey;
     this.session.userEmail = user.loginEmail;
@@ -196,7 +202,13 @@ export class SessionService {
   private async writeSession(session: SessionModel): Promise<boolean> {
     if (!await ensureAppCheckToken()) return false;
     // country and asn belong to the server (spec 1.228): a partial update without them keeps its values
-    const clientFields = this.withoutServerFields(session);
+    const clientFields: Partial<SessionModel> = this.withoutServerFields(session);
+    // never blank the owner: registerSession may have stamped the uid while this copy still has ''
+    // (the rules refuse a userKey change to anything but the caller's uid — BKA-D)
+    if (!clientFields.userKey) {
+      delete clientFields.userKey;
+      delete clientFields.userEmail;
+    }
     const key = await this.firestoreService.updateModel<SessionModel>(
       SessionCollection, clientFields as SessionModel, false, undefined, undefined, undefined, true);
     return key !== undefined;

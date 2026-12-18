@@ -212,6 +212,31 @@ describe('SessionService update writes', () => {
     expect(updateModelMock).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  // BKA-D: registerSession stamped the uid while this copy still had '' — blanking it is refused
+  it('never blanks userKey/userEmail on an anonymous update', async () => {
+    const svc = await startedService();
+    ensureAppCheckTokenMock.mockResolvedValue(true);
+
+    await svc.endSession();
+
+    const written = updateModelMock.mock.calls[0][1] as Record<string, unknown>;
+    expect(written).not.toHaveProperty('userKey');
+    expect(written).not.toHaveProperty('userEmail');
+    expect(written['isActive']).toBe(false);
+  });
+
+  it('applies a login that arrived while the session was still starting', async () => {
+    ensureAppCheckTokenMock.mockResolvedValue(true);
+    const svc = makeService();
+    const starting = svc.startSession();
+    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch' } as never); // session not recorded yet
+    await starting;
+
+    const written = updateModelMock.mock.calls[0][1] as Record<string, unknown>;
+    expect(written['userKey']).toBe('u1');
+    expect(written['userEmail']).toBe('a@b.ch');
+  });
 });
 
 describe('SessionService with registerSession', () => {
