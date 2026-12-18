@@ -161,6 +161,12 @@ export async function runGates({ nonInteractive = false, acceptDrift = false, ac
   try { run('node', ['scripts/check-forms.mjs']); }
   catch { abort('check-forms failed — release aborted (no version bump made). Fix the findings above.'); }
 
+  // 1a*'. export audit (spec 1.228): an export helper call without the audit argument compiles and works, but its
+  //       download never reaches the activity audit — the detection cannot see it. Breaks no build and no test.
+  console.log('\n[1/6] Checking export audit arguments (pnpm check-export-audit)…');
+  try { run('node', ['scripts/check-export-audit.mjs']); }
+  catch { abort('check-export-audit failed — release aborted (no version bump made). Pass { feature, pii } to the export call above.'); }
+
   // 1a**. article readers (spec 1.173): an article may hold blocks, so a reader of its text that does not
   //       go through withClassicFields shows an empty article. Also the barrel of @okr/cms-article-feature
   //       (spec 1.176): an import() of it, or anything but `export *` / `export type` in it, makes the article

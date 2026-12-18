@@ -24,6 +24,7 @@
     "catalogue:check": "node scripts/check-feature-catalogue.mjs",
     "catalogue:doc": "node scripts/check-feature-catalogue.mjs --write-doc",
     "check-forms": "node scripts/check-forms.mjs",
+    "check-export-audit": "node scripts/check-export-audit.mjs",
     "check-article-readers": "node scripts/check-article-readers.mjs",
     "check-lazy-imports": "node scripts/check-lazy-imports.mjs",
     "check-ledger-reads": "node scripts/check-ledger-reads.mjs",
