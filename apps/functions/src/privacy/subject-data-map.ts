@@ -2599,9 +2599,12 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   an amount under a version. No natural person's data.
 // gap: security-activity — the raw security activity log (spec 1.228 §3.4): uid, personKey, loginName, ip, userAgent
 //   of the acting user. Server-only, operator-readable, retention clears ip/userAgent after 90 days and deletes
-//   after 1 year (legal hold exempt). No erasure/export row yet; the retention job is the only cleanup.
+//   after 1 year (legal hold exempt). No erasure/export row yet; the retention job is the only cleanup. The types
+//   `ransomware`, `infraChange` and `credentialChange` of securityAudit (plan E) also carry the principal email of the
+//   cloud console or API caller (loginName, details.principal, details.by): operators mostly, deleted after 1 year.
 // gap: security-events — a security finding (spec 1.228): uid, personKey, loginName, ip, userAgent. Same retention
-//   as security-activity (1 year, legal hold exempt); no erasure/export row yet.
+//   as security-activity (1 year, legal hold exempt), the principal email of `ransomware` and `infraChange` events
+//   included; no erasure/export row yet.
 // gap: history — the append-only hash-chained case history under security-events/{id}/history (spec 1.228): operator
 //   uids and free text. Deleted with its event by the retention job; exempt from deletion requests (tamper
 //   evidence, decision 10 of 2026-12-17).

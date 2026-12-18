@@ -5,6 +5,8 @@
 // credForeign fires). A change made by somebody else (an admin removing a passkey) carries `details.by`.
 // The admin callables of auth (setPassword, updateLogin, …) record their target's change in admin-action.ts.
 //
+// securityAudit passes the password and email changes a client made itself (`source: 'audit'`).
+//
 // `recordPersistence`: a second way in that survives a password change. A CardDAV app password or a
 // calendar feed token created raises `persistence` (credentialMinted). Matrix credentials are fetched on
 // every chat start, so they record and raise only from an ASN the user's known networks do not hold (and
@@ -18,7 +20,7 @@ import { evaluateCredentialRules, evaluatePersistenceRules } from '@okr/security
 import type { CredentialSignals } from '@okr/security-event-util';
 import { safeErrorCode } from '../_shared/error-code';
 import { boundedGeo, checkActivity, withinBudget } from './activity-check';
-import type { CheckedActivity, Decide } from './activity-check';
+import type { CheckedActivity, CheckOptions, Decide } from './activity-check';
 import { hash16 } from './counters';
 import { utcHourOf } from './events';
 import { EMPTY_GEO } from './geo';
@@ -39,6 +41,12 @@ export interface CredentialChangeInput {
   userAgent: string;
   impersonatedBy?: string;
   functionName: string;
+  /** `audit`: seen in the audit log by securityAudit, not reported by the handler that made the change */
+  source?: 'audit';
+  /** record under this activity id, once (a redelivered audit entry records and raises nothing) */
+  id?: string;
+  /** the time of the change (default now) */
+  at?: Date;
 }
 
 export type PersistenceKind = 'carddav' | 'calendarFeed' | 'matrix';
@@ -84,18 +92,23 @@ const baseActivity = (
 });
 
 /**
- * Records a passkey added or removed on `i.uid` and raises its `credentialChanged` event (S1, S2). Awaited by
- * the handler after its success; resolves within ACTIVITY_CHECK_BUDGET_MS and never throws. Without a uid
- * nothing is recorded.
+ * Records a passkey added or removed, or a password or email changed by the client (securityAudit), on `i.uid`
+ * and raises its `credentialChanged` event (S1, S2). Awaited by the handler after its success; resolves within
+ * ACTIVITY_CHECK_BUDGET_MS and never throws. Without a uid nothing is recorded.
  */
 export async function recordCredentialChange(i: CredentialChangeInput): Promise<void> {
   if (!i.uid) return;
   const byOther = !!i.byUid && i.byUid !== i.uid;
   const details: Record<string, string> = { kind: i.kind };
   if (byOther) details['by'] = i.byUid.slice(0, MAX_ID);
+  if (i.source) details['source'] = i.source;
   // a change by somebody else (an admin) keeps that person's network out of the owner's history: no ip, user
   // agent, country or ASN on the owner's row, and no geo lookup, so S2 credForeign cannot fire on it
-  const activity = baseActivity('credentialChange', byOther ? { ...i, ip: '', userAgent: '' } : i, details);
+  const activity: CheckedActivity = {
+    ...baseActivity('credentialChange', byOther ? { ...i, ip: '', userAgent: '' } : i, details),
+    ...(i.at ? { at: i.at.toISOString() } : {}),
+  };
+  const once: CheckOptions = i.id ? { id: i.id, onIdTaken: async () => undefined } : {};
   const decide: Decide = (ctx) => {
     const r = evaluateCredentialRules({
       kind: i.kind, takeoverWithin24h: ctx.takeoverWithin24h, countryAllowed: byOther ? null : ctx.countryAllowed,
@@ -104,7 +117,7 @@ export async function recordCredentialChange(i: CredentialChangeInput): Promise<
     return { type: 'credentialChanged', rules: r.rules, score: r.score, raise: true };
   };
   await bounded(`recordCredentialChange: ${i.functionName}`, () =>
-    byOther ? checkActivity(activity, '', decide, { geo: EMPTY_GEO }) : checkActivity(activity, i.ip, decide));
+    byOther ? checkActivity(activity, '', decide, { ...once, geo: EMPTY_GEO }) : checkActivity(activity, i.ip, decide, once));
 }
 
 async function runPersistence(i: PersistenceInput): Promise<void> {

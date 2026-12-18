@@ -4,3 +4,8 @@
 export const MAX_ID = 128;
 /** the security-counters docs (`activity_`, `exportRows_`, `mailRecipients_`, `callDenied_`) expire this long after their last write (TTL on `expireAt`) */
 export const COUNTER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * securityAudit waits at most this long for one message. Longer than the 2 s of the hooks: nobody waits for it, it
+ * mostly starts cold, and work left over after the answer gets no CPU, so a short cut would lose the alarm.
+ */
+export const AUDIT_BUDGET_MS = 30_000;

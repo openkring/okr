@@ -103,6 +103,15 @@ describe('recordCredentialChange', () => {
     expect(raised()[0].fields?.details).toEqual({ kind: 'passkeyRemoved', by: 'admin1' });
   });
 
+  it('a change from the audit log keeps its time and source and is recorded and raised once per id', async () => {
+    const audit = cred({ kind: 'password', source: 'audit', id: 'audit_x', at: new Date('2026-12-14T10:05:00.000Z') });
+    await recordCredentialChange(audit);
+    await recordCredentialChange(audit);
+    expect(db.ids(SecurityActivityCollection)).toEqual(['audit_x']);
+    expect(activities()[0]).toMatchObject({ at: '2026-12-14T10:05:00.000Z', details: { kind: 'password', source: 'audit' } });
+    expect(raised()).toHaveLength(1);
+  });
+
   it('never throws when recording fails', async () => {
     raiseMock.raise.mockRejectedValue(new Error('boom'));
     await expect(recordCredentialChange(cred())).resolves.toBeUndefined();

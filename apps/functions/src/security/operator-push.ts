@@ -6,7 +6,8 @@
 import { createHash } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { severityAtLeast } from '@okr/security-event-util';
+import { INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES, severityAtLeast } from '@okr/security-event-util';
+import type { InfraRuleId, RansomwareRuleId } from '@okr/security-event-util';
 import { AppConfigCollection, PersonCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventModel, SecuritySeverity } from '@okr/shared-models';
 import { OPERATOR_TENANT_ID } from '@okr/shared-util-core';
@@ -98,6 +99,29 @@ function werOf(event: SecurityEventModel, personName: string): string {
   return country ? `einem Netz in ${country}` : 'einem unbekannten Netz';
 }
 
+const RANSOMWARE_TEXTS: Readonly<Record<RansomwareRuleId, string>> = {
+  massWipe: 'viele Daten gelöscht',
+  massOverwrite: 'viele Daten überschrieben',
+  encryptedContent: 'Inhalte sehen verschlüsselt aus',
+  recoveryTampering: 'Sicherung oder Protokollierung verändert',
+  iamChange: 'Zugriffsrechte auf das Projekt geändert',
+  exfiltration: 'grosse Datenmenge gelesen oder exportiert',
+  canary: 'Zugriff auf einen Köder',
+};
+const INFRA_TEXTS: Readonly<Record<InfraRuleId, string>> = {
+  rulesRelease: 'Zugriffsregeln',
+  functionDeploy: 'Serverfunktionen',
+  secretChange: 'geheime Schlüssel (gelesen oder geändert)',
+};
+
+/** The text of the gravest rule of the event (repeats within the hour may add rules); undefined when none is known. */
+function gravestText<R extends string>(
+  rules: readonly string[], texts: Readonly<Record<R, string>>, scores: Readonly<Record<R, number>>,
+): string | undefined {
+  const [top] = (Object.keys(texts) as R[]).filter((r) => rules.includes(r)).sort((a, b) => scores[b] - scores[a]);
+  return top && texts[top];
+}
+
 /**
  * The push text. Pure. `personName` is the person's name, empty when there is none. Session
  * findings name the person, else the login name (never the uid); the Logbuch clause appears only when the rowing rule fired.
@@ -123,6 +147,10 @@ export function pushBodyOf(event: SecurityEventModel, personName: string, writer
     case 'callDenied': return event.rules.includes('deniedAdminCall')
       ? `Admin-Funktion verweigert: ${deniedWer(event, personName)}`
       : `Viele abgewiesene Aufrufe: ${event.count ?? 0} in einer Stunde, ${deniedWer(event, personName)}`;
+    // the principal (an email) and the resource stay in the event
+    case 'ransomware': return `Möglicher Angriff: ${gravestText(event.rules, RANSOMWARE_TEXTS, RANSOMWARE_RULE_SCORES) ?? 'unbekannte Ursache'}`;
+    case 'infraChange':
+      return `Änderung ausserhalb eines Wartungsfensters: ${gravestText(event.rules, INFRA_TEXTS, INFRA_RULE_SCORES) ?? 'unbekannter Bereich'}`;
     case 'detectionDown': return event.rules.includes('overload')
       ? 'Die Sicherheitsüberwachung war überlastet, einzelne Vorgänge wurden nicht geprüft'
       : 'Die Sicherheitsüberwachung läuft nicht mehr';

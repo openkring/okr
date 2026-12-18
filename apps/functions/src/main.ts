@@ -388,6 +388,8 @@ export { securityAppConfigWritten, securityGroupWritten, securityResponsibilityW
 export { securityAccountingConfigWritten, securityAddressWritten, securityBillWritten } from './security';
 // mail jobs a user wrote directly to at least 50 recipients, with the mass mailing rules M1–M2 (spec 1.228 §8a)
 export { securityMailJobCreated } from './security';
+// Cloud Audit Log entries from the log sink's topic `security-audit`: ransomware and infrastructure rules, client password and email changes (spec 1.228 Plan E)
+export { securityAudit } from './security';
 
 // task notifications
 export { onTaskDocWritten } from './task/on-task-doc-written';

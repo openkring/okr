@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfigCollection, PersonCollection, SecurityCountersCollection, SecurityEventCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventModel, SecuritySeverity } from '@okr/shared-models';
+import { INFRA_RULE_IDS, RANSOMWARE_RULE_IDS } from '@okr/security-event-util';
 import { Timestamp } from 'firebase-admin/firestore';
 import { FakeFirestore } from './testing/firestore-fake';
 
@@ -334,6 +335,28 @@ describe('pushBodyOf: activity and trigger types', () => {
     const body = String(pushMock.fn.mock.calls[0][1].body);
     expect(body).toBe('Gruppenleitung geändert durch ein unbekanntes Konto');
     for (const raw of ['grp_secret', 'uTarget', 'w1', 'abc123']) expect(body).not.toContain(raw);
+  });
+
+  it('words every ransomware and infrastructure rule, without principal or resource', () => {
+    const details = { principal: 'ops@example.ch', resource: 'projects/p/secrets/S' };
+    const none = { personKey: '', loginName: 'ops@example.ch', details };
+    const texts = [
+      ...RANSOMWARE_RULE_IDS.map((r) => pushBodyOf(event({ ...none, type: 'ransomware', rules: [r] }), '')),
+      ...INFRA_RULE_IDS.map((r) => pushBodyOf(event({ ...none, type: 'infraChange', rules: [r] }), '')),
+    ];
+    expect(new Set(texts).size).toBe(RANSOMWARE_RULE_IDS.length + INFRA_RULE_IDS.length);
+    for (const text of texts) {
+      expect(text.length).toBeLessThanOrEqual(110);
+      expect(text).not.toMatch(/undefined|example|secrets\/|!/);
+    }
+    expect(texts[0]).toBe('Möglicher Angriff: viele Daten gelöscht');
+    expect(pushBodyOf(event({ ...none, type: 'infraChange', rules: ['rulesRelease'] }), ''))
+      .toBe('Änderung ausserhalb eines Wartungsfensters: Zugriffsregeln');
+  });
+  it('names the gravest rule of an aggregated event and survives an unknown one', () => {
+    expect(body({ type: 'ransomware', rules: ['massOverwrite', 'canary'] })).toBe('Möglicher Angriff: Zugriff auf einen Köder');
+    expect(body({ type: 'ransomware', rules: ['x'] })).toBe('Möglicher Angriff: unbekannte Ursache');
+    expect(body({ type: 'infraChange', rules: [] })).toBe('Änderung ausserhalb eines Wartungsfensters: unbekannter Bereich');
   });
 
   it('falls back to the login name for wer', () => {
