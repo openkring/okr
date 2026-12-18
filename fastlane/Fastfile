@@ -544,7 +544,8 @@ def ship_over_the_air!(app, platform, options)
     UI.user_error!('Gate (ota): source maps left in dist') unless Dir[File.join(dist, '**/*.map')].empty?
 
     app_id = File.read(File.join(dir, 'app-id')).strip
-    sh("#{CAPAWESOME_CLI} login --token #{File.read(token_file).strip.shellescape}", log: false)
+    # the CLI reads CAPAWESOME_TOKEN: the token stays out of argv (ps) and out of the CLI's credential store
+    ENV['CAPAWESOME_TOKEN'] = File.read(token_file).strip
     sh("#{CAPAWESOME_CLI} apps:channels:create --app-id #{app_id.shellescape} --name #{channel.shellescape} --ignore-errors")
     rollout = options[:rollout] ? " --rollout-percentage #{Integer(options[:rollout])}" : ''
     sh("#{CAPAWESOME_CLI} apps:liveupdates:upload --app-id #{app_id.shellescape} --path #{dist.shellescape} " \
@@ -552,6 +553,7 @@ def ship_over_the_air!(app, platform, options)
        "--git-ref #{sh_root('git rev-parse HEAD', log: false).strip}#{rollout} --yes")
     UI.success("#{app} #{platform}: web #{app_version} is live on #{channel}#{rollout.empty? ? '' : " (#{options[:rollout]} %)"}")
   ensure
+    ENV.delete('CAPAWESOME_TOKEN')
     sh_root("pnpm nx build #{app} --skip-nx-cache", log: false) unless reuse_web
   end
 end
