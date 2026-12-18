@@ -55,3 +55,20 @@ export function webUpdateForced(config: { minVersion?: string } | undefined, cur
   const floor = config?.minVersion;
   return !!floor && PLAIN_VERSION_RE.test(floor) && compareAppVersions(currentVersion, floor) < 0;
 }
+
+/**
+ * How a build below `minVersion` updates in front of the member (spec 1.10 §15.7): through the
+ * service worker on the web, through Capawesome Live Updates in a native app that has the plugin.
+ * Undefined: no way to update the web layer here (a store build without the plugin, a browser with
+ * ngsw off) — then only the native floor (spec 1.194) or the update prompt applies.
+ */
+export type ForcedUpdateChannel = 'serviceWorker' | 'liveUpdate';
+
+export function forcedUpdateChannel(
+  native: boolean,
+  serviceWorkerEnabled: boolean,
+  liveUpdateAvailable: boolean,
+): ForcedUpdateChannel | undefined {
+  if (native) return liveUpdateAvailable ? 'liveUpdate' : undefined;
+  return serviceWorkerEnabled ? 'serviceWorker' : undefined;
+}

@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { SwUpdate } from '@angular/service-worker';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { ErrorCode, LiveUpdate } from '@capawesome/capacitor-live-update';
 
 import { ENV, FIRESTORE } from '@okr/shared-config';
 import { I18nService, setI18nSkewCheck } from '@okr/shared-i18n';
@@ -13,7 +14,7 @@ import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-co
 // The one place that reads the monorepo version; everything else imports CURRENT_APP_VERSION.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- root package.json is data, not the root project's code
 import packageJson from '../../../../../package.json';
-import { compareAppVersions, NativeVersionMap, nativeUpdateRequired, webUpdateForced } from './app-version.util';
+import { compareAppVersions, forcedUpdateChannel, NativeVersionMap, nativeUpdateRequired, webUpdateForced } from './app-version.util';
 
 /** The version of this build (the monorepo version). */
 export const CURRENT_APP_VERSION: string = packageJson.version;
@@ -77,6 +78,9 @@ const I18N_SKEW_CHECK_INTERVAL_MS = 60 * 1000; // 1 minute
 /** How long a build below minVersion waits behind the «loading» overlay for its update. */
 const FORCED_UPDATE_TIMEOUT_MS = 20 * 1000; // 20 seconds
 
+/** How long to wait before asking Live Updates again while its own background sync is running. */
+const LIVE_UPDATE_SYNC_RETRY_MS = 1000;
+
 @Injectable({ providedIn: 'root' })
 export class VersionCheckService {
   private readonly alertController = inject(AlertController);
@@ -107,6 +111,8 @@ export class VersionCheckService {
   /** The blocking native update alert while it is up (or being created), so it is never stacked. */
   private nativeAlert: HTMLIonAlertElement | 'creating' | undefined;
   private lastCheckAt = 0;
+  /** Live Updates' `ready()` for this start; every bundle change waits for it (the plugin requires that). */
+  private liveUpdateReady: Promise<void> = Promise.resolve();
   /** The last i18n skew check, shared by every missing key within I18N_SKEW_CHECK_INTERVAL_MS. */
   private skewCheck: { at: number; result: Promise<boolean> } | undefined;
 
@@ -162,6 +168,7 @@ export class VersionCheckService {
   checkVersion(): void {
     if (!isBrowser(this.platformId)) return;
 
+    this.liveUpdateReady = this.confirmLiveUpdateBundle();
     this.listenToVersionConfig();
     this.listenForNativeResume();
     this.listenForServiceWorkerUpdates();
@@ -233,15 +240,17 @@ export class VersionCheckService {
     onSnapshot(configDoc, (snapshot) => {
       const config = snapshot.data() as AppVersionConfig | undefined;
       if (config) this.versionConfig = config;
-      void this.checkNativeFloor();
+      // forced update first: it marks itself running synchronously, so the store dialog waits for it
       void this.enforceMinVersion();
+      void this.checkNativeFloor();
     }, (error) => {
       console.error('VersionCheckService: Firestore listener error:', error);
     });
   }
 
   /**
-   * Web only: a build below `minVersion` updates in front of the user instead of in the background.
+   * A build below `minVersion` updates in front of the user instead of in the background: on the web
+   * through the service worker, in a native app through Live Updates (spec 1.10 §15.7).
    *
    * The quiet background update leaves a returning user in the old build until the download is
    * done, and that build already renders today's Firestore data (menus, sections) with its old code
@@ -256,7 +265,9 @@ export class VersionCheckService {
    * may finish later and reload — this build is below the floor, so that is wanted.
    */
   private async enforceMinVersion(): Promise<void> {
-    if (this.forcedUpdate !== 'idle' || isNativePlatform() || !this.swUpdate.isEnabled) return;
+    if (this.forcedUpdate !== 'idle') return;
+    const channel = forcedUpdateChannel(isNativePlatform(), this.swUpdate.isEnabled, this.liveUpdateAvailable());
+    if (!channel) return;
     if (!webUpdateForced(this.versionConfig, this.currentVersion)) return;
     if (!this.claimReloadSlot()) {
       this.forcedUpdate = 'done';
@@ -264,25 +275,82 @@ export class VersionCheckService {
     }
     this.forcedUpdate = 'running';
     let outcome: { reloading: boolean } | undefined;
+    let loading: HTMLIonLoadingElement | undefined;
     try {
-      const loading = await this.loadingController.create({
+      loading = await this.loadingController.create({
         message: fill(this.updateI18n.forcedLoading(), { current: this.currentVersion }),
         backdropDismiss: false,
         keyboardClose: true,
       });
       await loading.present();
       outcome = await Promise.race([
-        this.upgradeNow(),
+        channel === 'liveUpdate' ? this.upgradeOverTheAir() : this.upgradeNow(),
         new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), FORCED_UPDATE_TIMEOUT_MS)),
       ]);
-      if (!outcome?.reloading) await loading.dismiss();
     } catch (error) {
       console.error('VersionCheckService: the forced update failed:', error);
+    }
+    // a failed update must not leave the member behind an overlay that never goes
+    if (!outcome?.reloading) {
+      try {
+        await loading?.dismiss();
+      } catch {
+        // already gone
+      }
     }
     if (outcome?.reloading) return;
     this.forcedUpdate = 'done';
     // a download that finished behind the overlay did not prompt: prompt now
     if (this._updateState() === 'ready') void this.promptForUpdate(this._incomingVersion());
+    // the native floor waited for the overlay (an update over the air may have lifted it)
+    void this.checkNativeFloor();
+  }
+
+  /** Native with the Live Update plugin (spec 1.10 §9); false on the web and in older store builds. */
+  private liveUpdateAvailable(): boolean {
+    return isNativePlatform() && Capacitor.isPluginAvailable('LiveUpdate');
+  }
+
+  /**
+   * Tell Live Updates that this bundle started (spec 1.10 §9.3). Called once the app has rendered:
+   * a bundle that never gets here is rolled back to the previous one after `readyTimeout`.
+   */
+  private async confirmLiveUpdateBundle(): Promise<void> {
+    if (!this.liveUpdateAvailable()) return;
+    try {
+      const result = await LiveUpdate.ready();
+      if (result.rollback) {
+        console.warn(`VersionCheckService: bundle ${result.previousBundleId ?? '?'} did not start; back on ${result.currentBundleId ?? 'the built-in bundle'}`);
+      }
+    } catch (error) {
+      console.error('VersionCheckService: Live Updates ready() failed:', error);
+    }
+  }
+
+  /**
+   * The native side of the forced update (spec 1.10 §15.7): fetch the newest bundle of this build's
+   * channel now and switch to it. The background strategy may be syncing already when this runs
+   * (SYNC_IN_PROGRESS); then wait for it and use what it set. Gives up at the same deadline as the
+   * overlay. A newer bundle that is still below the floor reloads once; on that start the channel has
+   * nothing newer, so it cannot loop.
+   */
+  private async upgradeOverTheAir(): Promise<{ reloading: boolean }> {
+    await this.liveUpdateReady;
+    const deadline = Date.now() + FORCED_UPDATE_TIMEOUT_MS;
+    for (;;) {
+      try {
+        await LiveUpdate.sync();
+        break;
+      } catch (error) {
+        const busy = (error as { code?: string } | undefined)?.code === ErrorCode.SyncInProgress;
+        if (!busy || Date.now() >= deadline) throw error;
+        await new Promise((resolve) => setTimeout(resolve, LIVE_UPDATE_SYNC_RETRY_MS));
+      }
+    }
+    const [next, current] = await Promise.all([LiveUpdate.getNextBundle(), LiveUpdate.getCurrentBundle()]);
+    if (!next.bundleId || next.bundleId === current.bundleId) return { reloading: false };
+    await LiveUpdate.reload();
+    return { reloading: true };
   }
 
   /** Native only: re-check the floor whenever the app returns, e.g. from the store (spec 1.194 §4). */
@@ -296,9 +364,15 @@ export class VersionCheckService {
    * The alert cannot be dismissed; its button opens the store and leaves the alert up. It goes away
    * only when the floor no longer applies — removing the floor in Firestore unblocks live, and a
    * newer build passes on its next start.
+   *
+   * The version compared is `CURRENT_APP_VERSION`, which ships with the web layer: once a bundle
+   * arrives over the air it is that bundle's version, so OTA lifts the floor without a store visit
+   * (spec 1.194 §6). A native-layer change is never shipped over the air (spec 1.10 §5).
    */
   private async checkNativeFloor(): Promise<void> {
     if (!isNativePlatform()) return;
+    // the web layer is being updated over the air behind its overlay; check again when that is over
+    if (this.forcedUpdate === 'running') return;
     const platform = Capacitor.getPlatform();
     if (platform !== 'android' && platform !== 'ios') return;
     const policy = nativeUpdateRequired(this.versionConfig, this.appId, platform, this.currentVersion);

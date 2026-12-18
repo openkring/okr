@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareAppVersions, nativeUpdateRequired, webUpdateForced } from './app-version.util';
+import { compareAppVersions, forcedUpdateChannel, nativeUpdateRequired, webUpdateForced } from './app-version.util';
 
 describe('compareAppVersions', () => {
   it('orders by the first differing part', () => {
@@ -54,5 +54,24 @@ describe('webUpdateForced', () => {
     expect(webUpdateForced(undefined, '7.27.0')).toBe(false);
     expect(webUpdateForced({}, '7.27.0')).toBe(false);
     expect(webUpdateForced({ minVersion: 'latest' }, '7.27.0')).toBe(false);
+  });
+});
+
+describe('forcedUpdateChannel', () => {
+  it('uses the service worker on the web', () => {
+    expect(forcedUpdateChannel(false, true, false)).toBe('serviceWorker');
+  });
+
+  it('has no channel on the web without a service worker', () => {
+    expect(forcedUpdateChannel(false, false, true)).toBeUndefined();
+  });
+
+  it('uses Live Updates in a native app that has the plugin, never the service worker', () => {
+    expect(forcedUpdateChannel(true, false, true)).toBe('liveUpdate');
+    expect(forcedUpdateChannel(true, true, true)).toBe('liveUpdate');
+  });
+
+  it('has no channel in a store build without the plugin', () => {
+    expect(forcedUpdateChannel(true, true, false)).toBeUndefined();
   });
 });

@@ -36,7 +36,18 @@ vi.mock('./platform.util', () => ({
 }));
 
 vi.mock('@capacitor/core', () => ({
-  Capacitor: { getPlatform: vi.fn(() => 'web') },
+  Capacitor: { getPlatform: vi.fn(() => 'web'), isPluginAvailable: vi.fn(() => false) },
+}));
+
+vi.mock('@capawesome/capacitor-live-update', () => ({
+  ErrorCode: { SyncInProgress: 'SYNC_IN_PROGRESS' },
+  LiveUpdate: {
+    ready: vi.fn(),
+    sync: vi.fn(),
+    reload: vi.fn(),
+    getNextBundle: vi.fn(),
+    getCurrentBundle: vi.fn(),
+  },
 }));
 
 vi.mock('@capacitor/app', () => ({
@@ -51,6 +62,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { onSnapshot } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
+import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { isNativePlatform } from './platform.util';
 
 import type { AppVersionConfig } from './version-check.service';
@@ -549,13 +561,124 @@ describe('VersionCheckService unrecoverable-state handling', () => {
       expect(mockAlertController.create).toHaveBeenCalledWith(expect.objectContaining({ backdropDismiss: false }));
     });
 
-    it('does nothing on native, where the store floor applies', async () => {
+    it('does nothing in a store build without the Live Update plugin, where the store floor applies', async () => {
       vi.mocked(isNativePlatform).mockReturnValue(true);
       makeService();
       pushConfig(floor('999.0.0'));
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(mockLoadingController.create).not.toHaveBeenCalled();
       vi.mocked(isNativePlatform).mockReturnValue(false);
+    });
+  });
+
+  // spec 1.10 §9.3 and §15.7: the native app with Capawesome Live Updates
+  describe('Live Updates', () => {
+    let pushConfig: (config: AppVersionConfig) => void;
+    let loading: { present: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
+    const floor = (minVersion: string, nativeFloor?: string): AppVersionConfig => ({
+      minVersion, latestVersion: '999.0.0',
+      ...(nativeFloor ? { native: { p13: { android: { minVersion: nativeFloor } } } } : {}),
+    });
+    const bundles = (next: string | null, current: string | null) => {
+      vi.mocked(LiveUpdate.getNextBundle).mockResolvedValue({ bundleId: next });
+      vi.mocked(LiveUpdate.getCurrentBundle).mockResolvedValue({ bundleId: current });
+    };
+
+    beforeEach(() => {
+      vi.mocked(isNativePlatform).mockReturnValue(true);
+      vi.mocked(Capacitor.getPlatform).mockReturnValue('android');
+      vi.mocked(Capacitor.isPluginAvailable).mockReturnValue(true);
+      mockSwUpdate.isEnabled = false;               // ngsw is off on native
+      vi.mocked(LiveUpdate.ready).mockResolvedValue({ currentBundleId: null, previousBundleId: null, rollback: false });
+      vi.mocked(LiveUpdate.sync).mockResolvedValue({ nextBundleId: null });
+      vi.mocked(LiveUpdate.reload).mockResolvedValue(undefined);
+      bundles(null, null);
+      loading = { present: vi.fn(), dismiss: vi.fn() };
+      mockLoadingController.create.mockResolvedValue(loading);
+      mockAlertController.create.mockResolvedValue({
+        present: vi.fn(), dismiss: vi.fn(), onDidDismiss: () => new Promise(() => undefined),
+      });
+      vi.mocked(onSnapshot).mockImplementation(((_ref: unknown, next: (snap: { data(): unknown }) => void) => {
+        pushConfig = (config) => next({ data: () => config });
+        return () => undefined;
+      }) as unknown as typeof onSnapshot);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(isNativePlatform).mockReturnValue(false);
+      vi.mocked(Capacitor.getPlatform).mockReturnValue('web');
+      vi.mocked(Capacitor.isPluginAvailable).mockReturnValue(false);
+    });
+
+    it('confirms the running bundle at startup so it is not rolled back', async () => {
+      makeService();
+      await vi.waitFor(() => expect(LiveUpdate.ready).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not call the plugin in a browser', async () => {
+      vi.mocked(isNativePlatform).mockReturnValue(false);
+      makeService();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(LiveUpdate.ready).not.toHaveBeenCalled();
+    });
+
+    it('leaves a web layer at or above the floor to the background update', async () => {
+      makeService();
+      pushConfig(floor(CURRENT_APP_VERSION));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(LiveUpdate.sync).not.toHaveBeenCalled();
+      expect(mockLoadingController.create).not.toHaveBeenCalled();
+    });
+
+    it('below the floor fetches the newest bundle behind the overlay and switches to it', async () => {
+      bundles('b-new', null);
+      makeService();
+      pushConfig(floor('999.0.0'));
+      await vi.waitFor(() => expect(LiveUpdate.reload).toHaveBeenCalledTimes(1));
+      expect(mockLoadingController.create).toHaveBeenCalledWith(expect.objectContaining({ backdropDismiss: false }));
+      expect(vi.mocked(LiveUpdate.ready).mock.invocationCallOrder[0])
+        .toBeLessThan(vi.mocked(LiveUpdate.sync).mock.invocationCallOrder[0]);
+      expect(loading.dismiss).not.toHaveBeenCalled();
+    });
+
+    it('drops the overlay without reloading when the channel has nothing newer', async () => {
+      bundles('b-1', 'b-1');
+      makeService();
+      pushConfig(floor('999.0.0'));
+      await vi.waitFor(() => expect(loading.dismiss).toHaveBeenCalled());
+      expect(LiveUpdate.reload).not.toHaveBeenCalled();
+    });
+
+    it('waits for a background sync that is already running, then uses what it set', async () => {
+      vi.useFakeTimers();
+      vi.mocked(LiveUpdate.sync)
+        .mockRejectedValueOnce({ code: 'SYNC_IN_PROGRESS' })
+        .mockResolvedValueOnce({ nextBundleId: null });
+      bundles('b-new', null);
+      makeService();
+      pushConfig(floor('999.0.0'));
+      await vi.advanceTimersByTimeAsync(1000);
+      await vi.waitFor(() => expect(LiveUpdate.reload).toHaveBeenCalledTimes(1));
+      expect(LiveUpdate.sync).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops the overlay when the update fails', async () => {
+      vi.mocked(LiveUpdate.sync).mockRejectedValue({ code: 'REQUEST_FAILED' });
+      makeService();
+      pushConfig(floor('999.0.0'));
+      await vi.waitFor(() => expect(loading.dismiss).toHaveBeenCalled());
+      expect(LiveUpdate.reload).not.toHaveBeenCalled();
+    });
+
+    it('holds the native store dialog back until the overlay is over', async () => {
+      bundles('b-1', 'b-1');                        // nothing newer: the store dialog follows
+      makeService();
+      pushConfig(floor('999.0.0', '999.0.0'));
+      await vi.waitFor(() => expect(loading.dismiss).toHaveBeenCalled());
+      await vi.waitFor(() => expect(mockAlertController.create).toHaveBeenCalledTimes(1));
+      expect(mockLoadingController.create.mock.invocationCallOrder[0])
+        .toBeLessThan(mockAlertController.create.mock.invocationCallOrder[0]);
     });
   });
 });

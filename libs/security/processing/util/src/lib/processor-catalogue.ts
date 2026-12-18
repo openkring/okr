@@ -179,6 +179,36 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     memberNoticeDe:
       'Bei einem Programmfehler wird ein technisches Protokoll erstellt, das deine Benutzerkennung enthalten kann. Diese Protokolle löschen sich nach 90 Tagen automatisch.',
   },
+  // Capawesome Cloud Live Updates (spec 1.10 §9, §15.1): the native store apps fetch their web layer from here.
+  // Every native build carries it, the iOS portal for every tenant, so it has no flag. The device sends
+  // app id, app and OS version, platform, an installation id, channel, bundle id and its IP address; never
+  // a person (we never call setCustomId). The DPA and privacy URLs were opened and confirmed 2026-12-18.
+  {
+    key: 'capawesome',
+    name: 'Capawesome Cloud (Aktualisierung der mobilen App)',
+    legalEntity: 'Genz IT Solutions GmbH, Brückengasse 1b, 78462 Konstanz, DE',
+    role: 'subProcessor',
+    category: 'infrastructure',
+    country: 'DE',
+    // Deutschland ist für die Schweiz angemessen; die Unterauftragsverarbeiter in den USA (Cloudflare,
+    // PlanetScale) sind unter dem Data Privacy Framework bzw. mit Standardvertragsklauseln angebunden.
+    transferMechanism: 'adequacyDecision',
+    purposes: ['Auslieferung neuer Versionen der App-Oberfläche an die installierten mobilen Apps'],
+    dataClasses: ['log'],
+    retentionText: 'Gerätedatensätze nach der Frist des Anbieters (Bestätigung angefragt)',
+    securityMeasures: [
+      'Verschlüsselte Übertragung',
+      'Signierte Pakete: die App übernimmt nur Versionen mit gültiger Signatur',
+      'Keine Personenkennung: nur eine zufällige Installationskennung des Geräts',
+    ],
+    dpaUrl: 'https://capawesome.io/legal/data-processing-agreement/',
+    privacyUrl: 'https://capawesome.io/legal/privacy-policy/',
+    contact: 'privacy@capawesome.io',
+    alwaysOn: true,
+    cloudFunctions: [],
+    memberNoticeDe:
+      'Die mobile App fragt beim Start nach einer neuen Version ihrer Oberfläche. Dabei werden nur Angaben zum Gerät und zur App übermittelt, keine Angaben zu deiner Person. Mit dem Löschen der App endet das.',
+  },
   {
     key: 'imgix',
     name: 'imgix (Bild- und Videoauslieferung)',

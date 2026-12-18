@@ -6,6 +6,13 @@
 #   fastlane ios     beta     app:scs-app            build, gate, sign, upload to TestFlight
 #   fastlane android metadata app:scs-app            store texts + graphics + screenshots → Play listing
 #   fastlane ios     metadata app:scs-app            store texts + screenshots → App Store (no review)
+#   fastlane android ota      app:scs-app            web layer over the air to the newest store build
+#   fastlane ios     ota      app:kring-app          (Capawesome Live Updates, spec 1.10 §9 + §17)
+#
+# Store lanes take ota:staging to build a test binary that listens on the staging channel
+# (<platform>-staging-<code>); never promote one. Every store build is recorded in
+# fastlane/native-builds/ (commit it): an OTA bundle only goes to a build whose native layer
+# matches the working tree (spec 1.10 §5).
 #
 # Release notes: apps/<app>/store/release-notes/<version>.txt (German, version = root package.json).
 # `android internal` sends them as the Play release notes, `ios beta` as TestFlight "What to Test",
@@ -16,6 +23,9 @@
 
 require 'json'
 require 'tmpdir'
+require 'digest'
+require 'shellwords'
+require 'fileutils'
 
 default_platform(:android)
 
@@ -37,7 +47,8 @@ platform :android do
     app = app_param(options)
     package = package_name(app)
     version_code = next_version_code(package)
-    UI.message("#{app} (#{package}) → versionCode #{version_code}")
+    ota = ota_channel_kind(options)
+    UI.message("#{app} (#{package}) → versionCode #{version_code}, OTA channel #{ota_channel('android', ota, version_code)}")
     load_sentry_env!(app)
     reuse_web = reuse_web?(options)
 
@@ -48,9 +59,11 @@ platform :android do
       # below still checks that dist is production and fails "nothing to check" when it is missing.
       sh_root("pnpm nx build #{app} --configuration production --skip-nx-cache") unless reuse_web
       gate_production!(Dir[File.join(ROOT, "dist/apps/#{app}/browser/main-*.js")].max_by { |f| File.mtime(f) }, 'dist')
+      gate_web_bundle!(app, 'production')
       upload_and_strip_source_maps!(app)
       sh_root("cd apps/#{app} && pnpm exec cap sync android")
-      sh_root("cd apps/#{app}/android && ./gradlew bundleRelease -PversionCode=#{version_code} --console=plain -q")
+      fingerprint = native_fingerprint(app, 'android')
+      sh_root("cd apps/#{app}/android && ./gradlew bundleRelease -PversionCode=#{version_code} -PotaChannel=#{ota} --console=plain -q")
 
       aab = File.join(ROOT, "apps/#{app}/android/app/build/outputs/bundle/release/app-release.aab")
       gate_production!(aab, 'aab')
@@ -79,6 +92,7 @@ platform :android do
         skip_upload_changelogs: notes.nil?,
       )
       UI.success("#{package} versionCode #{version_code} is on Internal testing")
+      record_native_build!(app, 'android', version_code, ota_channel('android', ota, version_code), fingerprint)
     ensure
       # Give local `nx serve` its development environment back (production: false). Not under
       # web:reuse: the next native lane (scs-app: iOS after Android) reuses the same production
@@ -112,6 +126,7 @@ platform :android do
     # release is then sent for review in Play Console (skill android-release).
     status = options[:status] || 'completed'
     UI.user_error!("Unknown status #{status}") unless %w[completed draft].include?(status)
+    refuse_staging_promotion!(app, package_name(app))
     upload_to_play_store(
       package_name: package_name(app),
       json_key: PLAY_JSON_KEY,
@@ -149,7 +164,8 @@ platform :ios do
     # CFBundleVersion = latest TestFlight build + 1 (spec 1.10 §7); none yet → 1.
     build_number = latest_testflight_build_number(app_identifier: bundle_id, api_key_path: ASC_API_KEY, initial_build_number: 0) + 1
     version = JSON.parse(File.read(File.join(ROOT, 'package.json')))['version']
-    UI.message("#{app} (#{bundle_id}) → #{version} (#{build_number})")
+    ota = ota_channel_kind(options)
+    UI.message("#{app} (#{bundle_id}) → #{version} (#{build_number}), OTA channel #{ota_channel('ios', ota, build_number)}")
     load_sentry_env!(app)
     reuse_web = reuse_web?(options)
     web_config = ios_web_configuration(app)
@@ -160,10 +176,12 @@ platform :ios do
       # web:reuse: see `android internal` — the dist gate below still guards the reused build.
       sh_root("pnpm nx build #{app} --configuration #{web_config} --skip-nx-cache") unless reuse_web
       gate_production!(Dir[File.join(ROOT, "dist/apps/#{app}/browser/main-*.js")].max_by { |f| File.mtime(f) }, 'dist')
+      gate_web_bundle!(app, web_config)
       upload_and_strip_source_maps!(app)
       # Homebrew's fastlane wrapper exports its own GEM_HOME/GEM_PATH; CocoaPods (run by cap sync)
       # then resolves its gems there and dies with "Could not find 'drb'". Run it without them.
       sh_root("cd apps/#{app} && env -u GEM_HOME -u GEM_PATH pnpm exec cap sync ios")
+      fingerprint = native_fingerprint(app, 'ios')
 
       # App Store profile, created or renewed by the API key (App-Manager may do this) and installed
       # locally. Exporting with Xcode's automatic signing fails from the command line ("No Accounts"
@@ -182,7 +200,8 @@ platform :ios do
         # Archive with the project's automatic (development) signing; the export re-signs for the
         # App Store with the "Apple Distribution" certificate from the local Keychain (spec §15.3,
         # created once in Xcode → Settings → Apple Accounts → Manage Certificates) and the profile.
-        xcargs: "CURRENT_PROJECT_VERSION=#{build_number} MARKETING_VERSION=#{version}",
+        # OKR_OTA_CHANNEL names the Live Updates channel in Info.plist: ios-<channel>-<build number>
+        xcargs: "CURRENT_PROJECT_VERSION=#{build_number} MARKETING_VERSION=#{version} OKR_OTA_CHANNEL=#{ota}",
         export_options: {
           method: 'app-store-connect',
           signingStyle: 'manual',
@@ -197,6 +216,7 @@ platform :ios do
       upload_to_testflight(api_key_path: ASC_API_KEY, ipa: ipa, skip_waiting_for_build_processing: true,
                            changelog: notes)
       UI.success("#{bundle_id} #{version} (#{build_number}) is uploaded to TestFlight")
+      record_native_build!(app, 'ios', build_number, ota_channel('ios', ota, build_number), fingerprint)
     ensure
       # Not under web:reuse (see `android internal`): no dev build over the shared production dist.
       sh_root("pnpm nx build #{app} --skip-nx-cache", log: false) unless reuse_web
@@ -242,6 +262,22 @@ platform :ios do
       force: true, # no HTML preview prompt
       precheck_include_in_app_purchases: false,
     )
+  end
+end
+
+platform :android do
+  desc 'Ship the web layer over the air to the newest recorded store build (ota:staging, code:<n>, rollout:<pct>)'
+  lane :ota do |options|
+    ship_over_the_air!(app_param(options), 'android', options)
+  end
+end
+
+platform :ios do
+  desc 'Ship the web layer over the air to the newest recorded TestFlight build (ota:staging, code:<n>, rollout:<pct>)'
+  lane :ota do |options|
+    app = options[:app] || UI.user_error!('Missing app:<app>, e.g. app:kring-app')
+    UI.user_error!("No iOS project at apps/#{app}/ios") unless Dir.exist?(File.join(ROOT, "apps/#{app}/ios"))
+    ship_over_the_air!(app, 'ios', options)
   end
 end
 
@@ -366,4 +402,156 @@ end
 
 def sh_root(cmd, log: true)
   sh("cd #{ROOT.shellescape} && #{cmd}", log: log)
+end
+
+# ── Live Updates (spec 1.10 §5, §9, §17) ──────────────────────────────────────
+
+CAPAWESOME_SECRETS = File.expand_path('~/.okr-secrets/capawesome')
+CAPAWESOME_CLI = 'npx --yes @capawesome/cli@4.32.0'
+OTA_CHANNEL_KINDS = %w[production staging].freeze
+NATIVE_BUILDS_DIR = File.join(ROOT, 'fastlane/native-builds')
+
+# `ota:staging` builds or feeds a test binary; production otherwise.
+def ota_channel_kind(options)
+  kind = (options[:ota] || 'production').to_s
+  UI.user_error!("ota:#{kind} — use production or staging") unless OTA_CHANNEL_KINDS.include?(kind)
+  kind
+end
+
+# The platform is part of the name: iOS build numbers and Android versionCodes are separate counters
+# that will meet, and org.bkaiser.kring is two different apps (§17.2). Native side: build.gradle
+# resValue and Info.plist CapawesomeLiveUpdateDefaultChannel.
+def ota_channel(platform, kind, code) = "#{platform}-#{kind}-#{code}"
+
+# ~/.okr-secrets/capawesome/<app>-<platform>/: app-id (the Capawesome app), public.pem (in the binary,
+# via capacitor.config.ts) and private.pem (signs every bundle). One Capawesome app per native app.
+def live_update_dir(app, platform) = File.join(CAPAWESOME_SECRETS, "#{app}-#{platform}")
+
+def live_update_public_key_sha(app, platform)
+  pem = File.join(live_update_dir(app, platform), 'public.pem')
+  File.exist?(pem) ? Digest::SHA256.file(pem).hexdigest : nil
+end
+
+# What a web bundle relies on in the binary: the version of every Capacitor plugin, the committed
+# native project and capacitor.config.ts, and the bundle-signing key. Any difference means the web
+# layer may need native code the binary lacks — that is a store release, never an OTA (§5).
+def native_fingerprint(app, platform)
+  deps = JSON.parse(File.read(File.join(ROOT, 'package.json'))).fetch('dependencies', {})
+  plugins = deps.keys.sort.filter_map do |name|
+    pkg_file = File.join(ROOT, 'node_modules', name, 'package.json')
+    next unless File.exist?(pkg_file)
+    pkg = JSON.parse(File.read(pkg_file, encoding: 'UTF-8'))
+    [name, pkg['version']] if name.start_with?('@capacitor/') || pkg.key?('capacitor')
+  end.to_h
+  app_dir = File.join(ROOT, "apps/#{app}").shellescape
+  dirty = sh("git -C #{app_dir} status --porcelain -- #{platform} capacitor.config.ts", log: false).strip
+  UI.important("apps/#{app}: uncommitted changes in #{platform}/ — no OTA will go to this build") unless dirty.empty?
+  {
+    'plugins' => plugins,
+    'nativeTree' => dirty.empty? ? sh("git -C #{app_dir} rev-parse HEAD:#{platform}", log: false).strip : 'dirty',
+    'capacitorConfig' => sh("git -C #{app_dir} rev-parse HEAD:capacitor.config.ts", log: false).strip,
+    'liveUpdatePublicKey' => live_update_public_key_sha(app, platform),
+  }
+end
+
+def native_build_path(app, platform, code) = File.join(NATIVE_BUILDS_DIR, "#{app}-#{platform}-#{code}.json")
+
+def record_native_build!(app, platform, code, channel, fingerprint)
+  UI.important("#{app} #{platform}: no Live Updates config in #{live_update_dir(app, platform)} — this build gets no OTA") unless fingerprint['liveUpdatePublicKey']
+  FileUtils.mkdir_p(NATIVE_BUILDS_DIR)
+  record = {
+    'app' => app, 'platform' => platform, 'code' => code.to_i, 'channel' => channel,
+    'webVersion' => app_version, 'gitSha' => sh_root('git rev-parse HEAD', log: false).strip,
+    'builtAt' => Time.now.utc.strftime('%Y-%m-%dT%H:%M:%SZ'), 'fingerprint' => fingerprint,
+  }
+  File.write(native_build_path(app, platform, code), "#{JSON.pretty_generate(record)}\n")
+  UI.important("Recorded #{native_build_path(app, platform, code)} — commit it")
+end
+
+def native_build_record(app, platform, code)
+  path = native_build_path(app, platform, code)
+  File.exist?(path) ? JSON.parse(File.read(path)) : nil
+end
+
+def newest_native_build(app, platform, kind)
+  Dir[File.join(NATIVE_BUILDS_DIR, "#{app}-#{platform}-*.json")]
+    .map { |f| JSON.parse(File.read(f)) }
+    .select { |r| r['channel'] == ota_channel(platform, kind, r['code']) }
+    .max_by { |r| r['code'] }
+end
+
+# A staging binary listens on the staging channel; on a public track it would get test bundles.
+def refuse_staging_promotion!(app, package)
+  newest = google_play_track_version_codes(package_name: package, json_key: PLAY_JSON_KEY, track: 'internal').max
+  record = newest && native_build_record(app, 'android', newest)
+  return unless record && record['channel'] != ota_channel('android', 'production', newest)
+  UI.user_error!("versionCode #{newest} is a #{record['channel']} test build — build a production one to promote")
+end
+
+# Release gate on the web build, for the store and the OTA alike (spec 1.10 §15.2).
+def gate_web_bundle!(app, web_config)
+  dir = File.join(ROOT, "dist/apps/#{app}/browser")
+  js = Dir[File.join(dir, '*.js')].map { |f| File.read(f) }.join("\n")
+  UI.user_error!('Gate (web): the Nx Cloud token is in the bundle') if js.include?('nxCloudAccessToken')
+  UI.user_error!('Gate (web): an App Check debug token is in the bundle') if js =~ /appcheckDebugToken:\s*[`'"][^`'"]+[`'"]/
+  if web_config == 'portal'
+    # the portal loads the chosen tenant's theme at runtime (spec 1.179 §5); tenant-themes.mjs copies
+    # only the themes of checked-out tenant submodules, so a partial checkout ships a broken portal
+    tenants = File.read(File.join(ROOT, '.gitmodules')).scan(%r{path = apps/([a-z0-9]+)-app$}).flatten
+    missing = tenants.reject { |t| File.exist?(File.join(dir, "assets/tenant-themes/#{t}.css")) }
+    UI.user_error!("Gate (portal): no theme for #{missing.join(', ')} — run `git submodule update --init` for every apps/*-app and rebuild") unless missing.empty?
+  end
+  UI.success("Gate (web): no build secrets#{web_config == 'portal' ? ', every tenant theme' : ''}")
+end
+
+def ship_over_the_air!(app, platform, options)
+  kind = ota_channel_kind(options)
+  dir = live_update_dir(app, platform)
+  %w[app-id private.pem].each do |f|
+    UI.user_error!("Missing #{File.join(dir, f)} (skill android-release, Live Updates)") unless File.exist?(File.join(dir, f))
+  end
+  token_file = File.join(CAPAWESOME_SECRETS, 'token')
+  UI.user_error!("Missing #{token_file} (Capawesome Cloud token, upload scope)") unless File.exist?(token_file)
+
+  record = options[:code] ? native_build_record(app, platform, options[:code]) : newest_native_build(app, platform, kind)
+  UI.user_error!("No recorded #{platform} #{kind} store build of #{app} in #{NATIVE_BUILDS_DIR} — OTA goes only to builds made by the store lane") unless record
+  code = record['code']
+  channel = ota_channel(platform, kind, code)
+  UI.user_error!("Build #{code} listens on #{record['channel']}, not #{channel}") unless record['channel'] == channel
+
+  # §5: never a web layer that needs native code the binary does not have
+  built = record['fingerprint']
+  UI.user_error!("Build #{code} has no Live Updates config — it cannot receive bundles") unless built['liveUpdatePublicKey']
+  now = native_fingerprint(app, platform)
+  diff = now.keys.reject { |k| now[k] == built[k] }
+  unless diff.empty?
+    changed = (now['plugins'].to_a - built['plugins'].to_a).map { |n, v| "#{n}@#{v}" }
+    UI.user_error!("Native layer changed since build #{code} (#{diff.join(', ')}#{changed.empty? ? '' : ": #{changed.join(', ')}"}) — this needs a store release (spec 1.10 §5)")
+  end
+  UI.user_error!("Web #{app_version} is older than build #{code}'s own #{record['webVersion']}") if Gem::Version.new(app_version) < Gem::Version.new(record['webVersion'])
+
+  web_config = platform == 'ios' ? ios_web_configuration(app) : 'production'
+  reuse_web = reuse_web?(options)
+  UI.user_error!("#{app} ships the #{web_config} build on #{platform} — run without web:reuse") if reuse_web && web_config != 'production'
+  UI.message("#{app} #{platform}: web #{app_version} (#{web_config}) → #{channel}")
+  load_sentry_env!(app)
+  begin
+    sh_root("pnpm nx build #{app} --configuration #{web_config} --skip-nx-cache") unless reuse_web
+    dist = File.join(ROOT, "dist/apps/#{app}/browser")
+    gate_production!(Dir[File.join(dist, 'main-*.js')].max_by { |f| File.mtime(f) }, 'dist')
+    gate_web_bundle!(app, web_config)
+    upload_and_strip_source_maps!(app)
+    UI.user_error!('Gate (ota): source maps left in dist') unless Dir[File.join(dist, '**/*.map')].empty?
+
+    app_id = File.read(File.join(dir, 'app-id')).strip
+    sh("#{CAPAWESOME_CLI} login --token #{File.read(token_file).strip.shellescape}", log: false)
+    sh("#{CAPAWESOME_CLI} apps:channels:create --app-id #{app_id.shellescape} --name #{channel.shellescape} --ignore-errors")
+    rollout = options[:rollout] ? " --rollout-percentage #{Integer(options[:rollout])}" : ''
+    sh("#{CAPAWESOME_CLI} apps:liveupdates:upload --app-id #{app_id.shellescape} --path #{dist.shellescape} " \
+       "--channel #{channel.shellescape} --private-key #{File.join(dir, 'private.pem').shellescape} " \
+       "--git-ref #{sh_root('git rev-parse HEAD', log: false).strip}#{rollout} --yes")
+    UI.success("#{app} #{platform}: web #{app_version} is live on #{channel}#{rollout.empty? ? '' : " (#{options[:rollout]} %)"}")
+  ensure
+    sh_root("pnpm nx build #{app} --skip-nx-cache", log: false) unless reuse_web
+  end
 end

@@ -146,6 +146,8 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   linkOnly('mailtrap', 'Mailtrap', 'https://status.mailtrap.info', ['auth']),
   // Block 'auth' is a core block, so the row shows for every tenant (mailtrap precedent).
   linkOnly('stripe', 'Stripe', 'https://status.stripe.com', ['auth']),
+  // Capawesome (Live Updates of the native apps, spec 1.10 §9). UptimeRobot page, no feed we read; verified 2026-12-18.
+  linkOnly('capawesome', 'Capawesome', 'https://status.capawesome.io', ['auth']),
   linkOnly('googleAnalytics', 'Google Analytics', '', ['consent']),
   linkOnly('gemini', 'Gemini', 'https://aistudio.google.com/status', ['cms', 'finance', 'contracts', 'business', 'subject']),
   // OSV.dev (spec 1.199, checkFunctionPackages): publishes no status page (checked osv.dev 2026-12-06). It receives package
