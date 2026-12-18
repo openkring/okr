@@ -35,7 +35,8 @@ describe('setSecurityLock', () => {
     expect(db.dump(LOCK)).toMatchObject({ readOnly: true, by: 'op1', reason: 'Verdacht', eventKey: 'e1' });
     expect(await call({ readOnly: true, reason: 'nochmals' })).toEqual({ ok: true, changed: false });
     expect(await call({ readOnly: false, reason: 'geprüft' })).toEqual({ ok: true, changed: true });
-    expect(db.dump(LOCK)).toMatchObject({ readOnly: false, by: 'op1', reason: 'geprüft', eventKey: '' });
+    expect(db.dump(LOCK)).toBeUndefined();
+    expect(db.dump(`${LOCK}/history/000002`)).toMatchObject({ by: 'op1', details: { action: 'unlock' } });
   });
 
   it.each([['admin1', 'permission-denied'], [undefined, 'unauthenticated']])('refuses %s, counts the refusal and logs no uid', async (uid, code) => {

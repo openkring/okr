@@ -51,9 +51,9 @@ def seed_user(uid, d):
     except urllib.error.HTTPError as e:
         raise SystemExit(f"seed {uid} failed {e.code}: {e.read().decode()}")
 
-def set_lock(read_only):
-    """security/lock (spec 1.228 §4.9); None deletes the doc."""
-    data = None if read_only is None else json.dumps({"fields": {"readOnly": fsval(read_only)}}).encode()
+def set_lock(doc):
+    """security/lock (spec 1.228 §4.9): the doc is the lock, whatever it holds; None deletes it."""
+    data = None if doc is None else json.dumps({"fields": {k: fsval(v) for k, v in doc.items()}}).encode()
     r = urllib.request.Request(f"{FS_BASE}/security/lock", data=data, method="DELETE" if data is None else "PATCH",
                                headers={"Content-Type": "application/json", "Authorization": "Bearer owner"})
     urllib.request.urlopen(r)
@@ -179,14 +179,14 @@ for label, expect, path, tok in delete_cases:
     print(f"{'PASS' if ok else 'FAIL'} [{c}] {label}")
 
 # The project write lock: member and tenant admin writes stop, the operator (admin of exactly ['bka']) and reads go on.
-# (want while locked, label, fn); with readOnly false and without the doc every write is allowed again.
+# (want while locked, label, fn); without the lock doc every write is allowed.
 seed_user("uidOp", {"tenants": ["bka"], "roles": {"admin": True}})
 OP = jwt("uidOp")
-for state, name in [(True, "locked"), (False, "readOnly false"), (None, "no lock doc")]:
+for state, name in [({"readOnly": True}, "locked"), (None, "no lock doc"), ({}, "empty lock doc"), ({"readOnly": False}, "readOnly false")]:
     for p in ("tenant/t1/section/lk.png", "tenants/t1/esign/lk.pdf", "tenant/bka/section/lk.png"):
         assert put_obj(p, "owner") == 200
     set_lock(state)
-    is_open = state is not True
+    is_open = state is None
     lock_cases = [
         (is_open, "uidA PUT tenant/t1", put_obj("tenant/t1/section/lk1.png", A)),
         (is_open, "uidA PUT album video", put_obj("tenant/t1/section/s1/album/a/lk.mp4", A, "video/mp4")),

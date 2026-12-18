@@ -12,9 +12,8 @@ service firebase.storage {
       return request.auth != null && firestore.exists(userPath())
         && (tenantId in firestore.get(userPath()).data.tenants);
     }
-    // Project write lock (spec 1.228 §4.9), as in firestore.rules: while security/lock says readOnly true, only the
-    // operator writes. Last in every write condition (`pnpm check-rules-lock`). A missing doc or field, or anything
-    // but `true`, means open; a failing read of the doc is a rules error, which denies. One evaluation may read two
+    // Project write lock (spec 1.228 §4.9), as in firestore.rules: while the doc security/lock exists, whatever it
+    // holds, only the operator writes. Last in every write condition (`pnpm check-rules-lock`). One evaluation may read two
     // Firestore docs: the writes that already read two (album video in a folder, tracker thumbnails) stay without the
     // lock and are the exemptions of scripts/rules-lock-codemod.logic.mjs.
     function isOperator() {
@@ -22,9 +21,8 @@ service firebase.storage {
         && firestore.get(userPath()).data.roles.get('admin', false) == true
         && firestore.get(userPath()).data.tenants == ['bka'];
     }
-    function lockPath() { return /databases/(default)/documents/security/lock; }
     function writesOpen() {
-      return !firestore.exists(lockPath()) || firestore.get(lockPath()).data.get('readOnly', false) != true || isOperator();
+      return !firestore.exists(/databases/(default)/documents/security/lock) || isOperator();
     }
     // Same 200 MB as MAX_VIDEO_BYTES (libs/shared/util-core/src/lib/video.util.ts), album uploads only:
     // chat videos come through prepareChatVideoUpload's signed URL (MAX_CHAT_VIDEO_BYTES, 100 MB),
@@ -43,11 +41,12 @@ service firebase.storage {
 
     match /tenant/{tenantId}/{modelType}/{key}/album/{sub}/{path=**} {
       // Two allows for one reason: the folder case already reads two Firestore docs (users, folders), the limit of
-      // one evaluation, so it cannot read the write lock as well. The section case can.
+      // one evaluation, so it cannot read the write lock as well. The section case can. `resource == null`: new files
+      // only, so that nobody replaces a stored video while the project is locked (the app uploads under a random name).
       allow create: if (inTenant(tenantId) && modelType == 'section'
         && sub != 'renderings'
         && isVideoUpload() && videoSizeOk()) && writesOpen();
-      allow create: if inTenant(tenantId) && modelType == 'folder' && folderHasNoRoom(key)
+      allow create: if inTenant(tenantId) && modelType == 'folder' && folderHasNoRoom(key) && resource == null
         && sub != 'renderings'
         && isVideoUpload() && videoSizeOk();
     }

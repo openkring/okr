@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The project write lock in the security rules (spec 1.228 §4.9, Plan E): every client write in firestore.rules,
- * storage.rules and storage-private.rules must end with `&& writesOpen()`, so that `security/lock` stops all of them.
+ * storage.rules and storage-private.rules must end with `&& writesOpen()`, so that the doc `security/lock` stops all of them while it exists.
  * A new `allow` without it compiles, deploys and works, and is a hole only while the project is locked.
  *
  * Puts the lock on every write allow that lacks it (idempotent; reads and `if false` stay as they are, a mixed

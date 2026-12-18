@@ -113,8 +113,9 @@ export const SecurityEventModelName = 'securityEvent';
 
 /**
  * The project write lock: the single doc `security/lock` (spec 1.228 §4.9). Written by functions only
- * (Admin SDK), readable by the operator only. A missing doc or `readOnly != true` never locks.
- * Its case history lives in `security/lock/history/{n}` (`SecurityEventHistoryEntry`, kind `action`,
+ * (Admin SDK), readable by the operator only. The doc is the lock: while it exists, whatever it holds, the
+ * rules refuse client writes; unlocking deletes it (so `readOnly` is always true in a stored doc).
+ * Its case history stays and lives in `security/lock/history/{n}` (`SecurityEventHistoryEntry`, kind `action`,
  * `details.action` `lock` | `unlock`).
  */
 export class SecurityLockModel {

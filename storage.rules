@@ -39,18 +39,14 @@ service firebase.storage {
     function isPrivileged() {
       return hasRole('admin') || hasRole('privileged');
     }
-    // Project write lock (spec 1.228 §4.9), as in firestore.rules: while security/lock says readOnly true, only the
-    // operator writes. Last in every write condition (`pnpm check-rules-lock`). A missing doc or field, or anything
-    // but `true`, means open; a failing read of the doc is a rules error, which denies. The users doc and the lock are
-    // the two Firestore docs one evaluation may read: a write condition here cannot read a third.
+    // Project write lock (spec 1.228 §4.9), as in firestore.rules: while the doc security/lock exists, whatever it
+    // holds, only the operator writes. Last in every write condition (`pnpm check-rules-lock`). The users doc and the
+    // lock are the two Firestore docs one evaluation may read: a write condition here cannot read a third.
     function isOperator() {
       return hasRole('admin') && userData().tenants == ['bka'];
     }
-    function lockPath() {
-      return /databases/(default)/documents/security/lock;
-    }
     function writesOpen() {
-      return !firestore.exists(lockPath()) || firestore.get(lockPath()).data.get('readOnly', false) != true || isOperator();
+      return !firestore.exists(/databases/(default)/documents/security/lock) || isOperator();
     }
     // CF-only sub-prefix under tenant/{tenantId}/ — currently `private/exports/` (D-P5-1
     // subject-access export ZIPs: AHV number, dob, IBAN in plaintext). NOTE: Storage

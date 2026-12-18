@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SecurityCountersCollection, SecurityEventCollection } from '@okr/shared-models';
 import type { SecurityEventHistoryEntry } from '@okr/shared-models';
-import { FakeFirestore } from './testing/firestore-fake';
+import { FakeFirestore, FakeTransaction } from './testing/firestore-fake';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -23,7 +23,7 @@ const lock = (reason = 'Verdacht') => setLock({ readOnly: true, by: 'op1', reaso
 const unlock = (reason = 'geprüft') => setLock({ readOnly: false, by: 'op1', reason, eventKey: '' });
 const auto = (eventKey = 'e1', activityKey = 'a1') => lockForEvent({ eventKey, activityKey, rule: 'massWipe' });
 
-/** Every entry follows its predecessor and the head on the doc names the last one. */
+/** Every entry follows its predecessor, and the lock doc holds no head of the chain. */
 function expectChain(size: number): void {
   expect(db.ids(HISTORY)).toHaveLength(size);
   let prev = '';
@@ -34,7 +34,7 @@ function expectChain(size: number): void {
     expect(chainedEntry(input, prevHash).hash).toBe(hash);
     prev = hash;
   }
-  expect(db.dump(LOCK)).toMatchObject({ historyCount: size, historyHash: prev });
+  for (const field of ['historyCount', 'historyHash']) expect(db.dump(LOCK) ?? {}).not.toHaveProperty(field);
 }
 
 beforeEach(() => {
@@ -50,14 +50,52 @@ describe('setLock', () => {
   it('locks and unlocks with one chained entry each, in the transaction of the lock doc', async () => {
     expect(await setLock({ readOnly: true, by: 'op1', reason: 'Verdacht', eventKey: 'e1' })).toBe(true);
     expect(db.commits).toBe(1);
-    expect(db.dump(LOCK)).toMatchObject({ readOnly: true, since: T0, by: 'op1', reason: 'Verdacht', eventKey: 'e1' });
+    expect(db.dump(LOCK)).toEqual({ readOnly: true, since: T0, by: 'op1', reason: 'Verdacht', eventKey: 'e1' });
     expect(entry(1)).toMatchObject({ by: 'op1', kind: 'action', details: { action: 'lock', eventKey: 'e1' } });
     vi.setSystemTime(new Date(T1));
     expect(await unlock()).toBe(true);
     expect(db.commits).toBe(2);
-    expect(db.dump(LOCK)).toMatchObject({ readOnly: false, since: T1, by: 'op1', reason: 'geprüft', eventKey: '' });
+    expect(db.dump(LOCK)).toBeUndefined(); // the doc is the lock: the rules only ask whether it exists
     expect(entry(2)).toMatchObject({ kind: 'action', details: { action: 'unlock' } });
     expectChain(2);
+  });
+
+  it('locking again after an unlock continues the chain', async () => {
+    await lock();
+    await unlock();
+    expect(await lock('erneut')).toBe(true);
+    expect(db.dump(LOCK)).toMatchObject({ readOnly: true, reason: 'erneut' });
+    expect(entry(3)).toMatchObject({ details: { action: 'lock' } });
+    expectChain(3);
+  });
+
+  it('a doc with any content is a lock: locking keeps it, unlocking deletes it', async () => {
+    for (const doc of [{}, { readOnly: false }]) {
+      db.seed(LOCK, doc);
+      expect(await lock()).toBe(false);
+      expect(db.dump(LOCK)).toEqual(doc);
+      expect(await unlock()).toBe(true);
+      expect(db.dump(LOCK)).toBeUndefined();
+    }
+    expectChain(2);
+  });
+
+  it('never overwrites an entry that a concurrent change wrote first', async () => {
+    await lock();
+    const first = entry(1);
+    await unlock();
+    const spy = vi.spyOn(db, 'runTransaction').mockImplementationOnce(async (fn) => {
+      const tx = new FakeTransaction(db);
+      const result = await fn(tx);
+      db.seed(`${HISTORY}/000003`, { ...first }); // written after this transaction read the chain, unseen by it
+      // all or nothing, like the server: the entry fails, so the lock doc must not land either
+      db.applyWrites(tx.writes);
+      return result;
+    });
+    await expect(lock('zu spät')).rejects.toThrow(/ALREADY_EXISTS/);
+    spy.mockRestore();
+    expect(entry(3)).toEqual(first);
+    expect(db.dump(LOCK)).toBeUndefined();
   });
 
   it('locking twice keeps the first lock and writes no second entry', async () => {
@@ -89,6 +127,14 @@ describe('setLock', () => {
     expect((await Promise.all([lock('a'), lock('b')])).sort()).toEqual([false, true]);
     expectChain(1);
   });
+
+  it('two parallel unlocks: one entry', async () => {
+    await lock();
+    db.holdCommits(2);
+    expect((await Promise.all([unlock('a'), unlock('b')])).sort()).toEqual([false, true]);
+    expect(db.dump(LOCK)).toBeUndefined();
+    expectChain(2);
+  });
 });
 
 describe('lockForEvent', () => {
@@ -116,7 +162,7 @@ describe('lockForEvent', () => {
     await unlock();
     expect(await auto()).toBe(false);
     expect(await auto('e1', 'a2')).toBe(false); // a later raise
-    expect(db.dump(LOCK)).toMatchObject({ readOnly: false });
+    expect(db.dump(LOCK)).toBeUndefined();
     expectChain(2);
   });
 
@@ -126,7 +172,7 @@ describe('lockForEvent', () => {
     await unlock();
     expect(await auto('e2', 'a1')).toBe(false);
     expect(await auto('e2', 'a2')).toBe(false);
-    expect(db.dump(LOCK)).toMatchObject({ readOnly: false });
+    expect(db.dump(LOCK)).toBeUndefined();
     expect(await auto('e2', 'a3')).toBe(true);
   });
 
@@ -139,7 +185,7 @@ describe('lockForEvent', () => {
     expect(db.ids(`${SecurityEventCollection}/e1/history`)).toEqual([]);
     await unlock();
     expect(await auto()).toBe(false);
-    expect(db.dump(LOCK)).toMatchObject({ readOnly: false });
+    expect(db.dump(LOCK)).toBeUndefined();
     expectChain(2);
   });
 

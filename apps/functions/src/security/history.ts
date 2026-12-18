@@ -4,6 +4,7 @@
 // The chain head (`historyCount`, `historyHash`) lives on the event doc. appendHistory reads AND
 // writes that doc inside its transaction, so two concurrent appends conflict on it and one retries —
 // a transaction that only queried the newest entry would not conflict with a concurrent insert.
+// (The project lock keeps no head: it takes the last entry and conflicts on the lock doc, see lock.ts.)
 // Entry ids are the zero-padded sequence number, so ordering by document id is the chain order.
 import { createHash } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -35,13 +36,14 @@ export const chainHeadOf = (snap: DocumentSnapshot): ChainHead =>
   ({ count: Number(snap.get('historyCount')) || 0, hash: String(snap.get('historyHash') ?? '') });
 
 /**
- * Writes the entry that follows `head` to `<owner>/history` and returns the new head fields, which the caller must write
- * to the owner doc in the same transaction. `head` must have been read in that transaction too (see the top of this file).
+ * Creates the entry that follows `head` in `<owner>/history` (an existing one is never overwritten: the commit fails) and
+ * returns the new head fields, which the caller writes to an owner doc that stores them, in the same transaction. `head`
+ * must have been read in that transaction too (see the top of this file).
  */
 export function appendHistoryAt(tx: Transaction, owner: DocumentReference, head: ChainHead, entry: HistoryInput): { historyCount: number; historyHash: string } {
   const n = head.count + 1;
   const full = chainedEntry(entry, head.hash);
-  tx.set(owner.collection(SecurityEventHistoryCollection).doc(historyId(n)), { ...full });
+  tx.create(owner.collection(SecurityEventHistoryCollection).doc(historyId(n)), { ...full });
   return { historyCount: n, historyHash: full.hash };
 }
 

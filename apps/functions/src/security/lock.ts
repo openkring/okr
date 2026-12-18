@@ -1,10 +1,13 @@
-// The project write lock (spec 1.228 §4.9, Plan E): the single doc `security/lock`. While it says `readOnly: true`, the
-// Firestore and Storage rules refuse every client write except the operator's. A missing doc means writes are open.
+// The project write lock (spec 1.228 §4.9, Plan E): the single doc `security/lock`. While it exists, whatever it holds,
+// the Firestore and Storage rules refuse every client write except the operator's. Unlocking deletes it: the rules only
+// ask whether it exists, because every further read would count against the limits of each client write.
 //
 // - The rules bind clients only. Our functions write with the Admin SDK, which bypasses the rules: they keep writing
 //   while the project is locked (events, sessions, scheduled jobs), and so does setSecurityLock itself.
 // - Every change writes one entry of the lock's own hash chain `security/lock/history/{nnnnnn}` in the same transaction.
-//   The head of the chain (`historyCount`, `historyHash`) lives on the lock doc, as on a security event.
+//   Unlike on a security event, the head of the chain is not on the doc, which is gone while writes are open: it is
+//   always the last entry. The history stays when the doc is deleted. Two concurrent changes conflict on the lock doc,
+//   which both read, and an entry is only ever created, never overwritten.
 // - Setting a state that already holds changes nothing: the first lock keeps `since`, `by` and `reason`.
 // - Only the operator unlocks (setSecurityLock). lockForEvent, the automatic lock, only ever locks.
 import { getFirestore } from 'firebase-admin/firestore';
@@ -32,20 +35,23 @@ interface LockState {
 
 async function readLock(tx: Transaction): Promise<LockState> {
   const ref = getFirestore().collection(SecurityLockCollection).doc(SecurityLockDocId);
-  const snap = await tx.get(ref);
-  if (snap.exists) return { ref, isLocked: snap.get('readOnly') === true, head: chainHeadOf(snap) };
-  // never locked, or the doc was deleted by hand: then the chain goes on after its last entry instead of overwriting the first
+  const isLocked = (await tx.get(ref)).exists;
+  // all entries in id order, two per lock ever set: `orderBy(documentId(), 'desc').limit(1)` would need an index in production
   const last = (await tx.get(ref.collection(SecurityEventHistoryCollection))).docs.slice(-1)[0];
-  return { ref, isLocked: false, head: last ? { count: Number(last.id), hash: String(last.get('hash') ?? '') } : { count: 0, hash: '' } };
+  return { ref, isLocked, head: last ? { count: Number(last.id), hash: String(last.get('hash') ?? '') } : { count: 0, hash: '' } };
 }
 
 function writeLock(tx: Transaction, lock: LockState, { readOnly, by, reason, eventKey }: LockInput): void {
-  const head = appendHistoryAt(tx, lock.ref, lock.head, {
+  appendHistoryAt(tx, lock.ref, lock.head, {
     by, kind: 'action', text: `${readOnly ? 'Schreiben gesperrt' : 'Schreiben freigegeben'}: ${reason}`,
     details: { action: readOnly ? 'lock' : 'unlock', ...(eventKey ? { eventKey } : {}) },
   });
-  const doc: SecurityLockModel = { readOnly, since: new Date().toISOString(), by, reason, eventKey };
-  tx.set(lock.ref, { ...doc, ...head });
+  if (!readOnly) {
+    tx.delete(lock.ref);
+    return;
+  }
+  const doc: SecurityLockModel = { readOnly: true, since: new Date().toISOString(), by, reason, eventKey };
+  tx.create(lock.ref, { ...doc });
 }
 
 /** Locks or unlocks. False when that state held already: then nothing was written. */

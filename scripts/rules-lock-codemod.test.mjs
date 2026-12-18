@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { applyLock, checkLock, EXEMPT, parseAllows, RULES_FILES } from './rules-lock-codemod.logic.mjs';
 
-const wrap = (body) => `service cloud.firestore {\n  function writesOpen() { return true; }\n${body}\n}\n`;
+const BODY = 'return !exists(/databases/$(database)/documents/security/lock) || isOperator();';
+const wrap = (body) => `service cloud.firestore {\n  function writesOpen() { ${BODY} }\n${body}\n}\n`;
 const locked = (body) => applyLock(wrap(body), []);
 const problems = (body, exempt = []) => checkLock(wrap(body), exempt).map((p) => p.message);
 
@@ -84,7 +85,30 @@ test('check: a locked mixed allow is still a finding (it would lock the reads)',
 test('check: the lock function must be defined exactly once', () => {
   const src = 'service x { allow write: if (a()) && writesOpen(); }';
   assert.match(checkLock(src, [])[0].message, /writesOpen\(\)/);
-  assert.equal(checkLock(wrap('match /a/{id} { function writesOpen() { return true; } }'), []).length, 1);
+  assert.equal(checkLock(wrap(`match /a/{id} { function writesOpen() { ${BODY} } }`), []).length, 1);
+});
+
+test('check: the body of the lock function must be exactly the agreed one, for the service of the file', () => {
+  const withBody = (body, service = 'cloud.firestore') => checkLock(`service ${service} {\n  function writesOpen() {\n    ${body}\n  }\n}`, []);
+  const storageBody = 'return !firestore.exists(/databases/(default)/documents/security/lock) || isOperator();';
+  assert.deepEqual(withBody(BODY), []);
+  assert.deepEqual(withBody(BODY.replace(' || ', '\n      || ') + ' // comment'), []);
+  assert.deepEqual(withBody(storageBody, 'firebase.storage'), []);
+  for (const b of ['return true;', BODY.replace('!', ''), BODY.replace('isOperator()', 'isAdmin()'), BODY.replace('lock)', 'lock2)'), `let x = 1; ${BODY}`,
+    BODY.replace(';', ' || signedIn();'), storageBody]) {
+    assert.match(withBody(b)[0]?.message ?? '', /body/, b);
+  }
+  assert.match(withBody(BODY, 'firebase.storage')[0]?.message ?? '', /body/);
+});
+
+test('exemptions: one that matches two allows is a finding', () => {
+  const exempt = [{ path: '/a/{id}', methods: 'create', reason: 'r' }];
+  assert.match(checkLock(wrap('match /a/{id} { allow create: if x(); allow create: if y(); }'), exempt)[0]?.message ?? '', /2 allows/);
+  assert.match(checkLock(wrap('match /a/{id} { allow create: if x(); allow create: if (y()) && writesOpen(); }'), exempt)[0]?.message ?? '', /2 allows/);
+});
+
+test('the folder album exemption covers new files only', () => {
+  assert.match(EXEMPT['storage-private.rules'].find((e) => e.methods === 'create').only, /resource == null/);
 });
 
 test('exemptions: skipped by path and methods, and a stale one is a finding', () => {

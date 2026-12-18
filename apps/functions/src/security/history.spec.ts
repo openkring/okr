@@ -61,6 +61,13 @@ describe('appendHistory', () => {
     await expect(appendHistory('nope', note('x'))).rejects.toThrow();
   });
 
+  it('never overwrites an existing entry', async () => {
+    db.seed(`${EVENT}/history/000001`, { text: 'schon da' }); // the head on the event says 0
+    await expect(appendHistory('e1', note('a'))).rejects.toThrow(/ALREADY_EXISTS/);
+    expect(db.dump(`${EVENT}/history/000001`)).toEqual({ text: 'schon da' });
+    expect(db.dump(EVENT)).toMatchObject({ historyCount: 0 });
+  });
+
   it('chains correctly under two concurrent appends', async () => {
     db.holdCommits(2); // both transactions read the event before either commits
     await Promise.all([appendHistory('e1', note('a')), appendHistory('e1', note('b'))]);

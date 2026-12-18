@@ -51,16 +51,12 @@ service cloud.firestore {
     function isOperator() {
       return isAdmin() && userData().tenants == ['bka'];
     }
-    // Project write lock (spec 1.228 §4.9): while security/lock says readOnly true, only the operator writes.
-    // Last in every write condition; `pnpm check-rules-lock` finds a write without it, and
-    // scripts/rules-lock-codemod.mjs adds it. A missing doc or field, or anything but `true`, means open; a
-    // failing read of the doc is a rules error, which denies. It costs every write two of its 10 accesses
-    // (exists and get of one doc count separately), so no other condition may use more than 8.
-    function lockPath() {
-      return /databases/$(database)/documents/security/lock;
-    }
+    // Project write lock (spec 1.228 §4.9): while the doc security/lock exists, whatever it holds, only the
+    // operator writes; unlocking deletes it. Never get() it: exists and get of one doc count separately. The lock
+    // costs every write one of its 10 accesses, so no other condition may use more than 9. Last in every write
+    // condition; `pnpm check-rules-lock` checks that and this body, scripts/rules-lock-codemod.mjs adds it.
     function writesOpen() {
-      return !exists(lockPath()) || get(lockPath()).data.get('readOnly', false) != true || isOperator();
+      return !exists(/databases/$(database)/documents/security/lock) || isOperator();
     }
     // UHU moderator (spec 1.188 Q2): the operator, or a user with roles.uhuModerator. A tenant admin is not one
     // (hasRole('admin') does not imply it). Only the operator's setUhuModerator callable writes the role; the
@@ -299,19 +295,23 @@ service cloud.firestore {
     // field, the new value is the old minus the caller's own tenant (nobody evicts a foreign tenant), and at
     // least one tenant survives — tenants: [] would be readable by nobody; the last tenant sets isArchived.
     function selfDetach() {
-      return userExists()
-             && canWriteTenant(resource.data)
+      return selfDetachFor(callerTenants());
+    }
+    function selfDetachFor(ts) {
+      return canWriteTenantFor(resource.data, ts)
              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tenants'])
-             && request.resource.data.tenants == resource.data.tenants.removeAll(callerTenants())
+             && request.resource.data.tenants == resource.data.tenants.removeAll(ts)
              && request.resource.data.tenants.size() > 0;
     }
     // callerTenants() is bound once: every call re-evaluates signedIn/exists/get, and a
     // calevent course move (1.132) already sits near the 1000-expression limit of one
     // evaluation. No leading userExists(): without a user `ts` is [] and isOperator() fails.
     function tenantUpdate() {
-      let ts = callerTenants();
+      return tenantUpdateFor(callerTenants());
+    }
+    function tenantUpdateFor(ts) {
       return canWriteTenantFor(resource.data, ts)
-             && (canWriteTenantFor(request.resource.data, ts) || selfDetach());
+             && (canWriteTenantFor(request.resource.data, ts) || selfDetachFor(ts));
     }
     // persons/orgs update (1.164 follow-up): a client may not ADD a foreign tenant. Since
     // syncResidenceTenants (onPersonChange/onOrgChange) widens every postal `addresses` row to the
@@ -504,13 +504,14 @@ service cloud.firestore {
         && mayPutIntoFor(n.folderKeys[0], o, ts, pk);
     }
     // Any other change of a doc that keeps its author and folders `ks`: by the author, as a listing image, or by
-    // the owner of the first folder. `pk` = callerPersonKey() is bound once: the folder owner's archive of a
-    // doc in three folders is the last alternative and hit the 1000-expression limit with the write lock.
+    // the owner of the first folder. The folder owner is last: a listing image's 'listing.<okey>' is no
+    // folder doc, and folderData() of a missing folder is an error. `pk` = callerPersonKey(), bound once
+    // (1000-expression limit).
     function docOwnWriteOk(o, n, ks, pk) {
       return n.get('authorKey', '') == o.get('authorKey', '') && n.get('folderKeys', []) == ks
-        && ((pk != '' && !inLearningRoom(ks) && (o.get('authorKey', '') == pk
-              || (ks.size() > 0 && docFolderOwnedBy(folderData(ks[0]), pk))))
-            || (ks.size() == 1 && listingImageWriteOk(ks[0], o.get('authorKey', ''), pk)));
+        && ((pk != '' && o.get('authorKey', '') == pk && !inLearningRoom(ks))
+            || (ks.size() == 1 && listingImageWriteOk(ks[0], o.get('authorKey', ''), pk))
+            || (pk != '' && ks.size() > 0 && !inLearningRoom(ks) && docFolderOwnedBy(folderData(ks[0]), pk)));
     }
     function docFolderOwnedBy(folder, pk) {
       return belongsToTenant(folder) && folder.get('ownerKey', '') == pk;
@@ -1228,9 +1229,8 @@ service cloud.firestore {
     function courseEventWriteOk(courseKey) {
       return courseEventWriteOkFor(courseKey, callerTenants(), callerPersonKey(), callerIsEventEditor());
     }
-    // No exists(): it would cost a third access per course move (writesOpen). A missing course errors = denies.
     function courseEventWriteOkFor(courseKey, ts, pk, ea) {
-      return isDocKey(courseKey)
+      return isDocKey(courseKey) && exists(coursePath(courseKey))
         && courseDataWriteOk(get(coursePath(courseKey)).data, ts, pk, ea);
     }
     function courseDataWriteOk(course, ts, pk, ea) {
@@ -1312,7 +1312,7 @@ service cloud.firestore {
         || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 1, pk, ts)
         || isCalendarKeyGroupAdminAt(ev.get('calendars', []), 2, pk, ts)
         || isCalendarGroupAdminAt(ev.get('calendars', []), 0, pk, ts)
-        || isSecondCalendarGroupAdmin(ev.get('calendars', []), pk, ts));
+        || isCalendarGroupAdminAt(ev.get('calendars', []), 1, pk, ts));
     }
     function isStoredOrganiser(r, pk) {
       return (r.size() > 0 && r[0].get('key', '') == pk) || (r.size() > 1 && r[1].get('key', '') == pk)
@@ -1332,27 +1332,22 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/calendars/$(cals[i]))
         && isCalendarOwnerGroupAdmin(get(/databases/$(database)/documents/calendars/$(cals[i])).data.get('owner', ''), pk, ts);
     }
-    // The same for the second calendar, without exists() to stay inside the 10 accesses (see writesOpen): a
-    // missing doc errors, so this must stay the last alternative of caleventOrganiserUpdateOkFor.
-    function isSecondCalendarGroupAdmin(cals, pk, ts) {
-      return cals.size() > 1 && isDocKey(cals[1])
-        && isOwnerGroupAdmin(get(/databases/$(database)/documents/calendars/$(cals[1])).data.get('owner', ''), pk, ts);
-    }
-    function isOwnerGroupAdmin(owner, pk, ts) {
-      return owner is string && owner.matches('group[.][^/.]+')
-        && isAdminOfGroupData(get(/databases/$(database)/documents/groups/$(owner.split('[.]')[1])).data, pk, ts);
-    }
     function isCalendarOwnerGroupAdmin(owner, pk, ts) {
       return owner is string && owner.matches('group[.][^/.]+')
         && isAdminOfGroupAtFor(/databases/$(database)/documents/groups/$(owner.split('[.]')[1]), pk, ts);
     }
-    function caleventUpdateOk(ts, pk, ea) {
-      return caleventCourseUpdateOk(ts, pk, ea) && caleventOrganiserUpdateOk(ts, pk, ea);
+    // `user` = userData(), read without exists(): a caller without a users doc is an error, which denies. That
+    // saves the access the write lock costs; an organiser change on several calendars needs all 10.
+    function caleventUpdateOk(user) {
+      return caleventUpdateOkFor(user.tenants, user.get('personKey', ''), hasEventEditorRole(user.get('roles', {})));
+    }
+    function caleventUpdateOkFor(ts, pk, ea) {
+      return tenantUpdateFor(ts) && caleventCourseUpdateOk(ts, pk, ea) && caleventOrganiserUpdateOk(ts, pk, ea);
     }
     match /calevents/{id} {
       allow read: if tenantRead();
       allow create: if (tenantCreate() && caleventCourseCreateOk()) && writesOpen();
-      allow update: if (tenantCreateOrDetach() && caleventUpdateOk(callerTenants(), callerPersonKey(), callerIsEventEditor())) && writesOpen();
+      allow update: if (caleventUpdateOk(userData())) && writesOpen();
       allow delete: if (tenantDelete() && storedCourseEventWriteOk()) && writesOpen();
     }
     // Comments on a marketplace listing (parentKey 'listing.<okey>', ruling F15) have their own branch: the
@@ -1953,8 +1948,9 @@ service cloud.firestore {
         && (
         isContentManager()
         // spec 1.190: members archive / remove / move / add / restore files in folders they may upload
-        // into. Evaluated early on purpose: it fails cheaply on any other diff (affectedKeys first), while
-        // the branches below are costly enough that a self-detach behind them hit the 1000-expression limit.
+        // into. Evaluated early for cost: it fails cheaply on any other diff (affectedKeys first), and a
+        // self-detach behind the branch below hit the 1000-expression limit. An archive whose first folder doc is
+        // missing (a listing image, a deleted folder) is an error here, and `||` goes on with the branch below.
         || docMemberWriteOk(resource.data, request.resource.data)
         || docOwnWriteOk(resource.data, request.resource.data, resource.data.get('folderKeys', []), callerPersonKey()))) && writesOpen();
       allow delete: if (tenantDelete() && (

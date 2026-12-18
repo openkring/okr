@@ -2611,8 +2611,8 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   uids and free text. Deleted with its event by the retention job; exempt from deletion requests (tamper
 //   evidence, decision 10 of 2026-12-17).
 // gap: security — the single project write-lock doc `security/lock` (plan E of spec 1.228): by (an operator uid or
-//   `system:<function>`), reason, since and the linked eventKey. Server-only, operator-readable; its case history is
-//   the `history` collection above. No erasure/export row; the lock is replaced, not accumulated.
+//   `auto:<rule>`), reason, since and the linked eventKey. Server-only, operator-readable. It exists only while the
+//   project is locked; its case history (the `history` collection above) stays. No erasure/export row.
 // gap: known-networks — per uid the countries and ASNs a user signed in from (spec 1.228); server-only, entries
 //   older than 90 days are dropped by the retention job. No erasure/export row yet.
 // gap: security-counters — server-only (spec 1.228). Holds the attempt counters of Plan B (failed logins and reset

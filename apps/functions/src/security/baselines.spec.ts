@@ -290,10 +290,10 @@ describe('checkBaselines: alarms that could not be sent', () => {
     await run();
     const lock = (): Record<string, unknown> | undefined => db.dump(`${SecurityLockCollection}/${SecurityLockDocId}`);
     expect(lock()).toMatchObject({ readOnly: true });
-    db.seed(`${SecurityLockCollection}/${SecurityLockDocId}`, { ...lock(), readOnly: false }); // the operator lifts it
+    db.remove(`${SecurityLockCollection}/${SecurityLockDocId}`); // the operator lifts it
     mark('a1', 20); // marked again, as after a failed push
     await run(new Date(NOW.getTime() + 60_000));
-    expect(lock()).toMatchObject({ readOnly: false });
+    expect(lock()).toBeUndefined();
   });
 
   it('clears the mark by the document id, not by the stored activity key', async () => {

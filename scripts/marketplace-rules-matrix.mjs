@@ -94,6 +94,8 @@ const SEED = {
   'comments/cOther': { parentKey: 'listing.lOpen', authorKey: 'pOther', description: 'Frage', tenants: T, isArchived: false },
   'comments/cMember': { parentKey: 'listing.lOpen', authorKey: 'pMember', description: 'Meine Frage', tenants: T, isArchived: false },
   'comments/cGen': { parentKey: 'calevent.e1', authorKey: 'pMember', description: 'Generisch', tenants: T, isArchived: false },
+  'docs/dImg': { name: 'a.jpg', title: 'a', folderKeys: ['listing.lOpen'], authorKey: 'pAuthor', tenants: T, isArchived: false },
+  'docs/dGone': { name: 'a.jpg', title: 'a', folderKeys: ['listing.gone'], authorKey: 'pAuthor', tenants: T, isArchived: false },
   'marketplace-inquiries/iq1': {
     senderKey: 'pMember', listingAuthorKey: 'pAuthor', listingKey: 'lOpen', boardKey: 'bOpen', tenants: T,
     channel: 'dm', message: 'Interessiert', state: 'new', isArchived: false,
@@ -149,6 +151,13 @@ const C = [
   ['R17', 'member comments on open listing', 'allow', () => create('uMember', 'comments/n1', comment({}))],
   ['R18a', 'comment as someone else', 'deny', () => create('uMember', 'comments/n1', comment({ authorKey: 'pOther' }))],
   ['R18b', 'comment with tenants ≠ listing', 'deny', () => create('uMember', 'comments/n1', comment({ tenants: ['scs', 'kring'] }))],
+  ...[['title', { title: 'b' }], ['archive', { isArchived: true }]].flatMap(([what, change]) => [
+    [`R13d ${what}`, `author changes own listing image (${what})`, 'allow', () => set('uAuthor', 'docs/dImg', { ...S('docs/dImg'), ...change })],
+    [`R13e ${what}`, `member changes another's listing image (${what})`, 'deny', () => set('uMember', 'docs/dImg', { ...S('docs/dImg'), ...change })],
+    [`R13f ${what}`, `board admin, image of a missing listing (${what})`, 'deny', () => set('uGroupAdmin', 'docs/dGone', { ...S('docs/dGone'), ...change })],
+  ]),
+  ['R13c', 'board admin renames another author\'s listing image', 'allow', () => set('uGroupAdmin', 'docs/dImg', { ...S('docs/dImg'), title: 'b' })],
+  ['R13g', 'board admin takes over the authorship of a listing image', 'deny', () => set('uGroupAdmin', 'docs/dImg', { ...S('docs/dImg'), authorKey: 'pGA' })],
   ['R18c', 'comment on closed listing', 'deny', () => create('uMember', 'comments/n1', comment({ parentKey: 'listing.lClosed' }))],
   ['R18d', 'comment on draft listing', 'deny', () => create('uMember', 'comments/n1', comment({ parentKey: 'listing.lDraft' }))],
   ['R18e', 'comment on archived listing', 'deny', () => create('uMember', 'comments/n1', comment({ parentKey: 'listing.lArchived' }))],

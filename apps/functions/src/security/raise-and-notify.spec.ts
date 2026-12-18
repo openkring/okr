@@ -45,7 +45,7 @@ const input = (rule: string, over: Partial<RaiseEventInput> = {}): RaiseEventInp
   type: rule in INFRA_RULE_SCORES ? 'infraChange' : 'ransomware', tenants: [], subject: 'w:acct@x', rules: [rule],
   score: SCORES[rule], activityKey: 'a1', fields: {}, ...over,
 });
-const locked = (): unknown => db.dump(LOCK)?.['readOnly'];
+const locked = (): boolean => db.dump(LOCK) !== undefined; // the doc is the lock
 const events = (): string[] => db.ids(SecurityEventCollection);
 const unlock = () => setLock({ readOnly: false, by: 'op1', reason: 'geprüft', eventKey: '' });
 
@@ -90,7 +90,7 @@ describe('raiseAndNotify: automatic lock', () => {
     await raiseAndNotify(input('encryptedContent', { activityKey: 'a2' }), { autoLock: true });
     expect(events()).toHaveLength(1);
     expect(db.dump(`${SecurityEventCollection}/${events()[0]}`)?.['rules']).toEqual(['massWipe', 'encryptedContent']);
-    expect(locked()).toBeUndefined();
+    expect(locked()).toBe(false);
   });
 
   it('a failed lock: the event stands, the push went out, the raise failed; the retry locks without a second push', async () => {
@@ -98,7 +98,7 @@ describe('raiseAndNotify: automatic lock', () => {
     await expect(raiseAndNotify(input('massWipe'), { autoLock: true })).rejects.toMatchObject({ code: 14 });
     expect(events()).toHaveLength(1);
     expect(pushMock.fn).toHaveBeenCalledTimes(1);
-    expect(locked()).toBeUndefined();
+    expect(locked()).toBe(false);
     await raiseAndNotify(input('massWipe'), { autoLock: true });
     expect(locked()).toBe(true);
     expect(events()).toHaveLength(1);

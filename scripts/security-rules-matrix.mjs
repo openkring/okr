@@ -93,7 +93,6 @@ const SEED = {
   'users/uMember': user({ registered: true }, ['scs']),
   'security-events/e1': { status: 'open', severity: 'high', uid: 'uMember', createdAt: '20261214' },
   'security-events/e1/history/h1': { kind: 'created', at: '20261214' },
-  'security/lock': { readOnly: false, since: '2026-12-18T10:00:00.000Z', by: 'uOp', reason: 'r', eventKey: '' },
   'security/lock/history/000001': { kind: 'action', at: '2026-12-18T10:00:00.000Z' },
   'security-activity/a1': { uid: 'uMember', ip: '203.0.113.1', at: '20261214' },
   'known-networks/uMember': { asns: [] },
@@ -120,6 +119,10 @@ async function reseed() {
   }
 }
 const S = (p) => SEED[p];
+// not seeded: the existence of the doc is the project lock
+const LOCK = { readOnly: true, since: '2026-12-18T10:00:00.000Z', by: 'uOp', reason: 'r', eventKey: '' };
+const setLock = async (doc) => { const r = await (doc ? set('owner', 'security/lock', doc) : del('owner', 'security/lock')); if (r.status !== 200) throw new Error(`lock: ${r.status}`); };
+const whileLocked = (fn) => async () => { await setLock(LOCK); return fn(); };
 const PATHS = ['security-events/e1', 'security-events/e1/history/h1', 'security-activity/a1', 'known-networks/uMember', 'security-counters/c1', 'security/lock', 'security/lock/history/000001'];
 
 // ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
@@ -131,9 +134,9 @@ const C = [
   ['R2c', 'tenant admin cannot read event history', 'deny', () => get('uAdmin', 'security-events/e1/history/h1')],
   ['R3', 'operator reads security-activity', 'allow', () => get('uOp', 'security-activity/a1')],
   ['R3c', 'tenant admin cannot read security-activity', 'deny', () => get('uAdmin', 'security-activity/a1')],
-  ['L1c', 'operator reads the lock (control)', 'allow', () => get('uOp', 'security/lock')],
-  ['L1', 'tenant admin cannot read the lock', 'deny', () => get('uAdmin', 'security/lock')],
-  ['L1m', 'member cannot read the lock', 'deny', () => get('uMember', 'security/lock')],
+  ['L1c', 'operator reads the lock (control)', 'allow', whileLocked(() => get('uOp', 'security/lock'))],
+  ['L1', 'tenant admin cannot read the lock', 'deny', whileLocked(() => get('uAdmin', 'security/lock'))],
+  ['L1m', 'member cannot read the lock', 'deny', whileLocked(() => get('uMember', 'security/lock'))],
   ['L2', 'operator reads the lock history', 'allow', () => get('uOp', 'security/lock/history/000001')],
   ['L2c', 'tenant admin cannot read the lock history', 'deny', () => get('uAdmin', 'security/lock/history/000001')],
   ['L3', 'operator cannot create another doc next to the lock', 'deny', () => create('uOp', 'security/other', { x: 1 })],
@@ -142,6 +145,9 @@ const C = [
     ['W' + i + 'a', `tenant admin cannot write ${p}`, 'deny', () => set('uAdmin', p, { x: 1 })],
     ['W' + i + 'd', `operator cannot delete ${p}`, 'deny', () => del('uOp', p)],
   ]),
+  ['L4', 'operator cannot delete the existing lock', 'deny', whileLocked(() => del('uOp', 'security/lock'))],
+  ['L4a', 'operator cannot change the existing lock', 'deny', whileLocked(() => set('uOp', 'security/lock', { ...LOCK, readOnly: false }))],
+  ['L4b', 'tenant admin cannot delete the existing lock', 'deny', whileLocked(() => del('uAdmin', 'security/lock'))],
   ['K1', 'operator cannot read known-networks', 'deny', () => get('uOp', 'known-networks/uMember')],
   ['K2', 'owner of the baseline cannot read known-networks', 'deny', () => get('uMember', 'known-networks/uMember')],
   ['K3', 'operator cannot read security-counters', 'deny', () => get('uOp', 'security-counters/c1')],
@@ -168,11 +174,12 @@ const C = [
 
 // ---- the project write lock (spec 1.228 §4.9): the same writes and reads under every state of security/lock ----
 const LOCK_STATES = [
-  ['locked', { readOnly: true }, false],
-  ['readOnly false', { readOnly: false }, true],
+  ['locked', LOCK, false],
   ['no lock doc', null, true],
-  ['field missing', { reason: 'r' }, true],
-  ['readOnly a string', { readOnly: 'true' }, true],
+  // the doc is the lock, whatever it holds: a damaged one locks (fail closed)
+  ['empty lock doc', {}, false],
+  ['readOnly false', { readOnly: false }, false],
+  ['readOnly missing', { reason: 'r' }, false],
 ];
 const lockWrites = (uid, t) => [
   ['creates a tag', () => create(uid, 'tags/new', { tenants: [t], isArchived: false, name: 'n' })],
@@ -190,7 +197,6 @@ const lockReads = (uid, t) => [`tags/${t}`, `vaults/${t}`, `vaults/${t}/items/i1
 const anonymousSession = () => fetch(`${BASE}/sessions?documentId=anon`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: fields(session({})) }),
 }).then(async (r) => ({ status: r.status, text: await r.text() }));
-const setLock = async (doc) => { const r = await (doc ? set('owner', 'security/lock', doc) : del('owner', 'security/lock')); if (r.status !== 200) throw new Error(`lock: ${r.status}`); };
 for (const [i, [state, doc, isOpen]] of LOCK_STATES.entries()) {
   const under = (row, label, want, fn) => C.push([`X${i}${row}`, `${state}: ${label}`, want, async () => { await setLock(doc); return fn(); }]);
   lockWrites('uMember', 'scs').forEach(([label, fn], k) => under(`m${k}`, `member ${label}`, isOpen ? 'allow' : 'deny', fn));

@@ -57,9 +57,9 @@ def seed_doc(coll, doc_id, d):
     except urllib.error.HTTPError as e:
         raise SystemExit(f"seed {coll}/{doc_id} failed {e.code}: {e.read().decode()}")
 
-def set_lock(read_only):
-    """security/lock (spec 1.228 §4.9); None deletes the doc."""
-    data = None if read_only is None else json.dumps({"fields": {"readOnly": fsval(read_only)}}).encode()
+def set_lock(doc):
+    """security/lock (spec 1.228 §4.9): the doc is the lock, whatever it holds; None deletes it."""
+    data = None if doc is None else json.dumps({"fields": {k: fsval(v) for k, v in doc.items()}}).encode()
     r = urllib.request.Request(f"{FS_BASE}/security/lock", data=data, method="DELETE" if data is None else "PATCH",
                                headers={"Content-Type": "application/json", "Authorization": "Bearer owner"})
     urllib.request.urlopen(r)
@@ -221,10 +221,12 @@ c = get_obj(EXISTING, "owner"); report(c == 200, c, "existing video survives the
 # evaluation: they are the exemptions of scripts/rules-lock-codemod.logic.mjs and stay open while locked.
 seed_doc("users", "uidOp", {"tenants": ["bka"], "roles": {"admin": True}})
 OP = jwt("uidOp")
-for state, name in [(True, "locked"), (False, "readOnly false"), (None, "no lock doc")]:
+if put_obj("tenant/t1/folder/fPlain/album/a/taken.mp4", "owner") != 200:
+    raise SystemExit("could not seed the existing folder video")
+for state, name in [({"readOnly": True}, "locked"), (None, "no lock doc"), ({}, "empty lock doc"), ({"readOnly": False}, "readOnly false")]:
     put_obj("tenant/t1/prospect/pr1/files/lk.pdf", "owner", "application/pdf")
     set_lock(state)
-    is_open = state is not True
+    is_open = state is None
     lock_cases = [
         (is_open, "uidA create section album video", lambda: put_obj("tenant/t1/section/s1/album/a/lk.mp4", A)),
         (is_open, "uidD(admin t1) uploads prospect file", lambda: put_jpeg("tenant/t1/prospect/pr1/files/lk2.pdf", D, "application/pdf")),
@@ -233,7 +235,8 @@ for state, name in [(True, "locked"), (False, "readOnly false"), (None, "no lock
         (True, "owner reads thumbnail", lambda: get_obj(THUMB, T1)),
         (True, "operator create section album video", lambda: put_obj("tenant/bka/section/s1/album/a/lk.mp4", OP)),
         (True, "operator uploads prospect file", lambda: put_jpeg("tenant/bka/prospect/pr1/files/lk.pdf", OP, "application/pdf")),
-        (True, "EXEMPT: uidA create folder album video", lambda: put_obj("tenant/t1/folder/fPlain/album/a/lk.mp4", A)),
+        (True, "EXEMPT: uidA creates a new folder album video", lambda: put_obj(f"tenant/t1/folder/fPlain/album/a/{name}.mp4".replace(" ", "-"), A)),
+        (False, "EXEMPT: uidA overwrites an existing folder album video", lambda: put_obj("tenant/t1/folder/fPlain/album/a/taken.mp4", A)),
         (True, "EXEMPT: owner uploads thumbnail", lambda: put_jpeg("tenant/t1/tracks/trTrack/9.jpg", T1)),
         (True, "EXEMPT: owner deletes thumbnail", lambda: delete_obj("tenant/t1/tracks/trTrack/9.jpg", T1)),
     ]

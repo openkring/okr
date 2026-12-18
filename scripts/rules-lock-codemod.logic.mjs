@@ -2,6 +2,11 @@
 // project write lock `writesOpen()` at the end of each write condition. No file access here.
 
 const LOCK = 'writesOpen()';
+/** The body of writesOpen() per service, blanks normalized: the existence of `security/lock` is the lock. */
+const LOCK_BODY = {
+  'cloud.firestore': 'return !exists(/databases/$(database)/documents/security/lock) || isOperator();',
+  'firebase.storage': 'return !firestore.exists(/databases/(default)/documents/security/lock) || isOperator();',
+};
 const READS = new Set(['read', 'get', 'list']);
 const WRITES = new Set(['write', 'create', 'update', 'delete']);
 
@@ -13,11 +18,11 @@ export const RULES_FILES = ['firestore.rules', 'storage.rules', 'storage-private
 /**
  * Write allows that stay without the lock. Storage rules may read two distinct Firestore docs per evaluation, and the
  * caller's users doc plus the lock are two already. `methods` as written in the file; `only` = a text the condition
- * contains, where a path has several allows with the same methods. An entry that matches nothing is a finding.
+ * contains, where a path has several allows with the same methods. An entry must match exactly one allow.
  */
 export const EXEMPT = {
   'storage-private.rules': [
-    { path: '/b/{bucket}/o/tenant/{tenantId}/{modelType}/{key}/album/{sub}/{path=**}', methods: 'create', only: 'folderHasNoRoom(key)',
+    { path: '/b/{bucket}/o/tenant/{tenantId}/{modelType}/{key}/album/{sub}/{path=**}', methods: 'create', only: 'folderHasNoRoom(key) && resource == null',
       reason: 'album video in a folder: reads the users doc and the folder doc, the lock would be a third' },
     { path: '/b/{bucket}/o/tenant/{tenantId}/tracks/{tripKey}/{file}', methods: 'read,delete',
       reason: 'tracker thumbnail: reads the users doc and the trip doc, the lock would be a third' },
@@ -149,12 +154,20 @@ export function applyLock(src, exempt) {
   return out + src.slice(pos);
 }
 
-/** Findings { line, message }; empty = every write allow has the lock or is exempt. */
+/** Findings { line, message }; empty = every write allow has the lock or is exempt, and the lock function is the agreed one. */
 export function checkLock(src, exempt) {
   const findings = [];
   const allows = classify(src, exempt);
-  const definitions = codeOnly(src).match(/\bfunction\s+writesOpen\s*\(/g)?.length ?? 0;
+  const code = codeOnly(src);
+  const definitions = code.match(/\bfunction\s+writesOpen\s*\(/g)?.length ?? 0;
   if (definitions !== 1) findings.push({ line: 1, message: `function ${LOCK} must be defined exactly once, found ${definitions}` });
+  else {
+    const body = /\bfunction\s+writesOpen\s*\(\s*\)\s*\{([^}]*)\}/.exec(code);
+    const expected = LOCK_BODY[/\bservice\s+([\w.]+)/.exec(code)?.[1]];
+    if (!expected || body?.[1].replace(/\s+/g, ' ').trim() !== expected) {
+      findings.push({ line: body ? lineOf(src, body.index) : 1, message: `the body of ${LOCK} must be: ${expected ?? '(unknown service)'}` });
+    }
+  }
   for (const a of allows) {
     if (!a.needsLock || a.exemption) continue;
     const what = `${a.path}: allow ${a.methods.join(', ')}`;
@@ -162,7 +175,10 @@ export function checkLock(src, exempt) {
     else if (a.reads.length > 0) findings.push({ line: lineOf(src, a.start), message: `${what} — the lock would stop the reads too, split the allow` });
   }
   for (const e of exempt) {
-    if (!allows.some((a) => a.exemption === e && !a.hasLock)) {
+    const matches = allows.filter((a) => a.exemption === e);
+    if (matches.length > 1) {
+      findings.push({ line: lineOf(src, matches[1].start), message: `exemption ${e.path} (${e.methods}) matches ${matches.length} allows, it must match one` });
+    } else if (!matches.some((a) => !a.hasLock)) {
       findings.push({ line: 1, message: `stale exemption ${e.path} (${e.methods}): no unlocked write allow matches it` });
     }
   }
