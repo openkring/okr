@@ -11,7 +11,8 @@ import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { safeErrorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import type { ActivityInput } from './activity';
-import { geoLookup } from './geo';
+import { EMPTY_GEO, geoLookup } from './geo';
+import type { Geo } from './geo';
 import type { RaiseEventInput } from './events';
 import { raiseAndNotify } from './raise-and-notify';
 import { allowedCountriesOf, isPrivilegedRoles } from './session-signals';
@@ -24,6 +25,8 @@ const ACTIVITY_LIMIT = 500;
 /** events of the actor that make a takeover suspect */
 const EVENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const EVENT_LIMIT = 50;
+/** the geo lookup waits at most this long (a cold instance may wait 5 s for the databases), so the record lands in the budget */
+export const GEO_BUDGET_MS = 1000;
 /** severities of at least `low` */
 const TAKEOVER_SEVERITIES: readonly string[] = ['low', 'medium', 'high'];
 /** activity types whose `count` (rows, deleted docs) goes onto the event */
@@ -90,12 +93,23 @@ async function takeoverWithin24hOf(uid: string, now: Date): Promise<boolean> {
   });
 }
 
+/** `geoLookup` bounded by GEO_BUDGET_MS; a timeout or failure gives EMPTY_GEO. Never throws. */
+async function boundedGeo(ip: string): Promise<Geo> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<Geo>((resolve) => { timer = setTimeout(() => resolve(EMPTY_GEO), GEO_BUDGET_MS); });
+  try {
+    return await Promise.race([geoLookup(ip).catch(() => EMPTY_GEO), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * What is known about the actor at `now`. Without a uid nothing is read (geo only). A read that fails counts
  * as empty. Never throws.
  */
 export async function loadActorContext(uid: string, tenantId: string, ip: string, now: Date): Promise<ActorContext> {
-  const geoP = geoLookup(ip);
+  const geoP = boundedGeo(ip);
   if (!uid) {
     const geo = await geoP;
     return { uid: '', personKey: '', privileged: false, ip, ...geo, countryAllowed: null, takeoverWithin24h: false, activities: [] };
@@ -137,7 +151,8 @@ async function runCheck(a: CheckedActivity, ip: string, decide: (ctx: ActorConte
     ...activity, personKey: ctx.personKey, ip, country: ctx.country, asn: ctx.asn, asnOrg: ctx.asnOrg,
   });
   const decision = decide(ctx);
-  if (!decision.raise) return;
+  // an anonymous actor is never raised here: an empty subject would share one dedupe key across all of them
+  if (!decision.raise || !uid) return;
   const input: RaiseEventInput = {
     type: decision.type,
     tenants: activity.tenants,
@@ -156,7 +171,8 @@ async function runCheck(a: CheckedActivity, ip: string, decide: (ctx: ActorConte
 
 /**
  * Records the activity (with the country and network of `ip`), lets `decide` judge it against the actor's
- * context and raises the event it asks for. Resolves after at most ACTIVITY_CHECK_BUDGET_MS and never throws;
+ * context and raises the event it asks for (only for an activity with a uid; without one it is recorded only).
+ * The windows of the context are relative to the wall-clock time of the check, not to `a.at`. Resolves after at most ACTIVITY_CHECK_BUDGET_MS and never throws;
  * a failure is logged without the IP.
  */
 export async function checkActivity(a: CheckedActivity, ip: string, decide: (ctx: ActorContext) => Decision): Promise<void> {

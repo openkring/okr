@@ -33,7 +33,7 @@ vi.mock('./activity', async (importOriginal) => {
   };
 });
 
-import { ACTIVITY_CHECK_BUDGET_MS, checkActivity, countSince, loadActorContext } from './activity-check';
+import { ACTIVITY_CHECK_BUDGET_MS, GEO_BUDGET_MS, checkActivity, countSince, loadActorContext } from './activity-check';
 import type { ActorContext, Decision } from './activity-check';
 
 const IP = '203.0.113.5';
@@ -115,6 +115,31 @@ describe('checkActivity', () => {
   it('resolves within the budget when geo hangs', async () => {
     vi.useFakeTimers();
     geoMock.lookup.mockReturnValue(new Promise(() => undefined));
+    let done = false;
+    void checkActivity({ type: 'export', tenants: ['scs'], uid: 'u1' }, IP, () => ({ ...RAISE, raise: false })).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(GEO_BUDGET_MS - 1);
+    expect(activities()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+    expect(activities()[0]).toMatchObject({ uid: 'u1', ip: IP, country: '', asn: 0, asnOrg: '' });
+  });
+
+  it('records with empty geo when geo rejects', async () => {
+    geoMock.lookup.mockRejectedValue(new Error('mmdb corrupt'));
+    await checkActivity({ type: 'export', tenants: ['scs'], uid: 'u1' }, IP, () => RAISE);
+    expect(activities()[0]).toMatchObject({ uid: 'u1', country: '', asn: 0 });
+    expect(raiseMock.raise).toHaveBeenCalledTimes(1);
+  });
+
+  it('never raises without a uid', async () => {
+    await checkActivity({ type: 'export', tenants: ['scs'] }, IP, () => RAISE);
+    expect(activities()).toHaveLength(1);
+    expect(raiseMock.raise).not.toHaveBeenCalled();
+  });
+
+  it('resolves at the budget when the raise hangs', async () => {
+    vi.useFakeTimers();
+    raiseMock.raise.mockReturnValue(new Promise(() => undefined));
     let done = false;
     void checkActivity({ type: 'export', tenants: ['scs'], uid: 'u1' }, IP, () => RAISE).then(() => { done = true; });
     await vi.advanceTimersByTimeAsync(ACTIVITY_CHECK_BUDGET_MS - 1);
