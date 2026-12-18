@@ -8,7 +8,8 @@
 // `recordPersistence`: a second way in that survives a password change. A CardDAV app password or a
 // calendar feed token created raises `persistence` (credentialMinted). Matrix credentials are fetched on
 // every chat start, so they record and raise only from an ASN the user's known networks do not hold (and
-// that list is not empty, matrixNewNet); a known, unknown (0) or unreadable network records nothing.
+// that list is not empty, matrixNewNet), once per ASN and UTC hour; a known, unknown (0) or unreadable
+// network records nothing.
 //
 // Both resolve within ACTIVITY_CHECK_BUDGET_MS and never throw, so they never change the answer of the
 // handler that logs. Never logged: keys, app passwords, tokens, credential ids.
@@ -18,6 +19,9 @@ import type { CredentialSignals } from '@okr/security-event-util';
 import { safeErrorCode } from '../_shared/error-code';
 import { ACTIVITY_CHECK_BUDGET_MS, boundedGeo, checkActivity } from './activity-check';
 import type { CheckedActivity, Decide } from './activity-check';
+import { hash16 } from './counters';
+import { utcHourOf } from './events';
+import { EMPTY_GEO } from './geo';
 import { loadKnownNetworks } from './known-networks';
 import { impersonatorOf, originOf } from './server-export';
 import type { ExportRequest } from './server-export';
@@ -93,16 +97,21 @@ const baseActivity = (
  */
 export async function recordCredentialChange(i: CredentialChangeInput): Promise<void> {
   if (!i.uid) return;
+  const byOther = !!i.byUid && i.byUid !== i.uid;
   const details: Record<string, string> = { kind: i.kind };
-  if (i.byUid && i.byUid !== i.uid) details['by'] = i.byUid.slice(0, MAX_ID);
-  const activity = baseActivity('credentialChange', i, details);
+  if (byOther) details['by'] = i.byUid.slice(0, MAX_ID);
+  // a change by somebody else (an admin) keeps that person's network out of the owner's history: no ip, user
+  // agent, country or ASN on the owner's row, and no geo lookup, so S2 credForeign cannot fire on it
+  const activity = baseActivity('credentialChange', byOther ? { ...i, ip: '', userAgent: '' } : i, details);
   const decide: Decide = (ctx) => {
     const r = evaluateCredentialRules({
-      kind: i.kind, takeoverWithin24h: ctx.takeoverWithin24h, countryAllowed: ctx.countryAllowed, impersonated: !!i.impersonatedBy,
+      kind: i.kind, takeoverWithin24h: ctx.takeoverWithin24h, countryAllowed: byOther ? null : ctx.countryAllowed,
+      impersonated: !!i.impersonatedBy,
     });
     return { type: 'credentialChanged', rules: r.rules, score: r.score, raise: true };
   };
-  await withinBudget(`recordCredentialChange: ${i.functionName}`, () => checkActivity(activity, i.ip, decide));
+  await withinBudget(`recordCredentialChange: ${i.functionName}`, () =>
+    byOther ? checkActivity(activity, '', decide, { geo: EMPTY_GEO }) : checkActivity(activity, i.ip, decide));
 }
 
 async function runPersistence(i: PersistenceInput): Promise<void> {
@@ -124,7 +133,10 @@ async function runPersistence(i: PersistenceInput): Promise<void> {
     }),
   ]);
   if (!known || known.asns.length === 0 || geo.asn <= 0 || known.asns.includes(geo.asn)) return;
-  await checkActivity(activity, i.ip, decision(true), { geo });
+  // a new network is learned only by a session (rememberNetwork), so every chat start from it lands here:
+  // one claimed activity per user, ASN and UTC hour; a repeat in the bucket writes and decides nothing
+  const id = `matrix_${hash16(i.uid)}_${geo.asn}_${utcHourOf(new Date())}`;
+  await checkActivity(activity, i.ip, decision(true), { id, geo, onIdTaken: async () => undefined });
 }
 
 /**

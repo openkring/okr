@@ -87,6 +87,16 @@ describe('recordCredentialChange', () => {
     expect(raised()[0]).toMatchObject({ type: 'credentialChanged', rules: ['credForeign'], score: 60 });
   });
 
+  it('an admin from a foreign country removing a passkey raises no credForeign and leaves no geo on the row', async () => {
+    geoMock.geo = { country: 'RU', asn: 1234, asnOrg: 'X' };
+    await recordCredentialChange(cred({ kind: 'passkeyRemoved', byUid: 'admin1', userAgent: 'AdminUA' }));
+    expect(activities()).toHaveLength(1);
+    expect(activities()[0]).toMatchObject({ uid: 'u1', ip: '', userAgent: '', country: '', asn: 0, asnOrg: '', details: { kind: 'passkeyRemoved', by: 'admin1' } });
+    expect(raised()[0]).toMatchObject({ type: 'credentialChanged', rules: [], score: 0 });
+    expect(raised()[0].fields).toMatchObject({ ip: '', country: '', asn: 0 });
+    expect(geoMock.calls).toBe(0);
+  });
+
   it('an admin removing a passkey sets details.by', async () => {
     await recordCredentialChange(cred({ kind: 'passkeyRemoved', byUid: 'admin1' }));
     expect(activities()[0]).toMatchObject({ uid: 'u1', details: { kind: 'passkeyRemoved', by: 'admin1' } });
@@ -124,6 +134,27 @@ describe('recordPersistence', () => {
     expect(activities()[0]).toMatchObject({ type: 'persistence', asn: 3303, details: { kind: 'matrix' } });
     expect(raised()[0]).toMatchObject({ type: 'persistence', rules: ['matrixNewNet'], score: 30 });
     expect(geoMock.calls).toBe(1);
+  });
+
+  it('two Matrix calls in the same hour from one new ASN give one activity and one raise', async () => {
+    seedKnown(6830);
+    await recordPersistence(pers({ kind: 'matrix' }));
+    await recordPersistence(pers({ kind: 'matrix' }));
+    expect(activities()).toHaveLength(1);
+    expect(db.ids(SecurityActivityCollection)[0]).toMatch(/^matrix_[0-9a-f]{16}_3303_2026121410$/);
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('Matrix credentials with unreadable known networks record nothing', async () => {
+    seedKnown(6830);
+    const orig = db.collection.bind(db);
+    vi.spyOn(db, 'collection').mockImplementation(((path: string) => {
+      if (path === KnownNetworksCollection) throw new Error('unavailable');
+      return orig(path);
+    }) as typeof db.collection);
+    await recordPersistence(pers({ kind: 'matrix' }));
+    expect(activities()).toEqual([]);
+    expect(raised()).toEqual([]);
   });
 
   it('Matrix credentials with no known networks (or an unknown ASN) record nothing', async () => {
