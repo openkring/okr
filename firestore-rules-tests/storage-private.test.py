@@ -18,9 +18,11 @@ its own emulator pass with storage-private.rules. Directly:
 
 Not covered:
 - the 200 MB size cap (would need a 200 MB upload);
-- overwriting an existing object. Production evaluates that as an update, which the
-  rules deny, but the emulator evaluates every upload as a create (firebase-tools
-  lib/emulator/storage/files.js uploadObject), so it would wrongly pass here.
+- an overwrite as Production sees it. The documentation does not say whether that is an
+  update (which the rules deny) or a create; the emulator takes every upload as a create
+  (firebase-tools lib/emulator/storage/files.js uploadObject). For folder album videos the
+  rule itself asks for `resource == null`, so there the overwrite is denied either way and
+  is tested here. For section videos it would wrongly pass in the emulator.
 """
 import os, json, base64, urllib.request, urllib.error, urllib.parse
 

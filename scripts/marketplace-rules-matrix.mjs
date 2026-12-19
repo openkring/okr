@@ -157,6 +157,7 @@ const C = [
     [`R13f ${what}`, `board admin, image of a missing listing (${what})`, 'deny', () => set('uGroupAdmin', 'docs/dGone', { ...S('docs/dGone'), ...change })],
   ]),
   ['R13c', 'board admin renames another author\'s listing image', 'allow', () => set('uGroupAdmin', 'docs/dImg', { ...S('docs/dImg'), title: 'b' })],
+  ['R13c archive', 'board admin archives another author\'s listing image', 'allow', () => set('uGroupAdmin', 'docs/dImg', { ...S('docs/dImg'), isArchived: true })],
   ['R13g', 'board admin takes over the authorship of a listing image', 'deny', () => set('uGroupAdmin', 'docs/dImg', { ...S('docs/dImg'), authorKey: 'pGA' })],
   ['R18c', 'comment on closed listing', 'deny', () => create('uMember', 'comments/n1', comment({ parentKey: 'listing.lClosed' }))],
   ['R18d', 'comment on draft listing', 'deny', () => create('uMember', 'comments/n1', comment({ parentKey: 'listing.lDraft' }))],
