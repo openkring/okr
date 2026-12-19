@@ -10,7 +10,7 @@ import { BehaviorSubject, combineLatest, debounceTime, map, of, switchMap, tap }
 
 import { AppStore } from '@okr/shared-feature';
 import { MatrixChatService } from '@okr/chat-data-access';
-import { ChatStatusService, FcmService, FirestoreService, PortalDeviceService, writeBadgeLedgerFromPage, writeServerBadgeLedger } from '@okr/shared-data-access';
+import { ChatStatusService, FcmService, FirestoreService, PortalDeviceService, retryServerBadgeLedger, writeBadgeLedgerFromPage, writeServerBadgeLedger } from '@okr/shared-data-access';
 import { ENV, isValidTenantId } from '@okr/shared-config';
 import { BADGE_COUNTS_DOC_ID, BadgeCollection, ChatBlockedError, UserCollection } from '@okr/shared-models';
 import { allPartsReady, deliveredOfTenant, portalIconBadge, pushTapTarget, BadgeParts, BadgePartsReady, chatBlockedAlertMessage, correctionAllowed, countedDeliveredNotifications, getDisplayMode, isInstalledDisplayMode, LEDGER_CORRECTION_WINDOW_MS, ledgerPartsToWrite, nextCorrectionAt, ServerBadgeLedger, isKioskOnly, isRegistrationStale, PUSH_PROMPT_SNOOZE_MS, PushPermissionState, readyBadgeParts, shouldAskForPush, shouldShowPushSettingsHint, shouldSnoozePushPrompt } from '@okr/shared-util-core';
@@ -394,6 +394,8 @@ export class MatrixInitializationService {
    * window). A damped correction is retried once the oldest one leaves the window
    * (nextCorrectionAt), so the gateway's phantom chat count is still corrected on an always-open
    * app. The history is per session and uid.
+   * A write the server refused (permission-denied) is not repeated until the app comes back to the
+   * front (retryServerBadgeLedger); only then the comparison runs again.
    */
   private startServerBadgeLedger(uid: Signal<string | undefined>, badgeParts: Signal<BadgeParts>, partsReady: Signal<BadgePartsReady>): void {
     const readyParts = computed(() => readyBadgeParts(badgeParts(), partsReady()), { equal: sameBadgeParts });
@@ -404,6 +406,9 @@ export class MatrixInitializationService {
     // Re-runs the comparison when a damped correction may be retried.
     const retry$ = new BehaviorSubject<number>(0);
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && retryServerBadgeLedger()) retry$.next(Date.now());
+    });
     runInInjectionContext(this.injector, () => {
       const serverLedger$ = toObservable(uid).pipe(
         switchMap(current => current
