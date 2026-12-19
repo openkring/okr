@@ -5,6 +5,9 @@ const PFX = '@finance/reporting/feature.';
 export const REPORTING_I18N_KEYS = {
   balance_title:      PFX + 'balance.title',
   income_title:       PFX + 'income.title',
+  annual_title:       PFX + 'annual.title',
+  annual_empty:       PFX + 'annual.empty',
+  annual_error:       PFX + 'annual.error',
   cashflow_title:     PFX + 'cashflow.title',
   cashflow_year: PFX + 'cashflow.year',
   cashflow_opening: PFX + 'cashflow.opening',

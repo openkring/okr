@@ -19,15 +19,13 @@ import { ownerDisplayName, parseOwnerKey, resolveOwnerKey } from '@okr/finance-a
 import { CostCenterStore } from '@okr/finance-cost-center-feature';
 import { costCenterLabel, costCenterSubtreeKeys, sortCostCenterTree } from '@okr/finance-cost-center-util';
 import {
-  AccountBookingRow, ALL_COST_CENTERS, bookingsByAccount, buildReportDocument, buildReportRows, countBookings, defaultExpandedKeys, downloadCsv, downloadFromUrl, fiscalYear, fiscalYearOf,
+  AccountBookingRow, ALL_COST_CENTERS, bookingsByAccount, buildReportDocument, buildStatementRows, countBookings, defaultExpandedKeys, downloadCsv, downloadFromUrl, fiscalYear, fiscalYearOf,
   effectiveCostCenterSelection, filterLinesByCostCenter, ledgerFiscalYears, NO_COST_CENTER, printableRows, REPORTING_I18N_KEYS,
-  ReportDocumentLabels, ReportingI18n, ReportRow, reportToCsv, ReportVariant, sumCellsByAccount, totalForClasses, yearResult,
+  ReportDocumentLabels, ReportingI18n, ReportKind, ReportRow, reportToCsv, ReportVariant, sumCellsByAccount, totalForClasses, yearResult,
 } from '@okr/finance-reporting-util';
 import { AddressService } from '@okr/subject-address-data-access';
 
 import { loadOwnerAddressLine } from './reporting-address';
-
-export type ReportKind = 'balance' | 'income';
 
 type ReportingState = {
   selectedYear: number;                 // fiscal year; 0 = the current one
@@ -178,10 +176,6 @@ export const ReportingStore = signalStore(
     }),
   })),
   withMethods(store => ({
-    /** A synthetic total/result row; the name is decided by the sign when `lossName` is given. */
-    syntheticRow(okey: string, kind: 'total' | 'result', name: string, current: number, previous: number): ReportRow {
-      return { okey, id: '', name, depth: 0, kind, hasChildren: false, isExpanded: false, current, previous };
-    },
     matchesSearch(row: ReportRow): boolean {
       const term = store.searchTerm().trim().toLowerCase();
       if (!term || row.kind === 'total' || row.kind === 'result') return true;
@@ -196,57 +190,24 @@ export const ReportingStore = signalStore(
      * either way, so the printed tree is the one on the page.
      */
     reportRows(kind: ReportKind, applySearch: boolean): ReportRow[] {
-      const accounts = store.accounts();
-      const expanded = store.expandedKeys(), showZero = store.showZero();
-      // Bilanz: the unfiltered Jahresergebnis; Erfolgsrechnung: the filtered one.
-      const result = kind === 'balance'
-        ? { current: store.balanceResultCurrent(), previous: store.balanceResultPrevious() }
-        : { current: store.resultCurrent(), previous: store.resultPrevious() };
-      const resultName = result.current < 0 ? store.i18n.year_loss() : store.i18n.year_profit();
-      const keep = (rows: ReportRow[]): ReportRow[] => applySearch ? rows.filter(r => store.matchesSearch(r)) : rows;
-
-      /**
-       * The computed Jahresergebnis line, or nothing once the Abschlussbuchung has been posted.
-       *
-       * That entry books the result out of the Erfolgskonten onto the Eigenkapital
-       * (9200 an 2979), and 9200 is in the `result` class `yearResult` sums — so for a closed
-       * year the computed result is 0 while the real number stands on 2979 in the Bilanz and on
-       * 9200 in der Erfolgsrechnung. Printing it again would be a second, empty Jahresgewinn
-       * line. While the year is still open the line is the only place the result appears, and
-       * the Bilanz does not balance without it — hence "hide when zero", not "never show".
-       * `showZero` brings it back with the other zero rows.
-       */
-      const resultRow = (): ReportRow[] =>
-        result.current === 0 && result.previous === 0 && !showZero
-          ? []
-          : [store.syntheticRow('year-result', 'result', resultName, result.current, result.previous)];
-
-      if (kind === 'balance') {
-        const cur = store.balanceCurrent(), prev = store.balancePrevious();
-        const assets = buildReportRows(accounts, ['assets'], cur, prev, expanded, showZero);
-        const liabilities = buildReportRows(accounts, ['liabilities'], cur, prev, expanded, showZero);
-        const liabTotal = { current: totalForClasses(accounts, ['liabilities'], cur) + result.current, previous: totalForClasses(accounts, ['liabilities'], prev) + result.previous };
-        return [
-          ...keep(assets),
-          store.syntheticRow('total-assets', 'total', store.i18n.total_assets(), totalForClasses(accounts, ['assets'], cur), totalForClasses(accounts, ['assets'], prev)),
-          ...keep(liabilities),
-          ...resultRow(),
-          store.syntheticRow('total-liabilities', 'total', store.i18n.total_liabilities(), liabTotal.current, liabTotal.previous),
-        ];
-      }
-
-      const cur = store.incomeCurrent(), prev = store.incomePrevious();
-      const revenue = buildReportRows(accounts, ['revenue'], cur, prev, expanded, showZero);
-      const expense = buildReportRows(accounts, ['expense'], cur, prev, expanded, showZero);
-      const other = buildReportRows(accounts, ['result'], cur, prev, expanded, showZero);
-      return [
-        ...keep(revenue),
-        store.syntheticRow('total-revenue', 'total', store.i18n.total_revenue(), totalForClasses(accounts, ['revenue'], cur), totalForClasses(accounts, ['revenue'], prev)),
-        ...keep(expense),
-        store.syntheticRow('total-expense', 'total', store.i18n.total_expense(), totalForClasses(accounts, ['expense'], cur), totalForClasses(accounts, ['expense'], prev)),
-        ...keep(other),
-        ...resultRow(),
-      ];
+      const isBalance = kind === 'balance';
+      return buildStatementRows(kind, {
+        accounts: store.accounts(),
+        current: isBalance ? store.balanceCurrent() : store.incomeCurrent(),
+        previous: isBalance ? store.balancePrevious() : store.incomePrevious(),
+        // Bilanz: the unfiltered Jahresergebnis; Erfolgsrechnung: the filtered one.
+        result: isBalance
+          ? { current: store.balanceResultCurrent(), previous: store.balanceResultPrevious() }
+          : { current: store.resultCurrent(), previous: store.resultPrevious() },
+        expandedKeys: store.expandedKeys(),
+        showZero: store.showZero(),
+        labels: {
+          totalAssets: store.i18n.total_assets(), totalLiabilities: store.i18n.total_liabilities(),
+          totalRevenue: store.i18n.total_revenue(), totalExpense: store.i18n.total_expense(),
+          profit: store.i18n.year_profit(), loss: store.i18n.year_loss(),
+        },
+        keep: applySearch ? row => store.matchesSearch(row) : undefined,
+      });
     },
   })),
   withComputed(store => ({

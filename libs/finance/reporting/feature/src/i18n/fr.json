@@ -5,6 +5,11 @@
   "income": {
     "title": "Compte de résultat"
   },
+  "annual": {
+    "title": "Comptes annuels",
+    "empty": "Il n’y a pas encore de comptes annuels clôturés.",
+    "error": "Les comptes annuels n’ont pas pu être chargés. Réessaie plus tard."
+  },
   "cashflow": {
     "title": "Tableau des flux de trésorerie",
     "year": "Exercice",

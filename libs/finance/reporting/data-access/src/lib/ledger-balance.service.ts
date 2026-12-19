@@ -7,6 +7,8 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { LedgerBalanceCollection, LedgerBalanceModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
 
+import { AnnualAccounts } from '@okr/finance-reporting-util';
+
 const REGION = 'europe-west6';
 
 /** What `ledger` › `refreshLedgerBalances` answers (apps/functions/src/ledger/refresh-ledger-balances.ts). */
@@ -44,6 +46,13 @@ export class LedgerBalanceService {
   public async refresh(accountingTenantId: string, full = false): Promise<LedgerRefreshResult> {
     const fn = httpsCallable<{ op: string; accountingTenantId: string; full: boolean }, LedgerRefreshResult>(getFunctions(activeFirebaseApp(), REGION), 'ledger');
     const { data } = await fn({ op: 'refreshLedgerBalances', accountingTenantId, full });
+    return data;
+  }
+
+  /** Account totals of the closed years of the app's default books — readable by every member, unlike `list()`. */
+  public async annualAccounts(accountingTenantId: string): Promise<AnnualAccounts> {
+    const fn = httpsCallable<{ op: string; accountingTenantId: string }, AnnualAccounts>(getFunctions(activeFirebaseApp(), REGION), 'ledger');
+    const { data } = await fn({ op: 'getAnnualAccounts', accountingTenantId });
     return data;
   }
 }

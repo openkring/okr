@@ -26,7 +26,12 @@ import { AccountBookingRow, ReportRow } from '@okr/finance-reporting-util';
     ion-item.total, ion-item.result { font-weight: 700; border-top: 1px solid var(--ion-color-medium); }
     ion-item.result { color: var(--ion-color-primary); }
     ion-item.previous { color: var(--ion-color-medium); }
-    .amount { font-variant-numeric: tabular-nums; }
+    .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    /* phones: an amount never breaks, so it is set smaller; long German words may */
+    @media (max-width: 767px) {
+      .amount { font-size: 0.75rem; padding-inline: 2px; }
+      ion-col { hyphens: auto; }
+    }
     .previous { color: var(--ion-color-medium); }
     .chevron { font-size: 1rem; vertical-align: middle; margin-inline-end: 4px; }
     .spacer { display: inline-block; width: 1rem; }
@@ -38,7 +43,7 @@ import { AccountBookingRow, ReportRow } from '@okr/finance-reporting-util';
       @for (row of rows(); track row.okey) {
         @let bookings = detailsOf(row);
         @let openable = bookings.length > 0 || pendingOpenable(row);
-        <ion-item [button]="(interactive() && (row.hasChildren || row.kind === 'account')) || openable" [detail]="false" (click)="onRowClick(row)"
+        <ion-item [button]="(interactive() && (row.hasChildren || (row.kind === 'account' && accountsSelectable()))) || openable" [detail]="false" (click)="onRowClick(row)"
           [class]="row.kind" [style.padding-inline-start.px]="row.depth * 16">
           <ion-grid>
             <ion-row>
@@ -88,6 +93,8 @@ export class ReportTable {
   public readonly showPrevious = input(true);
   /** false renders plain rows: no button look, no toggling, no account selection. */
   public readonly interactive = input(true);
+  /** false keeps the groups foldable but makes account rows plain: for readers who have no access to the journal. */
+  public readonly accountsSelectable = input(true);
   /** account okey → the bookings behind that row; such a row toggles open in place instead of emitting. */
   public readonly details = input<Map<string, AccountBookingRow[]>>(new Map());
   /** the bookings behind the rows are still being read: account rows with an amount open in place meanwhile */
@@ -122,7 +129,7 @@ export class ReportTable {
     }
     if (!this.interactive()) return;
     if (row.hasChildren) this.groupToggled.emit(row.okey);
-    else if (row.kind === 'account') this.accountSelected.emit(row.okey);
+    else if (row.kind === 'account' && this.accountsSelectable()) this.accountSelected.emit(row.okey);
   }
 
   /** A booking row of an opened account: in an interactive table it opens the journal of that account. */

@@ -5,6 +5,11 @@
   "income": {
     "title": "Income statement"
   },
+  "annual": {
+    "title": "Annual accounts",
+    "empty": "There are no closed annual accounts yet.",
+    "error": "The annual accounts could not be loaded. Please try again later."
+  },
   "cashflow": {
     "title": "Cash flow statement",
     "year": "Fiscal year",

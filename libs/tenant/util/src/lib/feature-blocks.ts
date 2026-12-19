@@ -1699,8 +1699,11 @@ const finance: FeatureBlock = {
     'ledger-balances',
   ],
   menu: [
-    // «Finanzen»: the parent only — finance's rows under it are tenant-bespoke (see `financeMenuParent`).
-    financeMenuParent([]),
+    // «Finanzen»: finance's other rows under it are tenant-bespoke (see `financeMenuParent`).
+    financeMenuParent([
+      // Jahresrechnungen: closed years of the app's DEFAULT books, for every member — hence no @BOOKS@ (= the selected books).
+      { key: 'annual-accounts', name: 'annual-accounts', url: '/annual-accounts', action: 'navigate', roleNeeded: 'registered', icon: 'chart', label: '@item.annual-accounts' },
+    ]),
     // The context wrappers below are catalogued even though NO catalogued `navigate` url points
     // at them — every live url that does is one of the excluded tenant-bespoke `scsf_*`/
     // `gssf_*` entries. They are required all the same: each is the `:contextMenuName`

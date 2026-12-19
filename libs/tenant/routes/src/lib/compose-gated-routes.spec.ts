@@ -295,7 +295,7 @@ describe('finance split gates', () => {
 
   it.each([
     ['/accounting/scs/cost-center/c-cost-center'], ['/accounting/scs/assets'], ['/accounting/scs/overview'],
-    ['/my-cost-centers/scs'], ['/expense/all/c-expense'], ['/accounting-ocr-rules/scs/ocr-rule-context'],
+    ['/my-cost-centers/scs'], ['/annual-accounts'], ['/expense/all/c-expense'], ['/accounting-ocr-rules/scs/ocr-rule-context'],
   ])('%s still resolves against the composed table', (url) => {
     expect(urlResolves(composeGatedFeatureRoutes(FEATURE_ROUTES), url)).toBe(true);
   });

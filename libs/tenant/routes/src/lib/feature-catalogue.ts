@@ -883,6 +883,13 @@ const finance: BlockRoutes = {
       }],
     },
     {
+      // Jahresrechnungen: Bilanz and Erfolgsrechnung of the closed years, every member. No books param: always the app's
+      // default books, and the `ledger` op behind it refuses any other.
+      path: 'annual-accounts',
+      canActivate: [isAuthenticatedGuard],
+      loadComponent: () => import('@okr/finance-reporting-feature').then(m => m.AnnualAccountsPage),
+    },
+    {
       // `:accountingTenantId` is the LEGAL ENTITY whose books are shown (scs, gss, ...), not
       // the okr tenant. The catalogued `accounting-menu` reaches the DEFAULT books through the
       // `@TID@` url token; a second entity (gss) still needs a tenant-authored submenu. See
