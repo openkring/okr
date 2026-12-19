@@ -1,7 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA, Component, OnDestroy, PLATFORM_ID, computed, effect, inject, input, output, signal } from '@angular/core';
 import { IonItem, IonLabel, IonList, IonSearchbar, IonSegment, IonSegmentButton } from '@ionic/angular';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, googleMapsKey } from '@okr/shared-config';
 import { ensureNativeMapTransparency, isBrowser } from '@okr/shared-util-angular';
 import { LocationModel } from '@okr/shared-models';
 import { TripI18n } from '@okr/trip-util';
@@ -105,7 +105,7 @@ export class LocationSelect implements OnDestroy {
     this.map = await GoogleMap.create({
       id: 'location-select-map',
       element: mapEl,
-      apiKey: this.env.services.gmapKey,
+      apiKey: googleMapsKey(this.env.services),
       config: { center: { lat: 47.5, lng: 8.5 }, zoom: 10 },
     });
     this.map.setMapType(MapType.Normal);

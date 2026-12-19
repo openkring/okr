@@ -1,7 +1,7 @@
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 
-import { runGateway } from '../_gateway/gateway';
+import { makeGatewayCallable, runGateway } from '../_gateway/gateway';
 import type { Attribution, GatewayContext } from '../_gateway/provider';
 import {
   LOCATION_SECRETS,
@@ -10,6 +10,7 @@ import {
   coordsToW3wAdapter,
   gmapGeocodeAdapter,
   gmapReverseAdapter,
+  gmapPostalAddressAdapter,
 } from '../_gateway/adapters/location';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -159,5 +160,11 @@ export const convertLocation = onSecureCall('convertLocation',
     return result;
   }
 );
+
+/**
+ * Postal address → coordinates for the address, person, news and travel features. It runs here and not in the
+ * browser because the Maps key in the apps is restricted to our websites, which Google's geocoding service refuses.
+ */
+export const geocodeAddress = makeGatewayCallable('geocodeAddress', gmapPostalAddressAdapter);
 
 export { onLocationWritten } from './location-avatar';

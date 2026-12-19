@@ -10,6 +10,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { AppStore } from '@okr/shared-feature';
 import { LocationCollection, LocationModel, MAP_CONFIG_SHAPE, MapSection } from '@okr/shared-models';
 import { debugMessage, die } from '@okr/shared-util-core';
+import { googleMapsKey } from '@okr/shared-config';
 import { ensureNativeMapTransparency, isBrowser } from '@okr/shared-util-angular';
 import { FirestoreService } from '@okr/shared-data-access';
 import { OptionalCardHeader } from '@okr/shared-ui';
@@ -230,7 +231,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
       this.map = await GoogleMap.create({
         id: this.mapId,
         element: mapRef,
-        apiKey: this.appStore.env.services.gmapKey,
+        apiKey: googleMapsKey(this.appStore.env.services),
         config: {
           center: { lat: centerLatitude, lng: centerLongitude },
           zoom,

@@ -3,7 +3,7 @@
 // Geocoding adapters for `convertLocation` — what3words (both directions) and
 // Google Maps geocoding (both directions).
 //
-// Unlike oecd/zefix/searchch there is NO `makeGatewayCallable` here.
+// Unlike oecd/zefix/searchch, `convertLocation` does not use `makeGatewayCallable`.
 // `convertLocation` is an ORCHESTRATOR: one call runs up to four different
 // upstream lookups, each best-effort, and the callable's response shape is a
 // merged location rather than one provider's payload. So the callable stays
@@ -11,7 +11,10 @@
 // step — the gateway still supplies cache, quota, retry, timeout and error
 // mapping to each individual lookup.
 //
-// scope: 'shared' for all four. A coordinate, an address and a what3words
+// `geocodeAddress` (postal addresses of persons and orgs) is a plain
+// `makeGatewayCallable` over `gmapPostalAddressAdapter`, scope 'user'.
+//
+// scope: 'shared' for the four of `convertLocation`. A coordinate, an address and a what3words
 // square mean the same thing for every tenant, and the inputs are venue
 // locations (the `locations` collection is classified "not personal data" in
 // the subject-data map), not member addresses.
@@ -211,6 +214,43 @@ export const gmapGeocodeAdapter: ProviderAdapter<{ address: string }, GmapRaw, C
     return res.data;
   },
   map: mapGmapCoords,
+  sourceTimestamp: () => null,
+};
+
+/** Longest address sent to Google; a postal address is far shorter. */
+const MAX_ADDRESS_LENGTH = 300;
+
+/**
+ * Postal address of a person or org → coordinates, for `geocodeAddress`.
+ *
+ * Unlike the adapters above the input is personal data. scope is therefore 'user': an entry is never
+ * shared with another caller. The cache key holds only a hash of the address, and `fetch` keeps nothing
+ * but the coordinates — Google's answer repeats the address in clear and must not reach the cache.
+ */
+export const gmapPostalAddressAdapter: ProviderAdapter<{ address: string }, Coords | null, Coords | null> = {
+  id: 'gmap-postal-address',
+  baseUrl: GMAP_BASE,
+  secrets: [gmapKey],
+  scope: 'user',
+  ttlSeconds: GMAP_TTL,
+  requiresAuth: true,
+  monthlyCap: MONTHLY_CAP,
+  attribution: GMAP_ATTRIBUTION,
+  normalizeParams(data) {
+    const address = (data as { address?: unknown } | null | undefined)?.address;
+    const text = typeof address === 'string' ? address.replace(/\s+/g, ' ').trim() : '';
+    if (!text || text.length > MAX_ADDRESS_LENGTH) throw new HttpsError('invalid-argument', 'address is required');
+    return { address: text };
+  },
+  async fetch(params) {
+    const res = await gatewayFetch<GmapRaw>(`${GMAP_BASE}/geocode/json`, {
+      method: 'GET',
+      params: { address: params.address, key: gmapKey.value() },
+    });
+    assertGmapUsable(res.data);
+    return mapGmapCoords(res.data);
+  },
+  map: (raw) => raw,
   sourceTimestamp: () => null,
 };
 

@@ -5,6 +5,8 @@ export * from './lib/boot-tenant';
 export * from './lib/env';
 export * from './lib/firebase-app';
 export * from './lib/firestore';
+export * from './lib/google-maps-key';
+export * from './lib/google-tile-image';
 export * from './lib/firestore-tab-recovery';
 export * from './lib/image-ref-resolver';
 export * from './lib/masks';

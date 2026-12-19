@@ -6,7 +6,7 @@ import {
   IonTitle, IonToolbar, ModalController
 } from '@ionic/angular';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, googleMapsKey } from '@okr/shared-config';
 import { ensureNativeMapTransparency, isBrowser } from '@okr/shared-util-angular';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Spinner } from '@okr/shared-ui';
@@ -215,7 +215,7 @@ export class FlightTrackerSearch implements AfterViewInit, OnDestroy {
     const map = await GoogleMap.create({
       id: this.mapId,
       element: mapRef,
-      apiKey: this.env.services.gmapKey,
+      apiKey: googleMapsKey(this.env.services),
       config: { center: { lat: 47.5, lng: 8.7 }, zoom: 4 },
       // the id is fixed: without forceCreate, iOS silently keeps a stale native map under the same id
       forceCreate: true,

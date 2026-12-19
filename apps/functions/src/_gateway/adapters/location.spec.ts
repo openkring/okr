@@ -1,5 +1,6 @@
 // apps/functions/src/_gateway/adapters/location.spec.ts
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import axios from 'axios';
 import {
   roundCoord,
   normaliseCoordParams,
@@ -12,6 +13,7 @@ import {
   coordsToW3wAdapter,
   gmapGeocodeAdapter,
   gmapReverseAdapter,
+  gmapPostalAddressAdapter,
 } from './location';
 
 describe('roundCoord / normaliseCoordParams', () => {
@@ -105,5 +107,36 @@ describe('adapter declarations', () => {
   it('caches the deterministic what3words mapping for longer', () => {
     expect(w3wToCoordsAdapter.ttlSeconds).toBe(180 * 24 * 60 * 60);
     expect(coordsToW3wAdapter.ttlSeconds).toBe(180 * 24 * 60 * 60);
+  });
+});
+
+describe('gmapPostalAddressAdapter', () => {
+  const ctx = { tenantId: 't', uid: 'u', isAdmin: false };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is user-scoped (a postal address is personal data), authenticated and capped', () => {
+    expect(gmapPostalAddressAdapter.scope).toBe('user');
+    expect(gmapPostalAddressAdapter.requiresAuth).toBe(true);
+    expect(gmapPostalAddressAdapter.monthlyCap).toBe(10_000);
+    expect(gmapPostalAddressAdapter.ttlSeconds).toBe(30 * 24 * 60 * 60);
+  });
+  it('keeps only the trimmed address and refuses anything else', () => {
+    const normalize = (data: unknown) => gmapPostalAddressAdapter.normalizeParams?.(data);
+    expect(normalize({ address: '  Seestrasse 1,\n 8000  Zürich ', name: 'x' })).toEqual({ address: 'Seestrasse 1, 8000 Zürich' });
+    for (const bad of [undefined, null, {}, { address: ' ' }, { address: 5 }, { address: 'x'.repeat(301) }]) {
+      expect(() => normalize(bad)).toThrow(/address is required/);
+    }
+  });
+  it('hands only coordinates to the cache, never the address Google repeats', async () => {
+    vi.spyOn(axios, 'request').mockResolvedValue({
+      data: { status: 'OK', results: [{ formatted_address: 'Seestrasse 1', geometry: { location: { lat: 47.2, lng: 8.7 } } }] },
+    });
+    expect(await gmapPostalAddressAdapter.fetch({ address: 'Seestrasse 1' }, ctx)).toEqual({ lat: 47.2, lng: 8.7 });
+  });
+  it('returns null for an unknown address and throws when Google refuses the key', async () => {
+    const request = vi.spyOn(axios, 'request').mockResolvedValue({ data: { status: 'ZERO_RESULTS', results: [] } });
+    expect(await gmapPostalAddressAdapter.fetch({ address: 'x' }, ctx)).toBeNull();
+    request.mockResolvedValue({ data: { status: 'REQUEST_DENIED' } });
+    await expect(gmapPostalAddressAdapter.fetch({ address: 'x' }, ctx)).rejects.toThrow(/REQUEST_DENIED/);
   });
 });

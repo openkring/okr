@@ -28,7 +28,10 @@ export interface OkrEnvironment {
   services: {
     matrixHomeserver: string;
     appcheckRecaptchaEnterpriseKey: string;
+    /** Google Maps key of the browser, restricted to our websites. Read it through `googleMapsKey` (iOS has its own). */
     gmapKey: string;
+    /** Google Maps key of the iOS apps, restricted to their bundle ids. Absent: iOS uses `gmapKey`. */
+    gmapIosKey?: string;
     imgixBaseUrl: string;
     fcmVapidKey?: string; // Web Push VAPID key (Firebase Console → Project Settings → Cloud Messaging)
     /**

@@ -3,7 +3,7 @@ import { ActionSheetController, IonIcon } from '@ionic/angular';
 import type * as L from 'leaflet';
 import type * as ProtomapsLeaflet from 'protomaps-leaflet';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, googleMapsHeaders, googleTileImage, usesIosMapsKey } from '@okr/shared-config';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 
@@ -312,7 +312,7 @@ export class RouteMap {
       this.tileLayers = sources.map((t) => {
         const bounds = t.bounds ? Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) : undefined;
         if (t.kind === 'vector' && this.vectorLib) return this.vectorLayer(this.vectorLib, t, bounds).addTo(map);
-        const layer = Lf.tileLayer(t.urlTemplate, {
+        const layer = this.rasterLayer(Lf, googleType !== undefined, t.urlTemplate, {
           maxNativeZoom: t.maxNativeZoom, maxZoom, attribution: t.attribution, errorTileUrl: TRANSPARENT_PNG,
           ...(t.minZoom !== undefined ? { minZoom: t.minZoom } : {}),
           ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
@@ -400,6 +400,19 @@ export class RouteMap {
     layer.paintRules = layer.paintRules.filter((r) => !(r.dataLayer === 'water' && r.symbolizer instanceof lib.PolygonSymbolizer));
     layer.backgroundColor = undefined;
     return layer;
+  }
+
+  /** Google tiles in an iOS app with its own key are requested with the app's bundle id; every other tile is a plain image. */
+  private rasterLayer(Lf: typeof L, google: boolean, url: string, options: L.TileLayerOptions): L.TileLayer {
+    const services = this.env.services;
+    if (!google || !usesIosMapsKey(services)) return Lf.tileLayer(url, options);
+    class IosGoogleTiles extends Lf.TileLayer {
+      protected override createTile(coords: L.Coords, done: L.DoneCallback): HTMLElement {
+        const tile = googleTileImage(this.getTileUrl(coords), () => googleMapsHeaders(services), (error) => done(error, tile));
+        return tile;
+      }
+    }
+    return new IosGoogleTiles(url, options);
   }
 
   /** While a Google layer is shown, its viewport copyright replaces Leaflet's prefix; otherwise the prefix is restored. */

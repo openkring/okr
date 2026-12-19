@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, googleMapsHeaders, googleMapsKey } from '@okr/shared-config';
 
 export type GoogleMapType = 'roadmap' | 'satellite';
 
@@ -63,7 +63,7 @@ export class GoogleTiles {
   public async probe(session: string): Promise<GoogleProbe> {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'failed';
     try {
-      const res = await fetch(this.viewportUrl(session, { west: -180, south: -85, east: 180, north: 85 }, 0), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      const res = await fetch(this.viewportUrl(session, { west: -180, south: -85, east: 180, north: 85 }, 0), { headers: await googleMapsHeaders(this.env.services), signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (res.ok) return 'ok';
       return res.status >= 400 && res.status < 500 ? 'refused' : 'failed';
     } catch {
@@ -79,7 +79,7 @@ export class GoogleTiles {
   /** Viewport copyright for the visible area; '' on error. Caller debounces. */
   public async attribution(session: string, view: GoogleTilesView, zoom: number): Promise<string> {
     try {
-      const res = await fetch(this.viewportUrl(session, view, zoom), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      const res = await fetch(this.viewportUrl(session, view, zoom), { headers: await googleMapsHeaders(this.env.services), signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!res.ok) return '';
       const body = (await res.json()) as { copyright?: string };
       return body.copyright ?? '';
@@ -101,7 +101,7 @@ export class GoogleTiles {
   }
 
   private apiKey(): string {
-    return this.env.services?.gmapKey ?? '';
+    return googleMapsKey(this.env.services);
   }
 
   private cacheKey(mapType: GoogleMapType, language: string): string {
@@ -127,7 +127,7 @@ export class GoogleTiles {
     try {
       const res = await fetch(`${BASE}/v1/createSession?key=${apiKey}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await googleMapsHeaders(this.env.services)) },
         body: JSON.stringify({ mapType, language: `${language}-CH`, region: 'CH' }),
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
