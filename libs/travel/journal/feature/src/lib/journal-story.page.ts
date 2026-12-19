@@ -15,7 +15,7 @@ import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-u
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { CategoryItemModel, CategoryListModel, IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel, UserModel } from '@okr/shared-models';
 import {
-  addableSectionTypes, Bbox, boundsOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, plannedStopChoices, htmlToPlainText,
+  addableSectionTypes, Bbox, boundsOf, clipViewsOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, plannedStopChoices, htmlToPlainText,
   ImageView, journalMapData, sectionTrackKey, trackPointsOf, trackSummary, trackTileSources,
   isJournalSectionType, JournalSectionType, lostValueText, photoFileName, sectionActions, sectionModelOf, SectionView, sortByOrder,
   shownPhotoPath, travelStartDate, weatherLine,
@@ -152,7 +152,7 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
     </ion-footer>
     <!-- drawn by the section editor, for the section as it is being edited -->
     <ng-template #clipsPreview let-section>
-      <okr-journal-video-block [clips]="clipsOf(section)" [i18n]="{ notLoaded: store.i18n.video_not_loaded() }" />
+      <okr-journal-video-block [clips]="clipsOf(section, true)" [framed]="true" [i18n]="{ notLoaded: store.i18n.video_not_loaded() }" />
     </ng-template>
   `,
 })
@@ -349,22 +349,15 @@ export class JournalStoryPage {
     return { section: { ...section, properties } as SectionModel, clips: this.clipsOf(section), missing };
   }
 
-  /** The clips of a video section with poster and mp4, also while it is being edited; none for any other type. */
-  protected clipsOf(section: SectionModel): VideoClip[] {
-    const stored = section.type === 'video' ? section.properties?.clips : undefined;
-    if (!Array.isArray(stored)) return [];
-    const images = this.images();
-    const native = this.store.native();
-    // iPad: a file URL is built whether the mp4 is here or not, so presence comes from the store (another author's clip
-    // in «Nur hochladen», download pending); browser: the signed value '' marks a clip not uploaded yet
-    const present = this.store.presentFiles();
-    const clipMissing = (videoPath: string) => (native ? !present[photoFileName(videoPath)] : this.fileUrl.isMissing(videoPath));
-    return stored.map((c) => images.get(c.label)).filter((i): i is ImageView => i?.videoPath !== undefined)
-      .map((i) => {
-        const videoPath = i.videoPath as string;
-        const src = this.fileUrl.url(videoPath);
-        return { key: i.key, poster: this.fileUrl.url(i.path2048), src: src === '' || clipMissing(videoPath) ? '' : src, videoPath, durationSec: i.durationSec };
-      });
+  /** The clips of a video section with poster and mp4; none for any other type. `everyClip`: see `clipViewsOf` (the editor). */
+  protected clipsOf(section: SectionModel, everyClip = false): VideoClip[] {
+    if (section.type !== 'video') return [];
+    return clipViewsOf(section.properties?.clips, this.images(), {
+      native: this.store.native(),
+      present: this.store.presentFiles(),
+      isMissing: (path) => this.fileUrl.isMissing(path),
+      urlOf: (path) => this.fileUrl.url(path),
+    }, everyClip);
   }
 
   /** Entities this page holds a lock on right now. */

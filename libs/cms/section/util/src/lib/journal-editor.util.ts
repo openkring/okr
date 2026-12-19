@@ -1,6 +1,7 @@
-import { ImageConfig, MapConfig, SectionModel, SectionType } from '@okr/shared-models';
+import { ImageConfig, isSameValue, MapConfig, SectionModel, SectionType } from '@okr/shared-models';
 
 import { JOURNAL_MAP_ZOOM_MAX, JOURNAL_MAP_ZOOM_MIN, journalModeSectionFields } from './journal-mode.util';
+import type { SectionErrors } from './section-errors';
 
 /**
  * The section types whose journal editor is the graphical canvas of the CMS (spec 1.233). Empty while the canvases
@@ -123,4 +124,24 @@ export function journalMapView<Pin, Layer extends { id: string }>(
     baseLayers: context.baseLayers,
     selectedBaseId: offered ? config.layer : context.fallbackBaseId,
   };
+}
+
+const clipsOf = (section: SectionModel): ImageConfig[] => ((section.properties ?? {}) as { clips?: ImageConfig[] }).clips ?? [];
+
+/**
+ * The video section with other clips; the same object when they are equal. Only `clips` changes: no link or format is
+ * added, as the journal does not store them.
+ */
+export function withVideoClips<T extends SectionModel>(section: T, clips: ImageConfig[]): T {
+  if (isSameValue(clips, clipsOf(section))) return section;
+  return { ...section, properties: { ...section.properties, clips } } as T;
+}
+
+/**
+ * The errors of `videoSectionValidations` as the journal's editor shows them: none about the link, which the journal
+ * does not have; a section without clips asks for one at `clips` instead. Display only: what can be saved stays as the suite says.
+ */
+export function journalVideoErrors(errors: SectionErrors, section: SectionModel): SectionErrors {
+  const shown = Object.fromEntries(Object.entries(errors).filter(([field]) => field !== 'url'));
+  return clipsOf(section).length > 0 ? shown : { ...shown, clips: ['@cms/section/feature.validation.clipsRequired'] };
 }

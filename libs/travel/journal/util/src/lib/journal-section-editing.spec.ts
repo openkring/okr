@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { journalMapView, journalSectionResult, withDisplayUrls, withHeroFocus, withMapZoom } from '@okr/cms-section-util';
+import { journalMapView, journalSectionResult, withDisplayUrls, withHeroFocus, withMapZoom, withVideoClips } from '@okr/cms-section-util';
 import { HeroSection, IMAGE_CONFIG_SHAPE, MapSection, VideoSection } from '@okr/shared-models';
 
 import { SectionView } from './journal-view.util';
@@ -70,8 +70,8 @@ describe('the video on the canvas', () => {
   const before = view({ type: 'video', properties: { clips, legacy: 1 } });
   const opened = sectionModelOf(before, 'scs') as VideoSection;
 
-  it('removing the second of three clips writes only the two others, without urls and without a link or format', () => {
-    const edited = { ...opened, properties: { ...opened.properties, clips: [clips[0], clips[2]] } };
+  it('the change the editor makes when the second of three clips is removed: the record gets the two others, without urls', () => {
+    const edited = withVideoClips(opened, [clips[0], clips[2]]);
     const shown = withDisplayUrls(edited, (i) => `file:///${i.label}`);
     expect(changedSectionFields(before, journalSectionResult(opened, shown))).toEqual({ p_clips: [img('a'), img('c')] });
   });

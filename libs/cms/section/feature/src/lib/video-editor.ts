@@ -5,13 +5,13 @@ import { IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegm
 import { ArticleHeaderEdit, historyKey, type ArticleHeaderChange } from '@okr/cms-article-feature';
 import { ImagesConfiguration, JOURNAL_SECTION_PANEL_FIELDS, SECTION_PANEL_FIELDS, SectionPanel, VideoPanel } from '@okr/cms-section-ui';
 import {
-  ARTICLE_EDITOR_I18N_KEYS, createHistory, JOURNAL_VIDEO_CLIPS_MAX, journalModeSectionFields, record, redo, restErrors, SECTION_I18N_KEYS,
-  undo, VIDEO_EDITOR_I18N_KEYS, videoSectionValidations, type ArticlePreviewDevice, type EditorHistory, type SectionErrors, type VideoEditorI18n,
+  ARTICLE_EDITOR_I18N_KEYS, createHistory, JOURNAL_VIDEO_CLIPS_MAX, journalModeSectionFields, journalVideoErrors, record, redo, restErrors, SECTION_I18N_KEYS,
+  undo, VIDEO_EDITOR_I18N_KEYS, videoSectionValidations, withVideoClips, type ArticlePreviewDevice, type EditorHistory, type SectionErrors, type VideoEditorI18n,
 } from '@okr/cms-section-util';
 import { videoAspectRatioCss, videoSourceOf } from '@okr/content-document-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { CategoryListModel, ImageConfig, isSameValue, SectionModel, UserModel, VIDEO_CONFIG_SHAPE, VideoConfig, VideoSection } from '@okr/shared-models';
+import { CategoryListModel, ImageConfig, SectionModel, UserModel, VIDEO_CONFIG_SHAPE, VideoConfig, VideoSection } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 
@@ -64,8 +64,6 @@ const JOURNAL_VIDEO_FIELDS: readonly string[] = journalModeSectionFields('video'
     .video-cell { position: relative; border-radius: 8px; padding: 4px; outline: 1px dashed transparent; }
     .video-cell:hover { outline-color: color-mix(in srgb, var(--ion-color-primary) 40%, transparent); }
     .video-cell.selected { outline: 2px solid var(--ion-color-primary); }
-    /* clips whose records are not here yet draw nothing: the cell stays large enough to be clicked */
-    .video-cell.journal { min-height: 56px; }
     .cover { position: absolute; inset: 0; z-index: 1; cursor: pointer; border-radius: 8px; }
     .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; max-height: 60vh; margin: 0 auto;
       color: var(--ion-color-medium); background: var(--ion-color-light-tint); border: 1px dashed var(--ion-color-medium-tint); border-radius: 6px; text-align: center; padding: 8px; }
@@ -106,7 +104,7 @@ const JOURNAL_VIDEO_FIELDS: readonly string[] = journalModeSectionFields('video'
               [titlePlaceholder]="t.article_editor_canvas_titlePlaceholder()" [subTitlePlaceholder]="t.article_editor_canvas_subTitlePlaceholder()"
               [introPlaceholder]="t.article_editor_canvas_introPlaceholder()" [titleOnly]="journalMode()" (headerChange)="onHeaderChange($event)" />
             <ion-card-content>
-              <div class="video-cell" [class.journal]="journalMode()" [class.selected]="selected() === 'video'">
+              <div class="video-cell" [class.selected]="selected() === 'video'">
                 @if (selected() !== 'video') {
                   <div class="cover" role="button" tabindex="0" [attr.aria-label]="t.video_editor_canvas_select()" (click)="select('video')" (keydown.enter)="select('video')"></div>
                 }
@@ -208,7 +206,10 @@ export class VideoEditor {
 
   // errors: one run of the suite for canvas and panels
   private readonly result = computed(() => videoSectionValidations(this.section()));
-  protected readonly errors = computed(() => this.result().getErrors() as SectionErrors);
+  protected readonly errors = computed(() => {
+    const errors = this.result().getErrors() as SectionErrors;
+    return this.journalMode() ? journalVideoErrors(errors, this.section()) : errors;
+  });
   protected readonly rest = computed(() => {
     const onVideo = this.selected() === 'video';
     const shown = this.journalMode() ? (onVideo ? JOURNAL_VIDEO_FIELDS : JOURNAL_SECTION_PANEL_FIELDS) : onVideo ? VIDEO_FIELDS : SECTION_PANEL_FIELDS;
@@ -258,7 +259,8 @@ export class VideoEditor {
 
   /** journal: only the clips change; nothing else of the settings is written. Each change of the list is a step of its own. */
   protected setClips(clips: ImageConfig[]): void {
-    if (!isSameValue(clips, this.clips())) this.change({ ...this.section(), properties: { ...this.section().properties, clips } });
+    const next = withVideoClips(this.section(), clips);
+    if (next !== this.section()) this.change(next);
   }
 
   protected step(direction: 'undo' | 'redo'): void {

@@ -4,7 +4,8 @@ import { ImageConfig, MapConfig, SectionModel, SectionType } from '@okr/shared-m
 
 import { journalModeSectionFields } from './journal-mode.util';
 import {
-  JOURNAL_GRAPHICAL_EDITORS, journalMapView, journalMapZoom, journalSectionResult, missingPhotoUrl, opensJournalCanvas, withDisplayUrls, withMapZoom, withoutDisplayUrls,
+  JOURNAL_GRAPHICAL_EDITORS, journalMapView, journalMapZoom, journalSectionResult, missingPhotoUrl, opensJournalCanvas, withDisplayUrls, withMapZoom,
+  journalVideoErrors, withoutDisplayUrls, withVideoClips,
 } from './journal-editor.util';
 
 const img = (label: string): ImageConfig => ({ label, url: '', altText: `alt ${label}` } as unknown as ImageConfig);
@@ -155,4 +156,32 @@ describe('the map on the canvas', () => {
     expect(cfg.layer).toBe('offline-osm');
   });
   it('a zoom field that is being typed (no number) leaves the zoom to the map', () => expect(journalMapView(config(NaN), ctx).zoom).toBeUndefined());
+});
+
+describe('withVideoClips', () => {
+  const opened = deepFreeze(section('video', { clips: [img('a'), img('b'), img('c')], legacy: 1 }));
+  it('replaces the clips only: no url, no aspectRatio, nothing else of the settings', () => {
+    const next = withVideoClips(opened, [img('a'), img('c')]);
+    expect(next).toEqual({ ...opened, properties: { clips: [img('a'), img('c')], legacy: 1 } });
+    expect(Object.keys(next.properties ?? {}).sort()).toEqual(['clips', 'legacy']);
+  });
+  it('gives a new section its first clips, without defaults', () =>
+    expect(withVideoClips(section('video', {}), [img('a')]).properties).toEqual({ clips: [img('a')] }));
+  it('is the same object when the clips are equal', () => {
+    expect(withVideoClips(opened, [img('a'), img('b'), img('c')])).toBe(opened);
+    const empty = section('video', {});
+    expect(withVideoClips(empty, [])).toBe(empty);
+  });
+  it('keeps a changed order', () =>
+    expect(withVideoClips(opened, [img('c'), img('a'), img('b')]).properties).toMatchObject({ clips: [img('c'), img('a'), img('b')] }));
+});
+
+describe('journalVideoErrors', () => {
+  const required = ['@cms/section/feature.validation.clipsRequired'];
+  it('without clips: asks for a video instead of a link', () => {
+    expect(journalVideoErrors({ url: ['videoRequired'], title: ['t'] }, section('video', {}))).toEqual({ title: ['t'], clips: required });
+    expect(journalVideoErrors({}, section('video', { clips: [] }))).toEqual({ clips: required });
+  });
+  it('with clips: the errors of the suite without those of the link', () =>
+    expect(journalVideoErrors({ url: ['x'], clips: ['tooMany'] }, section('video', { clips: [img('a')] }))).toEqual({ clips: ['tooMany'] }));
 });
