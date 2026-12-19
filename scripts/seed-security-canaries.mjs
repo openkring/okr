@@ -8,7 +8,8 @@
  *
  * The names, the note and the path come from the git-ignored apps/functions/.env.security (SECURITY_DECOY_*; this checkout,
  * else the main one). What is missing there is made up and added to it. Better: write words of your own club life there
- * first. Keep the file: a later run finds the decoys by these texts and then only prints the JSON again.
+ * first. The path looks like tenant/<folder>/<file>.pdf, without umlauts, and <folder> must NOT be an existing tenant: there
+ * members or our own jobs could touch the file and so lock the project. Keep the file: a later run finds the decoys by these texts and then only prints the JSON again.
  *
  * ORDER: decoys first, then the secret, then pnpm run deploy:functions. Once the functions know the ids, ANY change of a
  * decoy raises W9 and locks the project for everybody, yours included.
@@ -16,13 +17,13 @@
  * Requires: gcloud auth application-default login.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 import { findSecurityEnv } from './deploy-functions.logic.mjs';
-import { buildDecoys, decoyValues, findExisting, parseArgs, secretJson } from './seed-security-canaries.logic.mjs';
+import { buildDecoys, decoyPathProblem, decoyValues, findExisting, parseArgs, secretJson } from './seed-security-canaries.logic.mjs';
 
 const PROJECT = 'bkaiser-org';
 const BUCKET = 'bkaiser-org.appspot.com';
@@ -48,8 +49,12 @@ function envFile() {
 }
 const { file, note } = envFile();
 const text = existsSync(file) ? readFileSync(file, 'utf8') : null;
-const { values, added } = decoyValues(text);
 console.log(note);
+// the tenants with an app in this checkout; a real run asks the project for all of them before it writes
+const tenants = readdirSync(join(repoRoot, 'apps')).filter((d) => d.endsWith('-app')).map((d) => d.slice(0, -'-app'.length));
+let checked;
+try { checked = decoyValues(text, tenants); } catch (e) { console.error(`\n✖ ${e.message}`); process.exit(2); }
+const { values, added } = checked;
 if (added) console.log(`\nNot in the file yet, made up now. A yes below adds them to ${file}; a no lets you write your own first:\n\n${added.replace(/^(?=.)/gm, '  ')}`);
 
 // Swiss local time, like every StoreDateTime
@@ -72,13 +77,19 @@ const answer = await Promise.race([rl.question('\nLook for existing decoys and c
 rl.close();
 if (answer.trim().toLowerCase() !== 'y') { console.log('\nNothing was written.'); process.exit(1); }
 
-if (added) appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${added}`); // before the first decoy: a later run needs them to find it
-
 const { initializeApp } = await import('firebase-admin/app');
 const { getFirestore } = await import('firebase-admin/firestore');
 const { getStorage } = await import('firebase-admin/storage');
 initializeApp({ projectId: PROJECT, storageBucket: BUCKET });
 const db = getFirestore();
+
+try {
+  const live = (await db.collection('app-config').listDocuments()).map((d) => d.id.toLowerCase());
+  const problem = live.length ? decoyPathProblem(values.SECURITY_DECOY_OBJECT, live) : 'no tenant was found in app-config, so the path cannot be checked';
+  if (problem) throw new Error(`SECURITY_DECOY_OBJECT ${values.SECURITY_DECOY_OBJECT}: ${problem}`);
+} catch (e) { console.error(`\n✖ Stopped, nothing was written: ${e.message}`); process.exit(1); }
+
+if (added) appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${added}`); // before the first decoy: a later run needs them to find it
 
 // create / ifGenerationMatch 0: neither can overwrite something that is there
 const ids = { docs: [], objects: [decoys.object.name] };

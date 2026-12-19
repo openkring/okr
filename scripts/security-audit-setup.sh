@@ -9,7 +9,8 @@
 #   scripts/security-audit-setup.sh lock-archive       # IRREVERSIBLE, own confirmation
 #
 # Every step looks first whether it is done. Every change is printed and needs a «y»; any other answer and any error stop the
-# script. There is no flag that says yes. Runs with the macOS bash 3.2. Filters and checks: security-audit-setup.logic.mjs.
+# script. There is no flag that says yes. Before a change the script opens a maintenance window of its own, so that its work does not
+# lock the project, and closes it at the end, also after an error or Ctrl-C. It never closes a window somebody else opened. Runs with the macOS bash 3.2. Filters and checks: security-audit-setup.logic.mjs.
 set -euo pipefail
 
 export PROJECT='bkaiser-org'
@@ -19,11 +20,25 @@ AUDIT_SINK='security-audit-sink'
 ARCHIVE_SINK='security-archive-sink'
 ARCHIVE_BUCKET="${PROJECT}-security-archive"
 EXCLUSION='security-storage-reads'
+HEARTBEAT='heartbeat'   # AUDIT_HEARTBEAT_OBJECT of libs/security/event/util/src/lib/audit-entry.ts
+HEARTBEAT_ROLE='roles/storage.legacyObjectReader'   # reads an object whose name is known, lists nothing
 RUNTIME_ROLES='roles/logging.privateLogViewer roles/firebaserules.viewer'
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+WINDOW_ID="setup-$$-$(date +%s)"
+WINDOW=''
+finish() {
+  local code=$?
+  rm -rf "$TMP"
+  if [ -n "$WINDOW" ]; then
+    node "$HERE/security-window.mjs" close maintenance --id "$WINDOW_ID" || printf '! The maintenance window of this script could not be closed. It ends by itself after 15 minutes.\n' >&2
+  fi
+  exit "$code"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 DRY=''
 OUT="$TMP/out"
 ANSWER=''
@@ -44,6 +59,13 @@ ask() {
   [ "$answer" = 'y' ] || [ "$answer" = 'Y' ] || die 'Stopped. This change was not made, and nothing after it.'
 }
 
+# Before every change: opens the window of this script, or extends it. Without it W5 could lock the project for everybody.
+open_window() {
+  WINDOW=1   # before the call: one that fails half-way is closed too
+  node "$HERE/security-window.mjs" open maintenance 15 --id "$WINDOW_ID" \
+    || die 'The maintenance window could not be opened, so this change was not made. Sign in with: gcloud auth application-default login'
+}
+
 # change <what it does, in plain words> <command...>: the only way this script changes anything in Google Cloud
 change() {
   say "-> $1"
@@ -51,6 +73,7 @@ change() {
   printf '   '; printf '%q ' "$@"; printf '\n'
   if [ -n "$DRY" ]; then say '   (dry run: not done)'; return 0; fi
   ask
+  open_window
   "$@" > "$TMP/change.out" || { cat "$TMP/change.out"; die 'The command failed. Nothing after it was done.'; }
   say '   done'
 }
@@ -67,10 +90,13 @@ must_read() { describe "$@" || die "Not found: $*"; }
 # ---- values both the functions and this script need ------------------------------------------------------------------
 env_file() {
   if [ -n "${SECURITY_ENV_FILE:-}" ]; then say "$SECURITY_ENV_FILE"; return; fi
-  local own common
+  local own git_dir common
   own="$(dirname "$HERE")/apps/functions/.env.security"
   if [ -f "$own" ]; then say "$own"; return; fi
-  common="$(cd "$HERE" && cd "$(git rev-parse --git-common-dir)" && pwd)"
+  # checked one by one: a failed «git rev-parse» is an empty answer, and «cd ""» would stay in this worktree
+  git_dir="$(cd "$HERE" && git rev-parse --git-common-dir)" || return 1
+  [ -n "$git_dir" ] || return 1
+  common="$(cd "$HERE" && cd "$git_dir" && pwd)" || return 1
   say "$(dirname "$common")/apps/functions/.env.security"   # the main checkout: it survives the worktree
 }
 value_of() { [ -f "$ENV_FILE" ] || return 0; sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 | tr -d "\"' "; }
@@ -146,11 +172,23 @@ check_bucket() {
   return 0
 }
 step_canary_bucket() {
-  title "canary-bucket: an empty bucket nobody has a reason to open"
-  load_values
-  if check_bucket "$CANARY_BUCKET" canary; then say "✓ gs://$CANARY_BUCKET exists"; return 0; fi
-  change "Create the private bucket gs://$CANARY_BUCKET in Zurich. Any read of it raises W9, yours in the console too. Empty: no cost." \
-    gcloud storage buckets create "gs://$CANARY_BUCKET" "--project=$PROJECT" "--location=$REGION" --uniform-bucket-level-access --public-access-prevention
+  title "canary-bucket: a bucket nobody has a reason to open, and in it the one object the sweep reads as a heartbeat"
+  load_values; load_runtime_sa
+  if check_bucket "$CANARY_BUCKET" canary; then say "✓ gs://$CANARY_BUCKET exists"; else
+    change "Create the private bucket gs://$CANARY_BUCKET in Zurich. Any read of it raises W9, yours in the console too. No cost worth naming." \
+      gcloud storage buckets create "gs://$CANARY_BUCKET" "--project=$PROJECT" "--location=$REGION" --uniform-bucket-level-access --public-access-prevention
+  fi
+  # The right is given after the object was made, so it also tells that the object is there: looking for the object would be a read
+  # of the canary bucket and raise W9.
+  if describe gcloud storage buckets get-iam-policy "gs://$CANARY_BUCKET" --format=json && may "$HEARTBEAT_ROLE" "serviceAccount:$RUNTIME_SA"; then
+    say "✓ the sweep may read the object «$HEARTBEAT»"
+  else
+    printf 'ok\n' > "$TMP/$HEARTBEAT"
+    change "Put the small object «$HEARTBEAT» into the bucket. The sweep reads it every 10 minutes; if that stops arriving as an audit entry, the watchdog raises an alarm." \
+      gcloud storage cp "$TMP/$HEARTBEAT" "gs://$CANARY_BUCKET/$HEARTBEAT" "--project=$PROJECT"
+    change "Let the functions' account ($RUNTIME_SA) read objects of this bucket whose name it knows. It may not list, write or delete. Free." \
+      gcloud storage buckets add-iam-policy-binding "gs://$CANARY_BUCKET" "--member=serviceAccount:$RUNTIME_SA" "--role=$HEARTBEAT_ROLE" --format=none
+  fi
 }
 
 # sink <name> <destination> <audit|archive> <filter> <what for>: creates or corrects the sink; $WRITER is the account that writes for it
@@ -264,6 +302,7 @@ step_lock_archive() {
   printf '\n'
   [ "$typed" = "$ARCHIVE_BUCKET" ] || die 'That is not the name of the bucket. Nothing was locked.'
   # gcloud asks once more. After a no it prints «Abort» and still exits with 0, so only the bucket itself tells what happened.
+  open_window
   "$@" || say '! gcloud reported an error.'
   must_read gcloud storage buckets describe "gs://$ARCHIVE_BUCKET" "--project=$PROJECT" --format=json
   logic bucket-locked "$OUT"
@@ -277,7 +316,7 @@ Usage: scripts/security-audit-setup.sh [--dry-run] <step>
 
   values         names for the functions, in the git-ignored apps/functions/.env.security
   roles          two read roles for the functions' account (forensic report)
-  canary-bucket  an empty bucket; any read of it raises W9
+  canary-bucket  a bucket with one object for the sweep's heartbeat; any other read of it raises W9
   audit-sink     topic, log sink and its right to publish
   data-access    Data Access logs of Identity Platform, Secret Manager and Storage
   archive        bucket and log sink for the raw logs of one year
@@ -306,8 +345,7 @@ command -v gcloud > /dev/null || die 'gcloud is not installed.'
 command -v node > /dev/null || die 'node is not installed.'
 must_read gcloud config get-value account
 say "Project $PROJECT, account $(cat "$OUT")${DRY:+, DRY RUN: nothing is changed}"
-say 'Once the detection runs, these changes raise C1, C3, W4 and W5, and W5 can lock the project for everybody.'
-say 'Open a window first:  pnpm security:window open maintenance 60   (afterwards: pnpm security:window close maintenance)'
+[ -n "$DRY" ] || say 'Each change runs inside a maintenance window that this script opens and closes: it may raise W4, W5 or W9, but not lock the project.'
 
 case "$STEP" in
   all) step_values; step_roles; step_canary_bucket; step_audit_sink; step_data_access; step_archive

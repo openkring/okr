@@ -33,8 +33,21 @@ const MADE_UP = {
 };
 export const DECOY_KEYS = Object.keys(MADE_UP);
 
+/** Why a path cannot be the one of the decoy object, '' when it can. `tenants` = the ids of the existing tenants. */
+export function decoyPathProblem(path, tenants = []) {
+  if (!path.startsWith('tenant/')) return 'it must start with tenant/ (no bucket name, no slash in front)';
+  if (!path.endsWith('.pdf')) return 'it must end with .pdf';
+  if (/[^\w ./-]/.test(path)) return 'only the letters a to z, digits, space, dot, hyphen and underscore are possible, so no umlauts or accents';
+  const parts = path.split('/').slice(1);
+  if (parts.length < 2) return 'it needs a folder of its own between tenant/ and the file name';
+  if (parts.some((p) => !/^\w/.test(p))) return 'every folder and the file name must start with a letter, a digit or an underscore';
+  // in there members and our own jobs (runBillScanReap) could touch the file, and that locks the project
+  if (tenants.includes(parts[0].toLowerCase())) return `«${parts[0]}» is an existing tenant: its members or our own jobs could touch the file and so lock the project. Take a folder name no tenant has`;
+  return '';
+}
+
 /** The texts of the decoys from the file (null = no file), and the lines to add to it for those that were missing. */
-export function decoyValues(text) {
+export function decoyValues(text, tenants = []) {
   const values = {};
   let added = '';
   for (const key of DECOY_KEYS) {
@@ -42,8 +55,8 @@ export function decoyValues(text) {
     values[key] = (line?.[1] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2');
     if (!values[key]) added += `${key}=${values[key] = MADE_UP[key]()}\n`;
   }
-  const path = values.SECURITY_DECOY_OBJECT;
-  if (!/^tenant(\/[\w][\w .-]*)+\.pdf$/.test(path)) throw new Error(`SECURITY_DECOY_OBJECT must look like tenant/<folder>/<file>.pdf: ${path}`);
+  const problem = decoyPathProblem(values.SECURITY_DECOY_OBJECT, tenants);
+  if (problem) throw new Error(`SECURITY_DECOY_OBJECT cannot be ${values.SECURITY_DECOY_OBJECT}: ${problem}. Example: tenant/<folder of no tenant>/<file>.pdf`);
   return { values, added };
 }
 

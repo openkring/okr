@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { magicMismatch, ransomName } from '../libs/security/event/util/src/lib/ransomware-rules.ts';
-import { BILLS, DECOY_KEYS, PERSONS, buildDecoys, decoyValues, findExisting, parseArgs, randomId, secretJson } from './seed-security-canaries.logic.mjs';
+import { BILLS, DECOY_KEYS, PERSONS, buildDecoys, decoyPathProblem, decoyValues, findExisting, parseArgs, randomId, secretJson } from './seed-security-canaries.logic.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'seed-security-canaries.mjs');
 const NOW = '20261219101112';
@@ -40,6 +40,17 @@ test('missing values are made up at random, and only those are added to the file
 
 test('a path that cannot be one is refused', () => {
   for (const p of ['/tenant/a.pdf', 'gs://b/tenant/a.pdf', 'tenant/a.docx', 'tenant/../a.pdf', 'a.pdf']) assert.throws(() => decoyValues(`SECURITY_DECOY_OBJECT=${p}`), /SECURITY_DECOY_OBJECT/, p);
+});
+
+test('a path in the folder of a tenant is refused: its members and our own jobs could touch it', () => {
+  for (const p of ['tenant/scs/ocr/bill/x.pdf', 'tenant/SCS/x.pdf']) assert.match(decoyPathProblem(p, ['scs', 'bka']), /existing tenant/, p);
+  assert.equal(decoyPathProblem('tenant/scsalt/ocr/x.pdf', ['scs', 'bka']), '');
+  assert.throws(() => decoyValues('SECURITY_DECOY_OBJECT=tenant/scs/x.pdf', ['scs']), /existing tenant/);
+});
+
+test('a refused path says why', () => {
+  const why = { 'gs://b/tenant/a/b.pdf': /start with tenant/, 'tenant/a/b.docx': /end with \.pdf/, 'tenant/ablage/bühne.pdf': /umlauts/, 'tenant/a.pdf': /folder of its own/, 'tenant/a/../b.pdf': /must start with a letter/ };
+  for (const [path, text] of Object.entries(why)) assert.match(decoyPathProblem(path), text, path);
 });
 
 // The repository is public: whoever reads it must not be able to pick out the decoys by a fixed text.
@@ -138,6 +149,13 @@ test('--dry-run needs no network or credentials, writes no file, and says which 
   assert.equal(none.code, 0, none.text);
   assert.equal(none.after, null);
   assert.match(none.text, /does not exist/);
+});
+
+test('the script refuses the folder of a tenant with a readable line, not a stack trace', () => {
+  const r = runSeed(['--dry-run'], { env: FILE.replace('tenant/abc/', 'tenant/scs/') });
+  assert.equal(r.code, 2, r.text);
+  assert.match(r.text, /«scs» is an existing tenant/);
+  assert.doesNotMatch(r.text, /at decoyValues/);
 });
 
 test('without a yes nothing is written, the file neither', () => {

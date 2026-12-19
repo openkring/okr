@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { classifyAuditEntry } from '../libs/security/event/util/src/lib/audit-entry.ts';
+import { AUDIT_HEARTBEAT_OBJECT, classifyAuditEntry, isAuditHeartbeat } from '../libs/security/event/util/src/lib/audit-entry.ts';
 import {
   ARCHIVE_DAYS, AUDIT_CONFIGS, MAX_FILTER_CHARS, archiveFilter, auditSinkFilter, bucketProblems, exclusionState, hasBinding, mergeAuditConfigs,
   sameFilter, storageReadsExclusion, unchangedBesidesAudit,
@@ -71,8 +71,9 @@ function classifiedMethods() {
     ['google.cloud.secretmanager.v1.SecretManagerService.', 'secretmanager.googleapis.com'], ['google.firebase.rules.v1.FirebaseRulesService.', 'firebaserules.googleapis.com'],
     ['google.cloud.functions.v2.FunctionService.', 'cloudfunctions.googleapis.com'], ['google.cloud.run.v1.Services.', 'run.googleapis.com'],
     ['google.iam.admin.v1.', 'iam.googleapis.com'], ['', 'cloudresourcemanager.googleapis.com'],
+    ['google.pubsub.v1.Subscriber.', 'pubsub.googleapis.com'], ['google.firebase.appcheck.v1beta.ConfigService.', 'firebaseappcheck.googleapis.com'],
   ];
-  const requests = [{}, { password: 'REDACTED', database: { pointInTimeRecoveryEnablement: 'POINT_IN_TIME_RECOVERY_DISABLED' } }];
+  const requests = [{}, { localId: 'u1', disableUser: true }, { password: 'REDACTED', database: { pointInTimeRecoveryEnablement: 'POINT_IN_TIME_RECOVERY_DISABLED' } }];
   const ctx = { runtimeSa: SA, trustedExporters: [], canaryBucket: CANARY, projectId: PROJECT };
   const out = [];
   for (const [prefix, service] of shapes) for (const w of words) for (const request of requests) {
@@ -89,7 +90,8 @@ test('the sink filter admits every method the classifier reacts to', () => {
   // the search itself works: one method of every branch, the async one included
   for (const m of ['setiampolicy', 'setiampermissions', 'exportdocuments', 'bulkdeletedocuments', 'updatedatabase', 'lockretentionpolicy', 'updatebucketasync', 'updatesettings',
     'setaccountinfo', 'resetpassword', 'accesssecretversion', 'destroysecretversion', 'updaterelease', 'updatefunction', 'replaceservice', 'uploadserviceaccountkey', 'createserviceaccount',
-    'listobjects', 'get', 'patch']) assert.ok(shorts.has(m), `the classifier reacts to ${m}`);
+    'listobjects', 'get', 'patch', 'deletetopic', 'updatetopic', 'deletesubscription', 'updatesubscription', 'updateservice', 'batchupdateservices', 'deleteaccount',
+    'batchdeleteaccounts']) assert.ok(shorts.has(m), `the classifier reacts to ${m}`);
   const filter = auditSinkFilter(CTX);
   const missed = found.filter((f) => !admits(filter, f.e)).map((f) => `${f.rule}: ${f.e.protoPayload.methodName}`);
   assert.deepEqual([...new Set(missed)], []);
@@ -101,6 +103,15 @@ test('the sink filter admits the methods as Google writes them', () => {
     'google.cloud.functions.v2.FunctionService.UpdateFunction', 'google.firebase.rules.v1.FirebaseRulesService.UpdateRelease', 'storage.buckets.update']) {
     assert.ok(admits(filter, entry(m)), m);
   }
+});
+
+test('the heartbeat object is the one the classifier knows, and the filter lets its read by our own account through', () => {
+  assert.match(readFileSync(SCRIPT, 'utf8'), new RegExp(`^HEARTBEAT='${AUDIT_HEARTBEAT_OBJECT}'`, 'm'));
+  const e = entry('storage.objects.get', { service: 'storage.googleapis.com', principal: SA, bucket: CANARY, log: 'data_access' });
+  e.protoPayload.resourceName = `projects/_/buckets/${CANARY}/objects/${AUDIT_HEARTBEAT_OBJECT}`;
+  assert.equal(isAuditHeartbeat(e, { runtimeSa: SA, canaryBucket: CANARY, projectId: PROJECT }), true);
+  assert.equal(admits(auditSinkFilter(CTX), e), true);
+  assert.equal(admits(storageReadsExclusion(CTX), e), false);
 });
 
 test('the sink filter admits nothing but audit logs, so never a log of our own functions', () => {
@@ -244,6 +255,7 @@ if (call.startsWith('storage buckets describe')) out(s.buckets[a[3]]);
 if (call.startsWith('storage objects list')) out((s.objects || {})[a[3]] || []);
 if (call.startsWith('storage buckets get-iam-policy')) out((s.bucketPolicies || {})[a[3]] || {});
 fs.appendFileSync(dir + '/changed.log', JSON.stringify(a) + '\\n');
+fs.appendFileSync(dir + '/order.log', '"change"\\n');
 if (process.env.FAKE_MODE !== 'writable') { console.error('CHANGING CALL: ' + call); process.exit(99); }
 if (call.startsWith('logging sinks create')) { s.sinks[a[3]] = { name: a[3], destination: a[4], writerIdentity: 'serviceAccount:w@gcp-sa-logging.iam.gserviceaccount.com', filter: a.find((x) => x.startsWith('--log-filter=')).slice(13) }; }
 if (call.includes('--lock-retention-period')) {
@@ -258,11 +270,13 @@ const EMPTY = { policy: { ...POLICY, auditConfigs: undefined }, sinks: { _Defaul
 
 // A node that fails for one command of the logic file, like a crash of that check.
 const FAKE_NODE = `#!/bin/bash
+case "$1" in *security-window.mjs) echo "\\"$2 $3\\"" >> "$FAKE_DIR/windows.log"; echo "\\"${'$'}{*: -1}\\"" >> "$FAKE_DIR/ids.log"
+  echo "\\"window $2\\"" >> "$FAKE_DIR/order.log"; [ "$FAIL_WINDOW" = "$2" ] && exit 1; exit 0 ;; esac
 [ -n "$FAIL_LOGIC" ] && [ "$2" = "$FAIL_LOGIC" ] && { echo "boom" >&2; exit 1; }
 exec "${process.execPath}" "$@"
 `;
 
-function runScript(args, { state = EMPTY, mode = 'readonly', input = '', failLogic = '', env = `SECURITY_CANARY_BUCKET=${CANARY}\nSECURITY_TRUSTED_EXPORTERS=b@x\n` } = {}) {
+function runScript(args, { state = EMPTY, mode = 'readonly', input = '', failLogic = '', failWindow = '', script = SCRIPT, envFileGiven = true, env = `SECURITY_CANARY_BUCKET=${CANARY}\nSECURITY_TRUSTED_EXPORTERS=b@x\n` } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'audit-setup-'));
   try {
     writeFileSync(join(dir, 'gcloud'), FAKE);
@@ -272,12 +286,12 @@ function runScript(args, { state = EMPTY, mode = 'readonly', input = '', failLog
     writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
     const envFile = join(dir, 'env.security');
     if (env !== null) writeFileSync(envFile, env);
-    const r = spawnSync('/bin/bash', [SCRIPT, ...args], {
-      input, encoding: 'utf8', env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, TMPDIR: dir, FAKE_DIR: dir, FAKE_MODE: mode, FAIL_LOGIC: failLogic, SECURITY_ENV_FILE: envFile },
+    const r = spawnSync('/bin/bash', [script, ...args], {
+      input, encoding: 'utf8', env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, TMPDIR: dir, FAKE_DIR: dir, FAKE_MODE: mode, FAIL_LOGIC: failLogic, FAIL_WINDOW: failWindow, ...(envFileGiven ? { SECURITY_ENV_FILE: envFile } : {}) },
     });
     const lines = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
     return {
-      code: r.status, text: r.stdout + r.stderr, changed: lines('changed.log'), all: lines('all.log'), state: JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')),
+      code: r.status, text: r.stdout + r.stderr, changed: lines('changed.log'), all: lines('all.log'), windows: lines('windows.log'), ids: lines('ids.log'), order: lines('order.log'), state: JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')),
       envText: existsSync(envFile) ? readFileSync(envFile, 'utf8') : null,
     };
   } finally {
@@ -298,13 +312,14 @@ test('--dry-run of every step calls gcloud only to read, and prints every change
     const r = runScript(['--dry-run', step], { state, input: yes });
     assert.equal(r.code, 0, `${step}: ${r.text}`);
     assert.deepEqual(r.changed, [], step);
+    assert.deepEqual(r.windows, [], `${step} opens no window`);
   }
   const { text } = runScript(['--dry-run', 'all']);
   for (const cmd of ['pubsub topics create security-audit', 'logging sinks create security-audit-sink', 'roles/pubsub.publisher', '--add-exclusion', 'projects set-iam-policy', 'roles/logging.privateLogViewer',
-    'roles/firebaserules.viewer', `storage buckets create gs://${CANARY}`, `storage buckets create gs://${ARCHIVE}`, 'logging sinks create security-archive-sink', 'roles/storage.objectCreator']) {
+    'roles/firebaserules.viewer', `storage buckets create gs://${CANARY}`, `storage buckets create gs://${ARCHIVE}`, 'logging sinks create security-archive-sink', 'roles/storage.objectCreator',
+    `gs://${CANARY}/heartbeat`, 'roles/storage.legacyObjectReader']) {
     assert.ok(text.includes(cmd), `prints ${cmd}`);
   }
-  assert.match(text, /pnpm security:window open maintenance/);
   assert.match(text, /CHF|USD/);
 });
 
@@ -359,11 +374,13 @@ test('a second run finds everything done', () => {
       'security-archive-sink': { destination: `storage.googleapis.com/${ARCHIVE}`, filter: archiveFilter(CTX), writerIdentity: writer },
     },
     buckets: { [`gs://${CANARY}`]: archiveBucket(), [`gs://${ARCHIVE}`]: archiveBucket() },
-    bucketPolicies: { [`gs://${ARCHIVE}`]: { bindings: [{ role: 'roles/storage.objectCreator', members: [writer] }] } },
+    bucketPolicies: { [`gs://${CANARY}`]: { bindings: [{ role: 'roles/storage.legacyObjectReader', members: [`serviceAccount:${SA}`] }] }, [`gs://${ARCHIVE}`]: { bindings: [{ role: 'roles/storage.objectCreator', members: [writer] }] } },
   };
   const r = runScript(['all'], { state, mode: 'writable' });
   assert.equal(r.code, 0, r.text);
   assert.deepEqual(r.changed, []);
+  assert.deepEqual(r.windows, [], 'no change, no window');
+  assert.equal(r.all.some((a) => a.join(' ').startsWith('storage objects')), false, 'a look into the canary bucket would raise W9');
 });
 
 test('a switched-off or changed exclusion is corrected; gcloud reads every value after «disabled=» as true, so it stays empty', () => {
@@ -387,6 +404,53 @@ test('a failing change stops the script', () => {
   const r = runScript(['all'], { mode: 'readonly', input: yes });
   assert.notEqual(r.code, 0);
   assert.equal(r.changed.length, 1);
+  assert.deepEqual(r.windows, ['open maintenance', 'close maintenance'], 'the window is closed after an error too');
+});
+
+test('every change runs inside the maintenance window of this script, which it closes at the end', () => {
+  const r = runScript(['all'], { mode: 'writable', input: yes });
+  assert.equal(r.code, 0, r.text);
+  assert.ok(r.changed.length > 8);
+  assert.deepEqual(r.order, [...r.changed.flatMap(() => ['window open', 'change']), 'window close']);
+  assert.equal(new Set(r.ids).size, 1, 'opened and closed under one id of its own');
+  assert.match(r.ids[0], /^setup-\d+-\d+$/);
+});
+
+test('without a window nothing is changed; a no opens none; the retention lock has one too', () => {
+  const refused = runScript(['roles'], { mode: 'writable', input: yes, failWindow: 'open' });
+  assert.notEqual(refused.code, 0);
+  assert.deepEqual(refused.changed, []);
+  assert.deepEqual(runScript(['roles'], { mode: 'writable', input: 'n\n' }).windows, []);
+  const notClosed = runScript(['roles'], { mode: 'writable', input: yes, failWindow: 'close' });
+  assert.equal(notClosed.code, 0);
+  assert.match(notClosed.text, /could not be closed/);
+  const state = { ...EMPTY, buckets: { [`gs://${ARCHIVE}`]: archiveBucket() }, objects: files(3) };
+  assert.deepEqual(runScript(['lock-archive'], { state, mode: 'writable', input: `${ARCHIVE}\n` }).order, ['window open', 'change', 'window close']);
+});
+
+test('the heartbeat object is made before the right to read it, and only that right is given', () => {
+  const r = runScript(['canary-bucket'], { mode: 'writable', input: yes });
+  assert.equal(r.code, 0, r.text);
+  const calls = r.changed.map((a) => a.join(' '));
+  assert.equal(calls.length, 3);
+  assert.match(calls[1], new RegExp(`^storage cp \\S+/heartbeat gs://${CANARY}/heartbeat `));
+  assert.match(calls[2], new RegExp(`^storage buckets add-iam-policy-binding gs://${CANARY} --member=serviceAccount:${SA} --role=roles/storage.legacyObjectReader `));
+  const there = runScript(['canary-bucket'], { state: { ...EMPTY, buckets: { [`gs://${CANARY}`]: archiveBucket() } }, mode: 'writable', input: yes });
+  assert.equal(there.changed.length, 2, 'a bucket from an earlier run gets the object too');
+});
+
+test('a failing git stops the script instead of choosing the folder of the worktree', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'no-git-'));
+  try {
+    mkdirSync(join(dir, 'scripts'));
+    for (const f of ['security-audit-setup.sh', 'security-audit-setup.logic.mjs']) copyFileSync(join(here, f), join(dir, 'scripts', f));
+    const r = runScript(['values'], { script: join(dir, 'scripts/security-audit-setup.sh'), envFileGiven: false, input: yes });
+    assert.notEqual(r.code, 0);
+    assert.match(r.text, /Could not find out where/);
+    assert.equal(existsSync(join(dir, 'apps')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the retention lock needs the typed bucket name; a yes or a flag never does it', () => {

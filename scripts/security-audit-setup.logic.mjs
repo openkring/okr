@@ -22,8 +22,12 @@ export const AUDIT_METHODS = {
   firestore: ['ExportDocuments', 'BulkDeleteDocuments', 'DeleteBackup', 'DeleteBackupSchedule', 'DeleteDatabase', 'UpdateDatabase'],
   storage: ['UpdateBucket', 'DeleteBucket', 'LockBucketRetentionPolicy'],
   logging: ['DeleteSink', 'UpdateSink', 'DeleteBucket', 'UpdateBucket', 'UpdateBucketAsync', 'CreateExclusion', 'UpdateExclusion', 'DeleteExclusion', 'UpdateSettings'],
-  identitytoolkit: ['SetAccountInfo', 'ResetPassword'],
+  identitytoolkit: ['SetAccountInfo', 'ResetPassword', 'DeleteAccount', 'BatchDeleteAccounts'],
   secretmanager: ['AccessSecretVersion', 'AddSecretVersion', 'CreateSecret', 'DeleteSecret', 'UpdateSecret', 'EnableSecretVersion', 'DisableSecretVersion', 'DestroySecretVersion'],
+  // the way of the audit entries themselves: https://docs.cloud.google.com/pubsub/docs/audit-logging
+  pubsub: ['DeleteTopic', 'UpdateTopic', 'DeleteSubscription', 'UpdateSubscription'],
+  // https://firebase.google.com/support/guides/cloud-audit-logging/firebase-app-check
+  firebaseappcheck: ['UpdateService', 'BatchUpdateServices'],
   firebaserules: ['CreateRelease', 'UpdateRelease', 'DeleteRelease'],
   functions: ['CreateFunction', 'UpdateFunction', 'DeleteFunction'],
   run: ['CreateService', 'UpdateService', 'ReplaceService', 'DeleteService'],
@@ -31,7 +35,7 @@ export const AUDIT_METHODS = {
 };
 /** Cloud Storage writes short names (`storage.buckets.update`): too general to admit from any service. */
 export const STORAGE_BUCKET_METHODS = ['update', 'patch', 'delete', 'lockRetentionPolicy'];
-/** Reads of objects: only in the canary bucket. */
+/** Reads of objects: only in the canary bucket, the sweep's heartbeat among them. */
 export const STORAGE_READ_METHODS = ['storage[.]objects[.](get|list)', 'google[.]storage[.].*[.](ReadObject|GetObject|ListObjects)'];
 
 /**
