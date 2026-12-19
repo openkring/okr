@@ -353,6 +353,14 @@ describe('pushBodyOf: activity and trigger types', () => {
     expect(pushBodyOf(event({ ...none, type: 'infraChange', rules: ['rulesRelease'] }), ''))
       .toBe('Änderung ausserhalb eines Wartungsfensters: Zugriffsregeln');
   });
+  it('says that App Check is off only when the entry proves it, and names the stopped audit path and an operator login', () => {
+    const appCheck = (enforcement: string) => body({ type: 'infraChange', rules: ['appCheckChange'], details: { enforcement } });
+    expect(appCheck('off')).toContain('ausgeschaltet');
+    for (const e of ['unknown', 'changed']) expect(appCheck(e)).not.toContain('ausgeschaltet');
+    expect(body({ type: 'detectionDown', rules: ['auditDown'] })).toBe('Änderungen am Google-Projekt werden nicht mehr überwacht');
+    expect(pushBodyOf(event({ type: 'credentialChanged', rules: ['operatorAccountOff'] }), 'Bea Admin')).toBe('Das Login eines Betreibers ist gesperrt oder gelöscht: Bea Admin');
+  });
+
   it('names the gravest rule of an aggregated event and survives an unknown one', () => {
     expect(body({ type: 'ransomware', rules: ['massOverwrite', 'canary'] })).toBe('Möglicher Angriff: Zugriff auf einen Köder');
     expect(body({ type: 'ransomware', rules: ['x'] })).toBe('Möglicher Angriff: unbekannte Ursache');

@@ -69,6 +69,7 @@
     "sweepDown": "The regular check is no longer running",
     "pushFailed": "A security alert did not arrive",
     "overload": "Too much activity at once, the check was incomplete",
+    "auditDown": "The monitoring of the Google project no longer delivers entries",
     "exportBurst": "Many exports",
     "exportAfterSuspicious": "Export after a suspicious sign-in",
     "exportForeign": "Export from abroad",
@@ -97,6 +98,7 @@
     "credentialMinted": "New permanent access created",
     "matrixNewNet": "Chat sign-in from a new network",
     "vaultProbe": "Several wrong vault passwords",
+    "operatorAccountOff": "The login of an operator is disabled or deleted",
     "deniedAdminCall": "Denied admin call",
     "deniedBurst": "Many denied calls",
     "notFoundProbe": "Search for unknown entries",
@@ -112,7 +114,8 @@
     "canary": "A decoy entry was accessed",
     "rulesRelease": "New access rules were published",
     "functionDeploy": "A function was changed outside a release",
-    "secretChange": "A secret was changed or read outside a release"
+    "secretChange": "A secret was changed or read outside a release",
+    "appCheckChange": "The protection of the app against foreign access was changed"
   },
   "page": {
     "title": "Security",

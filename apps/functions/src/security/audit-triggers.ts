@@ -27,8 +27,8 @@
 // recipient count to `recordMassMailing` (mailing-check.ts); no address, subject or body is kept.
 //
 // Every trigger but the counting ones returns before any Firestore read when its field did not change (users/{uid}
-// is written on every sign-in). The docs do not say which authType a signed-in client write carries ('app_user' or 'unknown'), so every
-// writer whose type is not on NON_USER_AUTH_TYPES and whose id is not an email is scored as a user (fail
+// is written on every sign-in). The docs do not say which authType a signed-in client write carries ('app_user', 'api_key', 'user' or 'unknown'),
+// so every writer whose type is not on NON_USER_AUTH_TYPES and whose id is not an email is scored as a user (fail
 // closed); one without a users/{uid} doc is still scored and flagged `details.writerNoUserDoc`. Any other
 // writer is logged as `<authType>:<authId>` (an email-shaped id hashed) and raises `info` with score 0. Every
 // activity and event carries `details.authType`, so the runtime value can be confirmed. A repeated delivery

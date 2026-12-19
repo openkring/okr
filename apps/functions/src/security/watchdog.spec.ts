@@ -45,6 +45,7 @@ const reports = (): { message: string; level?: string; tags?: Record<string, str
 
 beforeEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   db = new FakeFirestore();
   dbRef.current = db;
   for (const m of [log.warn, log.error, log.info, sentry.report, pushMock.notify]) m.mockReset();
@@ -287,5 +288,43 @@ describe('runSecurityWatchdog: sweepError', () => {
     db.seed(HEALTH, { sweepAt: ago(60), sweepError: 'bursts: boom' });
     await runSecurityWatchdog(NOW);
     expect(reports().map((r) => r.tags?.['finding'])).toEqual(['sweepDown']);
+  });
+});
+
+describe('runSecurityWatchdog: auditDown', () => {
+  const alive = { sweepAt: ago(5), sweepError: '', heartbeatAt: ago(5), heartbeatFrom: ago(600) };
+  beforeEach(() => vi.stubEnv('SECURITY_CANARY_BUCKET', 'decoy'));
+
+  it('raises detectionDown and pushes when the last entry is 31 minutes old although the sweep runs', async () => {
+    db.seed(HEALTH, { ...alive, auditAt: ago(31) });
+    await runSecurityWatchdog(NOW);
+    expect(events()).toEqual([expect.objectContaining({ type: 'detectionDown', rules: ['auditDown'] })]);
+    expect(pushMock.notify).toHaveBeenCalledTimes(1);
+    expect(reports()).toEqual([expect.objectContaining({ level: 'error', tags: { finding: 'auditDown' }, extra: { auditAgeMinutes: 31 } })]);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['the last entry is 29 minutes old', { ...alive, auditAt: ago(29) }],
+    ['no entry ever arrived', alive],
+    ['the heartbeats only just started again', { ...alive, heartbeatFrom: ago(20), auditAt: ago(300) }],
+    ['no heartbeat was ever sent', { sweepAt: ago(5), auditAt: ago(300) }],
+  ])('is silent when %s', async (_n, seed) => {
+    db.seed(HEALTH, seed);
+    await runSecurityWatchdog(NOW);
+    expect(events()).toEqual([]);
+    expect(sentry.report).not.toHaveBeenCalled();
+  });
+
+  it('is silent without a canary bucket', async () => {
+    vi.stubEnv('SECURITY_CANARY_BUCKET', '');
+    db.seed(HEALTH, { ...alive, auditAt: ago(300) });
+    await runSecurityWatchdog(NOW);
+    expect(events()).toEqual([]);
+  });
+
+  it('a stopped sweep is reported as that only', async () => {
+    db.seed(HEALTH, { ...alive, sweepAt: ago(60), auditAt: ago(60) });
+    await runSecurityWatchdog(NOW);
+    expect(events().map((e) => e.rules)).toEqual([['sweepDown']]);
   });
 });

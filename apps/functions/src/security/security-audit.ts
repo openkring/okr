@@ -1,6 +1,7 @@
 // The real-time audit path (spec 1.228, Plan E): a log sink sends Cloud Audit Log entries to the topic
-// `security-audit`; `classifyAuditEntry` turns one into a finding of W1, W4-W6, W9 (type `ransomware`), of C1-C3
-// (type `infraChange`) or into a client-side password / email change (recordCredentialChange).
+// `security-audit`; `classifyAuditEntry` turns one into a finding of W1, W4-W6, W9 (type `ransomware`), of C1-C4
+// (type `infraChange`), into a client-side password / email change (recordCredentialChange) or into a disabled or deleted
+// operator account (operator-accounts.ts). The sweep's own heartbeat entry is only noted (audit-heartbeat.ts).
 //
 // - Never throws and never retries: an unreadable entry is logged (method and code only), an irrelevant one is not, and both are
 //   acknowledged. No principal, resource or message text reaches the log; they go into event and activity fields.
@@ -13,6 +14,7 @@
 // - Our own service account: SECURITY_RUNTIME_SA, else the identity of this function from the metadata server.
 //   While it is unknown our own work cannot be told apart: nothing may lock, and secret and credential findings
 //   are only logged.
+// - No lock either while the entry does not say what changed: see `mayLock`.
 //
 // The settings are plain environment variables, not params: `firebase deploy` prompts for every param without a
 // value in a dotenv file, even for one with a default (see auth/login-with-login-id.ts).
@@ -24,17 +26,19 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
-import { classifyAuditEntry, INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES } from '@okr/security-event-util';
-import type { AuditFinding, InfraRuleId, RansomwareRuleId } from '@okr/security-event-util';
+import { AUDIT_HEARTBEAT_OBJECT, classifyAuditEntry, INFRA_RULE_SCORES, isAuditHeartbeat, RANSOMWARE_RULE_SCORES } from '@okr/security-event-util';
+import type { AuditContext, AuditFinding, InfraRuleId, RansomwareRuleId } from '@okr/security-event-util';
 import { SecurityActivityCollection, UserCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { recordActivity } from './activity';
 import { withinBudget } from './activity-check';
 import { tenantOf } from './admin-action';
+import { noteAuditHeartbeat } from './audit-heartbeat';
 import { hash16 } from './counters';
 import { recordCredentialChange } from './credential-change';
 import { windowStateAt } from './deploy-window';
 import { AUDIT_BUDGET_MS, AUDIT_MARK_RESERVE_MS, AUDIT_WINDOW_READ_MS } from './limits';
+import { operatorsOffEvents } from './operator-accounts';
 import { raiseSurely } from './raise-surely';
 import { isServiceAccount, runtimeAccountOf } from './runtime-account';
 
@@ -92,6 +96,14 @@ async function isRaisePending(id: string): Promise<boolean | undefined> {
 const callDetails = (f: AuditFinding): Record<string, string> =>
   ({ method: clip(f.method), principal: clip(f.principal), resource: clip(f.resource) });
 
+/**
+ * False for a finding too weak for the automatic lock, which stops every member from writing:
+ * - an IAM change whose entry does not say which binding changed (`delta: 'unknown'`). Google does not document when the delta is missing; it
+ *   may be a policy saved without a change. The exception may go once a live check shows that real grants always carry it.
+ * - a read of the canary bucket by our own account: a mistake of ours, or somebody who runs code in our functions.
+ */
+const mayLock = (f: AuditFinding): boolean => f.details['delta'] !== 'unknown' && f.details['ownAccount'] !== 'true';
+
 /** W and C findings: one activity, and (except a C finding inside a window) one event. */
 async function recordFinding(f: AuditFinding, rule: InfraRuleId | RansomwareRuleId, act: Act, ownKnown: boolean): Promise<void> {
   const infra = isInfraRule(rule);
@@ -129,7 +141,7 @@ async function recordFinding(f: AuditFinding, rule: InfraRuleId | RansomwareRule
     activityKey: act.id,
     at: act.at,
     fields: { ...who, details },
-  }, { caller: CF_NAME, autoLock: !infra && window === 'none' && ownKnown, deadline: act.deadline, pending });
+  }, { caller: CF_NAME, autoLock: !infra && window === 'none' && ownKnown && mayLock(f), deadline: act.deadline, pending });
 }
 
 /** The uid behind a principal email: '' when there is no such login, undefined when the lookup failed. */
@@ -194,6 +206,13 @@ async function recordAccountChange(f: AuditFinding, act: Act): Promise<void> {
   });
 }
 
+/** O1 from the log. A failed read of the operators raises nothing: the sweep asks Firebase Auth itself within 10 minutes. */
+async function recordAccountsOff(f: AuditFinding, act: Act): Promise<void> {
+  const pending = await isRaisePending(act.id) === true;
+  const events = await operatorsOffEvents(f, { ...act, pending }, callDetails(f), CF_NAME);
+  await Promise.all(events.map((e) => raiseSurely(e, { caller: CF_NAME, autoLock: false, deadline: act.deadline, pending })));
+}
+
 async function runAudit(event: AuditMessageEvent): Promise<void> {
   const deadline = Date.now() + AUDIT_BUDGET_MS - AUDIT_MARK_RESERVE_MS;
   const { json, messageId } = event.data.message;
@@ -204,21 +223,29 @@ async function runAudit(event: AuditMessageEvent): Promise<void> {
     return;
   }
   const runtimeSa = await runtimeAccountOf(CF_NAME);
-  const finding = classifyAuditEntry(entry, {
+  const ctx: AuditContext = {
     runtimeSa,
     trustedExporters: (process.env['SECURITY_TRUSTED_EXPORTERS'] ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     canaryBucket: (process.env['SECURITY_CANARY_BUCKET'] ?? '').trim(),
     projectId: process.env['GCLOUD_PROJECT'] ?? '',
     onError: (error) => { logger.error(`${CF_NAME}: classifying ${method} failed (${safeErrorCode(error)})`); },
-  });
+  };
+  if (isAuditHeartbeat(entry, ctx)) {
+    await noteAuditHeartbeat(new Date());
+    return;
+  }
+  const finding = classifyAuditEntry(entry, ctx);
   if (!finding) return; // irrelevant: no log line, most entries are
   const { rule } = finding;
-  if (!runtimeSa && (rule === 'secretChange' || rule === 'credentialChange')) {
+  // the read of the heartbeat object is most likely our own
+  const maybeHeartbeat = rule === 'canary' && finding.resource.endsWith(`/objects/${AUDIT_HEARTBEAT_OBJECT}`);
+  if (!runtimeSa && (rule === 'secretChange' || rule === 'credentialChange' || maybeHeartbeat)) {
     logger.warn(`${CF_NAME}: ${rule} of ${method} not judged (own-account-unknown)`);
     return;
   }
   const act = actOf(entry, messageId, deadline);
   if (rule === 'credentialChange') await recordAccountChange(finding, act);
+  else if (rule === 'accountOff') await recordAccountsOff(finding, act);
   else await recordFinding(finding, rule, act, !!runtimeSa);
 }
 

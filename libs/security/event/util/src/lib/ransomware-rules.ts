@@ -1,4 +1,4 @@
-/** Spec 1.228 §5, rules W1-W9 (ransomware) and C1-C3 (infrastructure changes). Pure; the functions feed them counters and bytes. */
+/** Spec 1.228 §5, rules W1-W9 (ransomware) and C1-C4 (infrastructure changes). Pure; the functions feed them counters and bytes. */
 
 export type RansomwareRuleId =
   | 'massWipe' | 'massOverwrite' | 'encryptedContent' | 'recoveryTampering' | 'iamChange' | 'exfiltration' | 'canary';
@@ -12,15 +12,19 @@ export const RANSOMWARE_RULE_SCORES: Readonly<Record<RansomwareRuleId, number>> 
   massWipe: 90, massOverwrite: 70, encryptedContent: 90, recoveryTampering: 100, iamChange: 90, exfiltration: 80, canary: 100,
 };
 
-export type InfraRuleId = 'rulesRelease' | 'functionDeploy' | 'secretChange';
+export type InfraRuleId = 'rulesRelease' | 'functionDeploy' | 'secretChange' | 'appCheckChange';
 
-export const INFRA_RULE_IDS: readonly InfraRuleId[] = ['rulesRelease', 'functionDeploy', 'secretChange'];
+export const INFRA_RULE_IDS: readonly InfraRuleId[] = ['rulesRelease', 'functionDeploy', 'secretChange', 'appCheckChange'];
 
-/** C1, C2, C3. */
-export const INFRA_RULE_SCORES: Readonly<Record<InfraRuleId, number>> = { rulesRelease: 60, functionDeploy: 60, secretChange: 70 };
+/** C1, C2, C3, C4. */
+export const INFRA_RULE_SCORES: Readonly<Record<InfraRuleId, number>> = {
+  rulesRelease: 60, functionDeploy: 60, secretChange: 70, appCheckChange: 70,
+};
 
 /** Per writer (Firestore) or per bucket (Storage) within one 10-minute bucket. */
 export const WIPE_THRESHOLDS = { deletes: 50, overwrites: 100, encrypted: 5, storage: 100, windowMin: 10 } as const;
+/** W1 for a slow wipe: deletes and archives of one writer on one day (UTC). Raises, never locks: an admin may be tidying up. */
+export const WIPE_DAY_DELETES = 300;
 
 /** W1 project part and W6 (hourly baseline): the last full hour must exceed `multiplier` x the mean of the `hours` before AND the floor. */
 export const BASELINE_FLOORS = { deletes: 500, reads: 500_000, egressBytes: 5 * 1024 ** 3 } as const;
@@ -35,7 +39,8 @@ export const BASELINE_PEAK_FACTOR = 2;
  * `BASELINE_HOURS` before it; 0 without history) AND more than `BASELINE_PEAK_FACTOR` x `sameHourPeak`: the highest value
  * of the same UTC hour or its two neighbours (summer time, late starts) on the previous 7 days. A job that runs every night
  * (our retention job deletes 8000 to 12000 documents at 03:00 UTC) is thus no spike after its first night.
- * Known limit: a wipe at that hour below twice the job is only seen by the per-writer counters.
+ * Known limits: a wipe at that hour below twice the job is only seen by the per-writer counters, and so is every wipe by archiving: an
+ * archive or a removed tenant is an update for Firestore, not a delete.
  */
 export function isBaselineSpike(lastHour: number, usualHour: number, floor: number, sameHourPeak: number): boolean {
   return lastHour > floor && lastHour > BASELINE_MULTIPLIER * usualHour && lastHour > BASELINE_PEAK_FACTOR * sameHourPeak;

@@ -19,7 +19,7 @@ vi.mock('./raise-and-notify', () => ({ raiseAndNotify: raiseMock.raise }));
 import { resetCanaries } from './canaries';
 import { hash16 } from './counters';
 import { resetRuntimeAccount } from './runtime-account';
-import { bucketOf, countsOf, MAX_COMPARED_FIELDS, recordWrite, stepOf, turnedEncrypted } from './wipe-check';
+import { bucketBefore, bucketOf, countsOf, judgedCount, MAX_COMPARED_FIELDS, recordWrite, stepOf, turnedEncrypted } from './wipe-check';
 import type { WriteChange } from './wipe-check';
 
 const AT = new Date('2026-12-18T10:15:00.000Z');
@@ -126,6 +126,26 @@ describe('pure helpers', () => {
     expect(turnedEncrypted({ ...fields('a'), z: DOC.notes }, { ...fields('a'), z: cipher() })).toBe(true);
   });
 
+  it('bucketBefore crosses the hour, the day and the year', () => {
+    expect(['20261218102', '20261218100', '20261218000', '20270101000'].map(bucketBefore))
+      .toEqual(['20261218101', '20261218095', '20261217235', '20261231235']);
+  });
+
+  it.each([
+    ['below half the threshold, whatever came before', [49, 24], undefined],
+    ['half the threshold, the sum below it', [24, 25], undefined],
+    ['half the threshold, the sum reaches it', [25, 25], 50],
+    ['two counts just below it', [49, 49], 98],
+    ['the bucket before raised by itself', [50, 49], undefined],
+    ['the bucket before raised with the one before it', [49, 49, 49], undefined],
+    ['the one after that raises again', [49, 49, 49, 49], 98],
+    ['its own count is enough', [50, 50], 50],
+  ])('judgedCount: %s', (_n, deletes, expected) => {
+    const slots = ['20261218100', '20261218101', '20261218102', '20261218103'];
+    const buckets = Object.fromEntries(deletes.map((n, i) => [slots[i], { deletes: n }]));
+    expect(judgedCount(buckets, slots[deletes.length - 1], 'deletes', 50)).toBe(expected);
+  });
+
   it('bucketOf and stepOf', () => {
     expect(bucketOf(AT)).toBe('20261218101');
     expect(bucketOf(new Date('2026-12-18T10:20:00.000Z'))).toBe('20261218102');
@@ -156,7 +176,7 @@ describe('recordWrite: W1 massWipe', () => {
 
   it('parallel runs lose no count and raise once per step', async () => {
     await many(80);
-    expect(db.dump(`${SecurityCountersCollection}/wipe_${hash16('u1')}_20261218101`)).toMatchObject({ deletes: 80 });
+    expect(db.dump(`${SecurityCountersCollection}/wipe_${hash16('u1')}_20261218`)).toMatchObject({ buckets: { 20261218101: { deletes: 80 } } });
     expect(raised()).toHaveLength(1);
   });
 
@@ -169,11 +189,63 @@ describe('recordWrite: W1 massWipe', () => {
     expect(raised()).toMatchObject([{ count: 50, fields: { details: { collection: 'trips' } } }]);
   });
 
+  const at = (time: string): Partial<WriteChange> => ({ at: new Date(`2026-12-18T${time}:00.000Z`) });
+
   it('counts per writer and per bucket of the write time', async () => {
     await many(49);
     await many(49, { authId: 'u2' });
-    await many(49, { at: new Date('2026-12-18T10:20:00.000Z') });
+    await many(49, at('10:30')); // not the bucket after
+    await many(24, at('10:40')); // below half the threshold
     expect(raised()).toHaveLength(0);
+  });
+
+  it('a wipe split between two buckets (49 and 49) raises W1 once, with the lock', async () => {
+    await many(49, { after: { ...DOC, isArchived: true } });
+    for (let i = 0; i < 49; i++) await recordWrite(change({ ...at('10:20'), after: { ...DOC, isArchived: true } }));
+    expect(raised()).toMatchObject([{ subject: 'massWipe:u1', count: 74 }]);
+    expect(locks()).toEqual([true]);
+    await recordWrite(change(at('10:20'))); // its own 50th: the same finding
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('what the bucket before raised is not raised again by a small rest', async () => {
+    await many(60);
+    await many(30, at('10:20'));
+    expect(raised()).toHaveLength(1);
+  });
+
+  it('sees the bucket before across midnight, and raises when the day before cannot be read', async () => {
+    await many(49, { at: new Date('2026-12-17T23:55:00.000Z') });
+    await many(25, at('00:05'));
+    expect(raised()).toMatchObject([{ count: 74 }]);
+    const get = FakeDocRef.prototype.get;
+    vi.spyOn(FakeDocRef.prototype, 'get').mockImplementation(function (this: FakeDocRef) {
+      return this.id.endsWith('_20261217') ? Promise.reject(new Error('down')) : get.call(this);
+    });
+    await many(50, { ...at('00:05'), authId: 'u2' });
+    expect(raised()).toHaveLength(2);
+  });
+
+  it('a writer below half the threshold costs one read per write', async () => {
+    const get = vi.spyOn(FakeDocRef.prototype, 'get');
+    await many(24, at('00:05'));
+    expect(get).toHaveBeenCalledTimes(24);
+  });
+
+  it('24 archives every 10 minutes: the 300th of the day raises W1 without the lock, the next one comes at 600', async () => {
+    const archive = { after: { ...DOC, isArchived: true } };
+    const slow = async (from: number, to: number): Promise<void> => {
+      for (let i = from; i < to; i++) {
+        await recordWrite(change({ ...archive, at: new Date(Date.parse('2026-12-18T01:00:00.000Z') + Math.floor(i / 24) * 600_000) }));
+      }
+    };
+    await slow(0, 299);
+    expect(raised()).toHaveLength(0);
+    await slow(299, 599);
+    expect(raised()).toMatchObject([{ subject: 'massWipe:u1', rules: ['massWipe'], count: 300, fields: { details: { period: 'day' } } }]);
+    await slow(599, 600);
+    expect(raised().map((r) => r.count)).toEqual([300, 600]);
+    expect(locks()).toEqual([false, false]);
   });
 
   it('a create counts nothing and touches no doc', async () => {
@@ -236,6 +308,8 @@ describe('recordWrite: our own functions and the automatic lock', () => {
     ['a console user', 'user', 'someone@example.ch', true],
     ['a service account without an email', 'service_account', '1234567890', false],
     ['a writer without an id', 'system', undefined, false],
+    ['an end user written as api_key', 'api_key', 'uid1', true],
+    ["an uid written as 'user', which Google does not document", 'user', 'uid1', false],
   ])('%s: counted, lock %s', async (_n, authType, authId, autoLock) => {
     await many(50, { authType, authId });
     expect(raised()).toHaveLength(1);
@@ -350,6 +424,6 @@ describe('recordWrite: failures', () => {
   it('uses the increment sentinel, not a read value', async () => {
     const set = vi.spyOn(FakeDocRef.prototype, 'set');
     await recordWrite(change());
-    expect((set.mock.calls[0][0] as Record<string, unknown>)['deletes']).toEqual(FakeFieldValue.increment(1));
+    expect((set.mock.calls[0][0] as Record<string, unknown>)['buckets']).toEqual({ 20261218101: { deletes: FakeFieldValue.increment(1) } });
   });
 });

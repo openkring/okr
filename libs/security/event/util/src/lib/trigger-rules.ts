@@ -1,19 +1,20 @@
 import { RuleResult, severityOf } from './security-rules';
 
-/** Spec 1.228 §5, rules F1-F3, M1-M2, X1, I1-I3, V1. Pure; the functions turn counters and lookups into signals. */
+/** Spec 1.228 §5, rules F1-F3, M1-M2, X1, I1-I3, V1, O1. Pure; the functions turn counters and lookups into signals. */
 
 export type TriggerRuleId =
   | 'ibanThenPayment' | 'paymentNewHolder' | 'accountingBackend' | 'mailAfterSuspicious' | 'firstMassMailing'
-  | 'massDelete' | 'credentialMinted' | 'matrixNewNet' | 'vaultProbe';
+  | 'massDelete' | 'credentialMinted' | 'matrixNewNet' | 'vaultProbe' | 'operatorAccountOff';
 
 export const TRIGGER_RULE_IDS: readonly TriggerRuleId[] = [
   'ibanThenPayment', 'paymentNewHolder', 'accountingBackend', 'mailAfterSuspicious', 'firstMassMailing',
-  'massDelete', 'credentialMinted', 'matrixNewNet', 'vaultProbe',
+  'massDelete', 'credentialMinted', 'matrixNewNet', 'vaultProbe', 'operatorAccountOff',
 ];
 
 export const TRIGGER_RULE_SCORES: Readonly<Record<TriggerRuleId, number>> = {
   ibanThenPayment: 80, paymentNewHolder: 40, accountingBackend: 60, mailAfterSuspicious: 80, firstMassMailing: 20,
   massDelete: 60, credentialMinted: 40, matrixNewNet: 30, vaultProbe: 60,
+  operatorAccountOff: 90, // O1: an operator's login is disabled or deleted; without it nobody lifts a lock in the app
 };
 
 export const MASS_MAILING_MIN = 50;

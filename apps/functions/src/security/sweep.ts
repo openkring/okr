@@ -20,10 +20,12 @@ import { readPasswordSignIns } from './auth-log';
 import type { AuthLogEntry } from './auth-log';
 import { claimedCounts, COUNTER_LIMITS, minuteIso, readCounters } from './counters';
 import type { CounterDoc, CounterGroup, CounterKind } from './counters';
+import { sendAuditHeartbeat } from './audit-heartbeat';
 import { checkDenials } from './denial-sweep';
 import { dedupeKeyOf } from './events';
 import { EMPTY_GEO } from './geo';
 import { networkOf } from './network-of';
+import { checkOperatorAccounts } from './operator-accounts';
 import { HEALTH_DOC_ID } from './operator-push';
 import { raiseAndNotify } from './raise-and-notify';
 import { checkBaselines } from './baselines';
@@ -46,6 +48,8 @@ const REJECTED_BUDGET_MS = 10_000;
 const BASELINES_BUDGET_MS = 30_000;
 /** Of that, the denials step (D2–D6, denial-sweep.ts). */
 const DENIALS_BUDGET_MS = 30_000;
+/** Of that, the operators' own accounts (operator-accounts.ts): one query and one request. */
+const OPERATORS_BUDGET_MS = 10_000;
 /** the longest rule window (1 h) plus one interval */
 const WINDOW_MS = 70 * 60_000;
 /** counter input is attacker-driven: more attempts than this per minute add nothing to a finding */
@@ -313,6 +317,8 @@ async function sweepBursts({ now, entries, deadline, report }: SweepContext): Pr
 
 /** Run one after the other; a failing step does not stop the next. `budgetMs` limits a step below the time left of the run. */
 export const SWEEP_STEPS: { name: string; run: (ctx: SweepContext) => Promise<void>; budgetMs?: number }[] = [
+  { name: 'heartbeat', run: sendAuditHeartbeat }, // limits itself
+  { name: 'operators', run: checkOperatorAccounts, budgetMs: OPERATORS_BUDGET_MS },
   { name: 'signIns', run: checkSignIns, budgetMs: SIGN_IN_BUDGET_MS },
   { name: 'rejectedRate', run: checkRejectedRate, budgetMs: REJECTED_BUDGET_MS },
   { name: 'baselines', run: checkBaselines, budgetMs: BASELINES_BUDGET_MS },

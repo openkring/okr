@@ -2,13 +2,18 @@ import type { InfraRuleId, RansomwareRuleId } from './ransomware-rules';
 
 /**
  * Spec 1.228 plan E: maps one Cloud Audit Log `LogEntry` (as the log sink delivers it) to a finding of rules
- * W1, W4, W5, W6, W9, C1-C3 or to a client-side credential change. Pure and total: it never throws, whatever it gets.
+ * W1, W4, W5, W6, W9, C1-C4, to a client-side credential change or to a disabled or deleted account. Pure and total: it never
+ * throws, whatever it gets.
  *
  * Method names carry a service prefix and a version (`google.firestore.admin.v1.FirestoreAdmin.ExportDocuments`)
  * or are bare (`SetIamPolicy`, `storage.buckets.update`), so everything matches on the last dot segment plus the service.
  */
 
-export type AuditRuleId = RansomwareRuleId | InfraRuleId | 'credentialChange';
+/** The one object of the canary bucket the sweep reads in every run, to prove that audit entries still arrive. */
+export const AUDIT_HEARTBEAT_OBJECT = 'heartbeat';
+
+/** `accountOff`: accounts disabled or deleted; `details.uids` (comma-separated) says whose, the caller decides whether it matters. */
+export type AuditRuleId = RansomwareRuleId | InfraRuleId | 'credentialChange' | 'accountOff';
 
 export interface AuditFinding {
   rule: AuditRuleId;
@@ -24,7 +29,7 @@ export interface AuditContext {
   runtimeSa: string;
   /** Principals allowed to export Firestore (the weekly backup of §8b), `SECURITY_TRUSTED_EXPORTERS`. */
   trustedExporters: string[];
-  /** The separate bucket the setup script created for the decoy; any read there by a non-runtime principal is W9. Empty: the rule never fires. */
+  /** The separate bucket the setup script created for the decoy; any read there but our own heartbeat is W9. Empty: the rule never fires. */
   canaryBucket: string;
   projectId: string;
   /** Called with the error when the classifier itself failed (an irrelevant entry reports nothing); it never throws out of `classifyAuditEntry`. */
@@ -103,7 +108,7 @@ function policyDelta(pp: Obj): { bindings: BindingDelta[]; auditConfigs: number;
 
 const PUBLIC_MEMBERS = new Set(['allusers', 'allauthenticatedusers']);
 const INVOKER_ROLES = new Set(['roles/run.invoker', 'roles/cloudfunctions.invoker']);
-/** Google-managed service agents: `service-<number>@gcp-sa-*` and the older robot accounts, `<number>@cloudservices`. */
+/** The domains of the older robot accounts beside `gcp-sa-*`. */
 const GOOGLE_AGENT_DOMAINS = [
   'compute-system', 'serverless-robot-prod', 'gcf-admin-robot', 'container-engine-robot', 'firebase-rules', 'containerregistry',
   'gcp-gae-service', 'gae-api-prod', 'container-analysis', 'cloud-redis', 'cloud-memcache-sa', 'cloud-filer', 'dlp-api',
@@ -113,10 +118,13 @@ const GOOGLE_AGENT_DOMAINS = [
 ];
 /**
  * Google-managed service agents. Listed one by one: a project id is attacker-chosen, so a wildcard on the domain would not be safe
- * (`gcp-sa-*` is safe because `gcp-sa-` is reserved by Google).
+ * (`gcp-sa-*` is safe because `gcp-sa-` is reserved by Google). Two services use a prefix of their own:
+ * `bq-<number>@bigquery-encryption` and `project-<number>@storage-transfer-service`.
  */
-const GOOGLE_AGENT = new RegExp(
-  `^serviceaccount:(?:service-(\\d+)@(?:gcp-sa-[a-z0-9-]+|${GOOGLE_AGENT_DOMAINS.join('|')})\\.iam\\.gserviceaccount\\.com|(\\d+)@(?:cloudservices|cloudbuild)\\.gserviceaccount\\.com)$`, 'i');
+const SERVICE_AGENT = new RegExp(
+  `^serviceaccount:(?:service-(\\d+)@(?:gcp-sa-[a-z0-9-]+|${GOOGLE_AGENT_DOMAINS.join('|')})|bq-(\\d+)@bigquery-encryption|project-(\\d+)@storage-transfer-service)\\.iam\\.gserviceaccount\\.com$`, 'i');
+/** `<number>@cloudservices` and `<number>@cloudbuild`: accounts whose owner can make them run anything, so never trusted without the number. */
+const WORKER_AGENT = /^serviceaccount:(\d+)@(?:cloudservices|cloudbuild)\.gserviceaccount\.com$/i;
 /** Predefined roles named `...serviceAgent` (any prefix before it); never a custom role of a project or an organisation, which has no `roles/` start. */
 const SERVICE_AGENT_ROLE = /^roles\/[a-z0-9_.-]+serviceagent$/i;
 /** Predefined system roles Google grants its own agents; exact matches only. */
@@ -131,13 +139,18 @@ function privilegedRole(role: string): boolean {
 /** Our project number, when the runtime account is a default compute account (`<number>-compute@developer.gserviceaccount.com`). */
 const projectNumberOf = (runtimeSa: string): string => /^(\d+)-compute@developer\.gserviceaccount\.com$/i.exec((runtimeSa ?? '').trim())?.[1] ?? '';
 
-/** A Google-managed agent; when our project number is known, an agent of another project is foreign. */
-function isGoogleAgent(member: string, projectNumber: string): boolean {
-  const m = GOOGLE_AGENT.exec(member);
-  if (!m) return false;
-  const number = m[1] ?? m[2];
-  return !projectNumber || number === projectNumber;
+/** A Google-managed agent of our own project. One of another project is foreign, and so is every one while our number is unknown. */
+function isOwnGoogleAgent(member: string, projectNumber: string): boolean {
+  const m = SERVICE_AGENT.exec(member) ?? WORKER_AGENT.exec(member);
+  return !!m && !!projectNumber && m.slice(1).some((n) => n === projectNumber);
 }
+
+/**
+ * On the project, while our number is unknown: a service agent is let through too (only with an agent role, see `agentRole`), because
+ * Google grants these roles itself when an API is enabled. The worker accounts never are.
+ */
+const mayBeOwnAgent = (member: string, projectNumber: string): boolean =>
+  isOwnGoogleAgent(member, projectNumber) || (!projectNumber && SERVICE_AGENT.test(member));
 
 const agentRole = (role: string) => !privilegedRole(role) && (SERVICE_AGENT_ROLE.test(role) || AGENT_SYSTEM_ROLES.has(role.toLowerCase()));
 
@@ -159,7 +172,7 @@ function resourceBindingHit(b: BindingDelta, runOrFunction: boolean, projectId: 
   const member = b.member.toLowerCase();
   if (PUBLIC_MEMBERS.has(member)) return true;
   const type = member.split(':')[0];
-  if (type === 'serviceaccount') return !(isGoogleAgent(b.member, projectNumberOf(runtimeSa)) || isOwnServiceAccount(b.member, projectId, runtimeSa));
+  if (type === 'serviceaccount') return !(isOwnGoogleAgent(b.member, projectNumberOf(runtimeSa)) || isOwnServiceAccount(b.member, projectId, runtimeSa));
   return type !== 'deleted';
 }
 
@@ -174,6 +187,10 @@ function baseDetails(entry: Obj, pp: Obj): Record<string, string> {
   return d;
 }
 
+/**
+ * `delta: 'unknown'`: the entry does not say which binding changed. Google does not document when that happens; it may be a policy saved
+ * without a change. It raises, but the caller must not lock on it (security-audit.ts) until a live check has shown what is logged.
+ */
 function classifyIam(pp: Obj, resource: string, svc: string, method: string, projectId: string, runtimeSa: string): { rule: 'iamChange' | 'recoveryTampering'; details: Record<string, string> } | null {
   const delta = policyDelta(pp);
   const added = delta.bindings.filter((b) => b.action === 'ADD');
@@ -187,7 +204,7 @@ function classifyIam(pp: Obj, resource: string, svc: string, method: string, pro
     if (!delta.hasDelta) found = { kind: 'binding', scope, delta: 'unknown' };
     else {
       // a Google service agent with a serviceAgent role is what enabling an API grants
-      const hits = added.filter((b) => !(agentRole(b.role) && isGoogleAgent(b.member, projectNumberOf(runtimeSa))));
+      const hits = added.filter((b) => !(agentRole(b.role) && mayBeOwnAgent(b.member, projectNumberOf(runtimeSa))));
       const hit = hits.find((b) => privilegedRole(b.role)) ?? hits[0];
       if (hit) found = binding(hit, scope);
     }
@@ -262,6 +279,38 @@ function logBucketWeakened(pp: Obj): boolean {
   return findKey(req, 'retentiondays').length > 0 || maskHas(mask, 'retentiondays') || (requestBodyKeys(pp).length === 0 && mask.length === 0);
 }
 
+/** The topic of the audit path, and how Eventarc names its subscription after the function: compared without separators. */
+const AUDIT_PATH = 'securityaudit';
+
+/**
+ * A deleted or changed topic or subscription of the audit path. The deploy of any event-driven function changes the `eventarc-…` ones of
+ * that function: those are no finding unless they carry our name. Every other name counts, the one of our subscription is not documented.
+ */
+function auditPathTouched(resource: string): boolean {
+  const name = resource.split('/').pop() ?? '';
+  return !name.toLowerCase().startsWith('eventarc-') || name.toLowerCase().replace(/[-_]/g, '').includes(AUDIT_PATH);
+}
+
+/** Enforcement modes that let a call without App Check through. */
+const NOT_ENFORCED = new Set(['OFF', 'UNENFORCED']);
+
+/** What the entry says about the new enforcement mode: Google does not document its body, so mostly nothing. */
+function enforcementOf(pp: Obj): string {
+  const modes = findKey(pp['request'], 'enforcementmode').map((m) => str(m).toUpperCase()).filter(Boolean);
+  if (modes.length === 0) return 'unknown';
+  return modes.some((m) => NOT_ENFORCED.has(m)) ? 'off' : 'changed';
+}
+
+/** The accounts an Identity Toolkit call disabled or deleted, as far as the entry names them. */
+function accountsTurnedOff(short: string, pp: Obj): string[] {
+  const req = pp['request'];
+  const off = short === 'deleteaccount' || short === 'batchdeleteaccounts'
+    || (short === 'setaccountinfo' && ['disableuser', 'disabled'].some((k) => findKey(req, k).includes(true)));
+  if (!off) return [];
+  const ids = ['localid', 'localids'].flatMap((k) => findKey(req, k)).flatMap((v) => (Array.isArray(v) ? v : [v]));
+  return [...new Set(ids.map(str).filter(Boolean))];
+}
+
 function bucketOf(resource: string, entry: Obj): string {
   const m = /(?:^|\/)buckets\/([^/]+)/.exec(resource);
   return m ? m[1] : str(obj(obj(entry['resource'])?.['labels'])?.['bucket_name']);
@@ -270,6 +319,21 @@ function bucketOf(resource: string, entry: Obj): string {
 function projectOf(entry: Obj): string {
   const m = /^projects\/([^/]+)\/logs\//.exec(str(entry['logName']));
   return m ? m[1] : str(obj(obj(entry['resource'])?.['labels'])?.['project_id']);
+}
+
+/**
+ * True for the sweep's own read of the heartbeat object, whatever its outcome: our runtime account AND one `get` of exactly that object in
+ * the canary bucket. A listing, another object or another account is a decoy read (W9). Never throws.
+ */
+export function isAuditHeartbeat(e: unknown, ctx: Pick<AuditContext, 'runtimeSa' | 'canaryBucket' | 'projectId'>): boolean {
+  const entry = obj(e);
+  const pp = obj(entry?.['protoPayload']);
+  if (!entry || !pp || !ctx.canaryBucket || !ctx.runtimeSa) return false;
+  const project = projectOf(entry);
+  if (project && ctx.projectId && project !== ctx.projectId) return false;
+  if (!/^(storage\.objects\.get|google\.storage\..*\.(readobject|getobject))$/i.test(str(pp['methodName']))) return false;
+  return sameId(str(obj(pp['authenticationInfo'])?.['principalEmail']), ctx.runtimeSa)
+    && str(pp['resourceName']) === `projects/_/buckets/${ctx.canaryBucket}/objects/${AUDIT_HEARTBEAT_OBJECT}`;
 }
 
 export function classifyAuditEntry(e: unknown, ctx: AuditContext): AuditFinding | null {
@@ -316,8 +380,8 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
   if ((lower.startsWith('storage.objects.') && (short === 'get' || short === 'list')) ||
       (lower.startsWith('google.storage.') && ['readobject', 'getobject', 'listobjects'].includes(short))) {
     const bucket = bucketOf(resource, entry);
-    if (!ctx.canaryBucket || bucket !== ctx.canaryBucket || isRuntime) return null;
-    return make('canary', { signal: 'canary', bucket });
+    if (!ctx.canaryBucket || bucket !== ctx.canaryBucket || isAuditHeartbeat(e, ctx)) return null;
+    return make('canary', { signal: 'canary', bucket, ...(isRuntime ? { ownAccount: 'true' } : {}) });
   }
 
   if (failed) return null;
@@ -357,15 +421,26 @@ function classify(e: unknown, ctx: AuditContext): AuditFinding | null {
     return null;
   }
 
+  if (inSvc('pubsub')) {
+    const methods = ['deletetopic', 'updatetopic', 'deletesubscription', 'updatesubscription'];
+    return methods.includes(short) && auditPathTouched(resource) ? make('recoveryTampering', { kind: short }) : null;
+  }
+
+  if (inSvc('appcheck')) {
+    return short === 'updateservice' || short === 'batchupdateservices' ? make('appCheckChange', { kind: short, enforcement: enforcementOf(pp) }) : null;
+  }
+
   if (inSvc('identitytoolkit')) {
-    if ((short !== 'setaccountinfo' && short !== 'resetpassword') || isRuntime) return null;
     const req = pp['request'];
     const has = (k: string) => findKey(req, k).some((v) => v !== undefined && v !== null);
-    const kinds = short === 'resetpassword' ? ['password'] : [has('password') ? 'password' : '', has('email') ? 'email' : ''].filter(Boolean);
-    if (kinds.length === 0) return null;
-    const details: Record<string, string> = { kind: kinds.join(',') };
-    details['uid'] = [req, pp['response'], pp['metadata']].map((src) => str(findKey(src, 'localid')[0])).find(Boolean) ?? '';
-    return make('credentialChange', details);
+    const changed = short === 'resetpassword' ? ['password']
+      : short === 'setaccountinfo' ? [has('password') ? 'password' : '', has('email') ? 'email' : ''].filter(Boolean) : [];
+    if (changed.length > 0 && !isRuntime) {
+      const uid = [req, pp['response'], pp['metadata']].map((src) => str(findKey(src, 'localid')[0])).find(Boolean) ?? '';
+      return make('credentialChange', { kind: changed.join(','), uid });
+    }
+    const uids = accountsTurnedOff(short, pp); // by our own functions too: an operator is never one of them
+    return uids.length > 0 ? make('accountOff', { kind: short, uids: uids.join(',') }) : null;
   }
 
   if (inSvc('secretmanager')) {

@@ -2602,6 +2602,7 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   after 1 year (legal hold exempt). No erasure/export row yet; the retention job is the only cleanup. The types
 //   `ransomware`, `infraChange` and `credentialChange` of securityAudit (plan E) also carry the principal email of the
 //   cloud console or API caller (loginName, details.principal, details.by): operators mostly, deleted after 1 year.
+//   `accountOff` (operator-accounts.ts) carries the uid of an operator whose login was switched off or deleted.
 //   `ransomware` of the write counters (wipe-check.ts) carries the writer (uid, or loginName and details.writer) and a
 //   count, never a document's content; its event does too.
 // gap: security-events — a security finding (spec 1.228): uid, personKey, loginName, ip, userAgent. Same retention

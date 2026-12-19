@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASELINE_FLOORS, BASELINE_HOURS, BASELINE_MULTIPLIER, INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES, WIPE_THRESHOLDS, isBaselineSpike, isLockAutoRule, looksEncrypted, magicMismatch, ransomName,
+  BASELINE_FLOORS, BASELINE_HOURS, BASELINE_MULTIPLIER, INFRA_RULE_SCORES, RANSOMWARE_RULE_SCORES, WIPE_DAY_DELETES, WIPE_THRESHOLDS, isBaselineSpike, isLockAutoRule, looksEncrypted, magicMismatch, ransomName,
   shannonEntropy,
 } from './ransomware-rules';
 
@@ -10,7 +10,8 @@ const ascii = (s: string) => Uint8Array.from([...s].map((c) => c.charCodeAt(0)))
 describe('constants', () => {
   it('scores follow spec §5', () => {
     expect(RANSOMWARE_RULE_SCORES).toEqual({ massWipe: 90, massOverwrite: 70, encryptedContent: 90, recoveryTampering: 100, iamChange: 90, exfiltration: 80, canary: 100 });
-    expect(INFRA_RULE_SCORES).toEqual({ rulesRelease: 60, functionDeploy: 60, secretChange: 70 });
+    expect(INFRA_RULE_SCORES).toEqual({ rulesRelease: 60, functionDeploy: 60, secretChange: 70, appCheckChange: 70 });
+    expect(WIPE_DAY_DELETES).toBe(300);
     expect(WIPE_THRESHOLDS).toEqual({ deletes: 50, overwrites: 100, encrypted: 5, storage: 100, windowMin: 10 });
     expect(BASELINE_FLOORS).toEqual({ deletes: 500, reads: 500000, egressBytes: 5 * 1024 ** 3 });
   });

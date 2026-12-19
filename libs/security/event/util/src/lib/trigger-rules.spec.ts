@@ -8,12 +8,12 @@ describe('constants', () => {
   it('scores', () => {
     expect(TRIGGER_RULE_SCORES).toEqual({
       ibanThenPayment: 80, paymentNewHolder: 40, accountingBackend: 60, mailAfterSuspicious: 80, firstMassMailing: 20,
-      massDelete: 60, credentialMinted: 40, matrixNewNet: 30, vaultProbe: 60,
+      massDelete: 60, credentialMinted: 40, matrixNewNet: 30, vaultProbe: 60, operatorAccountOff: 90,
     });
   });
   it('lists each rule id once', () => {
     expect(new Set(TRIGGER_RULE_IDS).size).toBe(TRIGGER_RULE_IDS.length);
-    expect(TRIGGER_RULE_IDS).toHaveLength(9);
+    expect(TRIGGER_RULE_IDS).toHaveLength(10);
   });
   it('thresholds', () => {
     expect([MASS_MAILING_MIN, MASS_DELETE_MIN, VAULT_FAIL_MIN]).toEqual([50, 20, 3]);

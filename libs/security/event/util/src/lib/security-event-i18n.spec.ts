@@ -26,8 +26,8 @@ describe('security rule labels', () => {
     });
   });
 
-  it('has the watchdog type and its three rules, scored 90', () => {
-    expect(HEALTH_RULE_IDS).toEqual(['sweepDown', 'pushFailed', 'overload']);
+  it('has the watchdog type and its four rules, scored 90', () => {
+    expect(HEALTH_RULE_IDS).toEqual(['sweepDown', 'pushFailed', 'overload', 'auditDown']);
     expect(HEALTH_RULE_SCORE).toBe(90);
     expect(SECURITY_EVENT_I18N_KEYS.type.detectionDown).toBe('@security/event/util.type.detectionDown');
     for (const lang of LANGS) {
@@ -58,10 +58,10 @@ describe('security rule labels', () => {
     expect(bundle.rule['massWipe']).not.toMatch(/person/i);
   });
 
-  it.each(LANGS)('%s labels the types ransomware and infraChange and their ten rules', (lang) => {
+  it.each(LANGS)('%s labels the types ransomware and infraChange and their eleven rules', (lang) => {
     const b = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', `${lang}.json`), 'utf8')) as { type: Record<string, string>; rule: Record<string, string> };
     const ids = [...RANSOMWARE_RULE_IDS, ...INFRA_RULE_IDS];
-    expect(ids).toHaveLength(10);
+    expect(ids).toHaveLength(11);
     for (const t of ['ransomware', 'infraChange']) expect(b.type[t]?.trim(), `${lang}.type.${t}`).toBeTruthy();
     for (const id of ids) expect(b.rule[id]?.trim(), `${lang}.rule.${id}`).toBeTruthy();
   });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AuditContext, classifyAuditEntry } from './audit-entry';
+import { AuditContext, classifyAuditEntry, isAuditHeartbeat } from './audit-entry';
 
 const RUNTIME = 'functions-runtime@proj-test.iam.gserviceaccount.com';
 const ctx: AuditContext = {
@@ -23,6 +23,9 @@ function entry(method: string, o: Opts = {}): Record<string, unknown> {
     operation: o.operation,
   };
 }
+/** our project number is known: the runtime account is the default compute account */
+const NUMBER = '123456789';
+const numbered: AuditContext = { ...ctx, runtimeSa: `${NUMBER}-compute@developer.gserviceaccount.com` };
 const rule = (e: unknown) => classifyAuditEntry(e, ctx)?.rule ?? null;
 const delta = (action: string, role: string, member: string) => ({ policyDelta: { bindingDeltas: [{ action, role, member }] } });
 
@@ -224,7 +227,7 @@ describe('W5 iamChange', () => {
     const bucket = (d: unknown) => entry('storage.setIamPermissions', { service: 'storage.googleapis.com', resource: 'projects/_/buckets/gcf-sources-test', serviceData: d });
     expect(rule(bucket(delta('ADD', 'roles/storage.objectViewer', 'serviceAccount:x@proj-test.iam.gserviceaccount.com')))).toBeNull();
     expect(rule(bucket({ policyDelta: {} }))).toBeNull();
-    expect(rule(bucket(delta('ADD', 'roles/storage.objectViewer', 'serviceAccount:service-1234@gcp-sa-pubsub.iam.gserviceaccount.com')))).toBeNull();
+    expect(rule(bucket(delta('ADD', 'roles/storage.objectViewer', 'serviceAccount:service-1234@gcp-sa-pubsub.iam.gserviceaccount.com')))).toBe('iamChange'); // whose agent it is cannot be told
   });
 
   it('exempts only a predefined serviceAgent role, never a custom one or a privileged one', () => {
@@ -256,12 +259,12 @@ describe('W5 iamChange', () => {
       'gcp-ri-aiplatform', 'gcp-ri-contactcenterinsights', 'gcp-ri-identitypool']) {
       expect(rule(p(`serviceAccount:service-123456789@${d}.iam.gserviceaccount.com`)), d).toBeNull();
     }
-    expect(rule(p('serviceAccount:123456789@cloudbuild.gserviceaccount.com'))).toBeNull();
+    expect(classifyAuditEntry(p('serviceAccount:123456789@cloudbuild.gserviceaccount.com'), numbered)).toBeNull();
     expect(rule(p('serviceAccount:123456789@cloudbuild.gserviceaccount.com.evil.org'))).toBe('iamChange');
   });
 
   it('an agent of another project is foreign when our project number is known from the runtime account', () => {
-    const own = { ...ctx, runtimeSa: '123456789-compute@developer.gserviceaccount.com' };
+    const own = numbered;
     const project = (member: string) => entry('SetIamPolicy', { service: 'cloudresourcemanager.googleapis.com', serviceData: delta('ADD', 'roles/firestore.serviceAgent', member) });
     const bucket = (member: string) => entry('storage.setIamPermissions', { service: 'storage.googleapis.com', resource: 'projects/_/buckets/b', serviceData: delta('ADD', 'roles/storage.objectViewer', member) });
     const mine = 'serviceAccount:service-123456789@gcp-sa-firestore.iam.gserviceaccount.com';
@@ -271,9 +274,31 @@ describe('W5 iamChange', () => {
     expect(classifyAuditEntry(bucket(mine), own)).toBeNull();
     expect(classifyAuditEntry(bucket(other), own)?.rule).toBe('iamChange');
     expect(classifyAuditEntry(project('serviceAccount:999999999@cloudservices.gserviceaccount.com'), own)?.rule).toBe('iamChange');
-    // number not derivable (runtime account is a custom one): today's behaviour, the agent is exempt
-    expect(classifyAuditEntry(project(other), ctx)).toBeNull();
-    expect(classifyAuditEntry(bucket(other), ctx)).toBeNull();
+  });
+
+  describe('our project number is unknown (a custom runtime account, or none)', () => {
+    const BUILD = ['serviceAccount:123456789@cloudbuild.gserviceaccount.com', 'serviceAccount:123456789@cloudservices.gserviceaccount.com'];
+    const AGENTS = [
+      'serviceAccount:service-123456789@gcp-sa-firestore.iam.gserviceaccount.com', 'serviceAccount:service-123456789@gs-project-accounts.iam.gserviceaccount.com',
+      'serviceAccount:bq-123456789@bigquery-encryption.iam.gserviceaccount.com', 'serviceAccount:project-123456789@storage-transfer-service.iam.gserviceaccount.com',
+    ];
+    const on = (service: string, resource: string, role: string, member: string) => entry('SetIamPolicy', { service, resource, serviceData: delta('ADD', role, member) });
+    const bucket = (member: string) => on('storage.googleapis.com', 'projects/_/buckets/b', 'roles/storage.objectViewer', member);
+    const project = (role: string, member: string) => on('cloudresourcemanager.googleapis.com', 'projects/proj-test', role, member);
+
+    it.each([...AGENTS, ...BUILD])('%s on a single resource is foreign, and our own one is not once the number is known', (member) => {
+      for (const runtimeSa of [RUNTIME, '']) expect(classifyAuditEntry(bucket(member), { ...ctx, runtimeSa })?.rule).toBe('iamChange');
+      expect(classifyAuditEntry(bucket(member), numbered)).toBeNull();
+      expect(classifyAuditEntry(bucket(member.replace(NUMBER, '999999999')), numbered)?.rule).toBe('iamChange');
+    });
+
+    it.each(AGENTS)('%s with a serviceAgent role on the project stays exempt', (member) =>
+      expect(rule(project('roles/storagetransfer.serviceAgent', member))).toBeNull());
+
+    it.each(BUILD)('%s on the project is foreign', (member) => {
+      expect(rule(project('roles/cloudbuild.builds.builder', member))).toBe('iamChange');
+      expect(classifyAuditEntry(project('roles/cloudbuild.builds.builder', member), numbered)).toBeNull();
+    });
   });
 
   it('knows the listed Google service agents explicitly, not by wildcard', () => {
@@ -286,7 +311,7 @@ describe('W5 iamChange', () => {
     expect(rule(p('serviceAccount:service-123456789@not-listed.iam.gserviceaccount.com'))).toBe('iamChange');
     const topic = entry('google.pubsub.v1.IAMPolicy.SetIamPolicy', { service: 'pubsub.googleapis.com', resource: 'projects/proj-test/topics/t',
       serviceData: delta('ADD', 'roles/pubsub.publisher', 'serviceAccount:service-123456789@gs-project-accounts.iam.gserviceaccount.com') });
-    expect(rule(topic)).toBeNull();
+    expect(classifyAuditEntry(topic, numbered)).toBeNull();
   });
 
   it('a default compute account is ours only when it is the runtime account; an undefined projectId counts the account as foreign', () => {
@@ -351,11 +376,40 @@ describe('W9 canary', () => {
     expect(rule(list)).toBe('canary');
   });
 
-  it('is not raised by our own runtime account, and never with an empty canary bucket', () => {
+  it('is raised by our own runtime account too, marked, and never with an empty canary bucket', () => {
     const e = fx('storage-canary-get');
     expect(classifyAuditEntry(e, { ...ctx, canaryBucket: '' })).toBeNull();
+    expect(classifyAuditEntry(e, ctx)?.details).not.toHaveProperty('ownAccount');
     e.protoPayload.authenticationInfo.principalEmail = RUNTIME;
-    expect(rule(e)).toBeNull();
+    expect(classifyAuditEntry(e, ctx)).toMatchObject({ rule: 'canary', details: { ownAccount: 'true' } });
+  });
+
+  describe('heartbeat', () => {
+    const read = (o: { method?: string; object?: string; principal?: string; status?: unknown } = {}) => entry(o.method ?? 'storage.objects.get', {
+      service: 'storage.googleapis.com', principal: o.principal ?? RUNTIME, status: o.status,
+      resource: `projects/_/buckets/canary-bucket-test${o.object ?? '/objects/heartbeat'}`, logName: 'projects/proj-test/logs/cloudaudit.googleapis.com%2Fdata_access',
+    });
+
+    it.each([['a read', read()], ['a denied read', read({ status: { code: 7 } })], ['the gRPC name', read({ method: 'google.storage.v2.Storage.ReadObject' })]])(
+      '%s of the one object by our own account is the heartbeat, not W9', (_n, e) => {
+        expect(isAuditHeartbeat(e, ctx)).toBe(true);
+        expect(rule(e)).toBeNull();
+      });
+
+    it.each([
+      ['another account', read({ principal: 'ops@example.org' })], ['a listing', read({ method: 'storage.objects.list', object: '' })],
+      ['a listing with the prefix', read({ method: 'storage.objects.list' })], ['another object', read({ object: '/objects/decoy.pdf' })],
+      ['an object below that name', read({ object: '/objects/heartbeat/decoy.pdf' })], ['an object with that ending', read({ object: '/objects/x/objects/heartbeat' })],
+    ])('%s is W9', (_n, e) => {
+      expect(isAuditHeartbeat(e, ctx)).toBe(false);
+      expect(rule(e)).toBe('canary');
+    });
+
+    it('is never recognised without our own account or a canary bucket, and never throws', () => {
+      expect(isAuditHeartbeat(read({ principal: '' }), { ...ctx, runtimeSa: '' })).toBe(false);
+      expect(isAuditHeartbeat(read(), { ...ctx, canaryBucket: '' })).toBe(false);
+      for (const bad of [null, undefined, 5, {}, { protoPayload: [] }]) expect(isAuditHeartbeat(bad, ctx)).toBe(false);
+    });
   });
 
   it('still counts a denied read of a decoy', () => {
@@ -365,7 +419,34 @@ describe('W9 canary', () => {
   });
 });
 
-describe('C1-C3 infraChange', () => {
+describe('W4: the audit path itself', () => {
+  const pubsub = (method: string, resource: string) => entry(method, { service: 'pubsub.googleapis.com', resource });
+
+  it.each([
+    ['google.pubsub.v1.Publisher.DeleteTopic', 'projects/proj-test/topics/security-audit'], ['google.pubsub.v1.Publisher.UpdateTopic', 'projects/proj-test/topics/security-audit'],
+    ['google.pubsub.v1.Subscriber.DeleteSubscription', 'projects/proj-test/subscriptions/eventarc-europe-west6-securityaudit-123456-sub-789'],
+    ['google.pubsub.v1.Subscriber.UpdateSubscription', 'projects/proj-test/subscriptions/gcf-securityAudit-europe-west6-security-audit'],
+    ['tech.pubsub.PublisherService.DeleteTopic', 'projects/proj-test/topics/other'], ['google.pubsub.v1.Subscriber.DeleteSubscription', ''],
+  ])('%s of %s is tampering', (method, resource) => expect(rule(pubsub(method, resource))).toBe('recoveryTampering'));
+
+  it('not the Eventarc subscription of another function, and not a new topic', () => {
+    expect(rule(pubsub('google.pubsub.v1.Subscriber.DeleteSubscription', 'projects/proj-test/subscriptions/eventarc-europe-west6-onpersonwrite-123456-sub-789'))).toBeNull();
+    expect(rule(pubsub('google.pubsub.v1.Publisher.CreateTopic', 'projects/proj-test/topics/security-audit'))).toBeNull();
+  });
+});
+
+describe('C1-C4 infraChange', () => {
+  it.each(['v1', 'v1beta'])('C4: App Check enforcement changed (%s), off only when the mode says so', (v) => {
+    const e = (method: string, request?: unknown) => classifyAuditEntry(entry(`google.firebase.appcheck.${v}.ConfigService.${method}`, { service: 'firebaseappcheck.googleapis.com', request }), ctx);
+    const enforcement = (f: ReturnType<typeof e>) => f?.rule === 'appCheckChange' && f.details['enforcement'];
+    expect(enforcement(e('UpdateService'))).toBe('unknown');
+    expect(enforcement(e('UpdateService', { service: { enforcementMode: 'UNENFORCED' } }))).toBe('off');
+    expect(enforcement(e('UpdateService', { service: { enforcement_mode: 'ENFORCED' } }))).toBe('changed');
+    expect(enforcement(e('UpdateService', { service: { enforcementMode: 2 } }))).toBe('unknown');
+    expect(enforcement(e('BatchUpdateServices', { requests: [{ service: { enforcementMode: 'ENFORCED' } }, { service: { enforcementMode: 'OFF' } }] }))).toBe('off');
+    expect(e('GetService')).toBeNull();
+  });
+
   it('C1: a rules release', () => {
     expect(rule(fx('update-release-rules'))).toBe('rulesRelease');
     expect(rule(entry('google.firebase.rules.v1.FirebaseRulesService.CreateRelease', { service: 'firebaserules.googleapis.com' }))).toBe('rulesRelease');
@@ -437,6 +518,23 @@ describe('credentialChange (SetAccountInfo)', () => {
     const e = fx('setaccountinfo-password');
     e.protoPayload.authenticationInfo = { principalEmail: RUNTIME };
     expect(rule(e)).toBeNull();
+  });
+});
+
+describe('accountOff', () => {
+  const call = (method: string, request?: unknown, principal?: string) =>
+    classifyAuditEntry(entry(`google.cloud.identitytoolkit.v1.AccountManagementService.${method}`, { service: 'identitytoolkit.googleapis.com', principal, request }), ctx);
+
+  it('names the accounts that were disabled or deleted, by our own functions too', () => {
+    expect(call('SetAccountInfo', { localId: 'u1', disableUser: true })).toMatchObject({ rule: 'accountOff', details: { uids: 'u1' } });
+    expect(call('DeleteAccount', { localId: 'u1' }, RUNTIME)).toMatchObject({ rule: 'accountOff', details: { uids: 'u1' } });
+    expect(call('BatchDeleteAccounts', { localIds: ['u1', 'u2', 'u1'], force: true })).toMatchObject({ rule: 'accountOff', details: { uids: 'u1,u2' } });
+  });
+
+  it('is no finding when the account is enabled again or the entry names nobody', () => {
+    expect(call('SetAccountInfo', { localId: 'u1', disableUser: false })).toBeNull();
+    expect(call('DeleteAccount', {})).toBeNull();
+    expect(call('BatchDeleteAccounts')).toBeNull();
   });
 });
 

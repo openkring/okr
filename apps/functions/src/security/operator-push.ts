@@ -19,8 +19,8 @@ const DEFAULT_THRESHOLD: SecuritySeverity = 'medium';
 const PUSH_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** a claim is deleted by the Firestore TTL on `expireAt`, long after the 6 h it must hold */
 const CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** `security-counters/<id>`: health of the detection (`sweepAt`, `sweepError`, `truncatedAt`, `pushFailedAt`, `pushFailedEventKey`, and of the watchdog `reported`,
- *  `watchedSince`), ISO times; written with merge. */
+/** `security-counters/<id>`: health of the detection (`sweepAt`, `sweepError`, `truncatedAt`, `pushFailedAt`, `pushFailedEventKey`, of the
+ *  watchdog `reported`, `watchedSince`, and of the audit heartbeat `heartbeatAt`, `heartbeatFrom`, `auditAt`, see audit-heartbeat.ts), ISO times; written with merge. */
 export const HEALTH_DOC_ID = 'health';
 const MAX_NAME = 40;
 
@@ -37,13 +37,22 @@ async function thresholdOf(event: SecurityEventModel): Promise<SecuritySeverity>
   }
 }
 
-async function operatorPersonKeys(): Promise<string[]> {
+export interface Operator {
+  uid: string;
+  /** '' when the user has none */
+  personKey: string;
+}
+
+/** The operators (admins of the `bka` tenant). Throws when they cannot be read. */
+export async function operatorsOf(): Promise<Operator[]> {
   const snap = await getFirestore().collection(UserCollection).where('tenants', 'array-contains', OPERATOR_TENANT_ID).get();
-  const keys = snap.docs
+  return snap.docs
     .filter((d) => isOperatorUserData(d.data() as Record<string, unknown>))
-    .map((d) => String(d.get('personKey') ?? ''))
-    .filter((k) => k !== '');
-  return [...new Set(keys)];
+    .map((d) => ({ uid: d.id, personKey: String(d.get('personKey') ?? '') }));
+}
+
+async function operatorPersonKeys(): Promise<string[]> {
+  return [...new Set((await operatorsOf()).map((o) => o.personKey).filter((k) => k !== ''))];
 }
 
 /** The person's name; empty when the event has no person or it cannot be read. */
@@ -112,6 +121,7 @@ const INFRA_TEXTS: Readonly<Record<InfraRuleId, string>> = {
   rulesRelease: 'Zugriffsregeln',
   functionDeploy: 'Serverfunktionen',
   secretChange: 'geheime Schlüssel (gelesen oder geändert)',
+  appCheckChange: 'Schutz der App vor fremden Zugriffen (App Check)',
 };
 
 /** The text of the gravest rule of the event (repeats within the hour may add rules); undefined when none is known. */
@@ -142,7 +152,9 @@ export function pushBodyOf(event: SecurityEventModel, personName: string, writer
     case 'export': case 'exportBurst': case 'exportAfterSuspicious': return `Datenexport: ${wer(event, personName)}, ${event.count ?? 0} Zeilen`;
     case 'roleChanged': return `Rollen geändert bei ${wer(event, personName)}, durch ${tidy(writerName) || 'ein unbekanntes Konto'}`;
     case 'groupAdminChanged': return `Gruppenleitung geändert durch ${tidy(writerName) || 'ein unbekanntes Konto'}`;
-    case 'credentialChanged': return `Zugangsdaten geändert: ${wer(event, personName)}`;
+    case 'credentialChanged': return event.rules.includes('operatorAccountOff')
+      ? `Das Login eines Betreibers ist gesperrt oder gelöscht: ${wer(event, personName)}`
+      : `Zugangsdaten geändert: ${wer(event, personName)}`;
     case 'adminAction': return `Admin-Aktion ${tidy(event.details?.['action'] ?? '') || 'unbekannt'}: ${wer(event, personName)}`;
     case 'callDenied': return event.rules.includes('deniedAdminCall')
       ? `Admin-Funktion verweigert: ${deniedWer(event, personName)}`
@@ -150,10 +162,14 @@ export function pushBodyOf(event: SecurityEventModel, personName: string, writer
     // the principal (an email) and the resource stay in the event
     case 'ransomware': return `Möglicher Angriff: ${gravestText(event.rules, RANSOMWARE_TEXTS, RANSOMWARE_RULE_SCORES) ?? 'unbekannte Ursache'}`;
     case 'infraChange':
+      // «ausgeschaltet» only when the log entry proves it
+      if (event.details?.['enforcement'] === 'off') return 'Änderung ausserhalb eines Wartungsfensters: der Schutz der App (App Check) ist ausgeschaltet';
       return `Änderung ausserhalb eines Wartungsfensters: ${gravestText(event.rules, INFRA_TEXTS, INFRA_RULE_SCORES) ?? 'unbekannter Bereich'}`;
     case 'detectionDown': return event.rules.includes('overload')
       ? 'Die Sicherheitsüberwachung war überlastet, einzelne Vorgänge wurden nicht geprüft'
-      : 'Die Sicherheitsüberwachung läuft nicht mehr';
+      : event.rules.includes('auditDown')
+        ? 'Änderungen am Google-Projekt werden nicht mehr überwacht'
+        : 'Die Sicherheitsüberwachung läuft nicht mehr';
     default: return sessionBodyOf(event, personName || event.loginName || 'ein unbekanntes Konto');
   }
 }

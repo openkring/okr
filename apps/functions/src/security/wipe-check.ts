@@ -1,23 +1,28 @@
 // Mass deletes, mass overwrites, encrypted content and decoy documents per writer (spec 1.228 §4.9, Plan E: W1, W2,
 // W3, W9). `recordWrite` judges one write of a high-value collection; audit-triggers.ts calls it.
 //
-// - One counter per writer and 10-minute bucket, `security-counters/wipe_<hash16(writer)>_<yyyyMMddHHm>` (fields
-//   `deletes`, `overwrites`, `encrypted`; no uid or email). The bucket comes from the time of the write.
+// - One counter doc per writer and day (UTC), `security-counters/wipe_<hash16(writer)>_<yyyyMMdd>`, with the numbers of each
+//   10-minute bucket (`buckets.<yyyyMMddHHm>.deletes`, `.overwrites`, `.encrypted`; no uid or email). The bucket comes
+//   from the time of the write. One write and one read give the bucket, the one before and the day.
 // - A wipe is many parallel runs on that doc. An atomic increment loses none of them, a transaction would; the read
 //   after it sees at least this write, so the run that reads the threshold or more raises.
-// - A finding raises at the threshold and at each doubling of the count. The claim doc
+// - A finding raises at the threshold and at each doubling of the count. From half the threshold on, the bucket before
+//   is added, unless it raised itself: a wipe across the edge of two buckets, or one just below the threshold, is seen.
+// - Slower wipes: WIPE_DAY_DELETES deletes of one writer on one day raise W1 without the lock. Below that nothing raises:
+//   the hourly project baseline (baselines.ts) counts real deletes only, not archives or removed tenants.
+// - The claim doc
 //   `wipeClaim_<rule>_<hash16(writer)>_<bucket>_<step>` lets one of the parallel runs through; it is withdrawn when the
 //   raise fails for good, so the next write tries again. When none comes, the activity keeps `details.raiseFailed` and
 //   `details.autoLock` for a later sweep.
 // - A redelivered event counts twice (at least once delivery, rare): knowing it would cost one more doc per write.
 // - Our own functions are not counted. A writer that may be one of them (own account unknown, a service account
-//   without an email, or an auth type that names no user for sure) is counted, but never locks. A decoy doc raises for every writer.
+//   without an email, or an auth type that names no end user for sure: 'unknown', or 'user' without an email) is counted, but never locks. A decoy doc raises for every writer.
 // - Never throws. Activities and events carry the collection, the count and the writer, never a document's content.
 import { randomUUID } from 'node:crypto';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { DocumentData } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { looksEncrypted, RANSOMWARE_RULE_SCORES, WIPE_THRESHOLDS } from '@okr/security-event-util';
+import { looksEncrypted, RANSOMWARE_RULE_SCORES, WIPE_DAY_DELETES, WIPE_THRESHOLDS } from '@okr/security-event-util';
 import type { RansomwareRuleId } from '@okr/security-event-util';
 import { SecurityCountersCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
@@ -131,13 +136,15 @@ interface Writer {
   mayBeOwn: boolean;
 }
 
+/** Auth types with a uid that are an end user for sure. */
+const END_USER_TYPES: readonly string[] = ['app_user', 'api_key'];
 /** App users, IAM users and calls without a service account: never our functions, whatever their id looks like. */
 const FOREIGN_TYPES: readonly string[] = ['app_user', 'user', 'api_key', 'unauthenticated'];
 
 async function writerOfChange(authType: string, authId: string | undefined): Promise<Writer> {
   const id = authId ?? '';
   if (writerOf(authType, authId).isUser) { // also an 'unknown' type with an id, which may be one of our own jobs
-    return { key: id, label: id.slice(0, MAX_ID), uid: id.slice(0, MAX_ID), isOwn: false, mayBeOwn: authType !== 'app_user' };
+    return { key: id, label: id.slice(0, MAX_ID), uid: id.slice(0, MAX_ID), isOwn: false, mayBeOwn: !END_USER_TYPES.includes(authType) };
   }
   const own = FOREIGN_TYPES.includes(authType) ? '' : await runtimeAccountOf(CF_NAME);
   const isOwn = !!own && id.toLowerCase() === own.toLowerCase();
@@ -148,14 +155,46 @@ async function writerOfChange(authType: string, authId: string | undefined): Pro
 
 const counters = () => getFirestore().collection(SecurityCountersCollection);
 
-/** Adds to the writer's counter of the bucket and gives its totals, this write included. Throws when Firestore fails. */
-export async function count(key: string, bucket: string, add: WipeCounts): Promise<WipeCounts> {
-  const ref = counters().doc(`wipe_${hash16(key)}_${bucket}`);
+/** The counts of a writer by bucket. */
+type Buckets = Readonly<Record<string, Partial<WipeCounts> | undefined>>;
+
+const dayOf = (bucket: string): string => bucket.slice(0, 8);
+const dayDoc = (key: string, day: string) => counters().doc(`wipe_${hash16(key)}_${day}`);
+const bucketsOf = (data: DocumentData | undefined): Buckets => (isNested(data?.['buckets']) ? data['buckets'] as Buckets : {});
+const numberIn = (buckets: Buckets, bucket: string, field: keyof WipeCounts): number => Number(buckets[bucket]?.[field] ?? 0);
+
+/** The bucket 10 minutes before. Pure. */
+export function bucketBefore(bucket: string): string {
+  const [y, mo, d, h, m] = [[0, 4], [4, 6], [6, 8], [8, 10], [10, 11]].map(([from, to]) => Number(bucket.slice(from, to)));
+  return bucketOf(new Date(Date.UTC(y, mo - 1, d, h, (m - 1) * 10)));
+}
+
+/** Adds to the writer's counter and gives the buckets of that day, this write included. Throws when Firestore fails. */
+async function tally(key: string, bucket: string, add: WipeCounts): Promise<Buckets> {
+  const ref = dayDoc(key, dayOf(bucket));
   const increments = Object.fromEntries(Object.entries(add).filter(([, n]) => n > 0).map(([k, n]) => [k, FieldValue.increment(n)]));
-  await ref.set({ kind: 'wipe', bucket, ...increments, expireAt: Timestamp.fromMillis(Date.now() + COUNTER_TTL_MS) }, { merge: true });
-  const snap = await ref.get();
-  const total = (field: keyof WipeCounts): number => Number(snap.get(field) ?? 0);
-  return { deletes: total('deletes'), overwrites: total('overwrites'), encrypted: total('encrypted') };
+  await ref.set(
+    { kind: 'wipe', day: dayOf(bucket), buckets: { [bucket]: increments }, expireAt: Timestamp.fromMillis(Date.now() + COUNTER_TTL_MS) }, { merge: true });
+  return bucketsOf((await ref.get()).data());
+}
+
+/** `tally`, and the totals of the bucket alone. */
+export async function count(key: string, bucket: string, add: WipeCounts): Promise<WipeCounts> {
+  const buckets = await tally(key, bucket, add);
+  return { deletes: numberIn(buckets, bucket, 'deletes'), overwrites: numberIn(buckets, bucket, 'overwrites'), encrypted: numberIn(buckets, bucket, 'encrypted') };
+}
+
+/**
+ * What a bucket raises with: its own count from the threshold on; from half of it on, the sum with the bucket before when that
+ * one did not raise (its numbers would be reported twice); undefined when neither reaches the threshold. Pure.
+ */
+export function judgedCount(buckets: Buckets, bucket: string, field: keyof WipeCounts, threshold: number): number | undefined {
+  const own = numberIn(buckets, bucket, field);
+  if (own >= threshold) return own;
+  if (own * 2 < threshold) return undefined;
+  const before = bucketBefore(bucket);
+  const sum = own + numberIn(buckets, before, field);
+  return sum >= threshold && judgedCount(buckets, before, field, threshold) === undefined ? sum : undefined;
 }
 
 /** True when the stored claim carries `token`. One that cannot be read is somebody else's. */
@@ -194,12 +233,13 @@ export async function release(id: string): Promise<void> {
 
 /** Records the activity `activityId` and raises its event. False when the raise failed for good. Never throws. */
 async function raise(
-  rule: RansomwareRuleId, w: Writer, c: WriteChange, activityId: string, deadline: number, total?: number,
+  rule: RansomwareRuleId, w: Writer, c: WriteChange, activityId: string, deadline: number, o: { total?: number; perDay?: boolean } = {},
 ): Promise<boolean> {
+  const { total, perDay } = o;
   const window = await windowStateAt(c.at, AUDIT_WINDOW_READ_MS);
   const details: Record<string, string> = {
     signal: rule, collection: c.collection, writer: w.label, authType: c.authType.slice(0, 32),
-    ...(window === 'none' ? {} : { window }),
+    ...(perDay ? { period: 'day' } : {}), ...(window === 'none' ? {} : { window }),
   };
   const who = w.uid ? { uid: w.uid } : { loginName: w.label };
   let pending = false; // recorded by an earlier try of the same finding, which may have marked it
@@ -211,7 +251,7 @@ async function raise(
   return raiseSurely({
     type: 'ransomware', tenants: [], subject: `${rule}:${w.label}`, rules: [rule], score: RANSOMWARE_RULE_SCORES[rule],
     activityKey: activityId, at: c.at, fields: { ...who, details }, ...(total === undefined ? {} : { count: total }),
-  }, { caller: CF_NAME, autoLock: window === 'none' && !w.mayBeOwn, deadline, pending });
+  }, { caller: CF_NAME, autoLock: window === 'none' && !w.mayBeOwn && !perDay, deadline, pending });
 }
 
 const COUNT_RULES: readonly { rule: RansomwareRuleId; field: keyof WipeCounts; threshold: number }[] = [
@@ -220,21 +260,39 @@ const COUNT_RULES: readonly { rule: RansomwareRuleId; field: keyof WipeCounts; t
   { rule: 'encryptedContent', field: 'encrypted', threshold: WIPE_THRESHOLDS.encrypted },
 ];
 
-/** W1–W3: counts the write and raises what it brought to a new step. */
+/** The buckets of the day; in its first hour with those of the day before, once a count needs them (from half its threshold on). */
+async function withDayBefore(key: string, bucket: string, buckets: Buckets, touched: typeof COUNT_RULES): Promise<Buckets> {
+  if (bucket.slice(8, 10) !== '00' || !touched.some((r) => numberIn(buckets, bucket, r.field) * 2 >= r.threshold)) return buckets;
+  try {
+    const day = dayOf(bucketBefore(`${dayOf(bucket)}000`));
+    return { ...bucketsOf((await dayDoc(key, day).get()).data()), ...buckets };
+  } catch (error) { // the count of the bucket alone still raises
+    logger.warn(`${CF_NAME}: reading the day before failed (${safeErrorCode(error)})`);
+    return buckets;
+  }
+}
+
+/** W1–W3: counts the write and raises what it brought to a new step, in its 10 minutes or (W1 only, never locks) on its day. */
 async function checkCounts(w: Writer, c: WriteChange, deadline: number): Promise<void> {
   const add = countsOf(c.before, c.after);
   const touched = COUNT_RULES.filter((r) => add[r.field] > 0);
   if (touched.length === 0) return;
   const bucket = bucketOf(c.at);
-  const totals = await count(w.key, bucket, add);
-  await Promise.all(touched.map(async ({ rule, field, threshold }) => {
-    const step = stepOf(totals[field], threshold);
+  const today = await tally(w.key, bucket, add);
+  const raiseOnce = async (rule: RansomwareRuleId, slot: string, total: number, threshold: number, perDay: boolean): Promise<void> => {
+    const step = stepOf(total, threshold);
     if (step < 0) return;
-    const id = `${rule}_${hash16(w.key)}_${bucket}_${step}`;
+    const id = `${rule}_${hash16(w.key)}_${slot}_${step}`;
     const claimId = `wipeClaim_${id}`;
     if (!await claim(claimId)) return;
-    if (!await raise(rule, w, c, `wipe_${id}`, deadline, totals[field])) await release(claimId);
-  }));
+    if (!await raise(rule, w, c, `wipe_${id}`, deadline, { total, perDay })) await release(claimId);
+  };
+  const buckets = await withDayBefore(w.key, bucket, today, touched);
+  const ofDay = add.deletes > 0 ? Object.keys(today).reduce((n, b) => n + numberIn(today, b, 'deletes'), 0) : 0;
+  await Promise.all([
+    ...touched.map(({ rule, field, threshold }) => raiseOnce(rule, bucket, judgedCount(buckets, bucket, field, threshold) ?? 0, threshold, false)),
+    raiseOnce('massWipe', dayOf(bucket), ofDay, WIPE_DAY_DELETES, true),
+  ]);
 }
 
 async function check(c: WriteChange, deadline: number): Promise<void> {

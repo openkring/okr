@@ -78,7 +78,10 @@ describe('pure helpers', () => {
     expect(writerOf('app_user', 'u1')).toEqual({ writer: 'u1', isUser: true });
     expect(writerOf('unknown', 'u1')).toEqual({ writer: 'u1', isUser: true });
     expect(writerOf('unknown', 'x@gmail.com')).toEqual({ writer: `unknown:${hash16('x@gmail.com')}`, isUser: false });
-    expect(writerOf('user', 'u1')).toEqual({ writer: 'user:u1', isUser: false });
+    expect(writerOf('user', 'u1')).toEqual({ writer: 'u1', isUser: true });
+    expect(writerOf('api_key', 'u1')).toEqual({ writer: 'u1', isUser: true });
+    expect(writerOf('user', 'x@example.ch')).toEqual({ writer: `user:${hash16('x@example.ch')}`, isUser: false });
+    expect(writerOf('api_key', undefined)).toEqual({ writer: 'api_key', isUser: false });
     expect(writerOf('service_account', 'sa@x')).toEqual({ writer: `service_account:${hash16('sa@x')}`, isUser: false });
     expect(writerOf('system', undefined)).toEqual({ writer: 'system', isUser: false });
   });
@@ -124,6 +127,12 @@ describe('securityUserWritten', () => {
     await handleUserWritten(ev({ uid: 'u2' }, { roles: {} }, { roles: { privileged: true } }, 'unknown', 'admin1'));
     expect(raised()[0]).toMatchObject({ rules: ['roleGrantPriv'], score: 60 });
     expect(raised()[0].fields.details).toMatchObject({ by: 'admin1', authType: 'unknown' });
+  });
+
+  it.each(['api_key', 'user'])('self-granted admin rights do not pass as harmless when the write carries %s', async (authType) => {
+    await handleUserWritten(ev({ uid: 'u2' }, { tenants: ['scs'], roles: {} }, { tenants: ['scs'], roles: { admin: true } }, authType, 'u2'));
+    expect(raised()[0].rules).toEqual(['roleGrantPriv', 'roleSelf']);
+    expect(raised()[0].score).toBeGreaterThan(0);
   });
 
   it('a candidate user without a users doc is still scored, and flagged', async () => {
@@ -244,6 +253,11 @@ describe('securityAddressWritten / securityBillWritten (IBAN changes)', () => {
     expect(a.details).toMatchObject({ ibanHash: ibanHashOf(RAW), collection: 'addresses', authType: 'app_user' });
     const stored = JSON.stringify(a);
     for (const raw of [RAW, 'CH9300762011623852957', 'CH5604835012345678009', '0076', '5295']) expect(stored).not.toContain(raw);
+  });
+
+  it.each(['api_key', 'user'])('keeps the uid of an end user written as %s, for the payment check', async (authType) => {
+    await handleAddressWritten(ev({ id: 'a1' }, bank('CH5604835012345678009'), bank(RAW), authType, 'admin1'));
+    expect(activities()[0]).toMatchObject({ type: 'bankDetailChange', uid: 'admin1' });
   });
 
   it('only reformatting the IBAN (spaces, case) records nothing', async () => {

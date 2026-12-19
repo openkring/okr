@@ -228,6 +228,36 @@ describe('securityAudit: findings', () => {
     expect(activity().ip).toBe('');
   });
 
+  const grant = (over: Entry) => entry({ serviceName: 'cloudresourcemanager.googleapis.com', methodName: 'SetIamPolicy', resourceName: 'projects/proj-test', ...over });
+  const added = { serviceData: { policyDelta: { bindingDeltas: [{ action: 'ADD', role: 'roles/editor', member: 'user:x@example.org' }] } } };
+
+  it.each<[string, Entry, boolean]>([
+    ['a project policy with its delta', grant(added), true],
+    ['a project policy without a delta', grant({}), false],
+    ['a service account', grant({ serviceName: 'iam.googleapis.com', methodName: 'google.iam.admin.v1.SetIAMPolicy', resourceName: 'projects/-/serviceAccounts/1' }), false],
+    ['a bucket', grant({ serviceName: 'storage.googleapis.com', methodName: 'storage.setIamPermissions', resourceName: 'projects/_/buckets/b' }), false],
+    ['a secret', grant({
+      serviceName: 'secretmanager.googleapis.com', methodName: 'google.cloud.secretmanager.v1.SecretManagerService.SetIamPolicy', resourceName: 'projects/1/secrets/S',
+    }), false],
+  ])('an IAM change of %s raises, lock %s', async (_n, e, autoLock) => {
+    await send(e);
+    expect(raised()[0]).toMatchObject({ type: 'ransomware', rules: ['iamChange'], score: 90 });
+    expect(options()[0]).toEqual({ autoLock });
+  });
+
+  it('App Check changed: raises outside a window, never locks, and is an activity only inside one', async () => {
+    const e = (insertId: string) => entry({
+      serviceName: 'firebaseappcheck.googleapis.com', methodName: 'google.firebase.appcheck.v1.ConfigService.UpdateService', resourceName: 'projects/1/services/firestore.googleapis.com',
+    }, { insertId });
+    await send(e('a'));
+    expect(raised()[0]).toMatchObject({ type: 'infraChange', rules: ['appCheckChange'], fields: { details: { enforcement: 'unknown' } } });
+    expect(options()[0]).toEqual({ autoLock: false });
+    openWindow('2026-12-18T11:45:00.000Z', '2026-12-18T11:55:00.000Z');
+    await send(e('b'));
+    expect(raised()).toHaveLength(1);
+    expect(ids()).toHaveLength(2);
+  });
+
   it('reads the trusted exporters and the canary bucket from the environment', async () => {
     vi.stubEnv('SECURITY_TRUSTED_EXPORTERS', `x@example.ch, ${ADMIN}`);
     vi.stubEnv('SECURITY_CANARY_BUCKET', 'decoy');
@@ -235,6 +265,77 @@ describe('securityAudit: findings', () => {
     expect(raised()).toEqual([]);
     await send(entry({ serviceName: 'storage.googleapis.com', methodName: 'storage.objects.get', resourceName: 'projects/_/buckets/decoy/objects/a' }));
     expect(raised()[0]).toMatchObject({ rules: ['canary'], score: 100 });
+  });
+});
+
+describe('securityAudit: heartbeat', () => {
+  const HEALTH = `${SecurityCountersCollection}/health`;
+  const read = (principal: string, object: string, methodName = 'storage.objects.get') => entry({
+    serviceName: 'storage.googleapis.com', methodName, resourceName: `projects/_/buckets/decoy${object}`, authenticationInfo: { principalEmail: principal },
+  });
+  beforeEach(() => vi.stubEnv('SECURITY_CANARY_BUCKET', 'decoy'));
+
+  it('notes when it saw the read of the sweep, and records nothing else', async () => {
+    db.seed(HEALTH, { sweepAt: 'x' });
+    await send(read(RUNTIME, '/objects/heartbeat'));
+    expect(db.dump(HEALTH)).toEqual({ sweepAt: 'x', auditAt: NOW.toISOString() });
+    expect(ids()).toEqual([]);
+    expect(raised()).toEqual([]);
+  });
+
+  it.each([
+    ['another object by our own account', RUNTIME, '/objects/decoy.pdf', 'storage.objects.get', false],
+    ['a listing by our own account', RUNTIME, '', 'storage.objects.list', false],
+    ['the heartbeat object by somebody else', ADMIN, '/objects/heartbeat', 'storage.objects.get', true],
+  ])('%s raises W9, lock %s', async (_n, principal, object, method, autoLock) => {
+    await send(read(principal, object, method));
+    expect(raised()[0]).toMatchObject({ rules: ['canary'], score: 100 });
+    expect(options()[0]).toEqual({ autoLock });
+    expect(db.dump(HEALTH)).toBeUndefined();
+  });
+
+  it('own account unknown: the heartbeat raises nothing', async () => {
+    vi.stubEnv('SECURITY_RUNTIME_SA', '');
+    await send(read(RUNTIME, '/objects/heartbeat'));
+    expect(raised()).toEqual([]);
+    await send(read(RUNTIME, '/objects/decoy.pdf'));
+    expect(raised()).toHaveLength(1);
+  });
+});
+
+describe('securityAudit: operator account disabled or deleted', () => {
+  const gone = (request: Entry, method = 'DeleteAccount') => entry({
+    serviceName: 'identitytoolkit.googleapis.com', methodName: `google.cloud.identitytoolkit.v1.AccountManagementService.${method}`, resourceName: 'projects/proj-test', request,
+  });
+  beforeEach(() => db.seed(`${UserCollection}/op1`, { tenants: ['bka'], personKey: 'pOp', roles: { admin: true } }));
+
+  it('raises credentialChanged for an operator, once, without the lock', async () => {
+    await send(gone({ localIds: ['u1', 'op1'] }, 'BatchDeleteAccounts'));
+    await send(gone({ localIds: ['u1', 'op1'] }, 'BatchDeleteAccounts'), 'm2');
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({
+      type: 'credentialChanged', subject: 'operatorAccountOff:op1', rules: ['operatorAccountOff'], score: 90, fields: { uid: 'op1', personKey: 'pOp', details: { principal: ADMIN } },
+    });
+    expect(options()[0]).toEqual({ autoLock: false });
+    expect(activity()).toMatchObject({ type: 'accountOff', uid: 'op1' });
+    expect(logged()).not.toContain('op1');
+  });
+
+  it.each([
+    ['a member', gone({ localId: 'u1' })], ['an entry that names nobody', gone({})],
+    ['a disabled member', gone({ localId: 'u1', disableUser: true }, 'SetAccountInfo')],
+  ])('%s: records and raises nothing', async (_n, e) => {
+    await send(e);
+    expect(ids()).toEqual([]);
+    expect(raised()).toEqual([]);
+  });
+
+  it('a raise that failed for good is done by a redelivery', async () => {
+    raiseMock.raise.mockRejectedValue(new Error('down'));
+    await sendFailing(gone({ localId: 'op1' }));
+    raiseMock.raise.mockReset().mockResolvedValue(undefined);
+    await send(gone({ localId: 'op1' }), 'm2');
+    expect(raised()).toHaveLength(1);
   });
 });
 

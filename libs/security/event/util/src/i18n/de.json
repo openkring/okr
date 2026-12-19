@@ -69,6 +69,7 @@
     "sweepDown": "Die regelmässige Prüfung läuft nicht mehr",
     "pushFailed": "Eine Sicherheitsmeldung kam nicht an",
     "overload": "Zu viele Vorgänge auf einmal, die Prüfung war unvollständig",
+    "auditDown": "Die Überwachung des Google-Projekts liefert keine Einträge mehr",
     "exportBurst": "Viele Exporte",
     "exportAfterSuspicious": "Export nach auffälliger Anmeldung",
     "exportForeign": "Export aus dem Ausland",
@@ -97,6 +98,7 @@
     "credentialMinted": "Neuer dauerhafter Zugang erstellt",
     "matrixNewNet": "Chat-Anmeldung über ein neues Netz",
     "vaultProbe": "Mehrere falsche Tresor-Passwörter",
+    "operatorAccountOff": "Das Login eines Betreibers ist gesperrt oder gelöscht",
     "deniedAdminCall": "Verweigerter Admin-Aufruf",
     "deniedBurst": "Viele verweigerte Aufrufe",
     "notFoundProbe": "Suche nach unbekannten Einträgen",
@@ -112,7 +114,8 @@
     "canary": "Auf einen Köder-Eintrag wurde zugegriffen",
     "rulesRelease": "Neue Zugriffsregeln wurden veröffentlicht",
     "functionDeploy": "Eine Funktion wurde ausserhalb einer Veröffentlichung geändert",
-    "secretChange": "Ein Geheimnis wurde ausserhalb einer Veröffentlichung geändert oder gelesen"
+    "secretChange": "Ein Geheimnis wurde ausserhalb einer Veröffentlichung geändert oder gelesen",
+    "appCheckChange": "Der Schutz der App vor fremden Zugriffen wurde geändert"
   },
   "page": {
     "title": "Sicherheit",

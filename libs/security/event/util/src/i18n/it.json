@@ -69,6 +69,7 @@
     "sweepDown": "Il controllo regolare non è più in funzione",
     "pushFailed": "Un avviso di sicurezza non è arrivato",
     "overload": "Troppe operazioni in una volta, il controllo è rimasto incompleto",
+    "auditDown": "La sorveglianza del progetto Google non fornisce più voci",
     "exportBurst": "Molte esportazioni",
     "exportAfterSuspicious": "Esportazione dopo un accesso insolito",
     "exportForeign": "Esportazione dall'estero",
@@ -97,6 +98,7 @@
     "credentialMinted": "Nuovo accesso permanente creato",
     "matrixNewNet": "Accesso alla chat da una nuova rete",
     "vaultProbe": "Più password della cassaforte errate",
+    "operatorAccountOff": "L'account di un gestore è bloccato o eliminato",
     "deniedAdminCall": "Chiamata di amministrazione rifiutata",
     "deniedBurst": "Molte chiamate rifiutate",
     "notFoundProbe": "Ricerca di voci sconosciute",
@@ -112,7 +114,8 @@
     "canary": "È stato aperto un elemento esca",
     "rulesRelease": "Sono state pubblicate nuove regole di accesso",
     "functionDeploy": "Una funzione è stata modificata al di fuori di una pubblicazione",
-    "secretChange": "Un segreto è stato modificato o letto al di fuori di una pubblicazione"
+    "secretChange": "Un segreto è stato modificato o letto al di fuori di una pubblicazione",
+    "appCheckChange": "La protezione dell'app da accessi estranei è stata modificata"
   },
   "page": {
     "title": "Sicurezza",

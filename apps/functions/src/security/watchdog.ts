@@ -4,11 +4,16 @@
 // | finding     | condition                                          | event | push | Sentry  |
 // | sweepDown   | `sweepAt` (else `watchedSince`) more than 30 min old | yes | yes  | error   |
 // | pushFailed  | `pushFailedAt` newer than the failure reported      | yes   | no   | error   |
+// | auditDown   | `auditAt` more than 30 min old, see below            | yes   | yes  | error   |
 // | overload    | `truncatedAt` newer than the one reported            | yes   | yes  | error   |
 // | sweepError  | `sweepError` not empty while `sweepAt` is fresh     | no    | no   | warning |
 //
 // While the sweep never wrote a valid `sweepAt`, its age counts from `watchedSince`: the time the watchdog
 // first found none, stored once. A valid `sweepAt` always wins over it.
+//
+// auditDown (the audit entries of the Google project no longer arrive, audit-heartbeat.ts) needs all of: SECURITY_CANARY_BUCKET is
+// set, an entry arrived before, the sweep is fresh (else sweepDown says it), and its series of heartbeats is older than 30 min too
+// (after a break the path needs a moment). Before the first entry it stays silent: the set-up is checked by hand then.
 //
 // A push cannot announce that pushes fail, and its text would be wrong once they work again, so
 // Sentry is the second channel. Each finding is reported at most once per 6 h 15; the window is claimed
@@ -23,6 +28,7 @@ import { SecurityCountersCollection } from '@okr/shared-models';
 import { safeErrorCode } from '../_shared/error-code';
 import { reportToSentry } from '../srv/sentry';
 import { recordActivity } from './activity';
+import { isFresh } from './audit-heartbeat';
 import { HEALTH_DOC_ID } from './operator-push';
 import { raiseAndNotify } from './raise-and-notify';
 
@@ -79,6 +85,16 @@ function plansOf(health: Record<string, unknown>, now: Date): Plan[] {
       finding: 'sweepDown', subject: 'securitySweep', push: true, level: 'error',
       message: hasSweep ? 'Security watchdog: the security sweep stopped running' : 'Security watchdog: the security sweep has not run yet',
       extra: hasSweep ? { sweepAgeMinutes: age } : { watchedMinutes: age },
+    });
+  }
+  const auditAt = text(health['auditAt']);
+  const heartbeatFrom = text(health['heartbeatFrom']);
+  if ((process.env['SECURITY_CANARY_BUCKET'] ?? '').trim() && sweepFresh && isTime(auditAt) && !isFresh(auditAt, now)
+    && isTime(heartbeatFrom) && !isFresh(heartbeatFrom, now)) {
+    plans.push({
+      finding: 'auditDown', subject: 'securityAudit', push: true, level: 'error',
+      message: 'Security watchdog: the audit log entries of the project no longer arrive',
+      extra: { auditAgeMinutes: minutesSince(auditAt, now) },
     });
   }
   const pushFailedAt = text(health['pushFailedAt']);
