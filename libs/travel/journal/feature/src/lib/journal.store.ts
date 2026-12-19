@@ -20,7 +20,7 @@ import {
 } from '@okr/travel-journal-data-access';
 import {
   BOOK_I18N_KEYS, BOOK_LABEL_MAX, journalPeriod, JournalFormModel, removableAuthorKeys, authorsWithout, bookLabelsOf, JournalBookI18n, bookPrintCandidates, entityStateKey, hasOthersSections, pagesOf, PRINT_FILL_LONG_PX, PRINT_FILL_SHORT_PX, FootprintFormModel, JOURNAL_I18N_KEYS, JournalI18n, FootprintView, footprintPosition, footprintsOf, ImageView, imagesOf, JournalState,
-  allPhotoFiles, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, isConflictCopyKey, originalOfCopy, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile,
+  allPhotoFiles, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, isConflictCopyKey, originalOfCopy, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, filesToCheckOnDevice,
   changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionClipKeys, sectionImageKeys, stripUndefined,
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
@@ -92,7 +92,7 @@ interface JournalStoreState {
   lockClock: number; // Date.now(), refreshed every LOCK_CLOCK_MS, so lockOf re-evaluates expiry
   webUpload: { done: number; total: number } | undefined; // browser photo upload in progress (spec 1.126 phase 3 §3)
   videoPreparing: boolean; // a video pick is converting (iPad plugin) or uploading/converting (browser); one at a time (phase 5)
-  presentVideos: Record<string, true>; // iPad: the `-video.mp4` files of the active journal that are on this device (phase 5)
+  presentFiles: Record<string, true>; // iPad: the 2048 px photo files and `-video.mp4` clips of the active journal that are on this device
   icebergsOn: boolean; // the «Eisberge» map overlay, per device (spec 2.122)
   icebergs: IcebergSnapshot | undefined; // the last snapshot: from getIcebergs, else the one this device stored
 }
@@ -145,7 +145,7 @@ const printFileOf = (imageKey: string): string => `${imageKey}-print.jpg`;
 const initialState: JournalStoreState = {
   ready: false, native: Capacitor.isNativePlatform(), error: '', changes: [], photoMode: 'all', hour: undefined, hourQueue: undefined, hourMinutesLeft: undefined, hourSpeed: undefined, safety: {}, safetyAt: 0, activeJournalKey: '', offlineLayers: {}, online: !isOffline(), google: {}, baseLayerId: '', bookPrints: NO_BOOK_PRINTS,
   webLoaded: false, bookExport: NO_BOOK_EXPORT, locks: {}, writeMinVersion: '', lockClock: 0, webUpload: undefined,
-  videoPreparing: false, presentVideos: {}, icebergsOn: false, icebergs: undefined,
+  videoPreparing: false, presentFiles: {}, icebergsOn: false, icebergs: undefined,
 };
 const LOCK_CLOCK_MS = 15_000;
 /** The trips behind a journal's tracks are compared again at most this often while the app stays open. */
@@ -559,15 +559,16 @@ export const JournalStore = signalStore(
     }
 
     /**
-     * iPad: which clips of the active journal are on this device. `fileUrl.url` builds a file URL whether the file
-     * exists or not, so the story page asks this set and shows the poster with «Video noch nicht geladen» until the
-     * mp4 arrives (Firebase download or P2P). Refreshed when the journal opens, after records or files were stored,
-     * and after an own pick.
+     * iPad: which 2048 px photos and clips of the active journal are on this device. `fileUrl.url` builds a file URL
+     * whether the file exists or not, so the story page (clips) and the section picker's `displayUrl` (photos) ask this
+     * set: a clip shows its poster with «Video noch nicht geladen», a photo its missing-photo frame, until the file
+     * arrives (Firebase download or P2P). Refreshed when the journal opens, after records or files were stored,
+     * and after an own import.
      */
-    async function refreshPresentVideos(): Promise<void> {
+    async function refreshPresentFiles(): Promise<void> {
       const journalKey = store.activeJournalKey();
       if (!store.native() || !journalKey) return;
-      const wanted = allPhotoFiles(imagesOf(store.journalState(), journalKey)).filter(isVideoFile);
+      const wanted = filesToCheckOnDevice(imagesOf(store.journalState(), journalKey));
       const present: Record<string, true> = {};
       try {
         for (const chunk of pagesOf(wanted, PRINT_CHUNK)) {
@@ -576,7 +577,7 @@ export const JournalStore = signalStore(
       } catch {
         return; // keep the last known set; the next trigger asks again
       }
-      if (store.activeJournalKey() === journalKey) patchState(store, { presentVideos: present });
+      if (store.activeJournalKey() === journalKey) patchState(store, { presentFiles: present });
     }
 
     /**
@@ -677,11 +678,11 @@ export const JournalStore = signalStore(
         },
         onRecordsStored: async () => {
           await reload();
-          void refreshPresentVideos();
+          void refreshPresentFiles();
         },
         onPhotosStored: () => {
           store.fileUrl.refresh();
-          void refreshPresentVideos();
+          void refreshPresentFiles();
         },
       };
     }
@@ -780,11 +781,11 @@ export const JournalStore = signalStore(
         photoFiles: () => allPhotoFiles(imagesOf(store.journalState(), journalKey)),
         onRecordsStored: async () => {
           await reload();
-          void refreshPresentVideos();
+          void refreshPresentFiles();
         },
         onPhotosStored: () => {
           store.fileUrl.refresh();
-          void refreshPresentVideos();
+          void refreshPresentFiles();
         },
         onLock: receiveLock,
         authorKeys: () => journalAuthorKeys(store.journalState(), journalKey, store.changes()),
@@ -1497,12 +1498,12 @@ export const JournalStore = signalStore(
         }
         void refreshTracks(journalKey);
         if (store.activeJournalKey() === journalKey) {
-          void refreshPresentVideos();
+          void refreshPresentFiles();
           await startLockWatch(journalKey); // restored at startup, or opened offline before
           return;
         }
-        patchState(store, { activeJournalKey: journalKey, presentVideos: {} });
-        void refreshPresentVideos();
+        patchState(store, { activeJournalKey: journalKey, presentFiles: {} });
+        void refreshPresentFiles();
         await store.db.setMeta(META_ACTIVE_JOURNAL, journalKey);
         await startPeers();
         await startLockWatch(journalKey);
@@ -1788,7 +1789,7 @@ export const JournalStore = signalStore(
           if (!(error instanceof JournalWriteSlow)) throw error;
           slow = true;
         }
-        if (kind === 'video') void refreshPresentVideos();
+        void refreshPresentFiles();
         return { imageKeys: picked.imageKeys, skipped: picked.skipped, slow };
       },
 

@@ -338,7 +338,7 @@ export class JournalStoryPage {
     if (section.type === 'video' && Array.isArray(properties['clips'])) {
       // iPad: a file URL is built whether the mp4 is here or not, so presence comes from the store (another author's clip
       // in «Nur hochladen», download pending); browser: the signed value '' marks a clip not uploaded yet
-      const present = this.store.presentVideos();
+      const present = this.store.presentFiles();
       const clipMissing = (videoPath: string) => (native ? !present[photoFileName(videoPath)] : this.fileUrl.isMissing(videoPath));
       clips = (properties['clips'] as ImageConfig[]).map((c) => images.get(c.label)).filter((i): i is ImageView => i?.videoPath !== undefined)
         .map((i) => {

@@ -55,3 +55,4 @@ export * from './lib/journal-schema.util';
 export * from './lib/journal-safety.util';
 export * from './lib/journal-hour.util';
 export * from './lib/journal-plan.validations';
+export * from './lib/journal-display-file.util';

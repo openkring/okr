@@ -215,14 +215,17 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
             }
             @case ('layout') {
               <ion-row>
-                <ion-col size="12" size-md="6">
-                  <ion-select [label]="i18n().hero_display_label()" labelPlacement="stacked" [value]="displayMode()"
-                              [disabled]="isReadOnly()" (ionChange)="onDisplayChange($event.detail.value)">
-                    @for (d of displayModes; track d) {
-                      <ion-select-option [value]="d">{{ displayLabels()[d] }}</ion-select-option>
-                    }
-                  </ion-select>
-                </ion-col>
+                <!-- the journal does not record «display»: a stored value stays as it is -->
+                @if (!journalMode()) {
+                  <ion-col size="12" size-md="6">
+                    <ion-select [label]="i18n().hero_display_label()" labelPlacement="stacked" [value]="displayMode()"
+                                [disabled]="isReadOnly()" (ionChange)="onDisplayChange($event.detail.value)">
+                      @for (d of displayModes; track d) {
+                        <ion-select-option [value]="d">{{ displayLabels()[d] }}</ion-select-option>
+                      }
+                    </ion-select>
+                  </ion-col>
+                }
                 <ion-col size="12" size-md="6">
                   <ion-select [label]="i18n().hero_height_label()" labelPlacement="stacked" [value]="heightMode()"
                               [disabled]="isReadOnly()" (ionChange)="onHeightModeChange($event.detail.value)">

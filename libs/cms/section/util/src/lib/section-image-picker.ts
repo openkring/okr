@@ -18,7 +18,8 @@ export interface SectionImagePicker {
   thumbnailUrl(image: ImageConfig): string;
   /**
    * The url a canvas draws the image from: the 2048 px file. '' when that file is not on this device or, in the
-   * browser, not uploaded yet; the caller then shows a placeholder frame.
+   * browser, not uploaded yet; the caller then shows a placeholder frame. Reactive: read in a computed, it
+   * updates when the file arrives.
    */
   displayUrl(image: ImageConfig): string;
 }

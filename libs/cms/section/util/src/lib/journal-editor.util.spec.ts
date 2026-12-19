@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ImageConfig, SectionModel, SectionType } from '@okr/shared-models';
 
+import { journalModeSectionFields } from './journal-mode.util';
 import {
   JOURNAL_GRAPHICAL_EDITORS, journalSectionResult, missingPhotoUrl, opensJournalCanvas, withDisplayUrls, withoutDisplayUrls,
 } from './journal-editor.util';
@@ -106,5 +107,24 @@ describe('journalSectionResult', () => {
     const result = journalSectionResult(opened, { ...opened, properties: { images: [] } } as unknown as SectionModel);
     expect((result.properties as unknown as Record<string, unknown>)['legacy']).toBe(1);
     expect((result as unknown as Record<string, unknown>)['roleNeeded']).toBe('admin');
+  });
+  describe('every property the journal form can write', () => {
+    it.each(['hero', 'article', 'album', 'video', 'map', 'track'] as const)('%s: an edit of each is kept, nothing else of the opened section changes', (type) => {
+      const fields = journalModeSectionFields(type);
+      const opened = section(type, { legacy: 1, display: 'banner', ...Object.fromEntries(fields.map((f) => [f, 'old'])) });
+      for (const field of fields) {
+        const edited = { ...opened, properties: { ...(opened.properties as object), [field]: 'new' } } as unknown as SectionModel;
+        const result = journalSectionResult(opened, edited).properties as unknown as Record<string, unknown>;
+        expect(result[field]).toBe('new');
+        expect(result['legacy']).toBe(1);
+        expect(result['display']).toBe('banner');
+        for (const other of fields.filter((f) => f !== field)) expect(result[other]).toBe('old');
+      }
+    });
+    it('a stored hero display survives an edit of the height', () => {
+      const opened = section('hero', { display: 'banner', height: 'tall' });
+      const edited = { ...opened, properties: { height: 'short' } } as unknown as SectionModel;   // the form leaves the others out
+      expect(journalSectionResult(opened, edited).properties).toEqual({ display: 'banner', height: 'short' });
+    });
   });
 });

@@ -5,7 +5,7 @@ import { SECTION_IMAGE_PICKER, SECTION_TRACK_PICKER, SectionImagePicker, Section
 import { IMAGE_CONFIG_SHAPE, ImageConfig } from '@okr/shared-models';
 import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
 import { JournalPhotoPickModal, PickablePhoto } from '@okr/travel-journal-ui';
-import { ImageView, MAX_VIDEOS_PER_BLOCK } from '@okr/travel-journal-util';
+import { displayableFile, ImageView, MAX_VIDEOS_PER_BLOCK } from '@okr/travel-journal-util';
 
 import { JournalFileUrlService } from './journal-file-url.service';
 import { JournalWebPhotos } from './journal-web-photos.service';
@@ -77,9 +77,8 @@ export class JournalSectionPicker implements SectionImagePicker {
 
   public displayUrl(image: ImageConfig): string {
     const path = this.images().get(image.label)?.path2048;
-    // the story page's `isMissing` rule: in the browser a file signed but not in the bucket yet has no url
-    if (!this.store.native() && this.fileUrl.isMissing(path)) return '';
-    return this.fileUrl.url(path);
+    const shown = displayableFile({ native: this.store.native(), path, present: this.store.presentFiles(), markedMissing: this.fileUrl.isMissing(path) });
+    return shown ? this.fileUrl.url(path) : '';
   }
 
   /** The stored reference of a journal image (see the class comment). */
