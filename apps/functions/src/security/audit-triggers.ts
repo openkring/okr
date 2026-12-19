@@ -215,7 +215,8 @@ export async function handleUserWritten(event: AuditWrittenEvent): Promise<void>
     const { added, removed } = rolesDiff(roles(before), roles(after));
     if (added.length === 0 && removed.length === 0) return;
     const uid = event.params['uid'] ?? '';
-    const writerUid = writerOf(authTypeOf(event), event.authId).isUser ? undefined : await roleWriterOf(uid, roles(before), roles(after));
+    const writerUid = writerOf(authTypeOf(event), event.authId).isUser
+      ? undefined : await roleWriterOf(uid, roles(after), event.data?.after.updateTime);
     await recordRoleChange({
       activityType: 'roleChange', eventType: 'roleChanged', isGroup: false, subject: uid, target: uid,
       tenantId: tenantOf(before, after), added, removed,

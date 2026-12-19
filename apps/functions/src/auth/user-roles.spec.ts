@@ -11,6 +11,7 @@ vi.mock('../security/admin-action', () => ({ recordAdminAction: async (a: Record
 
 import { getUserIndex } from '@okr/user-util';
 import { resetStepUpCache } from '../_shared/step-up';
+import { hash16 } from '../security/counters';
 import { handleSetUserRoles } from './user-roles';
 
 const NOW = new Date('2026-12-19T10:00:00.000Z');
@@ -162,13 +163,17 @@ describe('setUserRoles: what it writes', () => {
     expect(doc).toMatchObject({ firstName: 'Anna', loginEmail: 'a@example.ch', tenants: ['scs'] });
   });
 
-  it('leaves the admin behind for the trigger, for 10 minutes, without a uid in the id', async () => {
+  it('leaves the admin behind for the trigger, for 24 hours, in the commit of the roles and without the uid of the target', async () => {
     await call({ uid: 'u2', roles: { registered: true, memberAdmin: true } });
     const [marker] = markers();
     expect(markers()).toHaveLength(1);
-    expect(marker).toMatchObject({ by: 'admin1', rolesHash: expect.stringMatching(/^[0-9a-f]{16}$/) });
-    expect((marker?.['expireAt'] as { toMillis(): number }).toMillis()).toBe(NOW.getTime() + 600_000);
-    expect(db.ids('security-counters').some((id) => id.includes('u2'))).toBe(false);
+    expect(marker).toEqual({
+      target: hash16('u2'), by: 'admin1', rolesHash: expect.stringMatching(/^[0-9a-f]{16}$/), expireAt: expect.anything(),
+    });
+    expect((marker?.['expireAt'] as { toMillis(): number }).toMillis()).toBe(NOW.getTime() + 24 * 3_600_000);
+    const [note] = (await db.collection('security-counters').where('target', '==', hash16('u2')).get()).docs;
+    expect(note.id).toMatch(/^roleWriter_/);
+    expect(note.updateTime).toEqual((await db.doc('users/u2').get()).updateTime);
   });
 
   it('writes nothing when the roles stay the same', async () => {

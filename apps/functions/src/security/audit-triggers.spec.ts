@@ -94,17 +94,28 @@ describe('pure helpers', () => {
 });
 
 describe('securityUserWritten: a change through setUserRoles', () => {
-  const SA = ['service_account', 'sa@x'] as const;
+  type RoleFlags = Record<string, boolean>;
+  const SERVICE = `service_account:${hash16('sa@x')}`;
   const markerIds = () => db.ids('security-counters').filter((id) => id.startsWith('roleWriter_'));
-  const mark = (by: string, before: Record<string, boolean>, after: Record<string, boolean>, uid = 'u2') =>
-    db.runTransaction(async (tx) => markRoleWriter(tx as never, uid, before, after, by));
-  const change = (before: Record<string, boolean>, after: Record<string, boolean>, uid = 'u2', id?: string) =>
-    handleUserWritten(ev({ uid }, { tenants: ['scs'], roles: before }, { tenants: ['scs'], roles: after }, ...SA, id));
+  /** Writes the roles as a service account does, with the note of `by` in the same commit; the result delivers the event. */
+  const save = async (by: string | undefined, before: RoleFlags, after: RoleFlags, uid = 'u2', id?: string) => {
+    const ref = db.doc(`${UserCollection}/${uid}`);
+    await db.runTransaction(async (tx) => {
+      if (by) markRoleWriter(tx as never, uid, after, by);
+      tx.update(ref, { roles: after });
+    });
+    const event = ev({ uid }, { tenants: ['scs'], roles: before }, { tenants: ['scs'], roles: after }, 'service_account', 'sa@x', id);
+    Object.assign(event.data?.after ?? {}, { updateTime: (await ref.get()).updateTime });
+    return () => handleUserWritten(event);
+  };
+  const writers = () => raised().map((e) => (e.fields.details as Record<string, string>)['by']);
+
+  beforeEach(() => db.seed(`${UserCollection}/admin2`, { tenants: ['scs'], personKey: 'pb', roles: { admin: true } }));
 
   it('is judged with the admin as writer, once, and leaves the note to expire', async () => {
     vi.setSystemTime(NIGHT);
-    await mark('admin1', { registered: true }, { registered: true, privileged: true });
-    await change({ registered: true }, { privileged: true, registered: true });
+    const deliver = await save('admin1', { registered: true }, { registered: true, privileged: true });
+    await deliver();
     expect(raised()).toHaveLength(1);
     expect(raised()[0]).toMatchObject({ rules: ['roleGrantPriv', 'roleOffHours'], score: 83 });
     expect(raised()[0].fields.details).toMatchObject({ by: 'admin1', authType: 'service_account' });
@@ -114,68 +125,85 @@ describe('securityUserWritten: a change through setUserRoles', () => {
   });
 
   it('sees an admin who raises the own roles', async () => {
-    await mark('admin1', { admin: true }, { admin: true, treasurer: true }, 'admin1');
-    await change({ admin: true }, { admin: true, treasurer: true }, 'admin1');
+    await (await save('admin1', { admin: true }, { admin: true, treasurer: true }, 'admin1'))();
     expect(raised()[0].rules).toContain('roleSelf');
   });
 
-  it('without a note, or with the note of another change, the writer stays the service account', async () => {
-    await change({}, { privileged: true });
-    await mark('admin1', {}, { treasurer: true });
-    await change({}, { admin: true });
-    expect(raised().map((e) => [e.score, (e.fields.details as Record<string, string>)['by']]))
-      .toEqual([[0, `service_account:${hash16('sa@x')}`], [0, `service_account:${hash16('sa@x')}`]]);
-    expect(markerIds()).toHaveLength(1);
+  it('without a note the writer stays the service account', async () => {
+    await (await save(undefined, {}, { privileged: true }))();
+    expect(raised()[0].score).toBe(0);
+    expect(writers()).toEqual([SERVICE]);
   });
 
-  it('keeps two quick changes of one user apart, in whatever order the events come', async () => {
-    db.seed(`${UserCollection}/admin2`, { tenants: ['scs'], personKey: 'pb', roles: { admin: true } });
-    await mark('admin1', {}, { privileged: true });
-    await mark('admin2', { privileged: true }, { privileged: true, treasurer: true });
-    await change({ privileged: true }, { privileged: true, treasurer: true });
-    await change({}, { privileged: true });
-    expect(raised().map((e) => (e.fields.details as Record<string, string>)['by'])).toEqual(['admin2', 'admin1']);
+  it('the same change by a console or a script afterwards does not name the admin', async () => {
+    await (await save('admin1', {}, { privileged: true }))();
+    await (await save(undefined, { privileged: true }, {}))();
+    await (await save(undefined, {}, { privileged: true }))();
+    expect(writers()).toEqual(['admin1', SERVICE, SERVICE]);
   });
 
-  it('a grant, its removal and the same grant again are all judged with the admin, also when the events come late', async () => {
-    await mark('admin1', {}, { privileged: true });
-    await mark('admin1', { privileged: true }, {});
-    await mark('admin1', {}, { privileged: true });
-    await change({}, { privileged: true }, 'u2', 'e1');
-    await change({ privileged: true }, {}, 'u2', 'e2');
-    await change({}, { privileged: true }, 'u2', 'e3');
-    expect(activities().map((a) => (a.details as Record<string, string>)['by'])).toEqual(['admin1', 'admin1', 'admin1']);
+  it('two admins who make the same change are each named for their own', async () => {
+    const first = await save('admin1', {}, { privileged: true });
+    await save(undefined, { privileged: true }, {});
+    const second = await save('admin2', {}, { privileged: true });
+    await first();
+    await second();
+    expect(writers()).toEqual(['admin1', 'admin2']);
+  });
+
+  it('a grant, its removal and the same grant again keep their writers, in reverse order too', async () => {
+    const events = [
+      await save('admin1', {}, { privileged: true }, 'u2', 'e1'),
+      await save('admin2', { privileged: true }, {}, 'u2', 'e2'),
+      await save('admin1', {}, { privileged: true }, 'u2', 'e3'),
+    ];
+    for (const deliver of [...events].reverse()) await deliver();
+    expect(writers()).toEqual(['admin1', 'admin2', 'admin1']);
+    expect(markerIds()).toHaveLength(3);
+  });
+
+  it('the note of another user does not count', async () => {
+    await save('admin1', {}, { privileged: true }, 'admin2');
+    await (await save(undefined, {}, { privileged: true }))();
+    expect(writers()).toEqual([SERVICE]);
   });
 
   it('a note does not count for a write by a user', async () => {
-    await mark('admin1', {}, { privileged: true });
+    await save('admin1', {}, { privileged: true });
     await handleUserWritten(ev({ uid: 'u2' }, { tenants: ['scs'], roles: {} }, { tenants: ['scs'], roles: { privileged: true } }, 'app_user', 'u9'));
-    expect(raised()[0].fields.details).toMatchObject({ by: 'u9' });
+    expect(writers()).toEqual(['u9']);
     expect(markerIds()).toHaveLength(1);
   });
 
-  it('an expired note is none', async () => {
-    await mark('admin1', {}, { privileged: true });
-    vi.setSystemTime(new Date(NOW.getTime() + 11 * 60_000));
-    await change({}, { privileged: true });
-    expect(raised()[0]).toMatchObject({ score: 0 });
+  it('a late event still finds its note after 23 hours, not after 24', async () => {
+    const [late, tooLate] = [
+      await save('admin1', {}, { privileged: true }, 'u2', 'e1'), await save('admin1', { privileged: true }, { treasurer: true }, 'u2', 'e2'),
+    ];
+    vi.setSystemTime(new Date(NOW.getTime() + 23 * 3_600_000));
+    await late();
+    vi.setSystemTime(new Date(NOW.getTime() + 24 * 3_600_000));
+    await tooLate();
+    expect(writers()).toEqual(['admin1', SERVICE]);
   });
 
-  it('a failed read of the note records the change with the service account', async () => {
+  it('a deleted account has no update time and names the service account', async () => {
+    await save('admin1', {}, { privileged: true });
+    await handleUserWritten(ev({ uid: 'u2' }, { tenants: ['scs'], roles: { privileged: true } }, undefined, 'service_account', 'sa@x'));
+    expect(writers()).toEqual([SERVICE]);
+  });
+
+  it('a failed read of the notes records the change with the service account', async () => {
+    const deliver = await save('admin1', {}, { privileged: true });
     const real = db.collection.bind(db);
     vi.spyOn(db, 'collection').mockImplementation((name) => {
       const c = real(name);
-      const doc = c.doc.bind(c);
-      c.doc = (id?: string) => {
-        const ref = doc(id);
-        if (id?.startsWith('roleWriter_')) ref.get = async () => { throw new Error('down'); };
-        return ref;
-      };
+      if (name === 'security-counters') c.where = () => { throw new Error('down'); };
       return c;
     });
-    await change({}, { privileged: true });
-    expect(raised()[0]).toMatchObject({ score: 0 });
+    await expect(deliver()).resolves.toBeUndefined();
+    expect(writers()).toEqual([SERVICE]);
     expect(activities()).toHaveLength(1);
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('roleWriterOf: not read'));
   });
 });
 

@@ -17,12 +17,25 @@
 // — mock it with `FakeFieldPath` — keeps its segments literal), and fails when `data` lacks one, like the server.
 // `holdCommits(n)` makes the first n attempts wait at commit until all n have finished reading,
 // so a test can force a genuine interleaving.
+// Every commit (transaction, batch, single write) has its own `updateTime`, shared by all documents it writes. Unlike on
+// the server, a write that changes nothing gets a new one too.
 import { randomBytes } from 'node:crypto';
 
 type Data = Record<string, unknown>;
 type Op = '==' | '<' | '<=' | '>' | '>=' | 'in' | 'array-contains';
 
-interface Stored { data: Data; version: number }
+interface Stored { data: Data; version: number; updateTime: FakeUpdateTime }
+
+/** Stand-in for the `Timestamp` of a commit: later commits are greater, only the same commit is equal. */
+export class FakeUpdateTime {
+  private static last = 0;
+  public readonly seconds = 1_700_000_000;
+  private constructor(public readonly nanoseconds: number) {}
+  public static next(): FakeUpdateTime { return new FakeUpdateTime(++FakeUpdateTime.last * 1000); }
+  public isEqual(other: { seconds: number; nanoseconds: number }): boolean {
+    return this.seconds === other.seconds && this.nanoseconds === other.nanoseconds;
+  }
+}
 
 let versionSeq = 0;
 const nextVersion = (): number => ++versionSeq;
@@ -142,6 +155,7 @@ export class FakeDocSnapshot {
   ) {}
   public get id(): string { return this.ref.id; }
   public get exists(): boolean { return this.stored !== undefined; }
+  public get updateTime(): FakeUpdateTime | undefined { return this.stored?.updateTime; }
   public data(): Data | undefined { return this.stored ? cloneValue(this.stored.data) : undefined; }
   public get(field: string): unknown { return this.stored?.data[field]; }
 }
@@ -336,11 +350,11 @@ export class FakeFirestore {
 
   // ── internals ────────────────────────────────────────────────────────────
   public read(path: string): Stored | undefined { return this.docs.get(path); }
-  public write(path: string, data: Data, merge: boolean): void {
+  public write(path: string, data: Data, merge: boolean, updateTime = FakeUpdateTime.next()): void {
     const prev = this.docs.get(path);
     rejectUndefined(data, '');
     const next = applyWrite(prev?.data, data, merge);
-    this.docs.set(path, { data: next, version: nextVersion() });
+    this.docs.set(path, { data: next, version: nextVersion(), updateTime });
   }
   /** `set(data, { mergeFields })`: only the listed fields of `data` go over the stored doc. */
   public writeFields(path: string, data: Data, fields: MergeField[]): void {
@@ -360,7 +374,7 @@ export class FakeFirestore {
       dst[last] = src instanceof FakeFieldValue ? src.applyTo(dst[last])
         : isPlainObject(src) ? applyWrite(undefined, src, false) : cloneValue(src);
     }
-    this.docs.set(path, { data: out, version: nextVersion() });
+    this.docs.set(path, { data: out, version: nextVersion(), updateTime: FakeUpdateTime.next() });
   }
   public remove(path: string): void { this.docs.delete(path); }
   public children(collectionPath: string): [string, Stored][] {
@@ -371,17 +385,18 @@ export class FakeFirestore {
       .sort(([a], [b]) => compare(a, b));
   }
   public applyWrites(writes: TxWrite[]): void {
+    const updateTime = FakeUpdateTime.next();
     for (const w of writes) {
       if (w.kind === 'delete') this.remove(w.path);
       else if (w.kind === 'update') {
         const prev = this.read(w.path);
         if (!prev) throw new Error(`NOT_FOUND: ${w.path}`);
         rejectUndefined(w.data, '');
-        this.docs.set(w.path, { data: applyUpdate(prev.data, w.data), version: nextVersion() });
+        this.docs.set(w.path, { data: applyUpdate(prev.data, w.data), version: nextVersion(), updateTime });
       } else if (w.kind === 'create') {
         if (this.read(w.path)) throw new Error(`ALREADY_EXISTS: ${w.path}`);
-        this.write(w.path, w.data, false);
-      } else this.write(w.path, w.data, w.merge);
+        this.write(w.path, w.data, false, updateTime);
+      } else this.write(w.path, w.data, w.merge, updateTime);
     }
   }
 }

@@ -79,7 +79,7 @@ export async function handleSetUserRoles(request: CallableRequest<unknown>): Pro
     if (added.some((role) => (SENSITIVE_ROLES as readonly string[]).includes(role))) await requireFreshSignIn(request, CF_NAME);
 
     const roles = structureRoles(flattenRoles(mergeLockedRoles(requested, stored))); // true roles only
-    markRoleWriter(tx, uid, stored, roles, callerUid);
+    markRoleWriter(tx, uid, roles, callerUid);
     tx.update(targetRef, { ...withIndex(target, {}), roles });
     return true;
   });
