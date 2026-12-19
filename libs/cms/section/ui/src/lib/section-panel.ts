@@ -12,6 +12,8 @@ import { SectionConfiguration } from './section-configuration';
 
 /** the error names this panel shows at a field; an editor lists them as its own in `restErrors` */
 export const SECTION_PANEL_FIELDS = ['title', 'subTitle', 'intro', 'introPosition', 'roleNeeded', 'state', 'colSize', 'name', 'tags', 'notes'];
+/** the same for the travel journal (`journalMode`), where the panel shows only the title's errors */
+export const JOURNAL_SECTION_PANEL_FIELDS = ['title'];
 
 /**
  * «Abschnitt»: the section's own settings in the panel of every graphical section editor (button, hero, iframe, map, table, video,
@@ -37,16 +39,16 @@ export const SECTION_PANEL_FIELDS = ['title', 'subTitle', 'intro', 'introPositio
   template: `
     @let t = i18n();
     @if (!journalHero()) {
-    <div class="panel-head">
-      <h2>{{ title() || t.section_panel_title() }}</h2>
-      <ng-content select="[okrPanelHead]" />
-      @if (!journalMode()) {
-      <ion-button fill="clear" size="small" [title]="t.form_advanced_label()" [attr.aria-label]="t.form_advanced_label()"
-        [attr.aria-pressed]="showDetails()" (click)="showDetails.set(!showDetails())">
-        <ion-icon slot="icon-only" src="{{ (showDetails() ? 'toggle' : 'toggle-off') | svgIcon }}" aria-hidden="true" />
-      </ion-button>
-      }
-    </div>
+      <div class="panel-head">
+        <h2>{{ title() || t.section_panel_title() }}</h2>
+        <ng-content select="[okrPanelHead]" />
+        @if (!journalMode()) {
+          <ion-button fill="clear" size="small" [title]="t.form_advanced_label()" [attr.aria-label]="t.form_advanced_label()"
+            [attr.aria-pressed]="showDetails()" (click)="showDetails.set(!showDetails())">
+            <ion-icon slot="icon-only" src="{{ (showDetails() ? 'toggle' : 'toggle-off') | svgIcon }}" aria-hidden="true" />
+          </ion-button>
+        }
+      </div>
     }
     <ng-content select="[okrPanelErrors]" />
     <!-- title, subtitle and intro are typed on the canvas: their errors stand here -->
@@ -60,8 +62,8 @@ export const SECTION_PANEL_FIELDS = ['title', 'subTitle', 'intro', 'introPositio
       </div>
     }
     @if (!journalMode()) {
-    <okr-section-config part="appearance" [showIds]="showDetails()" [formData]="section()" (formDataChange)="set($event)"
-      [currentUser]="currentUser()" [roles]="roles()" [states]="states()" [showAdvanced]="true" [readOnly]="false" [i18n]="t" [errors]="fieldErrors()" />
+      <okr-section-config part="appearance" [showIds]="showDetails()" [formData]="section()" (formDataChange)="set($event)"
+        [currentUser]="currentUser()" [roles]="roles()" [states]="states()" [showAdvanced]="true" [readOnly]="false" [i18n]="t" [errors]="fieldErrors()" />
     } @else if (!journalHero()) {
       <okr-feedback-config [feedback]="section().feedback" (feedbackChange)="set({ ...section(), feedback: $event })"
         [showImages]="section().type === 'article'" [readOnly]="false" [i18n]="t" />
@@ -79,7 +81,7 @@ export const SECTION_PANEL_FIELDS = ['title', 'subTitle', 'intro', 'introPositio
 export class SectionPanel {
   // inputs
   public readonly section = model.required<SectionModel>();
-  /** every error of the section's suite; the panel shows those of `SECTION_PANEL_FIELDS` */
+  /** every error of the section's suite; the panel shows those of `SECTION_PANEL_FIELDS` (journal: `JOURNAL_SECTION_PANEL_FIELDS`) */
   public readonly errors = input<SectionErrors>({});
   public readonly currentUser = input<UserModel | undefined>();
   public readonly roles = input.required<CategoryListModel>();
@@ -96,7 +98,7 @@ export class SectionPanel {
   /** the journal's hero takes its title from the footprint and has no feedback of its own */
   protected readonly journalHero = computed(() => this.journalMode() && this.section().type === 'hero');
 
-  protected readonly fieldErrors = computed(() => pickErrors(this.errors(), SECTION_PANEL_FIELDS));
+  protected readonly fieldErrors = computed(() => pickErrors(this.errors(), this.journalMode() ? JOURNAL_SECTION_PANEL_FIELDS : SECTION_PANEL_FIELDS));
   protected readonly notesI18n = computed(() => ({ name: 'notes', label: this.i18n().notes_label(), placeholder: this.i18n().notes_placeholder() } as TextareaInputI18n));
 
   protected set(section: SectionModel): void {

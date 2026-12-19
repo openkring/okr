@@ -74,21 +74,21 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
     @switch (part()) {
       @case ('cover') {
         @if (!journalMode()) {
-        <!-- the variants of the background: built from HERO_VARIANTS, so a new one appears here without an edit (an unknown one shows its name) -->
-        <ion-card>
-          <ion-card-content>
-            <span class="field-label first">{{ t.hero_editor_variant_title() }}</span>
-            <div class="choices" role="radiogroup" [attr.aria-label]="t.hero_editor_variant_title()">
-              @for (v of variants; track v) {
-                <button type="button" class="choice" role="radio" [class.current]="v === variant()" [attr.aria-checked]="v === variant()" [disabled]="readOnly()" (click)="setVariant(v)">{{ variantLabels()[v] ?? v }}</button>
-              }
-            </div>
-            <okr-error-note [errors]="errorsFor('variant')" />
-          </ion-card-content>
-        </ion-card>
-        @if (variant() === 'zoom') {
-          <okr-hero-zoom-panel [config]="config()" (configChange)="emit($event)" [locations]="locations()" [errors]="errors()" [readOnly]="readOnly()" [i18n]="t" />
-        }
+          <!-- the variants of the background: built from HERO_VARIANTS, so a new one appears here without an edit (an unknown one shows its name) -->
+          <ion-card>
+            <ion-card-content>
+              <span class="field-label first">{{ t.hero_editor_variant_title() }}</span>
+              <div class="choices" role="radiogroup" [attr.aria-label]="t.hero_editor_variant_title()">
+                @for (v of variants; track v) {
+                  <button type="button" class="choice" role="radio" [class.current]="v === variant()" [attr.aria-checked]="v === variant()" [disabled]="readOnly()" (click)="setVariant(v)">{{ variantLabels()[v] ?? v }}</button>
+                }
+              </div>
+              <okr-error-note [errors]="errorsFor('variant')" />
+            </ion-card-content>
+          </ion-card>
+          @if (variant() === 'zoom') {
+            <okr-hero-zoom-panel [config]="config()" (configChange)="emit($event)" [locations]="locations()" [errors]="errors()" [readOnly]="readOnly()" [i18n]="t" />
+          }
         }
 
         <ion-card>
@@ -128,26 +128,26 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
         </ion-card>
 
         @if (!journalMode()) {
-        <ion-card>
-          <ion-card-content class="custom">
-            <ion-label>
-              <strong>{{ t.hero_editor_advanced_title() }}</strong>
-              <ion-note class="note">{{ t.hero_editor_advanced_helper() }}</ion-note>
-            </ion-label>
-            <ion-button fill="clear" size="small" [attr.aria-expanded]="advancedShown()" [attr.aria-label]="t.hero_editor_advanced_title()" (click)="advancedOpen.set(!advancedShown())">
-              <ion-icon slot="icon-only" src="{{ (advancedShown() ? 'chevron-up' : 'chevron-down') | svgIcon }}" aria-hidden="true" />
-            </ion-button>
-          </ion-card-content>
-          @if (advancedShown()) {
-            <ion-card-content>
-              <okr-number-input [i18n]="heightPxI18n()" [value]="heightPx()" (valueChange)="setHeightPx($event)"
-                [maxLength]="4" [integer]="true" [min]="1" [showHelper]="true" [readOnly]="readOnly()" />
-              <okr-text-input [i18n]="imgixI18n()" [value]="style().imgIxParams" (valueChange)="setStyle('imgIxParams', $event)"
-                [maxLength]="200" [readOnly]="readOnly()" [showHelper]="true" />
-              <okr-error-note [errors]="errorsFor('imgIxParams')" />
+          <ion-card>
+            <ion-card-content class="custom">
+              <ion-label>
+                <strong>{{ t.hero_editor_advanced_title() }}</strong>
+                <ion-note class="note">{{ t.hero_editor_advanced_helper() }}</ion-note>
+              </ion-label>
+              <ion-button fill="clear" size="small" [attr.aria-expanded]="advancedShown()" [attr.aria-label]="t.hero_editor_advanced_title()" (click)="advancedOpen.set(!advancedShown())">
+                <ion-icon slot="icon-only" src="{{ (advancedShown() ? 'chevron-up' : 'chevron-down') | svgIcon }}" aria-hidden="true" />
+              </ion-button>
             </ion-card-content>
-          }
-        </ion-card>
+            @if (advancedShown()) {
+              <ion-card-content>
+                <okr-number-input [i18n]="heightPxI18n()" [value]="heightPx()" (valueChange)="setHeightPx($event)"
+                  [maxLength]="4" [integer]="true" [min]="1" [showHelper]="true" [readOnly]="readOnly()" />
+                <okr-text-input [i18n]="imgixI18n()" [value]="style().imgIxParams" (valueChange)="setStyle('imgIxParams', $event)"
+                  [maxLength]="200" [readOnly]="readOnly()" [showHelper]="true" />
+                <okr-error-note [errors]="errorsFor('imgIxParams')" />
+              </ion-card-content>
+            }
+          </ion-card>
         }
       }
 

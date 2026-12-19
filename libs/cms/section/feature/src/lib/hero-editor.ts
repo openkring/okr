@@ -82,7 +82,7 @@ const JOURNAL_COVER_FIELDS: readonly string[] = journalHeroFieldsOf('cover').map
     .journal-hero okr-hero-section { display: block; }
     .journal-hero ::ng-deep ion-button { pointer-events: none; }
     .journal-hero.overlay-selected ::ng-deep .hero-overlay > * { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; border-radius: 4px; }
-    .add.selected { border: 2px solid var(--ion-color-primary); padding: 3px 9px; }
+    .journal-text.selected { border: 2px solid var(--ion-color-primary); padding: 3px 9px; }
     /* a scene hero as okr-hero-section draws it: the colours on the hero, the text and buttons on it, the layers along the bottom */
     .hero.scene { padding-bottom: 8vw; box-sizing: border-box; }
     .hero.scene .card { background: transparent; color: var(--scene-text, inherit); }
@@ -166,92 +166,92 @@ const JOURNAL_COVER_FIELDS: readonly string[] = journalHeroFieldsOf('cover').map
               <okr-hero-section [section]="shownSection()" [overlayText]="journal()?.overlayText" [chipIcon]="journal()?.chipIcon" />
             </div>
             <!-- always offered: with every line switched off there is no text left to click on -->
-            <button type="button" class="add scene-add" [class.selected]="selected() === 'overlay'" [attr.aria-pressed]="selected() === 'overlay'" (click)="select('overlay')">
+            <button type="button" class="add scene-add journal-text" [class.selected]="selected() === 'overlay'" [attr.aria-pressed]="selected() === 'overlay'" (click)="select('overlay')">
               {{ t.hero_editor_journal_overlay() }}
             </button>
           } @else {
-          <div class="hero-wrap">
-          <div class="hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [class.scene]="!!scene()" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
-            [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
-            [style.--scene-accent]="scene()?.colors?.accent ?? null" [style.--scene-accent-text]="scene()?.colors?.accentText ?? null"
-            [attr.aria-label]="t.hero_editor_canvas_cover()" [attr.aria-pressed]="selected() === 'cover'" (click)="selectBackground()" (keydown.enter)="onHeroEnter($event)">
-            @if (scene(); as scene) {
-              <okr-hero-scene [layers]="scene.layers" />
-            } @else if (hasCover()) {
-              <okr-img class="hero-image" [image]="config().hero" [imageStyle]="coverStyle()" />
-            } @else {
-              <div class="band" [style.background]="band()"></div>
-            }
-            <div class="card" (click)="$event.stopPropagation()">
-              @if (hasLogo()) {
-                <div class="logo-cell" role="button" tabindex="0" [class.selected]="selected() === 'logo'" [attr.aria-label]="t.hero_editor_canvas_logo()"
-                  [attr.aria-pressed]="selected() === 'logo'" (click)="select('logo')" (keydown.enter)="select('logo')">
-                  <okr-img [image]="config().logo" [imageStyle]="logoStyle()" />
-                </div>
-              } @else {
-                <button type="button" class="add" (click)="select('logo')"><ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addLogo() }}</button>
-              }
-              @if (introPosition() === 'above') {
-                <p class="intro-above" okrPlainEditable [value]="section().intro ?? ''" [placeholder]="t.article_editor_canvas_introPlaceholder()" (valueChange)="setText('intro', $event)" (focusin)="select('section')"></p>
-              }
-              <div class="title" okrPlainEditable [value]="section().title ?? ''" [placeholder]="t.article_editor_canvas_titlePlaceholder()" (valueChange)="setText('title', $event)" (focusin)="select('section')"></div>
-              <div class="subtitle" okrPlainEditable [value]="section().subTitle ?? ''" [placeholder]="t.article_editor_canvas_subTitlePlaceholder()" (valueChange)="setText('subTitle', $event)" (focusin)="select('section')"></div>
-              @if (introPosition() !== 'above') {
-                <p class="intro-below" okrPlainEditable [multiline]="true" [value]="section().intro ?? ''" [placeholder]="t.article_editor_canvas_introPlaceholder()" (valueChange)="setText('intro', $event)" (focusin)="select('section')"></p>
-              }
-              <!-- facts of the travel journal: written there, shown here as readers see them -->
-              @if (chips().length > 0) {
-                <div class="chips">@for (chip of chips(); track $index) { <span>{{ chip }}</span> }</div>
-              }
-              <div class="ctas">
-                @for (cta of ctas(); track $index; let i = $index) {
-                  <div class="cta" role="button" tabindex="0" [class.selected]="isButton(i)" [attr.aria-label]="buttonName(i)" [attr.aria-pressed]="isButton(i)"
-                    (click)="selectButton(i)" (keydown.enter)="selectButton(i)">
-                    <ion-button [color]="cta.style === 'secondary' ? 'secondary' : 'primary'" [fill]="cta.style === 'secondary' ? 'outline' : 'solid'" tabindex="-1">
-                      @if (cta.label.trim()) { {{ cta.label }} } @else { <span class="empty">{{ t.hero_editor_canvas_buttonPlaceholder() }}</span> }
-                    </ion-button>
-                  </div>
+            <div class="hero-wrap">
+              <div class="hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [class.scene]="!!scene()" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
+                [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
+                [style.--scene-accent]="scene()?.colors?.accent ?? null" [style.--scene-accent-text]="scene()?.colors?.accentText ?? null"
+                [attr.aria-label]="t.hero_editor_canvas_cover()" [attr.aria-pressed]="selected() === 'cover'" (click)="selectBackground()" (keydown.enter)="onHeroEnter($event)">
+                @if (scene(); as scene) {
+                  <okr-hero-scene [layers]="scene.layers" />
+                } @else if (hasCover()) {
+                  <okr-img class="hero-image" [image]="config().hero" [imageStyle]="coverStyle()" />
+                } @else {
+                  <div class="band" [style.background]="band()"></div>
                 }
-                @if (ctas().length < maxCtas) {
-                  <button type="button" class="add" (click)="addButton()"><ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.cta_add() }}</button>
+                <div class="card" (click)="$event.stopPropagation()">
+                  @if (hasLogo()) {
+                    <div class="logo-cell" role="button" tabindex="0" [class.selected]="selected() === 'logo'" [attr.aria-label]="t.hero_editor_canvas_logo()"
+                      [attr.aria-pressed]="selected() === 'logo'" (click)="select('logo')" (keydown.enter)="select('logo')">
+                      <okr-img [image]="config().logo" [imageStyle]="logoStyle()" />
+                    </div>
+                  } @else {
+                    <button type="button" class="add" (click)="select('logo')"><ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addLogo() }}</button>
+                  }
+                  @if (introPosition() === 'above') {
+                    <p class="intro-above" okrPlainEditable [value]="section().intro ?? ''" [placeholder]="t.article_editor_canvas_introPlaceholder()" (valueChange)="setText('intro', $event)" (focusin)="select('section')"></p>
+                  }
+                  <div class="title" okrPlainEditable [value]="section().title ?? ''" [placeholder]="t.article_editor_canvas_titlePlaceholder()" (valueChange)="setText('title', $event)" (focusin)="select('section')"></div>
+                  <div class="subtitle" okrPlainEditable [value]="section().subTitle ?? ''" [placeholder]="t.article_editor_canvas_subTitlePlaceholder()" (valueChange)="setText('subTitle', $event)" (focusin)="select('section')"></div>
+                  @if (introPosition() !== 'above') {
+                    <p class="intro-below" okrPlainEditable [multiline]="true" [value]="section().intro ?? ''" [placeholder]="t.article_editor_canvas_introPlaceholder()" (valueChange)="setText('intro', $event)" (focusin)="select('section')"></p>
+                  }
+                  <!-- facts of the travel journal: written there, shown here as readers see them -->
+                  @if (chips().length > 0) {
+                    <div class="chips">@for (chip of chips(); track $index) { <span>{{ chip }}</span> }</div>
+                  }
+                  <div class="ctas">
+                    @for (cta of ctas(); track $index; let i = $index) {
+                      <div class="cta" role="button" tabindex="0" [class.selected]="isButton(i)" [attr.aria-label]="buttonName(i)" [attr.aria-pressed]="isButton(i)"
+                        (click)="selectButton(i)" (keydown.enter)="selectButton(i)">
+                        <ion-button [color]="cta.style === 'secondary' ? 'secondary' : 'primary'" [fill]="cta.style === 'secondary' ? 'outline' : 'solid'" tabindex="-1">
+                          @if (cta.label.trim()) { {{ cta.label }} } @else { <span class="empty">{{ t.hero_editor_canvas_buttonPlaceholder() }}</span> }
+                        </ion-button>
+                      </div>
+                    }
+                    @if (ctas().length < maxCtas) {
+                      <button type="button" class="add" (click)="addButton()"><ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.cta_add() }}</button>
+                    }
+                  </div>
+                </div>
+                <!-- beside the card: the facts list («Kurzprofil») or a picture; not in the travel journal (its facts are the chips) -->
+                @if (chips().length === 0) {
+                  @if (facts().length > 0) {
+                    <div class="side" role="button" tabindex="0" [class.selected]="selected() === 'side'" [attr.aria-label]="t.hero_editor_canvas_side()"
+                      [attr.aria-pressed]="selected() === 'side'" (click)="selectSide($event)" (keydown.enter)="selectSide($event)">
+                      <dl>
+                        @for (fact of facts(); track $index) { <dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd> }
+                      </dl>
+                    </div>
+                  } @else if (hasSideImage()) {
+                    <div class="side picture" role="button" tabindex="0" [class.selected]="selected() === 'side'" [attr.aria-label]="t.hero_editor_canvas_side()"
+                      [attr.aria-pressed]="selected() === 'side'" (click)="selectSide($event)" (keydown.enter)="selectSide($event)">
+                      <okr-img [image]="config().sideImage!" [imageStyle]="logoStyle()" />
+                    </div>
+                  } @else {
+                    <button type="button" class="add side-add" (click)="selectSide($event)"><ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addSide() }}</button>
+                  }
                 }
               </div>
-            </div>
-            <!-- beside the card: the facts list («Kurzprofil») or a picture; not in the travel journal (its facts are the chips) -->
-            @if (chips().length === 0) {
-              @if (facts().length > 0) {
-                <div class="side" role="button" tabindex="0" [class.selected]="selected() === 'side'" [attr.aria-label]="t.hero_editor_canvas_side()"
-                  [attr.aria-pressed]="selected() === 'side'" (click)="selectSide($event)" (keydown.enter)="selectSide($event)">
-                  <dl>
-                    @for (fact of facts(); track $index) { <dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd> }
-                  </dl>
-                </div>
-              } @else if (hasSideImage()) {
-                <div class="side picture" role="button" tabindex="0" [class.selected]="selected() === 'side'" [attr.aria-label]="t.hero_editor_canvas_side()"
-                  [attr.aria-pressed]="selected() === 'side'" (click)="selectSide($event)" (keydown.enter)="selectSide($event)">
-                  <okr-img [image]="config().sideImage!" [imageStyle]="logoStyle()" />
-                </div>
-              } @else {
-                <button type="button" class="add side-add" (click)="selectSide($event)"><ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addSide() }}</button>
+              @if (scene()) {
+                <button type="button" class="scene-strip" [class.selected]="selected() === 'scene'" [attr.aria-label]="t.hero_editor_canvas_scene()"
+                [attr.aria-pressed]="selected() === 'scene'" (click)="select('scene')">{{ t.hero_editor_panel_scene() }}</button>
               }
+            </div>
+            <ion-note class="hint">{{ t.hero_editor_canvas_hint() }}</ion-note>
+            @if (!scene() && !hasCover()) {
+              <button type="button" class="add scene-add" (click)="select('cover')">
+                <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addCover() }}
+              </button>
             }
-          </div>
-          @if (scene()) {
-            <button type="button" class="scene-strip" [class.selected]="selected() === 'scene'" [attr.aria-label]="t.hero_editor_canvas_scene()"
-            [attr.aria-pressed]="selected() === 'scene'" (click)="select('scene')">{{ t.hero_editor_panel_scene() }}</button>
-          }
-          </div>
-          <ion-note class="hint">{{ t.hero_editor_canvas_hint() }}</ion-note>
-          @if (!scene() && !hasCover()) {
-            <button type="button" class="add scene-add" (click)="select('cover')">
-              <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addCover() }}
-            </button>
-          }
-          @if (!scene()) {
-            <button type="button" class="add scene-add" [class.selected]="selected() === 'scene'" (click)="select('scene')">
-              <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addScene() }}
-            </button>
-          }
+            @if (!scene()) {
+              <button type="button" class="add scene-add" [class.selected]="selected() === 'scene'" (click)="select('scene')">
+                <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addScene() }}
+              </button>
+            }
           }
         </div>
       </div>
@@ -481,9 +481,11 @@ export class HeroEditor {
     this.select(onText ? 'overlay' : 'cover');
   }
 
-  /** Enter on the hero itself selects the cover; on the text or a button inside it, it is theirs */
+  /** Enter on the hero itself selects what a click on it does; on the text or a button inside it, it is theirs */
   protected onHeroEnter(event: Event): void {
-    if (event.target === event.currentTarget) this.selectBackground();
+    if (event.target !== event.currentTarget) return;
+    if (this.journalMode()) this.select('cover'); // a stored scene has no settings in the journal
+    else this.selectBackground();
   }
 
   /** the background of a scene hero is its scene (the cover is ignored while a scene has layers), else the cover */
