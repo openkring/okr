@@ -57,6 +57,8 @@ const ALLOWLIST = [
   ['libs/subject/group/feature/src/lib/group.store.ts', 'creates new sections, reads none'],
   ['libs/travel/journal/', 'journal articles have no blocks'],
   ['apps/functions/src/journal/', 'journal articles have no blocks'],
+  ['libs/cms/section/util/src/lib/journal-article.util.ts', 'the journal editor: reads the stored text field to build its parts'],
+  ['libs/cms/section/util/src/lib/journal-editor.util.ts', 'takes the edited text field of a journal section; its result never has blocks'],
 ];
 
 const READ = [
