@@ -5,7 +5,10 @@ import {
   isPlausibleEmail,
   flattenEditableRoles,
   flattenRoles,
+  isRoleName,
   mergeLockedRoles,
+  rolesChange,
+  SENSITIVE_ROLES,
   structureRoles,
   convertUserToAuthForm,
   convertUserToDisplayForm,
@@ -242,5 +245,25 @@ describe('isPlausibleEmail', () => {
     for (const bad of ['', undefined, 'anna', 'anna@', '@seeclub.org', 'anna@seeclub', 'an na@seeclub.org', 'a@b@c.ch']) {
       expect(isPlausibleEmail(bad)).toBe(false);
     }
+  });
+});
+
+describe('role changes', () => {
+  describe('rolesChange', () => {
+    it('lists the true roles that come and go', () => {
+      expect(rolesChange({ registered: true, admin: true }, { registered: true, treasurer: true })).toEqual({ added: ['treasurer'], removed: ['admin'] });
+    });
+
+    it('reads a missing role, a false one and missing roles alike', () => {
+      expect(rolesChange({ registered: true, admin: false }, { registered: true })).toEqual({ added: [], removed: [] });
+      expect(rolesChange(undefined, { admin: true })).toEqual({ added: ['admin'], removed: [] });
+      expect(rolesChange({ admin: true }, undefined)).toEqual({ added: [], removed: ['admin'] });
+    });
+  });
+
+  it('isRoleName knows the roles and nothing inherited', () => {
+    for (const role of SENSITIVE_ROLES) expect(isRoleName(role)).toBe(true);
+    expect(isRoleName('uhuModerator')).toBe(true);
+    for (const name of ['superuser', '', 'constructor', '__proto__']) expect(isRoleName(name)).toBe(false);
   });
 });

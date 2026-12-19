@@ -34,7 +34,7 @@ import { sendEmailViaProvider } from './email-transport';
 import { tenantAppDomain } from './login-id';
 import { authAccountOf, confirmStepUp, stepUpCaller } from './step-up';
 import { atMost } from '../_shared/at-most';
-import { signInToken } from '../_shared/step-up';
+import { requireFreshSignIn, signInToken } from '../_shared/step-up';
 import { errorCode, safeErrorCode } from '../_shared/error-code';
 import { countAttempt } from '../security/counters';
 import { callerOriginOf, recordCredentialChange } from '../security/credential-change';
@@ -175,6 +175,7 @@ async function registerOptions(request: CallableRequest, data: PasskeyRequest) {
     logger.warn(`${CF_NAME}: registerOptions for users/${uid} outside its tenants (${tenantId})`);
     throw new HttpsError('permission-denied', 'Passkeys kannst du nur in deiner eigenen App einrichten.');
   }
+  await requireFreshSignIn(request, `${CF_NAME}:registerOptions`); // a passkey is a lasting way into the account
   const { rpId, origin } = await relyingParty(tenantId, requireString(data.rpId, 'rpId'), requireString(data.origin, 'origin'));
 
   const existing = await passkeys().where('uid', '==', uid).get();

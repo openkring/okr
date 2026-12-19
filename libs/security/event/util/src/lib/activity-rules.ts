@@ -11,7 +11,8 @@ export type AdminRuleId =
 export type StepUpRuleId = 'stepUpFailBurst';
 export type AdminAction =
   | 'impersonate' | 'setPassword' | 'createLogin' | 'updateLogin' | 'deleteLogin' | 'swapLoginEmail'
-  | 'setLoginId' | 'syncAccount' | 'resetMailByAdmin' | 'listUsers' | 'securityConfig';
+  | 'setLoginId' | 'syncAccount' | 'resetMailByAdmin' | 'listUsers' | 'securityConfig'
+  | 'setUserRoles'; // only its refusals: the users trigger judges the change itself
 
 export type ActivityRuleId = ExportRuleId | RoleRuleId | CredentialRuleId | AdminRuleId | StepUpRuleId;
 

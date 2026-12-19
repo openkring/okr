@@ -9,6 +9,8 @@ import { PasskeyService, PreparedRegistration } from '@okr/auth-data-access';
 import { AUTH_I18N_KEYS, passkeyErrorKind } from '@okr/auth-util';
 import { confirm, createActionSheetButton, createActionSheetOptions, okrPrompt, showToast } from '@okr/shared-util-angular';
 
+import { StepUpRunner } from './step-up-runner.service';
+
 const MAX_LABEL = 40;
 /** A prepared challenge lives 5 minutes on the server; stop using it a little earlier. */
 const PREPARED_MAX_AGE_MS = 240_000;
@@ -30,6 +32,7 @@ export const PasskeyStore = signalStore(
     alertController: inject(AlertController),
     toastController: inject(ToastController),
     actionSheetController: inject(ActionSheetController),
+    stepUp: inject(StepUpRunner),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(AUTH_I18N_KEYS),
@@ -37,13 +40,25 @@ export const PasskeyStore = signalStore(
   withMethods((store) => {
     let prepared: { options: PreparedRegistration; at: number } | undefined;
 
-    /** Best effort: without prepared options, register() fetches them after the tap. */
+    /** Best effort and quiet: it never opens the step-up dialog. Without prepared options, add() fetches them after the tap. */
     const prepareAdd = async (): Promise<void> => {
       try {
         prepared = { options: await store.passkeyService.prepareRegistration(), at: Date.now() };
       } catch {
         prepared = undefined;
       }
+    };
+
+    /**
+     * The options, fetched after the tap. The server may ask for a fresh sign-in (spec 1.228); the dialog then uses up the
+     * tap that the browser wants right before it creates a passkey, so another tap follows. `undefined`: cancelled.
+     */
+    const fetchOptions = async (): Promise<PreparedRegistration | undefined> => {
+      let calls = 0;
+      const options = await store.stepUp.run(() => { calls++; return store.passkeyService.prepareRegistration(); });
+      if (!options || calls === 1) return options;
+      const isConfirmed = await confirm(store.alertController, store.i18n.passkey_confirmed(), store.i18n.ok(), store.i18n.cancel(), true);
+      return isConfirmed ? options : undefined;
     };
 
     /** `quiet`: the initial load on every profile visit must not toast when offline or the function is unreachable. */
@@ -111,9 +126,11 @@ export const PasskeyStore = signalStore(
       prepareAdd,
 
       async add(): Promise<void> {
-        const options = prepared && Date.now() - prepared.at < PREPARED_MAX_AGE_MS ? prepared.options : undefined;
+        const ready = prepared && Date.now() - prepared.at < PREPARED_MAX_AGE_MS ? prepared.options : undefined;
         prepared = undefined;
         try {
+          const options = ready ?? await fetchOptions();
+          if (!options) return;
           await store.passkeyService.register(options);
           await showToast(store.toastController, store.i18n.passkey_added());
           await reload();

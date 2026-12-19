@@ -18,6 +18,7 @@
 const AUTH_ADMIN_OPS = [
   'createCustomToken', 'createFirebaseUser', 'getUidByEmail', 'getFirebaseUser', 'setPassword', 'updateFirebaseUser',
   'listFirebaseUsers', 'listBkUsers', 'deleteFirebaseAuthUser', 'swapLoginEmail', 'setLoginId', 'syncPersonAccount',
+  'setUserRoles',
 ] as const;
 
 const AUTH_CALLABLES = [

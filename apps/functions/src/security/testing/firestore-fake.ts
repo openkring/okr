@@ -12,7 +12,7 @@
 // is modelled the same way: it reruns until its reads were not changed underneath it.
 // Writes understand nested maps (`set(..., { merge: true })` merges them key by key, like the server)
 // and the `FieldValue` sentinels `increment`, `arrayUnion` and `delete` — mock `FieldValue` with `FakeFieldValue`.
-// An `update` key with a dot (`details.observeOnly`) is a field path into nested maps, like the server.
+// An `update` replaces the whole value of each field it names; a key with a dot (`details.observeOnly`) is a path into nested maps.
 // A doc `set(data, { mergeFields })` writes only the listed fields (strings are dotted paths, a `FieldPath`
 // — mock it with `FakeFieldPath` — keeps its segments literal), and fails when `data` lacks one, like the server.
 // `holdCommits(n)` makes the first n attempts wait at commit until all n have finished reading,
@@ -105,17 +105,23 @@ function applyWrite(prev: Data | undefined, incoming: Data, merge: boolean): Dat
   return out;
 }
 
-/** An update's dotted keys (`details.observeOnly`) as nested maps: the server reads them as field paths. */
-function nestDottedKeys(data: Data): Data {
-  const out: Data = {};
-  for (const [k, v] of Object.entries(data)) {
-    const segs = k.split('.');
+/**
+ * What an `update` leaves behind, like the server: every key is a field path whose whole value is replaced. So a map given
+ * as a value drops the keys it does not name, and a dotted key (`details.observeOnly`) changes only that one field.
+ */
+function applyUpdate(prev: Data, incoming: Data): Data {
+  const out = cloneValue(prev);
+  for (const [path, v] of Object.entries(incoming)) {
+    const segs = path.split('.');
     let dst = out;
     for (const seg of segs.slice(0, -1)) {
       if (!isPlainObject(dst[seg])) dst[seg] = {};
       dst = dst[seg] as Data;
     }
-    dst[segs[segs.length - 1]] = v;
+    const last = segs[segs.length - 1];
+    if (v instanceof FakeFieldValue && v.kind === 'delete') delete dst[last];
+    else if (v instanceof FakeFieldValue) dst[last] = v.applyTo(dst[last]);
+    else dst[last] = isPlainObject(v) ? applyWrite(undefined, v, false) : cloneValue(v);
   }
   return out;
 }
@@ -160,8 +166,7 @@ export class FakeDocRef {
     this.db.write(this.path, data, false);
   }
   public async update(data: Data): Promise<void> {
-    if (!this.db.read(this.path)) throw new Error(`NOT_FOUND: ${this.path}`);
-    this.db.write(this.path, nestDottedKeys(data), true);
+    this.db.applyWrites([{ kind: 'update', path: this.path, data }]);
   }
   public async delete(): Promise<void> { this.db.remove(this.path); }
 }
@@ -369,8 +374,10 @@ export class FakeFirestore {
     for (const w of writes) {
       if (w.kind === 'delete') this.remove(w.path);
       else if (w.kind === 'update') {
-        if (!this.read(w.path)) throw new Error(`NOT_FOUND: ${w.path}`);
-        this.write(w.path, nestDottedKeys(w.data), true);
+        const prev = this.read(w.path);
+        if (!prev) throw new Error(`NOT_FOUND: ${w.path}`);
+        rejectUndefined(w.data, '');
+        this.docs.set(w.path, { data: applyUpdate(prev.data, w.data), version: nextVersion() });
       } else if (w.kind === 'create') {
         if (this.read(w.path)) throw new Error(`ALREADY_EXISTS: ${w.path}`);
         this.write(w.path, w.data, false);

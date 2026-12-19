@@ -18,6 +18,7 @@ import { findUserByLoginId, syntheticAddressFree, tenantAppDomain } from './logi
 import { loadTenantUser, restoreAuthEmail, withIndex } from './tenant-user';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { requireFreshSignIn } from '../_shared/step-up';
 const REGION = 'europe-west6';
 const LOGIN_ID_TAKEN = 'Diesen Benutzernamen gibt es schon.';
 
@@ -68,6 +69,8 @@ export async function handleSwapLoginEmail(request: CallableRequest<any>) {
   if (!(await syntheticAddressFree(appDomain, String(holder.data()?.['personKey'] ?? ''), holderUid)(holderLoginId))) {
     throw new HttpsError('already-exists', 'Der Benutzername des ersten Kontos ist als Anmelde-Adresse schon vergeben. Gib ihm zuerst einen anderen Benutzernamen.');
   }
+
+  await requireFreshSignIn(request, CF_NAME);
 
   // 1. free the real email (signs the holder out once), 2. give it to the newcomer.
   // Every step that completed is recorded so the rollback undoes exactly those — never leaving the real
@@ -128,6 +131,8 @@ export async function handleSetLoginId(request: CallableRequest<any>) {
   if (!(await syntheticAddressFree(appDomain, String(user.data()?.['personKey'] ?? ''), uid)(loginId))) {
     throw new HttpsError('already-exists', LOGIN_ID_TAKEN);
   }
+
+  await requireFreshSignIn(request, CF_NAME);
 
   const authEmail = (await getAuth().getUser(uid)).email ?? '';
   if (isSyntheticLoginEmail(authEmail)) {

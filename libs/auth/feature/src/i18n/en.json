@@ -122,6 +122,7 @@
     "intro": "With a passkey you sign in using face recognition, a fingerprint or your device PIN – no password needed.",
     "add": "Add passkey",
     "added": "Passkey added.",
+    "confirmed": "Confirmed. Add the passkey now?",
     "unavailable": "Passkeys are not available on this device.",
     "exists": "This device already has a passkey for your account.",
     "synced": "synced",

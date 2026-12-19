@@ -31,6 +31,7 @@ import {
   handleUserWritten, rolesDiff, writerOf, zurichHourOf,
 } from './audit-triggers';
 import { massMailingIdOf } from './mailing-check';
+import { markRoleWriter } from './role-writer';
 import { ibanHashOf } from './payment-check';
 import type { AuditCreatedEvent, AuditWrittenEvent } from './audit-triggers';
 
@@ -89,6 +90,83 @@ describe('pure helpers', () => {
   it('zurichHourOf follows CET and CEST', () => {
     expect(zurichHourOf(NIGHT)).toBe(23);
     expect(zurichHourOf(new Date('2026-07-01T04:00:00.000Z'))).toBe(6);
+  });
+});
+
+describe('securityUserWritten: a change through setUserRoles', () => {
+  const SA = ['service_account', 'sa@x'] as const;
+  const markerIds = () => db.ids('security-counters').filter((id) => id.startsWith('roleWriter_'));
+  const mark = (by: string, before: Record<string, boolean>, after: Record<string, boolean>, uid = 'u2') =>
+    db.runTransaction(async (tx) => markRoleWriter(tx as never, uid, before, after, by));
+  const change = (before: Record<string, boolean>, after: Record<string, boolean>, uid = 'u2', id?: string) =>
+    handleUserWritten(ev({ uid }, { tenants: ['scs'], roles: before }, { tenants: ['scs'], roles: after }, ...SA, id));
+
+  it('is judged with the admin as writer, once, and uses the note up', async () => {
+    vi.setSystemTime(NIGHT);
+    await mark('admin1', { registered: true }, { registered: true, privileged: true });
+    await change({ registered: true }, { privileged: true, registered: true });
+    expect(raised()).toHaveLength(1);
+    expect(raised()[0]).toMatchObject({ rules: ['roleGrantPriv', 'roleOffHours'], score: 83 });
+    expect(raised()[0].fields.details).toMatchObject({ by: 'admin1', authType: 'service_account' });
+    expect(activities()).toHaveLength(1);
+    expect(activities()[0].details).toMatchObject({ by: 'admin1' });
+    expect(markerIds()).toEqual([]);
+  });
+
+  it('sees an admin who raises the own roles', async () => {
+    await mark('admin1', { admin: true }, { admin: true, treasurer: true }, 'admin1');
+    await change({ admin: true }, { admin: true, treasurer: true }, 'admin1');
+    expect(raised()[0].rules).toContain('roleSelf');
+  });
+
+  it('without a note, or with the note of another change, the writer stays the service account', async () => {
+    await change({}, { privileged: true });
+    await mark('admin1', {}, { treasurer: true });
+    await change({}, { admin: true });
+    expect(raised().map((e) => [e.score, (e.fields.details as Record<string, string>)['by']]))
+      .toEqual([[0, `service_account:${hash16('sa@x')}`], [0, `service_account:${hash16('sa@x')}`]]);
+    expect(markerIds()).toHaveLength(1);
+  });
+
+  it('keeps two quick changes of one user apart, in whatever order the events come', async () => {
+    db.seed(`${UserCollection}/admin2`, { tenants: ['scs'], personKey: 'pb', roles: { admin: true } });
+    await mark('admin1', {}, { privileged: true });
+    await mark('admin2', { privileged: true }, { privileged: true, treasurer: true });
+    await change({ privileged: true }, { privileged: true, treasurer: true });
+    await change({}, { privileged: true });
+    expect(raised().map((e) => (e.fields.details as Record<string, string>)['by'])).toEqual(['admin2', 'admin1']);
+    expect(markerIds()).toEqual([]);
+  });
+
+  it('a note does not count for a write by a user', async () => {
+    await mark('admin1', {}, { privileged: true });
+    await handleUserWritten(ev({ uid: 'u2' }, { tenants: ['scs'], roles: {} }, { tenants: ['scs'], roles: { privileged: true } }, 'app_user', 'u9'));
+    expect(raised()[0].fields.details).toMatchObject({ by: 'u9' });
+    expect(markerIds()).toHaveLength(1);
+  });
+
+  it('an expired note is none', async () => {
+    await mark('admin1', {}, { privileged: true });
+    vi.setSystemTime(new Date(NOW.getTime() + 11 * 60_000));
+    await change({}, { privileged: true });
+    expect(raised()[0]).toMatchObject({ score: 0 });
+  });
+
+  it('a failed read of the note records the change with the service account', async () => {
+    const real = db.collection.bind(db);
+    vi.spyOn(db, 'collection').mockImplementation((name) => {
+      const c = real(name);
+      const doc = c.doc.bind(c);
+      c.doc = (id?: string) => {
+        const ref = doc(id);
+        if (id?.startsWith('roleWriter_')) ref.get = async () => { throw new Error('down'); };
+        return ref;
+      };
+      return c;
+    });
+    await change({}, { privileged: true });
+    expect(raised()[0]).toMatchObject({ score: 0 });
+    expect(activities()).toHaveLength(1);
   });
 });
 

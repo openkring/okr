@@ -195,7 +195,7 @@ export const stepUp = StepUp.stepUp;
 // email from one account to another (the swap), and change a Benutzername on purpose.
 export const swapLoginEmail = LoginIdAdmin.swapLoginEmail;
 export const setLoginId = LoginIdAdmin.setLoginId;
-// authAdmin: one router callable for the 12 auth admin callables above (createCustomToken … deleteFirebaseAuthUser,
+// authAdmin: one router callable for setUserRoles and the 12 auth admin callables above (createCustomToken … deleteFirebaseAuthUser,
 // syncPersonAccount, swapLoginEmail, setLoginId), which stay as aliases (TOC 3.41 A5)
 export const authAdmin = AuthAdmin.authAdmin;
 

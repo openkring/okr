@@ -1,6 +1,6 @@
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 
-import { FirebaseUserModel } from '@okr/shared-models';
+import { FirebaseUserModel, Roles } from '@okr/shared-models';
 import { isAuthUserNotFound } from '@okr/user-util';
 import { activeFirebaseApp } from '@okr/shared-config';
 
@@ -8,6 +8,9 @@ import { activeFirebaseApp } from '@okr/shared-config';
  * The account callables behind the «Benutzer & Zugänge» row actions (spec 1.101 phase 4). Moved
  * here from the former AOC pages «User Accounts» / «Berechtigungen» (and @okr/aoc-util) with
  * their payloads unchanged; every one of them is admin-only on the server.
+ *
+ * setPassword, updateFirebaseUser (another email), setLoginId, swapLoginEmail, createCustomToken and setUserRoles (a new
+ * sensitive role) can answer `reauth-required` (spec 1.228): call them through `StepUpRunner.run` (@okr/auth-feature).
  */
 
 function functions(useEmulators = false) {
@@ -75,8 +78,18 @@ export async function swapLoginEmail(holderUid: string, newcomerUid: string): Pr
 }
 
 /** Sets a password without a reset mail (the admin then knows it — avoid where possible). */
-export async function setPassword(uid: string, password: string, useEmulators = false): Promise<void> {
+export async function setPassword(uid: string, password: string, useEmulators = false): Promise<true> {
   await authAdminOp<{ uid: string; password: string }, unknown>('setPassword', useEmulators)({ uid, password });
+  return true;
+}
+
+/**
+ * Replaces the roles of a user (spec 1.228). The only way to grant or take away admin, privileged, treasurer or auditor:
+ * the rules refuse a client write of these.
+ */
+export async function setUserRoles(uid: string, roles: Roles): Promise<true> {
+  await authAdminOp<{ uid: string; roles: Roles }, { ok: true }>('setUserRoles')({ uid, roles });
+  return true;
 }
 
 /**
@@ -100,16 +113,17 @@ export async function getFirebaseUser(uid: string): Promise<FirebaseUserModel | 
 }
 
 /** Saves a Firebase login as is (it must be complete); the callable's message carries the reason on failure. */
-export async function updateFirebaseUser(fbUser: FirebaseUserModel, useEmulators = false): Promise<void> {
+export async function updateFirebaseUser(fbUser: FirebaseUserModel, useEmulators = false): Promise<true> {
   if (fbUser.phone?.length === 0) fbUser.phone = undefined;
   if (fbUser.photoUrl?.length === 0) fbUser.photoUrl = undefined;
   await authAdminOp<FirebaseUserModel, unknown>('updateFirebaseUser', useEmulators)(fbUser);
+  return true;
 }
 
 /** A custom token to sign in as `uid` (impersonation). */
 export async function createCustomToken(uid: string, useEmulators = false): Promise<string> {
-  const result = await authAdminOp<{ uid: string }, string>('createCustomToken', useEmulators)({ uid });
-  return result.data;
+  const result = await authAdminOp<{ uid: string }, { success: boolean; token: string }>('createCustomToken', useEmulators)({ uid });
+  return result.data.token;
 }
 
 /** Creates (or confirms) the person's Matrix account. */

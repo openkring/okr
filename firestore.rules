@@ -728,9 +728,10 @@ service cloud.firestore {
       // tenant, admin create needs a single-tenant caller and a single own tenant, admin
       // update/delete need every tenant of the doc to be the caller's, and update never changes
       // `tenants`. Tenant moves happen server-side (Admin SDK) only.
-      function uhuModeratorRoleUnchanged() {
+      function lockedRoles() { return ['uhuModerator', 'admin', 'privileged', 'treasurer', 'auditor']; }
+      function lockedRolesUnchanged() {
         return !request.resource.data.get('roles', {}).diff(resource.data.get('roles', {})).affectedKeys()
-                  .hasAny(['uhuModerator']);
+                  .hasAny(lockedRoles());
       }
       function singleOwnTenant(data) {
         return data.tenants.size() == 1 && callerTenants().size() == 1
@@ -754,7 +755,7 @@ service cloud.firestore {
       allow create: if (signedIn() && request.resource.data.get('loginId', '') == ''
                     && isAdmin() && canWriteTenant(request.resource.data)
                     && singleOwnTenant(request.resource.data)
-                    && !('uhuModerator' in request.resource.data.get('roles', {}))) && writesOpen();
+                    && !request.resource.data.get('roles', {}).keys().hasAny(lockedRoles())) && writesOpen();
 
       // Update your own doc but NOT roles / tenants / personKey / loginId / loginEmail;
       // admins may update users of their own tenant only (both before and after the
@@ -764,7 +765,8 @@ service cloud.firestore {
       // spec 1.158: `activeTripKey` is written by the trips trigger only (client writes strip it).
       // spec 1.188 Q2: roles.uhuModerator is written by the operator's setUhuModerator callable only (Admin SDK);
       // no client — the user, a tenant admin, the operator in the app — adds, changes or removes it.
-      allow update: if (signedIn() && loginIdentityUnchanged() && uhuModeratorRoleUnchanged() && (
+      // spec 1.228: the other lockedRoles() are written by the callable op setUserRoles only (Admin SDK, step-up).
+      allow update: if (signedIn() && loginIdentityUnchanged() && lockedRolesUnchanged() && (
                        (request.auth.uid == userId
                           && !request.resource.data.diff(resource.data).affectedKeys()
                                 .hasAny(['roles', 'tenants', 'personKey', 'diaryConsents', 'activeTripKey']))

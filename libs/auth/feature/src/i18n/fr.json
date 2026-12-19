@@ -122,6 +122,7 @@
     "intro": "Avec une clé d’accès, tu te connectes par reconnaissance faciale, empreinte digitale ou code de l’appareil – sans mot de passe.",
     "add": "Ajouter une clé d’accès",
     "added": "Clé d’accès ajoutée.",
+    "confirmed": "Confirmé. Ajouter la clé d’accès maintenant ?",
     "unavailable": "Les clés d’accès ne sont pas disponibles sur cet appareil.",
     "exists": "Cet appareil a déjà une clé d’accès pour ton compte.",
     "synced": "synchronisée",

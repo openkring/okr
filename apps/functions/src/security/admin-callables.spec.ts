@@ -52,7 +52,7 @@ describe('ADMIN_CALLABLES', () => {
   });
 
   it('holds the critical auth admin ops and callables', () => {
-    for (const label of ['authAdmin:setPassword', 'authAdmin:createCustomToken', 'setPassword', 'createCustomToken', 'matrixAdmin:deleteMatrixRoom', 'handleSecurityEvent', 'setSecurityLock', 'exportSecurityReport',
+    for (const label of ['authAdmin:setPassword', 'authAdmin:createCustomToken', 'authAdmin:setUserRoles', 'setPassword', 'createCustomToken', 'matrixAdmin:deleteMatrixRoom', 'handleSecurityEvent', 'setSecurityLock', 'exportSecurityReport',
       'deleteMatrixRoom', 'swapLoginEmail', 'setLoginId']) {
       expect(ADMIN_CALLABLES.has(label)).toBe(true);
     }

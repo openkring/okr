@@ -74,6 +74,7 @@ export const AUTH_I18N_KEYS = {
   passkey_intro:            PFX + 'passkey.intro',
   passkey_add:              PFX + 'passkey.add',
   passkey_added:            PFX + 'passkey.added',
+  passkey_confirmed:        PFX + 'passkey.confirmed',
   passkey_unavailable:      PFX + 'passkey.unavailable',
   passkey_exists:           PFX + 'passkey.exists',
   passkey_synced:           PFX + 'passkey.synced',

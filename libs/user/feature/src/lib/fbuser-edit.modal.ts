@@ -43,6 +43,8 @@ export class FbuserEditModal {
   // inputs
   public fbuser = input.required<FirebaseUserModel>();
   public currentUser = input.required<UserModel | undefined>();
+  /** saves the login; `false` (refused or cancelled) keeps the modal open with the input */
+  public readonly saveLogin = input.required<(fbuser: FirebaseUserModel) => Promise<boolean>>();
   protected readonly readOnly = computed(() => !hasRole('admin', this.currentUser()));
 
   // signals
@@ -56,8 +58,9 @@ export class FbuserEditModal {
 
   /******************************* actions *************************************** */
   public async save(): Promise<void> {
-    this.formDirty.set(false);
-    await dismissOverlay(this.modalController, this.formData(), 'confirm');  
+    this.formDirty.set(false);   // hides the bar, so a second tap cannot save again
+    if (await this.saveLogin()(this.formData())) await dismissOverlay(this.modalController, undefined, 'confirm');
+    else this.formDirty.set(true);
   }
 
   public async cancel(): Promise<void> {

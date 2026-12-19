@@ -18,6 +18,8 @@ import { ExportFormats } from '@okr/shared-categories';
 import { UserService } from '@okr/user-data-access';
 import { buildUserAccountRows, filterUserAccountRows, searchUserAccountRows, USER_I18N_KEYS, UserAccountRow, UserI18n } from '@okr/user-util';
 
+import { UserRolesSaver } from './user-roles.saver';
+
 export type { UserI18n };
 
 /** What listFirebaseUsers returns per login (the server scopes it to the caller's tenant, bka sees all). */
@@ -41,6 +43,7 @@ export const UserStore = signalStore(
   withState(initialState),
   withProps(() => ({
     userService: inject(UserService),
+    userRolesSaver: inject(UserRolesSaver),
     modalController: inject(ModalController),
     appStore: inject(AppStore),
     firestoreService: inject(FirestoreService),
@@ -211,6 +214,7 @@ export const UserStore = signalStore(
 
       /******************************* actions *************************************** */
       async edit(user: UserModel, readOnly = true): Promise<void> {
+        const storedRoles = { ...user.roles };   // the modal edits `user` itself
         const { UserEditModal } = await import('./user-edit.modal');
         const modal = await store.modalController.create({
           component: UserEditModal,
@@ -225,7 +229,7 @@ export const UserStore = signalStore(
         if (role === 'confirm' && data) {
           const { user: editedUser, person } = data as { user: UserModel; person?: PersonModel };
           if (isUser(editedUser, store.appStore.tenantId())) {
-            await store.userService.update(editedUser, store.currentUser());
+            await store.userRolesSaver.saveUser(editedUser, storedRoles, store.currentUser());
             // Persist the usage* privacy preferences directly onto the linked person.
             if (person) {
               await store.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, undefined, store.currentUser());

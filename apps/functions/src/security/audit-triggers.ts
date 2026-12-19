@@ -3,7 +3,8 @@
 // Four `…WithAuthContext` Firestore triggers make every such change visible; the Firestore rules stay the
 // control, the triggers never block and never throw (a retry would log twice):
 // - `securityUserWritten` (users/{uid}): a change of the true `roles` records a `roleChange` activity of the
-//   target and raises `roleChanged` (details: target, before, after, added, removed, by).
+//   target and raises `roleChanged` (details: target, before, after, added, removed, by). A change through the op
+//   setUserRoles is written by the service account; role-writer.ts tells which admin asked for it.
 // - `securityGroupWritten` (groups/{groupId}): the same on `admins[].key`, as `groupAdminChange` /
 //   `groupAdminChanged` with the group key as subject.
 // - `securityResponsibilityWritten` (responsibilities/{id}): a new `responsibleAvatar.key` on the
@@ -53,6 +54,7 @@ import { EMPTY_GEO } from './geo';
 import { recordMassMailing, uniqueRecipientCount } from './mailing-check';
 import { BANK_DETAIL_CHANGE, ibanHashOf } from './payment-check';
 import { MAX_ID } from './limits';
+import { roleWriterNote, trueRoles } from './role-writer';
 import { recordWrite } from './wipe-check';
 import { securityCanaries } from './canaries';
 import { writerOf } from './writer';
@@ -66,10 +68,6 @@ const PAYMENT_APPROVER_ROLE = 'paymentApprover';
 type Data = Record<string, unknown>;
 export type AuditWrittenEvent = FirestoreAuthEvent<Change<DocumentSnapshot> | undefined, Record<string, string>>;
 export type AuditCreatedEvent = FirestoreAuthEvent<QueryDocumentSnapshot | undefined, Record<string, string>>;
-
-/** The true role names of a `roles` map, sorted. */
-const trueRoles = (roles: Record<string, unknown> | undefined): string[] =>
-  Object.keys(roles ?? {}).filter((k) => !!roles?.[k]).sort();
 
 function setDiff(before: readonly string[], after: readonly string[]): { added: string[]; removed: string[] } {
   return { added: after.filter((k) => !before.includes(k)), removed: before.filter((k) => !after.includes(k)) };
@@ -149,12 +147,14 @@ interface RoleChange {
   /** false: record the activity but raise nothing (a provisioning write) */
   raise?: (isUser: boolean) => boolean;
   functionName: string;
+  /** the admin behind a write by one of our functions (role-writer.ts), judged like a write by that user */
+  writerUid?: string;
 }
 
 /** Records a role / group-admin change and raises its event (always; `info` unless P1–P4 fire). Never throws. */
 async function recordRoleChange(c: RoleChange, event: AuditWrittenEvent): Promise<void> {
   const authType = authTypeOf(event);
-  const w = writerOf(authType, event.authId);
+  const w = c.writerUid ? { writer: c.writerUid, isUser: true } : writerOf(authType, event.authId);
   const raise = c.raise ? c.raise(w.isUser) : true;
   const now = new Date();
   const activity: CheckedActivity = {
@@ -215,6 +215,7 @@ export async function handleUserWritten(event: AuditWrittenEvent): Promise<void>
     const { added, removed } = rolesDiff(roles(before), roles(after));
     if (added.length === 0 && removed.length === 0) return;
     const uid = event.params['uid'] ?? '';
+    const note = writerOf(authTypeOf(event), event.authId).isUser ? undefined : await roleWriterNote(uid, roles(before), roles(after));
     await recordRoleChange({
       activityType: 'roleChange', eventType: 'roleChanged', isGroup: false, subject: uid, target: uid,
       tenantId: tenantOf(before, after), added, removed,
@@ -223,7 +224,9 @@ export async function handleUserWritten(event: AuditWrittenEvent): Promise<void>
       // a function creating an account with only 'registered' is provisioning: recorded, not raised
       raise: (isUser) => isUser || !!before || removed.length > 0 || added.some((r) => r !== 'registered'),
       functionName: 'securityUserWritten',
+      ...(note ? { writerUid: note.by } : {}),
     }, event);
+    await note?.done();
   });
 }
 

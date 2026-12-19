@@ -3,7 +3,7 @@
  *
  * Each op runs the same handler as its stand-alone callable, which keeps its own role guard inside
  * the body (e.g. syncPersonAccount admits admin or memberAdmin, setPassword admins only); the
- * router checks nothing per op. The old names stay as aliases.
+ * router checks nothing per op. The old names stay as aliases. `setUserRoles` came later and is an op only.
  */
 import { makeOpRouter, type OpHandler } from '../_router';
 import {
@@ -19,6 +19,7 @@ import {
 } from './index';
 import { handleSetLoginId, handleSwapLoginEmail } from './login-id-admin';
 import { handleSyncPersonAccount } from './account-sync';
+import { handleSetUserRoles } from './user-roles';
 
 export const AUTH_ADMIN_OPS: Record<string, OpHandler> = {
   createCustomToken: handleCreateCustomToken,
@@ -33,6 +34,7 @@ export const AUTH_ADMIN_OPS: Record<string, OpHandler> = {
   swapLoginEmail: handleSwapLoginEmail,
   setLoginId: handleSetLoginId,
   syncPersonAccount: handleSyncPersonAccount,
+  setUserRoles: handleSetUserRoles,
 };
 
 export const AUTH_ADMIN_OPTIONS = {

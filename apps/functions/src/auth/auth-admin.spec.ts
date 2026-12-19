@@ -8,6 +8,7 @@ import { AUTH_ADMIN_OPS, AUTH_ADMIN_OPTIONS } from './auth-admin';
 import * as authIndex from './index';
 import * as loginIdAdmin from './login-id-admin';
 import * as accountSync from './account-sync';
+import { handleSetUserRoles } from './user-roles';
 
 const NAMES = [
   'createCustomToken', 'createFirebaseUser', 'getUidByEmail', 'getFirebaseUser', 'setPassword',
@@ -17,8 +18,12 @@ const NAMES = [
 const modules: Record<string, unknown>[] = [authIndex, loginIdAdmin, accountSync];
 
 describe('authAdmin op table', () => {
-  it('has exactly the 12 old callable names as keys', () => {
-    expect(Object.keys(AUTH_ADMIN_OPS).sort()).toEqual([...NAMES].sort());
+  it('has exactly the 12 old callable names and setUserRoles as keys', () => {
+    expect(Object.keys(AUTH_ADMIN_OPS).sort()).toEqual([...NAMES, 'setUserRoles'].sort());
+  });
+
+  it('setUserRoles is a router op only', () => {
+    expect(AUTH_ADMIN_OPS['setUserRoles']).toBe(handleSetUserRoles);
   });
 
   it('keeps listMyLoginTenants out of the router', () => {

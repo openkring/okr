@@ -60,6 +60,31 @@ export function mergeLockedRoles(edited: Roles, stored: Roles | undefined): Role
   return merged as Roles;
 }
 
+/**
+ * The roles that open money, member data or the administration (spec 1.228, Plan F). Only the server op `setUserRoles`
+ * writes them, and granting one needs a fresh sign-in. The users rules hold the same list (`lockedRolesUnchanged`).
+ */
+export const SENSITIVE_ROLES = ['admin', 'privileged', 'treasurer', 'auditor'] as const satisfies readonly (keyof Roles)[];
+
+/** Every role; the type makes a role that is added to `Roles` but not here fail to compile. */
+const ROLE_NAMES: Record<keyof Roles, true> = {
+  anonymous: true, registered: true, privileged: true, contentAdmin: true, resourceAdmin: true, eventAdmin: true, memberAdmin: true,
+  groupAdmin: true, treasurer: true, admin: true, kiosk: true, tripAdmin: true, uhuModerator: true, auditor: true,
+};
+
+export function isRoleName(name: string): name is keyof Roles {
+  return Object.keys(ROLE_NAMES).includes(name);
+}
+
+/** The roles that come and go between two role maps. Only `true` counts: a missing and a `false` role are the same. */
+export function rolesChange(before: Roles | undefined, after: Roles | undefined): { added: (keyof Roles)[]; removed: (keyof Roles)[] } {
+  const held = (roles: Roles | undefined): (keyof Roles)[] => (Object.keys(roles ?? {}) as (keyof Roles)[]).filter((role) => roles?.[role] === true);
+  return {
+    added: held(after).filter((role) => before?.[role] !== true),
+    removed: held(before).filter((role) => after?.[role] !== true),
+  };
+}
+
 export function convertUserToAuthForm(user: UserModel): UserAuthFormModel {
   return {
     roles: user.roles,

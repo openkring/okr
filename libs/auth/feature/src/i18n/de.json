@@ -122,6 +122,7 @@
     "intro": "Mit einem Passkey meldest du dich per Gesichtserkennung, Fingerabdruck oder Geräte-PIN an – ohne Passwort.",
     "add": "Passkey hinzufügen",
     "added": "Passkey hinzugefügt.",
+    "confirmed": "Bestätigt. Passkey jetzt hinzufügen?",
     "unavailable": "Auf diesem Gerät sind Passkeys nicht verfügbar.",
     "exists": "Auf diesem Gerät gibt es schon einen Passkey für dein Konto.",
     "synced": "synchronisiert",

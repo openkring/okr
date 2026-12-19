@@ -208,6 +208,31 @@ for (const [i, [state, doc, isOpen]] of LOCK_STATES.entries()) {
   under('rt', "another user's push token stays unreadable", 'deny', () => get('uAdmin', 'users/uMember/fcmTokens/t1'));
 }
 
+// the roles that only the server op setUserRoles writes (spec 1.228, Plan F); the other roles stay with the admin
+const withRoles = (uid, roles) => ({ ...S(`users/${uid}`), roles });
+for (const role of ['admin', 'privileged', 'treasurer', 'auditor']) {
+  C.push([`U-${role}+`, `an admin grants ${role}`, 'deny', () => set('uAdmin', 'users/uMember', withRoles('uMember', { registered: true, [role]: true }))]);
+  C.push([`U-${role}-`, `an admin takes ${role} away`, 'deny', async () => {
+    await set('owner', 'users/uMember', withRoles('uMember', { registered: true, [role]: true }));
+    return set('uAdmin', 'users/uMember', withRoles('uMember', { registered: true }));
+  }]);
+  C.push([`U-${role}c`, `an admin creates a user with ${role}`, 'deny', () => create('uAdmin', 'users/uNew', user({ registered: true, [role]: true }, ['scs']))]);
+}
+C.push(
+  ['U1', 'an admin grants memberAdmin', 'allow', () => set('uAdmin', 'users/uMember', withRoles('uMember', { registered: true, memberAdmin: true }))],
+  ['U2', 'an admin saves a user with unchanged sensitive roles', 'allow', async () => {
+    const doc = withRoles('uMember', { registered: true, privileged: true, treasurer: true });
+    await set('owner', 'users/uMember', doc);
+    return set('uAdmin', 'users/uMember', { ...doc, roles: { ...doc.roles, memberAdmin: true }, firstName: 'A' });
+  }],
+  ['U3', 'an admin creates a user without a sensitive role', 'allow', () => create('uAdmin', 'users/uNew', user({ registered: true }, ['scs']))],
+  ['U4', 'a user edits the own name', 'allow', () => set('uMember', 'users/uMember', { ...S('users/uMember'), firstName: 'A' })],
+  ['U5', 'an admin edits the own name', 'allow', () => set('uAdmin', 'users/uAdmin', { ...S('users/uAdmin'), firstName: 'A' })],
+  ['U6', 'a user changes the own roles', 'deny', () => set('uMember', 'users/uMember', withRoles('uMember', { registered: true, memberAdmin: true }))],
+  ['U7', 'the operator grants admin as a client', 'deny', () => set('uOp', 'users/uOp', withRoles('uOp', { admin: true, treasurer: true }))],
+  ['U8', 'uhuModerator stays locked', 'deny', () => set('uAdmin', 'users/uMember', withRoles('uMember', { registered: true, uhuModerator: true }))],
+);
+
 let fail = 0;
 for (const [row, label, want, fn] of C) {
   await reseed();

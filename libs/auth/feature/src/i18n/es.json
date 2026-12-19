@@ -122,6 +122,7 @@
     "intro": "Con una passkey inicias sesión con reconocimiento facial, huella dactilar o el PIN del dispositivo, sin contraseña.",
     "add": "Añadir passkey",
     "added": "Passkey añadida.",
+    "confirmed": "Confirmado. ¿Añadir la passkey ahora?",
     "unavailable": "Las passkeys no están disponibles en este dispositivo.",
     "exists": "Este dispositivo ya tiene una passkey para tu cuenta.",
     "synced": "sincronizada",

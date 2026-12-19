@@ -25,6 +25,7 @@ import { checkAdminLogged, logAdminAction } from './admin-log';
 import { privateBucket } from '../_storage/private-bucket';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { requireFreshSignIn } from '../_shared/step-up';
 /** Storage prefixes that `generateDocument` writes generated documents to. */
 const ALLOWED_ATTACHMENT_PREFIXES = ['generated-docs/', 'generated-docs-ephemeral/'];
 
@@ -138,6 +139,7 @@ export async function handleCreateCustomToken(request: CallableRequest<any>) {
       throw new HttpsError('permission-denied', 'Dieses Benutzerkonto kannst du nicht übernehmen.');
     }
   }
+  await requireFreshSignIn(request, CF_NAME);
 
   let _customToken: string;
   try {
@@ -310,6 +312,7 @@ export async function handleSetPassword(request: CallableRequest<any>) {
   // only an account of the caller's own tenant — an admin elsewhere must not take it over
   const tenantId = await getCallerTenantId(request as any, CF_NAME);
   await loadTenantUser(request.data.uid, tenantId);
+  await requireFreshSignIn(request, CF_NAME);
   try {
     await getAuth().updateUser(request.data.uid, { password: request.data.password });
     console.log(`${CF_NAME}: OK`);
@@ -381,6 +384,7 @@ export async function handleUpdateFirebaseUser(request: CallableRequest<any>) {
     logger.warn(CF_NAME + ': refused an email change on a Benutzername account', { uid: request.data.uid });
     throw new HttpsError('failed-precondition', 'Die Anmelde-Adresse eines Benutzername-Kontos ändert sich nur über «Benutzername ändern» oder «E-Mail tauschen».');
   }
+  if (isLoginEmailChange(currentEmail, request.data.email)) await requireFreshSignIn(request, CF_NAME); // the email is the way into the account
   let updatedEmail: string | undefined;
   try {
     updatedEmail = (await getAuth().updateUser(request.data.uid, {

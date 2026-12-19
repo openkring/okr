@@ -54,6 +54,7 @@ vi.mock('../security/counters', async (importOriginal) => ({
   },
 }));
 
+import { resetStepUpCache } from '../_shared/step-up';
 import { passkey } from './passkey';
 
 const FLOOR = 900;
@@ -279,5 +280,36 @@ describe('passkey step-up', () => {
     expect(at).toBeGreaterThanOrEqual(FLOOR);
     expect(db.ids('webauthn-challenges')).toEqual(['c1']);
     expect(state.recorded).toEqual([]);
+  });
+});
+
+describe('passkey registerOptions: the step-up', () => {
+  const NOW = new Date('2026-12-19T10:00:00.000Z');
+  const options = (ageSeconds: number, tenantId = 'scs') => passkey.run({
+    data: { op: 'registerOptions', tenantId, rpId: 'app.tenant.example', origin: 'https://app.tenant.example' },
+    auth: { uid: 'u1', token: { auth_time: NOW.getTime() / 1000 - ageSeconds, firebase: { sign_in_provider: 'password' } } },
+    app: {}, rawRequest: { headers: {}, ip: '203.0.113.7' },
+  } as never);
+  beforeEach(() => {
+    vi.setSystemTime(NOW);
+    resetStepUpCache();
+    db.seed('security-counters/stepUp', { enforce: true });
+    db.seed('app-config/scs', { appName: 'SCS', appDomain: 'app.tenant.example' });
+    db.seed('users/u1', { tenants: ['scs'], loginEmail: 'a@example.ch' });
+  });
+  afterEach(() => resetStepUpCache());
+
+  it('refuses a stale sign-in and stores no challenge', async () => {
+    await expect(options(3600)).rejects.toMatchObject({ code: 'failed-precondition', message: 'reauth-required' });
+    expect(db.ids('webauthn-challenges')).toEqual([]);
+  });
+
+  it('answers a fresh one', async () => {
+    await expect(options(10)).resolves.toMatchObject({ challengeId: expect.any(String) });
+    expect(db.ids('webauthn-challenges')).toHaveLength(1);
+  });
+
+  it('a foreign tenant stays permission-denied', async () => {
+    await expect(options(3600, 'kwa')).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });

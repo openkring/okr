@@ -3,7 +3,7 @@ import { ActionSheetController, ActionSheetOptions, AlertController, ModalContro
 
 import { firstValueFrom } from 'rxjs';
 
-import { loadPasskeysModal } from '@okr/auth-feature';
+import { loadPasskeysModal, StepUpRunner } from '@okr/auth-feature';
 import { FirebaseUserModel, PersonModel, PersonModelName } from '@okr/shared-models';
 import { openReport } from '@okr/shared-ui';
 import { confirm, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
@@ -19,10 +19,11 @@ import {
   provisionMatrixUser, setLoginId, setPassword, swapLoginEmail, updateFirebaseUser, UserService
 } from '@okr/user-data-access';
 import {
-  AccountCheckFix, accountCheckFindings, accountRowOfPerson, actionGroup, actionsForRow, findLoginEmailHolder, isMinorAge, isPlausibleEmail, isSyntheticLoginEmail,
+  AccountCheckFix, accountCheckFindings, accountRowOfPerson, actionGroup, actionsForRow, findLoginEmailHolder, flattenEditableRoles, isMinorAge, isPlausibleEmail, isSyntheticLoginEmail,
   isValidLoginId, normalizeLoginIdInput, mergeLockedRoles, personKeysWithAccount, structureRoles, UserAccountAction, UserAccountRow
 } from '@okr/user-util';
 
+import { UserRolesSaver } from './user-roles.saver';
 import { UserStore } from './user.store';
 
 /**
@@ -39,7 +40,9 @@ export class UserAccountActions {
   private readonly modalController = inject(ModalController);
   private readonly authService = inject(AuthService);
   private readonly personService = inject(PersonService);
+  private readonly stepUp = inject(StepUpRunner);
   private readonly userService = inject(UserService);
+  private readonly rolesSaver = inject(UserRolesSaver);
   private readonly addressService = inject(AddressService);
   private readonly modelSelectService = inject(ModelSelectService);
 
@@ -223,8 +226,10 @@ export class UserAccountActions {
     await alert.present();
     const { data, role } = await alert.onWillDismiss();
     if (role !== 'confirm') return;
+    const uid = row.uid;
+    const password = generatePassword(String(data?.values?.[0] ?? ''));
     try {
-      await setPassword(row.uid, generatePassword(String(data?.values?.[0] ?? '')), this.appStore.env.useEmulators);
+      if (!(await this.stepUp.run(() => setPassword(uid, password, this.appStore.env.useEmulators)))) return;
       await showToast(this.toastController, this.i18n.account_password_conf());
     } catch (ex) {
       console.error('UserAccountActions.setPassword', ex);
@@ -250,12 +255,14 @@ export class UserAccountActions {
     if (role !== 'confirm') return;
     const loginId = normalizeLoginIdInput(String(data?.values?.[0] ?? ''));
     if (!loginId || loginId === current) return;
+    const uid = row.uid;
     if (!isValidLoginId(loginId)) {
       await notify(this.alertController, this.i18n.account_login_id_change(), this.i18n.account_login_id_change_invalid(), this.i18n.ok());
       return;
     }
     try {
-      const saved = await setLoginId(row.uid, loginId);
+      const saved = await this.stepUp.run(() => setLoginId(uid, loginId));
+      if (saved === undefined) return;
       await showToast(this.toastController, fill(this.i18n.account_login_id_change_conf(), { loginId: saved }));
       this.store.reload();
     } catch (ex) {
@@ -298,8 +305,11 @@ export class UserAccountActions {
     }
     const message = (holderIsMinor ? fill(this.i18n.account_swap_minor(), params) + ' ' : '') + fill(this.i18n.account_swap_confirm(), params);
     if (!(await confirm(this.alertController, message, this.i18n.ok(), this.i18n.cancel(), true))) return;
+    const holderUid = holder.okey;
+    const newcomerUid = row.uid;
     try {
-      const holderLoginId = await swapLoginEmail(holder.okey, row.uid);
+      const holderLoginId = await this.stepUp.run(() => swapLoginEmail(holderUid, newcomerUid));
+      if (holderLoginId === undefined) return;
       // the newcomer was opened with a random password: the reset link reaches exactly their mailbox
       // (outside production the admin's own login, as in resetPassword: never mail a real user from dev)
       const resetTo = this.appStore.env.production ? favEmail : this.appStore.currentUser()?.loginEmail;
@@ -341,17 +351,22 @@ export class UserAccountActions {
     const { FbuserEditModal } = await import('./fbuser-edit.modal');
     const modal = await this.modalController.create({
       component: FbuserEditModal,
-      componentProps: { fbuser, currentUser: this.appStore.currentUser() },
+      componentProps: { fbuser, currentUser: this.appStore.currentUser(), saveLogin: (edited: FirebaseUserModel) => this.saveFirebaseUser(edited) },
     });
     await modal.present();
-    const { data, role } = await modal.onWillDismiss();
-    if (role !== 'confirm' || !data) return;
+    const { role } = await modal.onWillDismiss();
+    if (role !== 'confirm') return;
+    this.store.reload();
+    await showToast(this.toastController, this.i18n.account_fbuser_edit_conf());
+  }
+
+  /** Another login email needs a fresh sign-in. `false`: cancelled (says nothing) or failed (says so). */
+  private async saveFirebaseUser(fbuser: FirebaseUserModel): Promise<boolean> {
     try {
-      await updateFirebaseUser(data as FirebaseUserModel, this.appStore.env.useEmulators);
-      await showToast(this.toastController, this.i18n.account_fbuser_edit_conf());
-      this.store.reload();
+      return (await this.stepUp.run(() => updateFirebaseUser(fbuser, this.appStore.env.useEmulators))) === true;
     } catch (ex) {
       error(this.toastController, fill(this.i18n.account_fbuser_edit_error(), { reason: (ex as Error)?.message ?? '' }));
+      return false;
     }
   }
 
@@ -433,14 +448,20 @@ export class UserAccountActions {
   /**
    * Saves the roles chips (comma-separated) onto the user; the list reloads to show them. The chips never show
    * `uhuModerator` (LOCKED_ROLES): its stored value is merged back, so this editor never changes it.
+   * Returns the chips to show instead when nothing was saved (cancelled or refused): the stored roles.
    */
-  private async saveRoles(row: UserAccountRow, value: string): Promise<void> {
-    if (!row.user) return;
-    const user = { ...row.user, roles: mergeLockedRoles(structureRoles(value), row.user.roles) };
-    if (await this.userService.update(user, this.appStore.currentUser())) {
-      row.user = user;
+  private async saveRoles(row: UserAccountRow, value: string): Promise<string | undefined> {
+    if (!row.user) return undefined;
+    const stored = row.user.roles;
+    const roles = mergeLockedRoles(structureRoles(value), stored);
+    const outcome = await this.rolesSaver.saveRoles(row.user.okey, stored, roles);
+    if (outcome === 'cancelled' || outcome === 'failed') return flattenEditableRoles(stored);
+    if (outcome === 'saved') {
+      row.user = { ...row.user, roles };
+      await showToast(this.toastController, this.i18n.update_conf());
       this.store.reload();
     }
+    return undefined;
   }
 
   /** The row of the same account after the store reloaded (by uid, else by person). */
@@ -458,8 +479,10 @@ export class UserAccountActions {
     if (!row.uid || !hasRole('admin', this.appStore.currentUser())) return;
     const message = fill(this.i18n.account_impersonate_confirm(), { name: row.name });
     if (!(await confirm(this.alertController, message, this.i18n.ok(), this.i18n.cancel(), true))) return;
+    const uid = row.uid;
     try {
-      const token = await createCustomToken(row.uid, this.appStore.env.useEmulators);
+      const token = await this.stepUp.run(() => createCustomToken(uid, this.appStore.env.useEmulators));
+      if (token === undefined) return;
       await this.authService.loginWithToken(token, this.appStore.appConfig().rootUrl);
     } catch (ex) {
       console.error('UserAccountActions.impersonate', ex);

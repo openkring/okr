@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, ModalController
@@ -56,7 +56,7 @@ import { PFX } from './scope';
                 <h3>{{ finding.title }}</h3>
                 @if (finding.detail) { <p class="detail">{{ finding.detail }}</p> }
                 @if (finding.chips; as chips) {
-                  <okr-chips [chipName]="chips.name" [storedChips]="chips.value" [allChips]="chips.all"
+                  <okr-chips [chipName]="chips.name" [storedChips]="shownChips()[finding.id] ?? chips.value" [allChips]="chips.all"
                     [readOnly]="!onChipsChange()" (storedChipsChange)="chipsChanged(finding, $event)" />
                 }
                 @if (finding.actions?.length) {
@@ -89,7 +89,12 @@ export class ReportModal {
   public readonly findings = input.required<ReportFinding[]>();
   public readonly ranAt = input.required<Date>();
   public readonly applyLabel = input<string | undefined>(undefined);
-  public readonly onChipsChange = input<((findingId: string, value: string) => void | Promise<void>) | undefined>(undefined);
+  public readonly onChipsChange = input<OpenReportOptions['onChipsChange']>(undefined);
+
+  /** the chips as edited, by finding id */
+  protected readonly shownChips = signal<Record<string, string>>({});
+  private saving: Promise<void> = Promise.resolve();
+  private changes = 0;
 
   // fixed labels come from the shared-ui bundle (@shared/ui.report.*)
   protected readonly labels = inject(I18nService).translateAll({
@@ -115,7 +120,17 @@ export class ReportModal {
   }
 
   protected chipsChanged(finding: ReportFinding, value: string): void {
-    void this.onChipsChange()?.(finding.id, value);
+    this.showChips(finding.id, value);
+    const change = ++this.changes;
+    // one after the other; an answer to an older change must not undo a newer one on screen
+    this.saving = this.saving.then(async () => {
+      const shown = await this.onChipsChange()?.(finding.id, value);
+      if (shown !== undefined && change === this.changes) this.showChips(finding.id, shown);
+    }).catch((ex: unknown) => console.error('ReportModal.chipsChanged', ex));
+  }
+
+  private showChips(findingId: string, value: string): void {
+    this.shownChips.update((all) => ({ ...all, [findingId]: value }));
   }
 
   protected apply(): void {
@@ -131,8 +146,8 @@ export interface OpenReportOptions {
   findings: ReportFinding[];
   ranAt: Date;
   applyLabel?: string;
-  /** saves a finding's edited chips (comma-separated); without it chips are read-only */
-  onChipsChange?: (findingId: string, value: string) => void | Promise<void>;
+  /** saves a finding's edited chips (comma-separated) and may return the chips to show instead; without it chips are read-only */
+  onChipsChange?: (findingId: string, value: string) => Promise<string | undefined> | undefined;
 }
 
 /** Opens the report modal and resolves with the chosen action / apply, or undefined when closed or navigated away. */
