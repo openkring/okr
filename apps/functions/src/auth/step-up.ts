@@ -159,7 +159,8 @@ export async function confirmStepUp(
     throw tooMany();
   }
   await Promise.all([floor(), recordStepUp(request, 'failed', method, functionName), countFailedSignIn()]);
-  throw new HttpsError('unauthenticated', 'Die Bestätigung war nicht erfolgreich');
+  // the client tells our refusal by this message from a rejected App Check or ID token, which has the same code
+  throw new HttpsError('unauthenticated', 'step-up-failed');
 }
 
 /** Whether `password` is the one of the caller's own account. */

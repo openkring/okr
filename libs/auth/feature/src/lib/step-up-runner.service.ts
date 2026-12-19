@@ -8,7 +8,7 @@ import { isReauthRequired } from '@okr/auth-util';
  * in one shared dialog and the call is repeated once.
  *
  * `undefined` means cancelled: drop the action silently and keep the form. So `call` must return a value (e.g. the
- * result of the callable); with a `Promise<void>` a success could not be told from a cancel.
+ * result of the callable): a `Promise<void>` does not compile, its success could not be told from a cancel.
  */
 @Injectable({ providedIn: 'root' })
 export class StepUpRunner {
@@ -16,7 +16,7 @@ export class StepUpRunner {
   private dialog: Promise<boolean> | undefined;
   private confirmations = 0;
 
-  public async run<T>(call: () => Promise<T>): Promise<T | undefined> {
+  public async run<T extends NonNullable<unknown> | null>(call: () => Promise<T>): Promise<T | undefined> {
     const before = this.confirmations;
     try {
       return await call();

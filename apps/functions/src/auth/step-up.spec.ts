@@ -115,7 +115,7 @@ describe('stepUp', () => {
 
   it('a wrong password is refused after 900 ms, recorded and counted once', async () => {
     const { at, error } = await fail();
-    expect(error).toMatchObject({ code: 'unauthenticated' });
+    expect(error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
     expect(at).toBe(FLOOR);
     expect(activities()).toEqual([expect.objectContaining({ type: 'stepUpFailed', uid: 'u1', authMethod: 'password' })]);
     expect(state.counted).toEqual([{ kind: 'loginFailed', account: 'u1', known: true, ip: '203.0.113.7', loginName: '' }]);
@@ -235,7 +235,7 @@ describe('stepUp', () => {
 
   it('a disabled account gets no token, not even with the right password', async () => {
     state.disabled = true;
-    expect((await call()).error).toMatchObject({ code: 'unauthenticated' });
+    expect((await call()).error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
     expect(state.tokens).toEqual([]);
   });
 
@@ -265,13 +265,13 @@ describe('recording', () => {
     const ok = await call();
     expect(ok).toEqual({ at: 1_000, value: { token: 'token-u1' } });
     const refused = await fail();
-    expect(refused.error).toMatchObject({ code: 'unauthenticated' });
+    expect(refused.error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
     expect(refused.at).toBe(1_000);
   });
 
   it('a record that fails changes no answer', async () => {
     failRecording(() => Promise.reject(new Error('down')));
     expect((await call()).value).toEqual({ token: 'token-u1' });
-    expect((await fail()).error).toMatchObject({ code: 'unauthenticated' });
+    expect((await fail()).error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
   });
 });

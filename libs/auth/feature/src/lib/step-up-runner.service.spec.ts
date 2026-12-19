@@ -91,6 +91,52 @@ describe('StepUpRunner', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  it('answers undefined to both calls when the shared dialog is cancelled', async () => {
+    const a = vi.fn().mockRejectedValue(reauth());
+    const b = vi.fn().mockRejectedValue(reauth());
+    const both = Promise.all([runner.run(a), runner.run(b)]);
+    await dialogOpen();
+    close('cancel');
+    expect(await both).toEqual([undefined, undefined]);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a new dialog after a cancel', async () => {
+    const first = runner.run(vi.fn().mockRejectedValue(reauth()));
+    await dialogOpen();
+    close('cancel');
+    expect(await first).toBeUndefined();
+    const second = runner.run(vi.fn().mockRejectedValueOnce(reauth()).mockResolvedValue('x'));
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    close('confirm');
+    expect(await second).toBe('x');
+  });
+
+  it.each(['create', 'present'])('rejects when the dialog cannot open (%s), and the next run works', async (step) => {
+    const broken = new Error('no dialog');
+    if (step === 'create') create.mockRejectedValueOnce(broken);
+    else create.mockResolvedValueOnce({ present: vi.fn().mockRejectedValue(broken), onDidDismiss: vi.fn() });
+    const call = vi.fn().mockRejectedValue(reauth());
+    await expect(runner.run(call)).rejects.toBe(broken);
+    expect(call).toHaveBeenCalledTimes(1);
+    const next = runner.run(vi.fn().mockRejectedValueOnce(reauth()).mockResolvedValue('x'));
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    close('confirm');
+    expect(await next).toBe('x');
+  });
+
+  it('takes only calls whose success differs from a cancel (checked by tsc)', async () => {
+    const nothing = async (): Promise<void> => undefined;
+    const maybe = async (): Promise<string | undefined> => undefined;
+    // @ts-expect-error a Promise<void> cannot tell success from cancel
+    await runner.run(nothing);
+    // @ts-expect-error neither can a result that may be undefined
+    await runner.run(maybe);
+    expect(await runner.run(async () => null)).toBeNull();
+  });
+
   it('asks again for a later action', async () => {
     for (let i = 1; i <= 2; i++) {
       const result = runner.run(vi.fn().mockRejectedValueOnce(reauth()).mockResolvedValue(i));

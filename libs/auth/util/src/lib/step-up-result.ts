@@ -31,7 +31,8 @@ export type StepUpFailure =
 export function toStepUpFailure(error: unknown): StepUpFailure {
   if (passkeyErrorKind(error) === 'cancelled') return 'cancelled';
   switch (read(error, 'code')) {
-    case 'functions/unauthenticated':    return 'wrong';
+    // a rejected App Check or ID token has the same code: only our own refusal says something about the password
+    case 'functions/unauthenticated':    return read(error, 'message') === 'step-up-failed' ? 'wrong' : 'error';
     case 'functions/resource-exhausted':
     case 'auth/too-many-requests':       return 'tooMany';
     case 'functions/unavailable':

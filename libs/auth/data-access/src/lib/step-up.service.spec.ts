@@ -44,7 +44,7 @@ describe('StepUpService', () => {
     service = TestBed.inject(StepUpService);
   });
 
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => { service.close(); vi.useRealTimers(); });
 
   it('withPassword signs the same user in again and refreshes the ID token before it resolves', async () => {
     await service.withPassword('secret');
@@ -56,7 +56,7 @@ describe('StepUpService', () => {
   });
 
   it('withPassword passes the refusal of the server on and signs nobody in', async () => {
-    mocks.stepUp.mockRejectedValue(failure('functions/unauthenticated'));
+    mocks.stepUp.mockRejectedValue(failure('functions/unauthenticated', 'step-up-failed'));
     await expect(service.withPassword('wrong')).rejects.toMatchObject({ code: 'functions/unauthenticated' });
     expect(mocks.signInWithCustomToken).not.toHaveBeenCalled();
   });
@@ -130,6 +130,7 @@ describe('StepUpService', () => {
   it('fetches options older than 4 minutes, or of another user, again', async () => {
     vi.useFakeTimers();
     await service.hasPasskey();
+    service.close(); // no refresh by timer
     vi.advanceTimersByTime(240_001);
     await service.withPasskey();
     expect(passkeys.getStepUpToken).toHaveBeenLastCalledWith(expect.objectContaining({ challengeId: 'c2' }));
@@ -138,6 +139,57 @@ describe('StepUpService', () => {
     passkeys.getStepUpToken.mockResolvedValue(tokenOf('u3'));
     await service.withPasskey().catch(() => undefined);
     expect(passkeys.getStepUpToken).toHaveBeenLastCalledWith(expect.objectContaining({ challengeId: 'c4' }));
+  });
+
+  it('shares a fetch that is under way', async () => {
+    await Promise.all([service.hasPasskey(), service.hasPasskey(), service.withPasskey()]);
+    expect(passkeys.prepareStepUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tap right after a refused attempt waits for the fetch that already runs', async () => {
+    await service.hasPasskey();
+    passkeys.getStepUpToken.mockRejectedValueOnce(failure('functions/unauthenticated', 'step-up-failed'));
+    await expect(service.withPasskey()).rejects.toThrow();
+    let answer: (options: object) => void = () => undefined;
+    // the next fetch is slow
+    passkeys.prepareStepUp.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    passkeys.getStepUpToken.mockRejectedValueOnce(failure('functions/unauthenticated', 'step-up-failed'));
+    await expect(service.withPasskey()).rejects.toThrow();
+    const tap = service.withPasskey();
+    answer({ challengeId: 'slow', options: {} });
+    await tap;
+    expect(passkeys.prepareStepUp).toHaveBeenCalledTimes(3);
+    expect(passkeys.getStepUpToken).toHaveBeenLastCalledWith(expect.objectContaining({ challengeId: 'slow' }));
+  });
+
+  it('keeps the options fresh while the dialog is open, and stops when it closes', async () => {
+    vi.useFakeTimers();
+    await service.hasPasskey();
+    await vi.advanceTimersByTimeAsync(239_000);
+    expect(passkeys.prepareStepUp).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(239_000);
+    const fetched = passkeys.prepareStepUp.mock.calls.length;
+    await service.withPasskey(); // no round trip between the tap and the prompt
+    expect(passkeys.prepareStepUp).toHaveBeenCalledTimes(fetched);
+    service.close();
+    expect(passkeys.cancelCeremony).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('tries a failed refresh again before the options are too old', async () => {
+    vi.useFakeTimers();
+    await service.hasPasskey();
+    passkeys.prepareStepUp.mockRejectedValueOnce(failure('functions/internal', 'internal'));
+    await vi.advanceTimersByTimeAsync(239_000);
+    expect(passkeys.prepareStepUp).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts no timer when the dialog closed before the options arrived', async () => {
+    vi.useFakeTimers();
+    const asked = service.hasPasskey();
+    service.close();
+    await asked;
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('hasEmail tells whether a password can work at all', () => {

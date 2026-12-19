@@ -37,13 +37,17 @@ const PASSKEY_CHECK_MS = 3000;
         @if (hasPasskey()) {
           <ion-button expand="block" [disabled]="isBusy()" (click)="confirmWithPasskey()">{{ i18n.stepup_passkey() }}</ion-button>
         }
-        <okr-step-up-form [(formData)]="credentials" [i18n]="i18n" [autofocus]="!hasPasskey()"
-          (valid)="isFormValid.set($event)" (submitted)="confirmWithPassword()" />
+        @if (hasPassword()) {
+          <okr-step-up-form [(formData)]="credentials" [i18n]="i18n" [autofocus]="!hasPasskey()"
+            (valid)="isFormValid.set($event)" (submitted)="confirmWithPassword()" />
+        }
         @if (message(); as message) {
           <ion-note class="message" color="danger" role="alert">{{ message }}</ion-note>
         }
-        <ion-button expand="block" [fill]="hasPasskey() ? 'outline' : 'solid'" [disabled]="!isFormValid() || isBusy()"
-          (click)="confirmWithPassword()">{{ i18n.stepup_password() }}</ion-button>
+        @if (hasPassword()) {
+          <ion-button expand="block" [fill]="hasPasskey() ? 'outline' : 'solid'" [disabled]="!isFormValid() || isBusy()"
+            (click)="confirmWithPassword()">{{ i18n.stepup_password() }}</ion-button>
+        }
       }
     </ion-content>
   `,
@@ -60,7 +64,8 @@ export class StepUpModal implements OnDestroy {
   protected readonly message = signal('');
   /** undefined: not known (yet), e.g. because the server could not be asked */
   protected readonly hasPasskey = signal<boolean | undefined>(undefined);
-  private readonly hasPassword = signal(this.stepUpService.hasEmail());
+  /** false: the account has no email, so there is no password to check */
+  protected readonly hasPassword = signal(this.stepUpService.hasEmail());
   protected readonly isImpossible = computed(() => !this.hasPassword() && this.hasPasskey() === false);
 
   constructor() {
@@ -68,7 +73,7 @@ export class StepUpModal implements OnDestroy {
   }
 
   public ngOnDestroy(): void {
-    this.stepUpService.cancelPasskey();
+    this.stepUpService.close();
     this.credentials.set({ password: '' });
   }
 
@@ -85,7 +90,8 @@ export class StepUpModal implements OnDestroy {
     try {
       this.hasPasskey.set(await this.stepUpService.hasPasskey());
     } catch {
-      // offline or an outage: the password attempt says so
+      // offline or an outage: a password attempt says so itself
+      if (!this.hasPassword()) this.message.set(this.i18n.stepup_error_network());
     } finally {
       clearTimeout(limit);
       this.isChecking.set(false);
@@ -108,6 +114,8 @@ export class StepUpModal implements OnDestroy {
   }
 
   private showFailure(error: unknown, method: 'password' | 'passkey'): void {
+    // its sentence points to the password
+    const passkeyFailed = this.hasPassword() ? this.i18n.stepup_error_passkey() : this.i18n.stepup_error_general();
     switch (toStepUpFailure(error)) {
       case 'cancelled': return;
       case 'tooMany': return this.message.set(this.i18n.stepup_error_tooMany());
@@ -118,11 +126,11 @@ export class StepUpModal implements OnDestroy {
         return this.message.set(this.i18n.stepup_error_noPassword());
       case 'noPasskey':
         this.hasPasskey.set(false);
-        return this.message.set(this.i18n.stepup_error_passkey());
+        return this.message.set(passkeyFailed);
       case 'wrong':
-        return this.message.set(method === 'password' ? this.i18n.stepup_error_wrongPassword() : this.i18n.stepup_error_passkey());
+        return this.message.set(method === 'password' ? this.i18n.stepup_error_wrongPassword() : passkeyFailed);
       default:
-        return this.message.set(method === 'passkey' ? this.i18n.stepup_error_passkey() : this.i18n.stepup_error_general());
+        return this.message.set(this.i18n.stepup_error_general());
     }
   }
 }

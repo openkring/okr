@@ -218,7 +218,7 @@ describe('passkey step-up', () => {
 
   it('a passkey of another person fails for the caller and leaves that passkey alone', async () => {
     const { at, error } = await settle(request(verify('c1', 'foreign')));
-    expect(error).toMatchObject({ code: 'unauthenticated' });
+    expect(error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
     expect(at).toBeGreaterThanOrEqual(FLOOR);
     expect(state.recorded).toEqual([expect.objectContaining({ type: 'stepUpFailed', uid: 'u1', authMethod: 'passkey' })]);
     expect(state.counted).toEqual([{ kind: 'loginFailed', account: 'u1', known: true, ip: '203.0.113.7', loginName: '' }]);
@@ -233,18 +233,18 @@ describe('passkey step-up', () => {
   ])('a challenge %s is refused', async (_name, over) => {
     const c = Object.fromEntries(Object.entries(challenge(over)).filter(([, v]) => v !== undefined));
     db.seed('webauthn-challenges/c1', c);
-    expect((await settle(request(verify()))).error).toMatchObject({ code: 'unauthenticated' });
+    expect((await settle(request(verify()))).error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
     expect(state.tokenClaims).toEqual([]);
   });
 
   it('a used challenge is refused', async () => {
     expect((await settle(request(verify()))).value).toEqual({ token: 'token-u1' });
-    expect((await settle(request(verify()))).error).toMatchObject({ code: 'unauthenticated' });
+    expect((await settle(request(verify()))).error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
     expect(state.tokenClaims).toHaveLength(1);
   });
 
   it('a challenge of a step-up does not sign anybody in', async () => {
-    expect((await settle(req('c1'))).error).toMatchObject({ code: 'unauthenticated' });
+    expect((await settle(req('c1'))).error).toMatchObject({ code: 'unauthenticated', message: 'Anmeldung nicht erfolgreich' });
     expect(state.tokenClaims).toEqual([]);
   });
 
@@ -255,7 +255,7 @@ describe('passkey step-up', () => {
     ['the user handle of another person', () => undefined, { userHandle: 'dTI' }],
   ])('%s counts as a failure and gives no token', async (_name, arrange, response) => {
     arrange();
-    expect((await settle(request(verify('c1', 'cred', response)))).error).toMatchObject({ code: 'unauthenticated' });
+    expect((await settle(request(verify('c1', 'cred', response)))).error).toMatchObject({ code: 'unauthenticated', message: 'step-up-failed' });
     expect(state.recorded).toEqual([expect.objectContaining({ type: 'stepUpFailed' })]);
     expect(state.tokenClaims).toEqual([]);
     expect(limitCount()).toBe(1);

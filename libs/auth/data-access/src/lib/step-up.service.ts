@@ -9,6 +9,10 @@ import { PasskeyService, PreparedLogin } from './passkey.service';
 
 /** A prepared challenge lives 5 minutes on the server; stop using it a little earlier. */
 const PREPARED_MAX_AGE_MS = 240_000;
+/** While the dialog is open, new options are fetched after this time ... */
+const REFRESH_MS = 200_000;
+/** ... and after a failed refresh again this much later. */
+const REFRESH_RETRY_MS = 15_000;
 
 /**
  * Step-up (spec 1.228, Plan F): the signed-in person confirms with password or passkey. The server answers with a
@@ -23,6 +27,11 @@ export class StepUpService {
   private readonly passkeyService = inject(PasskeyService);
   /** Passkey options fetched ahead of the tap; each challenge works for one attempt. */
   private prepared: { uid: string; at: number; options: PreparedLogin } | undefined;
+  /** The fetch under way, shared by all who need options. */
+  private fetching: { uid: string; options: Promise<PreparedLogin> } | undefined;
+  /** From hasPasskey() to close(): the dialog is open, so the options are kept fresh. */
+  private isOpen = false;
+  private refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Without an email the account has no password the server could check. */
   public hasEmail(): boolean {
@@ -31,10 +40,12 @@ export class StepUpService {
 
   /**
    * Whether the person can confirm with a passkey of this app on this device. Fetches the options too, so that
-   * withPasskey() opens the prompt directly on the tap (Safari). Rejects when the server cannot be asked.
+   * withPasskey() opens the prompt directly on the tap (Safari), and keeps them fresh until close().
+   * Rejects when the server cannot be asked.
    */
   public async hasPasskey(): Promise<boolean> {
     const uid = this.auth.currentUser?.uid;
+    this.isOpen = true;
     if (!uid || !(await this.passkeyService.canSignIn())) return false;
     try {
       await this.passkeyOptions(uid);
@@ -62,17 +73,19 @@ export class StepUpService {
     } catch (error) {
       // a cancelled prompt never reached the server: its challenge is still good
       if (toStepUpFailure(error) !== 'cancelled') {
-        this.prepared = undefined;
+        this.discard(options);
         void this.passkeyOptions(uid).catch(() => undefined); // for the next tap
       }
       throw error;
     }
-    this.prepared = undefined;
+    this.discard(options);
     await this.renewSession(uid, token);
   }
 
-  /** Closes an open passkey prompt, e.g. when the dialog is left. */
-  public cancelPasskey(): void {
+  /** The dialog is left: stops the refresh and closes an open passkey prompt. */
+  public close(): void {
+    this.isOpen = false;
+    clearTimeout(this.refreshTimer);
     this.passkeyService.cancelCeremony();
   }
 
@@ -85,9 +98,33 @@ export class StepUpService {
   private async passkeyOptions(uid: string): Promise<PreparedLogin> {
     const kept = this.prepared;
     if (kept && kept.uid === uid && Date.now() - kept.at < PREPARED_MAX_AGE_MS) return kept.options;
-    const options = await this.passkeyService.prepareStepUp();
-    this.prepared = { uid, at: Date.now(), options };
+    return this.fetchOptions(uid);
+  }
+
+  private fetchOptions(uid: string): Promise<PreparedLogin> {
+    if (this.fetching?.uid === uid) return this.fetching.options;
+    const options = this.passkeyService.prepareStepUp().then((fetched) => {
+      this.prepared = { uid, at: Date.now(), options: fetched };
+      this.scheduleRefresh(uid, REFRESH_MS);
+      return fetched;
+    }).finally(() => {
+      if (this.fetching?.options === options) this.fetching = undefined;
+    });
+    this.fetching = { uid, options };
     return options;
+  }
+
+  /** A challenge works for one attempt. A newer one, fetched while the prompt was open, stays. */
+  private discard(used: PreparedLogin): void {
+    if (this.prepared?.options === used) this.prepared = undefined;
+  }
+
+  private scheduleRefresh(uid: string, delay: number): void {
+    clearTimeout(this.refreshTimer);
+    if (!this.isOpen) return;
+    this.refreshTimer = setTimeout(() => {
+      this.fetchOptions(uid).catch(() => this.scheduleRefresh(uid, REFRESH_RETRY_MS));
+    }, delay);
   }
 
   /** Signs in with the token, but only as the person who is signed in already. */

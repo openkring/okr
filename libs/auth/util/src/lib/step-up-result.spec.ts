@@ -21,7 +21,8 @@ describe('isReauthRequired', () => {
 
 describe('toStepUpFailure', () => {
   it.each([
-    ['functions/unauthenticated', '', 'wrong'],
+    ['functions/unauthenticated', 'step-up-failed', 'wrong'],
+    ['functions/unauthenticated', 'Unauthenticated', 'error'], // a rejected App Check or ID token
     ['functions/resource-exhausted', '', 'tooMany'],
     ['auth/too-many-requests', '', 'tooMany'],
     ['functions/unavailable', '', 'network'],
