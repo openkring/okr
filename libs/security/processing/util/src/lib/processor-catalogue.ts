@@ -518,6 +518,44 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Beim Öffnen des Video-Tabs im NewsCenter wurde deine IP-Adresse beim Laden der Vorschaubilder an YouTube übermittelt, beim Öffnen eines Videos zusätzlich Wiedergabedaten.',
   },
   {
+    key: 'googlemaps',
+    name: 'Google Maps (Karten, 3D-Ansicht und Adressen auf der Karte)',
+    legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',
+    // Dass Google hier nur in unserem Auftrag handelt, ist nicht belegt. Das Modell kennt keine Rolle
+    // «eigenständig Verantwortlicher»; `jointController` ist die nächste, wie bei swisstopo.
+    role: 'jointController',
+    category: 'externalParty',
+    country: 'IE',
+    transferMechanism: 'adequacyDecision',
+    purposes: [
+      'Anzeigen von Strassenkarten, Satellitenbildern und der 3D-Ansicht im Reisetagebuch sowie von Karten mit Orten des Vereins',
+      'Finden einer Postadresse auf der Karte',
+    ],
+    // Karten und 3D-Ansicht: das Gerät lädt die Bilder direkt (tile.googleapis.com, maps.googleapis.com); Google sieht
+    // IP-Adresse und Kartenausschnitt (`log`). In der 3D-Ansicht zeichnet Googles Programm im Browser die Orte, Titel und
+    // den Reiseweg des Reisetagebuchs (`content`); ob es davon etwas an Google überträgt, ist nicht geprüft.
+    // Adressen: `GeocodingService` sendet den Text der Postadresse direkt vom Gerät (`contact`), ohne Namen.
+    // `convertLocation` sendet nur Orte des Vereins.
+    dataClasses: ['contact', 'content', 'log'],
+    retentionText:
+      'Gemäss Aufbewahrung des Anbieters; Daten fallen an, sobald eine Google-Karte oder die 3D-Ansicht geöffnet oder eine Adresse auf der Karte gesucht wird',
+    securityMeasures: [
+      'Verschlüsselte Übertragung',
+      'Die 3D-Ansicht wird erst geladen, wenn jemand sie öffnet',
+      'Adressen: Nur der Adresstext wird gesendet, ohne Namen oder Kennung der Person',
+      'Hinweis: Das Gerät lädt die Karten direkt von Google und übermittelt dabei IP-Adresse und Kartenausschnitt; Daten können auch in den USA bearbeitet werden',
+    ],
+    // Nicht verifiziert — bewusst leer, bis die Seiten geprüft sind.
+    dpaUrl: '',
+    privacyUrl: '',
+    contact: '',
+    // Adressen gehören zum Block «subject», Karten zeigen auch andere Blöcke.
+    enabledWhen: (config) => ['subject', 'journal', 'trip', 'mobility'].some((blockId) => byFeatureBlock(blockId)(config)),
+    cloudFunctions: ['location/convertLocation'],
+    memberNoticeDe:
+      'Beim Öffnen von Google-Karten und der 3D-Ansicht wurden deine IP-Adresse und der angezeigte Kartenausschnitt an Google übermittelt. Wurde deine Postadresse auf der Karte gesucht, ging der Text der Adresse ohne deinen Namen an Google.',
+  },
+  {
     key: 'pingen',
     name: 'Pingen (Druck und Versand von Briefen)',
     legalEntity: 'Pingen GmbH, Badenerstrasse 47, 8004 Zürich, CH',
@@ -569,7 +607,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Suchen und Prüfen von Schweizer Wohnadressen beim Erfassen eines Umzugs',
       'Zuordnen bestehender Postadressen zum amtlichen Gebäudeadressverzeichnis (einmalige Übernahme und Prüfung bei jeder Änderung)',
       'Suchen von Orten in der Schweiz',
-      'Ermitteln der Geländehöhen entlang einer aufgezeichneten Strecke',
+      'Ermitteln der Geländehöhen entlang einer aufgezeichneten Strecke und an den Orten eines Reisetagebuchs (3D-Ansicht)',
       'Anzeigen von Landeskarten und Luftbildern',
     ],
     // Adresssuche: übermittelt wird nur Text einer Adresse (Strasse, Nummer, PLZ, Ort) als Suchbegriff —

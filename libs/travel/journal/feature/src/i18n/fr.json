@@ -298,6 +298,16 @@
     "resume": "Continuer",
     "skip": "Passer"
   },
+  "map3d": {
+    "button": "Vue 3D",
+    "loading": "Chargement de la carte 3D …",
+    "error": "La carte 3D ne peut pas être affichée pour le moment. Vérifie ta connexion internet et réessaie plus tard.",
+    "play": "Lancer le voyage",
+    "stop": "Arrêter",
+    "names_on": "Afficher les noms",
+    "names_off": "Masquer les noms",
+    "close": "Fermer"
+  },
   "book": {
     "button": "Livre",
     "title": "Livre",

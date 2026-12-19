@@ -18,23 +18,28 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
   });
 
   it('overview: native author order', () => {
-    expect(actions(journalOverviewMenu({ native: true, canWrite: true, hasFlyover: true })))
+    expect(actions(journalOverviewMenu({ native: true, canWrite: true, hasFlyover: true, hasMap3d: false })))
       .toEqual(['flyover', 'newFootprint', 'recordTrack', 'photoSync', 'divider', 'offlineMaps', 'photoBook']);
   });
 
   it('overview: browser author gets new footprint, no native-only entries', () => {
-    expect(actions(journalOverviewMenu({ native: false, canWrite: true, hasFlyover: true })))
+    expect(actions(journalOverviewMenu({ native: false, canWrite: true, hasFlyover: true, hasMap3d: false })))
       .toEqual(['flyover', 'newFootprint', 'photoBook']);
   });
 
   it('overview: without write permission flyover and photo book only', () => {
-    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: true }))).toEqual(['flyover', 'photoBook']);
+    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: true, hasMap3d: false }))).toEqual(['flyover', 'photoBook']);
     // the native overview keeps its divider between the groups
-    expect(actions(journalOverviewMenu({ native: true, canWrite: false, hasFlyover: true }))).toEqual(['flyover', 'divider', 'photoBook']);
+    expect(actions(journalOverviewMenu({ native: true, canWrite: false, hasFlyover: true, hasMap3d: false }))).toEqual(['flyover', 'divider', 'photoBook']);
   });
 
   it('overview: no flyover entry without a flyover', () => {
-    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: false }))).toEqual(['photoBook']);
+    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: false, hasMap3d: false }))).toEqual(['photoBook']);
+  });
+
+  it('overview: the 3D view follows the flyover, and stands alone for a single footprint', () => {
+    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: true, hasMap3d: true }))).toEqual(['flyover', 'map3d', 'photoBook']);
+    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: false, hasMap3d: true }))).toEqual(['map3d', 'photoBook']);
   });
 
   it('footprint: author, edit mode off and on, on every device', () => {

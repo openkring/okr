@@ -298,6 +298,16 @@
     "resume": "Continue",
     "skip": "Skip"
   },
+  "map3d": {
+    "button": "3D view",
+    "loading": "Loading the 3D map …",
+    "error": "The 3D map cannot be shown right now. Check your internet connection and try again later.",
+    "play": "Play journey",
+    "stop": "Stop",
+    "names_on": "Show names",
+    "names_off": "Hide names",
+    "close": "Close"
+  },
   "book": {
     "button": "Book",
     "title": "Book",
