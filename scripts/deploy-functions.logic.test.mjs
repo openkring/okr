@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundledPackage, priorParamLists, sharedParams, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
-  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, securityEnv, securityEnvPaths, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, findSecurityEnv, securityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
 
@@ -311,9 +311,17 @@ test('securityEnv refuses a value that cannot be one', () => {
   assert.equal(r.warnings.length, 2);
 });
 
-test('the values come from this checkout, else from the main checkout', () => {
-  assert.deepEqual(securityEnvPaths('/r/.claude/worktrees/w', '/r/.git'), ['/r/.claude/worktrees/w/apps/functions/.env.security', '/r/apps/functions/.env.security']);
-  assert.deepEqual(securityEnvPaths('/r', '/r/.git'), ['/r/apps/functions/.env.security']);
+test('the values come from this checkout, else from the main checkout, and the path is said', () => {
+  const [own, main] = ['/r/.claude/worktrees/w/apps/functions/.env.security', '/r/apps/functions/.env.security'];
+  const find = (...there) => findSecurityEnv('/r/.claude/worktrees/w', '/r/.git', (f) => there.includes(f));
+  assert.deepEqual(find(own, main), { file: own, found: true, note: `Security values from ${own}` });
+  assert.deepEqual(find(main), { file: main, found: true, note: `Security values from ${main}` });
+  const none = find();
+  assert.equal(none.file, main, 'a new file goes to the main checkout: it survives the worktree');
+  assert.equal(none.found, false);
+  assert.match(none.note, /does not exist/);
+  assert.ok(none.note.includes(own) && none.note.includes(main));
+  assert.deepEqual(findSecurityEnv('/r', '/r/.git', () => false).note.match(/\/r\S*security/g), [main]);
 });
 
 test('a changed value redeploys the functions that read it and no other', () => {

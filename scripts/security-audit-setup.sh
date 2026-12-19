@@ -26,12 +26,15 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 DRY=''
 OUT="$TMP/out"
+ANSWER=''
 export CANARY_BUCKET='' RUNTIME_SA=''
 
 say() { printf '%s\n' "$*"; }
 title() { printf '\n== %s\n' "$*"; }
 die() { printf '\n✖ %s\n' "$*" >&2; exit 1; }
-logic() { node "$HERE/security-audit-setup.logic.mjs" "$@"; }
+# logic <command> [arguments]: the answer is in $ANSWER. A crash stops the script: it must never read as an empty answer, and
+# bash ignores «set -e» inside `if` and before `||`, so the check is explicit.
+logic() { ANSWER="$(node "$HERE/security-audit-setup.logic.mjs" "$@")" || die "The check «$1» failed. Nothing was changed after it."; }
 
 ask() {
   local answer=''
@@ -65,19 +68,24 @@ must_read() { describe "$@" || die "Not found: $*"; }
 env_file() {
   if [ -n "${SECURITY_ENV_FILE:-}" ]; then say "$SECURITY_ENV_FILE"; return; fi
   local own common
-  own="$HERE/../apps/functions/.env.security"
+  own="$(dirname "$HERE")/apps/functions/.env.security"
   if [ -f "$own" ]; then say "$own"; return; fi
   common="$(cd "$HERE" && cd "$(git rev-parse --git-common-dir)" && pwd)"
   say "$(dirname "$common")/apps/functions/.env.security"   # the main checkout: it survives the worktree
 }
 value_of() { [ -f "$ENV_FILE" ] || return 0; sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 | tr -d "\"' "; }
 
+find_env_file() {
+  ENV_FILE="$(env_file)" || die 'Could not find out where apps/functions/.env.security belongs.'
+  [ ! -e "$ENV_FILE" ] || [ -r "$ENV_FILE" ] || die "Cannot read $ENV_FILE."
+}
+
 load_values() {
-  ENV_FILE="$(env_file)"
+  find_env_file
   CANARY_BUCKET="$(value_of SECURITY_CANARY_BUCKET)"
   [ -n "$CANARY_BUCKET" ] && return 0
   [ -n "$DRY" ] || die "SECURITY_CANARY_BUCKET is missing in $ENV_FILE. Run the step «values» first."
-  CANARY_BUCKET="${PROJECT}-exports-example"
+  CANARY_BUCKET="${PROJECT}-example"
   say "   (no SECURITY_CANARY_BUCKET yet: this dry run uses the name $CANARY_BUCKET)"
 }
 load_runtime_sa() {
@@ -91,11 +99,11 @@ load_runtime_sa() {
 
 step_values() {
   title "values: the names the functions need, in the git-ignored file apps/functions/.env.security"
-  ENV_FILE="$(env_file)"
+  find_env_file
   say "   file: $ENV_FILE"
   local name=''
   if [ -z "$(value_of SECURITY_CANARY_BUCKET)" ]; then
-    name="$(logic suggest-bucket)"
+    logic suggest-bucket; name="$ANSWER"
     say '-> Add a name for the canary bucket. It must not tell what the bucket is for, and it must not be published.'
     say "   SECURITY_CANARY_BUCKET=$name"
     if [ -n "$DRY" ]; then say '   (dry run: not done)'; else
@@ -112,16 +120,19 @@ step_values() {
   say '  Changed values reach the functions with the next pnpm run deploy:functions.'
 }
 
+# may <role> <member>: whether the policy in $OUT grants it
+may() { logic has-binding "$OUT" "$1" "$2"; [ "$ANSWER" = 'yes' ]; }
+
 # project_role <role>: the functions' account gets one more role
 project_role() {
   must_read gcloud projects get-iam-policy "$PROJECT" --format=json
-  if [ "$(logic has-binding "$OUT" "$1" "serviceAccount:$RUNTIME_SA")" = 'yes' ]; then say "✓ $1 is granted"; return 0; fi
+  if may "$1" "serviceAccount:$RUNTIME_SA"; then say "✓ $1 is granted"; return 0; fi
   change "Give the functions' account ($RUNTIME_SA) the role $1 in the project $PROJECT. Free." \
     gcloud projects add-iam-policy-binding "$PROJECT" "--member=serviceAccount:$RUNTIME_SA" "--role=$1" --condition=None --format=none
 }
 step_roles() {
   title "roles: the forensic report reads the platform logs and the rules releases"
-  ENV_FILE="$(env_file)"
+  find_env_file
   load_runtime_sa
   local role
   for role in $RUNTIME_ROLES; do project_role "$role"; done
@@ -130,9 +141,8 @@ step_roles() {
 # check_bucket <name> <canary|archive>: 0 = there and right, 1 = not there; stops when it is there but different
 check_bucket() {
   describe gcloud storage buckets describe "gs://$1" "--project=$PROJECT" --format=json || return 1
-  local problems
-  problems="$(logic bucket-problems "$OUT" "$2")"
-  [ -z "$problems" ] || die "The bucket gs://$1 exists, but: $problems. This script does not change an existing bucket."
+  logic bucket-problems "$OUT" "$2"
+  [ -z "$ANSWER" ] || die "The bucket gs://$1 exists, but: $(printf '%s' "$ANSWER" | tr '\n' ';'). This script does not change an existing bucket."
   return 0
 }
 step_canary_bucket() {
@@ -145,19 +155,19 @@ step_canary_bucket() {
 
 # sink <name> <destination> <audit|archive> <filter> <what for>: creates or corrects the sink; $WRITER is the account that writes for it
 sink() {
-  local state
   if describe gcloud logging sinks describe "$1" "--project=$PROJECT" --format=json; then
-    state="$(logic sink-state "$OUT" "$2" "$3")"
-    case "$state" in
+    logic sink-state "$OUT" "$2" "$3"
+    case "$ANSWER" in
       same) say "✓ the sink $1 exists with this filter" ;;
       foreign) die "The sink $1 exists but writes somewhere else. Look at it in the console before you go on." ;;
-      *) change "Give the existing sink $1 the current filter and switch it on." gcloud logging sinks update "$1" "--project=$PROJECT" "--log-filter=$4" --no-disabled --format=none ;;
+      differs) change "Give the existing sink $1 the current filter and switch it on." gcloud logging sinks update "$1" "--project=$PROJECT" "--log-filter=$4" --no-disabled --format=none ;;
+      *) die "Unexpected answer about the sink $1: $ANSWER" ;;
     esac
   else
     change "$5" gcloud logging sinks create "$1" "$2" "--project=$PROJECT" "--log-filter=$4" --format=none
   fi
   WRITER='WRITER-IDENTITY-OF-THE-NEW-SINK'
-  if describe gcloud logging sinks describe "$1" "--project=$PROJECT" --format=json; then WRITER="$(logic field "$OUT" writerIdentity)"
+  if describe gcloud logging sinks describe "$1" "--project=$PROJECT" --format=json; then logic field "$OUT" writerIdentity; WRITER="$ANSWER"
   elif [ -z "$DRY" ]; then die "The sink $1 was not created."; fi
   [ -n "$WRITER" ] || die "The sink $1 has no writer identity."
 }
@@ -166,14 +176,14 @@ step_audit_sink() {
   title "audit-sink: the security-relevant audit entries go to the function securityAudit"
   load_values; load_runtime_sa
   local filter
-  filter="$(logic audit-filter)"
+  logic audit-filter; filter="$ANSWER"
   if describe gcloud pubsub topics describe "$TOPIC" "--project=$PROJECT" --format=json; then say "✓ the topic $TOPIC exists"; else
     change "Create the Pub/Sub topic $TOPIC. Free at our volume (the first 10 GiB a month cost nothing)." gcloud pubsub topics create "$TOPIC" "--project=$PROJECT"
   fi
   say "   filter: ${#filter} of 20000 characters"
   sink "$AUDIT_SINK" "pubsub.googleapis.com/projects/$PROJECT/topics/$TOPIC" audit "$filter" \
     "Create the log sink $AUDIT_SINK: copies of the audit entries the detection knows go to the topic. Routing is free."
-  if describe gcloud pubsub topics get-iam-policy "$TOPIC" "--project=$PROJECT" --format=json && [ "$(logic has-binding "$OUT" roles/pubsub.publisher "$WRITER")" = 'yes' ]; then
+  if describe gcloud pubsub topics get-iam-policy "$TOPIC" "--project=$PROJECT" --format=json && may roles/pubsub.publisher "$WRITER"; then
     say '✓ the sink may publish to the topic'
   else
     change "Let the sink publish to the topic $TOPIC." \
@@ -184,21 +194,22 @@ step_audit_sink() {
 step_data_access() {
   title "data-access: Google also logs changed passwords, secret reads and reads of the canary bucket"
   load_values
-  local filter state added
-  filter="$(logic exclusion-filter)"
+  local filter added
+  logic exclusion-filter; filter="$ANSWER"
   # the exclusion first: without it every read of a file would be stored
   must_read gcloud logging sinks describe _Default "--project=$PROJECT" --format=json
-  state="$(logic exclusion-state "$OUT" "$EXCLUSION")"
-  case "$state" in
+  logic exclusion-state "$OUT" "$EXCLUSION"
+  case "$ANSWER" in
     same) say '✓ _Default leaves out the Storage reads of the other buckets' ;;
     absent) change 'Do not store the Storage read entries of any bucket but the canary bucket. Saves log storage (USD 0.50 per GiB above 50 GiB a month).' \
       gcloud logging sinks update _Default "--project=$PROJECT" "--add-exclusion=name=$EXCLUSION,filter=$filter" --format=none ;;
-    *) change "Correct the filter of the exclusion $EXCLUSION in _Default and switch it on." \
+    differs) change "Correct the filter of the exclusion $EXCLUSION in _Default and switch it on." \
       gcloud logging sinks update _Default "--project=$PROJECT" "--update-exclusion=name=$EXCLUSION,filter=$filter,disabled=" --format=none ;;
+    *) die "Unexpected answer about the exclusion: $ANSWER" ;;
   esac
   must_read gcloud projects get-iam-policy "$PROJECT" --format=json
   cp "$OUT" "$TMP/policy.json"
-  added="$(logic merge-policy "$TMP/policy.json" "$TMP/policy-new.json")"
+  logic merge-policy "$TMP/policy.json" "$TMP/policy-new.json"; added="$ANSWER"
   if [ -z "$added" ]; then say '✓ the Data Access logs are on'; return 0; fi
   say '   What changes in the project policy (all access stays as it is; the etag stops a parallel change from being lost):'
   diff -u "$TMP/policy.json" "$TMP/policy-new.json" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | sed 's/^/     /' || true
@@ -210,7 +221,7 @@ step_archive() {
   title "archive: the raw logs for one year, in Zurich"
   load_values
   local filter
-  filter="$(logic archive-filter)"
+  logic archive-filter; filter="$ANSWER"
   say '   These logs hold personal data (addresses, e-mails, links). After «lock-archive» nobody can delete them early.'
   if check_bucket "$ARCHIVE_BUCKET" archive; then say "✓ gs://$ARCHIVE_BUCKET exists"; else
     logic lifecycle "$TMP/lifecycle.json"
@@ -220,7 +231,7 @@ step_archive() {
   fi
   sink "$ARCHIVE_SINK" "storage.googleapis.com/$ARCHIVE_BUCKET" archive "$filter" \
     "Create the log sink $ARCHIVE_SINK: function, sign-in and audit logs are copied to the archive once an hour. Routing is free."
-  if describe gcloud storage buckets get-iam-policy "gs://$ARCHIVE_BUCKET" --format=json && [ "$(logic has-binding "$OUT" roles/storage.objectCreator "$WRITER")" = 'yes' ]; then
+  if describe gcloud storage buckets get-iam-policy "gs://$ARCHIVE_BUCKET" --format=json && may roles/storage.objectCreator "$WRITER"; then
     say '✓ the sink may write to the archive'
   else
     change 'Let the sink create files in the archive (not read, change or delete them).' \
@@ -233,12 +244,18 @@ step_lock_archive() {
   title 'lock-archive: make the one-year retention permanent'
   local typed=''
   check_bucket "$ARCHIVE_BUCKET" archive || die "The bucket gs://$ARCHIVE_BUCKET does not exist. Run the step «archive» first."
-  if [ "$(logic bucket-locked "$OUT")" = 'yes' ]; then say '✓ the retention is locked'; return 0; fi
+  logic bucket-locked "$OUT"
+  if [ "$ANSWER" = 'yes' ]; then say '✓ the retention is locked'; return 0; fi
+  # Google does not document a log sink that writes into a bucket with a retention policy: only arrived files prove it.
+  must_read gcloud storage objects list "gs://$ARCHIVE_BUCKET/**" '--format=json(name,creation_time)'
+  logic archive-freshness "$OUT"
+  [ -z "$ANSWER" ] || die "Not locked: $ANSWER."
+  say '✓ log files have arrived within the last 2 days'
   say "-> Lock the retention of gs://$ARCHIVE_BUCKET at 365 days."
   say '   THIS CAN NEVER BE UNDONE, by nobody, Google support included. Until each file is one year old it cannot be deleted,'
   say '   the bucket cannot be deleted while a file is in it, and the project bkaiser-org cannot be deleted either.'
   say '   The period can be made longer later, never shorter. A deletion request of a member does not reach these logs.'
-  say '   Lock it only after you have seen log files in the bucket.'
+  say '   Look at a few of the files first: is everything in them that you want to keep, and nothing that you must not keep?'
   set -- gcloud storage buckets update "gs://$ARCHIVE_BUCKET" --lock-retention-period
   printf '   '; printf '%q ' "$@"; printf '\n'
   if [ -n "$DRY" ]; then say '   (dry run: not done)'; return 0; fi
@@ -246,9 +263,12 @@ step_lock_archive() {
   read -r typed || true
   printf '\n'
   [ "$typed" = "$ARCHIVE_BUCKET" ] || die 'That is not the name of the bucket. Nothing was locked.'
-  "$@" || die 'The command failed. Look at the bucket in the console.'   # gcloud asks once more
+  # gcloud asks once more. After a no it prints «Abort» and still exits with 0, so only the bucket itself tells what happened.
+  "$@" || say '! gcloud reported an error.'
   must_read gcloud storage buckets describe "gs://$ARCHIVE_BUCKET" "--project=$PROJECT" --format=json
-  if [ "$(logic bucket-locked "$OUT")" = 'yes' ]; then say '   done: the retention is locked'; else say '! The bucket does not show the lock yet. Run this step again to check.'; fi
+  logic bucket-locked "$OUT"
+  [ "$ANSWER" = 'yes' ] || die "Nothing was locked: gs://$ARCHIVE_BUCKET is as it was. Run this step again if you want to lock it."
+  say '   done: the retention is locked'
 }
 
 usage() {

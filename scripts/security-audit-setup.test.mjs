@@ -210,10 +210,17 @@ test('bindings, exclusions and bucket settings are read from what gcloud prints'
   const canary = { location: 'EUROPE-WEST6', public_access_prevention: 'enforced', uniform_bucket_level_access: true };
   assert.deepEqual(bucketProblems(canary, 'canary'), []);
   assert.equal(bucketProblems({ location: 'US' }, 'canary').length, 3);
-  const archive = { ...canary, default_storage_class: 'ARCHIVE', retention_policy: { retentionPeriod: String(ARCHIVE_DAYS * 86400) } };
+  const archive = { ...canary, default_storage_class: 'ARCHIVE', retention_policy: { retentionPeriod: String(ARCHIVE_DAYS * 86400) }, lifecycle_config: LIFECYCLE };
   assert.deepEqual(bucketProblems(archive, 'archive'), []);
   assert.equal(bucketProblems({ ...archive, retention_policy: { retentionPeriod: '60' } }, 'archive').length, 1);
-  assert.equal(bucketProblems(canary, 'archive').length, 2);
+  assert.equal(bucketProblems(canary, 'archive').length, 3);
+  for (const lifecycle_config of [undefined, { rule: [] }, { rule: [{ action: { type: 'Delete' }, condition: { age: 30 } }] },
+    { rule: [{ action: { type: 'Delete' }, condition: { age: 366, matchesPrefix: ['x'] } }] }, { rule: [...LIFECYCLE.rule, { action: { type: 'SetStorageClass', storageClass: 'STANDARD' }, condition: { age: 1 } }] }]) {
+    const problems = bucketProblems({ ...archive, lifecycle_config }, 'archive');
+    assert.equal(problems.length, 1, JSON.stringify(lifecycle_config));
+    assert.match(problems[0], /366 days/);
+  }
+  assert.deepEqual(bucketProblems({ ...canary, lifecycle_config: { rule: [] } }, 'canary'), []);
 });
 
 // ---- the script with a fake gcloud ----------------------------------------------------------------------------------
@@ -234,25 +241,39 @@ if (call.startsWith('pubsub topics describe')) out(s.topic);
 if (call.startsWith('pubsub topics get-iam-policy')) out(s.topicPolicy || {});
 if (call.startsWith('logging sinks describe')) out(s.sinks[a[3]]);
 if (call.startsWith('storage buckets describe')) out(s.buckets[a[3]]);
+if (call.startsWith('storage objects list')) out((s.objects || {})[a[3]] || []);
 if (call.startsWith('storage buckets get-iam-policy')) out((s.bucketPolicies || {})[a[3]] || {});
 fs.appendFileSync(dir + '/changed.log', JSON.stringify(a) + '\\n');
 if (process.env.FAKE_MODE !== 'writable') { console.error('CHANGING CALL: ' + call); process.exit(99); }
 if (call.startsWith('logging sinks create')) { s.sinks[a[3]] = { name: a[3], destination: a[4], writerIdentity: 'serviceAccount:w@gcp-sa-logging.iam.gserviceaccount.com', filter: a.find((x) => x.startsWith('--log-filter=')).slice(13) }; }
+if (call.includes('--lock-retention-period')) {
+  if (s.declined) { console.error('ERROR: Abort locking retention policy'); process.exit(0); }
+  if (s.lockFails) { console.error('ERROR: 503'); process.exit(1); }
+  s.buckets[a[3]].retention_policy.isLocked = true;
+}
 if (call.startsWith('projects set-iam-policy')) s.applied = JSON.parse(fs.readFileSync(a[3], 'utf8'));
 fs.writeFileSync(dir + '/state.json', JSON.stringify(s));
 `;
 const EMPTY = { policy: { ...POLICY, auditConfigs: undefined }, sinks: { _Default: { name: '_Default', filter: 'x' } }, buckets: {} };
 
-function runScript(args, { state = EMPTY, mode = 'readonly', input = '', env = `SECURITY_CANARY_BUCKET=${CANARY}\nSECURITY_TRUSTED_EXPORTERS=b@x\n` } = {}) {
+// A node that fails for one command of the logic file, like a crash of that check.
+const FAKE_NODE = `#!/bin/bash
+[ -n "$FAIL_LOGIC" ] && [ "$2" = "$FAIL_LOGIC" ] && { echo "boom" >&2; exit 1; }
+exec "${process.execPath}" "$@"
+`;
+
+function runScript(args, { state = EMPTY, mode = 'readonly', input = '', failLogic = '', env = `SECURITY_CANARY_BUCKET=${CANARY}\nSECURITY_TRUSTED_EXPORTERS=b@x\n` } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'audit-setup-'));
   try {
     writeFileSync(join(dir, 'gcloud'), FAKE);
     chmodSync(join(dir, 'gcloud'), 0o755);
+    writeFileSync(join(dir, 'node'), FAKE_NODE);
+    chmodSync(join(dir, 'node'), 0o755);
     writeFileSync(join(dir, 'state.json'), JSON.stringify(state));
     const envFile = join(dir, 'env.security');
     if (env !== null) writeFileSync(envFile, env);
     const r = spawnSync('/bin/bash', [SCRIPT, ...args], {
-      input, encoding: 'utf8', env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, TMPDIR: dir, FAKE_DIR: dir, FAKE_MODE: mode, SECURITY_ENV_FILE: envFile },
+      input, encoding: 'utf8', env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, TMPDIR: dir, FAKE_DIR: dir, FAKE_MODE: mode, FAIL_LOGIC: failLogic, SECURITY_ENV_FILE: envFile },
     });
     const lines = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
     return {
@@ -266,11 +287,14 @@ function runScript(args, { state = EMPTY, mode = 'readonly', input = '', env = `
 const yes = 'y\n'.repeat(30);
 const ARCHIVE = `${PROJECT}-security-archive`;
 const isLock = (a) => a.some((x) => x.startsWith('--lock-retention'));
-const archiveBucket = (extra = {}) => ({ location: 'EUROPE-WEST6', public_access_prevention: 'enforced', uniform_bucket_level_access: true, default_storage_class: 'ARCHIVE', retention_policy: { retentionPeriod: '31536000', ...extra } });
+const LIFECYCLE = { rule: [{ action: { type: 'Delete' }, condition: { age: ARCHIVE_DAYS + 1 } }] };
+const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString().replace(/\.\d+Z$/, '+0000'); // as gcloud prints it
+const files = (...hours) => ({ [`gs://${ARCHIVE}/**`]: hours.map((h) => ({ name: `f${h}`, creation_time: hoursAgo(h) })) });
+const archiveBucket = (extra = {}) => ({ lifecycle_config: LIFECYCLE, location: 'EUROPE-WEST6', public_access_prevention: 'enforced', uniform_bucket_level_access: true, default_storage_class: 'ARCHIVE', retention_policy: { retentionPeriod: '31536000', ...extra } });
 
 test('--dry-run of every step calls gcloud only to read, and prints every change', () => {
   for (const step of ['all', 'values', 'roles', 'canary-bucket', 'audit-sink', 'data-access', 'archive', 'lock-archive']) {
-    const state = step === 'lock-archive' ? { ...EMPTY, buckets: { [`gs://${ARCHIVE}`]: archiveBucket() } } : EMPTY;
+    const state = step === 'lock-archive' ? { ...EMPTY, buckets: { [`gs://${ARCHIVE}`]: archiveBucket() }, objects: files(3) } : EMPTY;
     const r = runScript(['--dry-run', step], { state, input: yes });
     assert.equal(r.code, 0, `${step}: ${r.text}`);
     assert.deepEqual(r.changed, [], step);
@@ -297,6 +321,9 @@ test('the values step writes the file after a yes and keeps what is there', () =
   assert.match(r.envText, /^SECURITY_TRUSTED_EXPORTERS=keep@x$/m);
   assert.match(r.envText, /^SECURITY_CANARY_BUCKET=bkaiser-org-[a-z0-9-]+$/m);
   assert.doesNotMatch(r.envText, /canary-|decoy|koeder/i);
+  const other = runScript(['values'], { env: null, input: yes });
+  assert.notEqual(other.envText, r.envText, 'another run, another name');
+  assert.doesNotMatch(r.envText, /exports-/, 'no fixed word: the repository is public');
 });
 
 test('nothing changes without a yes, and the script stops there', () => {
@@ -363,7 +390,7 @@ test('a failing change stops the script', () => {
 });
 
 test('the retention lock needs the typed bucket name; a yes or a flag never does it', () => {
-  const state = { ...EMPTY, buckets: { [`gs://${ARCHIVE}`]: archiveBucket() } };
+  const state = { ...EMPTY, buckets: { [`gs://${ARCHIVE}`]: archiveBucket() }, objects: files(3) };
   for (const input of ['', 'y\n', 'yes\n', 'security-archive\n', `gs://${ARCHIVE}\n`, `y\n${ARCHIVE}\n`]) {
     const r = runScript(['lock-archive'], { state, mode: 'writable', input });
     assert.notEqual(r.code, 0, JSON.stringify(input));
@@ -381,7 +408,7 @@ test('the retention lock needs the typed bucket name; a yes or a flag never does
 });
 
 test('the lock is refused for a bucket with a wrong period or without one, and skipped when locked', () => {
-  const run = (b) => runScript(['lock-archive'], { state: { ...EMPTY, buckets: b ? { [`gs://${ARCHIVE}`]: b } : {} }, mode: 'writable', input: `${ARCHIVE}\n` });
+  const run = (b) => runScript(['lock-archive'], { state: { ...EMPTY, buckets: b ? { [`gs://${ARCHIVE}`]: b } : {}, objects: files(3) }, mode: 'writable', input: `${ARCHIVE}\n` });
   for (const b of [null, archiveBucket({ retentionPeriod: '315360000' }), { ...archiveBucket(), retention_policy: undefined }]) {
     const r = run(b);
     assert.notEqual(r.code, 0);
@@ -394,4 +421,58 @@ test('the lock is refused for a bucket with a wrong period or without one, and s
 
 test('several steps, an unknown step or no step change nothing', () => {
   for (const args of [[], ['nope'], ['all', 'lock-archive'], ['--help']]) assert.deepEqual(runScript(args, { mode: 'writable', input: yes }).changed, [], args.join(' '));
+});
+
+// bash ignores «set -e» inside `if` and before `||`: a crashed check must not read as «fine»
+test('a check that crashes stops the script before any change', () => {
+  const writer = 'serviceAccount:w@gcp-sa-logging.iam.gserviceaccount.com';
+  const there = {
+    ...EMPTY, topic: { name: 't' }, objects: files(3),
+    sinks: {
+      _Default: { exclusions: [] },
+      'security-audit-sink': { destination: 'x', filter: 'x', writerIdentity: writer }, 'security-archive-sink': { destination: 'x', filter: 'x', writerIdentity: writer },
+    },
+    buckets: { [`gs://${CANARY}`]: { location: 'US' }, [`gs://${ARCHIVE}`]: archiveBucket() },
+  };
+  const good = structuredClone(there);
+  good.sinks['security-audit-sink'] = { destination: `pubsub.googleapis.com/projects/${PROJECT}/topics/security-audit`, filter: auditSinkFilter(CTX), writerIdentity: writer };
+  for (const [step, command, state] of [
+    ['canary-bucket', 'bucket-problems', there], ['archive', 'bucket-problems', there], ['lock-archive', 'bucket-problems', there],
+    ['lock-archive', 'bucket-locked', there], ['lock-archive', 'archive-freshness', there], ['roles', 'has-binding', there],
+    ['audit-sink', 'audit-filter', there], ['audit-sink', 'sink-state', there], ['audit-sink', 'field', good], ['audit-sink', 'has-binding', good],
+    ['archive', 'archive-filter', there], ['archive', 'sink-state', there], ['archive', 'lifecycle', EMPTY],
+    ['data-access', 'exclusion-filter', there], ['data-access', 'exclusion-state', there], ['data-access', 'merge-policy', { ...there, sinks: { _Default: { exclusions: [{ name: 'security-storage-reads', filter: storageReadsExclusion(CTX) }] } } }],
+  ]) {
+    const r = runScript([step], { state, mode: 'writable', input: step === 'lock-archive' ? `${ARCHIVE}\n` : yes, failLogic: command });
+    const what = `${step} with a crash of ${command}`;
+    assert.notEqual(r.code, 0, what);
+    assert.deepEqual(r.changed, [], what);
+    assert.match(r.text, new RegExp(`check «${command}» failed`), what);
+  }
+  const r = runScript(['values'], { env: '', input: yes, failLogic: 'suggest-bucket' });
+  assert.notEqual(r.code, 0);
+  assert.equal(r.envText, '');
+});
+
+test('the lock is refused while the archive is empty or its newest file is older than 2 days', () => {
+  const run = (objects) => runScript(['lock-archive'], { state: { ...EMPTY, buckets: { [`gs://${ARCHIVE}`]: archiveBucket() }, objects }, mode: 'writable', input: `${ARCHIVE}\n` });
+  for (const [objects, why] of [[{}, /empty/], [files(49, 200), /older than 2 days/], [{ [`gs://${ARCHIVE}/**`]: [{ name: 'f' }] }, /./]]) {
+    const r = run(objects);
+    assert.notEqual(r.code, 0, r.text);
+    assert.deepEqual(r.changed, []);
+    assert.match(r.text, why);
+  }
+  assert.equal(run(files(200, 47)).code, 0);
+});
+
+test("after a no to gcloud's own question the script says that nothing was locked", () => {
+  const base = { ...EMPTY, buckets: { [`gs://${ARCHIVE}`]: archiveBucket() }, objects: files(3) };
+  for (const extra of [{ declined: true }, { lockFails: true }]) { // gcloud exits 0 after a no
+    const r = runScript(['lock-archive'], { state: { ...base, ...extra }, mode: 'writable', input: `${ARCHIVE}\n` });
+    assert.notEqual(r.code, 0);
+    assert.match(r.text, /Nothing was locked/);
+    assert.doesNotMatch(r.text, /the retention is locked/);
+  }
+  const done = runScript(['lock-archive'], { state: base, mode: 'writable', input: `${ARCHIVE}\n` });
+  assert.match(done.text, /the retention is locked/);
 });

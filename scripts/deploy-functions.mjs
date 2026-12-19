@@ -57,7 +57,7 @@ import { readManifest, splitFunctions } from './split-functions.mjs';
 import { openWindowSafe } from './security-window.mjs';
 import { deployMinutes } from './security-window.logic.mjs';
 import { adoptable, batches, priorParamLists, sharedParams, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
-  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports, securityEnv, securityEnvPaths, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -205,12 +205,13 @@ try {
 
 // Values of the security event detection (apps/functions/.env.security, git-ignored) → the `.env` firebase-tools deploys.
 // Always written, also empty: the build does not clean a value that was removed since.
-const securityEnvFile = securityEnvPaths(repoRoot, resolve(repoRoot, capture('git', ['rev-parse', '--git-common-dir']).trim())).find((f) => existsSync(f));
-const security = securityEnv(securityEnvFile ? readFileSync(securityEnvFile, 'utf8') : null);
+const securityFile = findSecurityEnv(repoRoot, resolve(repoRoot, capture('git', ['rev-parse', '--git-common-dir']).trim()), existsSync);
+const security = securityEnv(securityFile.found ? readFileSync(securityFile.file, 'utf8') : null);
 writeFileSync(join(distDir, '.env'), security.file);
 const warnSecurityEnv = () => {
+  (securityFile.found ? console.log : console.warn)(`\n  ${securityFile.found ? '' : '⚠ '}${securityFile.note}`);
   for (const w of security.warnings) console.warn(`  ⚠ ${w}`);
-  if (security.warnings.length) console.warn(`    File: ${securityEnvFile ?? 'apps/functions/.env.security (not found)'}. See scripts/security-audit-setup.sh values.`);
+  if (security.warnings.length) console.warn('    Set them with: scripts/security-audit-setup.sh values');
 };
 warnSecurityEnv();
 

@@ -401,10 +401,14 @@ const SECURITY_ENV = {
   SECURITY_RUNTIME_SA: { valid: (v) => ACCOUNT.test(v) }, // optional: the functions ask the metadata server
 };
 
-/** Where the values may be: this checkout, then the main one (a worktree does not have the git-ignored file). */
-export function securityEnvPaths(repoRoot, gitCommonDir) {
-  const at = (root) => `${root}/apps/functions/.env.security`;
-  return [...new Set([at(repoRoot), at(gitCommonDir.replace(/\/\.git\/?$/, ''))])];
+/**
+ * The file with the values: this checkout, else the main one (a worktree does not have the git-ignored file). `file` is also
+ * where a new one belongs: the main checkout survives the worktree. `note` names the path, never a value.
+ */
+export function findSecurityEnv(repoRoot, gitCommonDir, exists) {
+  const paths = [...new Set([repoRoot, gitCommonDir.replace(/\/\.git\/?$/, '')].map((root) => `${root}/apps/functions/.env.security`))];
+  const file = paths.find(exists);
+  return file ? { file, found: true, note: `Security values from ${file}` } : { file: paths.at(-1), found: false, note: `The file with the security values does not exist: ${paths.join(' or ')}` };
 }
 
 /** The known values of the file's text (null = no file), the `.env` to deploy, and a warning per missing or unusable value. */

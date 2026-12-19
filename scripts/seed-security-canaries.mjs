@@ -4,18 +4,25 @@
  * list shows and nothing ever changes. Then prints the value of the secret SECURITY_CANARIES; it never writes the secret.
  *
  *   node scripts/seed-security-canaries.mjs --dry-run   # offline: shows what would be created, with example ids
- *   node scripts/seed-security-canaries.mjs             # asks, creates the decoys, prints the JSON and the command
- *   node scripts/seed-security-canaries.mjs --again     # a new set although there is one already
+ *   node scripts/seed-security-canaries.mjs             # asks, creates what is missing, prints the JSON and the command
+ *
+ * The names, the note and the path come from the git-ignored apps/functions/.env.security (SECURITY_DECOY_*; this checkout,
+ * else the main one). What is missing there is made up and added to it. Better: write words of your own club life there
+ * first. Keep the file: a later run finds the decoys by these texts and then only prints the JSON again.
  *
  * ORDER: decoys first, then the secret, then pnpm run deploy:functions. Once the functions know the ids, ANY change of a
- * decoy raises W9 and locks the project for everybody, yours included. Creating a second set is harmless until then.
- * A run that finds decoys prints their ids and creates nothing, so it also answers «what was the JSON?».
+ * decoy raises W9 and locks the project for everybody, yours included.
  *
  * Requires: gcloud auth application-default login.
  */
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
 
-import { BILLS, OBJECT_PREFIX, PERSONS, buildDecoys, findExisting, parseArgs, secretJson } from './seed-security-canaries.logic.mjs';
+import { findSecurityEnv } from './deploy-functions.logic.mjs';
+import { buildDecoys, decoyValues, findExisting, parseArgs, secretJson } from './seed-security-canaries.logic.mjs';
 
 const PROJECT = 'bkaiser-org';
 const BUCKET = 'bkaiser-org.appspot.com';
@@ -33,9 +40,21 @@ function printSecret(ids, example = false) {
   console.log('Reading the two records or the file raises nothing; any read of the canary bucket raises W9.');
 }
 
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+function envFile() {
+  const forced = process.env.SECURITY_ENV_FILE;
+  if (forced) return { file: forced, note: existsSync(forced) ? `Security values from ${forced}` : `${forced} does not exist yet.` };
+  return findSecurityEnv(repoRoot, resolve(repoRoot, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: repoRoot, encoding: 'utf8' }).trim()), existsSync);
+}
+const { file, note } = envFile();
+const text = existsSync(file) ? readFileSync(file, 'utf8') : null;
+const { values, added } = decoyValues(text);
+console.log(note);
+if (added) console.log(`\nNot in the file yet, made up now. A yes below adds them to ${file}; a no lets you write your own first:\n\n${added.replace(/^(?=.)/gm, '  ')}`);
+
 // Swiss local time, like every StoreDateTime
 const now = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Zurich' }).replace(/\D/g, '');
-const decoys = buildDecoys(now);
+const decoys = buildDecoys(now, values);
 
 console.log('Creates in project bkaiser-org:');
 for (const d of decoys.docs) console.log(`\n  ${d.collection}/${d.id}\n${JSON.stringify(d.data, null, 2).replace(/^/gm, '    ')}`);
@@ -49,42 +68,35 @@ if (cli.dryRun) {
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const closed = new Promise((resolve) => rl.once('close', () => resolve('')));
-const answer = await Promise.race([rl.question('\nLook for existing decoys and, if there are none, create these? [y/N] '), closed]);
+const answer = await Promise.race([rl.question('\nLook for existing decoys and create what is missing? [y/N] '), closed]);
 rl.close();
 if (answer.trim().toLowerCase() !== 'y') { console.log('\nNothing was written.'); process.exit(1); }
+
+if (added) appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${added}`); // before the first decoy: a later run needs them to find it
 
 const { initializeApp } = await import('firebase-admin/app');
 const { getFirestore } = await import('firebase-admin/firestore');
 const { getStorage } = await import('firebase-admin/storage');
 initializeApp({ projectId: PROJECT, storageBucket: BUCKET });
 const db = getFirestore();
-const bucket = getStorage().bucket();
-
-const systemDocs = async (col) => (await db.collection(col).where('tenants', 'array-contains', 'system').get()).docs.map((s) => ({ id: s.id, data: s.data() }));
-const existing = {
-  docs: [...findExisting(await systemDocs(PERSONS)), ...findExisting(await systemDocs(BILLS))],
-  objects: (await bucket.getFiles({ prefix: OBJECT_PREFIX }))[0].map((f) => f.name),
-};
-const found = existing.docs.length + existing.objects.length;
-if (found && !cli.again) {
-  console.log(`\nThere are decoys already (${existing.docs.length} records, ${existing.objects.length} files). Nothing was written.`);
-  if (existing.docs.length < 2 || !existing.objects.length) console.log('The set is not complete (an earlier run stopped). Run again with --again for a full set; the old ones stay valid.');
-  printSecret(existing);
-  process.exit(0);
-}
 
 // create / ifGenerationMatch 0: neither can overwrite something that is there
-const ids = { docs: [...existing.docs], objects: [...existing.objects] };
+const ids = { docs: [], objects: [decoys.object.name] };
 try {
-  for (const d of decoys.docs) { await db.collection(d.collection).doc(d.id).create(d.data); ids.docs.push(d.id); console.log(`created ${d.collection}/${d.id}`); }
-  await bucket.file(decoys.object.name).save(decoys.object.body, {
-    resumable: false, contentType: decoys.object.contentType, preconditionOpts: { ifGenerationMatch: 0 },
-  });
-  ids.objects.push(decoys.object.name);
-  console.log(`created gs://${BUCKET}/${decoys.object.name}`);
+  for (const d of decoys.docs) {
+    const system = await db.collection(d.collection).where('tenants', 'array-contains', 'system').get();
+    const there = findExisting(d.collection, system.docs.map((s) => ({ id: s.id, data: s.data() })), values);
+    if (!there) await db.collection(d.collection).doc(d.id).create(d.data);
+    ids.docs.push(there ?? d.id);
+    console.log(`${there ? 'exists ' : 'created'} ${d.collection}/${there ?? d.id}`);
+  }
+  const object = getStorage().bucket().file(decoys.object.name);
+  const [there] = await object.exists();
+  if (!there) await object.save(decoys.object.body, { resumable: false, contentType: decoys.object.contentType, preconditionOpts: { ifGenerationMatch: 0 } });
+  console.log(`${there ? 'exists ' : 'created'} gs://${BUCKET}/${decoys.object.name}`);
 } catch (e) {
-  console.error(`\n✖ Stopped: ${e.message}\nWhat was created stays and is found by the next run. Run again with --again for a full set.`);
+  console.error(`\n✖ Stopped: ${e.message}\nWhat was created stays. Run the script again: it creates only what is missing.`);
   process.exit(1);
 }
-printSecret(ids); // old and new together: a decoy that is left out would no longer be watched
+printSecret(ids);
 process.exit(0);

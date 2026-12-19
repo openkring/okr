@@ -6,7 +6,7 @@
 // (libs/security/event/util/src/lib/audit-entry.ts) decides what an entry means; the filter only has to let through what it
 // reacts to. The test runs the classifier over every word of its own source and fails when the filter lacks a method.
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -44,6 +44,18 @@ export const AUDIT_CONFIGS = [
   { service: 'secretmanager.googleapis.com', logType: 'DATA_READ' },
   { service: 'storage.googleapis.com', logType: 'DATA_READ' },
 ];
+
+/** Days after which the archive deletes a file: one more than the retention, which forbids it before. */
+const DELETE_AFTER = ARCHIVE_DAYS + 1;
+const LIFECYCLE = { rule: [{ action: { type: 'Delete' }, condition: { age: DELETE_AFTER } }] };
+/** A log file arrives about every hour; an older newest file means that the sink does not write. */
+const FRESH_DAYS = 2;
+
+/** A made-up word that means nothing: the repository is public, so a fixed name would give the bucket or a decoy away. */
+export function randomWord(syllables = 3) {
+  const one = (from) => from[randomInt(from.length)];
+  return Array.from({ length: syllables }, () => one('bdfgklmnprstvw') + one('aeiou')).join('') + one('lnrst');
+}
 
 // A value that ends up inside quotes in a filter must not be able to leave them.
 const BUCKET = /^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/;
@@ -135,8 +147,17 @@ export function bucketProblems(bucket, kind) {
     if (bucket.default_storage_class !== 'ARCHIVE') out.push(`its storage class is ${bucket.default_storage_class}, not ARCHIVE`);
     const seconds = Number(bucket.retention_policy?.retentionPeriod ?? 0);
     if (seconds !== ARCHIVE_DAYS * 86_400) out.push(`its retention period is ${seconds / 86_400} days, not ${ARCHIVE_DAYS}`);
+    if (!isDeepStrictEqual(bucket.lifecycle_config?.rule, LIFECYCLE.rule)) out.push(`it does not have exactly one lifecycle rule that deletes files after ${DELETE_AFTER} days`);
   }
   return out;
+}
+
+/** Why the archive is not proven to work yet, or ''. `files` as `gcloud storage objects list` prints them. */
+export function archiveFreshness(files, now = Date.now()) {
+  if (files.length === 0) return 'the bucket is empty: the log sink has not written a file yet';
+  const newest = Math.max(...files.map((f) => Date.parse(f.creation_time)));
+  if (Number.isNaN(newest)) throw new Error('a file in the bucket has no readable creation time');
+  return now - newest > FRESH_DAYS * 86_400_000 ? `the newest file is older than ${FRESH_DAYS} days: the log sink does not write any more` : '';
 }
 
 // ---- called by the shell script ------------------------------------------------------------------------------------
@@ -147,7 +168,7 @@ function main([cmd, ...args]) {
     case 'audit-filter': return console.log(auditSinkFilter(ctx));
     case 'exclusion-filter': return console.log(storageReadsExclusion(ctx));
     case 'archive-filter': return console.log(archiveFilter(ctx));
-    case 'suggest-bucket': return console.log(`${ctx.project}-exports-${randomBytes(3).toString('hex')}`);
+    case 'suggest-bucket': return console.log(`${ctx.project}-${randomWord()}`);
     case 'exclusion-state': return console.log(exclusionState(json(args[0]), args[1], storageReadsExclusion(ctx)));
     case 'sink-state': { // <sink.json> <destination> <audit|archive>
       const sink = json(args[0]);
@@ -159,7 +180,8 @@ function main([cmd, ...args]) {
     case 'field': return console.log(json(args[0])[args[1]] ?? '');
     case 'bucket-problems': return bucketProblems(json(args[0]), args[1]).forEach((p) => console.log(p));
     case 'bucket-locked': return console.log(json(args[0]).retention_policy?.isLocked === true ? 'yes' : 'no');
-    case 'lifecycle': return writeFileSync(args[0], JSON.stringify({ rule: [{ action: { type: 'Delete' }, condition: { age: ARCHIVE_DAYS + 1 } }] }));
+    case 'archive-freshness': return console.log(archiveFreshness(json(args[0])));
+    case 'lifecycle': return writeFileSync(args[0], JSON.stringify(LIFECYCLE));
     case 'merge-policy': { // <in.json> <out.json>: writes the new policy and prints one line per addition
       const before = json(args[0]);
       const { policy, added } = mergeAuditConfigs(before);
