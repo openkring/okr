@@ -43,10 +43,11 @@ import { AppStore } from '@okr/shared-feature';
  * comes from the per-type vest suite run inside SectionForm (emitted via its `valid` output).
  * The save action is only offered when the form is both dirty and valid.
  *
- * Journal mode (travel journal, spec 1.154 §2): the form shows only what the journal's change record carries and
- * the modal reads nothing from Firestore — no SectionStore (it lists every section on construction), no
- * locations, contracts, forms, courses or responsibilities. It still only dismisses with the form data; the
- * journal turns that into change records. The journal provides SECTION_IMAGE_PICKER for its photos.
+ * Journal mode (travel journal, spec 1.154 §2): the form or, for a type in JOURNAL_GRAPHICAL_EDITORS (spec 1.233),
+ * the canvas shows only what the journal's change record carries, and the modal reads nothing from Firestore — no
+ * SectionStore (it lists every section on construction), no locations, contracts, forms, courses or
+ * responsibilities. It still only dismisses with the form data; the journal turns that into change records. The
+ * journal provides SECTION_IMAGE_PICKER for its photos.
  */
 @Component({
     selector: 'okr-section-edit-modal',

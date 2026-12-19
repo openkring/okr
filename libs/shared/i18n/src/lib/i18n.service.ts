@@ -160,13 +160,14 @@ export class I18nService {
   /**
    * Loads `<scope>/<active language>` ahead of its first use, so that a screen opened offline later finds it cached.
    * Never throws and reports nothing: it is a best-effort warm-up, a scope that fails here fails again, and loudly,
-   * when a key of it is translated.
+   * when a key of it is translated. Answers whether it was loaded.
    */
-  public async preloadScope(scope: string): Promise<void> {
+  public async preloadScope(scope: string): Promise<boolean> {
     try {
       await firstValueFrom(this.translocoService.load(`${scope}/${this.translocoService.getActiveLang()}`));
+      return true;
     } catch {
-      // best effort
+      return false;
     }
   }
 

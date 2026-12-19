@@ -6,6 +6,7 @@ import { Network } from '@capacitor/network';
 import { doc, getDoc } from 'firebase/firestore';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 
+import { JOURNAL_GRAPHICAL_EDITORS } from '@okr/cms-section-util';
 import { AvatarInfo, JournalBookModel, JournalChange, PlannedStop, SectionModel, TrackPhoto, TRANSPORT_MODES, TransportMode, TripModel } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
 import { FIRESTORE } from '@okr/shared-config';
@@ -20,7 +21,7 @@ import {
 } from '@okr/travel-journal-data-access';
 import {
   BOOK_I18N_KEYS, BOOK_LABEL_MAX, journalPeriod, JournalFormModel, removableAuthorKeys, authorsWithout, bookLabelsOf, JournalBookI18n, bookPrintCandidates, entityStateKey, hasOthersSections, pagesOf, PRINT_FILL_LONG_PX, PRINT_FILL_SHORT_PX, FootprintFormModel, JOURNAL_I18N_KEYS, JournalI18n, FootprintView, footprintPosition, footprintsOf, ImageView, imagesOf, JournalState,
-  allPhotoFiles, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, isConflictCopyKey, originalOfCopy, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, filesToCheckOnDevice,
+  allPhotoFiles, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, isConflictCopyKey, originalOfCopy, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, coalesced, filesOnDevice, filesToCheckOnDevice,
   changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionClipKeys, sectionImageKeys, stripUndefined,
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
@@ -562,23 +563,19 @@ export const JournalStore = signalStore(
      * iPad: which 2048 px photos and clips of the active journal are on this device. `fileUrl.url` builds a file URL
      * whether the file exists or not, so the story page (clips) and the section picker's `displayUrl` (photos) ask this
      * set: a clip shows its poster with «Video noch nicht geladen», a photo its missing-photo frame, until the file
-     * arrives (Firebase download or P2P). Refreshed when the journal opens, after records or files were stored,
-     * and after an own import.
+     * arrives (Firebase download or P2P). Photos are asked for only while a graphical editor is on: nothing else needs
+     * them. Refreshed when the journal opens, after records or files were stored, and after an own import; a request
+     * during a run leads to one more run after it, so a file that has just arrived is always seen.
      */
-    async function refreshPresentFiles(): Promise<void> {
+    const refreshPresentFiles = coalesced(async () => {
       const journalKey = store.activeJournalKey();
       if (!store.native() || !journalKey) return;
-      const wanted = filesToCheckOnDevice(imagesOf(store.journalState(), journalKey));
-      const present: Record<string, true> = {};
-      try {
-        for (const chunk of pagesOf(wanted, PRINT_CHUNK)) {
-          for (const file of (await JournalPhotos.presentFiles({ journalKey, files: chunk })).files) present[file] = true;
-        }
-      } catch {
-        return; // keep the last known set; the next trigger asks again
-      }
+      const wanted = filesToCheckOnDevice(imagesOf(store.journalState(), journalKey), JOURNAL_GRAPHICAL_EDITORS.length > 0);
+      const present = await filesOnDevice(pagesOf(wanted, PRINT_CHUNK), store.presentFiles(),
+        async (files) => (await JournalPhotos.presentFiles({ journalKey, files })).files);
+      // another journal was opened meanwhile: its own run follows
       if (store.activeJournalKey() === journalKey) patchState(store, { presentFiles: present });
-    }
+    });
 
     /**
      * iPad: loads what «Gesichert» needs from SQLite for every journal — the records still waiting, the peer receipts

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { JOURNAL_PHOTOS_ID, JOURNAL_TEXT_ID, MAIL_PROFILE, createHistory, findBlock, mailArticle, record, undo, type EditorHistory, type EditorState } from '@okr/cms-section-util';
-import type { ArticleBlock, ArticleSection, ColumnsBlock, ImageConfig, MailBlock } from '@okr/shared-models';
+import { JOURNAL_PHOTOS_ID, JOURNAL_TEXT_ID, MAIL_PROFILE, createHistory, findBlock, journalArticleParts, journalArticleResult, mailArticle, record, undo, withJournalPhotoChange, type EditorHistory, type EditorState } from '@okr/cms-section-util';
+import { IMAGE_CONFIG_SHAPE, type ArticleBlock, type ArticleSection, type ColumnsBlock, type ImageConfig, type MailBlock } from '@okr/shared-models';
 
 import {
   affectedBlocks, editorBlocks as blocksIn, changeBlocks, changeFixedText, changeSection, columnOfBlock, deviceFor, historyKey, insertedInto, isTypedInto, restore, selectIn, stateAfterChange, stepBack, stepForward, uploadInto, withColumnSize, withUploadDetails,
@@ -505,4 +505,15 @@ it('undo and redo stop at a step that only changes the comments and reactions (j
   const back = stepBack(changed);
   expect([back.present.section.title, back.present.section.feedback]).toEqual(['New', undefined]);
   expect(stepForward(back).present.section.feedback).toEqual(feedback);
+});
+
+it('undo brings back all removed photos of a journal article, with captions, layout and the selection', () => {
+  const photo = (label: string): ImageConfig => ({ ...IMAGE_CONFIG_SHAPE, label, url: '', altText: `alt ${label}`, overlay: `caption ${label}` });
+  const article = { okey: 's', type: 'article', title: 'T', content: { htmlContent: '<p>x</p>' }, properties: { images: [photo('a'), photo('b')], imageLayout: 'slider' } } as unknown as ArticleSection;
+  const start = createHistory<EditorState>({ section: journalArticleParts(article), selectedId: JOURNAL_PHOTOS_ID, copiedFrom: {} });
+  const removed = changeSection(start, withJournalPhotoChange(start.present.section, { images: [] }));
+  expect([removed.present.section.properties.images, removed.present.selectedId]).toEqual([[], JOURNAL_PHOTOS_ID]);
+  const back = stepBack(removed);
+  expect(back.present).toEqual(start.present);
+  expect(journalArticleResult(article, back.present.section)).toEqual(article);
 });

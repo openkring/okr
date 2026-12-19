@@ -96,7 +96,7 @@ Spec 1.173, `planning/specs/2026-11-23-article-blocks-design.md`. An article may
 
 Spec 1.175, `planning/specs/2026-11-23-article-block-editor-design.md`. `ArticleEditorModal` (full screen) edits an article as blocks: the article itself in a canvas, the settings of the selected block at the side.
 
-**When it opens:** `SectionStore.edit()` and `PageIntegrityStore` (`editSection`, `createMissingSection`) ask `usesArticleEditor(section, readOnly, gateOpen)`: an article that is not read-only, has no `journalKey`, and the gate is open or the article already has blocks. Everything else opens `SectionEditModal` as before (also the travel journal). Mail pages are written in the composer since 1.176, not here. Both use `openArticleEditor()`; it loads the modal with `import()`, the editor saves by itself. It answers when the window is shown, with `closed`, the promise of the key with which the caller reloads; a failed opening is told by it and answers nothing.
+**When it opens:** `SectionStore.edit()` and `PageIntegrityStore` (`editSection`, `createMissingSection`) ask `usesArticleEditor(section, readOnly, gateOpen)`: an article that is not read-only, has no `journalKey`, and the gate is open or the article already has blocks. Everything else opens `SectionEditModal`. An article of the travel journal always does: it shows `JournalArticleEditor` (the canvas of the article editor with two fixed parts, photos and text) when `article` is in `JOURNAL_GRAPHICAL_EDITORS`, else the form. Mail pages are written in the composer since 1.176, not here. Both use `openArticleEditor()`; it loads the modal with `import()`, the editor saves by itself. It answers when the window is shown, with `closed`, the promise of the key with which the caller reloads; a failed opening is told by it and answers nothing.
 
 | Part | Where | What |
 | --- | --- | --- |
@@ -154,7 +154,7 @@ The former cards (`okr-hero-config`, `okr-hero-logo-config`, `okr-cta-config`) r
 
 ## Video Editor
 
-A video section that may be changed is edited graphically too: `SectionEditModal` shows `VideoEditor` (feature) when the section is a `video`, not read-only and not in the travel journal (which keeps the form: it picks clips).
+A video section that may be changed is edited graphically too: `SectionEditModal` shows `VideoEditor` (feature) when the section is a `video`, not read-only and, in the travel journal, its type is in `JOURNAL_GRAPHICAL_EDITORS` (else the form stays); there (`journalMode`) it picks clips of the journal.
 
 | Part | Where | What |
 | --- | --- | --- |

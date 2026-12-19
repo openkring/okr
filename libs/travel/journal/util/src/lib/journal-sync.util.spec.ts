@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  advanceCursor, allPhotoFiles, classifyUploadError, CURSOR_OVERLAP_MS, downloadStart, pagesOf, parsePhotoMode, photoFileName, publishedPhotoFiles,
+  advanceCursor, allPhotoFiles, classifyUploadError, coalesced, CURSOR_OVERLAP_MS, downloadStart, pagesOf, parsePhotoMode, photoFileName, publishedPhotoFiles,
   nextPending, remoteChangeOf, retryWithBackoff, PEER_SECRET_REFRESH_MS, shouldRefreshPeerSecret,
 } from './journal-sync.util';
 import { formatHlc } from './journal-hlc.util';
@@ -154,5 +154,52 @@ describe('shouldRefreshPeerSecret', () => {
   });
   it('fetches when the clock went backwards', () => {
     expect(shouldRefreshPeerSecret('s', 5000, 1000)).toBe(true);
+  });
+});
+
+describe('coalesced', () => {
+  /** A run that ends when the test says so. */
+  const manual = () => {
+    const ends: { ok: () => void; fail: () => void }[] = [];
+    const request = coalesced(() => new Promise<void>((resolve, reject) => ends.push({ ok: resolve, fail: () => reject(new Error('x')) })));
+    return { ends, request };
+  };
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+  it('runs at once', () => {
+    const { ends, request } = manual();
+    void request();
+    expect(ends).toHaveLength(1);
+  });
+  it('any number of requests during a run lead to one more run after it', async () => {
+    const { ends, request } = manual();
+    void request();
+    void request();
+    void request();
+    expect(ends).toHaveLength(1);
+    ends[0].ok();
+    await settled();
+    expect(ends).toHaveLength(2);
+    ends[1].ok();
+    await settled();
+    expect(ends).toHaveLength(2);
+  });
+  it('a request after the last run starts a new one', async () => {
+    const { ends, request } = manual();
+    void request();
+    ends[0].ok();
+    await settled();
+    void request();
+    expect(ends).toHaveLength(2);
+  });
+  it('a failed run rejects nothing and does not lose the waiting one', async () => {
+    const { ends, request } = manual();
+    const first = request();
+    void request();
+    ends[0].fail();
+    await settled();
+    expect(ends).toHaveLength(2);
+    ends[1].ok();
+    await expect(first).resolves.toBeUndefined();
   });
 });

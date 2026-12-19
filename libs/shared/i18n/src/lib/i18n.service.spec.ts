@@ -188,13 +188,13 @@ describe('I18nService', () => {
   });
   describe('preloadScope', () => {
     it('loads the scope in the active language', async () => {
-      await service.preloadScope('cms/section/feature');
+      expect(await service.preloadScope('cms/section/feature')).toBe(true);
       expect(transloco.load).toHaveBeenCalledWith('cms/section/feature/de');
     });
 
-    it('resolves, and reports nothing, when the load fails', async () => {
+    it('answers false, and reports nothing, when the load fails', async () => {
       transloco.load.mockReturnValue(throwError(() => new Error('offline')));
-      await expect(service.preloadScope('cms/section/feature')).resolves.toBeUndefined();
+      await expect(service.preloadScope('cms/section/feature')).resolves.toBe(false);
       expect(sentry.reportI18nIssue).not.toHaveBeenCalled();
     });
   });

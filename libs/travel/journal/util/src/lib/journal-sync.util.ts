@@ -36,6 +36,27 @@ export function pagesOf<T>(items: T[], size: number): T[][] {
   return pages;
 }
 
+/**
+ * At most one `run` at a time: requests that come during a run lead to exactly one more run after it, so the last run
+ * always starts after the last request. The promise ends with the last of these runs; a run that fails ends like any other.
+ */
+export function coalesced(run: () => Promise<void>): () => Promise<void> {
+  let running: Promise<void> | undefined;
+  let again = false;
+  const loop = async (): Promise<void> => {
+    do {
+      again = false;
+      await run().catch(() => undefined);
+    } while (again);
+    running = undefined; // in the same step as the last look at `again`: no request falls between the two
+  };
+  return () => {
+    if (running) again = true;
+    else running = loop();
+    return running;
+  };
+}
+
 export function downloadStart(cursorMs: number | undefined): number {
   return cursorMs === undefined ? 0 : Math.max(0, cursorMs - CURSOR_OVERLAP_MS);
 }

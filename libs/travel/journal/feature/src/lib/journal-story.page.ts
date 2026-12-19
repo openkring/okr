@@ -306,8 +306,9 @@ export class JournalStoryPage {
   public constructor() {
     registerBundledIcons(JOURNAL_ICONS); // the journal renders its icons offline (spec 1.126)
     void this.store.init();
-    // the section editor's texts, so that its first opening works offline too
-    if (this.store.online()) void this.i18nService.preloadScope('cms/section/feature');
+    effect(() => {
+      if (this.store.online()) untracked(() => void this.preloadEditorTexts());
+    });
     // the journal on screen is the one the other iPad syncs with (P2P, plan 5)
     effect(() => {
       const journalKey = this.journalKey();
@@ -318,6 +319,15 @@ export class JournalStoryPage {
       for (const entityKey of this.heldLocks) void this.store.releaseLock(this.journalKey(), entityKey);
       this.heldLocks.clear();
     });
+  }
+
+  private editorTextsRequested = false;
+
+  /** The section editor's texts, so that its first opening works offline too. Once per page; a failed load is tried again at the next online. */
+  private async preloadEditorTexts(): Promise<void> {
+    if (this.editorTextsRequested) return;
+    this.editorTextsRequested = true;
+    this.editorTextsRequested = await this.i18nService.preloadScope('cms/section/feature');
   }
 
   /**
