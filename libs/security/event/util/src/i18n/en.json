@@ -89,6 +89,7 @@
     "targetPrivileged": "Concerns an account with elevated rights",
     "securityConfig": "Security settings changed",
     "deleteLogin": "Login deleted",
+    "stepUpFailBurst": "Several failed confirmations in a short time",
     "ibanThenPayment": "Payment shortly after a bank details change",
     "paymentNewHolder": "Payment to a new account holder",
     "accountingBackend": "Direct access to the accounting",

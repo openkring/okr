@@ -89,6 +89,7 @@
     "targetPrivileged": "Concerne un compte à droits étendus",
     "securityConfig": "Paramètres de sécurité modifiés",
     "deleteLogin": "Accès supprimé",
+    "stepUpFailBurst": "Plusieurs confirmations échouées en peu de temps",
     "ibanThenPayment": "Paiement peu après un changement de coordonnées bancaires",
     "paymentNewHolder": "Paiement à un nouveau titulaire de compte",
     "accountingBackend": "Accès direct à la comptabilité",

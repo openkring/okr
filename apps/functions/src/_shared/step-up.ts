@@ -4,7 +4,8 @@
 // our own custom token with `authProof: 'password'`) or a passkey (`authProof: 'passkey'`). A custom token without
 // `authProof` (app switch, file-sync login code, impersonation) proves nothing about the person.
 // The switch is `security-counters/stepUp` { enforce, at } (scripts/security-step-up.mjs); without it the check only
-// logs «would ask». A failed or slow read of the switch never blocks: last known value, else observe.
+// logs «would ask». A failed or slow read of the switch never blocks: last known value, else observe, and a new read
+// after 5 s.
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -30,6 +31,8 @@ export const FRESH_SECONDS = 300;
 const CLOCK_SKEW_SECONDS = 60;
 /** the switch is read at most once per this long (ms) */
 export const STEP_UP_CACHE_MS = 60_000;
+/** after a failed or timed-out read the switch is read again after this long (ms) */
+export const STEP_UP_RETRY_MS = 5_000;
 /** the read of the switch gives up after this long (ms) */
 export const STEP_UP_READ_MS = 1500;
 
@@ -43,16 +46,16 @@ export function isFreshSignIn(token: StepUpToken | undefined, nowMs: number): bo
   return token.firebase?.sign_in_provider === 'password' || token.authProof === 'password' || token.authProof === 'passkey';
 }
 
-let cache: { enforce: boolean; readAt: number } | undefined;
+let cache: { enforce: boolean; readAt: number; keepMs: number } | undefined;
 
 /** Forgets the cached switch (tests). */
 export function resetStepUpCache(): void {
   cache = undefined;
 }
 
-/** The switch: true = refuse a stale sign-in. Cached for 60 s; a failed or slow read keeps the last value (false when none). Never throws. */
+/** The switch: true = refuse a stale sign-in. Cached for 60 s; a failed or slow read keeps the last value (false when none) for 5 s. Never throws. */
 export async function stepUpEnforced(nowMs: number = Date.now()): Promise<boolean> {
-  if (cache && nowMs >= cache.readAt && nowMs - cache.readAt < STEP_UP_CACHE_MS) return cache.enforce;
+  if (cache && nowMs >= cache.readAt && nowMs - cache.readAt < cache.keepMs) return cache.enforce;
   let value: boolean | undefined;
   try {
     await atMost(STEP_UP_READ_MS, getFirestore().collection(SecurityCountersCollection).doc(STEP_UP_DOC).get()
@@ -61,7 +64,7 @@ export async function stepUpEnforced(nowMs: number = Date.now()): Promise<boolea
   } catch {
     value = undefined;
   }
-  cache = { enforce: value ?? cache?.enforce ?? false, readAt: nowMs };
+  cache = { enforce: value ?? cache?.enforce ?? false, readAt: nowMs, keepMs: value === undefined ? STEP_UP_RETRY_MS : STEP_UP_CACHE_MS };
   return cache.enforce;
 }
 

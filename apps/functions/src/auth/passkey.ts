@@ -1,6 +1,6 @@
 // apps/functions/src/auth/passkey.ts
 //
-// Passkey (WebAuthn) registration, login and management — one router callable (spec 1.120 §5).
+// Passkey (WebAuthn) registration, login, step-up (spec 1.228) and management — one router callable (spec 1.120 §5).
 // Login has the shape of loginWithLoginId: the function checks the proof and answers with a custom
 // token the client exchanges via signInWithCustomToken. `passkeys` and `webauthn-challenges` are
 // server-only collections (rules deny every client access), so this file is their only reader/writer.
@@ -32,6 +32,7 @@ import { toStoreDateTime } from '../srv/zurich-time';
 import { getAppEmailConfig, getEmailProvider } from './email-templates';
 import { sendEmailViaProvider } from './email-transport';
 import { tenantAppDomain } from './login-id';
+import { authAccountOf, confirmStepUp, stepUpCaller } from './step-up';
 import { atMost } from '../_shared/at-most';
 import { signInToken } from '../_shared/step-up';
 import { errorCode, safeErrorCode } from '../_shared/error-code';
@@ -299,38 +300,36 @@ async function loginOptions(data: PasskeyRequest) {
   return { challengeId, options };
 }
 
-/** Why a login was refused — server logs only, never the client. */
-type LoginOutcome = { token: string; uid: string } | { reject: string; okey?: string; unexpected?: true };
+/** Why an assertion was refused — server logs only, never the client. */
+interface Rejection { reject: string; okey?: string }
 
-async function attemptLogin(tenantId: string, challengeId: string, response: AuthenticationResponseJSON): Promise<LoginOutcome> {
-  const stored = await consumeChallenge(challengeId, 'login');
-  if (!stored || stored.tenantId !== tenantId) return { reject: 'challenge unusable' };
-
+/**
+ * Verifies the answer to a consumed challenge and moves the passkey's counter and lastUsedAt; gives the uid the
+ * passkey belongs to. With `onlyUid` a passkey of anybody else is refused, untouched. An outage is thrown.
+ */
+async function verifyAssertion(stored: ChallengeDoc, response: AuthenticationResponseJSON, onlyUid?: string): Promise<{ uid: string } | Rejection> {
   const okey = response.id;
   if (!isCredentialId(okey)) return { reject: 'malformed credential id' };
   const pkSnap = await passkeys().doc(okey).get();
   if (!pkSnap.exists) return { reject: 'unknown passkey', okey };
   const pk = pkSnap.data() as PasskeyDoc;
+  if (onlyUid !== undefined && pk.uid !== onlyUid) return { reject: 'passkey of another person', okey };
 
   const user = await userData(pk.uid);
-  let authDisabled: boolean;
-  try {
-    authDisabled = (await getAuth().getUser(pk.uid)).disabled;
-  } catch {
-    return { reject: 'no auth account', okey };
-  }
+  const account = await authAccountOf(pk.uid);
+  if (!account) return { reject: 'no auth account', okey };
   const target = checkLoginTarget({
     passkey: { uid: pk.uid, rpId: pk.rpId, tenants: pk.tenants ?? [] },
     userTenants: user ? tenantsOf(user) : undefined,
-    authDisabled,
-    tenantId,
+    authDisabled: account.disabled,
+    tenantId: stored.tenantId,
     rpId: stored.rpId,
   });
   if (target !== 'ok') return { reject: 'login target refused', okey };
 
   // A discoverable credential carries the user.id we set at registration (the uid) — it must match.
-  const userHandle = response.response?.userHandle;
-  if (userHandle && isoBase64URL.toUTF8String(userHandle) !== pk.uid) return { reject: 'user handle mismatch', okey };
+  const userHandle: unknown = response.response?.userHandle;
+  if (userHandle && (typeof userHandle !== 'string' || isoBase64URL.toUTF8String(userHandle) !== pk.uid)) return { reject: 'user handle mismatch', okey };
 
   let verification: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
   try {
@@ -361,7 +360,16 @@ async function attemptLogin(tenantId: string, challengeId: string, response: Aut
     counter: verification.authenticationInfo.newCounter,
     lastUsedAt: toStoreDateTime(new Date()),
   });
-  return { token: await signInToken(pk.uid, 'passkey'), uid: pk.uid };
+  return { uid: pk.uid };
+}
+
+type LoginOutcome = { token: string; uid: string } | (Rejection & { unexpected?: true });
+
+async function attemptLogin(tenantId: string, challengeId: string, response: AuthenticationResponseJSON): Promise<LoginOutcome> {
+  const stored = await consumeChallenge(challengeId, 'login');
+  if (!stored || stored.tenantId !== tenantId) return { reject: 'challenge unusable' };
+  const verified = await verifyAssertion(stored, response);
+  return 'reject' in verified ? verified : { token: await signInToken(verified.uid, 'passkey'), uid: verified.uid };
 }
 
 async function loginVerify(data: PasskeyRequest, started: number, ip: string, userAgent: string): Promise<{ token: string }> {
@@ -392,6 +400,46 @@ async function loginVerify(data: PasskeyRequest, started: number, ip: string, us
   // our own side is not an attempt. Never rejected, never awaited: the answer keeps its floor.
   if (!outcome.unexpected) void countAttempt({ kind: 'loginFailed', account: '', known: false, ip, loginName: '' });
   return fail();
+}
+
+// ---------------------------------------------------------------------------------------------
+// step-up (signed in): confirm with an own passkey before a sensitive action, see step-up.ts
+
+async function stepUpOptions(request: CallableRequest, data: PasskeyRequest) {
+  const uid = stepUpCaller(request);
+  const tenantId = requireString(data.tenantId, 'tenantId');
+  if (!tenantsOf(await userData(uid)).includes(tenantId)) {
+    throw new HttpsError('permission-denied', 'Bestätigen kannst du nur in deiner eigenen App.');
+  }
+  const { rpId, origin } = await relyingParty(tenantId, requireString(data.rpId, 'rpId'), requireString(data.origin, 'origin'));
+  const own = await passkeys().where('uid', '==', uid).get();
+  const allowCredentials = own.docs
+    .filter((d) => d.data()['rpId'] === rpId && tenantsOf(d.data()).includes(tenantId))
+    .map((d) => ({ id: d.id, transports: (d.data()['transports'] as string[] | undefined) ?? [] }));
+  // an empty list would open the picker for every passkey of the device
+  if (allowCredentials.length === 0) throw new HttpsError('failed-precondition', 'no-passkey');
+  const options = await generateAuthenticationOptions({ rpID: rpId, userVerification: 'required', allowCredentials });
+  const challengeId = await storeChallenge({
+    purpose: 'stepUp', challenge: options.challenge, rpId, origin, uid, tenantId, expiresAt: Date.now() + CHALLENGE_TTL_MS,
+  });
+  return { challengeId, options };
+}
+
+async function stepUpVerify(request: CallableRequest, data: PasskeyRequest, started: number): Promise<{ token: string }> {
+  const uid = stepUpCaller(request);
+  const challengeId = requireString(data.challengeId, 'challengeId');
+  if (typeof data.response !== 'object' || data.response === null) throw new HttpsError('invalid-argument', 'response is required');
+  const response = data.response as AuthenticationResponseJSON;
+  return confirmStepUp(request, {
+    uid, method: 'passkey', functionName: CF_NAME, started,
+    check: async () => {
+      const stored = await consumeChallenge(challengeId, 'stepUp');
+      const verified = stored?.uid === uid ? await verifyAssertion(stored, response, uid) : { reject: 'challenge unusable' };
+      if (!('reject' in verified)) return 'ok';
+      logger.warn(`${CF_NAME}: step-up refused: ${verified.reject}`);
+      return 'failed';
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -476,6 +524,8 @@ export const passkey = onSecureCall('passkey',
       case 'registerVerify': return registerVerify(request, data);
       case 'loginOptions': return loginOptions(data);
       case 'loginVerify': return loginVerify(data, started, clientIpOf(request.rawRequest), String(request.rawRequest.headers['user-agent'] ?? ''));
+      case 'stepUpOptions': return stepUpOptions(request, data);
+      case 'stepUpVerify': return stepUpVerify(request, data, started);
       case 'list': return list(request, data);
       case 'rename': return rename(request, data);
       case 'delete': return remove(request, data);

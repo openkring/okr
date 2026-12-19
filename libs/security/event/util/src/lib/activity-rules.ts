@@ -1,18 +1,19 @@
 import type { SecurityEventType } from '@okr/shared-models';
 import { RuleResult, severityOf } from './security-rules';
 
-/** Spec 1.228 §5, rules E1-E5, P1-P4, S1-S2, T1-T7. Pure; the functions turn activity records and counters into signals. */
+/** Spec 1.228 §5, rules E1-E5, P1-P4, S1-S3, T1-T7. Pure; the functions turn activity records and counters into signals. */
 
 export type ExportRuleId = 'exportBurst' | 'exportAfterSuspicious' | 'exportForeign' | 'firstExport' | 'carddavNew' | 'impersonatedSensitive';
 export type RoleRuleId = 'roleGrantPriv' | 'roleSelf' | 'roleAfterSuspicious' | 'roleOffHours';
 export type CredentialRuleId = 'credAfterSuspicious' | 'credForeign' | 'impersonatedSensitive';
 export type AdminRuleId =
   | 'impersonation' | 'adminSetCredential' | 'adminAfterSuspicious' | 'adminBurst' | 'targetPrivileged' | 'securityConfig' | 'deleteLogin';
+export type StepUpRuleId = 'stepUpFailBurst';
 export type AdminAction =
   | 'impersonate' | 'setPassword' | 'createLogin' | 'updateLogin' | 'deleteLogin' | 'swapLoginEmail'
   | 'setLoginId' | 'syncAccount' | 'resetMailByAdmin' | 'listUsers' | 'securityConfig';
 
-export type ActivityRuleId = ExportRuleId | RoleRuleId | CredentialRuleId | AdminRuleId;
+export type ActivityRuleId = ExportRuleId | RoleRuleId | CredentialRuleId | AdminRuleId | StepUpRuleId;
 
 /** Each id once (impersonatedSensitive belongs to export and credential rules). Order = evaluation and output order within a group. */
 export const ACTIVITY_RULE_IDS: readonly ActivityRuleId[] = [
@@ -20,6 +21,7 @@ export const ACTIVITY_RULE_IDS: readonly ActivityRuleId[] = [
   'roleGrantPriv', 'roleSelf', 'roleAfterSuspicious', 'roleOffHours',
   'credAfterSuspicious', 'credForeign',
   'impersonation', 'adminSetCredential', 'adminAfterSuspicious', 'adminBurst', 'targetPrivileged', 'securityConfig', 'deleteLogin',
+  'stepUpFailBurst',
 ];
 
 export const ACTIVITY_RULE_SCORES: Readonly<Record<ActivityRuleId, number>> = {
@@ -27,6 +29,7 @@ export const ACTIVITY_RULE_SCORES: Readonly<Record<ActivityRuleId, number>> = {
   roleGrantPriv: 40, roleSelf: 90, roleAfterSuspicious: 80, roleOffHours: 15,
   credAfterSuspicious: 80, credForeign: 60,
   impersonation: 60, adminSetCredential: 60, adminAfterSuspicious: 90, adminBurst: 60, targetPrivileged: 30, securityConfig: 90, deleteLogin: 30,
+  stepUpFailBurst: 60,
 };
 
 export const PRIVILEGED_ROLE_NAMES: readonly string[] = ['admin', 'privileged', 'treasurer', 'auditor', 'paymentApprover'];
@@ -41,6 +44,9 @@ const EXPORT_BURST_COUNT = 5;
 export const EXPORT_BURST_ROWS = 500;
 const ADMIN_BURST = { impersonate: 3, setPassword: 3, listUsers: 20 } as const;
 const PRIVILEGED_WRITER_FACTOR = 1.5;
+/** S3: failed step-ups of one user within STEP_UP_FAIL_WINDOW_MS */
+const STEP_UP_FAIL_COUNT = 3;
+export const STEP_UP_FAIL_WINDOW_MS = 15 * 60_000;
 
 function result<R extends ActivityRuleId>(order: readonly R[], fired: ReadonlySet<R>, factor = 1): RuleResult<R> {
   const rules = order.filter((id) => fired.has(id));
@@ -51,7 +57,8 @@ function result<R extends ActivityRuleId>(order: readonly R[], fired: ReadonlySe
 const EXPORT_ORDER: readonly ExportRuleId[] = ACTIVITY_RULE_IDS.slice(0, 6) as ExportRuleId[];
 const ROLE_ORDER: readonly RoleRuleId[] = ACTIVITY_RULE_IDS.slice(6, 10) as RoleRuleId[];
 const CRED_ORDER: readonly CredentialRuleId[] = ['credAfterSuspicious', 'credForeign', 'impersonatedSensitive'];
-const ADMIN_ORDER: readonly AdminRuleId[] = ACTIVITY_RULE_IDS.slice(12) as AdminRuleId[];
+const ADMIN_ORDER: readonly AdminRuleId[] = ACTIVITY_RULE_IDS.slice(12, 19) as AdminRuleId[];
+const STEP_UP_ORDER: readonly StepUpRuleId[] = ['stepUpFailBurst'];
 
 export interface ExportSignals {
   kind: string; // 'export', 'print', 'carddav', ...
@@ -142,4 +149,9 @@ export function evaluateAdminRules(s: AdminSignals): RuleResult<AdminRuleId> {
   if (s.action === 'securityConfig') fired.add('securityConfig');
   if (s.action === 'deleteLogin') fired.add('deleteLogin');
   return result(ADMIN_ORDER, fired);
+}
+
+/** S3. `failedIn15Min`: failed step-ups of the user within STEP_UP_FAIL_WINDOW_MS, this one included. */
+export function evaluateStepUpRules(failedIn15Min: number): RuleResult<StepUpRuleId> {
+  return result(STEP_UP_ORDER, new Set<StepUpRuleId>(failedIn15Min >= STEP_UP_FAIL_COUNT ? ['stepUpFailBurst'] : []));
 }

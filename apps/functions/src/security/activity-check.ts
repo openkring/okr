@@ -99,6 +99,14 @@ async function activitiesOf(uid: string, now: Date): Promise<SecurityActivityMod
   return snap.docs.map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id }));
 }
 
+/** The newest activities (at most 500) of one type of `uid` in the `sinceMs` before `now`, newest first. Index: uid, type, at DESC. */
+export async function recentActivitiesOf(uid: string, type: string, sinceMs: number, now: Date): Promise<SecurityActivityModel[]> {
+  const snap = await getFirestore().collection(SecurityActivityCollection)
+    .where('uid', '==', uid).where('type', '==', type).where('at', '>=', new Date(now.getTime() - sinceMs).toISOString())
+    .orderBy('at', 'desc').limit(ACTIVITY_LIMIT).get();
+  return snap.docs.map((d) => ({ ...(d.data() as SecurityActivityModel), okey: d.id }));
+}
+
 /**
  * An open or handled (not falsePositive) takeover event of at least `low` of `uid` in the 24 h before `now`
  * (at most 50 events read). Throws when the read fails: callers bound it and fall back to false.

@@ -10,6 +10,9 @@
 // - matrixAdmin: every op guarded by requireRole(…, ['admin']), both as `matrixAdmin:<op>` and as its stand-alone
 //   alias in main.ts (each alias is an onCall over the same handler). MATRIX_ADMIN_EXCLUDED lists the ops left out.
 // - operator callables whose handler starts with assertOperator / requireOperator.
+//
+// Not listed: `stepUp` and the ops stepUpOptions / stepUpVerify of `passkey`. Every member may call them. They refuse
+// with `permission-denied` only an impersonation session; a failed confirmation has its own rule (S3, auth/step-up.ts).
 
 const AUTH_ADMIN_OPS = [
   'createCustomToken', 'createFirebaseUser', 'getUidByEmail', 'getFirebaseUser', 'setPassword', 'updateFirebaseUser',

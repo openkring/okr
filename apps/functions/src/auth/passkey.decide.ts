@@ -9,7 +9,8 @@ import { escapeHtml } from '../calendar/mail';
 
 export const CHALLENGE_TTL_MS = 300_000;
 
-export type ChallengePurpose = 'register' | 'login';
+/** A challenge works for its own purpose only: a login challenge never confirms, a step-up challenge never signs in. */
+export type ChallengePurpose = 'register' | 'login' | 'stepUp';
 
 export interface StoredChallenge {
   purpose: ChallengePurpose;

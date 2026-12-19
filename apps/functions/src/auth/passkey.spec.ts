@@ -12,6 +12,11 @@ const state = vi.hoisted(() => ({
   /** a sign-in record that never ends */
   signInHangs: false,
   tokenClaims: [] as (object | undefined)[],
+  disabled: false,
+  /** Auth answers with an outage */
+  authDown: false,
+  verified: true,
+  recorded: [] as Record<string, unknown>[],
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -19,11 +24,11 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   getFirestore: () => state.db,
 }));
 vi.mock('firebase-admin/auth', () => ({
-  getAuth: () => ({ getUser: async () => ({ disabled: false }), createCustomToken: async (uid: string, claims?: object) => { state.tokenClaims.push(claims); return `token-${uid}`; } }),
+  getAuth: () => ({ getUser: async () => { if (state.authDown) throw Object.assign(new Error('down'), { code: 'auth/internal-error' }); return { disabled: state.disabled }; }, createCustomToken: async (uid: string, claims?: object) => { state.tokenClaims.push(claims); return `token-${uid}`; } }),
 }));
 vi.mock('@simplewebauthn/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@simplewebauthn/server')>()),
-  verifyAuthenticationResponse: async () => ({ verified: true, authenticationInfo: { newCounter: 1 } }),
+  verifyAuthenticationResponse: async () => ({ verified: state.verified, authenticationInfo: { newCounter: 1 } }),
 }));
 vi.mock('../security/sign-in-check', () => ({
   RECORD_SIGN_IN_MS: 1_000,
@@ -32,10 +37,17 @@ vi.mock('../security/sign-in-check', () => ({
     if (state.signInHangs) await new Promise(() => undefined);
   },
 }));
+// the recording of the activities is tested in step-up.spec.ts
+vi.mock('../security/activity-check', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../security/activity-check')>()),
+  boundedGeo: async () => ({ country: 'CH', asn: 3303, asnOrg: 'Swisscom' }),
+  checkActivity: async (a: Record<string, unknown>) => { state.recorded.push(a); },
+}));
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('@okr/shared-util-functions', () => ({ checkAppCheckToken: () => undefined, getCallerContext: async () => ({ tenantId: 'scs' }) }));
 vi.mock('./login-id', () => ({ tenantAppDomain: async () => 'app.tenant.example' }));
-vi.mock('../security/counters', () => ({
+vi.mock('../security/counters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../security/counters')>()),
   countAttempt: async (a: Record<string, unknown>) => {
     state.counted.push(a);
     if (state.hang) await new Promise(() => undefined);
@@ -74,6 +86,11 @@ beforeEach(() => {
   state.hang = false;
   state.signIns = [];
   state.signInHangs = false;
+  state.tokenClaims = [];
+  state.disabled = false;
+  state.authDown = false;
+  state.verified = true;
+  state.recorded = [];
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -126,5 +143,141 @@ describe('passkey loginVerify: recording the sign-in', () => {
     expect(answer).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(answer).toEqual({ token: 'token-u1' });
+  });
+});
+
+describe('passkey step-up', () => {
+  const NOW = new Date('2026-12-14T10:15:00.000Z');
+  const RP = 'app.tenant.example';
+  const pk = (over: Record<string, unknown> = {}) => ({ uid: 'u1', rpId: RP, tenants: ['scs'], publicKey: 'AQ', counter: 0, transports: ['internal'], lastUsedAt: '', ...over });
+  const challenge = (over: Record<string, unknown> = {}) => ({
+    purpose: 'stepUp', challenge: 'x', rpId: RP, origin: `https://${RP}`, tenantId: 'scs', uid: 'u1', expiresAt: Date.now() + 300_000, ...over,
+  });
+  const request = (data: Record<string, unknown>, auth: object | undefined = { uid: 'u1', token: {} }) => ({
+    data, auth, app: {}, rawRequest: { headers: { 'x-forwarded-for': '203.0.113.7', 'user-agent': 'UA' }, ip: '203.0.113.7' },
+  }) as never;
+  const verify = (challengeId = 'c1', id = 'cred', response: object = {}) => ({ op: 'stepUpVerify', challengeId, response: { id, response } });
+  /** Settles a call; `at` is the virtual time it took. */
+  async function settle(r: never): Promise<{ at: number; value?: unknown; error?: { code: string; message: string } }> {
+    const start = Date.now();
+    const settled = passkey.run(r).then((value) => ({ at: Date.now() - start, value }), (error) => ({ at: Date.now() - start, error }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    return settled;
+  }
+  const limitCount = (): unknown => db.ids('_rateLimits').map((id) => db.dump(`_rateLimits/${id}`)?.['count'])[0];
+
+  beforeEach(() => {
+    vi.setSystemTime(NOW);
+    db.seed('users/u1', { tenants: ['scs'] });
+    db.seed('users/u2', { tenants: ['scs'] });
+    db.seed('passkeys/cred', pk());
+    db.seed('passkeys/foreign', pk({ uid: 'u2' }));
+    db.seed('webauthn-challenges/c1', challenge());
+  });
+
+  describe('stepUpOptions', () => {
+    const options = (over: Record<string, unknown> = {}) => ({ op: 'stepUpOptions', tenantId: 'scs', rpId: RP, origin: `https://${RP}`, ...over });
+
+    it('offers only the own passkeys of this app and binds the challenge to the caller', async () => {
+      db.seed('passkeys/otherApp', pk({ rpId: 'app.other.example' }));
+      const { value } = await settle(request(options()));
+      const r = value as { challengeId: string; options: { allowCredentials: { id: string }[]; userVerification: string } };
+      expect(r.options.allowCredentials.map((c) => c.id)).toEqual(['cred']);
+      expect(r.options.userVerification).toBe('required');
+      expect(db.dump(`webauthn-challenges/${r.challengeId}`)).toMatchObject({ purpose: 'stepUp', uid: 'u1', tenantId: 'scs', rpId: RP });
+    });
+
+    it('without a passkey it answers failed-precondition instead of an open picker', async () => {
+      db.remove('passkeys/cred');
+      expect((await settle(request(options()))).error).toMatchObject({ code: 'failed-precondition', message: 'no-passkey' });
+    });
+
+    it('refuses a tenant that is not the caller\'s', async () => {
+      expect((await settle(request(options({ tenantId: 'gss' })))).error).toMatchObject({ code: 'permission-denied' });
+    });
+  });
+
+  it.each(['stepUpOptions', 'stepUpVerify'])('%s refuses a signed-out and an impersonated caller', async (op) => {
+    const data = { ...verify(), tenantId: 'scs', rpId: RP, origin: `https://${RP}`, op };
+    const signedOut = { data, app: {}, rawRequest: { headers: {}, ip: '203.0.113.7' } } as never;
+    expect((await settle(signedOut)).error).toMatchObject({ code: 'unauthenticated' });
+    expect((await settle(request(data, { uid: 'u1', token: { impersonatedBy: 'admin' } }))).error).toMatchObject({ code: 'permission-denied' });
+    expect(state.recorded).toEqual([]);
+    expect(db.ids('webauthn-challenges')).toEqual(['c1']);
+  });
+
+  it('the own passkey gives a token with the proof, moves the counter and uses no attempt', async () => {
+    const { value } = await settle(request(verify()));
+    expect(value).toEqual({ token: 'token-u1' });
+    expect(state.tokenClaims).toEqual([{ authProof: 'passkey' }]);
+    expect(db.dump('passkeys/cred')).toMatchObject({ counter: 1, lastUsedAt: expect.stringMatching(/^20261214/) });
+    expect(state.recorded).toEqual([expect.objectContaining({ type: 'stepUp', uid: 'u1', authMethod: 'passkey', functionName: 'passkey' })]);
+    expect(state.signIns).toEqual([]);
+    expect(limitCount()).toBe(0);
+  });
+
+  it('a passkey of another person fails for the caller and leaves that passkey alone', async () => {
+    const { at, error } = await settle(request(verify('c1', 'foreign')));
+    expect(error).toMatchObject({ code: 'unauthenticated' });
+    expect(at).toBeGreaterThanOrEqual(FLOOR);
+    expect(state.recorded).toEqual([expect.objectContaining({ type: 'stepUpFailed', uid: 'u1', authMethod: 'passkey' })]);
+    expect(state.counted).toEqual([{ kind: 'loginFailed', account: 'u1', known: true, ip: '203.0.113.7', loginName: '' }]);
+    expect(state.tokenClaims).toEqual([]);
+    expect(db.dump('passkeys/foreign')).toMatchObject({ counter: 0, lastUsedAt: '' });
+    expect(limitCount()).toBe(1);
+  });
+
+  it.each([
+    ['issued for a login', { purpose: 'login', uid: undefined }], ['issued for a registration', { purpose: 'register' }],
+    ['of another person', { uid: 'u2' }], ['that expired', { expiresAt: NOW.getTime() - 1 }],
+  ])('a challenge %s is refused', async (_name, over) => {
+    const c = Object.fromEntries(Object.entries(challenge(over)).filter(([, v]) => v !== undefined));
+    db.seed('webauthn-challenges/c1', c);
+    expect((await settle(request(verify()))).error).toMatchObject({ code: 'unauthenticated' });
+    expect(state.tokenClaims).toEqual([]);
+  });
+
+  it('a used challenge is refused', async () => {
+    expect((await settle(request(verify()))).value).toEqual({ token: 'token-u1' });
+    expect((await settle(request(verify()))).error).toMatchObject({ code: 'unauthenticated' });
+    expect(state.tokenClaims).toHaveLength(1);
+  });
+
+  it('a challenge of a step-up does not sign anybody in', async () => {
+    expect((await settle(req('c1'))).error).toMatchObject({ code: 'unauthenticated' });
+    expect(state.tokenClaims).toEqual([]);
+  });
+
+  it.each([
+    ['an assertion that does not verify', () => { state.verified = false; }, {}],
+    ['a disabled account', () => { state.disabled = true; }, {}],
+    ['a malformed user handle', () => undefined, { userHandle: 5 }],
+    ['the user handle of another person', () => undefined, { userHandle: 'dTI' }],
+  ])('%s counts as a failure and gives no token', async (_name, arrange, response) => {
+    arrange();
+    expect((await settle(request(verify('c1', 'cred', response)))).error).toMatchObject({ code: 'unauthenticated' });
+    expect(state.recorded).toEqual([expect.objectContaining({ type: 'stepUpFailed' })]);
+    expect(state.tokenClaims).toEqual([]);
+    expect(limitCount()).toBe(1);
+  });
+
+  it('an outage answers unavailable and is no failure', async () => {
+    state.authDown = true;
+    const { at, error } = await settle(request(verify()));
+    expect(error).toMatchObject({ code: 'unavailable' });
+    expect(at).toBeGreaterThanOrEqual(FLOOR);
+    expect(state.recorded).toEqual([]);
+    expect(state.counted).toEqual([]);
+    expect(limitCount()).toBe(0);
+  });
+
+  it('the sixth attempt is refused without a look at the challenge', async () => {
+    for (let i = 0; i < 5; i++) await settle(request(verify('nope')));
+    state.recorded = [];
+    const { at, error } = await settle(request(verify()));
+    expect(error).toMatchObject({ code: 'resource-exhausted' });
+    expect(at).toBeGreaterThanOrEqual(FLOOR);
+    expect(db.ids('webauthn-challenges')).toEqual(['c1']);
+    expect(state.recorded).toEqual([]);
   });
 });

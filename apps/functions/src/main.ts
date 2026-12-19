@@ -12,6 +12,7 @@ import * as AuthAdmin from './auth/auth-admin';
 import * as LoginId from './auth/login-id';
 import * as LoginWithLoginId from './auth/login-with-login-id';
 import * as Passkey from './auth/passkey';
+import * as StepUp from './auth/step-up';
 import * as LoginIdAdmin from './auth/login-id-admin';
 import * as MatrixSimple from './matrix-simple';
 import * as MatrixMembershipSync from './matrix-simple/membership-sync';
@@ -188,6 +189,8 @@ export const assignMissingLoginIds = LoginId.assignMissingLoginIds;
 // and hands back a custom token so the client never learns the account's email.
 export const loginWithLoginId = LoginWithLoginId.loginWithLoginId;
 export const passkey = Passkey.passkey;
+// The signed-in person confirms by password before a sensitive action (spec 1.228, Plan F); by passkey: ops of `passkey`.
+export const stepUp = StepUp.stepUp;
 // Admin changes to the login identity (spec 2026-09-30-login-id-spec.md §3, §6b): hand the real
 // email from one account to another (the swap), and change a Benutzername on purpose.
 export const swapLoginEmail = LoginIdAdmin.swapLoginEmail;

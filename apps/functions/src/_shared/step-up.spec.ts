@@ -106,6 +106,29 @@ describe('requireFreshSignIn', () => {
     expect(state.reads).toBe(2);
   });
 
+  it('a failed read is tried again after 5 s, not before', async () => {
+    state.readFails = true;
+    expect(await stepUpEnforced(now)).toBe(false);
+    state.readFails = false;
+    state.doc = { enforce: true };
+    expect(await stepUpEnforced(now + 4_999)).toBe(false);
+    expect(state.reads).toBe(1);
+    expect(await stepUpEnforced(now + 5_000)).toBe(true);
+    expect(await stepUpEnforced(now + 64_999)).toBe(true);
+    expect(state.reads).toBe(2);
+  });
+
+  it('a timed-out read is tried again after 5 s', async () => {
+    vi.useFakeTimers();
+    state.readHangs = true;
+    const p = stepUpEnforced(now);
+    await vi.advanceTimersByTimeAsync(1_500);
+    await p;
+    state.readHangs = false;
+    state.doc = { enforce: true };
+    expect(await stepUpEnforced(now + 5_000)).toBe(true);
+  });
+
   it('a hanging read gives up after 1.5 s', async () => {
     vi.useFakeTimers();
     state.readHangs = true;

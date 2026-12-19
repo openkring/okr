@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVITY_RULE_IDS, ACTIVITY_RULE_SCORES, AdminSignals, CredentialSignals, ExportSignals, PRIVILEGED_ROLE_NAMES, RoleSignals,
   TAKEOVER_EVENT_TYPES, evaluateAdminRules, evaluateCredentialRules, evaluateExportRules, evaluateRoleRules,
+  evaluateStepUpRules,
 } from './activity-rules';
 
 function exp(over: Partial<ExportSignals> = {}): ExportSignals {
@@ -34,6 +35,7 @@ describe('constants', () => {
       credAfterSuspicious: 80, credForeign: 60,
       impersonation: 60, adminSetCredential: 60, adminAfterSuspicious: 90, adminBurst: 60, targetPrivileged: 30,
       securityConfig: 90, deleteLogin: 30,
+      stepUpFailBurst: 60,
     });
   });
   it('lists each rule id once', () => {
@@ -168,5 +170,13 @@ describe('evaluateAdminRules', () => {
   });
   it('listUsers alone scores 0', () => {
     expect(evaluateAdminRules(adm({ action: 'listUsers' })).score).toBe(0);
+  });
+});
+
+describe('evaluateStepUpRules', () => {
+  it('S3: three failures in 15 minutes fire, two do not', () => {
+    expect(evaluateStepUpRules(2)).toEqual({ rules: [], score: 0, severity: 'info' });
+    expect(evaluateStepUpRules(3)).toEqual({ rules: ['stepUpFailBurst'], score: 60, severity: 'medium' });
+    expect(evaluateStepUpRules(5).rules).toEqual(['stepUpFailBurst']);
   });
 });

@@ -89,6 +89,7 @@
     "targetPrivileged": "Betrifft ein Konto mit erweiterten Rechten",
     "securityConfig": "Sicherheitseinstellungen geändert",
     "deleteLogin": "Zugang gelöscht",
+    "stepUpFailBurst": "Mehrere gescheiterte Bestätigungen in kurzer Zeit",
     "ibanThenPayment": "Zahlung kurz nach Änderung der Bankverbindung",
     "paymentNewHolder": "Zahlung an neue Kontoinhaberin oder neuen Kontoinhaber",
     "accountingBackend": "Direkter Zugriff auf die Buchhaltung",

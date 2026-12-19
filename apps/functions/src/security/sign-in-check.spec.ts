@@ -152,6 +152,19 @@ describe('checkSignIns: recording the log entries', () => {
       expect(db.ids(SecurityActivityCollection)).toContain(keyOf('e1'));
     });
 
+    it('the password check of a step-up is ours: its record excuses the entry', async () => {
+      ownRecord(1, { type: 'stepUp', authMethod: 'password' });
+      await run([google()]);
+      expect(db.ids(SecurityActivityCollection)).toEqual(['own']);
+      expect(events()).toEqual([]);
+    });
+
+    it('a step-up by passkey asks no password, so it excuses nothing', async () => {
+      ownRecord(1, { type: 'stepUp', authMethod: 'passkey' });
+      await run([google()]);
+      expect(db.ids(SecurityActivityCollection)).toContain(keyOf('e1'));
+    });
+
     it.each([-5, 30])('a record %i s after the entry excuses it', async (seconds) => {
       ownRecord(seconds);
       await run([google()]);
