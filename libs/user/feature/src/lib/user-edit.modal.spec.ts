@@ -77,7 +77,7 @@ describe('user editor: save', () => {
     expect(editor.userModelVm().notes).toBe('new');
     expect(editor.userPrivacyVm().usageEmail).toBe(PrivacyUsage.Protected);
     await editor.save();
-    expect(saveUser.mock.calls[1]).toEqual(saveUser.mock.calls[0]);
+    expect(saveUser.mock.calls[1].slice(0, 2)).toEqual(saveUser.mock.calls[0].slice(0, 2));
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
@@ -122,6 +122,30 @@ describe('user editor: save', () => {
     expect(saveUser.mock.calls[0][0]).toMatchObject({ tags: 'vip,new', notes: 'new' });
     await editor.cancel();
     expect(editor.tags()).toBe('');
+  });
+
+  it('«cancel» after a partly failed save goes back to what is stored now; the next save keeps it', async () => {
+    saveUser.mockImplementationOnce(async (edited: UserModel, _person: unknown, onStored: (stored: UserModel) => void) => {
+      onStored({ ...user, roles: edited.roles });
+      return false;
+    });
+    await editor.save();
+    await editor.cancel();
+    expect(editor.userAuthVm().roles).toEqual({ registered: true, admin: true });
+    expect(editor.userModelVm().notes).toBe('');
+    editor.onTagsChanged('vip');
+    await editor.save();
+    expect(saveUser.mock.calls[1][0]).toMatchObject({ tags: 'vip', roles: { registered: true, admin: true } });
+  });
+
+  it('writes the person again after it could not be saved', async () => {
+    saveUser.mockImplementationOnce(async (edited: UserModel, _person: unknown, onStored: (stored: UserModel) => void) => {
+      onStored(edited);
+      return false;
+    });
+    await editor.save();
+    await editor.save();
+    expect(saveUser.mock.calls[1][1]).toMatchObject({ okey: 'p2', usageEmail: PrivacyUsage.Protected });
   });
 
   it('leaves the person out when no privacy setting changed', async () => {

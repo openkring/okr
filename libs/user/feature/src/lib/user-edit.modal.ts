@@ -18,6 +18,7 @@ import { UserAuthForm, UserDisplayForm, UserModelForm, UserNotificationForm, Use
 import { convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm, convertUserToPrivacyForm, isUser, USER_I18N_KEYS, UserAuthFormModel, UserDisplayFormModel, UserI18n, UserModelFormModel, UserNotificationFormModel, UserPrivacyFormModel } from '@okr/user-util';
 
 import { EditorSaveRun } from './editor-save';
+import type { EditorSave } from './user-roles.saver';
 
 @Component({
   selector: 'okr-user-edit-modal',
@@ -86,13 +87,13 @@ export class UserEditModal {
   protected person = input<PersonModel | undefined>();
   public readOnly = input<boolean>(true);
   /** saves the user and the person; `false` (refused, cancelled or failed) keeps the modal open with the input */
-  public readonly saveUser = input.required<(user: UserModel, person?: PersonModel) => Promise<boolean>>();
+  public readonly saveUser = input.required<EditorSave>();
 
   // formData
   protected userAuthVm = linkedSignal(() => convertUserToAuthForm(this.user()));
   protected userDisplayVm = linkedSignal(() => convertUserToDisplayForm(this.user()));
   protected userModelVm = linkedSignal(() => convertUserToModelForm(this.user()));
-  protected userPrivacyVm = linkedSignal(() => this.buildPrivacyVm());
+  protected userPrivacyVm = linkedSignal(() => this.buildPrivacyVm(this.user()));
   protected userNotificationVm = linkedSignal(() => convertUserToNotificationForm(this.user()));
 
   // signals
@@ -101,6 +102,8 @@ export class UserEditModal {
   protected showForm = signal(true);
   protected segment = signal<'profile' | 'roles' | 'settings'>('profile');
 
+  /** the user as stored now: after a partly failed save it differs from `user()`, and cancel() goes back to it */
+  private readonly storedUser = linkedSignal(() => this.user());
   protected readonly saveRun = new EditorSaveRun();
 
   // derived
@@ -126,30 +129,31 @@ export class UserEditModal {
   /******************************* actions *************************************** */
   protected async save(): Promise<void> {
     // a copy: convertFormsToUser writes into its last argument, and cancel() still needs the stored values
-    const user = convertFormsToUser(this.userAuthVm(), this.userDisplayVm(), this.userModelVm(), this.userNotificationVm(), this.userPrivacyVm(), { ...this.user() });
+    const user = convertFormsToUser(this.userAuthVm(), this.userDisplayVm(), this.userModelVm(), this.userNotificationVm(), this.userPrivacyVm(), { ...this.storedUser() });
     // Write the usage* privacy preferences directly onto the linked person (the authoritative
     // source). The user keeps a legacy copy via convertFormsToUser.
     const person = this.person();
     const updatedPerson = person && this.isPrivacyChanged() ? mirrorPrivacyUsageToPerson(person, this.userPrivacyVm()) : undefined;
-    await this.saveRun.run(() => this.saveUser()(user, updatedPerson));
+    await this.saveRun.run(() => this.saveUser()(user, updatedPerson, stored => this.storedUser.set(stored)));
   }
 
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
     // reset the forms
-    this.userModelVm.set(convertUserToModelForm(this.user()));
-    this.userDisplayVm.set(convertUserToDisplayForm(this.user()));
-    this.userNotificationVm.set(convertUserToNotificationForm(this.user()));
-    this.userPrivacyVm.set(this.buildPrivacyVm());
-    this.userAuthVm.set(convertUserToAuthForm(this.user()));
+    const user = this.storedUser();
+    this.userModelVm.set(convertUserToModelForm(user));
+    this.userDisplayVm.set(convertUserToDisplayForm(user));
+    this.userNotificationVm.set(convertUserToNotificationForm(user));
+    this.userPrivacyVm.set(this.buildPrivacyVm(user));
+    this.userAuthVm.set(convertUserToAuthForm(user));
   }
 
   /**
    * Build the privacy sub-form: usage* preferences come from the linked person (authoritative,
    * with the user's values as fallback during the transition), srvEmail stays on the user.
    */
-  private buildPrivacyVm(): UserPrivacyFormModel {
-    const vm = convertUserToPrivacyForm(this.user());
+  private buildPrivacyVm(user: UserModel): UserPrivacyFormModel {
+    const vm = convertUserToPrivacyForm(user);
     const person = this.person();
     if (!person) return vm;
     return {
@@ -163,8 +167,9 @@ export class UserEditModal {
     };
   }
 
+  /** compared with the opening state, not `storedUser`: a person that could not be saved must be written again */
   private isPrivacyChanged(): boolean {
-    const stored = this.buildPrivacyVm();
+    const stored = this.buildPrivacyVm(this.user());
     const edited = this.userPrivacyVm();
     return PRIVACY_USAGE_FIELDS.some(field => edited[field] !== stored[field]);
   }

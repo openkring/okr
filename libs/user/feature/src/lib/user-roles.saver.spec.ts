@@ -100,6 +100,23 @@ describe('UserRolesSaver', () => {
       expect(run).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['roles', { admin: true }, ''],
+      ['rest', { admin: true }, 'new'],
+    ])('tells what is stored when the write after the %s fails', async (part, roles, notes) => {
+      (part === 'roles' ? update : updatePerson).mockResolvedValueOnce(undefined);
+      const onStored = vi.fn();
+      expect(await saver.editorSave(user({}))(user({ admin: true }, { notes: 'new' }), person, onStored)).toBe(false);
+      expect(onStored.mock.lastCall?.[0]).toMatchObject({ okey: 'u2', roles, notes });
+    });
+
+    it('tells nothing as stored when the roles were cancelled', async () => {
+      run.mockResolvedValueOnce(undefined);
+      const onStored = vi.fn();
+      await saver.editorSave(user({}))(user({ admin: true }), person, onStored);
+      expect(onStored).not.toHaveBeenCalled();
+    });
+
     it('saves nothing of a user of another tenant and says so', async () => {
       const other = { tenants: ['p13'] };
       const save = saver.editorSave(user({}, other));

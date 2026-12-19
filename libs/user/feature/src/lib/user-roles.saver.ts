@@ -11,8 +11,11 @@ import { isUser } from '@okr/shared-util-core';
 import { setUserRoles, UserService } from '@okr/user-data-access';
 import { rolesChange, USER_I18N_KEYS } from '@okr/user-util';
 
-/** Saves what the user editor holds; `false` = not (completely) saved, the editor stays open with its input. */
-export type EditorSave = (edited: UserModel, person?: PersonModel) => Promise<boolean>;
+/**
+ * Saves what the user editor holds; `false` = not (completely) saved, the editor stays open with its input.
+ * `onStored` gets the user as it is stored now, after each part that was written.
+ */
+export type EditorSave = (edited: UserModel, person?: PersonModel, onStored?: (stored: UserModel) => void) => Promise<boolean>;
 
 export type RolesOutcome = 'unchanged' | 'saved' | 'cancelled' | 'failed';
 
@@ -49,25 +52,28 @@ export class UserRolesSaver {
   /**
    * The save of one open user editor: the roles first, then every other field of the user, then the linked person (privacy
    * settings, only passed when they changed). Cancelled or refused roles stop it before anything is written. The person
-   * comes last, so a person that can not be saved costs none of the user's fields; the message says what is missing. It remembers the roles it saved, so a second
-   * press after a failed write neither asks nor sends them again.
+   * comes last, so a person that can not be saved costs none of the user's fields; the message says what is missing.
+   * It remembers the roles it saved, so a second press after a failed write neither asks nor sends them again.
    * The write of the user leaves the roles out, so the stored ones stay.
    * @param stored the user as it was when the editor opened
    */
   public editorSave(stored: UserModel, currentUser?: UserModel): EditorSave {
-    let storedRoles: Roles = { ...stored.roles };
-    return async (edited, person) => {
+    let current: UserModel = { ...stored };
+    return async (edited, person, onStored) => {
       // the editor of such a user is read-only; should it get here anyway, it must not look saved
       if (!isUser(edited, this.appStore.tenantId())) {
         error(this.toastController, this.i18n.other_tenant());
         return false;
       }
-      const outcome = await this.saveRoles(edited.okey, storedRoles, edited.roles);
+      const outcome = await this.saveRoles(edited.okey, current.roles, edited.roles);
       if (outcome === 'cancelled' || outcome === 'failed') return false;
-      storedRoles = { ...edited.roles };
+      current = { ...current, roles: { ...edited.roles } };
+      onStored?.(current);
       const rest: Partial<UserModel> = { ...edited };
       delete rest.roles;
       if (!await this.userService.update(rest as UserModel, currentUser)) return false;
+      current = { ...edited };
+      onStored?.(current);
       if (person) {
         if (!await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, this.i18n.privacy_error(), currentUser)) return false;
         this.appStore.reloadPersons();
