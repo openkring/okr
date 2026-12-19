@@ -276,7 +276,7 @@ case "$1" in *security-window.mjs) echo "\\"$2 $3\\"" >> "$FAKE_DIR/windows.log"
 exec "${process.execPath}" "$@"
 `;
 
-function runScript(args, { state = EMPTY, mode = 'readonly', input = '', failLogic = '', failWindow = '', script = SCRIPT, envFileGiven = true, env = `SECURITY_CANARY_BUCKET=${CANARY}\nSECURITY_TRUSTED_EXPORTERS=b@x\n` } = {}) {
+function runScript(args, { state = EMPTY, mode = 'readonly', input = '', failLogic = '', failWindow = '', script = SCRIPT, envFileGiven = true, locale = 'en_US.UTF-8', env = `SECURITY_CANARY_BUCKET=${CANARY}\nSECURITY_TRUSTED_EXPORTERS=b@x\n` } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'audit-setup-'));
   try {
     writeFileSync(join(dir, 'gcloud'), FAKE);
@@ -287,7 +287,7 @@ function runScript(args, { state = EMPTY, mode = 'readonly', input = '', failLog
     const envFile = join(dir, 'env.security');
     if (env !== null) writeFileSync(envFile, env);
     const r = spawnSync('/bin/bash', [script, ...args], {
-      input, encoding: 'utf8', env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, TMPDIR: dir, FAKE_DIR: dir, FAKE_MODE: mode, FAIL_LOGIC: failLogic, FAIL_WINDOW: failWindow, ...(envFileGiven ? { SECURITY_ENV_FILE: envFile } : {}) },
+      input, encoding: 'utf8', env: { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, TMPDIR: dir, LC_ALL: locale, FAKE_DIR: dir, FAKE_MODE: mode, FAIL_LOGIC: failLogic, FAIL_WINDOW: failWindow, ...(envFileGiven ? { SECURITY_ENV_FILE: envFile } : {}) },
     });
     const lines = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
     return {
@@ -321,6 +321,33 @@ test('--dry-run of every step calls gcloud only to read, and prints every change
     assert.ok(text.includes(cmd), `prints ${cmd}`);
   }
   assert.match(text, /CHF|USD/);
+});
+
+// bash 3.2 of macOS takes the first byte of «»» as part of a variable name, but only in a UTF-8 locale, as in a terminal.
+test('no variable without braces stands before a non-ASCII character, and every step runs in both locales', () => {
+  assert.deepEqual(readFileSync(SCRIPT, 'utf8').match(/\$[A-Za-z_]\w*[^\x00-\x7f]/g), null);
+  for (const locale of ['C', 'en_US.UTF-8']) {
+    const r = runScript(['all'], { mode: 'writable', input: yes, locale });
+    assert.equal(r.code, 0, `${locale}: ${r.text}`);
+    assert.doesNotMatch(r.text, /unbound variable/);
+  }
+});
+
+test('a script that stops on an unbound variable does not report success', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'audit-setup-crash-'));
+  try {
+    const script = join(dir, 'crash.sh');
+    const source = readFileSync(SCRIPT, 'utf8');
+    const broken = source.replace("\nSTEP=''\n", "\nSTEP=''\necho \"$NOT_SET_ANYWHERE\"\n");
+    assert.notEqual(broken, source);
+    writeFileSync(script, broken);
+    const r = runScript(['--dry-run', 'all'], { script });
+    assert.match(r.text, /unbound variable/);
+    assert.notEqual(r.code, 0);
+    assert.match(r.text, /stopped before its end/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a dry run without the values file writes no file either', () => {

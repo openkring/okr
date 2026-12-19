@@ -28,8 +28,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d)"
 WINDOW_ID="setup-$$-$(date +%s)"
 WINDOW=''
+FINISHED=''   # set at every regular end: bash 3.2 reports 0 to the EXIT trap when «set -u» stopped the script
 finish() {
   local code=$?
+  if [ "$code" = 0 ] && [ -z "$FINISHED" ]; then
+    code=1
+    printf '\n✖ The script stopped before its end. Run it again: what is done is skipped.\n' >&2
+  fi
   rm -rf "$TMP"
   if [ -n "$WINDOW" ]; then
     node "$HERE/security-window.mjs" close maintenance --id "$WINDOW_ID" || printf '! The maintenance window of this script could not be closed. It ends by itself after 15 minutes.\n' >&2
@@ -181,10 +186,10 @@ step_canary_bucket() {
   # The right is given after the object was made, so it also tells that the object is there: looking for the object would be a read
   # of the canary bucket and raise W9.
   if describe gcloud storage buckets get-iam-policy "gs://$CANARY_BUCKET" --format=json && may "$HEARTBEAT_ROLE" "serviceAccount:$RUNTIME_SA"; then
-    say "✓ the sweep may read the object «$HEARTBEAT»"
+    say "✓ the sweep may read the object «${HEARTBEAT}»"
   else
     printf 'ok\n' > "$TMP/$HEARTBEAT"
-    change "Put the small object «$HEARTBEAT» into the bucket. The sweep reads it every 10 minutes; if that stops arriving as an audit entry, the watchdog raises an alarm." \
+    change "Put the small object «${HEARTBEAT}» into the bucket. The sweep reads it every 10 minutes; if that stops arriving as an audit entry, the watchdog raises an alarm." \
       gcloud storage cp "$TMP/$HEARTBEAT" "gs://$CANARY_BUCKET/$HEARTBEAT" "--project=$PROJECT"
     change "Let the functions' account ($RUNTIME_SA) read objects of this bucket whose name it knows. It may not list, write or delete. Free." \
       gcloud storage buckets add-iam-policy-binding "gs://$CANARY_BUCKET" "--member=serviceAccount:$RUNTIME_SA" "--role=$HEARTBEAT_ROLE" --format=none
@@ -330,13 +335,13 @@ STEP=''
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
-    -h|--help) usage; exit 0 ;;
+    -h|--help) usage; FINISHED=1; exit 0 ;;
     -*) die "Unknown option: $arg. There is no option that confirms a change." ;;
     *) [ -z "$STEP" ] || die 'One step at a time.'; STEP="$arg" ;;
   esac
 done
 case "$STEP" in
-  '') usage; exit 0 ;;
+  '') usage; FINISHED=1; exit 0 ;;
   all|values|roles|canary-bucket|audit-sink|data-access|archive|lock-archive) ;;
   *) usage; die "Unknown step: $STEP" ;;
 esac
@@ -358,3 +363,4 @@ case "$STEP" in
   archive) step_archive ;;
   lock-archive) step_lock_archive ;;
 esac
+FINISHED=1
