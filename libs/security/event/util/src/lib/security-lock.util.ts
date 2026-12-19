@@ -68,6 +68,9 @@ export function securityActorLabel(
   }
 }
 
+/** «when · who», without a separator where one of the two is missing. */
+export const securityWhenWho = (...parts: string[]): string => parts.filter(Boolean).join(' · ');
+
 type SecurityLockTextKey =
   | 'lock_locked_by' | 'lock_locked_auto' | 'lock_locked_auto_plain' | 'lock_locked_plain' | 'lock_since_unknown' | 'lock_by_operator'
   | 'lock_reason' | 'lock_open' | 'lock_unknown' | 'lock_loading';

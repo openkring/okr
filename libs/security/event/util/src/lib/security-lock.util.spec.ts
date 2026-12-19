@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { formatIsoDateTime } from './security-event-list.util';
 import {
   SECURITY_LOCK_WAIT_MS, securityActorLabel, securityActorOf, securityLockBanner, securityLockErrorKey, securityLockResultKey,
-  securityLockStateOf, securityReportErrorKey, securityRuleLabel,
+  securityLockStateOf, securityReportErrorKey, securityRuleLabel, securityWhenWho,
 } from './security-lock.util';
 import type { SecurityLockSnapshot, SecurityLockTexts } from './security-lock.util';
 
@@ -91,6 +91,12 @@ describe('securityActorLabel and securityRuleLabel', () => {
   it('names the own account and hides every other uid', () => {
     expect(label('u-1')).toBe('Anna Muster');
     expect(label('uid-9')).toBe('Betreiberkonto');
+  });
+
+  it('leaves no lone separator where nobody is named', () => {
+    expect(securityWhenWho('19.12.2026 08:15', label(''))).toBe('19.12.2026 08:15');
+    expect(securityWhenWho(label('uid-9'), '19.12.2026 08:15')).toBe('Betreiberkonto · 19.12.2026 08:15');
+    expect(securityWhenWho(label(''), '')).toBe('');
   });
 
   it('labels an automatic lock with its rule, an unknown rule and a function as automatic', () => {

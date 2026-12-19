@@ -10,7 +10,7 @@ import { SecurityEventService } from '@okr/security-event-data-access';
 import {
   activityWindow, availableSecurityActions, formatIsoDateTime, formatStoreDateTime, needsSecurityConfirm,
   SECURITY_EVENT_I18N_KEYS, SECURITY_EVENT_PAGE_I18N_KEYS, securityActionErrorKey, SecurityEventI18n, SecurityEventPageI18n,
-  securityActorLabel, SecurityOperatorAction, securityEventSubject, securityReportView, securityRuleLabel, severityColor,
+  securityActorLabel, SecurityOperatorAction, securityEventSubject, securityReportView, securityRuleLabel, securityWhenWho, severityColor,
   sortActivitiesNewestFirst, sortHistoryNewestFirst,
 } from '@okr/security-event-util';
 import { AppStore } from '@okr/shared-feature';
@@ -133,7 +133,7 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
                   <ion-item>
                     <ion-label class="ion-text-wrap">
                       <h3>{{ h.text || h.kind }}</h3>
-                      <p class="small">{{ formatIso(h.at) }} · {{ actorLabel(h.by) }}</p>
+                      <p class="small">{{ whenWho(formatIso(h.at), actorLabel(h.by)) }}</p>
                     </ion-label>
                   </ion-item>
                 }
@@ -256,7 +256,7 @@ export class SecurityEventDetailModal {
       { label: i.field_network(), value: [e.asn ? `AS${e.asn}` : '', e.asnOrg].filter(Boolean).join(' ') },
       { label: i.field_user_agent(), value: e.userAgent },
       { label: i.field_count(), value: String(e.count) },
-      { label: i.field_handled(), value: [e.handledBy, e.handledAt ? formatIsoDateTime(e.handledAt) : ''].filter(Boolean).join(' · ') },
+      { label: i.field_handled(), value: securityWhenWho(this.actorLabel(e.handledBy), e.handledAt ? formatIsoDateTime(e.handledAt) : '') },
       { label: i.field_note(), value: e.note },
       { label: i.field_legal_hold(), value: e.legalHold ? i.yes() : i.no() },
       { label: i.field_details(), value: Object.entries(e.details ?? {}).map(([k, v]) => `${k}: ${v}`).join(', ') },
@@ -265,6 +265,7 @@ export class SecurityEventDetailModal {
   });
 
   protected readonly formatIso = formatIsoDateTime;
+  protected readonly whenWho = securityWhenWho;
 
   /** the report of this event, also one made before the detail was opened again */
   protected readonly report = computed(() =>
