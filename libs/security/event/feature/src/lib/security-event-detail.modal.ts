@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, resource, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, resource } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   ActionSheetController, ActionSheetOptions, AlertController, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
@@ -10,8 +10,8 @@ import { SecurityEventService } from '@okr/security-event-data-access';
 import {
   activityWindow, availableSecurityActions, formatIsoDateTime, formatStoreDateTime, needsSecurityConfirm,
   SECURITY_EVENT_I18N_KEYS, SECURITY_EVENT_PAGE_I18N_KEYS, securityActionErrorKey, SecurityEventI18n, SecurityEventPageI18n,
-  securityActorOf, SecurityOperatorAction, securityEventSubject, securityReportErrorKey, severityColor, sortActivitiesNewestFirst,
-  sortHistoryNewestFirst,
+  securityActorLabel, SecurityOperatorAction, securityEventSubject, securityReportView, securityRuleLabel, severityColor,
+  sortActivitiesNewestFirst, sortHistoryNewestFirst,
 } from '@okr/security-event-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
@@ -21,6 +21,8 @@ import {
   confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, resourceParams, showToast,
 } from '@okr/shared-util-angular';
 import { fill, getFullName } from '@okr/shared-util-core';
+
+import { SecurityReportStore } from './security-report.store';
 
 const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
   acknowledge: 'checkmark',
@@ -83,8 +85,8 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
               <ion-icon slot="start" src="{{ 'ellipsis-vertical' | svgIcon }}" />
               {{ i18n.detail_actions() }}
             </ion-button>
-            <ion-button fill="outline" [disabled]="isReportRunning()" (click)="downloadReport()">
-              @if (isReportRunning()) {
+            <ion-button fill="outline" [disabled]="report().isBlocked" (click)="downloadReport()">
+              @if (report().isRunning) {
                 <ion-spinner slot="start" name="crescent" />
               } @else {
                 <ion-icon slot="start" src="{{ 'download' | svgIcon }}" />
@@ -92,13 +94,11 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
               {{ i18n.report_download() }}
             </ion-button>
             <div role="status">
-              @if (isReportRunning()) {
-                <p>{{ i18n.report_running() }}</p>
-              } @else if (reportText(); as text) {
-                <p>{{ text }}</p>
-              }
+              @if (report().runningText; as text) { <p>{{ text }}</p> }
+              @if (report().result; as result) { <p>{{ i18n[result.textKey]() }}</p> }
             </div>
-            @if (checksum(); as sum) {
+            @if (report().result?.sha256; as sum) {
+              <p class="small">{{ i18n.report_file() }}: {{ report().result?.fileName }}</p>
               <p class="small">{{ i18n.report_checksum() }}</p>
               <p class="checksum">{{ sum }}</p>
               <okr-button-copy [i18n]="{}" [value]="sum" [label]="i18n.report_copy()" />
@@ -170,6 +170,7 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
 export class SecurityEventDetailModal {
   private readonly service = inject(SecurityEventService);
   private readonly appStore = inject(AppStore);
+  private readonly reportStore = inject(SecurityReportStore);
   private readonly i18nService = inject(I18nService);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly alertController = inject(AlertController);
@@ -265,45 +266,33 @@ export class SecurityEventDetailModal {
 
   protected readonly formatIso = formatIsoDateTime;
 
-  protected readonly isReportRunning = this.service.isReportRunning;
-  /** the outcome of the last report of this event, and the checksum of its file */
-  protected readonly reportText = signal('');
-  protected readonly checksum = signal('');
+  /** the report of this event, also one made before the detail was opened again */
+  protected readonly report = computed(() =>
+    securityReportView({ running: this.reportStore.running(), results: this.reportStore.results() }, this.eventKey(), this.i18n));
 
   /** Makes the forensic report of this event and downloads it (spec 1.228 §6.3). */
   protected async downloadReport(): Promise<void> {
-    if (this.isReportRunning()) return;
-    this.reportText.set('');
-    this.checksum.set('');
-    try {
-      const report = await this.service.exportReport(this.eventKey());
-      if (!report) return;
-      this.checksum.set(report.sha256);
-      this.reportText.set(this.i18n.report_ready());
-      await this.service.downloadReport(report.downloadUrl);
-    } catch (error) {
-      // never the error itself: it could hold the signed link
-      console.error('SecurityEventDetailModal.downloadReport', (error as { code?: unknown } | undefined)?.code);
-      this.reportText.set(this.checksum() ? this.i18n.report_open_failed() : this.i18n[securityReportErrorKey(error)]());
-    }
+    const e = this.event();
+    if (!e) return;
+    await this.reportStore.download(this.eventKey(), `${this.label(this.labels.type, e.type)}, ${formatStoreDateTime(e.createdAt)}`);
   }
 
-  /** Who wrote a history entry: the label of the rule for an automatic lock, the own name; the trail keeps any other account exact. */
+  /** Who wrote a history entry, as a name or a neutral text. */
   protected actorLabel(by: string): string {
-    const actor = securityActorOf(by);
-    if (actor.kind === 'auto') return this.ruleLabel(actor.rule);
-    const user = this.appStore.currentUser();
-    const isSelf = actor.kind === 'user' && actor.uid === this.appStore.fbUser()?.uid;
-    return (isSelf && user && getFullName(user.firstName, user.lastName)) || by;
+    return securityActorLabel(by, this.i18n, this.knownRuleLabel, (uid) => {
+      const user = this.appStore.currentUser();
+      return user && uid === this.appStore.fbUser()?.uid ? getFullName(user.firstName, user.lastName) : '';
+    });
   }
+
+  private readonly knownRuleLabel = (id: string): string | undefined => (this.labels.rule as Record<string, () => string>)[id]?.();
 
   protected label<T extends string>(labels: Record<T, () => string>, value: T): string {
     return labels[value]?.() ?? value;
   }
 
   protected ruleLabel(ruleId: string): string {
-    const labels = this.labels.rule as Record<string, () => string>;
-    return labels[ruleId]?.() ?? ruleId;
+    return securityRuleLabel(ruleId, this.i18n, this.knownRuleLabel);
   }
 
   protected async showActions(): Promise<void> {

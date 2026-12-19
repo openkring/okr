@@ -22,22 +22,50 @@ export type SecurityLockState =
   | { kind: 'loading' | 'unknown' | 'open' }
   | { kind: 'locked'; lock: Partial<SecurityLockModel> };
 
-/** Any existing doc locks, whatever it holds. Only the server can say that it is missing: everything else is unknown. */
-export function securityLockStateOf(snapshot: SecurityLockSnapshot | undefined): SecurityLockState {
-  if (!snapshot) return { kind: 'loading' };
-  if (snapshot.failed || snapshot.fromCache) return { kind: 'unknown' };
+/** How long the page waits for the server before it says that the state is not known. */
+export const SECURITY_LOCK_WAIT_MS = 5000;
+
+/**
+ * Any existing doc locks, whatever it holds, and only the server can say that it is missing. Without an answer of the
+ * server the state is loading until `ageMs`, the time since the read began, reaches the limit; a failed read is unknown at once.
+ */
+export function securityLockStateOf(snapshot: SecurityLockSnapshot | undefined, ageMs: number): SecurityLockState {
+  if (snapshot?.failed) return { kind: 'unknown' };
+  if (!snapshot || snapshot.fromCache) return { kind: ageMs < SECURITY_LOCK_WAIT_MS ? 'loading' : 'unknown' };
   const lock = snapshot.items.find((d) => d.okey === SecurityLockDocId);
   return lock ? { kind: 'locked', lock } : { kind: 'open' };
 }
 
-export type SecurityActor = { kind: 'auto'; rule: string } | { kind: 'user'; uid: string } | { kind: 'none' };
+export type SecurityActor = { kind: 'auto'; rule: string } | { kind: 'user'; uid: string } | { kind: 'system' } | { kind: 'none' };
 
 const AUTO_PREFIX = 'auto:';
+const SYSTEM_PREFIX = 'system:';
 
-/** Who did it: `by` is a uid, or `auto:<rule>` for the automatic lock. */
+/** Who did it: `by` is a uid, `auto:<rule>` for the automatic lock, or `system:<function>`. */
 export function securityActorOf(by: string | undefined): SecurityActor {
   if (!by) return { kind: 'none' };
+  if (by.startsWith(SYSTEM_PREFIX)) return { kind: 'system' };
   return by.startsWith(AUTO_PREFIX) ? { kind: 'auto', rule: by.slice(AUTO_PREFIX.length) } : { kind: 'user', uid: by };
+}
+
+type SecurityActorTexts = Record<'actor_operator' | 'actor_automatic', () => string>;
+
+/** The label of a rule; one without a label gets a neutral text, never its id. */
+export function securityRuleLabel(id: string, texts: Pick<SecurityActorTexts, 'actor_automatic'>, ruleLabel: (id: string) => string | undefined): string {
+  return ruleLabel(id) || texts.actor_automatic();
+}
+
+/** Who wrote an entry of the case history. It never shows a uid, a rule id or the name of a function. */
+export function securityActorLabel(
+  by: string, texts: SecurityActorTexts, ruleLabel: (id: string) => string | undefined, nameOf: (uid: string) => string,
+): string {
+  const actor = securityActorOf(by);
+  switch (actor.kind) {
+    case 'auto': return securityRuleLabel(actor.rule, texts, ruleLabel);
+    case 'user': return nameOf(actor.uid) || texts.actor_operator();
+    case 'system': return texts.actor_automatic();
+    case 'none': return '';
+  }
 }
 
 type SecurityLockTextKey =
@@ -59,6 +87,7 @@ function lockedText(lock: Partial<SecurityLockModel>, texts: SecurityLockTexts, 
   const since = lock.since ? formatIsoDateTime(lock.since) : texts.lock_since_unknown();
   const actor = securityActorOf(lock.by);
   if (actor.kind === 'none') return fill(texts.lock_locked_plain(), { since });
+  if (actor.kind === 'system') return fill(texts.lock_locked_auto_plain(), { since });
   if (actor.kind === 'user') return fill(texts.lock_locked_by(), { since, by: nameOf(actor.uid) || texts.lock_by_operator() });
   const rule = ruleLabel(actor.rule);
   return rule ? fill(texts.lock_locked_auto(), { since, rule }) : fill(texts.lock_locked_auto_plain(), { since });

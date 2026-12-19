@@ -219,10 +219,16 @@
         "alreadyOpen": "Das Speichern war schon erlaubt. Dein Grund wurde nicht gespeichert."
       }
     },
+    "actor": {
+      "operator": "Betreiberkonto",
+      "automatic": "Automatisch ausgelöst"
+    },
     "report": {
       "download": "Forensik-Bericht herunterladen",
-      "running": "Der Bericht wird erstellt. Das kann ein paar Minuten dauern. Lass dieses Fenster so lange offen.",
-      "ready": "Der Bericht ist erstellt und wird heruntergeladen.",
+      "running": "Der Bericht wird erstellt. Das kann ein paar Minuten dauern. Lass die App so lange offen.",
+      "runningOther": "Gerade wird der Bericht zu einem anderen Ereignis erstellt: {event}. Danach kannst du diesen Bericht herunterladen.",
+      "ready": "Der Bericht ist erstellt. Der Download wurde gestartet.",
+      "file": "Datei",
       "checksum": "Prüfsumme der Datei (SHA-256). Notiere sie dir: Damit lässt sich später zeigen, dass der Bericht unverändert ist.",
       "copy": "Prüfsumme kopieren",
       "failed": "Der Bericht konnte nicht erstellt werden. Bitte versuch es nochmals.",

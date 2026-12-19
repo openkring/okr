@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { formatIsoDateTime } from './security-event-list.util';
 import {
-  securityActorOf, securityLockBanner, securityLockErrorKey, securityLockResultKey, securityLockStateOf, securityReportErrorKey,
+  SECURITY_LOCK_WAIT_MS, securityActorLabel, securityActorOf, securityLockBanner, securityLockErrorKey, securityLockResultKey,
+  securityLockStateOf, securityReportErrorKey, securityRuleLabel,
 } from './security-lock.util';
 import type { SecurityLockSnapshot, SecurityLockTexts } from './security-lock.util';
 
@@ -12,7 +13,7 @@ const SINCE = '2026-12-19T08:15:00.000Z';
 const LOCK = { okey: 'lock', since: SINCE, by: 'u-1', reason: 'Viele Löschungen' };
 const server = (items: SecurityLockSnapshot['items']) => ({ items, fromCache: false, failed: false });
 
-type Bundle = { page: { lock: Record<string, string> }; rule: Record<string, string> };
+type Bundle = { page: { lock: Record<string, string>; actor: Record<string, string> }; rule: Record<string, string> };
 const bundle = (lang: string) => JSON.parse(readFileSync(join(__dirname, '..', 'i18n', `${lang}.json`), 'utf8')) as Bundle;
 
 function textsOf(lang: string): SecurityLockTexts {
@@ -33,28 +34,42 @@ function textsOf(lang: string): SecurityLockTexts {
 const de = textsOf('de');
 const ruleLabel = (id: string) => bundle('de').rule[id];
 const nameOf = (uid: string) => (uid === 'u-1' ? 'Anna Muster' : '');
-const banner = (snapshot: Parameters<typeof securityLockStateOf>[0]) => securityLockBanner(securityLockStateOf(snapshot), de, ruleLabel, nameOf);
+const banner = (snapshot: Parameters<typeof securityLockStateOf>[0]) => securityLockBanner(securityLockStateOf(snapshot, 0), de, ruleLabel, nameOf);
 
 describe('securityLockStateOf', () => {
-  it('is open only when the server says that the doc is missing', () => {
-    expect(securityLockStateOf(server([])).kind).toBe('open');
-    expect(securityLockStateOf(server([{ okey: 'other' }])).kind).toBe('open');
+  const LATE = SECURITY_LOCK_WAIT_MS;
+  const kindOf = (snapshot: SecurityLockSnapshot | undefined, ageMs: number) => securityLockStateOf(snapshot, ageMs).kind;
+
+  it('waits 5 seconds for the server', () => {
+    expect(SECURITY_LOCK_WAIT_MS).toBe(5000);
+  });
+
+  it.each([0, LATE, 10 * LATE])('trusts the server at any age (%i ms)', (age) => {
+    expect(kindOf(server([]), age)).toBe('open');
+    expect(kindOf(server([{ okey: 'other' }]), age)).toBe('open');
+    expect(kindOf(server([LOCK]), age)).toBe('locked');
   });
 
   it('is locked for any existing doc, whatever it holds', () => {
-    expect(securityLockStateOf(server([LOCK])).kind).toBe('locked');
-    expect(securityLockStateOf(server([{ okey: 'lock' }])).kind).toBe('locked');
-    expect(securityLockStateOf(server([{ okey: 'lock', readOnly: false }])).kind).toBe('locked');
+    expect(kindOf(server([{ okey: 'lock' }]), 0)).toBe('locked');
+    expect(kindOf(server([{ okey: 'lock', readOnly: false }]), 0)).toBe('locked');
   });
 
-  it('is unknown, never open, after a failed read or with the local copy only', () => {
-    expect(securityLockStateOf({ items: [], fromCache: false, failed: true }).kind).toBe('unknown');
-    expect(securityLockStateOf({ items: [], fromCache: true, failed: false }).kind).toBe('unknown');
-    expect(securityLockStateOf({ items: [LOCK], fromCache: true, failed: false }).kind).toBe('unknown');
+  it.each([[[]], [[LOCK]]])('is loading with the local copy only, and unknown after 5 seconds, never open', (items) => {
+    const cached = { items, fromCache: true, failed: false };
+    expect(kindOf(cached, 0)).toBe('loading');
+    expect(kindOf(cached, LATE - 1)).toBe('loading');
+    expect(kindOf(cached, LATE)).toBe('unknown');
   });
 
-  it('is loading before the first answer', () => {
-    expect(securityLockStateOf(undefined).kind).toBe('loading');
+  it('is loading before the first answer, and unknown when none comes', () => {
+    expect(kindOf(undefined, 0)).toBe('loading');
+    expect(kindOf(undefined, LATE)).toBe('unknown');
+  });
+
+  it('is unknown at once after a failed read', () => {
+    expect(kindOf({ items: [], fromCache: false, failed: true }, 0)).toBe('unknown');
+    expect(kindOf({ items: [], fromCache: true, failed: true }, 0)).toBe('unknown');
   });
 });
 
@@ -62,8 +77,32 @@ describe('securityActorOf', () => {
   it('tells a rule from a user', () => {
     expect(securityActorOf('auto:canary')).toEqual({ kind: 'auto', rule: 'canary' });
     expect(securityActorOf('u-1')).toEqual({ kind: 'user', uid: 'u-1' });
+    expect(securityActorOf('system:raiseEvent')).toEqual({ kind: 'system' });
     expect(securityActorOf('')).toEqual({ kind: 'none' });
     expect(securityActorOf(undefined)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('securityActorLabel and securityRuleLabel', () => {
+  const { operator, automatic } = bundle('de').page.actor ?? {};
+  const texts = { actor_operator: () => operator, actor_automatic: () => automatic };
+  const label = (by: string) => securityActorLabel(by, texts, ruleLabel, nameOf);
+
+  it('names the own account and hides every other uid', () => {
+    expect(label('u-1')).toBe('Anna Muster');
+    expect(label('uid-9')).toBe('Betreiberkonto');
+  });
+
+  it('labels an automatic lock with its rule, an unknown rule and a function as automatic', () => {
+    expect(label('auto:massWipe')).toBe(ruleLabel('massWipe'));
+    expect(label('auto:newRule')).toBe('Automatisch ausgelöst');
+    expect(label('system:raiseEvent')).toBe('Automatisch ausgelöst');
+    expect(label('')).toBe('');
+  });
+
+  it('never shows the key of a rule', () => {
+    expect(securityRuleLabel('massWipe', texts, ruleLabel)).toBe(ruleLabel('massWipe'));
+    expect(securityRuleLabel('newRule', texts, ruleLabel)).toBe('Automatisch ausgelöst');
   });
 });
 

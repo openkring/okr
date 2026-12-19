@@ -2,13 +2,13 @@ import { computed, inject, Injectable } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { of } from 'rxjs';
+import { combineLatest, map, of, startWith, timer } from 'rxjs';
 
 import { SecurityEventService } from '@okr/security-event-data-access';
 import {
   filterSecurityEvents, newSecurityEventFilter, openSeverityCounts, SECURITY_EVENT_I18N_KEYS, SECURITY_EVENT_PAGE_I18N_KEYS,
-  SecurityEventFilter, SecurityEventI18n, SecurityEventPageI18n, SecurityFilterValue, securityLockBanner, securityLockErrorKey,
-  securityLockResultKey, securityLockStateOf,
+  SECURITY_LOCK_WAIT_MS, SecurityEventFilter, SecurityEventI18n, SecurityEventPageI18n, SecurityFilterValue,
+  securityLockBanner, securityLockErrorKey, securityLockResultKey, SecurityLockState, securityLockStateOf,
 } from '@okr/security-event-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
@@ -58,10 +58,15 @@ export const _SecurityEventStore = signalStore(
       params: resourceParams(() => store.isOperator() ? true : undefined),
       stream: ({ params }) => params ? store.securityEventService.listOpen() : of([] as SecurityEventModel[]),
     }),
-    // live: an automatic lock shows up without a reload
+    // live: an automatic lock shows up without a reload; evaluated again when the wait for the server is over
     lockResource: rxResource({
       params: resourceParams(() => store.isOperator() ? true : undefined),
-      stream: ({ params }) => params ? store.securityEventService.lock() : of(undefined),
+      stream: ({ params }) => params
+        ? combineLatest([
+          store.securityEventService.lock().pipe(startWith(undefined)),
+          timer(SECURITY_LOCK_WAIT_MS).pipe(map(() => SECURITY_LOCK_WAIT_MS), startWith(0)),
+        ]).pipe(map(([snapshot, ageMs]) => securityLockStateOf(snapshot, ageMs)))
+        : of<SecurityLockState>({ kind: 'loading' }),
     }),
   })),
   withComputed((store) => ({
@@ -75,7 +80,7 @@ export const _SecurityEventStore = signalStore(
       high: String(store.openCounts().high), medium: String(store.openCounts().medium),
     })),
     lockBanner: computed(() => securityLockBanner(
-      securityLockStateOf(store.lockResource.value()),
+      store.lockResource.value() ?? { kind: 'loading' },
       store.i18n,
       (id) => (store.labels.rule as Record<string, () => string>)[id]?.(),
       // the only account at hand: there is no user list on this page

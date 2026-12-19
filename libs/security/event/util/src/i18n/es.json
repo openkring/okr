@@ -219,10 +219,16 @@
         "alreadyOpen": "Ya estaba permitido guardar cambios. Tu motivo no se guardó."
       }
     },
+    "actor": {
+      "operator": "Cuenta del operador",
+      "automatic": "Activado automáticamente"
+    },
     "report": {
       "download": "Descargar el informe forense",
-      "running": "Se está creando el informe. Puede tardar unos minutos. Deja esta ventana abierta mientras tanto.",
-      "ready": "El informe está creado y se está descargando.",
+      "running": "Se está creando el informe. Puede tardar unos minutos. Deja la app abierta mientras tanto.",
+      "runningOther": "Ahora se está creando el informe de otro evento: {event}. Después podrás descargar este.",
+      "ready": "El informe está creado. Se ha iniciado la descarga.",
+      "file": "Archivo",
       "checksum": "Suma de comprobación del archivo (SHA-256). Anótala: sirve para demostrar más tarde que el informe no ha cambiado.",
       "copy": "Copiar la suma de comprobación",
       "failed": "No se pudo crear el informe. Inténtalo de nuevo.",

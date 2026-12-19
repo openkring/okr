@@ -219,10 +219,16 @@
         "alreadyOpen": "L'enregistrement était déjà autorisé. Ta raison n'a pas été conservée."
       }
     },
+    "actor": {
+      "operator": "Compte d'exploitant",
+      "automatic": "Déclenché automatiquement"
+    },
     "report": {
       "download": "Télécharger le rapport forensique",
-      "running": "Le rapport est en cours de création. Cela peut prendre quelques minutes. Laisse cette fenêtre ouverte d'ici là.",
-      "ready": "Le rapport est créé et en cours de téléchargement.",
+      "running": "Le rapport est en cours de création. Cela peut prendre quelques minutes. Laisse l'app ouverte d'ici là.",
+      "runningOther": "Le rapport d'un autre événement est en cours de création : {event}. Tu pourras ensuite télécharger celui-ci.",
+      "ready": "Le rapport est créé. Le téléchargement a été lancé.",
+      "file": "Fichier",
       "checksum": "Somme de contrôle du fichier (SHA-256). Note-la : elle permet de montrer plus tard que le rapport n'a pas été modifié.",
       "copy": "Copier la somme de contrôle",
       "failed": "Le rapport n'a pas pu être créé. Réessaie.",

@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
@@ -76,10 +76,6 @@ export class SecurityEventService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
 
-  private readonly _isReportRunning = signal(false);
-  /** true while a forensic report is being made; here, so that it also holds after the detail was closed and opened again */
-  public readonly isReportRunning = this._isReportRunning.asReadonly();
-
   private get functions() {
     const fns = getFunctions(activeFirebaseApp(), 'europe-west6');
     if (this.env.useEmulators) {
@@ -137,17 +133,11 @@ export class SecurityEventService {
     return (await callable(req)).data;
   }
 
-  /** Makes the forensic report of an event; undefined when one is being made already. Throws the callable's error. */
-  public async exportReport(eventKey: string): Promise<ExportSecurityReportResponse | undefined> {
-    if (this._isReportRunning()) return undefined;
-    this._isReportRunning.set(true);
-    try {
-      const callable = httpsCallable<ExportSecurityReportRequest, ExportSecurityReportResponse>(
-        this.functions, 'exportSecurityReport', { timeout: REPORT_TIMEOUT_MS });
-      return (await callable({ eventKeys: [eventKey] })).data;
-    } finally {
-      this._isReportRunning.set(false);
-    }
+  /** Makes the forensic report of an event; throws the callable's error. */
+  public async exportReport(eventKey: string): Promise<ExportSecurityReportResponse> {
+    const callable = httpsCallable<ExportSecurityReportRequest, ExportSecurityReportResponse>(
+      this.functions, 'exportSecurityReport', { timeout: REPORT_TIMEOUT_MS });
+    return (await callable({ eventKeys: [eventKey] })).data;
   }
 
   /**

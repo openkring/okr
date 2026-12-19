@@ -138,26 +138,12 @@ describe('SecurityEventService', () => {
     expect(fns.call).toHaveBeenCalledWith({ readOnly: true, reason: 'Test' });
   });
 
-  it('makes one report at a time, with the timeout of the function', async () => {
-    let finish: (v: unknown) => void = () => undefined;
-    fns.call.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  it('makes the report of an event, with the timeout of the function', async () => {
+    fns.call.mockResolvedValue({ data: { sha256: 'abc' } });
     const { service } = setup();
-    const first = service.exportReport('ev1');
-    expect(service.isReportRunning()).toBe(true);
-    expect(await service.exportReport('ev1')).toBeUndefined();
-    finish({ data: { sha256: 'abc' } });
-    expect(await first).toEqual({ sha256: 'abc' });
-    expect(service.isReportRunning()).toBe(false);
-    expect(fns.call).toHaveBeenCalledTimes(1);
+    expect(await service.exportReport('ev1')).toEqual({ sha256: 'abc' });
     expect(fns.call).toHaveBeenCalledWith({ eventKeys: ['ev1'] });
     expect(fns.httpsCallable).toHaveBeenCalledWith('functions', 'exportSecurityReport', { timeout: 300_000 });
-  });
-
-  it('can make another report after a failed one', async () => {
-    fns.call.mockRejectedValue(new Error('x'));
-    const { service } = setup();
-    await expect(service.exportReport('ev1')).rejects.toThrow('x');
-    expect(service.isReportRunning()).toBe(false);
   });
 
   it('downloads in the same tab, in the native app through the in-app browser', async () => {

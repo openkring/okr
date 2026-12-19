@@ -219,10 +219,16 @@
         "alreadyOpen": "Saving was already allowed. Your reason was not stored."
       }
     },
+    "actor": {
+      "operator": "Operator account",
+      "automatic": "Triggered automatically"
+    },
     "report": {
       "download": "Download forensic report",
-      "running": "The report is being created. This can take a few minutes. Keep this window open until then.",
-      "ready": "The report has been created and is being downloaded.",
+      "running": "The report is being created. This can take a few minutes. Keep the app open until then.",
+      "runningOther": "The report for another event is being created right now: {event}. After that you can download this report.",
+      "ready": "The report has been created. The download was started.",
+      "file": "File",
       "checksum": "Checksum of the file (SHA-256). Write it down: it lets you show later that the report is unchanged.",
       "copy": "Copy checksum",
       "failed": "The report could not be created. Please try again.",

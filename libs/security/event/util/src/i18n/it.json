@@ -219,10 +219,16 @@
         "alreadyOpen": "Il salvataggio era già consentito. Il tuo motivo non è stato memorizzato."
       }
     },
+    "actor": {
+      "operator": "Account del gestore",
+      "automatic": "Attivato automaticamente"
+    },
     "report": {
       "download": "Scaricare il rapporto forense",
-      "running": "Il rapporto è in fase di creazione. Può richiedere qualche minuto. Nel frattempo lascia aperta questa finestra.",
-      "ready": "Il rapporto è stato creato e viene scaricato.",
+      "running": "Il rapporto è in fase di creazione. Può richiedere qualche minuto. Nel frattempo lascia aperta l'app.",
+      "runningOther": "In questo momento viene creato il rapporto di un altro evento: {event}. Poi potrai scaricare questo.",
+      "ready": "Il rapporto è stato creato. Il download è stato avviato.",
+      "file": "File",
       "checksum": "Somma di controllo del file (SHA-256). Annotala: permette di dimostrare in seguito che il rapporto non è stato modificato.",
       "copy": "Copiare la somma di controllo",
       "failed": "Non è stato possibile creare il rapporto. Riprova.",
