@@ -101,7 +101,7 @@ describe('securityUserWritten: a change through setUserRoles', () => {
   const change = (before: Record<string, boolean>, after: Record<string, boolean>, uid = 'u2', id?: string) =>
     handleUserWritten(ev({ uid }, { tenants: ['scs'], roles: before }, { tenants: ['scs'], roles: after }, ...SA, id));
 
-  it('is judged with the admin as writer, once, and uses the note up', async () => {
+  it('is judged with the admin as writer, once, and leaves the note to expire', async () => {
     vi.setSystemTime(NIGHT);
     await mark('admin1', { registered: true }, { registered: true, privileged: true });
     await change({ registered: true }, { privileged: true, registered: true });
@@ -110,7 +110,7 @@ describe('securityUserWritten: a change through setUserRoles', () => {
     expect(raised()[0].fields.details).toMatchObject({ by: 'admin1', authType: 'service_account' });
     expect(activities()).toHaveLength(1);
     expect(activities()[0].details).toMatchObject({ by: 'admin1' });
-    expect(markerIds()).toEqual([]);
+    expect(markerIds()).toHaveLength(1);
   });
 
   it('sees an admin who raises the own roles', async () => {
@@ -135,7 +135,16 @@ describe('securityUserWritten: a change through setUserRoles', () => {
     await change({ privileged: true }, { privileged: true, treasurer: true });
     await change({}, { privileged: true });
     expect(raised().map((e) => (e.fields.details as Record<string, string>)['by'])).toEqual(['admin2', 'admin1']);
-    expect(markerIds()).toEqual([]);
+  });
+
+  it('a grant, its removal and the same grant again are all judged with the admin, also when the events come late', async () => {
+    await mark('admin1', {}, { privileged: true });
+    await mark('admin1', { privileged: true }, {});
+    await mark('admin1', {}, { privileged: true });
+    await change({}, { privileged: true }, 'u2', 'e1');
+    await change({ privileged: true }, {}, 'u2', 'e2');
+    await change({}, { privileged: true }, 'u2', 'e3');
+    expect(activities().map((a) => (a.details as Record<string, string>)['by'])).toEqual(['admin1', 'admin1', 'admin1']);
   });
 
   it('a note does not count for a write by a user', async () => {

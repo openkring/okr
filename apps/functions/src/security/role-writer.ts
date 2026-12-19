@@ -1,6 +1,7 @@
 // Who really changed the roles (spec 1.228, Plan F). setUserRoles writes users/{uid} with the Admin SDK, so the trigger
 // securityUserWritten would see only the service account. In the same transaction the op leaves the note
-// `security-counters/roleWriter_<hash>` { by, rolesHash, expireAt }; the trigger takes `by` as the writer and deletes it.
+// `security-counters/roleWriter_<hash>` { by, rolesHash, expireAt }; the trigger takes `by` as the writer. The note is not
+// deleted after use but ends with `expireAt`: a grant, its removal and the same grant again share one note.
 //
 // The id is a hash of the user, the roles before and the roles after: each of two quick changes of one user finds its own
 // note, in whatever order the events arrive. Clients cannot write the collection, so a note is proof of our own write.
@@ -29,29 +30,15 @@ export function markRoleWriter(tx: Transaction, uid: string, before: RoleMap, af
   tx.set(noteRef(uid, before, after), { by, rolesHash: rolesHash(after), expireAt: Timestamp.fromMillis(Date.now() + ROLE_WRITER_MS) });
 }
 
-export interface RoleWriterNote {
-  by: string;
-  /** deletes the note; call it once the change is recorded. Never throws. */
-  done: () => Promise<void>;
-}
-
-/** The note of this role change, or undefined (none, expired, or the read failed). Never throws. */
-export async function roleWriterNote(uid: string, before: RoleMap, after: RoleMap): Promise<RoleWriterNote | undefined> {
+/** The uid noted as the writer of this role change, or undefined (none, expired, or the read failed). Never throws. */
+export async function roleWriterOf(uid: string, before: RoleMap, after: RoleMap): Promise<string | undefined> {
   try {
-    const ref = noteRef(uid, before, after);
-    const note = (await ref.get()).data() as { by?: unknown; rolesHash?: unknown; expireAt?: Timestamp } | undefined;
+    const note = (await noteRef(uid, before, after).get()).data() as { by?: unknown; rolesHash?: unknown; expireAt?: Timestamp } | undefined;
     if (typeof note?.by !== 'string' || !note.by || note.rolesHash !== rolesHash(after)) return undefined;
-    if ((note.expireAt?.toMillis() ?? 0) <= Date.now()) return undefined;
-    const done = async (): Promise<void> => {
-      try {
-        await ref.delete();
-      } catch (error) {
-        logger.warn(`roleWriterNote: not deleted (${safeErrorCode(error)})`); // it expires
-      }
-    };
-    return { by: note.by, done };
+    if ((note.expireAt?.toMillis() ?? 0) <= Date.now()) return undefined; // the TTL policy deletes late
+    return note.by;
   } catch (error) {
-    logger.warn(`roleWriterNote: not read (${safeErrorCode(error)})`);
+    logger.warn(`roleWriterOf: not read (${safeErrorCode(error)})`);
     return undefined;
   }
 }

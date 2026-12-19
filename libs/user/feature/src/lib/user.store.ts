@@ -214,7 +214,7 @@ export const UserStore = signalStore(
 
       /******************************* actions *************************************** */
       async edit(user: UserModel, readOnly = true): Promise<void> {
-        const storedRoles = { ...user.roles };   // the modal edits `user` itself
+        const stored = structuredClone(user);   // the modal edits `user` itself
         const { UserEditModal } = await import('./user-edit.modal');
         const modal = await store.modalController.create({
           component: UserEditModal,
@@ -229,7 +229,7 @@ export const UserStore = signalStore(
         if (role === 'confirm' && data) {
           const { user: editedUser, person } = data as { user: UserModel; person?: PersonModel };
           if (isUser(editedUser, store.appStore.tenantId())) {
-            await store.userRolesSaver.saveUser(editedUser, storedRoles, store.currentUser());
+            await store.userRolesSaver.saveUser(editedUser, stored, store.currentUser());
             // Persist the usage* privacy preferences directly onto the linked person.
             if (person) {
               await store.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, undefined, store.currentUser());

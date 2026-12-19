@@ -13,9 +13,19 @@ import { StepUpRunner } from '@okr/auth-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserModel } from '@okr/shared-models';
 import { UserService } from '@okr/user-data-access';
+import {
+  convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm, convertUserToPrivacyForm
+} from '@okr/user-util';
 import { UserRolesSaver } from './user-roles.saver';
 
-const edited = (roles: object): UserModel => Object.assign(new UserModel('scs'), { okey: 'u2', firstName: 'Anna', roles });
+const user = (roles: object, over: object = {}): UserModel =>
+  Object.assign(new UserModel('scs'), { okey: 'u2', personKey: 'p2', loginEmail: 'a@example.ch', firstName: 'Anna', roles }, over);
+
+/** What UserEditModal.save() hands back after only the roles were edited. */
+const editedByModal = (stored: UserModel, roles: object): UserModel => convertFormsToUser(
+  { ...convertUserToAuthForm(stored), roles }, convertUserToDisplayForm(stored), convertUserToModelForm(stored),
+  convertUserToNotificationForm(stored), convertUserToPrivacyForm(stored), { ...stored },
+);
 
 describe('UserRolesSaver', () => {
   const update = vi.fn();
@@ -39,7 +49,7 @@ describe('UserRolesSaver', () => {
   });
 
   it('saves the roles first, then the rest without the roles', async () => {
-    await saver.saveUser(edited({ registered: true, treasurer: true }), { registered: true });
+    await saver.saveUser(user({ registered: true, treasurer: true }), user({ registered: true }));
     expect(h.log).toEqual(['roles', 'rest']);
     expect(h.setUserRoles).toHaveBeenCalledWith('u2', { registered: true, treasurer: true });
     expect(update.mock.calls[0][0]).toMatchObject({ okey: 'u2', firstName: 'Anna', tenants: ['scs'] });
@@ -47,7 +57,7 @@ describe('UserRolesSaver', () => {
   });
 
   it('does not call the server for unchanged roles', async () => {
-    await saver.saveUser(edited({ registered: true, admin: false }), { registered: true });
+    await saver.saveUser(user({ registered: true, admin: false }), user({ registered: true }));
     expect(run).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledTimes(1);
   });
@@ -55,7 +65,7 @@ describe('UserRolesSaver', () => {
   it('a cancelled dialog shows no error; the other fields are saved', async () => {
     run.mockResolvedValue(undefined);
     expect(await saver.saveRoles('u2', {}, { admin: true })).toBe('cancelled');
-    await saver.saveUser(edited({ admin: true }), {});
+    await saver.saveUser(user({ admin: true }, { notes: 'new' }), user({}));
     expect(h.error).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledTimes(1);
     expect(update.mock.calls[0][0]).not.toHaveProperty('roles');
@@ -63,9 +73,32 @@ describe('UserRolesSaver', () => {
 
   it('a refusal shows the save error; the other fields are saved', async () => {
     h.setUserRoles.mockRejectedValue(new Error('no'));
-    await saver.saveUser(edited({ admin: true }), {});
+    await saver.saveUser(user({ admin: true }, { notes: 'new' }), user({}));
     expect(h.error).toHaveBeenCalledTimes(1);
     expect(h.error.mock.calls[0][1]).toBe('save error');
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['cancelled', 'failed'])('writes nothing and says nothing more when only the roles changed and they were %s', async (outcome) => {
+    if (outcome === 'cancelled') run.mockResolvedValue(undefined);
+    else h.setUserRoles.mockRejectedValue(new Error('no'));
+    await saver.saveUser(user({ admin: true }), user({}));
+    expect(update).not.toHaveBeenCalled();
+    expect(h.error).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0);
+  });
+
+  it('does not take a default that the editor filled in on an old document for a change', async () => {
+    run.mockResolvedValue(undefined);
+    const stored = user({});
+    for (const key of ['notes', 'showHelpers', 'newsDelivery'] as const) delete (stored as Partial<UserModel>)[key];
+    const before = structuredClone(stored);
+    await saver.saveUser(editedByModal(stored, { admin: true }), stored);
+    expect(update).not.toHaveBeenCalled();
+    expect(stored).toEqual(before);
+  });
+
+  it('writes the rest when the roles were saved, also if nothing else changed', async () => {
+    await saver.saveUser(user({ admin: true }), user({}));
     expect(update).toHaveBeenCalledTimes(1);
   });
 

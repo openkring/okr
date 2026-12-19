@@ -29,6 +29,11 @@ function readRequest(data: unknown): { uid: string; roles: Roles } {
   return { uid, roles: roles as Roles };
 }
 
+/** checkAdminRole also takes a claim, the rules read the users doc only. */
+function assertAdminDoc(caller: DocumentSnapshot): void {
+  if ((caller.data()?.['roles'] as Roles | undefined)?.admin !== true) throw new HttpsError('permission-denied', 'This operation requires the admin role.');
+}
+
 const tenantsOf = (snap: DocumentSnapshot): string[] => {
   const tenants = snap.data()?.['tenants'] as unknown;
   return Array.isArray(tenants) ? (tenants as string[]) : [];
@@ -47,21 +52,21 @@ function mayWrite(caller: DocumentSnapshot, target: DocumentSnapshot): boolean {
  */
 export async function handleSetUserRoles(request: CallableRequest<unknown>): Promise<{ ok: true }> {
   checkAppCheckToken(request as never, CF_NAME);
+  const db = getFirestore();
+  const callerUid = request.auth?.uid ?? '';
   await checkAdminLogged(request, { action: 'setUserRoles', functionName: CF_NAME }, async () => {
     if (isImpersonated(request.auth?.token as { impersonatedBy?: unknown } | undefined)) throw new HttpsError('permission-denied', 'Rollen ändert nur die Administratorin oder der Administrator selbst.');
     await checkAdminRole(request as never, CF_NAME);
+    assertAdminDoc(await db.collection(UserCollection).doc(callerUid).get());
   });
-  const callerUid = request.auth?.uid ?? '';
   const { uid, roles: requested } = readRequest(request.data);
 
-  const db = getFirestore();
   const targetRef = db.collection(UserCollection).doc(uid);
   const changed = await db.runTransaction(async (tx) => {
     const caller = await tx.get(db.collection(UserCollection).doc(callerUid));
     const target = await tx.get(targetRef);
     const lock = await tx.get(db.collection(SecurityLockCollection).doc(SecurityLockDocId));
-    // checkAdminRole also takes a claim, the rules read the users doc only
-    if ((caller.data()?.['roles'] as Roles | undefined)?.admin !== true) throw new HttpsError('permission-denied', 'This operation requires the admin role.');
+    assertAdminDoc(caller);   // again: the role may be gone by now
     if (!mayWrite(caller, target)) throw new HttpsError('not-found', 'Dieses Benutzerkonto gibt es nicht.');
     if (lock.exists && !isOperatorUserData(caller.data())) throw new HttpsError('failed-precondition', 'Im Moment kann nichts gespeichert werden.');
 

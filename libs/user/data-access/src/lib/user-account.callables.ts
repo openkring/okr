@@ -112,11 +112,13 @@ export async function getFirebaseUser(uid: string): Promise<FirebaseUserModel | 
   return fbUser;
 }
 
-/** Saves a Firebase login as is (it must be complete); the callable's message carries the reason on failure. */
+/**
+ * Saves a Firebase login as is (it must be complete); the callable's message carries the reason on failure.
+ * Never changes `fbUser`: the editor may still be open on it.
+ */
 export async function updateFirebaseUser(fbUser: FirebaseUserModel, useEmulators = false): Promise<true> {
-  if (fbUser.phone?.length === 0) fbUser.phone = undefined;
-  if (fbUser.photoUrl?.length === 0) fbUser.photoUrl = undefined;
-  await authAdminOp<FirebaseUserModel, unknown>('updateFirebaseUser', useEmulators)(fbUser);
+  const payload: FirebaseUserModel = { ...fbUser, phone: fbUser.phone || undefined, photoUrl: fbUser.photoUrl || undefined };
+  await authAdminOp<FirebaseUserModel, unknown>('updateFirebaseUser', useEmulators)(payload);
   return true;
 }
 

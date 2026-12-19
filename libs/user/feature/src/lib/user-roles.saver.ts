@@ -6,7 +6,11 @@ import { I18nService } from '@okr/shared-i18n';
 import { Roles, UserModel } from '@okr/shared-models';
 import { error } from '@okr/shared-util-angular';
 import { setUserRoles, UserService } from '@okr/user-data-access';
-import { rolesChange, USER_I18N_KEYS } from '@okr/user-util';
+import { deepEqual } from '@okr/shared-util-core';
+import {
+  convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm,
+  convertUserToPrivacyForm, rolesChange, USER_I18N_KEYS
+} from '@okr/user-util';
 
 export type RolesOutcome = 'unchanged' | 'saved' | 'cancelled' | 'failed';
 
@@ -35,13 +39,24 @@ export class UserRolesSaver {
   }
 
   /**
-   * Saves an edited user: the roles first, then every other field, also when the roles were cancelled or refused. The second
-   * write leaves the roles out, so the stored ones stay.
+   * Saves an edited user: the roles first, then every other field. The second write leaves the roles out, so the stored
+   * ones stay. If the roles were cancelled or refused and nothing else changed, there is nothing to write (and to confirm).
+   * @param stored the user as it was before the editor opened: a copy, the editor changes its own object
    */
-  public async saveUser(edited: UserModel, storedRoles: Roles | undefined, currentUser?: UserModel): Promise<void> {
-    await this.saveRoles(edited.okey, storedRoles, edited.roles);
+  public async saveUser(edited: UserModel, stored: UserModel, currentUser?: UserModel): Promise<void> {
+    const outcome = await this.saveRoles(edited.okey, stored.roles, edited.roles);
+    if ((outcome === 'cancelled' || outcome === 'failed') && !this.hasOtherChanges(edited, stored)) return;
     const rest: Partial<UserModel> = { ...edited };
     delete rest.roles;
     await this.userService.update(rest as UserModel, currentUser);
+  }
+
+  /** The editor fills in defaults on an old document; `stored` goes the same way, so they do not count as a change. */
+  private hasOtherChanges(edited: UserModel, stored: UserModel): boolean {
+    const untouched = convertFormsToUser(
+      convertUserToAuthForm(stored), convertUserToDisplayForm(stored), convertUserToModelForm(stored),
+      convertUserToNotificationForm(stored), convertUserToPrivacyForm(stored), { ...stored },
+    );
+    return !deepEqual({ ...edited, roles: undefined }, { ...untouched, roles: undefined });
   }
 }

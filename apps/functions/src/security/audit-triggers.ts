@@ -54,7 +54,7 @@ import { EMPTY_GEO } from './geo';
 import { recordMassMailing, uniqueRecipientCount } from './mailing-check';
 import { BANK_DETAIL_CHANGE, ibanHashOf } from './payment-check';
 import { MAX_ID } from './limits';
-import { roleWriterNote, trueRoles } from './role-writer';
+import { roleWriterOf, trueRoles } from './role-writer';
 import { recordWrite } from './wipe-check';
 import { securityCanaries } from './canaries';
 import { writerOf } from './writer';
@@ -215,7 +215,7 @@ export async function handleUserWritten(event: AuditWrittenEvent): Promise<void>
     const { added, removed } = rolesDiff(roles(before), roles(after));
     if (added.length === 0 && removed.length === 0) return;
     const uid = event.params['uid'] ?? '';
-    const note = writerOf(authTypeOf(event), event.authId).isUser ? undefined : await roleWriterNote(uid, roles(before), roles(after));
+    const writerUid = writerOf(authTypeOf(event), event.authId).isUser ? undefined : await roleWriterOf(uid, roles(before), roles(after));
     await recordRoleChange({
       activityType: 'roleChange', eventType: 'roleChanged', isGroup: false, subject: uid, target: uid,
       tenantId: tenantOf(before, after), added, removed,
@@ -224,9 +224,8 @@ export async function handleUserWritten(event: AuditWrittenEvent): Promise<void>
       // a function creating an account with only 'registered' is provisioning: recorded, not raised
       raise: (isUser) => isUser || !!before || removed.length > 0 || added.some((r) => r !== 'registered'),
       functionName: 'securityUserWritten',
-      ...(note ? { writerUid: note.by } : {}),
+      ...(writerUid ? { writerUid } : {}),
     }, event);
-    await note?.done();
   });
 }
 

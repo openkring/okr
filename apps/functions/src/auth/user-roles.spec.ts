@@ -45,9 +45,10 @@ describe('setUserRoles: who may', () => {
     expect(state.recorded).toEqual([expect.objectContaining({ action: 'setUserRoles', byUid: 'u3', targetUid: 'u2', denied: true })]);
   });
 
-  it('refuses an admin whose role is only a claim, as the rules do', async () => {
+  it('refuses an admin whose role is only a claim, as the rules do, and records it', async () => {
     db.seed('users/u3', { tenants: ['scs'], roles: { registered: true } });
     await expect(call({ uid: 'u2', roles: { admin: true } }, 'u3', { ...FRESH, admin: true })).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(state.recorded).toEqual([expect.objectContaining({ action: 'setUserRoles', byUid: 'u3', targetUid: 'u2', denied: true })]);
     expect(userDoc('u2')['roles']).toEqual({ registered: true });
   });
 
