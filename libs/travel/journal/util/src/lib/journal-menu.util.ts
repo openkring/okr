@@ -8,7 +8,7 @@ import { JournalSectionType } from './journal-section.util';
  */
 export type JournalMenuAction =
   | 'newJournal' | 'photoSync'
-  | 'flyover' | 'newFootprint' | 'recordTrack' | 'offlineMaps' | 'photoBook'
+  | 'flyover' | 'map3d' | 'newFootprint' | 'recordTrack' | 'offlineMaps' | 'photoBook'
   | 'toggleEditMode' | 'addSection' | 'sortSections' | 'editFootprint' | 'deleteFootprint';
 
 export type JournalSectionAction = 'section.edit' | 'section.delete';
@@ -31,10 +31,11 @@ export function journalListMenu(ctx: { native: boolean; canWrite: boolean }): Jo
   return items;
 }
 
-export function journalOverviewMenu(ctx: { native: boolean; canWrite: boolean; hasFlyover: boolean }): JournalMenuItem[] {
+export function journalOverviewMenu(ctx: { native: boolean; canWrite: boolean; hasFlyover: boolean; hasMap3d: boolean }): JournalMenuItem[] {
   const nativeWrite = ctx.native && ctx.canWrite;
   const work: JournalMenuItem[] = [];
   if (ctx.hasFlyover) work.push({ action: 'flyover', label: 'flyover', icon: 'airplane' });
+  if (ctx.hasMap3d) work.push({ action: 'map3d', label: 'map3d', icon: 'mountains' });
   if (ctx.canWrite) work.push({ action: 'newFootprint', label: 'footprints_new', icon: 'add' });
   if (nativeWrite) {
     work.push(

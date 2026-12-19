@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LEDGER_BALANCE_VERSION } from '@okr/shared-models';
 
 import {
-  countTotals, coveringPeriodKeys, isReusable, isSingleTenantBooks, lockFingerprint, mayOverwrite, PeriodLike, sameFigures, storeDateTimeInZurich, yearsToRecompute,
+  countTotals, coveringPeriodKeys, hasStaleLockedYear, isReusable, isSingleTenantBooks, lockFingerprint, mayOverwrite, PeriodLike, sameFigures, storeDateTimeInZurich, yearsToRecompute,
 } from './ledger-balance.util';
 import { booksOf, isSundayInZurich } from './ledger-books';
 import { isLedgerReader } from './index';
@@ -12,6 +12,15 @@ const periods = (...ps: PeriodLike[]): Map<string, PeriodLike> => new Map(ps.map
 const locked = (okey: string, lockedAt = '20260115'): PeriodLike => ({ okey, month: 0, isLocked: true, lockedAt });
 
 describe('ledger balance refresh rules', () => {
+  it('finds a locked year whose figures predate its lock, and ignores open years', () => {
+    const year = (y: number, locks: string) => ({ year: y, version: LEDGER_BALANCE_VERSION, locks });
+    const ps = periods(locked('scs-2024'), locked('scs-2025'), { okey: 'scs-2026', month: 0, isLocked: false });
+    const fresh = [year(2024, 'scs-2024:20260115'), year(2025, 'scs-2025:20260115'), year(2026, '')];
+    expect(hasStaleLockedYear(fresh, 'scs', 1, ps)).toBe(false);
+    expect(hasStaleLockedYear([...fresh.slice(0, 1), year(2025, '')], 'scs', 1, ps)).toBe(true);
+    expect(hasStaleLockedYear([{ ...fresh[0], version: 0 }], 'scs', 1, ps)).toBe(true);
+  });
+
   it('covers a calendar year with one annual period, or two for a fiscal year from July', () => {
     expect(coveringPeriodKeys('scs', 2025, 1)).toEqual(['scs-2025']);
     expect(coveringPeriodKeys('gss', 2025, 7)).toEqual(['gss-2024', 'gss-2025']);

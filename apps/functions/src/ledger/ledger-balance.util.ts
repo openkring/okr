@@ -37,6 +37,14 @@ export function isReusable(stored: StoredYear, fingerprint: string): boolean {
   return stored.year > 0 && stored.version === LEDGER_BALANCE_VERSION && !!stored.locks && stored.locks === fingerprint;
 }
 
+/** Whether a locked calendar year is stored with figures from before its current lock (or in an older format). */
+export function hasStaleLockedYear(stored: StoredYear[], accountingTenantId: string, fiscalYearStart: number, periods: Map<string, PeriodLike>): boolean {
+  return stored.some(s => {
+    const fingerprint = lockFingerprint(accountingTenantId, s.year, fiscalYearStart, periods);
+    return fingerprint !== '' && !isReusable(s, fingerprint);
+  });
+}
+
 /** The years to recompute in a partial refresh: every stored year not reused, the current year and the undated one. */
 export function yearsToRecompute(stored: StoredYear[], reused: Set<number>, currentYear: number): number[] {
   const years = new Set<number>([0, currentYear, ...stored.map(s => s.year)]);

@@ -5,12 +5,14 @@ import {
   ModalController, PopoverController, ToastController,
 } from '@ionic/angular';
 
+import { TerrainElevationService } from '@okr/mobility-tracker-data-access';
+import { ENV } from '@okr/shared-config';
+import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
-
 import { MapView, RouteMap, RouteOverlay, RoutePin } from '@okr/shared-ui';
 import { FootprintEditModal } from '@okr/travel-journal-ui';
 import {
-  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, JournalWriteSlow, newFootprintFormModel, routeLengthKm,
+  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, routeLengthKm,
   isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys,
 } from '@okr/travel-journal-util';
 
@@ -19,6 +21,7 @@ import { JournalFileUrlService } from './journal-file-url.service';
 import { continueWhenSlow, showJournalError } from './journal-errors';
 import { openJournalFlyover } from './journal-flyover-open';
 import { openJournalInfo } from './journal-info';
+import { openJournalMap3d } from './journal-map3d-open';
 import { openJournalMenu } from './journal-menu-open';
 import { openOfflineMapsModal } from './journal-offline-maps.modal';
 import { openPhotoBookModal } from './journal-photo-book.modal';
@@ -129,6 +132,9 @@ export class JournalOverviewPage {
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   private readonly popoverController = inject(PopoverController);
+  private readonly terrain = inject(TerrainElevationService);
+  private readonly i18nService = inject(I18nService);
+  private readonly googleKey = inject(ENV).services.gmapKey;
 
   public readonly journalKey = input.required<string>();
 
@@ -162,13 +168,13 @@ export class JournalOverviewPage {
   protected readonly map = computed(() => journalMapData(this.footprints(), this.images()));
   protected readonly pins = computed<RoutePin[]>(() =>
     this.map().pins.map((p) => ({ key: p.key, lat: p.lat, lng: p.lng, label: p.label, thumbnailUrl: this.fileUrl.url(p.imagePath) })));
-  protected readonly flyover = computed(() => {
-    const { stops, points } = flyoverInputOf(this.footprints(), this.images(), (path) => this.fileUrl.url(path) ?? '');
-    return flyoverTimeline(stops, points);
-  });
+  private readonly flyoverInput = computed(() => flyoverInputOf(this.footprints(), this.images(), (path) => this.fileUrl.url(path) ?? ''));
+  protected readonly flyover = computed(() => flyoverTimeline(this.flyoverInput().stops, this.flyoverInput().points));
+  /** Google's 3D map needs the network and a key, and at least one footprint with a position. */
+  private readonly hasMap3d = computed(() => this.store.online() && !!this.googleKey && this.flyoverInput().stops.length > 0);
   // the book is made in the browser (design §1); the web view lists only the journals one writes in
   protected readonly menuItems = computed(() =>
-    journalOverviewMenu({ native: this.store.native(), canWrite: this.store.canWrite(), hasFlyover: !!this.flyover() }));
+    journalOverviewMenu({ native: this.store.native(), canWrite: this.store.canWrite(), hasFlyover: !!this.flyover(), hasMap3d: this.hasMap3d() }));
   protected readonly km = computed(() => routeLengthKm(this.map().route));
   protected readonly days = computed(() => new Set(this.footprints().map((f) => f.date).filter((d) => d !== '')).size);
   /** iPad: the journal's state and the last P2P exchange (spec 1.232 §5.1–5.2); tapping opens «Fotos synchronisieren». */
@@ -229,9 +235,19 @@ export class JournalOverviewPage {
     await openJournalFlyover(this.modalController, timeline, options, this.store.selectedBaseLayerFor(this.journalKey(), bounds), this.store.i18n);
   }
 
+  protected openMap3d(): Promise<void> {
+    const { stops, points } = this.flyoverInput();
+    const untitled = this.store.i18n.untitled();
+    return openJournalMap3d(this.modalController, this.terrain, {
+      stops: stops.map(({ key, lat, lng, title }) => ({ key, lat, lng, title: title || untitled })), path: map3dPath(stops, points),
+      apiKey: this.googleKey, language: this.i18nService.getActiveLang() || 'de', i18n: this.store.i18n,
+    });
+  }
+
   protected async menu(event: Event): Promise<void> {
     switch (await openJournalMenu(this.popoverController, event, this.menuItems(), this.store.i18n)) {
       case 'flyover': return this.fly();
+      case 'map3d': return this.openMap3d();
       case 'newFootprint': return this.newFootprint();
       case 'recordTrack': return this.recordTrack();
       case 'photoSync': return openPhotoSyncModal(this.modalController);

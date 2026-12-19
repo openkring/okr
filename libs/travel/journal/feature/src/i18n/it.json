@@ -298,6 +298,16 @@
     "resume": "Continua",
     "skip": "Salta"
   },
+  "map3d": {
+    "button": "Vista 3D",
+    "loading": "Caricamento della mappa 3D …",
+    "error": "Al momento la mappa 3D non può essere mostrata. Controlla la tua connessione a internet e riprova più tardi.",
+    "play": "Riproduci il viaggio",
+    "stop": "Ferma",
+    "names_on": "Mostra i nomi",
+    "names_off": "Nascondi i nomi",
+    "close": "Chiudi"
+  },
   "book": {
     "button": "Libro",
     "title": "Libro",

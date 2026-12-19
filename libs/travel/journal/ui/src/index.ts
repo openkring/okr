@@ -9,6 +9,7 @@ export * from './lib/notice.modal';
 export * from './lib/journal-guest-name.form';
 export * from './lib/journal-guest-name.modal';
 export * from './lib/journal-flyover';
+export * from './lib/journal-map3d';
 export * from './lib/journal-book-maps';
 export * from './lib/journal-book-styles';
 export * from './lib/journal-book-preview';

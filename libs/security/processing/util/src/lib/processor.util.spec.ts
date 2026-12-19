@@ -99,6 +99,16 @@ describe('PROCESSOR_CATALOGUE', () => {
     expect(activeProcessors(config({ enabledFeatures: ['weather'] })).map((p) => p.key)).not.toContain('openmeteo');
   });
 
+  it('records Google Maps for maps, the 3D view and geocoded addresses, with no invented links', () => {
+    const maps = PROCESSOR_CATALOGUE.find((p) => p.key === 'googlemaps');
+    expect(maps).toMatchObject({ legalEntity: expect.stringContaining('Google Ireland Limited'), role: 'jointController', dpaUrl: '', privacyUrl: '', dataClasses: ['contact', 'content', 'log'] });
+    expect(maps?.memberNoticeDe).toContain('IP-Adresse');
+    for (const block of ['subject', 'journal', 'trip', 'mobility']) {
+      expect(activeProcessors(config({ enabledFeatures: [block] })).map((p) => p.key)).toContain('googlemaps');
+    }
+    expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('googlemaps');
+  });
+
   it('records Infomaniak as a Swiss processor of mail forwarding, active with the relationship block, with no invented links (1.186)', () => {
     const infomaniak = PROCESSOR_CATALOGUE.find((p) => p.key === 'infomaniak');
     expect(infomaniak).toMatchObject({ legalEntity: expect.stringContaining('Infomaniak Network SA'), country: 'CH', role: 'processor', dpaUrl: '', privacyUrl: '' });
@@ -125,8 +135,8 @@ describe('PROCESSOR_CATALOGUE', () => {
   it('offers a switch for every entry that only its key of `integrations` turns on', () => {
     const keys = INTEGRATION_SWITCHES.map((s) => s.key);
     expect(keys).toEqual(expect.arrayContaining(['bexio', 'deepsign', 'matrix', 'regasoft']));
-    // always on, or switched by a feature block (youtube, pingen, swisstopo, openmeteo, infomaniak) or a flag of its own (searchch)
-    for (const key of ['firebase', 'stripe', 'youtube', 'pingen', 'swisstopo', 'openmeteo', 'infomaniak', 'searchch']) expect(keys).not.toContain(key);
+    // always on, or switched by a feature block (youtube, googlemaps, pingen, swisstopo, openmeteo, infomaniak) or a flag of its own (searchch)
+    for (const key of ['firebase', 'stripe', 'youtube', 'googlemaps', 'pingen', 'swisstopo', 'openmeteo', 'infomaniak', 'searchch']) expect(keys).not.toContain(key);
     for (const { key, name } of INTEGRATION_SWITCHES) {
       expect(name).toBe(PROCESSOR_CATALOGUE.find((p) => p.key === key)?.name);
       expect(activeProcessors(config({ integrations: { [key]: true }, enabledFeatures: [] })).map((p) => p.key)).toContain(key);

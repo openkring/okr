@@ -298,6 +298,16 @@
     "resume": "Weiter",
     "skip": "Überspringen"
   },
+  "map3d": {
+    "button": "3D-Ansicht",
+    "loading": "Die 3D-Karte wird geladen …",
+    "error": "Die 3D-Karte lässt sich gerade nicht anzeigen. Prüfe deine Internetverbindung und versuche es später noch einmal.",
+    "play": "Reise abspielen",
+    "stop": "Anhalten",
+    "names_on": "Namen einblenden",
+    "names_off": "Namen ausblenden",
+    "close": "Schliessen"
+  },
   "book": {
     "button": "Buch",
     "title": "Buch",

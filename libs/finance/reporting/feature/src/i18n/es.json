@@ -5,6 +5,11 @@
   "income": {
     "title": "Cuenta de resultados"
   },
+  "annual": {
+    "title": "Cuentas anuales",
+    "empty": "Todavía no hay cuentas anuales cerradas.",
+    "error": "No se pudieron cargar las cuentas anuales. Inténtalo de nuevo más tarde."
+  },
   "cashflow": {
     "title": "Estado de flujos de efectivo",
     "year": "Ejercicio",

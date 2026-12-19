@@ -1,7 +1,8 @@
 // apps/functions/src/ledger/index.ts
 //
-// `ledger` — the callable for ledger reads that are too big for a client (spec 1.177 §6.2). One op today:
-//  - refreshLedgerBalances { accountingTenantId, full? } → RefreshResult
+// `ledger` — the callable for ledger reads that are too big for a client (spec 1.177 §6.2). Ops:
+//  - refreshLedgerBalances { accountingTenantId, full? } → RefreshResult (ledger readers)
+//  - getAnnualAccounts { accountingTenantId } → AnnualAccounts (every registered member; closed years of the default books)
 // A `makeOpRouter` function, so that later ledger ops need no further function slot in europe-west6.
 // The weekly full check lives in ledger-books.ts (a job of nightlyMaintenance), so the scheduler does not load this router.
 
@@ -12,6 +13,7 @@ import { AccountingConfigCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, tenantIdOfUserData } from '@okr/shared-util-functions';
 
 import { makeOpRouter, type OpHandler } from '../_router';
+import { getAnnualAccounts } from './get-annual-accounts';
 import { booksOf } from './ledger-books';
 import { refreshLedgerBalances, RefreshResult } from './refresh-ledger-balances';
 
@@ -47,6 +49,7 @@ async function refreshForCaller(request: CallableRequest<RefreshRequest>): Promi
 
 export const LEDGER_OPS: Record<string, OpHandler> = {
   refreshLedgerBalances: refreshForCaller as OpHandler,
+  getAnnualAccounts: getAnnualAccounts as OpHandler,
 };
 
 export const LEDGER_OPTIONS = {
