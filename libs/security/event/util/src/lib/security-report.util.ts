@@ -44,6 +44,11 @@ export function finishSecurityReport(state: SecurityReportState, result: Securit
   return { running: undefined, results: [...without(state.results, result.eventKeys), result] };
 }
 
+/** The confirmation was cancelled: nothing runs, and the event has the result again that the start dropped. */
+export function cancelSecurityReport(beforeStart: SecurityReportState): SecurityReportState {
+  return { running: undefined, results: beforeStart.results };
+}
+
 export interface SecurityReportView {
   /** a report is being made, for this event or another one */
   isBlocked: boolean;

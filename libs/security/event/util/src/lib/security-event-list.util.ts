@@ -181,8 +181,10 @@ export function securityActionErrorKey(error: unknown): SecurityActionResult {
   switch (code) {
     case 'permission-denied': return 'result_denied';
     case 'not-found': return 'result_not_found';
-    // the callable says «you cannot lock yourself out» or «the event names no user»
-    case 'failed-precondition': return /yourself/i.test(message) ? 'result_own_account' : 'result_no_user';
+    // the callable says «you cannot lock yourself out», «the event names no user» or (still after the step-up) «reauth-required»
+    case 'failed-precondition':
+      if (message === 'reauth-required') return 'result_failed';
+      return /yourself/i.test(message) ? 'result_own_account' : 'result_no_user';
     // the action failed or applied only in part; the case history has an entry
     case 'internal': return 'result_partial';
     default: return 'result_failed';

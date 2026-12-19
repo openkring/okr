@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  finishSecurityReport, newSecurityReportState, reportFileName, securityReportView, startSecurityReport,
+  cancelSecurityReport, finishSecurityReport, newSecurityReportState, reportFileName, securityReportView, startSecurityReport,
 } from './security-report.util';
 import type { SecurityReportResult, SecurityReportState } from './security-report.util';
 
@@ -37,6 +37,16 @@ describe('the state of the reports', () => {
     const state = finishSecurityReport(started('e1'), result('e1'));
     expect(started('e1', state).results).toEqual([]);
     expect(started('e2', state).results).toEqual([result('e1')]);
+  });
+});
+
+describe('cancelSecurityReport', () => {
+  it('gives the event its earlier result back and lets the next report start', () => {
+    const before = finishSecurityReport(started('e1'), result('e1'));
+    expect(started('e1', before).results).toEqual([]);
+    const state = cancelSecurityReport(before);
+    expect(state).toEqual({ running: undefined, results: [result('e1')] });
+    expect(startSecurityReport(state, 'e1', 'x')).toBeDefined();
   });
 });
 

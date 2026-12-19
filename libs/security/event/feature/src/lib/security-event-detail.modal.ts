@@ -6,6 +6,7 @@ import {
 } from '@ionic/angular';
 import { of } from 'rxjs';
 
+import { StepUpRunner } from '@okr/auth-feature';
 import { SecurityEventService } from '@okr/security-event-data-access';
 import {
   activityWindow, availableSecurityActions, formatIsoDateTime, formatStoreDateTime, needsSecurityConfirm,
@@ -171,6 +172,7 @@ export class SecurityEventDetailModal {
   private readonly service = inject(SecurityEventService);
   private readonly appStore = inject(AppStore);
   private readonly reportStore = inject(SecurityReportStore);
+  private readonly stepUp = inject(StepUpRunner);
   private readonly i18nService = inject(I18nService);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly alertController = inject(AlertController);
@@ -338,7 +340,9 @@ export class SecurityEventDetailModal {
       if (!note) return;
     }
     try {
-      await this.service.handle({ eventKey: e.okey, action, ...(note ? { note } : {}) });
+      // disableAccount needs a fresh sign-in; undefined: cancelled, nothing was done
+      const result = await this.stepUp.run(() => this.service.handle({ eventKey: e.okey, action, ...(note ? { note } : {}) }));
+      if (!result) return;
       await showToast(this.toastController, this.i18n.result_done());
     } catch (error) {
       console.error('SecurityEventDetailModal.run', action, error);

@@ -184,6 +184,7 @@ export class ContactsDavModal {
     this.busy.set(true);
     try {
       const s = await this.service.call({ tenantId: this.tenantId(), op, interval });
+      if (!s) return undefined; // cancelled: the password in use stays
       this.status.set({ ...s, token: undefined }); // the plain password lives only in `token()`
       return s;
     } catch (e) {

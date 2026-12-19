@@ -29,6 +29,7 @@ vi.mock('../_storage/private-bucket', () => ({
   }),
 }));
 
+import { resetStepUpCache } from '../_shared/step-up';
 import { setLock } from './lock';
 import { appendHistory, verifyHistory } from './history';
 import { exportSecurityReport } from './security-report';
@@ -71,6 +72,7 @@ beforeEach(() => {
   process.env['GCLOUD_PROJECT'] = 'p1';
   db = new FakeFirestore();
   dbRef.current = db;
+  resetStepUpCache();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
   bucket.files.clear();
@@ -427,6 +429,33 @@ describe('exportSecurityReport: the order of things', () => {
     await expect(call({ eventKeys: ['ev1'] })).rejects.toMatchObject({ code: 'internal' });
     const lines = JSON.stringify(Object.values(log).flatMap((f) => f.mock.calls));
     expect(lines).not.toMatch(/u1|op1|anna|203\.0|198\.51|signed\.example/);
+  });
+});
+
+describe('exportSecurityReport: step-up (Plan F)', () => {
+  const signedIn = (ageSeconds: number, eventKeys = ['ev1'], uid = OP): Promise<Result> =>
+    (exportSecurityReport as unknown as { run: (r: unknown) => Promise<Result> }).run({
+      data: { eventKeys }, app: { appId: 'x' }, rawRequest: { headers: {} },
+      auth: { uid, token: { auth_time: Date.now() / 1000 - ageSeconds, firebase: { sign_in_provider: 'password' } } },
+    });
+  beforeEach(() => { db.seed('security-counters/stepUp', { enforce: true }); });
+
+  it('asks before the legal hold is set, and leaves nothing behind', async () => {
+    const activities = db.ids(SecurityActivityCollection);
+    await expect(signedIn(3600)).rejects.toMatchObject({ code: 'failed-precondition', message: 'reauth-required' });
+    expect(db.dump(eventPath('ev1'))?.['legalHold']).toBe(false);
+    expect(historyOf(eventPath('ev1'))).toEqual([]);
+    expect(db.ids(SecurityActivityCollection)).toEqual(activities);
+    expect(bucket.save).not.toHaveBeenCalled();
+  });
+
+  it('makes the report after a fresh sign-in', async () => {
+    expect((await signedIn(10)).downloadUrl).toBe('https://signed.example/x');
+  });
+
+  it('refuses a stranger and an unknown event before the question', async () => {
+    await expect(signedIn(3600, ['ev1'], 'admin1')).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(signedIn(3600, ['nope'])).rejects.toMatchObject({ code: 'not-found' });
   });
 });
 

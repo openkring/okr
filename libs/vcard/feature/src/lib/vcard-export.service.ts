@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ModalController } from '@ionic/angular';
 
+import { StepUpRunner } from '@okr/auth-feature';
 import { AvatarService } from '@okr/avatar-data-access';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
@@ -79,6 +80,7 @@ export class VcardExportService {
   private readonly avatarService = inject(AvatarService);
   private readonly modalController = inject(ModalController);
   private readonly alertService = inject(AlertService);
+  private readonly stepUp = inject(StepUpRunner);
   private readonly i18n = inject(I18nService).translateAll(VCARD_I18N_KEYS) as VcardI18n;
   private readonly functions = getFunctions(activeFirebaseApp(), REGION);
 
@@ -102,7 +104,9 @@ export class VcardExportService {
 
     try {
       const fn = httpsCallable<VcardExportRequest, VcardExportResponse>(this.functions, 'vcardExport');
-      const res = await fn({ tenantId, targetIds: [target.okey], targetKind: kind, scope });
+      // the server asks for a fresh sign-in when a call exports more than one contact
+      const res = await this.stepUp.run(() => fn({ tenantId, targetIds: [target.okey], targetKind: kind, scope }));
+      if (!res) return; // cancelled
       downloadVcfResponse(res.data);
       await this.alertService.showToast(this.i18n.export_conf());
     } catch (e) {

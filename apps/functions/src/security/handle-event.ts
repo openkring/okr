@@ -8,7 +8,8 @@
 // message), and the call fails with `internal`. The event's own changes (status, handledBy/At,
 // legalHold, note) are written in the history transaction, so they and the entry are atomic, and
 // the previous status is read there. A refusal before any effect (not operator, bad input, no
-// user on the event, own account) changes nothing and writes no entry. `verify` only reads.
+// user on the event, own account, `disableAccount` without a fresh sign-in) changes nothing and writes no entry.
+// `verify` only reads.
 //
 // Legal hold covers the event, its linked activities (`activityKeys`) and every security-activity of
 // the event's uid and ip from 7 days before its earliest activity (or its creation) until now (see
@@ -35,6 +36,7 @@ import { zurichStoreDateTimeToIso } from './register-session';
 import { requireOperator } from './require-operator';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { requireFreshSignIn } from '../_shared/step-up';
 const CF_NAME = 'handleSecurityEvent';
 const REGION = 'europe-west6';
 
@@ -52,7 +54,8 @@ export type HandleSecurityEventResponse = { ok: true } | { ok: boolean; brokenAt
 /** The parts of a CallableRequest the handler reads (lets the tests call it without the SDK). */
 export interface HandleSecurityEventCall {
   data: unknown;
-  auth?: { uid: string };
+  /** the token is read by the step-up of `disableAccount` */
+  auth?: { uid: string; token?: object };
 }
 
 /** Writes per batch (Firestore allows 500; headroom for the next schema change). */
@@ -151,6 +154,11 @@ export async function processSecurityEvent(request: HandleSecurityEventCall): Pr
   const req = parseRequest(request.data);
   const event = await loadEvent(req.eventKey);
   if (req.action === 'verify') return verifyHistory(req.eventKey);
+  if (req.action === 'forceLogout' || req.action === 'disableAccount') {
+    if (!event.uid) throw new HttpsError('failed-precondition', 'the event names no user');
+    if (event.uid === operator) throw new HttpsError('failed-precondition', 'you cannot lock yourself out');
+  }
+  if (req.action === 'disableAccount') await requireFreshSignIn(request, CF_NAME);
   return perform(operator, { ...req, action: req.action }, event);
 }
 
@@ -186,11 +194,6 @@ async function perform(operator: string, req: EffectRequest, event: SecurityEven
   const uid = String(event.uid ?? '');
   const now = new Date();
   const nowIso = now.toISOString();
-
-  if (req.action === 'forceLogout' || req.action === 'disableAccount') {
-    if (!uid) throw new HttpsError('failed-precondition', 'the event names no user');
-    if (uid === operator) throw new HttpsError('failed-precondition', 'you cannot lock yourself out');
-  }
 
   // ── the effect: whatever happens, exactly one history entry records how far it got
   const steps: Steps = {};
@@ -317,5 +320,5 @@ async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventMo
 /** handleSecurityEvent callable (spec 1.228 §6.2), operator only. */
 export const handleSecurityEvent = onSecureCall('handleSecurityEvent', { region: REGION, enforceAppCheck: true, cors: true }, async (request) => {
   checkAppCheckToken(request, CF_NAME);
-  return processSecurityEvent({ data: request.data, auth: request.auth ? { uid: request.auth.uid } : undefined });
+  return processSecurityEvent({ data: request.data, auth: request.auth ? { uid: request.auth.uid, token: request.auth.token } : undefined });
 });

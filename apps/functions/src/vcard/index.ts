@@ -35,6 +35,7 @@ import { fetchAvatarBase64, FsData, toVcardRecord } from './record';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { requireFreshSignIn } from '../_shared/step-up';
 export { resolveBdayIso } from './record';
 
 const REGION = 'europe-west6';
@@ -85,20 +86,34 @@ function belongsToTenant(data: FsData | undefined, tenantId: string): boolean {
   return !!data && Array.isArray(data['tenants']) && data['tenants'].includes(tenantId) && data['isArchived'] !== true;
 }
 
+interface ExportTarget {
+  key: string;
+  data: FsData;
+}
+
+/** The records that will really be exported: each once, only existing ones of the tenant. A key is a plain document id. */
+async function loadTargets(db: FirebaseFirestore.Firestore, tenantId: string, kind: VcardTargetKind, targetIds: readonly unknown[]): Promise<ExportTarget[]> {
+  const keys = [...new Set(targetIds)].filter((key): key is string => typeof key === 'string' && key !== '' && !key.includes('/'));
+  if (keys.length === 0) return [];
+  const collection = db.collection(kind === 'person' ? PersonCollection : OrgCollection);
+  const snaps = await db.getAll(...keys.map((key) => collection.doc(key)));
+  return snaps.flatMap((snap) => {
+    const data = snap.data();
+    return data && belongsToTenant(data, tenantId) ? [{ key: snap.id, data }] : [];
+  });
+}
+
 async function assembleRecord(
   db: FirebaseFirestore.Firestore,
   tenantId: string,
   kind: VcardTargetKind,
-  key: string,
+  { key, data }: ExportTarget,
   scope: ExportScope,
   favoritesOnly: boolean,
   viewerAccessor: PrivacyAccessor,
   settings: Partial<PrivacySettings> | undefined,
-): Promise<VcardRecord | null> {
+): Promise<VcardRecord> {
   const subjectKey = `${kind}.${key}`;
-  const docSnap = await db.collection(kind === 'person' ? PersonCollection : OrgCollection).doc(key).get();
-  const data = docSnap.data();
-  if (!docSnap.exists || !belongsToTenant(data, tenantId)) return null;
 
   // addresses (single equality query, tenant-filtered in memory to avoid composite indexes),
   // then privacy-filtered through the D8 chokepoint: the person's usage* preferences and the
@@ -134,7 +149,7 @@ async function assembleRecord(
   }
 
   const photoBase64 = scope.photo ? await fetchAvatarBase64(db, tenantId, kind, key) : undefined;
-  return toVcardRecord({ kind, key, data: data!, addresses, workrels, personalRels, scope, favoritesOnly, photoBase64, today });
+  return toVcardRecord({ kind, key, data, addresses, workrels, personalRels, scope, favoritesOnly, photoBase64, today });
 }
 
 function slugify(name: string): string {
@@ -196,12 +211,15 @@ export const vcardExport = onSecureCall<VcardExportRequest>('vcardExport',
     const configSnap = await db.collection(AppConfigCollection).doc(tenantId).get();
     const settings = configSnap.exists ? (configSnap.data() as Partial<PrivacySettings>) : undefined;
 
+    const targets = await loadTargets(db, tenantId, targetKind, targetIds);
+    if (targets.length === 0) throw new HttpsError('not-found', 'no exportable records found.');
+    // spec 1.228 Plan F: one contact passes, a list needs a fresh sign-in
+    if (targets.length > 1) await requireFreshSignIn(request, CF);
+
     const records: VcardRecord[] = [];
-    for (const key of targetIds) {
-      const rec = await assembleRecord(db, tenantId, targetKind, key, effectiveScope, favoritesOnly, viewerAccessor, settings);
-      if (rec) records.push(rec);
+    for (const target of targets) {
+      records.push(await assembleRecord(db, tenantId, targetKind, target, effectiveScope, favoritesOnly, viewerAccessor, settings));
     }
-    if (records.length === 0) throw new HttpsError('not-found', 'no exportable records found.');
 
     const vcf = buildVCardFile(records, effectiveScope);
     const bytes = Buffer.byteLength(vcf, 'utf8');

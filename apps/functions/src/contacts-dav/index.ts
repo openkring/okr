@@ -19,6 +19,7 @@ import { originOf, recordServerExport } from '../security/server-export';
 import type { ExportRequest } from '../security/server-export';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { requireFreshSignIn } from '../_shared/step-up';
 /**
  * The contacts mirror (spec 1.159 Part B): `contactsDav` answers CardDAV for Apple Contacts,
  * `contactsDavAdmin` serves the modal «Adressbuch auf Mac und iPhone».
@@ -131,6 +132,8 @@ export const contactsDavAdmin = onSecureCall<ContactsDavAdminRequest>('contactsD
 
     switch (op) {
       case 'mint': {
+        // before the transaction: it deletes the password in use
+        await requireFreshSignIn(request, CF);
         plainToken = await db.runTransaction(async (tx) => {
           const existing = (await tx.get(tokens.where('uid', '==', uid))).docs.filter((d) => d.get('tenantId') === tenantId);
           for (const d of existing) {

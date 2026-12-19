@@ -165,6 +165,7 @@ describe('securityActionErrorKey', () => {
     expect(securityActionErrorKey({ code: 'functions/not-found' })).toBe('result_not_found');
     expect(securityActionErrorKey({ code: 'functions/failed-precondition', message: 'you cannot lock yourself out' })).toBe('result_own_account');
     expect(securityActionErrorKey({ code: 'functions/failed-precondition', message: 'the event names no user' })).toBe('result_no_user');
+    expect(securityActionErrorKey({ code: 'functions/failed-precondition', message: 'reauth-required' })).toBe('result_failed');
     expect(securityActionErrorKey({ code: 'functions/internal', message: 'forceLogout partial' })).toBe('result_partial');
     expect(securityActionErrorKey(new Error('offline'))).toBe('result_failed');
   });

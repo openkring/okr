@@ -1,9 +1,10 @@
 import { inject } from '@angular/core';
 import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
 
+import { StepUpRunner } from '@okr/auth-feature';
 import { SecurityEventService } from '@okr/security-event-data-access';
 import {
-  finishSecurityReport, newSecurityReportState, reportFileName, securityReportErrorKey, SecurityReportResult, startSecurityReport,
+  cancelSecurityReport, finishSecurityReport, newSecurityReportState, reportFileName, securityReportErrorKey, SecurityReportResult, startSecurityReport,
 } from '@okr/security-event-util';
 
 /**
@@ -13,17 +14,22 @@ import {
 export const SecurityReportStore = signalStore(
   { providedIn: 'root' },
   withState(newSecurityReportState()),
-  withMethods((store, service = inject(SecurityEventService)) => ({
+  withMethods((store, service = inject(SecurityEventService), stepUp = inject(StepUpRunner)) => ({
     /** Makes the report of an event and downloads it; does nothing while one is being made. `title` names the event. */
     async download(eventKey: string, title: string): Promise<void> {
-      const started = startSecurityReport({ running: store.running(), results: store.results() }, eventKey, title);
+      const before = { running: store.running(), results: store.results() };
+      const started = startSecurityReport(before, eventKey, title);
       if (!started) return;
       patchState(store, started);
       const finish = (result: Omit<SecurityReportResult, 'eventKeys'>): void =>
         patchState(store, (state) => finishSecurityReport(state, { eventKeys: [eventKey], ...result }));
       let file = { fileName: '', sha256: '' };
       try {
-        const report = await service.exportReport(eventKey);
+        const report = await stepUp.run(() => service.exportReport(eventKey));
+        if (!report) {
+          patchState(store, cancelSecurityReport(before));
+          return;
+        }
         file = { fileName: reportFileName(report.path), sha256: report.sha256 };
         // before the download: the checksum must be there even if the download fails
         finish({ ...file, textKey: 'report_ready' });

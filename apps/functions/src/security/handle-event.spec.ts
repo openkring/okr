@@ -11,8 +11,9 @@ vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }
 const authMock = vi.hoisted(() => ({ revokeRefreshTokens: vi.fn(), updateUser: vi.fn() }));
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
 
+import { resetStepUpCache } from '../_shared/step-up';
 import { appendHistory } from './history';
-import { processSecurityEvent, setLegalHolds } from './handle-event';
+import { handleSecurityEvent, processSecurityEvent, setLegalHolds } from './handle-event';
 import type { HandleSecurityEventAction, HandleSecurityEventCall } from './handle-event';
 import { HOLD_LOOKBACK_MS } from './hold-activities';
 
@@ -24,6 +25,7 @@ let db: FakeFirestore;
 beforeEach(() => {
   db = new FakeFirestore();
   dbRef.current = db;
+  resetStepUpCache();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
   authMock.revokeRefreshTokens.mockReset().mockResolvedValue(undefined);
@@ -49,6 +51,54 @@ const activity = (id: string, at: string, uid: string, ip: string): void =>
   db.seed(`${SecurityActivityCollection}/${id}`, { at, uid, ip, type: 'sessionStart', hold: false });
 const held = (): string[] =>
   db.ids(SecurityActivityCollection).filter((id) => db.dump(`${SecurityActivityCollection}/${id}`)?.['hold'] === true);
+
+describe('step-up (Plan F)', () => {
+  const signedIn = (action: string, ageSeconds: number): HandleSecurityEventCall => ({
+    ...call(action), auth: { uid: OPERATOR, token: { auth_time: Date.now() / 1000 - ageSeconds, firebase: { sign_in_provider: 'password' } } },
+  });
+  const run = (c: HandleSecurityEventCall): Promise<unknown> =>
+    (handleSecurityEvent as unknown as { run: (r: unknown) => Promise<unknown> }).run({ ...c, app: { appId: 'a' }, rawRequest: { headers: {} } });
+  const reauth = { code: 'failed-precondition', message: 'reauth-required' };
+  beforeEach(() => { db.seed('security-counters/stepUp', { enforce: true }); });
+
+  it('disableAccount with a stale sign-in changes nothing and writes no history entry', async () => {
+    const before = event();
+    await expect(run(signedIn('disableAccount', 3600))).rejects.toMatchObject(reauth);
+    expect(authMock.updateUser).not.toHaveBeenCalled();
+    expect(authMock.revokeRefreshTokens).not.toHaveBeenCalled();
+    expect(history()).toEqual([]);
+    expect(event()).toEqual(before);
+  });
+
+  it('the callable passes the token on: a fresh sign-in disables the account', async () => {
+    expect(await run(signedIn('disableAccount', 10))).toEqual({ ok: true });
+    expect(authMock.updateUser).toHaveBeenCalledWith('u1', { disabled: true });
+  });
+
+  it('a call without a token is refused', async () => {
+    await expect(processSecurityEvent(call('disableAccount'))).rejects.toMatchObject(reauth);
+  });
+
+  it.each(['acknowledge', 'falsePositive', 'forceLogout', 'legalHold', 'releaseHold'])('%s asks nothing', async (action) => {
+    expect(await run(signedIn(action, 3600))).toEqual({ ok: true });
+  });
+
+  it('the own account and an event without a user are refused before the question', async () => {
+    db.tamper(eventPath, { uid: OPERATOR });
+    await expect(run(signedIn('disableAccount', 3600))).rejects.toMatchObject({ message: 'you cannot lock yourself out' });
+    db.tamper(eventPath, { uid: '' });
+    await expect(run(signedIn('disableAccount', 3600))).rejects.toMatchObject({ message: 'the event names no user' });
+  });
+
+  it('a half-done disableAccount can be finished after the confirmation', async () => {
+    authMock.revokeRefreshTokens.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'auth/internal-error' }));
+    await expect(run(signedIn('disableAccount', 10))).rejects.toMatchObject({ code: 'internal' });
+    expect(event()['status']).toBe('actioned');
+    await expect(run(signedIn('disableAccount', 3600))).rejects.toMatchObject(reauth);
+    expect(await run(signedIn('disableAccount', 10))).toEqual({ ok: true });
+    expect(history().map((h) => h.details['outcome']).sort()).toEqual(['ok', 'partial']);
+  });
+});
 
 describe('handleSecurityEvent', () => {
   it('a non-operator is refused', async () => {

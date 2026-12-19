@@ -1,7 +1,8 @@
 // exportSecurityReport (spec 1.228 §6.3, §7.1, Plan E): the forensic report about one or more security events, as a ZIP
 // in the private bucket. Operator only.
 //
-// Order: check the caller and the input, refuse unknown events, set the legal hold on every event, and only then read.
+// Order: check the caller and the input, refuse unknown events, ask for a fresh sign-in (Plan F), set the legal hold on
+// every event, and only then read.
 // When a hold fails, nothing is read or written. The history of every event gets one `reportExported` entry with the
 // hash of the ZIP, all in one transaction; when that fails, the file is deleted and the call fails.
 //
@@ -27,6 +28,7 @@ import type { SecurityEventType } from '@okr/shared-models';
 import { checkAppCheckToken, OPERATOR_TENANT_ID } from '@okr/shared-util-functions';
 import { safeErrorCode } from '../_shared/error-code';
 import { onSecureCall } from '../_shared/secure-call';
+import { requireFreshSignIn } from '../_shared/step-up';
 import { privateBucket } from '../_storage/private-bucket';
 import { recordActivity } from './activity';
 import { checkTime, within } from './deadline';
@@ -285,6 +287,7 @@ export const exportSecurityReport = onSecureCall(CF_NAME, {
   const operator = await requireOperator(request.auth?.uid, CF_NAME);
   const req = parseRequest(request.data, new Date(start));
   await loadEvents(req.eventKeys); // refuses an unknown event before any hold is set
+  await requireFreshSignIn(request, CF_NAME);
   let step = 'hold';
   try {
     const { starts } = await setLegalHolds(req.eventKeys, operator, start + UNTIL.holds);
