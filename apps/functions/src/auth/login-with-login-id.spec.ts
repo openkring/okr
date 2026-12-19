@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   /** a sign-in record that never ends */
   signInHangs: false,
   tokenFails: false,
+  tokenClaims: [] as (object | undefined)[],
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -25,7 +26,8 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 vi.mock('firebase-admin/auth', () => ({
   getAuth: () => ({
     getUser: async () => ({ email: 'anna@login.tenant.example' }),
-    createCustomToken: async (uid: string) => {
+    createCustomToken: async (uid: string, claims?: object) => {
+      state.tokenClaims.push(claims);
       if (state.tokenFails) throw new Error('token');
       return `token-${uid}`;
     },
@@ -130,6 +132,7 @@ describe('loginWithLoginId: counting for the security sweep', () => {
 
   it('a successful login, a name that breaks the pattern and an unexpected error do not count', async () => {
     expect((await call(login('anna', 'right'))).value).toEqual({ token: 'token-uid-anna' });
+    expect(state.tokenClaims).toContainEqual({ authProof: 'password' });
     expect((await call(login('a b!'))).error).toMatchObject({ code: 'unauthenticated' });
     vi.stubGlobal('fetch', async () => { throw new Error('network'); });
     expect((await call(login('anna'))).error).toMatchObject({ code: 'unauthenticated' });

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   signIns: [] as Record<string, unknown>[],
   /** a sign-in record that never ends */
   signInHangs: false,
+  tokenClaims: [] as (object | undefined)[],
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -18,7 +19,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   getFirestore: () => state.db,
 }));
 vi.mock('firebase-admin/auth', () => ({
-  getAuth: () => ({ getUser: async () => ({ disabled: false }), createCustomToken: async (uid: string) => `token-${uid}` }),
+  getAuth: () => ({ getUser: async () => ({ disabled: false }), createCustomToken: async (uid: string, claims?: object) => { state.tokenClaims.push(claims); return `token-${uid}`; } }),
 }));
 vi.mock('@simplewebauthn/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@simplewebauthn/server')>()),
@@ -112,6 +113,7 @@ describe('passkey loginVerify: recording the sign-in', () => {
 
   it('records a successful sign-in and answers with the token only', async () => {
     expect(await passkey.run(req('c1'))).toEqual({ token: 'token-u1' });
+    expect(state.tokenClaims).toContainEqual({ authProof: 'passkey' });
     expect(state.signIns).toEqual([{ uid: 'u1', method: 'passkey', at: NOW.toISOString(), ip: '203.0.113.7', userAgent: 'UA' }]);
   });
 

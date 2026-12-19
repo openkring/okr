@@ -18,6 +18,7 @@ import { afterFailure, isLocked, mapSignInError, ThrottleState } from './login-i
 import { findUserByLoginId, tenantAppDomain } from './login-id';
 import { atMost } from '../_shared/at-most';
 import { errorCode } from '../_shared/error-code';
+import { signInToken } from '../_shared/step-up';
 import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/counters';
 import { clientIpOf } from '../security/geo';
 import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
@@ -122,7 +123,7 @@ export const loginWithLoginId = onSecureCall('loginWithLoginId',
     if (outcome === 'ok' && user) {
       await ref.delete();
       logger.info(`${CF_NAME}: users/${user.uid} signed in by Benutzername (${tenantId})`);
-      const token = await getAuth().createCustomToken(user.uid);
+      const token = await signInToken(user.uid, 'password');
       await atMost(RECORD_SIGN_IN_MS, recordSignIn({
         uid: user.uid, method: 'loginId', at: new Date().toISOString(), ip, userAgent: String(request.rawRequest.headers['user-agent'] ?? ''),
       }));

@@ -33,6 +33,7 @@ import { getAppEmailConfig, getEmailProvider } from './email-templates';
 import { sendEmailViaProvider } from './email-transport';
 import { tenantAppDomain } from './login-id';
 import { atMost } from '../_shared/at-most';
+import { signInToken } from '../_shared/step-up';
 import { errorCode, safeErrorCode } from '../_shared/error-code';
 import { countAttempt } from '../security/counters';
 import { callerOriginOf, recordCredentialChange } from '../security/credential-change';
@@ -360,7 +361,7 @@ async function attemptLogin(tenantId: string, challengeId: string, response: Aut
     counter: verification.authenticationInfo.newCounter,
     lastUsedAt: toStoreDateTime(new Date()),
   });
-  return { token: await getAuth().createCustomToken(pk.uid), uid: pk.uid };
+  return { token: await signInToken(pk.uid, 'passkey'), uid: pk.uid };
 }
 
 async function loginVerify(data: PasskeyRequest, started: number, ip: string, userAgent: string): Promise<{ token: string }> {

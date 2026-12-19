@@ -15,6 +15,7 @@
     "build:web-css": "tailwindcss -c apps/scs-website/tailwind.config.js -i apps/scs-website/tailwind.input.css -o apps/scs-website/assets/tailwind.css --minify",
     "deploy:functions": "node scripts/deploy-functions.mjs",
     "security:window": "node scripts/security-window.mjs",
+    "security:step-up": "node scripts/security-step-up.mjs",
     "serve": "nx serve",
     "test": "nx test",
     "test:affected": "nx affected -t test --parallel=3 --outputStyle=static",
