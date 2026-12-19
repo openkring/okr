@@ -77,6 +77,15 @@ describe('journal article: legacy and unusual sections', () => {
       expect(result.content.htmlContent).toBe('<p>x</p>');
     }
   });
+
+  it.each([
+    ['entries that are no block', [null, 'x', 3, { id: JOURNAL_TEXT_ID }]],
+    ['no list', { id: JOURNAL_TEXT_ID }],
+  ])('malformed stored blocks (%s) are ignored, not read', (_name, blocks) => {
+    const s = raw({ content: { htmlContent: '<p>x</p>' }, properties: { images: [img('a')], blocks } });
+    expect(journalArticleResult(s, s)).toStrictEqual({ ...s, properties: { images: [img('a')] } });
+    expect(journalArticleResult(s, withJournalText(s, '<p>New</p>')).content.htmlContent).toBe('<p>New</p>');
+  });
 });
 
 describe('journal article: editing', () => {

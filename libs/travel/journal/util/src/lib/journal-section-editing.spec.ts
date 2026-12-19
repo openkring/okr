@@ -109,4 +109,16 @@ describe('the article on the canvas', () => {
       const added = withJournalPhotos(parts, { ...parts.properties, images: [img('a'), img('b')] });
       return withJournalPhotos(added, { ...added.properties, images: [img('a')] });
     })).toEqual({}));
+  it('all photos removed and added again write nothing, whatever layout and style are stored', () => {
+    const images = [img('a'), img('b')];
+    const styled = view({ properties: { images, imageLayout: 'row', imageStyle: { width: '50' } } });
+    expect(closedAfter(styled, (parts) => {
+      const none = withJournalPhotos(parts, { ...parts.properties, images: [] });
+      return withJournalPhotos(none, { ...none.properties, images });
+    })).toEqual({});
+  });
+  // a decision, not an accident: the journal's article has no blocks, so the first save takes stored ones out of the record
+  it('stored blocks are removed, and nothing else is written', () =>
+    expect(closedAfter(view({ properties: { images: [img('a')], blocks: [{ id: 'old', type: 'text', html: '<p>old</p>' }] } }), (parts) => parts))
+      .toEqual({ p_blocks: null }));
 });

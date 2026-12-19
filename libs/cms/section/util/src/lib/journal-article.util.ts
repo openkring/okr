@@ -1,5 +1,5 @@
 import {
-  blocksFromClassic, IMAGE_CONFIG_SHAPE, isSameValue, ViewPosition, type ArticleBlock, type ArticleConfig, type ArticleSection,
+  articleBlocksOf, blocksFromClassic, IMAGE_CONFIG_SHAPE, isSameValue, ViewPosition, type ArticleBlock, type ArticleConfig, type ArticleSection,
 } from '@okr/shared-models';
 
 /**
@@ -18,9 +18,9 @@ const htmlOf = (section: ArticleSection): string => {
   return typeof html === 'string' ? html : '';
 };
 
-/** The html of the text part; undefined when the section is not in parts. */
+/** The html of the text part; undefined when the section is not in parts. Stored `blocks` may be malformed: `articleBlocksOf` skips those entries. */
 function partHtml(section: ArticleSection): string | undefined {
-  const part = section.properties?.blocks?.find((block) => block.id === JOURNAL_TEXT_ID);
+  const part = articleBlocksOf(section)?.find((block) => block.id === JOURNAL_TEXT_ID);
   return part?.type === 'text' ? part.html : undefined;
 }
 
