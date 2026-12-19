@@ -2086,6 +2086,9 @@
         "hint": "Titel, Untertitel und Intro tippst du direkt hier ein. Ein Klick auf das Video zeigt rechts seine Einstellungen.",
         "select": "Video auswählen",
         "empty": "Noch kein Video. Klicke hier und füge rechts den Link ein."
+      },
+      "journal": {
+        "empty": "Noch kein Video. Klicke hier und füge Videos aus dem Reisetagebuch hinzu."
       }
     }
   },

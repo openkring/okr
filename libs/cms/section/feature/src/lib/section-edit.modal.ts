@@ -114,6 +114,8 @@ import { AppStore } from '@okr/shared-feature';
             [roles]="roles()"
             [states]="states()"
             [allTags]="allTags()"
+            [journalMode]="journalMode()"
+            [journal]="journal()"
             (valid)="formValid.set($event)"
           />
         } @else if (isTestimonialEditor()) {

@@ -2086,6 +2086,9 @@
         "hint": "Type the title, subtitle and intro right here. Click the video to see its settings on the right.",
         "select": "Select the video",
         "empty": "No video yet. Click here and paste its link on the right."
+      },
+      "journal": {
+        "empty": "No video yet. Click here and add videos from the travel journal."
       }
     }
   },

@@ -2086,6 +2086,9 @@
         "hint": "Scrivi titolo, sottotitolo e introduzione direttamente qui. Un clic sul video mostra le sue impostazioni a destra.",
         "select": "Seleziona il video",
         "empty": "Ancora nessun video. Clicca qui e incolla il suo link a destra."
+      },
+      "journal": {
+        "empty": "Ancora nessun video. Clicca qui e aggiungi video dal diario di viaggio."
       }
     }
   },

@@ -82,14 +82,16 @@ export class PlainEditable {
     [okrPlainEditable].empty::before { content: attr(data-placeholder); opacity: 0.45; pointer-events: none; }
   `],
   template: `
-    @if (introPosition() === 'above') {
+    @if (!titleOnly() && introPosition() === 'above') {
       <p class="intro-above" okrPlainEditable [value]="intro()" [placeholder]="introPlaceholder()" (valueChange)="emit('intro', $event)"></p>
     }
     <ion-card-header>
       <ion-card-title><span okrPlainEditable [value]="title()" [placeholder]="titlePlaceholder()" (valueChange)="emit('title', $event)"></span></ion-card-title>
-      <ion-card-subtitle><span okrPlainEditable [value]="subTitle()" [placeholder]="subTitlePlaceholder()" (valueChange)="emit('subTitle', $event)"></span></ion-card-subtitle>
+      @if (!titleOnly()) {
+        <ion-card-subtitle><span okrPlainEditable [value]="subTitle()" [placeholder]="subTitlePlaceholder()" (valueChange)="emit('subTitle', $event)"></span></ion-card-subtitle>
+      }
     </ion-card-header>
-    @if (introPosition() !== 'above') {
+    @if (!titleOnly() && introPosition() !== 'above') {
       <p class="intro-below" okrPlainEditable [multiline]="true" [value]="intro()" [placeholder]="introPlaceholder()" (valueChange)="emit('intro', $event)"></p>
     }
   `,
@@ -103,6 +105,8 @@ export class ArticleHeaderEdit {
   public readonly titlePlaceholder = input('');
   public readonly subTitlePlaceholder = input('');
   public readonly introPlaceholder = input('');
+  /** only the title is shown and typed (travel journal: its sections have no subtitle and no intro) */
+  public readonly titleOnly = input(false);
 
   public readonly headerChange = output<ArticleHeaderChange>();
 

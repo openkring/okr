@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { journalMapView, journalSectionResult, withDisplayUrls, withHeroFocus, withMapZoom } from '@okr/cms-section-util';
-import { HeroSection, IMAGE_CONFIG_SHAPE, MapSection } from '@okr/shared-models';
+import { HeroSection, IMAGE_CONFIG_SHAPE, MapSection, VideoSection } from '@okr/shared-models';
 
 import { SectionView } from './journal-view.util';
 import { changedSectionFields, sectionModelOf } from './journal-section.util';
@@ -63,4 +63,16 @@ describe('the map on the canvas', () => {
     expect(closedAfter(undefined)).toEqual({});
   });
   it('a gesture writes only the zoom', () => expect(closedAfter(9)).toEqual({ p_zoom: 9 }));
+});
+
+describe('the video on the canvas', () => {
+  const clips = [img('a'), img('b'), img('c')];
+  const before = view({ type: 'video', properties: { clips, legacy: 1 } });
+  const opened = sectionModelOf(before, 'scs') as VideoSection;
+
+  it('removing the second of three clips writes only the two others, without urls and without a link or format', () => {
+    const edited = { ...opened, properties: { ...opened.properties, clips: [clips[0], clips[2]] } };
+    const shown = withDisplayUrls(edited, (i) => `file:///${i.label}`);
+    expect(changedSectionFields(before, journalSectionResult(opened, shown))).toEqual({ p_clips: [img('a'), img('c')] });
+  });
 });

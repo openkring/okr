@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, Injector, input, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, Injector, input, signal, TemplateRef, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   ActionSheetController, AlertController, IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonTitle, IonToolbar,
@@ -10,7 +10,7 @@ import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { RouteBaseLayer, RoutePin, showImageSlider } from '@okr/shared-ui';
 import { fill, registerBundledIcons } from '@okr/shared-util-core';
-import { FootprintEditModal, JournalFeedbackAction, JournalSectionSortModal, SortableSection, VideoClip } from '@okr/travel-journal-ui';
+import { FootprintEditModal, JournalFeedbackAction, JournalSectionSortModal, JournalVideoBlock, SortableSection, VideoClip } from '@okr/travel-journal-ui';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { CategoryItemModel, CategoryListModel, IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel, UserModel } from '@okr/shared-models';
@@ -71,7 +71,7 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
 @Component({
   selector: 'okr-journal-story-page',
   imports: [
-    JournalSection,
+    JournalSection, JournalVideoBlock,
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonButton, IonIcon, SvgIconPipe,
   ],
   styles: [`
@@ -150,6 +150,10 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
         </ion-buttons>
       </ion-toolbar>
     </ion-footer>
+    <!-- drawn by the section editor, for the section as it is being edited -->
+    <ng-template #clipsPreview let-section>
+      <okr-journal-video-block [clips]="clipsOf(section)" [i18n]="{ notLoaded: store.i18n.video_not_loaded() }" />
+    </ng-template>
   `,
 })
 export class JournalStoryPage {
@@ -167,6 +171,8 @@ export class JournalStoryPage {
 
   public readonly journalKey = input.required<string>();
   public readonly footprintKey = input.required<string>();
+
+  private readonly clipsPreview = viewChild.required<TemplateRef<{ $implicit: SectionModel }>>('clipsPreview');
 
   protected readonly editMode = signal(false);
   private readonly i18nService = inject(I18nService);
@@ -186,6 +192,7 @@ export class JournalStoryPage {
     const weather = this.footprint()?.weather;
     return weather ? { chip: weatherLine(weather), name: weatherCodeToIcon(weather.code), set: WEATHER_ICON_SET } : undefined;
   });
+  private readonly images = computed(() => this.store.images(this.journalKey()));
   /** The trip's first day, for the hero's «Tag N». */
   private readonly startDate = computed(() =>
     travelStartDate(this.store.journals().find((j) => j.key === this.journalKey()) ?? {}, this.footprints()));
@@ -201,7 +208,7 @@ export class JournalStoryPage {
   protected readonly sections = computed<StorySection[]>(() => {
     const fp = this.footprint();
     if (!fp) return [];
-    const images = this.store.images(this.journalKey());
+    const images = this.images();
     const tenantId = this.appStore.tenantId();
     const lead = fp.sections.find((s) => s.type === 'hero');
     const rest = sortByOrder(fp.sections.filter((s) => s !== lead).map((s) => ({ ...s, okey: s.key })));
@@ -339,20 +346,25 @@ export class JournalStoryPage {
       if (heroMissing) missing += 1;
       properties['hero'] = heroMissing ? { ...hero, url: '' } : withUrl(hero);
     }
-    let clips: VideoClip[] = [];
-    if (section.type === 'video' && Array.isArray(properties['clips'])) {
-      // iPad: a file URL is built whether the mp4 is here or not, so presence comes from the store (another author's clip
-      // in «Nur hochladen», download pending); browser: the signed value '' marks a clip not uploaded yet
-      const present = this.store.presentFiles();
-      const clipMissing = (videoPath: string) => (native ? !present[photoFileName(videoPath)] : this.fileUrl.isMissing(videoPath));
-      clips = (properties['clips'] as ImageConfig[]).map((c) => images.get(c.label)).filter((i): i is ImageView => i?.videoPath !== undefined)
-        .map((i) => {
-          const videoPath = i.videoPath as string;
-          const src = this.fileUrl.url(videoPath);
-          return { key: i.key, poster: this.fileUrl.url(i.path2048), src: src === '' || clipMissing(videoPath) ? '' : src, videoPath, durationSec: i.durationSec };
-        });
-    }
-    return { section: { ...section, properties } as SectionModel, clips, missing };
+    return { section: { ...section, properties } as SectionModel, clips: this.clipsOf(section), missing };
+  }
+
+  /** The clips of a video section with poster and mp4, also while it is being edited; none for any other type. */
+  protected clipsOf(section: SectionModel): VideoClip[] {
+    const stored = section.type === 'video' ? section.properties?.clips : undefined;
+    if (!Array.isArray(stored)) return [];
+    const images = this.images();
+    const native = this.store.native();
+    // iPad: a file URL is built whether the mp4 is here or not, so presence comes from the store (another author's clip
+    // in «Nur hochladen», download pending); browser: the signed value '' marks a clip not uploaded yet
+    const present = this.store.presentFiles();
+    const clipMissing = (videoPath: string) => (native ? !present[photoFileName(videoPath)] : this.fileUrl.isMissing(videoPath));
+    return stored.map((c) => images.get(c.label)).filter((i): i is ImageView => i?.videoPath !== undefined)
+      .map((i) => {
+        const videoPath = i.videoPath as string;
+        const src = this.fileUrl.url(videoPath);
+        return { key: i.key, poster: this.fileUrl.url(i.path2048), src: src === '' || clipMissing(videoPath) ? '' : src, videoPath, durationSec: i.durationSec };
+      });
   }
 
   /** Entities this page holds a lock on right now. */
@@ -622,6 +634,7 @@ export class JournalStoryPage {
       },
       googleAttribution: this.googleFetch,
       googleTileError: (type) => this.store.renewGoogle(type),
+      clipsPreview: this.clipsPreview(),
     };
   }
 

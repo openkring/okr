@@ -18,6 +18,7 @@ export const VIDEO_EDITOR_I18N_KEYS = {
   video_editor_canvas_hint:                     PFX + 'video.editor.canvas.hint',
   video_editor_canvas_select:                   PFX + 'video.editor.canvas.select',
   video_editor_canvas_empty:                    PFX + 'video.editor.canvas.empty',
+  video_editor_journal_empty:                   PFX + 'video.editor.journal.empty',
 } satisfies Record<string, string>;
 
 export type VideoEditorI18n = ArticleEditorI18n & { [K in keyof typeof VIDEO_EDITOR_I18N_KEYS]: Signal<string> };
