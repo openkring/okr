@@ -131,6 +131,7 @@ async function readHead(bucket: string, name: string): Promise<Uint8Array | unde
   let stream: Readable | undefined;
   try {
     stream = getStorage().bucket(bucket).file(name).createReadStream({ start: 0, end: HEAD_BYTES - 1 });
+    stream.on('error', () => undefined); // one after the read ended would have no listener and end the process
     const source = stream;
     const read = (async (): Promise<Uint8Array> => {
       const chunks: Buffer[] = [];

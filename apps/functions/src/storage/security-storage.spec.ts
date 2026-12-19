@@ -14,7 +14,7 @@ const log = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('firebase-functions/v2', () => ({ logger: log }));
 const raiseMock = vi.hoisted(() => ({ raise: vi.fn() }));
 vi.mock('../security/raise-and-notify', () => ({ raiseAndNotify: raiseMock.raise }));
-const store = vi.hoisted(() => ({ read: vi.fn(), file: vi.fn(), bucket: vi.fn(), ranges: [] as unknown[], streams: [] as { destroyed: boolean }[] }));
+const store = vi.hoisted(() => ({ read: vi.fn(), file: vi.fn(), bucket: vi.fn(), ranges: [] as unknown[], streams: [] as { destroyed: boolean; emit: (name: string, e: Error) => boolean }[] }));
 vi.mock('firebase-admin/storage', async () => {
   const { PassThrough } = await import('node:stream');
   return {
@@ -94,6 +94,13 @@ describe('exempt prefixes', () => {
     expect(isExemptStoragePath('renderings/x.pdf')).toBe(false);
     expect(isExemptStoragePath('tenant/scs/document/renderings/a/b.mp4')).toBe(false);
     expect(isExemptStoragePath('tenant/scs/document/x.pdf/renderings')).toBe(false);
+  });
+});
+
+describe('reading the head', () => {
+  it('an error of the stream after the read ended does not end the process', async () => {
+    await checkStoredObject(obj());
+    expect(() => store.streams[0].emit('error', new Error('late'))).not.toThrow();
   });
 });
 
