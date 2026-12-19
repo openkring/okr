@@ -7,7 +7,8 @@ import { commentsOf } from './journal-guest.util';
 import { footprintReactionCount } from './journal-feedback.util';
 import { routeLengthKm } from './journal-map.util';
 import { JournalState } from './journal-merge.util';
-import { sectionClipKeys, sectionImageKeys } from './journal-section.util';
+import { sectionClipKeys, sectionImageKeys, sectionTrackKey } from './journal-section.util';
+import { sectionImageKeysIn, trackOf, trackPointsOf, TrackView } from './journal-track.util';
 import { FootprintView, ImageView, imagesOf, journalsOf, publishedFootprintsOf, SectionView, weatherLine } from './journal-view.util';
 
 /**
@@ -41,7 +42,7 @@ export type BookFrame =
   | { kind: 'photo'; box: Box; imageKey: string; fit: 'fill' | 'whole'; video?: true } // video: the poster of a clip, drawn with a play symbol
   | { kind: 'text'; box: Box; html: string; style: TextStyle; rotate?: 90 } // rotate: spine title only (cover)
   | { kind: 'map'; box: Box; file: string }; // 'book-map-<name>.jpg'
-export type PageRole = 'title' | 'overview' | 'opening' | 'hero' | 'text' | 'photos' | 'comments' | 'stats' | 'blank';
+export type PageRole = 'title' | 'overview' | 'opening' | 'hero' | 'text' | 'photos' | 'map' | 'comments' | 'stats' | 'blank';
 export interface BookPage { role: PageRole; footprintKey?: string; blockKey?: string; template?: BookTemplate; frames: BookFrame[] } // blockKey: the section key
 /** pageIndex: the page in BookLayout.pages, or COVER_PAGE_INDEX (-1) for the front photo of the cover sheet. */
 export interface BookWarning { pageIndex: number; imageKey: string; level: 'poor' | 'veryPoor' | 'missing'; dpi?: number }
@@ -104,7 +105,11 @@ export const DEFAULT_BLEED_MM = 3;
 
 export const MAP_OVERVIEW = 'book-map-overview.jpg';
 export const MAP_BACK = 'book-map-back.jpg';
-export const mapFileOf = (footprintKey: string): string => `book-map-${footprintKey}.jpg`;
+/**
+ * The map file of a footprint's stretch, or of a map or track section (by its section key). Keys are uuids; the long key
+ * of a conflict copy is shortened, as the server takes file names of up to 100 characters.
+ */
+export const mapFileOf = (key: string): string => `book-map-${key.length > 90 ? key.replace(/-/g, '').slice(-90) : key}.jpg`;
 
 const CONTENT_W = PAGE_W - 2 * MARGIN;
 const COL_W = (CONTENT_W - GAP) / 2;
@@ -117,6 +122,10 @@ const OPENING = {
 };
 const TEXT_W = 200;
 const TEXT_BOX: Box = { x: (PAGE_W - TEXT_W) / 2, y: MARGIN, w: TEXT_W, h: PAGE_H - 2 * MARGIN };
+const MAP_BOX: Box = { x: MARGIN, y: MARGIN, w: CONTENT_W, h: PAGE_H - 2 * MARGIN };
+const TRACK_TITLE_H = 18;
+const TRACK_TITLE_BOX: Box = { ...MAP_BOX, h: TRACK_TITLE_H };
+const TRACK_MAP_BOX: Box = { ...MAP_BOX, y: MARGIN + TRACK_TITLE_H + GAP, h: MAP_BOX.h - TRACK_TITLE_H - GAP };
 const CREDIT_BOX: Box = { x: MARGIN, y: PAGE_H - MARGIN - 6, w: CONTENT_W, h: 6 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -324,7 +333,7 @@ export function bookPrintCandidates(state: JournalState, journalKey: string, boo
   const wanted: string[] = [];
   if (cover) wanted.push(cover);
   for (const fp of publishedFootprintsOf(state, journalKey)) {
-    for (const section of fp.sections) for (const key of bookPhotoKeys(section)) if (!hidden.has(key)) wanted.push(key);
+    for (const section of fp.sections) for (const key of bookPhotoKeys(state, journalKey, section)) if (!hidden.has(key)) wanted.push(key);
   }
   const seen = new Set<string>();
   const result: ImageView[] = [];
@@ -342,13 +351,20 @@ function isPhotoSection(section: SectionView): boolean {
   return section.type === 'article' || section.type === 'album';
 }
 
-/** The photos a section puts in the book: an article's and an album's photos, a video's clips (as posters); a hero none. */
-function bookPhotoKeys(section: SectionView): string[] {
+/** The photos a section puts in the book: an article's, an album's and a track's photos, a video's clips (as posters); a hero none. */
+function bookPhotoKeys(state: JournalState, journalKey: string, section: SectionView): string[] {
   if (section.type === 'video') return sectionClipKeys(section);
+  if (section.type === 'track') return sectionImageKeysIn(state, journalKey, section);
   return isPhotoSection(section) ? sectionImageKeys(section) : [];
 }
 
-type Run = { kind: 'text'; sections: SectionView[] } | { kind: 'photos'; section: SectionView; imageKeys: string[] };
+/** The recorded lines of a track as [lng, lat], one per recorded section: the gaps between sections are not joined. */
+export function trackLinesOf(track: Pick<TrackView, 'sections'>): [number, number][][] {
+  return trackPointsOf(track).map((s) => s.points.map((p): [number, number] => [p.lng, p.lat])).filter((l) => l.length > 1);
+}
+
+type Run = { kind: 'text'; sections: SectionView[] } | { kind: 'photos'; section: SectionView; imageKeys: string[] }
+  | { kind: 'map'; section: SectionView; track?: TrackView };
 
 /** A run of consecutive texts as one HTML flow; the author's name follows each change of author. */
 function runHtml(ctx: Ctx, run: SectionView[]): string {
@@ -364,9 +380,14 @@ function runHtml(ctx: Ctx, run: SectionView[]): string {
 /**
  * Sections grouped into runs: consecutive texts flow together; an article is its text followed by its photos as an
  * album, an album its photos, a video its caption (text) followed by its posters; a hero is skipped (the book has its
- * own hero page). Empty texts and empty photo lists are dropped.
+ * own hero page). A map section is a map of the footprint, a track section the map of its track followed by its photos
+ * (without those another section of the footprint prints). Empty texts, empty photo lists and maps with nothing to
+ * draw are dropped.
  */
-function runsOf(sections: SectionView[]): Run[] {
+function runsOf(ctx: Ctx, fp: FootprintView): Run[] {
+  const { state, journalKey } = ctx.input;
+  const { sections } = fp;
+  const placed = new Set(sections.filter((s) => s.type !== 'track').flatMap((s) => bookPhotoKeys(state, journalKey, s)));
   const runs: Run[] = [];
   for (const section of sections) {
     if (section.type === 'hero') continue;
@@ -375,10 +396,27 @@ function runsOf(sections: SectionView[]): Run[] {
       if (last?.kind === 'text') last.sections.push(section);
       else runs.push({ kind: 'text', sections: [section] });
     }
-    const imageKeys = bookPhotoKeys(section);
+    if (section.type === 'map' && fp.latitude !== undefined && fp.longitude !== undefined) runs.push({ kind: 'map', section });
+    const track = section.type === 'track' ? trackOf(state, journalKey, sectionTrackKey(section)) : undefined;
+    if (track && trackLinesOf(track).length > 0) runs.push({ kind: 'map', section, track });
+    const imageKeys = bookPhotoKeys(state, journalKey, section).filter((k) => section.type !== 'track' || !placed.has(k));
+    if (section.type === 'track') imageKeys.forEach((k) => placed.add(k));
     if (imageKeys.length > 0) runs.push({ kind: 'photos', section, imageKeys });
   }
   return runs;
+}
+
+/** A map section's page, or a track's: its name, distance and means of transport above the map. */
+function mapPage(ctx: Ctx, fp: FootprintView, run: Extract<Run, { kind: 'map' }>): BookPage {
+  const { section, track } = run;
+  const map = (box: Box): BookFrame => ({ kind: 'map', box, file: mapFileOf(section.key) });
+  const page = { role: 'map' as const, footprintKey: fp.key, blockKey: section.key };
+  if (!track) return { ...page, frames: [map(MAP_BOX)] };
+  const { labels } = ctx.input;
+  const km = track.distanceM > 0 ? `${track.distanceM < 10_000 ? (track.distanceM / 1000).toFixed(1) : Math.round(track.distanceM / 1000)} ${escapeHtml(labels.km)}` : '';
+  const modes = track.modes.map((m) => escapeHtml(labels.transport[m] ?? '')).filter((m) => m).join(', ');
+  const lines = [plain(track.name), [km, modes].filter((x) => x).join(' · ')].filter((x) => x).map((x) => para(x)).join('');
+  return { ...page, frames: [...(lines ? [text(TRACK_TITLE_BOX, lines, 'facts')] : []), map(TRACK_MAP_BOX)] };
 }
 
 function commentPages(ctx: Ctx, fp: FootprintView): BookPage[] {
@@ -431,9 +469,13 @@ function footprintPages(ctx: Ctx, fp: FootprintView, facts: FootprintFacts): Boo
   const heroKey = firstAlbum ? sectionImageKeys(firstAlbum).find((k) => ctx.images.has(k) && !ctx.hidden.has(k)) : undefined; // ruling R4
   const body: BookPage[] = [];
   let openingText: string | undefined;
-  runsOf(fp.sections).forEach((run, i) => {
+  runsOf(ctx, fp).forEach((run, i) => {
     if (run.kind === 'photos') {
       body.push(...albumPagesOf(ctx, fp.key, run.section.key, run.imageKeys, heroKey));
+      return;
+    }
+    if (run.kind === 'map') {
+      body.push(mapPage(ctx, fp, run));
       return;
     }
     const chunks = ctx.input.paginate(runHtml(ctx, run.sections), 'body', i === 0 ? OPENING.body : TEXT_BOX, TEXT_BOX);
@@ -529,7 +571,9 @@ export function layoutBook(input: BookInput): BookLayout {
       mapFiles.push(mapFileOf(fp.key));
     }
     const day = isStoreDate(start) && isStoreDate(fp.date) ? getDayDiff(start, fp.date) + 1 : undefined;
-    pages.push(...footprintPages(ctx, fp, { number: i + 1, day, stretch, cumulative }));
+    const own = footprintPages(ctx, fp, { number: i + 1, day, stretch, cumulative });
+    pages.push(...own);
+    for (const page of own) if (page.role === 'map') mapFiles.push(...page.frames.flatMap((f) => (f.kind === 'map' ? [f.file] : [])));
   });
 
   // 6. closing statistics

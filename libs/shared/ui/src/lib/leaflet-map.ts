@@ -1,6 +1,9 @@
-import { Component, DestroyRef, ElementRef, PLATFORM_ID, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, PLATFORM_ID, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { IonIcon } from '@ionic/angular';
 import type * as L from 'leaflet';
 
+import { I18nService } from '@okr/shared-i18n';
+import { SvgIconPipe } from '@okr/shared-pipes';
 import { isBrowser } from '@okr/shared-util-angular';
 import { pinHtml } from '@okr/shared-util-core';
 
@@ -19,18 +22,24 @@ export interface MapMarker extends GeoCoordinates {
 }
 
 /**
- * The tile source of an `okr-leaflet-map`: swisstopo (default), OpenStreetMap, or a custom source
+ * The tile source of an `okr-leaflet-map`: the swisstopo map (default), swisstopo's aerial photos
+ * (SWISSIMAGE, 10 cm, Switzerland only), OpenStreetMap, or a custom source
  * (e.g. the travel journal's own or offline tiles, spec 1.113 §9.4).
  */
-export type LeafletTiles = 'swisstopo' | 'osm' | { url: string; attribution: string; maxZoom?: number };
+export type LeafletTiles = 'swisstopo' | 'swissimage' | 'osm' | { url: string; attribution: string; maxZoom?: number };
 
 interface TileSource { url: string; attribution: string; maxZoom: number }
 
-const TILE_SOURCES: Record<'swisstopo' | 'osm', TileSource> = {
+const TILE_SOURCES: Record<'swisstopo' | 'swissimage' | 'osm', TileSource> = {
   swisstopo: {
     url: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',
     attribution: '© swisstopo',
     maxZoom: 19,
+  },
+  swissimage: {
+    url: 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',
+    attribution: '© swisstopo',
+    maxZoom: 20, // the service answers 400 from z21 on
   },
   osm: {
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -56,16 +65,31 @@ const PIN_STYLE_ID = 'okr-map-view-pin-styles';
  * An inline Leaflet map with labelled pins, optionally connected by a polyline (`route`).
  * Leaflet itself is loaded with a dynamic `import()` on first render, so importing this component
  * statically does NOT pull Leaflet into the importer's chunk (see the `lazy-loading` skill).
+ * On the swisstopo map a button (top right) switches to the aerial photo and back (`layerSwitch`).
  * The host has no intrinsic height: give it one (the parent's height, or an explicit one).
  */
 @Component({
   selector: 'okr-leaflet-map',
   standalone: true,
   styles: [`
-    :host { display: block; width: 100%; height: 100%; }
+    :host { display: block; position: relative; width: 100%; height: 100%; }
     .okr-leaflet-map { width: 100%; height: 100%; }
+    /* same look as the layer button of okr-route-map; z-index: above Leaflet's own controls */
+    .layer-switch { position: absolute; right: 10px; top: 10px; z-index: 1000;
+      width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      background: #fff; color: #333; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+    .layer-switch ion-icon { font-size: 20px; }
   `],
-  template: `<div #mapContainer class="okr-leaflet-map"></div>`,
+  imports: [IonIcon, SvgIconPipe],
+  template: `
+    <div #mapContainer class="okr-leaflet-map"></div>
+    @if (canSwitch()) {
+      <button type="button" class="layer-switch" [attr.aria-label]="switchLabel()" [title]="switchLabel()" (click)="toggleAerial()">
+        <ion-icon src="{{ (aerial() ? 'map' : 'image') | svgIcon }}" aria-hidden="true" />
+      </button>
+    }
+  `,
 })
 export class LeafletMap {
   private readonly platformId = inject(PLATFORM_ID);
@@ -75,6 +99,7 @@ export class LeafletMap {
   public markers = input<MapMarker[]>([]);
   public route = input(false); // draw a polyline through the markers in input order
   public tiles = input<LeafletTiles>('swisstopo');
+  public layerSwitch = input(true); // offer the aerial photo; only with the `swisstopo` tiles
   public zoom = input(15); // zoom when a single marker is shown
   public fallbackLabel = input(''); // pin label of a marker without a title
   public pinIconUrl = input(''); // icon above an image pin's thumbnail (e.g. the 'location' svgIcon url)
@@ -90,6 +115,16 @@ export class LeafletMap {
   public pinMove = output<GeoCoordinates>(); // a single pin was dropped (6 decimals)
   public mapClick = output<GeoCoordinates>(); // the map was clicked while `draggable`
   public viewChange = output<GeoCoordinates & { zoom: number }>(); // with `view`: the map was moved or zoomed (6 decimals)
+
+  private readonly i18n = inject(I18nService).translateAll({
+    showAerial: '@shared/ui.mapLayer.showAerial',
+    showMap: '@shared/ui.mapLayer.showMap',
+  });
+  /** the user's choice on this map; it only counts while the switch is offered */
+  protected readonly aerial = signal(false);
+  protected readonly canSwitch = computed(() => this.layerSwitch() && this.tiles() === 'swisstopo');
+  protected readonly switchLabel = computed(() => this.aerial() ? this.i18n.showMap() : this.i18n.showAerial());
+  private readonly shownTiles = computed<LeafletTiles>(() => this.canSwitch() && this.aerial() ? 'swissimage' : this.tiles());
 
   private leaflet?: typeof import('leaflet');
   private readonly map = signal<L.Map | undefined>(undefined);
@@ -122,7 +157,7 @@ export class LeafletMap {
     // tiles: (re)attach the tile layer
     effect(() => {
       const map = this.map();
-      const source = tileSourceOf(this.tiles());
+      const source = tileSourceOf(this.shownTiles());
       if (!map || !this.leaflet) return;
       this.tileLayer?.remove();
       this.tileLayer = this.leaflet.tileLayer(source.url, { maxZoom: source.maxZoom, attribution: source.attribution }).addTo(map);
@@ -166,6 +201,10 @@ export class LeafletMap {
       if (!map || !this.leaflet) return;
       this.renderMarkers(this.leaflet, map, markers, route, zoom, fallback);
     });
+  }
+
+  protected toggleAerial(): void {
+    this.aerial.update(on => !on);
   }
 
   private async initMap(el: HTMLElement): Promise<void> {

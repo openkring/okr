@@ -227,6 +227,7 @@
     "add": "Gast hinzufügen",
     "share": "Link teilen",
     "share_text": "Hier kannst du unsere Reise mitverfolgen: {url}",
+    "gone": "Diese Person wurde als Gast entfernt. Lade sie neu ein, um den Link zu teilen.",
     "link_copied": "Der Link ist kopiert. Du kannst ihn jetzt weitergeben.",
     "expiry": "Gültigkeit",
     "expiry_title": "Wie lange soll der Link gelten?",

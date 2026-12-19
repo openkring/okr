@@ -4,9 +4,9 @@ import { JOURNAL_MAP_LAYER_IDS } from '@okr/cms-section-util';
 
 import { BASE_LAYER_IDS, BaseLayerOption } from './journal-base-layer.util';
 import { GIBS_BLUE_MARBLE } from './journal-map.util';
-import { TrackView } from './journal-track.util';
+import { TrackCopyInput, trackCopyOf, TrackView } from './journal-track.util';
 import {
-  boundsOf, localWallClock, trackDate, trackPhotoPlan, trackPickItems, trackSummary, trackTileSources,
+  boundsOf, flyoverBounds, flyoverLayers, isTrackOutdated, localWallClock, trackCorrection, trackDate, trackPhotoPlan, trackPickItems, trackSummary, trackTileSources,
 } from './journal-track-pick.util';
 import { ImageView } from './journal-view.util';
 
@@ -157,5 +157,92 @@ describe('trackTileSources (ruling R4)', () => {
     expect(trackTileSources(offline, 'offline-osm', false)).toEqual([local]);
     expect(trackTileSources(offline, 'google-roadmap', false)).toEqual([local]); // a stored Google choice
     expect(trackTileSources([options[2]], 'offline-osm', false)).toBeUndefined(); // no raster layer at all
+  });
+});
+
+describe('flyoverLayers', () => {
+  const option = (id: BaseLayerOption['id'], kind: BaseLayerOption['kind'], vector = false): BaseLayerOption =>
+    ({ id, kind, sources: [{ ...GIBS_BLUE_MARBLE, ...(vector ? { kind: 'vector' as const } : {}) }] });
+  const options = [
+    option('google-satellite', 'google'), option('swisstopo-live', 'live'), option('offline-osm', 'offline', true), option('offline-satellite', 'offline'), option('world', 'background'),
+  ];
+  const ids = (selected?: string) => flyoverLayers(options, selected).map((o) => o.id);
+
+  it('offers raster layers only, never Google, starting with the selected one', () => {
+    expect(ids('world')).toEqual(['world', 'swisstopo-live', 'offline-satellite']);
+  });
+  it('starts on the downloaded satellite map when the selected layer cannot be drawn, else on the first', () => {
+    expect(ids('google-satellite')[0]).toBe('offline-satellite');
+    expect(flyoverLayers(options.filter((o) => o.id !== 'offline-satellite'), undefined)[0].id).toBe('swisstopo-live');
+  });
+  it('the bounds cover the start and every leg', () => {
+    expect(flyoverBounds({ start: { lat: 47, lng: 8 }, legs: [{ path: [[8, 47], [10, 45]] }] })).toEqual([8, 45, 10, 47]);
+  });
+});
+
+describe('trackCorrection', () => {
+  const line = (lat: number) => [{ lat, lng: 8, t: 0 }, { lat: lat + 0.01, lng: 8.01, t: 60_000 }];
+  const inputs = (t: TripModel, points = line(47)): TrackCopyInput[] => (t.track?.sections ?? []).map((s) => ({ mode: s.mode, points, distanceM: s.distanceM }));
+  const held = (t: TripModel, keys: Record<string, string> = {}): TrackView => ({ key: 'trk__j1__t1', authorKey: 'p1', ...trackCopyOf(t, inputs(t), keys) });
+  const photo = (assetId: string, hidden = false) => ({ assetId, takenAt: `2027-01-14T0${assetId.length}:00:00Z`, lat: 47, lng: 8, ownGps: true, hidden });
+  const image = (key: string, localIdentifier?: string) => ({ key, localIdentifier }) as ImageView;
+  const base = trip('t1', '2027-01-14T08:00:00Z');
+  const changedTrack = (over: object): TripModel => ({ ...base, track: { ...base.track, ...over } }) as TripModel;
+
+  it('nothing to write for an unchanged trip', () => {
+    expect(isTrackOutdated(held(base), base, [])).toBe(false);
+    expect(trackCorrection(held(base), base, inputs(base), [])).toBeUndefined();
+  });
+
+  it('a corrected means of transport and distance: only the changed fields', () => {
+    const sections = (base.track?.sections ?? []).map((s, n) => (n === 1 ? { ...s, mode: 'bus' as const, distanceM: 2500 } : s));
+    const corrected = changedTrack({ sections });
+    expect(isTrackOutdated(held(base), corrected, [])).toBe(true);
+    const fields = trackCorrection(held(base), corrected, inputs(corrected), []);
+    expect(Object.keys(fields ?? {}).sort()).toEqual(['distanceM', 'modes', 'sections']);
+    expect(fields?.modes).toEqual(['foot', 'bus']);
+  });
+
+  it('a new name', () => {
+    expect(trackCorrection(held(base), { ...base, name: 'Gipfel' } as TripModel, inputs(base), [])).toEqual({ name: 'Gipfel' });
+  });
+
+  it('keeps the copy when the points could not be read, or the trip is archived or without a recording', () => {
+    const renamed = { ...base, name: 'Gipfel' } as TripModel;
+    expect(trackCorrection(held(base), renamed, inputs(renamed, []), [])).toBeUndefined();
+    expect(trackCorrection(held(base), renamed, [], [])).toBeUndefined();
+    const archived = { ...renamed, isArchived: true } as TripModel;
+    expect(isTrackOutdated(held(base), archived, [])).toBe(false);
+    expect(trackCorrection(held(base), archived, inputs(archived), [])).toBeUndefined();
+    expect(isTrackOutdated(held(base), changedTrack({ sections: [] }), [])).toBe(false);
+  });
+
+  it('a trip stored without photos takes none away', () => {
+    const before = changedTrack({ photos: [photo('a')] });
+    expect(isTrackOutdated(held(before, { a: 'i1' }), changedTrack({ photos: undefined }), [image('i1', 'a')])).toBe(false);
+  });
+
+  it('a photo imported twice keeps the image the track shows, in any order of the images', () => {
+    const before = changedTrack({ photos: [photo('a')] });
+    const images = [image('i1', 'a'), image('i2', 'a')];
+    expect(isTrackOutdated(held(before, { a: 'i2' }), before, images)).toBe(false);
+    expect(trackPhotoPlan(before, images).keys).toEqual(trackPhotoPlan(before, [...images].reverse()).keys);
+  });
+
+  it('a photo hidden in the tracker (gone from the stored trip) leaves the track, one that cannot be matched stays', () => {
+    const before = changedTrack({ photos: [photo('a'), photo('bb')] });
+    const track = held(before, { a: 'i1', bb: 'i2' });
+    track.photos.push({ imageKey: 'i3', lat: 47, lng: 8, takenAt: '2027-01-14T09:00:00Z' });
+    const images = [image('i1', 'a'), image('i2', 'bb'), image('i3')];
+    expect(isTrackOutdated(track, before, images)).toBe(false);
+    const after = changedTrack({ photos: [photo('a')] });
+    expect(isTrackOutdated(track, after, images)).toBe(true);
+    expect(trackCorrection(track, after, inputs(after), images)?.photos?.map((p) => p.imageKey)).toEqual(['i1', 'i3']);
+  });
+
+  it('a new photo is added once it was imported', () => {
+    const after = changedTrack({ photos: [photo('a')] });
+    expect(trackCorrection(held(base), after, inputs(after), [])).toBeUndefined();
+    expect(trackCorrection(held(base), after, inputs(after), [], { a: 'i9' })?.photos?.map((p) => p.imageKey)).toEqual(['i9']);
   });
 });

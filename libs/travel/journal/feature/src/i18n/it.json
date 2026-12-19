@@ -227,6 +227,7 @@
     "add": "Aggiungi ospite",
     "share": "Condividi il link",
     "share_text": "Segui il nostro viaggio qui: {url}",
+    "gone": "Questa persona è stata rimossa dagli ospiti. Invitala di nuovo per condividere il link.",
     "link_copied": "Il link è copiato. Ora puoi condividerlo.",
     "expiry": "Validità",
     "expiry_title": "Per quanto tempo deve funzionare il link?",

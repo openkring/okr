@@ -31,6 +31,20 @@ export function mayRelease(f: ReleaseFacts): boolean {
   return tags.includes(JOURNAL_GUEST_TAG) && !f.hasUser && !f.liveMembership && f.linkHere === 'revoked' && !f.linkInOtherJournal;
 }
 
+/** Whether the person may get a link: live, and of the tenant. Read inside the link transaction (a `release` may be running). */
+export function isLivePerson(person: Record<string, unknown> | undefined, tenantId: string): boolean {
+  return !!person && person['isArchived'] !== true && Array.isArray(person['tenants']) && person['tenants'].includes(tenantId);
+}
+
+/**
+ * Whether a guest person this feature made is gone again (`release`): no new link for it. Any other archived person
+ * (a member who left) keeps its link: archiving a member never cut a guest off.
+ */
+export function isReleasedGuest(person: Record<string, unknown> | undefined, tenantId: string): boolean {
+  const tags = typeof person?.['tags'] === 'string' ? person['tags'].split(',').map((t) => t.trim()) : [];
+  return tags.includes(JOURNAL_GUEST_TAG) && !isLivePerson(person, tenantId);
+}
+
 /** A name of the invite form: trimmed, 1 to `SHORT_NAME_LENGTH` characters, else undefined. */
 export function inviteName(raw: unknown): string | undefined {
   const name = typeof raw === 'string' ? raw.trim() : '';
@@ -40,7 +54,7 @@ export function inviteName(raw: unknown): string | undefined {
 /**
  * The persons to reuse for a re-invite (final review of 1.232): those that already hold a link in THIS journal and
  * have a live email row of the tenant among `hits` (the address lookup by that email). Live link holders first, then
- * those whose link was revoked; within each, `pickExistingPerson` order. No oracle: the author already sees these
+ * those whose link was revoked; within each, `pickExistingPerson` order. The author already sees these
  * guests. The caller still checks that the person is live.
  */
 export function linkedGuestCandidates(hits: AddressHit[], links: { personKey: string; revokedAt?: string }[], tenantId: string): string[] {

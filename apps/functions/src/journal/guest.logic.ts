@@ -167,6 +167,18 @@ export function applyManage(
   }
 }
 
+/**
+ * The links after an email invite (spec 1.232 §5.7) or «Link teilen»: `create`, but an expired link is reopened (end
+ * date cleared) — the url goes out to the guest, and the author just asked for them to get in. An end date still ahead stays.
+ */
+export function applyInvite(
+  links: JournalGuestLink[], personKey: string, nowIso: string, newCode: () => string,
+): { links: JournalGuestLink[]; link: JournalGuestLink | undefined } {
+  const result = applyManage(links, 'create', personKey, nowIso, newCode);
+  const end = result.link?.expiresAt;
+  return end && Date.parse(end) <= Date.parse(nowIso) ? applyManage(result.links, 'expiry', personKey, nowIso, newCode, null) : result;
+}
+
 /** The guest's own delivery choice as `PersonModel.newsDelivery` (spec §8.1). */
 export function deliveryFor(channel: GuestChannel): string[] {
   return channel === 'none' ? [] : [channel];

@@ -1,5 +1,5 @@
 import { logger } from 'firebase-functions/v2';
-import { Firestore } from 'firebase-admin/firestore';
+import { DocumentReference, Firestore, QueryDocumentSnapshot, Transaction, WriteBatch } from 'firebase-admin/firestore';
 
 import { JOURNAL_GUEST_TAG } from '@okr/shared-constants';
 import {
@@ -12,7 +12,7 @@ import { findExistingPerson } from '../calendar/invite-guest';
 import { guestAddressDoc, guestPersonDoc, normalizeEmail as normalizeTyped, type AddressHit } from '../calendar/invite-guest.logic';
 import { OutboxDoc, WorkflowOutboxCollection } from '../workflow/outbox';
 import { guestMessage } from './notify.logic';
-import { linkedGuestCandidates, mayRelease } from './guest-invite.logic';
+import { isLivePerson, linkedGuestCandidates, mayRelease } from './guest-invite.logic';
 
 const privateRef = (db: Firestore, jk: string, doc: string) => db.doc(`${JournalCollection}/${jk}/${JournalPrivateCollection}/${doc}`);
 const linksIn = (data: Record<string, unknown> | undefined): JournalGuestLink[] => (Array.isArray(data?.['links']) ? (data['links'] as JournalGuestLink[]) : []);
@@ -25,7 +25,7 @@ export function findGuestPerson(db: Firestore, email: string, tenantId: string):
 /**
  * A live person of the tenant that already holds a link in THIS journal and has this email (both spellings, as the
  * calendar's lookup): a re-invite reuses that guest instead of making a second person, link and mail. Open to every
- * author — they already see these guests, so it reveals nothing.
+ * author — they already see these guests; at most it confirms a guessed second address of one of them (daily limit).
  */
 export async function findLinkedGuest(db: Firestore, journalKey: string, typedEmail: string, tenantId: string): Promise<string | undefined> {
   const links = linksIn((await privateRef(db, journalKey, JournalGuestLinksDoc).get()).data());
@@ -35,7 +35,7 @@ export async function findLinkedGuest(db: Firestore, journalKey: string, typedEm
   const hits = snaps.flatMap((snap) => snap.docs.map((d) => d.data() as AddressHit));
   for (const key of linkedGuestCandidates(hits, links, tenantId)) {
     const person = key.includes('/') ? undefined : (await db.collection(PersonCollection).doc(key).get()).data();
-    if (person && person['isArchived'] !== true && ((person['tenants'] ?? []) as string[]).includes(tenantId)) return key;
+    if (isLivePerson(person, tenantId)) return key;
   }
   return undefined;
 }
@@ -71,55 +71,63 @@ export async function queueInviteMail(
 /**
  * Archives a person this feature created, when nothing else uses it any more (`mayRelease`): the person and its
  * addresses are archived (`getDeletePatch`). Anything else: does nothing. Returns whether it archived.
+ * One transaction over the person and the link lists: a re-invite that writes a link meanwhile makes it run again and
+ * keep the person; one that comes after it finds the person archived (`isLivePerson`) and makes a new one.
  */
 export async function releaseGuestPerson(db: Firestore, journalKey: string, personKey: string, tenantId: string): Promise<boolean> {
   const personRef = db.collection(PersonCollection).doc(personKey);
-  const person = (await personRef.get()).data();
-  const tenants = Array.isArray(person?.['tenants']) ? (person['tenants'] as string[]) : [];
-  if (!person || person['isArchived'] === true || !tenants.includes(tenantId)) return false;
-
-  const own = linksIn((await privateRef(db, journalKey, JournalGuestLinksDoc).get()).data()).filter((l) => l.personKey === personKey);
-  const [users, memberships, journals] = await Promise.all([
-    db.collection(UserCollection).where('personKey', '==', personKey).limit(1).get(),
-    db.collection(MembershipCollection).where('memberKey', '==', personKey).get(),
-    db.collection(JournalCollection).where('tenants', 'array-contains', tenantId).get(),
-  ]);
-  let linkInOtherJournal = false;
-  for (const j of journals.docs.filter((d) => d.id !== journalKey)) {
-    if (linksIn((await privateRef(db, j.id, JournalGuestLinksDoc).get()).data()).some((l) => l.personKey === personKey)) { linkInOtherJournal = true; break; }
-  }
-  if (!mayRelease({
-    tags: person['tags'], hasUser: !users.empty, liveMembership: memberships.docs.some((m) => m.data()['isArchived'] !== true),
-    linkHere: own.length === 0 ? 'none' : own.some((l) => !l.revokedAt) ? 'live' : 'revoked', linkInOtherJournal,
-  })) return false;
-
-  return archivePersonAndAddresses(db, personKey, tenants, tenantId);
+  return db.runTransaction(async (tx) => {
+    const person = (await tx.get(personRef)).data();
+    if (!person || !isLivePerson(person, tenantId)) return false;
+    const own = linksIn((await tx.get(privateRef(db, journalKey, JournalGuestLinksDoc))).data()).filter((l) => l.personKey === personKey);
+    const [users, memberships, journals, addresses] = await Promise.all([
+      tx.get(db.collection(UserCollection).where('personKey', '==', personKey).limit(1)),
+      tx.get(db.collection(MembershipCollection).where('memberKey', '==', personKey)),
+      tx.get(db.collection(JournalCollection).where('tenants', 'array-contains', tenantId)),
+      tx.get(addressesOf(db, personKey)),
+    ]);
+    const others = journals.docs.filter((d) => d.id !== journalKey).map((d) => privateRef(db, d.id, JournalGuestLinksDoc));
+    const otherLinks = others.length > 0 ? await tx.getAll(...others) : [];
+    if (!mayRelease({
+      tags: person['tags'], hasUser: !users.empty, liveMembership: memberships.docs.some((m) => m.data()['isArchived'] !== true),
+      linkHere: own.length === 0 ? 'none' : own.some((l) => !l.revokedAt) ? 'live' : 'revoked',
+      linkInOtherJournal: otherLinks.some((snap) => linksIn(snap.data()).some((l) => l.personKey === personKey)),
+    })) return false;
+    return archivePersonAndAddresses(tx, personRef, person['tenants'] as string[], addresses.docs, tenantId);
+  });
 }
 
+const addressesOf = (db: Firestore, personKey: string) => db.collection(AddressCollection).where('parentKey', '==', `person.${personKey}`);
+
 /** Archives the person and its addresses for this tenant (`getDeletePatch`); false for a fleet-shared person. */
-async function archivePersonAndAddresses(db: Firestore, personKey: string, tenants: string[], tenantId: string): Promise<boolean> {
-  const personRef = db.collection(PersonCollection).doc(personKey);
-  const addresses = await db.collection(AddressCollection).where('parentKey', '==', `person.${personKey}`).get();
-  const batch = db.batch();
+function archivePersonAndAddresses(
+  writer: Transaction | WriteBatch, personRef: DocumentReference, tenants: string[], addresses: QueryDocumentSnapshot[], tenantId: string,
+): boolean {
+  // both writers have the same `update`; the union of their overloads does not resolve
+  const update = (ref: DocumentReference, patch: Record<string, unknown>) => void (writer as WriteBatch).update(ref, patch);
   const personPatch = getDeletePatch(tenants, tenantId);
   if (Object.keys(personPatch).length === 0) return false; // fleet-shared: not ours to archive
-  batch.update(personRef, personPatch);
-  for (const a of addresses.docs) {
+  update(personRef, personPatch);
+  for (const a of addresses) {
     const aTenants = Array.isArray(a.data()['tenants']) ? (a.data()['tenants'] as string[]) : [];
     const patch = getDeletePatch(aTenants, tenantId);
-    if (Object.keys(patch).length > 0) batch.update(a.ref, patch);
+    if (Object.keys(patch).length > 0) update(a.ref, patch);
   }
-  await batch.commit();
   return true;
 }
 
 /**
  * Best effort: archives a guest person `createGuestPerson` just made when its link could not be written — no link
- * means `release` would never find it. Never throws; logs no PII.
+ * means `release` would never find it. The links are read again first: a commit whose answer got lost did write the
+ * link, and that guest must stay (so must one whose links cannot be read). Never throws; logs no PII.
  */
-export async function discardGuestPerson(db: Firestore, personKey: string, tenantId: string): Promise<void> {
+export async function discardGuestPerson(db: Firestore, journalKey: string, personKey: string, tenantId: string): Promise<void> {
   try {
-    await archivePersonAndAddresses(db, personKey, [tenantId], tenantId);
+    const links = linksIn((await privateRef(db, journalKey, JournalGuestLinksDoc).get()).data());
+    if (links.some((l) => l.personKey === personKey)) return;
+    const batch = db.batch();
+    const addresses = await addressesOf(db, personKey).get();
+    if (archivePersonAndAddresses(batch, db.collection(PersonCollection).doc(personKey), [tenantId], addresses.docs, tenantId)) await batch.commit();
   } catch (error) {
     logger.warn(`manageJournalGuest: an unlinked guest person could not be archived: ${(error as Error)?.message ?? 'unknown'}`);
   }

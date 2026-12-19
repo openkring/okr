@@ -261,7 +261,7 @@ export class JournalGuestsSheet {
     const sheet = await this.actionSheetController.create({
       header: this.nameOf(guest),
       buttons: [
-        { text: i18n.guest_share(), handler: () => void this.share(journalKey, guest) },
+        { text: i18n.guest_share(), handler: () => void this.share(journalKey, guest).then(changed) }, // may create or reopen the link
         { text: i18n.guest_expiry(), handler: () => void this.expiry(journalKey, guest, changed) },
         { text: i18n.guest_revoke(), role: 'destructive', handler: () => void this.confirmRevoke(journalKey, guest, false, changed) },
         { text: i18n.cancel(), role: 'cancel' },
@@ -286,8 +286,19 @@ export class JournalGuestsSheet {
     } catch (error) {
       if (String((error as Error)?.message ?? '').toLowerCase().includes('cancel')) return; // share sheet closed
       if (web && isShareUnavailable(error)) return this.copyLink(url);
-      await showJournalError(this.toastController, this.store.i18n, error);
+      await this.showLinkError(url, error);
     }
+  }
+
+  /** Why no link was handed out: a guest removed meanwhile (on another device) has to be invited again, else the usual error. */
+  private async showLinkError(url: Promise<string>, error: unknown): Promise<void> {
+    const refused = await url.then(() => undefined, (e: unknown) => e);
+    await this.showGuestError(refused ?? error);
+  }
+
+  private async showGuestError(error: unknown): Promise<void> {
+    if (guestErrorOf(error).code === 'failed-precondition') await this.toast(this.store.i18n.guest_gone());
+    else await showJournalError(this.toastController, this.store.i18n, error);
   }
 
   /** Browser fallback of `share`: the link on the clipboard, then a short toast. */
@@ -295,7 +306,7 @@ export class JournalGuestsSheet {
     try {
       await copyToClipboardDeferred(url);
     } catch (error) {
-      await showJournalError(this.toastController, this.store.i18n, error);
+      await this.showLinkError(url, error);
       return;
     }
     await this.toast(this.store.i18n.guests_link_copied());
@@ -305,11 +316,17 @@ export class JournalGuestsSheet {
     const i18n = this.store.i18n;
     const set = (days: number | null) => async () => {
       try {
-        await this.guestService.createLink(journalKey, guest.key); // a link must exist before it can expire
-        await this.guestService.setExpiry(journalKey, guest.key, days === null ? null : new Date(Date.now() + days * DAY_MS).toISOString());
+        const end = days === null ? null : new Date(Date.now() + days * DAY_MS).toISOString();
+        try {
+          await this.guestService.setExpiry(journalKey, guest.key, end);
+        } catch (error) {
+          if (guestErrorOf(error).code !== 'not-found') throw error;
+          await this.guestService.createLink(journalKey, guest.key); // no link yet: it must exist before it can expire
+          await this.guestService.setExpiry(journalKey, guest.key, end);
+        }
         changed();
       } catch (error) {
-        await showJournalError(this.toastController, i18n, error);
+        await this.showGuestError(error);
       }
     };
     const sheet = await this.actionSheetController.create({

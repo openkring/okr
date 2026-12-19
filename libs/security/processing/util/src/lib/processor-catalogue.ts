@@ -555,7 +555,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
   },
   {
     key: 'swisstopo',
-    name: 'swisstopo (amtliches Gebäudeadressverzeichnis, Adresssuche)',
+    name: 'swisstopo (amtliches Gebäudeadressverzeichnis, Adress- und Ortssuche, Karten, Geländehöhen)',
     // Adresse und Datenschutzkontakt: Seite «Rechtliches» von swisstopo, geprüft am 2026-11-19.
     legalEntity: 'Bundesamt für Landestopografie swisstopo, Seftigenstrasse 264, 3084 Wabern, CH',
     // Ein Bundesamt, das den Dienst auf eigener gesetzlicher Grundlage betreibt (GeoIV), nicht in
@@ -568,33 +568,87 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     purposes: [
       'Suchen und Prüfen von Schweizer Wohnadressen beim Erfassen eines Umzugs',
       'Zuordnen bestehender Postadressen zum amtlichen Gebäudeadressverzeichnis (einmalige Übernahme und Prüfung bei jeder Änderung)',
+      'Suchen von Orten in der Schweiz',
+      'Ermitteln der Geländehöhen entlang einer aufgezeichneten Strecke',
+      'Anzeigen von Landeskarten und Luftbildern',
     ],
-    // Übermittelt wird nur Text einer Adresse (Strasse, Nummer, PLZ, Ort) als Suchbegriff — nie ein
-    // Name, nie eine Personen-ID. Die Anfrage geht von unseren Cloud Functions aus, nicht vom Gerät.
-    dataClasses: ['contact'],
+    // Adresssuche: übermittelt wird nur Text einer Adresse (Strasse, Nummer, PLZ, Ort) als Suchbegriff —
+    // nie ein Name, nie eine Personen-ID. Die Anfrage geht von unseren Cloud Functions aus, nicht vom Gerät.
+    // Ortssuche (`searchPlaces`): nur der eingegebene Suchtext, ebenfalls über unsere Cloud Functions.
+    // Geländehöhen (`getTerrainElevations`): bis zu 100 Punkte einer aufgezeichneten Strecke (`content`), wenn sie
+    // ganz in der Schweiz liegt; sonst und als Ausweg geht die Anfrage an Open-Meteo, nicht an swisstopo.
+    // Karten und Luftbilder: die Kacheln (wmts.geo.admin.ch) lädt das Gerät direkt; swisstopo sieht dabei
+    // die IP-Adresse und den angezeigten Kartenausschnitt (`log`).
+    dataClasses: ['contact', 'content', 'log'],
     retentionText:
       'Gemäss swisstopo werden Verbindungsdaten (IP-Adresse, Zeitpunkt, Anfrage) aufgrund der gesetzlichen Pflicht (BÜPF) sechs Monate aufbewahrt; ob dies für den Geodienst gleich gilt, ist dort nicht ausdrücklich festgehalten',
     securityMeasures: [
       'Verschlüsselte Übertragung',
-      'Nur der Adresstext wird gesendet, ohne Namen oder Kennung der Person',
-      'Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht swisstopo nicht',
-      'Antworten werden nur im Speicher der Function kurz zwischengespeichert',
+      'Adresssuche: Nur der Adresstext wird gesendet, ohne Namen oder Kennung der Person',
+      'Ortssuche: Nur der eingegebene Suchtext wird gesendet, ohne Namen oder Kennung der Person',
+      'Geländehöhen: Höchstens 100 Punkte der Strecke werden gesendet, ohne Namen, Kennung oder Zeitangaben; zwischengespeichert werden nur Distanzen und Höhen, keine Koordinaten',
+      'Adresssuche, Ortssuche und Geländehöhen: Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht swisstopo dabei nicht',
+      'Karten und Luftbilder: Das Gerät lädt die Bilder direkt von swisstopo und übermittelt dabei IP-Adresse und Kartenausschnitt, aber weder Namen noch Kennung der Person',
+      'Adresssuche: Antworten werden nur im Speicher der Function kurz zwischengespeichert',
     ],
     // swisstopo veröffentlicht keinen Auftragsverarbeitungsvertrag (kein Auftragsverhältnis, offene
     // Behördendaten mit Nutzungsbedingungen der BGDI). Bewusst leer.
     dpaUrl: '',
     privacyUrl: 'https://www.swisstopo.admin.ch/de/rechtliches',
     contact: 'datenschutz@swisstopo.ch',
-    // Kein Mandanten-Schalter: die Adressen gehören zum Block «subject», wie bei Pingen.
+    // Kein Mandanten-Schalter: die Adressen gehören zum Block «subject», wie bei Pingen. Karten zeigen auch
+    // andere Blöcke; alle Mandanten haben «subject», der Eintrag erscheint also überall.
     enabledWhen: byFeatureBlock('subject'),
     cloudFunctions: [
       'address/searchSwissAddress',
       'address/recordPostalMove',
       'replication/onAddressChange',
       'address/migratePostalResidences',
+      '_gateway/searchPlaces',
+      'elevation/getTerrainElevations',
     ],
     memberNoticeDe:
-      'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
+      'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Bei einer Ortssuche wurde dein Suchtext, beim Ermitteln der Höhen einer aufgezeichneten Strecke wurden einzelne Punkte dieser Strecke ohne deinen Namen an swisstopo gesendet. Beim Anzeigen einer Karte oder eines Luftbilds von swisstopo wurden deine IP-Adresse und der Kartenausschnitt direkt an swisstopo übermittelt. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
+  },
+  {
+    key: 'openmeteo',
+    name: 'Open-Meteo (Geländehöhen und Wetter)',
+    // Firma, Adresse, Kontakt und Datenschutzhinweis: Seite «Terms», geprüft am 2026-12-18.
+    legalEntity: 'OpenMeteo GmbH, Hintere Schilligmatte 6, 6463 Bürglen (UR), CH',
+    // Open-Meteo bezeichnet sich selbst als eigenständig Verantwortliche («independent data controller»);
+    // `jointController` ist die nächste Rolle im Modell, wie bei swisstopo.
+    role: 'jointController',
+    category: 'externalParty',
+    country: 'CH',
+    // Empfängerin ist eine Schweizer Firma. Ihre Server stehen laut Preisseite in Europa und Nordamerika;
+    // welcher eine Anfrage beantwortet, ist nicht angegeben. Darum steht es ausdrücklich in `securityMeasures`.
+    transferMechanism: 'domestic',
+    purposes: [
+      'Ermitteln der Geländehöhen aufgezeichneter Strecken und von Orten, wenn sie ausserhalb der Schweiz liegen oder swisstopo keine ausreichende Antwort liefert',
+      'Abrufen des gemessenen Wetters zu Ort und Tag eines Tagebucheintrags',
+    ],
+    // Strecken: bis zu 100 Punkte je Anfrage. Tagebuch: Koordinaten des Ortes und Datum. Beides über unsere Cloud
+    // Functions, ohne Name und Personen-ID. Die Wettervorhersage (`weatherFetch`) sendet nur Koordinaten
+    // der Orte, die der Verein dafür markiert hat — keine Personendaten, darum hier nicht aufgeführt.
+    dataClasses: ['content'],
+    retentionText:
+      'Gemäss Open-Meteo können die Server-Protokolle Koordinaten enthalten; sie werden nach 90 Tagen gelöscht',
+    securityMeasures: [
+      'Verschlüsselte Übertragung',
+      'Nur Koordinaten und beim Wetter das Datum werden gesendet, ohne Namen oder Kennung der Person',
+      'Anfragen laufen über unsere Cloud Functions, die IP-Adresse des Mitglieds erreicht Open-Meteo nicht',
+      'Strecken in der Schweiz gehen zuerst an swisstopo',
+      'Hinweis: Die Server von Open-Meteo stehen gemäss Anbieter in Europa und Nordamerika',
+    ],
+    // Auf den geprüften Seiten ist kein Auftragsverarbeitungsvertrag veröffentlicht. Bewusst leer.
+    dpaUrl: '',
+    // Der Datenschutzhinweis steht auf der Seite mit den Nutzungsbedingungen, eine eigene Seite gibt es nicht.
+    privacyUrl: 'https://open-meteo.com/en/terms',
+    contact: 'info@open-meteo.com',
+    enabledWhen: (config) => ['tracker', 'journal', 'diary'].some((blockId) => byFeatureBlock(blockId)(config)),
+    cloudFunctions: ['elevation/getTerrainElevations', 'diary/fetchDiaryWeather'],
+    memberNoticeDe:
+      'Für die Höhen aufgezeichneter Strecken und für das Wetter in Tagebucheinträgen wurden Koordinaten, beim Wetter auch das Datum, ohne deinen Namen an den Schweizer Wetterdienst Open-Meteo gesendet. Seine Protokolle werden nach 90 Tagen gelöscht.',
   },
   {
     key: 'infomaniak',

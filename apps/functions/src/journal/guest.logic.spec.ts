@@ -3,7 +3,7 @@ import { JournalChange } from '@okr/shared-models';
 import { formatHlc, reactionKey } from '@okr/travel-journal-util';
 
 import {
-  applyManage, clipReadUrl, deliveryFor, feedbackIndex, feedbackTarget, GUEST_ROUTE_MAX_POINTS, GuestRequestError, GuestSection, guestReactionWrite, guestRoute,
+  applyInvite, applyManage, clipReadUrl, deliveryFor, feedbackIndex, feedbackTarget, GUEST_ROUTE_MAX_POINTS, GuestRequestError, GuestSection, guestReactionWrite, guestRoute,
   guestSectionFeedback, guestSectionsOf, guestTrackOf, guestVideoClips, isGuestVisibleSection, publishedGuestFootprints, wantsRoute, isOneEmoji, mayDeleteComment, memberName, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 
@@ -516,5 +516,29 @@ describe('guest comments and reactions on sections and images (1.154 phase 4)', 
       const allOff = guestSectionFeedback(section('s1', 'article', ['i1'], { comments: false, reactions: false, imageComments: false, imageReactions: false }), index);
       expect(allOff).toEqual({ feedback: { comments: false, reactions: false, imageComments: false, imageReactions: false }, reactions: [], comments: [], images: {} });
     });
+  });
+});
+
+describe('applyInvite', () => {
+  const CODE_A = 'a'.repeat(32);
+  const CODE_B = 'b'.repeat(32);
+  const NOW = '2027-01-10T00:00:00.000Z';
+  const anna = { personKey: 'anna', linkCode: CODE_A };
+
+  it('reopens an expired link, so the mailed url works', () => {
+    const other = { personKey: 'ben', linkCode: CODE_B, expiresAt: '2027-01-01T00:00:00.000Z' };
+    const result = applyInvite([{ ...anna, expiresAt: '2027-01-01T00:00:00.000Z' }, other], 'anna', NOW, () => CODE_B);
+    expect(result.link).toEqual(anna);
+    expect(result.links).toEqual([anna, other]);
+  });
+
+  it('keeps an end date that is still ahead', () => {
+    const ahead = { ...anna, expiresAt: '2027-02-01T00:00:00.000Z' };
+    expect(applyInvite([ahead], 'anna', NOW, () => CODE_B).link).toEqual(ahead);
+  });
+
+  it('makes a new link when there is none or the old one was revoked', () => {
+    expect(applyInvite([], 'anna', NOW, () => CODE_B).link).toEqual({ personKey: 'anna', linkCode: CODE_B });
+    expect(applyInvite([{ ...anna, revokedAt: '2027-01-02T00:00:00.000Z' }], 'anna', NOW, () => CODE_B).links).toHaveLength(2);
   });
 });

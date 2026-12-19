@@ -111,7 +111,7 @@ const MAP_FIELDS = ['centerLatitude', 'centerLongitude', 'zoom', 'useCurrentLoca
           <!-- a press anywhere on the map (also to move it) shows its settings -->
           <div class="map" role="region" tabindex="0" [class.selected]="selected() === 'map'" [attr.aria-label]="t.map_editor_canvas_map()"
             (pointerdown)="select('map')" (focusin)="select('map')">
-            <okr-leaflet-map [view]="canvasView()" [fixedCenter]="fixedCenter()" [markers]="markers()" (viewChange)="onViewChange($event)" />
+            <okr-leaflet-map [layerSwitch]="false" [view]="canvasView()" [fixedCenter]="fixedCenter()" [markers]="markers()" (viewChange)="onViewChange($event)" />
             @if (showsLocate()) {
               <div class="locate">
                 <ion-button size="small" color="light" tabindex="-1"><ion-icon slot="start" src="{{ 'location' | svgIcon }}" aria-hidden="true" />{{ readerI18n.map_locate() }}</ion-button>
