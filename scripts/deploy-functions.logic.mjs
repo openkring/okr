@@ -363,26 +363,95 @@ export function planDeploy({ local, live, state, latestSecrets = {}, forced = []
 }
 
 /**
- * Functions a deploy ships the first time only when they are named. beforeSignIn is asked at every sign-in of every app: a
- * broken one locks everybody out, and it keeps one instance running, which costs money.
+ * Functions a deploy ships only when they are named, live or not. beforeSignIn is asked at every sign-in of every app: a
+ * broken one locks everybody out. Every deploy registers it with Firebase Auth, so an ordinary one would switch it on again
+ * after somebody switched it off in an emergency.
  */
 export const HELD_BACK = ['beforeSignIn'];
 
+export const isHeldBack = (name, forced) => HELD_BACK.includes(name) && !forced.includes(name);
 const isBlocking = (name, liveFn) => HELD_BACK.includes(name) || !!liveFn?.labels?.['deployment-blocking'];
+const namedDeploy = (names) => `FUNCTIONS_FORCE=1 pnpm run deploy:functions ${names.join(' ')}`;
 
 /**
- * The plan without the held back functions, which move to `heldBack`: neither named (`forced`) nor live yet. One whose live
- * state is not ACTIVE stays held back too: its first deploy may have failed, and only a person knows.
- * `gone`: blocking functions that are live but no longer in the source. Firebase Auth still calls them, so the run must stop.
+ * The plan without the held back functions: they are in none of its lists, so nothing is deployed, adopted or recorded for them.
+ * `heldBack`: those with something to deploy, { name, isLive, reasons }.
+ * `gone`: blocking functions that are live but no longer in the source. Firebase Auth may still call them, so the run must stop.
  */
 export function withoutHeldBack(plan, live, forced = []) {
-  const held = (name) => HELD_BACK.includes(name) && !forced.includes(name) && live[name]?.state !== 'ACTIVE';
+  const runs = (name) => !isHeldBack(name, forced);
   return {
     ...plan,
-    deploy: plan.deploy.filter((d) => !held(d.name)),
-    heldBack: plan.deploy.map((d) => d.name).filter(held),
+    deploy: plan.deploy.filter((d) => runs(d.name)),
+    skip: plan.skip.filter((d) => runs(d.name)),
+    migrate: plan.migrate.filter(runs),
+    heldBack: plan.deploy.filter((d) => !runs(d.name))
+      .map(({ name, reasons }) => ({ name, isLive: !!live[name], reasons: reasons.filter((r) => r !== '--all') }))
+      .filter((d) => d.reasons.length),
     gone: plan.orphans.filter((name) => isBlocking(name, live[name])),
   };
+}
+
+/** One line about the held back functions, '' when there is nothing to say. */
+export function heldBackLine({ heldBack }) {
+  if (!heldBack.length) return '';
+  const what = heldBack.map(({ name, isLive, reasons }) => `${name} (${isLive ? `live, a changed version waits (${reasons.join(', ')})` : 'never deployed'})`);
+  return `Held back, deployed only when named: ${what.join(', ')} — ${namedDeploy(heldBack.map((d) => d.name))}`;
+}
+
+// ---- blocking functions: registered with Firebase Auth? -------------------------------------------------------------
+// firebase-tools first creates or updates the function, then writes its address into the Identity Platform config
+// (`blockingFunctions.triggers.<key>.functionUri`). When the second step fails the function is ACTIVE, but nobody asks it.
+
+/** The key of an endpoint's blocking trigger in that config (`beforeSignIn`), null for any other function. */
+export const authTriggerKey = (endpoint) => endpoint?.blockingTrigger?.eventType.split('.').pop() ?? null;
+
+/** 'on', 'off', 'other' (another address is registered) or 'unknown' (config null: it could not be read). */
+export function registrationOf(config, key, liveFn) {
+  if (!config) return 'unknown';
+  const uri = config.blockingFunctions?.triggers?.[key]?.functionUri;
+  if (!uri) return 'off';
+  return [liveFn?.serviceConfig?.uri, liveFn?.url].includes(uri) ? 'on' : 'other';
+}
+
+const REGISTRATION = {
+  on: 'it is registered with Firebase Auth, but the deploy reported an error or its revision is not new',
+  off: 'it is not registered with Firebase Auth, which does not ask it',
+  other: 'Firebase Auth has another address registered',
+  unknown: 'its registration with Firebase Auth could not be read',
+};
+
+/** Whether a function counts as deployed. A blocking one also needs a deploy call without an error and its registration. */
+export const confirmed = ({ liveFn, startIso, blocking, threw, registration }) =>
+  deployedSince(liveFn, startIso) && (!blocking || (!threw && registration === 'on'));
+
+/** Batches with every blocking function on its own, at the end: an error of another function must not count as its own. */
+export const deployGroups = (names, size, blocks) =>
+  [...batches(names.filter((n) => !blocks(n)), size), ...names.filter(blocks).map((n) => [n])];
+
+/** What to say before a blocking function is deployed, '' when there is nothing to say. */
+export function switchOnNotice(name, liveFn, registration) {
+  if (registration === 'unknown') return `${name}: ${REGISTRATION.unknown}. The deploy would not count as done; if somebody switched it off, the deploy switches it on again.`;
+  if (!liveFn || registration === 'on') return '';
+  return `${name}: live, but ${REGISTRATION[registration]}. Somebody may have switched it off on purpose: this deploy switches it on again.`;
+}
+
+/** The lines about what failed. `registrations`: { name: registration } of the blocking functions. */
+export function failureHints(failed, blocks, registrations) {
+  const others = failed.filter((n) => !blocks(n));
+  const lines = [];
+  if (others.length) {
+    lines.push(`✖ Still serving the previous revision: ${others.join(' ')}`,
+      '  Re-run `pnpm run deploy:functions` later — it picks up exactly these again (429 / europe-west6 CPU quota clear over time).');
+  }
+  for (const name of failed.filter(blocks)) {
+    lines.push(`✖ ${name}: not confirmed as deployed; ${REGISTRATION[registrations[name] ?? 'unknown']}. Nothing was recorded. Check:`,
+      '    - Is Identity Platform enabled for the project? Blocking functions need it (Firebase console › Authentication › Settings).',
+      '    - Is the function registered there under «Blocking functions»?',
+      '    - Can you still sign in to an app with email and password? If not, set the blocking function to «None» there at once.',
+      `  An ordinary re-run leaves it out. Run: ${namedDeploy([name])}`);
+  }
+  return lines;
 }
 
 /**

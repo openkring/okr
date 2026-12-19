@@ -400,8 +400,9 @@ export { securityDocumentWritten, securityJournalWritten, securityPersonWritten,
 export { securityMailJobCreated } from './security';
 // Cloud Audit Log entries from the log sink's topic `security-audit`: ransomware and infrastructure rules, client password and email changes (spec 1.228 Plan E)
 export { securityAudit } from './security';
-// BLOCKING: Firebase Auth asks it at every sign-in with email and password (spec 1.228 Plan F). The deploy holds it back until it is
-// named. Never remove this line while it is live: unregister it first (security/before-sign-in.ts). Straight from its file, so that no other security module can break its start.
+// BLOCKING: Firebase Auth asks it at every sign-in with email and password (spec 1.228 Plan F). It is deployed only
+// when it is named. Never remove this line while it is live: unregister it first (security/before-sign-in.ts).
+// Straight from its file, so that no other security module can break its start.
 export { beforeSignIn } from './security/before-sign-in';
 
 // task notifications

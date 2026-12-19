@@ -2,9 +2,11 @@
 // that ends in a custom token does not come through here: those functions ask sign-in-block.ts themselves.
 //
 // DANGER. Firebase waits for this function at every such sign-in of every app. An error, or no answer within 7 s, refuses the
-// sign-in. So everything that fails here lets the person in. Deleting the function while it is registered locks everybody out:
-// unregister it first (Firebase console › Authentication › Settings › Blocking functions). scripts/deploy-functions.mjs
-// deploys it the first time only when it is named, and stops when it is live but gone from the code.
+// sign-in. So everything that fails here lets the person in. Deleting the function in the Google Cloud
+// console or with gcloud while it is registered locks everybody out. `firebase functions:delete` unregisters it first, but rather
+// do it by hand: set it to «None» (Firebase console › Authentication › Settings › Blocking functions), sign in to check, delete.
+// scripts/deploy-functions.mjs deploys it only when it is named. An ordinary deploy never switches it on again, a named one
+// does. The script stops when the function is live but gone from the code.
 //
 // Firebase calls it after the password, and with a second factor after that one. A sign-in with an email link or another
 // provider comes here too and is treated alike. Anonymous sign-ins and custom tokens do not.

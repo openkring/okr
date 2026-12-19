@@ -35,9 +35,10 @@
 // redeploys the functions that read it. A value the live functions have and this deploy lacks stops it, unless --without-security-values
 // is given: without it the detection would go quiet with nothing but a warning far up in the output.
 //
-// HELD BACK. beforeSignIn is asked by Firebase Auth at every sign-in with email and password, so its first deploy happens only when
-// it is named, never with --all. When a blocking function is live but gone from the source the run stops: deleting it while it is
-// registered locks every user out.
+// HELD BACK. beforeSignIn is asked by Firebase Auth at every sign-in with email and password, so it is deployed only when it is
+// named, live or not, never with --all: a deploy registers it, and would switch it on again after an emergency. It counts as
+// deployed only when its registration is confirmed. When a blocking function is live but gone from the source the run stops:
+// deleting it while it is registered locks every user out.
 //
 // Usage:
 //   node scripts/deploy-functions.mjs                # deploy the CHANGED functions
@@ -62,8 +63,8 @@ import { transformSync } from 'esbuild';
 import { readManifest, splitFunctions } from './split-functions.mjs';
 import { openWindowSafe } from './security-window.mjs';
 import { deployMinutes } from './security-window.logic.mjs';
-import { adoptable, batches, priorParamLists, sharedParams, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
-  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, HELD_BACK, withoutHeldBack, parseExports, lostSecurityValues, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+import { adoptable, priorParamLists, sharedParams, closure, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, HELD_BACK, withoutHeldBack, heldBackLine, isHeldBack, authTriggerKey, registrationOf, confirmed, deployGroups, switchOnNotice, failureHints, parseExports, lostSecurityValues, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -192,6 +193,16 @@ async function latestSecretVersions(names) {
   return out;
 }
 
+/** The blocking functions registered with Firebase Auth, null when they cannot be read. Only these fields: the config holds keys. */
+async function readAuthConfig() {
+  try {
+    return await gapi(`https://identitytoolkit.googleapis.com/admin/v2/projects/${PROJECT}/config?fields=blockingFunctions.triggers`);
+  } catch (e) {
+    console.warn(`  ⚠ ${e.message}`);
+    return null;
+  }
+}
+
 // ---- 1. Build, pin, prune ----------------------------------------------------------------------
 run('pnpm', ['run', 'build:functions']);
 // The metafile (apps/functions/project.json "metafile": true) must not ship to Cloud Build.
@@ -318,7 +329,7 @@ for (const [name, endpoint] of Object.entries(manifest.endpoints)) {
   closures[name] = r.files;
   packagesOf[name] = functionPackages({ files: r.files, externals: r.externals, versionOf, bundledVersionOf });
   const usesEnv = usesSecurityEnv([...r.files].filter((f) => f.includes('/security/')).map(readFile));
-  if (usesEnv) securityReaders.push(name);
+  if (usesEnv && !isHeldBack(name, named)) securityReaders.push(name); // a held back one must not stop the others
   local[name] = functionHash({ files: r.files, externals: r.externals, endpoint: withSecurityEnv(endpoint, security.values, usesEnv), globalHash, fileHash, versionOf });
 }
 if (unresolved.length) console.warn(`  ⚠ ${unresolved.length} function(s) not traced to their file, hashed over the whole bundle: ${unresolved.join(', ')}`);
@@ -340,8 +351,8 @@ const plan = withoutHeldBack(planDeploy({ local, live, state, latestSecrets, for
 // Before anything is written or deployed.
 if (plan.gone.length) {
   abort([
-    `${plan.gone.join(', ')}: live, but no longer in the source. Firebase Auth still asks this function at every sign-in.`,
-    '  Nothing was deployed or deleted. Deleting it now would lock every user of every app out. Either restore the code, or:',
+    `${plan.gone.join(', ')}: live, but no longer in the source. Firebase Auth may still ask this function at every sign-in.`,
+    '  Nothing was deployed or deleted. Deleting it while it is registered locks every user of every app out. Either restore the code, or:',
     '    1. Firebase console › Authentication › Settings › Blocking functions: set it to «None» and save.',
     '    2. Sign in to an app with email and password to check.',
     `    3. firebase functions:delete ${plan.gone.join(' ')} --region=europe-west6`,
@@ -415,7 +426,17 @@ for (const [why, list] of Object.entries(byReason)) {
     console.log(`    ${name}${files.length ? `  ← ${shown}${files.length > 3 && !VERBOSE ? ` +${files.length - 3}` : ''}` : ''}`);
   }
 }
-if (plan.heldBack.length) console.log(`\n  Held back, not deployed (asked at every sign-in; only when named): ${plan.heldBack.map((n) => `${n}${live[n] ? ` (live state ${live[n].state})` : ''}`).join(', ')} — FUNCTIONS_FORCE=1 pnpm run deploy:functions ${plan.heldBack.join(' ')}`);
+const held = named.length ? '' : heldBackLine(plan);
+if (held) console.log(`\n  ${held}`);
+const blocks = (name) => !!authTriggerKey(manifest.endpoints[name]);
+const toRegister = plan.deploy.map((d) => d.name).filter(blocks);
+if (toRegister.length) {
+  const config = await readAuthConfig();
+  for (const n of toRegister) {
+    const notice = switchOnNotice(n, live[n], registrationOf(config, authTriggerKey(manifest.endpoints[n]), live[n]));
+    if (notice) console.warn(`\n  ⚠ ${notice}`);
+  }
+}
 if (plan.orphans.length) console.log(`\n  Live but no longer in the source (not deleted — firebase functions:delete <name> --region=europe-west6):\n    ${plan.orphans.join(', ')}`);
 
 warnSecurityEnv(); // again: the first warning is far up by now
@@ -424,7 +445,7 @@ const staleState = staleStateNames(Object.keys(state), Object.keys(local), Objec
 if (DRY) {
   if (staleState.length) console.log(`\n${staleState.length} record(s) of removed functions would be deleted: ${staleState.join(', ')}`);
   const distinct = new Set(Object.values(packagesOf).flat().map((p) => `${p.name}@${p.version}`));
-  console.log(`\n${Object.keys(packagesOf).length - plan.heldBack.length} package lists would be recorded (${distinct.size} distinct packages)`);
+  console.log(`\n${Object.keys(packagesOf).filter((n) => !isHeldBack(n, named)).length} package lists would be recorded (${distinct.size} distinct packages)`);
   console.log('\n(dry run — nothing deployed)');
   process.exit(0);
 }
@@ -491,17 +512,24 @@ if (targets.some((t) => SELFTEST_SECRET_USERS.includes(t))) {
 const retrying = new Set(Object.entries(manifest.endpoints).filter(([, e]) => e.eventTrigger?.retry).map(([n]) => n));
 const ok = new Set();
 const errors = {};
+const registrations = {};
 async function deployRound(names, size, pause, label) {
-  const groups = batches(names, size);
+  const groups = deployGroups(names, size, blocks);
   for (const [i, group] of groups.entries()) {
-    await refreshWindow(names.length - i * size, size, pause);
+    await refreshWindow(groups.slice(i).flat().length, size, pause);
     const force = process.env.FUNCTIONS_FORCE === '1' || group.some((n) => retrying.has(n)) ? ['--force'] : [];
     const start = new Date().toISOString();
     console.log(`\n${label} ${i + 1}/${groups.length}: ${group.join(', ')}${force.length ? ' (--force)' : ''}`);
-    try { run('firebase', ['deploy', '--only', group.map((n) => `functions:${n}`).join(','), ...force]); } catch (e) { errors[group.join()] = e.message; }
+    let threw = false;
+    try { run('firebase', ['deploy', '--only', group.map((n) => `functions:${n}`).join(','), ...force]); } catch (e) { threw = true; errors[group.join()] = e.message; }
     const now = await listLive();
     const done = {};
-    for (const n of group) if (deployedSince(now[n], start)) { ok.add(n); done[n] = record(n, now[n]); }
+    const config = group.some(blocks) ? await readAuthConfig() : null;
+    for (const n of group) {
+      const blocking = blocks(n);
+      if (blocking) registrations[n] = registrationOf(config, authTriggerKey(manifest.endpoints[n]), now[n]);
+      if (confirmed({ liveFn: now[n], startIso: start, blocking, threw, registration: registrations[n] })) { ok.add(n); done[n] = record(n, now[n]); }
+    }
     if (Object.keys(done).length) await writeState(done);
     console.log(`  → ${Object.keys(done).length}/${group.length} updated`);
     if (i < groups.length - 1 && pause) await sleep(pause);
@@ -511,7 +539,8 @@ async function deployRound(names, size, pause, label) {
 console.log(`\nDeploying ${targets.length} function(s) in batches of ${BATCH} (buildpack pnpm@${pin})…`);
 await deployRound(targets, BATCH, PAUSE, 'Batch');
 for (let round = 1; round <= 2; round++) {
-  const failed = targets.filter((n) => !ok.has(n));
+  // never a blocking function: somebody may have switched it off in the meantime, and a retry would switch it on again
+  const failed = targets.filter((n) => !ok.has(n) && !blocks(n));
   if (!failed.length) break;
   console.log(`\n${failed.length} function(s) not updated — retry ${round}/2 in batches of 12 after 90 s…`);
   await sleep(90);
@@ -523,8 +552,7 @@ const failed = targets.filter((n) => !ok.has(n));
 console.log(`\n=== Functions deploy: ${ok.size} updated, ${failed.length} failed, ${plan.skip.length} unchanged (skipped) ===`);
 for (const n of targets) console.log(`  ${ok.has(n) ? '✔' : '✖'} ${n}`);
 if (failed.length) {
-  console.log(`\n✖ Still serving the previous revision: ${failed.join(' ')}`);
-  console.log('  Re-run `pnpm run deploy:functions` later — it picks up exactly these again (429 / europe-west6 CPU quota clear over time).');
+  console.log(`\n${failureHints(failed, blocks, registrations).join('\n')}`);
 }
 
 // Receiver self-test (spec 1.143) when the deploy touched the webhook path.
