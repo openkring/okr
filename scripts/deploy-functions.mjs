@@ -40,12 +40,19 @@
 // deployed only when its registration is confirmed. When a blocking function is live but gone from the source the run stops:
 // deleting it while it is registered locks every user out.
 //
+// STOPS BEFORE ANYTHING IS DEPLOYED. (1) The checkout lacks commits of the live functions (an old worktree): the deploy would
+// take live code back; --allow-older does it on purpose. (2) A secret of the source has no enabled version: firebase-tools
+// would ask for a value in the middle of the run, and Ctrl+C there only ended the batch (2026-12-19). firebase runs with
+// --non-interactive, so it never asks: what it would ask is an error of that batch (a higher minimum bill needs
+// FUNCTIONS_FORCE=1), and Ctrl+C always ends the whole run.
+//
 // Usage:
 //   node scripts/deploy-functions.mjs                # deploy the CHANGED functions
 //   node scripts/deploy-functions.mjs --dry-run      # list what would deploy and why; deploy nothing
 //   node scripts/deploy-functions.mjs fnA fnB        # deploy these (plus nothing else), always
 //   node scripts/deploy-functions.mjs --all          # deploy every function
 //   node scripts/deploy-functions.mjs --without-security-values   # the security values were removed on purpose
+//   node scripts/deploy-functions.mjs --allow-older   # go back to an older commit on purpose
 //   node scripts/deploy-functions.mjs --adopt        # record functions without a record as current when
 //                                                    # their live revision is newer than every commit to
 //                                                    # their sources (bootstrap); deploy the rest
@@ -64,7 +71,7 @@ import { readManifest, splitFunctions } from './split-functions.mjs';
 import { openWindowSafe } from './security-window.mjs';
 import { deployMinutes } from './security-window.logic.mjs';
 import { adoptable, priorParamLists, sharedParams, closure, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
-  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, HELD_BACK, withoutHeldBack, heldBackLine, isHeldBack, authTriggerKey, registrationOf, confirmed, deployGroups, switchOnNotice, failureHints, parseExports, lostSecurityValues, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, HELD_BACK, withoutHeldBack, heldBackLine, isHeldBack, authTriggerKey, registrationOf, confirmed, deployGroups, switchOnNotice, failureHints, parseExports, lostSecurityValues, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv, olderThanLive, olderThanLiveText, neededSecrets, interrupted } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -89,7 +96,8 @@ const ALL = flag('--all');
 const ADOPT = flag('--adopt');
 const VERBOSE = flag('--verbose');
 const WITHOUT_SECURITY = flag('--without-security-values');
-const unknown = argv.filter((a) => a.startsWith('--') && !['--dry-run', '--all', '--adopt', '--verbose', '--without-security-values'].includes(a));
+const ALLOW_OLDER = flag('--allow-older');
+const unknown = argv.filter((a) => a.startsWith('--') && !['--dry-run', '--all', '--adopt', '--verbose', '--without-security-values', '--allow-older'].includes(a));
 if (unknown.length) abort(`Unbekannte Option: ${unknown.join(' ')}`);
 const named = argv.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(',')).map((s) => s.trim()).filter(Boolean);
 const BATCH = Number(process.env.FUNCTIONS_BATCH || 20);
@@ -141,7 +149,7 @@ async function gapi(url, init = {}) {
     fresh = res.status === 401;
     if (fresh && attempt < GAPI_ATTEMPTS) continue;
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`${what} → ${res.status} ${body.error?.message ?? ''}`);
+    if (!res.ok) throw Object.assign(new Error(`${what} → ${res.status} ${body.error?.message ?? ''}`), { status: res.status });
     return body;
   }
 }
@@ -191,6 +199,21 @@ async function latestSecretVersions(names) {
     } catch (e) { console.warn(`  ⚠ secret ${n}: ${e.message}`); }
   }));
   return out;
+}
+
+/** The secrets without an enabled latest version. One that cannot be read (no permission, network) only warns. */
+async function secretsWithoutValue(names) {
+  const out = await Promise.all(names.map(async (n) => {
+    try {
+      const v = await gapi(`https://secretmanager.googleapis.com/v1/projects/${PROJECT}/secrets/${n}/versions/latest`);
+      return v.state === 'ENABLED' ? null : n;
+    } catch (e) {
+      if (e.status === 404) return n;
+      console.warn(`  ⚠ secret ${n}: ${e.message}`);
+      return null;
+    }
+  }));
+  return out.filter(Boolean).sort();
 }
 
 /** The blocking functions registered with Firebase Auth, null when they cannot be read. Only these fields: the config holds keys. */
@@ -362,6 +385,29 @@ if (plan.gone.length) {
 if (named.length) plan.deploy = plan.deploy.filter((d) => named.includes(d.name));
 
 const head = capture('git', ['rev-parse', 'HEAD']).trim();
+
+// Stops before anything is written or deployed; a dry run only says so.
+const stop = (msg) => { if (!DRY) abort(msg); console.warn(`\n  ⚠ ${msg}\n  The real deploy stops here.`); };
+// Commits by content (--cherry-pick): a commit that was rebased since its deploy is not missing.
+const missingCommits = (commit) => {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${commit}^{commit}`], { cwd: repoRoot, stdio: 'ignore' });
+  } catch { return null; }
+  return capture('git', ['log', '--cherry-pick', '--right-only', '--no-merges', '--format=%h %s', `HEAD...${commit}`, '--', 'apps/functions', 'libs', 'pnpm-lock.yaml']).split('\n').filter(Boolean);
+};
+if (!ALLOW_OLDER) {
+  const older = olderThanLive({ deploy: plan.deploy, state, missing: missingCommits });
+  if (older.length) stop(olderThanLiveText(older, head));
+}
+const bound = neededSecrets(manifest);
+const withoutValue = plan.deploy.length ? await secretsWithoutValue(Object.keys(bound)) : [];
+if (withoutValue.length) {
+  stop([
+    'Nothing was deployed: these secrets have no value yet. Check in the plan of the feature which value belongs there, never invent one.',
+    ...withoutValue.map((n) => `  firebase functions:secrets:set ${n} --project ${PROJECT}${bound[n].length ? `   # for ${bound[n].slice(0, 5).join(', ')}${bound[n].length > 5 ? ` and ${bound[n].length - 5} more` : ''}` : ''}`),
+  ].join('\n'));
+}
+
 const dirtyFiles = new Set(capture('git', ['status', '--porcelain', '--untracked-files=all']).split('\n').filter(Boolean).map((l) => l.slice(3).split(' -> ').pop()));
 const record = (name, liveFn, extra = {}) => ({
   ...local[name], fbHash: liveFn.labels?.['firebase-functions-hash'], updateTime: liveFn.updateTime, commit: head,
@@ -491,7 +537,10 @@ await refreshWindow(plan.deploy.length, BATCH, PAUSE);
 // ---- 4. Canary (only when trying a pin other than the last-verified one) -------------------------
 if (pin !== verified) {
   console.log(`\n⚠ Trying buildpack pnpm pin ${verified} → ${pin}. Canary-deploying '${canary}' to verify the buildpack…`);
-  try { run('firebase', ['deploy', '--only', `functions:${canary}`]); } catch { abort(upgradeFailedHelp('Canary build')); }
+  try { run('firebase', ['deploy', '--non-interactive', '--only', `functions:${canary}`]); } catch (e) {
+    if (interrupted(e)) process.exit(130);
+    abort(upgradeFailedHelp('Canary build'));
+  }
   writeFileSync(verifiedPath, JSON.stringify({ pnpm: pin, _comment: JSON.parse(readFileSync(verifiedPath, 'utf8'))._comment }, null, 2) + '\n');
   console.log(`\n✔ Canary passed. Recorded pnpm@${pin} as verified — commit scripts/functions-pnpm-verified.json.`);
 }
@@ -521,7 +570,11 @@ async function deployRound(names, size, pause, label) {
     const start = new Date().toISOString();
     console.log(`\n${label} ${i + 1}/${groups.length}: ${group.join(', ')}${force.length ? ' (--force)' : ''}`);
     let threw = false;
-    try { run('firebase', ['deploy', '--only', group.map((n) => `functions:${n}`).join(','), ...force]); } catch (e) { threw = true; errors[group.join()] = e.message; }
+    try { run('firebase', ['deploy', '--non-interactive', '--only', group.map((n) => `functions:${n}`).join(','), ...force]); } catch (e) {
+      if (interrupted(e)) { console.error('\n✖ Stopped. What this batch already sent may still go live; the next run picks it up.'); process.exit(130); }
+      threw = true;
+      errors[group.join()] = e.message;
+    }
     const now = await listLive();
     const done = {};
     const config = group.some(blocks) ? await readAuthConfig() : null;

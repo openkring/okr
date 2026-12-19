@@ -470,6 +470,53 @@ export function adoptable({ updateTime, files, lastChange, dirty }) {
   return new Date(updateTime).getTime() > newest;
 }
 
+// ---- stops before anything is deployed -------------------------------------------------------------------------------
+
+/**
+ * The live code this deploy would take back: functions to deploy whose recorded commit has commits that HEAD lacks.
+ *   missing(commit) → the commits (one line each) that touch function sources and are not in HEAD; null: commit unknown here.
+ * → [{ commit, names, commits }], the most functions first. Empty: HEAD holds everything that is live.
+ */
+export function olderThanLive({ deploy, state, missing }) {
+  const byCommit = new Map();
+  for (const { name } of deploy) {
+    const commit = state[name]?.commit;
+    if (commit) byCommit.set(commit, [...(byCommit.get(commit) ?? []), name]);
+  }
+  return [...byCommit]
+    .map(([commit, names]) => ({ commit, names, commits: missing(commit) }))
+    .filter(({ commits }) => commits === null || commits.length)
+    .sort((a, b) => b.names.length - a.names.length);
+}
+
+/** What to say about them. */
+export function olderThanLiveText(older, head) {
+  const short = (list, n) => `${list.slice(0, n).join(', ')}${list.length > n ? ` and ${list.length - n} more` : ''}`;
+  return [
+    `This checkout (${head.slice(0, 9)}) is older than what is live, or on another branch. The deploy would take live code back:`,
+    ...older.flatMap(({ commit, names, commits }) => [
+      `  ${names.length} function(s) run ${commit.slice(0, 9)}: ${short(names, 5)}`,
+      ...(commits === null
+        ? ['    This commit is unknown here: run `git fetch`, or it was never pushed.']
+        : [...commits.slice(0, 5).map((c) => `    not in this checkout: ${c}`), ...(commits.length > 5 ? [`    … and ${commits.length - 5} more`] : [])]),
+    ]),
+    '  Update the checkout (git pull) and run this again. Only to go back on purpose: --allow-older.',
+  ].join('\n');
+}
+
+/**
+ * The secrets a deploy needs: { NAME: [function that binds it, …] }. Every one of the source, not only those of the functions
+ * to deploy: firebase-tools asks for each secret param without a value in every call, whatever --only names.
+ */
+export function neededSecrets({ params = [], endpoints }) {
+  const out = Object.fromEntries(params.filter((p) => p.type === 'secret').map((p) => [p.name, []]));
+  for (const name of Object.keys(endpoints)) for (const { key, secret } of endpoints[name]?.secretEnvironmentVariables ?? []) (out[secret ?? key] ??= []).push(name);
+  return out;
+}
+
+/** Whether a firebase call ended because somebody stopped it (Ctrl+C, kill): then the run stops too, instead of going on with the next batch. */
+export const interrupted = (e) => ['SIGINT', 'SIGTERM'].includes(e?.signal) || [130, 143].includes(e?.status);
+
 /** Split names into batches of `size`. */
 export const batches = (names, size) => Array.from({ length: Math.ceil(names.length / size) }, (_, i) => names.slice(i * size, (i + 1) * size));
 

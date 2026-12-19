@@ -252,9 +252,9 @@ test('ROW_SPECS cover exactly the hub rows and equal the catalogue line', () => 
 });
 
 test('HUB_ROWS is a subsequence of the catalogue aocMenuParent children', () => {
-  const start = CATALOGUE.indexOf('aocMenuParent([');
+  // Other blocks may co-declare the shared parent with rows of their own (1.198): take the declaration that holds the hub.
+  const start = CATALOGUE.lastIndexOf('aocMenuParent([', CATALOGUE.indexOf(`{ key: '${HUB_ROWS[0]}'`));
   assert.ok(start >= 0);
-  assert.equal(CATALOGUE.indexOf('aocMenuParent([', start + 1), -1, 'one aocMenuParent declaration');
   const end = CATALOGUE.indexOf('\n    ]),', start);
   const keys = [...CATALOGUE.slice(start, end).matchAll(/\{ key: '([^']+)'/g)].map((m) => m[1]);
   let at = -1;

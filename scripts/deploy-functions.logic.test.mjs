@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundledPackage, priorParamLists, sharedParams, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
-  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, findSecurityEnv, lostSecurityValues, securityEnv, usesSecurityEnv, withSecurityEnv, HELD_BACK, withoutHeldBack, heldBackLine, isHeldBack, authTriggerKey, registrationOf, confirmed, deployGroups, switchOnNotice, failureHints } from './deploy-functions.logic.mjs';
+  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, findSecurityEnv, lostSecurityValues, securityEnv, usesSecurityEnv, withSecurityEnv, HELD_BACK, withoutHeldBack, heldBackLine, isHeldBack, authTriggerKey, registrationOf, confirmed, deployGroups, switchOnNotice, failureHints, olderThanLive, olderThanLiveText, neededSecrets, interrupted } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
 
@@ -466,4 +466,34 @@ test('failureHints: what to check and which command to run again', () => {
   assert.doesNotMatch(only, /picks up exactly these|previous revision/);
   assert.match(only, /could not be read/);
   assert.doesNotMatch(failureHints(['a'], () => false, {}).join('\n'), /Identity Platform/);
+});
+
+test('olderThanLive names the live commits this checkout lacks, only for functions to deploy', () => {
+  const state = { a: { commit: 'new' }, b: { commit: 'new' }, c: { commit: 'merged' }, d: { commit: 'gone' }, skipped: { commit: 'new' } };
+  const missing = (c) => ({ new: ['abc1 fix'], merged: [], gone: null })[c];
+  const older = olderThanLive({ deploy: ['d', 'a', 'b', 'c', 'neverDeployed'].map((name) => ({ name })), state, missing });
+  assert.deepEqual(older, [{ commit: 'new', names: ['a', 'b'], commits: ['abc1 fix'] }, { commit: 'gone', names: ['d'], commits: null }]);
+  assert.deepEqual(olderThanLive({ deploy: [{ name: 'c' }], state, missing }), []);
+});
+
+test('olderThanLiveText shortens long lists and names the way out', () => {
+  const names = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'];
+  const text = olderThanLiveText([{ commit: '1234567890ab', names, commits: names.map((n) => `sha ${n}`) }, { commit: 'ffffffffffff', names: ['x'], commits: null }], 'abcdef0123456');
+  assert.match(text, /checkout \(abcdef012\)/);
+  assert.match(text, /7 function\(s\) run 123456789: f1, f2, f3, f4, f5 and 2 more/);
+  assert.match(text, /… and 2 more/);
+  assert.match(text, /unknown here/);
+  assert.match(text, /--allow-older/);
+});
+
+test('neededSecrets holds every secret of the source with the functions that bind it', () => {
+  const endpoints = { a: { secretEnvironmentVariables: [{ key: 'K1' }, { key: 'K2', secret: 'OTHER' }] }, b: { secretEnvironmentVariables: [{ key: 'K1' }] }, c: {} };
+  const params = [{ type: 'secret', name: 'K1' }, { type: 'secret', name: 'UNBOUND' }, { type: 'string', name: 'TEXT' }];
+  assert.deepEqual(neededSecrets({ params, endpoints }), { K1: ['a', 'b'], UNBOUND: [], OTHER: ['a'] });
+  assert.deepEqual(neededSecrets({ endpoints: { c: {} } }), {});
+});
+
+test('interrupted tells a stopped firebase call from a failed one', () => {
+  for (const e of [{ signal: 'SIGINT' }, { signal: 'SIGTERM' }, { status: 130 }, { status: 143 }]) assert.equal(interrupted(e), true);
+  for (const e of [{ status: 1, signal: null }, { status: 2 }, undefined]) assert.equal(interrupted(e), false);
 });
