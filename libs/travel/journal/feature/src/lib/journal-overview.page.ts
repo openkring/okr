@@ -9,7 +9,7 @@ import { TerrainElevationService } from '@okr/mobility-tracker-data-access';
 import { ENV } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { MapView, RouteLegIcon, RouteMap, RouteOverlay, RoutePin, RoutePlanStop } from '@okr/shared-ui';
+import { googleAttributionOf, MapView, RouteLegIcon, RouteMap, RouteOverlay, RoutePin, RoutePlanStop } from '@okr/shared-ui';
 import { FootprintEditModal, JournalPlanEditModal, openJournalIceberg } from '@okr/travel-journal-ui';
 import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
@@ -19,7 +19,7 @@ import {
 } from '@okr/travel-journal-util';
 import { Browser } from '@capacitor/browser';
 
-import { googleAttributionOf, routeBaseLayers } from './journal-base-layers';
+import { routeBaseLayers } from './journal-base-layers';
 import { editJournal } from './journal-edit-open';
 import { JournalGuestsSheet } from './journal-guests';
 import { openPeopleModal } from './journal-people.modal';

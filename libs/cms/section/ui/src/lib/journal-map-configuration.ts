@@ -38,6 +38,7 @@ import { coerceBoolean } from '@okr/shared-util-core';
             <ion-col size="12">
               <okr-checkbox [i18n]="showRouteI18n()" [checked]="showRoute()" (checkedChange)="onShowRouteChange($event)"
                 [toggle]="true" [showHelper]="true" [readOnly]="isReadOnly()" />
+              <okr-error-note [errors]="errorsFor('showRoute')" />
             </ion-col>
           </ion-row>
         </ion-grid>

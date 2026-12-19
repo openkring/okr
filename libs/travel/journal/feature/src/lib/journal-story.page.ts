@@ -620,6 +620,8 @@ export class JournalStoryPage {
           fallbackBaseId: base?.fallbackBaseId, layerSwitch: i18n.layer_switch(), noPosition: i18n.map_no_position(),
         };
       },
+      googleAttribution: this.googleFetch,
+      googleTileError: (type) => this.store.renewGoogle(type),
     };
   }
 

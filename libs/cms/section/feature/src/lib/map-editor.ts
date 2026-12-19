@@ -5,14 +5,15 @@ import { IonButton, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } f
 import { historyKey, PlainEditable } from '@okr/cms-article-feature';
 import { JOURNAL_SECTION_PANEL_FIELDS, JournalMapConfiguration, MapPanel, SECTION_PANEL_FIELDS, SectionPanel } from '@okr/cms-section-ui';
 import {
-  applyMapCanvasView, ARTICLE_EDITOR_I18N_KEYS, createHistory, journalMapView, mapEditableConfig, MAP_EDITOR_I18N_KEYS, MAP_READER_I18N_KEYS, mapPinsOf,
+  applyMapCanvasView, ARTICLE_EDITOR_I18N_KEYS, createHistory, JOURNAL_MAP_ZOOM_MAX, JOURNAL_MAP_ZOOM_MIN, journalMapView, journalModeSectionFields, mapEditableConfig,
+  MAP_EDITOR_I18N_KEYS, MAP_READER_I18N_KEYS, mapPinsOf,
   mapSectionValidations, mapShowsLocateButton, mapStartOf, record, redo, restErrors, SECTION_I18N_KEYS, undo, withMapZoom,
   type ArticlePreviewDevice, type EditorHistory, type MapEditorI18n, type MapReaderI18n, type MapView, type SectionErrors,
 } from '@okr/cms-section-util';
 import { I18nService } from '@okr/shared-i18n';
 import { CategoryListModel, isSameValue, LocationModel, MAP_CONFIG_SHAPE, MapConfig, MapSection, SectionModel, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { ErrorNote, LeafletMap, MapMarker, EditorPanelWidth, PanelWidthToggle, RouteMap } from '@okr/shared-ui';
+import { ErrorNote, googleAttributionOf, LeafletMap, MapMarker, EditorPanelWidth, PanelWidthToggle, RouteMap, type MapView as RouteMapView } from '@okr/shared-ui';
 
 import type { JournalEditContext } from './journal-edit-context';
 
@@ -22,8 +23,8 @@ const DEVICES: readonly Device[] = ['mobile', 'tablet', 'desktop'];
 const DEVICE_WIDTHS: Record<Device, string> = { mobile: '390px', tablet: '768px', desktop: '100%' };
 /** the error names the map panel shows at a field */
 const MAP_FIELDS = ['centerLatitude', 'centerLongitude', 'zoom', 'useCurrentLocationAsCenter', 'showLocateButton', 'locationKeys', 'pinFields', 'layer'];
-/** the same for the journal's map panel */
-const JOURNAL_MAP_FIELDS = ['zoom', 'layer'];
+/** the same for the journal's map panel: it shows every field the journal stores */
+const JOURNAL_MAP_FIELDS: readonly string[] = journalModeSectionFields('map');
 
 /**
  * The graphical editor of a map section, as the hero editor is one of a hero: a toolbar (devices, undo, redo), the map as readers see
@@ -127,8 +128,9 @@ const JOURNAL_MAP_FIELDS = ['zoom', 'layer'];
               @if (m.center || m.route.length > 0) {
                 <div class="map journal" role="region" tabindex="0" [class.selected]="selected() === 'map'" [attr.aria-label]="t.map_editor_canvas_map()"
                   (pointerdown)="select('map')" (focusin)="select('map')">
-                  <okr-route-map [route]="m.route" [pins]="m.pins" [center]="m.center" [zoom]="m.zoom" [keepCenter]="true" (zoomedByUser)="zoomTo($event)"
-                    [baseLayers]="m.baseLayers" [selectedBaseId]="m.selectedBaseId" (selectedBaseIdChange)="chooseLayer($event)" [layerSwitchLabel]="journalMapContext()?.layerSwitch ?? ''" />
+                  <okr-route-map [route]="m.route" [pins]="m.pins" [center]="m.center" [zoom]="m.zoom" [keepCenter]="true" [minZoom]="zoomMin" [maxZoom]="zoomMax" (zoomedByUser)="zoomTo($event)"
+                    [baseLayers]="m.baseLayers" [selectedBaseId]="m.selectedBaseId" (selectedBaseIdChange)="chooseLayer($event)" [layerSwitchLabel]="journalMapContext()?.layerSwitch ?? ''"
+                    [googleAttribution]="googleAttribution()" (viewChanged)="journalView.set($event)" (googleTileError)="journal()?.googleTileError?.($event)" />
                 </div>
               } @else {
                 <p class="no-position" role="button" tabindex="0" [attr.aria-pressed]="selected() === 'map'" (click)="select('map')" (keydown.enter)="select('map')">{{ journalMapContext()?.noPosition }}</p>
@@ -242,6 +244,18 @@ export class MapEditor {
     const context = this.journalMapContext();
     return context ? journalMapView(this.config(), context) : undefined;
   }, { equal: isSameValue });
+  /** the zooms the journal stores: the canvas shows no other one */
+  protected readonly zoomMin = JOURNAL_MAP_ZOOM_MIN;
+  protected readonly zoomMax = JOURNAL_MAP_ZOOM_MAX;
+  protected readonly journalView = signal<RouteMapView | undefined>(undefined);
+  /** undefined outside the journal, so nothing is fetched there */
+  private readonly journalGoogleType = computed(() => {
+    const map = this.journalMode() ? this.journalMap() : undefined;
+    return map?.baseLayers.find((layer) => layer.id === map.selectedBaseId)?.googleType;
+  });
+  /** the viewport copyright Google requires on its layers, as on the story page */
+  protected readonly googleAttribution = googleAttributionOf(this.journalGoogleType, this.journalView,
+    (bounds, zoom, type) => this.journal()?.googleAttribution?.(bounds, zoom, type) ?? Promise.resolve(''));
   protected readonly showsLocate = computed(() => mapShowsLocateButton(this.config()));
 
   // selection, devices

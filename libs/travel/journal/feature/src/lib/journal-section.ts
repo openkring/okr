@@ -6,11 +6,9 @@ import type { HeroOverlayText } from '@okr/cms-section-util';
 import { elevationProfile, ElevationPoint, hasRelief } from '@okr/mobility-tracker-util';
 import { TrackElevation, TrackElevationI18n, TrackMap, TrackMapPhoto, TrackMapTileSource } from '@okr/mobility-tracker-ui';
 import { AlbumSection, ArticleSection, HeroSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, SectionModel } from '@okr/shared-models';
-import { MapView, RouteBaseLayer, RouteMap, RoutePin, showImageSlider } from '@okr/shared-ui';
+import { googleAttributionOf, MapView, RouteBaseLayer, RouteMap, RoutePin, showImageSlider } from '@okr/shared-ui';
 import { JournalVideoBlock, VideoClip } from '@okr/travel-journal-ui';
 import { Bbox, TrackCopy, trackPointsOf } from '@okr/travel-journal-util';
-
-import { googleAttributionOf } from './journal-base-layers';
 
 type GoogleType = 'roadmap' | 'satellite';
 

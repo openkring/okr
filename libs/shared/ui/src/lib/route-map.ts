@@ -152,6 +152,9 @@ export class RouteMap {
   public readonly zoom = input<number | undefined>(undefined);
   /** Hold the map at `center`: a drag or zoom ends there again. Read when the map is created. */
   public readonly keepCenter = input(false);
+  /** Limits of the zoom within those of the layer shown: they narrow what it can draw, never widen it. Default: the layer's own. */
+  public readonly minZoom = input<number | undefined>(undefined);
+  public readonly maxZoom = input<number | undefined>(undefined);
   public readonly selectedKey = input<string | undefined>(undefined);
   /** One source or several stacked layers (e.g. an offline overview plus detail tiles from a higher zoom on). */
   public readonly tiles = input<TileSource | TileSource[] | undefined>(undefined);
@@ -354,10 +357,13 @@ export class RouteMap {
 
     // rebuild the tile layer only when the source changes — not on every data change (no flicker)
     // Google follows its native levels (beyond z16); every other source keeps the fixed limit
-    const maxZoom = this.selectedBase()?.googleType
+    const layerMaxZoom = this.selectedBase()?.googleType
       ? Math.min(GOOGLE_MAX_ZOOM, Math.max(DEFAULT_MAX_ZOOM, ...sources.map((t) => t.maxNativeZoom)))
       : DEFAULT_MAX_ZOOM;
-    const tilesKey = `${maxZoom}#` + sources.map((t) => `${t.kind ?? 'raster'}|${t.urlTemplate}|${t.minZoom ?? ''}|${t.minNativeZoom ?? ''}|${t.maxNativeZoom}|${t.bounds?.join(',') ?? ''}`).join(';');
+    // limits on the layers, not on the map: Leaflet's map options would replace the layer's own limit
+    const maxZoom = Math.min(layerMaxZoom, this.maxZoom() ?? layerMaxZoom);
+    const minZoom = this.minZoom();
+    const tilesKey = `${minZoom ?? ''}-${maxZoom}#` + sources.map((t) => `${t.kind ?? 'raster'}|${t.urlTemplate}|${t.minZoom ?? ''}|${t.minNativeZoom ?? ''}|${t.maxNativeZoom}|${t.bounds?.join(',') ?? ''}`).join(';');
     const needsVector = sources.some((t) => t.kind === 'vector');
     if (needsVector && !this.vectorLib) void this.loadVector(); // renders again once loaded
     if (tilesKey !== this.lastTilesKey && (!needsVector || this.vectorLib)) {
@@ -368,10 +374,14 @@ export class RouteMap {
         for (const layer of this.tileLayers) layer.remove();
         this.tileLayers = sources.map((t) => {
           const bounds = t.bounds ? Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) : undefined;
-          if (t.kind === 'vector' && this.vectorLib) return this.vectorLayer(this.vectorLib, t, bounds).addTo(map);
+          if (t.kind === 'vector' && this.vectorLib) {
+            const vector = this.vectorLayer(this.vectorLib, t, bounds);
+            if (minZoom !== undefined) vector.options.minZoom = minZoom;
+            return vector.addTo(map);
+          }
           const layer = this.rasterLayer(Lf, googleType !== undefined, t.urlTemplate, {
             maxNativeZoom: t.maxNativeZoom, maxZoom, attribution: t.attribution, errorTileUrl: TRANSPARENT_PNG,
-            ...(t.minZoom !== undefined ? { minZoom: t.minZoom } : {}),
+            ...(t.minZoom !== undefined || minZoom !== undefined ? { minZoom: Math.max(t.minZoom ?? 0, minZoom ?? 0) } : {}),
             ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
             ...(bounds ? { bounds } : {}),
           });

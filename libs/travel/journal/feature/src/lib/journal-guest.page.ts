@@ -10,7 +10,7 @@ import { GoogleMapType, GoogleTiles } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
-import { ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
+import { googleAttributionOf, ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
 import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, openJournalIceberg } from '@okr/travel-journal-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
@@ -21,7 +21,7 @@ import {
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
 
-import { googleAttributionOf, routeBaseLayers } from './journal-base-layers';
+import { routeBaseLayers } from './journal-base-layers';
 import {
   FeedbackReaction, FeedbackText, FeedbackThread, IMAGE_ACTION, imageBadgesOf, imageParentKey, ImageThread, JournalFeedback, openImageSheet,
   sectionImages, toggledReaction,
