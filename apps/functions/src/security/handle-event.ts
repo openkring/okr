@@ -189,7 +189,10 @@ async function loadEvent(eventKey: string): Promise<SecurityEventModel> {
 
 type EffectRequest = HandleSecurityEventRequest & { action: Exclude<HandleSecurityEventAction, 'verify'> };
 
-/** Carries out one action: its effect, the changes of the event and the history entry. */
+/**
+ * Carries out one action: its effect, the changes of the event and the history entry. Checks nothing itself: that the event
+ * names a user, that it is not the operator's own account and the step-up are checked by processSecurityEvent.
+ */
 async function perform(operator: string, req: EffectRequest, event: SecurityEventModel, activities?: HoldActivities): Promise<{ ok: true }> {
   const uid = String(event.uid ?? '');
   const now = new Date();

@@ -63,6 +63,17 @@ describe('vcardExport with a stale sign-in', () => {
     expect((await run(['p1', 'nope', 'foreign', 'old'], STALE)).recordCount).toBe(1);
   });
 
+  it('names the file after the one contact that is exported, however many were asked for', async () => {
+    expect((await run(['p1', 'p1', 'nope'], STALE)).filename).toBe('anna-muster.vcf');
+  });
+
+  it('logs the contacts really exported and how many were asked for, never what the client sent', async () => {
+    await run(['p1', 'p1/', 'nope', 'foreign', { text: 'x' }], STALE);
+    const [id] = db.ids('activities');
+    const payload = JSON.parse(String(db.dump(`activities/${id}`)?.['payload'])) as Record<string, unknown>;
+    expect(payload).toMatchObject({ targetIds: ['p1'], requestedCount: 5, recordCount: 1 });
+  });
+
   it('counts two contacts hidden between duplicates', async () => {
     await expect(run(['p1', 'p1', 'nope', 'p2'], STALE)).rejects.toMatchObject(reauth);
   });

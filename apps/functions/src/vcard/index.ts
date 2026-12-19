@@ -225,7 +225,7 @@ export const vcardExport = onSecureCall<VcardExportRequest>('vcardExport',
     const bytes = Buffer.byteLength(vcf, 'utf8');
     const recordCount = records.length;
     const ts = getTodayStr(DateFormat.StoreDateTime);
-    const filename = targetIds.length === 1 ? `${slugify(records[0].displayName)}.vcf` : `contacts-export-${getTodayStr(DateFormat.IsoDate)}.vcf`;
+    const filename = recordCount === 1 ? `${slugify(records[0].displayName)}.vcf` : `contacts-export-${getTodayStr(DateFormat.IsoDate)}.vcf`;
 
     // one activity entry per export operation (spec §9)
     await db.collection(ActivityCollection).add({
@@ -235,7 +235,9 @@ export const vcardExport = onSecureCall<VcardExportRequest>('vcardExport',
       scope: 'vcard',
       action: 'export',
       roleNeeded: 'admin',
-      payload: JSON.stringify({ actorId: uid, targetKind, targetIds, scope: effectiveScope, recordCount }),
+      payload: JSON.stringify({
+        actorId: uid, targetKind, targetIds: targets.map((t) => t.key), requestedCount: targetIds.length, scope: effectiveScope, recordCount,
+      }),
       index: `t:${ts} c:vcard a:export`,
       author: null,
       createdAt: FieldValue.serverTimestamp(),
