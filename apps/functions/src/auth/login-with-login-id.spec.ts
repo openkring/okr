@@ -86,12 +86,12 @@ vi.mock('../security/counters', async (importOriginal) => {
 import { createHash } from 'node:crypto';
 import { loginWithLoginId } from './login-with-login-id';
 
-const FLOOR = 900;
+const FLOOR = 2_000;
 const req = (data: Record<string, unknown>) => ({
   data, app: {}, rawRequest: { headers: { 'x-forwarded-for': '203.0.113.7', 'x-firebase-appcheck': 'tok', 'user-agent': 'UA' }, ip: '203.0.113.7' },
 }) as never;
 
-/** Runs the callable through its 900 ms floor; resolves to the value or the error. */
+/** Runs the callable through its floor; resolves to the value or the error. */
 async function call(data: Record<string, unknown>): Promise<{ value?: unknown; error?: { code: string; message: string } }> {
   const settled = loginWithLoginId.run(req(data)).then((value) => ({ value }), (error) => ({ error }));
   await vi.advanceTimersByTimeAsync(FLOOR + 100);
@@ -194,9 +194,9 @@ describe('loginWithLoginId: a blocked sign-in (spec 1.228, Plan F)', () => {
   }
 
   it.each([
-    ['everything is quick', 0, 0, 2_000],
-    ['the record is slow', 0, 900, 2_000],
-    ['the record hangs', 0, Infinity, 2_000],
+    ['everything is quick', 0, 0, FLOOR],
+    ['the record is slow', 0, 900, FLOOR],
+    ['the record hangs', 0, Infinity, FLOOR],
     ['the country is slow', 1_500, 900, 2_500],
     ['the country takes almost the whole budget', 2_900, 900, 3_900],
   ])('right and wrong password: same error, same throttle, same time, when %s', async (_name, blockMs, recordMs, at) => {
@@ -218,7 +218,7 @@ describe('loginWithLoginId: a blocked sign-in (spec 1.228, Plan F)', () => {
   it('a failing throttle answers alike too', async () => {
     state.db = { collection: (n: string) => db.collection(n), runTransaction: () => Promise.reject(new Error('busy')) };
     const right = await attempt('right');
-    expect(right).toMatchObject({ at: 2_000, error: { code: 'unauthenticated' } });
+    expect(right).toMatchObject({ at: FLOOR, error: { code: 'unauthenticated' } });
     expect(await attempt('wrong')).toEqual(right);
   });
 
@@ -243,7 +243,7 @@ describe('loginWithLoginId: a blocked sign-in (spec 1.228, Plan F)', () => {
   });
 });
 
-describe('loginWithLoginId: a slow counter never delays the answer', () => {
+describe('loginWithLoginId: when a failure is answered', () => {
   /** The virtual time at which the call settles, in ms after the start. */
   async function settlesAt(data: Record<string, unknown>): Promise<number> {
     let at = -1;
@@ -254,7 +254,22 @@ describe('loginWithLoginId: a slow counter never delays the answer', () => {
     return at;
   }
 
-  it('a known and an unknown name both answer at the floor', async () => {
+  it('every failure answers at the same time, whoever the name belongs to', async () => {
+    const at: Record<string, number> = {};
+    at['unknown name'] = await settlesAt(login('berta'));
+    at['name that breaks the pattern'] = await settlesAt(login('a b!'));
+    at['ordinary account, wrong password'] = await settlesAt(login('anna'));
+    state.user = { uid: 'uid-anna', data: { tenants: ['scs'], roles: { admin: true } } };
+    at['admin, wrong password'] = await settlesAt(login('anna'));
+    state.blocked = true;
+    at['blocked admin, wrong password'] = await settlesAt(login('anna'));
+    at['blocked admin, right password'] = await settlesAt(login('anna', 'right'));
+    db.seed(`login-throttle/${throttleId('anna')}`, { failures: 5, lockedUntil: Date.now() + 60_000 });
+    at['locked'] = await settlesAt(login('anna', 'right'));
+    expect(at).toEqual(Object.fromEntries(Object.keys(at).map((who) => [who, FLOOR])));
+  });
+
+  it('a known and an unknown name both answer at the floor, also when the counter hangs', async () => {
     state.hang = true;
     expect(await settlesAt(login('anna'))).toBe(FLOOR);
     expect(await settlesAt(login('berta'))).toBe(FLOOR);

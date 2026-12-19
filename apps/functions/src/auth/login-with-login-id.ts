@@ -30,16 +30,13 @@ const CF_NAME = 'loginWithLoginId';
 // every .env file is git-ignored and dist/apps/functions is rebuilt on every deploy, so a defineString
 // param has nowhere to persist and would prompt on every unrelated functions deploy.
 export const WEB_API_KEY = defineSecret('IDENTITY_TOOLKIT_APIKEY');
-/** Every failure answers no earlier than this, so "unknown Benutzername" is not measurably faster. */
-const FAILURE_FLOOR_MS = 900;
 /**
- * For an account whose sign-in is blocked by country (security/sign-in-block.ts) the floor is higher, with the right and the
- * wrong password alike, so that the time does not tell which it was. 2 s, because the right password also raises the event:
- * the decision and the password check usually take well under 1 s, and the event then has BLOCK_RECORD_MS left before the
- * answer goes out (after it, Cloud Run may stop the CPU and the event would be lost). When they take longer, the answer
- * comes BLOCK_RECORD_MS after them, again for both.
+ * Every failure answers no earlier than this, whoever the Benutzername belongs to, so that the time tells neither whether a
+ * name exists nor whether it is an admin's whose sign-in is blocked by country (security/sign-in-block.ts). 2 s, because a
+ * blocked sign-in with the right password also raises its event: the checks usually take well under 1 s, and the event then
+ * has the BLOCK_RECORD_MS it may need.
  */
-const BLOCKED_FLOOR_MS = 2_000;
+const FAILURE_FLOOR_MS = 2_000;
 
 export async function verifyPassword(email: string, password: string, appCheckToken: string, appDomain: string): Promise<'ok' | 'invalid' | 'throttled' | 'error'> {
   const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${WEB_API_KEY.value()}`, {
@@ -126,12 +123,14 @@ export const loginWithLoginId = onSecureCall('loginWithLoginId',
           tenantId, uid: user.uid, code: errorCode(error),
         });
       }
-      // No PII — just enough to check the 900 ms floor in production (fix round 1 #4c).
+      // No PII — just enough to check the failure floor in production (fix round 1 #4c).
       logger.info(`${CF_NAME}: known-user check took ${Date.now() - knownStarted}ms (${tenantId})`);
     }
 
     const block = await deciding;
-    if (block) answerAt = Math.max(started + BLOCKED_FLOOR_MS, Date.now() + BLOCK_RECORD_MS);
+    // Only matters when the checks took more than 1 s: the event still gets its time before the answer goes out (after it,
+    // Cloud Run may stop the CPU and the event would be lost). For the wrong password too, or the time would tell the right one.
+    if (block) answerAt = Math.max(answerAt, Date.now() + BLOCK_RECORD_MS);
     const blockedWithRightPassword = !!block && outcome === 'ok';
     // beside the throttle and the floor, which leave it the time it needs; never rejects
     if (signIn && block && blockedWithRightPassword) void recordBlocked(signIn, block);
