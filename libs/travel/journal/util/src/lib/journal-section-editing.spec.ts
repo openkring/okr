@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { journalMapView, journalSectionResult, withDisplayUrls, withHeroFocus, withMapZoom, withVideoClips } from '@okr/cms-section-util';
-import { HeroSection, IMAGE_CONFIG_SHAPE, MapSection, VideoSection } from '@okr/shared-models';
+import {
+  journalArticleParts, journalArticleResult, journalMapView, journalSectionResult, withDisplayUrls, withHeroFocus, withJournalPhotos, withJournalText, withMapZoom,
+  withVideoClips,
+} from '@okr/cms-section-util';
+import { ArticleSection, HeroSection, IMAGE_CONFIG_SHAPE, MapSection, VideoSection } from '@okr/shared-models';
 
 import { SectionView } from './journal-view.util';
 import { changedSectionFields, sectionModelOf } from './journal-section.util';
@@ -75,4 +78,35 @@ describe('the video on the canvas', () => {
     const shown = withDisplayUrls(edited, (i) => `file:///${i.label}`);
     expect(changedSectionFields(before, journalSectionResult(opened, shown))).toEqual({ p_clips: [img('a'), img('c')] });
   });
+});
+
+describe('the article on the canvas', () => {
+  /** what the editor does: parts, an edit, the result, the journal's own filter */
+  const closedAfter = (before: SectionView, edit: (parts: ArticleSection) => ArticleSection) => {
+    const opened = sectionModelOf(before, 'scs') as ArticleSection;
+    return changedSectionFields(before, journalSectionResult(opened, journalArticleResult(opened, edit(journalArticleParts(opened)))));
+  };
+  const before = view({ properties: { images: [img('a')], imageLayout: 'row', legacy: 1 } });
+
+  it.each([
+    ['without properties', view({})],
+    ['with one photo', before],
+    ['with several photos and a legacy property', view({ properties: stored.article })],
+    ['with a partial image style', view({ properties: { images: [img('a'), img('b')], imageStyle: { width: '50' } } })],
+    ['with an empty text', view({ htmlContent: '' })],
+    ['with html the editor would write differently', view({ htmlContent: '<P style="color:red">A<br/>&nbsp;</P><div>B</div>' })],
+  ])('opened and closed %s writes nothing', (_name, unchanged) => {
+    expect(closedAfter(unchanged, (parts) => parts)).toEqual({});
+    expect(closedAfter(unchanged, (parts) => withDisplayUrls(parts, (i) => `file:///${i.label}`))).toEqual({});
+  });
+  it('a changed text writes only the text', () =>
+    expect(closedAfter(before, (parts) => withJournalText(parts, '<p>New</p>'))).toEqual({ htmlContent: '<p>New</p>' }));
+  it('added photos write only the photos', () =>
+    expect(closedAfter(before, (parts) => withJournalPhotos(parts, { ...parts.properties, images: [img('a'), img('b')] })))
+      .toEqual({ p_images: [img('a'), img('b')] }));
+  it('a photo added and removed again writes nothing', () =>
+    expect(closedAfter(before, (parts) => {
+      const added = withJournalPhotos(parts, { ...parts.properties, images: [img('a'), img('b')] });
+      return withJournalPhotos(added, { ...added.properties, images: [img('a')] });
+    })).toEqual({}));
 });

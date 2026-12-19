@@ -121,3 +121,4 @@ export * from './lib/timeline-editor.util';
 export * from './lib/section-inline-text.util';
 export * from './lib/rag-sources.util';
 export * from './lib/journal-editor.util';
+export * from './lib/journal-article.util';

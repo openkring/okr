@@ -24,6 +24,7 @@ interface DropData { id?: string; newType?: MailBlockType }
 export function dropChange(blocks: ArticleBlock[], data: DropData, target: BlockPlace, newId: NewId, profile?: EditorProfile): CanvasChange | undefined;
 export function dropChange(blocks: MailBlock[], data: DropData, target: BlockPlace, newId: NewId, profile?: EditorProfile): CanvasChange<MailBlock> | undefined;
 export function dropChange(blocks: MailBlock[], data: DropData, target: BlockPlace, newId: NewId, profile: EditorProfile = ARTICLE_PROFILE): CanvasChange<MailBlock> | undefined {
+  if (profile.fixedParts) return undefined;
   const { id, newType } = data;
   if (newType !== undefined) {
     if (!profile.types.includes(newType)) return undefined;
@@ -43,11 +44,12 @@ export function parentId(blocks: MailBlock[], id: string): string | undefined {
 
 /**
  * Whether a list accepts what is dragged. `full`: the article has as many blocks as it may have, so nothing new and nothing out of
- * a column gets onto its top level (the blocks of columns do not count).
+ * a column gets onto its top level (the blocks of columns do not count). An article of fixed parts takes nothing.
  */
 export function canDropAt(
   data: { type: MailBlockType; isNew?: boolean; isColumnsChild?: boolean }, place: Pick<BlockPlace, 'columnsId'>, full = false, profile: EditorProfile = ARTICLE_PROFILE,
 ): boolean {
+  if (profile.fixedParts) return false;
   if (place.columnsId !== undefined) return allowedTypesAt(place, profile).includes(data.type);
   // what stands there can be moved, also when this editor does not know it
   if (data.isNew && !profile.types.includes(data.type)) return false;

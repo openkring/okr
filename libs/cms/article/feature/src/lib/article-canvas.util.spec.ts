@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ARTICLE_PROFILE, MAIL_PROFILE } from '@okr/cms-section-util';
+import { ARTICLE_PROFILE, JOURNAL_PHOTOS_ID, JOURNAL_PROFILE, JOURNAL_TEXT_ID, MAIL_PROFILE } from '@okr/cms-section-util';
 import type { ArticleBlock, ArticleBlockType, MailBlock } from '@okr/shared-models';
 
 import { canDropAt, canvasSize, classicButtonId, dragPoint, dropChange, isClassicText, isTextual, kindOf, mayEnterList, neighbourId, parentId } from './article-canvas.util';
@@ -283,5 +283,22 @@ describe('canvasSize', () => {
     expect(canvasSize('desktop', MAIL_PROFILE)).toEqual({ width: 500 });
     expect(canvasSize('mobile', MAIL_PROFILE)).toEqual({ width: 390 });
     expect(canvasSize('auto', MAIL_PROFILE)).toEqual({ maxWidth: 390 });
+  });
+});
+
+describe('fixed parts (a journal article)', () => {
+  const parts = (): ArticleBlock[] => [gallery(JOURNAL_PHOTOS_ID), text(JOURNAL_TEXT_ID)];
+  it('takes no new block', () => {
+    expect(dropChange(parts(), { newType: 'text' }, { index: 1 }, counter(), JOURNAL_PROFILE)).toBeUndefined();
+    expect(canDropAt({ type: 'text', isNew: true }, {}, false, JOURNAL_PROFILE)).toBe(false);
+  });
+  it('moves no part', () => {
+    expect(dropChange(parts(), { id: JOURNAL_TEXT_ID }, { index: 0 }, counter(), JOURNAL_PROFILE)).toBeUndefined();
+    expect(canDropAt({ type: 'text' }, {}, false, JOURNAL_PROFILE)).toBe(false);
+    expect(mayEnterList({ type: 'text' }, {}, { full: false, switching: true, isOverOwnColumn: () => false }, JOURNAL_PROFILE)).toBe(false);
+  });
+  it('knows both parts and is as wide as an article', () => {
+    expect(parts().map((block) => kindOf(block, false, JOURNAL_PROFILE))).toEqual(['block', 'block']);
+    expect(canvasSize('desktop', JOURNAL_PROFILE)).toEqual(canvasSize('desktop', ARTICLE_PROFILE));
   });
 });
