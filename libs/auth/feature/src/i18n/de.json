@@ -146,7 +146,7 @@
     }
   },
   "stepup": {
-    "title": "Bitte bestätige, dass du es bist",
+    "title": "Kurz bestätigen",
     "intro": "Dieser Schritt ist besonders geschützt. Darum fragen wir hier noch einmal nach.",
     "passkey": "Mit Passkey bestätigen",
     "password": "Mit Passwort bestätigen",

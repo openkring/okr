@@ -12,7 +12,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
 const PASSKEY_CHECK_MS = 3000;
 
 /**
- * «Bitte bestätige, dass du es bist» (spec 1.228, Plan F): password or passkey before a sensitive action.
+ * «Kurz bestätigen» (spec 1.228, Plan F): password or passkey before a sensitive action.
  * Opened by StepUpRunner only. Role `confirm` = confirmed; every other way out (close icon, backdrop, hardware back)
  * is a cancel. No edit dialog, so no change-confirmation (MODAL_ALLOWLIST in scripts/check-forms.mjs).
  */

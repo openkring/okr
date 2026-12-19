@@ -146,7 +146,7 @@
     }
   },
   "stepup": {
-    "title": "Confirme que c’est bien toi",
+    "title": "Petite confirmation",
     "intro": "Cette étape est particulièrement protégée. C’est pourquoi nous te le demandons encore une fois.",
     "passkey": "Confirmer avec une clé d’accès",
     "password": "Confirmer avec le mot de passe",

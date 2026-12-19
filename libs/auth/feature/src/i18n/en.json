@@ -146,7 +146,7 @@
     }
   },
   "stepup": {
-    "title": "Please confirm that it is you",
+    "title": "Quick check",
     "intro": "This step is specially protected. That is why we ask once more here.",
     "passkey": "Confirm with passkey",
     "password": "Confirm with password",
