@@ -9,10 +9,10 @@ import { catchError, from, of } from 'rxjs';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { ExportFormat, MembershipCollection, MembershipModel, PersonCollection, PersonModel, UserModel } from '@okr/shared-models';
+import { ExportFormat, MembershipCollection, MembershipModel, UserModel } from '@okr/shared-models';
 import { AUTH, activeFirebaseApp } from '@okr/shared-config';
 import { exportCsv, showToast } from '@okr/shared-util-angular';
-import { DateFormat, debugListLoaded, generateRandomString, getDataRow, getFullName, getSystemQuery, getTodayStr, isAfterDate, isUser, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
+import { DateFormat, debugListLoaded, generateRandomString, getDataRow, getFullName, getSystemQuery, getTodayStr, isAfterDate, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
 import { ExportFormats } from '@okr/shared-categories';
 
 import { UserService } from '@okr/user-data-access';
@@ -214,29 +214,18 @@ export const UserStore = signalStore(
 
       /******************************* actions *************************************** */
       async edit(user: UserModel, readOnly = true): Promise<void> {
-        const stored = structuredClone(user);   // the modal edits `user` itself
         const { UserEditModal } = await import('./user-edit.modal');
         const modal = await store.modalController.create({
           component: UserEditModal,
           componentProps: {
             user,
             person: store.appStore.getPerson(user.personKey),
-            readOnly
+            readOnly,
+            saveUser: store.userRolesSaver.editorSave(user, store.currentUser())
           }
         });
         modal.present();
-        const { data, role } = await modal.onDidDismiss();
-        if (role === 'confirm' && data) {
-          const { user: editedUser, person } = data as { user: UserModel; person?: PersonModel };
-          if (isUser(editedUser, store.appStore.tenantId())) {
-            await store.userRolesSaver.saveUser(editedUser, stored, store.currentUser());
-            // Persist the usage* privacy preferences directly onto the linked person.
-            if (person) {
-              await store.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, undefined, store.currentUser());
-              store.appStore.reloadPersons();
-            }
-          }
-        }
+        await modal.onDidDismiss();
         this.reload();
       },
 

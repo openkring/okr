@@ -82,6 +82,8 @@ export class UserEditModal {
   // source for getPersonPrivacySettings); the user keeps a legacy copy only.
   protected person = input<PersonModel | undefined>();
   public readOnly = input<boolean>(true);
+  /** saves the user and the person; `false` (refused, cancelled or failed) keeps the modal open with the input */
+  public readonly saveUser = input.required<(user: UserModel, person?: PersonModel) => Promise<boolean>>();
 
   // formData
   protected userAuthVm = linkedSignal(() => convertUserToAuthForm(this.user()));
@@ -114,12 +116,20 @@ export class UserEditModal {
 
   /******************************* actions *************************************** */
   protected async save(): Promise<void> {
-    const user = convertFormsToUser(this.userAuthVm(), this.userDisplayVm(), this.userModelVm(), this.userNotificationVm(), this.userPrivacyVm(), this.user());
+    // a copy: convertFormsToUser writes into its last argument, and cancel() still needs the stored values
+    const user = convertFormsToUser(this.userAuthVm(), this.userDisplayVm(), this.userModelVm(), this.userNotificationVm(), this.userPrivacyVm(), { ...this.user() });
     // Write the usage* privacy preferences directly onto the linked person (the authoritative
     // source). The user keeps a legacy copy via convertFormsToUser.
     const person = this.person();
     const updatedPerson = person ? mirrorPrivacyUsageToPerson(person, this.userPrivacyVm()) : undefined;
-    await dismissOverlay(this.modalController, { user, person: updatedPerson }, 'confirm');
+    this.formDirty.set(false);   // hides the bar, so a second tap cannot save again
+    let isSaved = false;
+    try {
+      isSaved = await this.saveUser()(user, updatedPerson);
+    } finally {
+      if (!isSaved) this.formDirty.set(true);
+    }
+    if (isSaved) await dismissOverlay(this.modalController, undefined, 'confirm');
   }
 
   public async cancel(): Promise<void> {

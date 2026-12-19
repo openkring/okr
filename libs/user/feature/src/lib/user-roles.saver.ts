@@ -2,15 +2,17 @@ import { inject, Injectable } from '@angular/core';
 import { ToastController } from '@ionic/angular';
 
 import { StepUpRunner } from '@okr/auth-feature';
+import { FirestoreService } from '@okr/shared-data-access';
+import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { Roles, UserModel } from '@okr/shared-models';
+import { PersonCollection, PersonModel, Roles, UserModel } from '@okr/shared-models';
 import { error } from '@okr/shared-util-angular';
+import { isUser } from '@okr/shared-util-core';
 import { setUserRoles, UserService } from '@okr/user-data-access';
-import { deepEqual } from '@okr/shared-util-core';
-import {
-  convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm,
-  convertUserToPrivacyForm, rolesChange, USER_I18N_KEYS
-} from '@okr/user-util';
+import { rolesChange, USER_I18N_KEYS } from '@okr/user-util';
+
+/** Saves what the user editor holds; `false` = not (completely) saved, the editor stays open with its input. */
+export type EditorSave = (edited: UserModel, person?: PersonModel) => Promise<boolean>;
 
 export type RolesOutcome = 'unchanged' | 'saved' | 'cancelled' | 'failed';
 
@@ -22,6 +24,8 @@ export type RolesOutcome = 'unchanged' | 'saved' | 'cancelled' | 'failed';
 export class UserRolesSaver {
   private readonly stepUp = inject(StepUpRunner);
   private readonly userService = inject(UserService);
+  private readonly firestoreService = inject(FirestoreService);
+  private readonly appStore = inject(AppStore);
   private readonly toastController = inject(ToastController);
   private readonly i18n = inject(I18nService).translateAll({ update_error: USER_I18N_KEYS.update_error });
 
@@ -39,24 +43,27 @@ export class UserRolesSaver {
   }
 
   /**
-   * Saves an edited user: the roles first, then every other field. The second write leaves the roles out, so the stored
-   * ones stay. If the roles were cancelled or refused and nothing else changed, there is nothing to write (and to confirm).
-   * @param stored the user as it was before the editor opened: a copy, the editor changes its own object
+   * The save of one open user editor: the roles first, then the linked person (privacy settings), then every other field of
+   * the user. Cancelled or refused roles stop it before anything is written. It remembers the roles it saved, so a second
+   * press after a failed write neither asks nor sends them again.
+   * The user comes last because only that write shows a confirmation; it leaves the roles out, so the stored ones stay.
+   * @param stored the user as it was when the editor opened
    */
-  public async saveUser(edited: UserModel, stored: UserModel, currentUser?: UserModel): Promise<void> {
-    const outcome = await this.saveRoles(edited.okey, stored.roles, edited.roles);
-    if ((outcome === 'cancelled' || outcome === 'failed') && !this.hasOtherChanges(edited, stored)) return;
-    const rest: Partial<UserModel> = { ...edited };
-    delete rest.roles;
-    await this.userService.update(rest as UserModel, currentUser);
-  }
-
-  /** The editor fills in defaults on an old document; `stored` goes the same way, so they do not count as a change. */
-  private hasOtherChanges(edited: UserModel, stored: UserModel): boolean {
-    const untouched = convertFormsToUser(
-      convertUserToAuthForm(stored), convertUserToDisplayForm(stored), convertUserToModelForm(stored),
-      convertUserToNotificationForm(stored), convertUserToPrivacyForm(stored), { ...stored },
-    );
-    return !deepEqual({ ...edited, roles: undefined }, { ...untouched, roles: undefined });
+  public editorSave(stored: UserModel, currentUser?: UserModel): EditorSave {
+    let storedRoles: Roles = { ...stored.roles };
+    return async (edited, person) => {
+      // not a user of this tenant: nothing to save
+      if (!isUser(edited, this.appStore.tenantId())) return true;
+      const outcome = await this.saveRoles(edited.okey, storedRoles, edited.roles);
+      if (outcome === 'cancelled' || outcome === 'failed') return false;
+      storedRoles = { ...edited.roles };
+      if (person) {
+        if (!await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, undefined, currentUser)) return false;
+        this.appStore.reloadPersons();
+      }
+      const rest: Partial<UserModel> = { ...edited };
+      delete rest.roles;
+      return !!await this.userService.update(rest as UserModel, currentUser);
+    };
   }
 }

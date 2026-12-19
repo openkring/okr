@@ -7,28 +7,27 @@ const h = vi.hoisted(() => ({ setUserRoles: vi.fn(), error: vi.fn(), log: [] as 
 vi.mock('@okr/user-data-access', () => ({ setUserRoles: h.setUserRoles, UserService: class UserService {} }));
 vi.mock('@okr/auth-feature', () => ({ StepUpRunner: class StepUpRunner {} }));
 vi.mock('@okr/shared-i18n', () => ({ I18nService: class I18nService {} }));
+vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class FirestoreService {} }));
+vi.mock('@okr/shared-feature', () => ({ AppStore: class AppStore {} }));
 vi.mock('@okr/shared-util-angular', () => ({ error: h.error }));
 
 import { StepUpRunner } from '@okr/auth-feature';
+import { FirestoreService } from '@okr/shared-data-access';
+import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UserModel } from '@okr/shared-models';
+import { PersonModel, UserModel } from '@okr/shared-models';
 import { UserService } from '@okr/user-data-access';
-import {
-  convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm, convertUserToPrivacyForm
-} from '@okr/user-util';
 import { UserRolesSaver } from './user-roles.saver';
 
 const user = (roles: object, over: object = {}): UserModel =>
   Object.assign(new UserModel('scs'), { okey: 'u2', personKey: 'p2', loginEmail: 'a@example.ch', firstName: 'Anna', roles }, over);
 
-/** What UserEditModal.save() hands back after only the roles were edited. */
-const editedByModal = (stored: UserModel, roles: object): UserModel => convertFormsToUser(
-  { ...convertUserToAuthForm(stored), roles }, convertUserToDisplayForm(stored), convertUserToModelForm(stored),
-  convertUserToNotificationForm(stored), convertUserToPrivacyForm(stored), { ...stored },
-);
+const person = Object.assign(new PersonModel('scs'), { okey: 'p2' });
 
 describe('UserRolesSaver', () => {
   const update = vi.fn();
+  const updatePerson = vi.fn();
+  const reloadPersons = vi.fn();
   const run = vi.fn();
   let saver: UserRolesSaver;
 
@@ -38,72 +37,83 @@ describe('UserRolesSaver', () => {
     h.error.mockReset();
     h.setUserRoles.mockReset().mockImplementation(async () => { h.log.push('roles'); return true; });
     update.mockReset().mockImplementation(async () => { h.log.push('rest'); return 'u2'; });
+    updatePerson.mockReset().mockImplementation(async () => { h.log.push('person'); return 'p2'; });
+    reloadPersons.mockReset();
     run.mockReset().mockImplementation((call: () => Promise<unknown>) => call());
     TestBed.configureTestingModule({ providers: [
       { provide: StepUpRunner, useValue: { run } },
       { provide: UserService, useValue: { update } },
+      { provide: FirestoreService, useValue: { updateModel: updatePerson } },
+      { provide: AppStore, useValue: { tenantId: () => 'scs', reloadPersons } },
       { provide: ToastController, useValue: {} },
       { provide: I18nService, useValue: { translateAll: () => ({ update_error: signal('save error') }) } },
     ] });
     saver = TestBed.inject(UserRolesSaver);
   });
 
-  it('saves the roles first, then the rest without the roles', async () => {
-    await saver.saveUser(user({ registered: true, treasurer: true }), user({ registered: true }));
-    expect(h.log).toEqual(['roles', 'rest']);
-    expect(h.setUserRoles).toHaveBeenCalledWith('u2', { registered: true, treasurer: true });
-    expect(update.mock.calls[0][0]).toMatchObject({ okey: 'u2', firstName: 'Anna', tenants: ['scs'] });
-    expect(update.mock.calls[0][0]).not.toHaveProperty('roles');
+  describe('the save of the user editor', () => {
+    it('saves the roles first, then the person, then the rest without the roles', async () => {
+      const save = saver.editorSave(user({ registered: true }));
+      expect(await save(user({ registered: true, treasurer: true }), person)).toBe(true);
+      expect(h.log).toEqual(['roles', 'person', 'rest']);
+      expect(h.setUserRoles).toHaveBeenCalledWith('u2', { registered: true, treasurer: true });
+      expect(update.mock.calls[0][0]).toMatchObject({ okey: 'u2', firstName: 'Anna', tenants: ['scs'] });
+      expect(update.mock.calls[0][0]).not.toHaveProperty('roles');
+      expect(reloadPersons).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not call the server for unchanged roles; the other fields are saved', async () => {
+      const save = saver.editorSave(user({ registered: true }));
+      expect(await save(user({ registered: true, admin: false }, { notes: 'new' }))).toBe(true);
+      expect(run).not.toHaveBeenCalled();
+      expect(h.log).toEqual(['rest']);
+      expect(update.mock.calls[0][0]).not.toHaveProperty('roles');
+    });
+
+    it.each(['cancelled', 'failed'])('writes nothing at all when the roles were %s; only a failure shows an error', async (outcome) => {
+      if (outcome === 'cancelled') run.mockResolvedValue(undefined);
+      else h.setUserRoles.mockRejectedValue(new Error('no'));
+      const save = saver.editorSave(user({}));
+      expect(await save(user({ admin: true }, { notes: 'new' }), person)).toBe(false);
+      expect(h.log).toEqual([]);
+      expect(h.error.mock.calls.map((call) => call[1])).toEqual(outcome === 'failed' ? ['save error'] : []);
+    });
+
+    it('asks again at the next press after a cancel', async () => {
+      run.mockResolvedValueOnce(undefined);
+      const save = saver.editorSave(user({}));
+      expect(await save(user({ admin: true }))).toBe(false);
+      expect(await save(user({ admin: true }))).toBe(true);
+      expect(h.log).toEqual(['roles', 'rest']);
+    });
+
+    it.each(['person', 'rest'])('a failed write of the %s tells so; the next press does not send the roles again', async (part) => {
+      (part === 'person' ? updatePerson : update).mockResolvedValueOnce(undefined);
+      const save = saver.editorSave(user({}));
+      expect(await save(user({ admin: true }), person)).toBe(false);
+      // the confirmation comes with the write of the user, so it must not follow a failed person
+      if (part === 'person') expect(update).not.toHaveBeenCalled();
+      expect(await save(user({ admin: true }), person)).toBe(true);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the roles when they were changed once more after a failed write', async () => {
+      update.mockResolvedValueOnce(undefined);
+      const save = saver.editorSave(user({}));
+      await save(user({ admin: true }));
+      await save(user({}));
+      expect(h.setUserRoles.mock.calls.map((call) => call[1])).toEqual([{ admin: true }, {}]);
+    });
   });
 
-  it('does not call the server for unchanged roles', async () => {
-    await saver.saveUser(user({ registered: true, admin: false }), user({ registered: true }));
-    expect(run).not.toHaveBeenCalled();
-    expect(update).toHaveBeenCalledTimes(1);
-  });
-
-  it('a cancelled dialog shows no error; the other fields are saved', async () => {
-    run.mockResolvedValue(undefined);
-    expect(await saver.saveRoles('u2', {}, { admin: true })).toBe('cancelled');
-    await saver.saveUser(user({ admin: true }, { notes: 'new' }), user({}));
-    expect(h.error).not.toHaveBeenCalled();
-    expect(update).toHaveBeenCalledTimes(1);
-    expect(update.mock.calls[0][0]).not.toHaveProperty('roles');
-  });
-
-  it('a refusal shows the save error; the other fields are saved', async () => {
-    h.setUserRoles.mockRejectedValue(new Error('no'));
-    await saver.saveUser(user({ admin: true }, { notes: 'new' }), user({}));
-    expect(h.error).toHaveBeenCalledTimes(1);
-    expect(h.error.mock.calls[0][1]).toBe('save error');
-    expect(update).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(['cancelled', 'failed'])('writes nothing and says nothing more when only the roles changed and they were %s', async (outcome) => {
-    if (outcome === 'cancelled') run.mockResolvedValue(undefined);
-    else h.setUserRoles.mockRejectedValue(new Error('no'));
-    await saver.saveUser(user({ admin: true }), user({}));
-    expect(update).not.toHaveBeenCalled();
-    expect(h.error).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0);
-  });
-
-  it('does not take a default that the editor filled in on an old document for a change', async () => {
-    run.mockResolvedValue(undefined);
-    const stored = user({});
-    for (const key of ['notes', 'showHelpers', 'newsDelivery'] as const) delete (stored as Partial<UserModel>)[key];
-    const before = structuredClone(stored);
-    await saver.saveUser(editedByModal(stored, { admin: true }), stored);
-    expect(update).not.toHaveBeenCalled();
-    expect(stored).toEqual(before);
-  });
-
-  it('writes the rest when the roles were saved, also if nothing else changed', async () => {
-    await saver.saveUser(user({ admin: true }), user({}));
-    expect(update).toHaveBeenCalledTimes(1);
-  });
-
-  it('tells a saved change', async () => {
+  it('tells the outcome of a role change', async () => {
     expect(await saver.saveRoles('u2', { admin: true }, {})).toBe('saved');
     expect(await saver.saveRoles('u2', undefined, {})).toBe('unchanged');
+    run.mockResolvedValue(undefined);
+    expect(await saver.saveRoles('u2', {}, { admin: true })).toBe('cancelled');
+    expect(h.error).not.toHaveBeenCalled();
+    run.mockRejectedValue(new Error('no'));
+    expect(await saver.saveRoles('u2', {}, { admin: true })).toBe('failed');
+    expect(h.error).toHaveBeenCalledTimes(1);
   });
 });

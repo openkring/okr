@@ -84,7 +84,7 @@ Loads all users for the current tenant ordered by `loginEmail`.
 
 | Method | Description |
 |---|---|
-| `edit(user, readOnly)` | Opens `UserEditModal` and saves the user (and the person's usage* flags) |
+| `edit(user, readOnly)` | Opens `UserEditModal`. Its save (`UserRolesSaver.editorSave`) writes the roles, the person's usage* flags and the other fields, in this order; if the roles are refused or cancelled, nothing is written and the modal stays open |
 | `export(type)` | Exports users as XLSX (`'raw'` or `'users'` format) |
 
 ## Components
