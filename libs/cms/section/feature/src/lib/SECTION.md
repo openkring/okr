@@ -194,7 +194,7 @@ The free CSS `style` is gone from `IframeConfig` (2026-11-27): the page fills th
 
 ## Map Editor
 
-A map section that may be changed is edited graphically too: `SectionEditModal` shows `MapEditor` (feature) when the section is a `map`, not read-only and not in the travel journal (there the map is centred on the footprint, so `okr-journal-map-config` stays). The modal passes its locations list (`mapLocations`); it keeps the change confirmation and the save.
+A map section that may be changed is edited graphically too: `SectionEditModal` shows `MapEditor` (feature) when the section is a `map`, not read-only and, in the travel journal, its type is in `JOURNAL_GRAPHICAL_EDITORS` (else the form stays). There (`journalMode`) the canvas is `okr-route-map` held at the footprint (`keepCenter`): zooming it and choosing a layer on it are settings, and the panel is `okr-journal-map-config`. The modal passes its locations list (`mapLocations`); it keeps the change confirmation and the save.
 
 | Part | Where | What |
 | --- | --- | --- |

@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, model, output, ViewEncapsulation } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, model, output, untracked, ViewEncapsulation } from '@angular/core';
 import { ActionSheetController, IonIcon } from '@ionic/angular';
 import type * as L from 'leaflet';
 import type * as ProtomapsLeaflet from 'protomaps-leaflet';
@@ -29,6 +29,10 @@ import { googleMapsLogoUrl } from './google-maps-logo';
  * Overlays (spec 2.122, e.g. «Eisberge»): switchable marker layers on top of the base layer, offered as toggles in the
  * same ActionSheet. The map only reports a toggle (`overlayToggled`); the caller owns the `on` state and the markers.
  * Overlay markers never refit the map and carry their source's attribution while shown.
+ *
+ * `keepCenter` (with `center`, spec 1.233 §9.3: the journal's map editor) holds the map at `center`: the end of a drag or
+ * zoom sets it back there at the current zoom, and `zoomedByUser` reports a zoom the user made, never one of the map's own
+ * (see `holdCenter`). It is read when the map is created. Off by default: then no listener is added and nothing is emitted.
  */
 export interface RoutePin { key: string; lat: number; lng: number; thumbnailUrl?: string; label: string }
 /** A planned stop of a trip (1.234): a hollow dot with a popup; `skipped` (passed by, not visited) is drawn faint. */
@@ -70,6 +74,8 @@ const DEFAULT_MAX_ZOOM = 16;
 const GOOGLE_MAX_ZOOM = 20;
 /** `googleTileError` fires at most once per map type in this interval (the caller renews the session). */
 const GOOGLE_TILE_ERROR_MS = 60 * 1000;
+/** `keepCenter`: how long after an input its zoom may still come (Leaflet collects wheel steps for 40 ms). */
+const GESTURE_MS = 500;
 /** A missing or zero-byte raster tile (empty-tile marker, design §5) draws nothing instead of a broken image. */
 const TRANSPARENT_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
@@ -144,6 +150,8 @@ export class RouteMap {
   public readonly center = input<[number, number] | undefined>(undefined);
   /** The zoom used with `center` (default 13). */
   public readonly zoom = input<number | undefined>(undefined);
+  /** Hold the map at `center`: a drag or zoom ends there again. Read when the map is created. */
+  public readonly keepCenter = input(false);
   public readonly selectedKey = input<string | undefined>(undefined);
   /** One source or several stacked layers (e.g. an offline overview plus detail tiles from a higher zoom on). */
   public readonly tiles = input<TileSource | TileSource[] | undefined>(undefined);
@@ -173,6 +181,8 @@ export class RouteMap {
   public readonly markerClicked = output<string>();
   /** After every pan or zoom: what the map shows (e.g. to save it as an offline area). */
   public readonly viewChanged = output<MapView>();
+  /** Only with `keepCenter` and a `center`: the user zoomed the map, to this zoom. */
+  public readonly zoomedByUser = output<number>();
   /**
    * A tile of the selected Google layer failed to load (e.g. the session expired, design §1): at most once per 60 s per
    * map type, so the caller can renew the session once instead of on every broken tile.
@@ -215,6 +225,13 @@ export class RouteMap {
   private snapHandle?: number;
   private lastSnap = '';
   private destroyed = false;
+  // keepCenter, see holdCenter()
+  private holding = false;
+  private ownMove = false;
+  private gestureZoom?: number;
+  private pinchZoom?: number;
+  private gestureTimer?: ReturnType<typeof setTimeout>;
+  private readonly gestureListeners = new AbortController();
   private readonly lastGoogleTileError: Record<'roadmap' | 'satellite', number> = { roadmap: 0, satellite: 0 };
 
   public constructor() {
@@ -229,7 +246,8 @@ export class RouteMap {
     effect(() => {
       const center = this.center();
       const zoom = this.zoom();
-      if (this.map && center) this.map.setView(center, zoom ?? DEFAULT_CENTER_ZOOM, { animate: false });
+      const map = this.map;
+      if (map && center) this.moveOurselves(() => map.setView(center, zoom ?? DEFAULT_CENTER_ZOOM, { animate: false }));
     });
     effect(() => {
       const google = this.selectedBase()?.googleType !== undefined;
@@ -244,6 +262,8 @@ export class RouteMap {
       this.destroyed = true; // an init still waiting for Leaflet must not create a map afterwards
       if (this.snapHandle !== undefined) cancelAnimationFrame(this.snapHandle);
       this.resizeObserver?.disconnect();
+      this.gestureListeners.abort();
+      clearTimeout(this.gestureTimer);
       this.map?.remove();
       this.map = undefined;
     });
@@ -258,7 +278,13 @@ export class RouteMap {
     const container = (this.el.nativeElement as HTMLElement).querySelector('.okr-route-map-canvas') as HTMLElement | null;
     if (this.destroyed || !container || this.map) return;
     this.snapToPixels(container);
-    this.map = this.leaflet.map(container, { zoomControl: true, attributionControl: true });
+    this.holding = this.keepCenter();
+    this.map = this.leaflet.map(container, {
+      zoomControl: true, attributionControl: true,
+      // held: every zoom ends within its call (holdCenter relies on it), and no box zooms to another place
+      ...(this.holding ? { zoomAnimation: false, boxZoom: false } : {}),
+    });
+    if (this.holding) this.holdCenter(this.map, container);
     this.map.on('moveend', () => this.emitView());
     this.map.on('zoomend', () => this.markFar());
     this.overlay = this.leaflet.layerGroup().addTo(this.map);
@@ -336,20 +362,25 @@ export class RouteMap {
     if (needsVector && !this.vectorLib) void this.loadVector(); // renders again once loaded
     if (tilesKey !== this.lastTilesKey && (!needsVector || this.vectorLib)) {
       this.lastTilesKey = tilesKey;
-      for (const layer of this.tileLayers) layer.remove();
       const googleType = this.selectedBase()?.googleType;
-      this.tileLayers = sources.map((t) => {
-        const bounds = t.bounds ? Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) : undefined;
-        if (t.kind === 'vector' && this.vectorLib) return this.vectorLayer(this.vectorLib, t, bounds).addTo(map);
-        const layer = this.rasterLayer(Lf, googleType !== undefined, t.urlTemplate, {
-          maxNativeZoom: t.maxNativeZoom, maxZoom, attribution: t.attribution, errorTileUrl: TRANSPARENT_PNG,
-          ...(t.minZoom !== undefined ? { minZoom: t.minZoom } : {}),
-          ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
-          ...(bounds ? { bounds } : {}),
+      // a layer with a lower limit zooms the map out
+      this.moveOurselves(() => {
+        for (const layer of this.tileLayers) layer.remove();
+        this.tileLayers = sources.map((t) => {
+          const bounds = t.bounds ? Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) : undefined;
+          if (t.kind === 'vector' && this.vectorLib) return this.vectorLayer(this.vectorLib, t, bounds).addTo(map);
+          const layer = this.rasterLayer(Lf, googleType !== undefined, t.urlTemplate, {
+            maxNativeZoom: t.maxNativeZoom, maxZoom, attribution: t.attribution, errorTileUrl: TRANSPARENT_PNG,
+            ...(t.minZoom !== undefined ? { minZoom: t.minZoom } : {}),
+            ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
+            ...(bounds ? { bounds } : {}),
+          });
+          if (googleType) layer.on('tileerror', () => this.onGoogleTileError(googleType));
+          return layer.addTo(map);
         });
-        if (googleType) layer.on('tileerror', () => this.onGoogleTileError(googleType));
-        return layer.addTo(map);
       });
+      // the layer before may have drawn less than `zoom`
+      if (this.holding) untracked(() => { if (this.center()) this.fit(); });
     }
 
     this.overlay.clearLayers();
@@ -551,7 +582,76 @@ export class RouteMap {
     }
   }
 
+  /**
+   * `keepCenter`. Leaflet does not say who zoomed: `moveend` and `zoomend` fire for the map's own `setView`, for a resize
+   * and for a layer's limit too. So an input on the map (wheel, click or tap, key, the end of a pinch) marks a gesture
+   * with the zoom before it, and the next `moveend` reports the zoom if it differs from that. An input that does not zoom
+   * is harmless: its mark expires, and a move of our own sets the mark to the zoom it ends at (`moveOurselves`), so it is
+   * never reported, while a wheel step still waiting in Leaflet is. Without zoom animation each move ends within its call.
+   *
+   * The listeners run in the capture phase: before Leaflet zooms, and although the zoom buttons stop their clicks. A
+   * double tap is two clicks; iOS sends no `dblclick`.
+   */
+  private holdCenter(map: L.Map, container: HTMLElement): void {
+    const options = { capture: true, passive: true, signal: this.gestureListeners.signal };
+    const mark = (): void => this.markGesture(map.getZoom());
+    container.addEventListener('wheel', mark, options);
+    container.addEventListener('click', mark, options);
+    container.addEventListener('dblclick', mark, options);
+    container.addEventListener('keydown', mark, options);
+    container.addEventListener('touchstart', (event) => {
+      if (event.touches.length === 1) this.pinchZoom = undefined; // the end of a pinch got lost
+      else if (event.touches.length === 2) this.pinchZoom = map.getZoom();
+    }, options);
+    const endPinch = (): void => {
+      if (this.pinchZoom === undefined) return;
+      this.markGesture(this.pinchZoom);
+      this.pinchZoom = undefined;
+    };
+    container.addEventListener('touchend', endPinch, options);
+    container.addEventListener('touchcancel', endPinch, options);
+    map.on('moveend', () => this.returnToCenter(map));
+  }
+
+  /** The next zoom that differs from `zoom` is the user's, for a moment. */
+  private markGesture(zoom: number): void {
+    this.gestureZoom = zoom;
+    clearTimeout(this.gestureTimer);
+    this.gestureTimer = setTimeout(() => { this.gestureZoom = undefined; }, GESTURE_MS);
+  }
+
+  /** The end of any move that is not ours: back to the centre, and the zoom to the caller if the user changed it. */
+  private returnToCenter(map: L.Map): void {
+    const center = this.center();
+    if (!center || this.ownMove || this.pinchZoom !== undefined) return; // during a pinch the zoom is a fraction
+    const zoom = map.getZoom();
+    const byUser = this.gestureZoom !== undefined && zoom !== this.gestureZoom;
+    this.moveOurselves(() => map.setView(center, zoom, { animate: false }));
+    if (byUser) this.zoomedByUser.emit(zoom);
+  }
+
+  /** A move of the map's own: never reported as the user's. Without `keepCenter` it only calls `move`. */
+  private moveOurselves(move: () => void): void {
+    if (!this.holding) {
+      move();
+      return;
+    }
+    this.ownMove = true;
+    try {
+      move();
+    } finally {
+      this.ownMove = false;
+      const zoom = this.map?.getZoom();
+      if (this.gestureZoom !== undefined) this.gestureZoom = zoom;
+      if (this.pinchZoom !== undefined) this.pinchZoom = zoom;
+    }
+  }
+
   private fit(): void {
+    this.moveOurselves(() => this.fitView());
+  }
+
+  private fitView(): void {
     const Lf = this.leaflet;
     if (!Lf || !this.map) return;
     // a map built while hidden (a modal before it is presented, a page kept in Ionic's stack) has size 0: fitting

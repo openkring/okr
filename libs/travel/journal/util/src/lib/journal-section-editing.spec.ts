@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { journalSectionResult, withDisplayUrls, withHeroFocus } from '@okr/cms-section-util';
-import { HeroSection, IMAGE_CONFIG_SHAPE } from '@okr/shared-models';
+import { journalMapView, journalSectionResult, withDisplayUrls, withHeroFocus, withMapZoom } from '@okr/cms-section-util';
+import { HeroSection, IMAGE_CONFIG_SHAPE, MapSection } from '@okr/shared-models';
 
 import { SectionView } from './journal-view.util';
 import { changedSectionFields, sectionModelOf } from './journal-section.util';
@@ -49,4 +49,18 @@ describe('the hero on the canvas', () => {
     const edited = { ...opened, properties: withHeroFocus(opened.properties, 'center') };
     expect(changedSectionFields(before, journalSectionResult(opened, edited))).toEqual({ p_focus: null });
   });
+});
+
+describe('the map on the canvas', () => {
+  const before = view({ type: 'map', properties: { zoom: 18, layer: 'google-satellite', showRoute: true, legacy: 1 } });
+  const opened = sectionModelOf(before, 'scs') as MapSection;
+  const context = { center: [-60, -62] as [number, number], pins: [], route: [], baseLayers: [{ id: 'world' }], fallbackBaseId: 'world' };
+  const closedAfter = (gesture: number | undefined) =>
+    changedSectionFields(before, journalSectionResult(opened, { ...opened, properties: withMapZoom(opened.properties, gesture) }));
+
+  it('opened and closed without a gesture writes nothing, also when the layer falls back', () => {
+    expect(journalMapView(opened.properties, context).selectedBaseId).toBe('world');
+    expect(closedAfter(undefined)).toEqual({});
+  });
+  it('a gesture writes only the zoom', () => expect(closedAfter(9)).toEqual({ p_zoom: 9 }));
 });

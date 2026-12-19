@@ -161,6 +161,8 @@ import { AppStore } from '@okr/shared-feature';
             [allTags]="allTags()"
             [locations]="mapLocations()"
             [tenantId]="tenantId()"
+            [journalMode]="journalMode()"
+            [journal]="journal()"
             (valid)="formValid.set($event)"
           />
         } @else if (isPreviewEditor()) {

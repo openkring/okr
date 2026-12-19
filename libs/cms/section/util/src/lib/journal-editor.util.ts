@@ -1,6 +1,6 @@
-import { ImageConfig, SectionModel, SectionType } from '@okr/shared-models';
+import { ImageConfig, MapConfig, SectionModel, SectionType } from '@okr/shared-models';
 
-import { journalModeSectionFields } from './journal-mode.util';
+import { JOURNAL_MAP_ZOOM_MAX, JOURNAL_MAP_ZOOM_MIN, journalModeSectionFields } from './journal-mode.util';
 
 /**
  * The section types whose journal editor is the graphical canvas of the CMS (spec 1.233). Empty while the canvases
@@ -91,4 +91,36 @@ export function journalSectionResult(opened: SectionModel, edited: SectionModel)
   if (edited.feedback !== undefined) result.feedback = edited.feedback;
   else delete result.feedback;
   return withoutDisplayUrls(result);
+}
+
+/** A map's zoom as the journal stores it: a whole level within the range the validation allows. */
+export function journalMapZoom(zoom: number): number {
+  return Math.min(JOURNAL_MAP_ZOOM_MAX, Math.max(JOURNAL_MAP_ZOOM_MIN, Math.round(zoom)));
+}
+
+/** The map settings after the user zoomed the canvas to `gesture`; the same object without a gesture or without a change. */
+export function withMapZoom(config: MapConfig, gesture: number | undefined): MapConfig {
+  if (gesture === undefined) return config;
+  const zoom = journalMapZoom(gesture);
+  return zoom === config.zoom ? config : { ...config, zoom };
+}
+
+/**
+ * What the canvas of a journal map draws: the footprint's map data with zoom, layer and route of the settings being
+ * edited, as the story page does it. A layer this device does not have is drawn as `fallbackBaseId`; the setting stays.
+ * `zoom` is undefined while its field holds no number. Generic, because pins and layers are types of `shared/ui`.
+ */
+export function journalMapView<Pin, Layer extends { id: string }>(
+  config: MapConfig,
+  context: { center?: [number, number]; pins: Pin[]; route: [number, number][]; baseLayers: Layer[]; fallbackBaseId?: string },
+): { center?: [number, number]; zoom?: number; pins: Pin[]; route: [number, number][]; baseLayers: Layer[]; selectedBaseId?: string } {
+  const offered = context.baseLayers.some((layer) => layer.id === config.layer);
+  return {
+    center: context.center,
+    zoom: Number.isFinite(config.zoom) ? journalMapZoom(config.zoom) : undefined,
+    pins: context.pins,
+    route: config.showRoute ? context.route : [],
+    baseLayers: context.baseLayers,
+    selectedBaseId: offered ? config.layer : context.fallbackBaseId,
+  };
 }

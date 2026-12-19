@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { ImageConfig, SectionModel, SectionType } from '@okr/shared-models';
+import { ImageConfig, MapConfig, SectionModel, SectionType } from '@okr/shared-models';
 
 import { journalModeSectionFields } from './journal-mode.util';
 import {
-  JOURNAL_GRAPHICAL_EDITORS, journalSectionResult, missingPhotoUrl, opensJournalCanvas, withDisplayUrls, withoutDisplayUrls,
+  JOURNAL_GRAPHICAL_EDITORS, journalMapView, journalMapZoom, journalSectionResult, missingPhotoUrl, opensJournalCanvas, withDisplayUrls, withMapZoom, withoutDisplayUrls,
 } from './journal-editor.util';
 
 const img = (label: string): ImageConfig => ({ label, url: '', altText: `alt ${label}` } as unknown as ImageConfig);
@@ -127,4 +127,32 @@ describe('journalSectionResult', () => {
       expect(journalSectionResult(opened, edited).properties).toEqual({ display: 'banner', height: 'short' });
     });
   });
+});
+
+describe('the map on the canvas', () => {
+  const config = (zoom: number): MapConfig => ({ centerLatitude: 0, centerLongitude: 0, zoom, useCurrentLocationAsCenter: false, showRoute: true });
+  const ctx = {
+    center: [-60, -62] as [number, number], pins: [{ key: 'fp1' }], route: [[-60, -62], [-61, -63]] as [number, number][],
+    baseLayers: [{ id: 'world' }, { id: 'google-satellite' }], fallbackBaseId: 'world',
+  };
+
+  it('rounds and limits', () => expect([journalMapZoom(7.4), journalMapZoom(0), journalMapZoom(22)]).toEqual([7, 1, 19]));
+  it('keeps the stored zoom without a gesture', () => { const c = config(18); expect(withMapZoom(c, undefined)).toBe(c); });
+  it('stores the zoom of a gesture', () => expect(withMapZoom(config(8), 9.6).zoom).toBe(10));
+  it('a gesture that ends at the stored zoom changes nothing', () => { const c = config(8); expect(withMapZoom(c, 8.2)).toBe(c); });
+  it('a gesture changes only the zoom', () => expect(withMapZoom({ ...config(8), layer: 'world' }, 9)).toEqual({ ...config(8), layer: 'world', zoom: 9 }));
+  it('shows centre, pins, route, layers and the chosen layer', () =>
+    expect(journalMapView({ ...config(8), layer: 'google-satellite' }, ctx)).toEqual({
+      center: ctx.center, zoom: 8, pins: ctx.pins, route: ctx.route, baseLayers: ctx.baseLayers, selectedBaseId: 'google-satellite',
+    }));
+  it('hides the route', () => {
+    expect(journalMapView({ ...config(8), showRoute: false }, ctx).route).toEqual([]);
+    expect(journalMapView({ ...config(8), showRoute: undefined }, ctx).route).toEqual([]);
+  });
+  it('falls back for a layer this device does not have', () => {
+    const cfg = { ...config(8), layer: 'offline-osm' };
+    expect(journalMapView(cfg, ctx).selectedBaseId).toBe(ctx.fallbackBaseId);
+    expect(cfg.layer).toBe('offline-osm');
+  });
+  it('a zoom field that is being typed (no number) leaves the zoom to the map', () => expect(journalMapView(config(NaN), ctx).zoom).toBeUndefined());
 });
