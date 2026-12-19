@@ -16,7 +16,7 @@ vi.mock('./operator-push', () => ({ notifyOperators: vi.fn() }));
 
 import { counterId } from './counters';
 import { SUBJECT_DATA_MAP } from '../privacy/subject-data-map';
-import { accountSignals, DORMANT_UNUSED_MS } from './session-signals';
+import { accountSignals, allowedCountriesIn, DORMANT_UNUSED_MS } from './session-signals';
 
 const NOW = new Date('2026-12-14T10:15:00.000Z');
 const RESET_AT = '2026-12-14T10:05:20.000Z';
@@ -181,5 +181,21 @@ describe('accountSignals: a given Auth record', () => {
     authMock.getUser.mockClear();
     expect(await accountSignals('u1', 'own', NOW, record)).toEqual({ passwordResetAt: RESET_AT, isDormant: true });
     expect(authMock.getUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('allowedCountriesIn', () => {
+  const of = (allowedCountries: unknown) => allowedCountriesIn({ allowedCountries } as never);
+
+  it('trims and upper-cases the entries', () => {
+    expect(of(['ch', ' De ', 'FR'])).toEqual(['CH', 'DE', 'FR']);
+  });
+  it('drops what is not two letters', () => {
+    expect(of(['CH', 'Schweiz', 'C1', '', null, 41])).toEqual(['CH']);
+  });
+  it('takes the default when nothing valid remains', () => {
+    const standard = allowedCountriesIn(undefined);
+    expect(standard).toContain('CH');
+    for (const useless of [[], ['Schweiz'], 'CH', null]) expect(of(useless)).toEqual(standard);
   });
 });

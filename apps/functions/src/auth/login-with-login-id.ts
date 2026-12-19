@@ -3,8 +3,6 @@
 // Login by Benutzername (spec 1.71 §5.1). The client never learns the account's email: the password is
 // verified here against Firebase Auth, and the client receives a custom token for the uid.
 
-import { createHash } from 'node:crypto';
-
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -16,12 +14,13 @@ import { isValidLoginId, normalizeLoginIdInput } from '@okr/user-util';
 
 import { afterFailure, isLocked, mapSignInError, ThrottleState } from './login-id.decide';
 import { findUserByLoginId, tenantAppDomain } from './login-id';
+import { throttleRef } from './login-throttle';
 import { atMost } from '../_shared/at-most';
 import { errorCode } from '../_shared/error-code';
 import { signInToken } from '../_shared/step-up';
 import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/counters';
 import { clientIpOf } from '../security/geo';
-import { isSignInBlocked } from '../security/sign-in-block';
+import { BLOCK_RECORD_MS, decideSignInBlock, recordBlocked } from '../security/sign-in-block';
 import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -33,9 +32,14 @@ const CF_NAME = 'loginWithLoginId';
 export const WEB_API_KEY = defineSecret('IDENTITY_TOOLKIT_APIKEY');
 /** Every failure answers no earlier than this, so "unknown Benutzername" is not measurably faster. */
 const FAILURE_FLOOR_MS = 900;
-
-const throttleRef = (tenantId: string, loginId: string) =>
-  getFirestore().collection('login-throttle').doc(createHash('sha256').update(`${tenantId}:${loginId}`).digest('hex'));
+/**
+ * For an account whose sign-in is blocked by country (security/sign-in-block.ts) the floor is higher, with the right and the
+ * wrong password alike, so that the time does not tell which it was. 2 s, because the right password also raises the event:
+ * the decision and the password check usually take well under 1 s, and the event then has BLOCK_RECORD_MS left before the
+ * answer goes out (after it, Cloud Run may stop the CPU and the event would be lost). When they take longer, the answer
+ * comes BLOCK_RECORD_MS after them, again for both.
+ */
+const BLOCKED_FLOOR_MS = 2_000;
 
 export async function verifyPassword(email: string, password: string, appCheckToken: string, appDomain: string): Promise<'ok' | 'invalid' | 'throttled' | 'error'> {
   const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${WEB_API_KEY.value()}`, {
@@ -59,8 +63,9 @@ export const loginWithLoginId = onSecureCall('loginWithLoginId',
     const password = String(data?.password ?? '');
     if (!tenantId || !loginId || !password) throw new HttpsError('invalid-argument', 'tenantId, loginId and password are required');
 
+    let answerAt = started + FAILURE_FLOOR_MS;
     const fail = async (code: 'unauthenticated' | 'resource-exhausted'): Promise<never> => {
-      const wait = FAILURE_FLOOR_MS - (Date.now() - started);
+      const wait = answerAt - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       throw new HttpsError(code, code === 'unauthenticated' ? 'Anmeldung nicht erfolgreich' : 'Zu viele Versuche');
     };
@@ -99,6 +104,10 @@ export const loginWithLoginId = onSecureCall('loginWithLoginId',
     }
 
     const user = await findUserByLoginId(tenantId, loginId);
+    // Beside the password check and awaited whatever that says: the time must not depend on the password. Never rejects.
+    const userAgent = String(request.rawRequest.headers['user-agent'] ?? '');
+    const signIn = user && { uid: user.uid, ip, userAgent, method: 'loginId', user: user.data };
+    const deciding = signIn && decideSignInBlock(signIn);
     let outcome: 'ok' | 'invalid' | 'throttled' | 'error' = 'invalid';
     if (user) {
       const knownStarted = Date.now();
@@ -121,10 +130,13 @@ export const loginWithLoginId = onSecureCall('loginWithLoginId',
       logger.info(`${CF_NAME}: known-user check took ${Date.now() - knownStarted}ms (${tenantId})`);
     }
 
-    if (outcome === 'ok' && user) {
-      const userAgent = String(request.rawRequest.headers['user-agent'] ?? '');
-      // the same answer as a wrong password, but not counted as one: the throttle stays as it is
-      if (await isSignInBlocked({ uid: user.uid, ip, userAgent, method: 'loginId', user: user.data })) return fail('unauthenticated');
+    const block = await deciding;
+    if (block) answerAt = Math.max(started + BLOCKED_FLOOR_MS, Date.now() + BLOCK_RECORD_MS);
+    const blockedWithRightPassword = !!block && outcome === 'ok';
+    // beside the throttle and the floor, which leave it the time it needs; never rejects
+    if (signIn && block && blockedWithRightPassword) void recordBlocked(signIn, block);
+
+    if (outcome === 'ok' && user && !block) {
       await ref.delete();
       logger.info(`${CF_NAME}: users/${user.uid} signed in by Benutzername (${tenantId})`);
       const token = await signInToken(user.uid, 'password');
@@ -144,8 +156,10 @@ export const loginWithLoginId = onSecureCall('loginWithLoginId',
     // 'invalid' (wrong password, or no user found at all) and 'throttled' (Firebase's OWN
     // per-account rate limit — only reachable for a real account, so answering resource-exhausted
     // here would itself be an existence oracle, fix round 1 #4a) both count as one of our failures
-    // and both answer unauthenticated unless OUR OWN counter is what locks.
-    countFailed(user);
+    // and both answer unauthenticated unless OUR OWN counter is what locks. A blocked sign-in with the right
+    // password goes the same way, or the missing lock would tell that the password was right. Only the sweep
+    // does not count it: no password was wrong, and the event `blockedSignIn` reports it already.
+    if (!blockedWithRightPassword) countFailed(user);
     let locked: boolean;
     try {
       locked = await getFirestore().runTransaction(async (tx) => {

@@ -223,9 +223,17 @@ export interface SessionCheck {
   details: Record<string, string>;
 }
 
-/** The countries a sign-in may come from by these settings, else the defaults. Pure. */
-export const allowedCountriesIn = (security: SecurityConfig | undefined): readonly string[] =>
-  security?.allowedCountries?.length ? security.allowedCountries : DEFAULT_ALLOWED_COUNTRIES;
+/**
+ * The countries a sign-in may come from by these settings, else the defaults. The setting is typed by hand in the console: case
+ * and spaces do not matter, and what is not two letters is dropped. Pure.
+ */
+export function allowedCountriesIn(security: SecurityConfig | undefined): readonly string[] {
+  const entries: unknown = security?.allowedCountries;
+  const valid = (Array.isArray(entries) ? entries : [])
+    .map((entry: unknown) => String(entry ?? '').trim().toUpperCase())
+    .filter((code) => /^[A-Z]{2}$/.test(code));
+  return valid.length ? valid : DEFAULT_ALLOWED_COUNTRIES;
+}
 
 /** The countries a sign-in of the tenant may come from: `app-config/{tenantId}.security.allowedCountries`, else the defaults. */
 export async function allowedCountriesOf(tenantId: string | undefined): Promise<readonly string[]> {

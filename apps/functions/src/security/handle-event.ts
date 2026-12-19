@@ -22,10 +22,12 @@ import { getFirestore } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { SecurityEventCollection, SessionCollection } from '@okr/shared-models';
+import { SecurityEventCollection, SessionCollection, UserCollection } from '@okr/shared-models';
 import type { SecurityEventHistoryEntry, SecurityEventModel, SecurityEventStatus } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
+import { normalizeLoginIdInput } from '@okr/user-util';
+import { throttleRef } from '../auth/login-throttle';
 import { checkTime } from './deadline';
 import { appendHistory, verifyHistory } from './history';
 import { HoldActivities, isCovered, linkedKeys } from './hold-activities';
@@ -147,6 +149,24 @@ async function otherHolds(eventKey: string, activities: HoldActivities): Promise
   const snap = await getFirestore().collection(SecurityEventCollection).where('legalHold', '==', true).get();
   const others = snap.docs.filter((d) => d.id !== eventKey).map((d) => d.data() as SecurityEventModel);
   return Promise.all(others.map(async (event) => ({ event, from: await activities.from(event), keys: new Set(linkedKeys(event)) })));
+}
+
+/**
+ * Lifts the lock that blocked attempts put on the Benutzername of `uid` (login-with-login-id.ts), so that the person can sign in at
+ * once. A failure only means waiting up to 15 minutes: false, never thrown.
+ */
+async function clearLoginLock(uid: string): Promise<boolean> {
+  try {
+    const user = await getFirestore().collection(UserCollection).doc(uid).get();
+    const tenantId = (user.get('tenants') as string[] | undefined)?.[0];
+    const loginId = normalizeLoginIdInput(String(user.get('loginId') ?? ''));
+    if (!tenantId || !loginId) return false;
+    await throttleRef(tenantId, loginId).delete();
+    return true;
+  } catch (err) {
+    logger.warn(`${CF_NAME}: the login lock was not cleared`, { errorCode: errorCodeOf(err) });
+    return false;
+  }
 }
 
 /*-------------------------------- handler --------------------------------*/
@@ -301,6 +321,7 @@ async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventMo
     case 'allowOnce':
       steps['country'] = event.country;
       await allowCountryOnce(uid, event.country, now);
+      steps['loginLockCleared'] = String(await clearLoginLock(uid));
       return;
     case 'legalHold': {
       Object.assign(steps, { from: await activities.from(event), to: activities.to });

@@ -377,6 +377,8 @@ async function attemptLogin(
   const verified = await verifyAssertion(stored, response);
   if ('reject' in verified) return verified;
   const { uid, user } = verified;
+  // Unlike in loginWithLoginId the answer may take longer here than for a refused passkey: nothing can be guessed with that. Only
+  // the holder of the private key gets this far, every attempt needs a new challenge, and there is no lock that could be missing.
   if (await isSignInBlocked({ uid, ip, userAgent, method: 'passkey', user })) return { reject: 'country not allowed', uncounted: true };
   return { token: await signInToken(uid, 'passkey'), uid };
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   KnownNetworksCollection, SecurityActivityCollection, SecurityEventCollection, SecurityEventHistoryCollection, SessionCollection, UserCollection,
@@ -321,6 +322,31 @@ describe('allowOnce', () => {
     expect(history()).toHaveLength(1);
     expect(history()[0]).toMatchObject({ by: OPERATOR, kind: 'action', details: { action: 'allowOnce', outcome: 'ok', country: 'BR', from: 'open', to: 'actioned' } });
     expect(history()[0].text).toContain('Anmeldung aus diesem Land für 24 Stunden erlaubt');
+  });
+
+  it('clears the lock of the Benutzername, so that the person need not wait', async () => {
+    blocked();
+    db.tamper(`${UserCollection}/u1`, { loginId: 'anna' });
+    const lock = `login-throttle/${createHash('sha256').update('scs:anna').digest('hex')}`;
+    db.seed(lock, { failures: 0, lockedUntil: Date.now() + 60_000 });
+    db.seed('login-throttle/other', { failures: 1, lockedUntil: 0 });
+    await processSecurityEvent(call('allowOnce'));
+    expect(db.ids('login-throttle')).toEqual(['other']);
+    expect(history()[0].details).toMatchObject({ outcome: 'ok', loginLockCleared: 'true' });
+  });
+
+  it('a lock that cannot be cleared does not fail the action', async () => {
+    blocked();
+    db.tamper(`${UserCollection}/u1`, { loginId: 'anna' });
+    const collection = db.collection.bind(db);
+    vi.spyOn(db, 'collection').mockImplementation((name) => {
+      if (name === 'login-throttle') throw Object.assign(new Error('x'), { code: 14 });
+      return collection(name);
+    });
+    expect(await processSecurityEvent(call('allowOnce'))).toEqual({ ok: true });
+    expect(permits()).toHaveLength(1);
+    expect(event()['status']).toBe('actioned');
+    expect(history()[0].details).toMatchObject({ outcome: 'ok', loginLockCleared: 'false' });
   });
 
   it.each([['another type', { type: 'signInForeign' }], ['no user', { uid: '' }], ['no country', { country: '' }]])('%s is refused and changes nothing', async (_name, over) => {

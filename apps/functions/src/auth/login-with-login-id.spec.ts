@@ -19,7 +19,9 @@ const state = vi.hoisted(() => ({
   tokenClaims: [] as (object | undefined)[],
   blocked: false,
   blockMs: 0,
+  recordMs: 0,
   blockChecks: [] as Record<string, unknown>[],
+  blockRecords: [] as Record<string, unknown>[],
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -54,7 +56,16 @@ vi.mock('../security/sign-in-check', () => ({
   },
 }));
 vi.mock('../security/sign-in-block', () => ({
-  isSignInBlocked: async (s: Record<string, unknown>) => { state.blockChecks.push(s); await new Promise((r) => setTimeout(r, state.blockMs)); return state.blocked; },
+  BLOCK_RECORD_MS: 1_000,
+  decideSignInBlock: async (s: Record<string, unknown>) => {
+    state.blockChecks.push(s);
+    if (state.blockMs) await new Promise((r) => setTimeout(r, state.blockMs));
+    return state.blocked ? {} : undefined;
+  },
+  recordBlocked: async (s: Record<string, unknown>) => {
+    state.blockRecords.push(s);
+    if (state.recordMs) await new Promise((r) => { if (state.recordMs !== Infinity) setTimeout(r, state.recordMs); });
+  },
 }));
 vi.mock('../security/counters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../security/counters')>();
@@ -104,7 +115,9 @@ beforeEach(() => {
   state.tokenClaims = [];
   state.blocked = false;
   state.blockMs = 0;
+  state.recordMs = 0;
   state.blockChecks = [];
+  state.blockRecords = [];
   vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
     const ok = (JSON.parse(init.body) as { password: string }).password === state.password;
     return { ok, json: async () => (ok ? {} : { error: { message: 'INVALID_PASSWORD' } }) };
@@ -166,34 +179,67 @@ describe('loginWithLoginId: counting for the security sweep', () => {
 });
 
 describe('loginWithLoginId: a blocked sign-in (spec 1.228, Plan F)', () => {
+  const path = `login-throttle/${throttleId('anna')}`;
   beforeEach(() => { state.blocked = true; });
 
-  it('answers like a wrong password: no token, no failure counted, no lockout, the throttle as it was', async () => {
-    const path = `login-throttle/${throttleId('anna')}`;
-    db.seed(path, { failures: 4, windowStart: Date.now(), lockedUntil: 0 });
-    const before = db.dump(path);
-    const blocked = await call(login('anna', 'right'));
-    expect(blocked.error).toMatchObject({ code: 'unauthenticated', message: 'Anmeldung nicht erfolgreich' });
-    expect(db.dump(path)).toEqual(before);
-    expect(state).toMatchObject({ tokenClaims: [], signIns: [], counted: [] });
-    db.remove(path);
-    expect((await call(login('anna'))).error).toEqual(blocked.error);
-  });
-
-  it('asks with the account, the address and the stored users doc, and only after the right password', async () => {
-    await call(login('anna'));
-    await call(login('berta'));
-    expect(state.blockChecks).toEqual([]);
-    await call(login('anna', 'right'));
-    expect(state.blockChecks).toEqual([{ uid: 'uid-anna', ip: '203.0.113.7', userAgent: 'UA', method: 'loginId', user: {} }]);
-  });
-
-  it.each([0, 600])('answers at the floor when the check takes %i ms', async (ms) => {
-    state.blockMs = ms;
+  /** One attempt from the same start: what the caller sees, when, and the throttle doc it leaves. */
+  async function attempt(password: string, before?: Record<string, unknown>) {
+    vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z'));
+    if (before) db.seed(path, before); else db.remove(path);
     const start = Date.now();
-    const settled = loginWithLoginId.run(req(login('anna', 'right'))).then(() => -1, () => Date.now() - start);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(await settled).toBe(FLOOR);
+    const settled = loginWithLoginId.run(req(login('anna', password)))
+      .then((value) => ({ value, at: Date.now() - start }), (error) => ({ error, at: Date.now() - start }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    return { ...(await settled) as { value?: unknown; error?: { code: string; message: string }; at: number }, throttle: db.dump(path) };
+  }
+
+  it.each([
+    ['everything is quick', 0, 0, 2_000],
+    ['the record is slow', 0, 900, 2_000],
+    ['the record hangs', 0, Infinity, 2_000],
+    ['the country is slow', 1_500, 900, 2_500],
+    ['the country takes almost the whole budget', 2_900, 900, 3_900],
+  ])('right and wrong password: same error, same throttle, same time, when %s', async (_name, blockMs, recordMs, at) => {
+    Object.assign(state, { blockMs, recordMs });
+    const right = await attempt('right');
+    expect(right).toMatchObject({ at, error: { code: 'unauthenticated', message: 'Anmeldung nicht erfolgreich' }, throttle: { failures: 1 } });
+    expect(await attempt('wrong')).toEqual(right);
+    expect(state).toMatchObject({ tokenClaims: [], signIns: [] });
+  });
+
+  it('the fifth attempt locks for both alike', async () => {
+    const four = { failures: 4, lockedUntil: 0 };
+    const right = await attempt('right', four);
+    expect(right).toMatchObject({ error: { code: 'resource-exhausted' }, throttle: { failures: 0, lockedUntil: expect.any(Number) } });
+    expect(right.throttle?.['lockedUntil']).toBeGreaterThan(0);
+    expect(await attempt('wrong', four)).toEqual(right);
+  });
+
+  it('a failing throttle answers alike too', async () => {
+    state.db = { collection: (n: string) => db.collection(n), runTransaction: () => Promise.reject(new Error('busy')) };
+    const right = await attempt('right');
+    expect(right).toMatchObject({ at: 2_000, error: { code: 'unauthenticated' } });
+    expect(await attempt('wrong')).toEqual(right);
+  });
+
+  it('asks for every known account, records only the right password and counts only the wrong one for the sweep', async () => {
+    const who = { uid: 'uid-anna', ip: '203.0.113.7', userAgent: 'UA', method: 'loginId', user: {} };
+    await attempt('wrong');
+    expect(state.blockChecks).toEqual([who]);
+    expect(state.blockRecords).toEqual([]);
+    expect(state.counted).toHaveLength(1);
+    await attempt('right');
+    expect(state.blockRecords).toEqual([who]);
+    expect(state.counted).toHaveLength(1);
+    await call(login('berta'));
+    expect(state.blockChecks).toHaveLength(2);
+  });
+
+  it('an account that is not blocked answers at the floor, and at once with the right password', async () => {
+    state.blocked = false;
+    expect(await attempt('wrong')).toMatchObject({ at: FLOOR, error: { code: 'unauthenticated' } });
+    expect(await attempt('right')).toMatchObject({ at: 0, value: { token: 'token-uid-anna' }, throttle: undefined });
+    expect(state.blockRecords).toEqual([]);
   });
 });
 

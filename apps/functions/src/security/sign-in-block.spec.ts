@@ -19,7 +19,7 @@ const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
 
 import { allowCountryOnce } from './known-networks';
-import { isSignInBlocked } from './sign-in-block';
+import { decideSignInBlock, isSignInBlocked, recordBlocked } from './sign-in-block';
 
 const NOW = new Date('2026-12-19T10:15:00.000Z');
 const BR = { country: 'BR', asn: 28573, asnOrg: 'Claro' };
@@ -152,7 +152,31 @@ describe('isSignInBlocked', () => {
     expect(await isSignInBlocked(signIn)).toBe(true);
     expect(events()).toHaveLength(1); // the operator hears of it all the same
     broken(SecurityActivityCollection, hang);
+    log.warn.mockReset();
     expect(await timed()).toEqual({ blocked: true, ms: 1000 });
+    expect(log.warn).toHaveBeenCalledTimes(1); // nobody would notice the missing event otherwise
+    expect(logged()).not.toMatch(/203\.0\.113|anna|u1/);
+  });
+
+  it('a record that is done in time logs no warning', async () => {
+    await isSignInBlocked(signIn);
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('deciding alone records nothing; recordBlocked then raises the event', async () => {
+    const block = await decideSignInBlock(signIn);
+    expect(block).toBeDefined();
+    expect([events(), activities()]).toEqual([[], []]);
+    if (block) await recordBlocked(signIn, block);
+    expect(events()).toHaveLength(1);
+  });
+
+  it('a country written as «ch» does not block at home', async () => {
+    db.seed(CONFIG, { security: { blockForeignSignIn: true, allowedCountries: ['ch'] } });
+    geoMock.lookup.mockResolvedValue({ country: 'CH', asn: 3303, asnOrg: 'Swisscom' });
+    expect(await isSignInBlocked(signIn)).toBe(false);
+    geoMock.lookup.mockResolvedValue(BR);
+    expect(await isSignInBlocked(signIn)).toBe(true);
   });
 
   it('deciding and recording together take at most 3 s', async () => {
@@ -176,7 +200,7 @@ describe('who asks', () => {
       .filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts') && !f.includes('node_modules'))
       .map((file) => ({ file, text: readFileSync(join(src, file), 'utf8') }))
       .filter(({ text }) => /\.createCustomToken\(|\bsignInToken\(/.test(text));
-    const asking = makers.filter(({ text }) => text.includes('await isSignInBlocked(') || text.includes('return isSignInBlocked('));
+    const asking = makers.filter(({ text }) => /(await|return) isSignInBlocked\(|\bdecideSignInBlock\(/.test(text));
     expect(asking.map(({ file }) => file).sort()).toEqual([
       'auth/login-with-login-id.ts', 'auth/passkey.ts', 'auth/tenant-handoff.ts', 'file-sync/login-code.ts',
     ]);
