@@ -2,6 +2,9 @@ import {
   articleBlocksOf, blocksFromClassic, IMAGE_CONFIG_SHAPE, isSameValue, ViewPosition, type ArticleBlock, type ArticleConfig, type ArticleSection,
 } from '@okr/shared-models';
 
+import { withoutDisplayUrls } from './journal-editor.util';
+import { ARTICLE_IMAGES_SEGMENT_FIELDS, type SectionErrors } from './section-errors';
+
 /**
  * A journal article on the canvas (spec 1.233 §10.1): exactly two parts, the photos on top and the text below. The parts are
  * `properties.blocks` while the editor is open and are never stored: `journalArticleResult` turns them back into the fields.
@@ -76,4 +79,39 @@ export function journalArticleResult(opened: ArticleSection, edited: ArticleSect
   const html = partHtml(edited) ?? htmlOf(edited);
   if (html !== htmlOf(opened)) return { ...edited, content: { ...opened.content, htmlContent: html }, properties };
   return { ...edited, ...(opened.content ? { content: opened.content } : {}), properties };
+}
+
+/**
+ * What the photo panel changed: the fields it does not name keep their stored value (a missing style stays missing), and a
+ * filled display url never gets in. The same object when nothing changes.
+ */
+export function withJournalPhotoChange(section: ArticleSection, change: Partial<JournalPhotos>): ArticleSection {
+  const { images, imageStyle, imageLayout } = { ...section.properties, ...change };
+  const { properties } = withoutDisplayUrls({ ...section, properties: { images } } as ArticleSection);
+  return withJournalPhotos(section, { images: properties.images, imageStyle, imageLayout });
+}
+
+/**
+ * What the form of the modal gets: the opened section itself as long as nothing is changed (also after undo), so that an
+ * article with stored `blocks` or without `properties` offers nothing to save; else `journalArticleResult`.
+ */
+export function journalArticleValue(opened: ArticleSection, edited: ArticleSection): ArticleSection {
+  return isSameValue(edited, journalArticleParts(opened)) ? opened : journalArticleResult(opened, edited);
+}
+
+const PHOTO_ERROR_FIELDS = Object.values(ARTICLE_IMAGES_SEGMENT_FIELDS).flat();
+
+/** The errors of the photos, named as the canvas needs them to mark the photo part (`blocks.<id>.<field>`). */
+export function journalPhotoErrors(errors: SectionErrors): SectionErrors {
+  return Object.fromEntries(Object.entries(errors)
+    .filter(([field]) => PHOTO_ERROR_FIELDS.some((name) => (name.endsWith('[') ? field.startsWith(name) : field === name)))
+    .map(([field, messages]) => [`blocks.${JOURNAL_PHOTOS_ID}.${field}`, messages]));
+}
+
+/** `section` with the very blocks of `before` that are equal: a photo part made anew is not drawn anew with each letter typed. */
+export function withSameBlocks(before: ArticleSection | undefined, section: ArticleSection): ArticleSection {
+  const known = before?.properties.blocks;
+  if (!known) return section;
+  const blocks = section.properties.blocks?.map((block, i) => (isSameValue(block, known[i]) ? known[i] : block));
+  return { ...section, properties: { ...section.properties, blocks } };
 }

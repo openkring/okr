@@ -4,7 +4,7 @@ import { catchError, firstValueFrom, from, map, of, switchMap } from 'rxjs';
 import { IonContent, ModalController } from '@ionic/angular';
 
 import { ButtonSection, CategoryListModel, ContactSection, FormSection, ListSection, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
-import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header} from '@okr/shared-ui';
+import { ChangeConfirmation, ChangeConfirmationI18n, DeferError, ErrorBanner, Header, Spinner } from '@okr/shared-ui';
 import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { ChoiceFieldOption, CourseOption, FormOption, LinkedSectionNote, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
 import { LocationService, PlaceIndexService } from '@okr/location-data-access';
@@ -21,6 +21,7 @@ import { provideImageSourcePicker } from '@okr/content-image-picker-feature';
 
 import { ButtonEditor } from './button-editor';
 import { HeroEditor } from './hero-editor';
+import { JournalArticleEditor } from './journal-article-editor';
 import { IframeEditor } from './iframe-editor';
 import { MapEditor } from './map-editor';
 import { TableEditor } from './table-editor';
@@ -51,7 +52,7 @@ import { AppStore } from '@okr/shared-feature';
     selector: 'okr-section-edit-modal',
     standalone: true,
     imports: [
-      ButtonEditor, HeroEditor, LinkedSectionNote, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, ImageMapEditor, VideoEditor,
+      ButtonEditor, DeferError, Spinner, JournalArticleEditor, HeroEditor, LinkedSectionNote, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, ImageMapEditor, VideoEditor,
       IonContent
     ],
     providers: [SectionStore, { provide: SECTION_ICON_PICKER, useClass: CmsSectionIconPicker }, provideImageSourcePicker()],
@@ -64,7 +65,7 @@ import { AppStore } from '@okr/shared-feature';
         <okr-error-banner [message]="store.errorMessage()" (dismiss)="store.clearError()" />
       }
       <okr-linked-section-note [text]="linkedNote()" />
-      <ion-content class="ion-no-padding" [scrollY]="!isButtonEditor() && !isHeroEditor() && !isVideoEditor() && !isTableEditor() && !isIframeEditor() && !isMapEditor() && !isPreviewEditor() && !isTestimonialEditor() && !isImageMapEditor()">
+      <ion-content class="ion-no-padding" [scrollY]="!isButtonEditor() && !isHeroEditor() && !isVideoEditor() && !isTableEditor() && !isIframeEditor() && !isMapEditor() && !isPreviewEditor() && !isTestimonialEditor() && !isImageMapEditor() && !isJournalArticle()">
         @if (isTableEditor()) {
           <!-- a table section is edited graphically too: cells typed in place, settings in the panel -->
           <okr-table-editor
@@ -105,6 +106,24 @@ import { AppStore } from '@okr/shared-feature';
             [journal]="journal()"
             (valid)="formValid.set($event)"
           />
+        } @else if (isJournalArticle()) {
+          <!-- travel journal: an article on the canvas of the article editor, with two fixed parts (photos, text) -->
+          @defer (on immediate) {
+            <okr-journal-article-editor
+              [formData]="$any(formData())"
+              (formDataChange)="onFormDataChange($event)"
+              [opened]="$any(section())"
+              [journal]="journal()"
+              [currentUser]="currentUser()"
+              [roles]="roles()"
+              [states]="states()"
+              (valid)="formValid.set($event)"
+            />
+          } @placeholder {
+            <okr-spinner />
+          } @error {
+            <okr-defer-error />
+          }
         } @else if (isVideoEditor()) {
           <!-- a video section is edited graphically too: the video as readers see it, and a panel -->
           <okr-video-editor
@@ -238,6 +257,8 @@ export class SectionEditModal {
   protected readonly isHeroEditor = computed(() => this.section().type === 'hero' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
   protected readonly isTestimonialEditor = computed(() => this.section().type === 'testimonial' && !this.isReadOnly() && !this.journalMode());
   protected readonly isImageMapEditor = computed(() => this.section().type === 'imagemap' && !this.isReadOnly() && !this.journalMode());
+  /** an article of the travel journal when its canvas is on; the CMS has an article window of its own (ArticleEditorModal) */
+  protected readonly isJournalArticle = computed(() => this.journalCanvas() && this.section().type === 'article' && !this.isReadOnly());
   /** a video section as a hero: in the journal only when its canvas is on */
   protected readonly isVideoEditor = computed(() => this.section().type === 'video' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
   /** a table section likewise: cells typed in place; in the journal and read-only it keeps the form */
@@ -415,7 +436,7 @@ export class SectionEditModal {
   });
   // missing imageStyle fields get their defaults, else the suite reports them undefined and saving is blocked
   // an emergency button stored before ButtonAction.Emergency opens converted: the save banner shows, and one save patches it
-  protected formData = linkedSignal(() => this.forEditor(withImageStyleDefaults(safeStructuredClone(this.section()))));
+  protected formData = linkedSignal(() => this.forEditor(this.opened()));
   /** contact section: the chosen organization and person, resolved live from the address book */
   private readonly contactDetailsService = inject(ContactDetailsService);
   protected readonly contactDetails = computed(() => {
@@ -443,8 +464,7 @@ export class SectionEditModal {
 
   constructor() {
     effect(() => {
-      const orig = this.section();
-      this.initialData.set(withImageStyleDefaults(safeStructuredClone(orig)));
+      this.initialData.set(this.opened());
     });
     effect(() => {
       const current = this.formData();
@@ -472,7 +492,7 @@ export class SectionEditModal {
   }
 
   public async cancel(): Promise<void> {
-    this.formData.set(this.forEditor(withImageStyleDefaults(safeStructuredClone(this.section()))));  // reset the form
+    this.formData.set(this.forEditor(this.opened()));  // reset the form
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
@@ -480,6 +500,15 @@ export class SectionEditModal {
 
   protected onFieldChange(fieldName: string, fieldValue: string | string[] | number): void {
     this.formData.update(vm => vm ? { ...vm, [fieldName]: fieldValue } : vm);
+  }
+
+  /**
+   * A copy of the section as it is opened, with the default image style filled in. Not for the journal's article canvas, which works on the
+   * stored section: the filled style would be a change there, and adding a photo would write it into an old article.
+   */
+  private opened(): SectionModel | undefined {
+    const section = safeStructuredClone(this.section());
+    return this.isJournalArticle() ? section : withImageStyleDefaults(section);
   }
 
   /** what the button editor edits: a former emergency button as one (`withLegacyEmergency`); any other section as it is */

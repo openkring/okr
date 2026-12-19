@@ -120,6 +120,7 @@ export const ARTICLE_EDITOR_I18N_KEYS = {
   article_editor_canvas_titlePlaceholder:       PFX + 'article.editor.canvas.titlePlaceholder',
   article_editor_canvas_subTitlePlaceholder:    PFX + 'article.editor.canvas.subTitlePlaceholder',
   article_editor_canvas_introPlaceholder:       PFX + 'article.editor.canvas.introPlaceholder',
+  article_editor_journal_addPhotos:             PFX + 'article.editor.journal.addPhotos',
   article_editor_frame_toolbar:                 PFX + 'article.editor.frame.toolbar',
   article_editor_frame_drag:                    PFX + 'article.editor.frame.drag',
   article_editor_frame_up:                      PFX + 'article.editor.frame.up',

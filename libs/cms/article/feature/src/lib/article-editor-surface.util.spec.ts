@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAIL_PROFILE, createHistory, findBlock, mailArticle, record, undo, type EditorHistory, type EditorState } from '@okr/cms-section-util';
+import { JOURNAL_PHOTOS_ID, JOURNAL_TEXT_ID, MAIL_PROFILE, createHistory, findBlock, mailArticle, record, undo, type EditorHistory, type EditorState } from '@okr/cms-section-util';
 import type { ArticleBlock, ArticleSection, ColumnsBlock, ImageConfig, MailBlock } from '@okr/shared-models';
 
 import {
-  affectedBlocks, editorBlocks as blocksIn, changeBlocks, changeSection, columnOfBlock, deviceFor, historyKey, insertedInto, isTypedInto, restore, selectIn, stateAfterChange, stepBack, stepForward, uploadInto, withColumnSize, withUploadDetails,
+  affectedBlocks, editorBlocks as blocksIn, changeBlocks, changeFixedText, changeSection, columnOfBlock, deviceFor, historyKey, insertedInto, isTypedInto, restore, selectIn, stateAfterChange, stepBack, stepForward, uploadInto, withColumnSize, withUploadDetails,
 } from './article-editor-surface.util';
 
 const text = (id: string, html = `<p>${id}</p>`): ArticleBlock => ({ id, type: 'text', html });
@@ -474,4 +474,35 @@ describe('insertedInto', () => {
     const history = start([text('a')]);
     expect(insertedInto(history, [])).toBe(history);
   });
+});
+
+describe('changeFixedText (journal)', () => {
+  const photo = { id: JOURNAL_PHOTOS_ID, type: 'image', image: { url: '', label: 'a' } } as unknown as ArticleBlock;
+  const start = createHistory(state([photo, text(JOURNAL_TEXT_ID, '<p>a</p>')], { selectedId: JOURNAL_TEXT_ID }));
+  const drawn = { ...photo, image: { url: 'blob:1', label: 'a' } } as unknown as ArticleBlock;
+
+  it('takes the text only: a drawn url and a changed order never enter the history', () => {
+    const next = changeFixedText(start, { blocks: [text(JOURNAL_TEXT_ID, '<p>b</p>'), drawn], selectedId: JOURNAL_TEXT_ID, tag: 't' });
+    expect(blocksOf(next.present)).toEqual([photo, text(JOURNAL_TEXT_ID, '<p>b</p>')]);
+    expect(next.present.selectedId).toBe(JOURNAL_TEXT_ID);
+    expect(undo(next).present).toBe(start.present);
+  });
+  it('typing in one run is one step', () => {
+    const typed = ['<p>b</p>', '<p>bc</p>'].reduce((history, html) => changeFixedText(history, { blocks: [drawn, text(JOURNAL_TEXT_ID, html)], tag: 't' }), start);
+    expect(typed.past).toHaveLength(1);
+  });
+  it('the same text, or a change without the text, is no step', () => {
+    expect(changeFixedText(start, { blocks: [drawn, text(JOURNAL_TEXT_ID, '<p>a</p>')] })).toBe(start);
+    expect(changeFixedText(start, { blocks: [drawn] })).toBe(start);
+  });
+});
+
+it('undo and redo stop at a step that only changes the comments and reactions (journal)', () => {
+  const feedback = { comments: true, reactions: false, imageComments: false, imageReactions: false };
+  const start = createHistory(state([text('a')]));
+  const typed = changeSection(start, { ...start.present.section, title: 'New' });
+  const changed = changeSection(typed, { ...typed.present.section, feedback });
+  const back = stepBack(changed);
+  expect([back.present.section.title, back.present.section.feedback]).toEqual(['New', undefined]);
+  expect(stepForward(back).present.section.feedback).toEqual(feedback);
 });

@@ -126,7 +126,7 @@ const MAIL_HIDDEN_FEATURES: readonly RichTextFeature[] = ['history', 'fill', 'al
   template: `
     @let t = canvas.i18n();
     @let block = item().block;
-    @if (selected()) {
+    @if (selected() && !fixedParts()) {
       <div class="rail" data-canvas-tool>
         <div class="tools" role="toolbar" [attr.aria-label]="toolsLabel()">
           @if (canvas.dragEnabled()) {
@@ -182,7 +182,7 @@ const MAIL_HIDDEN_FEATURES: readonly RichTextFeature[] = ['history', 'fill', 'al
     @if (failed() && selected()) {
       <ion-note class="failed" color="danger" role="alert">{{ t.article_editor_canvas_textFailed() }}</ion-note>
     }
-    @if (selected() && addBelow()) {
+    @if (selected() && addBelow() && !fixedParts()) {
       <button type="button" class="plus" data-canvas-tool data-action="add" [disabled]="full()" [title]="t.article_editor_add_below()" [attr.aria-label]="t.article_editor_add_below()" (click)="canvas.act(block.id, 'add')">
         <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />
       </button>
@@ -194,7 +194,7 @@ const MAIL_HIDDEN_FEATURES: readonly RichTextFeature[] = ['history', 'fill', 'al
     <!-- stands inside the drawn text, so that it has its width, font and alignment -->
     <ng-template #editor>
       @if (!ready()) { <div [innerHTML]="drawnHtml()"></div> }
-      <okr-rich-text-inline [value]="html()" [placeholder]="t.article_editor_canvas_textPlaceholder()" [hiddenFeatures]="hiddenFeatures()" [blockEditing]="block.type === 'text'" [showEmptyLines]="canvas.profile().kind === 'mail'"
+      <okr-rich-text-inline [value]="html()" [placeholder]="t.article_editor_canvas_textPlaceholder()" [hiddenFeatures]="hiddenFeatures()" [blockEditing]="block.type === 'text' && !fixedParts()" [showEmptyLines]="canvas.profile().kind === 'mail'"
         [toolbarHost]="canvas.toolbarHost()" [caret]="caret()" (valueChange)="canvas.editText(block.id, $event)"
         (join)="canvas.joinText(block.id, $event)" (ready)="onReady()" (failed)="onFailed()" />
     </ng-template>
@@ -218,6 +218,8 @@ export class ArticleCanvasBlock {
 
   protected readonly hiddenFeatures = computed(() => this.canvas.profile().kind === 'mail' ? MAIL_HIDDEN_FEATURES : HIDDEN_FEATURES);
   // computed
+  /** travel journal: a frame without buttons, and a text that is never joined with the part above */
+  protected readonly fixedParts = computed(() => this.canvas.profile().fixedParts);
   protected readonly selected = computed(() => this.canvas.selectedId() === this.item().block.id);
   protected readonly editing = computed(() => this.canvas.editingId() === this.item().block.id);
   /** the engine of the text being edited shows it; until then its drawing stays */
@@ -281,6 +283,7 @@ export class ArticleCanvasBlock {
   protected readonly placeholder = computed(() => {
     const i18n = this.canvas.i18n();
     const { block } = this.item();
+    if (this.fixedParts()) return i18n.article_editor_journal_addPhotos();
     switch (block.type) {
       case 'image': return `${this.label()}: ${i18n.article_editor_canvas_imagePlaceholder()}`;
       case 'gallery': return `${this.label()}: ${i18n.article_editor_canvas_galleryPlaceholder()}`;

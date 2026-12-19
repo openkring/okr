@@ -1,5 +1,5 @@
 import {
-  ARTICLE_PROFILE, blocksInOrder, findBlock, insertArticleBlocks, isArticleChanged, record, redo, replaceBlock, replacePresent, resizeColumn, setColumnSizes, undo, withUpload, withValidSelection,
+  ARTICLE_PROFILE, blocksInOrder, findBlock, insertArticleBlocks, isArticleChanged, JOURNAL_TEXT_ID, record, redo, replaceBlock, replacePresent, resizeColumn, setColumnSizes, undo, withJournalText, withUpload, withValidSelection,
   type ArticlePreviewDevice, type ArticleUpload, type EditorHistory, type EditorProfile, type EditorState,
 } from '@okr/cms-section-util';
 import { isSameValue, type ArticleBlock, type ArticleSection, type ColumnsBlock, type MailBlock } from '@okr/shared-models';
@@ -47,6 +47,16 @@ export function changeSection(history: History, section: ArticleSection, tag?: s
   return record(history, withSelection({ ...history.present, section }, history.present.selectedId), { tag });
 }
 
+/**
+ * A change of the canvas with fixed parts (travel journal, spec 1.233 §10): only the text counts, whatever else the blocks hold.
+ * They are the drawn ones, with the filled urls of this device, and the photos are changed in the panel only.
+ */
+export function changeFixedText(history: History, change: CanvasChange<MailBlock>): History {
+  const text = findBlock(change.blocks, JOURNAL_TEXT_ID)?.block;
+  if (text?.type !== 'text') return history;
+  return changeSection(history, withJournalText(history.present.section, text.html), change.tag);
+}
+
 /** A step back to a state that is not the one before, with what is selected now. */
 export function restore(history: History, state: EditorState): History {
   return record(history, withSelection(state, history.present.selectedId));
@@ -87,7 +97,9 @@ export function stepForward(history: History): History {
 }
 
 function stepped(from: History, step: (history: History) => History, backToRecorded: boolean): History {
-  const changes = (to: History): boolean => isArticleChanged(from.present.section, to.present.section);
+  // `isArticleChanged` does not know the comments and reactions, which only the travel journal edits
+  const changes = (to: History): boolean => isArticleChanged(from.present.section, to.present.section)
+    || !isSameValue(from.present.section.feedback, to.present.section.feedback);
   let to = step(from);
   if (to === from) return from;
   for (let next = step(to); next !== to && !changes(to); next = step(to)) to = next;

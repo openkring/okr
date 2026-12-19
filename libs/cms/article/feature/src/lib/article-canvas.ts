@@ -127,7 +127,7 @@ let canvases = 0;
           <div class="inside">
             <okr-article-frame [section]="section()" [headerPlace]="headerPlace()" [headerTemplate]="editHeader() && headerPlace() !== 'column' ? headerEdit : undefined">
               <div class="list" cdkDropList [id]="topListId" [class.classic-text]="classicText()" [cdkDropListData]="topPlace" [cdkDropListConnectedTo]="dropLists()"
-                [cdkDropListEnterPredicate]="mayEnter" [cdkDropListDisabled]="!dragEnabled()" [cdkDropListAutoScrollStep]="8" (cdkDropListDropped)="onDrop($event)" (cdkDropListExited)="switching = true" (cdkDropListEntered)="switching = false">
+                [cdkDropListEnterPredicate]="mayEnter" [cdkDropListDisabled]="!dragEnabled() || fixedParts()" [cdkDropListAutoScrollStep]="8" (cdkDropListDropped)="onDrop($event)" (cdkDropListExited)="switching = true" (cdkDropListEntered)="switching = false">
                 @for (item of items(); track item.block.id; let last = $last) {
                   @let first = item.block.id === firstDrawnId();
                   <okr-article-canvas-block cdkDrag [item]="item" [addBelow]="!last" [titled]="first && headerPlace() === 'slideshow' && !editHeader()" [classicText]="classicText()" [classicButton]="item.block.id === classicButtonId()"
@@ -174,7 +174,7 @@ let canvases = 0;
             @if (mailFoot(); as foot) { <ng-container [ngTemplateOutlet]="foot" /> } @else { <div class="strip">{{ t.article_editor_mail_foot() }}</div> }
           }
         </div>
-        @if (!isMail()) { <ng-container [ngTemplateOutlet]="addAtEnd" /> }
+        @if (!isMail() && !fixedParts()) { <ng-container [ngTemplateOutlet]="addAtEnd" /> }
       </div>
     </div>
 
@@ -183,7 +183,7 @@ let canvases = 0;
       @let raw = rawHeader();
       <okr-article-header-edit [title]="raw.title" [subTitle]="raw.subTitle" [intro]="raw.intro.text" [introPosition]="raw.intro.position"
         [titlePlaceholder]="t.article_editor_canvas_titlePlaceholder()" [subTitlePlaceholder]="t.article_editor_canvas_subTitlePlaceholder()"
-        [introPlaceholder]="t.article_editor_canvas_introPlaceholder()" (focusin)="onHeaderFocus()" (headerChange)="headerChange.emit($event)" />
+        [introPlaceholder]="t.article_editor_canvas_introPlaceholder()" [titleOnly]="fixedParts()" (focusin)="onHeaderFocus()" (headerChange)="headerChange.emit($event)" />
     </ng-template>
 
     <!-- in a mail above the foot of its template -->
@@ -243,6 +243,8 @@ export class ArticleCanvas extends ArticleCanvasContext {
     return stored.every(isObject) ? stored as unknown as MailBlock[] : objects<MailBlock>(stored);
   });
   protected readonly isMail = computed(() => this.profile().kind === 'mail');
+  /** travel journal: the parts are given; nothing is added, moved, copied, deleted, joined or dragged */
+  protected readonly fixedParts = computed(() => this.profile().fixedParts);
   protected readonly size = computed(() => canvasSize(this.device(), this.profile()));
   public readonly title = computed(() => this.replace(this.section().title ?? ''));
   public readonly subTitle = computed(() => this.replace(this.section().subTitle ?? ''));
@@ -345,6 +347,7 @@ export class ArticleCanvas extends ArticleCanvasContext {
   // ------------------------------------------------- what the blocks tell ------------------------------------------------
 
   public act(id: string, action: FrameAction): void {
+    if (this.fixedParts()) return;
     const blocks = this.blocksNow();
     switch (action) {
       case 'up': case 'down': return this.move(id, action === 'up' ? -1 : 1, action);
@@ -369,6 +372,7 @@ export class ArticleCanvas extends ArticleCanvasContext {
   }
 
   public joinText(id: string, html: string): void {
+    if (this.fixedParts()) return;
     const joined = joinWithAbove(this.withHtml(this.blocksNow(), id, html), id);
     if (!joined) return;
     this.emit({
@@ -468,8 +472,8 @@ export class ArticleCanvas extends ArticleCanvasContext {
 
   /** Asks for the type and adds a block. */
   protected async add(place: BlockPlace): Promise<void> {
-    // a double click
-    if (this.adding) return;
+    // `adding`: a double click
+    if (this.fixedParts() || this.adding) return;
     this.adding = true;
     const type = await this.askType(place).finally(() => { this.adding = false; });
     if (!type || this.destroyed) return;
@@ -496,6 +500,7 @@ export class ArticleCanvas extends ArticleCanvasContext {
   protected addToColumn(place: ListPlace): void { void this.add({ ...place, index: 0 }); }
 
   private move(id: string, delta: -1 | 1, button?: 'up' | 'down'): void {
+    if (this.fixedParts()) return;
     const blocks = this.blocksNow();
     const next = moveBlockBy(blocks, id, delta);
     if (next === blocks) return;
@@ -506,6 +511,7 @@ export class ArticleCanvas extends ArticleCanvasContext {
   }
 
   private remove(id: string): void {
+    if (this.fixedParts()) return;
     const blocks = this.blocksNow();
     const next = removeBlock(blocks, id);
     if (next === blocks) return;
@@ -520,7 +526,7 @@ export class ArticleCanvas extends ArticleCanvasContext {
   protected listId(columnsId: string, column: number): string { return `${this.topListId}-${columnsId}-${column}`; }
   protected dragData(item: CanvasItem, isColumnsChild: boolean): BlockDrag { return { id: item.block.id, type: item.block.type, isColumnsChild }; }
   /** without a handle the whole block could be dragged */
-  protected mayDrag(item: CanvasItem): boolean { return this.dragEnabled() && this.selectedId() === item.block.id; }
+  protected mayDrag(item: CanvasItem): boolean { return this.dragEnabled() && !this.fixedParts() && this.selectedId() === item.block.id; }
 
   protected readonly mayEnter = (drag: CdkDrag<DragData>, list: CdkDropList<ListPlace>): boolean => {
     const { newType, type, isColumnsChild } = drag.data;

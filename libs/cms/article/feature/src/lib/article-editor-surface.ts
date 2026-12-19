@@ -7,7 +7,7 @@ import {
   ARTICLE_PROFILE, blockErrors, blockIdsWithErrors, canAddBlock, editorTexts, findBlock, outdatedLanguagesOf, record, replaceBlock, typingPath,
   type ArticleEditorI18n, type ArticlePreviewDevice, type ArticleUpload, type EditorHistory, type EditorProfile, type EditorState, type MailRegistrationEvent, type SectionErrors,
 } from '@okr/cms-section-util';
-import type { ImageConfig, MailBlock, MailBlockType, UserModel } from '@okr/shared-models';
+import type { ArticleSection, ImageConfig, MailBlock, MailBlockType, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 import { hasRole, type ImageAudience, type MailEventLine } from '@okr/shared-util-core';
@@ -16,7 +16,7 @@ import { ArticleCanvas, type CanvasCaret } from './article-canvas';
 import type { ArticleHeaderChange } from './article-header-edit';
 import { dropChange, type CanvasChange } from './article-canvas.util';
 import {
-  changeBlocks, changeSection, columnOfBlock, deviceFor, editorBlocks, historyKey, isTypedInto, selectIn, stateAfterChange, stepBack, stepForward, topOverlay, withColumnSize,
+  changeBlocks, changeFixedText, changeSection, columnOfBlock, deviceFor, editorBlocks, historyKey, isTypedInto, selectIn, stateAfterChange, stepBack, stepForward, topOverlay, withColumnSize,
 } from './article-editor-surface.util';
 
 type History = EditorHistory<EditorState>;
@@ -39,6 +39,8 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
  *   panel has two tabs: «Blöcke» (the library, then the template with `part` 'blocks'; `meta` says whether
  *   the toggle beside «Blöcke» shows tags and notes; `details` is the signal of the toggle beside «Artikel») and «Artikel» (the template with `part` 'article').
  *   A mail's panel has none: the library, then the template with `part` 'all'.
+ *   With fixed parts (travel journal) there is no library either: `<ng-template #partPanel let-block>` is the panel of the selected photo part,
+ *   and the template above, with `part` 'all', stands for everything else, the text included.
  *   `[barEnd]` stands at the end of the toolbar row, `[belowBar]` between it and the canvas.
  * - Texts come as for an article; a mail's own are put in their place (`editorTexts`).
  *
@@ -96,10 +98,16 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
     </div>
     <ng-content select="[belowBar]" />
     <div class="work">
-      <okr-article-canvas class="canvas" [profile]="profile()" [section]="section()" [selectedId]="selectedId()" [errorIds]="errorIds()" [device]="device()" [dragEnabled]="!phone()"
+      <okr-article-canvas class="canvas" [profile]="profile()" [section]="drawnSection()" [selectedId]="selectedId()" [errorIds]="errorIds()" [device]="device()" [dragEnabled]="!phone() && !fixedParts()"
         [toolbarHost]="toolbarHost()" [caret]="caret()" [eventLines]="eventLines()" [registrationEvents]="registrationEvents()" [mailTop]="mailTop()" [mailFoot]="mailFoot()" [i18n]="t" (selectBlock)="select($event)" (change)="onCanvasChange($event)" (headerChange)="onHeaderChange($event)" />
       <div class="panel" [class.wide]="panelWidth.wide()" #panel>
-        @if (selectedBlock(); as block) {
+        @if (fixedParts()) {
+          @if (selectedPart(); as block) {
+            @if (partPanel(); as template) { <ng-container [ngTemplateOutlet]="template" [ngTemplateOutletContext]="{ $implicit: block }" /> }
+          } @else if (nothingSelected(); as template) {
+            <ng-container [ngTemplateOutlet]="template" [ngTemplateOutletContext]="{ $implicit: 'all', meta: metaShown(), details: detailsShown }" />
+          }
+        } @else if (selectedBlock(); as block) {
           <okr-article-block-panel [block]="block" [profile]="profile()" [column]="column()" [errors]="selectedErrors()" [outdated]="selectedOutdated()" [calendars]="calendars()" [registrationEvents]="registrationEvents()"
             [articleImages]="articleImages()" [uploads]="uploads()" [onUpload]="onUpload()" [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="audience()" [i18n]="t"
             (blockChange)="onBlockChange($event)" (columnSizeChange)="onColumnSize(block.id, $event)" />
@@ -161,20 +169,31 @@ export class ArticleEditorSurface {
   /** asked at a key press: false while the host is closing */
   public readonly active = input<() => boolean>(() => true);
   public readonly i18n = input.required<ArticleEditorI18n>();
+  /** what the canvas draws of the section, e.g. with the photo urls of this device; the history and the panel keep the stored one */
+  public readonly display = input<(section: ArticleSection) => ArticleSection>((section) => section);
 
   // children
   protected readonly canvas = viewChild.required(ArticleCanvas);
   protected readonly toolbarHost = viewChild('textTools', { read: ViewContainerRef });
   protected readonly nothingSelected = contentChild<TemplateRef<unknown>>('nothingSelected');
+  protected readonly partPanel = contentChild<TemplateRef<unknown>>('partPanel');
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
 
   // blocks
   protected readonly section = computed(() => this.history().present.section);
+  protected readonly drawnSection = computed(() => this.display()(this.section()));
   protected readonly selectedId = computed(() => this.history().present.selectedId);
+  /** travel journal: two given parts, the photos and the text */
+  protected readonly fixedParts = computed(() => this.profile().fixedParts);
   private readonly blocks = computed(() => editorBlocks(this.history().present));
   protected readonly selectedBlock = computed(() => {
     const id = this.selectedId();
     return id === undefined ? undefined : findBlock(this.blocks(), id)?.block;
+  });
+  /** with fixed parts: the photos; the text has no panel of its own */
+  protected readonly selectedPart = computed(() => {
+    const block = this.selectedBlock();
+    return block?.type === 'text' ? undefined : block;
   });
   protected readonly column = computed(() => {
     const id = this.selectedId();
@@ -246,6 +265,7 @@ export class ArticleEditorSurface {
 
   /** The canvas goes on from what it emitted: applied at once. */
   protected onCanvasChange(change: CanvasChange<MailBlock>): void {
+    if (this.fixedParts()) return this.history.update((history) => changeFixedText(history, change));
     const ids = this.openedIds();
     this.history.update((history) => record(history, stateAfterChange(history.present, change, ids), { tag: change.tag }));
     // typing has none: the cursor stays where it is

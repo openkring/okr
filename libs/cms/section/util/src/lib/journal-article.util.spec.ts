@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ArticleSection, IMAGE_CONFIG_SHAPE, IMAGE_LAYOUT_IDS, ImageConfig, ViewPosition } from '@okr/shared-models';
 
-import { JOURNAL_PHOTOS_ID, JOURNAL_TEXT_ID, journalArticleParts, journalArticleResult, withJournalPhotos, withJournalText } from './journal-article.util';
+import { JOURNAL_PHOTOS_ID, JOURNAL_TEXT_ID, journalArticleParts, journalArticleResult, journalArticleValue, journalPhotoErrors, withJournalPhotoChange, withJournalPhotos, withJournalText, withSameBlocks } from './journal-article.util';
 
 const LAYOUTS: (string | undefined)[] = [undefined, ...IMAGE_LAYOUT_IDS];
 const SLIDER = 'slider';
@@ -119,4 +119,67 @@ describe('journal article: editing', () => {
     expect(journalArticleResult(opened, edited)).toEqual(opened);
   });
   it('the title of the edited section is kept', () => expect(journalArticleResult(opened, { ...parts, title: 'New' }).title).toBe('New'));
+});
+
+describe('withJournalPhotoChange', () => {
+  const opened = deepFreeze({ ...article(['a', 'b'], SLIDER), properties: { ...article(['a', 'b'], SLIDER).properties, imageStyle: { width: '50' } } } as unknown as ArticleSection);
+  const parts = deepFreeze(journalArticleParts(opened));
+
+  it('changed images keep the stored style and layout', () => {
+    const { properties } = journalArticleResult(opened, withJournalPhotoChange(parts, { images: [img('c')] }));
+    expect(properties).toStrictEqual({ ...opened.properties, images: [img('c')] });
+  });
+  it('images of an article without a stored style write none', () => {
+    const plain = article(['a']);
+    const { properties } = journalArticleResult(plain, withJournalPhotoChange(journalArticleParts(plain), { images: [img('a'), img('b')] }));
+    expect(Object.keys(properties)).toEqual(Object.keys(plain.properties));
+  });
+  it('a display url never gets in', () => {
+    const edited = withJournalPhotoChange(parts, { images: [{ ...img('a'), url: 'blob:1' }, { ...img('c'), url: 'data:x' }] });
+    expect(JSON.stringify(edited)).not.toMatch(/blob:|data:/);
+    expect(edited.properties.images?.map((i) => i.label)).toEqual(['a', 'c']);
+  });
+  it('a layout that is named as undefined is removed, style and images stay', () => {
+    const { properties } = journalArticleResult(opened, withJournalPhotoChange(parts, { imageLayout: undefined }));
+    expect('imageLayout' in properties).toBe(false);
+    expect([properties.images, properties.imageStyle]).toEqual([opened.properties.images, { width: '50' }]);
+  });
+  it('the same photos are the same object', () => expect(withJournalPhotoChange(parts, { images: [img('a'), img('b')] })).toBe(parts));
+});
+
+describe('journalArticleValue', () => {
+  it('nothing changed: the opened section itself, also with stored blocks or without properties', () => {
+    const plain = article(['a']);
+    const withBlocks = { ...plain, properties: { ...plain.properties, blocks: [] } };
+    const bare = { okey: 's', type: 'article', title: 'T' } as unknown as ArticleSection;
+    for (const opened of [plain, withBlocks, bare]) expect(journalArticleValue(opened, journalArticleParts(opened))).toBe(opened);
+  });
+  it('typed and typed back is the opened section', () => {
+    const opened = article(['a']);
+    const typed = withJournalText(journalArticleParts(opened), '<p>New</p>');
+    expect(journalArticleValue(opened, typed).content.htmlContent).toBe('<p>New</p>');
+    expect(journalArticleValue(opened, withJournalText(typed, '<p>Text</p>'))).toBe(opened);
+  });
+  it('a change leaves no blocks', () => {
+    const opened = article(['a']);
+    const value = journalArticleValue(opened, { ...journalArticleParts(opened), title: 'New' });
+    expect([value.title, 'blocks' in value.properties]).toEqual(['New', false]);
+  });
+});
+
+describe('journalPhotoErrors', () => {
+  it('names the errors of the photos as those of the photo part, and no other', () =>
+    expect(journalPhotoErrors({ title: ['t'], 'images[1].url': ['u'], imageLayout: ['l'], width: ['w'] })).toEqual({
+      'blocks.journal-photos.images[1].url': ['u'], 'blocks.journal-photos.imageLayout': ['l'], 'blocks.journal-photos.width': ['w'],
+    }));
+});
+
+describe('withSameBlocks', () => {
+  it('keeps the block objects that are equal, so that they are not drawn again', () => {
+    const before = journalArticleParts(article(['a']));
+    const after = withSameBlocks(before, withJournalText(journalArticleParts(article(['a'])), '<p>New</p>'));
+    expect(after.properties.blocks?.[0]).toBe(before.properties.blocks?.[0]);
+    expect(textOf(after)).toEqual({ id: JOURNAL_TEXT_ID, type: 'text', html: '<p>New</p>' });
+    expect(withSameBlocks(undefined, before)).toBe(before);
+  });
 });

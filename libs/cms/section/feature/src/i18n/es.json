@@ -295,6 +295,9 @@
         "subTitlePlaceholder": "Subtítulo",
         "introPlaceholder": "Introducción"
       },
+      "journal": {
+        "addPhotos": "Añadir fotos"
+      },
       "frame": {
         "toolbar": "Herramientas: {block}",
         "drag": "Mover",
