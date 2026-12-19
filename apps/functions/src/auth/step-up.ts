@@ -127,6 +127,9 @@ export async function confirmStepUp(
   };
   const unavailable = () => new HttpsError('unavailable', 'Die Bestätigung ist im Moment nicht möglich.');
   const tooMany = () => new HttpsError('resource-exhausted', 'Zu viele Versuche');
+  // a refused password check, throttled ones too, is in Google's log: by this count the sweep knows it was our server
+  const countFailedSignIn = (): Promise<void> =>
+    countAttempt({ kind: 'loginFailed', account: uid, known: true, ip: originOf(request.rawRequest).ip, loginName: '' });
   const giveBack = (): Promise<void> => refundRateLimit(STEP_UP_LIMIT.bucket, uid);
 
   const slot = await checkRateLimit(STEP_UP_LIMIT.bucket, uid, STEP_UP_LIMIT);
@@ -152,15 +155,10 @@ export async function confirmStepUp(
     return { token };
   }
   if (verdict === 'throttled') {
-    await Promise.all([giveBack(), floor()]);
+    await Promise.all([giveBack(), floor(), countFailedSignIn()]);
     throw tooMany();
   }
-  // counted like a failed sign-in too: the sweep matches the refused password check in the log with it
-  const { ip } = originOf(request.rawRequest);
-  await Promise.all([
-    floor(), recordStepUp(request, 'failed', method, functionName),
-    countAttempt({ kind: 'loginFailed', account: uid, known: true, ip, loginName: '' }),
-  ]);
+  await Promise.all([floor(), recordStepUp(request, 'failed', method, functionName), countFailedSignIn()]);
   throw new HttpsError('unauthenticated', 'Die Bestätigung war nicht erfolgreich');
 }
 

@@ -40,7 +40,7 @@ const OWN_RECORD_BEFORE_MS = 5_000;
 const OWN_RECORD_AFTER_MS = 30_000;
 /**
  * Activities read per type and run, the newest first. One takes at most about 3 KB in memory (the user agent has
- * up to 512 characters): 3 reads x 5000 = 45 MB, freed before the bursts step. 523 accounts make a few hundred
+ * up to 512 characters): 4 reads x 5000 = 60 MB, freed before the bursts step. 523 accounts make a few hundred
  * sign-ins in 45 minutes. When session starts are left out, a sign-in is rather checked once too often.
  */
 const MAX_ACTIVITIES = 5000;

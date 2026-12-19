@@ -172,6 +172,17 @@ describe('stepUp', () => {
     expect((await call()).value).toEqual({ token: 'token-u1' });
   });
 
+  it('of eight parallel wrong passwords exactly five are checked', async () => {
+    // the server locks; the fake retries instead and would give up after 5 rounds, before the limit answers
+    state.db = { collection: (n: string) => db.collection(n), runTransaction: (fn: never) => db.runTransaction(fn, { maxAttempts: 20 }) };
+    const all = Promise.all(Array.from({ length: 8 }, () =>
+      stepUp.run(req({ password: SECRET })).then(() => 'ok', (error: { code: string }) => error.code)));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await all).sort()).toEqual([...Array(3).fill('resource-exhausted'), ...Array(5).fill('unauthenticated')]);
+    expect(state.fetches).toHaveLength(5);
+    expect(activities()).toHaveLength(5);
+  });
+
   it('successes use no attempt', async () => {
     for (let i = 0; i < 7; i++) expect((await call()).value).toEqual({ token: 'token-u1' });
     expect(limitCount()).toBe(0);
@@ -187,11 +198,14 @@ describe('stepUp', () => {
     expect(limitCount()).toBe(0);
   });
 
-  it('Firebase refusing to check answers resource-exhausted and is no failure', async () => {
+  it('Firebase refusing to check answers resource-exhausted and is no failure, but the sweep learns that it was us', async () => {
     state.endpointError = 'TOO_MANY_ATTEMPTS_TRY_LATER : x';
-    expect((await call()).error).toMatchObject({ code: 'resource-exhausted' });
+    const { at, error } = await call();
+    expect(error).toMatchObject({ code: 'resource-exhausted' });
+    expect(at).toBe(FLOOR);
     expect(activities()).toEqual([]);
     expect(limitCount()).toBe(0);
+    expect(state.counted).toEqual([{ kind: 'loginFailed', account: 'u1', known: true, ip: '203.0.113.7', loginName: '' }]);
   });
 
   it('checks no password when the limit cannot be read', async () => {
