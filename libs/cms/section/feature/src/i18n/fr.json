@@ -1074,6 +1074,10 @@
         "pitchHelper": "Avec quelle inclinaison la caméra regarde le lieu (0 à 80 degrés).",
         "bearingLabel": "Rotation",
         "bearingHelper": "Dans quelle direction la caméra regarde (-180 à 180 degrés)."
+      },
+      "journal": {
+        "overlay": "Texte sur la photo",
+        "overlayNote": "Le lieu, le jour, la date et la météo viennent du footprint. Tu les modifies là-bas."
       }
     },
     "side": {

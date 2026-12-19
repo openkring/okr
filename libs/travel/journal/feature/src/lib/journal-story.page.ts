@@ -205,7 +205,7 @@ export class JournalStoryPage {
     const tenantId = this.appStore.tenantId();
     const lead = fp.sections.find((s) => s.type === 'hero');
     const rest = sortByOrder(fp.sections.filter((s) => s !== lead).map((s) => ({ ...s, okey: s.key })));
-    const overlay = lead ? footprintOverlayText(fp, this.startDate(), (day) => fill(this.store.i18n.hero_day(), { day })) : undefined;
+    const overlay = lead ? this.leadOverlayText(fp) : undefined;
     const editMode = this.editMode();
     return [...(lead ? [lead] : []), ...rest].map((view) => {
       const model = sectionModelOf(view, tenantId);
@@ -219,6 +219,11 @@ export class JournalStoryPage {
       };
     }).filter((item) => !item.lead || editMode || heroHasCover(item.section));
   });
+
+  /** The footprint's lines over its leading hero. */
+  private leadOverlayText(fp: FootprintView): HeroOverlayText {
+    return footprintOverlayText(fp, this.startDate(), (day) => fill(this.store.i18n.hero_day(), { day }));
+  }
 
   /** The texts of the map and track sections. */
   protected readonly mapI18n = computed<JournalSectionMapI18n>(() => {
@@ -586,7 +591,7 @@ export class JournalStoryPage {
         states: new CategoryListModel(tenantId),
         readOnly: false,
         journalMode: true,
-        journal: this.editContext(view),
+        journal: this.editContext(section.type, view),
       },
     });
     await modal.present();
@@ -594,14 +599,18 @@ export class JournalStoryPage {
     return role === 'confirm' && data ? data : undefined;
   }
 
-  /** What the canvases of the section editor need from the story page (JournalEditContext). */
-  private editContext(view: SectionView | undefined): JournalEditContext {
+  /**
+   * What the canvases of the section editor need from the story page (JournalEditContext). The footprint's lines are for the
+   * leading hero only; a new one (no `view`) will lead, as it can be added only while the footprint has none.
+   */
+  private editContext(type: SectionModel['type'], view: SectionView | undefined): JournalEditContext {
     const i18n = this.store.i18n;
-    const lead = view ? this.sections().find((item) => item.view.key === view.key && item.lead) : undefined;
-    const chipIcon = lead ? this.weatherChipIcon() : undefined;
+    const footprint = this.footprint();
+    const isLead = type === 'hero' && (!view || footprint?.sections.find((s) => s.type === 'hero')?.key === view.key);
+    const chipIcon = isLead ? this.weatherChipIcon() : undefined;
     return {
       missingPhoto: this.onIpad(1),
-      ...(lead?.overlayText ? { overlayText: lead.overlayText } : {}),
+      ...(isLead && footprint ? { overlayText: this.leadOverlayText(footprint) } : {}),
       ...(chipIcon ? { chipIcon } : {}),
       map: () => {
         const fp = this.footprint();

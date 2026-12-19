@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_OVERLAY_DEFAULT, HERO_SCENE_LAYERS_MAX, HERO_SECTION_SHAPE, HeroConfig, HeroScene } from '@okr/shared-models';
 
-import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss, heroSceneOf, withHeroFacts, withHeroScene, withHeroSceneColor, withHeroSceneLayers, HERO_SCENE_DEFAULT_COLORS } from './hero.util';
+import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss, heroSceneOf, journalHeroFieldsOf, withHeroFacts, withHeroFocus, withHeroScene, withHeroSceneColor, withHeroSceneLayers, HERO_SCENE_DEFAULT_COLORS } from './hero.util';
+import { journalModeSectionFields } from './journal-mode.util';
 
 const config = (over: Partial<HeroConfig> = {}): HeroConfig => ({ ...HERO_SECTION_SHAPE.properties, ...over });
 
@@ -53,6 +54,22 @@ describe('heroOverlayCss', () => {
   it('carries colour and font size', () => {
     expect(heroOverlayCss({ ...HERO_OVERLAY_DEFAULT, color: '#ff0000', fontSize: 'L' })).toMatchObject({ color: '#ff0000', 'font-size': '2.8rem' });
   });
+});
+
+describe('withHeroFocus', () => {
+  const hero = config();
+  it('«Mitte» removes the focus', () => expect('focus' in withHeroFocus({ ...hero, focus: 'top' }, 'center')).toBe(false));
+  it('another focus is stored', () => expect(withHeroFocus(hero, 'bottom').focus).toBe('bottom'));
+  it('does not mutate', () => {
+    const before: HeroConfig = { ...hero, focus: 'top' };
+    withHeroFocus(before, 'center');
+    expect(before.focus).toBe('top');
+  });
+});
+
+describe('journalHeroFieldsOf', () => {
+  it('the parts show exactly the journal fields', () =>
+    expect([...journalHeroFieldsOf('cover'), ...journalHeroFieldsOf('overlay')].sort()).toEqual(journalModeSectionFields('hero').sort()));
 });
 
 describe('withHeroFacts', () => {

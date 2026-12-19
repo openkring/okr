@@ -1074,6 +1074,10 @@
         "pitchHelper": "Cuán inclinada mira la cámara al lugar (0 a 80 grados).",
         "bearingLabel": "Giro",
         "bearingHelper": "Hacia dónde mira la cámara (-180 a 180 grados)."
+      },
+      "journal": {
+        "overlay": "Texto sobre la foto",
+        "overlayNote": "El lugar, el día, la fecha y el tiempo vienen del footprint. Los cambias allí."
       }
     },
     "side": {

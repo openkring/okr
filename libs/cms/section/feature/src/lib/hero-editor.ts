@@ -1,13 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, model, output, signal, untracked } from '@angular/core';
 import { IonButton, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { historyKey, PlainEditable } from '@okr/cms-article-feature';
 import { HeroPanel, HeroPanelPart, HeroScene, SECTION_PANEL_FIELDS, SectionPanel } from '@okr/cms-section-ui';
 import {
   addHeroCta, ARTICLE_EDITOR_I18N_KEYS, createHistory, HERO_EDITOR_I18N_KEYS, HERO_MAX_CTAS, heroBackgroundStyle, heroCtasOf, heroHasCover,
-  heroHasLogo, heroHeightCss, heroSceneOf, heroImgixParams, heroLogoStyle, heroObjectPosition, heroSectionValidations, moveHeroCtaForward, record, redo, restErrors,
-  SECTION_I18N_KEYS, undo, type ArticlePreviewDevice, type EditorHistory, type HeroEditorI18n, type SectionErrors,
+  heroHasLogo, heroHeightCss, heroSceneOf, heroImgixParams, heroLogoStyle, heroObjectPosition, heroSectionValidations, journalHeroFieldsOf, missingPhotoUrl, moveHeroCtaForward, record, redo, restErrors,
+  SECTION_I18N_KEYS, SECTION_IMAGE_PICKER, undo, withDisplayUrls, type ArticlePreviewDevice, type EditorHistory, type HeroEditorI18n, type SectionErrors,
 } from '@okr/cms-section-util';
 import { I18nService } from '@okr/shared-i18n';
 import { CategoryListModel, HeroConfig, HeroSection, IMAGE_STYLE_SHAPE, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
@@ -15,18 +15,24 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, Img, EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 import { fill, imageAudienceOf } from '@okr/shared-util-core';
 
+import { HeroSectionComponent } from './hero-section';
+import type { JournalEditContext } from './journal-edit-context';
+
 type Selection = 'section' | HeroPanelPart;
 type Device = Exclude<ArticlePreviewDevice, 'auto'>;
 const DEVICES: readonly Device[] = ['mobile', 'tablet', 'desktop'];
 const DEVICE_WIDTHS: Record<Device, string> = { mobile: '390px', tablet: '768px', desktop: '100%' };
 /** the error names each part's panel shows at a field */
 const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
+  overlay: ['overlay.'],
   cover: ['hero.', 'height', 'focus', 'gradient.', 'imgIxParams', 'variant', 'zoom.'],
   logo: ['logo.', 'width', 'border', 'borderRadius'],
   scene: ['scene.'],
   side: ['facts', 'facts[', 'factsLabel', 'sideImage.'],
   button: ['ctas'],
 };
+/** in the travel journal the cover panel shows fewer fields, so the errors of the others stand in the list */
+const JOURNAL_COVER_FIELDS: readonly string[] = journalHeroFieldsOf('cover').map((field) => (field === 'hero' ? 'hero.' : field));
 
 /**
  * The graphical editor of a hero section, as the button editor is one of a button: a toolbar (devices, undo, redo), the hero as readers
@@ -35,6 +41,9 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
  * (facts list or picture, website) its settings (`okr-hero-panel`); «+ Titelbild», «+ Logo», «+ Seitenleiste» and «+ Button» add them. A click on the text shows the section's own settings (`okr-section-config part="appearance"`, shared by every
  * section type), tags and notes.
  *
+ * In the travel journal (`journalMode`) the canvas is `okr-hero-section` as on the story page, with the footprint's lines over the
+ * cover. A click on these lines shows the overlay settings, any other click the cover's; nothing is typed here.
+ *
  * It edits `formData` of `SectionEditModal`, which saves (change confirmation) as for every other section. The undo history is its
  * own: every change is a step, typing into one field makes one step per pause. A change from outside (the modal's «Abbrechen») is a step too.
  */
@@ -42,7 +51,7 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
   selector: 'okr-hero-editor',
   standalone: true,
   imports: [
-    PanelWidthToggle, ErrorNote, HeroPanel, HeroScene, Img, PlainEditable, SectionPanel, NgTemplateOutlet, SvgIconPipe,
+    PanelWidthToggle, ErrorNote, HeroPanel, HeroScene, HeroSectionComponent, Img, PlainEditable, SectionPanel, NgTemplateOutlet, SvgIconPipe,
     IonButton, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -65,6 +74,15 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     :host ::ng-deep .hero-image .image-container,
     :host ::ng-deep .hero-image img { width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: var(--hero-focus, 50% 50%) !important; opacity: 0.85; }
     .band { position: absolute; inset: 0; z-index: 1; }
+    /* the travel journal's hero: okr-hero-section itself, its parts only marked; nothing in it can be pressed */
+    .journal-hero { position: relative; border-radius: 4px; cursor: pointer; outline: 1px dashed transparent; outline-offset: 2px; }
+    .journal-hero:hover { outline-color: color-mix(in srgb, var(--ion-color-primary) 50%, transparent); }
+    .journal-hero.selected { outline: 3px solid var(--ion-color-primary); }
+    .journal-hero .band { z-index: 0; }
+    .journal-hero okr-hero-section { display: block; }
+    .journal-hero ::ng-deep ion-button { pointer-events: none; }
+    .journal-hero.overlay-selected ::ng-deep .hero-overlay > * { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; border-radius: 4px; }
+    .add.selected { border: 2px solid var(--ion-color-primary); padding: 3px 9px; }
     /* a scene hero as okr-hero-section draws it: the colours on the hero, the text and buttons on it, the layers along the bottom */
     .hero.scene { padding-bottom: 8vw; box-sizing: border-box; }
     .hero.scene .card { background: transparent; color: var(--scene-text, inherit); }
@@ -140,6 +158,18 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     <div class="work">
       <div class="canvas">
         <div class="page" [style.max-width]="deviceWidth()">
+          @if (journalMode()) {
+            <!-- the hero as the story page draws it; nothing in it is typed or opened here, a click only selects -->
+            <div class="journal-hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [class.overlay-selected]="selected() === 'overlay'"
+              [attr.aria-label]="t.hero_editor_canvas_cover()" [attr.aria-pressed]="selected() === 'cover'" (click)="selectJournalPart($event)" (keydown.enter)="onHeroEnter($event)">
+              @if (!hasJournalCover()) { <div class="band" [style.background]="band()"></div> }
+              <okr-hero-section [section]="shownSection()" [overlayText]="journal()?.overlayText" [chipIcon]="journal()?.chipIcon" />
+            </div>
+            <!-- always offered: with every line switched off there is no text left to click on -->
+            <button type="button" class="add scene-add" [class.selected]="selected() === 'overlay'" [attr.aria-pressed]="selected() === 'overlay'" (click)="select('overlay')">
+              {{ t.hero_editor_journal_overlay() }}
+            </button>
+          } @else {
           <div class="hero-wrap">
           <div class="hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [class.scene]="!!scene()" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
             [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
@@ -222,15 +252,19 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
               <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addScene() }}
             </button>
           }
+          }
         </div>
       </div>
 
       <div class="panel" [class.wide]="panelWidth.wide()" role="region" [attr.aria-label]="t.hero_editor_panel_label()">
         @if (panelPart(); as part) {
           <div class="panel-head">
-            <ion-button fill="clear" size="small" [title]="t.hero_editor_panel_back()" [attr.aria-label]="t.hero_editor_panel_back()" (click)="select('section')">
-              <ion-icon slot="icon-only" src="{{ 'arrow-back' | svgIcon }}" aria-hidden="true" />
-            </ion-button>
+            <!-- the journal's hero has no settings of its own section to go back to -->
+            @if (!journalMode()) {
+              <ion-button fill="clear" size="small" [title]="t.hero_editor_panel_back()" [attr.aria-label]="t.hero_editor_panel_back()" (click)="select('section')">
+                <ion-icon slot="icon-only" src="{{ 'arrow-back' | svgIcon }}" aria-hidden="true" />
+              </ion-button>
+            }
             <h2>{{ panelTitle() }}</h2>
             @if (selected() === 'button' && buttonIndex() > 0) {
               <ion-button fill="clear" size="small" (click)="moveButtonForward()">{{ t.hero_editor_button_forward() }}</ion-button>
@@ -238,10 +272,10 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
           </div>
           <ng-container [ngTemplateOutlet]="restErrors" />
           <okr-hero-panel [part]="part" [config]="config()" (configChange)="setConfig($event)" [buttonIndex]="buttonIndex()"
-            [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="imageAudience()" [locations]="locations()" [errors]="errors()" [readOnly]="false" [i18n]="t" />
+            [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="imageAudience()" [locations]="locations()" [errors]="errors()" [readOnly]="false" [i18n]="t" [journalMode]="journalMode()" />
         } @else {
           <okr-section-panel [title]="panelTitle()" [section]="section()" (sectionChange)="setSection($event)" [(showDetails)]="sectionDetails"
-            [currentUser]="currentUser()" [roles]="roles()" [states]="states()" [allTags]="allTags()" [i18n]="t" [errors]="errors()">
+            [currentUser]="currentUser()" [roles]="roles()" [states]="states()" [allTags]="allTags()" [i18n]="t" [errors]="errors()" [journalMode]="journalMode()">
             <ng-container ngProjectAs="[okrPanelErrors]"><ng-container [ngTemplateOutlet]="restErrors" /></ng-container>
           </okr-section-panel>
         }
@@ -261,6 +295,8 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
 export class HeroEditor {
   protected readonly panelWidth = inject(EditorPanelWidth);
   private readonly i18nService = inject(I18nService);
+  /** the journal's photos; provided by the journal only */
+  private readonly picker = inject(SECTION_IMAGE_PICKER, { optional: true });
 
   // inputs
   public readonly formData = model.required<HeroSection>();
@@ -271,6 +307,10 @@ export class HeroEditor {
   public readonly tenantId = input.required<string>();
   /** the tenant's locations the zoom variant can fly to */
   public readonly locations = input<LocationModel[]>([]);
+  /** travel journal (spec 1.233 §9.1): the story page's hero on the canvas, only cover and overlay settings in the panel */
+  public readonly journalMode = input(false);
+  /** travel journal: the footprint's lines, the weather icon and the text of a photo that is not here yet */
+  public readonly journal = input<JournalEditContext | undefined>();
 
   // outputs
   public readonly valid = output<boolean>();
@@ -286,6 +326,10 @@ export class HeroEditor {
   protected readonly storagePath = computed(() => `tenant/${this.tenantId()}/section/${this.section().okey}`);
   protected readonly introPosition = computed(() => this.section().introPosition ?? 'below');
   protected readonly hasCover = computed(() => heroHasCover(this.config()));
+  /** journal: the section the canvas draws, with the photo's url filled in. Never edited and never in the history. */
+  protected readonly shownSection = computed<HeroSection>(() =>
+    withDisplayUrls(this.section(), (image) => this.picker?.displayUrl(image) || missingPhotoUrl(this.journal()?.missingPhoto ?? '')));
+  protected readonly hasJournalCover = computed(() => heroHasCover(this.shownSection().properties));
   protected readonly hasLogo = computed(() => heroHasLogo(this.config()));
   /** the stored scene (at least one layer); the canvas draws it instead of the cover */
   protected readonly scene = computed(() => heroSceneOf(this.config()));
@@ -310,7 +354,8 @@ export class HeroEditor {
   });
 
   // selection, devices
-  protected readonly selected = signal<Selection>('section');
+  /** the journal's hero has no section settings, so it starts with the cover */
+  protected readonly selected = linkedSignal<Selection>(() => (this.journalMode() ? 'cover' : 'section'));
   protected readonly selectedButton = signal(0);
   /** the button shown; a removed one falls back to the section (see constructor) */
   protected readonly buttonIndex = computed(() => Math.min(this.selectedButton(), Math.max(this.ctas().length - 1, 0)));
@@ -328,6 +373,7 @@ export class HeroEditor {
   protected readonly panelTitle = computed(() => {
     switch (this.panelPart()) {
       case 'cover': return this.i18n.hero_editor_panel_cover();
+      case 'overlay': return this.i18n.hero_editor_journal_overlay();
       case 'logo': return this.i18n.hero_editor_panel_logo();
       case 'scene': return this.i18n.hero_editor_panel_scene();
       case 'side': return this.i18n.hero_segment_side();
@@ -341,7 +387,8 @@ export class HeroEditor {
   protected readonly errors = computed(() => this.result().getErrors() as SectionErrors);
   protected readonly rest = computed(() => {
     const part = this.panelPart();
-    return restErrors(this.errors(), part ? PART_FIELDS[part] : SECTION_PANEL_FIELDS);
+    const shown = this.journalMode() && part === 'cover' ? JOURNAL_COVER_FIELDS : part ? PART_FIELDS[part] : SECTION_PANEL_FIELDS;
+    return restErrors(this.errors(), shown);
   });
 
   /** the toggle in the head of «Abschnitt»: off when the editor opens */
@@ -426,6 +473,12 @@ export class HeroEditor {
   protected selectSide(event: Event): void {
     event.stopPropagation();
     this.select('side');
+  }
+
+  /** journal: a click on the text over the photo selects the overlay, any other click the cover */
+  protected selectJournalPart(event: Event): void {
+    const onText = (event.target as HTMLElement | null)?.closest('.overlay-title, .overlay-subtitle, .overlay-chips');
+    this.select(onText ? 'overlay' : 'cover');
   }
 
   /** Enter on the hero itself selects the cover; on the text or a button inside it, it is theirs */

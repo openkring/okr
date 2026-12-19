@@ -1074,6 +1074,10 @@
         "pitchHelper": "Wie schräg die Kamera auf den Ort blickt (0 bis 80 Grad).",
         "bearingLabel": "Drehung",
         "bearingHelper": "In welche Richtung die Kamera blickt (-180 bis 180 Grad)."
+      },
+      "journal": {
+        "overlay": "Text auf dem Foto",
+        "overlayNote": "Ort, Tag, Datum und Wetter kommen aus dem Footprint. Du änderst sie dort."
       }
     },
     "side": {

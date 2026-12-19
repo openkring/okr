@@ -101,6 +101,8 @@ import { AppStore } from '@okr/shared-feature';
             [states]="states()"
             [allTags]="allTags()"
             [tenantId]="tenantId()"
+            [journalMode]="journalMode()"
+            [journal]="journal()"
             (valid)="formValid.set($event)"
           />
         } @else if (isVideoEditor()) {
@@ -228,19 +230,19 @@ export class SectionEditModal {
   protected readonly allTags = computed(() => this.tagModel() ? this.appStore.getTags(this.tagModel()) : this.tags());
   /** a button section that may be changed is edited in its graphical editor; read-only and in the journal it shows the form */
   protected readonly isButtonEditor = computed(() => this.section().type === 'button' && !this.isReadOnly() && !this.journalMode());
-  /** a hero that may be changed is edited in its graphical editor; read-only and in the journal (overlay, cover from the footprint) it shows the form */
+  /** a hero that may be changed is edited in its graphical editor, in the journal when its canvas is on (`journalCanvas`); else it shows the form */
   protected readonly isHeroEditor = computed(() => this.section().type === 'hero' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
-  /** a video section likewise; in the journal it keeps the form, which picks its clips */
   protected readonly isTestimonialEditor = computed(() => this.section().type === 'testimonial' && !this.isReadOnly() && !this.journalMode());
   protected readonly isImageMapEditor = computed(() => this.section().type === 'imagemap' && !this.isReadOnly() && !this.journalMode());
+  /** a video section as a hero: in the journal only when its canvas is on */
   protected readonly isVideoEditor = computed(() => this.section().type === 'video' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
   /** a table section likewise: cells typed in place; in the journal and read-only it keeps the form */
   protected readonly isTableEditor = computed(() => this.section().type === 'table' && !this.isReadOnly() && !this.journalMode());
   /** an iframe section too */
   protected readonly isIframeEditor = computed(() => this.section().type === 'iframe' && !this.isReadOnly() && !this.journalMode());
-  /** a map that may be changed is edited in its graphical editor; read-only and in the journal (centred on the footprint) it shows the form */
   /** a section of PREVIEW_EDITOR_TYPES that may be changed: the preview editor; read-only and in the journal it shows the form */
   protected readonly isPreviewEditor = computed(() => isPreviewEditorType(this.section().type) && !this.isReadOnly() && !this.journalMode());
+  /** a map as a hero: in the journal only when its canvas is on */
   protected readonly isMapEditor = computed(() => this.section().type === 'map' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
   public roles = input.required<CategoryListModel>();
   public states = input.required<CategoryListModel>();

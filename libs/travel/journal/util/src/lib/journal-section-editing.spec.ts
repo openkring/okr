@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { journalSectionResult, withDisplayUrls } from '@okr/cms-section-util';
-import { IMAGE_CONFIG_SHAPE } from '@okr/shared-models';
+import { journalSectionResult, withDisplayUrls, withHeroFocus } from '@okr/cms-section-util';
+import { HeroSection, IMAGE_CONFIG_SHAPE } from '@okr/shared-models';
 
 import { SectionView } from './journal-view.util';
 import { changedSectionFields, sectionModelOf } from './journal-section.util';
@@ -39,5 +39,14 @@ describe('opening and closing a section editor', () => {
     const opened = sectionModelOf(before, 'scs');
     const feedback = { comments: false, reactions: true, imageComments: true, imageReactions: true };
     expect(changedSectionFields(before, journalSectionResult(opened, { ...opened, feedback }))).toEqual({ feedback });
+  });
+});
+
+describe('the hero on the canvas', () => {
+  it('writes only the focus', () => {
+    const before = view({ type: 'hero', properties: { hero: img('a'), focus: 'top', legacy: 1 } });
+    const opened = sectionModelOf(before, 'scs') as HeroSection;
+    const edited = { ...opened, properties: withHeroFocus(opened.properties, 'center') };
+    expect(changedSectionFields(before, journalSectionResult(opened, edited))).toEqual({ p_focus: null });
   });
 });

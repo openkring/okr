@@ -140,3 +140,24 @@ export function withHeroSceneColor(config: HeroConfig, key: keyof HeroSceneColor
   if (!scene || scene.layers.length === 0) return config;
   return withHeroScene(config, { ...scene, colors: { ...HERO_SCENE_DEFAULT_COLORS, ...(scene.colors ?? {}), [key]: value } });
 }
+
+/**
+ * The hero config with a new focus, as the travel journal stores it: «Mitte» is the rendering without a focus, so it removes the
+ * key (the change log writes `null`) and the author can go back to the centre.
+ */
+export function withHeroFocus(config: HeroConfig, focus: NonNullable<HeroConfig['focus']>): HeroConfig {
+  if (focus !== 'center') return { ...config, focus };
+  const next = { ...config };
+  delete next.focus;
+  return next;
+}
+
+const JOURNAL_HERO_PART_FIELDS: Record<'cover' | 'overlay', readonly string[]> = {
+  cover: ['hero', 'height', 'focus'],
+  overlay: ['overlay'],
+};
+
+/** The properties the hero panel edits for a part of a travel journal hero; together those of `journalModeSectionFields('hero')`. */
+export function journalHeroFieldsOf(part: 'cover' | 'overlay'): string[] {
+  return [...JOURNAL_HERO_PART_FIELDS[part]];
+}

@@ -1074,6 +1074,10 @@
         "pitchHelper": "How steeply the camera looks at the place (0 to 80 degrees).",
         "bearingLabel": "Rotation",
         "bearingHelper": "Which way the camera faces (-180 to 180 degrees)."
+      },
+      "journal": {
+        "overlay": "Text on the photo",
+        "overlayNote": "Place, day, date and weather come from the footprint. You change them there."
       }
     },
     "side": {

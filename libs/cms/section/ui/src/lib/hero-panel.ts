@@ -3,22 +3,23 @@ import { ImageAudience } from '@okr/shared-util-core';
 import { IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { IMAGE_MIMETYPES, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { HERO_SCENE_LAYERS_MAX, HERO_VARIANTS, HeroConfig, HeroGradient, HeroSceneColors, HeroVariant, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, LocationModel, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, SectionFact, UserModel } from '@okr/shared-models';
+import { HERO_OVERLAY_DEFAULT, HERO_SCENE_LAYERS_MAX, HERO_VARIANTS, HeroConfig, HeroGradient, HeroSceneColors, HeroVariant, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, isSameValue, LocationModel, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, SectionFact, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Color, ErrorNote, NumberInput, NumberInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import {
   applyHeroCover, applyHeroHeight, applyHeroVariant, heroVariantOf, applyHeroLogo, applyHeroLogoShape, applyHeroLogoSize, getFieldErrors, HERO_DEFAULT_HEIGHT_PX, HERO_FOCUSES,
   HERO_FACTS_LABEL_LENGTH, HERO_HEIGHT_CHOICES, HERO_LOGO_SHAPES, HERO_SCENE_DEFAULT_COLORS, HERO_LOGO_SIZES, heroCtasOf, HeroEditorI18n, heroHasCover, heroHasLogo, HeroHeightChoice, heroHeightChoiceOf,
-  HeroLogoShape, heroLogoShapeOf, HeroLogoSize, heroLogoSizeOf, removeHeroCta, SectionErrors, updateHeroCta, withHeroFacts, withHeroScene, withHeroSceneColor, withHeroSceneLayers,
+  HeroLogoShape, heroLogoShapeOf, HeroLogoSize, heroLogoSizeOf, removeHeroCta, SectionErrors, updateHeroCta, withHeroFacts, withHeroFocus, withHeroScene, withHeroSceneColor, withHeroSceneLayers,
 } from '@okr/cms-section-util';
 
 import { FactsEditor } from './facts-editor';
 import { ImagesConfiguration } from './images-configuration';
 import { heroSlotImages, slotErrors } from './hero-image-slot';
+import { HeroOverlayConfiguration } from './hero-overlay-configuration';
 import { HeroZoomPanel } from './hero-zoom-panel';
 
-/** what of the hero the panel shows: the cover image, the logo, the scene, the side panel or one of the buttons */
-export type HeroPanelPart = 'cover' | 'logo' | 'scene' | 'side' | 'button';
+/** what of the hero the panel shows: the cover image, the text over it (travel journal only), the logo, the scene, the side panel or one of the buttons */
+export type HeroPanelPart = 'cover' | 'overlay' | 'logo' | 'scene' | 'side' | 'button';
 /** what the side panel beside the text shows: derived from the stored fields, never stored itself (spec 1.214 §5.3) */
 type SideMode = 'none' | 'facts' | 'image';
 const SIDE_MODES: readonly SideMode[] = ['none', 'facts', 'image'];
@@ -38,13 +39,15 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
  * - **logo**: the image, its size and shape; width, border and corner radius field by field behind «Anpassen».
  * - **side**: what stands beside the text (website): nothing, a facts list with its heading («Kurzprofil»), or a picture.
  * - **button** (`buttonIndex`): label, link and look; remove.
+ * - **overlay** (travel journal only): the settings of the text over the cover (`okr-hero-overlay-config`).
+ * With `journalMode` the cover shows only what the journal stores (`journalHeroFieldsOf`): the photo (from the journal's picker), height and focus.
  * Every choice writes the stored `HeroConfig` fields (`hero-presets.util.ts`), so readers draw as before. Every change sets `config` once.
  */
 @Component({
   selector: 'okr-hero-panel',
   standalone: true,
   imports: [
-    SvgIconPipe, Color, ErrorNote, FactsEditor, HeroZoomPanel, ImagesConfiguration, NumberInput, TextInput,
+    SvgIconPipe, Color, ErrorNote, FactsEditor, HeroOverlayConfiguration, HeroZoomPanel, ImagesConfiguration, NumberInput, TextInput,
     IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton,
   ],
   styles: [`
@@ -70,6 +73,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
     @let t = i18n();
     @switch (part()) {
       @case ('cover') {
+        @if (!journalMode()) {
         <!-- the variants of the background: built from HERO_VARIANTS, so a new one appears here without an edit (an unknown one shows its name) -->
         <ion-card>
           <ion-card-content>
@@ -85,11 +89,12 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
         @if (variant() === 'zoom') {
           <okr-hero-zoom-panel [config]="config()" (configChange)="emit($event)" [locations]="locations()" [errors]="errors()" [readOnly]="readOnly()" [i18n]="t" />
         }
+        }
 
         <ion-card>
           <ion-card-content>
             <okr-images-config [audience]="audience()" [images]="coverImages()" (imagesChange)="setCover($event)" [multiple]="false" [embedded]="true"
-              [emptyText]="t.hero_empty()" [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="readOnly()" [i18n]="t" />
+              [requirePicker]="journalMode()" [emptyText]="journalMode() ? t.journal_empty() : t.hero_empty()" [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="readOnly()" [i18n]="t" />
             <okr-error-note [errors]="coverErrors()" />
 
             <span class="field-label">{{ t.hero_height_label() }}</span>
@@ -101,7 +106,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
             @if (height() === 'px') { <ion-note class="note">{{ t.hero_editor_height_own() }}</ion-note> }
             <okr-error-note [errors]="errorsFor('height')" />
 
-            @if (hasCover()) {
+            @if (hasCover() || journalMode()) {
               <span class="field-label">{{ t.hero_focus_label() }}</span>
               <ion-segment [value]="focus()" [disabled]="readOnly()" [attr.aria-label]="t.hero_focus_label()" (ionChange)="setFocus($event.detail.value)">
                 @for (f of focuses; track f) { <ion-segment-button [value]="f"><ion-label>{{ focusLabels()[f] }}</ion-label></ion-segment-button> }
@@ -110,7 +115,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
               <okr-error-note [errors]="errorsFor('focus')" />
             }
             <!-- the band of a hero without image: only then the website draws it, so only then it is offered (an invalid stored value always shows) -->
-            @if (!hasCover() || gradientErrors().length > 0) {
+            @if (!journalMode() && (!hasCover() || gradientErrors().length > 0)) {
               <span class="field-label">{{ t.hero_editor_gradient_title() }}</span>
               <div class="colors">
                 <okr-color [hexColor]="gradient().from" (hexColorChange)="setGradient('from', $event)" [label]="t.hero_gradient_from()" [readOnly]="readOnly()" />
@@ -122,6 +127,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
           </ion-card-content>
         </ion-card>
 
+        @if (!journalMode()) {
         <ion-card>
           <ion-card-content class="custom">
             <ion-label>
@@ -141,6 +147,17 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
               <okr-error-note [errors]="errorsFor('imgIxParams')" />
             </ion-card-content>
           }
+        </ion-card>
+        }
+      }
+
+      @case ('overlay') {
+        <ion-card>
+          <ion-card-content>
+            <ion-note class="note">{{ t.hero_editor_journal_overlayNote() }}</ion-note>
+            <okr-hero-overlay-config [config]="config()" (configChange)="setOverlay($event)" [stacked]="true"
+              [readOnly]="readOnly()" [i18n]="t" [errors]="errors()" />
+          </ion-card-content>
         </ion-card>
       }
 
@@ -300,6 +317,8 @@ export class HeroPanel {
   public readonly errors = input<SectionErrors>({});
   public readonly readOnly = input(false);
   public readonly i18n = input.required<HeroEditorI18n>();
+  /** travel journal (spec 1.233 §9.1): only the fields its change record carries, photos only from the journal's picker */
+  public readonly journalMode = input(false);
 
   // outputs
   public readonly configChange = output<HeroConfig>();
@@ -461,7 +480,16 @@ export class HeroPanel {
 
   protected setFocus(value: unknown): void {
     const focus = HERO_FOCUSES.find((f) => f === value);
+    if (this.journalMode()) {
+      if (focus && focus !== this.focus()) this.emit(withHeroFocus(this.config(), focus));
+      return;
+    }
     if (focus && focus !== this.config().focus) this.emit({ ...this.config(), focus });
+  }
+
+  /** a field that reports the value it already shows is no change: no undo step, no default stored */
+  protected setOverlay(next: HeroConfig): void {
+    if (!isSameValue(next.overlay, this.config().overlay ?? HERO_OVERLAY_DEFAULT)) this.emit(next);
   }
 
   protected setGradient(field: keyof HeroGradient, value: string): void {

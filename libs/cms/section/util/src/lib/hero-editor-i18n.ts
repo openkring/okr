@@ -68,6 +68,8 @@ export const HERO_EDITOR_I18N_KEYS = {
   hero_editor_zoom_pitchHelper:                 PFX + 'hero.editor.zoom.pitchHelper',
   hero_editor_zoom_bearingLabel:                PFX + 'hero.editor.zoom.bearingLabel',
   hero_editor_zoom_bearingHelper:               PFX + 'hero.editor.zoom.bearingHelper',
+  hero_editor_journal_overlay:                  PFX + 'hero.editor.journal.overlay',
+  hero_editor_journal_overlayNote:              PFX + 'hero.editor.journal.overlayNote',
 } satisfies Record<string, string>;
 
 export type HeroEditorI18n = ArticleEditorI18n & { [K in keyof typeof HERO_EDITOR_I18N_KEYS]: Signal<string> };

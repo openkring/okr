@@ -140,7 +140,7 @@ A button section that may be changed is edited graphically, as an article is: `S
 
 ## Hero Editor
 
-A hero section that may be changed is edited graphically, as a button is: `SectionEditModal` shows `HeroEditor` (feature) in place of the form when the section is a `hero`, not read-only and not in the travel journal (there the cover comes from the footprint and the overlay is set, so the form stays). The modal keeps the change confirmation and the save; the editor edits its `formData`.
+A hero section that may be changed is edited graphically, as a button is: `SectionEditModal` shows `HeroEditor` (feature) in place of the form when the section is a `hero`, not read-only and, in the travel journal, its type is in `JOURNAL_GRAPHICAL_EDITORS` (else the form stays). There (`journalMode`) the canvas is `okr-hero-section` with the footprint's lines over the cover, and the panel has only photo, height and focus, and the settings of the text on the photo. The modal keeps the change confirmation and the save; the editor edits its `formData`.
 
 | Part | Where | What |
 | --- | --- | --- |

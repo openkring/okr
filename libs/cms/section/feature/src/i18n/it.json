@@ -1074,6 +1074,10 @@
         "pitchHelper": "Quanto è inclinato lo sguardo della telecamera sul luogo (da 0 a 80 gradi).",
         "bearingLabel": "Rotazione",
         "bearingHelper": "In che direzione guarda la telecamera (da -180 a 180 gradi)."
+      },
+      "journal": {
+        "overlay": "Testo sulla foto",
+        "overlayNote": "Luogo, giorno, data e meteo provengono dal footprint. Li modifichi lì."
       }
     },
     "side": {
