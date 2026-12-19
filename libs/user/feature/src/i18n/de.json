@@ -151,13 +151,15 @@
   "update": {
     "label": "User ändern",
     "error": "Die Aenderungen konnten nicht gespeichert werden",
-    "conf": "Die Aenderungen wurden gespeichert."
+    "conf": "Die Aenderungen wurden gespeichert.",
+    "privacyError": "Die Datenschutz-Einstellungen konnten nicht gespeichert werden. Alles andere ist gespeichert."
   },
   "upload": {
     "avatar": "Avatar Bild hochladen"
   },
   "view": {
-    "label": "User Details anzeigen"
+    "label": "User Details anzeigen",
+    "otherTenant": "Dieser Benutzer gehört zu einer anderen Organisation. Du kannst ihn hier nur ansehen."
   },
 
   "fbuser": {

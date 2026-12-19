@@ -27,7 +27,11 @@ export class UserRolesSaver {
   private readonly firestoreService = inject(FirestoreService);
   private readonly appStore = inject(AppStore);
   private readonly toastController = inject(ToastController);
-  private readonly i18n = inject(I18nService).translateAll({ update_error: USER_I18N_KEYS.update_error });
+  private readonly i18n = inject(I18nService).translateAll({
+    update_error: USER_I18N_KEYS.update_error,
+    privacy_error: USER_I18N_KEYS.update_privacy_error,
+    other_tenant: USER_I18N_KEYS.other_tenant,
+  });
 
   /** Saves the roles if they differ from `stored`. Cancelling the dialog says nothing, a failure shows the normal save error. */
   public async saveRoles(uid: string, stored: Roles | undefined, edited: Roles | undefined): Promise<RolesOutcome> {
@@ -43,27 +47,32 @@ export class UserRolesSaver {
   }
 
   /**
-   * The save of one open user editor: the roles first, then the linked person (privacy settings), then every other field of
-   * the user. Cancelled or refused roles stop it before anything is written. It remembers the roles it saved, so a second
+   * The save of one open user editor: the roles first, then every other field of the user, then the linked person (privacy
+   * settings, only passed when they changed). Cancelled or refused roles stop it before anything is written. The person
+   * comes last, so a person that can not be saved costs none of the user's fields; the message says what is missing. It remembers the roles it saved, so a second
    * press after a failed write neither asks nor sends them again.
-   * The user comes last because only that write shows a confirmation; it leaves the roles out, so the stored ones stay.
+   * The write of the user leaves the roles out, so the stored ones stay.
    * @param stored the user as it was when the editor opened
    */
   public editorSave(stored: UserModel, currentUser?: UserModel): EditorSave {
     let storedRoles: Roles = { ...stored.roles };
     return async (edited, person) => {
-      // not a user of this tenant: nothing to save
-      if (!isUser(edited, this.appStore.tenantId())) return true;
+      // the editor of such a user is read-only; should it get here anyway, it must not look saved
+      if (!isUser(edited, this.appStore.tenantId())) {
+        error(this.toastController, this.i18n.other_tenant());
+        return false;
+      }
       const outcome = await this.saveRoles(edited.okey, storedRoles, edited.roles);
       if (outcome === 'cancelled' || outcome === 'failed') return false;
       storedRoles = { ...edited.roles };
-      if (person) {
-        if (!await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, undefined, currentUser)) return false;
-        this.appStore.reloadPersons();
-      }
       const rest: Partial<UserModel> = { ...edited };
       delete rest.roles;
-      return !!await this.userService.update(rest as UserModel, currentUser);
+      if (!await this.userService.update(rest as UserModel, currentUser)) return false;
+      if (person) {
+        if (!await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, this.i18n.privacy_error(), currentUser)) return false;
+        this.appStore.reloadPersons();
+      }
+      return true;
     };
   }
 }

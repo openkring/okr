@@ -46,16 +46,16 @@ describe('UserRolesSaver', () => {
       { provide: FirestoreService, useValue: { updateModel: updatePerson } },
       { provide: AppStore, useValue: { tenantId: () => 'scs', reloadPersons } },
       { provide: ToastController, useValue: {} },
-      { provide: I18nService, useValue: { translateAll: () => ({ update_error: signal('save error') }) } },
+      { provide: I18nService, useValue: { translateAll: () => ({ update_error: signal('save error'), privacy_error: signal('privacy error'), other_tenant: signal('other tenant') }) } },
     ] });
     saver = TestBed.inject(UserRolesSaver);
   });
 
   describe('the save of the user editor', () => {
-    it('saves the roles first, then the person, then the rest without the roles', async () => {
+    it('saves the roles first, then the rest without the roles, then the person', async () => {
       const save = saver.editorSave(user({ registered: true }));
       expect(await save(user({ registered: true, treasurer: true }), person)).toBe(true);
-      expect(h.log).toEqual(['roles', 'person', 'rest']);
+      expect(h.log).toEqual(['roles', 'rest', 'person']);
       expect(h.setUserRoles).toHaveBeenCalledWith('u2', { registered: true, treasurer: true });
       expect(update.mock.calls[0][0]).toMatchObject({ okey: 'u2', firstName: 'Anna', tenants: ['scs'] });
       expect(update.mock.calls[0][0]).not.toHaveProperty('roles');
@@ -91,10 +91,21 @@ describe('UserRolesSaver', () => {
       (part === 'person' ? updatePerson : update).mockResolvedValueOnce(undefined);
       const save = saver.editorSave(user({}));
       expect(await save(user({ admin: true }), person)).toBe(false);
-      // the confirmation comes with the write of the user, so it must not follow a failed person
-      if (part === 'person') expect(update).not.toHaveBeenCalled();
+      // a person that can not be saved costs none of the user's fields, and its message says so
+      if (part === 'person') {
+        expect(h.log).toEqual(['roles', 'rest']);
+        expect(updatePerson.mock.calls[0][4]).toBe('privacy error');
+      } else expect(updatePerson).not.toHaveBeenCalled();
       expect(await save(user({ admin: true }), person)).toBe(true);
       expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves nothing of a user of another tenant and says so', async () => {
+      const other = { tenants: ['p13'] };
+      const save = saver.editorSave(user({}, other));
+      expect(await save(user({ admin: true }, other), person)).toBe(false);
+      expect(h.log).toEqual([]);
+      expect(h.error.mock.calls.map((call) => call[1])).toEqual(['other tenant']);
     });
 
     it('sends the roles when they were changed once more after a failed write', async () => {

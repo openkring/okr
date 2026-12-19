@@ -151,13 +151,15 @@
   "update": {
     "label": "Modifier l'utilisateur",
     "error": "Les modifications n'ont pas pu être enregistrées",
-    "conf": "Les modifications ont été enregistrées."
+    "conf": "Les modifications ont été enregistrées.",
+    "privacyError": "Les réglages de confidentialité n'ont pas pu être enregistrés. Tout le reste est enregistré."
   },
   "upload": {
     "avatar": "Télécharger l'image d'avatar"
   },
   "view": {
-    "label": "Afficher les détails de l'utilisateur"
+    "label": "Afficher les détails de l'utilisateur",
+    "otherTenant": "Cet utilisateur appartient à une autre organisation. Tu peux seulement le consulter ici."
   },
 
   "fbuser": {

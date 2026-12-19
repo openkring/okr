@@ -151,13 +151,15 @@
   "update": {
     "label": "Edit user",
     "error": "The changes could not be saved",
-    "conf": "The changes were saved."
+    "conf": "The changes were saved.",
+    "privacyError": "The privacy settings could not be saved. Everything else is saved."
   },
   "upload": {
     "avatar": "Upload avatar image"
   },
   "view": {
-    "label": "Show user details"
+    "label": "Show user details",
+    "otherTenant": "This user belongs to another organisation. You can only view the details here."
   },
 
   "fbuser": {

@@ -19,7 +19,7 @@ import {
   provisionMatrixUser, setLoginId, setPassword, swapLoginEmail, updateFirebaseUser, UserService
 } from '@okr/user-data-access';
 import {
-  AccountCheckFix, accountCheckFindings, accountRowOfPerson, actionGroup, actionsForRow, findLoginEmailHolder, flattenEditableRoles, isMinorAge, isPlausibleEmail, isSyntheticLoginEmail,
+  AccountCheckFix, accountCheckFindings, accountRowOfPerson, actionGroup, actionsForRow, findLoginEmailHolder, flattenEditableRoles, isMinorAge, isPlausibleEmail, isSyntheticLoginEmail, isUser,
   isValidLoginId, normalizeLoginIdInput, mergeLockedRoles, personKeysWithAccount, structureRoles, UserAccountAction, UserAccountRow
 } from '@okr/user-util';
 
@@ -56,7 +56,7 @@ export class UserAccountActions {
     const actions = actionsForRow(row, this.appStore.tenantId() === OPERATOR_TENANT_ID);
     if (actions.length === 0) return;
     const options = createActionSheetOptions(this.i18n.as_title());
-    this.addButtons(options, actions);
+    this.addButtons(options, actions, row);
     const sheet = await this.actionSheetController.create(options);
     await sheet.present();
     const { data } = await sheet.onDidDismiss();
@@ -64,22 +64,23 @@ export class UserAccountActions {
     await this.run(data.action as UserAccountAction, row);
   }
 
-  private addButtons(options: ActionSheetOptions, actions: UserAccountAction[]): void {
+  private addButtons(options: ActionSheetOptions, actions: UserAccountAction[], row: UserAccountRow): void {
     let group: string | undefined;
     for (const action of actions) {
       const next = actionGroup(action);
       if (group && next !== group) options.buttons.push(createActionSheetDivider());
       group = next;
-      const [label, icon] = this.button(action);
+      const [label, icon] = this.button(action, row);
       options.buttons.push(createActionSheetButton(action, label, this.imgixBaseUrl, icon));
     }
     options.buttons.push(createActionSheetButton('cancel', this.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
   }
 
-  private button(action: UserAccountAction): [string, string] {
+  private button(action: UserAccountAction, row: UserAccountRow): [string, string] {
     const i = this.i18n;
     switch (action) {
-      case 'user.edit':           return [i.update(), 'edit'];
+      // a user of another tenant can only be viewed (UserEditModal)
+      case 'user.edit':           return isUser(row.user, this.appStore.tenantId()) ? [i.update(), 'edit'] : [i.view(), 'eye-on'];
       case 'person.edit':         return [i.account_person_edit(), 'person'];
       case 'account.open':        return [i.account_open(), 'person-add'];
       case 'account.reset':       return [i.account_reset(), 'email'];

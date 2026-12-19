@@ -1,11 +1,11 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Photo } from '@capacitor/camera';
-import { IonContent, IonLabel, IonSegment, IonSegmentButton, ModalController, Platform } from '@ionic/angular';
+import { IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton, Platform } from '@ionic/angular';
 
 import { PersonModel, UserModel, UserModelName } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Chips, Header } from '@okr/shared-ui';
 import { getFullName } from '@okr/shared-util-core';
-import { mirrorPrivacyUsageToPerson } from '@okr/subject-person-util';
+import { mirrorPrivacyUsageToPerson, PRIVACY_USAGE_FIELDS } from '@okr/subject-person-util';
 
 import { AvatarService, UploadService } from '@okr/avatar-data-access';
 import { AvatarToolbar } from '@okr/avatar-feature';
@@ -15,8 +15,9 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 
 import { UserAuthForm, UserDisplayForm, UserModelForm, UserNotificationForm, UserPrivacyForm } from '@okr/user-ui';
-import { convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm, convertUserToPrivacyForm, USER_I18N_KEYS, UserAuthFormModel, UserDisplayFormModel, UserI18n, UserModelFormModel, UserNotificationFormModel, UserPrivacyFormModel } from '@okr/user-util';
-import { dismissOverlay } from '@okr/shared-util-angular';
+import { convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm, convertUserToPrivacyForm, isUser, USER_I18N_KEYS, UserAuthFormModel, UserDisplayFormModel, UserI18n, UserModelFormModel, UserNotificationFormModel, UserPrivacyFormModel } from '@okr/user-util';
+
+import { EditorSaveRun } from './editor-save';
 
 @Component({
   selector: 'okr-user-edit-modal',
@@ -24,15 +25,18 @@ import { dismissOverlay } from '@okr/shared-util-angular';
   imports: [
     Header, ChangeConfirmation, AvatarToolbar, Chips, CommentsCard,
     UserModelForm, UserDisplayForm, UserAuthForm, UserPrivacyForm, UserNotificationForm,
-    IonContent, IonSegment, IonSegmentButton, IonLabel
+    IonContent, IonSegment, IonSegmentButton, IonLabel, IonNote
   ],
   template: `
-    <okr-header [i18n]="{ title: headerTitle() }" [isModal]="true" />
+    <okr-header [i18n]="{ title: headerTitle() }" [isModal]="true" [showCloseButton]="!saveRun.isLocked()" />
     @if(showConfirmation()) {
       <okr-change-confirmation [i18n]="changeConfirmationI18n()" (cancelClicked)="cancel()" (saveClicked)="save()" />
     }
     <ion-content class="ion-no-padding">
-      <okr-avatar-toolbar key="{{avatarKey()}}" modelType="person" (imageSelected)="onImageSelected($event)" [readOnly]="readOnly()" [title]="toolbarTitle()"/>
+      <okr-avatar-toolbar key="{{avatarKey()}}" modelType="person" (imageSelected)="onImageSelected($event)" [readOnly]="isReadOnly()" [title]="toolbarTitle()"/>
+      @if(isOtherTenant()) {
+        <p class="ion-padding-horizontal"><ion-note>{{ i18n.other_tenant() }}</ion-note></p>
+      }
       <!-- the segment only picks which forms are shown; @switch destroys and re-creates them on every
            switch, so their state lives in the modal's *Vm signals (seeded from those on re-create) and
            one save covers all segments -->
@@ -44,23 +48,23 @@ import { dismissOverlay } from '@okr/shared-util-angular';
       @if(user(); as user) {
         @switch (segment()) {
           @case ('roles') {
-            <okr-user-auth-form [i18n]="i18n" [formData]="userAuthVm()" [allRoles]="allRoles()" [readOnly]="readOnly()" (formDataChange)="onFormDataChange('auth', $event)" />
+            <okr-user-auth-form [i18n]="i18n" [formData]="userAuthVm()" [allRoles]="allRoles()" [readOnly]="isReadOnly()" (formDataChange)="onFormDataChange('auth', $event)" />
           }
           @case ('settings') {
-            <okr-user-display-form [i18n]="i18n" [formData]="userDisplayVm()" [readOnly]="readOnly()" (formDataChange)="onFormDataChange('display', $event)" />
-            <okr-user-privacy-form [i18n]="i18n" [formData]="userPrivacyVm()" [readOnly]="readOnly()" [currentUser]="currentUser()" (formDataChange)="onFormDataChange('privacy', $event)" />
-            <okr-user-notification-form [i18n]="i18n" [formData]="userNotificationVm()" [readOnly]="readOnly()" (formDataChange)="onFormDataChange('notification', $event)" />
+            <okr-user-display-form [i18n]="i18n" [formData]="userDisplayVm()" [readOnly]="isReadOnly()" (formDataChange)="onFormDataChange('display', $event)" />
+            <okr-user-privacy-form [i18n]="i18n" [formData]="userPrivacyVm()" [readOnly]="isReadOnly()" [currentUser]="currentUser()" (formDataChange)="onFormDataChange('privacy', $event)" />
+            <okr-user-notification-form [i18n]="i18n" [formData]="userNotificationVm()" [readOnly]="isReadOnly()" (formDataChange)="onFormDataChange('notification', $event)" />
           }
           @default {
             <okr-user-model-form
                 [i18n]="i18n"
                 [formData]="userModelVm()"
                 (formDataChange)="onFormDataChange('model', $event)"
-                [readOnly]="readOnly()"
+                [readOnly]="isReadOnly()"
                 (dirty)="formDirty.set($event)"
                 (valid)="formValid.set($event)"
             />
-            <okr-chips chipName="tag" [storedChips]="tags()" (storedChipsChange)="onTagsChanged($event)" [readOnly]="readOnly()" [allChips]="allTags()" chipName="tag" />
+            <okr-chips chipName="tag" [storedChips]="tags()" (storedChipsChange)="onTagsChanged($event)" [readOnly]="isReadOnly()" [allChips]="allTags()" chipName="tag" />
           }
         }
       }
@@ -69,7 +73,6 @@ import { dismissOverlay } from '@okr/shared-util-angular';
   `
 })
 export class UserEditModal {
-  private readonly modalController = inject(ModalController);
   private readonly avatarService = inject(AvatarService);
   private readonly uploadService = inject(UploadService);
   private readonly platform = inject(Platform);
@@ -98,9 +101,15 @@ export class UserEditModal {
   protected showForm = signal(true);
   protected segment = signal<'profile' | 'roles' | 'settings'>('profile');
 
+  protected readonly saveRun = new EditorSaveRun();
+
   // derived
+  /** the rules let nobody change a user of another tenant from the app (the operator sees them all) */
+  protected readonly isOtherTenant = computed(() => !isUser(this.user(), this.appStore.tenantId()));
+  private readonly isViewOnly = computed(() => this.readOnly() || this.isOtherTenant());
+  protected readonly isReadOnly = computed(() => this.isViewOnly() || this.saveRun.isSaving());
   protected readonly headerTitle = computed(() => {
-    if (this.readOnly()) return this.i18n.view();
+    if (this.isViewOnly()) return this.i18n.view();
     const key = this.user()?.okey;
     return (key && key.length > 0) ? this.i18n.update() : this.i18n.create();
   });
@@ -110,8 +119,8 @@ export class UserEditModal {
   protected readonly allTags = computed(() => this.appStore.getTags('user'));
   protected readonly currentUser = computed(() => this.appStore.currentUser());
   protected readonly allRoles = computed(() => this.appStore.getCategory('roles'));
-  protected tags = linkedSignal(() => this.user().tags);
-  protected showConfirmation = computed(() => this.formValid() && this.formDirty());
+  protected readonly tags = computed(() => this.userModelVm().tags ?? '');
+  protected showConfirmation = computed(() => this.formValid() && this.formDirty() && !this.isReadOnly());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.i18n.cancel(), save: this.i18n.save() } as ChangeConfirmationI18n));
 
   /******************************* actions *************************************** */
@@ -121,15 +130,8 @@ export class UserEditModal {
     // Write the usage* privacy preferences directly onto the linked person (the authoritative
     // source). The user keeps a legacy copy via convertFormsToUser.
     const person = this.person();
-    const updatedPerson = person ? mirrorPrivacyUsageToPerson(person, this.userPrivacyVm()) : undefined;
-    this.formDirty.set(false);   // hides the bar, so a second tap cannot save again
-    let isSaved = false;
-    try {
-      isSaved = await this.saveUser()(user, updatedPerson);
-    } finally {
-      if (!isSaved) this.formDirty.set(true);
-    }
-    if (isSaved) await dismissOverlay(this.modalController, undefined, 'confirm');
+    const updatedPerson = person && this.isPrivacyChanged() ? mirrorPrivacyUsageToPerson(person, this.userPrivacyVm()) : undefined;
+    await this.saveRun.run(() => this.saveUser()(user, updatedPerson));
   }
 
   public async cancel(): Promise<void> {
@@ -161,6 +163,12 @@ export class UserEditModal {
     };
   }
 
+  private isPrivacyChanged(): boolean {
+    const stored = this.buildPrivacyVm();
+    const edited = this.userPrivacyVm();
+    return PRIVACY_USAGE_FIELDS.some(field => edited[field] !== stored[field]);
+  }
+
   public async onImageSelected(photo: Photo): Promise<void> {
     const user = this.user();
     if (!user) return;
@@ -179,7 +187,7 @@ export class UserEditModal {
 
   protected onTagsChanged(tags: string): void {
     this.formDirty.set(true);
-    this.tags.set(tags);
+    this.userModelVm.update(vm => ({ ...vm, tags }));
   }
 
   protected onFormDataChange(formType: string, formData: UserModelFormModel | UserAuthFormModel | UserDisplayFormModel | UserPrivacyFormModel | UserNotificationFormModel): void {

@@ -111,6 +111,8 @@ export const USER_I18N_KEYS = {
   update:                           PFX + 'update.label',
   update_error:                     PFX + 'update.error',
   update_conf:                      PFX + 'update.conf',
+  update_privacy_error:             PFX + 'update.privacyError',
+  other_tenant:                     PFX + 'view.otherTenant',
   upload_avatar:                    PFX + 'upload.avatar',
   view:                             PFX + 'view.label',
 

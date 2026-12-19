@@ -151,13 +151,15 @@
   "update": {
     "label": "Modificare utente",
     "error": "Non è stato possibile salvare le modifiche",
-    "conf": "Le modifiche sono state salvate."
+    "conf": "Le modifiche sono state salvate.",
+    "privacyError": "Non è stato possibile salvare le impostazioni sulla privacy. Tutto il resto è salvato."
   },
   "upload": {
     "avatar": "Caricare immagine avatar"
   },
   "view": {
-    "label": "Mostrare dettagli utente"
+    "label": "Mostrare dettagli utente",
+    "otherTenant": "Questo utente appartiene a un'altra organizzazione. Qui puoi solo visualizzarlo."
   },
 
   "fbuser": {

@@ -1,5 +1,5 @@
 // The save path of the login editor, from the row action to the closed modal (no rendering).
-import { signal } from '@angular/core';
+import { ElementRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActionSheetController, AlertController, ModalController, ToastController } from '@ionic/angular';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,7 +55,6 @@ describe('login editor: save', () => {
     editor = undefined as Editor | undefined;
     const i18n = new Proxy({}, { get: (_t, key) => () => String(key) });
     const modalController = {
-      dismiss,
       create: async ({ componentProps }: { componentProps: Record<string, unknown> }) => {
         // the required inputs are set by hand: nothing is rendered
         const modal = TestBed.runInInjectionContext(() => new FbuserEditModal());
@@ -71,6 +70,7 @@ describe('login editor: save', () => {
       { provide: UserStore, useValue: { i18n, appStore, reload } },
       { provide: StepUpRunner, useValue: { run } },
       { provide: ModalController, useValue: modalController },
+      { provide: ElementRef, useValue: { nativeElement: { closest: () => ({ dismiss }) } } },
       { provide: I18nService, useValue: { translateAll: () => i18n } },
       ...[ActionSheetController, AlertController, ToastController, AuthService, PersonService, UserService, UserRolesSaver, AddressService, ModelSelectService]
         .map((provide) => ({ provide, useValue: {} })),

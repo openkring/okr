@@ -1,7 +1,7 @@
 // The save path of the user editor (no rendering).
-import { signal } from '@angular/core';
+import { ElementRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ModalController, Platform } from '@ionic/angular';
+import { Platform } from '@ionic/angular';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@okr/avatar-data-access', () => ({ AvatarService: class AvatarService {}, UploadService: class UploadService {} }));
@@ -26,7 +26,8 @@ import { UserEditModal } from './user-edit.modal';
 
 type Editor = {
   save: () => Promise<void>; cancel: () => Promise<void>; formDirty: () => boolean; showConfirmation: () => boolean; formValid: { set: (v: boolean) => void };
-  onFormDataChange: (type: string, data: object) => void; userAuthVm: () => { roles: Roles }; userModelVm: () => { notes: string };
+  onFormDataChange: (type: string, data: object) => void; userAuthVm: () => { roles: Roles }; userModelVm: () => { notes: string; tags: string };
+  onTagsChanged: (tags: string) => void; tags: () => string; isReadOnly: () => boolean; isOtherTenant: () => boolean; headerTitle: () => string;
   userPrivacyVm: () => { usageEmail: PrivacyUsage };
 };
 
@@ -35,21 +36,24 @@ describe('user editor: save', () => {
   const saveUser = vi.fn();
   let user: UserModel;
   let editor: Editor;
+  let modal: { dismiss: typeof dismiss; canDismiss?: boolean };
 
   beforeEach(() => {
     dismiss.mockReset().mockResolvedValue(true);
+    modal = { dismiss };
     saveUser.mockReset().mockResolvedValue(true);
     user = Object.assign(new UserModel('scs'), { okey: 'u2', personKey: 'p2', loginEmail: 'a@example.ch', firstName: 'Anna', roles: { registered: true } });
     const person = Object.assign(new PersonModel('scs'), { okey: 'p2' });
     TestBed.configureTestingModule({ providers: [
-      { provide: ModalController, useValue: { dismiss } },
+      { provide: ElementRef, useValue: { nativeElement: { closest: () => modal } } },
+      { provide: AppStore, useValue: { tenantId: () => 'scs' } },
       { provide: I18nService, useValue: { translateAll: () => new Proxy({}, { get: (_t, key) => () => String(key) }) } },
-      ...[AvatarService, UploadService, Platform, AppStore].map((provide) => ({ provide, useValue: {} })),
+      ...[AvatarService, UploadService, Platform].map((provide) => ({ provide, useValue: {} })),
     ] });
     // the inputs are set by hand: nothing is rendered
-    const modal = TestBed.runInInjectionContext(() => new UserEditModal());
-    Object.assign(modal, { user: signal(user), person: signal(person), readOnly: signal(false), saveUser: signal(saveUser) });
-    editor = modal as unknown as Editor;
+    const component = TestBed.runInInjectionContext(() => new UserEditModal());
+    Object.assign(component, { user: signal(user), person: signal(person), readOnly: signal(false), saveUser: signal(saveUser) });
+    editor = component as unknown as Editor;
     editor.formValid.set(true);
     editor.onFormDataChange('auth', { roles: { registered: true, admin: true } });
     editor.onFormDataChange('model', { ...editor.userModelVm(), notes: 'new' });
@@ -77,14 +81,67 @@ describe('user editor: save', () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
-  it('hides the save bar while it saves', async () => {
+  it('hides the save bar, locks the forms and can not be closed while it saves', async () => {
     let finish: (saved: boolean) => void = () => undefined;
     saveUser.mockReturnValue(new Promise<boolean>((resolve) => { finish = resolve; }));
     const saving = editor.save();
     expect(editor.showConfirmation()).toBe(false);
+    expect(editor.isReadOnly()).toBe(true);
+    expect(editor.headerTitle()).toBe('update');
+    expect(modal.canDismiss).toBe(false);
+    await editor.save();
+    expect(saveUser).toHaveBeenCalledTimes(1);
     finish(false);
     await saving;
+    expect(editor.isReadOnly()).toBe(false);
+    expect(modal.canDismiss).toBe(true);
     expect(editor.showConfirmation()).toBe(true);
+  });
+
+  it('lets the person close it when the save takes too long', async () => {
+    vi.useFakeTimers();
+    try {
+      let finish: (saved: boolean) => void = () => undefined;
+      saveUser.mockReturnValue(new Promise<boolean>((resolve) => { finish = resolve; }));
+      const saving = editor.save();
+      vi.advanceTimersByTime(15_000);
+      expect(modal.canDismiss).toBe(true);
+      expect(editor.isReadOnly()).toBe(true);
+      finish(true);
+      await saving;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('saves changed tags; «cancel» brings the stored ones back', async () => {
+    editor.onTagsChanged('vip,new');
+    expect(editor.tags()).toBe('vip,new');
+    saveUser.mockResolvedValueOnce(false);
+    await editor.save();
+    expect(saveUser.mock.calls[0][0]).toMatchObject({ tags: 'vip,new', notes: 'new' });
+    await editor.cancel();
+    expect(editor.tags()).toBe('');
+  });
+
+  it('leaves the person out when no privacy setting changed', async () => {
+    await editor.cancel();
+    editor.onTagsChanged('vip');
+    await editor.save();
+    expect(saveUser.mock.calls[0][1]).toBeUndefined();
+  });
+
+  it('only shows a user of another tenant', () => {
+    expect(editor.isOtherTenant()).toBe(false);
+    const other = TestBed.runInInjectionContext(() => new UserEditModal());
+    Object.assign(other, { user: signal(Object.assign(new UserModel('p13'), { okey: 'u3' })), person: signal(undefined), readOnly: signal(false) });
+    const viewer = other as unknown as Editor;
+    viewer.formValid.set(true);
+    viewer.onTagsChanged('vip');
+    expect(viewer.isOtherTenant()).toBe(true);
+    expect(viewer.isReadOnly()).toBe(true);
+    expect(viewer.showConfirmation()).toBe(false);
+    expect(viewer.headerTitle()).toBe('view');
   });
 
   it('shows the bar again when the save throws', async () => {

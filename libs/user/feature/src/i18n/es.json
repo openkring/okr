@@ -151,13 +151,15 @@
   "update": {
     "label": "Editar usuario",
     "error": "No se han podido guardar los cambios",
-    "conf": "Los cambios se han guardado."
+    "conf": "Los cambios se han guardado.",
+    "privacyError": "No se han podido guardar los ajustes de privacidad. Todo lo demás está guardado."
   },
   "upload": {
     "avatar": "Subir imagen de avatar"
   },
   "view": {
-    "label": "Mostrar detalles del usuario"
+    "label": "Mostrar detalles del usuario",
+    "otherTenant": "Este usuario pertenece a otra organización. Aquí solo puedes verlo."
   },
 
   "fbuser": {
