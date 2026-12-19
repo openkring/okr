@@ -83,6 +83,17 @@ export class PasskeyService {
     return this.call<PreparedLogin>('loginOptions', await this.rp());
   }
 
+  /** Fetch the options to confirm as the signed-in user (step-up, spec 1.228). Rejects with `no-passkey` when there is none. */
+  public async prepareStepUp(): Promise<PreparedLogin> {
+    return this.call<PreparedLogin>('stepUpOptions', await this.rp());
+  }
+
+  /** Run the ceremony for prepareStepUp() and return a custom token of the signed-in user. */
+  public async getStepUpToken({ challengeId, options }: PreparedLogin): Promise<string> {
+    const response = await startAuthentication({ optionsJSON: options });
+    return (await this.call<{ token: string }>('stepUpVerify', { challengeId, response })).token;
+  }
+
   /** Abort a pending ceremony, e.g. the autofill request when the login page is left. */
   public cancelCeremony(): void {
     WebAuthnAbortService.cancelCeremony();

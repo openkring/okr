@@ -143,5 +143,21 @@
       "setup": "Configurar",
       "later": "Más tarde"
     }
+  },
+  "stepup": {
+    "title": "Confirma que eres tú",
+    "intro": "Este paso está especialmente protegido. Por eso te lo preguntamos otra vez.",
+    "passkey": "Confirmar con passkey",
+    "password": "Confirmar con contraseña",
+    "impossible": "Tu cuenta no tiene aquí ni contraseña ni passkey. Ponte en contacto con la administración de tu club.",
+    "error": {
+      "wrongPassword": "La contraseña no es correcta. Inténtalo de nuevo, por favor.",
+      "passkey": "La confirmación con passkey no ha funcionado. Inténtalo de nuevo o usa tu contraseña.",
+      "tooMany": "Demasiados intentos. Espera un cuarto de hora, por favor.",
+      "network": "No hemos podido conectar con el servidor. Comprueba tu conexión a internet e inténtalo de nuevo.",
+      "noPassword": "Tu cuenta no tiene ninguna contraseña.",
+      "notSelf": "Solo la propia persona puede confirmarlo.",
+      "general": "No ha funcionado. Inténtalo de nuevo, por favor."
+    }
   }
 }

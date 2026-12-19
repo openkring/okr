@@ -85,6 +85,20 @@ export const AUTH_I18N_KEYS = {
   passkey_delete_confirm:   PFX + 'passkey.delete.confirm',
   passkey_empty:            PFX + 'passkey.empty',
   passkey_error:            PFX + 'passkey.error',
+
+  // the dialog before a sensitive action (spec 1.228, Plan F)
+  stepup_title:             PFX + 'stepup.title',
+  stepup_intro:             PFX + 'stepup.intro',
+  stepup_passkey:           PFX + 'stepup.passkey',
+  stepup_password:          PFX + 'stepup.password',
+  stepup_impossible:        PFX + 'stepup.impossible',
+  stepup_error_wrongPassword: PFX + 'stepup.error.wrongPassword',
+  stepup_error_passkey:     PFX + 'stepup.error.passkey',
+  stepup_error_tooMany:     PFX + 'stepup.error.tooMany',
+  stepup_error_network:     PFX + 'stepup.error.network',
+  stepup_error_noPassword:  PFX + 'stepup.error.noPassword',
+  stepup_error_notSelf:     PFX + 'stepup.error.notSelf',
+  stepup_error_general:     PFX + 'stepup.error.general',
 } satisfies Record<string, string>;
 
 export type AuthI18n = { [K in keyof typeof AUTH_I18N_KEYS]: Signal<string> };

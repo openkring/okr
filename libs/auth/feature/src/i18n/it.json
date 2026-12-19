@@ -143,5 +143,21 @@
       "setup": "Configura",
       "later": "Più tardi"
     }
+  },
+  "stepup": {
+    "title": "Conferma che sei tu",
+    "intro": "Questo passaggio è particolarmente protetto. Per questo te lo chiediamo ancora una volta.",
+    "passkey": "Conferma con passkey",
+    "password": "Conferma con password",
+    "impossible": "Il tuo account qui non ha né una password né una passkey. Contatta l’amministrazione del tuo club.",
+    "error": {
+      "wrongPassword": "La password non è corretta. Riprova, per favore.",
+      "passkey": "La conferma con passkey non è riuscita. Riprova o usa la tua password.",
+      "tooMany": "Troppi tentativi. Aspetta un quarto d’ora, per favore.",
+      "network": "Non siamo riusciti a raggiungere il server. Controlla la connessione a internet e riprova.",
+      "noPassword": "Per il tuo account non c’è una password.",
+      "notSelf": "Solo la persona stessa può confermarlo.",
+      "general": "Non ha funzionato. Riprova, per favore."
+    }
   }
 }

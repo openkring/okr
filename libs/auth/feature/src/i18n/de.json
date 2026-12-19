@@ -143,5 +143,21 @@
       "setup": "Einrichten",
       "later": "Später"
     }
+  },
+  "stepup": {
+    "title": "Bitte bestätige, dass du es bist",
+    "intro": "Dieser Schritt ist besonders geschützt. Darum fragen wir hier noch einmal nach.",
+    "passkey": "Mit Passkey bestätigen",
+    "password": "Mit Passwort bestätigen",
+    "impossible": "Für dein Konto gibt es hier weder ein Passwort noch einen Passkey. Bitte wende dich an die Administration deines Vereins.",
+    "error": {
+      "wrongPassword": "Das Passwort stimmt nicht. Versuch es bitte noch einmal.",
+      "passkey": "Die Bestätigung mit Passkey hat nicht geklappt. Versuch es noch einmal oder nimm dein Passwort.",
+      "tooMany": "Zu viele Versuche. Bitte warte eine Viertelstunde.",
+      "network": "Wir konnten den Server gerade nicht erreichen. Prüfe deine Internetverbindung und versuche es nochmals.",
+      "noPassword": "Für dein Konto ist kein Passwort hinterlegt.",
+      "notSelf": "Das kann nur die Person selbst bestätigen.",
+      "general": "Das hat nicht geklappt. Versuch es bitte noch einmal."
+    }
   }
 }

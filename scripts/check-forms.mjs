@@ -165,6 +165,7 @@ const MODAL_ALLOWLIST = {
   'libs/content/document/feature/src/lib/vectorize.modal.ts': 'tool: tune and re-run an SVG trace',
   'libs/finance/expense/feature/src/lib/expense-detail.modal.ts': 'read-only view: renders the edit form in readOnly mode, nothing to save',
   'libs/auth/feature/src/lib/login.modal.ts': 'auth form with its own submit, nothing is edited',
+  'libs/auth/feature/src/lib/step-up.modal.ts': 'auth form with its own submit, nothing is edited',
   'libs/chat/feature/src/lib/forward-message.modal.ts': 'picker: choose target chats for forwarding',
   'libs/chat/feature/src/lib/pin-message.modal.ts': 'picker: pin duration and scope',
   'libs/calendar/calevent/ui/src/lib/organiser-contact.modal.ts': 'action picker: whom to contact and how',

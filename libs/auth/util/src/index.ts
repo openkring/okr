@@ -5,3 +5,5 @@ export * from './lib/login-result';
 export * from './lib/passkey-error';
 export * from './lib/passkey-host';
 export * from './lib/tenant-handoff';
+export * from './lib/step-up-result';
+export * from './lib/step-up.validations';

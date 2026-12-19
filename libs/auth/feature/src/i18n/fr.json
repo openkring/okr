@@ -143,5 +143,21 @@
       "setup": "Configurer",
       "later": "Plus tard"
     }
+  },
+  "stepup": {
+    "title": "Confirme que c’est bien toi",
+    "intro": "Cette étape est particulièrement protégée. C’est pourquoi nous te le demandons encore une fois.",
+    "passkey": "Confirmer avec une clé d’accès",
+    "password": "Confirmer avec le mot de passe",
+    "impossible": "Ton compte n’a ici ni mot de passe ni clé d’accès. Contacte l’administration de ton club.",
+    "error": {
+      "wrongPassword": "Le mot de passe n’est pas correct. Réessaie, s’il te plaît.",
+      "passkey": "La confirmation avec une clé d’accès n’a pas fonctionné. Réessaie ou utilise ton mot de passe.",
+      "tooMany": "Trop de tentatives. Attends un quart d’heure, s’il te plaît.",
+      "network": "Nous n’avons pas pu joindre le serveur. Vérifie ta connexion internet et réessaie.",
+      "noPassword": "Aucun mot de passe n’est enregistré pour ton compte.",
+      "notSelf": "Seule la personne elle-même peut confirmer cela.",
+      "general": "Cela n’a pas fonctionné. Réessaie, s’il te plaît."
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, model } from '@angular/core';
+import { Component, computed, effect, inject, input, model, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IonInput, IonInputPasswordToggle, IonItem, IonNote } from '@ionic/angular';
 
@@ -35,7 +35,7 @@ export interface PasswordInputI18n {
   template: `
     <ion-item lines="none" [button]="false">
       @if(mask(); as mask) {
-        <ion-input
+        <ion-input #passwordInput
           type="password"
           [name]="i18n().name"
           [ngModel]="value()"
@@ -78,6 +78,7 @@ export class PasswordInput {
   public clearInput = input(true); // show an icon to clear the input field
   public copyable = input(true); // if true, a button to copy the value of the input field is shown
   public inputMode = input<InputMode>('text'); // A hint to the browser for which keyboard to display.
+  public autofocus = input(false); // if true, the input field is focused on component initialization
 
   /**
    * Which password the browser should offer here. `current-password` lets iOS/Safari autofill a
@@ -86,6 +87,9 @@ export class PasswordInput {
    * password instead of a new one, and the keychain has nothing to attach the entry to.
    */
   public autocomplete = input<'current-password' | 'new-password'>('current-password');
+
+  // view children
+  protected passwordInput = viewChild<IonInput>('passwordInput');
 
   // coerced boolean inputs
   protected shouldClearInput = computed(() => coerceBoolean(this.clearInput()));
@@ -99,4 +103,14 @@ export class PasswordInput {
   // enforce here — length is checked by the field's Vest suite.
   public mask = input<MaskitoOptions>(AnyCharMask);
   readonly maskPredicate: MaskitoElementPredicate = async (el) => (el as unknown as HTMLIonInputElement).getInputElement();
+
+  constructor() {
+    effect(() => {
+      if (this.autofocus()) {
+        setTimeout(() => {
+          if (this.passwordInput()) this.passwordInput()?.setFocus();
+        }, 500);
+      }
+    });
+  }
 }

@@ -143,5 +143,21 @@
       "setup": "Set up",
       "later": "Later"
     }
+  },
+  "stepup": {
+    "title": "Please confirm that it is you",
+    "intro": "This step is specially protected. That is why we ask once more here.",
+    "passkey": "Confirm with passkey",
+    "password": "Confirm with password",
+    "impossible": "Your account has neither a password nor a passkey here. Please get in touch with your club's administration.",
+    "error": {
+      "wrongPassword": "The password is not correct. Please try again.",
+      "passkey": "Confirming with a passkey did not work. Try again or use your password.",
+      "tooMany": "Too many attempts. Please wait a quarter of an hour.",
+      "network": "We could not reach the server just now. Check your internet connection and try again.",
+      "noPassword": "There is no password for your account.",
+      "notSelf": "Only the person themselves can confirm this.",
+      "general": "That did not work. Please try again."
+    }
   }
 }

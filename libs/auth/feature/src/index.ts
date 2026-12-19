@@ -19,3 +19,4 @@ export * from './lib/confirm-password-reset.page';export * from './lib/passkey.s
 export * from './lib/passkeys.accordion';
 export * from './lib/passkeys.modal';
 export * from './lib/auth-pages.loader';
+export * from './lib/step-up-runner.service';

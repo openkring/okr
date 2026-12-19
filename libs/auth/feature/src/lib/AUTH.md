@@ -265,3 +265,17 @@ UserModel.usageXXX ──┘     (in AppStore)        (from store.priv())       
 3. Components receive a `priv = input<PrivacySettings>()` and call `isVisibleToUser(priv().showXXX, currentUser())` in the template
 
 > **Note:** The viewed person's `UserModel` must be loaded separately to apply their overrides. Currently `person-edit.store` passes `undefined` (tenant defaults only). Loading the viewed person's user account by their `personKey` is a planned improvement.
+
+## Confirming a sensitive action (step-up, spec 1.228 Plan F)
+
+A sensitive callable refuses a sign-in older than 5 minutes with `failed-precondition` / `reauth-required`. The client wraps the call:
+
+```ts
+const result = await this.stepUpRunner.run(() => this.service.changeBankAccount(data));
+if (result === undefined) return; // cancelled: no toast, the form keeps its input
+```
+
+- `StepUpRunner.run` (`@okr/auth-feature`) opens one shared dialog, repeats the call once after the confirmation and passes every other error on. The wrapped call must return a value, because `undefined` means cancelled.
+- `StepUpService` (`@okr/auth-data-access`) confirms by password (`stepUp`) or passkey (`passkey`, ops `stepUpOptions` and `stepUpVerify`) and signs in with the returned custom token. It refuses a token of another user before signing in.
+- The uid stays the same, so `onAuthStateChanged` does not fire: no reload, no login toast, no login activity.
+- `StepUpModal` is loaded dynamically and is not in the barrel. Keep it that way, or it lands in the start bundle.
