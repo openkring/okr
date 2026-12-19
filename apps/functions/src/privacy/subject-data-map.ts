@@ -2604,7 +2604,8 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   cloud console or API caller (loginName, details.principal, details.by): operators mostly, deleted after 1 year.
 //   `accountOff` (operator-accounts.ts) carries the uid of an operator whose login was switched off or deleted.
 //   `ransomware` of the write counters (wipe-check.ts) carries the writer (uid, or loginName and details.writer) and a
-//   count, never a document's content; its event does too.
+//   count, never a document's content; its event does too. The types `stepUp`, `stepUpFailed` and `blockedSignIn` (plan F)
+//   carry the same fields of the acting user.
 // gap: security-events — a security finding (spec 1.228): uid, personKey, loginName, ip, userAgent. Same retention
 //   as security-activity (1 year, legal hold exempt), the principal email of `ransomware` and `infraChange` events
 //   included; no erasure/export row yet.
@@ -2615,7 +2616,8 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   `auto:<rule>`), reason, since and the linked eventKey. Server-only, operator-readable. It exists only while the
 //   project is locked; its case history (the `history` collection above) stays. No erasure/export row.
 // gap: known-networks — per uid the countries and ASNs a user signed in from (spec 1.228); server-only, entries
-//   older than 90 days are dropped by the retention job. No erasure/export row yet.
+//   older than 90 days are dropped by the retention job. Also `permits[]` (country, until): countries the operator allowed
+//   for 24 hours («Einmal erlauben»); expired ones are dropped at the next write. No erasure/export row yet.
 // gap: security-counters — server-only (spec 1.228). Holds the attempt counters of Plan B (failed logins and reset
 //   requests, per account and per IP and hour): the doc carries the uid or the typed login name (an unknown name is
 //   cut to 100 characters, kept as `tenant:name`) or email, or the IP (IPv6: its /64 only), plus a minute histogram; the document id is a sha256
@@ -2632,7 +2634,9 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   encrypted-looking updates) and their claims `wipeClaim_<rule>_<hash16(writer)>_<10 minutes>_<step>`: a sha256-prefix
 //   id, no uid or email in the body, the same 7-day TTL, so no erasure or export row. Also holds the retention watermarks `retention_<collection>` (a cutoff, no personal
 //   data), the push claims `push_<hash>` (sha256 prefix of subject|type; lastPushAt and the event type) and the
-//   health doc `health` (ISO times and error codes of the sweep, the push and the watchdog; no personal data).
+//   health doc `health` (ISO times and error codes of the sweep, the push and the watchdog; no personal data). Also holds
+//   the writer notes `roleWriter_<random id>` (plan F): the uid of the admin who changed roles, hash16 of the target uid
+//   and a hash of the roles; 24 hours, then the TTL. And the switch `stepUp` (enforce, at; no personal data).
 // not personal data: cost-allocations — an Umlage rule (1.65 D24): fiscalYear, side, from/to Kostenstelle keys,
 //   title, a fixed amount or a percentage. Club structure, no person.
 // not personal data: commissionEntries — a ledger line (C3 §7): partnerKey, tenantId, band,
