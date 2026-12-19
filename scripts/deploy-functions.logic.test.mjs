@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundledPackage, priorParamLists, sharedParams, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
-  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify } from './deploy-functions.logic.mjs';
+  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, securityEnv, securityEnvPaths, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
 
@@ -284,4 +284,45 @@ test('functionPackages keeps one entry per bundled version of the same package',
 test('staleStateNames keeps records of local or live functions only', () => {
   assert.deepEqual(staleStateNames(['b', 'a', 'gone', 'liveOnly', 'dead'], ['a', 'b'], ['liveOnly', 'a']), ['dead', 'gone']);
   assert.deepEqual(staleStateNames([], ['a'], []), []);
+});
+
+// ---- the security values of the functions' .env (spec 1.228, Plan E) ----
+test('securityEnv keeps only the three known keys and writes them as a .env', () => {
+  const r = securityEnv('# comment\nSECURITY_TRUSTED_EXPORTERS=a@x, b@x\nSECURITY_CANARY_BUCKET="my-bucket"\nSECURITY_RUNTIME_SA=sa@x\nGEMINI_API_KEY=secret\n');
+  assert.deepEqual(r.values, { SECURITY_TRUSTED_EXPORTERS: 'a@x,b@x', SECURITY_CANARY_BUCKET: 'my-bucket', SECURITY_RUNTIME_SA: 'sa@x' });
+  assert.equal(r.file, 'SECURITY_TRUSTED_EXPORTERS=a@x,b@x\nSECURITY_CANARY_BUCKET=my-bucket\nSECURITY_RUNTIME_SA=sa@x\n');
+  assert.equal(r.file.includes('GEMINI'), false);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('securityEnv warns about each missing value and says what it costs', () => {
+  const none = securityEnv(null);
+  assert.equal(none.file, '');
+  assert.equal(none.warnings.length, 2);
+  assert.match(none.warnings.join('\n'), /SECURITY_CANARY_BUCKET.*W9/);
+  assert.match(none.warnings.join('\n'), /SECURITY_TRUSTED_EXPORTERS.*W6/);
+  assert.equal(securityEnv('SECURITY_CANARY_BUCKET=\nSECURITY_TRUSTED_EXPORTERS=a@x').warnings.length, 1);
+  assert.equal(securityEnv('SECURITY_CANARY_BUCKET=b-c\nSECURITY_TRUSTED_EXPORTERS=a@x').warnings.length, 0, 'the runtime account is optional');
+});
+
+test('securityEnv refuses a value that cannot be one', () => {
+  const r = securityEnv('SECURITY_CANARY_BUCKET=gs://b\nSECURITY_TRUSTED_EXPORTERS=nobody');
+  assert.deepEqual(r.values, {});
+  assert.equal(r.warnings.length, 2);
+});
+
+test('the values come from this checkout, else from the main checkout', () => {
+  assert.deepEqual(securityEnvPaths('/r/.claude/worktrees/w', '/r/.git'), ['/r/.claude/worktrees/w/apps/functions/.env.security', '/r/apps/functions/.env.security']);
+  assert.deepEqual(securityEnvPaths('/r', '/r/.git'), ['/r/apps/functions/.env.security']);
+});
+
+test('a changed value redeploys the functions that read it and no other', () => {
+  const text = "const b = process.env['SECURITY_CANARY_BUCKET'] ?? '';";
+  assert.equal(usesSecurityEnv([text]), true);
+  assert.equal(usesSecurityEnv(["process.env['GCLOUD_PROJECT']"]), false);
+  const endpoint = { platform: 'gcfv2' };
+  assert.equal(withSecurityEnv(endpoint, {}, true), endpoint, 'no value: the hash stays as it is today');
+  assert.equal(withSecurityEnv(endpoint, { SECURITY_CANARY_BUCKET: 'a' }, false), endpoint);
+  const cfg = (v) => functionHash({ files: [], externals: [], endpoint: withSecurityEnv(endpoint, { SECURITY_CANARY_BUCKET: v }, true), globalHash: '', fileHash: () => '', versionOf: () => '' }).config;
+  assert.notEqual(cfg('a'), cfg('b'));
 });

@@ -4,6 +4,8 @@
 **/environment.ts
 **/environment.prod.ts
 **/.env
+# names for the security event detection, read by scripts/deploy-functions.mjs
+apps/functions/.env.security
 # generated locally / per-deploy; must never be committed (writes environment.ts from env vars)
 set-env.js
 **/set-env.js

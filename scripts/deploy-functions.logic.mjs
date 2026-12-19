@@ -383,3 +383,49 @@ export const batches = (names, size) => Array.from({ length: Math.ceil(names.len
 
 /** A deploy succeeded for a function when its live revision is newer than the batch start and ACTIVE. */
 export const deployedSince = (liveFn, startIso) => !!liveFn && liveFn.state === 'ACTIVE' && new Date(liveFn.updateTime) > new Date(startIso);
+
+// ---- security values in the functions' .env (spec 1.228, Plan E) --------------------------------------------------
+// Three plain values of the security event detection. They are no secrets, but the repository is public, so they live in the
+// git-ignored apps/functions/.env.security (scripts/security-audit-setup.sh values). Not in apps/functions/.env: Nx would load
+// that into the unit tests. firebase-tools reads `.env` from the deployed directory.
+const ACCOUNT = /^[^@\s,]+@[^@\s,]+$/;
+const SECURITY_ENV = {
+  SECURITY_TRUSTED_EXPORTERS: {
+    valid: (v) => v.split(',').every((a) => ACCOUNT.test(a)),
+    missing: 'every Firestore export, the weekly backup too, raises an alarm (W6)',
+  },
+  SECURITY_CANARY_BUCKET: {
+    valid: (v) => /^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/.test(v),
+    missing: 'a read of the canary bucket never raises an alarm (W9)',
+  },
+  SECURITY_RUNTIME_SA: { valid: (v) => ACCOUNT.test(v) }, // optional: the functions ask the metadata server
+};
+
+/** Where the values may be: this checkout, then the main one (a worktree does not have the git-ignored file). */
+export function securityEnvPaths(repoRoot, gitCommonDir) {
+  const at = (root) => `${root}/apps/functions/.env.security`;
+  return [...new Set([at(repoRoot), at(gitCommonDir.replace(/\/\.git\/?$/, ''))])];
+}
+
+/** The known values of the file's text (null = no file), the `.env` to deploy, and a warning per missing or unusable value. */
+export function securityEnv(text) {
+  const raw = {};
+  for (const line of (text ?? '').split(/\r?\n/)) {
+    const m = /^\s*([A-Z_]+)\s*=(.*)$/.exec(line);
+    if (m && m[1] in SECURITY_ENV) raw[m[1]] = m[2].replace(/["'\s]/g, '');
+  }
+  const values = {};
+  const warnings = [];
+  for (const [key, { valid, missing }] of Object.entries(SECURITY_ENV)) {
+    if (raw[key] && valid(raw[key])) values[key] = raw[key];
+    else if (raw[key]) warnings.push(`${key} has no valid value${missing ? `: ${missing}` : ''}.`);
+    else if (missing) warnings.push(`${key} is missing: ${missing}.`);
+  }
+  return { values, file: Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join(''), warnings };
+}
+
+/** Whether one of the files reads such a value. */
+export const usesSecurityEnv = (texts) => texts.some((t) => Object.keys(SECURITY_ENV).some((k) => t.includes(`process.env['${k}']`)));
+
+/** The endpoint for the config hash: a changed value redeploys the functions that read it, and only those. */
+export const withSecurityEnv = (endpoint, values, uses) => (uses && Object.keys(values).length ? { ...endpoint, securityEnv: values } : endpoint);

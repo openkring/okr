@@ -30,6 +30,10 @@
 // Why decoupled: pnpm 11 made "ignored build scripts" a FATAL error (ERR_PNPM_IGNORED_BUILDS),
 // which the buildpack can't be told to ignore. pnpm 10.33.2 only warns and exits 0.
 //
+// SECURITY VALUES. Three plain values of the security event detection come from the git-ignored apps/functions/.env.security
+// (this checkout, else the main one) into dist/apps/functions/.env. A missing one is a warning, not a stop. A changed one
+// redeploys the functions that read it.
+//
 // Usage:
 //   node scripts/deploy-functions.mjs                # deploy the CHANGED functions
 //   node scripts/deploy-functions.mjs --dry-run      # list what would deploy and why; deploy nothing
@@ -47,13 +51,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { transformSync } from 'esbuild';
 import { readManifest, splitFunctions } from './split-functions.mjs';
 import { openWindowSafe } from './security-window.mjs';
 import { deployMinutes } from './security-window.logic.mjs';
 import { adoptable, batches, priorParamLists, sharedParams, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
-  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports } from './deploy-functions.logic.mjs';
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports, securityEnv, securityEnvPaths, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -199,6 +203,17 @@ try {
   throw e;
 }
 
+// Values of the security event detection (apps/functions/.env.security, git-ignored) → the `.env` firebase-tools deploys.
+// Always written, also empty: the build does not clean a value that was removed since.
+const securityEnvFile = securityEnvPaths(repoRoot, resolve(repoRoot, capture('git', ['rev-parse', '--git-common-dir']).trim())).find((f) => existsSync(f));
+const security = securityEnv(securityEnvFile ? readFileSync(securityEnvFile, 'utf8') : null);
+writeFileSync(join(distDir, '.env'), security.file);
+const warnSecurityEnv = () => {
+  for (const w of security.warnings) console.warn(`  ⚠ ${w}`);
+  if (security.warnings.length) console.warn(`    File: ${securityEnvFile ?? 'apps/functions/.env.security (not found)'}. See scripts/security-audit-setup.sh values.`);
+};
+warnSecurityEnv();
+
 // ---- 2. Hash every function ---------------------------------------------------------------------
 console.log('\nAnalysing which functions changed…');
 const manifestPath = join(repoRoot, 'dist/functions-manifest.json');
@@ -292,7 +307,8 @@ for (const [name, endpoint] of Object.entries(manifest.endpoints)) {
   const r = loaded ? runtimeClosure(inputs, c.files, loaded) : c; // no split module → the import closure (always safe)
   closures[name] = r.files;
   packagesOf[name] = functionPackages({ files: r.files, externals: r.externals, versionOf, bundledVersionOf });
-  local[name] = functionHash({ files: r.files, externals: r.externals, endpoint, globalHash, fileHash, versionOf });
+  const usesEnv = usesSecurityEnv([...r.files].filter((f) => f.includes('/security/')).map(readFile));
+  local[name] = functionHash({ files: r.files, externals: r.externals, endpoint: withSecurityEnv(endpoint, security.values, usesEnv), globalHash, fileHash, versionOf });
 }
 if (unresolved.length) console.warn(`  ⚠ ${unresolved.length} function(s) not traced to their file, hashed over the whole bundle: ${unresolved.join(', ')}`);
 if (unloaded.length) console.warn(`  ⚠ ${unloaded.length} function(s) not found in the split, hashed over their whole import closure: ${unloaded.join(', ')}`);
@@ -373,6 +389,8 @@ for (const [why, list] of Object.entries(byReason)) {
   }
 }
 if (plan.orphans.length) console.log(`\n  Live but no longer in the source (not deleted — firebase functions:delete <name> --region=europe-west6):\n    ${plan.orphans.join(', ')}`);
+
+warnSecurityEnv(); // again: the first warning is far up by now
 
 const staleState = staleStateNames(Object.keys(state), Object.keys(local), Object.keys(live));
 if (DRY) {
