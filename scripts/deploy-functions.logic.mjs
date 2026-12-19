@@ -428,6 +428,10 @@ export function securityEnv(text) {
   return { values, file: Object.entries(values).map(([k, v]) => `${k}=${v}\n`).join(''), warnings };
 }
 
+/** Names of the values a live function (GCF v2) has and this deploy would take away. Never a value. */
+export const lostSecurityValues = (liveFns, values) =>
+  Object.keys(SECURITY_ENV).filter((k) => !values[k] && liveFns.some((f) => f?.serviceConfig?.environmentVariables?.[k]));
+
 /** Whether one of the files reads such a value. */
 export const usesSecurityEnv = (texts) => texts.some((t) => Object.keys(SECURITY_ENV).some((k) => t.includes(`process.env['${k}']`)));
 

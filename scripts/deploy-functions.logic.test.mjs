@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundledPackage, priorParamLists, sharedParams, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
-  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, findSecurityEnv, securityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, findSecurityEnv, lostSecurityValues, securityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
 
@@ -303,6 +303,15 @@ test('securityEnv warns about each missing value and says what it costs', () => 
   assert.match(none.warnings.join('\n'), /SECURITY_TRUSTED_EXPORTERS.*W6/);
   assert.equal(securityEnv('SECURITY_CANARY_BUCKET=\nSECURITY_TRUSTED_EXPORTERS=a@x').warnings.length, 1);
   assert.equal(securityEnv('SECURITY_CANARY_BUCKET=b-c\nSECURITY_TRUSTED_EXPORTERS=a@x').warnings.length, 0, 'the runtime account is optional');
+});
+
+test('lostSecurityValues names what the live functions have and this deploy lacks', () => {
+  const live = (environmentVariables) => ({ serviceConfig: { environmentVariables } });
+  const before = [undefined, live(undefined), live({ SECURITY_CANARY_BUCKET: 'b-c', SECURITY_TRUSTED_EXPORTERS: 'a@x', LOG_EXECUTION_ID: 'true' })];
+  assert.deepEqual(lostSecurityValues(before, securityEnv(null).values), ['SECURITY_TRUSTED_EXPORTERS', 'SECURITY_CANARY_BUCKET']);
+  assert.deepEqual(lostSecurityValues(before, securityEnv('SECURITY_CANARY_BUCKET=gs://broken\nSECURITY_TRUSTED_EXPORTERS=b@x').values), ['SECURITY_CANARY_BUCKET'], 'an unusable value is none');
+  assert.deepEqual(lostSecurityValues(before, { SECURITY_CANARY_BUCKET: 'new', SECURITY_TRUSTED_EXPORTERS: 'b@x' }), [], 'a changed value is not lost');
+  assert.deepEqual(lostSecurityValues([live({ SECURITY_CANARY_BUCKET: '' }), live({})], {}), [], 'the first deploy has nothing to lose');
 });
 
 test('securityEnv refuses a value that cannot be one', () => {

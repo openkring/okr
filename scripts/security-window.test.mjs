@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MAX_MINUTES, capMinutes, closeWindow, closedDoc, deployMinutes, openWindow, openedDoc, parseWindowArgs, readWindow, tryClose, tryOpen, windowKindAt,
+  MAX_MINUTES, capMinutes, closeReport, closeWindow, closedDoc, deployMinutes, openWindow, openWindows, openedDoc, parseWindowArgs, readWindow, tryClose, tryOpen, windowKindAt,
 } from './security-window.logic.mjs';
 
 const T0 = new Date('2026-12-18T10:00:00.000Z');
@@ -55,23 +55,25 @@ test('close does nothing without or after a window, or for another kind', async 
   assert.equal(closedDoc(null, T0), null);
   const open = openedDoc(null, 'maintenance', 30, T0);
   assert.equal(closedDoc(open, at(40)), null);
-  assert.equal(closedDoc(open, at(5), 'deploy'), null);
-  assert.ok(closedDoc(open, at(5), 'maintenance'));
+  assert.equal(closedDoc(open, at(5), { kind: 'deploy' }), null);
+  assert.ok(closedDoc(open, at(5), { kind: 'maintenance' }));
 });
 
-test('two windows in a row keep the first one in previous', () => {
+test('windows in a row are all kept for late entries', () => {
   const first = openedDoc(null, 'deploy', 20, T0);
   const closed = closedDoc(first, at(10));
   const second = openedDoc(closed, 'maintenance', 30, at(11));
   assert.equal(second.kind, 'maintenance');
-  assert.deepEqual(second.previous, { kind: 'deploy', from: iso(T0), until: iso(at(10)) });
+  assert.deepEqual(second.previous, [{ kind: 'deploy', from: iso(T0), until: iso(at(10)) }]);
   assert.equal(windowKindAt(second, at(5).getTime()), 'deploy');
   assert.equal(windowKindAt(second, at(15).getTime()), 'maintenance');
   assert.equal(windowKindAt(second, at(10.5).getTime()), null);
-  // a third window drops the oldest, previous never nests
   const third = openedDoc(second, 'deploy', 5, at(50));
-  assert.equal(third.previous.kind, 'maintenance');
-  assert.equal(third.previous.previous, undefined);
+  assert.equal(windowKindAt(third, at(5).getTime()), 'deploy');
+  assert.equal(windowKindAt(third, at(15).getTime()), 'maintenance');
+  assert.ok(third.previous.every((w) => w.previous === undefined), 'previous never nests');
+  // a day later they are gone
+  assert.equal(openedDoc(third, 'deploy', 5, at(26 * 60)).previous, undefined);
 });
 
 test('refreshing an open window of the same kind extends it and keeps from', () => {
@@ -88,9 +90,60 @@ test('a refresh that would pass 120 minutes from `from` starts a new window', ()
   const first = openedDoc(null, 'deploy', 120, T0);
   const next = openedDoc(first, 'deploy', 30, at(100));
   assert.equal(next.from, iso(at(100)));
-  assert.equal(next.previous.from, iso(T0));
+  assert.equal(next.previous[0].from, iso(T0));
   assert.equal(windowKindAt(next, at(110).getTime()), 'deploy');
   assert.equal(windowKindAt(next, at(60).getTime()), 'deploy');
+});
+
+test('maintenance, then a deploy of three batches, its close, then close', async () => {
+  const store = memStore();
+  const kindAt = (min) => windowKindAt(store.doc, at(min).getTime());
+  const openAt = (min) => openWindows(store.doc, at(min)).map((w) => w.kind);
+  await openWindow(store, 'maintenance', 120, T0);
+  // deploy-functions.mjs opens for the whole deploy and again before every batch; the third one no longer fits into 120 minutes
+  for (const [min, minutes] of [[5, 110], [6, 110], [40, 80], [75, 60]]) await openWindow(store, 'deploy', minutes, at(min), 'functions-1');
+  assert.deepEqual(openAt(80).sort(), ['deploy', 'deploy', 'maintenance']);
+  const deployClose = await closeWindow(store, at(90), { kind: 'deploy', id: 'functions-1' });
+  assert.equal(deployClose.ended.length, 2);
+  assert.deepEqual(openAt(91), ['maintenance']);
+  assert.equal(kindAt(100), 'maintenance');
+  const done = await closeWindow(store, at(100));
+  assert.deepEqual([done.ended.length, done.open.length], [1, 0]);
+  assert.deepEqual(openAt(100.1), []);
+  assert.equal(kindAt(100.1), null);
+  for (const min of [2, 50, 95]) assert.ok(kindAt(min), `an act at minute ${min} stays covered`);
+  assert.match(closeReport(done).join(), /1 security window\(s\) closed: maintenance/);
+});
+
+test('close ends a renewed window and the one before it', async () => {
+  const store = memStore();
+  await openWindow(store, 'maintenance', 120, T0);
+  await openWindow(store, 'maintenance', 60, at(90));
+  assert.equal(openWindows(store.doc, at(91)).length, 2);
+  await closeWindow(store, at(100));
+  assert.equal(windowKindAt(store.doc, at(101).getTime()), null);
+});
+
+test('closing a deploy does not cut off another one, whoever opened first', async () => {
+  for (const [first, second] of [['a', 'b'], ['b', 'a']]) {
+    const store = memStore();
+    await openWindow(store, 'deploy', 30, T0, first);
+    await openWindow(store, 'deploy', 30, at(5), second);
+    await openWindow(store, 'deploy', 30, at(10), first);
+    await closeWindow(store, at(12), { kind: 'deploy', id: 'a' });
+    assert.equal(windowKindAt(store.doc, at(13).getTime()), 'deploy');
+    assert.deepEqual(openWindows(store.doc, at(13)).map((w) => w.id), ['b']);
+  }
+});
+
+test('close of one kind says which window stays open and until when', async () => {
+  const store = memStore();
+  await openWindow(store, 'maintenance', 60, T0);
+  await openWindow(store, 'deploy', 30, at(1), 'a');
+  const r = await closeWindow(store, at(2), { kind: 'maintenance' });
+  assert.deepEqual(closeReport(r), ['1 security window(s) closed: maintenance', `STILL OPEN: deploy window from ${iso(at(1))} until ${iso(at(31))}`]);
+  const none = await closeWindow(store, at(50));
+  assert.deepEqual(closeReport(none), ['no security window closed']);
 });
 
 test('the reader ignores the part of a stored window beyond 120 minutes after from', () => {
@@ -136,12 +189,15 @@ test('tryOpen writes through a working store', async () => {
 });
 
 test('parseWindowArgs', () => {
-  assert.deepEqual(parseWindowArgs(['open', 'maintenance', '45']), { cmd: 'open', kind: 'maintenance', minutes: 45, capped: false });
+  assert.deepEqual(parseWindowArgs(['open', 'maintenance', '45']), { cmd: 'open', kind: 'maintenance', minutes: 45, capped: false, id: undefined });
+  assert.deepEqual(parseWindowArgs(['open', 'deploy', '45', '--id', 'x-1']), { cmd: 'open', kind: 'deploy', minutes: 45, capped: false, id: 'x-1' });
+  assert.deepEqual(parseWindowArgs(['close', '--id', 'x-1']), { cmd: 'close', kind: undefined, id: 'x-1' });
+  assert.ok(parseWindowArgs(['close', '--id']).error);
   assert.equal(parseWindowArgs(['open', 'maintenance', '500']).minutes, 120);
   assert.equal(parseWindowArgs(['open', 'maintenance', '500']).capped, true);
   assert.ok(parseWindowArgs(['open', 'maintenance']).error);
   assert.ok(parseWindowArgs(['open', 'x', '5']).error);
-  assert.deepEqual(parseWindowArgs(['close']), { cmd: 'close', kind: undefined });
+  assert.deepEqual(parseWindowArgs(['close']), { cmd: 'close', kind: undefined, id: undefined });
   assert.ok(parseWindowArgs(['close', 'x']).error);
   assert.ok(parseWindowArgs([]).error);
 });

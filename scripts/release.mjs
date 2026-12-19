@@ -253,12 +253,13 @@ async function releaseRules() {
   const storage = await confirm('Deploy storage rules?', true);
   // A rules release is our own work: C1 stays quiet and the project is not locked for 15 minutes (spec 1.228).
   // A failure to write the window only warns; the window is closed in the finally and `run` throws on a failed deploy.
-  const windowed = (firestore || storage) && await openWindowSafe('deploy', 15);
+  const windowId = `rules-${process.pid}-${Date.now()}`; // a functions deploy running beside it keeps its own window
+  const windowed = (firestore || storage) && await openWindowSafe('deploy', 15, { id: windowId });
   try {
     if (firestore) run('firebase', ['deploy', '--only', 'firestore:rules']);
     if (storage) run('firebase', ['deploy', '--only', 'storage']);
   } finally {
-    if (windowed) await closeWindowSafe('deploy');
+    if (windowed) await closeWindowSafe('deploy', { id: windowId });
   }
   console.log('\n✔ Rules deployed. Commit any pending rules-file changes separately.');
 }

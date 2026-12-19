@@ -1,7 +1,7 @@
 // The deploy / maintenance window (spec 1.228, Plan E): while one of our own scripts deploys or
 // migrates, the infrastructure rules C1-C3 only record an activity and the automatic project lock
 // stays off. The scripts (scripts/security-window.mjs) write `security-counters/deployWindow`:
-//   { kind, from, until, previous? }   ISO UTC strings, `previous` has the same shape.
+//   { kind, from, until, id?, previous?: [{ kind, from, until, id? }] }   ISO UTC strings, the newest window is the doc itself.
 //
 // - Ask with the TIME OF THE ACT (the audit entry's timestamp), not the processing time: an entry
 //   can arrive minutes after the act, and closing a window only moves `until` to the close moment.
@@ -36,13 +36,13 @@ function readWindow(window: unknown): StoredWindow | null {
   return { kind: kind as WindowKind, from: f, until: Math.min(u, f + MAX_WINDOW_MINUTES * 60_000) };
 }
 
-/** The current and (when there is one) the previous window of the doc, null for each malformed one. */
+/** Every window of the doc, null for each malformed one. */
 function windowsOf(data: unknown): (StoredWindow | null)[] {
   const previous = (data as { previous?: unknown } | null | undefined)?.previous;
-  return [readWindow(data), ...(previous === undefined || previous === null ? [] : [readWindow(previous)])];
+  return [data, ...(Array.isArray(previous) ? previous as unknown[] : previous === undefined || previous === null ? [] : [previous])].map(readWindow);
 }
 
-/** The kind of window (current or previous) that covers `data` at `atMs`; a malformed window never covers anything. Pure. */
+/** The kind of the window that covers `data` at `atMs`; a malformed window never covers anything. Pure. */
 export function windowKindAt(data: unknown, atMs: number): WindowKind | null {
   return windowsOf(data).find((w) => w && atMs >= w.from && atMs <= w.until)?.kind ?? null;
 }

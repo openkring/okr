@@ -32,13 +32,15 @@
 //
 // SECURITY VALUES. Three plain values of the security event detection come from the git-ignored apps/functions/.env.security
 // (this checkout, else the main one) into dist/apps/functions/.env. A missing one is a warning, not a stop. A changed one
-// redeploys the functions that read it.
+// redeploys the functions that read it. A value the live functions have and this deploy lacks stops it, unless --without-security-values
+// is given: without it the detection would go quiet with nothing but a warning far up in the output.
 //
 // Usage:
 //   node scripts/deploy-functions.mjs                # deploy the CHANGED functions
 //   node scripts/deploy-functions.mjs --dry-run      # list what would deploy and why; deploy nothing
 //   node scripts/deploy-functions.mjs fnA fnB        # deploy these (plus nothing else), always
 //   node scripts/deploy-functions.mjs --all          # deploy every function
+//   node scripts/deploy-functions.mjs --without-security-values   # the security values were removed on purpose
 //   node scripts/deploy-functions.mjs --adopt        # record functions without a record as current when
 //                                                    # their live revision is newer than every commit to
 //                                                    # their sources (bootstrap); deploy the rest
@@ -57,7 +59,7 @@ import { readManifest, splitFunctions } from './split-functions.mjs';
 import { openWindowSafe } from './security-window.mjs';
 import { deployMinutes } from './security-window.logic.mjs';
 import { adoptable, batches, priorParamLists, sharedParams, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
-  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports, lostSecurityValues, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -81,7 +83,8 @@ const DRY = flag('--dry-run');
 const ALL = flag('--all');
 const ADOPT = flag('--adopt');
 const VERBOSE = flag('--verbose');
-const unknown = argv.filter((a) => a.startsWith('--') && !['--dry-run', '--all', '--adopt', '--verbose'].includes(a));
+const WITHOUT_SECURITY = flag('--without-security-values');
+const unknown = argv.filter((a) => a.startsWith('--') && !['--dry-run', '--all', '--adopt', '--verbose', '--without-security-values'].includes(a));
 if (unknown.length) abort(`Unbekannte Option: ${unknown.join(' ')}`);
 const named = argv.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(',')).map((s) => s.trim()).filter(Boolean);
 const BATCH = Number(process.env.FUNCTIONS_BATCH || 20);
@@ -289,6 +292,7 @@ const local = {};
 const legacy = {};
 const closures = {};
 const packagesOf = {};
+const securityReaders = [];
 const unresolved = [];
 const unloaded = [];
 const moduleOf = new Map(split.plan.flatMap((m) => m.names.map(([name]) => [name, m.entry])));
@@ -309,6 +313,7 @@ for (const [name, endpoint] of Object.entries(manifest.endpoints)) {
   closures[name] = r.files;
   packagesOf[name] = functionPackages({ files: r.files, externals: r.externals, versionOf, bundledVersionOf });
   const usesEnv = usesSecurityEnv([...r.files].filter((f) => f.includes('/security/')).map(readFile));
+  if (usesEnv) securityReaders.push(name);
   local[name] = functionHash({ files: r.files, externals: r.externals, endpoint: withSecurityEnv(endpoint, security.values, usesEnv), globalHash, fileHash, versionOf });
 }
 if (unresolved.length) console.warn(`  ⚠ ${unresolved.length} function(s) not traced to their file, hashed over the whole bundle: ${unresolved.join(', ')}`);
@@ -318,6 +323,12 @@ if (unknownNamed.length) abort(`Nicht im Quellcode: ${unknownNamed.join(', ')}`)
 
 // ---- 3. Plan --------------------------------------------------------------------------------------
 const [live, state] = await Promise.all([listLive(), readState()]);
+const lost = lostSecurityValues(securityReaders.map((n) => live[n]), security.values);
+if (lost.length && !WITHOUT_SECURITY) {
+  const what = `The live functions have ${lost.join(' and ')}, this deploy does not. ${securityFile.note}.`;
+  if (!DRY) abort(`${what}\n  Restore the file, or run this again with --without-security-values.`);
+  console.warn(`\n  ⚠ ${what} The real deploy stops here.`);
+}
 const secretNames = new Set(Object.values(live).flatMap((f) => (f.serviceConfig?.secretEnvironmentVariables ?? []).map((s) => s.secret)));
 const latestSecrets = await latestSecretVersions(secretNames);
 const plan = planDeploy({ local, live, state, latestSecrets, forced: named, all: ALL, legacy, priorGlobals });
@@ -426,13 +437,15 @@ if (!plan.deploy.length) { console.log('\n✔ Nothing to deploy.'); process.exit
 // attack (C2) nor lock the project. The window covers the expected duration + 15 min, at most 120 min, and is
 // refreshed before every batch; it is closed again on every way out of this process (an 'exit' handler, so
 // abort() and a failed deploy close it too). A failure to write it only warns. A dry run never gets here.
+// The id makes the window this process's own: closing it does not end the window of another deploy or of the operator.
+const windowId = `functions-${process.pid}-${Date.now()}`;
 let windowOpened = false;
 const refreshWindow = async (count, size, pause) => {
-  if (await openWindowSafe('deploy', deployMinutes(count, size, pause))) windowOpened = true;
+  if (await openWindowSafe('deploy', deployMinutes(count, size, pause), { id: windowId })) windowOpened = true;
 };
 process.on('exit', () => {
   if (!windowOpened) return;
-  const r = spawnSync('node', [join(repoRoot, 'scripts/security-window.mjs'), 'close', 'deploy'], { stdio: 'inherit', timeout: 30_000 });
+  const r = spawnSync('node', [join(repoRoot, 'scripts/security-window.mjs'), 'close', 'deploy', '--id', windowId], { stdio: 'inherit', timeout: 30_000 });
   if (r.status !== 0) console.warn('  ⚠ Could not close the deploy window; it ends by itself at its end time.');
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));

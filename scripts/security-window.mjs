@@ -3,12 +3,13 @@
 // (security-counters/deployWindow, spec 1.228). Inside a window, infrastructure changes (C1-C3)
 // are only recorded and the automatic project lock stays off.
 //   node scripts/security-window.mjs open maintenance 45     # a migration; at most 120 minutes
-//   node scripts/security-window.mjs close [deploy|maintenance]
-// scripts/deploy-functions.mjs and the rules branch of scripts/release.mjs open and close it themselves.
+//   node scripts/security-window.mjs close [deploy|maintenance]     # without a kind: every open window
+// «--id <name>» opens a window of one's own, which the same id extends and closes.
+// scripts/deploy-functions.mjs, scripts/security-audit-setup.sh and the rules branch of scripts/release.mjs open and close their own.
 // Credentials: application-default credentials, like release-all.mjs (gcloud auth application-default login).
 import { fileURLToPath } from 'node:url';
 
-import { WINDOW_DOC, parseWindowArgs, tryClose, tryOpen, MAX_MINUTES } from './security-window.logic.mjs';
+import { WINDOW_DOC, closeReport, parseWindowArgs, tryClose, tryOpen, MAX_MINUTES } from './security-window.logic.mjs';
 
 const PROJECT = 'bkaiser-org';
 
@@ -46,7 +47,7 @@ export async function openWindowSafe(kind, minutes, opts) {
   }
 }
 
-/** closes the current window; false (after a warning) on failure. Never throws. */
+/** ends the open windows of `kind` and `opts.id`; { ended, open }, or false (after a warning) on failure. Never throws. */
 export async function closeWindowSafe(kind, opts) {
   let store;
   try {
@@ -65,11 +66,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (args.error) { console.error(args.error); process.exit(2); }
   if (args.cmd === 'open') {
     if (args.capped) console.warn(`  window capped at ${MAX_MINUTES} minutes`);
-    const ok = await openWindowSafe(args.kind, args.minutes);
+    const ok = await openWindowSafe(args.kind, args.minutes, { id: args.id });
     if (ok) console.log(`  ${args.kind} window open for ${args.minutes} minute(s)`);
     process.exit(ok ? 0 : 1);
   }
-  const ok = await closeWindowSafe(args.kind);
-  if (ok) console.log('  security window closed');
-  process.exit(ok ? 0 : 1);
+  const result = await closeWindowSafe(args.kind, { id: args.id });
+  if (result) for (const line of closeReport(result)) console.log(`  ${line}`);
+  process.exit(result ? 0 : 1);
 }
