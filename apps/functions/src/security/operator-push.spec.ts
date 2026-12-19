@@ -371,3 +371,7 @@ describe('pushBodyOf: activity and trigger types', () => {
     expect(pushBodyOf(event({ type: 'persistence', loginName: 'x@y.ch' }), '')).toBe('Neuer Zugang eingerichtet: x@y.ch');
   });
 });
+
+it('a blocked sign-in says that nobody got in', () => {
+  expect(pushBodyOf(event({ type: 'blockedSignIn', country: 'BR' }), 'Anna Muster')).toBe('Anmeldung blockiert: Anna Muster aus Brasilien');
+});

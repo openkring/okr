@@ -154,10 +154,12 @@ export function inputToStoreDate(value: string | null | undefined): string {
 
 /** The operator actions the detail offers for an event, in ActionSheet order. */
 export function availableSecurityActions(
-  event: Pick<SecurityEventModel, 'status' | 'uid' | 'legalHold'>,
+  event: Pick<SecurityEventModel, 'status' | 'uid' | 'legalHold' | 'type' | 'country'>,
   operatorUid: string | undefined,
 ): SecurityOperatorAction[] {
   const actions: SecurityOperatorAction[] = [];
+  // also on the own account: the operator abroad allows it from a session that still runs
+  if (event.status === 'open' && event.type === 'blockedSignIn' && event.uid && event.country) actions.push('allowOnce');
   if (event.status === 'open') actions.push('acknowledge');
   if (event.status !== 'falsePositive') actions.push('falsePositive');
   actions.push('note');
@@ -169,7 +171,7 @@ export function availableSecurityActions(
 
 /** Actions that need a confirm dialog before they run. */
 export function needsSecurityConfirm(action: SecurityOperatorAction): boolean {
-  return action === 'forceLogout' || action === 'disableAccount';
+  return action === 'forceLogout' || action === 'disableAccount' || action === 'allowOnce';
 }
 
 /** The result text of a failed `handleSecurityEvent` call, by the callable's error code. */

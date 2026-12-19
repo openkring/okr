@@ -14,7 +14,7 @@ import { SESSION_RULE_IDS, type SessionRuleId } from './security-rules';
  */
 const PFX = '@security/event/util.';
 
-export type SecurityOperatorAction = 'acknowledge' | 'falsePositive' | 'note' | 'forceLogout' | 'disableAccount' | 'legalHold' | 'releaseHold';
+export type SecurityOperatorAction = 'acknowledge' | 'falsePositive' | 'note' | 'forceLogout' | 'disableAccount' | 'allowOnce' | 'legalHold' | 'releaseHold';
 
 export const SECURITY_EVENT_TYPES: readonly SecurityEventType[] = [
   'loginFailedBurst', 'resetBurst', 'enumeration', 'rejectedBurst', 'signInForeign', 'impossibleTravel',
@@ -25,7 +25,7 @@ export const SECURITY_EVENT_TYPES: readonly SecurityEventType[] = [
 export const SECURITY_SEVERITIES: readonly SecuritySeverity[] = ['info', 'low', 'medium', 'high'];
 export const SECURITY_STATUSES: readonly SecurityEventStatus[] = ['open', 'acknowledged', 'falsePositive', 'actioned'];
 export const SECURITY_OPERATOR_ACTIONS: readonly SecurityOperatorAction[] = [
-  'acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold', 'releaseHold',
+  'acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'allowOnce', 'legalHold', 'releaseHold',
 ];
 
 /** Every rule label the operator page can show: the session, burst, watchdog, activity, trigger, denial, ransomware and infra rules. */
@@ -114,6 +114,7 @@ export const SECURITY_EVENT_PAGE_I18N_KEYS = {
   ok: PFX + 'page.ok',
   confirm_force_logout: PFX + 'page.confirm.forceLogout',
   confirm_disable_account: PFX + 'page.confirm.disableAccount',
+  confirm_allow_once: PFX + 'page.confirm.allowOnce',
   result_done: PFX + 'page.result.done',
   result_failed: PFX + 'page.result.failed',
   result_partial: PFX + 'page.result.partial',

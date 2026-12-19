@@ -5,7 +5,7 @@ import { FakeFirestore } from './testing/firestore-fake';
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => dbRef.current }));
 
-import { loadKnownNetworks, rememberNetwork } from './known-networks';
+import { allowCountryOnce, loadKnownNetworks, permitsOf, rememberNetwork } from './known-networks';
 
 let db: FakeFirestore;
 beforeEach(() => {
@@ -57,5 +57,47 @@ describe('rememberNetwork', () => {
   it('ignores an unknown ASN (0) and an empty device', async () => {
     await rememberNetwork('u1', 0, '', NOW);
     expect(await loadKnownNetworks('u1')).toEqual({ asns: [], devices: [] });
+  });
+});
+
+describe('permits', () => {
+  const path = `${KnownNetworksCollection}/u1`;
+  const permits = () => db.dump(path)?.['permits'];
+
+  it('allowCountryOnce allows a country for 24 hours, also for a user without a record, and keeps the networks', async () => {
+    await allowCountryOnce('u1', 'BR', new Date(NOW));
+    expect(await permitsOf('u1', NOW)).toEqual([{ country: 'BR', until: '2026-12-15T10:00:00.000Z' }]);
+    await rememberNetwork('u2', 3303, 'chrome|macos|web', NOW, 'CH');
+    const before = db.dump(`${KnownNetworksCollection}/u2`);
+    await allowCountryOnce('u2', 'BR', new Date(NOW));
+    expect(db.dump(`${KnownNetworksCollection}/u2`)).toEqual({ ...before, permits: [{ country: 'BR', until: '2026-12-15T10:00:00.000Z' }] });
+  });
+
+  it('a permit renews updatedAt, so that the retention job does not delete it with an old record', async () => {
+    const old = { country: 'CH', firstSeen: '2026-09-01T10:00:00.000Z', lastSeen: '2026-09-01T10:00:00.000Z' };
+    db.seed(path, { asns: [], devices: [], countries: [old], updatedAt: old.lastSeen });
+    await allowCountryOnce('u1', 'BR', new Date(NOW));
+    expect(db.dump(path)).toMatchObject({ updatedAt: NOW, countries: [] });
+  });
+
+  it('a second permit for the country replaces the first, one for another country stands beside it', async () => {
+    await allowCountryOnce('u1', 'BR', new Date(NOW));
+    await allowCountryOnce('u1', 'US', new Date(NOW));
+    await allowCountryOnce('u1', 'BR', new Date('2026-12-14T12:00:00.000Z'));
+    expect(permits()).toEqual([{ country: 'US', until: '2026-12-15T10:00:00.000Z' }, { country: 'BR', until: '2026-12-15T12:00:00.000Z' }]);
+  });
+
+  it('rememberNetwork keeps the permits that still run and drops the expired ones', async () => {
+    const running = { country: 'BR', until: '2026-12-14T10:00:00.001Z' };
+    db.seed(path, { asns: [], devices: [], countries: [], permits: [running, { country: 'US', until: NOW }] });
+    expect(await permitsOf('u1', NOW)).toEqual([running]);
+    await rememberNetwork('u1', 3303, '', NOW, 'BR');
+    expect(permits()).toEqual([running]);
+    await rememberNetwork('u1', 3303, '', '2026-12-14T11:00:00.000Z', 'BR');
+    expect(db.dump(path)).not.toHaveProperty('permits');
+  });
+
+  it('a user without a record has none', async () => {
+    expect(await permitsOf('u1', NOW)).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 // handleSecurityEvent (spec 1.228 §6.2): the operator's actions on a security event — status
-// changes, notes, force logout, disable account, legal hold (§7) and the case-history check.
+// changes, notes, force logout, disable account, allowing a blocked country for 24 hours, legal hold (§7) and the case-history check.
 //
 // Operator only: the caller's `users/{uid}` doc is read (role claims are never minted) and must
 // pass isOperatorUserData. Every action but `verify` appends exactly one case-history entry with
@@ -8,7 +8,7 @@
 // message), and the call fails with `internal`. The event's own changes (status, handledBy/At,
 // legalHold, note) are written in the history transaction, so they and the entry are atomic, and
 // the previous status is read there. A refusal before any effect (not operator, bad input, no
-// user on the event, own account, `disableAccount` without a fresh sign-in) changes nothing and writes no entry.
+// user on the event, own account, `disableAccount` without a fresh sign-in, `allowOnce` on anything but a blocked sign-in) changes nothing and writes no entry.
 // `verify` only reads.
 //
 // Legal hold covers the event, its linked activities (`activityKeys`) and every security-activity of
@@ -30,7 +30,7 @@ import { checkTime } from './deadline';
 import { appendHistory, verifyHistory } from './history';
 import { HoldActivities, isCovered, linkedKeys } from './hold-activities';
 import type { ActivityHit, HoldEvent } from './hold-activities';
-import { rememberNetwork } from './known-networks';
+import { allowCountryOnce, rememberNetwork } from './known-networks';
 import { CLEAR_AFTER_MS } from './retention';
 import { zurichStoreDateTimeToIso } from './register-session';
 import { requireOperator } from './require-operator';
@@ -40,7 +40,7 @@ import { requireFreshSignIn } from '../_shared/step-up';
 const CF_NAME = 'handleSecurityEvent';
 const REGION = 'europe-west6';
 
-const ACTIONS = ['acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold', 'releaseHold', 'verify'] as const;
+const ACTIONS = ['acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'allowOnce', 'legalHold', 'releaseHold', 'verify'] as const;
 export type HandleSecurityEventAction = (typeof ACTIONS)[number];
 
 export interface HandleSecurityEventRequest {
@@ -69,6 +69,7 @@ const NEXT_STATUS: Partial<Record<HandleSecurityEventAction, SecurityEventStatus
   falsePositive: 'falsePositive',
   forceLogout: 'actioned',
   disableAccount: 'actioned',
+  allowOnce: 'actioned',
 };
 
 const DEFAULT_TEXT: Record<Exclude<HandleSecurityEventAction, 'verify' | 'note'>, string> = {
@@ -76,6 +77,7 @@ const DEFAULT_TEXT: Record<Exclude<HandleSecurityEventAction, 'verify' | 'note'>
   falsePositive: 'Als harmlos markiert',
   forceLogout: 'Abmelden erzwungen',
   disableAccount: 'Konto gesperrt',
+  allowOnce: 'Anmeldung aus diesem Land für 24 Stunden erlaubt',
   legalHold: 'Beweise gesichert',
   releaseHold: 'Beweissicherung aufgehoben',
 };
@@ -158,6 +160,10 @@ export async function processSecurityEvent(request: HandleSecurityEventCall): Pr
     if (!event.uid) throw new HttpsError('failed-precondition', 'the event names no user');
     if (event.uid === operator) throw new HttpsError('failed-precondition', 'you cannot lock yourself out');
   }
+  // also for the own account: the operator abroad allows it from a session that still runs
+  if (req.action === 'allowOnce' && (event.type !== 'blockedSignIn' || !event.uid || !event.country)) {
+    throw new HttpsError('failed-precondition', 'the event is no blocked sign-in of a known user and country');
+  }
   if (req.action === 'disableAccount') await requireFreshSignIn(request, CF_NAME);
   return perform(operator, { ...req, action: req.action }, event);
 }
@@ -191,7 +197,7 @@ type EffectRequest = HandleSecurityEventRequest & { action: Exclude<HandleSecuri
 
 /**
  * Carries out one action: its effect, the changes of the event and the history entry. Checks nothing itself: that the event
- * names a user, that it is not the operator's own account and the step-up are checked by processSecurityEvent.
+ * names a user, that it is not the operator's own account, what `allowOnce` needs and the step-up are checked by processSecurityEvent.
  */
 async function perform(operator: string, req: EffectRequest, event: SecurityEventModel, activities?: HoldActivities): Promise<{ ok: true }> {
   const uid = String(event.uid ?? '');
@@ -216,7 +222,7 @@ async function perform(operator: string, req: EffectRequest, event: SecurityEven
     ? 'note'
     : req.action === 'legalHold' || req.action === 'releaseHold'
       ? 'legalHold'
-      : to && req.action !== 'forceLogout' && req.action !== 'disableAccount' ? 'statusChanged' : 'action';
+      : req.action === 'acknowledge' || req.action === 'falsePositive' ? 'statusChanged' : 'action';
   const details: Record<string, string> = { action: req.action, outcome, ...steps, ...(errorCode ? { errorCode } : {}) };
   if (req.action === 'legalHold') details['hold'] = 'set';
   if (req.action === 'releaseHold') details['hold'] = 'released';
@@ -291,6 +297,10 @@ async function runEffect(req: HandleSecurityEventRequest, event: SecurityEventMo
       await getAuth().revokeRefreshTokens(uid);
       steps['tokensRevoked'] = 'true';
       await endActiveSessions(uid, now, steps);
+      return;
+    case 'allowOnce':
+      steps['country'] = event.country;
+      await allowCountryOnce(uid, event.country, now);
       return;
     case 'legalHold': {
       Object.assign(steps, { from: await activities.from(event), to: activities.to });

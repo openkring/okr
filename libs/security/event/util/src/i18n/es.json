@@ -49,6 +49,7 @@
     "note": "Añadir una nota",
     "forceLogout": "Forzar el cierre de sesión",
     "disableAccount": "Bloquear la cuenta",
+    "allowOnce": "Permitir una vez",
     "legalHold": "Asegurar las pruebas",
     "releaseHold": "Levantar el aseguramiento"
   },
@@ -182,7 +183,8 @@
     "ok": "Sí, continuar",
     "confirm": {
       "forceLogout": "Así se cerrará la sesión de {name} en todos sus dispositivos. ¿Continuar?",
-      "disableAccount": "{name} ya no podrá iniciar sesión hasta que se desbloquee la cuenta. ¿Continuar?"
+      "disableAccount": "{name} ya no podrá iniciar sesión hasta que se desbloquee la cuenta. ¿Continuar?",
+      "allowOnce": "Así {name} podrá iniciar sesión desde este país durante 24 horas: {country}. ¿Continuar?"
     },
     "result": {
       "done": "Hecho.",

@@ -41,6 +41,7 @@ export type SecurityEventType =
 export interface SecurityConfig {
   allowedCountries?: string[]; // ISO-2; default CH, DE, AT, IT, FR, LI
   alertSeverity?: SecuritySeverity; // push threshold; default 'medium'
+  blockForeignSignIn?: boolean; // true: refuse sign-ins of admins and privileged users from other countries; default off
 }
 
 /**

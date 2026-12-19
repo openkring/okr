@@ -6,12 +6,14 @@
 //   code, valid 10 minutes. Only its SHA-256 is stored (server-only collection, default deny).
 // - redeemFileSyncLoginCode: the Mac program (no App Check, no auth) trades the code for a custom
 //   token, an App Check token of the «file-sync» Web App and the email. The code is gone afterwards,
-//   whatever the outcome. Wrong codes are limited per client IP (/64) and per tenant (`_rateLimits`); past a
+//   whatever the outcome, except for a blocked sign-in (security/sign-in-block.ts): that keeps the code, so that it still works
+//   once the operator has allowed the country. Wrong codes are limited per client IP (/64) and per tenant (`_rateLimits`); past a
 //   limit the redeem is refused with `resource-exhausted` before the code is read.
 
 import { getAppCheck } from 'firebase-admin/app-check';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
 
@@ -21,6 +23,7 @@ import {
 } from './login-code.logic';
 import { trustedClientIp } from '../forms/client-ip';
 import { checkRateLimit, refundRateLimit } from '../publicApi/rateLimit';
+import { isSignInBlocked } from '../security/sign-in-block';
 import { FILE_SYNC_APP_ID } from './mint-app-check-token';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -74,13 +77,14 @@ export const redeemFileSyncLoginCode = onSecureCall('redeemFileSyncLoginCode',
     const normalized = normalizeCode(data?.code);
     // a malformed request never burns a valid code: everything checkable without the code comes first
     if (!normalized || typeof data?.tenantId !== 'string' || data.tenantId === '') throw new HttpsError('invalid-argument', 'invalid-argument');
-    const ip = redeemIpKey(trustedClientIp(request.rawRequest.headers['x-forwarded-for'], request.rawRequest.socket?.remoteAddress));
+    const clientIp = trustedClientIp(request.rawRequest.headers['x-forwarded-for'], request.rawRequest.socket?.remoteAddress);
+    const ip = redeemIpKey(clientIp);
     const tenantId = data.tenantId;
     // reserve before the code is read: a refused redeem never burns a valid code
     await reserveRedeem(ip, tenantId);
     let outcome: Parameters<typeof keepsRedeemReservation>[0] = 'unavailable';
     try {
-      const result = await redeem(normalized, tenantId);
+      const result = await redeem(normalized, tenantId, clientIp, String(request.rawRequest.headers['user-agent'] ?? ''));
       outcome = 'ok';
       return result;
     } catch (error) {
@@ -116,10 +120,24 @@ async function refundRedeem(ip: string, tenantId: string): Promise<void> {
   await Promise.all([refundRateLimit(REDEEM_LIMIT_PER_IP.bucket, ip), refundRateLimit(REDEEM_LIMIT_PER_TENANT.bucket, tenantId)]);
 }
 
+/** Is the sign-in with this code blocked? Only asked when the code would be accepted; reads, changes nothing. */
+async function isCodeBlocked(ref: DocumentReference, tenantId: string, ip: string, userAgent: string): Promise<boolean> {
+  const stored = (await ref.get()).data() as LoginCodeDoc | undefined;
+  if (!stored) return false;
+  const user = (await getFirestore().doc(`users/${stored.uid}`).get()).data();
+  if (!decideRedeem({ stored, tenantId, now: Date.now(), userDoc: user as UserDoc | undefined }).ok) return false;
+  return isSignInBlocked({ uid: stored.uid, ip, userAgent, method: 'fileSync', user });
+}
+
 /** The redeem proper, once the slots are reserved. */
-async function redeem(normalized: string, tenantId: string): Promise<RedeemLoginCodeResult> {
+async function redeem(normalized: string, tenantId: string, ip: string, userAgent: string): Promise<RedeemLoginCodeResult> {
   const db = getFirestore();
   const ref = db.doc(`${LOGIN_CODE_COLLECTION}/${codeId(normalized)}`);
+
+  if (await isCodeBlocked(ref, tenantId, ip, userAgent)) {
+    logger.warn('redeemFileSyncLoginCode refused', { reason: 'permission-denied' });
+    throw new HttpsError('permission-denied', 'permission-denied');
+  }
 
   // single use: the code is deleted in the same transaction that reads it, whatever comes next
   const stored = await db.runTransaction(async (tx) => {

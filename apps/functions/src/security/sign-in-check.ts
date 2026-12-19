@@ -32,7 +32,7 @@ const MAX_AGE_MS = 35 * MINUTE_MS;
 /** a sign-in without country and network waits this long for them; two more runs still see it after that */
 const GEO_WAIT_MS = 15 * MINUTE_MS;
 /**
- * Our record of a password check (a sign-in of loginWithLoginId, a step-up) belongs to a log entry when it is this much older or younger. It is
+ * Our record of a password check (a sign-in of loginWithLoginId, also a blocked one, a step-up) belongs to a log entry when it is this much older or younger. It is
  * written after the password check, the reset of the throttle and the signing of the token: normally within a
  * second or two, at most some 30 s when those are slow. The 5 s before allow for different clocks.
  */
@@ -131,7 +131,7 @@ async function notRecorded(entries: readonly AuthLogEntry[]): Promise<AuthLogEnt
 type Activity = SecurityActivityModel & { okey: string };
 
 /** The newest activities of a type since a time. Index: type, at DESC. More than MAX_ACTIVITIES are reported under `name`. */
-async function readActivities(type: 'signIn' | 'sessionStart' | 'stepUp', sinceMs: number, name: string, report: SweepContext['report']): Promise<Activity[]> {
+async function readActivities(type: 'signIn' | 'sessionStart' | 'stepUp' | 'blockedSignIn', sinceMs: number, name: string, report: SweepContext['report']): Promise<Activity[]> {
   const snap = await getFirestore().collection(SecurityActivityCollection)
     .where('type', '==', type).where('at', '>=', new Date(sinceMs).toISOString()).orderBy('at', 'desc').limit(MAX_ACTIVITIES + 1).get();
   if (snap.docs.length > MAX_ACTIVITIES) reportTruncated(report, name, MAX_ACTIVITIES);
@@ -139,7 +139,7 @@ async function readActivities(type: 'signIn' | 'sessionStart' | 'stepUp', sinceM
 }
 
 /**
- * The entries that a record of loginWithLoginId or of a step-up by password (same user, about the same time) proves to be ours. A record
+ * The entries that a record of loginWithLoginId (a sign-in or a blocked one) or of a step-up by password (same user, about the same time) proves to be ours. A record
  * excuses one entry only, the nearest: a second sign-in at the same moment is not ours. Pure.
  */
 function provenOurs(entries: readonly AuthLogEntry[], records: readonly Activity[]): Set<AuthLogEntry> {
@@ -173,10 +173,12 @@ async function notToRecord(entries: readonly AuthLogEntry[], { now, report }: Sw
   try {
     const oldest = Math.min(...candidates.map((e) => Date.parse(e.at)));
     const since = oldest - OWN_RECORD_BEFORE_MS;
-    const [signIns, stepUps] = await Promise.all([
-      readActivities('signIn', since, 'ownSignIns', report), readActivities('stepUp', since, 'ownStepUps', report),
+    const [signIns, blocked, stepUps] = await Promise.all([
+      readActivities('signIn', since, 'ownSignIns', report), readActivities('blockedSignIn', since, 'ownBlockedSignIns', report),
+      readActivities('stepUp', since, 'ownStepUps', report),
     ]);
-    const records = [...signIns.filter((a) => a.authMethod === 'loginId'), ...stepUps.filter((a) => a.authMethod === 'password')];
+    // a blocked sign-in by Benutzername had the right password: Google logs it as a success, and its event is raised already
+    const records = [...[...signIns, ...blocked].filter((a) => a.authMethod === 'loginId'), ...stepUps.filter((a) => a.authMethod === 'password')];
     const ours = provenOurs(candidates, records);
     return { skip: new Set(candidates.filter((e) => ours.has(e) || now.getTime() - Date.parse(e.at) < MIN_AGE_MS)), errors };
   } catch (error) {

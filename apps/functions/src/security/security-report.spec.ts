@@ -89,7 +89,7 @@ beforeEach(() => {
   db.seed(`${UserCollection}/u1`, { tenants: ['scs'], personKey: 'p1', roles: { registered: true }, loginEmail: 'anna@x.ch', notes: 'PRIVATE-NOTE', fcmTokens: ['TOKEN-1'] });
   db.seed(`${UserCollection}/admin1`, { tenants: ['scs'], personKey: 'p9', roles: { admin: true } });
   db.seed(`${GroupCollection}/g1`, { name: 'Vorstand', tenants: ['scs'], adminKeys: ['p1'], notes: 'PRIVATE-NOTE' });
-  db.seed('app-config/scs', { security: { allowedCountries: ['CH'], alertSeverity: 'low', extra: 'SECRET-X' }, apiKey: 'SECRET-KEY' });
+  db.seed('app-config/scs', { security: { allowedCountries: ['CH'], alertSeverity: 'low', blockForeignSignIn: true, extra: 'SECRET-X' }, apiKey: 'SECRET-KEY' });
   event('ev1');
   activity('a1', '2026-12-14T10:00:00.000Z');
   activity('a2', '2026-12-10T10:00:00.000Z', { type: 'export', ip: '198.51.100.1' });
@@ -175,7 +175,7 @@ describe('exportSecurityReport: the file', () => {
     const c = JSON.parse(files['context.json']);
     expect(c).toMatchObject({
       users: [{ uid: 'u1', found: true, personKey: 'p1', tenants: ['scs'], roles: ['registered'], groupAdminOf: [{ okey: 'g1', name: 'Vorstand', tenants: ['scs'] }] }],
-      tenants: [{ tenantId: 'scs', admins: [{ uid: 'admin1', personKey: 'p9' }], security: { allowedCountries: ['CH'], alertSeverity: 'low' } }],
+      tenants: [{ tenantId: 'scs', admins: [{ uid: 'admin1', personKey: 'p9' }], security: { allowedCountries: ['CH'], alertSeverity: 'low', blockForeignSignIn: true } }],
       rulesReleases: [{ name: 'projects/p1/releases/cloud.firestore', rulesetName: 'projects/p1/rulesets/r1', updateTime: 't' }],
     });
     expect(files['context.json']).not.toMatch(/SECRET|PRIVATE|TOKEN/);

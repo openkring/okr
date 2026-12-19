@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   authDown: false,
   verified: true,
   recorded: [] as Record<string, unknown>[],
+  blocked: false,
+  blockChecks: [] as Record<string, unknown>[],
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -36,6 +38,9 @@ vi.mock('../security/sign-in-check', () => ({
     state.signIns.push(s);
     if (state.signInHangs) await new Promise(() => undefined);
   },
+}));
+vi.mock('../security/sign-in-block', () => ({
+  isSignInBlocked: async (s: Record<string, unknown>) => { state.blockChecks.push(s); return state.blocked; },
 }));
 // the recording of the activities is tested in step-up.spec.ts
 vi.mock('../security/activity-check', async (importOriginal) => ({
@@ -92,6 +97,8 @@ beforeEach(() => {
   state.authDown = false;
   state.verified = true;
   state.recorded = [];
+  state.blocked = false;
+  state.blockChecks = [];
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -133,6 +140,18 @@ describe('passkey loginVerify: recording the sign-in', () => {
     expect(await passkey.run(req('c1'))).toEqual({ token: 'token-u1' });
     expect(state.tokenClaims).toContainEqual({ authProof: 'passkey' });
     expect(state.signIns).toEqual([{ uid: 'u1', method: 'passkey', at: NOW.toISOString(), ip: '203.0.113.7', userAgent: 'UA' }]);
+  });
+
+  it('a blocked sign-in gets the answer of a refused passkey at the floor: no token, nothing counted or recorded', async () => {
+    state.blocked = true;
+    const start = Date.now();
+    const settled = passkey.run(req('c1')).then(() => undefined, (error) => ({ at: Date.now() - start, error }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    const blocked = await settled;
+    expect(state).toMatchObject({ tokenClaims: [], signIns: [], counted: [] });
+    expect(state.blockChecks).toEqual([{ uid: 'u1', ip: '203.0.113.7', userAgent: 'UA', method: 'passkey', user: { tenants: ['scs'] } }]);
+    const refused = await call();
+    expect(blocked).toEqual({ at: FLOOR, error: refused.error });
   });
 
   it('answers after 1 s when recording hangs', async () => {
@@ -213,6 +232,7 @@ describe('passkey step-up', () => {
     expect(state.tokenClaims).toEqual([{ authProof: 'passkey' }]);
     expect(db.dump('passkeys/cred')).toMatchObject({ counter: 1, lastUsedAt: expect.stringMatching(/^20261214/) });
     expect(state.recorded).toEqual([expect.objectContaining({ type: 'stepUp', uid: 'u1', authMethod: 'passkey', functionName: 'passkey' })]);
+    expect(state.blockChecks).toEqual([]); // signed in already: no block by country
     expect(state.signIns).toEqual([]);
     expect(limitCount()).toBe(0);
   });

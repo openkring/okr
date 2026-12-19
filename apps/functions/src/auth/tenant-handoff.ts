@@ -16,6 +16,8 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSecureCall } from '../_shared/secure-call';
 
 import { checkRateLimit } from '../publicApi/rateLimit';
+import { clientIpOf } from '../security/geo';
+import { isSignInBlocked } from '../security/sign-in-block';
 import { tenantAppDomain } from './login-id';
 import { type LoginAccount, loginTenantsOf } from './login-tenants';
 import { verifyPassword, WEB_API_KEY } from './login-with-login-id';
@@ -164,6 +166,12 @@ export const redeemTenantHandoff = onSecureCall('redeemTenantHandoff',
     if (!decision.ok) {
       logger.info('redeemTenantHandoff refused', { tenantId: data.tenantId, code: decision.code });
       throw new HttpsError(decision.code, decision.code);
+    }
+    // after the code is used up: it lives for 2 minutes and the app asks once, a new switch makes a new one
+    const userAgent = String(request.rawRequest.headers['user-agent'] ?? '');
+    if (await isSignInBlocked({ uid: decision.uid, ip: clientIpOf(request.rawRequest), userAgent, method: 'handoff', user: userSnap?.data() })) {
+      logger.info('redeemTenantHandoff refused', { tenantId: data.tenantId, code: 'permission-denied' });
+      throw new HttpsError('permission-denied', 'permission-denied');
     }
     const token = await getAuth().createCustomToken(decision.uid);
     logger.info('redeemTenantHandoff', { uid: decision.uid, fromUid: stored?.fromUid, tenantId: data.tenantId });

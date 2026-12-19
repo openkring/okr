@@ -347,6 +347,19 @@ describe('securityAppConfigWritten', () => {
     });
   });
 
+  it('switching blockForeignSignIn on and off is logged', async () => {
+    const on = { security: { alertSeverity: 'high', blockForeignSignIn: true } };
+    const absent = { security: { alertSeverity: 'high' } };
+    await handleAppConfigWritten(ev({ id: 'scs' }, absent, on));
+    await handleAppConfigWritten(ev({ id: 'scs' }, on, absent, 'app_user', 'admin1', 'evt-off'));
+    await handleAppConfigWritten(ev({ id: 'scs' }, on, { security: { ...on.security, blockForeignSignIn: false } }, 'app_user', 'admin1', 'evt-false'));
+    const without = '{"alertSeverity":"high","allowedCountries":null}';
+    const withOn = '{"alertSeverity":"high","allowedCountries":null,"blockForeignSignIn":true}';
+    expect(raised().map((r) => [r.fields.details?.['before'], r.fields.details?.['after']])).toEqual([
+      [without, withOn], [withOn, without], [withOn, withOn.replace('true', 'false')],
+    ]);
+  });
+
   it('an unchanged security (keys reordered) with another field changed raises nothing', async () => {
     await handleAppConfigWritten(ev({ id: 'scs' },
       { name: 'a', security: { allowedCountries: ['CH'], alertSeverity: 'high' } },

@@ -150,7 +150,8 @@ export interface RedeemedLogin {
 /**
  * Trades a login code for a sign-in. Rejects with an Error whose `code` is `code/<status>` (e.g.
  * `code/not-found`, `code/deadline-exceeded`) or `code/unreachable`. The code is used up either way,
- * except for `code/resource-exhausted` (redeeming is paused after a burst of wrong codes; the code is kept).
+ * except for `code/resource-exhausted` (redeeming is paused after a burst of wrong codes) and `code/permission-denied`
+ * of a sign-in from a country the tenant blocks: those keep the code.
  */
 export async function redeemLoginCode(cfg: FirebaseWebConfig, tenantId: string, code: string, fetchFn: typeof fetch = fetch): Promise<RedeemedLogin> {
   let response: Response;

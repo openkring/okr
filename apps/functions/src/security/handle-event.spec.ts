@@ -79,7 +79,8 @@ describe('step-up (Plan F)', () => {
     await expect(processSecurityEvent(call('disableAccount'))).rejects.toMatchObject(reauth);
   });
 
-  it.each(['acknowledge', 'falsePositive', 'forceLogout', 'legalHold', 'releaseHold'])('%s asks nothing', async (action) => {
+  it.each(['acknowledge', 'falsePositive', 'forceLogout', 'legalHold', 'releaseHold', 'allowOnce'])('%s asks nothing', async (action) => {
+    if (action === 'allowOnce') db.tamper(eventPath, { type: 'blockedSignIn' });
     expect(await run(signedIn(action, 3600))).toEqual({ ok: true });
   });
 
@@ -305,6 +306,49 @@ describe('handleSecurityEvent', () => {
     expect(h[2].text).toBe('Ferien');
     expect(event()['historyCount']).toBe(7);
     expect(await processSecurityEvent(call('verify'))).toEqual({ ok: true });
+  });
+});
+
+describe('allowOnce', () => {
+  const blocked = (over: Record<string, unknown> = {}): void => db.tamper(eventPath, { type: 'blockedSignIn', country: 'BR', ...over });
+  const permits = () => db.dump(`${KnownNetworksCollection}/u1`)?.['permits'];
+
+  it('allows the country for 24 hours and writes one history entry', async () => {
+    blocked();
+    expect(await processSecurityEvent(call('allowOnce'))).toEqual({ ok: true });
+    expect(permits()).toEqual([{ country: 'BR', until: '2026-12-15T10:15:00.000Z' }]);
+    expect(event()).toMatchObject({ status: 'actioned', handledBy: OPERATOR });
+    expect(history()).toHaveLength(1);
+    expect(history()[0]).toMatchObject({ by: OPERATOR, kind: 'action', details: { action: 'allowOnce', outcome: 'ok', country: 'BR', from: 'open', to: 'actioned' } });
+    expect(history()[0].text).toContain('Anmeldung aus diesem Land für 24 Stunden erlaubt');
+  });
+
+  it.each([['another type', { type: 'signInForeign' }], ['no user', { uid: '' }], ['no country', { country: '' }]])('%s is refused and changes nothing', async (_name, over) => {
+    blocked(over);
+    await expect(processSecurityEvent(call('allowOnce'))).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(db.ids(KnownNetworksCollection)).toEqual([]);
+    expect(history()).toEqual([]);
+    expect(event()['status']).toBe('open');
+  });
+
+  it('the operator may allow the own account, a tenant admin nobody', async () => {
+    blocked();
+    await expect(processSecurityEvent(call('allowOnce', {}, 'u1'))).rejects.toMatchObject({ code: 'permission-denied' });
+    blocked({ uid: OPERATOR });
+    expect(await processSecurityEvent(call('allowOnce'))).toEqual({ ok: true });
+    expect(db.ids(KnownNetworksCollection)).toEqual([OPERATOR]);
+  });
+
+  it('a permit that cannot be stored leaves the event open, with an entry that says so', async () => {
+    blocked();
+    const collection = db.collection.bind(db);
+    vi.spyOn(db, 'collection').mockImplementation((name) => {
+      if (name === KnownNetworksCollection) throw Object.assign(new Error('x'), { code: 14 });
+      return collection(name);
+    });
+    await expect(processSecurityEvent(call('allowOnce'))).rejects.toMatchObject({ code: 'internal' });
+    expect(event()['status']).toBe('open');
+    expect(history().map((h) => h.details['outcome'])).toEqual(['failed']);
   });
 });
 

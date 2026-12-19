@@ -108,6 +108,13 @@ describe('stepUp', () => {
     expect(state.counted).toEqual([]);
   });
 
+  it('an admin in a country the tenant blocks may still confirm: the person is signed in already', async () => {
+    db.seed(`${UserCollection}/u1`, { tenants: ['scs'], loginEmail: 'anna@example.ch', roles: { admin: true } });
+    db.seed(`${AppConfigCollection}/scs`, { appDomain: 'app.tenant.example', security: { blockForeignSignIn: true, allowedCountries: ['DE'] } });
+    expect((await call()).value).toEqual({ token: 'token-u1' });
+    expect(events()).toEqual([]);
+  });
+
   it('checks the password of the own account, whatever email the request names', async () => {
     await call({ password: 'right', email: 'other@example.ch' });
     expect(state.fetches.map((f) => f.body['email'])).toEqual(['anna@example.ch']);

@@ -21,6 +21,7 @@ import { errorCode } from '../_shared/error-code';
 import { signInToken } from '../_shared/step-up';
 import { countAttempt, countAttemptAfter, unknownAccountOf } from '../security/counters';
 import { clientIpOf } from '../security/geo';
+import { isSignInBlocked } from '../security/sign-in-block';
 import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -121,11 +122,14 @@ export const loginWithLoginId = onSecureCall('loginWithLoginId',
     }
 
     if (outcome === 'ok' && user) {
+      const userAgent = String(request.rawRequest.headers['user-agent'] ?? '');
+      // the same answer as a wrong password, but not counted as one: the throttle stays as it is
+      if (await isSignInBlocked({ uid: user.uid, ip, userAgent, method: 'loginId', user: user.data })) return fail('unauthenticated');
       await ref.delete();
       logger.info(`${CF_NAME}: users/${user.uid} signed in by Benutzername (${tenantId})`);
       const token = await signInToken(user.uid, 'password');
       await atMost(RECORD_SIGN_IN_MS, recordSignIn({
-        uid: user.uid, method: 'loginId', at: new Date().toISOString(), ip, userAgent: String(request.rawRequest.headers['user-agent'] ?? ''),
+        uid: user.uid, method: 'loginId', at: new Date().toISOString(), ip, userAgent,
       }));
       return { token };
     }

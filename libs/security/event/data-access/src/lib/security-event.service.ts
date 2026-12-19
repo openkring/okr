@@ -18,7 +18,7 @@ import { securityActivityQuery, securityEventListQuery, securityEventOpenQuery, 
 
 /** Actions of the `handleSecurityEvent` callable (spec 1.228 §6.2). */
 export type SecurityEventAction =
-  'acknowledge' | 'falsePositive' | 'note' | 'forceLogout' | 'disableAccount' | 'legalHold' | 'releaseHold' | 'verify';
+  'acknowledge' | 'falsePositive' | 'note' | 'forceLogout' | 'disableAccount' | 'allowOnce' | 'legalHold' | 'releaseHold' | 'verify';
 
 export interface HandleSecurityEventRequest {
   eventKey: string;

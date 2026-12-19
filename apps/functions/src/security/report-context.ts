@@ -1,7 +1,7 @@
 // The snapshot of who may do what, for the forensic report (spec 1.228 §6.3, context.json). Config and user docs can hold
 // tokens and private notes, so only the fields named here are written, never a whole document:
 // - users: uid, personKey, tenants, names of the roles that are true, the groups the person administers (okey, name, tenants)
-// - tenants: admins (uid, personKey) and from `app-config.security` allowedCountries and alertSeverity
+// - tenants: admins (uid, personKey) and from `app-config.security` allowedCountries, alertSeverity and blockForeignSignIn
 // - lock: readOnly, since, by, reason, eventKey
 // - rulesReleases: name, rulesetName, createTime, updateTime
 // - functions: service, revision, and of each deploy record name, commit, updateTime
@@ -94,7 +94,7 @@ class ContextReader {
       (await this.firstOf(what, this.db.collection(UserCollection).where('tenants', 'array-contains', tenantId).where('roles.admin', '==', true), MAX_ADMINS))
         .map((u) => ({ uid: u.id, personKey: String(u.get('personKey') ?? '') })));
     const security = await this.soft(`Sicherheitseinstellungen des Mandanten ${nameOf(tenantId)}`, async () =>
-      pick((await this.db.collection(AppConfigCollection).doc(tenantId).get()).get('security') as Record<string, unknown> | undefined, ['allowedCountries', 'alertSeverity']));
+      pick((await this.db.collection(AppConfigCollection).doc(tenantId).get()).get('security') as Record<string, unknown> | undefined, ['allowedCountries', 'alertSeverity', 'blockForeignSignIn']));
     return { tenantId, admins, security };
   }
 

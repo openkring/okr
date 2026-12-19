@@ -49,6 +49,7 @@
     "note": "Notiz hinzufügen",
     "forceLogout": "Abmelden erzwingen",
     "disableAccount": "Konto sperren",
+    "allowOnce": "Einmal erlauben",
     "legalHold": "Beweise sichern",
     "releaseHold": "Sicherung aufheben"
   },
@@ -182,7 +183,8 @@
     "ok": "Ja, weiter",
     "confirm": {
       "forceLogout": "Damit wird {name} auf allen Geräten abgemeldet. Weiter?",
-      "disableAccount": "Damit kann sich {name} nicht mehr anmelden, bis das Konto wieder freigegeben wird. Weiter?"
+      "disableAccount": "Damit kann sich {name} nicht mehr anmelden, bis das Konto wieder freigegeben wird. Weiter?",
+      "allowOnce": "Damit kann sich {name} 24 Stunden lang aus diesem Land anmelden: {country}. Weiter?"
     },
     "result": {
       "done": "Erledigt.",

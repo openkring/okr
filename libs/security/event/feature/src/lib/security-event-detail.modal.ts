@@ -21,7 +21,7 @@ import { ButtonCopy, Header, Spinner } from '@okr/shared-ui';
 import {
   confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, resourceParams, showToast,
 } from '@okr/shared-util-angular';
-import { fill, getFullName } from '@okr/shared-util-core';
+import { fill, getCountryName, getFullName } from '@okr/shared-util-core';
 
 import { SecurityReportStore } from './security-report.store';
 
@@ -31,6 +31,7 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
   note: 'note',
   forceLogout: 'logout',
   disableAccount: 'lock-closed',
+  allowOnce: 'globe',
   legalHold: 'shield',
   releaseHold: 'lock-open',
 };
@@ -331,7 +332,10 @@ export class SecurityEventDetailModal {
     if (!e) return;
     if (needsSecurityConfirm(action)) {
       const name = this.personName() || securityEventSubject(e);
-      const message = fill(action === 'forceLogout' ? this.i18n.confirm_force_logout() : this.i18n.confirm_disable_account(), { name });
+      const text = action === 'allowOnce' ? this.i18n.confirm_allow_once()
+        : action === 'forceLogout' ? this.i18n.confirm_force_logout() : this.i18n.confirm_disable_account();
+      const country = getCountryName(e.country, this.i18nService.getActiveLang()) || e.country;
+      const message = fill(text, { name, country });
       if (!await confirm(this.alertController, message, this.i18n.ok(), this.i18n.cancel(), true)) return;
     }
     let note: string | undefined;

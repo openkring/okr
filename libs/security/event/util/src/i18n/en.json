@@ -49,6 +49,7 @@
     "note": "Add a note",
     "forceLogout": "Force sign-out",
     "disableAccount": "Block account",
+    "allowOnce": "Allow once",
     "legalHold": "Secure evidence",
     "releaseHold": "Release evidence hold"
   },
@@ -182,7 +183,8 @@
     "ok": "Yes, continue",
     "confirm": {
       "forceLogout": "This signs {name} out on all devices. Continue?",
-      "disableAccount": "{name} will no longer be able to sign in until the account is released again. Continue?"
+      "disableAccount": "{name} will no longer be able to sign in until the account is released again. Continue?",
+      "allowOnce": "This lets {name} sign in from this country for 24 hours: {country}. Continue?"
     },
     "result": {
       "done": "Done.",

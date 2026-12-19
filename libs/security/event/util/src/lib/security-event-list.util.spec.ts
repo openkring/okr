@@ -132,30 +132,41 @@ describe('date formatting', () => {
 
 describe('availableSecurityActions', () => {
   it('offers everything on an open event of another user', () => {
-    expect(availableSecurityActions({ status: 'open', uid: 'u-1', legalHold: false }, 'op'))
+    expect(availableSecurityActions({ status: 'open', uid: 'u-1', legalHold: false, type: 'signInForeign', country: 'US' }, 'op'))
       .toEqual(['acknowledge', 'falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold']);
   });
   it('drops acknowledge once handled and falsePositive once marked', () => {
-    expect(availableSecurityActions({ status: 'acknowledged', uid: 'u-1', legalHold: false }, 'op'))
+    expect(availableSecurityActions({ status: 'acknowledged', uid: 'u-1', legalHold: false, type: 'signInForeign', country: 'US' }, 'op'))
       .toEqual(['falsePositive', 'note', 'forceLogout', 'disableAccount', 'legalHold']);
-    expect(availableSecurityActions({ status: 'falsePositive', uid: 'u-1', legalHold: false }, 'op'))
+    expect(availableSecurityActions({ status: 'falsePositive', uid: 'u-1', legalHold: false, type: 'signInForeign', country: 'US' }, 'op'))
       .toEqual(['note', 'forceLogout', 'disableAccount', 'legalHold']);
   });
   it('offers no account actions without a user or on the own account', () => {
-    expect(availableSecurityActions({ status: 'open', uid: '', legalHold: false }, 'op')).not.toContain('forceLogout');
-    expect(availableSecurityActions({ status: 'open', uid: 'op', legalHold: false }, 'op')).not.toContain('disableAccount');
+    expect(availableSecurityActions({ status: 'open', uid: '', legalHold: false, type: 'signInForeign', country: 'US' }, 'op')).not.toContain('forceLogout');
+    expect(availableSecurityActions({ status: 'open', uid: 'op', legalHold: false, type: 'signInForeign', country: 'US' }, 'op')).not.toContain('disableAccount');
   });
   it('offers releaseHold instead of legalHold while held', () => {
-    const actions = availableSecurityActions({ status: 'actioned', uid: 'u-1', legalHold: true }, 'op');
+    const actions = availableSecurityActions({ status: 'actioned', uid: 'u-1', legalHold: true, type: 'signInForeign', country: 'US' }, 'op');
     expect(actions).toContain('releaseHold');
     expect(actions).not.toContain('legalHold');
   });
 });
 
+describe('availableSecurityActions: allowOnce', () => {
+  const blocked = { status: 'open', uid: 'u-1', legalHold: false, type: 'blockedSignIn', country: 'BR' } as const;
+  it('is offered on an open blocked sign-in with a user and a country, also on the own account', () => {
+    expect(availableSecurityActions(blocked, 'op')[0]).toBe('allowOnce');
+    expect(availableSecurityActions({ ...blocked, uid: 'op' }, 'op')).toContain('allowOnce');
+  });
+  it.each([{ status: 'actioned' }, { status: 'acknowledged' }, { uid: '' }, { country: '' }, { type: 'signInForeign' }] as const)('is not offered with %o', (over) => {
+    expect(availableSecurityActions({ ...blocked, ...over }, 'op')).not.toContain('allowOnce');
+  });
+});
+
 describe('needsSecurityConfirm', () => {
-  it('asks before force logout and disable account only', () => {
-    expect(['forceLogout', 'disableAccount', 'acknowledge', 'legalHold'].map((a) => needsSecurityConfirm(a as never)))
-      .toEqual([true, true, false, false]);
+  it('asks before force logout, disable account and allowing a country only', () => {
+    expect(['forceLogout', 'disableAccount', 'allowOnce', 'acknowledge', 'legalHold'].map((a) => needsSecurityConfirm(a as never)))
+      .toEqual([true, true, true, false, false]);
   });
 });
 

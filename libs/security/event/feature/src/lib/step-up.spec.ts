@@ -40,7 +40,7 @@ beforeEach(() => {
     { provide: StepUpRunner, useValue: { run } },
     { provide: SecurityEventService, useValue: service },
     { provide: AppStore, useValue: { env: { services: { imgixBaseUrl: '' } }, fbUser: () => undefined, currentUser: () => undefined } },
-    { provide: I18nService, useValue: { translateAll: () => i18n } },
+    { provide: I18nService, useValue: { translateAll: () => i18n, getActiveLang: () => 'de' } },
     ...[ActionSheetController, AlertController, ModalController, ToastController].map((provide) => ({ provide, useValue: {} })),
   ] });
 });
@@ -79,5 +79,27 @@ describe('disableAccount', () => {
     run.mockResolvedValue(undefined);
     await disable();
     expect(h.showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('allowOnce', () => {
+  const allow = async (): Promise<void> => {
+    const modal = TestBed.runInInjectionContext(() => new SecurityEventDetailModal());
+    Object.assign(modal, { event: () => ({ okey: 'e1', uid: 'u1', loginName: 'anna', country: 'BR' }), personName: () => 'Anna' });
+    Object.assign((modal as unknown as { i18n: object }), { i18n: { confirm_allow_once: () => '{name} aus {country}, 24 Stunden', ok: () => 'ok', cancel: () => 'cancel', result_done: () => 'done' } });
+    await (modal as unknown as { run: (a: string) => Promise<void> }).run('allowOnce');
+  };
+
+  it('names the person and the country in the confirmation', async () => {
+    service.handle.mockResolvedValue({ ok: true });
+    await allow();
+    expect(h.confirm.mock.calls[0][1]).toBe('Anna aus Brasilien, 24 Stunden');
+    expect(service.handle).toHaveBeenCalledWith({ eventKey: 'e1', action: 'allowOnce' });
+  });
+
+  it('does nothing when the operator says no', async () => {
+    h.confirm.mockResolvedValue(false);
+    await allow();
+    expect(service.handle).not.toHaveBeenCalled();
   });
 });

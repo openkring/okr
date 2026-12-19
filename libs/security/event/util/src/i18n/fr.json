@@ -49,6 +49,7 @@
     "note": "Ajouter une note",
     "forceLogout": "Forcer la déconnexion",
     "disableAccount": "Bloquer le compte",
+    "allowOnce": "Autoriser une fois",
     "legalHold": "Sécuriser les preuves",
     "releaseHold": "Lever la sécurisation"
   },
@@ -182,7 +183,8 @@
     "ok": "Oui, continuer",
     "confirm": {
       "forceLogout": "{name} sera déconnecté·e sur tous ses appareils. Continuer ?",
-      "disableAccount": "{name} ne pourra plus se connecter jusqu'à ce que le compte soit débloqué. Continuer ?"
+      "disableAccount": "{name} ne pourra plus se connecter jusqu'à ce que le compte soit débloqué. Continuer ?",
+      "allowOnce": "{name} pourra se connecter depuis ce pays pendant 24 heures : {country}. Continuer ?"
     },
     "result": {
       "done": "C'est fait.",

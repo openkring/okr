@@ -17,6 +17,9 @@ const state = vi.hoisted(() => ({
   signInHangs: false,
   tokenFails: false,
   tokenClaims: [] as (object | undefined)[],
+  blocked: false,
+  blockMs: 0,
+  blockChecks: [] as Record<string, unknown>[],
 }));
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -49,6 +52,9 @@ vi.mock('../security/sign-in-check', () => ({
     state.signIns.push(s);
     if (state.signInHangs) await new Promise(() => undefined);
   },
+}));
+vi.mock('../security/sign-in-block', () => ({
+  isSignInBlocked: async (s: Record<string, unknown>) => { state.blockChecks.push(s); await new Promise((r) => setTimeout(r, state.blockMs)); return state.blocked; },
 }));
 vi.mock('../security/counters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../security/counters')>();
@@ -95,6 +101,10 @@ beforeEach(() => {
   state.signIns = [];
   state.signInHangs = false;
   state.tokenFails = false;
+  state.tokenClaims = [];
+  state.blocked = false;
+  state.blockMs = 0;
+  state.blockChecks = [];
   vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
     const ok = (JSON.parse(init.body) as { password: string }).password === state.password;
     return { ok, json: async () => (ok ? {} : { error: { message: 'INVALID_PASSWORD' } }) };
@@ -152,6 +162,38 @@ describe('loginWithLoginId: counting for the security sweep', () => {
     const failing = await call(login('anna'));
     expect(failing).toEqual(reference);
     expect(state.counted).toHaveLength(1);
+  });
+});
+
+describe('loginWithLoginId: a blocked sign-in (spec 1.228, Plan F)', () => {
+  beforeEach(() => { state.blocked = true; });
+
+  it('answers like a wrong password: no token, no failure counted, no lockout, the throttle as it was', async () => {
+    const path = `login-throttle/${throttleId('anna')}`;
+    db.seed(path, { failures: 4, windowStart: Date.now(), lockedUntil: 0 });
+    const before = db.dump(path);
+    const blocked = await call(login('anna', 'right'));
+    expect(blocked.error).toMatchObject({ code: 'unauthenticated', message: 'Anmeldung nicht erfolgreich' });
+    expect(db.dump(path)).toEqual(before);
+    expect(state).toMatchObject({ tokenClaims: [], signIns: [], counted: [] });
+    db.remove(path);
+    expect((await call(login('anna'))).error).toEqual(blocked.error);
+  });
+
+  it('asks with the account, the address and the stored users doc, and only after the right password', async () => {
+    await call(login('anna'));
+    await call(login('berta'));
+    expect(state.blockChecks).toEqual([]);
+    await call(login('anna', 'right'));
+    expect(state.blockChecks).toEqual([{ uid: 'uid-anna', ip: '203.0.113.7', userAgent: 'UA', method: 'loginId', user: {} }]);
+  });
+
+  it.each([0, 600])('answers at the floor when the check takes %i ms', async (ms) => {
+    state.blockMs = ms;
+    const start = Date.now();
+    const settled = loginWithLoginId.run(req(login('anna', 'right'))).then(() => -1, () => Date.now() - start);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await settled).toBe(FLOOR);
   });
 });
 

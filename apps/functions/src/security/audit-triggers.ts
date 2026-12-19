@@ -275,10 +275,17 @@ export async function handleResponsibilityWritten(event: AuditWrittenEvent): Pro
   });
 }
 
-/** The logged settings of `app-config.security` (allowed countries, alert severity: no secrets), stable JSON. */
+/**
+ * The logged settings of `app-config.security` (allowed countries, alert severity, blocking of foreign sign-ins when set: no secrets),
+ * stable JSON.
+ */
 export function securitySettingsOf(config: Data | undefined): string {
   const security = config?.['security'] as Data | undefined;
-  return stableJson({ allowedCountries: security?.['allowedCountries'] ?? null, alertSeverity: security?.['alertSeverity'] ?? null });
+  const block = security?.['blockForeignSignIn'];
+  return stableJson({
+    allowedCountries: security?.['allowedCountries'] ?? null, alertSeverity: security?.['alertSeverity'] ?? null,
+    ...(block === undefined ? {} : { blockForeignSignIn: block }),
+  });
 }
 
 /** app-config/{id}: a change of `security` (stable JSON) is the admin action `securityConfig` (T7). */

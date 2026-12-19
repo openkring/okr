@@ -159,6 +159,19 @@ describe('checkSignIns: recording the log entries', () => {
       expect(events()).toEqual([]);
     });
 
+    it('the password check of a blocked sign-in is ours: no second event', async () => {
+      ownRecord(1, { type: 'blockedSignIn' });
+      await run([google()]);
+      expect(db.ids(SecurityActivityCollection)).toEqual(['own']);
+      expect(events()).toEqual([]);
+    });
+
+    it('a blocked sign-in that did not go through our server excuses nothing', async () => {
+      ownRecord(1, { type: 'blockedSignIn', authMethod: 'password' });
+      await run([google()]);
+      expect(db.ids(SecurityActivityCollection)).toContain(keyOf('e1'));
+    });
+
     it('a step-up by passkey asks no password, so it excuses nothing', async () => {
       ownRecord(1, { type: 'stepUp', authMethod: 'passkey' });
       await run([google()]);

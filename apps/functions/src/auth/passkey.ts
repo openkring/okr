@@ -10,6 +10,7 @@
 //   checked, so even an invalid attempt burns it;
 // - origin and rpId at verify time come from the stored challenge (set by the options op from the
 //   tenant's app-config), never from the verify request;
+// - a blocked sign-in (security/sign-in-block.ts) is asked for after the passkey is proved and answers like a failure, uncounted;
 // - every loginVerify failure answers the same `unauthenticated` error no earlier than 900 ms after
 //   the request started, whatever check failed.
 
@@ -39,6 +40,7 @@ import { errorCode, safeErrorCode } from '../_shared/error-code';
 import { countAttempt } from '../security/counters';
 import { callerOriginOf, recordCredentialChange } from '../security/credential-change';
 import { clientIpOf } from '../security/geo';
+import { isSignInBlocked } from '../security/sign-in-block';
 import { RECORD_SIGN_IN_MS, recordSignIn } from '../security/sign-in-check';
 import {
   byCreatedAtDesc, ChallengePurpose, CHALLENGE_TTL_MS, checkLoginTarget, defaultPasskeyLabel, expectedOrigin, verifyOrigins,
@@ -306,9 +308,9 @@ interface Rejection { reject: string; okey?: string }
 
 /**
  * Verifies the answer to a consumed challenge and moves the passkey's counter and lastUsedAt; gives the uid the
- * passkey belongs to. With `onlyUid` a passkey of anybody else is refused, untouched. An outage is thrown.
+ * passkey belongs to, with its users doc. With `onlyUid` a passkey of anybody else is refused, untouched. An outage is thrown.
  */
-async function verifyAssertion(stored: ChallengeDoc, response: AuthenticationResponseJSON, onlyUid?: string): Promise<{ uid: string } | Rejection> {
+async function verifyAssertion(stored: ChallengeDoc, response: AuthenticationResponseJSON, onlyUid?: string): Promise<{ uid: string; user: Record<string, unknown> | undefined } | Rejection> {
   const okey = response.id;
   if (!isCredentialId(okey)) return { reject: 'malformed credential id' };
   const pkSnap = await passkeys().doc(okey).get();
@@ -361,16 +363,22 @@ async function verifyAssertion(stored: ChallengeDoc, response: AuthenticationRes
     counter: verification.authenticationInfo.newCounter,
     lastUsedAt: toStoreDateTime(new Date()),
   });
-  return { uid: pk.uid };
+  return { uid: pk.uid, user };
 }
 
-type LoginOutcome = { token: string; uid: string } | (Rejection & { unexpected?: true });
+/** `uncounted`: our own side failed or the sign-in is blocked, nobody tried a wrong passkey. */
+type LoginOutcome = { token: string; uid: string } | (Rejection & { uncounted?: true });
 
-async function attemptLogin(tenantId: string, challengeId: string, response: AuthenticationResponseJSON): Promise<LoginOutcome> {
+async function attemptLogin(
+  tenantId: string, challengeId: string, response: AuthenticationResponseJSON, ip: string, userAgent: string,
+): Promise<LoginOutcome> {
   const stored = await consumeChallenge(challengeId, 'login');
   if (!stored || stored.tenantId !== tenantId) return { reject: 'challenge unusable' };
   const verified = await verifyAssertion(stored, response);
-  return 'reject' in verified ? verified : { token: await signInToken(verified.uid, 'passkey'), uid: verified.uid };
+  if ('reject' in verified) return verified;
+  const { uid, user } = verified;
+  if (await isSignInBlocked({ uid, ip, userAgent, method: 'passkey', user })) return { reject: 'country not allowed', uncounted: true };
+  return { token: await signInToken(uid, 'passkey'), uid };
 }
 
 async function loginVerify(data: PasskeyRequest, started: number, ip: string, userAgent: string): Promise<{ token: string }> {
@@ -386,10 +394,10 @@ async function loginVerify(data: PasskeyRequest, started: number, ip: string, us
 
   let outcome: LoginOutcome;
   try {
-    outcome = await attemptLogin(tenantId, challengeId, data.response as AuthenticationResponseJSON);
+    outcome = await attemptLogin(tenantId, challengeId, data.response as AuthenticationResponseJSON, ip, userAgent);
   } catch (error) {
     // Firestore, Auth or a malformed response throwing: same generic answer, same floor.
-    outcome = { reject: `unexpected: ${errorCode(error)}`, unexpected: true };
+    outcome = { reject: `unexpected: ${errorCode(error)}`, uncounted: true };
   }
   if ('token' in outcome) {
     logger.info(`${CF_NAME}: passkey sign-in (${tenantId})`);
@@ -398,8 +406,8 @@ async function loginVerify(data: PasskeyRequest, started: number, ip: string, us
   }
   logger.warn(`${CF_NAME}: passkey sign-in refused (${tenantId}): ${outcome.reject}`, outcome.okey ? { passkey: `${okeyPrefix(outcome.okey)}…` } : {});
   // Counted for the security sweep by IP only (no account is known for a refusal); a failure of
-  // our own side is not an attempt. Never rejected, never awaited: the answer keeps its floor.
-  if (!outcome.unexpected) void countAttempt({ kind: 'loginFailed', account: '', known: false, ip, loginName: '' });
+  // our own side and a blocked sign-in are not an attempt. Never rejected, never awaited: the answer keeps its floor.
+  if (!outcome.uncounted) void countAttempt({ kind: 'loginFailed', account: '', known: false, ip, loginName: '' });
   return fail();
 }
 

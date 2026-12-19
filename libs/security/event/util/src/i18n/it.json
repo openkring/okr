@@ -49,6 +49,7 @@
     "note": "Aggiungi una nota",
     "forceLogout": "Forza la disconnessione",
     "disableAccount": "Blocca l'account",
+    "allowOnce": "Consenti una volta",
     "legalHold": "Metti al sicuro le prove",
     "releaseHold": "Revoca la messa in sicurezza"
   },
@@ -182,7 +183,8 @@
     "ok": "Sì, continua",
     "confirm": {
       "forceLogout": "In questo modo {name} viene disconnesso su tutti i dispositivi. Continuare?",
-      "disableAccount": "{name} non potrà più accedere finché l'account non verrà sbloccato. Continuare?"
+      "disableAccount": "{name} non potrà più accedere finché l'account non verrà sbloccato. Continuare?",
+      "allowOnce": "In questo modo {name} può accedere da questo paese per 24 ore: {country}. Continuare?"
     },
     "result": {
       "done": "Fatto.",

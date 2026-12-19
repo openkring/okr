@@ -159,6 +159,7 @@ export function pushBodyOf(event: SecurityEventModel, personName: string, writer
     case 'callDenied': return event.rules.includes('deniedAdminCall')
       ? `Admin-Funktion verweigert: ${deniedWer(event, personName)}`
       : `Viele abgewiesene Aufrufe: ${event.count ?? 0} in einer Stunde, ${deniedWer(event, personName)}`;
+    case 'blockedSignIn': return `Anmeldung blockiert: ${wer(event, personName)} aus ${countryName(event.country)}`;
     // the principal (an email) and the resource stay in the event
     case 'ransomware': return `Möglicher Angriff: ${gravestText(event.rules, RANSOMWARE_TEXTS, RANSOMWARE_RULE_SCORES) ?? 'unbekannte Ursache'}`;
     case 'infraChange':
