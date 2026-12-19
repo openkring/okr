@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundledPackage, priorParamLists, sharedParams, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
-  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, findSecurityEnv, lostSecurityValues, securityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify, findSecurityEnv, lostSecurityValues, securityEnv, usesSecurityEnv, withSecurityEnv, HELD_BACK, withoutHeldBack } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
 
@@ -342,4 +342,55 @@ test('a changed value redeploys the functions that read it and no other', () => 
   assert.equal(withSecurityEnv(endpoint, { SECURITY_CANARY_BUCKET: 'a' }, false), endpoint);
   const cfg = (v) => functionHash({ files: [], externals: [], endpoint: withSecurityEnv(endpoint, { SECURITY_CANARY_BUCKET: v }, true), globalHash: '', fileHash: () => '', versionOf: () => '' }).config;
   assert.notEqual(cfg('a'), cfg('b'));
+});
+
+// ---- held back functions (spec 1.228, Plan F) --------------------------------------------------
+const HOOK = 'beforeSignIn';
+const planFor = ({ liveFns = {}, forced = [], all = false, names = ['a', HOOK], state = {} } = {}) => {
+  const local = Object.fromEntries(names.map((n) => [n, { hash: 'h', src: 's', config: 'c', global: 'g' }]));
+  return withoutHeldBack(planDeploy({ local, live: liveFns, state, forced, all }), liveFns, forced);
+};
+const deployed = (plan) => plan.deploy.map((d) => d.name);
+
+test('beforeSignIn is held back while it was never deployed and is not named, also with --all', () => {
+  assert.deepEqual(HELD_BACK, [HOOK]);
+  for (const all of [false, true]) {
+    const plan = planFor({ all });
+    assert.deepEqual(deployed(plan), ['a']);
+    assert.deepEqual(plan.heldBack, [HOOK]);
+    assert.deepEqual(plan.gone, []);
+    assert.ok(!plan.skip.some((s) => s.name === HOOK), 'not «unchanged»: nothing may be recorded for it');
+  }
+});
+
+test('a held back function that is named is deployed', () => {
+  const plan = planFor({ forced: [HOOK] });
+  assert.deepEqual(deployed(plan), ['a', HOOK]);
+  assert.deepEqual(plan.heldBack, []);
+});
+
+test('a held back function that is live is deployed like any other when it changed', () => {
+  const fn = { state: 'ACTIVE', labels: { 'firebase-functions-hash': 'f' } };
+  const rec = { hash: 'h', src: 's', config: 'c', global: 'g', fbHash: 'f' };
+  const changed = planFor({ liveFns: { [HOOK]: fn }, state: { [HOOK]: { ...rec, hash: 'old', src: 'old' } } });
+  assert.ok(deployed(changed).includes(HOOK));
+  assert.deepEqual(changed.heldBack, []);
+  const same = planFor({ liveFns: { [HOOK]: fn }, state: { [HOOK]: rec } });
+  assert.ok(!deployed(same).includes(HOOK));
+  assert.deepEqual(same.heldBack, []);
+});
+
+test('a first deploy that failed does not release the function', () => {
+  const plan = planFor({ liveFns: { [HOOK]: { state: 'FAILED' } } });
+  assert.ok(!deployed(plan).includes(HOOK));
+  assert.deepEqual(plan.heldBack, [HOOK]);
+});
+
+test('a blocking function that is live but gone from the code is reported, also under another name', () => {
+  const active = { state: 'ACTIVE', labels: {} };
+  const liveFns = { [HOOK]: active, oldHook: { ...active, labels: { 'deployment-blocking': 'before-create' } }, plain: active };
+  const plan = planFor({ names: ['a'], liveFns });
+  assert.deepEqual(plan.gone, [HOOK, 'oldHook']);
+  assert.deepEqual(plan.orphans, [HOOK, 'oldHook', 'plain']);
+  assert.deepEqual(planFor({ names: ['a'] }).gone, [], 'neither in the code nor live: nothing to say');
 });

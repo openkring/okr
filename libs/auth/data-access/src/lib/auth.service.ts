@@ -116,6 +116,8 @@ export class AuthService {
       case 'disabled':         return this.i18n.login_disabled();
       case 'tooManyAttempts':  return this.i18n.login_tooManyAttempts();
       case 'network':          return this.i18n.login_network();
+      // the same text as an unknown failure: a place that is not allowed is never named (spec 1.228)
+      case 'blocked':
       default:                 return this.i18n.login_error();
     }
   }

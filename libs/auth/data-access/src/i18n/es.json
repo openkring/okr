@@ -1,7 +1,7 @@
 {
   "login": {
     "conf": "¡Bienvenido al área de miembros !",
-    "error": "El inicio de sesión no se ha realizado correctamente. Compruebe la dirección de correo electrónico y la contraseña e inténtelo de nuevo.",
+    "error": "El inicio de sesión no se ha realizado correctamente. Comprueba la dirección de correo electrónico y la contraseña e inténtalo de nuevo.",
     "wrongCredentials": "La dirección de correo o la contraseña no son correctas. Inténtalo de nuevo o establece una nueva con «Restablecer contraseña».",
     "invalidEmail": "Esta dirección de correo no parece correcta. Comprueba cómo está escrita.",
     "disabled": "Esta cuenta está bloqueada. Ponte en contacto con la administración de tu club.",

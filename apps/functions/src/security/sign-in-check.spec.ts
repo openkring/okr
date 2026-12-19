@@ -222,6 +222,50 @@ describe('checkSignIns: recording the log entries', () => {
     });
   });
 
+  describe('entries that beforeSignIn refused', () => {
+    /** what beforeSignIn recorded, `seconds` after the entry; its event is raised already */
+    const refused = (seconds = 1, over: Record<string, unknown> = {}, id = 'refused'): void => db.seed(`${SecurityActivityCollection}/${id}`, {
+      type: 'blockedSignIn', authMethod: 'password', uid: 'u1', at: new Date(Date.parse(minutesAgo(5)) + seconds * 1000).toISOString(), ...US, ip: '203.0.113.5', ...over,
+    });
+
+    it('no second event for a sign-in that was refused', async () => {
+      refused();
+      await run([entry()]);
+      expect(db.ids(SecurityActivityCollection)).toEqual(['refused']);
+      expect(events()).toEqual([]);
+    });
+
+    it.each<[string, number, Record<string, unknown>]>([
+      ['of another user', 1, { uid: 'u2' }], ['of another network', 1, { ip: '203.0.113.6' }], ['by Benutzername', 1, { authMethod: 'loginId' }], ['too late', 31, {}], ['too early', -6, {}],
+    ])('a refusal %s does not excuse it', async (_name, seconds, over) => {
+      refused(seconds, over);
+      await run([entry()]);
+      expect(db.ids(SecurityActivityCollection)).toContain(keyOf('e1'));
+    });
+
+    it('a refusal excuses one entry only', async () => {
+      refused();
+      await run([entry(), entry({ id: 'e2' })]);
+      expect(db.ids(SecurityActivityCollection)).toHaveLength(2);
+    });
+
+    it('records and checks the entry when the refusals cannot be read', async () => {
+      refused();
+      const collection = db.collection.bind(db);
+      vi.spyOn(db, 'collection').mockImplementation((path) => {
+        const ref = collection(path);
+        const where = ref.where.bind(ref);
+        ref.where = (...args) => {
+          if (args[2] === 'blockedSignIn') throw Object.assign(new Error('x'), { code: 'unavailable' });
+          return where(...args);
+        };
+        return ref;
+      });
+      await expect(run([entry()])).rejects.toMatchObject({ code: 'unavailable' });
+      expect(db.ids(SecurityActivityCollection)).toContain(keyOf('e1'));
+    });
+  });
+
   it('a proxied log entry of any other network is recorded and checked', async () => {
     await run([entry({ proxied: true })]);
     expect(activity(keyOf('e1'))).toMatchObject({ authMethod: 'password', ...US });

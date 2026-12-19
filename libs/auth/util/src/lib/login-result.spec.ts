@@ -24,6 +24,15 @@ describe('toLoginFailure', () => {
     expect(toLoginFailure(null)).toBe('unknown');
   });
 
+  it('recognises a sign-in that our blocking function refused', () => {
+    // the message the Firebase SDK makes of it: without the server's own code
+    const refusal = 'Firebase: ((HTTP request to https://x returned HTTP error 403: {"error":{"message":"sign-in-blocked","status":"PERMISSION_DENIED"}})) (auth/internal-error).';
+    expect(toLoginFailure({ code: 'auth/internal-error', message: refusal })).toBe('blocked');
+    expect(toLoginFailure({ code: 'auth/internal-error', message: 'BLOCKING_FUNCTION_ERROR_RESPONSE : ((x))' })).toBe('blocked');
+    expect(toLoginFailure({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' })).toBe('unknown');
+    expect(toLoginFailure({ code: 'auth/other', message: refusal })).toBe('unknown');
+  });
+
   it('maps the callable answers of the Benutzername login', () => {
     expect(toLoginFailure({ code: 'functions/unauthenticated' })).toBe('wrongCredentials');
     expect(toLoginFailure({ code: 'functions/resource-exhausted' })).toBe('tooManyAttempts');

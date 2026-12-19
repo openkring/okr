@@ -18,6 +18,7 @@ vi.mock('./geo', () => ({ EMPTY_GEO: { country: '', asn: 0, asnOrg: '' }, geoLoo
 const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
 
+import { beforeSignIn } from './before-sign-in';
 import { allowCountryOnce } from './known-networks';
 import { decideSignInBlock, isSignInBlocked, recordBlocked } from './sign-in-block';
 
@@ -183,6 +184,28 @@ describe('isSignInBlocked', () => {
     geoMock.lookup.mockImplementation(() => new Promise((done) => { setTimeout(() => done(BR), 2500); }));
     broken(SecurityActivityCollection, hang);
     expect(await timed()).toEqual({ blocked: true, ms: 3000 });
+  });
+});
+
+describe('beforeSignIn with the real decision', () => {
+  const run = (): Promise<unknown> =>
+    (beforeSignIn as unknown as { run: (e: unknown) => Promise<unknown> }).run({ data: { uid: 'u1' }, ipAddress: signIn.ip, userAgent: 'UA' });
+
+  it('refuses and raises one event', async () => {
+    await expect(run()).rejects.toMatchObject({ code: 'permission-denied', message: 'sign-in-blocked' });
+    expect(events()).toEqual([expect.objectContaining({ type: 'blockedSignIn', uid: 'u1', country: 'BR' })]);
+    expect(activities()).toEqual([expect.objectContaining({ type: 'blockedSignIn', authMethod: 'password' })]);
+  });
+
+  it('raises nothing for the password check of our own server', async () => {
+    geoMock.lookup.mockResolvedValue({ country: 'US', asn: 396982, asnOrg: 'GOOGLE-CLOUD-PLATFORM' });
+    await expect(run()).resolves.toBeUndefined();
+    expect([...events(), ...activities()]).toEqual([]);
+  });
+
+  it('lets the sign-in pass when Firestore fails', async () => {
+    broken(AppConfigCollection, () => Promise.reject(new Error('x')));
+    await expect(run()).resolves.toBeUndefined();
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "login": {
     "conf": "Benvenuto nell'area membri !",
-    "error": "L'accesso non è riuscito. Verificare l'indirizzo e-mail e la password e riprovare.",
+    "error": "L'accesso non è riuscito. Controlla l'indirizzo e-mail e la password e riprova.",
     "wrongCredentials": "L'indirizzo e-mail o la password non sono corretti. Riprova oppure impostane una nuova con «Reimposta password».",
     "invalidEmail": "Questo indirizzo e-mail non sembra corretto. Controlla come è scritto.",
     "disabled": "Questo account è bloccato. Rivolgiti all'amministrazione della tua società.",

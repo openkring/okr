@@ -363,6 +363,29 @@ export function planDeploy({ local, live, state, latestSecrets = {}, forced = []
 }
 
 /**
+ * Functions a deploy ships the first time only when they are named. beforeSignIn is asked at every sign-in of every app: a
+ * broken one locks everybody out, and it keeps one instance running, which costs money.
+ */
+export const HELD_BACK = ['beforeSignIn'];
+
+const isBlocking = (name, liveFn) => HELD_BACK.includes(name) || !!liveFn?.labels?.['deployment-blocking'];
+
+/**
+ * The plan without the held back functions, which move to `heldBack`: neither named (`forced`) nor live yet. One whose live
+ * state is not ACTIVE stays held back too: its first deploy may have failed, and only a person knows.
+ * `gone`: blocking functions that are live but no longer in the source. Firebase Auth still calls them, so the run must stop.
+ */
+export function withoutHeldBack(plan, live, forced = []) {
+  const held = (name) => HELD_BACK.includes(name) && !forced.includes(name) && live[name]?.state !== 'ACTIVE';
+  return {
+    ...plan,
+    deploy: plan.deploy.filter((d) => !held(d.name)),
+    heldBack: plan.deploy.map((d) => d.name).filter(held),
+    gone: plan.orphans.filter((name) => isBlocking(name, live[name])),
+  };
+}
+
+/**
  * Bootstrap: a function with no usable record counts as current when its live revision is newer
  * than the last commit to anything it is built from and none of those files is uncommitted.
  *   lastChange(file) → ISO time or null; dirty: Set of uncommitted files.

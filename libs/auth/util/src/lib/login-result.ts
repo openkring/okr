@@ -12,7 +12,14 @@ export type LoginFailure =
   | 'disabled'          // auth/user-disabled
   | 'tooManyAttempts'   // auth/too-many-requests
   | 'network'           // auth/network-request-failed
+  | 'blocked'           // auth/internal-error from our blocking function beforeSignIn (spec 1.228)
   | 'unknown';
+
+/**
+ * What tells a refusal of beforeSignIn from any other auth/internal-error: the text it throws. The Firebase SDK puts the
+ * answer of the function into the message but cuts off the server's own code in front of it; both are accepted.
+ */
+const BLOCKED = /sign-in-blocked|BLOCKING_FUNCTION_ERROR_RESPONSE/;
 
 /**
  * Map a Firebase Auth rejection from signInWithEmailAndPassword/signInWithCustomToken onto a
@@ -33,6 +40,7 @@ export function toLoginFailure(ex: unknown): LoginFailure {
     case 'auth/user-disabled':           return 'disabled';
     case 'auth/too-many-requests':       return 'tooManyAttempts';
     case 'auth/network-request-failed':  return 'network';
+    case 'auth/internal-error':          return BLOCKED.test(String((ex as { message?: unknown }).message ?? '')) ? 'blocked' : 'unknown';
     // The Benutzername callable (loginWithLoginId, spec 1.71 §5.1) answers with its own
     // HttpsError codes — it never throws a Firebase Auth `auth/*` error.
     case 'functions/unauthenticated':    return 'wrongCredentials';

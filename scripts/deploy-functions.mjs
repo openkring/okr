@@ -35,6 +35,10 @@
 // redeploys the functions that read it. A value the live functions have and this deploy lacks stops it, unless --without-security-values
 // is given: without it the detection would go quiet with nothing but a warning far up in the output.
 //
+// HELD BACK. beforeSignIn is asked by Firebase Auth at every sign-in with email and password, so its first deploy happens only when
+// it is named, never with --all. When a blocking function is live but gone from the source the run stops: deleting it while it is
+// registered locks every user out.
+//
 // Usage:
 //   node scripts/deploy-functions.mjs                # deploy the CHANGED functions
 //   node scripts/deploy-functions.mjs --dry-run      # list what would deploy and why; deploy nothing
@@ -59,7 +63,7 @@ import { readManifest, splitFunctions } from './split-functions.mjs';
 import { openWindowSafe } from './security-window.mjs';
 import { deployMinutes } from './security-window.logic.mjs';
 import { adoptable, batches, priorParamLists, sharedParams, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
-  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports, lostSecurityValues, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, HELD_BACK, withoutHeldBack, parseExports, lostSecurityValues, securityEnv, findSecurityEnv, usesSecurityEnv, withSecurityEnv } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -93,6 +97,7 @@ const PAUSE = Number(process.env.FUNCTIONS_PAUSE ?? 60);
 const verified = JSON.parse(readFileSync(verifiedPath, 'utf8')).pnpm;
 const pin = process.env.FUNCTIONS_PNPM || verified;
 const canary = process.env.FUNCTIONS_CANARY || 'getEcho';
+if (HELD_BACK.includes(canary)) abort(`${canary} cannot be the canary: every sign-in depends on it.`);
 
 function upgradeFailedHelp(stage) {
   return [
@@ -331,7 +336,17 @@ if (lost.length && !WITHOUT_SECURITY) {
 }
 const secretNames = new Set(Object.values(live).flatMap((f) => (f.serviceConfig?.secretEnvironmentVariables ?? []).map((s) => s.secret)));
 const latestSecrets = await latestSecretVersions(secretNames);
-const plan = planDeploy({ local, live, state, latestSecrets, forced: named, all: ALL, legacy, priorGlobals });
+const plan = withoutHeldBack(planDeploy({ local, live, state, latestSecrets, forced: named, all: ALL, legacy, priorGlobals }), live, named);
+// Before anything is written or deployed.
+if (plan.gone.length) {
+  abort([
+    `${plan.gone.join(', ')}: live, but no longer in the source. Firebase Auth still asks this function at every sign-in.`,
+    '  Nothing was deployed or deleted. Deleting it now would lock every user of every app out. Either restore the code, or:',
+    '    1. Firebase console › Authentication › Settings › Blocking functions: set it to «None» and save.',
+    '    2. Sign in to an app with email and password to check.',
+    `    3. firebase functions:delete ${plan.gone.join(' ')} --region=europe-west6`,
+  ].join('\n'));
+}
 // Named functions: deploy exactly those.
 if (named.length) plan.deploy = plan.deploy.filter((d) => named.includes(d.name));
 
@@ -400,6 +415,7 @@ for (const [why, list] of Object.entries(byReason)) {
     console.log(`    ${name}${files.length ? `  ← ${shown}${files.length > 3 && !VERBOSE ? ` +${files.length - 3}` : ''}` : ''}`);
   }
 }
+if (plan.heldBack.length) console.log(`\n  Held back, not deployed (asked at every sign-in; only when named): ${plan.heldBack.map((n) => `${n}${live[n] ? ` (live state ${live[n].state})` : ''}`).join(', ')} — FUNCTIONS_FORCE=1 pnpm run deploy:functions ${plan.heldBack.join(' ')}`);
 if (plan.orphans.length) console.log(`\n  Live but no longer in the source (not deleted — firebase functions:delete <name> --region=europe-west6):\n    ${plan.orphans.join(', ')}`);
 
 warnSecurityEnv(); // again: the first warning is far up by now
@@ -408,7 +424,7 @@ const staleState = staleStateNames(Object.keys(state), Object.keys(local), Objec
 if (DRY) {
   if (staleState.length) console.log(`\n${staleState.length} record(s) of removed functions would be deleted: ${staleState.join(', ')}`);
   const distinct = new Set(Object.values(packagesOf).flat().map((p) => `${p.name}@${p.version}`));
-  console.log(`\n${Object.keys(packagesOf).length} package lists would be recorded (${distinct.size} distinct packages)`);
+  console.log(`\n${Object.keys(packagesOf).length - plan.heldBack.length} package lists would be recorded (${distinct.size} distinct packages)`);
   console.log('\n(dry run — nothing deployed)');
   process.exit(0);
 }

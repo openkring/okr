@@ -45,8 +45,8 @@ export function takeTurns<T>(items: readonly T[], keyOf: (item: T) => string): T
   return rounds.flat();
 }
 
-/** Google's own networks: a proxied sign-in from there is our server asking, not the user */
-const SERVER_ASNS: readonly number[] = [15169, 396982];
+/** Google's own networks: a proxied sign-in from there is our server asking, not the user. beforeSignIn lets them pass. */
+export const SERVER_ASNS: readonly number[] = [15169, 396982];
 
 /**
  * True when a proxied entry comes from the network of our own server, or may do so (unknown network). This is no

@@ -140,12 +140,13 @@ async function readActivities(type: 'signIn' | 'sessionStart' | 'stepUp' | 'bloc
 
 /**
  * The entries that a record of loginWithLoginId (a sign-in or a blocked one) or of a step-up by password (same user, about the same time) proves to be ours. A record
- * excuses one entry only, the nearest: a second sign-in at the same moment is not ours. Pure.
+ * excuses one entry only, the nearest: a second sign-in at the same moment is not ours. With `sameNetwork` both must come from one network. Pure.
  */
-function provenOurs(entries: readonly AuthLogEntry[], records: readonly Activity[]): Set<AuthLogEntry> {
+function provenOurs(entries: readonly AuthLogEntry[], records: readonly Activity[], sameNetwork = false): Set<AuthLogEntry> {
   const recordsOf = new Map<string, Activity[]>();
   for (const r of records) recordsOf.set(r.uid, [...(recordsOf.get(r.uid) ?? []), r]);
   const pairs = entries.flatMap((entry) => (recordsOf.get(entry.uid) ?? []).flatMap((record) => {
+    if (sameNetwork && networkOf(record.ip) !== networkOf(entry.ip)) return [];
     const after = Date.parse(record.at) - Date.parse(entry.at);
     return after >= -OWN_RECORD_BEFORE_MS && after <= OWN_RECORD_AFTER_MS ? [{ entry, record, distance: Math.abs(after) }] : [];
   })).sort((a, b) => a.distance - b.distance);
@@ -188,7 +189,23 @@ async function notToRecord(entries: readonly AuthLogEntry[], { now, report }: Sw
 }
 
 /**
- * Records the password sign-ins of the log that are not recorded yet, except those of our own server.
+ * The entries that beforeSignIn refused: their event is raised already. Google's docs do not say whether the log shows such a
+ * sign-in as a success; if it does, it would raise a second event. Never throws: without the refusals nothing is left out.
+ */
+async function refusedByHook(entries: readonly AuthLogEntry[], { report }: SweepContext): Promise<{ refused: Set<AuthLogEntry>; errors: unknown[] }> {
+  if (!entries.length) return { refused: new Set(), errors: [] };
+  try {
+    const oldest = Math.min(...entries.map((e) => Date.parse(e.at)));
+    const blocked = await readActivities('blockedSignIn', oldest - OWN_RECORD_BEFORE_MS, 'refusedSignIns', report);
+    return { refused: provenOurs(entries, blocked.filter((a) => a.authMethod === 'password'), true), errors: [] };
+  } catch (error) {
+    logger.error(`${SWEEP_NAME}: reading the refused sign-ins failed (${safeErrorCode(error)})`);
+    return { refused: new Set(), errors: [error] };
+  }
+}
+
+/**
+ * Records the password sign-ins of the log that are not recorded yet, except those of our own server and those beforeSignIn refused.
  * Never throws: what failed is returned, the check goes on.
  */
 async function recordLogEntries(ctx: SweepContext, geoOf: GeoOf): Promise<unknown[]> {
@@ -202,7 +219,9 @@ async function recordLogEntries(ctx: SweepContext, geoOf: GeoOf): Promise<unknow
     return [error];
   }
   const { skip, errors } = await notToRecord(missing, ctx, recordDeadline, geoOf);
-  errors.push(...await allInTime(missing.filter((e) => !skip.has(e)), recordDeadline, 'recording a sign-in', async (e) =>
+  const others = missing.filter((e) => !skip.has(e));
+  const { refused, errors: readErrors } = await refusedByHook(others, ctx);
+  errors.push(...readErrors, ...await allInTime(others.filter((e) => !refused.has(e)), recordDeadline, 'recording a sign-in', async (e) =>
     writeSignIn({ uid: e.uid, method: 'password', at: e.at, ip: e.ip, userAgent: e.userAgent, id: activityIdOf(e) }, await geoOf(e.ip))));
   return errors;
 }
