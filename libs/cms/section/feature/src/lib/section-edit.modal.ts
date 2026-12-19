@@ -15,7 +15,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { FormDefinitionService } from '@okr/forms-data-access';
 import { ResponsibilityService } from '@okr/relationship-responsibility-data-access';
 import { FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
-import { isPreviewEditorType, SECTION_I18N_KEYS, SECTION_ICON_PICKER, SectionI18n, withImageStyleDefaults, withLegacyEmergency } from '@okr/cms-section-util';
+import { isPreviewEditorType, journalSectionResult, opensJournalCanvas, SECTION_I18N_KEYS, SECTION_ICON_PICKER, SectionI18n, withImageStyleDefaults, withLegacyEmergency } from '@okr/cms-section-util';
 
 import { provideImageSourcePicker } from '@okr/content-image-picker-feature';
 
@@ -29,6 +29,7 @@ import { ImageMapEditor } from './imagemap-editor';
 import { VideoEditor } from './video-editor';
 import { SectionPreviewEditor } from './section-preview-editor';
 import { CmsSectionIconPicker } from './section-icon-picker';
+import type { JournalEditContext } from './journal-edit-context';
 
 import { SectionStore } from './section.store';
 import { ContactDetailsService } from './contact-details.service';
@@ -220,15 +221,19 @@ export class SectionEditModal {
   public tagModel = input<string>('');
   /** travel journal: only the change-record fields, no Firestore read (see the class comment) */
   public journalMode = input(false);
+  /** travel journal: what the canvases need besides the section (photo frame text, map, …); undefined outside the journal */
+  public readonly journal = input<JournalEditContext | undefined>(undefined);
+  /** the journal edits this section on the graphical canvas (opensJournalCanvas) instead of the form */
+  protected readonly journalCanvas = computed(() => this.journalMode() && opensJournalCanvas(this.section().type));
   protected readonly allTags = computed(() => this.tagModel() ? this.appStore.getTags(this.tagModel()) : this.tags());
   /** a button section that may be changed is edited in its graphical editor; read-only and in the journal it shows the form */
   protected readonly isButtonEditor = computed(() => this.section().type === 'button' && !this.isReadOnly() && !this.journalMode());
   /** a hero that may be changed is edited in its graphical editor; read-only and in the journal (overlay, cover from the footprint) it shows the form */
-  protected readonly isHeroEditor = computed(() => this.section().type === 'hero' && !this.isReadOnly() && !this.journalMode());
+  protected readonly isHeroEditor = computed(() => this.section().type === 'hero' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
   /** a video section likewise; in the journal it keeps the form, which picks its clips */
   protected readonly isTestimonialEditor = computed(() => this.section().type === 'testimonial' && !this.isReadOnly() && !this.journalMode());
   protected readonly isImageMapEditor = computed(() => this.section().type === 'imagemap' && !this.isReadOnly() && !this.journalMode());
-  protected readonly isVideoEditor = computed(() => this.section().type === 'video' && !this.isReadOnly() && !this.journalMode());
+  protected readonly isVideoEditor = computed(() => this.section().type === 'video' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
   /** a table section likewise: cells typed in place; in the journal and read-only it keeps the form */
   protected readonly isTableEditor = computed(() => this.section().type === 'table' && !this.isReadOnly() && !this.journalMode());
   /** an iframe section too */
@@ -236,7 +241,7 @@ export class SectionEditModal {
   /** a map that may be changed is edited in its graphical editor; read-only and in the journal (centred on the footprint) it shows the form */
   /** a section of PREVIEW_EDITOR_TYPES that may be changed: the preview editor; read-only and in the journal it shows the form */
   protected readonly isPreviewEditor = computed(() => isPreviewEditorType(this.section().type) && !this.isReadOnly() && !this.journalMode());
-  protected readonly isMapEditor = computed(() => this.section().type === 'map' && !this.isReadOnly() && !this.journalMode());
+  protected readonly isMapEditor = computed(() => this.section().type === 'map' && !this.isReadOnly() && (!this.journalMode() || this.journalCanvas()));
   public roles = input.required<CategoryListModel>();
   public states = input.required<CategoryListModel>();
   public readOnly = input(true);
@@ -454,7 +459,10 @@ export class SectionEditModal {
 
   /******************************* actions *************************************** */
   public async save(): Promise<void> {
-    await dismissOverlay(this.modalController, this.formData(), 'confirm');  
+    // the journal records only title, text, feedback and its own properties, and never a display url
+    const edited = this.formData();
+    const result = this.journalMode() && edited ? journalSectionResult(this.section(), edited) : edited;
+    await dismissOverlay(this.modalController, result, 'confirm');
   }
 
   public async cancel(): Promise<void> {

@@ -7,7 +7,8 @@ import {
 
 import type { HeroOverlayText } from '@okr/cms-section-util';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
-import { showImageSlider } from '@okr/shared-ui';
+import { I18nService } from '@okr/shared-i18n';
+import { RouteBaseLayer, RoutePin, showImageSlider } from '@okr/shared-ui';
 import { fill, registerBundledIcons } from '@okr/shared-util-core';
 import { FootprintEditModal, JournalFeedbackAction, JournalSectionSortModal, SortableSection, VideoClip } from '@okr/travel-journal-ui';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
@@ -31,7 +32,7 @@ import { routeBaseLayers } from './journal-base-layers';
 import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectionTrack, JournalTrackPhoto } from './journal-section';
 import { journalSectionPickerInjector, journalTrackPicker } from './journal-section-picker';
 import { JournalStore } from './journal.store';
-import { loadCardSelectModal, loadSectionEditModal } from '@okr/cms-section-feature';
+import { type JournalEditContext, loadCardSelectModal, loadSectionEditModal } from '@okr/cms-section-feature';
 
 /** One section as the story renders it: the change-log view, the CMS model with resolved urls, and what the page adds. */
 interface StorySection {
@@ -168,6 +169,7 @@ export class JournalStoryPage {
   public readonly footprintKey = input.required<string>();
 
   protected readonly editMode = signal(false);
+  private readonly i18nService = inject(I18nService);
   protected readonly menuItems = computed(() => footprintMenu({ native: this.store.native(), canWrite: this.store.canWrite(), editMode: this.editMode() }));
 
   protected async act(action: Promise<unknown>): Promise<void> {
@@ -238,17 +240,25 @@ export class JournalStoryPage {
    */
   private mapOf(model: SectionModel, fp: FootprintView): JournalSectionMap {
     const config = model.properties as unknown as MapConfig;
+    const base = this.mapBase(fp);
+    return {
+      center: base.center, zoom: config.zoom, pins: base.pins, route: config.showRoute ? base.route : [],
+      baseLayers: base.baseLayers, selectedBaseId: config.layer && base.layerIds.includes(config.layer) ? config.layer : base.fallbackBaseId,
+    };
+  }
+
+  /** What a map of this footprint shows whatever its section says: centre, pin, the whole route, the offered layers and the device's own choice. */
+  private mapBase(fp: FootprintView): { center?: [number, number]; pins: RoutePin[]; route: [number, number][]; baseLayers: RouteBaseLayer[]; layerIds: string[]; fallbackBaseId: string } {
     const journalKey = this.journalKey();
     const center: [number, number] | undefined = fp.latitude !== undefined && fp.longitude !== undefined ? [fp.latitude, fp.longitude] : undefined;
     const bbox: Bbox | undefined = center ? [center[1], center[0], center[1], center[0]] : undefined;
     const options = this.store.baseLayerOptionsFor(journalKey, bbox);
-    const selectedBaseId = config.layer && options.some((o) => o.id === config.layer) ? config.layer : this.store.selectedBaseLayerFor(journalKey, bbox);
     const map = this.journalMap();
     const pins = map.pins.filter((p) => p.key === fp.key)
       .map((p) => ({ key: p.key, lat: p.lat, lng: p.lng, label: p.label, thumbnailUrl: this.fileUrl.url(p.imagePath) }));
     return {
-      center, zoom: config.zoom, pins, route: config.showRoute ? map.route : [],
-      baseLayers: routeBaseLayers(options, this.store.i18n), selectedBaseId,
+      center, pins, route: map.route, baseLayers: routeBaseLayers(options, this.store.i18n),
+      layerIds: options.map((o) => o.id), fallbackBaseId: this.store.selectedBaseLayerFor(journalKey, bbox),
     };
   }
 
@@ -284,6 +294,8 @@ export class JournalStoryPage {
   public constructor() {
     registerBundledIcons(JOURNAL_ICONS); // the journal renders its icons offline (spec 1.126)
     void this.store.init();
+    // the section editor's texts, so that its first opening works offline too
+    if (this.store.online()) void this.i18nService.preloadScope('cms/section/feature');
     // the journal on screen is the one the other iPad syncs with (P2P, plan 5)
     effect(() => {
       const journalKey = this.journalKey();
@@ -550,7 +562,7 @@ export class JournalStoryPage {
 
   /** Edits a section as it was shown when the sheet opened; only the fields the author changed are written. */
   private async editSection(opened: SectionView): Promise<void> {
-    const edited = await this.openSectionEditor(sectionModelOf(opened, this.appStore.tenantId()));
+    const edited = await this.openSectionEditor(sectionModelOf(opened, this.appStore.tenantId()), opened);
     if (edited) await this.run(() => this.store.updateSection(opened.key, edited, opened));
   }
 
@@ -560,7 +572,7 @@ export class JournalStoryPage {
    * modal finds it). Roles and states are not shown in journal mode; empty lists keep it offline. Resolves to the
    * edited section, or undefined when the author closed the editor without saving.
    */
-  private async openSectionEditor(section: SectionModel): Promise<SectionModel | undefined> {
+  private async openSectionEditor(section: SectionModel, view?: SectionView): Promise<SectionModel | undefined> {
     const tenantId = this.appStore.tenantId();
     const SectionEditModal = await loadSectionEditModal();
     const modal = await this.modalController.create({
@@ -574,11 +586,32 @@ export class JournalStoryPage {
         states: new CategoryListModel(tenantId),
         readOnly: false,
         journalMode: true,
+        journal: this.editContext(view),
       },
     });
     await modal.present();
     const { data, role } = await modal.onWillDismiss<SectionModel>();
     return role === 'confirm' && data ? data : undefined;
+  }
+
+  /** What the canvases of the section editor need from the story page (JournalEditContext). */
+  private editContext(view: SectionView | undefined): JournalEditContext {
+    const i18n = this.store.i18n;
+    const lead = view ? this.sections().find((item) => item.view.key === view.key && item.lead) : undefined;
+    const chipIcon = lead ? this.weatherChipIcon() : undefined;
+    return {
+      missingPhoto: this.onIpad(1),
+      ...(lead?.overlayText ? { overlayText: lead.overlayText } : {}),
+      ...(chipIcon ? { chipIcon } : {}),
+      map: () => {
+        const fp = this.footprint();
+        const base = fp ? this.mapBase(fp) : undefined;
+        return {
+          center: base?.center, pins: base?.pins ?? [], route: base?.route ?? [], baseLayers: base?.baseLayers ?? [],
+          fallbackBaseId: base?.fallbackBaseId, layerSwitch: i18n.layer_switch(), noPosition: i18n.map_no_position(),
+        };
+      },
+    };
   }
 
   private async confirmDeleteSection(sectionKey: string): Promise<void> {

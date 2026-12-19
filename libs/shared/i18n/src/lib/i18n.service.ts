@@ -158,6 +158,19 @@ export class I18nService {
   }
 
   /**
+   * Loads `<scope>/<active language>` ahead of its first use, so that a screen opened offline later finds it cached.
+   * Never throws and reports nothing: it is a best-effort warm-up, a scope that fails here fails again, and loudly,
+   * when a key of it is translated.
+   */
+  public async preloadScope(scope: string): Promise<void> {
+    try {
+      await firstValueFrom(this.translocoService.load(`${scope}/${this.translocoService.getActiveLang()}`));
+    } catch {
+      // best effort
+    }
+  }
+
+  /**
    * Whether the active language has no text for the key. Unlike translating, it reports nothing to
    * Sentry. False when the scope cannot be loaded: then nothing is known about the key.
    */

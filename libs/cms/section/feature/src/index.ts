@@ -47,3 +47,4 @@ export * from './lib/footer-section';
 export * from './lib/advent-section';
 export * from './lib/hero-section';
 export * from './lib/tiles-section';
+export type { JournalEditContext, JournalMapContext } from './lib/journal-edit-context';

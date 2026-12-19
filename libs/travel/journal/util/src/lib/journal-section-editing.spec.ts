@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+
+import { journalSectionResult, withDisplayUrls } from '@okr/cms-section-util';
+import { IMAGE_CONFIG_SHAPE } from '@okr/shared-models';
+
+import { SectionView } from './journal-view.util';
+import { changedSectionFields, sectionModelOf } from './journal-section.util';
+
+const img = (label: string) => ({ ...IMAGE_CONFIG_SHAPE, label, url: '', altText: `alt ${label}` });
+
+/** `legacy` is a stored property that no editor knows. */
+const stored = {
+  hero: { hero: img('c'), height: 'tall', legacy: 1 },
+  article: { images: [img('a'), img('b')], legacy: 1 },
+  video: { clips: [img('v1'), img('v2')], legacy: 1 },
+  map: { zoom: 7, showRoute: true, legacy: 1 },
+} as const;
+
+const view = (p: Partial<SectionView>): SectionView =>
+  ({ key: 's1', type: 'article', title: 'T', htmlContent: '<p>x</p>', properties: {}, order: 'V', authorKey: 'bruno', hlcs: {}, conflict: false, ...p });
+
+describe('opening and closing a section editor', () => {
+  it.each(['hero', 'article', 'video', 'map'] as const)('opening and closing %s writes nothing', (type) => {
+    const before = view({ type, properties: stored[type] });
+    const opened = sectionModelOf(before, 'scs');
+    const shown = withDisplayUrls(opened, (i) => `file:///${i.label}`);
+    expect(changedSectionFields(before, journalSectionResult(opened, shown))).toEqual({});
+  });
+
+  it.each(['hero', 'article', 'album', 'video', 'map', 'track'] as const)('an edit of title and text in the form is written for %s', (type) => {
+    const before = view({ type, properties: {} });
+    const opened = sectionModelOf(before, 'scs');
+    const edited = { ...opened, title: 'New', content: { ...opened.content, htmlContent: '<p>y</p>' } };
+    expect(changedSectionFields(before, journalSectionResult(opened, edited))).toEqual({ title: 'New', htmlContent: '<p>y</p>' });
+  });
+
+  it('an edited feedback survives', () => {
+    const before = view({ type: 'article' });
+    const opened = sectionModelOf(before, 'scs');
+    const feedback = { comments: false, reactions: true, imageComments: true, imageReactions: true };
+    expect(changedSectionFields(before, journalSectionResult(opened, { ...opened, feedback }))).toEqual({ feedback });
+  });
+});

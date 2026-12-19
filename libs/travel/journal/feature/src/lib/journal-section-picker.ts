@@ -75,6 +75,13 @@ export class JournalSectionPicker implements SectionImagePicker {
     return this.fileUrl.url(this.images().get(image.label)?.path400);
   }
 
+  public displayUrl(image: ImageConfig): string {
+    const path = this.images().get(image.label)?.path2048;
+    // the story page's `isMissing` rule: in the browser a file signed but not in the bucket yet has no url
+    if (!this.store.native() && this.fileUrl.isMissing(path)) return '';
+    return this.fileUrl.url(path);
+  }
+
   /** The stored reference of a journal image (see the class comment). */
   private referenceOf(key: string, kind: 'image' | 'video'): ImageConfig {
     const image = this.images().get(key);

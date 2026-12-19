@@ -16,6 +16,11 @@ export interface SectionImagePicker {
   pick(kind: 'image' | 'video', multiple: boolean, taken?: readonly string[]): Promise<ImageConfig[]>;
   /** A displayable url of an image this picker returned. */
   thumbnailUrl(image: ImageConfig): string;
+  /**
+   * The url a canvas draws the image from: the 2048 px file. '' when that file is not on this device or, in the
+   * browser, not uploaded yet; the caller then shows a placeholder frame.
+   */
+  displayUrl(image: ImageConfig): string;
 }
 
 /**

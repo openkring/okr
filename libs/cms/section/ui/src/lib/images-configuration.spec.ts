@@ -107,7 +107,7 @@ describe('ImagesConfiguration image source', () => {
   });
 
   it('the journal picker keeps precedence over the source picker', async () => {
-    const journal: SectionImagePicker = { pick: vi.fn(async () => [img('j1')]), thumbnailUrl: () => '' };
+    const journal: SectionImagePicker = { pick: vi.fn(async () => [img('j1')]), thumbnailUrl: () => '', displayUrl: () => '' };
     const { cmp, pick } = setup({ multiple: true, journal });
     await cmp.addImages();
     expect(journal.pick).toHaveBeenCalled();

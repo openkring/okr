@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+
+import { ImageConfig, SectionModel, SectionType } from '@okr/shared-models';
+
+import {
+  JOURNAL_GRAPHICAL_EDITORS, journalSectionResult, missingPhotoUrl, opensJournalCanvas, withDisplayUrls, withoutDisplayUrls,
+} from './journal-editor.util';
+
+const img = (label: string): ImageConfig => ({ label, url: '', altText: `alt ${label}` } as unknown as ImageConfig);
+const section = (type: string, properties: Record<string, unknown>, extra: Record<string, unknown> = {}): SectionModel =>
+  ({ okey: 's', type, title: 'T', subTitle: 'sub', content: { htmlContent: '<p>x</p>' }, properties, ...extra }) as unknown as SectionModel;
+const article = (labels: string[]): SectionModel => section('article', { images: labels.map(img) });
+
+const deepFreeze = <T>(value: T): T => {
+  if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+};
+
+describe('JOURNAL_GRAPHICAL_EDITORS', () => {
+  it('is committed empty', () => expect(JOURNAL_GRAPHICAL_EDITORS).toEqual([]));
+});
+
+describe('opensJournalCanvas', () => {
+  it('is closed for every type while the list is empty', () =>
+    expect(['hero', 'article', 'album', 'video', 'map', 'track'].some((t) => opensJournalCanvas(t as SectionType, []))).toBe(false));
+  it('is closed by default', () => expect(opensJournalCanvas('hero')).toBe(false));
+  it('never opens album or track', () => {
+    expect(opensJournalCanvas('album', ['album', 'track'])).toBe(false);
+    expect(opensJournalCanvas('track', ['album', 'track'])).toBe(false);
+  });
+  it('opens a named type only', () => {
+    expect(opensJournalCanvas('hero', ['hero'])).toBe(true);
+    expect(opensJournalCanvas('map', ['hero'])).toBe(false);
+  });
+});
+
+describe('display urls', () => {
+  const sections: [string, SectionModel][] = [
+    ['hero', section('hero', { hero: img('c'), overlay: 'o' })],
+    ['article', article(['a', 'b'])],
+    ['video', section('video', { clips: [img('v1'), img('v2')] })],
+    ['map', section('map', { zoom: 5 })],
+    ['article with blocks', section('article', { blocks: [
+      { id: '1', type: 'image', image: img('a') },
+      { id: '2', type: 'gallery', images: [img('b'), img('c')] },
+      { id: '3', type: 'columns', columns: [{ size: 12, blocks: [{ id: '4', type: 'image', image: img('d') }] }] },
+      { id: '5', type: 'before-after', before: img('e'), after: img('f') },
+    ] })],
+  ];
+  it.each(sections)('filling and removing gives the input: %s', (_name, s) =>
+    expect(withoutDisplayUrls(withDisplayUrls(s, (i) => `file:///${i.label}.jpg`))).toEqual(s));
+  it('fills the url of every reference', () => {
+    const filled = withDisplayUrls(sections[4][1], (i) => `u:${i.label}`);
+    const blocks = (filled.properties as unknown as { blocks: any[] }).blocks;
+    expect(blocks[0].image.url).toBe('u:a');
+    expect(blocks[1].images.map((i: ImageConfig) => i.url)).toEqual(['u:b', 'u:c']);
+    expect(blocks[2].columns[0].blocks[0].image.url).toBe('u:d');
+    expect(blocks[3].after.url).toBe('u:f');
+  });
+  it('leaves a reference without label alone', () => {
+    const s = section('article', { images: [{ ...img(''), url: 'keep' }] });
+    expect(withDisplayUrls(s, () => 'x')).toEqual(s);
+    expect(withoutDisplayUrls(s)).toEqual(s);
+  });
+  it('keeps a photo without a url, in order', () => {
+    const filled = withDisplayUrls(article(['a', 'b', 'c']), (i) => (i.label === 'b' ? missingPhotoUrl('x') : `file:///${i.label}`));
+    expect((filled.properties as unknown as { images: ImageConfig[] }).images.map((i) => i.label)).toEqual(['a', 'b', 'c']);
+  });
+  it('does not mutate', () => {
+    const s = deepFreeze(article(['a']));
+    expect(() => withDisplayUrls(s, () => 'u')).not.toThrow();
+    expect(() => withoutDisplayUrls(s)).not.toThrow();
+  });
+  it('escapes the frame text', () => expect(decodeURIComponent(missingPhotoUrl('<b>&"'))).toContain('&lt;b&gt;&amp;'));
+  it('is an svg data url', () => expect(missingPhotoUrl('x')).toMatch(/^data:image\/svg\+xml/));
+});
+
+describe('journalSectionResult', () => {
+  const opened = section('article', { images: [img('a')], legacy: 1 }, { roleNeeded: 'admin', tags: 't' });
+  it('drops blocks, urls and foreign properties', () => {
+    const edited = { ...opened, subTitle: 'x', properties: { ...opened.properties, blocks: [], cta: {}, images: [{ ...img('a'), url: 'u' }] } };
+    const result = journalSectionResult(opened, edited as unknown as SectionModel);
+    expect(result.subTitle).toBe(opened.subTitle);
+    expect(Object.keys(result.properties as object)).not.toContain('blocks');
+    expect(Object.keys(result.properties as object)).not.toContain('cta');
+    expect(JSON.stringify(result)).not.toContain('"url":"u"');
+  });
+  it('keeps what the form edits: title, text, feedback and the journal properties', () => {
+    const feedback = { comments: false, reactions: true, imageComments: true, imageReactions: true };
+    const edited = { ...opened, title: 'New', content: { htmlContent: '<p>y</p>' }, feedback, properties: { ...opened.properties, images: [img('a'), img('b')] } };
+    const result = journalSectionResult(opened, edited as unknown as SectionModel);
+    expect(result.title).toBe('New');
+    expect(result.content.htmlContent).toBe('<p>y</p>');
+    expect(result.feedback).toEqual(feedback);
+    expect((result.properties as unknown as { images: ImageConfig[] }).images.map((i) => i.label)).toEqual(['a', 'b']);
+  });
+  it.each(['hero', 'article', 'album', 'video', 'map', 'track'])('an edit of title and text is kept for %s', (type) => {
+    const o = section(type, {});
+    const result = journalSectionResult(o, { ...o, title: 'E', content: { htmlContent: 'E' } } as unknown as SectionModel);
+    expect([result.title, result.content.htmlContent]).toEqual(['E', 'E']);
+  });
+  it('keeps a property of the opened section that the journal does not edit', () => {
+    const result = journalSectionResult(opened, { ...opened, properties: { images: [] } } as unknown as SectionModel);
+    expect((result.properties as unknown as Record<string, unknown>)['legacy']).toBe(1);
+    expect((result as unknown as Record<string, unknown>)['roleNeeded']).toBe('admin');
+  });
+});

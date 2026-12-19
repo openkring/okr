@@ -186,4 +186,16 @@ describe('I18nService', () => {
       expect(sentry.reportI18nIssue).not.toHaveBeenCalled();
     });
   });
+  describe('preloadScope', () => {
+    it('loads the scope in the active language', async () => {
+      await service.preloadScope('cms/section/feature');
+      expect(transloco.load).toHaveBeenCalledWith('cms/section/feature/de');
+    });
+
+    it('resolves, and reports nothing, when the load fails', async () => {
+      transloco.load.mockReturnValue(throwError(() => new Error('offline')));
+      await expect(service.preloadScope('cms/section/feature')).resolves.toBeUndefined();
+      expect(sentry.reportI18nIssue).not.toHaveBeenCalled();
+    });
+  });
 });
