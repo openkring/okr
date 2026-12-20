@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { SectionFeedback, TransportMode } from '@okr/shared-models';
-import { JournalSectionType, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
+import { PlannedStop, SectionFeedback, TransportMode } from '@okr/shared-models';
+import { JournalSectionType, PlannedStopState, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
 
@@ -59,9 +59,14 @@ export interface GuestFootprintView {
   transport?: TransportMode;
   /** the writer's avatar storage path (first section's author, else the first journal author), '' without one (1.234) */
   authorAvatar?: string;
+  /** the planned stop this footprint reached (1.234); absent when none, or from an older server */
+  plannedStopKey?: string;
   /** absent from a server older than 1.154 (it sent `blocks`): read as `[]` */
   sections?: GuestSectionView[]; likes: number; liked: boolean; comments: GuestCommentView[];
 }
+/** A planned stop as a guest sees it (1.234): visited / skipped / ahead count published footprints only. */
+export type GuestPlannedStopView = PlannedStop & { state: PlannedStopState };
+
 export interface GuestJournalView {
   /** startDate: StoreDate or '' (absent from an older server) — the first day of the trip for «Tag N» */
   journal: { key: string; title: string; subTitle: string; startDate?: string };
@@ -72,6 +77,8 @@ export interface GuestJournalView {
    * at most 2,000 points. Sent once, only when a map section has `properties.showRoute`; absent from an older server.
    */
   route?: [number, number][];
+  /** The trip plan (1.234), sent whenever the journal has stops; absent without a plan or from an older server. */
+  plan?: GuestPlannedStopView[];
 }
 
 @Injectable({ providedIn: 'root' })
