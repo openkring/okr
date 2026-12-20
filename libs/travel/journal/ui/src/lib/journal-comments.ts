@@ -4,6 +4,7 @@ import { IonButton, IonIcon } from '@ionic/angular';
 import { CommentComposer } from '@okr/comment-ui';
 import { CommentListI18n } from '@okr/comment-util';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { ImgDirective } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { JournalI18n } from '@okr/travel-journal-util';
 
@@ -11,7 +12,11 @@ import { JournalI18n } from '@okr/travel-journal-util';
 export interface JournalCommentSend { text: string; done: (sent: boolean) => void }
 
 /** One comment as the journal shows it — from the iPad's log or from the guest view. */
-export interface JournalCommentItem { key: string; authorName: string; text: string; createdAt: string; mine: boolean }
+export interface JournalCommentItem {
+  key: string; authorName: string; text: string; createdAt: string; mine: boolean;
+  /** the commenter's round profile photo (guest page, 1.234); none on the author's pages */
+  avatarUrl?: string;
+}
 
 /**
  * The comments of a section or image (spec 1.154 §7, plan decision 7): folded behind «💬 n Kommentare», unfolded
@@ -22,7 +27,7 @@ export interface JournalCommentItem { key: string; authorName: string; text: str
 @Component({
   selector: 'okr-journal-comments',
   standalone: true,
-  imports: [IonButton, IonIcon, SvgIconPipe, CommentComposer],
+  imports: [IonButton, IonIcon, SvgIconPipe, CommentComposer, ImgDirective],
   styles: [`
     :host { display: block; }
     .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -31,6 +36,8 @@ export interface JournalCommentItem { key: string; authorName: string; text: str
     .toggle:hover { text-decoration: underline; }
     .comment { padding: 8px 0; border-bottom: 1px solid var(--ion-color-light); }
     .comment .meta { font-size: 0.8rem; color: var(--ion-color-medium); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .comment .who { display: inline-flex; align-items: center; gap: 6px; }
+    .comment .avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex: none; }
     .comment p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     okr-comment-composer { margin-top: 8px; }
   `],
@@ -49,7 +56,7 @@ export interface JournalCommentItem { key: string; authorName: string; text: str
       @for (comment of comments(); track comment.key) {
         <div class="comment">
           <div class="meta">
-            <span>{{ comment.authorName }} · {{ when(comment.createdAt) }}</span>
+            <span class="who">@if (comment.avatarUrl) { <img okrImg class="avatar" [src]="comment.avatarUrl" alt="" /> }{{ comment.authorName }} · {{ when(comment.createdAt) }}</span>
             @if (comment.mine && canWrite()) {
               <ion-button size="small" fill="clear" color="medium" (click)="deleteClicked.emit(comment.key)">{{ i18n().comment_delete() }}</ion-button>
             }

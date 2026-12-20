@@ -160,3 +160,11 @@ export function journalPersonRows(
 export function isEmailShape(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
+
+/**
+ * The guest page's small round profile photo of a writer or commenter (1.234): `path` is the avatar storage path the
+ * `journalGuest` callable sends; without one, the default person image — never initials.
+ */
+export function guestAvatarUrl(path: string | undefined, imgixBaseUrl: string): string {
+  return path ? `${imgixBaseUrl}/${path}?w=64&h=64&fit=crop&crop=faces&auto=format` : `${imgixBaseUrl}/logo/icons/person.svg`;
+}

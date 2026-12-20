@@ -4,13 +4,15 @@ import { ActionSheetController, IonContent, IonHeader, IonSpinner, ModalControll
 
 import { COMMENT_LIST_I18N_KEYS, CommentListI18n } from '@okr/comment-util';
 import { GoogleMapType, GoogleTiles } from '@okr/shared-data-access';
+import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
-import { MapView, RouteMap, RoutePin, showImageSlider } from '@okr/shared-ui';
+import { ImgDirective, MapView, RouteMap, RoutePin, showImageSlider } from '@okr/shared-ui';
+import { JournalCommentItem } from '@okr/travel-journal-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
-import { GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
+import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyStop, flyoverBounds, flyoverTimeline, footprintOverlayText, guestSectionItems, JOURNAL_I18N_KEYS,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyStop, flyoverBounds, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestSectionItems, JOURNAL_I18N_KEYS,
   imageTitle, JournalI18n, parentKeyOf, pickBaseLayer, stopTime, travelStartDate, weatherLine, weatherOf,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
@@ -52,7 +54,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
-  imports: [IonHeader, IonContent, IonSpinner, RouteMap, JournalFeedback, JournalSection],
+  imports: [IonHeader, IonContent, IonSpinner, ImgDirective, RouteMap, JournalFeedback, JournalSection],
   styles: [`
     :host {
       --site-font: var(--okr-site-font, var(--ion-font-family));
@@ -89,7 +91,10 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .story h2 { margin: 24px 0 4px; font-weight: 600; color: var(--site-brand); letter-spacing: -0.01em; }
     .story .facts { color: var(--site-ink-soft); font-size: 0.9rem; margin-bottom: 16px; }
     .block { margin: 16px 0; }
-    .block .by { font-size: 0.8rem; color: var(--site-ink-soft); }
+    .block .by { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--site-ink-soft); }
+    .titled { display: flex; align-items: center; gap: 10px; }
+    .avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; background: var(--site-line, #ddd); }
+    .titled h2, .titled h3 { margin: 0; }
   `],
   template: `
     <ion-header>
@@ -110,12 +115,12 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
       } @else if (selected(); as fp) {
         <div class="story">
           @if (!hasHero()) {
-            <h2>{{ fp.title || i18n.untitled() }}</h2>
+            <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h2>{{ fp.title || i18n.untitled() }}</h2></div>
             <div class="facts">{{ facts(fp) }}</div>
           }
           @for (item of sections(); track item.section.okey) {
             <div class="block">
-              @if (!item.lead && item.authorName) { <div class="by">{{ item.authorName }}</div> }
+              @if (!item.lead) { <div class="by"><img okrImg class="avatar" [src]="avatar(item.authorAvatar)" [alt]="item.authorName" [title]="item.authorName" /></div> }
               <okr-journal-section [section]="item.section" [clips]="item.clips" [overlayText]="item.overlayText" [chipIcon]="item.chipIcon"
                 [notLoaded]="i18n.video_not_loaded()" [imageBadges]="item.badges"
                 [map]="item.map" [track]="item.track" [mapI18n]="mapI18n()"
@@ -141,7 +146,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
             <div class="card" role="button" tabindex="0" (click)="open(fp.key)" (keydown.enter)="open(fp.key)">
               @if (thumbOf(fp); as thumb) { <img class="thumb" [src]="thumb" alt="" /> } @else { <div class="thumb"></div> }
               <div>
-                <h3>{{ fp.title || i18n.untitled() }}</h3>
+                <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
                 <p>{{ facts(fp) }}</p>
                 <p>{{ counts(fp) }}</p>
               </div>
@@ -156,6 +161,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
 })
 export class JournalGuestPage {
   private readonly guestService = inject(JournalGuestService);
+  private readonly appStore = inject(AppStore);
   private readonly route$ = inject(ActivatedRoute);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly toastController = inject(ToastController);
@@ -279,7 +285,10 @@ export class JournalGuestPage {
     feedback: SectionFeedback; thread: FeedbackThread; images: ImageConfig[]; badges: Record<string, string>; image: ImageThread | undefined;
   } {
     const feedback = guest?.feedback ?? NO_FEEDBACK;
-    const imageThread = (image: ImageConfig): FeedbackThread => ({ parentKey: imageParentKey(image), ...(guest?.images?.[image.label] ?? NO_THREAD) });
+    const imageThread = (image: ImageConfig): FeedbackThread => {
+      const thread = guest?.images?.[image.label] ?? NO_THREAD;
+      return { parentKey: imageParentKey(image), reactions: thread.reactions, comments: this.withAvatars(thread.comments) };
+    };
     const sectionKey = section.okey;
     const images = feedback.imageComments || feedback.imageReactions ? sectionImages(section) : [];
     const open = this.openImage();
@@ -287,8 +296,17 @@ export class JournalGuestPage {
       ? { ...imageThread(open.image), title: this.imageName(open.image, open.index) } : undefined;
     return {
       feedback, images, image, badges: imageBadgesOf(images, feedback, imageThread),
-      thread: { parentKey: parentKeyOf({ kind: 'section', id: sectionKey }), reactions: guest?.reactions ?? [], comments: guest?.comments ?? [] },
+      thread: { parentKey: parentKeyOf({ kind: 'section', id: sectionKey }), reactions: guest?.reactions ?? [], comments: this.withAvatars(guest?.comments ?? []) },
     };
+  }
+
+  /** A writer's or commenter's round profile photo (1.234): the default person image when the callable sent none. */
+  protected avatar(path: string | undefined): string {
+    return guestAvatarUrl(path, this.appStore.services.imgixBaseUrl());
+  }
+
+  private withAvatars(comments: GuestCommentView[]): JournalCommentItem[] {
+    return comments.map((c) => ({ ...c, avatarUrl: this.avatar(c.authorAvatar) }));
   }
 
   private imageName(image: ImageConfig, index: number): string {

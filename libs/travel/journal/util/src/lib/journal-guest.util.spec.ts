@@ -3,6 +3,7 @@ import { AvatarInfo, JournalChange } from '@okr/shared-models';
 import { formatHlc, isValidHlc } from './journal-hlc.util';
 import { materialize } from './journal-merge.util';
 import {
+  guestAvatarUrl,
   commentsOf, digestOf, findGuestLink, guestChangeRecord, guestDeviceId, guestLinkState, isEmailShape, journalPersonRows, likeKey, likesOf,
 } from './journal-guest.util';
 import { footprintsOf, publishedFootprintsOf } from './journal-view.util';
@@ -130,5 +131,16 @@ describe('isEmailShape', () => {
 
   it('refuses empty, spaces, a missing @ or a domain without a dot', () => {
     for (const value of ['', 'anna', 'anna@example', 'an na@example.ch', 'a@b@c.ch']) expect(isEmailShape(value)).toBe(false);
+  });
+});
+
+describe('guestAvatarUrl', () => {
+  const base = 'https://img.example.com';
+  it('crops a stored avatar to a small face square', () => {
+    expect(guestAvatarUrl('avatar/p1.jpg', base)).toBe('https://img.example.com/avatar/p1.jpg?w=64&h=64&fit=crop&crop=faces&auto=format');
+  });
+  it('falls back to the default person image, never initials', () => {
+    expect(guestAvatarUrl('', base)).toBe('https://img.example.com/logo/icons/person.svg');
+    expect(guestAvatarUrl(undefined, base)).toBe('https://img.example.com/logo/icons/person.svg');
   });
 });

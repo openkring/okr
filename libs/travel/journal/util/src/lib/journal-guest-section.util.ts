@@ -29,6 +29,8 @@ export interface GuestClip { key: string; poster: string; src?: string }
 /** A guest section ready for `okr-journal-section`: the CMS model with display urls, its clips, and whether it leads. */
 export interface GuestSectionItem {
   section: SectionModel; clips: GuestClip[]; lead: boolean; authorName: string;
+  /** the writer's avatar storage path from the callable (1.234); '' or absent → the default person image */
+  authorAvatar?: string;
   /** track sections only: the track the section shows */
   track?: GuestTrackInput;
 }
@@ -104,11 +106,11 @@ function guestShows(section: SectionModel, clips: GuestClip[], track: GuestTrack
  * are types this build cannot draw.
  */
 export function guestSectionItems(
-  sections: (GuestSectionInput & { authorName: string })[], tenantId: string,
+  sections: (GuestSectionInput & { authorName: string; authorAvatar?: string })[], tenantId: string,
 ): GuestSectionItem[] {
   const known = sections.filter((s) => isJournalSectionType(s.type));
   const firstHero = known.find((s) => s.type === 'hero');
-  const items = known.map((s) => ({ ...guestSectionModelOf(s, tenantId), lead: s === firstHero, authorName: s.authorName }))
+  const items = known.map((s) => ({ ...guestSectionModelOf(s, tenantId), lead: s === firstHero, authorName: s.authorName, authorAvatar: s.authorAvatar }))
     .filter((item) => guestShows(item.section, item.clips, item.track));
   const lead = items.find((item) => item.lead);
   return [...(lead ? [lead] : []), ...items.filter((item) => item !== lead)];
