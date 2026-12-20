@@ -14,14 +14,23 @@ describe('TimelineEditorGate', () => {
     TestBed.configureTestingModule({ providers: [{ provide: FirestoreService, useValue: { readObjectStrict } }] });
   });
 
-  it('is not released yet', () => {
-    expect(TIMELINE_EDITOR_MIN_VERSION).toBeUndefined();
+  it('is released with 7.72.0', () => {
+    expect(TIMELINE_EDITOR_MIN_VERSION).toBe('7.72.0');
   });
 
-  it('stays closed whatever minVersion says, outside trial mode', async () => {
-    readObjectStrict.mockResolvedValue({ minVersion: '99.0.0' });
+  it('opens once minVersion reaches that version', async () => {
+    readObjectStrict.mockResolvedValue({ minVersion: '7.72.0' });
     const gate = TestBed.inject(TimelineEditorGate);
     if (gate.trial) return;   // trial mode (development builds) opens it by design
+    await expect(gate.load()).resolves.toBe(true);
+    await expect(gate.loadMayWrite()).resolves.toBe(true);
+    expect(gate.open()).toBe(true);
+  });
+
+  it('stays closed while minVersion is below it', async () => {
+    readObjectStrict.mockResolvedValue({ minVersion: '7.71.0' });
+    const gate = TestBed.inject(TimelineEditorGate);
+    if (gate.trial) return;
     await expect(gate.load()).resolves.toBe(false);
     await expect(gate.loadMayWrite()).resolves.toBe(false);
     expect(gate.open()).toBe(false);
@@ -44,12 +53,14 @@ describe('TimelineEditorGate', () => {
     });
 
     it('keys on the build, not on a tenant chosen at runtime', async () => {
+      readObjectStrict.mockResolvedValue({ minVersion: '7.71.0' });
       const gate = withEnv({ appId: 'kring', buildId: 'okr' });
       if (gate.trial) return;
       await expect(gate.load()).resolves.toBe(false);
     });
 
-    it('stays closed for another app', async () => {
+    it('stays closed for another app while minVersion is too low', async () => {
+      readObjectStrict.mockResolvedValue({ minVersion: '7.71.0' });
       const gate = withEnv({ appId: 'scs' });
       if (gate.trial) return;
       await expect(gate.load()).resolves.toBe(false);
