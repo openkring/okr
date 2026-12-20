@@ -569,8 +569,8 @@
     "menu": "Reiseplan bearbeiten",
     "add": "Halt hinzufügen",
     "search": "Ort suchen",
-    "offline": "Die Ortssuche braucht Internet. Versuche es wieder, sobald du online bist.",
-    "not_found": "Diesen Ort finden wir nicht. Versuche es mit einer genaueren Angabe.",
+    "offline": "Die Ortssuche braucht Internet. Du kannst den Halt ohne Suche hinzufügen und die Position selbst eingeben.",
+    "not_found": "Diesen Ort finden wir nicht. Versuche es mit einer genaueren Angabe, oder füge ihn ohne Suche hinzu und gib die Position selbst ein.",
     "empty": "Noch kein Halt geplant. Suche einen Ort und füge ihn hinzu.",
     "place": "Ort",
     "from": "Von",
@@ -584,6 +584,12 @@
     "none": "Kein geplanter Halt",
     "date_required": "Gib an, wann du dort ankommst.",
     "end_before_start": "Das Ende liegt vor dem Anfang.",
-    "too_many": "Ein Reiseplan hat höchstens 200 Halte."
+    "too_many": "Ein Reiseplan hat höchstens 200 Halte.",
+    "add_manual": "Ohne Suche hinzufügen",
+    "latitude": "Breitengrad",
+    "longitude": "Längengrad",
+    "position_hint": "In Grad mit Dezimalstellen, Süden und Westen mit Minus, z. B. -64.84 und -62.53.",
+    "latitude_range": "Gib einen Breitengrad zwischen -90 und 90 an.",
+    "longitude_range": "Gib einen Längengrad zwischen -180 und 180 an."
   }
 }

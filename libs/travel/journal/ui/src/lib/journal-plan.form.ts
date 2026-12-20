@@ -6,24 +6,28 @@ import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { PlannedStop, TRANSPORT_MODES, TransportMode } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import {
-  DateInput, DateInputI18n, ErrorNote, StringSelect, StringSelectI18n, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n,
+  DateInput, DateInputI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n,
 } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
-import { JournalI18n, PLAN_NOTE_MAX, PlanFormModel, planValidations, transportLabelsOf } from '@okr/travel-journal-util';
+import {
+  JournalI18n, PLAN_LATITUDE_MAX, PLAN_LONGITUDE_MAX, PLAN_NOTE_MAX, PlanFormModel, planValidations, transportLabelsOf,
+} from '@okr/travel-journal-util';
 
 /** Finds a place by its name; undefined when it is unknown or the search failed. Supplied by the caller (geocoding). */
 export type PlanGeocode = (query: string) => Promise<{ lat: number; lng: number } | undefined>;
 
 /**
- * «Reiseplan bearbeiten» (1.234): the planned stops in travel order. A stop is added by searching its place; each stop
- * has its dates, the transport to get there and a note the guests see. The parent modal saves.
+ * «Reiseplan bearbeiten» (1.234): the planned stops in travel order. A stop is added by searching its place, or — when
+ * the search does not know it (an Antarctic landing site) or is offline — without the search, its position typed in.
+ * Each stop has its position (to correct a wrong hit), its dates, the transport to get there and a note the guests see.
+ * The parent modal saves.
  */
 @Component({
   selector: 'okr-journal-plan-form',
   standalone: true,
   imports: [
-    TextInput, DateInput, StringSelect, TextareaInput, ErrorNote, SvgIconPipe,
+    TextInput, NumberInput, DateInput, StringSelect, TextareaInput, ErrorNote, SvgIconPipe,
     IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonGrid, IonRow, IonCol, IonButton, IonIcon,
   ],
   styles: [`
@@ -31,6 +35,7 @@ export type PlanGeocode = (query: string) => Promise<{ lat: number; lng: number 
     .head { display: flex; align-items: center; gap: 4px; }
     .head ion-card-title { flex: 1; font-size: 1rem; }
     .hint { padding: 0 16px 12px; color: var(--ion-color-medium); font-size: 0.875rem; }
+    .manual { margin: 0 8px 12px; }
   `],
   template: `
     @if (showForm()) {
@@ -53,6 +58,10 @@ export type PlanGeocode = (query: string) => Promise<{ lat: number; lng: number 
             </ion-grid>
             @if (searchError(); as message) {
               <p class="hint" role="status">{{ message }}</p>
+              <ion-button class="manual" fill="clear" size="small" [disabled]="isReadOnly() || !query().trim()" (click)="addManualStop()">
+                <ion-icon slot="start" src="{{ 'add' | svgIcon }}" />
+                {{ i18n().plan_add_manual() }}
+              </ion-button>
             } @else if (stops().length === 0) {
               <p class="hint">{{ i18n().plan_empty() }}</p>
             }
@@ -85,6 +94,18 @@ export type PlanGeocode = (query: string) => Promise<{ lat: number; lng: number 
                   <ion-col size="12" size-md="6">
                     <okr-string-select [i18n]="transportI18n()" [stringList]="transportValues" [labels]="transportLabels()"
                       [selectedString]="stop.transport ?? ''" (selectedStringChange)="onStopChange(i, 'transport', $event)" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                </ion-row>
+                <ion-row>
+                  <ion-col size="12" size-md="6">
+                    <okr-number-input [i18n]="latitudeI18n()" [value]="stop.latitude" (valueChange)="onPositionChange(i, 'latitude', $event)"
+                      [min]="-latitudeMax" [max]="latitudeMax" [showHelper]="true" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="errorsOf(i, 'latitude')" />
+                  </ion-col>
+                  <ion-col size="12" size-md="6">
+                    <okr-number-input [i18n]="longitudeI18n()" [value]="stop.longitude" (valueChange)="onPositionChange(i, 'longitude', $event)"
+                      [min]="-longitudeMax" [max]="longitudeMax" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="errorsOf(i, 'longitude')" />
                   </ion-col>
                 </ion-row>
                 <ion-row>
@@ -132,6 +153,8 @@ export class JournalPlanForm {
   /** the caps the Vest suite enforces */
   protected readonly longNameLength = LONG_NAME_LENGTH;
   protected readonly noteMax = PLAN_NOTE_MAX;
+  protected readonly latitudeMax = PLAN_LATITUDE_MAX;
+  protected readonly longitudeMax = PLAN_LONGITUDE_MAX;
 
   protected readonly query = signal('');
   protected readonly searching = signal(false);
@@ -154,6 +177,10 @@ export class JournalPlanForm {
 
   protected readonly searchI18n = computed(() => ({ name: 'search', label: this.i18n().plan_search(), placeholder: '', helper: '' } as TextInputI18n));
   protected readonly placeI18n = computed(() => ({ name: 'placeName', label: this.i18n().plan_place(), placeholder: '', helper: '' } as TextInputI18n));
+  protected readonly latitudeI18n = computed(() => ({
+    name: 'latitude', label: this.i18n().plan_latitude(), placeholder: '', helper: this.i18n().plan_position_hint(),
+  } as NumberInputI18n));
+  protected readonly longitudeI18n = computed(() => ({ name: 'longitude', label: this.i18n().plan_longitude(), placeholder: '', helper: '' } as NumberInputI18n));
   protected readonly fromI18n = computed(() => ({ name: 'startDate', label: this.i18n().plan_from(), placeholder: '' } as DateInputI18n));
   protected readonly toI18n = computed(() => ({ name: 'endDate', label: this.i18n().plan_to(), placeholder: '' } as DateInputI18n));
   protected readonly transportI18n = computed(() => ({ name: 'transport', label: this.i18n().transport_label(), helper: '' } as StringSelectI18n));
@@ -189,6 +216,19 @@ export class JournalPlanForm {
     }
   }
 
+  /**
+   * Appends the typed place without the search: its position stays empty, so the plan cannot be saved until the author
+   * types it in (the error notes say so). Never a made-up default such as 0/0, which would save a point off Africa.
+   */
+  protected addManualStop(): void {
+    const placeName = this.query().trim();
+    if (!placeName) return;
+    const stop = { key: crypto.randomUUID(), placeName, latitude: null, longitude: null, startDate: '' } as unknown as PlannedStop;
+    this.update((stops) => [...stops, stop]);
+    this.query.set('');
+    this.searchError.set('');
+  }
+
   protected move(index: number, by: -1 | 1): void {
     this.update((stops) => {
       const next = [...stops];
@@ -212,6 +252,11 @@ export class JournalPlanForm {
       else delete next[field];
       return next;
     }));
+  }
+
+  /** An emptied field arrives as null and is kept so: the suite then asks for the value instead of saving a wrong one. */
+  protected onPositionChange(index: number, field: 'latitude' | 'longitude', value: number | null): void {
+    this.update((stops) => stops.map((s, i) => (i === index ? { ...s, [field]: value } as PlannedStop : s)));
   }
 
   private update(change: (stops: PlannedStop[]) => PlannedStop[]): void {

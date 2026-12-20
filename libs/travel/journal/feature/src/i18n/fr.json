@@ -569,8 +569,8 @@
     "menu": "Modifier le plan du voyage",
     "add": "Ajouter une étape",
     "search": "Chercher un lieu",
-    "offline": "La recherche de lieux a besoin d’internet. Réessaie dès que tu es en ligne.",
-    "not_found": "Nous ne trouvons pas ce lieu. Essaie avec un nom plus précis.",
+    "offline": "La recherche de lieux a besoin d'internet. Tu peux ajouter l'étape sans recherche et saisir toi-même sa position.",
+    "not_found": "Nous ne trouvons pas ce lieu. Essaie une indication plus précise, ou ajoute-le sans recherche et saisis toi-même sa position.",
     "empty": "Aucune étape prévue. Cherche un lieu et ajoute-le.",
     "place": "Lieu",
     "from": "Du",
@@ -584,6 +584,12 @@
     "none": "Aucune étape prévue",
     "date_required": "Indique quand tu y arrives.",
     "end_before_start": "La fin est avant le début.",
-    "too_many": "Un plan de voyage a au plus 200 étapes."
+    "too_many": "Un plan de voyage a au plus 200 étapes.",
+    "add_manual": "Ajouter sans recherche",
+    "latitude": "Latitude",
+    "longitude": "Longitude",
+    "position_hint": "En degrés décimaux, sud et ouest avec un moins, p. ex. -64.84 et -62.53.",
+    "latitude_range": "Indique une latitude entre -90 et 90.",
+    "longitude_range": "Indique une longitude entre -180 et 180."
   }
 }

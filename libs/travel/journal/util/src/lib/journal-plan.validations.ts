@@ -3,7 +3,7 @@ import { enforce, omitWhen, staticSuite, test } from 'vest';
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { dateValidations, stringValidations } from '@okr/shared-util-core';
 
-import { PLAN_MAX_STOPS, PLAN_NOTE_MAX } from './journal-plan.util';
+import { isCoordinate, PLAN_LATITUDE_MAX, PLAN_LONGITUDE_MAX, PLAN_MAX_STOPS, PLAN_NOTE_MAX } from './journal-plan.util';
 
 const PFX = '@travel/journal/feature.plan.';
 
@@ -20,6 +20,13 @@ export const planValidations = staticSuite((model: PlanFormModel) => {
   stops.forEach((s, i) => {
     const f = (name: string) => `stops[${i}].${name}`;
     stringValidations(f('placeName'), s.placeName, LONG_NAME_LENGTH, 1, true);
+    // the position is set by the place search or typed in (places the search does not know, a wrong hit)
+    test(f('latitude'), PFX + 'latitude_range', () => {
+      enforce(isCoordinate(s.latitude, PLAN_LATITUDE_MAX)).isTruthy();
+    });
+    test(f('longitude'), PFX + 'longitude_range', () => {
+      enforce(isCoordinate(s.longitude, PLAN_LONGITUDE_MAX)).isTruthy();
+    });
     test(f('startDate'), PFX + 'date_required', () => {
       enforce(s.startDate).isNotEmpty();
     });

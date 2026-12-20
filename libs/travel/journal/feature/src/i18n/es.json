@@ -569,8 +569,8 @@
     "menu": "Editar plan del viaje",
     "add": "Añadir parada",
     "search": "Buscar lugar",
-    "offline": "La búsqueda de lugares necesita internet. Inténtalo de nuevo cuando estés en línea.",
-    "not_found": "No encontramos este lugar. Prueba con un nombre más preciso.",
+    "offline": "La búsqueda de lugares necesita internet. Puedes añadir la parada sin búsqueda e introducir tú la posición.",
+    "not_found": "No encontramos este lugar. Prueba con un nombre más preciso, o añádelo sin búsqueda e introduce tú la posición.",
     "empty": "Aún no hay paradas. Busca un lugar y añádelo.",
     "place": "Lugar",
     "from": "Desde",
@@ -584,6 +584,12 @@
     "none": "Sin parada prevista",
     "date_required": "Indica cuándo llegas allí.",
     "end_before_start": "El final es anterior al inicio.",
-    "too_many": "Un plan de viaje tiene como máximo 200 paradas."
+    "too_many": "Un plan de viaje tiene como máximo 200 paradas.",
+    "add_manual": "Añadir sin búsqueda",
+    "latitude": "Latitud",
+    "longitude": "Longitud",
+    "position_hint": "En grados decimales, sur y oeste con un menos, p. ej. -64.84 y -62.53.",
+    "latitude_range": "Indica una latitud entre -90 y 90.",
+    "longitude_range": "Indica una longitud entre -180 y 180."
   }
 }

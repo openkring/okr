@@ -569,8 +569,8 @@
     "menu": "Edit trip plan",
     "add": "Add stop",
     "search": "Search place",
-    "offline": "Searching for places needs internet. Try again once you are online.",
-    "not_found": "We cannot find this place. Try a more precise name.",
+    "offline": "The place search needs internet. You can add the stop without search and enter the position yourself.",
+    "not_found": "We can't find this place. Try a more precise name, or add it without search and enter the position yourself.",
     "empty": "No stop planned yet. Search for a place and add it.",
     "place": "Place",
     "from": "From",
@@ -584,6 +584,12 @@
     "none": "No planned stop",
     "date_required": "Enter when you arrive there.",
     "end_before_start": "The end is before the start.",
-    "too_many": "A trip plan has at most 200 stops."
+    "too_many": "A trip plan has at most 200 stops.",
+    "add_manual": "Add without search",
+    "latitude": "Latitude",
+    "longitude": "Longitude",
+    "position_hint": "In degrees with decimals, south and west with a minus, e.g. -64.84 and -62.53.",
+    "latitude_range": "Enter a latitude between -90 and 90.",
+    "longitude_range": "Enter a longitude between -180 and 180."
   }
 }

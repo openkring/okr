@@ -17,6 +17,21 @@ describe('planValidations (1.234)', () => {
     expect(r.getErrors('stops[0].placeName').length).toBeGreaterThan(0);
   });
 
+  it('accepts coordinates up to the poles and the date line, rejects them beyond', () => {
+    expect(planValidations({ stops: [stop({ latitude: -90, longitude: 180 })] }).isValid()).toBe(true);
+    expect(planValidations({ stops: [stop({ latitude: 90, longitude: -180 })] }).isValid()).toBe(true);
+    const r = planValidations({ stops: [stop({ latitude: -90.5, longitude: 180.1 })] });
+    expect(r.getErrors('stops[0].latitude').length).toBeGreaterThan(0);
+    expect(r.getErrors('stops[0].longitude').length).toBeGreaterThan(0);
+  });
+
+  it('rejects an emptied or unreadable coordinate (a stop added without the search)', () => {
+    const empty = { latitude: null, longitude: Number.NaN } as unknown as Partial<PlannedStop>;
+    const r = planValidations({ stops: [stop(empty)] });
+    expect(r.getErrors('stops[0].latitude').length).toBeGreaterThan(0);
+    expect(r.getErrors('stops[0].longitude').length).toBeGreaterThan(0);
+  });
+
   it('rejects a stop without a start date or with an invalid one', () => {
     expect(planValidations({ stops: [stop({ startDate: '' })] }).getErrors('stops[0].startDate').length).toBeGreaterThan(0);
     expect(planValidations({ stops: [stop({ startDate: '20271340' })] }).getErrors('stops[0].startDate').length).toBeGreaterThan(0);

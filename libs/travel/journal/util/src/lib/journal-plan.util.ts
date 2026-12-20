@@ -4,6 +4,14 @@ import { PlannedStop, TRANSPORT_MODES, TransportMode } from '@okr/shared-models'
 export const PLAN_NOTE_MAX = 500;
 /** The most stops a plan keeps: an expedition has a few dozen; the cap bounds the journal record. */
 export const PLAN_MAX_STOPS = 200;
+/** The largest latitude / longitude a planned stop may have, in decimal degrees (south and west are negative). */
+export const PLAN_LATITUDE_MAX = 90;
+export const PLAN_LONGITUDE_MAX = 180;
+
+/** True for a finite number within ±limit: an emptied field (null) or a typed «e» (NaN) is not a coordinate. */
+export function isCoordinate(value: unknown, limit: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit;
+}
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

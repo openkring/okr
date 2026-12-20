@@ -569,8 +569,8 @@
     "menu": "Modifica piano di viaggio",
     "add": "Aggiungi tappa",
     "search": "Cerca luogo",
-    "offline": "La ricerca dei luoghi richiede internet. Riprova quando sei online.",
-    "not_found": "Non troviamo questo luogo. Prova con un nome più preciso.",
+    "offline": "La ricerca dei luoghi richiede internet. Puoi aggiungere la tappa senza ricerca e inserire tu la posizione.",
+    "not_found": "Non troviamo questo luogo. Prova con un'indicazione più precisa, oppure aggiungilo senza ricerca e inserisci tu la posizione.",
     "empty": "Nessuna tappa ancora. Cerca un luogo e aggiungilo.",
     "place": "Luogo",
     "from": "Dal",
@@ -584,6 +584,12 @@
     "none": "Nessuna tappa prevista",
     "date_required": "Indica quando arrivi lì.",
     "end_before_start": "La fine è prima dell’inizio.",
-    "too_many": "Un piano di viaggio ha al massimo 200 tappe."
+    "too_many": "Un piano di viaggio ha al massimo 200 tappe.",
+    "add_manual": "Aggiungi senza ricerca",
+    "latitude": "Latitudine",
+    "longitude": "Longitudine",
+    "position_hint": "In gradi decimali, sud e ovest con il meno, p. es. -64.84 e -62.53.",
+    "latitude_range": "Indica una latitudine tra -90 e 90.",
+    "longitude_range": "Indica una longitudine tra -180 e 180."
   }
 }
