@@ -1,9 +1,9 @@
 import { DecimalPipe } from '@angular/common';
-import { AfterViewInit, CUSTOM_ELEMENTS_SCHEMA, Component, OnDestroy, PLATFORM_ID, computed, effect, inject } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, Component, OnDestroy, PLATFORM_ID, computed, effect, inject } from '@angular/core';
 import {
   IonBadge, IonButton, IonButtons, IonContent, IonHeader,
   IonIcon, IonInput, IonItem, IonLabel, IonMenuButton, IonNote,
-  IonTitle, IonToolbar, ModalController
+  IonTitle, IonToolbar, ModalController, ViewDidEnter
 } from '@ionic/angular';
 
 import { ENV, googleMapsKey } from '@okr/shared-config';
@@ -132,7 +132,7 @@ function zoomForBounds(latSpan: number, lngSpan: number): number {
     </ion-content>
   `
 })
-export class FlightTrackerSearch implements AfterViewInit, OnDestroy {
+export class FlightTrackerSearch implements ViewDidEnter, OnDestroy {
   private readonly env = inject(ENV);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly modalController = inject(ModalController);
@@ -153,6 +153,8 @@ export class FlightTrackerSearch implements AfterViewInit, OnDestroy {
   private resizeObserver?: ResizeObserver;
   /** Set on destroy: a map whose create() resolves afterwards must be torn down, not used (BKA-9). */
   private destroyed = false;
+  /** The page can be entered again while it is cached: the map is created only once. */
+  private mapRequested = false;
 
   constructor() {
     effect(() => {
@@ -164,9 +166,19 @@ export class FlightTrackerSearch implements AfterViewInit, OnDestroy {
     });
   }
 
-  async ngAfterViewInit(): Promise<void> {
-    if (isBrowser(this.platformId)) {
-      await this.loadMap().catch(err => console.warn('FlightTrackerSearch: map init failed', err));
+  /**
+   * Not ngAfterViewInit: GoogleMap.create() listens to the page's enter events at once, but builds the
+   * native map only 200ms later. An enter event in between makes the plugin call onDisplay on a map that
+   * does not exist yet, an unhandled "Map not found for provided id." that no catch here can reach (KRING-R).
+   */
+  public async ionViewDidEnter(): Promise<void> {
+    if (this.mapRequested || !isBrowser(this.platformId)) return;
+    this.mapRequested = true;
+    try {
+      await this.loadMap();
+    } catch (err) {
+      console.warn('FlightTrackerSearch: map init failed', err);
+      this.mapRequested = !!this.map; // no map yet: try again on the next enter
     }
   }
 
