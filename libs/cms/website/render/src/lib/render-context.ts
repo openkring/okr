@@ -115,11 +115,21 @@ export interface FolderPageLink {
  * `count` is also a template helper, which wins over the field: write `{{theme.count}}` and, inside
  * `{{#each galleries}}`, `{{this.count}}` — a bare `{{count}}` silently renders 0.
  */
+/** A tile of a theme page. cover: imgix url; url: '/<galleryPath>/<slug>' or, for a sub theme, '/<themePath>/<slug>'. */
+export interface ThemePageTile { slug: string; title: string; count: number; cover: string; url: string; isTheme: boolean }
+
 export interface ThemePageExtra {
-  theme: { slug: string; title: string; lede: string; count: number };
-  /** cover: imgix url; url: '/<galleryPath>/<slug>' */
-  galleries: { slug: string; title: string; count: number; cover: string; url: string }[];
-  /** every other theme, in order */
+  /** galleryCount: all galleries below the theme, its sub themes' included */
+  theme: { slug: string; title: string; lede: string; count: number; galleryCount: number };
+  /** the themes above it, outermost first ([] for a top-level theme): the breadcrumb between «Themen» and it */
+  trail: (FolderPageLink & { slug: string })[];
+  /** its own galleries, in folder order */
+  galleries: ThemePageTile[];
+  /** its sub themes, in folder order */
+  subThemes: ThemePageTile[];
+  /** its galleries and sub themes together, in folder order: the photo wall */
+  tiles: ThemePageTile[];
+  /** the other themes on the same level (same parent theme), in order */
   otherThemes: (FolderPageLink & { slug: string })[];
 }
 
@@ -139,8 +149,10 @@ export interface GalleryPageImage {
  */
 export interface GalleryPageExtra {
   gallery: { slug: string; title: string; lede: string; count: number; images: GalleryPageImage[] };
-  /** absent for a gallery without theme */
+  /** its theme (direct parent); absent for a gallery without theme */
   theme?: FolderPageLink & { slug: string };
+  /** the themes above its theme, outermost first ([] without theme or below a top-level theme) */
+  trail: (FolderPageLink & { slug: string })[];
   /** neighbours within the theme, cyclic; absent without theme or with a single gallery */
   prev?: FolderPageLink;
   next?: FolderPageLink;

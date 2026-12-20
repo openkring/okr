@@ -27,7 +27,7 @@ import {
   planUpload,
 } from '@okr/content-document-util';
 import { type BaseRecord, type LocalFile, PENDING_FOLDER_PREFIX, remoteFingerprint, type SyncAction, type SyncScope, type TreeEntry } from '@okr/content-file-sync-util';
-import { canWriteFolderDirectly, getFolderIndex, inheritMembersMayUpload, newFolderModel } from '@okr/content-folder-util';
+import { canWriteFolderDirectly, getFolderIndex, inheritMembersMayUpload, isAlbumFolderNameRefused, newFolderModel } from '@okr/content-folder-util';
 import type { DocumentModel, FolderModel, UserModel } from '@okr/shared-models';
 import { getDeletePatch, hasRole, resolveMimeType } from '@okr/shared-util-core';
 
@@ -63,6 +63,8 @@ export interface ApplyEnv {
   /** The working base (relPath → record), updated as actions succeed. */
   base: Map<string, BaseRecord>;
   refused: RefusedFile[];
+  /** The album roots of the tenant's websites: folder names below them must be valid page addresses. */
+  albumRoots: string[];
   /** Paths the scan could not read (or symlinks) and everything below them: present but unknown. */
   unknown(relPath: string): boolean;
   /** Paths written by this run (a fresh file has lost its read-only mark). */
@@ -857,6 +859,11 @@ export class Applier {
       this.env.notify(`outside|${relPath}`, DE.sync.outsideGroups(relPath));
       return;
     }
+    if (this.albumNameRefused(nameOf(relPath), parent ? [parent] : [])) {
+      this.env.refused.push({ relPath, hash: '' });
+      this.env.notify(`album|${relPath}`, DE.sync.albumName(relPath));
+      return;
+    }
     const parentFolder = this.folder(parent);
     const model = newFolderModel(this.env.tenantId, nameOf(relPath), parent ? [parent] : [], this.env.me.personKey, inheritMembersMayUpload(parentFolder));
     model.okey = '';
@@ -905,8 +912,8 @@ export class Applier {
 
     let placed = record.relPath; // where the remote has the item after the writes that succeeded
     let placedKey = record.folderKey;
-    const refuse = async (): Promise<void> => {
-      this.env.notify(`move|${newPath}`, DE.sync.moveRolledBack(newPath));
+    const refuse = async (message = DE.sync.moveRolledBack(newPath)): Promise<void> => {
+      this.env.notify(`move|${newPath}`, message);
       if (placed === newPath) return;
       if (!(await this.exists(placed))) {
         await this.renameNoClobber(newPath, placed);
@@ -917,6 +924,11 @@ export class Applier {
         await this.download({ relPath: placed, okey, folderKey: placedKey, kind: 'file' }, false);
       }
     };
+    if (isFolder) {
+      const folder = this.env.folders.get(okey);
+      const parents = move ? (toKey ? [toKey] : []) : folder?.parents;
+      if (folder && this.albumNameRefused(rename?.newName ?? folder.name, parents)) return refuse(DE.sync.albumName(newPath));
+    }
     try {
       if (move) {
         if (this.outsideGroups(toKey) || !(await this.moveRemote(okey, isFolder, move.from, toKey))) return refuse();
@@ -933,6 +945,11 @@ export class Applier {
       if (!(error instanceof RemoteRefusedError)) throw error;
       return refuse();
     }
+  }
+
+  /** A folder with this name and these parents would lie in a website album with a name that is no page address. */
+  private albumNameRefused(name: string, parents: readonly string[] | undefined): boolean {
+    return isAlbumFolderNameRefused(name, parents, this.env.albumRoots, (key) => this.folder(key));
   }
 
   /** The base follows a successful remote move/rename (records below a folder too). */

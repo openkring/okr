@@ -49,8 +49,11 @@ import {
   type MembershipModel,
   type Roles,
   UserCollection,
+  WebsiteCollection,
+  type WebsiteModel,
 } from '@okr/shared-models';
 import { getSystemQuery, getTodayStr, isValidAt } from '@okr/shared-util-core';
+import { albumRootsOf } from '@okr/content-folder-util';
 
 import { DE } from '../i18n/de';
 import type { TenantSession } from './firebase';
@@ -105,6 +108,11 @@ export interface RemoteAdapter {
   groupAdminRenameFolder(groupKey: string, okey: string, name: string): Promise<void>;
   /** The person keys of the group's admins (`GroupModel.admins[].key`); [] when the group is gone. */
   readGroupAdmins(groupKey: string): Promise<string[]>;
+  /**
+   * The album roots of the tenant's websites (`websites/<id>.albumRootKey`): folders below one of them
+   * must have a name that is a valid page address (isValidAlbumFolderName).
+   */
+  readAlbumRoots(): Promise<string[]>;
 }
 
 // ─── pure helpers (unit-tested) ─────────────────────────────────────────────────────────────
@@ -430,6 +438,16 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
       throw toReadError(error, this.healthy);
     }
     return snap.exists() ? groupAdminKeys(snap.data() as Partial<GroupModel>) : [];
+  }
+
+  public async readAlbumRoots(): Promise<string[]> {
+    let snap;
+    try {
+      snap = await getDocsFromServer(query(collection(this.session.db, WebsiteCollection), ...toConstraints(getSystemQuery(this.session.tenantId))));
+    } catch (error) {
+      throw toReadError(error, this.healthy);
+    }
+    return albumRootsOf(snap.docs.map((d) => d.data() as Partial<WebsiteModel>));
   }
 
   public async groupAdminRenameFolder(groupKey: string, okey: string, name: string): Promise<void> {

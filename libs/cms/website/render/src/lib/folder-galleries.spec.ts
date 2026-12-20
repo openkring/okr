@@ -40,6 +40,75 @@ function fixture(): { folders: FolderRow[]; docs: DocRow[] } {
 
 const slugsOf = (xs: { slug: string }[]): string[] => xs.map((x) => x.slug);
 
+describe('buildFolderGalleries three levels', () => {
+  /** natur → {flora(images), afrika → {sambia, tansania}}, plus a 4th level that is ignored */
+  function deepFixture(): { folders: FolderRow[]; docs: DocRow[] } {
+    const folders = [
+      folder('natur', ROOT, { title: 'Natur', sortOrder: 1 }),
+      folder('afrika', 'natur', { title: 'Afrika', sortOrder: 1, coverDocumentKey: 't1' }),
+      folder('flora', 'natur', { title: 'Flora', sortOrder: 2 }),
+      folder('sambia', 'afrika', { title: 'Sambia' }),
+      folder('tansania', 'afrika', { title: 'Tansania' }),
+      folder('too-deep', 'sambia'),
+      folder('usa', ROOT, { title: 'USA', sortOrder: 2 }),
+    ];
+    const docs = [
+      doc('f1', ['flora']), doc('s1', ['sambia']), doc('s2', ['sambia']), doc('t1', ['tansania']),
+      doc('d1', ['too-deep']), doc('own', ['afrika']), doc('u1', ['usa']),
+    ];
+    return { folders, docs };
+  }
+
+  it('turns a second-level folder with galleries into a sub theme', () => {
+    const { folders, docs } = deepFixture();
+    const r = buildFolderGalleries(ROOT, folders, docs);
+    expect(r.problems).toEqual([]);
+    expect(r.top).toEqual([{ kind: 'theme', slug: 'natur' }, { kind: 'gallery', slug: 'usa' }]);
+    expect(slugsOf(r.themes)).toEqual(['natur', 'afrika']);
+    const natur = r.themes[0];
+    const afrika = r.themes[1];
+    expect(natur.gallerySlugs).toEqual(['flora']);
+    expect(natur.subThemeSlugs).toEqual(['afrika']);
+    expect(natur.parentSlug).toBeUndefined();
+    expect(natur.count).toBe(4);
+    expect(afrika.parentSlug).toBe('natur');
+    expect(afrika.gallerySlugs).toEqual(['sambia', 'tansania']);
+    expect(afrika.subThemeSlugs).toEqual([]);
+    expect(afrika.count).toBe(3);
+    expect(afrika.cover).toBe('tenant/bka/album/abcd1234-t1.jpg');
+    // depth-first in folder order: afrika's galleries before flora
+    expect(slugsOf(r.galleries)).toEqual(['sambia', 'tansania', 'flora', 'usa']);
+    expect(r.galleries.find((g) => g.slug === 'sambia')!.themeSlug).toBe('afrika');
+    expect(r.galleries.find((g) => g.slug === 'flora')!.themeSlug).toBe('natur');
+  });
+
+  it('ignores the fourth level and a sub theme\'s own images', () => {
+    const { folders, docs } = deepFixture();
+    const r = buildFolderGalleries(ROOT, folders, docs);
+    expect(r.galleries.find((g) => g.slug === 'too-deep')).toBeUndefined();
+    expect(r.galleries.find((g) => g.slug === 'sambia')!.count).toBe(2);
+    expect(r.galleries.flatMap((g) => g.images).some((i) => i.path.includes('own'))).toBe(false);
+  });
+
+  it('a third-level folder is always a gallery, and a sub theme without galleries is dropped', () => {
+    const { folders, docs } = deepFixture();
+    const r = buildFolderGalleries(ROOT, folders, docs.filter((d) => !['s1', 's2', 't1'].includes(d.okey)));
+    expect(slugsOf(r.themes)).toEqual(['natur']);
+    // afrika keeps its own image only: no gallery below it, so it is a gallery of natur
+    expect(r.themes[0].gallerySlugs).toEqual(['afrika', 'flora']);
+  });
+
+  it('reports a bad name of a sub theme and drops it with its galleries', () => {
+    const { folders, docs } = deepFixture();
+    folders.find((f) => f.okey === 'afrika')!.name = 'af_rika';
+    const r = buildFolderGalleries(ROOT, folders, docs);
+    expect(r.problems).toEqual([{ code: 'folderSlugInvalid', detail: 'af_rika' }]);
+    expect(slugsOf(r.themes)).toEqual(['natur']);
+    expect(r.themes[0].subThemeSlugs).toEqual([]);
+    expect(slugsOf(r.galleries)).toEqual(['flora', 'usa']);
+  });
+});
+
 describe('buildFolderGalleries', () => {
   it('builds themes and galleries in sortOrder, title, name order', () => {
     const { folders, docs } = fixture();
@@ -107,9 +176,10 @@ describe('buildFolderGalleries', () => {
       folder('foreign-top', 'other-root'),
       folder('foreign-sub', 'foreign-top'),
       folder('deep', 'flora'),
+      folder('deeper', 'deep'),
     );
     docs.push(
-      doc('x1', ['archived']), doc('x2', ['under-archived']), doc('x3', ['foreign-top']), doc('x4', ['foreign-sub']), doc('x5', ['deep']),
+      doc('x1', ['archived']), doc('x2', ['under-archived']), doc('x3', ['foreign-top']), doc('x4', ['foreign-sub']), doc('x5', ['deeper']),
       doc('pdf', ['usa'], { fullPath: 'tenant/bka/album/report.pdf', mimeType: 'application/pdf' }),
       doc('video', ['usa'], { fullPath: 'tenant/bka/album/clip.mp4', mimeType: 'video/mp4' }),
       doc('gone', ['usa'], { isArchived: true }),

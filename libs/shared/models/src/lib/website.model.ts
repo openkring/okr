@@ -37,6 +37,12 @@ export class WebsiteModel implements OkrModel {
    * template's own (columns, buttons, social row, bottom links, background). Absent or '' = the template footer.
    */
   public footerSectionKey?: string;
+  /**
+   * The folder whose sub folders the website publishes as themes and galleries (spec bka-website-cms §5.1).
+   * Wins over the template manifest's `folderGalleries.root`; the app and file-sync refuse folder names in this
+   * tree that are no valid page address. Absent or '' = the manifest's root, and no name check.
+   */
+  public albumRootKey?: string;
   public homePageKey = ''; // page rendered at '/'
   public lastPublishedAt?: string; // ISO, written by publish
   public lastPublishedBy?: string; // personKey

@@ -636,8 +636,8 @@ describe('renderSite with folder galleries (manifest.folderGalleries, spec bka-w
     const { files, problems } = renderSite(i);
     expect(problems).toEqual([]);
     const theme = fileOf(files, 'thema/natur.html') ?? '';
-    expect(theme).toContain('<p id="theme">slug;title;lede;count;</p>');
-    expect(theme.match(/<p class="gk">[^<]*<\/p>/g)).toEqual(Array(3).fill('<p class="gk">slug;title;count;cover;url;</p>'));
+    expect(theme).toContain('<p id="theme">slug;title;lede;count;galleryCount;</p>');
+    expect(theme.match(/<p class="gk">[^<]*<\/p>/g)).toEqual(Array(3).fill('<p class="gk">slug;title;count;cover;url;isTheme;</p>'));
     expect(theme.match(/<p class="ok">[^<]*<\/p>/g)).toEqual(['<p class="ok">slug;title;url;</p>']);
     const gallery = fileOf(files, 'galerie/flora.html') ?? '';
     expect(gallery).toContain('<p id="gallery">slug;title;lede;count;images;</p>');

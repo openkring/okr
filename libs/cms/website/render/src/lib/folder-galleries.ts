@@ -2,9 +2,10 @@
  * Folder galleries (spec 2026-12-12 bka-website-cms §5.1): themes and galleries of a public website, built from
  * the album folder tree. Pure — the publish run loads the rows, the renderer draws the pages.
  *
- * Structure: depth 1 under `root` = top level, depth 2 = sub folder, deeper is ignored. A gallery is a folder with
- * at least one image; a theme is a top-level folder with at least one gallery sub folder (its own images are
- * ignored); a top-level folder with images and no gallery sub folder is a gallery without theme.
+ * Structure: up to MAX_FOLDER_DEPTH (3) levels below `root`, deeper is ignored. A folder at depth 1 or 2 with at
+ * least one sub folder that yields a gallery is a theme (its own images are ignored); its sub folders become its
+ * galleries and sub themes. Any other folder with at least one image is a gallery: below a theme it belongs to that
+ * theme, at the top level it is a gallery without theme. Example: Natur (theme) → Afrika (sub theme) → Sambia.
  */
 
 /** A `folders` row, coalesced by the loader. `parents` holds the direct parent only. */
@@ -51,7 +52,7 @@ export interface PublicGallery {
   /** storage path */
   cover: string;
   images: FolderGalleryImage[];
-  /** absent for a gallery without theme */
+  /** the theme it belongs to (its direct parent); absent for a gallery without theme */
   themeSlug?: string;
 }
 
@@ -59,11 +60,16 @@ export interface PublicTheme {
   slug: string;
   title: string;
   lede: string;
-  /** sum over its galleries */
+  /** sum over all galleries below it, its sub themes' included */
   count: number;
   /** storage path */
   cover: string;
+  /** its own galleries, in folder order */
   gallerySlugs: string[];
+  /** its sub themes, in folder order (only a top-level theme has any) */
+  subThemeSlugs: string[];
+  /** the theme it lies in; absent for a top-level theme */
+  parentSlug?: string;
 }
 
 export interface FolderGalleryProblem {
@@ -73,6 +79,7 @@ export interface FolderGalleryProblem {
 }
 
 export interface FolderGalleries {
+  /** a theme, then its sub themes, in home order */
   themes: PublicTheme[];
   /** in home order, a theme's galleries in their order after it */
   galleries: PublicGallery[];
@@ -98,7 +105,11 @@ export function renderImageMimeType(path: string, declaredMimeType: string | und
   return IMAGE_EXTENSION_MIMETYPES[ext] ?? '';
 }
 
+// Twin of ALBUM_FOLDER_NAME_PATTERN (@okr/content-folder-util, album-folder-name.util.ts), which the app and
+// file-sync apply to folder names below the album root (lower-cased here); change both together.
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
+/** How many folder levels below the album root take part: theme → sub theme → gallery. */
+export const MAX_FOLDER_DEPTH = 3;
 const UPLOAD_PREFIX = /^[0-9a-z]{8}-/;
 /** A title that is really a file name (`fauna01.jpg`) is never shown. */
 const FILE_NAME_TITLE = /\.(jpe?g|png|webp|gif|tiff?|bmp|heic|heif|avif|svg)$/i;
@@ -156,7 +167,7 @@ function toImage(d: DocRow): FolderGalleryImage {
 }
 
 /**
- * Depth of a folder below `root` (1 = top level, 2 = sub folder), walking the direct-parent chain through live
+ * Depth of a folder below `root` (1 = top level, 2 = sub folder, …), walking the direct-parent chain through live
  * (not archived) folders only; undefined when the chain does not reach `root` (foreign root, archived ancestor, cycle).
  */
 function depthUnder(root: string, f: FolderRow, live: Map<string, FolderRow>): number | undefined {
@@ -195,18 +206,16 @@ export function buildFolderGalleries(root: string, folders: FolderRow[], docs: D
   }
   for (const list of imagesOf.values()) list.sort(byFileName);
 
-  const tops: FolderRow[] = [];
-  const subsOf = new Map<string, FolderRow[]>();
+  const childrenOf = new Map<string, FolderRow[]>();
   for (const f of live.values()) {
     const depth = depthUnder(root, f, live);
-    if (depth === 1) tops.push(f);
-    else if (depth === 2) {
-      const list = subsOf.get(f.parents[0]);
-      if (list) list.push(f);
-      else subsOf.set(f.parents[0], [f]);
-    }
+    if (depth === undefined || depth > MAX_FOLDER_DEPTH) continue;
+    const list = childrenOf.get(f.parents[0]);
+    if (list) list.push(f);
+    else childrenOf.set(f.parents[0], [f]);
   }
-  tops.sort(byFolderOrder);
+  for (const list of childrenOf.values()) list.sort(byFolderOrder);
+  const tops = childrenOf.get(root) ?? [];
 
   const hasImages = (f: FolderRow): boolean => (imagesOf.get(f.okey)?.length ?? 0) > 0;
   const validSlug = (f: FolderRow): string | undefined => {
@@ -247,37 +256,57 @@ export function buildFolderGalleries(root: string, folders: FolderRow[], docs: D
     };
   };
 
+  /** Whether the folder at this depth would publish anything: images of its own, or a sub folder that does. */
+  const yields = (f: FolderRow, depth: number): boolean =>
+    hasImages(f) || (depth < MAX_FOLDER_DEPTH && (childrenOf.get(f.okey) ?? []).some((c) => yields(c, depth + 1)));
+
+  type Built =
+    | { kind: 'gallery'; gallery: PublicGallery; images: DocRow[] }
+    | { kind: 'theme'; theme: PublicTheme; themes: PublicTheme[]; galleries: PublicGallery[]; images: DocRow[] };
+
+  const build = (f: FolderRow, depth: number, parentSlug?: string): Built | undefined => {
+    const kids = depth < MAX_FOLDER_DEPTH ? (childrenOf.get(f.okey) ?? []).filter((c) => yields(c, depth + 1)) : [];
+    if (kids.length === 0) {
+      if (!hasImages(f)) return undefined;
+      const g = gallery(f, parentSlug);
+      return g ? { kind: 'gallery', gallery: g, images: imagesOf.get(f.okey) ?? [] } : undefined;
+    }
+    const slug = validSlug(f);
+    const themeOk = slug !== undefined && !taken('theme', slug, f, themeOwners);
+    // the sub folders are built even under a refused theme, so their own problems are reported too
+    const built = kids.map((c) => build(c, depth + 1, slug)).filter((b): b is Built => b !== undefined);
+    if (!themeOk || slug === undefined || built.length === 0) return undefined;
+    const subtreeGalleries = built.flatMap((b) => (b.kind === 'gallery' ? [b.gallery] : b.galleries));
+    const images = built.flatMap((b) => b.images);
+    // the cover must be an image of one of the theme's built galleries; else the first image of the first one
+    const coverDoc = images.find((d) => d.okey === f.coverDocumentKey);
+    const theme: PublicTheme = {
+      slug, title: displayTitle(f), lede: f.description,
+      count: subtreeGalleries.reduce((n, g) => n + g.count, 0),
+      cover: coverDoc ? coverDoc.fullPath : images[0].fullPath,
+      gallerySlugs: built.flatMap((b) => (b.kind === 'gallery' ? [b.gallery.slug] : [])),
+      subThemeSlugs: built.flatMap((b) => (b.kind === 'theme' ? [b.theme.slug] : [])),
+      ...(parentSlug !== undefined ? { parentSlug } : {}),
+    };
+    return {
+      kind: 'theme', theme, galleries: subtreeGalleries, images,
+      themes: [theme, ...built.flatMap((b) => (b.kind === 'theme' ? b.themes : []))],
+    };
+  };
+
   const themes: PublicTheme[] = [];
   const galleries: PublicGallery[] = [];
   const top: FolderGalleries['top'] = [];
-
   for (const f of tops) {
-    const subs = (subsOf.get(f.okey) ?? []).filter(hasImages).sort(byFolderOrder);
-    if (subs.length > 0) {
-      const slug = validSlug(f);
-      const themeOk = slug !== undefined && !taken('theme', slug, f, themeOwners);
-      const builtWithFolder = subs
-        .map((s) => ({ folder: s, g: gallery(s, slug) }))
-        .filter((x): x is { folder: FolderRow; g: PublicGallery } => x.g !== undefined);
-      const built = builtWithFolder.map((x) => x.g);
-      if (!themeOk || slug === undefined || built.length === 0) continue;
-      // the cover must be an image of one of the theme's built galleries; else the first image of the first one
-      const coverDoc = builtWithFolder
-        .flatMap((x) => imagesOf.get(x.folder.okey) ?? [])
-        .find((d) => d.okey === f.coverDocumentKey);
-      themes.push({
-        slug, title: displayTitle(f), lede: f.description,
-        count: built.reduce((n, g) => n + g.count, 0),
-        cover: coverDoc ? coverDoc.fullPath : built[0].images[0].path,
-        gallerySlugs: built.map((g) => g.slug),
-      });
-      galleries.push(...built);
-      top.push({ kind: 'theme', slug });
-    } else if (hasImages(f)) {
-      const g = gallery(f);
-      if (!g) continue;
-      galleries.push(g);
-      top.push({ kind: 'gallery', slug: g.slug });
+    const b = build(f, 1);
+    if (!b) continue;
+    if (b.kind === 'theme') {
+      themes.push(...b.themes);
+      galleries.push(...b.galleries);
+      top.push({ kind: 'theme', slug: b.theme.slug });
+    } else {
+      galleries.push(b.gallery);
+      top.push({ kind: 'gallery', slug: b.gallery.slug });
     }
   }
 

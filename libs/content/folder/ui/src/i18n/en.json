@@ -2,7 +2,8 @@
   "name": {
     "label": "Name",
     "placeholder": "Enter name",
-    "helper": "Internal name of the folder."
+    "helper": "Internal name of the folder.",
+    "albumName": "In the album only letters a–z, digits and hyphens are allowed (no _, no spaces, no accented letters), because the name becomes the address on the website."
   },
   "title": {
     "label": "Title",

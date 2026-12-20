@@ -29,6 +29,8 @@ export class FakeRemoteAdapter implements RemoteAdapter {
   public readonly docs = new Map<string, DocumentModel>();
   public readonly blobs = new Map<string, Buffer>();
   public readonly groupAdmins = new Map<string, string[]>();
+  /** What `readAlbumRoots` returns. */
+  public albumRoots: string[] = [];
   public groups: GroupRef[] = [];
   /** What a server read of the memberships returns; defaults to `groups`. */
   public serverGroups?: GroupRef[];
@@ -225,5 +227,10 @@ export class FakeRemoteAdapter implements RemoteAdapter {
   public async readGroupAdmins(groupKey: string): Promise<string[]> {
     this.check();
     return [...(this.groupAdmins.get(groupKey) ?? [])];
+  }
+
+  public async readAlbumRoots(): Promise<string[]> {
+    this.check();
+    return [...this.albumRoots];
   }
 }

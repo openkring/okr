@@ -2,7 +2,8 @@
   "name": {
     "label": "Nome",
     "placeholder": "Inserire il nome",
-    "helper": "Nome interno della cartella."
+    "helper": "Nome interno della cartella.",
+    "albumName": "Nell’album sono ammessi solo lettere a–z, cifre e trattini (niente _, spazi o lettere accentate), perché il nome diventa l’indirizzo sul sito web."
   },
   "title": {
     "label": "Titolo",

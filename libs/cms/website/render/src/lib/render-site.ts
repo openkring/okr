@@ -325,10 +325,19 @@ function folderGalleryPagesOf(input: RenderInput, compiled: Compiled, languages:
     ok = false;
   }
   const rows = input.folders ?? { folders: [], docs: [] };
-  const fg = buildFolderGalleries(manifest.root, rows.folders, rows.docs, manifest.ownerKeys);
+  const fg = buildFolderGalleries(albumRootOf(input.site, manifest), rows.folders, rows.docs, manifest.ownerKeys);
   problems.push(...fg.problems);
   if (!ok || fg.problems.length > 0) return { pages: [], tiles: [] };
   return { pages: folderGalleryPages(fg, manifest, input.imageUrl), tiles: folderTileItems(fg, manifest) };
+}
+
+/**
+ * The folder whose tree the site publishes: the site's own `albumRootKey` (set in the app, read by the app and
+ * file-sync for the folder name rule) wins over the template manifest's `folderGalleries.root`.
+ */
+export function albumRootOf(site: Pick<WebsiteModel, 'albumRootKey'>, manifest: { root: string }): string {
+  const own = typeof site.albumRootKey === 'string' ? site.albumRootKey.trim() : '';
+  return own && !/[/\s]/.test(own) ? own : manifest.root;
 }
 
 export function renderSite(input: RenderInput): RenderResult {

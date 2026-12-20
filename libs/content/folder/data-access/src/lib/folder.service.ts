@@ -1,14 +1,15 @@
 import { Injectable, inject } from '@angular/core';
+import { ToastController } from '@ionic/angular';
 import { deleteField } from 'firebase/firestore';
 import { Observable, firstValueFrom, map } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { FolderCollection, FolderModel, UserModel } from '@okr/shared-models';
+import { FolderCollection, FolderModel, UserModel, WebsiteCollection, WebsiteModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
 
-import { clearedFolderFields, getFolderIndex, newFolderModel } from '@okr/content-folder-util';
+import { albumRootsOf, clearedFolderFields, FOLDER_ALBUM_NAME_ERROR, getFolderIndex, isInAlbumTree, isValidAlbumFolderName, newFolderModel } from '@okr/content-folder-util';
 import { ActivityService } from '@okr/activity-data-access';
 import { GroupContentService } from '@okr/subject-group-data-access';
 import { PFX } from './scope';
@@ -22,7 +23,9 @@ export class FolderService {
   private readonly groupContentService = inject(GroupContentService);
   private readonly firestoreService = inject(FirestoreService);
   private readonly i18nService = inject(I18nService);
+  private readonly toastController = inject(ToastController);
   private readonly i18n = this.i18nService.translateAll({
+    albumName_error: FOLDER_ALBUM_NAME_ERROR,
     create_conf:  PFX + 'create.conf',
     create_error: PFX + 'create.error',
     update_conf:  PFX + 'update.conf',
@@ -34,6 +37,7 @@ export class FolderService {
 
   /*-------------------------- CRUD operations --------------------------------*/
   public async create(folder: FolderModel, currentUser?: UserModel): Promise<string | undefined> {
+    if (await this.refuseAlbumName(folder)) return undefined;
     folder.index = getFolderIndex(folder);
     const key = await this.firestoreService.createModel<FolderModel>(FolderCollection, folder, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     void this.activityService.log('folder', 'create', currentUser, `${key}:${folder.name}`);
@@ -45,6 +49,7 @@ export class FolderService {
   }
 
   public async update(folder: FolderModel, currentUser?: UserModel): Promise<string | undefined> {
+    if (await this.refuseAlbumName(folder)) return undefined;
     folder.index = getFolderIndex(folder);
     const key = await this.firestoreService.updateModel<FolderModel>(FolderCollection, folder, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     // updateModel merges and drops undefined fields: a cleared optional field (sortOrder = empty =
@@ -87,6 +92,7 @@ export class FolderService {
    * @param currentUser the acting group admin (for the activity log)
    */
   public async updateAsGroupAdmin(folder: FolderModel, groupKey: string, currentUser?: UserModel): Promise<void> {
+    if (await this.refuseAlbumName(folder)) return;
     const ok = await this.groupContentService.updateFolderAsGroupAdmin(groupKey, folder.okey, {
       name: folder.name,
       title: folder.title,
@@ -116,6 +122,37 @@ export class FolderService {
       'folder', groupKey, folder.okey, this.i18n.delete_conf(), this.i18n.delete_error());
     if (!ok) return;
     void this.activityService.log('folder', 'delete', currentUser, payload);
+  }
+
+  /*-------------------------- ALBUM NAMES --------------------------------*/
+  /**
+   * The album roots of the tenant's websites (`websites/<id>.albumRootKey`): the folders whose trees the
+   * website publishes, where a folder name becomes a page address.
+   */
+  public async albumRoots(): Promise<string[]> {
+    const sites = await firstValueFrom(this.firestoreService.searchData<WebsiteModel>(WebsiteCollection, getSystemQuery(this.tenantId), 'name', 'asc'));
+    return albumRootsOf(sites ?? []);
+  }
+
+  /** Whether a folder with these parents lies inside a website album tree (its name must then be a valid address). */
+  public async isInAlbum(parents: readonly string[] | undefined): Promise<boolean> {
+    if (!parents?.length) return false;
+    const roots = await this.albumRoots();
+    if (roots.length === 0) return false;
+    const folders = new Map((await firstValueFrom(this.list())).map((f) => [f.okey, f]));
+    return isInAlbumTree(parents, roots, (key) => folders.get(key));
+  }
+
+  /**
+   * Every folder save of the app passes here (modal, name prompts, group-admin rename): a name inside a website
+   * album that is no valid page address (`safari_sambia`) is refused with a toast. The modal shows the same rule
+   * as a form error first (folderValidations, inAlbum).
+   */
+  private async refuseAlbumName(folder: FolderModel): Promise<boolean> {
+    if (isValidAlbumFolderName(folder.name) || !(await this.isInAlbum(folder.parents))) return false;
+    const toast = await this.toastController.create({ message: this.i18n.albumName_error(), duration: 5000, color: 'danger' });
+    await toast.present();
+    return true;
   }
 
   /*-------------------------- LIST / QUERY --------------------------------*/

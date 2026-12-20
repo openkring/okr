@@ -731,6 +731,49 @@ describe('moving folders', () => {
     expect(has('asien')).toBe(false);
   });
 
+  describe('folders in a website album', () => {
+    beforeEach(() => {
+      remote.albumRoots = ['f-album'];
+      remote.putFolder(folder('f-album', 'album', []));
+      remote.putFolder(folder('f-natur', 'natur', ['f-album']));
+      remote.putFolder(folder('f-other', 'other', []));
+    });
+
+    it('a new folder with an underscore in the album is not created, a valid one is', async () => {
+      const sync = await started();
+      mkdirSync(path.join(root, 'album/natur/safari_sambia'));
+      mkdirSync(path.join(root, 'album/natur/safari-sambia'));
+      mkdirSync(path.join(root, 'other/a_b'));
+      settle();
+      await sync.reconcileNow();
+      const names = [...remote.folders.values()].map((f) => f.name);
+      expect(names).toContain('safari-sambia');
+      expect(names).toContain('a_b');
+      expect(names).not.toContain('safari_sambia');
+      expect(notes.some((n) => n[1] === DE.sync.albumName('album/natur/safari_sambia'))).toBe(true);
+    });
+
+    it('renaming an album folder to an invalid name rolls it back', async () => {
+      remote.putDoc(doc('n', 'N', ['f-natur']), 'n');
+      const sync = await started();
+      await move(sync, 'album/natur', 'album/na_tur');
+      expect(remote.folders.get('f-natur')?.name).toBe('natur');
+      expect(has('album/natur/N.txt')).toBe(true);
+      expect(has('album/na_tur')).toBe(false);
+      expect(notes.some((n) => n[1] === DE.sync.albumName('album/na_tur'))).toBe(true);
+    });
+
+    it('moving a folder with an invalid name into the album rolls it back', async () => {
+      remote.putFolder(folder('f-bad', 'a_b', ['f-other']));
+      remote.putDoc(doc('b', 'B', ['f-bad']), 'b');
+      const sync = await started();
+      await move(sync, 'other/a_b', 'album/a_b');
+      expect(remote.folders.get('f-bad')?.parents).toEqual(['f-other']);
+      expect(has('other/a_b/B.txt')).toBe(true);
+      expect(has('album/a_b')).toBe(false);
+    });
+  });
+
   it('a folder with a second parent stays where it was moved to, and keeps the second parent', async () => {
     remote.putFolder(folder('f-a', 'a', []));
     remote.putFolder(folder('f-b', 'b', []));

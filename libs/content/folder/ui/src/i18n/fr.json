@@ -2,7 +2,8 @@
   "name": {
     "label": "Nom",
     "placeholder": "Saisir le nom",
-    "helper": "Nom interne du dossier."
+    "helper": "Nom interne du dossier.",
+    "albumName": "Dans l’album, seuls les lettres a–z, les chiffres et les traits d’union sont autorisés (pas de _, pas d’espace, pas d’accents), car le nom devient l’adresse sur le site web."
   },
   "title": {
     "label": "Titre",

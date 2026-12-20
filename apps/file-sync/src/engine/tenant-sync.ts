@@ -390,6 +390,7 @@ export class TenantSync {
 
     for (const a of actions) this.options.log?.(describeAction(a));
     const env = this.env(state, me, user, scope, folders, docs, entries, scan, unknown);
+    if (actions.some((a) => a.op === 'createFolder' || a.op === 'moveRemote' || a.op === 'renameRemote')) env.albumRoots = await this.remote.readAlbumRoots();
     const applier = new Applier(env);
     try {
       await applier.applyAll(actions);
@@ -507,6 +508,7 @@ export class TenantSync {
       docs: new Map(docs.map((d) => [d.okey, d])),
       base: new Map(state.base.map((b) => [b.relPath, b])),
       refused: state.refused ?? [],
+      albumRoots: [],
       written: new Set(),
       today: getTodayStr(),
       now: this.now,

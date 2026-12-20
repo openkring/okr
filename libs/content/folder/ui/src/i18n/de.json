@@ -2,7 +2,8 @@
   "name": {
     "label": "Name",
     "placeholder": "Name eingeben",
-    "helper": "Interner Name des Ordners."
+    "helper": "Interner Name des Ordners.",
+    "albumName": "Im Album erlaubt: nur Buchstaben a–z, Ziffern und Bindestriche (kein _, kein Leerzeichen, keine Umlaute), denn der Name wird zur Adresse auf der Website."
   },
   "title": {
     "label": "Titel",

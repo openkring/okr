@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
 import { IonContent, ModalController } from '@ionic/angular';
 
 import { FolderModel, UserModel } from '@okr/shared-models';
@@ -7,6 +7,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
+import { FolderService } from '@okr/content-folder-data-access';
 import { FolderForm } from '@okr/content-folder-ui';
 import { FOLDER_I18N_KEYS, FolderI18n } from '@okr/content-folder-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -32,6 +33,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
           [showForm]="showForm()"
           [readOnly]="isReadOnly()"
           [i18n]="i18n"
+          [inAlbum]="inAlbum()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
         />
@@ -43,6 +45,7 @@ export class FolderEditModal {
   private readonly modalController = inject(ModalController);
   protected readonly i18n = inject(I18nService).translateAll(FOLDER_I18N_KEYS) as FolderI18n;
   protected readonly appStore = inject(AppStore);
+  private readonly folderService = inject(FolderService);
 
   // inputs
   public readonly folder = input.required<FolderModel>();
@@ -55,6 +58,12 @@ export class FolderEditModal {
   protected formValid = signal(false);
   public formData = linkedSignal(() => safeStructuredClone(this.folder()));
   protected showForm = signal(true);
+  /** Inside a website album tree the name must be a valid page address; false until known (the save is checked again). */
+  private readonly inAlbumResource = resource({
+    params: () => ({ parents: this.folder().parents }),
+    loader: ({ params }) => this.folderService.isInAlbum(params.parents),
+  });
+  protected readonly inAlbum = computed(() => this.inAlbumResource.value() === true);
 
   // derived
   protected readonly headerTitle = computed(() => {

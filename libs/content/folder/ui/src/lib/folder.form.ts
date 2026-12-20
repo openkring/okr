@@ -95,16 +95,18 @@ export class FolderForm {
   public readonly allTags = input(DEFAULT_TAGS);
   public readonly readOnly = input(true);
   public readonly showForm = input(true);
+  /** The folder lies inside a website album tree: its name must be a valid page address (folderValidations). */
+  public readonly inAlbum = input(false);
 
   // outputs
   public readonly dirty = output<boolean>();
   public readonly valid = output<boolean>();
 
   // signal form — wraps formData with Vest validation
-  // The suite needs '', this.allTags(), which validateVestTree does not pass — so the bridge
+  // The suite needs '', this.allTags() and inAlbum, which validateVestTree does not pass — so the bridge
   // calls it through a closure that adds them.
   private readonly suiteWithContext = (model: FolderModel) =>
-    folderValidations(model, '', this.allTags());
+    folderValidations(model, '', this.allTags(), this.inAlbum());
   protected readonly folderForm = form(this.formData, (path) =>
     validateVestTree(path, this.suiteWithContext as any),
   );

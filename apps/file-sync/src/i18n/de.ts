@@ -135,6 +135,8 @@ export const DE = {
     outsideGroups: (file: string) => `«${file}» liegt ausserhalb deiner Gruppenordner und wird nicht abgeglichen. Leg es in einen Gruppenordner.`,
     deleteRolledBack: (file: string) => `«${file}» darfst du nicht löschen. Die Datei ist wieder da.`,
     moveRolledBack: (file: string) => `«${file}» darfst du nicht verschieben oder umbenennen. Es liegt wieder am alten Ort.`,
+    albumName: (folder: string) =>
+      `Den Ordner «${folder}» kannst du so nicht ins Album legen: dort sind nur Buchstaben a–z, Ziffern und Bindestriche erlaubt, weil der Name zur Adresse auf der Website wird. Benenn ihn um, zum Beispiel mit «-» statt «_».`,
     folderRefused: (folder: string) => `Den Ordner «${folder}» konntest du in Kring nicht anlegen. Er bleibt nur auf deinem Mac.`,
     groupFolderRestored: (folder: string) =>
       `Den Ordner «${folder}» teilst du mit deiner Gruppe. Er wird nicht gelöscht, sondern wieder auf deinen Mac geholt.`,
