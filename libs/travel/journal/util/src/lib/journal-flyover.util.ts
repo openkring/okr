@@ -10,8 +10,10 @@ import type { FootprintView, ImageView } from './journal-view.util';
  */
 export interface FlyStop { key: string; lat: number; lng: number; at: string; thumb?: string; transport?: TransportMode; title: string }
 export interface FlyPoint { lat: number; lng: number; at: string }
-export interface FlyLeg { to: FlyStop; transport?: TransportMode; path: [number, number][]; durationMs: number }
-export interface FlyTimeline { start: FlyStop; legs: FlyLeg[]; totalMs: number }
+/** `planned`: a leg to a stop of the plan not yet reached (1.234), drawn dashed and without a thumbnail. */
+export interface FlyLeg { to: FlyStop; transport?: TransportMode; path: [number, number][]; durationMs: number; planned?: true }
+/** `startPlanned`: the flight starts at plan stop 1 (no footprint yet, 1.234), which has no thumbnail. */
+export interface FlyTimeline { start: FlyStop; legs: FlyLeg[]; totalMs: number; startPlanned?: true }
 
 export const OPENING_MS = 4000;
 export const CLOSING_MS = 3000;
@@ -83,13 +85,22 @@ export function flyoverInputOf(footprints: FootprintView[], images: Map<string, 
  * The legs between consecutive stops (stops in travel order). A plane leg is a great-circle arc; any other leg
  * follows the photo positions taken after the previous stop and up to this one. Each leg gets
  * `clamp(100 s / legs, 0.8 s, 4 s)`; the two-minute limit wins over the floor on very long trips.
+ * `planAhead` (1.234): the planned stops not yet reached, flown after the last real stop (or alone, from plan stop 1,
+ * before any footprint exists) — straight legs (arcs by plane) of the minimum leg time, inside the same limit.
  */
-export function flyoverTimeline(stops: FlyStop[], points: FlyPoint[]): FlyTimeline | undefined {
-  if (stops.length < 2) return undefined;
+export function flyoverTimeline(stops: FlyStop[], points: FlyPoint[], planAhead: FlyStop[] = []): FlyTimeline | undefined {
+  if (stops.length + planAhead.length < 2) return undefined;
   const dated = points.filter((p) => p.at !== '').sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-  const count = stops.length - 1;
-  let perLeg = Math.round(Math.min(LEG_MAX_MS, Math.max(LEG_MIN_MS, LEGS_MS / count)));
-  if (OPENING_MS + CLOSING_MS + perLeg * count > TOTAL_MAX_MS) perLeg = Math.floor((TOTAL_MAX_MS - OPENING_MS - CLOSING_MS) / count);
+  const count = Math.max(0, stops.length - 1);
+  const planCount = stops.length > 0 ? planAhead.length : planAhead.length - 1;
+  let perLeg = count > 0 ? Math.round(Math.min(LEG_MAX_MS, Math.max(LEG_MIN_MS, LEGS_MS / count))) : 0;
+  let planLeg = LEG_MIN_MS;
+  const budget = TOTAL_MAX_MS - OPENING_MS - CLOSING_MS;
+  if (perLeg * count + planLeg * planCount > budget) {
+    const scale = budget / (perLeg * count + planLeg * planCount);
+    perLeg = Math.floor(perLeg * scale);
+    planLeg = Math.floor(planLeg * scale);
+  }
   const legs: FlyLeg[] = [];
   for (let i = 1; i < stops.length; i++) {
     const from = stops[i - 1];
@@ -104,5 +115,13 @@ export function flyoverTimeline(stops: FlyStop[], points: FlyPoint[]): FlyTimeli
     }
     legs.push({ to, transport: to.transport, path, durationMs: perLeg });
   }
-  return { start: stops[0], legs, totalMs: OPENING_MS + CLOSING_MS + perLeg * count };
+  const route = [...stops.slice(-1), ...planAhead];
+  for (let i = 1; i < route.length; i++) {
+    const from = route[i - 1];
+    const to = route[i];
+    const ends: [number, number][] = [[from.lng, from.lat], [to.lng, to.lat]];
+    const path = to.transport === 'plane' ? greatCircle(ends[0], ends[1], ARC_STEPS) : ends;
+    legs.push({ to, transport: to.transport, path, durationMs: planLeg, planned: true });
+  }
+  return { start: stops[0] ?? planAhead[0], ...(stops.length === 0 ? { startPlanned: true as const } : {}), legs, totalMs: OPENING_MS + CLOSING_MS + perLeg * count + planLeg * planCount };
 }
