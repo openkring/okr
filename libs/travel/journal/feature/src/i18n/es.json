@@ -259,7 +259,18 @@
     "unmuted": "Vuelves a recibir notificaciones.",
     "back": "Vista general",
     "empty": "Aún no hay nada publicado – vuelve pronto.",
-    "hello": "Hola {name}, qué bien que viajes con nosotros."
+    "hello": "Hola {name}, qué bien que viajes con nosotros.",
+    "scroll_hint": "Desliza hacia abajo para ver todos los footprints",
+    "now": "ahora: {place} · día {day}",
+    "now_place": "ahora: {place}",
+    "whole_trip": "Todo el viaje · {count} footprints · {planned} previstos",
+    "replay": "Volver a reproducir",
+    "next_planned": "Próxima parada prevista: {place} · desde el {date}",
+    "view_label": "Vista",
+    "view_list": "Lista",
+    "view_cards": "Tarjetas",
+    "map_expand": "Mostrar todo el mapa",
+    "map_close": "Cerrar el mapa"
   },
   "notice": {
     "menu": "Avisar a los invitados",

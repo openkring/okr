@@ -259,7 +259,18 @@
     "unmuted": "Tu recevras à nouveau des notifications.",
     "back": "Vue d’ensemble",
     "empty": "Rien n’est encore publié – reviens bientôt.",
-    "hello": "Bonjour {name}, ravi que tu voyages avec nous."
+    "hello": "Bonjour {name}, ravi que tu voyages avec nous.",
+    "scroll_hint": "Fais glisser vers le bas pour voir tous les footprints",
+    "now": "maintenant : {place} · jour {day}",
+    "now_place": "maintenant : {place}",
+    "whole_trip": "Tout le voyage · {count} footprints · {planned} prévus",
+    "replay": "Rejouer",
+    "next_planned": "Prochaine étape prévue : {place} · dès le {date}",
+    "view_label": "Affichage",
+    "view_list": "Liste",
+    "view_cards": "Cartes",
+    "map_expand": "Afficher toute la carte",
+    "map_close": "Fermer la carte"
   },
   "notice": {
     "menu": "Informer les invités",

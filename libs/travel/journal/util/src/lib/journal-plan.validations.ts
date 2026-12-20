@@ -15,6 +15,8 @@ export const planValidations = staticSuite((model: PlanFormModel) => {
   test('stops', PFX + 'too_many', () => {
     enforce(stops.length).lessThanOrEquals(PLAN_MAX_STOPS);
   });
+  // a plan over the limit cannot be saved anyway: its stops are not checked one by one (hundreds of rules per keystroke)
+  if (stops.length > PLAN_MAX_STOPS) return;
   stops.forEach((s, i) => {
     const f = (name: string) => `stops[${i}].${name}`;
     stringValidations(f('placeName'), s.placeName, LONG_NAME_LENGTH, 1, true);

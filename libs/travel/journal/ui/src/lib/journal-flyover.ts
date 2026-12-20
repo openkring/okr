@@ -93,7 +93,7 @@ function legZoom(path: [number, number][]): number {
     <div class="okr-flyover-title">{{ caption() }}</div>
     @if (embedded()) {
       <button type="button" class="okr-flyover-layer" [attr.aria-label]="i18n().layer_switch()" (click)="layerRequested.emit()">
-        <ion-icon src="{{ 'layers' | svgIcon }}" aria-hidden="true" />
+        <ion-icon src="{{ 'map' | svgIcon }}" aria-hidden="true" />
       </button>
     } @else {
       <div class="okr-flyover-bar">

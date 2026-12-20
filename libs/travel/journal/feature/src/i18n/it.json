@@ -259,7 +259,18 @@
     "unmuted": "Riceverai di nuovo le notifiche.",
     "back": "Panoramica",
     "empty": "Non è ancora pubblicato nulla – torna presto.",
-    "hello": "Ciao {name}, che bello che viaggi con noi."
+    "hello": "Ciao {name}, che bello che viaggi con noi.",
+    "scroll_hint": "Scorri verso il basso per vedere tutti i footprint",
+    "now": "ora: {place} · giorno {day}",
+    "now_place": "ora: {place}",
+    "whole_trip": "Tutto il viaggio · {count} footprint · {planned} previsti",
+    "replay": "Riproduci di nuovo",
+    "next_planned": "Prossima tappa prevista: {place} · dal {date}",
+    "view_label": "Vista",
+    "view_list": "Elenco",
+    "view_cards": "Schede",
+    "map_expand": "Mostra tutta la mappa",
+    "map_close": "Chiudi la mappa"
   },
   "notice": {
     "menu": "Avvisa gli ospiti",

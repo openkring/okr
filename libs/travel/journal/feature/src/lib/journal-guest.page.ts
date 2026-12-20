@@ -1,19 +1,21 @@
-import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { ActionSheetController, IonContent, IonHeader, IonSpinner, ModalController, ToastController } from '@ionic/angular';
+import { ActionSheetController, IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
 import { COMMENT_LIST_I18N_KEYS, CommentListI18n } from '@okr/comment-util';
+import { ENV } from '@okr/shared-config';
+import { SvgIconPipe } from '@okr/shared-pipes';
 import { GoogleMapType, GoogleTiles } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
 import { ImgDirective, MapView, RouteMap, RoutePin, showImageSlider } from '@okr/shared-ui';
-import { JournalCommentItem } from '@okr/travel-journal-ui';
+import { FlyoverMode, JournalCommentItem, JournalFlyover } from '@okr/travel-journal-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyStop, flyoverBounds, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestSectionItems, JOURNAL_I18N_KEYS,
-  imageTitle, JournalI18n, parentKeyOf, pickBaseLayer, stopTime, travelStartDate, weatherLine, weatherOf,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestSectionItems, JOURNAL_I18N_KEYS,
+  GUEST_LIST_VIEW_KEY, guestListViewOf, GuestListView, guestPageModel, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
 
@@ -23,11 +25,27 @@ import {
   sectionImages, toggledReaction,
 } from './journal-feedback';
 import { JOURNAL_ICONS } from './journal-icons';
-import { openJournalFlyover } from './journal-flyover-open';
+import { openJournalMap3d } from './journal-map3d-open';
 import { GoogleTemplates, JournalGoogleSessions } from './journal-google-sessions';
 import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectionTrack } from './journal-section';
 
 const browserOnline = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
+const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** How far the guest scrolls before the flight gives way to the banner. */
+const SCROLL_BANNER_PX = 8;
+/** The map's height transition (CSS below); the flyover is told the new size once it is over. */
+const RESIZE_MS = 350;
+
+/** The localStorage of the guest's browser; absent in SSR or when the browser refuses it. */
+function guestStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+const dayMonth = (date: string): string => (/^\d{8}$/.test(date) ? `${date.slice(6, 8)}.${date.slice(4, 6)}.` : '');
 
 /** A server older than 1.154 phase 4 sends no switches and cannot take section feedback: nothing is offered then. */
 const NO_FEEDBACK: SectionFeedback = { comments: false, reactions: false, imageComments: false, imageReactions: false };
@@ -54,7 +72,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
-  imports: [IonHeader, IonContent, IonSpinner, ImgDirective, RouteMap, JournalFeedback, JournalSection],
+  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, RouteMap, JournalFeedback, JournalSection, JournalFlyover, SvgIconPipe],
   styles: [`
     :host {
       --site-font: var(--okr-site-font, var(--ion-font-family));
@@ -77,8 +95,60 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .site-header h1 { flex: 1; margin: 0; font-size: 1.15rem; font-weight: 600; color: var(--site-brand); letter-spacing: -0.01em; }
     .site-header button { background: none; border: none; padding: 6px 8px; font: inherit; font-weight: 500; color: var(--site-accent); cursor: pointer; }
     .site-header button:hover { text-decoration: underline; }
+    .site-header .icon-button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; }
+    .site-header .icon-button:hover { text-decoration: none; background: var(--site-line); }
+    .site-header .icon-button:focus-visible, .flight button:focus-visible, .toggle button:focus-visible, .card:focus-visible {
+      outline: 3px solid var(--site-accent); outline-offset: 2px; }
     .center { text-align: center; padding: 48px 16px; color: var(--site-ink-soft); }
     .map { height: 40vh; min-height: 240px; }
+
+    /* the flight (1.234): the whole screen, then a banner of the current position, or the free map */
+    .flight { position: sticky; top: 0; z-index: 5; height: calc(100dvh - var(--guest-header-h, 64px)); min-height: 240px;
+      overflow: hidden; background: #0b1d33; transition: height 350ms ease; }
+    .flight.banner { height: 90px; min-height: 0; }
+    .flight.full { height: calc(100dvh - var(--guest-header-h, 64px)); }
+    .flight okr-journal-flyover { position: absolute; inset: 0; }
+    .flight .chip { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 80px); padding: 6px 12px; border-radius: 999px;
+      background: rgba(11, 29, 51, .78); color: #fff; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .flight.banner .chip { bottom: auto; top: 50%; transform: translateY(-50%); }
+    .flight .chip button { margin-left: 10px; padding: 0; border: 0; background: none; color: #ffb08a; font: inherit; cursor: pointer; }
+    .flight .expand { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; border: 0;
+      background: rgba(255, 255, 255, .92); color: #10253d; display: grid; place-items: center; font-size: 22px; cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+    .flight.banner .expand { top: 50%; bottom: auto; transform: translateY(-50%); }
+    .flight .hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px;
+      background: rgba(11, 29, 51, .7); color: #fff; font-size: .85rem; animation: hint-bob 1.6s ease-in-out infinite; pointer-events: none; }
+    @keyframes hint-bob { 50% { transform: translate(-50%, -6px); } }
+    .layer-panel { position: absolute; top: 56px; right: 10px; z-index: 2; min-width: 180px; padding: 6px; border-radius: 10px;
+      background: #fff; color: #10253d; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+    .layer-panel button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left;
+      font: inherit; color: inherit; cursor: pointer; }
+    .layer-panel button:hover, .layer-panel button[aria-checked='true'] { background: #eef2f6; }
+    .layer-panel button[aria-checked='true']::before { content: '✓ '; }
+    @media (prefers-reduced-motion: reduce) {
+      .flight { transition: none; }
+      .flight .hint { animation: none; }
+    }
+
+    .wrap.after-flight { min-height: calc(100dvh - 90px); } /* the banner must stay scrollable with a short list */
+    .list-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .list-head .hello { flex: 1; }
+    .toggle { display: inline-flex; border: 1px solid var(--site-line); border-radius: 999px; overflow: hidden; }
+    .toggle button { padding: 6px 14px; border: 0; background: var(--site-surface); color: var(--site-ink-soft); font: inherit; font-size: .9rem; cursor: pointer; }
+    .toggle button[aria-checked='true'] { background: var(--site-accent); color: #fff; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 12px 0; }
+    .photo-card { cursor: pointer; overflow: hidden; background: var(--site-surface); border: 1px solid var(--site-line); border-radius: var(--site-radius); }
+    .photo-card:hover { border-color: var(--site-accent); }
+    .photo-card:focus-visible { outline: 3px solid var(--site-accent); outline-offset: 2px; }
+    .photo-card .photo { position: relative; aspect-ratio: 16 / 9; background: var(--site-line); }
+    .photo-card .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo-card .day { position: absolute; left: 10px; top: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(11, 29, 51, .75);
+      color: #fff; font-size: .8rem; }
+    .photo-card .body { padding: 10px 12px 12px; }
+    .photo-card h3 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--site-ink); }
+    .photo-card p { margin: 4px 0 0; font-size: .85rem; color: var(--site-ink-soft); }
+    .next { margin: 20px 0 32px; padding: 12px 14px; border: 1px dashed var(--site-ink-soft); border-radius: var(--site-radius);
+      color: var(--site-ink-soft); font-size: .95rem; }
     .wrap { max-width: var(--site-max-w); margin: 0 auto; padding: 8px 16px; }
     .hello { color: var(--site-ink-soft); font-size: 0.95rem; margin: 12px 0 4px; }
     .card { display: flex; gap: 12px; align-items: center; cursor: pointer; margin: 10px 0; padding: 12px;
@@ -102,12 +172,19 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         @if (selected()) { <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button> }
         <h1>{{ view()?.journal?.title || i18n.untitled() }}</h1>
         @if (view()) {
-          @if (flyover() && !selected()) { <button type="button" (click)="fly()">{{ i18n.flyover() }}</button> }
-          <button type="button" (click)="settings()">{{ i18n.guest_settings() }}</button>
+          @if (!selected() && pageMode() === 'full') {
+            <button type="button" class="icon-button" [attr.aria-label]="i18n.guest_map_close()" [title]="i18n.guest_map_close()" (click)="closeFull()">
+              <ion-icon src="{{ 'cancel' | svgIcon }}" aria-hidden="true" />
+            </button>
+          } @else {
+            <button type="button" class="icon-button" [attr.aria-label]="i18n.guest_settings()" [title]="i18n.guest_settings()" (click)="settings()">
+              <ion-icon src="{{ 'settings' | svgIcon }}" aria-hidden="true" />
+            </button>
+          }
         }
       </header>
     </ion-header>
-    <ion-content>
+    <ion-content [scrollEvents]="!!timeline() && !selected()" (ionScroll)="onScroll($event.detail.scrollTop)">
       @if (error()) {
         <p class="center">{{ error() }}</p>
       } @else if (!view()) {
@@ -134,27 +211,91 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
           }
         </div>
       } @else {
-        <div class="map">
-          <okr-route-map [route]="route()" [pins]="pins()" [baseLayers]="baseLayers()"
-            [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="chosenBaseId.set($event)"
-            [layerSwitchLabel]="i18n.layer_switch()" [googleAttribution]="googleAttribution()"
-            (pinClicked)="open($event)" (viewChanged)="mapView.set($event)" (googleTileError)="renewGoogle($event)" />
-        </div>
-        <div class="wrap">
-          <p class="hello">{{ hello() }}</p>
-          @for (fp of view()?.footprints ?? []; track fp.key) {
-            <div class="card" role="button" tabindex="0" (click)="open(fp.key)" (keydown.enter)="open(fp.key)">
-              @if (thumbOf(fp); as thumb) { <img class="thumb" [src]="thumb" alt="" /> } @else { <div class="thumb"></div> }
-              <div>
-                <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
-                <p>{{ facts(fp) }}</p>
-                <p>{{ counts(fp) }}</p>
+        @if (timeline(); as timeline) {
+          <div class="flight" [class.banner]="pageMode() === 'banner'" [class.full]="pageMode() === 'full'" (transitionend)="resized($event)">
+            @for (run of [replayRun()]; track run) {
+              <okr-journal-flyover [timeline]="timeline" [layers]="flyLayers()" [i18n]="i18n" [embedded]="true" [mode]="flyMode()"
+                [plan]="model()?.plan" [focus]="focus()" [layerId]="flyLayerId()"
+                (stopClicked)="open($event)" (layerRequested)="layerPanel.set(!layerPanel())" (flightEnded)="flightEnded()" />
+            }
+            @if (layerPanel()) {
+              <div class="layer-panel" role="menu" [attr.aria-label]="i18n.layer_switch()">
+                @for (layer of flyLayers(); track layer.id) {
+                  <button type="button" role="menuitemradio" [attr.aria-checked]="layer.id === (flyLayerId() ?? flyLayers()[0]?.id)" (click)="chooseFlyLayer(layer.id)">{{ layer.label }}</button>
+                }
+                @if (hasMap3d()) {
+                  <button type="button" role="menuitem" (click)="openMap3d()">{{ i18n.map3d() }}</button>
+                }
               </div>
+            }
+            @if (pageMode() === 'play' && !flown()) {
+              <div class="hint">{{ i18n.guest_scroll_hint() }}</div>
+            } @else if (pageMode() === 'full') {
+              <div class="chip">{{ wholeTrip() }}<button type="button" (click)="replay()">{{ i18n.guest_replay() }}</button></div>
+            } @else if (nowLabel()) {
+              <div class="chip">{{ nowLabel() }}</div>
+            }
+            @if (pageMode() !== 'full') {
+              <button type="button" class="expand" [attr.aria-label]="i18n.guest_map_expand()" [title]="i18n.guest_map_expand()" (click)="openFull()">
+                <ion-icon src="{{ 'chevron-expand' | svgIcon }}" aria-hidden="true" />
+              </button>
+            }
+          </div>
+        } @else if (pins().length > 0) {
+          <div class="map">
+            <okr-route-map [route]="route()" [pins]="pins()" [baseLayers]="baseLayers()"
+              [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="chosenBaseId.set($event)"
+              [layerSwitchLabel]="i18n.layer_switch()" [googleAttribution]="googleAttribution()"
+              (pinClicked)="open($event)" (viewChanged)="mapView.set($event)" (googleTileError)="renewGoogle($event)" />
+          </div>
+        }
+        @if (pageMode() !== 'full') {
+          <div class="wrap" [class.after-flight]="!!timeline()">
+            <div class="list-head">
+              <p class="hello">{{ hello() }}</p>
+              @if ((view()?.footprints ?? []).length > 0) {
+                <div class="toggle" role="radiogroup" [attr.aria-label]="i18n.guest_view_label()" (keydown)="toggleKey($event)">
+                  <button type="button" role="radio" [attr.aria-checked]="listView() === 'list'" [attr.tabindex]="listView() === 'list' ? 0 : -1"
+                    (click)="setListView('list')">{{ i18n.guest_view_list() }}</button>
+                  <button type="button" role="radio" [attr.aria-checked]="listView() === 'cards'" [attr.tabindex]="listView() === 'cards' ? 0 : -1"
+                    (click)="setListView('cards')">{{ i18n.guest_view_cards() }}</button>
+                </div>
+              }
             </div>
-          } @empty {
-            <p class="center">{{ i18n.guest_empty() }}</p>
-          }
-        </div>
+            @if (listView() === 'cards') {
+              <div class="cards">
+                @for (fp of view()?.footprints ?? []; track fp.key) {
+                  <div class="photo-card" role="button" tabindex="0" (click)="open(fp.key)" (keydown.enter)="open(fp.key)">
+                    <div class="photo">
+                      @if (thumbOf(fp); as thumb) { <img [src]="thumb" alt="" loading="lazy" /> }
+                      @if (dayChip(fp); as chip) { <span class="day">{{ chip }}</span> }
+                    </div>
+                    <div class="body">
+                      <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
+                      <p>{{ cardFacts(fp) }}</p>
+                      <p>{{ counts(fp) }}</p>
+                    </div>
+                  </div>
+                }
+              </div>
+            } @else {
+              @for (fp of view()?.footprints ?? []; track fp.key) {
+                <div class="card" role="button" tabindex="0" (click)="open(fp.key)" (keydown.enter)="open(fp.key)">
+                  @if (thumbOf(fp); as thumb) { <img class="thumb" [src]="thumb" alt="" /> } @else { <div class="thumb"></div> }
+                  <div>
+                    <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
+                    <p>{{ facts(fp) }}</p>
+                    <p>{{ counts(fp) }}</p>
+                  </div>
+                </div>
+              }
+            }
+            @if ((view()?.footprints ?? []).length === 0) {
+              <p class="center">{{ i18n.guest_empty() }}</p>
+            }
+            @if (nextPlanned(); as next) { <p class="next">{{ next }}</p> }
+          </div>
+        }
       }
     </ion-content>
   `,
@@ -169,6 +310,9 @@ export class JournalGuestPage {
   private readonly googleTiles = inject(GoogleTiles);
   private readonly i18nService = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly googleKey = inject(ENV).services.gmapKey;
+  private readonly flyover = viewChild(JournalFlyover);
+  private readonly content = viewChild(IonContent);
   protected readonly i18n = inject(I18nService).translateAll(JOURNAL_I18N_KEYS) as JournalI18n;
   protected readonly commentI18n = inject(I18nService).translateAll(COMMENT_LIST_I18N_KEYS) as CommentListI18n;
   protected readonly openImage = signal<OpenImage | undefined>(undefined);
@@ -321,18 +465,59 @@ export class JournalGuestPage {
     .filter((p) => typeof p.latitude === 'number' && typeof p.longitude === 'number')
     .sort((a, b) => ((a.takenAt ?? '') < (b.takenAt ?? '') ? -1 : 1))
     .map((p) => [p.latitude as number, p.longitude as number] as [number, number]));
-  /** Published footprints only (the guest view): a hidden draft merges into the next stretch. */
-  protected readonly flyover = computed(() => {
-    const footprints = (this.view()?.footprints ?? []).filter((f) => typeof f.latitude === 'number' && typeof f.longitude === 'number');
-    const stops = footprints.map((f): FlyStop => ({
-      key: f.key, lat: f.latitude as number, lng: f.longitude as number, at: stopTime(f.date, f.time), title: f.title,
-      transport: f.transport, thumb: this.thumbOf(f),
-    }));
-    const points = (this.view()?.footprints ?? []).flatMap((f) => (f.sections ?? []).flatMap((b) => b.photos))
-      .filter((p) => typeof p.latitude === 'number' && typeof p.longitude === 'number')
-      .map((p): FlyPoint => ({ lat: p.latitude as number, lng: p.longitude as number, at: p.takenAt ?? '' }));
-    return flyoverTimeline(stops, points);
+  /** The flyover and the plan (1.234): published footprints only (a hidden draft merges into the next stretch). */
+  protected readonly model = computed(() => {
+    const view = this.view();
+    return view ? guestPageModel(view, (f) => this.thumbOf(f)) : undefined;
   });
+  private readonly points = computed(() => (this.view()?.footprints ?? []).flatMap((f) => (f.sections ?? []).flatMap((b) => b.photos))
+    .filter((p) => typeof p.latitude === 'number' && typeof p.longitude === 'number')
+    .map((p): FlyPoint => ({ lat: p.latitude as number, lng: p.longitude as number, at: p.takenAt ?? '' })));
+  /** The flight: footprints, then the plan ahead; the plan alone before the first footprint. */
+  protected readonly timeline = computed(() => {
+    const model = this.model();
+    return model ? flyoverTimeline(model.stops, this.points(), model.planAhead) : undefined;
+  });
+  /** The flyover's base layers (raster only), the guest's pick on the list map first. */
+  protected readonly flyLayers = computed(() => {
+    const timeline = this.timeline();
+    return timeline ? routeBaseLayers(flyoverLayers(guestBaseLayers(flyoverBounds(timeline)), this.chosenBaseId()), this.i18n) : [];
+  });
+  protected readonly flyLayerId = signal<string | undefined>(undefined);
+  protected readonly layerPanel = signal(false);
+  /** The page's state; the flyover is told after the height transition (`flyMode`). */
+  protected readonly pageMode = signal<FlyoverMode>('play');
+  protected readonly flyMode = signal<FlyoverMode>('play');
+  /** The flight is over (played out or interrupted): no scroll hint, no replay on growing back. */
+  protected readonly flown = signal(false);
+  protected readonly replayRun = signal(0);
+  private lastScrollTop = 0;
+  private scrollBeforeFull = 0;
+  private resizeTimer?: ReturnType<typeof setTimeout>;
+  protected readonly listView = signal<GuestListView>(guestListViewOf(guestStorage()?.getItem(GUEST_LIST_VIEW_KEY)));
+  protected readonly focus = computed<[number, number] | undefined>(() => {
+    const current = this.model()?.current;
+    return current ? [current.lng, current.lat] : undefined;
+  });
+  private readonly startDate = computed(() => travelStartDate({ startDate: this.view()?.journal.startDate }, this.view()?.footprints ?? []));
+  /** «jetzt: <Ort> · Tag N» on the banner. */
+  protected readonly nowLabel = computed(() => {
+    const current = this.model()?.current;
+    if (!current) return '';
+    const day = travelDay(current.date, this.startDate());
+    return day > 0 ? fill(this.i18n.guest_now(), { place: current.label, day }) : fill(this.i18n.guest_now_place(), { place: current.label });
+  });
+  /** «Ganze Reise · n Footprints · m geplant» on the free map. */
+  protected readonly wholeTrip = computed(() => fill(this.i18n.guest_whole_trip(), {
+    count: this.view()?.footprints.length ?? 0, planned: this.model()?.plan.stops.length ?? 0,
+  }));
+  /** «Geplant als Nächstes: <Ort> · ab <Datum>» after the list. */
+  protected readonly nextPlanned = computed(() => {
+    const next = this.model()?.next;
+    return next ? fill(this.i18n.guest_next_planned(), { place: next.placeName, date: dayMonth(next.startDate) }) : '';
+  });
+  /** 3D (Google): online, a Google key and a footprint with a position. */
+  protected readonly hasMap3d = computed(() => browserOnline() && !!this.googleKey && (this.model()?.stops.length ?? 0) > 0);
   protected readonly hello = computed(() => fill(this.i18n.guest_hello(), { name: this.view()?.me.name ?? '' }));
 
   public constructor() {
@@ -384,14 +569,109 @@ export class JournalGuestPage {
     }
   }
 
-  protected async fly(): Promise<void> {
-    const timeline = this.flyover();
-    if (!timeline) return;
-    await openJournalFlyover(this.modalController, timeline, guestBaseLayers(flyoverBounds(timeline)), this.chosenBaseId(), this.i18n);
+  protected open(footprintKey: string): void {
+    this.flyover()?.interrupt(); // a card opened during the flight ends it
+    this.selectedKey.set(footprintKey);
   }
 
-  protected open(footprintKey: string): void {
-    this.selectedKey.set(footprintKey);
+  /** The first scroll ends the flight and shrinks the map to the banner; back at the top it grows again, without a replay. */
+  protected onScroll(scrollTop: number): void {
+    this.lastScrollTop = scrollTop;
+    const mode = this.pageMode();
+    if (mode === 'play' && scrollTop > SCROLL_BANNER_PX) {
+      this.flyover()?.interrupt();
+      this.setMode('banner');
+    } else if (mode === 'banner' && scrollTop <= SCROLL_BANNER_PX) {
+      this.setMode('play');
+    }
+  }
+
+  protected flightEnded(): void {
+    this.flown.set(true);
+  }
+
+  protected openFull(): void {
+    this.flyover()?.interrupt();
+    this.scrollBeforeFull = this.lastScrollTop;
+    this.setMode('full');
+    void this.content()?.scrollToTop(0);
+  }
+
+  /** ✕ on the free map: back where the guest was, the banner in the list or the full map at the top. */
+  protected closeFull(): void {
+    const top = this.scrollBeforeFull;
+    this.setMode(top > SCROLL_BANNER_PX ? 'banner' : 'play');
+    if (top > SCROLL_BANNER_PX) setTimeout(() => void this.content()?.scrollToPoint(0, top, 0)); // once the list is back
+  }
+
+  protected replay(): void {
+    this.flown.set(false);
+    this.setMode('play');
+    this.replayRun.update((n) => n + 1); // a new flyover: the flight starts over
+  }
+
+  private setMode(mode: FlyoverMode): void {
+    if (this.pageMode() === mode) return;
+    this.pageMode.set(mode);
+    this.layerPanel.set(false);
+    // the flyover resizes once the height transition is over (transitionend, or this timer when none runs)
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => this.flyMode.set(this.pageMode()), reducedMotion() ? 0 : RESIZE_MS + 50);
+  }
+
+  protected resized(event: TransitionEvent): void {
+    if (event.propertyName !== 'height' || event.target !== event.currentTarget) return;
+    clearTimeout(this.resizeTimer);
+    this.flyMode.set(this.pageMode());
+  }
+
+  protected chooseFlyLayer(id: string): void {
+    this.flyLayerId.set(id);
+    this.layerPanel.set(false);
+  }
+
+  protected openMap3d(): Promise<void> {
+    this.layerPanel.set(false);
+    const model = this.model();
+    if (!model) return Promise.resolve();
+    const untitled = this.i18n.untitled();
+    // a guest is not signed in: the ground heights need a sign-in, so the 3D view starts without them
+    return openJournalMap3d(this.modalController, { heights: async (points) => ({ alts: points.map(() => null), attribution: { provider: '', url: '' } }) }, {
+      stops: model.stops.map(({ key, lat, lng, title }) => ({ key, lat, lng, title: title || untitled })), path: map3dPath(model.stops, this.points()),
+      apiKey: this.googleKey, language: this.i18nService.getActiveLang() || 'de', i18n: this.i18n,
+    });
+  }
+
+  protected setListView(view: GuestListView): void {
+    this.listView.set(view);
+    try {
+      guestStorage()?.setItem(GUEST_LIST_VIEW_KEY, view);
+    } catch {
+      // private mode or a full storage: the choice lasts while the page is open
+    }
+  }
+
+  /** Arrow keys move between «Liste» and «Karten» (a radio group). */
+  protected toggleKey(event: KeyboardEvent): void {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const next: GuestListView = this.listView() === 'list' ? 'cards' : 'list';
+    this.setListView(next);
+    const group = event.currentTarget as HTMLElement;
+    (group.querySelector(`[aria-checked='true']`) as HTMLElement | null)?.focus();
+    setTimeout(() => (group.querySelector(`[aria-checked='true']`) as HTMLElement | null)?.focus());
+  }
+
+  /** «Tag N · dd.MM.» on a card's photo. */
+  protected dayChip(fp: GuestFootprintView): string {
+    const day = travelDay(fp.date, this.startDate());
+    return [day > 0 ? fill(this.i18n.hero_day(), { day }) : '', dayMonth(fp.date)].filter((x) => x).join(' · ');
+  }
+
+  /** Place · weather · transport on a card. */
+  protected cardFacts(fp: GuestFootprintView): string {
+    const transport = fp.transport ? transportLabelsOf(this.i18n)[fp.transport] : '';
+    return [fp.placeName, weatherLine(weatherOf(fp.weather)), transport].filter((x) => x).join(' · ');
   }
 
   protected thumbOf(fp: GuestFootprintView): string | undefined {
