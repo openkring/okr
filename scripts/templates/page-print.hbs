@@ -16,7 +16,7 @@
   plus payee.* (name, zip, city, ...), resolved server-side from the tenant's own org.
   Every tenant prints through this one template. Seeclub Stäfa gets the header of its letter
   (mailing-letter_scs: wordmark left, name and place right, first page only); every other tenant
-  keeps its logo top-right on every page.
+  has its logo top-right, also on the first page only.
   Footer (orgName + printedDate): page-margin boxes, so it stays below the text on every page. A
   position:fixed footer pushed into the margin lands at the top of the next page instead. The texts
   travel as custom properties on <html>, where the HTML escaping of the values is undone.
@@ -63,9 +63,9 @@
     print-color-adjust: exact;
   }
 
-  /* fixed logo — repeated top-right on every page */
+  /* logo top-right, first page only (position:fixed would repeat it over the text of every page) */
   .print-logo {
-    position: fixed;
+    position: absolute;
     top: 0;
     right: 0;
     width: 20mm;
