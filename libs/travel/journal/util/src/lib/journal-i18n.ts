@@ -415,6 +415,10 @@ export const JOURNAL_I18N_KEYS = {
   plan_position_hint: PFX + 'plan.position_hint',
   plan_latitude_range: PFX + 'plan.latitude_range',
   plan_longitude_range: PFX + 'plan.longitude_range',
+  plan_pick: PFX + 'plan.pick',
+  plan_pick_title: PFX + 'plan.pick_title',
+  plan_pick_hint: PFX + 'plan.pick_hint',
+  plan_pick_apply: PFX + 'plan.pick_apply',
 } satisfies Record<string, string>;
 
 export type JournalI18n = { [K in keyof typeof JOURNAL_I18N_KEYS]: Signal<string> };

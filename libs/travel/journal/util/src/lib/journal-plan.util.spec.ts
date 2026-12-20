@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextPlannedStop, plannedStopChoices, planOf, planStopDetail, planRouteParts, plannedStopStates, PLAN_MAX_STOPS, PLAN_NOTE_MAX } from './journal-plan.util';
+import { nextPlannedStop, plannedStopChoices, planOf, planStopDetail, planRouteParts, plannedStopStates, PLAN_MAX_STOPS, PLAN_NOTE_MAX, tappedPosition } from './journal-plan.util';
 
 const stop = (key: string, extra: Record<string, unknown> = {}) => ({ key, placeName: `P ${key}`, latitude: -64.8, longitude: -62.5, startDate: '20270110', ...extra });
 
@@ -87,5 +87,22 @@ describe('planStopDetail', () => {
   it('shows a single day once and leaves out what is missing', () => {
     expect(planStopDetail({ ...stop('s1'), startDate: '20270110', endDate: '20270110' }, labels)).toBe('10.01.');
     expect(planStopDetail({ ...stop('s1'), startDate: '' }, labels)).toBe('');
+  });
+});
+
+describe('tappedPosition', () => {
+  it('rounds a tap to about a metre', () => {
+    expect(tappedPosition(-64.8412345678, -62.5312345678)).toEqual({ lat: -64.84123, lng: -62.53123 });
+  });
+
+  it('wraps a longitude panned across the date line into -180…180', () => {
+    expect(tappedPosition(-50, 190)).toEqual({ lat: -50, lng: -170 });
+    expect(tappedPosition(-50, -190)).toEqual({ lat: -50, lng: 170 });
+    expect(tappedPosition(10, 540)).toEqual({ lat: 10, lng: -180 });
+  });
+
+  it('clamps the latitude to the poles and never returns -0', () => {
+    expect(tappedPosition(-91, 0)).toEqual({ lat: -90, lng: 0 });
+    expect(Object.is(tappedPosition(-0.000001, -0.000001).lng, 0)).toBe(true);
   });
 });

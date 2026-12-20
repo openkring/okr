@@ -590,6 +590,10 @@
     "longitude": "Längengrad",
     "position_hint": "In Grad mit Dezimalstellen, Süden und Westen mit Minus, z. B. -64.84 und -62.53.",
     "latitude_range": "Gib einen Breitengrad zwischen -90 und 90 an.",
-    "longitude_range": "Gib einen Längengrad zwischen -180 und 180 an."
+    "longitude_range": "Gib einen Längengrad zwischen -180 und 180 an.",
+    "pick": "Auf der Karte wählen",
+    "pick_title": "Position wählen",
+    "pick_hint": "Tippe auf die Karte, wo der Halt liegt, oder verschiebe die Markierung.",
+    "pick_apply": "Übernehmen"
   }
 }

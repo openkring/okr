@@ -15,7 +15,7 @@ import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
 import {
   FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf,
-  isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys,
+  isVideoImage, BYU_ICEBERGS_ATTRIBUTION, JournalTileSource, sectionImageKeys,
 } from '@okr/travel-journal-util';
 
 import { googleAttributionOf, routeBaseLayers } from './journal-base-layers';
@@ -302,6 +302,7 @@ export class JournalOverviewPage {
       componentProps: {
         plan: this.store.plan(journalKey), i18n: this.store.i18n,
         geocode: (query: string) => this.geocodeService.geocodeQuiet(query),
+        tiles: this.planPickTiles(journalKey),
       },
     });
     await modal.present();
@@ -314,7 +315,18 @@ export class JournalOverviewPage {
     }
   }
 
-  protected async newFootprint(): Promise<void> {
+  /**
+   * The tiles of the plan editor's map picker: the chosen base layer unless it is Google (a MapLibre map cannot draw
+   * the logo and copyright Google requires), else the downloaded tiles, the live swisstopo layer or the world map.
+   */
+  private planPickTiles(journalKey: string): JournalTileSource[] {
+    const options = this.store.baseLayerOptionsFor(journalKey, undefined).filter((o) => o.kind !== 'google');
+    const id = this.store.selectedBaseLayerFor(journalKey, undefined);
+    const chosen = options.find((o) => o.id === id) ?? options.find((o) => o.kind === 'offline') ?? options.find((o) => o.kind === 'live') ?? options[0];
+    return chosen?.sources ?? [];
+  }
+
+    protected async newFootprint(): Promise<void> {
     const modal = await this.modalController.create({
       component: FootprintEditModal,
       componentProps: { footprint: newFootprintFormModel(), plannedStops: plannedStopChoices(this.store.plan(this.journalKey())) },

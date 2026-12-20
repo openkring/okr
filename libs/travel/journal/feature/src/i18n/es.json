@@ -590,6 +590,10 @@
     "longitude": "Longitud",
     "position_hint": "En grados decimales, sur y oeste con un menos, p. ej. -64.84 y -62.53.",
     "latitude_range": "Indica una latitud entre -90 y 90.",
-    "longitude_range": "Indica una longitud entre -180 y 180."
+    "longitude_range": "Indica una longitud entre -180 y 180.",
+    "pick": "Elegir en el mapa",
+    "pick_title": "Elegir posición",
+    "pick_hint": "Toca el mapa donde está la parada, o mueve el marcador.",
+    "pick_apply": "Aplicar"
   }
 }

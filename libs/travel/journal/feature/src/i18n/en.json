@@ -590,6 +590,10 @@
     "longitude": "Longitude",
     "position_hint": "In degrees with decimals, south and west with a minus, e.g. -64.84 and -62.53.",
     "latitude_range": "Enter a latitude between -90 and 90.",
-    "longitude_range": "Enter a longitude between -180 and 180."
+    "longitude_range": "Enter a longitude between -180 and 180.",
+    "pick": "Choose on the map",
+    "pick_title": "Choose position",
+    "pick_hint": "Tap the map where the stop is, or drag the marker.",
+    "pick_apply": "Apply"
   }
 }
