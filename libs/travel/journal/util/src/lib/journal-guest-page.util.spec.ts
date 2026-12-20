@@ -39,6 +39,15 @@ describe('guestPageModel (1.234)', () => {
     expect(m.next?.key).toBe('b');
   });
 
+  it('a planned stop carries its dates, transport and note for the guest\'s card (final review)', () => {
+    const view: GuestPageInput = {
+      footprints: [],
+      plan: [{ ...stop('a', 1, 10, 'ahead'), endDate: '20270108', transport: 'ship', note: 'Landung' }],
+    };
+    const m = guestPageModel(view, () => undefined, { ship: 'Schiff' });
+    expect(m.plan.stops[0].detail).toBe('05.01.–08.01. · Schiff · Landung');
+  });
+
   it('a place-less footprint is named by its title', () => {
     const m = guestPageModel({ footprints: [{ ...fp('f1', '20270101', [47, 8]), placeName: '' }] }, () => undefined);
     expect(m.current?.label).toBe('T f1');

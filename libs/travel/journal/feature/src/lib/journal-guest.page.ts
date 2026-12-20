@@ -119,6 +119,13 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .flight .hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px;
       background: rgba(11, 29, 51, .7); color: #fff; font-size: .85rem; animation: hint-bob 1.6s ease-in-out infinite; pointer-events: none; }
     @keyframes hint-bob { 50% { transform: translate(-50%, -6px); } }
+    .plan-card { position: absolute; left: 12px; top: 12px; z-index: 2; max-width: min(320px, calc(100% - 80px)); padding: 10px 36px 10px 12px;
+      border-radius: 10px; background: #fff; color: #10253d; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
+    .plan-card h3 { margin: 0; font-size: 1rem; }
+    .plan-card p { margin: 4px 0 0; font-size: .85rem; color: #44576b; }
+    .plan-card .plan-close { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; padding: 0; border: 0; background: none;
+      color: inherit; font-size: 18px; cursor: pointer; }
+    .flight.banner .plan-card { display: none; }
     .layer-panel { position: absolute; top: 56px; right: 10px; z-index: 2; min-width: 180px; padding: 6px; border-radius: 10px;
       background: #fff; color: #10253d; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
     .layer-panel button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left;
@@ -215,8 +222,8 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
           <div class="flight" [class.banner]="pageMode() === 'banner'" [class.full]="pageMode() === 'full'" (transitionend)="resized($event)">
             @for (run of [replayRun()]; track run) {
               <okr-journal-flyover [timeline]="timeline" [layers]="flyLayers()" [i18n]="i18n" [embedded]="true" [mode]="flyMode()"
-                [plan]="model()?.plan" [focus]="focus()" [layerId]="flyLayerId()"
-                (stopClicked)="open($event)" (layerRequested)="layerPanel.set(!layerPanel())" (flightEnded)="flightEnded()" />
+                [plan]="model()?.plan" [focus]="focus()" [layerId]="flyLayerId()" [autoplay]="!flown()"
+                (stopClicked)="open($event)" (planStopClicked)="planStopKey.set($event)" (layerRequested)="layerPanel.set(!layerPanel())" (flightEnded)="flightEnded()" />
             }
             @if (layerPanel()) {
               <div class="layer-panel" role="menu" [attr.aria-label]="i18n.layer_switch()">
@@ -226,6 +233,15 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
                 @if (hasMap3d()) {
                   <button type="button" role="menuitem" (click)="openMap3d()">{{ i18n.map3d() }}</button>
                 }
+              </div>
+            }
+            @if (planStop(); as stop) {
+              <div class="plan-card" role="dialog" [attr.aria-label]="stop.label">
+                <button type="button" class="plan-close" [attr.aria-label]="i18n.guest_map_close()" (click)="planStopKey.set(undefined)">
+                  <ion-icon src="{{ 'cancel' | svgIcon }}" aria-hidden="true" />
+                </button>
+                <h3>{{ stop.label }}</h3>
+                @if (stop.detail) { <p>{{ stop.detail }}</p> }
               </div>
             }
             @if (pageMode() === 'play' && !flown()) {
@@ -468,7 +484,7 @@ export class JournalGuestPage {
   /** The flyover and the plan (1.234): published footprints only (a hidden draft merges into the next stretch). */
   protected readonly model = computed(() => {
     const view = this.view();
-    return view ? guestPageModel(view, (f) => this.thumbOf(f)) : undefined;
+    return view ? guestPageModel(view, (f) => this.thumbOf(f), transportLabelsOf(this.i18n)) : undefined;
   });
   private readonly points = computed(() => (this.view()?.footprints ?? []).flatMap((f) => (f.sections ?? []).flatMap((b) => b.photos))
     .filter((p) => typeof p.latitude === 'number' && typeof p.longitude === 'number')
@@ -484,6 +500,9 @@ export class JournalGuestPage {
     return timeline ? routeBaseLayers(flyoverLayers(guestBaseLayers(flyoverBounds(timeline)), this.chosenBaseId()), this.i18n) : [];
   });
   protected readonly flyLayerId = signal<string | undefined>(undefined);
+  /** The planned stop a guest tapped on the map: place, dates, transport, note. */
+  protected readonly planStopKey = signal<string | undefined>(undefined);
+  protected readonly planStop = computed(() => this.model()?.plan.stops.find((s) => s.key === this.planStopKey()));
   protected readonly layerPanel = signal(false);
   /** The page's state; the flyover is told after the height transition (`flyMode`). */
   protected readonly pageMode = signal<FlyoverMode>('play');
@@ -571,6 +590,7 @@ export class JournalGuestPage {
 
   protected open(footprintKey: string): void {
     this.flyover()?.interrupt(); // a card opened during the flight ends it
+    this.flown.set(true); // back from the footprint, the new flyover shows the whole trip instead of flying again
     this.selectedKey.set(footprintKey);
   }
 
@@ -580,6 +600,7 @@ export class JournalGuestPage {
     const mode = this.pageMode();
     if (mode === 'play' && scrollTop > SCROLL_BANNER_PX) {
       this.flyover()?.interrupt();
+      this.flown.set(true);
       this.setMode('banner');
     } else if (mode === 'banner' && scrollTop <= SCROLL_BANNER_PX) {
       this.setMode('play');
@@ -606,6 +627,7 @@ export class JournalGuestPage {
 
   protected replay(): void {
     this.flown.set(false);
+    this.planStopKey.set(undefined);
     this.setMode('play');
     this.replayRun.update((n) => n + 1); // a new flyover: the flight starts over
   }

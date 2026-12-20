@@ -120,6 +120,8 @@ export class JournalFlyover {
    * the whole route and plan, the thumbnails stay as clickable markers, and the page sets the size through `mode`.
    */
   public readonly embedded = input(false);
+  /** Embedded: false shows the whole trip at once (the guest has seen the flight, e.g. back from a footprint). */
+  public readonly autoplay = input(true);
   public readonly mode = input<FlyoverMode>('play');
   public readonly plan = input<FlyoverPlan>();
   /** The banner's centre ([lng, lat]): the current position. */
@@ -295,7 +297,7 @@ export class JournalFlyover {
     map.on('load', () => {
       this.addPlan(map, lib);
       const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const flight = this.embedded() && (reduced || this.interrupted) ? undefined : this.fly(map, lib, timeline); // adds the route first
+      const flight = this.embedded() && (reduced || this.interrupted || !this.autoplay()) ? undefined : this.fly(map, lib, timeline); // adds the route first
       if (!flight) this.addRoute(map);
       this.styleLoaded = true;
       this.showLayer();

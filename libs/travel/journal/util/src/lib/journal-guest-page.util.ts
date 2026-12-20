@@ -1,7 +1,7 @@
 import { PlannedStop, TransportMode } from '@okr/shared-models';
 
 import { FlyStop, stopTime } from './journal-flyover.util';
-import { PlannedStopState, planRouteParts } from './journal-plan.util';
+import { PlannedStopState, planRouteParts, planStopDetail } from './journal-plan.util';
 
 /** Where the guest page keeps the guest's List / Karten choice (1.234). */
 export const GUEST_LIST_VIEW_KEY = 'okr.journal.guest.view';
@@ -26,7 +26,8 @@ export interface GuestPageInput {
 export interface GuestFlyPlan {
   behind: [number, number][];
   ahead: [number, number][];
-  stops: { key: string; lat: number; lng: number; label: string; skipped: boolean }[];
+  /** `detail`: planned dates · transport · note, for the card a tap on the stop opens */
+  stops: { key: string; lat: number; lng: number; label: string; detail: string; skipped: boolean }[];
 }
 
 export interface GuestPageModel {
@@ -46,6 +47,7 @@ const lngLat = ([lat, lng]: [number, number]): [number, number] => [lng, lat];
 /** The guest page's flyover and plan from the payload (1.234); a view without `plan` has none. */
 export function guestPageModel<F extends GuestPageInput['footprints'][number]>(
   view: { footprints: F[]; plan?: GuestPageInput['plan'] }, thumb: (fp: F) => string | undefined,
+  transportLabels: Partial<Record<TransportMode, string>> = {},
 ): GuestPageModel {
   const positioned = view.footprints.filter((f) => typeof f.latitude === 'number' && typeof f.longitude === 'number');
   const stops = positioned.map((f): FlyStop => ({
@@ -63,7 +65,7 @@ export function guestPageModel<F extends GuestPageInput['footprints'][number]>(
     })),
     plan: {
       behind: parts.behind.map(lngLat), ahead: parts.ahead.map(lngLat),
-      stops: plan.map((s) => ({ key: s.key, lat: s.latitude, lng: s.longitude, label: s.placeName, skipped: s.state === 'skipped' })),
+      stops: plan.map((s) => ({ key: s.key, lat: s.latitude, lng: s.longitude, label: s.placeName, detail: planStopDetail(s, transportLabels), skipped: s.state === 'skipped' })),
     },
     next: plan.find((s) => s.state === 'ahead'),
     current: last
