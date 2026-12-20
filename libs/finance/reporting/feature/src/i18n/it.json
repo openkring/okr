@@ -8,7 +8,9 @@
   "annual": {
     "title": "Conti annuali",
     "empty": "Non ci sono ancora conti annuali chiusi.",
-    "error": "Non è stato possibile caricare i conti annuali. Riprova più tardi."
+    "error": "Non è stato possibile caricare i conti annuali. Riprova più tardi.",
+    "generating": "Il PDF è in fase di creazione …",
+    "pdfError": "Non è stato possibile creare il PDF. Riprova più tardi."
   },
   "cashflow": {
     "title": "Rendiconto finanziario",

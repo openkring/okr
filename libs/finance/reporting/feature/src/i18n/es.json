@@ -8,7 +8,9 @@
   "annual": {
     "title": "Cuentas anuales",
     "empty": "Todavía no hay cuentas anuales cerradas.",
-    "error": "No se pudieron cargar las cuentas anuales. Inténtalo de nuevo más tarde."
+    "error": "No se pudieron cargar las cuentas anuales. Inténtalo de nuevo más tarde.",
+    "generating": "Se está creando el PDF …",
+    "pdfError": "No se pudo crear el PDF. Inténtalo de nuevo más tarde."
   },
   "cashflow": {
     "title": "Estado de flujos de efectivo",

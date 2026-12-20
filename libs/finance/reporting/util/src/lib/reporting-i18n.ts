@@ -8,6 +8,8 @@ export const REPORTING_I18N_KEYS = {
   annual_title:       PFX + 'annual.title',
   annual_empty:       PFX + 'annual.empty',
   annual_error:       PFX + 'annual.error',
+  annual_generating:  PFX + 'annual.generating',
+  annual_pdf_error:   PFX + 'annual.pdfError',
   cashflow_title:     PFX + 'cashflow.title',
   cashflow_year: PFX + 'cashflow.year',
   cashflow_opening: PFX + 'cashflow.opening',

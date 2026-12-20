@@ -1,6 +1,7 @@
 /**
  * ONE-TIME DATA SEED — the «Jahresrechnungen» menu row: `annual-accounts`, a `navigate` row (url `/annual-accounts`,
- * role `registered`) at the end of the «Finanzen» submenu (`finance-menu` and its forks).
+ * role `registered`) at the end of the «Finanzen» submenu (`finance-menu` and its forks), and the context menu of the
+ * page: `c-annual-accounts` with the rows `annual-accounts-export` and `annual-accounts-pdf`. Safe to run again.
  *
  * Only for tenants with default books (`app-config/{tenantId}.defaultAccountingTenantId`): the page shows the closed
  * years of exactly those books and would be empty for the others. A submenu shared with a tenant without
@@ -26,6 +27,9 @@ const ROW = 'annual-accounts';
 /** Copied from the catalogue specs in feature-blocks.ts — keep the two in step. */
 const SPECS = [
   { name: ROW, action: 'navigate', url: '/annual-accounts', roleNeeded: 'registered', icon: 'chart', label: '@item.annual-accounts', menuItems: [] },
+  { name: 'annual-accounts-export', action: 'call', url: 'exportCsv', roleNeeded: 'registered', icon: 'download', label: '@item.annual-accounts-export', menuItems: [] },
+  { name: 'annual-accounts-pdf', action: 'call', url: 'exportPdf', roleNeeded: 'registered', icon: 'document', label: '@item.annual-accounts-pdf', menuItems: [] },
+  { name: 'c-annual-accounts', action: 'context', url: '', roleNeeded: 'registered', icon: 'help-circle', label: '', menuItems: ['annual-accounts-export', 'annual-accounts-pdf'] },
 ];
 
 /** The shape `planMenuOps` creates (`libs/tenant/util/src/lib/menu-seed.util.ts`). */

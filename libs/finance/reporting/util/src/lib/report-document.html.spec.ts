@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildReportDocument, escapeHtml, formatReportAmount, printableRows, ReportDocumentLabels, ReportDocumentOptions, reportTemplateRows } from './report-document.html';
+import { buildReportDocument, escapeHtml, formatReportAmount, printableRows, ReportDocumentLabels, ReportDocumentOptions, reportSectionHtml, reportTemplateRows } from './report-document.html';
 import { ReportRow } from './report.util';
 
 function row(partial: Partial<ReportRow>): ReportRow {
@@ -135,5 +135,22 @@ describe('books line', () => {
   it('stands on its own line when given, and is left out otherwise', () => {
     expect(buildReportDocument([], options({ labels: { ...LABELS, books: 'Buchhaltung: scs' } }))).toContain('<p>Buchhaltung: scs</p>');
     expect(buildReportDocument([], options())).not.toContain('Buchhaltung');
+  });
+});
+
+describe('reportSectionHtml', () => {
+  const columns = { account: 'Konto', name: 'Bezeichnung', current: '2024' };
+
+  it('escapes names and prints the previous year only when there is one', () => {
+    const rows = [row({ name: '<b>Kasse</b>', current: 12050, previous: 100 })];
+    const single = reportSectionHtml(rows, columns);
+    expect(single).toContain('&lt;b&gt;Kasse&lt;/b&gt;');
+    expect(single).toContain('120.50');
+    expect(single).not.toContain('class="amount previous"');
+    expect(reportSectionHtml(rows, { ...columns, previous: '2023' })).toContain('class="amount previous"');
+  });
+
+  it('lets the section break across pages', () => {
+    expect(reportSectionHtml([], columns)).toContain('.print-section { break-inside: auto;');
   });
 });

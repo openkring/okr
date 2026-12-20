@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AccountModel, BookingLineModel, BookingModel, BudgetLineModel, MoneyModel } from '@okr/shared-models';
 
 import {
-  accountClass, accountForest, ALL_COST_CENTERS, projectBudgetSummary, withProjectAllocations, bookingsByAccount, buildProjectResultRows, buildReportRows, buildSplitProjectResult, effectiveCostCenterSelection, defaultExpandedKeys, fiscalYear, fiscalYearOf, filterLinesByCostCenter, filterLinesByDimension, NO_COST_CENTER, reportToCsv, signedBalance, sumLinesByAccount, totalForClasses, yearResult,
+  accountClass, accountForest, ALL_COST_CENTERS, allExpandedKeys, projectBudgetSummary, withProjectAllocations, bookingsByAccount, buildProjectResultRows, buildReportRows, buildSplitProjectResult, effectiveCostCenterSelection, defaultExpandedKeys, fiscalYear, fiscalYearOf, filterLinesByCostCenter, filterLinesByDimension, NO_COST_CENTER, reportToCsv, reportToTable, signedBalance, sumLinesByAccount, totalForClasses, yearResult,
 } from './report.util';
 
 function account(okey: string, id: string, name: string, parentKey = '', type = 'leaf'): AccountModel {
@@ -174,6 +174,32 @@ describe('reportToCsv', () => {
   it('escapes a name containing the separator or quotes', () => {
     const rows = buildReportRows([account('x', '6000', 'Miete; "Büro"', '')], ['expense'], new Map(), new Map(), [], true);
     expect(reportToCsv(rows, ['a', 'b', 'c', 'd']).split('\n')[1]).toBe('6000;"Miete; ""Büro""";0.00;0.00');
+  });
+});
+
+describe('allExpandedKeys', () => {
+  it('opens every level, also below the default depth', () => {
+    const deep = [account('a', '1', 'Aktiven'), account('b', '10', 'Umlauf', 'a'), account('c', '100', 'Flüssige Mittel', 'b'), account('d', '1000', 'Kasse', 'c')];
+    const amounts = new Map([['d', { debit: 100, credit: 0 }]]);
+    expect(allExpandedKeys(deep)).toEqual(['a', 'b', 'c']);
+    expect(buildReportRows(deep, ['assets'], amounts, new Map(), defaultExpandedKeys(deep), false).map(r => r.id)).not.toContain('1000');
+    expect(buildReportRows(deep, ['assets'], amounts, new Map(), allExpandedKeys(deep), false).map(r => r.id)).toEqual(['1', '10', '100', '1000']);
+  });
+});
+
+describe('reportToTable', () => {
+  const rows = buildReportRows(CHART, ['expense'], new Map([['a6000', { debit: 12050, credit: 0 }]]), new Map(), ['a6'], true);
+
+  it('writes both years when there is a previous one', () => {
+    expect(reportToTable(rows, { account: 'Konto', name: 'Bezeichnung', current: '2025', previous: '2024' })).toEqual([
+      ['Konto', 'Bezeichnung', '2025', '2024'], ['6', 'Aufwand', '120.50', '0.00'], ['6000', 'Miete', '120.50', '0.00'],
+    ]);
+  });
+
+  it('leaves the previous-year column out for the first closed year', () => {
+    expect(reportToTable(rows, { account: 'Konto', name: 'Bezeichnung', current: '2025' })).toEqual([
+      ['Konto', 'Bezeichnung', '2025'], ['6', 'Aufwand', '120.50'], ['6000', 'Miete', '120.50'],
+    ]);
   });
 });
 

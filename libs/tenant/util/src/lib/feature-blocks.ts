@@ -1760,6 +1760,11 @@ const finance: FeatureBlock = {
     { key: 'bank-profile-context', name: 'bank-profile-context', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
       { key: 'bank-profile-add', name: 'bank-profile-add', url: 'add', action: 'call', roleNeeded: 'treasurer', icon: 'add-circle', label: '@item.bank-profile-add' },
     ] },
+    // Jahresrechnungen: `/annual-accounts` has no `:contextMenuName` param, AnnualAccountsPage hardcodes this name.
+    { key: 'c-annual-accounts', name: 'c-annual-accounts', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
+      { key: 'annual-accounts-export', name: 'annual-accounts-export', url: 'exportCsv', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.annual-accounts-export' },
+      { key: 'annual-accounts-pdf', name: 'annual-accounts-pdf', url: 'exportPdf', action: 'call', roleNeeded: 'registered', icon: 'document', label: '@item.annual-accounts-pdf' },
+    ] },
     // Bilanz + Erfolgsrechnung share one context menu; `url` is the page method name (`onPopoverDismiss`).
     { key: 'c-report', name: 'c-report', url: '', action: 'context', roleNeeded: 'treasurer', icon: 'help-circle', label: '', children: [
       { key: 'report-export-csv', name: 'report-export-csv', url: 'exportCsv', action: 'call', roleNeeded: 'treasurer', icon: 'download', label: '@item.report-export-csv' },

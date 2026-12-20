@@ -105,6 +105,9 @@ export interface ReportRow {
   previous: number;
 }
 
+/** Column headers of a printed or exported report; no `previous` = no previous-year column. */
+export interface ReportColumns { account: string; name: string; current: string; previous?: string }
+
 export interface AccountNode { account: AccountModel; children: AccountNode[]; cls: AccountClass }
 
 function byId(a: AccountModel, b: AccountModel): number {
@@ -191,6 +194,11 @@ export function totalForClasses(accounts: AccountModel[], classes: AccountClass[
   return buildForest(accounts).filter(n => classes.includes(n.cls)).reduce((sum, n) => sum + value(n, amounts), 0);
 }
 
+/** Keys of every account with children: the report fully expanded. */
+export function allExpandedKeys(accounts: AccountModel[]): string[] {
+  return defaultExpandedKeys(accounts, Infinity);
+}
+
 /** Jahresergebnis: Ertrag + Erfolg − Aufwand of the amounts given (pass a within-year aggregation). */
 export function yearResult(accounts: AccountModel[], amounts: Map<string, DebitCredit>): number {
   return totalForClasses(accounts, ['revenue', 'result'], amounts) - totalForClasses(accounts, ['expense'], amounts);
@@ -202,6 +210,16 @@ export function reportToCsv(rows: ReportRow[], header: string[]): string {
   const francs = (minor: number): string => (minor / 100).toFixed(2);
   const lines = rows.map(r => [cell(r.id), cell(r.name), francs(r.current), francs(r.previous)].join(';'));
   return [header.map(cell).join(';'), ...lines].join('\n');
+}
+
+/** The rows as a table for `exportCsv`, amounts in francs; `previous` undefined leaves the previous-year column out. */
+export function reportToTable(rows: ReportRow[], columns: ReportColumns): string[][] {
+  const francs = (minor: number): string => (minor / 100).toFixed(2);
+  const withPrevious = columns.previous !== undefined;
+  return [
+    [columns.account, columns.name, columns.current, ...(withPrevious ? [columns.previous as string] : [])],
+    ...rows.map(r => [r.id, r.name, francs(r.current), ...(withPrevious ? [francs(r.previous)] : [])]),
+  ];
 }
 
 /** ER filter value: every line. */

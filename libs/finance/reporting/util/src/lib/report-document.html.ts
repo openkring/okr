@@ -1,4 +1,4 @@
-import { AccountBookingRow, ReportRow, ReportRowKind } from './report.util';
+import { AccountBookingRow, ReportColumns, ReportRow, ReportRowKind } from './report.util';
 
 /**
  * The printable Bilanz / Erfolgsrechnung — a self-contained HTML document handed to the existing
@@ -141,6 +141,44 @@ function row(r: PrintableRow, showPrevious: boolean): string {
   </tr>`;
 }
 
+const REPORT_TABLE_CSS = `  thead th { border-bottom: 1px solid #000; padding: 2mm 1mm; text-align: left; font-size: 9pt; }
+  thead th.amount { text-align: right; }
+  tbody td { padding: 1.2mm 1mm; vertical-align: top; }
+  td.account { width: 16%; white-space: nowrap; }
+  td.amount { width: 17%; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.previous { color: #555; }
+  tr.group td { font-weight: 600; }
+  tr.total td, tr.result td { font-weight: 700; border-top: 1px solid #000; }
+  tr { break-inside: avoid; }
+  tr.booking td { font-size: 8.5pt; color: #444; padding-top: 0.6mm; padding-bottom: 0.6mm; }
+  span.date { display: inline-block; min-width: 18mm; font-variant-numeric: tabular-nums; }`;
+
+function reportTableHtml(rows: readonly PrintableRow[], columns: ReportColumns): string {
+  const showPrevious = columns.previous !== undefined;
+  return `<table>
+  <thead><tr>
+    <th>${escapeHtml(columns.account)}</th>
+    <th>${escapeHtml(columns.name)}</th>
+    <th class="amount">${escapeHtml(columns.current)}</th>
+    ${showPrevious ? `<th class="amount">${escapeHtml(columns.previous ?? '')}</th>` : ''}
+  </tr></thead>
+  <tbody>${rows.map(r => row(r, showPrevious)).join('')}</tbody>
+</table>`;
+}
+
+/**
+ * The report table as the `html` of one section of the `page-print` template («Seite drucken»), which renders it raw.
+ * The template keeps a section on one page; a chart of accounts is longer than that, so the rule is lifted here.
+ */
+export function reportSectionHtml(rows: readonly PrintableRow[], columns: ReportColumns): string {
+  return `<style>
+  .print-section { break-inside: auto; page-break-inside: auto; }
+  table { font-size: 9.5pt; line-height: 1.3; }
+${REPORT_TABLE_CSS}
+</style>
+${reportTableHtml(rows, columns)}`;
+}
+
 export function buildReportDocument(rows: readonly PrintableRow[], options: ReportDocumentOptions): string {
   const l = options.labels;
   const showPrevious = options.showPrevious ?? true;
@@ -162,17 +200,7 @@ export function buildReportDocument(rows: readonly PrintableRow[], options: Repo
   h1 { font-size: 17pt; margin: 0 0 10mm 0; }
   .facts p { margin: 0 0 2mm 0; }
   table { width: 100%; border-collapse: collapse; margin-top: 8mm; }
-  thead th { border-bottom: 1px solid #000; padding: 2mm 1mm; text-align: left; font-size: 9pt; }
-  thead th.amount { text-align: right; }
-  tbody td { padding: 1.2mm 1mm; vertical-align: top; }
-  td.account { width: 16%; white-space: nowrap; }
-  td.amount { width: 17%; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  td.previous { color: #555; }
-  tr.group td { font-weight: 600; }
-  tr.total td, tr.result td { font-weight: 700; border-top: 1px solid #000; }
-  tr { break-inside: avoid; }
-  tr.booking td { font-size: 8.5pt; color: #444; padding-top: 0.6mm; padding-bottom: 0.6mm; }
-  span.date { display: inline-block; min-width: 18mm; font-variant-numeric: tabular-nums; }
+${REPORT_TABLE_CSS}
   .watermark {
     position: fixed; top: 45%; left: 0; right: 0; text-align: center;
     font-size: 64pt; font-weight: 700; color: #000; opacity: 0.08;
@@ -191,14 +219,6 @@ ${watermark}
   ${l.books ? `<p>${escapeHtml(l.books)}</p>` : ''}
   <p>${escapeHtml(l.amounts)}</p>
 </div>
-<table>
-  <thead><tr>
-    <th>${escapeHtml(l.colAccount)}</th>
-    <th>${escapeHtml(l.colName)}</th>
-    <th class="amount">${escapeHtml(l.colCurrent)}</th>
-    ${showPrevious ? `<th class="amount">${escapeHtml(l.colPrevious)}</th>` : ''}
-  </tr></thead>
-  <tbody>${rows.map(r => row(r, showPrevious)).join('')}</tbody>
-</table>
+${reportTableHtml(rows, { account: l.colAccount, name: l.colName, current: l.colCurrent, previous: showPrevious ? l.colPrevious : undefined })}
 </body></html>`;
 }

@@ -8,7 +8,9 @@
   "annual": {
     "title": "Jahresrechnungen",
     "empty": "Es gibt noch keine abgeschlossene Jahresrechnung.",
-    "error": "Die Jahresrechnungen konnten nicht geladen werden. Bitte versuche es später noch einmal."
+    "error": "Die Jahresrechnungen konnten nicht geladen werden. Bitte versuche es später noch einmal.",
+    "generating": "Das PDF wird erstellt …",
+    "pdfError": "Das PDF konnte nicht erstellt werden. Bitte versuche es später noch einmal."
   },
   "cashflow": {
     "title": "Geldflussrechnung",
