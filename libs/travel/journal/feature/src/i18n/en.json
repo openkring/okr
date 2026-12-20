@@ -259,7 +259,18 @@
     "unmuted": "You will get notifications again.",
     "back": "Overview",
     "empty": "Nothing published yet – check back soon.",
-    "hello": "Hello {name}, nice to have you along."
+    "hello": "Hello {name}, nice to have you along.",
+    "scroll_hint": "Swipe down for all footprints",
+    "now": "now: {place} · day {day}",
+    "now_place": "now: {place}",
+    "whole_trip": "Whole trip · {count} footprints · {planned} planned",
+    "replay": "Play again",
+    "next_planned": "Planned next: {place} · from {date}",
+    "view_label": "View",
+    "view_list": "List",
+    "view_cards": "Cards",
+    "map_expand": "Show the whole map",
+    "map_close": "Close the map"
   },
   "notice": {
     "menu": "Notify guests",

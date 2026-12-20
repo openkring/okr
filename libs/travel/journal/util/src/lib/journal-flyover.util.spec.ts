@@ -82,3 +82,33 @@ describe('journal flyover timeline', () => {
     expect(points).toEqual([]);
   });
 });
+
+describe('journal flyover timeline with the plan ahead (1.234)', () => {
+  const plan = (n: number) => Array.from({ length: n }, (_, i) => stop(`p${i}`, 10 + i, 1, ''));
+  it('a plan-only timeline starts at plan stop 1 and every leg is planned', () => {
+    const t = flyoverTimeline([], [], plan(3));
+    expect(t?.start.key).toBe('p0');
+    expect(t?.startPlanned).toBe(true);
+    expect(t?.legs.map((l) => [l.to.key, l.planned])).toEqual([['p1', true], ['p2', true]]);
+  });
+  it('the plan continues from the last real stop, real legs first', () => {
+    const t = flyoverTimeline([stop('a', 0, 0, '2027-01-01T10:00'), stop('b', 1, 0, '2027-01-02T10:00')], [], plan(2));
+    expect(t?.start.key).toBe('a');
+    expect(t?.startPlanned).toBeUndefined();
+    expect(t?.legs.map((l) => [l.to.key, !!l.planned])).toEqual([['b', false], ['p0', true], ['p1', true]]);
+    expect(t?.legs[1].path[0]).toEqual([1, 0]);
+  });
+  it('one real stop and a plan of one still make a leg', () => {
+    expect(flyoverTimeline([stop('a', 0, 0, '2027-01-01T10:00')], [], plan(1))?.legs.length).toBe(1);
+  });
+  it('a plan leg takes the minimum leg time', () => {
+    const t = flyoverTimeline([], [], plan(3));
+    expect(t?.legs[0].durationMs).toBe(800);
+  });
+  it('the whole flight stays within two minutes with 200 planned stops after 100 real ones', () => {
+    const real = Array.from({ length: 100 }, (_, i) => stop(`s${i}`, i, 0, `2027-01-01T10:${String(i % 60).padStart(2, '0')}`));
+    const t = flyoverTimeline(real, [], plan(200));
+    expect(t?.totalMs).toBeLessThanOrEqual(125_000);
+    expect(OPENING_MS + CLOSING_MS + (t?.legs ?? []).reduce((sum, l) => sum + l.durationMs, 0)).toBeLessThanOrEqual(125_000);
+  });
+});

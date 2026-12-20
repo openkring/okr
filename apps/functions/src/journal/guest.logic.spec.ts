@@ -4,7 +4,7 @@ import { formatHlc, reactionKey } from '@okr/travel-journal-util';
 
 import {
   applyInvite, applyManage, avatarPathOf, guestPortraitAllowed, clipReadUrl, deliveryFor, feedbackIndex, feedbackTarget, GUEST_ROUTE_MAX_POINTS, GuestRequestError, GuestSection, guestReactionWrite, guestRoute,
-  guestSectionFeedback, guestSectionsOf, guestTrackOf, guestVideoClips, isGuestVisibleSection, publishedGuestFootprints, wantsRoute, isOneEmoji, mayDeleteComment, memberName, parseGuestRequest, parseGuestEmail, peopleKeys,
+  guestPlanOf, guestSectionFeedback, guestSectionsOf, guestTrackOf, guestVideoClips, isGuestVisibleSection, publishedGuestFootprints, wantsRoute, isOneEmoji, mayDeleteComment, memberName, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 
 const CODE = '0123456789abcdef0123456789abcdef';
@@ -581,5 +581,20 @@ describe('guestPortraitAllowed', () => {
     expect(guestPortraitAllowed({ usageImages: 2 })).toBe(false);
     expect(guestPortraitAllowed({ usageImages: 0, isArchived: true })).toBe(false);
     expect(guestPortraitAllowed(undefined)).toBe(false);
+  });
+});
+
+describe('guestPlanOf (1.234)', () => {
+  const stop = (key: string) => ({ key, placeName: key, latitude: 47, longitude: 8, startDate: '20270101' });
+  it('a draft footprint linked to stop 1 does not make it visited: only published footprints count', () => {
+    expect(guestPlanOf([stop('s1'), stop('s2')], []).map((s) => s.state)).toEqual(['ahead', 'ahead']);
+  });
+  it('a published footprint marks its stop visited and earlier unlinked stops skipped', () => {
+    expect(guestPlanOf([stop('s1'), stop('s2'), stop('s3')], [{ plannedStopKey: 's2' }]).map((s) => [s.key, s.state]))
+      .toEqual([['s1', 'skipped'], ['s2', 'visited'], ['s3', 'ahead']]);
+  });
+  it('a stored plan that is not a list sends nothing', () => {
+    expect(guestPlanOf(undefined, [])).toEqual([]);
+    expect(guestPlanOf('x', [])).toEqual([]);
   });
 });

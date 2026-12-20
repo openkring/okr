@@ -18,7 +18,7 @@ import { avatarDocIds } from '../vcard/record';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { windowExpiry } from '../video/video-sign.util';
 import {
-  applyInvite, applyManage, avatarPathOf, clipReadUrl, guestPortraitAllowed, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
+  applyInvite, applyManage, avatarPathOf, clipReadUrl, guestPortraitAllowed, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, guestPlanOf, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
   GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
@@ -229,12 +229,15 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     return {
       key: f.id, title: fp['title'] ?? '', placeName: fp['placeName'] ?? '', date: fp['date'] ?? '', time: fp['time'] ?? '',
-      latitude: fp['latitude'], longitude: fp['longitude'], weather: fp['weather'], transport: fp['transport'], authorAvatar: avatarOf(firstAuthor(guestSections)), sections, likes: likes.length, liked: likes.includes(pk), comments: footprintComments,
+      latitude: fp['latitude'], longitude: fp['longitude'], weather: fp['weather'], transport: fp['transport'], plannedStopKey: typeof fp['plannedStopKey'] === 'string' && fp['plannedStopKey'] ? fp['plannedStopKey'] : undefined, authorAvatar: avatarOf(firstAuthor(guestSections)), sections, likes: likes.length, liked: likes.includes(pk), comments: footprintComments,
       // backward compatibility for this release: a guest page cached from before 1.154 reads `fp.blocks.flatMap(…)`
       blocks: [],
     };
   }));
   const result = unsorted.sort((a, b) => (`${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1));
+
+  // the trip plan (1.234): sent whenever it has stops; a stop counts as visited only through a published footprint
+  const plan = guestPlanOf(ctx.journal['plan'], published.map((p) => ({ plannedStopKey: typeof p.footprint.data['plannedStopKey'] === 'string' ? p.footprint.data['plannedStopKey'] : undefined })));
 
   const delivery = (person.data()?.['newsDelivery'] as unknown[] | undefined) ?? undefined;
   // a stored 'signal' from before the Signal channel was retired counts as email
@@ -245,6 +248,7 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
     me: { personKey: pk, name: ctx.name, channel, muted: !!ctx.link.mutedAt, expiresAt: ctx.link.expiresAt ?? '' },
     footprints: result,
     ...(route ? { route } : {}),
+    ...(plan.length > 0 ? { plan } : {}),
   };
 }
 

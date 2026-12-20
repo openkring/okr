@@ -1,8 +1,8 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 
-import { AvatarInfo, JournalChange, PrivacyUsage, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
+import { AvatarInfo, JournalChange, PlannedStop, PrivacyUsage, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
 import {
-  COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, isEmoji, isJournalSectionType, JournalSectionType, materialize, parseParentKey,
+  COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, isEmoji, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
   reactionKey, ReactionSummary, reactionWrite, ReactionWrite, routePoints, sectionClipKeys, sectionImageKeys, sectionTrackKey, simplifyTrack,
   summarizeReactions, TRACK_MAX_POINTS, TRACK_TOLERANCE_M, TrackCopy, trackCopyFrom, TrackCopyPhoto, viewOf,
 } from '@okr/travel-journal-util';
@@ -40,6 +40,15 @@ type GraphemeSegmenterCtor = new (locale: undefined, options: { granularity: 'gr
 const graphemes = new (Intl as unknown as { Segmenter: GraphemeSegmenterCtor }).Segmenter(undefined, { granularity: 'grapheme' });
 
 /** Exactly one grapheme, and an emoji (`isEmoji` of @okr/travel-journal-util). */
+/** A planned stop as a guest sees it (1.234): its state counts published footprints only, never drafts. */
+export type GuestPlannedStopView = PlannedStop & { state: PlannedStopState };
+
+export function guestPlanOf(plan: unknown, published: { plannedStopKey?: string }[]): GuestPlannedStopView[] {
+  const stops = planOf(plan);
+  const states = plannedStopStates(stops, published);
+  return stops.map((s) => ({ ...s, state: states.get(s.key) ?? 'ahead' }));
+}
+
 export function isOneEmoji(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= EMOJI_MAX
     && [...graphemes.segment(value)].length === 1 && isEmoji(value);
