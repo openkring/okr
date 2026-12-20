@@ -1,0 +1,93 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <!--[if gte mso 9]>
+  <xml>
+    <o:OfficeDocumentSettings>
+      <o:AllowPNG/>
+      <o:PixelsPerInch>96</o:PixelsPerInch>
+    </o:OfficeDocumentSettings>
+  </xml>
+  <![endif]-->
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>%%JOURNAL_TITLE%%</title>
+
+  <style type="text/css">
+    body { margin:0; padding:0; -webkit-text-size-adjust:100%; background-color:#eef3f8; }
+    table, td, tr { border-collapse:collapse; vertical-align:top; }
+    p { margin:0 0 12px 0; }
+    a[x-apple-data-detectors=true] { color:inherit !important; text-decoration:none !important; }
+    @media only screen and (max-width: {{mail_breakpoint}}px) {
+      .journal-banner { height:150px !important; }
+      .journal-title { font-size:24px !important; }
+      .journal-avatar { width:44px !important; height:44px !important; }
+    }
+  </style>
+</head>
+
+<body style="margin:0;padding:0;background-color:#eef3f8;">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eef3f8;">
+    <tr>
+      <td align="center" style="padding:24px 0;">
+        <table role="presentation" width="{{mail_width}}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:{{mail_width}}px;background:#ffffff;">
+
+          <!-- Banner: the trip photo, the two writers' round photos and the title top left -->
+          <tr>
+            <td class="journal-banner" background="%%JOURNAL_BANNER_URL%%" bgcolor="#dbe6ef" height="203" valign="top"
+                style="background-image:url('%%JOURNAL_BANNER_URL%%');background-size:cover;background-position:center;background-color:#dbe6ef;height:203px;">
+              <!--[if gte mso 9]>
+              <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:{{mail_width}}px;height:203px;">
+                <v:fill type="frame" src="%%JOURNAL_BANNER_URL%%" color="#dbe6ef" />
+                <v:textbox inset="0,0,0,0">
+              <![endif]-->
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="padding:18px 0 0 20px;">
+                    <img class="journal-avatar" src="%%JOURNAL_AVATAR1_URL%%" alt="%%JOURNAL_AVATAR1_ALT%%" width="56" height="56"
+                         style="display:block;width:56px;height:56px;border-radius:50%;border:2px solid #ffffff;">
+                  </td>
+                  <td style="padding:18px 0 0 8px;">
+                    <img class="journal-avatar" src="%%JOURNAL_AVATAR2_URL%%" alt="%%JOURNAL_AVATAR2_ALT%%" width="56" height="56"
+                         style="display:block;width:56px;height:56px;border-radius:50%;border:2px solid #ffffff;">
+                  </td>
+                  <td class="journal-title" style="padding:30px 0 0 14px;font-family:Helvetica,Arial,sans-serif;font-size:30px;line-height:34px;font-weight:bold;color:#0b2d5b;white-space:nowrap;">
+                    %%JOURNAL_TITLE%%
+                  </td>
+                </tr>
+              </table>
+              <!--[if gte mso 9]></v:textbox></v:rect><![endif]-->
+            </td>
+          </tr>
+
+          <!-- Content -->
+          <tr>
+            <td style="padding:30px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;">
+              {{{content}}}
+            </td>
+          </tr>
+
+          <!-- Footer: the mascot bottom left, the trip's mail address -->
+          <tr>
+            <td style="padding:0 30px 20px 20px;border-top:1px solid #e3eaf1;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="40" valign="bottom" style="padding-top:12px;vertical-align:bottom;">
+                    <img src="%%JOURNAL_MASCOT_URL%%" alt="" width="34" height="53" style="display:block;width:34px;height:auto;border:0;">
+                  </td>
+                  <td valign="bottom" style="vertical-align:bottom;padding:0 0 6px 10px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#5b6b7c;">
+                    <a href="mailto:%%JOURNAL_EMAIL%%" style="color:#0b2d5b;text-decoration:none;">%%JOURNAL_EMAIL%%</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -106,6 +106,44 @@ test('the Logo-only layout has the logo mark top right, no band, and the standar
   assert.throws(() => templateDocs({ ...ROW, markWidth: '120px;" onload="x' }, { now: NOW }), /MARK_WIDTH/);
 });
 
+const JOURNAL = {
+  title: 'Polarfahrt 2030',
+  bannerUrl: 'https://img.example.test/tenant/acme/app/banner.jpg',
+  avatar1Url: 'https://img.example.test/a1.jpeg',
+  avatar1Alt: 'Anna',
+  avatar2Url: 'https://img.example.test/a2.jpeg',
+  avatar2Alt: 'Ben',
+  mascotUrl: 'https://img.example.test/tenant/acme/app/mascot.png',
+  email: 'reise@acme.example',
+};
+
+test('a journal layout is seeded per entry of journals, with banner, photos, title and mascot footer', () => {
+  assert.equal(templateDocs(ROW, { now: NOW }).length, 2);
+  const docs = templateDocs({ ...ROW, journals: { '2030polar': JOURNAL } }, { now: NOW });
+  assert.deepEqual(docs.map((x) => x.okey), ['email-layout_acme', 'email-layout-logo_acme', 'email-layout-journal-2030polar_acme']);
+  const journal = docs[2];
+  assert.equal(journal.template.kind, 'emailLayout');
+  assert.deepEqual(journal.template.tenants, ['acme']);
+  const html = journal.version.html;
+  for (const value of Object.values(JOURNAL)) assert.ok(html.includes(value), value);
+  assert.ok(html.includes('{{{content}}}'));
+  assert.ok(!html.includes('%%'));
+  assert.ok(journal.version.text.includes('{{{content}}}'));
+  assert.ok(journal.version.text.includes('reise@acme.example'));
+});
+
+test('the journal layout refuses a footer address that is not one', () => {
+  assert.throws(() => templateDocs({ ...ROW, journals: { j: { ...JOURNAL, email: 'x" onclick="y' } } }, { now: NOW }), /invalid value/);
+});
+
+test('docForOkey builds the journal layout from the row', () => {
+  const doc = docForOkey('email-layout-journal-2030polar_acme', { acme: { ...ROW, journals: { '2030polar': JOURNAL } } }, { now: NOW, version: 2 });
+  assert.equal(doc.okey, 'email-layout-journal-2030polar_acme');
+  assert.equal(doc.versionId, '2');
+  assert.throws(() => docForOkey('email-layout-journal-2030polar_acme', { acme: ROW }, { now: NOW }), /no journal 2030polar/);
+  assert.throws(() => templateDocs({ ...ROW, journals: { 'a_b': JOURNAL } }, { now: NOW }), /not a usable journal key/);
+});
+
 test('the plain layout carries only the content, no app name', () => {
   const [plain] = templateDocs(undefined, { now: NOW });
   assert.ok(!plain.version.html.includes('{{app_name}}</p>'));

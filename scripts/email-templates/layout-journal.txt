@@ -1,0 +1,6 @@
+%%JOURNAL_TITLE%%
+
+{{{content}}}
+
+--
+%%JOURNAL_EMAIL%%

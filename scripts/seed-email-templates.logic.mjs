@@ -15,6 +15,11 @@ export const LAYOUT_KEY = 'email-layout';
 export const PLAIN_LAYOUT_KEY = 'email-layout-plain';
 /** The «Logo-only» layout: a small logo top right, no band, the standard footer. Tenant docs only. */
 export const LOGO_LAYOUT_KEY = 'email-layout-logo';
+/**
+ * The travel-journal layout (banner, the writers' photos, title, mascot footer), one per journal:
+ * `email-layout-journal-<journalKey>_<tenant>`, seeded for each entry of the row's `journals` map.
+ */
+export const JOURNAL_LAYOUT_KEY = 'email-layout-journal';
 export const RESET_TEXT_KEY = 'email-text-password-reset';
 export const SYSTEM_TENANT = 'system';
 export const SEED_USER = 'seed';
@@ -32,12 +37,21 @@ const PLACEHOLDERS = {
   BAND_COLOR: 'bandColor',
   MARK_URL: 'markUrl',
   MARK_WIDTH: 'markWidth',
+  JOURNAL_TITLE: 'journalTitle',
+  JOURNAL_BANNER_URL: 'journalBannerUrl',
+  JOURNAL_AVATAR1_URL: 'journalAvatar1Url',
+  JOURNAL_AVATAR1_ALT: 'journalAvatar1Alt',
+  JOURNAL_AVATAR2_URL: 'journalAvatar2Url',
+  JOURNAL_AVATAR2_ALT: 'journalAvatar2Alt',
+  JOURNAL_MASCOT_URL: 'journalMascotUrl',
+  JOURNAL_EMAIL: 'journalEmail',
 };
 
 /** Values that land inside a `style` attribute: anything but the expected shape could close the attribute. */
 const PATTERNS = {
   BAND_COLOR: /^#[0-9a-fA-F]{6}$/,
   MARK_WIDTH: /^\d{2,3}$/,
+  JOURNAL_EMAIL: /^[^\s"'<>@]+@[^\s"'<>@]+\.[a-z]{2,}$/i,
 };
 
 /**
@@ -46,7 +60,7 @@ const PATTERNS = {
  * layout must not be written.
  */
 export function fillLayout(sourceText, row) {
-  return sourceText.replace(/%%([A-Z_]+)%%/g, (_match, name) => {
+  return sourceText.replace(/%%([A-Z0-9_]+)%%/g, (_match, name) => {
     const field = PLACEHOLDERS[name];
     if (!field) throw new Error(`fillLayout: unknown placeholder %%${name}%%`);
     const value = row?.[field];
@@ -150,6 +164,7 @@ function seedDoc({ okey, tenants, name, description, kind, sampleData, html, tex
 
 const LAYOUT_DESCRIPTION = 'Kopf- und Fusszeile für E-Mails. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
 const LOGO_DESCRIPTION = 'E-Mail mit kleinem Logo oben rechts, ohne Farbband, mit der Fusszeile des Standards. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
+const JOURNAL_DESCRIPTION = 'E-Mail des Reisetagebuchs: Bild mit den Fotos der Schreibenden und dem Titel, Fusszeile mit Pinguin und Adresse. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
 const PLAIN_DESCRIPTION = 'Schlichte E-Mail ohne Bild und Farben. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
 const RESET_DESCRIPTION = 'Text der Mail, mit der ein Passwort zurückgesetzt wird.';
 
@@ -218,12 +233,43 @@ function logoLayout(row, now) {
   });
 }
 
+/** The row's `journal` block as the flat fields `fillLayout` reads (`title` -> `journalTitle`, ...). */
+export function journalFields(journal) {
+  const fields = {};
+  for (const [key, value] of Object.entries(journal ?? {})) fields[`journal${key[0].toUpperCase()}${key.slice(1)}`] = value;
+  return fields;
+}
+
+/** A journal key as it may stand in a layout okey: no `_` (it separates the tenant), no path or query characters. */
+const JOURNAL_KEY = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
+
+function journalLayout(row, journalKey, now) {
+  if (!row?.tenant) throw new Error('journalLayout: the row has no tenant');
+  if (!JOURNAL_KEY.test(journalKey ?? '')) throw new Error(`journalLayout: ${journalKey} is not a usable journal key`);
+  const journal = row.journals?.[journalKey];
+  if (!journal) throw new Error(`journalLayout: the row of ${row.tenant} has no journal ${journalKey}`);
+  const filled = { ...row, ...journalFields(journal) };
+  return seedDoc({
+    okey: `${JOURNAL_LAYOUT_KEY}-${journalKey}_${row.tenant}`,
+    tenants: [row.tenant],
+    name: 'Reisetagebuch',
+    description: JOURNAL_DESCRIPTION,
+    kind: 'emailLayout',
+    sampleData: SAMPLE_LAYOUT,
+    html: fillLayout(source('layout-journal.html'), filled),
+    text: fillLayout(source('layout-journal.txt'), filled),
+    now,
+  });
+}
+
 /**
  * The docs to seed: without a row the shared (`system`) templates, with a tenant row that tenant's standard
- * layout (`email-layout_<tenant>`) and its Logo-only layout (`email-layout-logo_<tenant>`). `now` is a StoreDate and defaults to today.
+ * layout (`email-layout_<tenant>`), its Logo-only layout (`email-layout-logo_<tenant>`) and one travel-journal layout per
+ * entry of the row's `journals` map (`email-layout-journal-<journalKey>_<tenant>`). `now` is a StoreDate and defaults to today.
  */
 export function templateDocs(row, { now = todayStoreDate() } = {}) {
-  return row ? [standardLayout(row, now), logoLayout(row, now)] : [plainLayout(undefined, now), resetText(undefined, now)];
+  if (!row) return [plainLayout(undefined, now), resetText(undefined, now)];
+  return [standardLayout(row, now), logoLayout(row, now), ...Object.keys(row.journals ?? {}).map((key) => journalLayout(row, key, now))];
 }
 
 /**
@@ -232,6 +278,12 @@ export function templateDocs(row, { now = todayStoreDate() } = {}) {
  * (`<base>`) and an optional tenant copy (`<base>_<t>`) built from the same source.
  */
 export function docForOkey(okey, rows, { now = todayStoreDate(), version, changelog } = {}) {
+  const journal = /^email-layout-journal-([A-Za-z0-9-]+)_([^_]+)$/.exec(okey);
+  if (journal) {
+    const row = rows?.[journal[2]];
+    if (!row) throw new Error(`docForOkey: no row for tenant ${journal[2]} in the seed table`);
+    return withVersion(journalLayout({ ...row, tenant: journal[2] }, journal[1], now), version, changelog, now);
+  }
   const base = BASE_KEYS.find((b) => okey === b || okey.startsWith(`${b}_`));
   if (!base) throw new Error(`docForOkey: ${okey} is not one of ${BASE_KEYS.join(', ')} (or <base>_<tenant>)`);
   const tenant = okey === base ? undefined : okey.slice(base.length + 1);
