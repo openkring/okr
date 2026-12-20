@@ -6,7 +6,7 @@ import { Network } from '@capacitor/network';
 import { doc, getDoc } from 'firebase/firestore';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 
-import { AvatarInfo, JournalBookModel, JournalChange, SectionModel, TrackPhoto, TRANSPORT_MODES, TransportMode, TripModel } from '@okr/shared-models';
+import { AvatarInfo, JournalBookModel, JournalChange, PlannedStop, SectionModel, TrackPhoto, TRANSPORT_MODES, TransportMode, TripModel } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
 import { FIRESTORE } from '@okr/shared-config';
 import { GoogleMapType, GoogleTiles } from '@okr/shared-data-access';
@@ -62,7 +62,7 @@ const SAFETY_MAX_WAIT_MS = 10_000; // ... but at the latest 10 s after the first
  * database write succeeded. Plan 4: JournalSyncService exchanges the records with Firebase when
  * online (on start, when the network returns and every two minutes); offline nothing changes.
  */
-export type FootprintFields = Partial<Pick<FootprintView, 'title' | 'placeName' | 'date' | 'time' | 'latitude' | 'longitude' | 'publishState'>> & { transport?: string };
+export type FootprintFields = Partial<Pick<FootprintView, 'title' | 'placeName' | 'date' | 'time' | 'latitude' | 'longitude' | 'publishState' | 'plannedStopKey'>> & { transport?: string };
 
 interface JournalStoreState {
   ready: boolean;
@@ -1694,6 +1694,7 @@ export const JournalStore = signalStore(
         if (model.date !== fp.date) fields.date = model.date;
         if (model.time !== fp.time) fields.time = model.time;
         if (model.transport !== (fp.transport ?? '')) fields.transport = model.transport;
+        if (model.plannedStopKey !== fp.plannedStopKey) fields.plannedStopKey = model.plannedStopKey;
         const publishState = model.published ? 'published' : 'draft';
         if (publishState !== fp.publishState) fields.publishState = publishState;
         if (Object.keys(fields).length === 0) return;
@@ -1799,6 +1800,22 @@ export const JournalStore = signalStore(
       async updateJournal(journalKey: string, patch: Partial<JournalFormModel>): Promise<void> {
         if (Object.keys(patch).length === 0) return;
         await write([{ journalKey, entity: 'journal', entityKey: journalKey, op: 'set', fields: { ...patch } }]);
+        void syncNow();
+      },
+
+      /** The trip plan of a journal in travel order (1.234); [] without one. */
+      plan(journalKey: string): PlannedStop[] {
+        return store.journals().find((j) => j.key === journalKey)?.plan ?? [];
+      },
+
+      /**
+       * «Reiseplan bearbeiten» (1.234): the whole plan as one field of one `journal` record — last writer wins, like the
+       * other journal fields. Nothing is written when the plan did not change.
+       */
+      async savePlan(journalKey: string, plan: PlannedStop[]): Promise<void> {
+        const current = store.journals().find((j) => j.key === journalKey)?.plan ?? [];
+        if (JSON.stringify(current) === JSON.stringify(plan)) return;
+        await write([{ journalKey, entity: 'journal', entityKey: journalKey, op: 'set', fields: { plan } }]);
         void syncNow();
       },
 

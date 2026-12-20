@@ -14,10 +14,11 @@ export interface FootprintFormModel {
   time: string; // HH:mm or ''
   published: boolean;
   transport: TransportMode | ''; // '' = not set
+  plannedStopKey: string; // the plan stop this footprint belongs to (1.234); '' = none
 }
 
 export function newFootprintFormModel(): FootprintFormModel {
-  return { title: '', placeName: '', date: '', time: '', published: false, transport: '' };
+  return { title: '', placeName: '', date: '', time: '', published: false, transport: '', plannedStopKey: '' };
 }
 
 export const footprintValidations = staticSuite((model: FootprintFormModel) => {

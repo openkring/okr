@@ -7,6 +7,10 @@ import {
 describe('footprint validations', () => {
   const valid = { ...newFootprintFormModel(), title: 'Neko Harbour', date: '20270114', time: '09:00' };
 
+  it('a new footprint names no planned stop (1.234)', () => {
+    expect(newFootprintFormModel().plannedStopKey).toBe('');
+  });
+
   it('a complete footprint is valid', () => {
     expect(footprintValidations(valid).isValid()).toBe(true);
   });

@@ -665,6 +665,7 @@ export class JournalStoryPage {
       if (!fp) return;
       const current: FootprintFormModel = {
         title: fp.title, placeName: fp.placeName, date: fp.date, time: fp.time, published: fp.publishState === 'published', transport: fp.transport ?? '',
+        plannedStopKey: fp.plannedStopKey,
       };
       await this.withLock(fp.key, async () => {
         const modal = await this.modalController.create({ component: FootprintEditModal, componentProps: { footprint: current } });
