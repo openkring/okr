@@ -1,7 +1,7 @@
 {
   "_meta": {
     "name": "Seite drucken",
-    "description": "Druckt eine Inhalts- oder Blog-Seite als PDF (Logo oben rechts, Quelle-Link über dem Titel).",
+    "description": "Druckt eine Inhalts- oder Blog-Seite als PDF (Briefkopf mit Logo und Adresse, Quelle-Link über dem Titel).",
     "category": "report",
     "language": "de",
     "defaultOutputFormat": "pdf",

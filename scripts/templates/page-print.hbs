@@ -13,6 +13,10 @@
     "printedDate":    "17.06.2026",
     "sections":       [ { "title": "…", "html": "<…captured markup…>" } ]
   }
+  plus payee.* (name, zip, city, ...), resolved server-side from the tenant's own org.
+  Every tenant prints through this one template. Seeclub Stäfa gets the header of its letter
+  (mailing-letter_scs: wordmark left, name and place right, first page only); every other tenant
+  keeps its logo top-right on every page.
   Note: page numbers are intentionally omitted — they require Puppeteer's
   footerTemplate, which generateDocument does not expose. The fixed footer
   (orgName + printedDate) repeats on every page (Chromium repeats fixed elements).
@@ -40,6 +44,21 @@
     right: 0;
     width: 20mm;
     height: auto;
+  }
+
+  /* letter header (same as mailing-letter_scs): wordmark left, sender block right */
+  .letter-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 12mm;
+  }
+  .letter-header .logo { width: 42mm; height: auto; }
+  .letter-header .sender-block {
+    text-align: right;
+    font-size: 11pt;
+    line-height: 1.4;
+    white-space: nowrap;
   }
 
   /* fixed footer — repeated on every page */
@@ -73,7 +92,17 @@
 </style>
 </head>
 <body>
-  <img class="print-logo" src="{{logoUrl}}" alt="{{orgName}}">
+  {{#ifEquals payee.name "Seeclub Stäfa"}}
+    <div class="letter-header">
+      <img class="logo" src="https://bkaiser.imgix.net/tenant/scs/logo/scs-wordmark.png" alt="Seeclub Stäfa">
+      <div class="sender-block">
+        {{payee.name}}<br>
+        {{payee.zip}} {{payee.city}}
+      </div>
+    </div>
+  {{else}}
+    <img class="print-logo" src="{{logoUrl}}" alt="{{orgName}}">
+  {{/ifEquals}}
 
   <header>
     {{#if sourceUrl}}
