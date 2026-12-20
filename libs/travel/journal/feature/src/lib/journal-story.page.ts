@@ -87,7 +87,9 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
     .note { font-size: 0.8rem; margin: 4px 8px; color: var(--ion-color-warning-shade); }
     .banner { margin: 8px; padding: 8px 12px; border-radius: 8px; background: var(--ion-color-warning-tint); display: flex; align-items: center; gap: 8px; }
     .banner p { margin: 0; flex: 1; }
-    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 8px; background: var(--ion-color-light); }
+    /* on the secondary toolbar: the toolbar's own contrast colour on a translucent tint, readable in both themes */
+    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 8px; color: var(--ion-color-secondary-contrast);
+      background: rgba(var(--ion-color-secondary-contrast-rgb), 0.2); }
   `],
   template: `
     <ion-header>

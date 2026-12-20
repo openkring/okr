@@ -18,11 +18,12 @@ export const JOURNAL_CHILD_ROUTES: Route[] = [
 
 /** The guest page, as children of `g/:journalKey/:code` (the empty path inherits both params), for an app that lazy-loads it. */
 export const JOURNAL_GUEST_CHILD_ROUTES: Route[] = [
-  { path: '', loadComponent: () => import('./journal-guest.page').then((m) => m.JournalGuestPage) },
+  // a guest has no account: no app menu, the page brings its own site header
+  { path: '', data: { showMenu: false }, loadComponent: () => import('./journal-guest.page').then((m) => m.JournalGuestPage) },
 ];
 
 export const JOURNAL_ROUTES: Route[] = [
   { path: 'journal', canActivate: [isAuthenticatedGuard], children: JOURNAL_CHILD_ROUTES },
   // the guest's personal link (plan 7): no sign-in — the link code is the credential of the journalGuest callable
-  { path: 'g/:journalKey/:code', loadComponent: () => import('./journal-guest.page').then((m) => m.JournalGuestPage) },
+  { path: 'g/:journalKey/:code', data: { showMenu: false }, loadComponent: () => import('./journal-guest.page').then((m) => m.JournalGuestPage) },
 ];
