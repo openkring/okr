@@ -552,5 +552,27 @@
     "estimate": "Etwa {minutes} Minuten bei der zuletzt gemessenen Geschwindigkeit",
     "progress": "Noch {photos} Fotos und {videos} Videos, etwa {minutes} Minuten",
     "offline": "Die Internet-Stunde kannst du starten, sobald das iPad mit dem Internet verbunden ist."
+  },
+  "plan": {
+    "title": "Reiseplan",
+    "menu": "Reiseplan bearbeiten",
+    "add": "Halt hinzufügen",
+    "search": "Ort suchen",
+    "offline": "Die Ortssuche braucht Internet. Versuche es wieder, sobald du online bist.",
+    "not_found": "Diesen Ort finden wir nicht. Versuche es mit einer genaueren Angabe.",
+    "empty": "Noch kein Halt geplant. Suche einen Ort und füge ihn hinzu.",
+    "place": "Ort",
+    "from": "Von",
+    "to": "Bis",
+    "note": "Notiz für deine Gäste",
+    "note_hint": "Deine Gäste sehen diese Notiz.",
+    "move_up": "Nach oben",
+    "move_down": "Nach unten",
+    "delete": "Halt entfernen",
+    "stop": "Geplanter Halt",
+    "none": "Kein geplanter Halt",
+    "date_required": "Gib an, wann du dort ankommst.",
+    "end_before_start": "Das Ende liegt vor dem Anfang.",
+    "too_many": "Ein Reiseplan hat höchstens 200 Halte."
   }
 }

@@ -552,5 +552,27 @@
     "estimate": "About {minutes} minutes at the last measured speed",
     "progress": "{photos} photos and {videos} videos left, about {minutes} minutes",
     "offline": "You can start the internet hour as soon as the iPad is connected to the internet."
+  },
+  "plan": {
+    "title": "Trip plan",
+    "menu": "Edit trip plan",
+    "add": "Add stop",
+    "search": "Search place",
+    "offline": "Searching for places needs internet. Try again once you are online.",
+    "not_found": "We cannot find this place. Try a more precise name.",
+    "empty": "No stop planned yet. Search for a place and add it.",
+    "place": "Place",
+    "from": "From",
+    "to": "To",
+    "note": "Note for your guests",
+    "note_hint": "Your guests see this note.",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "delete": "Remove stop",
+    "stop": "Planned stop",
+    "none": "No planned stop",
+    "date_required": "Enter when you arrive there.",
+    "end_before_start": "The end is before the start.",
+    "too_many": "A trip plan has at most 200 stops."
   }
 }

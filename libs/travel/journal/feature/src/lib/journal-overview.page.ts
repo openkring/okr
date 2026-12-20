@@ -10,7 +10,9 @@ import { ENV } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { MapView, RouteMap, RouteOverlay, RoutePin } from '@okr/shared-ui';
-import { FootprintEditModal } from '@okr/travel-journal-ui';
+import { FootprintEditModal, JournalPlanEditModal } from '@okr/travel-journal-ui';
+import { GeocodingService } from '@okr/subject-address-data-access';
+import type { PlannedStop } from '@okr/shared-models';
 import {
   FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, routeLengthKm,
   isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys,
@@ -130,6 +132,7 @@ export class JournalOverviewPage {
   private readonly fileUrl = inject(JournalFileUrlService);
   private readonly router = inject(Router);
   private readonly modalController = inject(ModalController);
+  private readonly geocodeService = inject(GeocodingService);
   private readonly toastController = inject(ToastController);
   private readonly popoverController = inject(PopoverController);
   private readonly terrain = inject(TerrainElevationService);
@@ -249,6 +252,7 @@ export class JournalOverviewPage {
       case 'flyover': return this.fly();
       case 'map3d': return this.openMap3d();
       case 'newFootprint': return this.newFootprint();
+      case 'plan': return this.editPlan();
       case 'recordTrack': return this.recordTrack();
       case 'photoSync': return openPhotoSyncModal(this.modalController);
       case 'offlineMaps': return openOfflineMapsModal(this.modalController, this.journalKey(), this.view());
@@ -274,6 +278,26 @@ export class JournalOverviewPage {
   protected openFootprint(footprintKey: string): void {
     this.selectedKey.set(footprintKey);
     void this.router.navigate(['/journal', this.journalKey(), footprintKey]);
+  }
+
+  /** «Reiseplan bearbeiten» (1.234): the whole plan is saved as one journal record. */
+  protected async editPlan(): Promise<void> {
+    const journalKey = this.journalKey();
+    const modal = await this.modalController.create({
+      component: JournalPlanEditModal,
+      componentProps: {
+        plan: this.store.plan(journalKey), i18n: this.store.i18n,
+        geocode: (query: string) => this.geocodeService.geocodeQuiet(query),
+      },
+    });
+    await modal.present();
+    const { data, role } = await modal.onWillDismiss<PlannedStop[]>();
+    if (role !== 'confirm' || !data) return;
+    try {
+      await this.store.savePlan(journalKey, data);
+    } catch (error) {
+      await showJournalError(this.toastController, this.store.i18n, error);
+    }
   }
 
   protected async newFootprint(): Promise<void> {

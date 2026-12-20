@@ -8,7 +8,7 @@ import { JournalSectionType } from './journal-section.util';
  */
 export type JournalMenuAction =
   | 'newJournal' | 'photoSync'
-  | 'flyover' | 'map3d' | 'newFootprint' | 'recordTrack' | 'offlineMaps' | 'photoBook'
+  | 'flyover' | 'map3d' | 'plan' | 'newFootprint' | 'recordTrack' | 'offlineMaps' | 'photoBook'
   | 'toggleEditMode' | 'addSection' | 'sortSections' | 'editFootprint' | 'deleteFootprint';
 
 export type JournalSectionAction = 'section.edit' | 'section.delete';
@@ -37,6 +37,8 @@ export function journalOverviewMenu(ctx: { native: boolean; canWrite: boolean; h
   if (ctx.hasFlyover) work.push({ action: 'flyover', label: 'flyover', icon: 'airplane' });
   if (ctx.hasMap3d) work.push({ action: 'map3d', label: 'map3d', icon: 'mountains' });
   if (ctx.canWrite) work.push({ action: 'newFootprint', label: 'footprints_new', icon: 'add' });
+  // the trip plan (1.234): prepared on a laptop before the trip, so every device offers it
+  if (ctx.canWrite) work.push({ action: 'plan', label: 'plan_menu', icon: 'map' });
   if (nativeWrite) {
     work.push(
       { action: 'recordTrack', label: 'tracker_record', icon: 'navigate' },

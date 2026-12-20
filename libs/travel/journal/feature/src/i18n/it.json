@@ -552,5 +552,27 @@
     "estimate": "Circa {minutes} minuti all’ultima velocità misurata",
     "progress": "Ancora {photos} foto e {videos} video, circa {minutes} minuti",
     "offline": "Puoi avviare l’ora di internet appena l’iPad è connesso a internet."
+  },
+  "plan": {
+    "title": "Piano di viaggio",
+    "menu": "Modifica piano di viaggio",
+    "add": "Aggiungi tappa",
+    "search": "Cerca luogo",
+    "offline": "La ricerca dei luoghi richiede internet. Riprova quando sei online.",
+    "not_found": "Non troviamo questo luogo. Prova con un nome più preciso.",
+    "empty": "Nessuna tappa ancora. Cerca un luogo e aggiungilo.",
+    "place": "Luogo",
+    "from": "Dal",
+    "to": "Al",
+    "note": "Nota per i tuoi ospiti",
+    "note_hint": "I tuoi ospiti vedono questa nota.",
+    "move_up": "Sposta su",
+    "move_down": "Sposta giù",
+    "delete": "Rimuovi tappa",
+    "stop": "Tappa prevista",
+    "none": "Nessuna tappa prevista",
+    "date_required": "Indica quando arrivi lì.",
+    "end_before_start": "La fine è prima dell’inizio.",
+    "too_many": "Un piano di viaggio ha al massimo 200 tappe."
   }
 }

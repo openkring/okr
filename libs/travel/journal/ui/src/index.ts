@@ -1,5 +1,7 @@
 export * from './lib/footprint.form';
 export * from './lib/footprint-edit.modal';
+export * from './lib/journal-plan.form';
+export * from './lib/journal-plan-edit.modal';
 export * from './lib/journal-info.modal';
 export * from './lib/journal-reaction-chips';
 export * from './lib/journal-comments';

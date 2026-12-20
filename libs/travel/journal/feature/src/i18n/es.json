@@ -552,5 +552,27 @@
     "estimate": "Unos {minutes} minutos a la última velocidad medida",
     "progress": "Quedan {photos} fotos y {videos} vídeos, unos {minutes} minutos",
     "offline": "Puedes iniciar la hora de internet en cuanto el iPad esté conectado a internet."
+  },
+  "plan": {
+    "title": "Plan del viaje",
+    "menu": "Editar plan del viaje",
+    "add": "Añadir parada",
+    "search": "Buscar lugar",
+    "offline": "La búsqueda de lugares necesita internet. Inténtalo de nuevo cuando estés en línea.",
+    "not_found": "No encontramos este lugar. Prueba con un nombre más preciso.",
+    "empty": "Aún no hay paradas. Busca un lugar y añádelo.",
+    "place": "Lugar",
+    "from": "Desde",
+    "to": "Hasta",
+    "note": "Nota para tus invitados",
+    "note_hint": "Tus invitados ven esta nota.",
+    "move_up": "Subir",
+    "move_down": "Bajar",
+    "delete": "Quitar parada",
+    "stop": "Parada prevista",
+    "none": "Sin parada prevista",
+    "date_required": "Indica cuándo llegas allí.",
+    "end_before_start": "El final es anterior al inicio.",
+    "too_many": "Un plan de viaje tiene como máximo 200 paradas."
   }
 }

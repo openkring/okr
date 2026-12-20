@@ -19,12 +19,12 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
 
   it('overview: native author order', () => {
     expect(actions(journalOverviewMenu({ native: true, canWrite: true, hasFlyover: true, hasMap3d: false })))
-      .toEqual(['flyover', 'newFootprint', 'recordTrack', 'photoSync', 'divider', 'offlineMaps', 'photoBook']);
+      .toEqual(['flyover', 'newFootprint', 'plan', 'recordTrack', 'photoSync', 'divider', 'offlineMaps', 'photoBook']);
   });
 
   it('overview: browser author gets new footprint, no native-only entries', () => {
     expect(actions(journalOverviewMenu({ native: false, canWrite: true, hasFlyover: true, hasMap3d: false })))
-      .toEqual(['flyover', 'newFootprint', 'photoBook']);
+      .toEqual(['flyover', 'newFootprint', 'plan', 'photoBook']);
   });
 
   it('overview: without write permission flyover and photo book only', () => {

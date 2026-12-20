@@ -552,5 +552,27 @@
     "estimate": "Environ {minutes} minutes à la dernière vitesse mesurée",
     "progress": "Encore {photos} photos et {videos} vidéos, environ {minutes} minutes",
     "offline": "Tu peux démarrer l’heure Internet dès que l’iPad est connecté à Internet."
+  },
+  "plan": {
+    "title": "Plan du voyage",
+    "menu": "Modifier le plan du voyage",
+    "add": "Ajouter une étape",
+    "search": "Chercher un lieu",
+    "offline": "La recherche de lieux a besoin d’internet. Réessaie dès que tu es en ligne.",
+    "not_found": "Nous ne trouvons pas ce lieu. Essaie avec un nom plus précis.",
+    "empty": "Aucune étape prévue. Cherche un lieu et ajoute-le.",
+    "place": "Lieu",
+    "from": "Du",
+    "to": "Au",
+    "note": "Note pour tes invités",
+    "note_hint": "Tes invités voient cette note.",
+    "move_up": "Monter",
+    "move_down": "Descendre",
+    "delete": "Retirer l’étape",
+    "stop": "Étape prévue",
+    "none": "Aucune étape prévue",
+    "date_required": "Indique quand tu y arrives.",
+    "end_before_start": "La fin est avant le début.",
+    "too_many": "Un plan de voyage a au plus 200 étapes."
   }
 }
