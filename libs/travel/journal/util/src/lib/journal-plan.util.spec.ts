@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planOf, PLAN_MAX_STOPS, PLAN_NOTE_MAX } from './journal-plan.util';
+import { nextPlannedStop, planOf, planRouteParts, plannedStopStates, PLAN_MAX_STOPS, PLAN_NOTE_MAX } from './journal-plan.util';
 
 const stop = (key: string, extra: Record<string, unknown> = {}) => ({ key, placeName: `P ${key}`, latitude: -64.8, longitude: -62.5, startDate: '20270110', ...extra });
 
@@ -31,5 +31,42 @@ describe('planOf', () => {
     const [s] = planOf([stop('a', { note: 'x'.repeat(PLAN_NOTE_MAX + 10) })]);
     expect(s?.note?.length).toBe(PLAN_NOTE_MAX);
     expect(planOf(Array.from({ length: PLAN_MAX_STOPS + 5 }, (_, i) => stop(`s${i}`)))).toHaveLength(PLAN_MAX_STOPS);
+  });
+});
+
+describe('plannedStopStates', () => {
+  const plan = ['s1', 's2', 's3', 's4', 's5'].map((k, i) => ({ ...stop(k), latitude: i, longitude: i * 10 }));
+  const states = (keys: (string | undefined)[]) => [...plannedStopStates(plan, keys.map((plannedStopKey) => ({ plannedStopKey }))).values()];
+
+  it('marks every stop ahead before any footprint', () => {
+    expect(states([])).toEqual(['ahead', 'ahead', 'ahead', 'ahead', 'ahead']);
+  });
+
+  it('skips the stops before the furthest visited one, by plan order', () => {
+    expect(states(['s3'])).toEqual(['skipped', 'skipped', 'visited', 'ahead', 'ahead']);
+  });
+
+  it('counts a late footprint for an early stop as visited', () => {
+    expect(states(['s3', 's1'])).toEqual(['visited', 'skipped', 'visited', 'ahead', 'ahead']);
+  });
+
+  it('ignores unplanned and dangling links', () => {
+    expect(states([undefined, '', 'gone'])).toEqual(['ahead', 'ahead', 'ahead', 'ahead', 'ahead']);
+  });
+
+  it('nextPlannedStop is the first stop ahead', () => {
+    expect(nextPlannedStop(plan, plannedStopStates(plan, [{ plannedStopKey: 's3' }]))?.key).toBe('s4');
+    expect(nextPlannedStop(plan, plannedStopStates(plan, [{ plannedStopKey: 's5' }]))).toBeUndefined();
+  });
+
+  it('planRouteParts: the whole plan behind, the rest ahead from the latest real position', () => {
+    const parts = planRouteParts(plan, plannedStopStates(plan, [{ plannedStopKey: 's3' }]), [9, 99]);
+    expect(parts.behind).toEqual([[0, 0], [1, 10], [2, 20], [3, 30], [4, 40]]);
+    expect(parts.ahead).toEqual([[9, 99], [3, 30], [4, 40]]);
+  });
+
+  it('planRouteParts: with nothing visited, the whole plan is ahead', () => {
+    const parts = planRouteParts(plan, plannedStopStates(plan, []));
+    expect(parts.ahead).toEqual(parts.behind);
   });
 });

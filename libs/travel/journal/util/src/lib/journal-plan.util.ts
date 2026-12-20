@@ -35,3 +35,37 @@ export function planOf(value: unknown): PlannedStop[] {
   }
   return out;
 }
+
+/** Where the trip stands at a planned stop (1.234): reached, passed by, or still to come — by plan order only, never by date. */
+export type PlannedStopState = 'visited' | 'skipped' | 'ahead';
+
+/**
+ * The state of every planned stop, in plan order: `visited` when a footprint names it; `skipped` when not visited but a
+ * later stop is; `ahead` otherwise. Unplanned footprints and keys no longer in the plan count for nothing. The caller
+ * passes the footprints guests may see (published, not archived).
+ */
+export function plannedStopStates(plan: PlannedStop[], footprints: { plannedStopKey?: string }[]): Map<string, PlannedStopState> {
+  const linked = new Set(footprints.map((f) => f.plannedStopKey).filter((k): k is string => !!k));
+  let furthest = -1;
+  plan.forEach((s, i) => { if (linked.has(s.key)) furthest = i; });
+  return new Map(plan.map((s, i) => [s.key, linked.has(s.key) ? 'visited' : i < furthest ? 'skipped' : 'ahead']));
+}
+
+/** The first stop still ahead — «Geplant als Nächstes». */
+export function nextPlannedStop(plan: PlannedStop[], states: Map<string, PlannedStopState>): PlannedStop | undefined {
+  return plan.find((s) => states.get(s.key) === 'ahead');
+}
+
+/**
+ * The plan as map lines, `[lat, lng]`: `behind` is the whole plan (the faint line behind the real route); `ahead` runs
+ * from `lastReal` (the latest footprint position) through every stop after the last visited one — all stops when none is.
+ */
+export function planRouteParts(
+  plan: PlannedStop[], states: Map<string, PlannedStopState>, lastReal?: [number, number],
+): { behind: [number, number][]; ahead: [number, number][] } {
+  const at = (s: PlannedStop): [number, number] => [s.latitude, s.longitude];
+  let lastVisited = -1;
+  plan.forEach((s, i) => { if (states.get(s.key) === 'visited') lastVisited = i; });
+  const rest = plan.slice(lastVisited + 1).map(at);
+  return { behind: plan.map(at), ahead: lastReal && lastVisited >= 0 ? [lastReal, ...rest] : rest };
+}
