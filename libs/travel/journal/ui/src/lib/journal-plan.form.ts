@@ -11,16 +11,19 @@ import {
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 import {
-  JournalI18n, PLAN_LATITUDE_MAX, PLAN_LONGITUDE_MAX, PLAN_NOTE_MAX, PlanFormModel, planValidations, transportLabelsOf,
+  isCoordinate, JournalI18n, PLAN_LATITUDE_MAX, PLAN_LONGITUDE_MAX, PLAN_NOTE_MAX, PlanFormModel, PlanPosition, planValidations,
+  transportLabelsOf,
 } from '@okr/travel-journal-util';
 
 /** Finds a place by its name; undefined when it is unknown or the search failed. Supplied by the caller (geocoding). */
 export type PlanGeocode = (query: string) => Promise<{ lat: number; lng: number } | undefined>;
+/** Lets the author tap a stop's point on a map (`plan` gives the other stops for orientation); undefined when cancelled. */
+export type PlanPositionPick = (stop: PlannedStop, plan: PlannedStop[]) => Promise<PlanPosition | undefined>;
 
 /**
  * «Reiseplan bearbeiten» (1.234): the planned stops in travel order. A stop is added by searching its place, or — when
  * the search does not know it (an Antarctic landing site) or is offline — without the search, its position typed in.
- * Each stop has its position (to correct a wrong hit), its dates, the transport to get there and a note the guests see.
+ * Each stop has its position — typed, or tapped on a map (to correct a wrong hit) — its dates, the transport to get there and a note the guests see.
  * The parent modal saves.
  */
 @Component({
@@ -73,6 +76,11 @@ export type PlanGeocode = (query: string) => Promise<{ lat: number; lng: number 
           <ion-card>
             <ion-card-header class="head">
               <ion-card-title>{{ i + 1 }} · {{ stop.placeName }}</ion-card-title>
+              @if (pickPosition()) {
+                <ion-button fill="clear" size="small" [disabled]="isReadOnly()" [attr.aria-label]="i18n().plan_pick()" [title]="i18n().plan_pick()" (click)="pick(i)">
+                  <ion-icon slot="icon-only" src="{{ 'map' | svgIcon }}" />
+                </ion-button>
+              }
               <ion-button fill="clear" size="small" [disabled]="isReadOnly() || first" [attr.aria-label]="i18n().plan_move_up()" (click)="move(i, -1)">
                 <ion-icon slot="icon-only" src="{{ 'arrow-up' | svgIcon }}" />
               </ion-button>
@@ -139,6 +147,8 @@ export class JournalPlanForm {
   public readonly i18n = input.required<JournalI18n>();
   public formData = model.required<PlanFormModel>();
   public readonly geocode = input.required<PlanGeocode>();
+  /** absent: no map button (the position is typed only) */
+  public readonly pickPosition = input<PlanPositionPick | undefined>(undefined);
   public readonly readOnly = input(false);
   public readonly showForm = input(true);
 
@@ -252,6 +262,18 @@ export class JournalPlanForm {
       else delete next[field];
       return next;
     }));
+  }
+
+  /** Opens the map for a stop and takes the tapped point over; cancelling changes nothing. */
+  protected async pick(index: number): Promise<void> {
+    const pick = this.pickPosition();
+    const stop = this.stops()[index];
+    if (!pick || !stop || this.isReadOnly()) return;
+    const others = this.stops().filter((s, i) => i !== index && isCoordinate(s.latitude, PLAN_LATITUDE_MAX) && isCoordinate(s.longitude, PLAN_LONGITUDE_MAX));
+    const position = await pick(stop, others);
+    if (!position) return;
+    // matched by key: the list may have been reordered while the map was open
+    this.update((stops) => stops.map((s) => (s.key === stop.key ? { ...s, latitude: position.lat, longitude: position.lng } : s)));
   }
 
   /** An emptied field arrives as null and is kept so: the suite then asks for the value instead of saving a wrong one. */

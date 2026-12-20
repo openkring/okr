@@ -13,6 +13,22 @@ export function isCoordinate(value: unknown, limit: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit;
 }
 
+/** A point of a planned stop as the plan form and the map picker pass it. */
+export interface PlanPosition { lat: number; lng: number }
+
+/** Decimal places kept from a map tap: 5 is about a metre, finer than any tap. */
+const TAP_DECIMALS = 1e5;
+
+/**
+ * The position of a tap on the map picker: the longitude wrapped into -180…180 (a map panned across the date line
+ * reports 190° for -170°), both rounded to about a metre, the latitude clamped to the poles.
+ */
+export function tappedPosition(lat: number, lng: number): PlanPosition {
+  const wrapped = ((((lng + 180) % 360) + 360) % 360) - 180;
+  const round = (v: number): number => Math.round(v * TAP_DECIMALS) / TAP_DECIMALS || 0; // || 0: no -0
+  return { lat: round(Math.max(-PLAN_LATITUDE_MAX, Math.min(PLAN_LATITUDE_MAX, lat))), lng: round(wrapped) };
+}
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const transportOf = (v: unknown): TransportMode | undefined => (TRANSPORT_MODES as unknown[]).includes(v) ? v as TransportMode : undefined;

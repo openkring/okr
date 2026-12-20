@@ -590,6 +590,10 @@
     "longitude": "Longitude",
     "position_hint": "En degrés décimaux, sud et ouest avec un moins, p. ex. -64.84 et -62.53.",
     "latitude_range": "Indique une latitude entre -90 et 90.",
-    "longitude_range": "Indique une longitude entre -180 et 180."
+    "longitude_range": "Indique une longitude entre -180 et 180.",
+    "pick": "Choisir sur la carte",
+    "pick_title": "Choisir la position",
+    "pick_hint": "Touche la carte à l'endroit de l'étape, ou déplace le repère.",
+    "pick_apply": "Appliquer"
   }
 }

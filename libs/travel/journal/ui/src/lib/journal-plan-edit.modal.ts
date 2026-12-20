@@ -4,9 +4,10 @@ import { IonContent, ModalController } from '@ionic/angular';
 import { PlannedStop } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { JournalI18n, PlanFormModel } from '@okr/travel-journal-util';
+import { isCoordinate, JournalI18n, JournalTileSource, PLAN_LATITUDE_MAX, PLAN_LONGITUDE_MAX, PlanFormModel, PlanPosition } from '@okr/travel-journal-util';
 
-import { JournalPlanForm, PlanGeocode } from './journal-plan.form';
+import { JournalPlanForm, PlanGeocode, PlanPositionPick } from './journal-plan.form';
+import { JournalPositionPickModal } from './journal-position-pick.modal';
 
 const NO_GEOCODE: PlanGeocode = async () => undefined;
 
@@ -27,6 +28,7 @@ const NO_GEOCODE: PlanGeocode = async () => undefined;
           (formDataChange)="formData$.set($event)"
           [i18n]="i18n()"
           [geocode]="geocode()"
+          [pickPosition]="tiles().length > 0 ? pickPosition : undefined"
           [showForm]="showForm()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -41,6 +43,8 @@ export class JournalPlanEditModal {
   public readonly plan = input<PlannedStop[]>([]);
   public readonly geocode = input<PlanGeocode>(NO_GEOCODE);
   public readonly i18n = input.required<JournalI18n>();
+  /** the journal's chosen base layer for the map picker; none: the position is typed only */
+  public readonly tiles = input<JournalTileSource[]>([]);
 
   protected formDirty = signal(false);
   protected formValid = signal(false);
@@ -53,6 +57,23 @@ export class JournalPlanEditModal {
     cancel: this.i18n().cancel(),
     save: this.i18n().save(),
   } as ChangeConfirmationI18n));
+
+  /** The map picker (1.234) over the journal's base layer, the other stops drawn for orientation. */
+  protected readonly pickPosition: PlanPositionPick = async (stop, plan) => {
+    const has = isCoordinate(stop.latitude, PLAN_LATITUDE_MAX) && isCoordinate(stop.longitude, PLAN_LONGITUDE_MAX);
+    const modal = await this.modalController.create({
+      component: JournalPositionPickModal,
+      cssClass: ['modal-wide', 'modal-fixed-height'],
+      componentProps: {
+        i18n: this.i18n(), tiles: this.tiles(), placeName: stop.placeName,
+        position: has ? { lat: stop.latitude, lng: stop.longitude } : undefined,
+        others: plan.map((s) => ({ lat: s.latitude, lng: s.longitude })),
+      },
+    });
+    await modal.present();
+    const { data, role } = await modal.onWillDismiss<PlanPosition>();
+    return role === 'confirm' ? data : undefined;
+  };
 
   public async save(): Promise<void> {
     await dismissOverlay(this.modalController, this.formData().stops, 'confirm');
