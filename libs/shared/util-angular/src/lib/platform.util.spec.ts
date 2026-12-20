@@ -4,7 +4,7 @@ const isNativeMock = vi.hoisted(() => vi.fn(() => false));
 const platformMock = vi.hoisted(() => vi.fn(() => 'web'));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: isNativeMock, getPlatform: platformMock } }));
 
-const { ensureNativeMapTransparency, isEnterToSendDevice, unregisterServiceWorkersOnNative } = await import('./platform.util');
+const { ensureNativeMapTransparency, isEnterToSendDevice, unregisterServiceWorkersOnNative, whenIonPageEntered } = await import('./platform.util');
 
 function stubRegistrations(count: number) {
   const unregister = vi.fn().mockResolvedValue(true);
@@ -85,5 +85,42 @@ describe('isEnterToSendDevice', () => {
 
   it('keeps Enter a line break without matchMedia (SSR)', () => {
     expect(isEnterToSendDevice(null)).toBe(false);
+  });
+});
+
+// The Google Maps plugin must not see the page's enter event before its native map exists (KRING-R).
+describe('whenIonPageEntered', () => {
+  function pageWithMap(): { page: HTMLElement; map: HTMLElement } {
+    const page = document.createElement('div');
+    page.className = 'ion-page';
+    const map = document.createElement('div');
+    page.appendChild(map);
+    return { page, map };
+  }
+
+  async function isSettled(promise: Promise<void>): Promise<boolean> {
+    let settled = false;
+    void promise.then(() => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve));
+    return settled;
+  }
+
+  it('resolves at once without a page or on a page that is on screen', async () => {
+    expect(await isSettled(whenIonPageEntered(document.createElement('div')))).toBe(true);
+    expect(await isSettled(whenIonPageEntered(pageWithMap().map))).toBe(true);
+  });
+
+  it.each([
+    ['waiting to enter', (page: HTMLElement) => page.classList.add('ion-page-invisible')],
+    ['cached', (page: HTMLElement) => page.classList.add('ion-page-hidden')],
+    ['in transition', (page: HTMLElement) => page.style.setProperty('pointer-events', 'none')],
+  ])('waits for ionViewDidEnter on a page that is %s', async (_state, mark) => {
+    const { page, map } = pageWithMap();
+    mark(page);
+    const entered = whenIonPageEntered(map);
+    page.dispatchEvent(new CustomEvent('ionViewWillEnter'));
+    expect(await isSettled(entered)).toBe(false);
+    page.dispatchEvent(new CustomEvent('ionViewDidEnter'));
+    expect(await isSettled(entered)).toBe(true);
   });
 });

@@ -35,6 +35,27 @@ export function ensureNativeMapTransparency(): void {
   document.head.appendChild(style);
 }
 
+/**
+ * Resolves once the Ionic page around `el` is on screen: at once when it already is (or when there is no
+ * page), otherwise on its next ionViewDidEnter. For components that are not routed themselves and so have
+ * no lifecycle hook of their own, e.g. a CMS section.
+ *
+ * Await it before `GoogleMap.create`: the plugin listens to the page's enter events at once, but builds the
+ * native map only 200ms later. An enter event in between rejects unhandled, inside the plugin, with
+ * "Map not found for provided id." (KRING-R).
+ */
+export function whenIonPageEntered(el: Element): Promise<void> {
+  const page = el.closest<HTMLElement>('.ion-page');
+  // Ionic marks a page that is waiting, entering or cached this way, and clears it right after ionViewDidEnter
+  const onScreen = !page || !(
+    page.classList.contains('ion-page-invisible') ||
+    page.classList.contains('ion-page-hidden') ||
+    page.style.pointerEvents === 'none'
+  );
+  if (onScreen) return Promise.resolve();
+  return new Promise((resolve) => page.addEventListener('ionViewDidEnter', () => resolve(), { once: true }));
+}
+
 export async function unregisterServiceWorkersOnNative(): Promise<number> {
   if (!isNativePlatform() || typeof navigator === 'undefined' || !navigator.serviceWorker) return 0;
   const registrations = await navigator.serviceWorker.getRegistrations();

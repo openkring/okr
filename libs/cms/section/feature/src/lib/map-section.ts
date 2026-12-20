@@ -11,7 +11,7 @@ import { AppStore } from '@okr/shared-feature';
 import { LocationCollection, LocationModel, MAP_CONFIG_SHAPE, MapSection } from '@okr/shared-models';
 import { debugMessage, die } from '@okr/shared-util-core';
 import { googleMapsKey } from '@okr/shared-config';
-import { ensureNativeMapTransparency, isBrowser } from '@okr/shared-util-angular';
+import { ensureNativeMapTransparency, isBrowser, whenIonPageEntered } from '@okr/shared-util-angular';
 import { FirestoreService } from '@okr/shared-data-access';
 import { OptionalCardHeader } from '@okr/shared-ui';
 
@@ -123,6 +123,8 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
 
   private map: any; // GoogleMap instance - using any to avoid type issues with dynamic imports
   private resizeObserver: ResizeObserver | undefined;
+  /** Set on destroy: a map whose create() resolves afterwards must be torn down, not used. */
+  private destroyed = false;
 
   constructor() {
     this.mapId = `okr-map-${Math.random().toString(36).substring(2)}`; // Unique per instance
@@ -165,6 +167,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     // the native map may already be gone ("Map not found for provided id.") — never an unhandled rejection
     this.map?.destroy().catch(() => undefined);
     this.resizeObserver?.disconnect();
@@ -213,6 +216,10 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
     const mapRef = document.getElementById(this.mapId);
     if (!mapRef) die('MapSectionComponent.loadMap: Map element not found');
 
+    // create() on a page that is still entering ends in an unhandled "Map not found for provided id." (KRING-R)
+    await whenIonPageEntered(mapRef);
+    if (this.destroyed) return;
+
     // Wait for valid map dimensions with retries
     await this.waitForMapDimensions(mapRef);
 
@@ -226,9 +233,10 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
       centerLongitude = defaultPosition.coords.longitude;
     }
 
+    if (this.destroyed) return;
     try {
       ensureNativeMapTransparency(); // Android draws the map beneath the WebView
-      this.map = await GoogleMap.create({
+      const map = await GoogleMap.create({
         id: this.mapId,
         element: mapRef,
         apiKey: googleMapsKey(this.appStore.env.services),
@@ -238,6 +246,12 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
           mapType: MapType.Satellite
         }
       });
+      if (this.destroyed) {
+        // the section was removed while create() was pending — do not leak the native map
+        await map.destroy().catch(() => undefined);
+        return;
+      }
+      this.map = map;
       debugMessage(`MapSectionComponent.loadMap: map ${this.mapId} initialized successfully.`);
       await this.map.setMapType(MapType.Satellite);
       this.mapReady.set(true);
