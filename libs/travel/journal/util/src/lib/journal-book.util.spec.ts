@@ -682,6 +682,22 @@ describe('map and track sections', () => {
     const plans = bookMapPlan(i.state, 'j1', i.book, layoutBook(i));
     expect(plans.map((p) => [p.file, p.detail])).toEqual([['book-map-overview.jpg', undefined], ['book-map-f2.jpg', undefined]]);
   });
+
+  it('bookMapPlan: the overview carries the trip plan as [lng, lat] (1.234), the stretches do not', () => {
+    const plan = [
+      { key: 's1', placeName: 'A', latitude: 47.1, longitude: 8.5, startDate: '20270101' },
+      { key: 's2', placeName: 'B', latitude: 47.3, longitude: 8.9, startDate: '20270103' },
+    ];
+    const i = input([journal({ plan }), fp('f1', '20270102', at), fp('f2', '20270103', { latitude: 47.3, longitude: 8.9 })]);
+    const plans = bookMapPlan(i.state, 'j1', i.book, layoutBook(i));
+    expect(plans.find((p) => p.file === 'book-map-overview.jpg')?.plan).toEqual([[8.5, 47.1], [8.9, 47.3]]);
+    expect(plans.find((p) => p.file === 'book-map-f2.jpg')?.plan).toBeUndefined();
+  });
+
+  it('bookMapPlan: a journal without a plan draws none', () => {
+    const i = input([journal(), fp('f1', '20270102', at)]);
+    expect(bookMapPlan(i.state, 'j1', i.book, layoutBook(i))[0].plan).toBeUndefined();
+  });
 });
 
 describe('detailMapLayers', () => {

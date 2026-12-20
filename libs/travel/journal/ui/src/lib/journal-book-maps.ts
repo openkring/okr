@@ -32,6 +32,8 @@ export interface BookMapSpec {
   detail?: boolean;
   /** Imagery credit, printed small in the lower left corner; omit it for maps that carry none. */
   credit?: string;
+  /** The trip plan ([lng, lat], 1.234): a faint dashed line under the route, part of the fitted area. */
+  plan?: [number, number][];
 }
 
 /** Total time for the map to load and its tiles to arrive. */
@@ -115,7 +117,8 @@ export async function renderBookMap(spec: BookMapSpec): Promise<BookMapResult> {
   let map: MapLibre.Map | undefined;
   try {
     const lines = (spec.lines ?? [spec.legPath && spec.legPath.length > 1 ? spec.legPath : spec.route]).filter((l) => l.length > 1);
-    const fitted: LngLat[] = spec.fit ?? [...spec.route, ...(spec.legPath ?? []), ...spec.stops.map((s): LngLat => [s.lng, s.lat])];
+    const plan = spec.plan && spec.plan.length > 1 ? spec.plan : [];
+    const fitted: LngLat[] = spec.fit ?? [...spec.route, ...(spec.legPath ?? []), ...spec.stops.map((s): LngLat => [s.lng, s.lat]), ...plan];
     const bounds = bookMapBounds(fitted, PAD_RATIO);
     if (!bounds) throw new Error('book map: no positions to show');
     const dotPx = mmToPx(DOT_DIAMETER_MM, spec.dpi);
@@ -142,6 +145,12 @@ export async function renderBookMap(spec: BookMapSpec): Promise<BookMapResult> {
     let incomplete = false;
     if (!(await waitFor(m, 'load', deadline))) incomplete = true;
     if (!m.isStyleLoaded()) throw new Error('book map: style did not load');
+    if (plan.length > 1) {
+      // under the route: the plan as it was, faint and dashed (1.234)
+      m.addSource('plan', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: plan } } });
+      m.addLayer({ id: 'plan', type: 'line', source: 'plan', layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: { 'line-color': '#555555', 'line-width': mmToPx(LINE_MM, spec.dpi), 'line-opacity': 0.35, 'line-dasharray': [2, 2] } });
+    }
     if (lines.length > 0) {
       m.addSource('line', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } } });
       const w = mmToPx(LINE_MM, spec.dpi);

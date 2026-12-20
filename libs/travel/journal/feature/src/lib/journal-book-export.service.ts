@@ -88,7 +88,7 @@ export class JournalBookExporter {
             const tiles = p.detail ? detailMapLayers(layers, p.fit ?? []) : layers;
             const map = await renderBookMap({
               box: p.box, dpi: p.detail ? DETAIL_MAP_DPI : MAP_DPI, layers: tiles, route: p.route, stops: p.stops, legPath: p.legPath,
-              lines: p.lines, fit: p.fit, detail: p.detail,
+              lines: p.lines, fit: p.fit, detail: p.detail, plan: p.plan,
               // the book's credit line names the journal's layers only: a layer added for this map is credited on it
               credit: tiles.filter((t) => !layers.some((l) => l.attribution === t.attribution)).map((t) => t.attribution).join(' · ') || undefined,
             });

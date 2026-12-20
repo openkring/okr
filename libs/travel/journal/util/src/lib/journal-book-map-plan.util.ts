@@ -10,7 +10,7 @@ import { JournalTileSource } from './journal-map.util';
 import { JournalState } from './journal-merge.util';
 import { sectionTrackKey } from './journal-section.util';
 import { trackOf } from './journal-track.util';
-import { FootprintView, imagesOf, publishedFootprintsOf, SectionView } from './journal-view.util';
+import { FootprintView, imagesOf, journalsOf, publishedFootprintsOf, SectionView } from './journal-view.util';
 
 /**
  * What each book map shows (design §8), for the browser renderer: one entry per file of `layout.mapFiles`, with the
@@ -31,6 +31,8 @@ export interface BookMapPlan {
   fit?: LngLat[];
   /** A close-up (section maps): the map may zoom in beyond its imagery, so a short track is not just a dot. */
   detail?: true;
+  /** Overview and back cover: the trip plan (1.234), drawn faint under the route; absent without a plan of two stops. */
+  plan?: LngLat[];
 }
 
 /** The width of a section map on screen, for which the author chose the zoom. */
@@ -58,6 +60,7 @@ export function bookMapPlan(state: JournalState, journalKey: string, book: Journ
   const positioned = published.filter((f) => f.latitude !== undefined && f.longitude !== undefined);
   const stops = positioned.map((f) => ({ lng: f.longitude as number, lat: f.latitude as number, n: numberOf.get(f.key) ?? 0 }));
   const route = stops.map((s): LngLat => [s.lng, s.lat]);
+  const planLine = (journalsOf(state).find((j) => j.key === journalKey)?.plan ?? []).map((s): LngLat => [s.longitude, s.latitude]);
 
   const boxes = new Map<string, Box>();
   for (const page of layout.pages) for (const f of page.frames) if (f.kind === 'map' && !boxes.has(f.file)) boxes.set(f.file, f.box);
@@ -90,7 +93,7 @@ export function bookMapPlan(state: JournalState, journalKey: string, book: Journ
     const box = boxes.get(file);
     if (!box) continue;
     if (file === MAP_OVERVIEW || file === MAP_BACK) {
-      if (stops.length > 0) plans.push({ file, box, route, stops });
+      if (stops.length > 0) plans.push({ file, box, route, stops, ...(planLine.length > 1 ? { plan: planLine } : {}) });
       continue;
     }
     const section = sectionPlan(file, box);
