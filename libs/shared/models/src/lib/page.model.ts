@@ -40,6 +40,7 @@ export class PageModel implements OkrModel, NamedModel, SearchableModel, TaggedM
   public weather?: DiaryWeather; // filled when the footprint is first online
   public publishState?: FootprintPublishState;
   public transport?: TransportMode; // how the travellers got TO this footprint (flyover, phase 2; approved 2026-10-24)
+  public plannedStopKey?: string; // the JournalModel.plan stop this footprint belongs to (1.234); absent = unplanned
   public notifyGuests?: boolean; // the author's choice at publish time
   public notifiedAt?: string; // ISO timestamp; makes the guest notification idempotent
 

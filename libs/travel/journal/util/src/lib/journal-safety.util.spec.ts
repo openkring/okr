@@ -38,7 +38,7 @@ describe('localHintDue', () => {
 describe('footprintEntityKeys', () => {
   it('holds the footprint, its sections and their images and clips', () => {
     const fp: FootprintView = {
-      key: 'fp1', journalKey: 'j1', title: '', placeName: '', date: '', time: '', publishState: 'published', hlcs: {}, lostValues: [],
+      key: 'fp1', journalKey: 'j1', plannedStopKey: '', title: '', placeName: '', date: '', time: '', publishState: 'published', hlcs: {}, lostValues: [],
       sections: [
         { key: 's1', type: 'album', title: '', htmlContent: '', properties: { images: [{ label: 'i1' }, { label: 'i2' }] }, authorKey: 'b', order: 'V', hlcs: {}, conflict: false },
         { key: 's2', type: 'album', title: '', htmlContent: '', properties: { clips: [{ label: 'c1' }] }, authorKey: 'b', order: 'W', hlcs: {}, conflict: false },
@@ -50,7 +50,7 @@ describe('footprintEntityKeys', () => {
 
 describe('footprintEntityKeys of a track page (R5)', () => {
   const fp: FootprintView = {
-    key: 'fp1', journalKey: 'j1', title: '', placeName: '', date: '', time: '', publishState: 'published', hlcs: {}, lostValues: [],
+    key: 'fp1', journalKey: 'j1', plannedStopKey: '', title: '', placeName: '', date: '', time: '', publishState: 'published', hlcs: {}, lostValues: [],
     sections: [
       { key: 's1', type: 'track', title: '', htmlContent: '', properties: { track: { trackKey: 'trk__j1__t1' } }, authorKey: 'b', order: 'V', hlcs: {}, conflict: false },
     ],

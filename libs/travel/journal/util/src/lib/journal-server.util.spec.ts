@@ -41,6 +41,23 @@ describe('journal server util', () => {
     expect(doc && 'lastPageLabel' in doc).toBe(false);
   });
 
+  it('journalDocOf writes a sanitised plan only when the journal has one (1.234)', () => {
+    const stop = { key: 's1', placeName: 'Neko Harbour', latitude: -64.8, longitude: -62.5, startDate: '20270110' };
+    const planned = materialize([rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'A', plan: [stop, { key: 's2' }] } })]);
+    expect(journalDocOf(planned, 'j1', ['bkg'])?.plan).toEqual([stop]);
+    const bare = materialize([rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'A' } })]);
+    const doc = journalDocOf(bare, 'j1', ['bkg']);
+    expect(doc && 'plan' in doc).toBe(false);
+  });
+
+  it('footprintPageOf passes a string plannedStopKey only (1.234)', () => {
+    const linked = materialize([rec({ entity: 'footprint', entityKey: 'f1', op: 'create', fields: { journalKey: 'j1', title: 'F', plannedStopKey: 's1' } })]);
+    expect(footprintPageOf(linked, 'f1', ['bkg'])?.plannedStopKey).toBe('s1');
+    const odd = materialize([rec({ entity: 'footprint', entityKey: 'f1', op: 'create', fields: { journalKey: 'j1', title: 'F', plannedStopKey: 7 } })]);
+    const doc = footprintPageOf(odd, 'f1', ['bkg']);
+    expect(doc && 'plannedStopKey' in doc).toBe(false);
+  });
+
   it('journalDocOf carries authorKeys from the journal fields', () => {
     const state = materialize([
       rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'Antarktis 2027', startDate: '20270108' } }),

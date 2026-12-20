@@ -5,6 +5,7 @@ import { parseParentKey, reactionKey as emojiReactionKey } from './journal-feedb
 import { isValidHlc, parseHlc } from './journal-hlc.util';
 import { entityStateKey, JournalState, viewOf } from './journal-merge.util';
 import { sectionModelOf } from './journal-section.util';
+import { planOf } from './journal-plan.util';
 import { TrackCopy, trackOf } from './journal-track.util';
 import { SectionView, sectionViewOf, transportOf, weatherOf } from './journal-view.util';
 
@@ -55,6 +56,8 @@ export function journalDocOf(state: JournalState, journalKey: string, tenants: s
       ? (v['guests'] as unknown[]).filter((g): g is JournalModel['guests'][number] =>
         typeof g === 'object' && g !== null && typeof (g as { person?: { key?: unknown } }).person?.key === 'string')
       : undefined,
+    // the trip plan (1.234): only when the journal has the field, sanitised; absent stays absent
+    plan: v['plan'] === undefined ? undefined : planOf(v['plan']),
     authorKeys,
   });
 }
@@ -70,6 +73,7 @@ export function footprintPageOf(state: JournalState, footprintKey: string, tenan
     publishState: v['publishState'] === 'published' ? 'published' as const : 'draft' as const,
     weather: weatherOf(v['weather']),
     transport: transportOf(v['transport']),
+    plannedStopKey: optStr(v['plannedStopKey']),
   });
 }
 

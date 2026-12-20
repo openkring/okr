@@ -2,12 +2,28 @@ import { DEFAULT_DATE, DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NOTES, DEFAULT_TAGS, 
 import { OkrModel, SearchableModel, TaggedModel } from './base.model';
 import { AvatarInfo } from './avatar-info';
 import { ImageConfig } from './image.model';
+import { TransportMode } from './page.model';
 
 /**
  * A travel journal (spec 1.113): co-edited by its authors on their iPads, offline-first, read and
  * commented by invited guests. Its footprints are CMS pages of type 'footprint' (see FOOTPRINT_PAGE_TYPE).
  */
 export type JournalState = 'draft' | 'active' | 'closed';
+
+/**
+ * A stop of the trip plan (1.234), entered before the trip: guests can fly over the route before any footprint exists,
+ * and a footprint names the stop it belongs to (`PageModel.plannedStopKey`). Stored as `JournalModel.plan`, in order.
+ */
+export interface PlannedStop {
+  key: string; // random, unique within the plan
+  placeName: string; // e.g. «Neko Harbour»
+  latitude: number;
+  longitude: number;
+  startDate: string; // StoreDate, planned arrival
+  endDate?: string; // StoreDate, planned departure
+  transport?: TransportMode; // how the travellers plan to get TO this stop
+  note?: string; // shown to guests
+}
 
 /** A guest is a person. Their personal link lives in JournalGuestLinks, never on the journal document. */
 export interface JournalGuest {
@@ -54,6 +70,7 @@ export class JournalModel implements OkrModel, SearchableModel, TaggedModel {
   public authorKeys: string[] = []; // person.okey of every author — for rules and array-contains queries
   public guests: JournalGuest[] = []; // persons who may read, comment and like
   public state: JournalState = 'draft';
+  public plan: PlannedStop[] = []; // the trip plan in travel order (1.234); absent on legacy journals: read as []
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

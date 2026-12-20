@@ -11,7 +11,7 @@ const image = (key: string): ImageView => ({
   key, authorKey: 'bruno', width: 1, height: 1, path2048: `journals/j1/${key}-2048.jpg`, path400: `journals/j1/${key}-400.jpg`, localIdentifier: '',
 });
 const footprint = (key: string, publishState: 'draft' | 'published', imageKeys: string[]): FootprintView => ({
-  key, journalKey: 'j1', title: '', placeName: '', date: '', time: '', publishState, hlcs: {}, lostValues: [],
+  key, journalKey: 'j1', plannedStopKey: '', title: '', placeName: '', date: '', time: '', publishState, hlcs: {}, lostValues: [],
   sections: [{ key: `b-${key}`, type: 'album', title: '', htmlContent: '', properties: { images: imageKeys.map((label) => ({ label })) }, authorKey: 'bruno', order: 'V', hlcs: {}, conflict: false }],
 });
 

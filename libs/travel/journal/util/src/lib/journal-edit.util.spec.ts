@@ -5,7 +5,7 @@ import { JournalWriteRefused } from './journal-identity.util';
 import type { JournalView } from './journal-view.util';
 
 const view: JournalView = {
-  key: 'j1', title: 'Island', subTitle: 'Sommer', startDate: '', endDate: '', coverImageKey: 'img1', coverLabel: 'Cover', lastPageLabel: '',
+  key: 'j1', title: 'Island', subTitle: 'Sommer', startDate: '', endDate: '', coverImageKey: 'img1', coverLabel: 'Cover', lastPageLabel: '', plan: [],
 };
 const author = (key: string): AvatarInfo => ({ key, name1: key, name2: '', modelType: 'person', type: '', subType: '', label: key });
 

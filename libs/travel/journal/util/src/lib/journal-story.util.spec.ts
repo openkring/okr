@@ -7,7 +7,7 @@ import { filledHero, footprintChips, footprintHeroChips, footprintOverlayText, t
 const section = (p: Partial<SectionView>): SectionView =>
   ({ key: 'h1', type: 'hero', title: '', htmlContent: '', properties: {}, order: 'A', authorKey: 'bruno', hlcs: {}, conflict: false, ...p });
 const base: FootprintView = {
-  key: 'f1', journalKey: 'j1', title: 'Neko Harbour', placeName: 'Antarktische Halbinsel', date: '20270114', time: '09:00',
+  key: 'f1', journalKey: 'j1', plannedStopKey: '', title: 'Neko Harbour', placeName: 'Antarktische Halbinsel', date: '20270114', time: '09:00',
   latitude: -64.8333, longitude: -62.5333, publishState: 'draft', hlcs: {}, lostValues: [],
   sections: [],
 };

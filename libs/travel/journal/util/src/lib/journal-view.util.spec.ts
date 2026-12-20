@@ -20,7 +20,23 @@ describe('journal view', () => {
       rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'Antarktis 2027', startDate: '20270108' } }),
     ]);
     expect(journalsOf(state).map((j) => j.key)).toEqual(['j1', 'j2']);
-    expect(journalsOf(state)[0]).toEqual({ key: 'j1', title: 'Antarktis 2027', subTitle: '', startDate: '20270108', endDate: '', coverImageKey: '', coverLabel: '', lastPageLabel: '' });
+    expect(journalsOf(state)[0]).toEqual({ key: 'j1', title: 'Antarktis 2027', subTitle: '', startDate: '20270108', endDate: '', coverImageKey: '', coverLabel: '', lastPageLabel: '', plan: [] });
+  });
+
+  it('journalsOf reads the plan, a legacy journal as no plan (1.234)', () => {
+    const stop = { key: 's1', placeName: 'Ushuaia', latitude: -54.8, longitude: -68.3, startDate: '20270108' };
+    const state = materialize([rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'A', plan: [stop] } })]);
+    expect(journalsOf(state)[0]?.plan).toEqual([stop]);
+  });
+
+  it('footprintsOf reads plannedStopKey, unplanned as an empty string (1.234)', () => {
+    const state = materialize([
+      rec({ entity: 'footprint', entityKey: 'f1', op: 'create', fields: { journalKey: 'j1', title: 'A', plannedStopKey: 's1' } }),
+      rec({ entity: 'footprint', entityKey: 'f2', op: 'create', fields: { journalKey: 'j1', title: 'B' } }),
+    ]);
+    const byKey = new Map(footprintsOf(state, 'j1').map((f) => [f.key, f.plannedStopKey]));
+    expect(byKey.get('f1')).toBe('s1');
+    expect(byKey.get('f2')).toBe('');
   });
 
   it('journalsOf maps cover and labels', () => {
@@ -85,7 +101,7 @@ describe('journal view', () => {
 
 describe('hasOthersSections', () => {
   const fp = (sections: { authorKey: string; type?: 'hero' | 'article'; htmlContent?: string }[]) =>
-    ({ key: 'f', journalKey: 'j1', title: '', placeName: '', date: '', time: '', publishState: 'draft' as const, hlcs: {}, lostValues: [],
+    ({ key: 'f', journalKey: 'j1', plannedStopKey: '', title: '', placeName: '', date: '', time: '', publishState: 'draft' as const, hlcs: {}, lostValues: [],
       sections: sections.map((b, i) => ({ key: `b${i}`, type: 'article' as const, title: '', htmlContent: '', properties: {}, order: 'V', hlcs: {}, conflict: false, ...b })) });
 
   it('a footprint with only own sections may be deleted', async () => {

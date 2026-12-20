@@ -1,4 +1,5 @@
-import { DiaryWeather, JournalEntity, SectionFeedback, TRANSPORT_MODES, TransportMode } from '@okr/shared-models';
+import { DiaryWeather, JournalEntity, PlannedStop, SectionFeedback, TRANSPORT_MODES, TransportMode } from '@okr/shared-models';
+import { planOf } from './journal-plan.util';
 import { conflictCopyKey, dismissedField, isConflictCopyKey, lostValues, winningHlcs } from './journal-conflict.util';
 import { CONFLICT_FIELDS, EntityState, entityStateKey, JournalState, viewOf } from './journal-merge.util';
 import { sortByOrder } from './journal-order.util';
@@ -16,6 +17,7 @@ import {
 export interface JournalView {
   key: string; title: string; subTitle: string; startDate: string; endDate: string;
   coverImageKey: string; coverLabel: string; lastPageLabel: string; // '' when absent
+  plan: PlannedStop[]; // the trip plan in travel order (1.234); [] on a legacy journal
 }
 
 /**
@@ -66,6 +68,7 @@ export interface FootprintView {
   publishState: 'draft' | 'published';
   weather?: DiaryWeather; // filled once online (spec §6.4, plan 8)
   transport?: TransportMode; // how the travellers got here (flyover)
+  plannedStopKey: string; // the plan stop this footprint belongs to (1.234); '' = unplanned
   sections: SectionView[]; // hero first, then by order, conflict copies included
   hlcs: Record<string, string>; // conflict field → hlc of the value shown
   lostValues: LostValueView[]; // reminders; a `dismissed_<hlc>: true` field hides one
@@ -116,6 +119,7 @@ export function journalsOf(state: JournalState): JournalView[] {
       coverImageKey: str(view['coverImageKey']),
       coverLabel: str(view['coverLabel']),
       lastPageLabel: str(view['lastPageLabel']),
+      plan: planOf(view['plan']),
     }))
     .sort((a, b) => cmp(a.startDate, b.startDate) || cmp(a.title, b.title));
 }
@@ -237,6 +241,7 @@ export function footprintsOf(state: JournalState, journalKey: string): Footprint
       publishState: view['publishState'] === 'published' ? ('published' as const) : ('draft' as const),
       weather: weatherOf(view['weather']),
       transport: transportOf(view['transport']),
+      plannedStopKey: str(view['plannedStopKey']),
       sections: sectionsOf(state, entity.entityKey),
       hlcs: winningHlcs(entity),
       lostValues: lostValuesOf(entity, view),
