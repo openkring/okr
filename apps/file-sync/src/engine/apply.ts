@@ -951,7 +951,10 @@ export class Applier {
     if (isFolder) {
       const folder = this.env.folders.get(okey);
       if (!folder || !canWriteFolderDirectly(folder, this.env.user)) return false;
-      const parents = [...(folder.parents ?? []).filter((p) => p !== from), ...(to ? [to] : [])];
+      // a folder sits under `parents[0]` only: the new parent takes that place, also when the first one
+      // is a leftover key of a folder that is gone (the folder showed at the root, `from` is '')
+      const others = (folder.parents ?? []).slice(1).filter((p) => p !== from && p !== to);
+      const parents = to ? [to, ...others] : [];
       await this.env.remote.patchFolder(okey, { parents });
       this.env.folders.set(okey, { ...folder, parents });
       return true;

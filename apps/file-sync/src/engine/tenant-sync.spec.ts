@@ -704,6 +704,63 @@ describe('fix round 1', () => {
   });
 });
 
+describe('moving folders', () => {
+  beforeEach(() => {
+    remote.me = { ...ANNA, roles: { registered: true, contentAdmin: true, admin: true } };
+  });
+
+  const move = async (sync: TenantSync, from: string, to: string) => {
+    renameSync(path.join(root, from), path.join(root, to));
+    settle();
+    await sync.reconcileNow();
+    await sync.reconcileNow();
+  };
+
+  it('a root folder whose first parent no longer exists stays in the folder it was moved into', async () => {
+    remote.putFolder(folder('f-asien', 'asien', ['gone-album']));
+    remote.putDoc(doc('a', 'A', ['f-asien']), 'a');
+    const sync = await started();
+    expect(has('asien/A.txt')).toBe(true);
+
+    mkdirSync(path.join(root, 'album'));
+    await move(sync, 'asien', 'album/asien');
+
+    const album = [...remote.folders.values()].find((f) => f.name === 'album');
+    expect(remote.folders.get('f-asien')?.parents).toEqual([album?.okey]);
+    expect(has('album/asien/A.txt')).toBe(true);
+    expect(has('asien')).toBe(false);
+  });
+
+  it('a folder with a second parent stays where it was moved to, and keeps the second parent', async () => {
+    remote.putFolder(folder('f-a', 'a', []));
+    remote.putFolder(folder('f-b', 'b', []));
+    remote.putFolder(folder('f-c', 'c', []));
+    remote.putFolder(folder('f-sub', 'sub', ['f-a', 'f-b']));
+    remote.putDoc(doc('s', 'S', ['f-sub']), 's');
+    const sync = await started();
+
+    await move(sync, 'a/sub', 'c/sub');
+
+    expect(remote.folders.get('f-sub')?.parents).toEqual(['f-c', 'f-b']);
+    expect(has('c/sub/S.txt')).toBe(true);
+    expect(has('b/sub')).toBe(false);
+  });
+
+  it('a folder with a second parent moved to the top level stays there', async () => {
+    remote.putFolder(folder('f-a', 'a', []));
+    remote.putFolder(folder('f-b', 'b', []));
+    remote.putFolder(folder('f-sub', 'sub', ['f-a', 'f-b']));
+    remote.putDoc(doc('s', 'S', ['f-sub']), 's');
+    const sync = await started();
+
+    await move(sync, 'a/sub', 'sub');
+
+    expect(remote.folders.get('f-sub')?.parents).toEqual([]);
+    expect(has('sub/S.txt')).toBe(true);
+    expect(has('b/sub')).toBe(false);
+  });
+});
+
 describe('read-only marking', () => {
   it('marks files the person may not version read-only, others stay writable', async () => {
     remote.putDoc(doc('c', 'Alt', ['f-closed']), 'c');
