@@ -20,6 +20,10 @@ import { toImgixUrl, type SectionDoc } from './section-mapper';
 const repoRoot = join(__dirname, '../../../../../..');
 const templatesDir = join(repoRoot, 'apps/bka-website/templates');
 const present = existsSync(join(templatesDir, 'layout.hbs'));
+/** The album root the site really publishes: a folder key, so it changes when the album moves to another folder. */
+const ALBUM_ROOT = present
+  ? ((JSON.parse(readFileSync(join(templatesDir, 'website.json'), 'utf8')) as TemplateManifest).folderGalleries?.root ?? '')
+  : '';
 
 /** apps/bka-website/templates as a TemplateSet, the way scripts/lib/website-tooling.mjs loadLocalTemplates reads it. */
 function bkaTemplates(): TemplateSet {
@@ -56,16 +60,16 @@ const docRow = (okey: string, folderKeys: string[], extra: Partial<DocRow> = {})
   mimeType: 'image/jpeg', isArchived: false, ...extra,
 });
 
-/** bka-album → natur{flora (30 images), fauna (1)}, jahreszeiten{winter}, usa (2 images, no sub folders) */
+/** album root → natur{flora (30 images), fauna (1)}, jahreszeiten{winter}, usa (2 images, no sub folders) */
 function albumRows(): { folders: FolderRow[]; docs: DocRow[] } {
   return {
     folders: [
-      folderRow('natur', 'bka-album', { title: 'Natur', description: 'Flora, Fauna und Muster', sortOrder: 10 }),
+      folderRow('natur', ALBUM_ROOT, { title: 'Natur', description: 'Flora, Fauna und Muster', sortOrder: 10 }),
       folderRow('flora', 'natur', { title: 'Flora', description: 'Blumen am See', sortOrder: 10 }),
       folderRow('fauna', 'natur', { title: 'Fauna', sortOrder: 20 }),
-      folderRow('jahreszeiten', 'bka-album', { title: 'Jahreszeiten', sortOrder: 20 }),
+      folderRow('jahreszeiten', ALBUM_ROOT, { title: 'Jahreszeiten', sortOrder: 20 }),
       folderRow('winter', 'jahreszeiten', { title: 'Winter' }),
-      folderRow('usa', 'bka-album', { title: 'USA', sortOrder: 50 }),
+      folderRow('usa', ALBUM_ROOT, { title: 'USA', sortOrder: 50 }),
     ],
     docs: [
       ...Array.from({ length: 30 }, (_, i) => docRow(`fl${String(i + 1).padStart(2, '0')}`, ['flora'])),
