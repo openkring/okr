@@ -50,7 +50,7 @@
     }
   },
   "update": {
-    "label": "Edit PDF template",
+    "label": "Create new version",
     "conf": "The changes were saved.",
     "error": "The changes could not be saved"
   },

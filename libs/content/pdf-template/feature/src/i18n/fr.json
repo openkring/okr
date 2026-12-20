@@ -50,7 +50,7 @@
     }
   },
   "update": {
-    "label": "Modifier le modèle PDF",
+    "label": "Créer une nouvelle version",
     "conf": "Les modifications ont été enregistrées.",
     "error": "Les modifications n'ont pas pu être enregistrées"
   },

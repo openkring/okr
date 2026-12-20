@@ -50,7 +50,7 @@
     }
   },
   "update": {
-    "label": "PDF Template ändern",
+    "label": "Neue Version erstellen",
     "conf": "Die Aenderungen wurden gespeichert.",
     "error": "Die Aenderungen konnten nicht gespeichert werden"
   },

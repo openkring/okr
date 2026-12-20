@@ -50,7 +50,7 @@
     }
   },
   "update": {
-    "label": "Modificare modello PDF",
+    "label": "Creare nuova versione",
     "conf": "Le modifiche sono state salvate.",
     "error": "Non è stato possibile salvare le modifiche"
   },

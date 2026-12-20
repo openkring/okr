@@ -131,14 +131,14 @@ export class TemplateList {
     const writable = !email || canWriteTenant(
       tmpl, this.appStore.tenantId(), this.appStore.tenantId() === OPERATOR_TENANT_ID
     );
-    if (writable) {
-      actionSheetOptions.buttons.push(
-        createActionSheetButton('template.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit')
-      );
-    }
     if (tmpl.currentVersion > 0) {
       actionSheetOptions.buttons.push(
         createActionSheetButton('template.view', this.store.i18n.view(), this.imgixBaseUrl, 'eye-on')
+      );
+    }
+    if (writable) {
+      actionSheetOptions.buttons.push(
+        createActionSheetButton('template.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit')
       );
     }
     // PDF templates can always be copied; an email template only when it is not the tenant's own

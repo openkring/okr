@@ -50,7 +50,7 @@
     }
   },
   "update": {
-    "label": "Editar plantilla PDF",
+    "label": "Crear nueva versión",
     "conf": "Los cambios se han guardado.",
     "error": "No se han podido guardar los cambios"
   },
