@@ -24,7 +24,11 @@ export interface NoticePreview {
 
 export interface GuestPhotoView { key: string; width: number; height: number; latitude?: number; longitude?: number; takenAt?: string; url: string; thumb: string }
 export interface GuestVideoView { key: string; width: number; height: number; durationSec: number; poster: string; url: string }
-export interface GuestCommentView { key: string; authorName: string; text: string; createdAt: string; mine: boolean }
+export interface GuestCommentView {
+  key: string; authorName: string; text: string; createdAt: string; mine: boolean;
+  /** the commenter's avatar storage path, '' without one (1.234); absent from an older server */
+  authorAvatar?: string;
+}
 /** The comments and reaction chips of one section or image; empty while its switch is off. */
 export interface GuestFeedbackView { reactions: ReactionSummary[]; comments: GuestCommentView[] }
 /** A track photo as a guest receives it: its position and time from the track copy, signed URLs of the journal image. */
@@ -37,13 +41,14 @@ export type GuestTrackView = Omit<TrackCopy, 'tripKey' | 'photos'> & { photos: G
 /**
  * A section of a published footprint as a guest receives it (spec 1.154 phase 2): the CMS type, title, html and
  * properties (image references name journal images in `ImageConfig.label`, their `url` is empty) plus the signed
- * photos (`sectionImageKeys` order) and clips (`sectionClipKeys` order). No person data beyond the author's name.
+ * photos (`sectionImageKeys` order) and clips (`sectionClipKeys` order). No person data beyond the author's name
+ * and avatar storage path (`authorAvatar`, 1.234: '' without one, absent from an older server).
  * Phase 4: the switches in effect (`feedback`), the section's own reactions and comments, and per journal image key
  * (`images`, only while an image switch is on) the image's. Absent from a server older than phase 4.
  */
 export interface GuestSectionView extends Partial<GuestFeedbackView> {
   key: string; type: JournalSectionType; title: string; html: string; properties: Record<string, unknown>;
-  authorName: string; photos: GuestPhotoView[]; videos: GuestVideoView[];
+  authorName: string; authorAvatar?: string; photos: GuestPhotoView[]; videos: GuestVideoView[];
   feedback?: SectionFeedback; images?: Record<string, GuestFeedbackView>;
   /** a track section whose track is there and live (phase 5); absent otherwise and from an older server */
   track?: GuestTrackView;
@@ -52,6 +57,8 @@ export interface GuestFootprintView {
   key: string; title: string; placeName: string; date: string; time: string; latitude?: number; longitude?: number;
   weather?: { code: number; min: number; max: number; precip: number; sunrise?: string; sunset?: string };
   transport?: TransportMode;
+  /** the writer's avatar storage path (first section's author, else the first journal author), '' without one (1.234) */
+  authorAvatar?: string;
   /** absent from a server older than 1.154 (it sent `blocks`): read as `[]` */
   sections?: GuestSectionView[]; likes: number; liked: boolean; comments: GuestCommentView[];
 }

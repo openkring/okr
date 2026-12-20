@@ -1,12 +1,13 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 
-import { AvatarInfo, JournalChange, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
+import { AvatarInfo, JournalChange, PrivacyUsage, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
 import {
   COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, isEmoji, isJournalSectionType, JournalSectionType, materialize, parseParentKey,
   reactionKey, ReactionSummary, reactionWrite, ReactionWrite, routePoints, sectionClipKeys, sectionImageKeys, sectionTrackKey, simplifyTrack,
   summarizeReactions, TRACK_MAX_POINTS, TRACK_TOLERANCE_M, TrackCopy, trackCopyFrom, TrackCopyPhoto, viewOf,
 } from '@okr/travel-journal-util';
 
+import { mayOfferPortrait } from '@okr/shared-util-core';
 import { isJournalKey } from './apply-journal-change.logic';
 
 /*
@@ -127,6 +128,28 @@ export function peopleKeys(authorKeys: unknown, links: JournalGuestLink[]): stri
 export function memberName(personKey: string, authors: AvatarInfo[], guests: { person: AvatarInfo }[]): string {
   const avatar = authors.find((a) => a.key === personKey) ?? guests.find((g) => g.person.key === personKey)?.person;
   return avatar ? `${avatar.name1} ${avatar.name2}`.trim() || avatar.label : '';
+}
+
+/**
+ * The avatar storage path of a person (1.234): the tenant's own picture (`<tenant>.person.<key>`) wins over the shared one
+ * (`person.<key>`), the order of `avatarDocIds` in vcard/record.ts. '' when neither is live — the client shows the default.
+ */
+export function avatarPathOf(docs: Map<string, { storagePath?: unknown; isArchived?: unknown }>, tenantId: string, personKey: string): string {
+  if (!personKey) return '';
+  for (const id of [`${tenantId}.person.${personKey}`, `person.${personKey}`]) {
+    const doc = docs.get(id);
+    if (doc && doc.isArchived !== true && typeof doc.storagePath === 'string' && doc.storagePath) return doc.storagePath;
+  }
+  return '';
+}
+
+/**
+ * Whether a guest may see this person's profile photo (1.234): guests stand outside the tenant, so the person's
+ * `usageImages` declaration must allow the public (`mayOfferPortrait`, privacy-model skill); archived or missing fails closed.
+ */
+export function guestPortraitAllowed(person: Record<string, unknown> | undefined): boolean {
+  if (!person || person['isArchived'] === true) return false;
+  return mayOfferPortrait(person['usageImages'] as PrivacyUsage | undefined, 'public');
 }
 
 /** A fresh 128-bit link code (hex). */
@@ -393,7 +416,7 @@ export function mayDeleteComment(comment: Record<string, unknown> | undefined, p
 }
 
 /** A comment as a guest receives it: no person key, only the display name. */
-export interface GuestComment { key: string; authorName: string; text: string; createdAt: string; mine: boolean }
+export interface GuestComment { key: string; authorName: string; authorAvatar: string; text: string; createdAt: string; mine: boolean }
 export interface GuestFeedback { reactions: ReactionSummary[]; comments: GuestComment[] }
 type StoredDoc = { id: string; data: Record<string, unknown> };
 
@@ -407,7 +430,7 @@ const byCreated = (a: GuestComment, b: GuestComment): number =>
  * and a reaction doc whose fields disagree with its id are left out. `me` is the guest's person key (for `mine`);
  * `name` resolves an author's display name from the journal lists, else the comment's stored `authorName` is shown.
  */
-export function feedbackIndex(comments: StoredDoc[], reactions: StoredDoc[], me: string, name: (personKey: string) => string): Map<string, GuestFeedback> {
+export function feedbackIndex(comments: StoredDoc[], reactions: StoredDoc[], me: string, name: (personKey: string) => string, avatar: (personKey: string) => string = () => ''): Map<string, GuestFeedback> {
   const rows = new Map<string, { emoji: string; personKey: string; createdAt: string }[]>();
   for (const { id, data } of reactions) {
     const parent = parseParentKey(data['parentKey']);
@@ -422,7 +445,7 @@ export function feedbackIndex(comments: StoredDoc[], reactions: StoredDoc[], me:
     if (data['isArchived'] === true || !parseParentKey(data['parentKey'])) continue;
     const parentKey = strOf(data['parentKey']);
     const authorKey = strOf(data['authorKey']);
-    const comment = { key: id, authorName: name(authorKey) || strOf(data['authorName']), text: strOf(data['description']), createdAt: strOf(data['creationDateTime']), mine: authorKey !== '' && authorKey === me };
+    const comment = { key: id, authorName: name(authorKey) || strOf(data['authorName']), authorAvatar: avatar(authorKey), text: strOf(data['description']), createdAt: strOf(data['creationDateTime']), mine: authorKey !== '' && authorKey === me };
     notes.set(parentKey, [...(notes.get(parentKey) ?? []), comment]);
   }
   const index = new Map<string, GuestFeedback>();

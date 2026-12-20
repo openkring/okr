@@ -3,7 +3,7 @@ import { JournalChange } from '@okr/shared-models';
 import { formatHlc, reactionKey } from '@okr/travel-journal-util';
 
 import {
-  applyInvite, applyManage, clipReadUrl, deliveryFor, feedbackIndex, feedbackTarget, GUEST_ROUTE_MAX_POINTS, GuestRequestError, GuestSection, guestReactionWrite, guestRoute,
+  applyInvite, applyManage, avatarPathOf, guestPortraitAllowed, clipReadUrl, deliveryFor, feedbackIndex, feedbackTarget, GUEST_ROUTE_MAX_POINTS, GuestRequestError, GuestSection, guestReactionWrite, guestRoute,
   guestSectionFeedback, guestSectionsOf, guestTrackOf, guestVideoClips, isGuestVisibleSection, publishedGuestFootprints, wantsRoute, isOneEmoji, mayDeleteComment, memberName, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 
@@ -494,10 +494,10 @@ describe('guest comments and reactions on sections and images (1.154 phase 4)', 
 
     it('comments per parent, oldest first, names from the journal lists, no person keys', () => {
       expect(index.get('section.s1')?.comments).toEqual([
-        { key: 'c1', authorName: 'Anna Muster', text: 'text c1', createdAt: 'T1', mine: true },
-        { key: 'c2', authorName: 'Bruno Kaiser', text: 'text c2', createdAt: 'T2', mine: false },
+        { key: 'c1', authorName: 'Anna Muster', authorAvatar: '', text: 'text c1', createdAt: 'T1', mine: true },
+        { key: 'c2', authorName: 'Bruno Kaiser', authorAvatar: '', text: 'text c2', createdAt: 'T2', mine: false },
       ]);
-      expect(index.get('image.i1')?.comments).toEqual([{ key: 'c4', authorName: 'stored zoe', text: 'text c4', createdAt: 'T4', mine: false }]);
+      expect(index.get('image.i1')?.comments).toEqual([{ key: 'c4', authorName: 'stored zoe', authorAvatar: '', text: 'text c4', createdAt: 'T4', mine: false }]);
       expect(JSON.stringify([...index.values()])).not.toMatch(/personKey|authorKey/);
     });
 
@@ -540,5 +540,46 @@ describe('applyInvite', () => {
   it('makes a new link when there is none or the old one was revoked', () => {
     expect(applyInvite([], 'anna', NOW, () => CODE_B).link).toEqual({ personKey: 'anna', linkCode: CODE_B });
     expect(applyInvite([{ ...anna, revokedAt: '2027-01-02T00:00:00.000Z' }], 'anna', NOW, () => CODE_B).links).toHaveLength(2);
+  });
+});
+
+describe('avatarPathOf', () => {
+  const docs = (entries: [string, Record<string, unknown>][]) => new Map(entries);
+  it('prefers the tenant avatar over the shared one', () => {
+    const d = docs([['bkg.person.a', { storagePath: 'avatar/t.jpg' }], ['person.a', { storagePath: 'avatar/s.jpg' }]]);
+    expect(avatarPathOf(d, 'bkg', 'a')).toBe('avatar/t.jpg');
+  });
+  it('falls back to the shared avatar', () => {
+    expect(avatarPathOf(docs([['person.a', { storagePath: 'avatar/s.jpg' }]]), 'bkg', 'a')).toBe('avatar/s.jpg');
+  });
+  it('skips archived, empty, non-string and missing avatars', () => {
+    const d = docs([['bkg.person.a', { storagePath: 'avatar/t.jpg', isArchived: true }], ['person.a', { storagePath: '' }], ['person.b', { storagePath: 42 }]]);
+    expect(avatarPathOf(d, 'bkg', 'a')).toBe('');
+    expect(avatarPathOf(d, 'bkg', 'b')).toBe('');
+    expect(avatarPathOf(d, 'bkg', 'c')).toBe('');
+    expect(avatarPathOf(d, 'bkg', '')).toBe('');
+  });
+});
+
+describe('feedbackIndex avatars', () => {
+  it('sets the commenter avatar, and an empty one without an avatar function', () => {
+    const comments = [{ id: 'c1', data: { parentKey: 'section.s1', authorKey: 'p1', description: 'hi', creationDateTime: '20261220' } }];
+    const withAvatar = feedbackIndex(comments, [], 'me', () => 'Anna', (k) => (k === 'p1' ? 'avatar/p1.jpg' : ''));
+    const without = feedbackIndex(comments, [], 'me', () => 'Anna');
+    expect([...withAvatar.values()][0]?.comments[0]?.authorAvatar).toBe('avatar/p1.jpg');
+    expect([...without.values()][0]?.comments[0]?.authorAvatar).toBe('');
+  });
+});
+
+describe('guestPortraitAllowed', () => {
+  it('allows a public declaration and a person without one', () => {
+    expect(guestPortraitAllowed({ usageImages: 0 })).toBe(true);
+    expect(guestPortraitAllowed({})).toBe(true);
+  });
+  it('withholds a restricted or protected declaration, an archived and a missing person', () => {
+    expect(guestPortraitAllowed({ usageImages: 1 })).toBe(false);
+    expect(guestPortraitAllowed({ usageImages: 2 })).toBe(false);
+    expect(guestPortraitAllowed({ usageImages: 0, isArchived: true })).toBe(false);
+    expect(guestPortraitAllowed(undefined)).toBe(false);
   });
 });

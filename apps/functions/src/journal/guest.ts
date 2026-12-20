@@ -4,7 +4,7 @@ import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { FieldValue, Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 import {
-  AddressCollection, AddressModel, AvatarInfo, JournalChange, JournalChangeCollection, JournalCollection, JournalCommentCollection, JournalFootprintCollection, JournalGuestLink,
+  AddressCollection, AddressModel, AvatarCollection, AvatarInfo, JournalChange, JournalChangeCollection, JournalCollection, JournalCommentCollection, JournalFootprintCollection, JournalGuestLink,
   JournalGuestLinksDoc, JournalGuestSeqDoc, JournalImageCollection, JournalPrivateCollection, JournalReactionCollection,
   JournalSectionCollection, JournalTrackCollection, PersonCollection, UserCollection,
 } from '@okr/shared-models';
@@ -14,10 +14,11 @@ import { acceptRecord, findGuestLink, guestChangeRecord, guestLinkState, likeKey
 import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage/imgix-sign';
 import { privateBucket } from '../_storage/private-bucket';
 import { tenantLinks } from '../calendar/deliver';
+import { avatarDocIds } from '../vcard/record';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { windowExpiry } from '../video/video-sign.util';
 import {
-  applyInvite, applyManage, clipReadUrl, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
+  applyInvite, applyManage, avatarPathOf, clipReadUrl, guestPortraitAllowed, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
   GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
@@ -150,11 +151,28 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
   const name = (personKey: string) => memberName(personKey, ctx.authors, ctx.guests) || (personKey === ctx.link.personKey ? ctx.name : '');
   const pk = ctx.link.personKey;
   const sectionDocs = sectionSnaps.docs.map((d) => ({ id: d.id, data: d.data() }));
-  // per section and image (1.154 phase 4): from the materialised docs only; no person keys reach the guest
-  const feedback = feedbackIndex(comments.docs.map((d) => ({ id: d.id, data: d.data() })), reactions.docs.map((d) => ({ id: d.id, data: d.data() })), pk, name);
 
   const sign = (path: string, w: number) => signImgixUrl(IMGIX_PRIVATE_HOST, token, path, { w, auto: 'format', expires });
   const published = publishedGuestFootprints(footprints.docs.map((d) => ({ id: d.id, data: d.data() })), sectionDocs);
+  // the writers' and commenters' profile photos (1.234): storage paths from `avatars` only, no person doc is read
+  const tenantId = ctx.tenants[0] ?? '';
+  const firstAuthor = (sections: GuestSection[]) => sections.find((s) => s.authorKey)?.authorKey ?? ctx.authors[0]?.key ?? '';
+  const avatarKeys = [...new Set([
+    ...published.flatMap((p) => [firstAuthor(p.sections), ...p.sections.map((s) => s.authorKey)]),
+    ...live(comments.docs).map((c) => String(c.data()['authorKey'] ?? '')),
+  ].filter((k) => isJournalKey(k)))];
+  // a photo only where the person's usageImages declaration allows the public (privacy-model skill)
+  const [avatarSnaps, personSnaps] = avatarKeys.length
+    ? await Promise.all([
+      db.getAll(...avatarKeys.flatMap((k) => avatarDocIds(tenantId, 'person', k)).map((id) => db.collection(AvatarCollection).doc(id))),
+      db.getAll(...avatarKeys.map((k) => db.collection(PersonCollection).doc(k))),
+    ])
+    : [[], []];
+  const portraitKeys = new Set(personSnaps.filter((p) => guestPortraitAllowed(p.data())).map((p) => p.id));
+  const avatarDocs = new Map(avatarSnaps.filter((s) => s.exists).map((s) => [s.id, s.data() as { storagePath?: unknown; isArchived?: unknown }]));
+  const avatarOf = (personKey: string) => (portraitKeys.has(personKey) ? avatarPathOf(avatarDocs, tenantId, personKey) : '');
+  // per section and image (1.154 phase 4): from the materialised docs only; no person keys reach the guest
+  const feedback = feedbackIndex(comments.docs.map((d) => ({ id: d.id, data: d.data() })), reactions.docs.map((d) => ({ id: d.id, data: d.data() })), pk, name, avatarOf);
   const allSections = published.flatMap((p) => p.sections);
   // only the tracks a guest-visible section of a published footprint refers to (phase 5, decision 1)
   const trackKeys = [...new Set(allSections.flatMap((s) => (s.trackKey ? [s.trackKey] : [])))];
@@ -198,20 +216,20 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
       // GuestSectionView: no author key, no other person data — only the author's display name from the journal lists
       return {
         key: section.key, type: section.type, title: section.title, html: section.html, properties: section.properties,
-        authorName: name(section.authorKey), photos, videos, ...guestSectionFeedback(section, feedback), ...(track ? { track } : {}),
+        authorName: name(section.authorKey), authorAvatar: avatarOf(section.authorKey), photos, videos, ...guestSectionFeedback(section, feedback), ...(track ? { track } : {}),
       };
     });
     const sections = await Promise.all(signing);
     const likes = live(reactions.docs).filter((r) => r.data()['parentKey'] === parentKey).map((r) => String(r.data()['personKey']));
     const footprintComments = live(comments.docs).filter((c) => c.data()['parentKey'] === parentKey)
       .map((c) => ({
-        key: c.id, authorName: name(String(c.data()['authorKey'] ?? '')) || String(c.data()['authorName'] ?? ''),
+        key: c.id, authorName: name(String(c.data()['authorKey'] ?? '')) || String(c.data()['authorName'] ?? ''), authorAvatar: avatarOf(String(c.data()['authorKey'] ?? '')),
         text: String(c.data()['description'] ?? ''), createdAt: String(c.data()['creationDateTime'] ?? ''), mine: c.data()['authorKey'] === pk,
       }))
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     return {
       key: f.id, title: fp['title'] ?? '', placeName: fp['placeName'] ?? '', date: fp['date'] ?? '', time: fp['time'] ?? '',
-      latitude: fp['latitude'], longitude: fp['longitude'], weather: fp['weather'], transport: fp['transport'], sections, likes: likes.length, liked: likes.includes(pk), comments: footprintComments,
+      latitude: fp['latitude'], longitude: fp['longitude'], weather: fp['weather'], transport: fp['transport'], authorAvatar: avatarOf(firstAuthor(guestSections)), sections, likes: likes.length, liked: likes.includes(pk), comments: footprintComments,
       // backward compatibility for this release: a guest page cached from before 1.154 reads `fp.blocks.flatMap(…)`
       blocks: [],
     };
