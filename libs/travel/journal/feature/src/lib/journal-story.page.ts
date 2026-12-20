@@ -16,7 +16,7 @@ import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-u
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { CategoryItemModel, CategoryListModel, IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel, UserModel } from '@okr/shared-models';
 import {
-  addableSectionTypes, Bbox, boundsOf, feedbackOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, htmlToPlainText,
+  addableSectionTypes, Bbox, boundsOf, feedbackOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, plannedStopChoices, htmlToPlainText,
   imageTitle, ImageView, journalMapData, parentKeyOf, sectionTrackKey, trackPointsOf, trackSummary, trackTileSources,
   isJournalSectionType, JournalSectionType, lostValueText, photoFileName, sectionActions, sectionModelOf, SectionView, sortByOrder,
   travelStartDate, weatherLine,
@@ -668,7 +668,7 @@ export class JournalStoryPage {
         plannedStopKey: fp.plannedStopKey,
       };
       await this.withLock(fp.key, async () => {
-        const modal = await this.modalController.create({ component: FootprintEditModal, componentProps: { footprint: current } });
+        const modal = await this.modalController.create({ component: FootprintEditModal, componentProps: { footprint: current, plannedStops: plannedStopChoices(this.store.plan(fp.journalKey)) } });
         await modal.present();
         const { data, role } = await modal.onWillDismiss<FootprintFormModel>();
         if (role === 'confirm' && data) await this.run(() => this.store.saveFootprintForm(fp.key, data, fp));

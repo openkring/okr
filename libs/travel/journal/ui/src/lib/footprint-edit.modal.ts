@@ -24,6 +24,7 @@ import { FootprintForm } from './footprint.form';
           [formData]="formData"
           (formDataChange)="formData$.set($event)"
           [i18n]="i18n"
+          [plannedStops]="plannedStops()"
           [showForm]="showForm()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -38,6 +39,8 @@ export class FootprintEditModal {
   protected readonly i18n = inject(I18nService).translateAll(JOURNAL_I18N_KEYS) as JournalI18n;
 
   public readonly footprint = input<FootprintFormModel>(newFootprintFormModel());
+  /** «Geplanter Halt» choices (1.234), from plannedStopChoices; empty hides the field */
+  public readonly plannedStops = input<{ key: string; label: string }[]>([]);
 
   protected formDirty = signal(false);
   protected formValid = signal(false);

@@ -52,6 +52,12 @@ import { FootprintFormModel, footprintValidations, JournalI18n } from '@okr/trav
                   <okr-string-select [i18n]="transportI18n()" [stringList]="transportValues" [labels]="transportLabels()"
                     [selectedString]="transport()" (selectedStringChange)="onFieldChange('transport', $event)" [readOnly]="isReadOnly()" />
                 </ion-col>
+                @if (plannedStops().length > 0) {
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="plannedStopI18n()" [stringList]="plannedStopValues()" [labels]="plannedStopLabels()"
+                      [selectedString]="plannedStopKey()" (selectedStringChange)="onFieldChange('plannedStopKey', $event)" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                }
               </ion-row>
               <ion-row>
                 <ion-col size="12">
@@ -70,6 +76,8 @@ export class FootprintForm {
   // inputs
   public readonly i18n = input.required<JournalI18n>();
   public formData = model.required<FootprintFormModel>();
+  /** the journal's planned stops (1.234); none = the choice is hidden */
+  public readonly plannedStops = input<{ key: string; label: string }[]>([]);
   public readonly readOnly = input(false);
   public readonly showForm = input(true);
 
@@ -95,6 +103,11 @@ export class FootprintForm {
   protected readonly time = computed(() => this.formData()?.time ?? '');
   protected readonly published = computed(() => this.formData()?.published ?? false);
   protected readonly transport = computed(() => this.formData()?.transport ?? '');
+  protected readonly plannedStopKey = computed(() => this.formData()?.plannedStopKey ?? '');
+  /** '' first: «Kein geplanter Halt» */
+  protected readonly plannedStopValues = computed(() => ['', ...this.plannedStops().map((s) => s.key)]);
+  protected readonly plannedStopLabels = computed(() => [this.i18n().plan_none(), ...this.plannedStops().map((s) => s.label)]);
+  protected readonly plannedStopI18n = computed(() => ({ name: 'plannedStopKey', label: this.i18n().plan_stop(), helper: '' } as StringSelectI18n));
   /** '' first: «not set» */
   protected readonly transportValues: ('' | TransportMode)[] = ['', ...TRANSPORT_MODES];
   protected readonly transportLabels = computed(() => {

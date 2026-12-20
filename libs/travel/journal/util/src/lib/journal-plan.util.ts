@@ -69,3 +69,11 @@ export function planRouteParts(
   const rest = plan.slice(lastVisited + 1).map(at);
   return { behind: plan.map(at), ahead: lastReal && lastVisited >= 0 ? [lastReal, ...rest] : rest };
 }
+
+/** The choices of «Geplanter Halt» on a footprint: `«<place> · dd.MM.»`, the day left out when the stop has none. */
+export function plannedStopChoices(plan: PlannedStop[]): { key: string; label: string }[] {
+  return plan.map((s) => ({
+    key: s.key,
+    label: s.startDate.length === 8 ? `${s.placeName} · ${s.startDate.slice(6, 8)}.${s.startDate.slice(4, 6)}.` : s.placeName,
+  }));
+}

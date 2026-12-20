@@ -14,7 +14,7 @@ import { FootprintEditModal, JournalPlanEditModal } from '@okr/travel-journal-ui
 import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
 import {
-  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, routeLengthKm,
+  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, routeLengthKm,
   isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys,
 } from '@okr/travel-journal-util';
 
@@ -302,7 +302,8 @@ export class JournalOverviewPage {
 
   protected async newFootprint(): Promise<void> {
     const modal = await this.modalController.create({
-      component: FootprintEditModal, componentProps: { footprint: newFootprintFormModel() },
+      component: FootprintEditModal,
+      componentProps: { footprint: newFootprintFormModel(), plannedStops: plannedStopChoices(this.store.plan(this.journalKey())) },
     });
     await modal.present();
     const { data, role } = await modal.onWillDismiss<FootprintFormModel>();
