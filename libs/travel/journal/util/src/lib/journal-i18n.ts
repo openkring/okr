@@ -1,4 +1,5 @@
 import { Signal } from '@angular/core';
+import type { TransportMode } from '@okr/shared-models';
 
 /** Translation keys of the travel journal (spec 1.113); the scope mirrors libs/travel/journal/feature. */
 const PFX = '@travel/journal/feature.';
@@ -400,3 +401,12 @@ export const JOURNAL_I18N_KEYS = {
 } satisfies Record<string, string>;
 
 export type JournalI18n = { [K in keyof typeof JOURNAL_I18N_KEYS]: Signal<string> };
+
+/** The label of every transport mode; a mode without a label does not compile. */
+export function transportLabelsOf(i18n: JournalI18n): Record<TransportMode, string> {
+  return {
+    plane: i18n.transport_plane(), ship: i18n.transport_ship(), bus: i18n.transport_bus(), train: i18n.transport_train(),
+    car: i18n.transport_car(), bike: i18n.transport_bike(), foot: i18n.transport_foot(), row: i18n.transport_row(),
+    ski: i18n.transport_ski(), motorbike: i18n.transport_motorbike(),
+  };
+}

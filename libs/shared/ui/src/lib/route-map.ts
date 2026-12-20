@@ -31,6 +31,8 @@ import { googleMapsLogoUrl } from './google-maps-logo';
  * Overlay markers never refit the map and carry their source's attribution while shown.
  */
 export interface RoutePin { key: string; lat: number; lng: number; thumbnailUrl?: string; label: string }
+/** A planned stop of a trip (1.234): a hollow dot with a popup; `skipped` (passed by, not visited) is drawn faint. */
+export interface RoutePlanStop { key: string; lat: number; lng: number; label: string; detail: string; skipped: boolean }
 export interface RoutePlace { name: string; lat: number; lng: number }
 export interface TileSource {
   urlTemplate: string;
@@ -86,6 +88,8 @@ function escapeHtml(value: string): string {
     .leaflet-tooltip.okr-route-place-label { background: transparent; border: none; box-shadow: none; padding: 0 0 0 4px;
       font-size: 12px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
     .leaflet-tooltip.okr-route-place-label::before { display: none; }
+    .okr-route-plan-stop { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #555; background: #fff; box-sizing: border-box; }
+    .okr-route-plan-stop.skipped { opacity: 0.4; }
     .okr-route-map-far .okr-route-place-label { display: none; }
     .okr-route-marker { width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid #1d4e89; box-sizing: border-box;
       background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); cursor: pointer; }
@@ -141,6 +145,12 @@ export class RouteMap {
   public readonly googleAttribution = input('');
   /** Switchable marker layers above the base layer (spec 2.122). */
   public readonly overlays = input<RouteOverlay[]>([]);
+  /** The whole trip plan as a faint dashed line behind the route (1.234), [lat, lng]. */
+  public readonly planBehind = input<[number, number][]>([]);
+  /** The part of the plan still ahead, from the latest position on (1.234), [lat, lng]. */
+  public readonly planAhead = input<[number, number][]>([]);
+  /** The planned stops (1.234). */
+  public readonly planStops = input<RoutePlanStop[]>([]);
   /** The user switched an overlay in the layer ActionSheet (its id); the caller flips `on`. */
   public readonly overlayToggled = output<string>();
   public readonly pinClicked = output<string>();
@@ -195,6 +205,8 @@ export class RouteMap {
     effect(() => {
       // re-render whenever an input changes (read all of them here so the effect tracks them)
       const state = { route: this.route(), pins: this.pins(), selected: this.selectedKey(), tiles: this.activeSources(), places: this.places() };
+      // the plan is read in render(); read here too so the effect redraws when it changes
+      void [this.planBehind(), this.planAhead(), this.planStops()];
       if (this.map) this.render(state.route, state.pins, state.selected, state.tiles, state.places);
     });
     effect(() => {
@@ -324,8 +336,26 @@ export class RouteMap {
     }
 
     this.overlay.clearLayers();
+    // draw order (1.234): the whole plan faint behind, the real route, the plan still ahead, then the planned stops
+    const planBehind = this.planBehind();
+    const planAhead = this.planAhead();
+    const planStops = this.planStops();
+    if (planBehind.length > 1) {
+      Lf.polyline(planBehind, { color: '#555', weight: 2, dashArray: '4 6', opacity: 0.35, interactive: false }).addTo(this.overlay);
+    }
     if (route.length > 1) {
       Lf.polyline(route, { color: '#e2531d', weight: 3, dashArray: '6 6', opacity: 0.9 }).addTo(this.overlay);
+    }
+    if (planAhead.length > 1) {
+      Lf.polyline(planAhead, { color: '#555', weight: 2, dashArray: '4 6', opacity: 0.9, interactive: false }).addTo(this.overlay);
+    }
+    for (const stop of planStops) {
+      const icon = Lf.divIcon({
+        className: 'okr-route-pin-icon', html: `<div class="okr-route-plan-stop${stop.skipped ? ' skipped' : ''}"></div>`,
+        iconSize: [10, 10], iconAnchor: [5, 5],
+      });
+      const popup = `<strong>${escapeHtml(stop.label)}</strong>${stop.detail ? `<br>${escapeHtml(stop.detail)}` : ''}`;
+      Lf.marker([stop.lat, stop.lng], { icon, keyboard: false, zIndexOffset: -500 }).bindPopup(popup).addTo(this.overlay);
     }
     const placeIcon = Lf.divIcon({ className: 'okr-route-pin-icon', html: '<div class="okr-route-place"></div>', iconSize: [10, 10], iconAnchor: [5, 5] });
     for (const place of places) {
@@ -351,7 +381,7 @@ export class RouteMap {
 
     // refit only when the points change: a selection change or a sync of unrelated data must not
     // throw away the user's own pan and zoom
-    const points: [number, number][] = [...route, ...pins.map((p) => [p.lat, p.lng] as [number, number])];
+    const points: [number, number][] = [...route, ...pins.map((p) => [p.lat, p.lng] as [number, number]), ...planBehind];
     const pointsKey = JSON.stringify(points);
     if (pointsKey !== this.lastPointsKey) {
       this.lastPointsKey = pointsKey;

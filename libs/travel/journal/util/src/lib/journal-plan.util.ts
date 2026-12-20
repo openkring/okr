@@ -77,3 +77,13 @@ export function plannedStopChoices(plan: PlannedStop[]): { key: string; label: s
     label: s.startDate.length === 8 ? `${s.placeName} · ${s.startDate.slice(6, 8)}.${s.startDate.slice(4, 6)}.` : s.placeName,
   }));
 }
+
+const dayMonth = (d: string | undefined): string => (d && d.length === 8 ? `${d.slice(6, 8)}.${d.slice(4, 6)}.` : '');
+
+/** The popup line of a planned stop: `dd.MM.–dd.MM. · <transport> · <note>`, each part only when it is there. */
+export function planStopDetail(stop: PlannedStop, transportLabels: Partial<Record<TransportMode, string>>): string {
+  const from = dayMonth(stop.startDate);
+  const to = dayMonth(stop.endDate);
+  const dates = from && to && to !== from ? `${from}–${to}` : from;
+  return [dates, stop.transport ? (transportLabels[stop.transport] ?? '') : '', stop.note ?? ''].filter((p) => p !== '').join(' · ');
+}

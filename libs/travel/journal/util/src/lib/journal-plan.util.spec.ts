@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextPlannedStop, plannedStopChoices, planOf, planRouteParts, plannedStopStates, PLAN_MAX_STOPS, PLAN_NOTE_MAX } from './journal-plan.util';
+import { nextPlannedStop, plannedStopChoices, planOf, planStopDetail, planRouteParts, plannedStopStates, PLAN_MAX_STOPS, PLAN_NOTE_MAX } from './journal-plan.util';
 
 const stop = (key: string, extra: Record<string, unknown> = {}) => ({ key, placeName: `P ${key}`, latitude: -64.8, longitude: -62.5, startDate: '20270110', ...extra });
 
@@ -75,5 +75,17 @@ describe('plannedStopChoices', () => {
   it('labels each stop with its place and day, in plan order', () => {
     const plan = [{ ...stop('s1'), placeName: 'Ushuaia', startDate: '20270110' }, { ...stop('s2'), placeName: 'Neko Harbour', startDate: '' }];
     expect(plannedStopChoices(plan)).toEqual([{ key: 's1', label: 'Ushuaia · 10.01.' }, { key: 's2', label: 'Neko Harbour' }]);
+  });
+});
+
+describe('planStopDetail', () => {
+  const labels = { ship: 'Schiff' };
+  it('joins dates, transport and note', () => {
+    expect(planStopDetail({ ...stop('s1'), startDate: '20270110', endDate: '20270112', transport: 'ship', note: 'Hafen' }, labels))
+      .toBe('10.01.–12.01. · Schiff · Hafen');
+  });
+  it('shows a single day once and leaves out what is missing', () => {
+    expect(planStopDetail({ ...stop('s1'), startDate: '20270110', endDate: '20270110' }, labels)).toBe('10.01.');
+    expect(planStopDetail({ ...stop('s1'), startDate: '' }, labels)).toBe('');
   });
 });

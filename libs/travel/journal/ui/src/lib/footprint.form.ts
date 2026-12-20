@@ -9,7 +9,7 @@ import {
 import { TRANSPORT_MODES, TransportMode } from '@okr/shared-models';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
-import { FootprintFormModel, footprintValidations, JournalI18n } from '@okr/travel-journal-util';
+import { FootprintFormModel, footprintValidations, JournalI18n, transportLabelsOf } from '@okr/travel-journal-util';
 
 /** Title, place, date, time and publish state of a footprint (spec 1.113 §9.2). The parent modal saves. */
 @Component({
@@ -111,13 +111,7 @@ export class FootprintForm {
   /** '' first: «not set» */
   protected readonly transportValues: ('' | TransportMode)[] = ['', ...TRANSPORT_MODES];
   protected readonly transportLabels = computed(() => {
-    const i18n = this.i18n();
-    // Record<TransportMode, …>: a mode without a label does not compile
-    const byMode: Record<TransportMode, string> = {
-      plane: i18n.transport_plane(), ship: i18n.transport_ship(), bus: i18n.transport_bus(), train: i18n.transport_train(),
-      car: i18n.transport_car(), bike: i18n.transport_bike(), foot: i18n.transport_foot(), row: i18n.transport_row(),
-      ski: i18n.transport_ski(), motorbike: i18n.transport_motorbike(),
-    };
+    const byMode = transportLabelsOf(this.i18n());
     return this.transportValues.map((v) => (v === '' ? '–' : byMode[v]));
   });
   protected readonly transportI18n = computed(() => ({

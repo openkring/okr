@@ -9,12 +9,12 @@ import { TerrainElevationService } from '@okr/mobility-tracker-data-access';
 import { ENV } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { MapView, RouteMap, RouteOverlay, RoutePin } from '@okr/shared-ui';
+import { MapView, RouteMap, RouteOverlay, RoutePin, RoutePlanStop } from '@okr/shared-ui';
 import { FootprintEditModal, JournalPlanEditModal } from '@okr/travel-journal-ui';
 import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
 import {
-  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, routeLengthKm,
+  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf,
   isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys,
 } from '@okr/travel-journal-util';
 
@@ -88,6 +88,7 @@ const WIDE_QUERY = '(min-width: 992px)';
             [baseLayers]="baseLayers()" [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="selectBaseLayer($event)"
             [layerSwitchLabel]="store.i18n.layer_switch()" [googleAttribution]="googleAttribution()"
             [overlays]="overlays()" (overlayToggled)="store.toggleIcebergs()"
+            [planBehind]="planMap().behind" [planAhead]="planMap().ahead" [planStops]="planMap().stops"
             (pinClicked)="openFootprint($event)" (viewChanged)="view.set($event)" (googleTileError)="store.renewGoogle($event)" />
         </div>
         <div class="side">
@@ -169,6 +170,19 @@ export class JournalOverviewPage {
   protected readonly images = computed(() => this.store.images(this.journalKey()));
   protected readonly photoCount = computed(() => [...this.images().values()].filter((i) => !isVideoImage(i)).length);
   protected readonly map = computed(() => journalMapData(this.footprints(), this.images()));
+  /** The trip plan on the map (1.234): faint behind the route, the rest ahead from the latest position, the stops as dots. */
+  protected readonly planMap = computed(() => {
+    const plan = this.journal()?.plan ?? [];
+    if (plan.length === 0) return { behind: [], ahead: [], stops: [] as RoutePlanStop[] };
+    const states = plannedStopStates(plan, this.footprints());
+    const route = this.map().route;
+    const { behind, ahead } = planRouteParts(plan, states, route.at(-1));
+    const labels = transportLabelsOf(this.store.i18n);
+    const stops = plan.map((s): RoutePlanStop => ({
+      key: s.key, lat: s.latitude, lng: s.longitude, label: s.placeName, detail: planStopDetail(s, labels), skipped: states.get(s.key) === 'skipped',
+    }));
+    return { behind, ahead, stops };
+  });
   protected readonly pins = computed<RoutePin[]>(() =>
     this.map().pins.map((p) => ({ key: p.key, lat: p.lat, lng: p.lng, label: p.label, thumbnailUrl: this.fileUrl.url(p.imagePath) })));
   private readonly flyoverInput = computed(() => flyoverInputOf(this.footprints(), this.images(), (path) => this.fileUrl.url(path) ?? ''));
