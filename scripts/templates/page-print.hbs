@@ -17,15 +17,41 @@
   Every tenant prints through this one template. Seeclub Stäfa gets the header of its letter
   (mailing-letter_scs: wordmark left, name and place right, first page only); every other tenant
   keeps its logo top-right on every page.
-  Note: page numbers are intentionally omitted — they require Puppeteer's
-  footerTemplate, which generateDocument does not expose. The fixed footer
-  (orgName + printedDate) repeats on every page (Chromium repeats fixed elements).
+  Footer (orgName + printedDate): page-margin boxes, so it stays below the text on every page. A
+  position:fixed footer pushed into the margin lands at the top of the next page instead. The texts
+  travel as custom properties on <html>, where the HTML escaping of the values is undone.
 --}}
-<html lang="de">
+<html lang="de" style='--footer-left: "{{orgName}}"; --footer-right: "{{printedDate}}"'>
 <head>
 <meta charset="utf-8">
 <style>
-  @page { size: A4; margin: 22mm 18mm 20mm 18mm; }
+  @page {
+    size: A4;
+    margin: 22mm 18mm 20mm 18mm;
+
+    @bottom-left {
+      content: var(--footer-left);
+      width: 50%;
+      margin-top: 6mm;
+      padding-top: 2mm;
+      border-top: 0.3pt solid #cfcfcf;
+      vertical-align: top;
+      text-align: left;
+      font: 8pt Helvetica, Arial, sans-serif;
+      color: #6b6b6b;
+    }
+    @bottom-right {
+      content: var(--footer-right);
+      width: 50%;
+      margin-top: 6mm;
+      padding-top: 2mm;
+      border-top: 0.3pt solid #cfcfcf;
+      vertical-align: top;
+      text-align: right;
+      font: 8pt Helvetica, Arial, sans-serif;
+      color: #6b6b6b;
+    }
+  }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
@@ -59,20 +85,6 @@
     font-size: 11pt;
     line-height: 1.4;
     white-space: nowrap;
-  }
-
-  /* fixed footer — repeated on every page */
-  .print-footer {
-    position: fixed;
-    bottom: -14mm;
-    left: 0;
-    right: 0;
-    font-size: 8pt;
-    color: #6b6b6b;
-    display: flex;
-    justify-content: space-between;
-    border-top: 0.3pt solid #cfcfcf;
-    padding-top: 2mm;
   }
 
   .source {
@@ -120,10 +132,5 @@
       </section>
     {{/each}}
   </main>
-
-  <footer class="print-footer">
-    <span>{{orgName}}</span>
-    <span>{{printedDate}}</span>
-  </footer>
 </body>
 </html>
