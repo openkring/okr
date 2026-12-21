@@ -296,7 +296,22 @@
     "banner_choose": "Foto wählen",
     "banner_reset": "Vorlage verwenden",
     "preview": "Vorschau zeigen",
-    "preview_title": "So sieht die E-Mail aus"
+    "preview_title": "So sieht die E-Mail aus",
+    "layout_label": "Vorlage",
+    "layout_journal": "Reisetagebuch",
+    "layout_standard": "Standard",
+    "layout_plain": "Schlicht",
+    "info": "Wie funktioniert das?",
+    "info_title": "So funktioniert die Nachricht an die Gäste",
+    "info_p1": "Die Nachricht geht per E-Mail an alle Gäste mit einem gültigen Link, ausser an jene, die Benachrichtigungen ausgeschaltet haben. Jeder Gast bekommt seine eigene E-Mail.",
+    "info_p2": "Unter deinen Text setzt das Reisetagebuch für jeden Gast seinen persönlichen Link und einen Link, mit dem er keine Nachrichten mehr bekommt.",
+    "info_p3": "Die Vorlage bestimmt, wie die E-Mail aussieht. Mit der Vorlage «Reisetagebuch» kannst du statt des Bannerbilds ein Foto aus dieser Reise wählen. «Vorschau zeigen» zeigt dir die E-Mail so, wie sie der erste Gast bekommt.",
+    "info_p4": "Nach dem Senden musst du ein paar Minuten warten, bis du die nächste Nachricht senden kannst.",
+    "info_placeholders": "Diese Platzhalter kannst du in Betreff und Nachricht schreiben. Sie werden für jeden Gast ersetzt:",
+    "ph_firstName": "der Vorname des Gasts",
+    "ph_lastName": "der Nachname des Gasts",
+    "ph_date": "das Datum des neusten Footprints",
+    "ph_location": "der Ort des neusten Footprints"
   },
   "write_slow": "Die Verbindung ist langsam. Deine Änderung wird gesendet, sobald es geht – lass die Seite offen.",
   "transport": {

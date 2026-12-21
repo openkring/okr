@@ -296,7 +296,22 @@
     "banner_choose": "Choose photo",
     "banner_reset": "Use template",
     "preview": "Show preview",
-    "preview_title": "This is how the email looks"
+    "preview_title": "This is how the email looks",
+    "layout_label": "Template",
+    "layout_journal": "Travel journal",
+    "layout_standard": "Standard",
+    "layout_plain": "Plain",
+    "info": "How does it work?",
+    "info_title": "How the message to the guests works",
+    "info_p1": "The message goes by email to every guest with a valid link, except those who switched notifications off. Each guest gets their own email.",
+    "info_p2": "Below your text, the travel journal adds each guest’s personal link and a link to stop receiving messages.",
+    "info_p3": "The template decides how the email looks. With the «Travel journal» template you can choose a photo from this trip instead of the banner. «Show preview» shows the email as the first guest gets it.",
+    "info_p4": "After sending, wait a few minutes before you can send the next message.",
+    "info_placeholders": "You can write these placeholders in the subject and the message. They are replaced for each guest:",
+    "ph_firstName": "the guest’s first name",
+    "ph_lastName": "the guest’s last name",
+    "ph_date": "the date of the newest footprint",
+    "ph_location": "the place of the newest footprint"
   },
   "write_slow": "The connection is slow. Your change will be sent as soon as possible – keep the page open.",
   "transport": {

@@ -7,7 +7,9 @@ import {
   PersonCollection,
 } from '@okr/shared-models';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
-import { acceptRecord, DigestItem, digestOf, materialize } from '@okr/travel-journal-util';
+import {
+  acceptRecord, DigestItem, digestOf, fillNoticePlaceholders, materialize, noticeTripValues, NoticeValues, publishedFootprintsOf,
+} from '@okr/travel-journal-util';
 
 import { notifyPersons, tenantLinks } from '../calendar/deliver';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
@@ -44,7 +46,7 @@ async function newsSince(db: Firestore, journalKey: string, cursor: Timestamp | 
 /** `signal` is always 0 since the Signal channel was retired; kept for clients older than that release. */
 export interface NoticePreview { items: DigestItem[]; subject: string; text: string; recipients: Record<GuestChannelChoice | 'muted' | 'signal', number> }
 
-interface Recipient { link: JournalGuestLink; channel: GuestChannelChoice; email: string }
+interface Recipient { link: JournalGuestLink; channel: GuestChannelChoice; email: string; firstName: string; lastName: string }
 
 /** Every guest with a live link, their channel and addresses — muted ones are counted, never contacted. */
 async function recipientsOf(db: Firestore, journalKey: string, tenantId: string): Promise<{ recipients: Recipient[]; muted: number }> {
@@ -56,7 +58,10 @@ async function recipientsOf(db: Firestore, journalKey: string, tenantId: string)
   const recipients = await Promise.all(live.map(async (link): Promise<Recipient> => {
     const person = (await db.collection(PersonCollection).doc(link.personKey).get()).data();
     const email = await deps.emailFor(link.personKey, tenantId);
-    return { link, email, channel: chooseChannel(person?.['newsDelivery'], email !== '') };
+    return {
+      link, email, channel: chooseChannel(person?.['newsDelivery'], email !== ''),
+      firstName: String(person?.['firstName'] ?? '').trim(), lastName: String(person?.['lastName'] ?? '').trim(),
+    };
   }));
   return { recipients, muted };
 }
@@ -71,16 +76,32 @@ export async function previewNotice(db: Firestore, journalKey: string, journal: 
   return { items, ...proposedNotice(String(journal['title'] ?? ''), items), recipients: { email: count('email'), signal: 0, none: count('none'), muted } };
 }
 
+/** How a notice is framed (1.234): a banner url instead of the layout's own, and the chosen email template. */
+export interface NoticeFrame { bannerUrl?: string; layout?: string }
+
+/** The notice for one guest: its placeholders filled with the guest's name and the trip's newest footprint. */
+function noticeFor(notice: { subject: string; text: string }, values: NoticeValues): { subject: string; text: string } {
+  return { subject: fillNoticePlaceholders(notice.subject, values), text: fillNoticePlaceholders(notice.text, values) };
+}
+
 /**
- * The notice as a guest will see it (1.234): the author's text in the journal layout, with the chosen banner. The link
- * leads to the journal without a guest code, so the preview opens nothing. Nothing is sent and no cursor moves.
+ * The notice as a guest will see it (1.234): the author's text in the chosen or the journal's layout, with the chosen
+ * banner, the placeholders filled for the first guest (or shown as [Vorname] / [Nachname] without one). The link leads to
+ * the journal without a guest code, so the preview opens nothing. Nothing is sent and no cursor moves.
  */
 export async function renderNotice(
-  tenantId: string, journalKey: string, appUrl: string, notice: { subject: string; text: string }, bannerUrl?: string,
+  db: Firestore, tenantId: string, journalKey: string, appUrl: string, notice: { subject: string; text: string }, frameOf: NoticeFrame = {},
 ): Promise<string> {
-  const frame = await journalMailFrame(tenantId, journalKey, renderEmail, bannerUrl);
+  const { state } = await newsSince(db, journalKey, undefined);
+  const { recipients } = await recipientsOf(db, journalKey, tenantId);
+  const first = recipients[0];
+  const values: NoticeValues = {
+    firstName: first ? first.firstName : '[Vorname]', lastName: first ? first.lastName : '[Nachname]',
+    ...noticeTripValues(publishedFootprintsOf(state, journalKey)),
+  };
+  const frame = await journalMailFrame(tenantId, journalKey, renderEmail, frameOf.bannerUrl, frameOf.layout);
   const link = `${appUrl}/g/${journalKey}`;
-  return frame(guestMessage(notice, link, link).html);
+  return frame(guestMessage(noticeFor(notice, values), link, link).html);
 }
 
 /**
@@ -88,7 +109,7 @@ export async function renderNotice(
  * (`signal` is always 0, kept for clients older than the release that retired the Signal channel).
  */
 export async function sendNotice(
-  db: Firestore, journalKey: string, tenantId: string, notice: { subject: string; text: string }, bannerUrl?: string,
+  db: Firestore, journalKey: string, tenantId: string, notice: { subject: string; text: string }, frameOf: NoticeFrame = {},
 ): Promise<{ email: number; signal: number }> {
   // reserve the send slot first (transaction), so two calls cannot both pass the throttle
   const notifyRef = privateRef(db, journalKey, JournalNotifyDoc);
@@ -98,14 +119,15 @@ export async function sendNotice(
     tx.set(notifyRef, { lastNoticeSentAt: Timestamp.now() }, { merge: true });
   });
   const appUrl = (await tenantLinks(tenantId)).appUrl;
-  const { newest } = await newsSince(db, journalKey, undefined);
+  const { newest, state } = await newsSince(db, journalKey, undefined);
   const { recipients } = await recipientsOf(db, journalKey, tenantId);
+  const trip = noticeTripValues(publishedFootprintsOf(state, journalKey));
   const day = getTodayStr(DateFormat.StoreDate);
-  const frame = await journalMailFrame(tenantId, journalKey, renderEmail, bannerUrl);
+  const frame = await journalMailFrame(tenantId, journalKey, renderEmail, frameOf.bannerUrl, frameOf.layout);
   let email = 0;
   for (const r of recipients) {
     const link = `${appUrl}/g/${journalKey}/${r.link.linkCode}`;
-    const message = guestMessage(notice, link, `${link}?mute=1`);
+    const message = guestMessage(noticeFor(notice, { firstName: r.firstName, lastName: r.lastName, ...trip }), link, `${link}?mute=1`);
     try {
       if (r.channel === 'none' || !r.email) continue;
       const doc: OutboxDoc = {

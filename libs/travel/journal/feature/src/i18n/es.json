@@ -296,7 +296,22 @@
     "banner_choose": "Elegir foto",
     "banner_reset": "Usar la plantilla",
     "preview": "Mostrar vista previa",
-    "preview_title": "Así se ve el correo"
+    "preview_title": "Así se ve el correo",
+    "layout_label": "Plantilla",
+    "layout_journal": "Diario de viaje",
+    "layout_standard": "Estándar",
+    "layout_plain": "Sencilla",
+    "info": "¿Cómo funciona?",
+    "info_title": "Así funciona el mensaje a los invitados",
+    "info_p1": "El mensaje va por correo a todos los invitados con un enlace válido, salvo a los que han desactivado las notificaciones. Cada invitado recibe su propio correo.",
+    "info_p2": "Debajo de tu texto, el diario añade para cada invitado su enlace personal y un enlace para dejar de recibir mensajes.",
+    "info_p3": "La plantilla decide cómo se ve el correo. Con la plantilla «Diario de viaje» puedes elegir una foto de este viaje en lugar del banner. «Mostrar vista previa» te enseña el correo tal como lo recibe el primer invitado.",
+    "info_p4": "Después de enviar, espera unos minutos antes de enviar el siguiente mensaje.",
+    "info_placeholders": "Puedes escribir estos marcadores en el asunto y en el mensaje. Se sustituyen para cada invitado:",
+    "ph_firstName": "el nombre del invitado",
+    "ph_lastName": "el apellido del invitado",
+    "ph_date": "la fecha del footprint más reciente",
+    "ph_location": "el lugar del footprint más reciente"
   },
   "write_slow": "La conexión es lenta. Tu cambio se enviará en cuanto sea posible – deja la página abierta.",
   "transport": {

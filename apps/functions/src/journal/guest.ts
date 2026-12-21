@@ -29,7 +29,7 @@ import { checkRateLimit } from '../publicApi/rateLimit';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
 import { NOTICE_BANNER_PARAMS } from './journal-mail';
-import { NoticeTooSoon, previewNotice, renderNotice, sendNotice } from './notify';
+import { NoticeFrame, NoticeTooSoon, previewNotice, renderNotice, sendNotice } from './notify';
 
 import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
@@ -388,9 +388,18 @@ async function noticeBannerUrl(db: Firestore, journalKey: string, key: unknown):
 }
 
 /**
+ * The frame of a notice (1.234): the banner and the email template the author chose. A malformed template key counts as
+ * none; one the tenant may not use is refused by the renderer, and the journal's layout frames the mail instead.
+ */
+async function noticeFrame(db: Firestore, journalKey: string, d: Data): Promise<NoticeFrame> {
+  const layout = typeof d['layout'] === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(d['layout']) ? d['layout'] : undefined;
+  return { bannerUrl: await noticeBannerUrl(db, journalKey, d['bannerImageKey']), layout };
+}
+
+/**
  * Guests of a journal for its authors (plans 7, 8): links — list, create (or reuse a live one), expiry, revoke;
  * notices — `previewNotice` (what changed since the last notice, the proposed text, who would receive it), `renderNotice`
- * (the mail as a guest sees it, with an optional `bannerImageKey`, 1.234) and
+ * (the mail as a guest sees it, with an optional `bannerImageKey` and email template `layout`, placeholders filled, 1.234) and
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
  * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one);
  * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
@@ -414,7 +423,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     if (action === 'renderNotice') {
       const notice = checkNotice(d['subject'], d['text']);
       if (!notice) throw new HttpsError('invalid-argument', 'notice');
-      return { html: await renderNotice(caller.tenantId, caller.journalKey, appUrl, notice, await noticeBannerUrl(db, caller.journalKey, d['bannerImageKey'])) };
+      return { html: await renderNotice(db, caller.tenantId, caller.journalKey, appUrl, notice, await noticeFrame(db, caller.journalKey, d)) };
     }
     if (action === 'previewNotice' || action === 'sendNotice') {
       const journal = (await db.collection(JournalCollection).doc(caller.journalKey).get()).data() ?? {};
@@ -422,7 +431,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       const notice = checkNotice(d['subject'], d['text']);
       if (!notice) throw new HttpsError('invalid-argument', 'notice');
       try {
-        return { sent: await sendNotice(db, caller.journalKey, caller.tenantId, notice, await noticeBannerUrl(db, caller.journalKey, d['bannerImageKey'])) };
+        return { sent: await sendNotice(db, caller.journalKey, caller.tenantId, notice, await noticeFrame(db, caller.journalKey, d)) };
       } catch (error) {
         if (error instanceof NoticeTooSoon) throw new HttpsError('resource-exhausted', 'notice-too-soon');
         throw error;

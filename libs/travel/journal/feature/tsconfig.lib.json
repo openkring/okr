@@ -33,6 +33,8 @@
     { "path": "../../../cms/section/feature/tsconfig.lib.json" },
     { "path": "../../../cms/section/util/tsconfig.lib.json" },
     { "path": "../../../comment/util/tsconfig.lib.json" },
+    { "path": "../../../content/pdf-template/data-access/tsconfig.lib.json" },
+    { "path": "../../../content/pdf-template/util/tsconfig.lib.json" },
     { "path": "../../../geo/weather/util/tsconfig.lib.json" },
     { "path": "../../../mobility/tracker/data-access/tsconfig.lib.json" },
     { "path": "../../../mobility/tracker/ui/tsconfig.lib.json" },

@@ -22,6 +22,8 @@
     "@okr/cms-section-feature": "*",
     "@okr/cms-section-util": "*",
     "@okr/comment-util": "*",
+    "@okr/content-pdf-template-data-access": "*",
+    "@okr/content-pdf-template-util": "*",
     "@okr/mobility-tracker-data-access": "*",
     "@okr/mobility-tracker-ui": "*",
     "@okr/mobility-tracker-util": "*",

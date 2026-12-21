@@ -296,7 +296,22 @@
     "banner_choose": "Scegli una foto",
     "banner_reset": "Usa il modello",
     "preview": "Mostra anteprima",
-    "preview_title": "Ecco come appare l’e-mail"
+    "preview_title": "Ecco come appare l’e-mail",
+    "layout_label": "Modello",
+    "layout_journal": "Diario di viaggio",
+    "layout_standard": "Standard",
+    "layout_plain": "Semplice",
+    "info": "Come funziona?",
+    "info_title": "Come funziona il messaggio agli ospiti",
+    "info_p1": "Il messaggio va per e-mail a tutti gli ospiti con un link valido, tranne a chi ha disattivato le notifiche. Ogni ospite riceve la propria e-mail.",
+    "info_p2": "Sotto il tuo testo, il diario aggiunge per ogni ospite il suo link personale e un link per non ricevere più messaggi.",
+    "info_p3": "Il modello decide l’aspetto dell’e-mail. Con il modello «Diario di viaggio» puoi scegliere una foto di questo viaggio al posto del banner. «Mostra anteprima» ti mostra l’e-mail così come la riceve il primo ospite.",
+    "info_p4": "Dopo l’invio, aspetta qualche minuto prima di inviare il messaggio successivo.",
+    "info_placeholders": "Puoi scrivere questi segnaposto nell’oggetto e nel messaggio. Vengono sostituiti per ogni ospite:",
+    "ph_firstName": "il nome dell’ospite",
+    "ph_lastName": "il cognome dell’ospite",
+    "ph_date": "la data del footprint più recente",
+    "ph_location": "il luogo del footprint più recente"
   },
   "write_slow": "La connessione è lenta. La tua modifica verrà inviata appena possibile – lascia la pagina aperta.",
   "transport": {

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { PlannedStop, SectionFeedback, TransportMode } from '@okr/shared-models';
-import { JournalSectionType, PlannedStopState, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
+import { JournalSectionType, NoticeToSend, PlannedStopState, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
 
@@ -115,13 +115,15 @@ export class JournalGuestService {
   }
 
   /** `bannerImageKey` (1.234): a photo of the journal in place of the layout's banner; '' = the layout's own. */
-  public async sendNotice(journalKey: string, subject: string, text: string, bannerImageKey = ''): Promise<{ email: number }> {
-    return (await this.call<{ sent: { email: number } }>('manageJournalGuest', { journalKey, action: 'sendNotice', subject, text, bannerImageKey })).sent;
+  public async sendNotice(journalKey: string, notice: NoticeToSend): Promise<{ email: number }> {
+    const { subject, text, bannerImageKey, layout } = notice;
+    return (await this.call<{ sent: { email: number } }>('manageJournalGuest', { journalKey, action: 'sendNotice', subject, text, bannerImageKey, layout })).sent;
   }
 
-  /** The notice as the guests will see it, framed in the journal's mail layout (1.234); nothing is sent. */
-  public async renderNotice(journalKey: string, subject: string, text: string, bannerImageKey = ''): Promise<string> {
-    return (await this.call<{ html: string }>('manageJournalGuest', { journalKey, action: 'renderNotice', subject, text, bannerImageKey })).html;
+  /** The notice as the first guest will see it, in the chosen or the journal's mail layout (1.234); nothing is sent. */
+  public async renderNotice(journalKey: string, notice: NoticeToSend): Promise<string> {
+    const { subject, text, bannerImageKey, layout } = notice;
+    return (await this.call<{ html: string }>('manageJournalGuest', { journalKey, action: 'renderNotice', subject, text, bannerImageKey, layout })).html;
   }
 
   /** The email of every author and guest of the journal, '' when a person has none (spec 1.154 §9; authors only). */

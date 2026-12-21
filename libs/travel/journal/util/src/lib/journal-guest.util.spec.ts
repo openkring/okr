@@ -3,7 +3,7 @@ import { AvatarInfo, JournalChange } from '@okr/shared-models';
 import { formatHlc, isValidHlc } from './journal-hlc.util';
 import { materialize } from './journal-merge.util';
 import {
-  guestAvatarUrl,
+  guestAvatarUrl, noticeTripValues,
   commentsOf, digestOf, findGuestLink, guestChangeRecord, guestDeviceId, guestLinkState, isEmailShape, journalPersonRows, likeKey, likesOf,
 } from './journal-guest.util';
 import { footprintsOf, publishedFootprintsOf } from './journal-view.util';
@@ -142,5 +142,23 @@ describe('guestAvatarUrl', () => {
   it('falls back to the default person image, never initials', () => {
     expect(guestAvatarUrl('', base)).toBe('https://img.example.com/logo/icons/person.svg');
     expect(guestAvatarUrl(undefined, base)).toBe('https://img.example.com/logo/icons/person.svg');
+  });
+});
+
+describe('noticeTripValues', () => {
+  it('takes the newest footprint by date and time', () => {
+    expect(noticeTripValues([
+      { date: '20270114', time: '18:00', placeName: 'Porto' },
+      { date: '20270115', time: '09:00', placeName: ' Lissabon ' },
+      { date: '20270115', time: '08:00', placeName: 'Coimbra' },
+    ])).toEqual({ date: '15.01.2027', location: 'Lissabon' });
+  });
+
+  it('gives empty values without footprints', () => {
+    expect(noticeTripValues([])).toEqual({ date: '', location: '' });
+  });
+
+  it('gives no date for a footprint without one', () => {
+    expect(noticeTripValues([{ date: '', time: '', placeName: 'Porto' }])).toEqual({ date: '', location: 'Porto' });
   });
 });

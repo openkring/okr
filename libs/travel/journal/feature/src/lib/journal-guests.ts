@@ -1,4 +1,5 @@
 import { EnvironmentInjector, inject, Injectable, runInInjectionContext } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { Network } from '@capacitor/network';
 import { Share } from '@capacitor/share';
@@ -7,10 +8,12 @@ import { ActionSheetController, AlertController, ModalController, ToastControlle
 import { DEFAULT_LABEL, DEFAULT_TAGS } from '@okr/shared-constants';
 import { AvatarInfo } from '@okr/shared-models';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
+import { TemplateService } from '@okr/content-pdf-template-data-access';
+import { emailLayoutOptions } from '@okr/content-pdf-template-util';
 import { copyToClipboardDeferred, okrPrompt } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { GuestLinkView, guestErrorOf, InviteUnlistedError, JournalGuestService } from '@okr/travel-journal-data-access';
-import { JournalGuestName, JournalGuestNameModal, NoticeBannerChoice, NoticeModal } from '@okr/travel-journal-ui';
+import { JournalGuestName, JournalGuestNameModal, NoticeBannerChoice, NoticeLayoutChoice, NoticeModal } from '@okr/travel-journal-ui';
 import { GuestName, isEmailShape, journalPersonRows, JournalPersonRow, NoticeToSend, reconciledGuest, splitGuestLinksWithoutRow } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
@@ -39,6 +42,9 @@ function isShareUnavailable(error: unknown): boolean {
  * add a guest (person picker, with an email when the person has none), share the personal link, set how long it
  * works, block access, remove (confirmed); add and remove co-authors.
  */
+/** Key prefix of the journal mail layouts (`email-layout-journal_<tenant>`, `email-layout-journal-<journalKey>_<tenant>`). */
+const JournalLayoutPrefix = 'email-layout-journal';
+
 @Injectable({ providedIn: 'root' })
 export class JournalGuestsSheet {
   private readonly store = inject(JournalStore);
@@ -50,6 +56,7 @@ export class JournalGuestsSheet {
   private readonly alertController = inject(AlertController);
   private readonly appStore = inject(AppStore);
   private readonly injector = inject(EnvironmentInjector);
+  private readonly templateService = inject(TemplateService);
   /** The names typed for an email invite in this session, by link url: for a guest whose record is still missing. */
   private readonly invitedNames = new Map<string, GuestName>();
 
@@ -75,19 +82,32 @@ export class JournalGuestsSheet {
         component: NoticeModal,
         componentProps: {
           notice: { subject: preview.subject, text: preview.text }, recipients,
+          layouts: await this.noticeLayouts(),
           pickBanner: () => this.pickBanner(journalKey),
-          renderPreview: (n: NoticeToSend) => this.guestService.renderNotice(journalKey, n.subject, n.text, n.bannerImageKey),
+          renderPreview: (n: NoticeToSend) => this.guestService.renderNotice(journalKey, n),
         },
       });
       await modal.present();
       const { data, role } = await modal.onWillDismiss<NoticeToSend>();
       if (role !== 'confirm' || !data) return;
-      const sent = await this.guestService.sendNotice(journalKey, data.subject, data.text, data.bannerImageKey);
+      const sent = await this.guestService.sendNotice(journalKey, data);
       await this.toast(fill(i18n.notice_sent(), { count: sent.email }));
     } catch (error) {
       if (guestErrorOf(error).code === 'resource-exhausted') await this.toast(i18n.notice_too_soon());
       else await showJournalError(this.toastController, i18n, error);
     }
+  }
+
+  /**
+   * The tenant's further email templates for the notice (1.234), as the Versand offers them. Standard and plain are
+   * offered by the modal itself, the journal layouts are its default ('' = this journal's, else the tenant's), so they
+   * are left out here. None when the list cannot be read: the journal template still works.
+   */
+  private async noticeLayouts(): Promise<NoticeLayoutChoice[]> {
+    const templates = await firstValueFrom(this.templateService.listEmailTemplates());
+    return emailLayoutOptions(templates, this.appStore.tenantId())
+      .filter((o) => !o.key.startsWith(JournalLayoutPrefix))
+      .map((o) => ({ key: o.key, name: o.name }));
   }
 
   /**

@@ -40,7 +40,7 @@ export function frameWith(frameHtml: string, token: string): ((content: string) 
 }
 
 /**
- * How a journal's guest mails are framed: in the first usable journal layout, or not at all (the bare HTML, as before
+ * How a journal's guest mails are framed: in the template the author chose, else the first usable journal layout, or not at all (the bare HTML, as before
  * these layouts existed). The layout is rendered once, so a notice to many guests reads it once. Never throws: a
  * missing or broken layout must not keep a notice or an invitation from going out.
  */
@@ -49,9 +49,12 @@ export async function journalMailFrame(
   journalKey: string,
   render: (req: RenderEmailRequest) => Promise<RenderedEmail> = renderEmail,
   bannerUrl?: string,
+  chosenLayout?: string,
 ): Promise<(content: string) => string> {
   const token = `journal-content-${randomUUID()}`;
-  for (const layout of journalLayoutKeys(journalKey, tenantId)) {
+  // an email template the author chose comes first (1.234); if it cannot be used, the journal's layouts as before
+  const layouts = chosenLayout ? [chosenLayout, ...journalLayoutKeys(journalKey, tenantId)] : journalLayoutKeys(journalKey, tenantId);
+  for (const layout of layouts) {
     try {
       const frame = frameWith(withBanner((await render({ tenantId, layout, body: token })).html, bannerUrl), token);
       if (frame) return frame;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JournalBookModel } from '@okr/shared-models';
 import {
-  BookSettingsFormModel, bookSettingsOf, bookSettingsPatch, bookSettingsValidations, footprintValidations, htmlToPlainText, newFootprintFormModel, plainTextToHtml,
+  BookSettingsFormModel, bookSettingsOf, bookSettingsPatch, bookSettingsValidations, fillNoticePlaceholders, footprintValidations, htmlToPlainText, newFootprintFormModel, plainTextToHtml, NOTICE_PLACEHOLDERS,
 } from './journal-forms.util';
 
 describe('footprint validations', () => {
@@ -79,5 +79,34 @@ describe('book settings', () => {
     expect(Object.keys(patch).sort()).toEqual(['coverImageKey', 'print', 'subTitle', 'title']);
     expect(patch.title).toBe('Buch');
     expect(patch.print).toEqual({ bleedMm: 3, pageMultiple: 4, iccProfile: 'fogra39', cover: 'softcover', spineMm: 8, wrapMm: 0 });
+  });
+});
+
+describe('fillNoticePlaceholders', () => {
+  const values = { firstName: 'Anna', lastName: 'Muster', date: '14.01.2027', location: 'Lissabon' };
+
+  it('fills every known placeholder, spaces inside the braces allowed', () => {
+    expect(fillNoticePlaceholders('Hallo {{firstName}} {{ lastName }}, am {{date}} in {{location}}.', values))
+      .toBe('Hallo Anna Muster, am 14.01.2027 in Lissabon.');
+  });
+
+  it('fills a placeholder that occurs twice', () => {
+    expect(fillNoticePlaceholders('{{firstName}}! {{firstName}}?', values)).toBe('Anna! Anna?');
+  });
+
+  it('leaves unknown names and single braces as written', () => {
+    expect(fillNoticePlaceholders('{{city}} {firstName} {{firstname}}', values)).toBe('{{city}} {firstName} {{firstname}}');
+  });
+
+  it('fills an empty value with nothing', () => {
+    expect(fillNoticePlaceholders('in {{location}}.', { ...values, location: '' })).toBe('in .');
+  });
+
+  it('keeps a $ in a value literal', () => {
+    expect(fillNoticePlaceholders('{{lastName}}', { ...values, lastName: '$&$1' })).toBe('$&$1');
+  });
+
+  it('lists the four placeholders', () => {
+    expect([...NOTICE_PLACEHOLDERS]).toEqual(['firstName', 'lastName', 'date', 'location']);
   });
 });

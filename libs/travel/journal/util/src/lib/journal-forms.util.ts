@@ -31,7 +31,23 @@ export const footprintValidations = staticSuite((model: FootprintFormModel) => {
 /** The author's message to the guests (plan 8): subject and text; links are added per guest when sending. */
 export interface NoticeFormModel { subject: string; text: string }
 /** What the notice modal dismisses with: the text and the banner photo (1.234); '' = the mail layout's own banner. */
-export interface NoticeToSend extends NoticeFormModel { bannerImageKey: string }
+/**
+ * What the author sends (1.234): the text, a photo of the journal as banner ('' = the layout's own) and the email
+ * template it is framed in ('' = the journal's mail layout).
+ */
+export interface NoticeToSend extends NoticeFormModel { bannerImageKey: string; layout: string }
+
+/** The placeholders an author may write into a notice; the server fills them for each guest (1.234). */
+export const NOTICE_PLACEHOLDERS = ['firstName', 'lastName', 'date', 'location'] as const;
+export type NoticePlaceholder = typeof NOTICE_PLACEHOLDERS[number];
+export type NoticeValues = Record<NoticePlaceholder, string>;
+
+const PLACEHOLDER_PATTERN = new RegExp(`\\{\\{\\s*(${NOTICE_PLACEHOLDERS.join('|')})\\s*\\}\\}`, 'g');
+
+/** Every `{{firstName}}`, `{{lastName}}`, `{{date}}` and `{{location}}` replaced by its value; other braces stay as written. */
+export function fillNoticePlaceholders(text: string, values: NoticeValues): string {
+  return text.replace(PLACEHOLDER_PATTERN, (_, name: NoticePlaceholder) => values[name] ?? '');
+}
 export const NOTICE_SUBJECT_MAX = 120;
 export const NOTICE_TEXT_MAX = 4000;
 

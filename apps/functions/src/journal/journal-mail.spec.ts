@@ -42,6 +42,22 @@ describe('journal mail layout', () => {
     expect((await journalMailFrame('bkg', 'j1', broken))('<p>C</p>')).toBe('<p>C</p>');
   });
 
+  it('frames in the email template the author chose (1.234)', async () => {
+    const render = vi.fn(async (req: RenderEmailRequest) => ({ subject: '', text: '', html: layoutHtml(req) }));
+    const frame = await journalMailFrame('bkg', 'j1', render, undefined, 'standard');
+    expect(frame('C')).toBe('<html><td>C</td><footer>standard</footer></html>');
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the journal layout when the chosen template cannot be used', async () => {
+    const render = vi.fn(async (req: RenderEmailRequest) => {
+      if (req.layout === 'email-layout-x_other') throw new EmailTemplateError('none', 'no-layout');
+      return { subject: '', text: '', html: layoutHtml(req) };
+    });
+    expect((await journalMailFrame('bkg', 'j1', render, undefined, 'email-layout-x_other'))('C'))
+      .toBe('<html><td>C</td><footer>email-layout-journal-j1_bkg</footer></html>');
+  });
+
   describe('notice banner', () => {
     const OLD = 'https://img.example/banner.jpg?w=1200&amp;h=406';
     const layout = `<td class="journal-banner" background="${OLD}" bgcolor="#dbe6ef" style="background-image:url('${OLD}');"><v:fill src="${OLD}" /></td>`;

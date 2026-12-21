@@ -296,7 +296,22 @@
     "banner_choose": "Choisir une photo",
     "banner_reset": "Utiliser le modèle",
     "preview": "Afficher l’aperçu",
-    "preview_title": "Voici à quoi ressemble l’e-mail"
+    "preview_title": "Voici à quoi ressemble l’e-mail",
+    "layout_label": "Modèle",
+    "layout_journal": "Carnet de voyage",
+    "layout_standard": "Standard",
+    "layout_plain": "Simple",
+    "info": "Comment ça marche ?",
+    "info_title": "Comment fonctionne le message aux invités",
+    "info_p1": "Le message part par e-mail à tous les invités qui ont un lien valide, sauf à ceux qui ont désactivé les notifications. Chaque invité reçoit son propre e-mail.",
+    "info_p2": "Sous ton texte, le carnet ajoute pour chaque invité son lien personnel et un lien pour ne plus recevoir de messages.",
+    "info_p3": "Le modèle définit l’apparence de l’e-mail. Avec le modèle « Carnet de voyage », tu peux choisir une photo de ce voyage à la place de la bannière. « Afficher l’aperçu » te montre l’e-mail tel que le reçoit le premier invité.",
+    "info_p4": "Après l’envoi, attends quelques minutes avant d’envoyer le message suivant.",
+    "info_placeholders": "Tu peux écrire ces espaces réservés dans l’objet et le message. Ils sont remplacés pour chaque invité :",
+    "ph_firstName": "le prénom de l’invité",
+    "ph_lastName": "le nom de l’invité",
+    "ph_date": "la date du footprint le plus récent",
+    "ph_location": "le lieu du footprint le plus récent"
   },
   "write_slow": "La connexion est lente. Ta modification sera envoyée dès que possible – laisse la page ouverte.",
   "transport": {

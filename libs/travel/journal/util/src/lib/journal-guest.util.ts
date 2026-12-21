@@ -1,9 +1,10 @@
+import { DateFormat, convertDateFormatToString } from '@okr/shared-util-core';
 import { AvatarInfo, JournalChange, JournalChangeOp, JournalEntity, JournalGuestLink } from '@okr/shared-models';
 import type { CommentRecordFields, ReactionRecordFields } from './journal-feedback.util';
 import { formatHlc } from './journal-hlc.util';
 import { entityStateKey, JournalState, viewOf } from './journal-merge.util';
 import { isJournalSectionType, sectionClipKeys, sectionImageKeys } from './journal-section.util';
-import { publishedFootprintsOf } from './journal-view.util';
+import { FootprintView, publishedFootprintsOf } from './journal-view.util';
 
 /**
  * Guests, comments and likes of a travel journal (spec 1.113 §7, §8, plan 7). Guests have no account: their
@@ -167,4 +168,15 @@ export function isEmailShape(value: string): boolean {
  */
 export function guestAvatarUrl(path: string | undefined, imgixBaseUrl: string): string {
   return path ? `${imgixBaseUrl}/${path}?w=64&h=64&fit=crop&crop=faces&auto=format` : `${imgixBaseUrl}/logo/icons/person.svg`;
+}
+
+/**
+ * `{{date}}` and `{{location}}` of a notice (1.234): the date (dd.mm.yyyy) and the place of the newest published footprint,
+ * by its own date and time; both '' when the journal has none yet.
+ */
+export function noticeTripValues(footprints: Pick<FootprintView, 'date' | 'time' | 'placeName'>[]): { date: string; location: string } {
+  const newest = [...footprints].sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`))[0];
+  if (!newest) return { date: '', location: '' };
+  const date = /^\d{8}$/.test(newest.date) ? convertDateFormatToString(newest.date, DateFormat.StoreDate, DateFormat.ViewDate, false) : '';
+  return { date, location: newest.placeName.trim() };
 }
