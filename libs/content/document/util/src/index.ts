@@ -12,3 +12,4 @@ export * from './lib/storage-document.util';
 export * from './lib/video-url.util';
 export * from './lib/video-link.util';
 export * from './lib/video-source.util';
+export * from './lib/offline-folder.util';

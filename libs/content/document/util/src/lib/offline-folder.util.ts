@@ -1,0 +1,116 @@
+import { DocumentModel } from '@okr/shared-models';
+
+import {
+  OfflineDocumentModel, OfflineIndex, OfflineQuotaVerdict, OfflineTarget,
+} from './offline-folder.model';
+import { hasRendering, resolveRendering } from './rendering.util';
+
+export * from './offline-folder.model';
+
+/** Bundle ids of the native apps that offer «available offline» (kring, bkg, bka). */
+export const OFFLINE_FOLDER_APP_IDS: readonly string[] = [
+  'org.bkaiser.kring',
+  'org.bkaiser.bkg',
+  'org.bkaiser.bka',
+];
+/** Above this download size the user must confirm. */
+export const OFFLINE_CONFIRM_BYTES = 200 * 1024 * 1024;
+/** Below this much free space after the download the pin is refused. */
+export const OFFLINE_MIN_FREE_BYTES = 1024 * 1024 * 1024;
+export const OFFLINE_INDEX_VERSION = 1;
+
+/** Whether the offline feature is offered: native build of one of the three apps. */
+export function isOfflineFolderApp(isNative: boolean, appId: string | undefined): boolean {
+  return isNative && !!appId && OFFLINE_FOLDER_APP_IDS.includes(appId);
+}
+
+function extensionOf(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * What to store for a document: the original for pdf and images, else the pdf rendering, else the
+ * original. undefined = not stored (no file, or a video).
+ */
+export function offlineTarget(doc: DocumentModel): OfflineTarget | undefined {
+  const mime = doc.mimeType ?? '';
+  if (!doc.fullPath || mime.startsWith('video/')) return undefined;
+  const original = mime === 'application/pdf' || mime.startsWith('image/');
+  const format: '' | 'pdf' = !original && hasRendering(doc, 'pdf') ? 'pdf' : '';
+  const path = resolveRendering(doc, format);
+  const bytes = format
+    ? (doc.renderings ?? []).find(r => r.format === format)?.size ?? 0
+    : doc.size ?? 0;
+  const base = doc.hash || `${path}|${doc.dateOfDocLastUpdate}`;
+  return {
+    docKey: doc.okey,
+    format,
+    path,
+    ext: extensionOf(path),
+    bytes,
+    hash: `${base}#${format || 'orig'}`,
+  };
+}
+
+export function estimateOfflineSize(docs: DocumentModel[]): { files: number; bytes: number; skipped: number } {
+  let files = 0;
+  let bytes = 0;
+  let skipped = 0;
+  for (const d of docs) {
+    const t = offlineTarget(d);
+    if (!t) { skipped++; continue; }
+    files++;
+    bytes += t.bytes;
+  }
+  return { files, bytes, skipped };
+}
+
+export function checkOfflineQuota(bytes: number, freeBytes: number): OfflineQuotaVerdict {
+  if (freeBytes - bytes < OFFLINE_MIN_FREE_BYTES) return 'refuse';
+  return bytes > OFFLINE_CONFIRM_BYTES ? 'confirm' : 'ok';
+}
+
+export function emptyOfflineIndex(): OfflineIndex {
+  return { version: OFFLINE_INDEX_VERSION, allowMobileData: false, folders: {}, documents: {} };
+}
+
+/** Parses a stored index; garbage, missing or other-version content yields an empty index. */
+export function parseOfflineIndex(json: string | undefined): OfflineIndex {
+  if (!json) return emptyOfflineIndex();
+  try {
+    const raw = JSON.parse(json) as Partial<OfflineIndex> | null;
+    if (!raw || raw.version !== OFFLINE_INDEX_VERSION) return emptyOfflineIndex();
+    return {
+      version: OFFLINE_INDEX_VERSION,
+      allowMobileData: raw.allowMobileData === true,
+      folders: raw.folders ?? {},
+      documents: raw.documents ?? {},
+    };
+  } catch {
+    return emptyOfflineIndex();
+  }
+}
+
+export function serializeOfflineIndex(index: OfflineIndex): string {
+  return JSON.stringify(index);
+}
+
+export function toOfflineModel(doc: DocumentModel): OfflineDocumentModel {
+  return {
+    okey: doc.okey,
+    title: doc.title,
+    description: doc.description,
+    fullPath: doc.fullPath,
+    url: doc.url,
+    mimeType: doc.mimeType,
+    size: doc.size,
+    folderKeys: doc.folderKeys,
+    renderings: doc.renderings,
+    dateOfDocLastUpdate: doc.dateOfDocLastUpdate,
+    hash: doc.hash,
+    type: doc.type,
+    tags: doc.tags,
+  };
+}

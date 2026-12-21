@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+
+import { DocumentModel, DocumentRendering } from '@okr/shared-models';
+
+import {
+  OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp,
+  offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel,
+} from './offline-folder.util';
+
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PDF_RENDERING: DocumentRendering = {
+  format: 'pdf', fullPath: 'r/b.pdf', mimeType: 'application/pdf', size: 7, generator: 'libreoffice',
+};
+
+function doc(over: Partial<DocumentModel>): DocumentModel {
+  return Object.assign(new DocumentModel('scs'), { okey: 'd1' }, over);
+}
+
+const pdf10 = doc({ mimeType: 'application/pdf', fullPath: 'a/b.pdf', size: 10 });
+const video = doc({ mimeType: 'video/mp4', fullPath: 'v.mp4', size: 5 });
+
+const SAMPLE_INDEX: OfflineIndex = {
+  version: 1,
+  allowMobileData: true,
+  folders: {
+    f1: { name: 'F', parents: [], pinnedAt: '2026-12-21', syncedAt: '2026-12-21', subfolders: [], documents: ['d1'] },
+  },
+  documents: {
+    d1: {
+      model: toOfflineModel(pdf10), storedFormat: '', file: 'd1.pdf', bytes: 10, hash: 'h#orig', storedAt: '2026-12-21',
+    },
+  },
+};
+
+describe('isOfflineFolderApp', () => {
+  it('opens the gate only for the three native apps', () => {
+    expect(isOfflineFolderApp(true, 'org.bkaiser.kring')).toBe(true);
+    expect(isOfflineFolderApp(true, 'org.bkaiser.scs')).toBe(false);
+    expect(isOfflineFolderApp(false, 'org.bkaiser.bka')).toBe(false);
+    expect(isOfflineFolderApp(true, undefined)).toBe(false);
+  });
+});
+
+describe('offlineTarget', () => {
+  it('stores a pdf and an image as the original', () => {
+    expect(offlineTarget(doc({ mimeType: 'application/pdf', fullPath: 'a/b.pdf', size: 10 }))?.format).toBe('');
+    expect(offlineTarget(doc({ mimeType: 'image/jpeg', fullPath: 'a/b.jpg' }))?.ext).toBe('jpg');
+  });
+  it('stores the pdf rendering of an office file', () => {
+    const t = offlineTarget(doc({ mimeType: DOCX, fullPath: 'a/b.docx', renderings: [PDF_RENDERING] }));
+    expect(t).toMatchObject({ format: 'pdf', path: 'r/b.pdf', ext: 'pdf', bytes: 7 });
+  });
+  it('falls back to the original office file without a rendering', () =>
+    expect(offlineTarget(doc({ mimeType: DOCX, fullPath: 'a/b.docx' }))?.format).toBe(''));
+  it('skips videos and links', () => {
+    expect(offlineTarget(doc({ mimeType: 'video/mp4', fullPath: 'v.mp4' }))).toBeUndefined();
+    expect(offlineTarget(doc({ mimeType: '', fullPath: '' }))).toBeUndefined();
+  });
+  it('hash changes with the format', () => {
+    const d = doc({ mimeType: DOCX, fullPath: 'a/b.docx', hash: 'h' });
+    expect(offlineTarget(d)?.hash).not.toBe(offlineTarget({ ...d, renderings: [PDF_RENDERING] })?.hash);
+  });
+  it('coalesces legacy docs without size or renderings', () => {
+    const legacy = doc({ mimeType: DOCX, fullPath: 'a/b.docx' }) as Partial<DocumentModel>;
+    delete legacy.size;
+    delete legacy.renderings;
+    expect(offlineTarget(legacy as DocumentModel)?.bytes).toBe(0);
+  });
+});
+
+describe('quota', () => {
+  it('confirms above 200 MB and refuses under 1 GB left', () => {
+    expect(checkOfflineQuota(100 * MB, 10 * GB)).toBe('ok');
+    expect(checkOfflineQuota(201 * MB, 10 * GB)).toBe('confirm');
+    expect(checkOfflineQuota(100 * MB, GB + 99 * MB)).toBe('refuse');
+  });
+  it('counts skipped documents', () =>
+    expect(estimateOfflineSize([pdf10, video])).toEqual({ files: 1, bytes: 10, skipped: 1 }));
+});
+
+describe('offline index', () => {
+  it('parses garbage and other versions as an empty index', () => {
+    expect(parseOfflineIndex('{x')).toEqual(emptyOfflineIndex());
+    expect(parseOfflineIndex(JSON.stringify({ version: 2 }))).toEqual(emptyOfflineIndex());
+    expect(parseOfflineIndex(undefined).allowMobileData).toBe(false);
+  });
+  it('round-trips an index', () =>
+    expect(parseOfflineIndex(serializeOfflineIndex(SAMPLE_INDEX))).toEqual(SAMPLE_INDEX));
+  it('toOfflineModel keeps only the picked fields', () => {
+    expect(Object.keys(toOfflineModel(pdf10)).sort()).toEqual([
+      'dateOfDocLastUpdate', 'description', 'folderKeys', 'fullPath', 'hash', 'mimeType', 'okey',
+      'renderings', 'size', 'tags', 'title', 'type', 'url',
+    ]);
+  });
+});
