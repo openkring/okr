@@ -30,6 +30,9 @@
     },
     {
       "path": "../../../shared/constants/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../geo/location/util/tsconfig.lib.json"
     }
   ]
 }

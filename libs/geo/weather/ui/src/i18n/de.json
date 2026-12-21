@@ -58,5 +58,34 @@
     "label": "Wellen",
     "from": "Wellen aus",
     "swell": "Dünung"
+  },
+  "page": {
+    "title": "Wetter",
+    "noPlaces": "Noch kein Ort gewählt. Über «Orte ändern» fügst du einen hinzu.",
+    "noSections": "Diese Seite zeigt noch kein Wetter. Ein Inhalts-Admin kann Wetter-Abschnitte hinzufügen."
+  },
+  "places": {
+    "title": "Orte ändern",
+    "empty": "Noch keine Orte. Füge unten einen hinzu.",
+    "hint": "Jeder Ort wird oben auf der Wetterseite zu einem eigenen Reiter.",
+    "add": "Ort hinzufügen",
+    "fromList": "Ort aus der Liste wählen",
+    "fromCoordinates": "Koordinaten eingeben",
+    "fromMap": "Auf der Karte wählen",
+    "coordinatesTitle": "Koordinaten",
+    "coordinatesHint": "Breite, Länge – zum Beispiel 47.2161, 8.7012",
+    "coordinatesInvalid": "Diese Koordinaten sind ungültig. Gib Breite und Länge ein, getrennt durch ein Komma.",
+    "nameTitle": "Name des Orts",
+    "namePlaceholder": "zum Beispiel Ufenau",
+    "mapTitle": "Ort auf der Karte wählen",
+    "mapHint": "Tippe auf die Karte, um den Ort zu setzen.",
+    "mapApply": "Übernehmen",
+    "full": "Du kannst höchstens 10 Orte behalten.",
+    "notShared": "Für diesen Ort gibt es kein Wetter, weil er zu einer privaten Adresse gehört.",
+    "fetchError": "Das Wetter für diesen Ort konnte noch nicht geladen werden. Es erscheint beim nächsten Abruf.",
+    "saveError": "Deine Orte konnten nicht gespeichert werden.",
+    "ok": "OK",
+    "cancel": "Abbrechen",
+    "save": "Speichern"
   }
 }

@@ -58,5 +58,34 @@
     "label": "Waves",
     "from": "Waves from",
     "swell": "Swell"
+  },
+  "page": {
+    "title": "Weather",
+    "noPlaces": "No place chosen yet. Add one with «Change places».",
+    "noSections": "This page shows no weather yet. A content admin can add weather sections."
+  },
+  "places": {
+    "title": "Change places",
+    "empty": "No places yet. Add one below.",
+    "hint": "Each place becomes its own tab at the top of the weather page.",
+    "add": "Add place",
+    "fromList": "Choose a place from the list",
+    "fromCoordinates": "Enter coordinates",
+    "fromMap": "Choose on the map",
+    "coordinatesTitle": "Coordinates",
+    "coordinatesHint": "Latitude, longitude – for example 47.2161, 8.7012",
+    "coordinatesInvalid": "These coordinates are not valid. Enter latitude and longitude, separated by a comma.",
+    "nameTitle": "Name of the place",
+    "namePlaceholder": "for example Ufenau",
+    "mapTitle": "Choose a place on the map",
+    "mapHint": "Tap the map to set the place.",
+    "mapApply": "Apply",
+    "full": "You can keep at most 10 places.",
+    "notShared": "There is no weather for this place because it belongs to a private address.",
+    "fetchError": "The weather for this place could not be loaded yet. It appears with the next update.",
+    "saveError": "Your places could not be saved.",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "save": "Save"
   }
 }

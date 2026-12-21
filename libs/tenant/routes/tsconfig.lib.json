@@ -86,6 +86,7 @@
     { "path": "../../games/zip/feature/tsconfig.lib.json" },
     { "path": "../../geo/location/feature/tsconfig.lib.json" },
     { "path": "../../geo/trip/feature/tsconfig.lib.json" },
+    { "path": "../../geo/weather/page/tsconfig.lib.json" },
     { "path": "../../i18n/feature/tsconfig.lib.json" },
     { "path": "../../instruments/calculator/feature/tsconfig.lib.json" },
     { "path": "../../instruments/feature/tsconfig.lib.json" },

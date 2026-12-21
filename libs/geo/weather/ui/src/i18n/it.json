@@ -58,5 +58,34 @@
     "label": "Onde",
     "from": "Onde da",
     "swell": "Mare lungo"
+  },
+  "page": {
+    "title": "Meteo",
+    "noPlaces": "Nessun luogo scelto. Aggiungine uno con «Modifica luoghi».",
+    "noSections": "Questa pagina non mostra ancora il meteo. Un amministratore dei contenuti può aggiungere sezioni meteo."
+  },
+  "places": {
+    "title": "Modifica luoghi",
+    "empty": "Ancora nessun luogo. Aggiungine uno qui sotto.",
+    "hint": "Ogni luogo diventa una scheda in cima alla pagina meteo.",
+    "add": "Aggiungi luogo",
+    "fromList": "Scegli un luogo dall’elenco",
+    "fromCoordinates": "Inserisci le coordinate",
+    "fromMap": "Scegli sulla mappa",
+    "coordinatesTitle": "Coordinate",
+    "coordinatesHint": "Latitudine, longitudine – per esempio 47.2161, 8.7012",
+    "coordinatesInvalid": "Queste coordinate non sono valide. Inserisci latitudine e longitudine, separate da una virgola.",
+    "nameTitle": "Nome del luogo",
+    "namePlaceholder": "per esempio Ufenau",
+    "mapTitle": "Scegli un luogo sulla mappa",
+    "mapHint": "Tocca la mappa per fissare il luogo.",
+    "mapApply": "Applica",
+    "full": "Puoi tenere al massimo 10 luoghi.",
+    "notShared": "Non c’è meteo per questo luogo perché appartiene a un indirizzo privato.",
+    "fetchError": "Il meteo di questo luogo non è ancora stato caricato. Apparirà al prossimo aggiornamento.",
+    "saveError": "Non è stato possibile salvare i tuoi luoghi.",
+    "ok": "OK",
+    "cancel": "Annulla",
+    "save": "Salva"
   }
 }

@@ -6,3 +6,4 @@ export * from './lib/sparkline.util';
 export * from './lib/chart-scale.util';
 export * from './lib/radar-scale.util';
 export * from './lib/radar-source.util';
+export * from './lib/weather-page.util';

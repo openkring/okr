@@ -534,6 +534,8 @@ export { allocateTenant, getAllocationEmails } from './tenant-allocation';
 
 // exchange rates
 export { fetchMeteoSwissRadar } from './weather/fetch-meteoswiss-radar';
+// «Orte ändern» on the weather page (2026-12-21): tags a member's new place and fetches its forecast at once
+export { addWeatherPlace } from './weather/add-weather-place';
 
 // payment
 export { generatePain001 } from './payment/generate-pain001';

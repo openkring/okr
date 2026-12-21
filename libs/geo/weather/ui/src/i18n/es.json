@@ -58,5 +58,34 @@
     "label": "Olas",
     "from": "Olas del",
     "swell": "Mar de fondo"
+  },
+  "page": {
+    "title": "Tiempo",
+    "noPlaces": "Aún no has elegido ningún lugar. Añade uno con «Cambiar lugares».",
+    "noSections": "Esta página aún no muestra el tiempo. Un administrador de contenido puede añadir secciones del tiempo."
+  },
+  "places": {
+    "title": "Cambiar lugares",
+    "empty": "Aún no hay lugares. Añade uno abajo.",
+    "hint": "Cada lugar se convierte en una pestaña en la parte superior de la página del tiempo.",
+    "add": "Añadir lugar",
+    "fromList": "Elegir un lugar de la lista",
+    "fromCoordinates": "Introducir coordenadas",
+    "fromMap": "Elegir en el mapa",
+    "coordinatesTitle": "Coordenadas",
+    "coordinatesHint": "Latitud, longitud – por ejemplo 47.2161, 8.7012",
+    "coordinatesInvalid": "Estas coordenadas no son válidas. Introduce la latitud y la longitud, separadas por una coma.",
+    "nameTitle": "Nombre del lugar",
+    "namePlaceholder": "por ejemplo Ufenau",
+    "mapTitle": "Elegir un lugar en el mapa",
+    "mapHint": "Toca el mapa para fijar el lugar.",
+    "mapApply": "Aplicar",
+    "full": "Puedes guardar como máximo 10 lugares.",
+    "notShared": "No hay tiempo para este lugar porque pertenece a una dirección privada.",
+    "fetchError": "Aún no se ha podido cargar el tiempo de este lugar. Aparecerá con la próxima actualización.",
+    "saveError": "No se han podido guardar tus lugares.",
+    "ok": "OK",
+    "cancel": "Cancelar",
+    "save": "Guardar"
   }
 }

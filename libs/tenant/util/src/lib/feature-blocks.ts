@@ -3642,11 +3642,17 @@ const weather: FeatureBlock = {
   // bka only. The page `weather` is a shared shell on the `'system'` sentinel (seed below), empty until a content
   // admin adds weather sections — the first edit forks it to `weather_<tenantId>`, which `PageService.read`
   // prefers (bka's content lives there, `scripts/migrate-weather-menu.mjs`). The sections are location-bound,
-  // so the shell carries none.
+  // so the shell carries none. Since the weather page (same day) the row opens `/weather/c-weather`: one segment
+  // per place of the user (`users/{uid}.weatherLocationKeys`, «Orte ändern»), the page's sections inside; the CMS
+  // page itself stays reachable for content admins through «Abschnitte bearbeiten».
   menu: [
     travelMenuParent([
-      { key: 'weather', name: 'weather', url: '/private/weather/c-contentpage', action: 'navigate', roleNeeded: 'registered', icon: 'sunny', label: '@item.weather' },
+      { key: 'weather', name: 'weather', url: '/weather/c-weather', action: 'navigate', roleNeeded: 'registered', icon: 'sunny', label: '@item.weather' },
     ]),
+    { key: 'c-weather', name: 'c-weather', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
+      { key: 'weather-locations', name: 'weather-locations', url: 'editLocations', action: 'call', roleNeeded: 'registered', icon: 'location', label: '@item.weather-locations' },
+      { key: 'weather-sections', name: 'weather-sections', url: '/private/weather/c-contentpage', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'edit', label: '@item.weather-sections' },
+    ] },
   ],
   seed: [
     { collection: 'pages', okey: 'weather', data: {

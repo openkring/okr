@@ -148,6 +148,11 @@ export class WeatherSectionComponent {
   public section = input<WeatherSection>();
   /** The page's location. Used whenever the section does not name one of its own. */
   public pageLocationKey = input('');
+  /**
+   * The weather page's active segment (2026-12-21). Wins over the section's own place and the
+   * page's, and hides the per-section place chips: the segment bar above picks the place.
+   */
+  public locationOverride = input('');
 
   protected readonly i18n = this.i18nService.translateAll(WEATHER_I18N_KEYS);
   private readonly directions = this.i18nService.translateAll({
@@ -176,9 +181,9 @@ export class WeatherSectionComponent {
   /** Today as a StoreDate (yyyyMMdd) — the anchor of every query below. */
   private readonly todayKey = toStoreDate(new Date());
 
-  /** The configured place: the section's own, else the page's. */
+  /** The configured place: the segment's, else the section's own, else the page's. */
   private configuredLocationKey = computed(() =>
-    this.section()?.properties?.locationKey || this.pageLocationKey());
+    this.locationOverride() || this.section()?.properties?.locationKey || this.pageLocationKey());
 
   /**
    * The places the viewer is looking at, as location okeys. Starts with the configured place;
@@ -201,7 +206,7 @@ export class WeatherSectionComponent {
     this.canPickPlaces() ? this.activeKey() : this.configuredLocationKey());
 
   /** Picking places needs a signed-in user (the location selector lists the tenant's locations). */
-  protected canPickPlaces = computed(() => !!this.appStore.currentUser());
+  protected canPickPlaces = computed(() => !this.locationOverride() && !!this.appStore.currentUser());
 
   private listed = toSignal(this.locationService.list(), { initialValue: [] as LocationModel[] });
 

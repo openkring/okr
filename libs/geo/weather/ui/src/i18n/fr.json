@@ -58,5 +58,34 @@
     "label": "Vagues",
     "from": "Vagues de",
     "swell": "Houle"
+  },
+  "page": {
+    "title": "Météo",
+    "noPlaces": "Aucun lieu choisi. Ajoute-en un avec «Modifier les lieux».",
+    "noSections": "Cette page n’affiche pas encore de météo. Un admin du contenu peut ajouter des sections météo."
+  },
+  "places": {
+    "title": "Modifier les lieux",
+    "empty": "Pas encore de lieux. Ajoute-en un ci-dessous.",
+    "hint": "Chaque lieu devient un onglet en haut de la page météo.",
+    "add": "Ajouter un lieu",
+    "fromList": "Choisir un lieu dans la liste",
+    "fromCoordinates": "Saisir des coordonnées",
+    "fromMap": "Choisir sur la carte",
+    "coordinatesTitle": "Coordonnées",
+    "coordinatesHint": "Latitude, longitude – par exemple 47.2161, 8.7012",
+    "coordinatesInvalid": "Ces coordonnées ne sont pas valides. Saisis la latitude et la longitude, séparées par une virgule.",
+    "nameTitle": "Nom du lieu",
+    "namePlaceholder": "par exemple Ufenau",
+    "mapTitle": "Choisir un lieu sur la carte",
+    "mapHint": "Touche la carte pour placer le lieu.",
+    "mapApply": "Appliquer",
+    "full": "Tu peux garder au maximum 10 lieux.",
+    "notShared": "Il n’y a pas de météo pour ce lieu, car il appartient à une adresse privée.",
+    "fetchError": "La météo de ce lieu n’a pas encore pu être chargée. Elle apparaîtra à la prochaine mise à jour.",
+    "saveError": "Tes lieux n’ont pas pu être enregistrés.",
+    "ok": "OK",
+    "cancel": "Annuler",
+    "save": "Enregistrer"
   }
 }

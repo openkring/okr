@@ -664,10 +664,12 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     purposes: [
       'Ermitteln der Geländehöhen aufgezeichneter Strecken und von Orten, wenn sie ausserhalb der Schweiz liegen oder swisstopo keine ausreichende Antwort liefert',
       'Abrufen des gemessenen Wetters zu Ort und Tag eines Tagebucheintrags',
+      'Abrufen der Wettervorhersage für Orte, die ein Mitglied auf seiner Wetterseite hinzufügt',
     ],
     // Strecken: bis zu 100 Punkte je Anfrage. Tagebuch: Koordinaten des Ortes und Datum. Beides über unsere Cloud
     // Functions, ohne Name und Personen-ID. Die Wettervorhersage (`weatherFetch`) sendet nur Koordinaten
-    // der Orte, die der Verein dafür markiert hat — keine Personendaten, darum hier nicht aufgeführt.
+    // der Orte, die der Verein dafür markiert hat — keine Personendaten. Orte, die ein Mitglied selbst hinzufügt
+    // (`addWeatherPlace`, Koordinaten oder Kartenpunkt), können private Orte sein und zählen darum hier mit.
     dataClasses: ['content'],
     retentionText:
       'Gemäss Open-Meteo können die Server-Protokolle Koordinaten enthalten; sie werden nach 90 Tagen gelöscht',
@@ -683,10 +685,11 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     // Der Datenschutzhinweis steht auf der Seite mit den Nutzungsbedingungen, eine eigene Seite gibt es nicht.
     privacyUrl: 'https://open-meteo.com/en/terms',
     contact: 'info@open-meteo.com',
-    enabledWhen: (config) => ['tracker', 'journal', 'diary'].some((blockId) => byFeatureBlock(blockId)(config)),
-    cloudFunctions: ['elevation/getTerrainElevations', 'diary/fetchDiaryWeather'],
+    enabledWhen: (config) => ['tracker', 'journal', 'diary', 'weather'].some((blockId) => byFeatureBlock(blockId)(config)),
+    // `weather/addWeatherPlace` (2026-12-21): coordinates a member typed or tapped on the map may be a private spot.
+    cloudFunctions: ['elevation/getTerrainElevations', 'diary/fetchDiaryWeather', 'weather/addWeatherPlace'],
     memberNoticeDe:
-      'Für die Höhen aufgezeichneter Strecken und für das Wetter in Tagebucheinträgen wurden Koordinaten, beim Wetter auch das Datum, ohne deinen Namen an den Schweizer Wetterdienst Open-Meteo gesendet. Seine Protokolle werden nach 90 Tagen gelöscht.',
+      'Für die Höhen aufgezeichneter Strecken, für das Wetter in Tagebucheinträgen und für die Orte deiner Wetterseite wurden Koordinaten, beim Wetter auch das Datum, ohne deinen Namen an den Schweizer Wetterdienst Open-Meteo gesendet. Seine Protokolle werden nach 90 Tagen gelöscht.',
   },
   {
     key: 'infomaniak',

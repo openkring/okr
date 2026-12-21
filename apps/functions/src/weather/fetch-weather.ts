@@ -86,58 +86,69 @@ export async function runWeatherFetch(): Promise<void> {
     const age = hoursSince(stamp, now);
     if (age < intervalHours) { skipped++; continue; }
 
+    if (await fetchLocationForecast(db, location, now, 'scheduledWeatherFetch')) fetched++;
+  }
+
+  logger.info(`scheduledWeatherFetch: ${fetched} fetched, ${skipped} still fresh, interval ${intervalHours}h`);
+}
+
+/**
+ * Fetches the forecast (and, where there is sea, the sea state) for ONE location and writes its
+ * documents. Shared by the scheduled job and `addWeatherPlace`. Never throws: one bad location must
+ * not cost the others their update, and the previous documents stay readable.
+ * @returns true when the documents were written
+ */
+export async function fetchLocationForecast(
+  db: admin.firestore.Firestore, location: LocationDoc, now: Date, caller: string,
+): Promise<boolean> {
+  try {
+    const { data } = await axios.get<OpenMeteoResponse>(OPEN_METEO_URL, {
+      params: {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        daily: DAILY_FIELDS,
+        hourly: HOURLY_FIELDS,
+        // The location's own zone: hours, sunrise and the document date are its wall clock.
+        timezone: 'auto',
+        forecast_days: FORECAST_DAYS,
+      },
+      timeout: 20_000,
+    });
+
+    // Sea state is a bonus: inland the API answers with nulls, and a failure here must not
+    // cost the location its forecast. Then the documents are written without waves.
+    let marine: OpenMeteoMarineResponse | undefined;
     try {
-      const { data } = await axios.get<OpenMeteoResponse>(OPEN_METEO_URL, {
+      ({ data: marine } = await axios.get<OpenMeteoMarineResponse>(OPEN_METEO_MARINE_URL, {
         params: {
           latitude: location.latitude,
           longitude: location.longitude,
-          daily: DAILY_FIELDS,
-          hourly: HOURLY_FIELDS,
-          // The location's own zone: hours, sunrise and the document date are its wall clock.
+          daily: MARINE_DAILY_FIELDS,
+          hourly: MARINE_HOURLY_FIELDS,
           timezone: 'auto',
           forecast_days: FORECAST_DAYS,
         },
         timeout: 20_000,
-      });
-
-      // Sea state is a bonus: inland the API answers with nulls, and a failure here must not
-      // cost the location its forecast. Then the documents are written without waves.
-      let marine: OpenMeteoMarineResponse | undefined;
-      try {
-        ({ data: marine } = await axios.get<OpenMeteoMarineResponse>(OPEN_METEO_MARINE_URL, {
-          params: {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            daily: MARINE_DAILY_FIELDS,
-            hourly: MARINE_HOURLY_FIELDS,
-            timezone: 'auto',
-            forecast_days: FORECAST_DAYS,
-          },
-          timeout: 20_000,
-        }));
-      } catch (error) {
-        logger.warn(`scheduledWeatherFetch: marine ${location.name} (${location.okey}) failed`, error);
-      }
-
-      const batch = db.batch();
-      for (const doc of buildWeatherDocs(location, data, now, marine)) {
-        // `merge` merges the `daily` map key by key: without marine data, clear the previous run's
-        // sea state explicitly, or yesterday's waves would sit next to today's hours (which have none).
-        if (!marine) {
-          const del = admin.firestore.FieldValue.delete();
-          Object.assign(doc['daily'] as Record<string, unknown>,
-            { waveHeightMax: del, waveDirection: del, wavePeriodMax: del, swellHeightMax: del });
-        }
-        batch.set(db.collection('weather').doc(doc['okey'] as string), doc, { merge: true });
-      }
-      await batch.commit();
-      fetched++;
+      }));
     } catch (error) {
-      // One bad location must not cost the others their update. The previous documents stay
-      // readable and the widgets surface their age, which beats blanking the page.
-      logger.error(`scheduledWeatherFetch: ${location.name} (${location.okey}) failed`, error);
+      logger.warn(`${caller}: marine ${location.name} (${location.okey}) failed`, error);
     }
-  }
 
-  logger.info(`scheduledWeatherFetch: ${fetched} fetched, ${skipped} still fresh, interval ${intervalHours}h`);
+    const batch = db.batch();
+    for (const doc of buildWeatherDocs(location, data, now, marine)) {
+      // `merge` merges the `daily` map key by key: without marine data, clear the previous run's
+      // sea state explicitly, or yesterday's waves would sit next to today's hours (which have none).
+      if (!marine) {
+        const del = admin.firestore.FieldValue.delete();
+        Object.assign(doc['daily'] as Record<string, unknown>,
+          { waveHeightMax: del, waveDirection: del, wavePeriodMax: del, swellHeightMax: del });
+      }
+      batch.set(db.collection('weather').doc(doc['okey'] as string), doc, { merge: true });
+    }
+    await batch.commit();
+    return true;
+  } catch (error) {
+    logger.error(`${caller}: ${location.name} (${location.okey}) failed`, error);
+    return false;
+  }
 }

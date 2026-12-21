@@ -11,6 +11,7 @@
     "@okr/shared-util-core": "*",
     "@okr/shared-constants": "*",
     "@okr/mobility-tracker-util": "*",
-    "vest": "*"
+    "vest": "*",
+    "@okr/location-util": "*"
   }
 }

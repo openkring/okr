@@ -205,6 +205,11 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // read anyway. `document-root` (spec 1.189) is the file browser's root; `document-all` left the
   // catalogue in phase 4 (2026-12-01) — its route and elab's fork stay.
   'document-root',
+  // `weather-sections` (2026-12-21): the weather page's «…» row for content admins, opening the CMS page
+  // `weather` on `/private/:id/:contextMenuName`. Members may read that page anyway (`isPrivate` = registered);
+  // editing it stays behind the page's own `page-edit` row (contentAdmin). The role only keeps the row out of
+  // a member's menu, where it would show the same weather twice.
+  'weather-sections',
   // privileged
   // (`person-contacts` was here until 2026-09-02 — see the note below.)
   // `yearlyevent-all`: R-8 (2026-09-07) took the role guard off `yearlyevents/:listId/

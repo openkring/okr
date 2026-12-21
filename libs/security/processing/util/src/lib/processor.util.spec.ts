@@ -91,12 +91,11 @@ describe('PROCESSOR_CATALOGUE', () => {
   it('records Open-Meteo for route points and diary weather, active with the blocks that send them', () => {
     const openMeteo = PROCESSOR_CATALOGUE.find((p) => p.key === 'openmeteo');
     expect(openMeteo).toMatchObject({ legalEntity: expect.stringContaining('OpenMeteo GmbH'), country: 'CH', role: 'jointController', dpaUrl: '', dataClasses: ['content'] });
-    expect(openMeteo?.cloudFunctions).toEqual(['elevation/getTerrainElevations', 'diary/fetchDiaryWeather']);
-    for (const block of ['tracker', 'journal', 'diary']) {
+    expect(openMeteo?.cloudFunctions).toEqual(['elevation/getTerrainElevations', 'diary/fetchDiaryWeather', 'weather/addWeatherPlace']);
+    // `weather` since 2026-12-21: a member's own places on the weather page may be private spots
+    for (const block of ['tracker', 'journal', 'diary', 'weather']) {
       expect(activeProcessors(config({ enabledFeatures: [block] })).map((p) => p.key)).toContain('openmeteo');
     }
-    // the forecast sends only the club's own places, no personal data
-    expect(activeProcessors(config({ enabledFeatures: ['weather'] })).map((p) => p.key)).not.toContain('openmeteo');
   });
 
   it('records Google Maps for maps, the 3D view and geocoded addresses, with no invented links', () => {

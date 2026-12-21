@@ -39,6 +39,8 @@ export class UserModel implements OkrModel, TaggedModel, SearchableModel {
   public emergencyOnDeparture = false;
   // spec 1.158 — okey of the open Logbuch trip this user is crew on; '' = none. Only the trips trigger writes it
   public activeTripKey = '';
+  // «Wetter» (2026-12-21) — the places of the weather page's segments, in order (FK → locations); [] = the page's own places
+  public weatherLocationKeys: string[] = [];
   public newsDelivery: DeliveryChannel[] = [...DEFAULT_DELIVERY_CHANNELS];
   public invoiceDelivery: DeliveryChannel[] = [...DEFAULT_DELIVERY_CHANNELS];
   // spec 1.77 §12.3 — the diaries this user allowed to collect from this app; only `setDiaryConsent` writes it

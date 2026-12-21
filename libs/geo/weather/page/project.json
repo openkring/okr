@@ -1,0 +1,33 @@
+{
+  "name": "weather-page",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/geo/weather/page/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": [
+    "type:feature",
+    "scope:weather",
+    "platform:mobile",
+    "platform:web"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "options": {
+        "outputPath": "dist/libs/weather/page",
+        "main": "libs/geo/weather/page/src/index.ts",
+        "tsConfig": "libs/geo/weather/page/tsconfig.lib.json",
+        "assets": [
+          "libs/geo/weather/page/*.md"
+        ],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

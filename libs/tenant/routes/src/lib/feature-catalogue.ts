@@ -1934,15 +1934,20 @@ const alias: BlockRoutes = {
 };
 
 /**
- * Weather owns NO routes. Its widgets are CMS section variants rendered inside ordinary
- * pages, so there is nothing to gate at the router — the block gates the section type and
- * the scheduled fetch instead. The entry exists because `feature-catalogue.sync.spec.ts`
- * requires an id on both sides of the catalogue; an empty list is the honest shape, not an
- * oversight.
+ * Weather: the weather page (2026-12-21) for the «Wetter» row under «Reisen» — one segment per place,
+ * the CMS page `weather`'s sections inside. Its widgets stay CMS section variants that any ordinary page
+ * can show; the block gates the section type and the scheduled fetch as well. Lazy, in its own lib
+ * (`@okr/weather-page`), so the eager section dispatcher (which imports `@okr/weather-feature`) stays small.
  */
 const weather: BlockRoutes = {
   id: 'weather',
-  routes: (): Route[] => [],
+  routes: (): Route[] => [
+    {
+      path: 'weather/:contextMenuName',
+      canActivate: [isAuthenticatedGuard],
+      loadComponent: () => import('@okr/weather-page').then(m => m.WeatherPage),
+    },
+  ],
 };
 
 /**

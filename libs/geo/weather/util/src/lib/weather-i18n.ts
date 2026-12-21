@@ -84,3 +84,39 @@ export const WEATHER_VARIANT_KEYS: Record<WeatherVariant, WeatherI18nKey> = {
   'map':               'variant_map',
   'rain_radar':        'variant_rain_radar',
 };
+
+/**
+ * The weather page and its «Orte ändern» dialog (2026-12-21). Same bundle as the widgets
+ * (`libs/geo/weather/ui/src/i18n`), so the page needs no scope of its own.
+ */
+export const WEATHER_PAGE_I18N_KEYS = {
+  title:               PFX + 'page.title',
+  no_places:           PFX + 'page.noPlaces',
+  no_sections:         PFX + 'page.noSections',
+  places_title:        PFX + 'places.title',
+  places_empty:        PFX + 'places.empty',
+  places_hint:         PFX + 'places.hint',
+  places_add:          PFX + 'places.add',
+  places_remove:       PFX + 'place.remove',
+  from_list:           PFX + 'places.fromList',
+  from_coordinates:    PFX + 'places.fromCoordinates',
+  from_map:            PFX + 'places.fromMap',
+  coordinates_title:   PFX + 'places.coordinatesTitle',
+  coordinates_hint:    PFX + 'places.coordinatesHint',
+  coordinates_invalid: PFX + 'places.coordinatesInvalid',
+  name_title:          PFX + 'places.nameTitle',
+  name_placeholder:    PFX + 'places.namePlaceholder',
+  map_title:           PFX + 'places.mapTitle',
+  map_hint:            PFX + 'places.mapHint',
+  map_apply:           PFX + 'places.mapApply',
+  full:                PFX + 'places.full',
+  not_shared:          PFX + 'places.notShared',
+  fetch_error:         PFX + 'places.fetchError',
+  save_error:          PFX + 'places.saveError',
+  ok:                  PFX + 'places.ok',
+  cancel:              PFX + 'places.cancel',
+  save:                PFX + 'places.save',
+} as const;
+
+export type WeatherPageI18nKey = keyof typeof WEATHER_PAGE_I18N_KEYS;
+export type WeatherPageI18n = Record<WeatherPageI18nKey, Signal<string>>;

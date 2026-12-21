@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { DIVIDER_NAME, ROW, pageIdOf, planWeatherMenu } from './migrate-weather-menu.mjs';
+import { CONTEXT_DOCS, DIVIDER_NAME, ROW, pageIdOf, planWeatherMenu } from './migrate-weather-menu.mjs';
 
 const doc = (id, name, action, tenants, menuItems = [], extra = {}) => ({ id, name, action, tenants, menuItems, ...extra });
 
@@ -66,4 +66,36 @@ test('idempotent: the migrated state plans nothing', () => {
   });
   const again = planWeatherMenu(after, ['zwi4', 'weather_bka']);
   assert.deepEqual([again.renames, again.rows, again.pages, again.menus, again.parent], [[], [], [], [], null]);
+});
+
+test('weather page: the row reaches the weather tenants of Reisen, the context menu every weather tenant', () => {
+  const plan = planWeatherMenu(LIVE, ['zwi4'], ['bka', 'bkg', 'scs']);
+  assert.deepEqual(plan.rows[0].patch.tenants, ['bka', 'bkg']); // scs has no travel-menu
+  assert.equal(plan.rows[0].patch.url, '/weather/c-weather');
+  assert.deepEqual(plan.contexts.map((c) => [c.id, c.create, c.tenants]),
+    CONTEXT_DOCS.map((c) => [c.name, true, ['bka', 'bkg', 'scs']]));
+  const ctx = plan.contexts.find((c) => c.id === 'c-weather');
+  assert.deepEqual(ctx.fields.menuItems, ['weather-locations', 'weather-sections']);
+  assert.equal(ctx.fields.isArchived, false);
+});
+
+test('weather page: an existing context doc is only extended, and nothing is planned without weather tenants', () => {
+  const docs = [...LIVE, doc('cw', 'c-weather', 'context', ['bka'], ['weather-locations', 'weather-sections'])];
+  const plan = planWeatherMenu(docs, ['zwi4'], ['bka', 'bkg']);
+  assert.deepEqual(plan.contexts.find((c) => c.id === 'cw'), { id: 'cw', create: false, tenants: ['bka', 'bkg'] });
+  assert.deepEqual(planWeatherMenu(LIVE, ['zwi4']).contexts, []);
+});
+
+test('weather page: the migrated state plans nothing, context menus included', () => {
+  const plan = planWeatherMenu(LIVE, ['zwi4'], ['bka', 'bkg']);
+  const after = LIVE.map((d) => {
+    const m = plan.menus.find((x) => x.id === d.id);
+    if (m) return { ...d, menuItems: m.to };
+    if (plan.parent && d.id === plan.parent.id) return { ...d, tenants: plan.parent.tenants, menuItems: plan.parent.menuItems };
+    if (plan.renames.some((r) => r.id === d.id)) return { ...d, name: DIVIDER_NAME };
+    const row = plan.rows.find((r) => r.id === d.id);
+    return row ? { ...d, ...row.patch } : d;
+  }).concat(plan.contexts.map((c) => ({ id: c.id, ...c.fields, tenants: c.tenants })));
+  const again = planWeatherMenu(after, ['zwi4', 'weather_bka'], ['bka', 'bkg']);
+  assert.deepEqual([again.renames, again.rows, again.pages, again.menus, again.parent, again.contexts], [[], [], [], [], null, []]);
 });
