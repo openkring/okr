@@ -13,6 +13,7 @@ const avatar = (key: string, name1: string, name2: string) => ({ key, name1, nam
 describe('journal guest logic', () => {
   it('a request is checked before anything is read', () => {
     expect(parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'view' })).toEqual({ journalKey: 'j1', code: CODE, action: 'view' });
+    expect(parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'icebergs' })).toEqual({ journalKey: 'j1', code: CODE, action: 'icebergs' });
     expect(() => parseGuestRequest({ journalKey: 'j1', code: 'short', action: 'view' })).toThrow(GuestRequestError);
     expect(() => parseGuestRequest({ journalKey: 'j/1', code: CODE, action: 'view' })).toThrow(GuestRequestError);
     expect(() => parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'delete' })).toThrow(GuestRequestError);

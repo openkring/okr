@@ -1,6 +1,13 @@
 import { DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_PRICE, DEFAULT_RBOAT_TYPE, DEFAULT_RBOAT_USAGE, DEFAULT_RESOURCE_TYPE, DEFAULT_TAGS, DEFAULT_TENANTS } from '@okr/shared-constants';
 import { BaseProperty, OkrModel, NamedModel, SearchableModel, TaggedModel } from './base.model';
 
+/** One observed position of a resource: the day (StoreDate, yyyyMMdd) and decimal degrees. */
+export interface ResourcePosition {
+  at: string;
+  lat: number;
+  lng: number;
+}
+
 /**
  * A resource is a physical object that is owned by a subject (group, person, org)
  * If a resource has its own type, it should be a separate model (e.g. rowingBoat has boatType, boatUsage, etc.)
@@ -24,12 +31,14 @@ export class ResourceModel implements OkrModel, NamedModel, SearchableModel, Tag
   public model = '';
   public id = '';   // serialNumber, vin number, plate number etc.
   public seats = 0;
-  public length = 0;
-  public width = 0;
+  public length = 0; // unit by type: km for icebergs (type iceberg), otherwise as entered (boats: m)
+  public width = 0; // same unit as length
   public height = 0;
   public data?: BaseProperty[] = []; // URL parameters that should be passed to the url
   public tripAlert = ''; // rboat: notice shown as a warning banner in the trip edit modal when this boat is selected (legacy docs: undefined)
   public hasCox = false; // rboat 8x ('b8x') only: the boat is steered by a cox, so the Logbuch asks for one (trip.cox); legacy docs: undefined
+  public imageUrl = ''; // picture of the resource: relative path in Firebase Storage (imgix base, like ImageModel.url); '' = none; legacy docs: undefined
+  public positions: ResourcePosition[] = []; // observed positions of a resource that moves (e.g. an iceberg's weekly track), ascending by `at`; legacy docs: undefined
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

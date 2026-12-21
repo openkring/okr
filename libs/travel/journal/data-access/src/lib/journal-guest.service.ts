@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { PlannedStop, SectionFeedback, TransportMode } from '@okr/shared-models';
-import { JournalSectionType, NoticeToSend, PlannedStopState, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
+import { IcebergsRes, JournalSectionType, NoticeToSend, PlannedStopState, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
 
@@ -168,6 +168,11 @@ export class JournalGuestService {
   // ---- guests (link code) ----
   public view(journalKey: string, code: string): Promise<GuestJournalView> {
     return this.call<GuestJournalView>('journalGuest', { journalKey, code, action: 'view' });
+  }
+
+  /** The «Eisberge» layer of the guest map: the icebergs of the journal's tenant (spec 2.122). */
+  public icebergs(journalKey: string, code: string): Promise<IcebergsRes> {
+    return this.call<IcebergsRes>('journalGuest', { journalKey, code, action: 'icebergs' });
   }
 
   /**

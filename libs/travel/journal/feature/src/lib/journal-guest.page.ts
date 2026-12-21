@@ -10,13 +10,14 @@ import { GoogleMapType, GoogleTiles } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
-import { ImgDirective, MapView, RouteMap, RoutePin, showImageSlider } from '@okr/shared-ui';
-import { FlyoverMode, JournalCommentItem, JournalFlyover } from '@okr/travel-journal-ui';
+import { ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
+import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, openJournalIceberg } from '@okr/travel-journal-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
   baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestSectionItems, JOURNAL_I18N_KEYS,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
+  Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
 
@@ -273,6 +274,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
               <okr-journal-flyover [timeline]="timeline" [layers]="flyLayers()" [i18n]="i18n" [embedded]="true" [mode]="flyMode()"
                 [class.frozen]="!!frozen()" [style.width.px]="frozen()?.[0]" [style.height.px]="frozen()?.[1]"
                 [plan]="model()?.plan" [focus]="focus()" [layerId]="flyLayerId()" [autoplay]="!flown()"
+                [markers]="flyMarkers()" (markerClicked)="openIceberg($event)"
                 (stopClicked)="open($event)" (planStopClicked)="planStopKey.set($event)" (layerRequested)="layerPanel.set(!layerPanel())" (flightEnded)="flightEnded()" />
             }
             @if (layerPanel()) {
@@ -280,6 +282,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
                 @for (layer of flyLayers(); track layer.id) {
                   <button type="button" role="menuitemradio" [attr.aria-checked]="layer.id === (flyLayerId() ?? flyLayers()[0]?.id)" (click)="chooseFlyLayer(layer.id)">{{ layer.label }}</button>
                 }
+                <button type="button" role="menuitemcheckbox" [attr.aria-checked]="icebergsOn()" (click)="toggleIcebergs()">{{ i18n.layer_icebergs() }}</button>
                 @if (hasMap3d()) {
                   <button type="button" role="menuitem" (click)="openMap3d()">{{ i18n.map3d() }}</button>
                 }
@@ -315,6 +318,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
             <okr-route-map [route]="route()" [pins]="pins()" [baseLayers]="baseLayers()"
               [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="chosenBaseId.set($event)"
               [layerSwitchLabel]="i18n.layer_switch()" [googleAttribution]="googleAttribution()"
+              [overlays]="overlays()" (overlayToggled)="toggleIcebergs()" (markerClicked)="openIceberg($event)"
               (pinClicked)="open($event)" (viewChanged)="mapView.set($event)" (googleTileError)="renewGoogle($event)" />
           </div>
           }
@@ -581,6 +585,15 @@ export class JournalGuestPage {
     return timeline ? routeBaseLayers(flyoverLayers(guestBaseLayers(flyoverBounds(timeline)), this.chosenBaseId()), this.i18n) : [];
   });
   protected readonly flyLayerId = signal<string | undefined>(undefined);
+  /** «Eisberge» (spec 2.122): off until the guest switches it on; then the journal tenant's icebergs, loaded once. */
+  protected readonly icebergsOn = signal(false);
+  private readonly icebergs = signal<Iceberg[] | undefined>(undefined);
+  private readonly shownIcebergs = computed(() => (this.icebergsOn() ? this.icebergs() ?? [] : []));
+  protected readonly flyMarkers = computed<FlyoverMarker[]>(() => this.shownIcebergs().map((i) => ({ key: i.key, lat: i.lat, lng: i.lng, label: i.name })));
+  protected readonly overlays = computed<RouteOverlay[]>(() => [{
+    id: 'icebergs', label: this.i18n.layer_icebergs(), on: this.icebergsOn(), attribution: USNIC_ICEBERGS_ATTRIBUTION,
+    markers: this.shownIcebergs().map((i) => ({ key: i.key, lat: i.lat, lng: i.lng, label: i.name })),
+  }]);
   /** The planned stop a guest tapped on the map: place, dates, transport, note. */
   protected readonly planStopKey = signal<string | undefined>(undefined);
   protected readonly planStop = computed(() => this.model()?.plan.stops.find((s) => s.key === this.planStopKey()));
@@ -756,6 +769,27 @@ export class JournalGuestPage {
     const top = shown === 'top' || (shown !== 'full' && typeof matchMedia === 'function' && !matchMedia(COLUMNS_QUERY).matches);
     this.flyMode.set(top ? 'banner' : 'full');
     this.flyover()?.resize();
+  }
+
+  /** Switches the iceberg layer; the first switch loads the icebergs (a toast when that fails, the layer stays off). */
+  protected async toggleIcebergs(): Promise<void> {
+    this.layerPanel.set(false);
+    const on = !this.icebergsOn();
+    this.icebergsOn.set(on);
+    if (!on || this.icebergs()) return;
+    try {
+      this.icebergs.set((await this.guestService.icebergs(this.journalKey(), this.code())).icebergs);
+    } catch (error) {
+      console.warn('JournalGuestPage.toggleIcebergs', error);
+      this.icebergsOn.set(false);
+      await this.toast(this.i18n.error_generic());
+    }
+  }
+
+  /** An iceberg was tapped: its data, picture and track. */
+  protected openIceberg(key: string): Promise<void> {
+    const iceberg = this.icebergs()?.find((i) => i.key === key);
+    return iceberg ? openJournalIceberg(this.modalController, iceberg, this.baseLayers()) : Promise.resolve();
   }
 
   protected chooseFlyLayer(id: string): void {

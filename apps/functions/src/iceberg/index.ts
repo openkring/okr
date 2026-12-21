@@ -1,32 +1,37 @@
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { Firestore, getFirestore } from 'firebase-admin/firestore';
 
-import type { IcebergsRes } from '@okr/travel-journal-util';
-import { runGateway } from '../_gateway/gateway';
-import type { GatewayContext } from '../_gateway/provider';
-import { byuIcebergsAdapter } from '../_gateway/adapters/icebergs';
+import { ICEBERG_RESOURCE_TYPE, icebergSnapshotOf, IcebergsRes, USNIC_ICEBERGS_ATTRIBUTION } from '@okr/travel-journal-util';
 
 import { onSecureCall } from '../_shared/secure-call';
+
 /**
- * Current Antarctic iceberg positions for the «Eisberge» layer of the travel journal map (spec 2.122). No schedule:
- * the client calls this when the layer is switched on; the gateway serves the shared cache and fetches BYU again only
- * when it is older than 60 days (or serves the stale snapshot when BYU is down).
+ * The iceberg resources of a tenant (type `iceberg`, imported from USNIC by scripts/import-icebergs.ts) as the
+ * «Eisberge» layer of the journal map (spec 2.122). Also used by the guest action `icebergs` of `journalGuest`.
+ */
+export async function icebergsOfTenant(db: Firestore, tenantId: string): Promise<IcebergsRes> {
+  if (!tenantId) return { revisedAt: '', icebergs: [], attribution: USNIC_ICEBERGS_ATTRIBUTION };
+  const snap = await db.collection('resources')
+    .where('type', '==', ICEBERG_RESOURCE_TYPE).where('tenants', 'array-contains', tenantId).get();
+  const snapshot = icebergSnapshotOf(snap.docs.map((d) => ({ key: d.id, data: d.data() })));
+  return { ...snapshot, attribution: USNIC_ICEBERGS_ATTRIBUTION };
+}
+
+/**
+ * The icebergs of the caller's tenant for the journal map. The client names the app tenant; the caller must belong
+ * to it (users/{uid}.tenants). No schedule: called when a user switches the layer on.
  */
 export const getIcebergs = onSecureCall('getIcebergs',
   { region: 'europe-west6', enforceAppCheck: true },
   async (request: CallableRequest<unknown>): Promise<IcebergsRes> => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'User must be authenticated');
-    const token = request.auth.token as Record<string, unknown> | undefined;
-    // shared adapter: the tenant is never part of the cache key, so it is not resolved (saves a read)
-    const ctx: GatewayContext = {
-      tenantId: '',
-      uid: request.auth.uid,
-      isAdmin: token?.['admin'] === true || token?.['contentAdmin'] === true,
-    };
-    const res = await runGateway(byuIcebergsAdapter, {}, ctx);
-    return {
-      ...res.data,
-      attribution: { provider: res.attribution.provider, url: res.attribution.url },
-      stale: res.stale === true,
-    };
+    const data = (typeof request.data === 'object' && request.data !== null ? request.data : {}) as Record<string, unknown>;
+    const tenantId = data['tenantId'];
+    if (typeof tenantId !== 'string' || !/^[a-z0-9_-]{1,40}$/i.test(tenantId)) throw new HttpsError('invalid-argument', 'tenantId');
+    const db = getFirestore();
+    const user = (await db.collection('users').doc(request.auth.uid).get()).data();
+    const tenants = Array.isArray(user?.['tenants']) ? (user['tenants'] as string[]) : [];
+    if (!tenants.includes(tenantId)) throw new HttpsError('permission-denied', 'tenant');
+    return icebergsOfTenant(db, tenantId);
   },
 );

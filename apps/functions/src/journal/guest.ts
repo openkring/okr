@@ -32,6 +32,7 @@ import { NOTICE_BANNER_PARAMS } from './journal-mail';
 import { NoticeFrame, NoticeTooSoon, previewNotice, renderNotice, sendNotice } from './notify';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { icebergsOfTenant } from '../iceberg';
 const REGION = 'europe-west6';
 /** europe-west6 has no CPU quota left (memory «functions deploy CPU quota»): small and few instances. */
 const SMALL = { region: REGION, cpu: 'gcf_gen1' as const, memory: '256MiB' as const, maxInstances: 2 };
@@ -277,6 +278,9 @@ export const journalGuest = onSecureCall('journalGuest',
     switch (req.action) {
       case 'view':
         return guestView(db, req.journalKey, ctx);
+      case 'icebergs':
+        // the «Eisberge» layer of the guest map: the icebergs of the journal's tenant (spec 2.122)
+        return icebergsOfTenant(db, ctx.tenants[0] ?? '') as unknown as Data;
       case 'comment': {
         if (req.parentKey) {
           const footprintKey = await requireFeedbackTarget(db, req.journalKey, req.parentKey, 'comment');

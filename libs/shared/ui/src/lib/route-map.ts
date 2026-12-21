@@ -49,8 +49,11 @@ export interface TileSource {
 export interface MapView { bounds: [number, number, number, number]; zoom: number }
 /** One selectable base layer: the shared-ui mirror of the journal's `BaseLayerOption`, plus its label. */
 export interface RouteBaseLayer { id: string; label: string; sources: TileSource[]; googleType?: 'roadmap' | 'satellite' }
-/** A point of an overlay: `label` next to it (from MARKER_LABEL_ZOOM on), `detail` in its popup. */
-export interface RouteMarker { lat: number; lng: number; label: string; detail?: string }
+/**
+ * A point of an overlay: `label` next to it (from MARKER_LABEL_ZOOM on; `showLabel: false` keeps it to the popup),
+ * `detail` in its popup. With a `key` a tap emits `markerClicked` instead of opening the popup.
+ */
+export interface RouteMarker { lat: number; lng: number; label: string; detail?: string; key?: string; showLabel?: boolean }
 /** One switchable overlay; drawn only while `on`. */
 export interface RouteOverlay { id: string; label: string; on: boolean; markers: RouteMarker[]; attribution?: { provider: string; url: string } }
 
@@ -162,6 +165,8 @@ export class RouteMap {
   /** The user switched an overlay in the layer ActionSheet (its id); the caller flips `on`. */
   public readonly overlayToggled = output<string>();
   public readonly pinClicked = output<string>();
+  /** An overlay marker with a `key` was tapped (its key). */
+  public readonly markerClicked = output<string>();
   /** After every pan or zoom: what the map shows (e.g. to save it as an offline area). */
   public readonly viewChanged = output<MapView>();
   /**
@@ -416,11 +421,14 @@ export class RouteMap {
     const shown = overlays.filter((o) => o.on);
     for (const overlay of shown) {
       for (const m of overlay.markers) {
-        const popup = `<strong>${escapeHtml(m.label)}</strong>${m.detail ? `<br>${escapeHtml(m.detail)}` : ''}`;
-        Lf.marker([m.lat, m.lng], { icon, keyboard: false, zIndexOffset: -500, title: m.label })
-          .bindTooltip(escapeHtml(m.label), { permanent: true, direction: 'right', offset: [6, 0], className: 'okr-route-marker-label' })
-          .bindPopup(popup)
-          .addTo(this.markerLayer);
+        const marker = Lf.marker([m.lat, m.lng], { icon, keyboard: m.key !== undefined, zIndexOffset: -500, title: m.label });
+        if (m.showLabel !== false) {
+          marker.bindTooltip(escapeHtml(m.label), { permanent: true, direction: 'right', offset: [6, 0], className: 'okr-route-marker-label' });
+        }
+        const key = m.key;
+        if (key !== undefined) marker.on('click', () => this.markerClicked.emit(key));
+        else marker.bindPopup(`<strong>${escapeHtml(m.label)}</strong>${m.detail ? `<br>${escapeHtml(m.detail)}` : ''}`);
+        marker.addTo(this.markerLayer);
       }
     }
     const control = map.attributionControl;

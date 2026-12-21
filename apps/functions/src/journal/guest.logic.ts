@@ -17,7 +17,7 @@ import { isJournalKey } from './apply-journal-change.logic';
  */
 
 /** `like`/`unlike` and a `comment` without `parentKey` are the footprint-level actions of clients older than 1.154 phase 4 (decision 10). */
-export type GuestAction = 'view' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute';
+export type GuestAction = 'view' | 'icebergs' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute';
 export type GuestChannel = 'email' | 'none';
 
 export interface GuestRequest {
@@ -32,7 +32,7 @@ export interface GuestRequest {
   channel?: GuestChannel;
 }
 
-const ACTIONS: GuestAction[] = ['view', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute'];
+const ACTIONS: GuestAction[] = ['view', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute'];
 /** Longer than any single emoji (the longest ZWJ sequences have ~14 UTF-16 units): the segmenter never sees a long string. */
 const EMOJI_MAX = 32;
 /** `Intl.Segmenter` (Node 16+, the functions run on Node 22); the shared tsconfig's `lib: es2020` does not declare it. */

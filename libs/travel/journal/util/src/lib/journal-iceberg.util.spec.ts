@@ -1,77 +1,91 @@
 import { describe, expect, it } from 'vitest';
-import { parseByuIcebergs, parseDegreesMinutes, parseRevisedAt, parseStoredIcebergs, seenAtOf } from './journal-iceberg.util';
+import { formatLatLng, icebergAreaOf, icebergOfResource, icebergSnapshotOf, parseStoredIcebergs, unwrapTrack } from './journal-iceberg.util';
 
-// an excerpt of https://www.scp.byu.edu/current_icebergs.html (2026-10-23), including its header row
-const PAGE = `<h3>Current* Antarctic large iceberg positions</h3><!-- start update -->
-<p>* Last revised: 11:32:50 10/23/26</p>
-<table border=1 cellpadding=1 cellspacing=1><tr><td>Iceberg*** &nbsp;</td> <td>Longitude &nbsp;</td> <td>Latitude</td> &nbsp;</td>
-<td>Most recent observation &nbsp;<br>(day of year****)</td></tr><!-- end intro --><tr><td>a76c</td><td>23 56'W</td><td> 56 45'S</td><td> 293</td></tr>
-<tr><td>b09b</td><td>143 10'E</td><td> 66 3'S</td><td> 293</td></tr>
-<tr><td>uk318</td><td>12 0'W</td><td> 70 30'S</td><td> 280</td></tr>
-<tr><td>broken</td><td>x</td><td>y</td><td>z</td></tr>
-</table>`;
+const D15A = {
+  type: 'iceberg', name: 'D15A', length: 94.5, width: 40.7, imageUrl: 'tenant/bkg/resource/iceberg-d15a/image/d15a.png',
+  data: [{ key: 'areaKm2', value: 3037.5 }],
+  positions: [
+    { at: '20261218', lat: -66.63, lng: 81.92 },
+    { at: '20221014', lat: -66.63, lng: 81.9 },
+    { at: 'bad', lat: 1, lng: 2 },
+  ],
+};
 
-describe('parseDegreesMinutes', () => {
-  it('converts west and south to negative decimal degrees', () => {
-    expect(parseDegreesMinutes("23 56'W")).toBeCloseTo(-23.9333, 4);
-    expect(parseDegreesMinutes(" 56 45'S")).toBe(-56.75);
+describe('icebergOfResource', () => {
+  it('takes the newest position as current and the oldest as first seen', () => {
+    const i = icebergOfResource('iceberg-d15a', D15A);
+    expect(i).toEqual({
+      key: 'iceberg-d15a', name: 'D15A', lat: -66.63, lng: 81.92, seenAt: '20261218', firstSeenAt: '20221014',
+      lengthKm: 94.5, widthKm: 40.7, areaKm2: 3037.5, imageUrl: 'tenant/bkg/resource/iceberg-d15a/image/d15a.png',
+      positions: [{ at: '20221014', lat: -66.63, lng: 81.9 }, { at: '20261218', lat: -66.63, lng: 81.92 }],
+    });
   });
-  it('keeps east and north positive', () => {
-    expect(parseDegreesMinutes("143 10'E")).toBeCloseTo(143.1667, 4);
-    expect(parseDegreesMinutes("1 0'N")).toBe(1);
+
+  it('skips other types, archived icebergs and icebergs without a position', () => {
+    expect(icebergOfResource('x', { ...D15A, type: 'rboat' })).toBeUndefined();
+    expect(icebergOfResource('x', { ...D15A, isArchived: true })).toBeUndefined();
+    expect(icebergOfResource('x', { ...D15A, positions: [] })).toBeUndefined();
   });
-  it('rejects malformed or out-of-range values', () => {
-    expect(parseDegreesMinutes('23W')).toBeNull();
-    expect(parseDegreesMinutes("23 61'W")).toBeNull();
-    expect(parseDegreesMinutes("95 0'S")).toBeNull();
-    expect(parseDegreesMinutes("181 0'E")).toBeNull();
+
+  it('reads a legacy document without area, picture or size as 0 / empty', () => {
+    const i = icebergOfResource('x', { type: 'iceberg', name: 'B51', positions: [{ at: '20261218', lat: -60, lng: -40 }] });
+    expect([i?.areaKm2, i?.imageUrl, i?.lengthKm]).toEqual([0, '', 0]);
   });
 });
 
-describe('parseRevisedAt', () => {
-  it('reads the US date of the revision line', () => {
-    expect(parseRevisedAt(PAGE)).toBe('20261023');
-  });
-  it('is empty without the line', () => {
-    expect(parseRevisedAt('<p>nothing</p>')).toBe('');
-  });
-});
-
-describe('seenAtOf', () => {
-  it('uses the revision year', () => {
-    expect(seenAtOf(293, '20261023')).toBe('20261020');
-    expect(seenAtOf(1, '20260105')).toBe('20260101');
-  });
-  it('falls back to the year before for a day after the revision day', () => {
-    expect(seenAtOf(360, '20270105')).toBe('20261226');
+describe('icebergAreaOf', () => {
+  it('finds the area entry, else 0', () => {
+    expect(icebergAreaOf([{ key: 'other', value: 1 }, { key: 'areaKm2', value: 12.5 }])).toBe(12.5);
+    expect(icebergAreaOf(undefined)).toBe(0);
+    expect(icebergAreaOf([{ key: 'areaKm2', value: 'abc' }])).toBe(0);
   });
 });
 
-describe('parseByuIcebergs', () => {
-  it('parses the rows and skips the header and broken rows', () => {
-    const snap = parseByuIcebergs(PAGE);
-    expect(snap.revisedAt).toBe('20261023');
-    expect(snap.icebergs.map((i) => i.name)).toEqual(['A76C', 'B09B', 'UK318']);
-    expect(snap.icebergs[0]).toEqual({ name: 'A76C', lat: -56.75, lng: -23.9333, seenAt: '20261020' });
-    expect(snap.icebergs[2].seenAt).toBe('20261007');
-  });
-  it('rejects swapped columns', () => {
-    const swapped = `<tr><td>a81</td><td>54 52'S</td><td>38 20'W</td><td>292</td></tr>`;
-    expect(parseByuIcebergs(swapped).icebergs).toEqual([]);
-  });
-  it('is empty for an unrelated page', () => {
-    expect(parseByuIcebergs('<html><body>moved</body></html>')).toEqual({ revisedAt: '', icebergs: [] });
+describe('icebergSnapshotOf', () => {
+  it('sorts by name and dates the snapshot by the newest observation', () => {
+    const snap = icebergSnapshotOf([
+      { key: 'iceberg-d15a', data: D15A },
+      { key: 'iceberg-a81', data: { type: 'iceberg', name: 'A81', positions: [{ at: '20261211', lat: -52, lng: -37 }] } },
+    ]);
+    expect(snap.icebergs.map((i) => i.name)).toEqual(['A81', 'D15A']);
+    expect(snap.revisedAt).toBe('20261218');
   });
 });
 
 describe('parseStoredIcebergs', () => {
-  it('reads a stored snapshot and drops damaged entries', () => {
-    const raw = JSON.stringify({ revisedAt: '20261023', icebergs: [{ name: 'A81', lat: -54.8, lng: -38.3, seenAt: '20261019' }, { name: 1 }] });
-    expect(parseStoredIcebergs(raw)).toEqual({ revisedAt: '20261023', icebergs: [{ name: 'A81', lat: -54.8, lng: -38.3, seenAt: '20261019' }] });
+  it('reads back a stored snapshot', () => {
+    const snap = icebergSnapshotOf([{ key: 'iceberg-d15a', data: D15A }]);
+    expect(parseStoredIcebergs(JSON.stringify(snap))).toEqual(snap);
   });
-  it('is undefined for missing or invalid JSON', () => {
+
+  it('drops icebergs of the old BYU format (no key, no track)', () => {
+    const raw = JSON.stringify({ revisedAt: '20261023', icebergs: [{ name: 'A81', lat: -54.8, lng: -38.3, seenAt: '20261022' }] });
+    expect(parseStoredIcebergs(raw)?.icebergs).toEqual([]);
+  });
+
+  it('returns undefined for missing or damaged storage', () => {
     expect(parseStoredIcebergs(null)).toBeUndefined();
     expect(parseStoredIcebergs('{oops')).toBeUndefined();
     expect(parseStoredIcebergs('{}')).toBeUndefined();
+  });
+});
+
+describe('formatLatLng', () => {
+  it('writes hemispheres instead of signs', () => {
+    expect(formatLatLng(-66.63, 81.92)).toBe('66.63° S, 81.92° E');
+    expect(formatLatLng(-52.6, -37.391)).toBe('52.60° S, 37.39° W');
+  });
+});
+
+describe('unwrapTrack', () => {
+  it('keeps a track across the date line continuous, both ways', () => {
+    const track = [{ at: '1', lat: -70, lng: 179 }, { at: '2', lat: -70, lng: -179 }, { at: '3', lat: -70, lng: 178 }];
+    expect(unwrapTrack(track).map((p) => p.lng)).toEqual([179, 181, 178]);
+    expect(unwrapTrack([{ at: '1', lat: 0, lng: -179 }, { at: '2', lat: 0, lng: 179 }]).map((p) => p.lng)).toEqual([-179, -181]);
+  });
+
+  it('leaves an ordinary track as it is', () => {
+    const track = [{ at: '1', lat: -60, lng: -40 }, { at: '2', lat: -59, lng: -38 }];
+    expect(unwrapTrack(track)).toEqual(track);
   });
 });

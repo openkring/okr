@@ -3,18 +3,18 @@ import { IcebergsRes, IcebergSnapshot, parseStoredIcebergs } from '@okr/travel-j
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
 
-const STORED_KEY = 'okr.journal.icebergs'; // the last snapshot received, for offline use (spec 2.122)
+const STORED_KEY = 'okr.journal.icebergs.v2'; // the last snapshot received, for offline use (spec 2.122); v2 = USNIC resources
 const ON_KEY = 'okr.journal.icebergsOn'; // the layer switch, per device like the base layer
 
 /**
- * The «Eisberge» layer of the journal map (spec 2.122): `getIcebergs` returns BYU's current positions from the shared
- * 60-day cache. The device keeps the last answer (a few dozen points), so the ship's iPad shows it at sea.
+ * The «Eisberge» layer of the journal map (spec 2.122): `getIcebergs` returns the tenant's iceberg resources (USNIC
+ * import, with their tracks). The device keeps the last answer (a few hundred KB), so the ship's iPad shows it at sea.
  */
 @Injectable({ providedIn: 'root' })
 export class JournalIcebergService {
   /** Calls `getIcebergs` and stores the answer on the device; throws offline or when the function fails. */
-  public async fetch(): Promise<IcebergsRes> {
-    const res = await httpsCallable<unknown, IcebergsRes>(getFunctions(activeFirebaseApp(), 'europe-west6'), 'getIcebergs')({});
+  public async fetch(tenantId: string): Promise<IcebergsRes> {
+    const res = await httpsCallable<unknown, IcebergsRes>(getFunctions(activeFirebaseApp(), 'europe-west6'), 'getIcebergs')({ tenantId });
     this.store({ revisedAt: res.data.revisedAt, icebergs: res.data.icebergs });
     return res.data;
   }
@@ -46,6 +46,7 @@ export class JournalIcebergService {
 
   private store(snapshot: IcebergSnapshot): void {
     try {
+      localStorage.removeItem('okr.journal.icebergs'); // the BYU snapshot of the first version
       localStorage.setItem(STORED_KEY, JSON.stringify(snapshot));
     } catch {
       // storage unavailable: the layer still shows this session's answer
