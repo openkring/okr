@@ -430,9 +430,22 @@ export function getImgixParamsByExtension(pathOrExtension: string): string {
     return 'page=1';
   }
   if (isImage(pathOrExtension)) {
-    return 'auto=format,compress,enhance&fit=crop';
+    return isGif(pathOrExtension) ? IMGIX_GIF_PARAMS : 'auto=format,compress,enhance&fit=crop';
   }
   return '';
+}
+
+/**
+ * GIFs get no `auto=format`/`compress`/`enhance`: with `auto=format` imgix serves an animated GIF as AVIF to Safari
+ * 16.4+, which draws animated GIFs with transparency wrongly (imgix docs, auto=format). Served as GIF, every browser
+ * plays the animation; `w=`/`ar=`/`fit=crop` still resize it.
+ */
+export const IMGIX_GIF_PARAMS = 'fit=crop';
+
+/** True for a path, url or bare extension that names a GIF ('a.gif', 'A.GIF?x=1', 'gif'). */
+export function isGif(pathOrExtension: string | undefined): boolean {
+  const name = (pathOrExtension ?? '').split(/[?#]/)[0].trim().toLowerCase();
+  return name === 'gif' || name.endsWith('.gif');
 }
 
 /**

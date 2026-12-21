@@ -15,6 +15,7 @@ import {
     getImgixJpgUrl,
     getImgixJsonUrl,
     getImgixParamsByExtension,
+    isGif,
     getImgixPdfUrl,
     toStoragePath,
     getImgixThumbnailUrl,
@@ -389,6 +390,14 @@ describe('img.util', () => {
       expect(result).toBe('auto=format,compress,enhance&fit=crop');
     });
 
+    it('should leave auto=format away for GIFs, so they stay animated in Safari', () => {
+      mockIsPdf.mockReturnValue(false);
+      mockIsImage.mockReturnValue(true);
+
+      expect(getImgixParamsByExtension('tenant/scs/anim.gif')).toBe('fit=crop');
+      expect(getImgixParamsByExtension('ANIM.GIF')).toBe('fit=crop');
+    });
+
     it('should return empty string for other file types', () => {
       mockIsPdf.mockReturnValue(false);
       mockIsImage.mockReturnValue(false);
@@ -396,6 +405,20 @@ describe('img.util', () => {
       const result = getImgixParamsByExtension('document.docx');
       
       expect(result).toBe('');
+    });
+  });
+
+  describe('isGif', () => {
+    it('recognises gif paths, urls and extensions', () => {
+      expect(isGif('a/b.gif')).toBe(true);
+      expect(isGif('B.GIF?w=200')).toBe(true);
+      expect(isGif('gif')).toBe(true);
+    });
+    it('rejects everything else', () => {
+      expect(isGif('a/b.jpg')).toBe(false);
+      expect(isGif('gift.png')).toBe(false);
+      expect(isGif('')).toBe(false);
+      expect(isGif(undefined)).toBe(false);
     });
   });
 
