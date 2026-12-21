@@ -11,10 +11,10 @@ const PAGE = `<p>* Last revised: 11:32:50 10/23/26</p><table><tr><td>Iceberg</td
 describe('byuIcebergsAdapter', () => {
   beforeEach(() => vi.mocked(gatewayFetch).mockReset());
 
-  it('is a shared open-data adapter with a 30-day TTL', () => {
+  it('is a shared open-data adapter with a 60-day TTL', () => {
     expect(byuIcebergsAdapter.scope).toBe('shared');
     expect(byuIcebergsAdapter.secrets).toEqual([]);
-    expect(byuIcebergsAdapter.ttlSeconds).toBe(30 * 24 * 60 * 60);
+    expect(byuIcebergsAdapter.ttlSeconds).toBe(60 * 24 * 60 * 60);
   });
 
   it('caches the parsed snapshot, stamped with the revision date', async () => {

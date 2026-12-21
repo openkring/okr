@@ -4,7 +4,8 @@
 // HTML table, parsed by `parseByuIcebergs` of the journal util. Open data without a key.
 //
 // scope: 'shared'. The table is public and the same for every caller and tenant, so one cache entry serves all.
-// TTL 30 days (spec 2.122: fetched again only when the snapshot is older than a month; BYU revises it weekly).
+// TTL 60 days (spec 2.122, extended from 30 on 2026-12-21: fetched again only when the snapshot is older than two
+// months; BYU revises it weekly).
 // The cache holds the parsed snapshot, not the page. A page that parses to no iceberg throws, so the gateway keeps
 // serving the last good snapshot (stale-if-error) instead of caching an empty layer.
 
@@ -19,10 +20,10 @@ export const byuIcebergsAdapter: ProviderAdapter<Record<string, never>, IcebergS
   baseUrl: BYU_ICEBERGS_URL,
   secrets: [],
   scope: 'shared',
-  ttlSeconds: 30 * DAY,
+  ttlSeconds: 60 * DAY,
   requiresAuth: true,
   windowLimit: { limit: 10, windowMs: 60_000 },
-  // one fetch a month is the normal case; the cap only stops a loop from hammering an academic server
+  // one fetch every two months is the normal case; the cap only stops a loop from hammering an academic server
   monthlyCap: 50,
   attribution: BYU_ICEBERGS_ATTRIBUTION,
   async fetch() {

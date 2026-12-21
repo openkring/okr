@@ -3,7 +3,7 @@ import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 /**
  * Current Antarctic iceberg positions as an overlay on the journal map (spec 2.122). The source is BYU's
  * «Current Icebergs» page, one HTML table without CSV or API; `getIcebergs` (Cloud Function) fetches and parses it
- * through the gateway (shared cache, 30 days) and the device keeps the last answer for offline use.
+ * through the gateway (shared cache, 60 days) and the device keeps the last answer for offline use.
  */
 export const BYU_ICEBERGS_URL = 'https://www.scp.byu.edu/current_icebergs.html';
 /** Shown on the map while the layer is on, also for a snapshot read from the device offline. */

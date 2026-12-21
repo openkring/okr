@@ -8,7 +8,7 @@ const ON_KEY = 'okr.journal.icebergsOn'; // the layer switch, per device like th
 
 /**
  * The «Eisberge» layer of the journal map (spec 2.122): `getIcebergs` returns BYU's current positions from the shared
- * 30-day cache. The device keeps the last answer (a few dozen points), so the ship's iPad shows it at sea.
+ * 60-day cache. The device keeps the last answer (a few dozen points), so the ship's iPad shows it at sea.
  */
 @Injectable({ providedIn: 'root' })
 export class JournalIcebergService {

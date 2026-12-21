@@ -245,7 +245,7 @@ export const JournalStore = signalStore(
     let webPersonKey = '';
     let pending: JournalChange[] = []; // browser: records written here that no snapshot has confirmed yet
     /**
-     * The current iceberg positions from `getIcebergs` (shared 30-day cache, spec 2.122). Offline or on failure the
+     * The current iceberg positions from `getIcebergs` (shared 60-day cache, spec 2.122). Offline or on failure the
      * snapshot this device stored last stays — the layer shows it with its observation dates, or nothing without one.
      */
     async function loadIcebergs(): Promise<void> {

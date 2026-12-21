@@ -9,7 +9,7 @@ import { onSecureCall } from '../_shared/secure-call';
 /**
  * Current Antarctic iceberg positions for the «Eisberge» layer of the travel journal map (spec 2.122). No schedule:
  * the client calls this when the layer is switched on; the gateway serves the shared cache and fetches BYU again only
- * when it is older than 30 days (or serves the stale snapshot when BYU is down).
+ * when it is older than 60 days (or serves the stale snapshot when BYU is down).
  */
 export const getIcebergs = onSecureCall('getIcebergs',
   { region: 'europe-west6', enforceAppCheck: true },
