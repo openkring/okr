@@ -27,6 +27,7 @@
     "outdent": "Reducir sangría",
     "link": "Enlace",
     "image": "Imagen",
+    "emoji": "Insertar emoji",
     "taskList": "Lista de tareas"
   },
   "editor": {

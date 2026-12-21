@@ -27,6 +27,7 @@
     "outdent": "Diminuer le retrait",
     "link": "Lien",
     "image": "Image",
+    "emoji": "Insérer un emoji",
     "taskList": "Liste de tâches"
   },
   "editor": {

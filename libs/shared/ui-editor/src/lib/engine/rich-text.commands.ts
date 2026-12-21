@@ -324,6 +324,14 @@ export function splitItem(): Command {
   }));
 }
 
+/** Types `text` at the cursor, in place of a selection (the emoji picker). */
+export function insertText(text: string): Command {
+  return (state, dispatch) => {
+    if (dispatch) dispatch(state.tr.insertText(text).scrollIntoView());
+    return true;
+  };
+}
+
 export function insertImage(src: string): Command {
   return (state, dispatch) => {
     if (dispatch) dispatch(state.tr.replaceSelectionWith(schema.nodes['image'].create({ src })).scrollIntoView());

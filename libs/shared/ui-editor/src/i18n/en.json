@@ -27,6 +27,7 @@
     "outdent": "Outdent",
     "link": "Link",
     "image": "Image",
+    "emoji": "Insert emoji",
     "taskList": "Task list"
   },
   "editor": {

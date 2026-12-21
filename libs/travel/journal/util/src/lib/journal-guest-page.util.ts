@@ -25,9 +25,14 @@ export function guestLayoutKey(personKey: string): string {
   return `okr.journal.guest.layout.${personKey}`;
 }
 
-/** The stored layout; nothing stored or anything unknown is the full map. */
-export function guestLayoutOf(stored: string | null | undefined): GuestLayout {
-  return (GUEST_LAYOUTS as readonly string[]).includes(stored ?? '') ? stored as GuestLayout : 'full';
+/** Where the author's journal page keeps the author's layout (1.234): the same four layouts as the guest page. */
+export function journalLayoutKey(personKey: string): string {
+  return `okr.journal.layout.${personKey}`;
+}
+
+/** The stored layout; nothing stored or anything unknown is `fallback` (the guest page: the full map). */
+export function guestLayoutOf(stored: string | null | undefined, fallback: GuestLayout = 'full'): GuestLayout {
+  return (GUEST_LAYOUTS as readonly string[]).includes(stored ?? '') ? stored as GuestLayout : fallback;
 }
 
 /** The layout after `current`; a screen too narrow for two columns only switches between the full map and the top row. */

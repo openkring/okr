@@ -30,6 +30,8 @@ export const footprintValidations = staticSuite((model: FootprintFormModel) => {
 
 /** The author's message to the guests (plan 8): subject and text; links are added per guest when sending. */
 export interface NoticeFormModel { subject: string; text: string }
+/** What the notice modal dismisses with: the text and the banner photo (1.234); '' = the mail layout's own banner. */
+export interface NoticeToSend extends NoticeFormModel { bannerImageKey: string }
 export const NOTICE_SUBJECT_MAX = 120;
 export const NOTICE_TEXT_MAX = 4000;
 

@@ -3,7 +3,7 @@ import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, 
 
 import { EditorConfig, ViewPosition } from '@okr/shared-models';
 import { NumberInput, NumberInputI18n, TextareaInputI18n } from '@okr/shared-ui';
-import { RichTextInput } from '@okr/shared-ui-editor';
+import { RichTextInput, type RichTextFeature } from '@okr/shared-ui-editor';
 
 interface EditorConfigI18n {
   editor_title:               Signal<string>;
@@ -57,7 +57,7 @@ interface EditorConfigI18n {
             @if (segment() === 'editor' || !hasLayout()) {
               <ion-col size="12">
                 <okr-rich-text-input [i18n]="editorI18n" [value]="htmlContent()" (valueChange)="onFieldChange('htmlContent', $event)"
-                  [readOnly]="readOnly()" [copyable]="true" />
+                  [readOnly]="readOnly()" [copyable]="true" [hiddenFeatures]="hiddenFeatures()" [emoji]="emoji()" />
               </ion-col>
             } @else {
               <ion-col size="12">
@@ -91,6 +91,10 @@ export class EditorConfiguration {
   public readonly showAdvanced = input(false);
   /** position and column size of the images; the article edits them in its «Bilder» card instead (spec 1.154 §5) */
   public readonly showLayout = input(true);
+  /** toolbar groups the text editor does not offer (the travel journal: no image by url, its photos come from the picker) */
+  public readonly hiddenFeatures = input<readonly RichTextFeature[]>([]);
+  /** the text editor offers the emoji picker (the travel journal) */
+  public readonly emoji = input(false);
   public readonly i18n = input.required<EditorConfigI18n>();
 
   // derived

@@ -21,7 +21,7 @@ import {
 import {
   BOOK_I18N_KEYS, BOOK_LABEL_MAX, journalPeriod, JournalFormModel, removableAuthorKeys, authorsWithout, bookLabelsOf, JournalBookI18n, bookPrintCandidates, entityStateKey, hasOthersSections, pagesOf, PRINT_FILL_LONG_PX, PRINT_FILL_SHORT_PX, FootprintFormModel, JOURNAL_I18N_KEYS, JournalI18n, FootprintView, footprintPosition, footprintsOf, ImageView, imagesOf, JournalState,
   allPhotoFiles, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, isConflictCopyKey, originalOfCopy, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile,
-  changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionImageKeys, stripUndefined,
+  changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionClipKeys, sectionImageKeys, stripUndefined,
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
   layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer,
@@ -1108,6 +1108,12 @@ export const JournalStore = signalStore(
     // one shared load: a second page instance must not replace state that a write already extended
     let loading: Promise<void> | undefined;
 
+    /** The photos and clips some footprint of the journal shows (the picker's «verwendet», 1.234). */
+    function usedImageKeys(journalKey: string): Set<string> {
+      return new Set(footprintsOf(store.journalState(), journalKey).flatMap((f) => f.sections)
+        .flatMap((s) => [...sectionImageKeys(s), ...sectionClipKeys(s)]));
+    }
+
     function coverChoices(journalKey: string): { key: string; url: string }[] {
       const images = imagesOf(store.journalState(), journalKey);
       const seen = new Set<string>();
@@ -1846,6 +1852,7 @@ export const JournalStore = signalStore(
 
       /** The photos the author may pick as the cover, in book order (a video poster is no cover), each with a displayable thumbnail URL. */
       coverChoices,
+      usedImageKeys,
 
       /** The list thumbnail: the chosen cover's, else the first photo's `path400` as a displayable URL; '' for the placeholder. */
       coverUrl(journalKey: string): string {

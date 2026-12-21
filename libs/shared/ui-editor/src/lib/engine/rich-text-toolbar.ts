@@ -10,7 +10,7 @@ import type { RichTextFormat } from '../rich-text-format';
 import type { RichTextI18n } from '../rich-text-i18n';
 import type { RichTextFeature } from '../rich-text-inline';
 import {
-  activeAlign, activeBlockLevel, activeColor, activeLinkInfo, Align, BlockLevel, ColorMarkName, indent, insertImage, inTaskItem, isInside,
+  activeAlign, activeBlockLevel, activeColor, activeLinkInfo, Align, BlockLevel, ColorMarkName, indent, insertImage, insertText, inTaskItem, isInside,
   isMarkActive, MarkName, redo, setAlign, setBlockLevel, setColor, setLink, toggleBlockquote, toggleList, toggleMarkCommand,
   toggleTaskItem, undo,
 } from './rich-text.commands';
@@ -39,13 +39,23 @@ interface LinkDraft {
 interface MarkButton { mark: MarkName; icon: string; label: keyof RichTextI18n; }
 /** The marks markdown can express (spec 1.170 §4.4). */
 const MARKDOWN_MARKS: MarkName[] = ['strong', 'em', 's', 'code'];
-type PopoverKind = 'text_color' | 'text_background_color' | 'align';
+type PopoverKind = 'text_color' | 'text_background_color' | 'align' | 'emoji';
+
+/** The emoji picker: a short, fixed choice (no library); typed at the cursor like any other character. */
+export const RICH_TEXT_EMOJIS = [
+  '😀', '😄', '😊', '😍', '🥰', '😎', '🤩', '😂', '😅', '😴', '🥵', '🥶', '😮', '😢', '🙏', '👍',
+  '👏', '💪', '❤️', '✨', '🎉', '☀️', '⛅', '🌧️', '❄️', '🌈', '🌊', '🏖️', '🏝️', '⛰️', '🏔️', '🌋',
+  '🌲', '🌵', '🌸', '🐟', '🐧', '🦁', '🐘', '🍕', '🍝', '🍦', '🍷', '🍺', '☕', '✈️', '🚆', '🚌',
+  '🚗', '⛵', '🚲', '🥾', '⛷️', '🏊', '📸', '🗺️', '🧭', '⛺', '🏨', '🎒', '🌍', '📍',
+] as const;
 
 /** What the toolbar needs of the engine it belongs to. */
 export interface RichTextToolbarEngine {
   readonly state: Signal<EditorState | undefined>;
   readonly format: Signal<RichTextFormat>;
   readonly hiddenFeatures: Signal<readonly RichTextFeature[]>;
+  /** offers the emoji picker (opt-in, the travel journal) */
+  readonly emoji?: Signal<boolean>;
   readonly i18n: Signal<RichTextI18n>;
   run(command: Command): void;
   focus(): void;
@@ -82,6 +92,9 @@ export interface RichTextToolbarEngine {
     .rte-swatch.selected { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }
     .rte-popover-actions { display: flex; justify-content: center; padding: 0 8px 8px; }
     .rte-align { display: flex; gap: 2px; padding: 6px; }
+    .rte-emojis { display: grid; grid-template-columns: repeat(8, 36px); gap: 2px; padding: 6px; }
+    .rte-emoji { width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; padding: 0; }
+    .rte-emoji:hover, .rte-emoji:focus-visible { background: var(--ion-color-step-100, rgba(0,0,0,.06)); }
     .rte-link-popover { --width: min(360px, calc(100vw - 32px)); }
     .rte-link { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 8px; }
     .rte-link h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
@@ -181,6 +194,12 @@ export interface RichTextToolbarEngine {
           <ion-icon slot="icon-only" src="{{ 'link' | svgIcon }}" />
         </ion-button>
       }
+      @if (showsEmoji()) {
+        <ion-button type="button" fill="clear" size="small" (click)="openPopover($event, 'emoji')"
+          [attr.aria-label]="i18n().emoji()" [title]="i18n().emoji()">
+          <ion-icon slot="icon-only" src="{{ 'smiley' | svgIcon }}" />
+        </ion-button>
+      }
       @if (shows().image) {
         <ion-button type="button" fill="clear" size="small" (click)="addImage()" [attr.aria-label]="i18n().image()" [title]="i18n().image()">
           <ion-icon slot="icon-only" src="{{ 'image' | svgIcon }}" />
@@ -197,6 +216,12 @@ export interface RichTextToolbarEngine {
                 [attr.aria-label]="i18n()[a.label]()" [title]="i18n()[a.label]()">
                 <ion-icon slot="icon-only" src="{{ a.icon | svgIcon }}" />
               </ion-button>
+            }
+          </div>
+        } @else if (popover() === 'emoji') {
+          <div class="rte-emojis" (mousedown)="keepFocus($event)">
+            @for (e of emojis; track e) {
+              <button type="button" class="rte-emoji" [attr.aria-label]="e" (click)="engine().run(insertTextCmd(e))">{{ e }}</button>
             }
           </div>
         } @else if (colorKind(); as kind) {
@@ -283,6 +308,10 @@ export class RichTextToolbar {
   protected readonly indentCmd = indent(1);
   protected readonly outdentCmd = indent(-1);
   protected readonly taskItem = toggleTaskItem();
+
+  protected readonly emojis = RICH_TEXT_EMOJIS;
+  protected readonly insertTextCmd = insertText;
+  protected readonly showsEmoji = computed(() => !!this.engine().emoji?.());
 
   protected readonly isMarkdown = computed(() => this.engine().format() === 'markdown');
   protected readonly visibleMarkButtons = computed(() =>

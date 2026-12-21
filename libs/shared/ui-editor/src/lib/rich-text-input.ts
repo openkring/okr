@@ -12,6 +12,7 @@ import { coerceBoolean, htmlTextLength } from '@okr/shared-util-core';
 import { HelperVisibility } from '@okr/shared-util-angular';
 
 import type { RichTextEngine } from './engine/rich-text-engine';
+import type { RichTextFeature } from './rich-text-inline';
 import { EMPTY_RICH_TEXT, RichTextFormat } from './rich-text-format';
 import { RICH_TEXT_I18N_KEYS, RichTextI18n } from './rich-text-i18n';
 import { RichTextView } from './rich-text-view';
@@ -140,6 +141,10 @@ export class RichTextInput {
   public readonly clearable = input(true);
   public readonly copyable = input(false);
   public readonly showHelper = input(false);
+  /** toolbar groups not offered here, e.g. `['image']` (read when the editor loads) */
+  public readonly hiddenFeatures = input<readonly RichTextFeature[]>([]);
+  /** the toolbar offers the emoji picker (read when the editor loads) */
+  public readonly emoji = input(false);
   /** if true, the text is focused once the editor has loaded (as okr-text-input's `autofocus`) */
   public readonly autofocus = input(false);
 
@@ -195,6 +200,8 @@ export class RichTextInput {
           ref.setInput('value', untracked(() => this.value()) || EMPTY_RICH_TEXT[format]);
           ref.setInput('placeholder', untracked(() => this.i18n().placeholder) || this.texts.placeholder());
           ref.setInput('i18n', this.texts);
+          ref.setInput('hiddenFeatures', untracked(() => this.hiddenFeatures()));
+          ref.setInput('emoji', untracked(() => this.emoji()));
           ref.instance.valueChange.subscribe((html: string) => this.value.set(html));
           ref.changeDetectorRef.detectChanges();
           this.engine.set(ref);

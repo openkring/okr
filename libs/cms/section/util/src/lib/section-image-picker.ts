@@ -9,8 +9,11 @@ import { ImageConfig } from '@okr/shared-models';
  * resolves their thumbnails.
  */
 export interface SectionImagePicker {
-  /** Lets the user choose photos (`image`) or clips (`video`); resolves to `[]` when nothing was chosen. */
-  pick(kind: 'image' | 'video', multiple: boolean): Promise<ImageConfig[]>;
+  /**
+   * Lets the user choose photos (`image`) or clips (`video`); resolves to `[]` when nothing was chosen. `taken`: the
+   * labels already in the list, which cannot be picked again.
+   */
+  pick(kind: 'image' | 'video', multiple: boolean, taken?: readonly string[]): Promise<ImageConfig[]>;
   /** A displayable url of an image this picker returned. */
   thumbnailUrl(image: ImageConfig): string;
 }

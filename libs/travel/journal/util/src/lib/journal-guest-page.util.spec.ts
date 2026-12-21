@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GUEST_LIST_VIEW_KEY, guestLayoutKey, guestLayoutOf, guestListViewOf, guestPageModel, GuestPageInput, guestStats, nextGuestLayout,
+  GUEST_LIST_VIEW_KEY, guestLayoutKey, guestLayoutOf, journalLayoutKey, guestListViewOf, guestPageModel, GuestPageInput, guestStats, nextGuestLayout,
 } from './journal-guest-page.util';
 
 const fp = (key: string, date: string, pos?: [number, number], plannedStopKey?: string) => ({
@@ -85,6 +85,11 @@ describe('guest layouts (1.234)', () => {
     expect(guestLayoutOf('top')).toBe('top');
     expect(guestLayoutOf('right')).toBe('right');
     expect(guestLayoutOf('left')).toBe('left');
+    expect(guestLayoutOf(null, 'right')).toBe('right');
+    expect(guestLayoutOf('banner', 'right')).toBe('right');
+    expect(guestLayoutOf('top', 'right')).toBe('top');
+    expect(journalLayoutKey('p1')).toBe('okr.journal.layout.p1');
+    expect(journalLayoutKey('p1')).not.toBe(guestLayoutKey('p1'));
     expect(guestLayoutOf(null)).toBe('full');
     expect(guestLayoutOf(undefined)).toBe('full');
     expect(guestLayoutOf('banner')).toBe('full');

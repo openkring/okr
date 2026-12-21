@@ -15,5 +15,5 @@ export async function openJournalMenu(
   });
   await popover.present();
   const { data } = await popover.onDidDismiss<JournalMenuAction>();
-  return items.some((i) => i.action !== 'divider' && i.action === data) ? data : undefined;
+  return items.some((i) => i.action !== 'divider' && i.action !== 'group' && i.action === data) ? data : undefined;
 }

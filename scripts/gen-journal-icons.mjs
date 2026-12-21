@@ -16,11 +16,11 @@ const OUT = 'libs/travel/journal/feature/src/lib/journal-icons.ts';
 // photo picker (header, image list, text tools, article slider, album grid), and the graphical editors of hero, map, video
 // and article (spec 1.233), the transport icons on the route (TRANSPORT_ICONS, travel-journal-util) — keep sorted
 const NAMES = [
-  'add', 'add-circle', 'airplane', 'alert-circle', 'align-center', 'align-justify', 'align-left', 'align-right', 'arrow-back', 'arrow-down',
+  'add', 'add-circle', 'airplane', 'alert-circle', 'align-center', 'align-justify', 'align-left', 'align-right', 'arrow-back', 'arrow-back-circle', 'arrow-down', 'arrow-forward-circle',
   'arrow-up', 'arrow-up-circle', 'bicycle', 'boat', 'book', 'bus', 'cancel', 'cancel-circle', 'chatbubble', 'checkbox', 'checkbox-circle', 'checkmark',
   'car', 'chevron-back', 'chevron-collapse', 'chevron-down', 'chevron-expand', 'chevron-forward', 'chevron-up', 'code', 'copy', 'download', 'edit',
   'ellipsis-vertical', 'eye-off', 'eye-on', 'folder', 'format-bold', 'format-fill-color', 'format-italic', 'format-quote', 'format-strike',
-  'format-subscript', 'format-superscript', 'format-text-color', 'format-underline', 'hiking', 'image', 'images', 'indent', 'info-circle', 'layout', 'link',
+  'format-subscript', 'format-superscript', 'format-text-color', 'format-underline', 'globe', 'hiking', 'image', 'images', 'indent', 'info-circle', 'layout', 'link',
   'list-bullet', 'list-numbered', 'map', 'mountains', 'navigate', 'outdent', 'people', 'person-add', 'play', 'redo', 'reload',
   'reorder-four', 'rowing_1x_side', 'send', 'settings', 'ski', 'smiley', 'swap-horizontal', 'sync-circle', 'text', 'toggle', 'toggle-off', 'train', 'trash', 'undo', 'video',
   'warning',

@@ -33,7 +33,7 @@ export class JournalSectionPicker implements SectionImagePicker {
 
   public constructor(private readonly journalKey: string, private readonly footprintKey: string) {}
 
-  public async pick(kind: 'image' | 'video', multiple: boolean): Promise<ImageConfig[]> {
+  public async pick(kind: 'image' | 'video', multiple: boolean, taken: readonly string[] = []): Promise<ImageConfig[]> {
     const i18n = this.store.i18n;
     const photos: PickablePhoto[] = [...this.images().values()]
       .filter((image) => (kind === 'video') === (image.videoPath !== undefined))
@@ -44,23 +44,31 @@ export class JournalSectionPicker implements SectionImagePicker {
       componentProps: {
         photos,
         multiple,
+        taken,
+        used: this.store.usedImageKeys(this.journalKey),
         i18n: {
           title: kind === 'video' ? i18n.picker_videos() : i18n.picker_photos(),
           newItems: kind === 'video' ? i18n.picker_new_videos() : i18n.picker_new_photos(),
           empty: kind === 'video' ? i18n.picker_empty_videos() : i18n.picker_empty_photos(),
           cancel: i18n.cancel(),
           save: i18n.save(),
+          filterAll: i18n.picker_filter_all(),
+          filterUsed: i18n.picker_filter_used(),
+          filterUnused: i18n.picker_filter_unused(),
+          taken: i18n.picker_taken(),
         },
         thumbnailUrl: (key: string) => this.fileUrl.url(this.images().get(key)?.path400),
-        importItems: () => this.importItems(kind),
+        // without a footprint (a notice banner) there is nowhere to import to
+        importItems: this.footprintKey ? () => this.importItems(kind) : undefined,
         progress: () => this.progress(),
       },
     });
     await modal.present();
     const { data, role } = await modal.onWillDismiss<string[]>();
     if (role !== 'confirm' || !data) return [];
-    // read again: an import adds image records while the modal is open
-    return data.map((key) => this.referenceOf(key, kind));
+    // read again: an import adds image records while the modal is open; none twice (1.234)
+    const already = new Set(taken);
+    return [...new Set(data)].filter((key) => !already.has(key)).map((key) => this.referenceOf(key, kind));
   }
 
   public thumbnailUrl(image: ImageConfig): string {

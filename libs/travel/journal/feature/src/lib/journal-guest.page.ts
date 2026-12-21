@@ -49,6 +49,16 @@ function guestStorage(): Storage | undefined {
 const dayMonth = (date: string): string => (/^\d{8}$/.test(date) ? `${date.slice(6, 8)}.${date.slice(4, 6)}.` : '');
 
 /** A server older than 1.154 phase 4 sends no switches and cannot take section feedback: nothing is offered then. */
+/**
+ * A guest sees the photos without a frame (1.234): no border, no rounded corners. The urls are signed imgix urls, so the
+ * page cannot add imgix parameters; the photos keep the width of the column and their own proportions.
+ */
+function borderless(section: SectionModel): SectionModel {
+  const properties = (section.properties ?? {}) as unknown as Record<string, unknown>;
+  const style = { ...IMAGE_STYLE_SHAPE, ...((properties['imageStyle'] as object | undefined) ?? {}), border: 'none', borderRadius: '0' };
+  return { ...section, properties: { ...properties, imageStyle: style } } as unknown as SectionModel;
+}
+
 const NO_FEEDBACK: SectionFeedback = { comments: false, reactions: false, imageComments: false, imageReactions: false };
 const NO_THREAD: GuestFeedbackView = { reactions: [], comments: [] };
 
@@ -190,12 +200,24 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .titled { display: flex; align-items: center; gap: 10px; }
     .avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; background: var(--site-line, #ddd); }
     .titled h2, .titled h3 { margin: 0; }
+    .block .by h3 { font-size: 1.15rem; font-weight: 600; color: var(--site-ink, inherit); }
+    .site-header h1.titled { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .site-header h1.titled span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .site-header .icon-button:disabled { opacity: .35; cursor: default; }
   `],
   template: `
     <ion-header>
       <header class="site-header">
-        @if (selected()) { <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button> }
-        <h1>{{ view()?.journal?.title || i18n.untitled() }}</h1>
+        @if (selected(); as fp) {
+          <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button>
+          <button type="button" class="icon-button" [disabled]="!neighbours().prev" [attr.aria-label]="i18n.guest_prev()" [title]="i18n.guest_prev()"
+            (click)="step(neighbours().prev)"><ion-icon src="{{ 'arrow-back-circle' | svgIcon }}" aria-hidden="true" /></button>
+          <button type="button" class="icon-button" [disabled]="!neighbours().next" [attr.aria-label]="i18n.guest_next()" [title]="i18n.guest_next()"
+            (click)="step(neighbours().next)"><ion-icon src="{{ 'arrow-forward-circle' | svgIcon }}" aria-hidden="true" /></button>
+          <h1 class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><span>{{ fp.title || i18n.untitled() }}</span></h1>
+        } @else {
+          <h1>{{ view()?.journal?.title || i18n.untitled() }}</h1>
+        }
         @if (view()) {
           @if (!selected() && timeline() && !expanded()) {
             <button type="button" class="icon-button" [attr.aria-label]="i18n.guest_layout()" [title]="i18n.guest_layout()" (click)="nextLayout()">
@@ -222,12 +244,15 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
       } @else if (selected(); as fp) {
         <div class="story">
           @if (!hasHero()) {
-            <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h2>{{ fp.title || i18n.untitled() }}</h2></div>
             <div class="facts">{{ facts(fp) }}</div>
           }
           @for (item of sections(); track item.section.okey) {
             <div class="block">
-              @if (!item.lead) { <div class="by"><img okrImg class="avatar" [src]="avatar(item.authorAvatar)" [alt]="item.authorName" [title]="item.authorName" /></div> }
+              @if (!item.lead) {
+                <!-- the author's photo on the line of the section's title; the title is drawn here, not by the section -->
+                <div class="titled by"><img okrImg class="avatar" [src]="avatar(item.authorAvatar)" [alt]="item.authorName" [title]="item.authorName" />
+                  @if (item.title) { <h3>{{ item.title }}</h3> }</div>
+              }
               <okr-journal-section [section]="item.section" [clips]="item.clips" [overlayText]="item.overlayText" [chipIcon]="item.chipIcon"
                 [notLoaded]="i18n.video_not_loaded()" [imageBadges]="item.badges"
                 [map]="item.map" [track]="item.track" [mapI18n]="mapI18n()"
@@ -366,6 +391,7 @@ export class JournalGuestPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly googleKey = inject(ENV).services.gmapKey;
   private readonly flyover = viewChild(JournalFlyover);
+  private readonly content = viewChild(IonContent);
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   protected readonly i18n = inject(I18nService).translateAll(JOURNAL_I18N_KEYS) as JournalI18n;
   protected readonly commentI18n = inject(I18nService).translateAll(COMMENT_LIST_I18N_KEYS) as CommentListI18n;
@@ -399,6 +425,20 @@ export class JournalGuestPage {
   protected readonly error = signal('');
   protected readonly selectedKey = signal<string | undefined>(undefined);
   protected readonly selected = computed(() => this.view()?.footprints.find((f) => f.key === this.selectedKey()));
+  /** The footprints before and after the open one, in the order of the list (‹ › in the header). */
+  protected readonly neighbours = computed(() => {
+    const list = this.view()?.footprints ?? [];
+    const i = list.findIndex((f) => f.key === this.selectedKey());
+    return { prev: i > 0 ? list[i - 1].key : undefined, next: i >= 0 && i < list.length - 1 ? list[i + 1].key : undefined };
+  });
+
+  /** ‹ ›: the previous or next footprint, from its top. */
+  protected step(footprintKey: string | undefined): void {
+    if (!footprintKey) return;
+    this.openImage.set(undefined);
+    this.selectedKey.set(footprintKey);
+    void this.content()?.scrollToTop(0);
+  }
 
   /**
    * The selected footprint's sections as `okr-journal-section` draws them (spec 1.154 phase 2). Image urls come from the
@@ -422,10 +462,13 @@ export class JournalGuestPage {
       };
       return item.lead
         ? {
-          ...item, ...feedback, ...resolved, section: filledHero(item.section, facts), chipIcon,
+          ...item, ...feedback, ...resolved, section: borderless(filledHero(item.section, facts)), chipIcon, title: '',
           overlayText: footprintOverlayText(facts, startDate, (day) => fill(this.i18n.hero_day(), { day })),
         }
-        : { ...item, ...feedback, ...resolved, chipIcon: undefined, overlayText: undefined };
+        : {
+          ...item, ...feedback, ...resolved, chipIcon: undefined, overlayText: undefined,
+          title: item.section.title, section: borderless({ ...item.section, title: '' }),
+        };
     });
   });
 

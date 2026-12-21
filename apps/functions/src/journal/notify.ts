@@ -12,6 +12,7 @@ import { acceptRecord, DigestItem, digestOf, materialize } from '@okr/travel-jou
 import { notifyPersons, tenantLinks } from '../calendar/deliver';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { OutboxDoc, WorkflowOutboxCollection } from '../workflow/outbox';
+import { renderEmail } from '../email/render-email';
 import { journalMailFrame } from './journal-mail';
 import { chooseChannel, digestRecipients, GuestChannelChoice, guestComments, guestMessage, proposedNotice } from './notify.logic';
 
@@ -71,10 +72,24 @@ export async function previewNotice(db: Firestore, journalKey: string, journal: 
 }
 
 /**
+ * The notice as a guest will see it (1.234): the author's text in the journal layout, with the chosen banner. The link
+ * leads to the journal without a guest code, so the preview opens nothing. Nothing is sent and no cursor moves.
+ */
+export async function renderNotice(
+  tenantId: string, journalKey: string, appUrl: string, notice: { subject: string; text: string }, bannerUrl?: string,
+): Promise<string> {
+  const frame = await journalMailFrame(tenantId, journalKey, renderEmail, bannerUrl);
+  const link = `${appUrl}/g/${journalKey}`;
+  return frame(guestMessage(notice, link, link).html);
+}
+
+/**
  * Sends the author's notice to every live, unmuted guest and moves the cursor. Returns how many were reached
  * (`signal` is always 0, kept for clients older than the release that retired the Signal channel).
  */
-export async function sendNotice(db: Firestore, journalKey: string, tenantId: string, notice: { subject: string; text: string }): Promise<{ email: number; signal: number }> {
+export async function sendNotice(
+  db: Firestore, journalKey: string, tenantId: string, notice: { subject: string; text: string }, bannerUrl?: string,
+): Promise<{ email: number; signal: number }> {
   // reserve the send slot first (transaction), so two calls cannot both pass the throttle
   const notifyRef = privateRef(db, journalKey, JournalNotifyDoc);
   await db.runTransaction(async (tx) => {
@@ -86,7 +101,7 @@ export async function sendNotice(db: Firestore, journalKey: string, tenantId: st
   const { newest } = await newsSince(db, journalKey, undefined);
   const { recipients } = await recipientsOf(db, journalKey, tenantId);
   const day = getTodayStr(DateFormat.StoreDate);
-  const frame = await journalMailFrame(tenantId, journalKey);
+  const frame = await journalMailFrame(tenantId, journalKey, renderEmail, bannerUrl);
   let email = 0;
   for (const r of recipients) {
     const link = `${appUrl}/g/${journalKey}/${r.link.linkCode}`;

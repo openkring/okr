@@ -15,10 +15,14 @@ import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
 import {
   FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf, legIconsOf, transportIconOf, FlyStop, iconImageSrc,
-  isVideoImage, BYU_ICEBERGS_ATTRIBUTION, JournalTileSource, sectionImageKeys,
+  isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys, GuestLayout, guestLayoutOf, journalLayoutKey, nextGuestLayout,
 } from '@okr/travel-journal-util';
+import { Browser } from '@capacitor/browser';
 
 import { googleAttributionOf, routeBaseLayers } from './journal-base-layers';
+import { editJournal } from './journal-edit-open';
+import { JournalGuestsSheet } from './journal-guests';
+import { openPeopleModal } from './journal-people.modal';
 import { JournalFileUrlService } from './journal-file-url.service';
 import { continueWhenSlow, showJournalError } from './journal-errors';
 import { openJournalFlyover } from './journal-flyover-open';
@@ -26,29 +30,43 @@ import { openJournalInfo } from './journal-info';
 import { openJournalMap3d } from './journal-map3d-open';
 import { openJournalMenu } from './journal-menu-open';
 import { openOfflineMapsModal } from './journal-offline-maps.modal';
+import { pickTiles } from './journal-position-open';
 import { openPhotoBookModal } from './journal-photo-book.modal';
 import { journalLineParts, openPhotoSyncModal } from './journal-photo-sync.modal';
 import { convertDateFormatToString, DateFormat, fill, getSvgIconUrl, registerBundledIcons } from '@okr/shared-util-core';
 import { JOURNAL_ICONS } from './journal-icons';
 import { JournalStore } from './journal.store';
 
-/** Wide screens (iPad landscape, desktop) get layout B — Ionic's `lg` breakpoint, spec 1.113 §9.1. */
-const WIDE_QUERY = '(min-width: 992px)';
+/** Room for the footprints in a column beside the map (1.234: the guest page's layouts); narrower, a column layout shows as the top row. */
+const COLUMNS_QUERY = '(min-width: 701px)';
+
+function layoutStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage;
+  } catch {
+    return undefined; // a browser that refuses storage: the layout is not kept
+  }
+}
 
 /**
- * The journal overview (spec 1.113 §9.1): stat cards, the route map with photo pins and the footprint
- * cards. Layout A (narrow) stacks map over cards; layout B (wide) shows a full-height map with a drawer.
+ * The journal overview (spec 1.113 §9.1): stat cards, the route map with photo pins and the footprint cards, in the
+ * guest page's four layouts (1.234): the map alone, the map as a top row (a third), the footprints in a right or a
+ * left column. The layout button steps through them; the choice is kept on this device for the author.
  */
 @Component({
   selector: 'okr-journal-overview-page',
   imports: [IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonButton, IonCard, IonCardContent, IonIcon, SvgIconPipe, RouteMap],
   styles: [`
-    .layout { display: flex; flex-direction: column; height: 100%; }
-    .layout.wide { flex-direction: row; }
-    .map { height: 45%; min-height: 260px; position: relative; }
-    .wide .map { height: 100%; flex: 1; }
-    .side { flex: 1; overflow-y: auto; padding: 8px; }
-    .wide .side { flex: 0 0 36%; max-width: 420px; border-left: 1px solid var(--ion-color-light); }
+    .layout { display: grid; height: 100%; grid-template-areas: 'map' 'side'; grid-template-columns: 1fr; grid-template-rows: 1fr 0fr; }
+    .layout.layout-top { grid-template-rows: 1fr 2fr; }
+    .layout.layout-right { grid-template-areas: 'map side'; grid-template-columns: 3fr 2fr; grid-template-rows: 1fr; }
+    .layout.layout-left { grid-template-areas: 'side map'; grid-template-columns: 2fr 3fr; grid-template-rows: 1fr; }
+    .map { grid-area: map; position: relative; min-width: 0; min-height: 0; }
+    .side { grid-area: side; min-width: 0; min-height: 0; overflow-y: auto; padding: 12px; }
+    .layout-full .side { display: none; }
+    .layout-top .side { border-top: 1px solid var(--ion-color-light); }
+    .layout-right .side { border-left: 1px solid var(--ion-color-light); }
+    .layout-left .side { border-right: 1px solid var(--ion-color-light); }
     .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
     .stat { text-align: center; padding: 6px 2px; border-radius: 8px; background: var(--ion-color-light); }
     .stat b { display: block; font-size: 1.2rem; }
@@ -59,8 +77,10 @@ const WIDE_QUERY = '(min-width: 992px)';
     .card h3 { margin: 0 0 2px; font-size: 1rem; }
     .card p { margin: 0; font-size: 0.8rem; color: var(--ion-color-medium); }
     .card p ion-icon.transport { font-size: 0.95rem; vertical-align: -0.15em; margin-right: 4px; }
-    .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 8px; background: var(--ion-color-light); }
-    .badge.check { background: var(--ion-color-warning-tint); margin-left: 4px; }
+    /* explicit colours on both sides: an inherited text colour turned the badge white on the iPad (dark mode) */
+    .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 8px; background: var(--ion-color-medium); color: var(--ion-color-medium-contrast); }
+    .badge.published { background: var(--ion-color-success); color: var(--ion-color-success-contrast); }
+    .badge.check { background: var(--ion-color-warning); color: var(--ion-color-warning-contrast); margin-left: 4px; }
     .empty { color: var(--ion-color-medium); padding: 12px 4px; }
     .safety { font-size: 0.75rem; color: var(--ion-color-medium); }
     .safety.local::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%;
@@ -75,6 +95,11 @@ const WIDE_QUERY = '(min-width: 992px)';
         <ion-buttons slot="start"><ion-back-button defaultHref="/journal" /></ion-buttons>
         <ion-title>{{ journal()?.title || store.i18n.untitled() }}</ion-title>
         <ion-buttons slot="end">
+          <ion-button (click)="nextLayout()" [attr.aria-label]="store.i18n.guest_layout()" [title]="store.i18n.guest_layout()"><ion-icon slot="icon-only" src="{{ 'layout' | svgIcon }}" /></ion-button>
+          @if (store.canWrite()) {
+            <!-- shown offline too: a tap then says that the guest view needs the internet -->
+            <ion-button (click)="openGuestPage()" [attr.aria-label]="store.i18n.guest_page_open()" [title]="store.i18n.guest_page_open()"><ion-icon slot="icon-only" src="{{ 'globe' | svgIcon }}" /></ion-button>
+          }
           <ion-button (click)="info()" [attr.aria-label]="store.i18n.info()"><ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" /></ion-button>
           @if (menuItems().length > 0) {
             <ion-button (click)="menu($event)" [attr.aria-label]="store.i18n.menu_open()"><ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" /></ion-button>
@@ -82,8 +107,8 @@ const WIDE_QUERY = '(min-width: 992px)';
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
-    <ion-content [scrollY]="!wide()">
-      <div class="layout" [class.wide]="wide()">
+    <ion-content [scrollY]="false">
+      <div [class]="'layout layout-' + shownLayout()">
         <div class="map">
           <okr-route-map [route]="map().route" [pins]="pins()" [selectedKey]="selectedKey()" [places]="places()"
             [baseLayers]="baseLayers()" [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="selectBaseLayer($event)"
@@ -110,7 +135,7 @@ const WIDE_QUERY = '(min-width: 992px)';
                 <div>
                   <h3>{{ card.title || store.i18n.untitled() }}</h3>
                   <p>@if (card.transportIcon) {<ion-icon class="transport" src="{{ card.transportIcon | svgIcon }}" [attr.aria-label]="card.transportLabel" />}{{ card.facts }}</p>
-                  <span class="badge">{{ card.published ? store.i18n.story_published() : store.i18n.story_draft() }}</span>
+                  <span class="badge" [class.published]="card.published">{{ card.published ? store.i18n.story_published() : store.i18n.story_draft() }}</span>
                   @if (card.check) { <span class="badge check">{{ store.i18n.footprint_check() }}</span> }
                   @if (card.safety === 'local') {
                     <span class="safety mark local">{{ store.i18n.safety_local() }}</span>
@@ -137,6 +162,7 @@ export class JournalOverviewPage {
   private readonly geocodeService = inject(GeocodingService);
   private readonly toastController = inject(ToastController);
   private readonly popoverController = inject(PopoverController);
+  private readonly guestsSheet = inject(JournalGuestsSheet);
   private readonly terrain = inject(TerrainElevationService);
   private readonly i18nService = inject(I18nService);
   private readonly googleKey = inject(ENV).services.gmapKey;
@@ -165,7 +191,15 @@ export class JournalOverviewPage {
       })),
     }];
   });
-  protected readonly wide = signal(typeof window !== 'undefined' && window.matchMedia(WIDE_QUERY).matches);
+  protected readonly columns = signal(typeof window !== 'undefined' && window.matchMedia(COLUMNS_QUERY).matches);
+  /** the author's layout (1.234); until it is read, the footprints in a right column */
+  private readonly layout = signal<GuestLayout>('right');
+  private layoutRead = false;
+  /** a column layout on a screen too narrow for two columns shows as the top row */
+  protected readonly shownLayout = computed<GuestLayout>(() => {
+    const layout = this.layout();
+    return !this.columns() && (layout === 'right' || layout === 'left') ? 'top' : layout;
+  });
 
   protected readonly journal = computed(() => this.store.journals().find((j) => j.key === this.journalKey()));
   protected readonly footprints = computed(() => this.store.footprints(this.journalKey()));
@@ -246,9 +280,16 @@ export class JournalOverviewPage {
       const journalKey = this.journalKey();
       untracked(() => void this.store.openJournal(journalKey));
     });
+    // the author's stored layout, once the author is known (the sign-in is restored offline too)
+    effect(() => {
+      const personKey = this.store.author()?.personKey;
+      if (!personKey || this.layoutRead) return;
+      this.layoutRead = true;
+      untracked(() => this.layout.set(guestLayoutOf(layoutStorage()?.getItem(journalLayoutKey(personKey)), 'right')));
+    });
     if (typeof window !== 'undefined') {
-      const query = window.matchMedia(WIDE_QUERY);
-      const listener = (e: MediaQueryListEvent) => this.wide.set(e.matches);
+      const query = window.matchMedia(COLUMNS_QUERY);
+      const listener = (e: MediaQueryListEvent) => this.columns.set(e.matches);
       query.addEventListener('change', listener);
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', listener));
     }
@@ -260,6 +301,38 @@ export class JournalOverviewPage {
 
   protected info(): Promise<void> {
     return openJournalInfo(this.modalController);
+  }
+
+  /** The layout button: straight to the next layout, kept on this device for the author. */
+  protected nextLayout(): void {
+    const next = nextGuestLayout(this.shownLayout(), this.columns());
+    this.layout.set(next);
+    const personKey = this.store.author()?.personKey;
+    try {
+      if (personKey) layoutStorage()?.setItem(journalLayoutKey(personKey), next);
+    } catch {
+      // storage full or refused: the layout holds for this visit
+    }
+  }
+
+  /**
+   * The globe (1.234): the guest page with the author's own link, in a new browser tab (the system browser in the app),
+   * so this page stays where it is. The guest page needs the server; offline the author gets a message instead.
+   */
+  protected async openGuestPage(): Promise<void> {
+    if (!this.store.online()) {
+      await (await this.toastController.create({ message: this.store.i18n.guest_page_offline(), duration: 3000, position: 'bottom' })).present();
+      return;
+    }
+    // a browser opens a tab only during the tap itself: open it now, fill it once the link is known
+    const tab = this.store.native() ? undefined : window.open('', '_blank');
+    const url = await this.guestsSheet.guestPageUrl(this.journalKey());
+    if (!url) {
+      tab?.close();
+      return;
+    }
+    if (tab) tab.location.href = url;
+    else await Browser.open({ url });
   }
 
   protected async fly(): Promise<void> {
@@ -291,6 +364,10 @@ export class JournalOverviewPage {
       case 'photoBook':
         if (await openPhotoBookModal(this.modalController, this.journalKey())) this.openBook();
         return;
+      case 'editJournal': return editJournal(this.modalController, this.toastController, this.store, this.journalKey());
+      case 'manageAuthors': return openPeopleModal(this.modalController, this.guestsSheet, this.journalKey(), 'authors');
+      case 'manageGuests': return openPeopleModal(this.modalController, this.guestsSheet, this.journalKey(), 'guests');
+      case 'notifyGuests': return this.guestsSheet.notify(this.journalKey());
     }
   }
 
@@ -320,7 +397,7 @@ export class JournalOverviewPage {
       componentProps: {
         plan: this.store.plan(journalKey), i18n: this.store.i18n,
         geocode: (query: string) => this.geocodeService.geocodeQuiet(query),
-        tiles: this.planPickTiles(journalKey),
+        tiles: pickTiles(this.store, journalKey),
       },
     });
     await modal.present();
@@ -333,16 +410,6 @@ export class JournalOverviewPage {
     }
   }
 
-  /**
-   * The tiles of the plan editor's map picker: the chosen base layer unless it is Google (a MapLibre map cannot draw
-   * the logo and copyright Google requires), else the downloaded tiles, the live swisstopo layer or the world map.
-   */
-  private planPickTiles(journalKey: string): JournalTileSource[] {
-    const options = this.store.baseLayerOptionsFor(journalKey, undefined).filter((o) => o.kind !== 'google');
-    const id = this.store.selectedBaseLayerFor(journalKey, undefined);
-    const chosen = options.find((o) => o.id === id) ?? options.find((o) => o.kind === 'offline') ?? options.find((o) => o.kind === 'live') ?? options[0];
-    return chosen?.sources ?? [];
-  }
 
     protected async newFootprint(): Promise<void> {
     const modal = await this.modalController.create({

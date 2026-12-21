@@ -28,7 +28,8 @@ import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
-import { NoticeTooSoon, previewNotice, sendNotice } from './notify';
+import { NOTICE_BANNER_PARAMS } from './journal-mail';
+import { NoticeTooSoon, previewNotice, renderNotice, sendNotice } from './notify';
 
 import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
@@ -375,8 +376,21 @@ async function storeEmailIfMissing(db: Firestore, tenantId: string, personKey: s
 }
 
 /**
+ * The banner a notice shows instead of the layout's (1.234): a live photo of this journal, cropped from its middle and
+ * signed without expiry — a mail is read days later. Undefined (the layout's banner) for no, a malformed or an unknown key.
+ */
+async function noticeBannerUrl(db: Firestore, journalKey: string, key: unknown): Promise<string | undefined> {
+  if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(key)) return undefined;
+  const image = (await sub(db, journalKey, JournalImageCollection).doc(key).get()).data();
+  const path = image?.['path2048'];
+  if (!image || image['isArchived'] === true || typeof path !== 'string' || path === '') return undefined;
+  return signImgixUrl(IMGIX_PRIVATE_HOST, imgixPrivateToken.value(), path, { ...NOTICE_BANNER_PARAMS });
+}
+
+/**
  * Guests of a journal for its authors (plans 7, 8): links — list, create (or reuse a live one), expiry, revoke;
- * notices — `previewNotice` (what changed since the last notice, the proposed text, who would receive it) and
+ * notices — `previewNotice` (what changed since the last notice, the proposed text, who would receive it), `renderNotice`
+ * (the mail as a guest sees it, with an optional `bannerImageKey`, 1.234) and
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
  * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one);
  * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
@@ -384,7 +398,7 @@ async function storeEmailIfMissing(db: Firestore, tenantId: string, personKey: s
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
  */
 export const manageJournalGuest = onSecureCall('manageJournalGuest',
-  { ...SMALL, timeoutSeconds: 300, enforceAppCheck: true, cors: true },
+  { ...SMALL, timeoutSeconds: 300, enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken] },
   async (request: CallableRequest<unknown>): Promise<Data> => {
     checkAppCheckToken(request as never, 'manageJournalGuest');
     checkAuthentication(request as never, 'manageJournalGuest');
@@ -397,13 +411,18 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     const view = (l: JournalGuestLink) => ({ personKey: l.personKey, url: url(l.linkCode), expiresAt: l.expiresAt ?? '', revokedAt: l.revokedAt ?? '', mutedAt: l.mutedAt ?? '' });
     const ref = privateDoc(db, caller.journalKey, JournalGuestLinksDoc);
     if (action === 'list') return { links: linksOf((await ref.get()).data()).map(view) };
+    if (action === 'renderNotice') {
+      const notice = checkNotice(d['subject'], d['text']);
+      if (!notice) throw new HttpsError('invalid-argument', 'notice');
+      return { html: await renderNotice(caller.tenantId, caller.journalKey, appUrl, notice, await noticeBannerUrl(db, caller.journalKey, d['bannerImageKey'])) };
+    }
     if (action === 'previewNotice' || action === 'sendNotice') {
       const journal = (await db.collection(JournalCollection).doc(caller.journalKey).get()).data() ?? {};
       if (action === 'previewNotice') return { ...(await previewNotice(db, caller.journalKey, journal, caller.tenantId)) };
       const notice = checkNotice(d['subject'], d['text']);
       if (!notice) throw new HttpsError('invalid-argument', 'notice');
       try {
-        return { sent: await sendNotice(db, caller.journalKey, caller.tenantId, notice) };
+        return { sent: await sendNotice(db, caller.journalKey, caller.tenantId, notice, await noticeBannerUrl(db, caller.journalKey, d['bannerImageKey'])) };
       } catch (error) {
         if (error instanceof NoticeTooSoon) throw new HttpsError('resource-exhausted', 'notice-too-soon');
         throw error;

@@ -372,13 +372,15 @@ export class ImagesConfiguration {
     }
   }
 
-  /** picker: one image replaces the list, several are appended — never beyond `max` */
+  /** picker: one image replaces the list, several are appended (none twice) — never beyond `max` */
   private async addPicked(picker: SectionImagePicker): Promise<void> {
-    const picked = await picker.pick(this.kind(), this.multiple());
+    const taken = this.multiple() ? this.images().map((i) => i.label).filter((l) => !!l) : [];
+    const picked = await picker.pick(this.kind(), this.multiple(), taken);
     if (!picked.length) return;
     const max = this.max();
     this.images.update(imgs => {
-      const next = this.multiple() ? [...imgs, ...picked] : picked.slice(0, 1);
+      const labels = new Set(imgs.map((i) => i.label).filter((l) => !!l));
+      const next = this.multiple() ? [...imgs, ...picked.filter((p) => !p.label || !labels.has(p.label))] : picked.slice(0, 1);
       return max === undefined ? next : next.slice(0, max);
     });
   }

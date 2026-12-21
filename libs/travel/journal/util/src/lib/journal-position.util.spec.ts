@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { footprintPosition, routePoints } from './journal-position.util';
+import { footprintPosition, formatCoordinates, mainPhotoPosition, parseCoordinates, routePoints } from './journal-position.util';
 
 describe('journal position', () => {
   it('footprintPosition skips 0,0 and missing GPS', () => {
@@ -32,5 +32,37 @@ describe('journal position', () => {
     expect(footprintPosition([{ latitude: -64.8, longitude: -62.5 }])).toEqual({ latitude: -64.8, longitude: -62.5 });
     expect(footprintPosition([{ latitude: 1, longitude: 1 }, { takenAt: '2027-01-14T09:00:00', latitude: 2, longitude: 2 }]))
       .toEqual({ latitude: 2, longitude: 2 });
+  });
+});
+
+describe('mainPhotoPosition', () => {
+  const photos = new Map([
+    ['hero', { takenAt: '2026-12-02T10:00:00', latitude: 1, longitude: 1 }],
+    ['early', { takenAt: '2026-12-01T10:00:00', latitude: 2, longitude: 2 }],
+    ['nogps', { takenAt: '2026-11-30T10:00:00' }],
+  ]);
+  it('takes the first photo with GPS in section order', () => {
+    expect(mainPhotoPosition(['nogps', 'hero', 'early'], photos)).toEqual({ latitude: 1, longitude: 1 });
+  });
+  it('is undefined without any GPS', () => {
+    expect(mainPhotoPosition(['nogps', 'missing'], photos)).toBeUndefined();
+  });
+});
+
+describe('parseCoordinates', () => {
+  it('reads point, comma and space notations', () => {
+    expect(parseCoordinates('47.2161, 8.7012')).toEqual({ latitude: 47.2161, longitude: 8.7012 });
+    expect(parseCoordinates('47,2161; 8,7012')).toEqual({ latitude: 47.2161, longitude: 8.7012 });
+    expect(parseCoordinates(' -64.8 -62.5 ')).toEqual({ latitude: -64.8, longitude: -62.5 });
+    expect(parseCoordinates('47,8')).toEqual({ latitude: 47, longitude: 8 });
+  });
+  it('refuses text and out-of-range values', () => {
+    expect(parseCoordinates('Neko Harbour')).toBeUndefined();
+    expect(parseCoordinates('95, 8')).toBeUndefined();
+    expect(parseCoordinates('47, 190')).toBeUndefined();
+    expect(parseCoordinates('')).toBeUndefined();
+  });
+  it('round-trips the formatted value', () => {
+    expect(parseCoordinates(formatCoordinates(47.216101, 8.701234))).toEqual({ latitude: 47.2161, longitude: 8.70123 });
   });
 });

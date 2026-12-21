@@ -12,7 +12,7 @@ import { addMapLibreStylesheet, loadMapLibre, rasterStyle } from './journal-mapl
 const STOP_ZOOM = 7;
 
 /**
- * «Position auf der Karte wählen» (1.234): a picker for one planned stop. Tap (or drag the marker) to set the point;
+ * «Position auf der Karte wählen» (1.234): a picker for one planned stop or footprint. Tap (or drag the marker) to set the point;
  * the bar «Übernehmen» dismisses with the {@link PlanPosition} and role 'confirm'. The other stops of the plan are
  * drawn as small rings for orientation. It changes no stored record itself: the plan form takes the position over.
  */
@@ -33,7 +33,7 @@ const STOP_ZOOM = 7;
       <okr-change-confirmation [i18n]="changeConfirmationI18n()" [showCancel]="changed()" (cancelClicked)="reset()" (saveClicked)="save()" />
     }
     <ion-content class="ion-no-padding">
-      <p class="hint" role="status">{{ i18n().plan_pick_hint() }}</p>
+      <p class="hint" role="status">{{ hint() || i18n().plan_pick_hint() }}</p>
       <div #map class="map"></div>
     </ion-content>
   `,
@@ -47,7 +47,9 @@ export class JournalPositionPickModal implements AfterViewInit, OnDestroy {
   /** the stop's current position; undefined for a stop added without the search */
   public readonly position = input<PlanPosition | undefined>(undefined);
   public readonly placeName = input('');
-  /** the other stops of the plan, for orientation */
+  /** the line over the map; '' = the plan stop's («wo der Halt liegt») */
+  public readonly hint = input('');
+  /** the other stops of the plan (or footprints), for orientation */
   public readonly others = input<PlanPosition[]>([]);
 
   private readonly mapRef = viewChild.required<ElementRef<HTMLElement>>('map');

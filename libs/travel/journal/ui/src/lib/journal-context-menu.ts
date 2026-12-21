@@ -17,6 +17,8 @@ import { JournalI18n, JournalMenuAction, JournalMenuItem } from '@okr/travel-jou
     @media (prefers-color-scheme: dark) { ion-icon { color: var(--ion-color-white); } }
     ion-item-divider.separator { min-height: 2px; --padding-start: 0; --inner-padding-end: 0;
       --background: var(--ion-color-step-150, #d7d8da); }
+    .group { padding: 10px 16px 2px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+      color: var(--ion-color-medium); }
   `],
   template: `
     <ion-content>
@@ -24,6 +26,8 @@ import { JournalI18n, JournalMenuAction, JournalMenuItem } from '@okr/travel-jou
         @for (item of items(); track $index) {
           @if (item.action === 'divider') {
             <ion-item-divider class="separator" />
+          } @else if (item.action === 'group') {
+            <div class="group">{{ i18n()[item.label]() }}</div>
           } @else {
             <okr-multi-avatar [icon]="item.icon" [label]="i18n()[item.label]()" (click)="select(item.action)" />
           }

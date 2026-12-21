@@ -6,7 +6,7 @@ vi.mock('../srv/sentry', () => ({ reportToSentry: vi.fn(async () => undefined) }
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 import { EmailTemplateError, RenderEmailRequest } from '../email/render-email';
-import { frameWith, journalLayoutKeys, journalMailFrame } from './journal-mail';
+import { bannerUrlOf, frameWith, journalLayoutKeys, journalMailFrame, withBanner } from './journal-mail';
 
 const layoutHtml = (req: RenderEmailRequest) => `<html><td>${req.body}</td><footer>${req.layout}</footer></html>`;
 
@@ -40,5 +40,39 @@ describe('journal mail layout', () => {
 
     const broken = vi.fn(async () => { throw new Error('firestore down'); });
     expect((await journalMailFrame('bkg', 'j1', broken))('<p>C</p>')).toBe('<p>C</p>');
+  });
+
+  describe('notice banner', () => {
+    const OLD = 'https://img.example/banner.jpg?w=1200&amp;h=406';
+    const layout = `<td class="journal-banner" background="${OLD}" bgcolor="#dbe6ef" style="background-image:url('${OLD}');"><v:fill src="${OLD}" /></td>`;
+    const NEW = 'https://p.imgix.net/j/1.jpg?w=1200&h=406&fit=crop&auto=format&s=abc';
+
+    it('finds the banner of the journal layout', () => {
+      expect(bannerUrlOf(layout)).toBe(OLD);
+      expect(bannerUrlOf('<td class="other" background="x">')).toBeUndefined();
+    });
+
+    it('replaces every use of the old banner, ampersands escaped', () => {
+      const out = withBanner(layout, NEW);
+      expect(out).not.toContain(OLD);
+      expect(out.split('https://p.imgix.net/j/1.jpg?w=1200&amp;h=406&amp;fit=crop&amp;auto=format&amp;s=abc')).toHaveLength(4);
+    });
+
+    it('keeps the layout without a banner choice or without a banner cell', () => {
+      expect(withBanner(layout, undefined)).toBe(layout);
+      expect(withBanner('<p>plain</p>', NEW)).toBe('<p>plain</p>');
+    });
+
+    it('cannot break out of the attribute or the CSS url', () => {
+      expect(withBanner(layout, 'https://x/a.jpg" onload="y')).not.toContain('" onload');
+      expect(withBanner(layout, "https://x/a.jpg') ; x:url('y")).not.toContain("x:url('");
+    });
+
+    it('frames the content in the layout with the chosen banner', async () => {
+      const render = vi.fn(async (req: RenderEmailRequest) => ({ subject: '', text: '', html: `${layout}<div>${req.body}</div>` }));
+      const frame = await journalMailFrame('bkg', 'j1', render, NEW);
+      expect(frame('<p>Hallo</p>')).toContain('<div><p>Hallo</p></div>');
+      expect(frame('<p>Hallo</p>')).not.toContain(OLD);
+    });
   });
 });

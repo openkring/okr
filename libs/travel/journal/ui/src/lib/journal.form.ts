@@ -29,12 +29,12 @@ import { BookCoverChoice } from './journal-book-settings.form';
           <ion-card-content class="ion-no-padding">
             <ion-grid>
               <ion-row>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
                     [autofocus]="true" [maxLength]="titleMax" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
                 </ion-col>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-text-input [i18n]="subTitleI18n()" [value]="subTitle()" (valueChange)="onFieldChange('subTitle', $event)"
                     [maxLength]="subTitleMax" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="subTitleErrors()" />
@@ -59,12 +59,12 @@ import { BookCoverChoice } from './journal-book-settings.form';
             </div>
             <ion-grid>
               <ion-row>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-text-input [i18n]="coverLabelI18n()" [value]="coverLabel()" (valueChange)="onFieldChange('coverLabel', $event)"
                     [maxLength]="labelMax" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="coverLabelErrors()" />
                 </ion-col>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-text-input [i18n]="lastPageLabelI18n()" [value]="lastPageLabel()" (valueChange)="onFieldChange('lastPageLabel', $event)"
                     [maxLength]="labelMax" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="lastPageLabelErrors()" />

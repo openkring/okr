@@ -8,9 +8,9 @@ import {
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { createActionSheetButton, createActionSheetOptions, okrPrompt } from '@okr/shared-util-angular';
 import { registerBundledIcons } from '@okr/shared-util-core';
-import { JournalEditModal } from '@okr/travel-journal-ui';
-import { JournalFormModel, journalFormOf, journalPatch, JournalListAction, journalListMenu, journalListSheet, JournalWriteSlow } from '@okr/travel-journal-util';
+import { JournalListAction, journalListMenu, journalListSheet, JournalWriteSlow } from '@okr/travel-journal-util';
 import { continueWhenSlow, showJournalError } from './journal-errors';
+import { editJournal } from './journal-edit-open';
 import { openJournalInfo } from './journal-info';
 import { JournalGuestsSheet } from './journal-guests';
 import { openJournalMenu } from './journal-menu-open';
@@ -131,24 +131,12 @@ export class JournalListPage {
     const { data } = await sheet.onDidDismiss<{ action: string }>();
     switch (data?.action) {
       case 'journal.open': return this.open(journalKey);
-      case 'journal.edit': return this.edit(journalKey);
+      case 'journal.edit': return editJournal(this.modalController, this.toastController, this.store, journalKey);
       case 'journal.authors': return openPeopleModal(this.modalController, this.guestsSheet, journalKey, 'authors');
       case 'journal.guests': return openPeopleModal(this.modalController, this.guestsSheet, journalKey, 'guests');
       case 'journal.notice': return this.guestsSheet.notify(journalKey);
       case 'journal.delete': return this.confirmDelete(journalKey);
     }
-  }
-
-  /** «Reisetagebuch ändern»: title, subtitle, cover photo and labels in one modal (spec 1.154). */
-  private async edit(journalKey: string): Promise<void> {
-    const current = this.store.journals().find((j) => j.key === journalKey);
-    if (!current) return;
-    const covers = this.store.coverChoices(journalKey);
-    const modal = await this.modalController.create({ component: JournalEditModal, componentProps: { journal: journalFormOf(current), covers } });
-    await modal.present();
-    const { data, role } = await modal.onWillDismiss<JournalFormModel>();
-    if (role !== 'confirm' || !data) return;
-    await this.run(() => this.store.updateJournal(journalKey, journalPatch(data, current)));
   }
 
   private async confirmDelete(journalKey: string): Promise<void> {

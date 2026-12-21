@@ -261,6 +261,10 @@
     "empty": "Nothing published yet – check back soon.",
     "hello": "Hello {name}, nice to have you along.",
     "layout": "Change layout",
+    "prev": "Previous footprint",
+    "next": "Next footprint",
+    "page_open": "See it as your guests do",
+    "page_offline": "The guest view comes from the server. Open it again when you are online.",
     "now": "now: {place} · day {day}",
     "now_place": "now: {place}",
     "whole_trip": "Whole trip · {count} footprints · {planned} planned",
@@ -286,7 +290,13 @@
     "send": "Send",
     "sent": "Message sent to {count} guests.",
     "offline": "You can only send messages to guests with an Internet connection.",
-    "too_soon": "The last message went out only a few minutes ago. Try again in a few minutes."
+    "too_soon": "The last message went out only a few minutes ago. Try again in a few minutes.",
+    "banner_label": "Banner image",
+    "banner_default": "The banner of the template",
+    "banner_choose": "Choose photo",
+    "banner_reset": "Use template",
+    "preview": "Show preview",
+    "preview_title": "This is how the email looks"
   },
   "write_slow": "The connection is slow. Your change will be sent as soon as possible – keep the page open.",
   "transport": {
@@ -436,9 +446,10 @@
     "edit_on": "Edit",
     "edit_off": "Finish editing",
     "add_section": "Add section",
-    "edit_footprint": "Edit footprint",
+    "edit_footprint": "Configure footprint",
     "delete_footprint": "Delete footprint",
-    "sort_sections": "Sort sections"
+    "sort_sections": "Sort sections",
+    "set_position": "Set position"
   },
   "photo_sync": {
     "title": "Sync photos",
@@ -516,6 +527,10 @@
   },
   "picker": {
     "photos": "Choose photos",
+    "filter_all": "All",
+    "filter_used": "Used",
+    "filter_unused": "Not used",
+    "taken": "Already in this section",
     "videos": "Choose videos",
     "new_photos": "New photos",
     "new_videos": "New videos",
@@ -595,5 +610,17 @@
     "pick_title": "Choose position",
     "pick_hint": "Tap the map where the stop is, or drag the marker.",
     "pick_apply": "Apply"
+  },
+  "position": {
+    "title": "Where is this footprint?",
+    "photo": "From the main photo",
+    "location": "Existing place",
+    "location_offline": "Existing place (online only)",
+    "coordinates": "Enter coordinates",
+    "coordinates_ph": "Latitude, longitude – e.g. 47.21610, 8.70120",
+    "map": "Tap on the map",
+    "map_hint": "Tap the map where the footprint is, or drag the marker.",
+    "no_photo": "None of the photos of this footprint has a position.",
+    "invalid": "These are not valid coordinates. Like this: 47.21610, 8.70120"
   }
 }

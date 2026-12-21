@@ -161,6 +161,8 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
                 [i18n]="i18n()"
                 [showAdvanced]="false"
                 [showLayout]="false"
+                [hiddenFeatures]="journalTextHidden"
+                [emoji]="true"
               />
             }
             <!-- the «Bilder» card: Auswahl (journal picker) and Layout (layout picker, caption); no Styles (decision 8) -->
@@ -875,6 +877,8 @@ export class SectionForm {
    * the text and the properties of journalModeSectionFields); photos and clips come from SECTION_IMAGE_PICKER.
    */
   public readonly journalMode = input(false);
+  /** the journal's article text: no image by url in the text (photos come from the journal picker, 1.234) */
+  protected readonly journalTextHidden = ['image'] as const;
   /** contact section: the chosen organization and person, resolved from the address book by the feature layer */
   public readonly contactDetails = input<ContactDetails>({});
   /** list section: the name of the configured group, resolved by the host from the group directory; '' = unknown */

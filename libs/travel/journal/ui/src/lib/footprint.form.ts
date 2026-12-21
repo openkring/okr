@@ -24,12 +24,12 @@ import { FootprintFormModel, footprintValidations, JournalI18n, transportLabelsO
           <ion-card-content class="ion-no-padding">
             <ion-grid>
               <ion-row>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
                     [autofocus]="true" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
                 </ion-col>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-text-input [i18n]="placeI18n()" [value]="placeName()" (valueChange)="onFieldChange('placeName', $event)"
                     [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="placeErrors()" />

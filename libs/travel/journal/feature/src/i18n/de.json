@@ -261,6 +261,10 @@
     "empty": "Noch ist nichts veröffentlicht – schau bald wieder vorbei.",
     "hello": "Hallo {name}, schön, dass du mitreist.",
     "layout": "Ansicht wechseln",
+    "prev": "Vorheriger Footprint",
+    "next": "Nächster Footprint",
+    "page_open": "So sehen es deine Gäste",
+    "page_offline": "Die Gästeansicht kommt vom Server. Öffne sie wieder, wenn du Internet hast.",
     "now": "jetzt: {place} · Tag {day}",
     "now_place": "jetzt: {place}",
     "whole_trip": "Ganze Reise · {count} Footprints · {planned} geplant",
@@ -286,7 +290,13 @@
     "send": "Senden",
     "sent": "Nachricht an {count} Gäste gesendet.",
     "offline": "Nachrichten an Gäste sendest du nur mit Internet.",
-    "too_soon": "Die letzte Nachricht ist erst wenige Minuten her. Versuch es in ein paar Minuten nochmals."
+    "too_soon": "Die letzte Nachricht ist erst wenige Minuten her. Versuch es in ein paar Minuten nochmals.",
+    "banner_label": "Bannerbild",
+    "banner_default": "Das Bannerbild der Vorlage",
+    "banner_choose": "Foto wählen",
+    "banner_reset": "Vorlage verwenden",
+    "preview": "Vorschau zeigen",
+    "preview_title": "So sieht die E-Mail aus"
   },
   "write_slow": "Die Verbindung ist langsam. Deine Änderung wird gesendet, sobald es geht – lass die Seite offen.",
   "transport": {
@@ -436,9 +446,10 @@
     "edit_on": "Bearbeiten",
     "edit_off": "Bearbeiten beenden",
     "add_section": "Sektion hinzufügen",
-    "edit_footprint": "Footprint bearbeiten",
+    "edit_footprint": "Footprint konfigurieren",
     "delete_footprint": "Footprint löschen",
-    "sort_sections": "Sektionen sortieren"
+    "sort_sections": "Sektionen sortieren",
+    "set_position": "Position festlegen"
   },
   "photo_sync": {
     "title": "Fotos synchronisieren",
@@ -516,6 +527,10 @@
   },
   "picker": {
     "photos": "Fotos wählen",
+    "filter_all": "Alle",
+    "filter_used": "Verwendet",
+    "filter_unused": "Nicht verwendet",
+    "taken": "Schon in dieser Sektion",
     "videos": "Videos wählen",
     "new_photos": "Neue Fotos",
     "new_videos": "Neue Videos",
@@ -595,5 +610,17 @@
     "pick_title": "Position wählen",
     "pick_hint": "Tippe auf die Karte, wo der Halt liegt, oder verschiebe die Markierung.",
     "pick_apply": "Übernehmen"
+  },
+  "position": {
+    "title": "Wo liegt dieser Footprint?",
+    "photo": "Vom Hauptfoto",
+    "location": "Bestehender Ort",
+    "location_offline": "Bestehender Ort (nur mit Internet)",
+    "coordinates": "Koordinaten eingeben",
+    "coordinates_ph": "Breite, Länge – z. B. 47.21610, 8.70120",
+    "map": "Auf der Karte tippen",
+    "map_hint": "Tippe auf die Karte, wo der Footprint liegt, oder verschiebe die Markierung.",
+    "no_photo": "Keines der Fotos dieses Footprints hat eine Position.",
+    "invalid": "Das sind keine gültigen Koordinaten. So geht es: 47.21610, 8.70120"
   }
 }

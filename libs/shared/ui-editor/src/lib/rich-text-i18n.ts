@@ -31,6 +31,7 @@ export const RICH_TEXT_I18N_KEYS = {
   outdent: PFX + 'toolbar.outdent',
   link: PFX + 'toolbar.link',
   image: PFX + 'toolbar.image',
+  emoji: PFX + 'toolbar.emoji',
   taskList: PFX + 'toolbar.taskList',
   placeholder: PFX + 'editor.placeholder',
   loading: PFX + 'editor.loading',

@@ -9,6 +9,7 @@
     "@angular/core": "*",
     "@angular/router": "*",
     "@capacitor/app": "*",
+    "@capacitor/browser": "*",
     "@capacitor/core": "*",
     "@capacitor/filesystem": "*",
     "@capacitor/network": "*",

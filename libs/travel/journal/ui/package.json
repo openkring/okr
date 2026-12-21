@@ -9,6 +9,7 @@
     "tslib": "^2.8.1",
     "@angular/core": "*",
     "@angular/forms": "*",
+    "@angular/platform-browser": "*",
     "@ionic/angular": "*",
     "@okr/shared-constants": "*",
     "@okr/shared-i18n": "*",

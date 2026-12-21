@@ -14,6 +14,26 @@ export function journalLayoutKeys(journalKey: string, tenantId: string): string[
   return [`${JournalLayoutKey}-${journalKey}_${tenantId}`, `${JournalLayoutKey}_${tenantId}`];
 }
 
+/**
+ * A notice's own banner (1.234): imgix crops the author's photo to the layout's banner (600 × 203, twice for sharp
+ * screens) from its middle, so a photo of any shape fills it without white edges.
+ */
+export const NOTICE_BANNER_PARAMS = { w: 1200, h: 406, fit: 'crop', auto: 'format' } as const;
+
+/** The banner url of a rendered journal layout: the `background` of its `journal-banner` cell; undefined without one. */
+export function bannerUrlOf(html: string): string | undefined {
+  const match = /<td\b[^>]*\bclass="journal-banner"[^>]*\bbackground="([^"]+)"/.exec(html);
+  return match?.[1] || undefined;
+}
+
+/** The layout with another banner: every use of the old url (cell, CSS, Outlook's VML) is replaced; unchanged without one. */
+export function withBanner(html: string, bannerUrl: string | undefined): string {
+  const old = bannerUrlOf(html);
+  if (!old || !bannerUrl) return html;
+  const safe = bannerUrl.replace(/&(?!amp;)/g, '&amp;').replace(/["'<>()\s]/g, '');
+  return html.split(old).join(safe);
+}
+
 /** Wraps the mail's own HTML in the rendered frame; the content replaces the token once (a `$` in it stays literal). */
 export function frameWith(frameHtml: string, token: string): ((content: string) => string) | undefined {
   return frameHtml.split(token).length === 2 ? (content) => frameHtml.replace(token, () => content) : undefined;
@@ -28,11 +48,12 @@ export async function journalMailFrame(
   tenantId: string,
   journalKey: string,
   render: (req: RenderEmailRequest) => Promise<RenderedEmail> = renderEmail,
+  bannerUrl?: string,
 ): Promise<(content: string) => string> {
   const token = `journal-content-${randomUUID()}`;
   for (const layout of journalLayoutKeys(journalKey, tenantId)) {
     try {
-      const frame = frameWith((await render({ tenantId, layout, body: token })).html, token);
+      const frame = frameWith(withBanner((await render({ tenantId, layout, body: token })).html, bannerUrl), token);
       if (frame) return frame;
     } catch (error) {
       // no such layout is the normal case; anything else is worth a look, but the mail still goes out

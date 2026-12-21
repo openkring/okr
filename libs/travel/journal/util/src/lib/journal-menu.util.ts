@@ -9,13 +9,16 @@ import { JournalSectionType } from './journal-section.util';
 export type JournalMenuAction =
   | 'newJournal' | 'photoSync'
   | 'flyover' | 'map3d' | 'plan' | 'newFootprint' | 'recordTrack' | 'offlineMaps' | 'photoBook'
-  | 'toggleEditMode' | 'addSection' | 'sortSections' | 'editFootprint' | 'deleteFootprint';
+  | 'toggleEditMode' | 'addSection' | 'sortSections' | 'editFootprint' | 'setPosition' | 'deleteFootprint'
+  | 'editJournal' | 'manageAuthors' | 'manageGuests' | 'notifyGuests';
 
 export type JournalSectionAction = 'section.edit' | 'section.delete';
 
 export type JournalMenuItem =
   | { action: JournalMenuAction; label: keyof typeof JOURNAL_I18N_KEYS; icon: string; destructive?: boolean }
-  | { action: 'divider' };
+  | { action: 'divider' }
+  /** a group's title, not tappable (as the journal-row ActionSheet groups its entries) */
+  | { action: 'group'; label: keyof typeof JOURNAL_I18N_KEYS };
 
 const DIVIDER: JournalMenuItem = { action: 'divider' };
 
@@ -48,22 +51,30 @@ export function journalOverviewMenu(ctx: { native: boolean; canWrite: boolean; h
   const manage: JournalMenuItem[] = [];
   if (nativeWrite) manage.push({ action: 'offlineMaps', label: 'menu_offline_maps', icon: 'map' });
   manage.push({ action: 'photoBook', label: 'menu_photo_book', icon: 'book' });
-  // the browser lists its few entries without a divider
-  return ctx.native ? grouped(work, manage) : [...work, ...manage];
+  // the journal, its authors and its guests: the entries of the journal-row ActionSheet on the list (1.234)
+  const journal: JournalMenuItem[] = ctx.canWrite ? [
+    { action: 'editJournal', label: 'list_edit', icon: 'edit' },
+    { action: 'group', label: 'list_group_authors' },
+    { action: 'manageAuthors', label: 'list_manage', icon: 'person-add' },
+    { action: 'group', label: 'list_group_guests' },
+    { action: 'manageGuests', label: 'list_manage', icon: 'people' },
+    { action: 'notifyGuests', label: 'list_notify', icon: 'send' },
+  ] : [];
+  // the browser lists its few entries without a divider; the journal entries keep theirs
+  return ctx.native ? grouped(work, manage, journal) : grouped([...work, ...manage], journal);
 }
 
 export function footprintMenu(ctx: { native: boolean; canWrite: boolean; editMode: boolean }): JournalMenuItem[] {
   if (!ctx.canWrite) return [];
+  // «Footprint konfigurieren» first (1.234), then the sections, then the delete
   return grouped(
+    [{ action: 'editFootprint', label: 'menu_edit_footprint', icon: 'settings' }, { action: 'setPosition', label: 'menu_set_position', icon: 'navigate' }],
     [
       { action: 'toggleEditMode', label: ctx.editMode ? 'menu_edit_off' : 'menu_edit_on', icon: 'edit' },
       { action: 'addSection', label: 'menu_add_section', icon: 'add' },
       { action: 'sortSections', label: 'menu_sort_sections', icon: 'sync-circle' },
     ],
-    [
-      { action: 'editFootprint', label: 'menu_edit_footprint', icon: 'edit' },
-      { action: 'deleteFootprint', label: 'menu_delete_footprint', icon: 'trash', destructive: true },
-    ],
+    [{ action: 'deleteFootprint', label: 'menu_delete_footprint', icon: 'trash', destructive: true }],
   );
 }
 

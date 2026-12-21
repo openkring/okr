@@ -1,14 +1,12 @@
 import { Component, computed, DestroyRef, effect, inject, Injector, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import {
-  ActionSheetController, IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonTitle, IonToolbar,
+  ActionSheetController, AlertController, IonBackButton, IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonTitle, IonToolbar,
   ModalController, PopoverController, ToastController,
 } from '@ionic/angular';
 
 import type { HeroOverlayText } from '@okr/cms-section-util';
-import { COMMENT_LIST_I18N_KEYS, CommentListI18n } from '@okr/comment-util';
-import { AppStore } from '@okr/shared-feature';
-import { I18nService } from '@okr/shared-i18n';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { showImageSlider } from '@okr/shared-ui';
 import { fill, registerBundledIcons } from '@okr/shared-util-core';
 import { FootprintEditModal, JournalFeedbackAction, JournalSectionSortModal, SortableSection, VideoClip } from '@okr/travel-journal-ui';
@@ -16,20 +14,18 @@ import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-u
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { CategoryItemModel, CategoryListModel, IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel, UserModel } from '@okr/shared-models';
 import {
-  addableSectionTypes, Bbox, boundsOf, feedbackOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, plannedStopChoices, htmlToPlainText,
-  imageTitle, ImageView, journalMapData, parentKeyOf, sectionTrackKey, trackPointsOf, trackSummary, trackTileSources,
+  addableSectionTypes, Bbox, boundsOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, plannedStopChoices, htmlToPlainText,
+  ImageView, journalMapData, sectionTrackKey, trackPointsOf, trackSummary, trackTileSources,
   isJournalSectionType, JournalSectionType, lostValueText, photoFileName, sectionActions, sectionModelOf, SectionView, sortByOrder,
   travelStartDate, weatherLine,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
 
-import {
-  FeedbackReaction, FeedbackText, FeedbackThread, IMAGE_ACTION, ImageThread, imageBadgesOf, imageParentKey, JournalFeedback, openImageSheet,
-  sectionImages, toggledReaction,
-} from './journal-feedback';
+import { IMAGE_ACTION, openImageSheet, sectionImages } from './journal-feedback';
 import { JournalFileUrlService } from './journal-file-url.service';
 import { showJournalError } from './journal-errors';
 import { openJournalMenu } from './journal-menu-open';
+import { chooseFootprintPosition } from './journal-position-open';
 import { JOURNAL_ICONS } from './journal-icons';
 import { routeBaseLayers } from './journal-base-layers';
 import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectionTrack, JournalTrackPhoto } from './journal-section';
@@ -45,17 +41,17 @@ interface StorySection {
   overlayText: HeroOverlayText | undefined; // the leading hero only
   lead: boolean; // the leading hero: it carries the footprint's lines, so the plain title is not shown
   missing: number; // browser: photos signed but not in the bucket yet (still drafts on the iPad)
-  feedback: SectionFeedback; // the switches in effect (a hero: all off)
-  thread: FeedbackThread; // the section's own reactions and comments
   images: ImageConfig[]; // article, album: the images shown, urls resolved
-  badges: Record<string, string>; // per image label: «❤ n · 💬 n»
-  image: ImageThread | undefined; // the image whose comments are open under the section
   map: JournalSectionMap | undefined; // a map section, resolved
   track: JournalSectionTrack | undefined; // a track section, resolved
 }
 
-/** The image whose comments the author opened from its sheet. */
-interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
+/**
+ * Reactions and comments are the guests' (1.234): the footprint edit page shows neither, and the image sheet offers
+ * the slider and the section's actions only. The guest page shows them.
+ */
+const NO_FEEDBACK: SectionFeedback = { comments: false, reactions: false, imageComments: false, imageReactions: false };
+const NO_THREAD = { parentKey: '', reactions: [], comments: [] };
 
 /** The CMS i18n of the section types (card-select builds `<i18n>.<type>.label`). */
 const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
@@ -74,7 +70,7 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
 @Component({
   selector: 'okr-journal-story-page',
   imports: [
-    JournalSection, JournalFeedback,
+    JournalSection,
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonFooter, IonButton, IonIcon, SvgIconPipe,
   ],
   styles: [`
@@ -134,16 +130,11 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
           }
           <div class="section" [class.editable]="editMode() && canEdit()" (click)="tapSection(item.view)">
             <okr-journal-section [section]="item.section" [clips]="item.clips" [overlayText]="item.overlayText" [chipIcon]="weatherChipIcon()"
-              [editMode]="editMode()" [notLoaded]="store.i18n.video_not_loaded()" [imageBadges]="item.badges"
-              [emitImageClicks]="item.feedback.imageComments || item.feedback.imageReactions" (imageSelected)="tapImage(item, $event)"
+              [editMode]="editMode()" [notLoaded]="store.i18n.video_not_loaded()"
+              [emitImageClicks]="item.images.length > 0" (imageSelected)="tapImage(item, $event)"
               [map]="item.map" [track]="item.track" [mapI18n]="mapI18n()" [googleAttributionFetch]="googleFetch"
               (baseLayerSelected)="store.selectBaseLayer($event)" (googleTileError)="store.renewGoogle($event)" />
           </div>
-          @if (item.feedback.comments || item.feedback.reactions || item.image) {
-            <okr-journal-feedback [section]="item.thread" [feedback]="item.feedback" [image]="item.image" [canWrite]="canEdit()" [busy]="sending()"
-              [i18n]="store.i18n" [commentI18n]="commentI18n" (reacted)="react($event)" (commented)="comment($event)"
-              (deleted)="deleteComment($event)" (imageClosed)="openImage.set(undefined)" />
-          }
           @if (item.missing > 0) {
             <p class="note">{{ onIpad(item.missing) }}</p>
           }
@@ -170,14 +161,13 @@ export class JournalStoryPage {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly toastController = inject(ToastController);
   private readonly popoverController = inject(PopoverController);
+  private readonly alertController = inject(AlertController);
+  private readonly modelSelectService = inject(ModelSelectService);
 
   public readonly journalKey = input.required<string>();
   public readonly footprintKey = input.required<string>();
 
   protected readonly editMode = signal(false);
-  protected readonly commentI18n = inject(I18nService).translateAll(COMMENT_LIST_I18N_KEYS) as CommentListI18n;
-  protected readonly openImage = signal<OpenImage | undefined>(undefined);
-  protected readonly sending = signal(false);
   protected readonly menuItems = computed(() => footprintMenu({ native: this.store.native(), canWrite: this.store.canWrite(), editMode: this.editMode() }));
 
   protected async act(action: Promise<unknown>): Promise<void> {
@@ -215,29 +205,18 @@ export class JournalStoryPage {
     const rest = sortByOrder(fp.sections.filter((s) => s !== lead).map((s) => ({ ...s, okey: s.key })));
     const overlay = lead ? footprintOverlayText(fp, this.startDate(), (day) => fill(this.store.i18n.hero_day(), { day })) : undefined;
     const editMode = this.editMode();
-    const open = this.openImage();
     return [...(lead ? [lead] : []), ...rest].map((view) => {
       const model = sectionModelOf(view, tenantId);
       const isLead = view === lead;
       const resolved = this.resolved(isLead ? filledHero(model, fp) : model, images);
-      const feedback = feedbackOf(model);
-      const shown = feedback.imageComments || feedback.imageReactions ? sectionImages(resolved.section) : [];
-      const image = open?.sectionKey === view.key && shown.some((i) => i.label === open.image.label)
-        ? { ...this.thread(imageParentKey(open.image)), title: this.imageName(open.image, open.index) } : undefined;
+      const shown = view.type === 'article' || view.type === 'album' ? sectionImages(resolved.section) : [];
       return {
-        ...resolved, view, overlayText: isLead ? overlay : undefined, lead: isLead, feedback, images: shown, image,
+        ...resolved, view, overlayText: isLead ? overlay : undefined, lead: isLead, images: shown,
         map: view.type === 'map' ? this.mapOf(model, fp) : undefined,
         track: view.type === 'track' ? this.trackOf(view, images) : undefined,
-        thread: this.thread(parentKeyOf({ kind: 'section', id: view.key })),
-        badges: imageBadgesOf(shown, feedback, (i) => this.thread(imageParentKey(i))),
       };
     }).filter((item) => !item.lead || editMode || heroHasCover(item.section));
   });
-
-  /** The reactions and comments of a section or image, from the journal's log (offline too). */
-  private thread(parentKey: string): FeedbackThread {
-    return { parentKey, reactions: this.store.feedbackReactions(parentKey), comments: this.store.feedbackComments(parentKey) };
-  }
 
   /** The texts of the map and track sections. */
   protected readonly mapI18n = computed<JournalSectionMapI18n>(() => {
@@ -293,10 +272,6 @@ export class JournalStoryPage {
     const options = this.store.baseLayerOptionsFor(this.journalKey(), bbox);
     const tiles = trackTileSources(options, this.store.selectedBaseLayerFor(this.journalKey(), bbox), this.store.online());
     return { track, summary: trackSummary(track, this.store.i18n.track_untitled()), photos, ...(tiles ? { tiles } : {}) };
-  }
-
-  private imageName(image: ImageConfig, index: number): string {
-    return imageTitle(image, index, (n) => fill(this.store.i18n.image_photo(), { n }));
   }
 
   private readonly index = computed(() => this.footprints().findIndex((f) => f.key === this.footprintKey()));
@@ -435,6 +410,7 @@ export class JournalStoryPage {
       case 'addSection': return this.exclusive(() => this.addSection());
       case 'sortSections': return this.exclusive(() => this.sortSections());
       case 'editFootprint': return this.editFootprint();
+      case 'setPosition': return this.setPosition();
       case 'deleteFootprint': return this.confirmDeleteFootprint();
     }
   }
@@ -537,32 +513,9 @@ export class JournalStoryPage {
     return undefined;
   }
 
-  /** A reaction chip, «＋» or the quick row: the author's reaction on, or back off. */
-  protected react(reaction: FeedbackReaction): void {
-    void this.run(() => this.store.toggleReaction(reaction.parentKey, this.footprintKey(), reaction.emoji));
-  }
-
-  protected async comment(comment: FeedbackText): Promise<void> {
-    this.sending.set(true);
-    let succeeded = false;
-    try {
-      await this.run(async () => {
-        await this.store.addComment(comment.parentKey, this.footprintKey(), comment.text);
-        succeeded = true;
-      });
-    } finally {
-      this.sending.set(false);
-      comment.done(succeeded); // a failed comment keeps the author's text in the composer
-    }
-  }
-
-  protected deleteComment(commentKey: string): void {
-    void this.run(() => this.store.archiveComment(commentKey));
-  }
-
   /**
    * A tap on an image of an article or album (outside edit mode; in edit mode the tap opens the section's sheet):
-   * the image's sheet, with the section's edit actions for authors (spec 1.154 §7).
+   * the image's sheet — the slider and, for authors, the section's edit actions (spec 1.154 §7; no feedback here, 1.234).
    */
   protected tapImage(item: StorySection, image: ImageConfig): void {
     void this.exclusive(() => this.imageSheet(item, image));
@@ -578,12 +531,10 @@ export class JournalStoryPage {
     };
     const extra: JournalFeedbackAction[] = sectionActions({ type: opened.type, editable: this.canEdit() })
       .map((a) => ({ id: a, label: texts[a][0], icon: texts[a][1], danger: a === 'section.delete' }));
-    const thread = this.thread(imageParentKey(image));
-    const choice = await openImageSheet(this.modalController, this.toastController, i18n, { image, index, feedback: item.feedback, thread, canWrite: this.canEdit(), extra });
-    if (choice?.kind === 'react') return this.react(toggledReaction(thread.parentKey, thread.reactions, choice.emoji));
-    switch (choice?.id) {
-      case IMAGE_ACTION.comment:
-      case IMAGE_ACTION.comments: return this.openImage.set({ sectionKey: opened.key, image, index });
+    const choice = await openImageSheet(this.modalController, this.toastController, i18n, { image, index, feedback: NO_FEEDBACK, thread: NO_THREAD, canWrite: this.canEdit(), extra });
+    // no reactions here (feedback lives on the guest page): only the sheet's actions come back
+    if (choice?.kind !== 'action') return;
+    switch (choice.id) {
       case IMAGE_ACTION.slider: return showImageSlider(this.modalController, item.images, { ...IMAGE_STYLE_SHAPE }, index);
       case 'section.edit':
       case 'section.delete': {
@@ -673,6 +624,18 @@ export class JournalStoryPage {
         const { data, role } = await modal.onWillDismiss<FootprintFormModel>();
         if (role === 'confirm' && data) await this.run(() => this.store.saveFootprintForm(fp.key, data, fp));
       });
+    });
+  }
+
+  /** «Position festlegen» (1.234): main photo, existing place, coordinates or a tap on the map. */
+  protected setPosition(): Promise<void> {
+    return this.exclusive(async () => {
+      const fp = this.footprint();
+      if (!fp) return;
+      await chooseFootprintPosition({
+        actionSheet: this.actionSheetController, alert: this.alertController, modal: this.modalController,
+        toast: this.toastController, modelSelect: this.modelSelectService,
+      }, this.store, fp);
     });
   }
 

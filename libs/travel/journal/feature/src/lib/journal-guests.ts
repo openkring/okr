@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { EnvironmentInjector, inject, Injectable, runInInjectionContext } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { Network } from '@capacitor/network';
 import { Share } from '@capacitor/share';
@@ -10,10 +10,11 @@ import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { copyToClipboardDeferred, okrPrompt } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { GuestLinkView, guestErrorOf, InviteUnlistedError, JournalGuestService } from '@okr/travel-journal-data-access';
-import { JournalGuestName, JournalGuestNameModal, NoticeModal } from '@okr/travel-journal-ui';
-import { GuestName, isEmailShape, journalPersonRows, JournalPersonRow, NoticeFormModel, reconciledGuest, splitGuestLinksWithoutRow } from '@okr/travel-journal-util';
+import { JournalGuestName, JournalGuestNameModal, NoticeBannerChoice, NoticeModal } from '@okr/travel-journal-ui';
+import { GuestName, isEmailShape, journalPersonRows, JournalPersonRow, NoticeToSend, reconciledGuest, splitGuestLinksWithoutRow } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
+import { JournalSectionPicker } from './journal-section-picker';
 import { JournalStore } from './journal.store';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -48,6 +49,7 @@ export class JournalGuestsSheet {
   private readonly modalController = inject(ModalController);
   private readonly alertController = inject(AlertController);
   private readonly appStore = inject(AppStore);
+  private readonly injector = inject(EnvironmentInjector);
   /** The names typed for an email invite in this session, by link url: for a guest whose record is still missing. */
   private readonly invitedNames = new Map<string, GuestName>();
 
@@ -70,16 +72,53 @@ export class JournalGuestsSheet {
       const recipients = [fill(i18n.notice_recipients(), { email: preview.recipients.email }),
         preview.recipients.muted > 0 ? fill(i18n.notice_muted(), { muted: preview.recipients.muted }) : ''].filter((x) => x).join(' ');
       const modal = await this.modalController.create({
-        component: NoticeModal, componentProps: { notice: { subject: preview.subject, text: preview.text }, recipients },
+        component: NoticeModal,
+        componentProps: {
+          notice: { subject: preview.subject, text: preview.text }, recipients,
+          pickBanner: () => this.pickBanner(journalKey),
+          renderPreview: (n: NoticeToSend) => this.guestService.renderNotice(journalKey, n.subject, n.text, n.bannerImageKey),
+        },
       });
       await modal.present();
-      const { data, role } = await modal.onWillDismiss<NoticeFormModel>();
+      const { data, role } = await modal.onWillDismiss<NoticeToSend>();
       if (role !== 'confirm' || !data) return;
-      const sent = await this.guestService.sendNotice(journalKey, data.subject, data.text);
+      const sent = await this.guestService.sendNotice(journalKey, data.subject, data.text, data.bannerImageKey);
       await this.toast(fill(i18n.notice_sent(), { count: sent.email }));
     } catch (error) {
       if (guestErrorOf(error).code === 'resource-exhausted') await this.toast(i18n.notice_too_soon());
       else await showJournalError(this.toastController, i18n, error);
+    }
+  }
+
+  /**
+   * A banner for the notice (1.234): one of the journal's photos, no import — the server must already have it. A photo
+   * still waiting to upload is sent with the layout's banner (the server does not know it yet).
+   */
+  private async pickBanner(journalKey: string): Promise<NoticeBannerChoice | undefined> {
+    const picker = runInInjectionContext(this.injector, () => new JournalSectionPicker(journalKey, ''));
+    const [image] = await picker.pick('image', false);
+    return image ? { key: image.label, thumbUrl: picker.thumbnailUrl(image) } : undefined;
+  }
+
+  /**
+   * The globe on the journal page (1.234): the author's own guest link, so the author sees the page exactly as the
+   * guests do. Online only — the guest page is loaded from the server. An author without a link of their own gets one
+   * (it is listed then in «Gäste verwalten» like a guest's link). Undefined after a message when it cannot open.
+   */
+  public async guestPageUrl(journalKey: string): Promise<string | undefined> {
+    const i18n = this.store.i18n;
+    const me = this.store.author()?.personKey;
+    if (!me) return undefined;
+    if (!(await Network.getStatus()).connected) {
+      await this.toast(i18n.guest_page_offline());
+      return undefined;
+    }
+    try {
+      const own = (await this.guestService.links(journalKey)).find((l) => l.personKey === me && !l.revokedAt);
+      return (own ?? await this.guestService.createLink(journalKey, me)).url;
+    } catch (error) {
+      await showJournalError(this.toastController, i18n, error);
+      return undefined;
     }
   }
 

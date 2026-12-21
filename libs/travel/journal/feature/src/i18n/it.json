@@ -261,6 +261,10 @@
     "empty": "Non è ancora pubblicato nulla – torna presto.",
     "hello": "Ciao {name}, che bello che viaggi con noi.",
     "layout": "Cambia visualizzazione",
+    "prev": "Footprint precedente",
+    "next": "Footprint successivo",
+    "page_open": "Guarda come i tuoi ospiti",
+    "page_offline": "La vista ospiti arriva dal server. Aprila di nuovo quando hai Internet.",
     "now": "ora: {place} · giorno {day}",
     "now_place": "ora: {place}",
     "whole_trip": "Tutto il viaggio · {count} footprint · {planned} previsti",
@@ -286,7 +290,13 @@
     "send": "Invia",
     "sent": "Messaggio inviato a {count} ospiti.",
     "offline": "Puoi inviare messaggi agli ospiti solo con Internet.",
-    "too_soon": "L’ultimo messaggio è partito solo pochi minuti fa. Riprova tra qualche minuto."
+    "too_soon": "L’ultimo messaggio è partito solo pochi minuti fa. Riprova tra qualche minuto.",
+    "banner_label": "Immagine del banner",
+    "banner_default": "Il banner del modello",
+    "banner_choose": "Scegli una foto",
+    "banner_reset": "Usa il modello",
+    "preview": "Mostra anteprima",
+    "preview_title": "Ecco come appare l’e-mail"
   },
   "write_slow": "La connessione è lenta. La tua modifica verrà inviata appena possibile – lascia la pagina aperta.",
   "transport": {
@@ -436,9 +446,10 @@
     "edit_on": "Modifica",
     "edit_off": "Termina la modifica",
     "add_section": "Aggiungi sezione",
-    "edit_footprint": "Modifica footprint",
+    "edit_footprint": "Configura il footprint",
     "delete_footprint": "Elimina footprint",
-    "sort_sections": "Ordina le sezioni"
+    "sort_sections": "Ordina le sezioni",
+    "set_position": "Imposta posizione"
   },
   "photo_sync": {
     "title": "Sincronizza le foto",
@@ -516,6 +527,10 @@
   },
   "picker": {
     "photos": "Scegli foto",
+    "filter_all": "Tutte",
+    "filter_used": "Usate",
+    "filter_unused": "Non usate",
+    "taken": "Già in questa sezione",
     "videos": "Scegli video",
     "new_photos": "Nuove foto",
     "new_videos": "Nuovi video",
@@ -595,5 +610,17 @@
     "pick_title": "Scegli la posizione",
     "pick_hint": "Tocca la mappa dove si trova la tappa, oppure sposta l'indicatore.",
     "pick_apply": "Applica"
+  },
+  "position": {
+    "title": "Dove si trova questo footprint?",
+    "photo": "Dalla foto principale",
+    "location": "Luogo esistente",
+    "location_offline": "Luogo esistente (solo online)",
+    "coordinates": "Inserisci le coordinate",
+    "coordinates_ph": "Latitudine, longitudine – p. es. 47.21610, 8.70120",
+    "map": "Tocca la mappa",
+    "map_hint": "Tocca la mappa dove si trova il footprint, oppure sposta il segnaposto.",
+    "no_photo": "Nessuna foto di questo footprint ha una posizione.",
+    "invalid": "Queste coordinate non sono valide. Così: 47.21610, 8.70120"
   }
 }

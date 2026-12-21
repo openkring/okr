@@ -144,6 +144,8 @@ export class RichTextEngine implements AfterViewInit, RichTextToolbarEngine {
   public readonly i18n = input.required<RichTextI18n>();
   /** Groups the toolbar does not offer. Read once for the keys: without 'history' there is no undo, its keys are left to the host. */
   public readonly hiddenFeatures = input<readonly RichTextFeature[]>([]);
+  /** the toolbar offers the emoji picker (opt-in, the travel journal) */
+  public readonly emoji = input(false);
   /** false = the host draws `okr-rich-text-toolbar` elsewhere */
   public readonly showToolbar = input(true);
   /** The text stands where readers see it and must look the same (okr-rich-text-inline). Read once. */

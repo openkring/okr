@@ -19,18 +19,26 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
 
   it('overview: native author order', () => {
     expect(actions(journalOverviewMenu({ native: true, canWrite: true, hasFlyover: true, hasMap3d: false })))
-      .toEqual(['flyover', 'newFootprint', 'plan', 'recordTrack', 'photoSync', 'divider', 'offlineMaps', 'photoBook']);
+      .toEqual(['flyover', 'newFootprint', 'plan', 'recordTrack', 'photoSync', 'divider', 'offlineMaps', 'photoBook', 'divider', 'editJournal', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests']);
   });
 
   it('overview: browser author gets new footprint, no native-only entries', () => {
     expect(actions(journalOverviewMenu({ native: false, canWrite: true, hasFlyover: true, hasMap3d: false })))
-      .toEqual(['flyover', 'newFootprint', 'plan', 'photoBook']);
+      .toEqual(['flyover', 'newFootprint', 'plan', 'photoBook', 'divider', 'editJournal', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests']);
   });
 
   it('overview: without write permission flyover and photo book only', () => {
     expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: true, hasMap3d: false }))).toEqual(['flyover', 'photoBook']);
     // the native overview keeps its divider between the groups
     expect(actions(journalOverviewMenu({ native: true, canWrite: false, hasFlyover: true, hasMap3d: false }))).toEqual(['flyover', 'divider', 'photoBook']);
+  });
+
+  it('overview: the journal, its authors and its guests close the menu of the author, each group under its title', () => {
+    const items = journalOverviewMenu({ native: false, canWrite: true, hasFlyover: false, hasMap3d: false });
+    expect(items.filter((i) => i.action === 'group')).toEqual([
+      { action: 'group', label: 'list_group_authors' }, { action: 'group', label: 'list_group_guests' },
+    ]);
+    expect(items.find((i) => i.action === 'editJournal')).toMatchObject({ label: 'list_edit' });
   });
 
   it('overview: no flyover entry without a flyover', () => {
@@ -45,9 +53,9 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
   it('footprint: author, edit mode off and on, on every device', () => {
     for (const native of [true, false]) {
       const off = footprintMenu({ native, canWrite: true, editMode: false });
-      expect(actions(off)).toEqual(['toggleEditMode', 'addSection', 'sortSections', 'divider', 'editFootprint', 'deleteFootprint']);
-      expect(off[0]).toMatchObject({ label: 'menu_edit_on' });
-      expect(footprintMenu({ native, canWrite: true, editMode: true })[0]).toMatchObject({ label: 'menu_edit_off' });
+      expect(actions(off)).toEqual(['editFootprint', 'setPosition', 'divider', 'toggleEditMode', 'addSection', 'sortSections', 'divider', 'deleteFootprint']);
+      expect(off[3]).toMatchObject({ label: 'menu_edit_on' });
+      expect(footprintMenu({ native, canWrite: true, editMode: true })[3]).toMatchObject({ label: 'menu_edit_off' });
       expect(off[off.length - 1]).toMatchObject({ destructive: true });
     }
   });
