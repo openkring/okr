@@ -15,6 +15,8 @@ export interface OfflineFileStore {
   download(url: string, area: string, file: string): Promise<number>;
   /** A missing file is not an error. */
   remove(area: string, file: string): Promise<void>;
+  /** Names of the files in `dir` (relative to the area); a missing directory yields []. */
+  list(area: string, dir: string): Promise<string[]>;
   uri(area: string, file: string): Promise<string>;
   freeBytes(): Promise<number>;
   connection(): Promise<OfflineConnection>;
@@ -98,6 +100,16 @@ export class CapacitorOfflineFileStore implements OfflineFileStore {
       await Filesystem.deleteFile({ path: join(area, file), directory: Directory.LibraryNoCloud });
     } catch {
       // missing file is fine
+    }
+  }
+
+  public async list(area: string, dir: string): Promise<string[]> {
+    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    try {
+      const res = await Filesystem.readdir({ path: join(area, dir), directory: Directory.LibraryNoCloud });
+      return res.files.filter((f) => f.type === 'file').map((f) => f.name);
+    } catch {
+      return [];
     }
   }
 

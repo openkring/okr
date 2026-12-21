@@ -1,0 +1,351 @@
+import { Injector, runInInjectionContext } from '@angular/core';
+import { BehaviorSubject, Observable, of } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const holder = vi.hoisted(() => ({
+  auth: undefined as unknown as { asObservable(): unknown },
+  native: true,
+}));
+
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => holder.native },
+}));
+vi.mock('rxfire/auth', () => ({
+  authState: () => holder.auth.asObservable(),
+}));
+vi.mock('firebase/storage', () => ({
+  ref: (_storage: unknown, path: string) => ({ path }),
+  getDownloadURL: async (r: { path: string }) => `https://storage/${r.path}`,
+}));
+vi.mock('@okr/shared-config', async () => {
+  const { InjectionToken } = await import('@angular/core');
+  return {
+    ENV: new InjectionToken('ENV'),
+    STORAGE: new InjectionToken('STORAGE'),
+    AUTH: new InjectionToken('AUTH'),
+  };
+});
+vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class FirestoreService {} }));
+
+import { AUTH, ENV, STORAGE } from '@okr/shared-config';
+import { FirestoreService } from '@okr/shared-data-access';
+import { DocumentCollection, DocumentModel, FolderCollection, FolderModel } from '@okr/shared-models';
+
+import { OFFLINE_FILE_STORE, OfflineConnection, OfflineFileStore } from './offline-file.store';
+import { OfflineFolderService } from './offline-folder.service';
+
+type Answer<T> = { items: T[]; fromCache: boolean; failed?: boolean };
+
+class FakeStore implements OfflineFileStore {
+  public appIdValue: string | undefined = 'org.bkaiser.kring';
+  public calls: string[] = [];
+  public files = new Map<string, string>();
+  public downloads = 0;
+  public failDownloadOf: string | undefined;
+  public conn: OfflineConnection = 'wifi';
+  public free = 50 * 1024 * 1024 * 1024;
+  public connListeners: ((c: OfflineConnection) => void)[] = [];
+
+  public async appId(): Promise<string | undefined> { this.calls.push('appId'); return this.appIdValue; }
+  public async readText(area: string, file: string): Promise<string | undefined> {
+    this.calls.push('readText');
+    return this.files.get(`${area}/${file}`);
+  }
+  public async writeText(area: string, file: string, text: string): Promise<void> {
+    this.calls.push('writeText');
+    this.files.set(`${area}/${file}`, text);
+  }
+  public async download(url: string, area: string, file: string): Promise<number> {
+    this.calls.push('download');
+    if (this.failDownloadOf && url.includes(`/${this.failDownloadOf}.`)) throw new Error('fetch failed');
+    this.downloads++;
+    this.files.set(`${area}/${file}`, url);
+    return 100;
+  }
+  public async remove(area: string, file: string): Promise<void> {
+    this.calls.push('remove');
+    this.files.delete(`${area}/${file}`);
+  }
+  public async list(area: string, dir: string): Promise<string[]> {
+    this.calls.push('list');
+    const prefix = `${area}/${dir}/`;
+    return [...this.files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length));
+  }
+  public async uri(area: string, file: string): Promise<string> { return `file:///${area}/${file}`; }
+  public async freeBytes(): Promise<number> { this.calls.push('freeBytes'); return this.free; }
+  public async connection(): Promise<OfflineConnection> { return this.conn; }
+  public onConnectionChange(cb: (c: OfflineConnection) => void): () => void {
+    this.calls.push('onConnectionChange');
+    this.connListeners.push(cb);
+    return () => undefined;
+  }
+  public onResume(_cb: () => void): () => void { this.calls.push('onResume'); return () => undefined; }
+}
+
+class FakeFirestore {
+  public docs: Answer<DocumentModel> = { items: [], fromCache: false };
+  public folders: Answer<FolderModel> = { items: [], fromCache: false };
+  /** Sets the answer of both reads (items for the documents read, none for folders when omitted). */
+  public answer(docs: Answer<DocumentModel>, folders?: Answer<FolderModel>): void {
+    this.docs = docs;
+    this.folders = folders ?? { items: this.folders.items, fromCache: docs.fromCache, failed: docs.failed };
+  }
+  public searchDataWithMeta<T>(collection: string): Observable<{ items: T[]; fromCache: boolean; failed: boolean }> {
+    const a = (collection === DocumentCollection ? this.docs : collection === FolderCollection ? this.folders : undefined)
+      ?? { items: [], fromCache: false };
+    return of({ items: a.items as unknown as T[], fromCache: a.fromCache, failed: a.failed ?? false });
+  }
+}
+
+function doc(okey: string, folderKeys: string[], extra: Partial<DocumentModel> = {}): DocumentModel {
+  return {
+    okey,
+    title: okey,
+    fullPath: `tenant/scs/document/${okey}.pdf`,
+    url: `https://files/${okey}.pdf`,
+    mimeType: 'application/pdf',
+    size: 100,
+    folderKeys,
+    hash: `h-${okey}`,
+    dateOfDocLastUpdate: '20261221',
+    ...extra,
+  } as DocumentModel;
+}
+
+function folder(okey: string, parents: string[] = []): FolderModel {
+  return { okey, name: `Folder ${okey}`, parents } as FolderModel;
+}
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0));
+}
+
+describe('OfflineFolderService', () => {
+  let fake: FakeStore;
+  let firestore: FakeFirestore;
+  let auth: BehaviorSubject<{ uid: string } | null>;
+  let svc: OfflineFolderService;
+
+  beforeEach(async () => {
+    holder.native = true;
+    localStorage.clear();
+    fake = new FakeStore();
+    firestore = new FakeFirestore();
+    firestore.answer({ items: [doc('a', ['f'])], fromCache: false }, { items: [folder('f')], fromCache: false });
+    auth = new BehaviorSubject<{ uid: string } | null>({ uid: 'u1' });
+    holder.auth = auth;
+    const injector = Injector.create({
+      providers: [
+        { provide: ENV, useValue: { tenantId: 'scs' } },
+        { provide: STORAGE, useValue: {} },
+        { provide: AUTH, useValue: {} },
+        { provide: FirestoreService, useValue: firestore },
+        { provide: OFFLINE_FILE_STORE, useValue: fake },
+      ],
+    });
+    svc = runInInjectionContext(injector, () => new OfflineFolderService());
+  });
+
+  describe('gate', () => {
+    it('stays disabled outside the three apps', async () => {
+      fake.appIdValue = 'org.bkaiser.scs';
+      await svc.start();
+      expect(svc.enabled()).toBe(false);
+      expect(fake.calls).toEqual(['appId']);
+    });
+
+    it('stays disabled on the web, without asking for the app id', async () => {
+      holder.native = false;
+      await svc.start();
+      expect(svc.enabled()).toBe(false);
+      expect(fake.calls).toEqual([]);
+    });
+  });
+
+  describe('enabled', () => {
+    beforeEach(async () => {
+      await svc.start();
+      expect(svc.enabled()).toBe(true);
+    });
+
+    it('pins and downloads into offline/<tenant>/<uid>', async () => {
+      await svc.pin('f');
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(true);
+      expect(svc.index().folders['f'].documents).toEqual(['a']);
+      expect(svc.pinnedKeys().has('f')).toBe(true);
+    });
+
+    it('fills folder name and parents from the folder model', async () => {
+      firestore.answer({ items: [doc('a', ['g'])], fromCache: false },
+        { items: [folder('f'), folder('g', ['f'])], fromCache: false });
+      await svc.pin('g');
+      expect(svc.index().folders['g'].name).toBe('Folder g');
+      expect(svc.index().folders['g'].parents).toEqual(['f']);
+    });
+
+    it('includes the documents of sub-folders', async () => {
+      firestore.answer({ items: [doc('a', ['f']), doc('b', ['sub'])], fromCache: false },
+        { items: [folder('f'), folder('sub', ['f'])], fromCache: false });
+      await svc.pin('f');
+      expect(svc.index().folders['f'].subfolders).toEqual(['sub']);
+      expect(fake.files.has('offline/scs/u1/files/b.pdf')).toBe(true);
+    });
+
+    it('index is written only after a completed download', async () => {
+      firestore.answer({ items: [doc('a', ['f']), doc('b', ['f'])], fromCache: false });
+      fake.failDownloadOf = 'b';
+      await svc.pin('f');
+      expect(svc.entry('a')).toBeDefined();
+      expect(svc.entry('b')).toBeUndefined();
+      const stored = JSON.parse(fake.files.get('offline/scs/u1/index.json') as string);
+      expect(Object.keys(stored.documents)).toEqual(['a']);
+    });
+
+    it('waits on cellular until mobile data is allowed', async () => {
+      fake.conn = 'cellular';
+      await svc.pin('f');
+      expect(svc.progress()?.waitingForWifi).toBe(true);
+      expect(fake.downloads).toBe(0);
+      await svc.setAllowMobileData(true);
+      expect(fake.downloads).toBe(1);
+      expect(svc.index().allowMobileData).toBe(true);
+      expect(JSON.parse(fake.files.get('offline/scs/u1/index.json') as string).allowMobileData).toBe(true);
+    });
+
+    it('resumes on connection change to wifi', async () => {
+      fake.conn = 'cellular';
+      await svc.pin('f');
+      expect(fake.downloads).toBe(0);
+      fake.conn = 'wifi';
+      fake.connListeners.forEach(cb => cb('wifi'));
+      await flush();
+      expect(fake.downloads).toBe(1);
+      expect(svc.entry('a')).toBeDefined();
+      expect(svc.progress()).toBeUndefined();
+    });
+
+    it('deletes nothing when the reads come from cache', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [], fromCache: true });
+      await svc.syncAll();
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(true);
+      expect(svc.entry('a')).toBeDefined();
+    });
+
+    it('deletes nothing when a read failed', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [], fromCache: false, failed: true });
+      await svc.syncAll();
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(true);
+      expect(svc.pinnedKeys().has('f')).toBe(true);
+    });
+
+    it('deletes a document gone from the folder on a server answer', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [], fromCache: false }, { items: [folder('f')], fromCache: false });
+      await svc.syncAll();
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(false);
+      expect(svc.entry('a')).toBeUndefined();
+    });
+
+    it('keeps a document moved from one pinned folder to another', async () => {
+      firestore.answer({ items: [doc('m', ['f']), doc('n', ['g'])], fromCache: false },
+        { items: [folder('f'), folder('g')], fromCache: false });
+      await svc.pin('f');
+      await svc.pin('g');
+      firestore.answer({ items: [doc('m', ['g']), doc('n', ['g'])], fromCache: false },
+        { items: [folder('f'), folder('g')], fromCache: false });
+      await svc.syncAll();
+      expect(fake.files.has('offline/scs/u1/files/m.pdf')).toBe(true);
+      expect(svc.entry('m')).toBeDefined();
+      expect(svc.index().folders['f'].documents).toEqual([]);
+      expect(svc.index().folders['g'].documents).toContain('m');
+    });
+
+    it('replaces a changed document and deletes the old file under another name', async () => {
+      firestore.answer({ items: [doc('w', ['f'], {
+        fullPath: 'tenant/scs/document/w.docx', url: 'https://files/w.docx', mimeType: 'application/msword',
+      })], fromCache: false });
+      await svc.pin('f');
+      expect(svc.entry('w')?.file).toBe('files/w.docx');
+      firestore.answer({ items: [doc('w', ['f'], {
+        fullPath: 'tenant/scs/document/w.docx', url: 'https://files/w.docx', mimeType: 'application/msword',
+        renderings: [{ format: 'pdf', fullPath: 'tenant/scs/document/w.pdf', mimeType: 'application/pdf', size: 50, generator: 'libreoffice' }],
+      } as Partial<DocumentModel>)], fromCache: false });
+      await svc.syncAll();
+      expect(svc.entry('w')?.file).toBe('files/w.pdf');
+      expect(svc.entry('w')?.storedFormat).toBe('pdf');
+      expect(fake.files.has('offline/scs/u1/files/w.pdf')).toBe(true);
+      expect(fake.files.has('offline/scs/u1/files/w.docx')).toBe(false);
+    });
+
+    it('sweeps stray files after a server-answered sync', async () => {
+      await svc.pin('f');
+      fake.files.set('offline/scs/u1/files/x.pdf.part', 'leftover');
+      await svc.syncAll();
+      expect(fake.files.has('offline/scs/u1/files/x.pdf.part')).toBe(false);
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(true);
+    });
+
+    it('does not sweep on a cache answer', async () => {
+      await svc.pin('f');
+      fake.files.set('offline/scs/u1/files/x.pdf.part', 'leftover');
+      firestore.answer({ items: [doc('a', ['f'])], fromCache: true });
+      await svc.syncAll();
+      expect(fake.files.has('offline/scs/u1/files/x.pdf.part')).toBe(true);
+    });
+
+    it('switches area on uid change', async () => {
+      await svc.pin('f');
+      auth.next({ uid: 'u2' });
+      await flush();
+      expect(svc.index().folders).toEqual({});
+      expect(await svc.localUri('a')).toBeUndefined();
+    });
+
+    it('loads the stored index of the user', async () => {
+      await svc.pin('f');
+      auth.next({ uid: 'u2' });
+      await flush();
+      auth.next({ uid: 'u1' });
+      await flush();
+      expect(svc.index().folders['f']).toBeDefined();
+      expect(await svc.localUri('a')).toBe('file:///offline/scs/u1/files/a.pdf');
+    });
+
+    it('unpin removes only unshared files', async () => {
+      firestore.answer({ items: [doc('a', ['f']), doc('c', ['f', 'g'])], fromCache: false },
+        { items: [folder('f'), folder('g')], fromCache: false });
+      await svc.pin('f');
+      await svc.pin('g');
+      await svc.unpin('f');
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(false);
+      expect(fake.files.has('offline/scs/u1/files/c.pdf')).toBe(true);
+      expect(svc.pinnedKeys().has('f')).toBe(false);
+      expect(svc.entry('c')).toBeDefined();
+    });
+
+    it('unpinAll removes every file and folder', async () => {
+      await svc.pin('f');
+      await svc.unpinAll();
+      expect(svc.index().folders).toEqual({});
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(false);
+    });
+
+    it('estimates and refuses when too little space would remain', async () => {
+      fake.free = 500 * 1024 * 1024;
+      const est = await svc.estimate('f');
+      expect(est).toMatchObject({ files: 1, bytes: 100, skipped: 0, verdict: 'refuse' });
+      await svc.pin('f');
+      expect(svc.pinnedKeys().has('f')).toBe(false);
+      expect(fake.downloads).toBe(0);
+    });
+
+    it('does not refuse when the free space is unknown', async () => {
+      fake.free = 0;
+      expect((await svc.estimate('f')).verdict).toBe('ok');
+      await svc.pin('f');
+      expect(fake.downloads).toBe(1);
+    });
+  });
+});

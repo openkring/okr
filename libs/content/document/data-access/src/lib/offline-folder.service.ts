@@ -1,0 +1,408 @@
+import { Injectable, Signal, computed, inject, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { Auth, User } from 'firebase/auth';
+import { getDownloadURL, ref } from 'firebase/storage';
+import { authState } from 'rxfire/auth';
+import { Observable } from 'rxjs';
+
+import { AUTH, ENV, STORAGE } from '@okr/shared-config';
+import { FirestoreService } from '@okr/shared-data-access';
+import { DocumentCollection, DocumentModel, FolderCollection, FolderModel } from '@okr/shared-models';
+import { getSystemQuery, offlineAreaPath } from '@okr/shared-util-core';
+
+import {
+  OfflineDocumentEntry, OfflineDocumentModel, OfflineFolderEntry, OfflineIndex, OfflineQuotaVerdict, OfflineSyncPlan,
+  OfflineTarget, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp, parseOfflineIndex,
+  planOfflineSync, removeOfflineFolder, serializeOfflineIndex,
+} from '@okr/content-document-util';
+import { descendantFolderKeys } from '@okr/content-folder-util';
+
+import { OFFLINE_FILE_STORE, OfflineConnection } from './offline-file.store';
+
+const INDEX_FILE = 'index.json';
+const FILES_DIR = 'files';
+/** How long a sync waits for a server answer before it works with the cache answer. */
+const SERVER_ANSWER_TIMEOUT_MS = 10_000;
+
+export interface OfflineProgress {
+  done: number;
+  total: number;
+  waitingForWifi: boolean;
+}
+
+interface ReadAnswer<T> {
+  items: T[];
+  /** a complete answer of the server (not from the cache, not a failed read) */
+  fromServer: boolean;
+}
+
+/** File name of a stored document within the offline area. */
+function offlineFileName(target: OfflineTarget): string {
+  return `${FILES_DIR}/${target.docKey}` + (target.ext ? `.${target.ext}` : '');
+}
+
+/**
+ * Keeps pinned document folders available offline on the native apps (spec 1.237): pins folders, downloads
+ * their files into the per-user area `offline/<tenantId>/<uid>/` and keeps them in sync. A member's copy is
+ * deleted only on a server-confirmed answer; a cache answer or a failed read only adds and updates.
+ */
+@Injectable({ providedIn: 'root' })
+export class OfflineFolderService {
+  private readonly env = inject(ENV);
+  private readonly firestoreService = inject(FirestoreService);
+  private readonly storage = inject(STORAGE);
+  private readonly auth = inject(AUTH);
+  private readonly fileStore = inject(OFFLINE_FILE_STORE);
+  private readonly tenantId = this.env.tenantId;
+
+  private readonly _enabled = signal(false);
+  private readonly _index = signal<OfflineIndex>(emptyOfflineIndex());
+  private readonly _progress = signal<OfflineProgress | undefined>(undefined);
+
+  public readonly enabled: Signal<boolean> = this._enabled.asReadonly();
+  public readonly index: Signal<OfflineIndex> = this._index.asReadonly();
+  public readonly progress: Signal<OfflineProgress | undefined> = this._progress.asReadonly();
+  public readonly pinnedKeys: Signal<ReadonlySet<string>> = computed(() => new Set(Object.keys(this._index().folders)));
+
+  private starting: Promise<void> | undefined;
+  private uid: string | undefined;
+  private area: string | undefined;
+  /** bumped on every area switch; work of an older generation stops writing */
+  private generation = 0;
+  private areaReady: Promise<void> = Promise.resolve();
+  /** folders asked for by pin() that the next sync pass adds to the index */
+  private readonly pinRequests = new Set<string>();
+  private running: Promise<void> | undefined;
+  private rerun = false;
+  private writeChain: Promise<void> = Promise.resolve();
+
+  /*-------------------------- lifecycle --------------------------------*/
+  /** Opens the gate, loads the user's index, listens to resume and network changes and syncs. */
+  public start(): Promise<void> {
+    this.starting ??= this.doStart();
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    if (!isOfflineFolderApp(true, await this.fileStore.appId())) return;
+    this._enabled.set(true);
+
+    let firstArea: () => void = () => undefined;
+    const ready = new Promise<void>(resolve => (firstArea = resolve));
+    (authState(this.auth as Auth) as Observable<User | null>).subscribe(user => {
+      void this.switchArea(user?.uid).then(() => firstArea());
+    });
+    this.fileStore.onResume(() => void this.syncAll());
+    this.fileStore.onConnectionChange((c: OfflineConnection) => {
+      if (c !== 'none') void this.syncAll();
+    });
+    await ready;
+  }
+
+  private async switchArea(uid: string | undefined): Promise<void> {
+    if (uid === this.uid) return this.areaReady;
+    const gen = ++this.generation;
+    this.uid = uid;
+    this.area = uid ? offlineAreaPath(this.tenantId, uid) : undefined;
+    this.pinRequests.clear();
+    this.running = undefined;
+    this.rerun = false;
+    this._progress.set(undefined);
+    this._index.set(emptyOfflineIndex());
+    const area = this.area;
+    this.areaReady = (async () => {
+      if (!area) return;
+      const index = parseOfflineIndex(await this.fileStore.readText(area, INDEX_FILE));
+      if (gen !== this.generation) return;
+      this._index.set(index);
+    })();
+    await this.areaReady;
+    if (area && gen === this.generation) void this.syncAll();
+  }
+
+  /*-------------------------- pin / unpin --------------------------------*/
+  public async estimate(folderKey: string): Promise<{ files: number; bytes: number; skipped: number; verdict: OfflineQuotaVerdict }> {
+    const [docs, folders] = await Promise.all([this.readDocuments(), this.readFolders()]);
+    const scope = new Set([folderKey, ...descendantFolderKeys(folders.items, folderKey)]);
+    const inScope = docs.items.filter(d => (d.folderKeys ?? []).some(k => scope.has(k)));
+    const size = estimateOfflineSize(inScope);
+    const free = await this.fileStore.freeBytes();
+    // 0 = free space unknown: skip the floor, keep the confirmation above 200 MB
+    const verdict = checkOfflineQuota(size.bytes, free > 0 ? free : Number.POSITIVE_INFINITY);
+    return { ...size, verdict };
+  }
+
+  /** Pins a folder (with its sub-folders) and syncs. Does nothing when the quota check refuses. */
+  public async pin(folderKey: string): Promise<void> {
+    if (!this._enabled()) return;
+    await this.areaReady;
+    if (!this.area) return;
+    if ((await this.estimate(folderKey)).verdict === 'refuse') return;
+    this.pinRequests.add(folderKey);
+    await this.syncAll();
+  }
+
+  /** Removes the copy of a folder; files another pinned folder still lists are kept. */
+  public async unpin(folderKey: string): Promise<void> {
+    const area = this.area;
+    if (!area) return;
+    this.pinRequests.delete(folderKey);
+    const { index, remove } = removeOfflineFolder(this._index(), folderKey);
+    const files = remove.map(k => this._index().documents[k]?.file).filter((f): f is string => !!f);
+    this._index.set(index);
+    await this.writeIndex();
+    for (const file of files) await this.fileStore.remove(area, file);
+  }
+
+  public async unpinAll(): Promise<void> {
+    const area = this.area;
+    if (!area) return;
+    this.pinRequests.clear();
+    const files = Object.values(this._index().documents).map(e => e.file);
+    this._index.update(i => ({ ...emptyOfflineIndex(), allowMobileData: i.allowMobileData }));
+    this._progress.set(undefined);
+    await this.writeIndex();
+    for (const file of files) await this.fileStore.remove(area, file);
+  }
+
+  public async setAllowMobileData(allow: boolean): Promise<void> {
+    if (!this.area) return;
+    this._index.update(i => ({ ...i, allowMobileData: allow }));
+    await this.writeIndex();
+    if (allow) await this.syncAll();
+  }
+
+  /*-------------------------- reading --------------------------------*/
+  public entry(docKey: string): OfflineDocumentEntry | undefined {
+    return this._index().documents[docKey];
+  }
+
+  public async localUri(docKey: string): Promise<string | undefined> {
+    const area = this.area;
+    const entry = this.entry(docKey);
+    if (!area || !entry) return undefined;
+    return this.fileStore.uri(area, entry.file);
+  }
+
+  /*-------------------------- sync --------------------------------*/
+  /** Syncs every pinned folder. One sync at a time: a call during a running sync joins it and runs it once more. */
+  public syncAll(): Promise<void> {
+    if (!this._enabled() || !this.area) return Promise.resolve();
+    if (this.running) {
+      this.rerun = true;
+      return this.running;
+    }
+    const gen = this.generation;
+    const run = this.runPasses(gen).finally(() => {
+      if (this.running === run) this.running = undefined;
+    });
+    this.running = run;
+    return run;
+  }
+
+  private async runPasses(gen: number): Promise<void> {
+    do {
+      this.rerun = false;
+      await this.syncPass(gen);
+    } while (this.rerun && gen === this.generation);
+  }
+
+  private async syncPass(gen: number): Promise<void> {
+    const area = this.area;
+    if (!area) return;
+    const [docs, folders] = await Promise.all([this.readDocuments(), this.readFolders()]);
+    if (gen !== this.generation) return;
+    const fromServer = docs.fromServer && folders.fromServer;
+    const now = new Date().toISOString();
+
+    // plan every pinned folder against the same index, then merge (spec §6, ruling 3)
+    const index = this._index();
+    const requested = [...this.pinRequests];
+    this.pinRequests.clear();
+    const keys = [...new Set([...Object.keys(index.folders), ...requested])];
+    const liveFolders = new Map(folders.items.map(f => [f.okey, f]));
+    const plans: { key: string; plan: OfflineSyncPlan }[] = keys.map(key => ({
+      key,
+      plan: planOfflineSync({
+        index,
+        folderKey: key,
+        folderKeys: [key, ...descendantFolderKeys(folders.items, key)],
+        folderExists: liveFolders.has(key),
+        documents: docs.items,
+        fromServer,
+        now,
+      }),
+    }));
+
+    const nextFolders: Record<string, OfflineFolderEntry> = { ...index.folders };
+    const nextDocuments: Record<string, OfflineDocumentEntry> = { ...index.documents };
+    const models: Record<string, OfflineDocumentModel> = {};
+    const downloads = new Map<string, OfflineTarget>();
+    for (const { key, plan } of plans) {
+      if (plan.folder) {
+        const live = liveFolders.get(key);
+        nextFolders[key] = { ...plan.folder, name: live?.name ?? plan.folder.name, parents: live?.parents ?? plan.folder.parents };
+      } else {
+        delete nextFolders[key];
+      }
+      Object.assign(models, plan.documents);
+      plan.download.forEach(t => downloads.set(t.docKey, t));
+    }
+    for (const [docKey, model] of Object.entries(models)) {
+      const entry = nextDocuments[docKey];
+      if (entry) nextDocuments[docKey] = { ...entry, model };
+    }
+
+    // Deletes, recomputed against the merged index (not the plans' own remove lists): a document moved
+    // to another pinned folder stays. This covers every plan's remove list and also entries no folder
+    // lists any more (e.g. stored while their folder was unpinned). Only on a server answer.
+    const removedFiles: string[] = [];
+    if (fromServer) {
+      const referenced = new Set(Object.values(nextFolders).flatMap(f => f.documents));
+      for (const docKey of Object.keys(nextDocuments)) {
+        if (referenced.has(docKey)) continue;
+        removedFiles.push(nextDocuments[docKey].file);
+        delete nextDocuments[docKey];
+      }
+      for (const docKey of [...downloads.keys()]) if (!referenced.has(docKey)) downloads.delete(docKey);
+    }
+
+    this._index.set({ ...index, folders: nextFolders, documents: nextDocuments });
+    await this.writeIndex();
+    for (const file of removedFiles) {
+      if (gen !== this.generation) return;
+      await this.fileStore.remove(area, file);
+    }
+    if (fromServer && gen === this.generation) await this.sweepStrayFiles(area);
+
+    await this.download([...downloads.values()].sort((a, b) => a.bytes - b.bytes), models, area, gen);
+  }
+
+  /** Deletes files no index entry references, e.g. `*.part` left by a crash. Only after a server-answered sync. */
+  private async sweepStrayFiles(area: string): Promise<void> {
+    const used = new Set(Object.values(this._index().documents).map(e => e.file));
+    for (const name of await this.fileStore.list(area, FILES_DIR)) {
+      const file = `${FILES_DIR}/${name}`;
+      if (!used.has(file)) await this.fileStore.remove(area, file);
+    }
+  }
+
+  private async download(
+    queue: OfflineTarget[],
+    models: Record<string, OfflineDocumentModel>,
+    area: string,
+    gen: number,
+  ): Promise<void> {
+    const total = queue.length;
+    if (!total) {
+      this._progress.set(undefined);
+      return;
+    }
+    let done = 0;
+    for (const target of queue) {
+      if (gen !== this.generation) return;
+      const connection = await this.fileStore.connection();
+      if (connection === 'none') {
+        this._progress.set({ done, total, waitingForWifi: false });
+        return;
+      }
+      if (connection !== 'wifi' && !this._index().allowMobileData) {
+        this._progress.set({ done, total, waitingForWifi: true });
+        return;
+      }
+      this._progress.set({ done, total, waitingForWifi: false });
+      // the folder may have been unpinned while the queue ran
+      if (!Object.values(this._index().folders).some(f => f.documents.includes(target.docKey))) {
+        done++;
+        continue;
+      }
+      const file = offlineFileName(target);
+      const previous = this._index().documents[target.docKey];
+      const model = models[target.docKey];
+      try {
+        const url = await this.downloadUrl(target, model);
+        const bytes = await this.fileStore.download(url, area, file);
+        if (gen !== this.generation) return;
+        const entry: OfflineDocumentEntry = {
+          model, storedFormat: target.format, file, bytes, hash: target.hash, storedAt: new Date().toISOString(),
+        };
+        this._index.update(i => ({ ...i, documents: { ...i.documents, [target.docKey]: entry } }));
+        await this.writeIndex();
+        if (previous && previous.file !== file) await this.fileStore.remove(area, previous.file);
+      } catch {
+        // not stored, left pending until the next sync trigger; the old copy under the same name may be gone
+        if (gen !== this.generation) return;
+        if (previous && previous.file === file) {
+          this._index.update(i => {
+            const documents = { ...i.documents };
+            delete documents[target.docKey];
+            return { ...i, documents };
+          });
+          await this.writeIndex();
+        }
+      }
+      done++;
+    }
+    if (gen === this.generation) this._progress.set(undefined);
+  }
+
+  private async downloadUrl(target: OfflineTarget, model: OfflineDocumentModel | undefined): Promise<string> {
+    if (!target.format && model?.url) return model.url;
+    return getDownloadURL(ref(this.storage, target.path));
+  }
+
+  /** Writes the current index of the current area; writes are queued so they land in order. */
+  private writeIndex(): Promise<void> {
+    const area = this.area;
+    const gen = this.generation;
+    this.writeChain = this.writeChain
+      .catch(() => undefined)
+      .then(async () => {
+        if (!area || gen !== this.generation) return;
+        await this.fileStore.writeText(area, INDEX_FILE, serializeOfflineIndex(this._index()));
+      });
+    return this.writeChain;
+  }
+
+  /*-------------------------- Firestore reads --------------------------------*/
+  private readDocuments(): Promise<ReadAnswer<DocumentModel>> {
+    return this.readAnswer(this.firestoreService.searchDataWithMeta<DocumentModel>(
+      DocumentCollection, getSystemQuery(this.tenantId), 'dateOfDocLastUpdate', 'asc'));
+  }
+
+  private readFolders(): Promise<ReadAnswer<FolderModel>> {
+    return this.readAnswer(this.firestoreService.searchDataWithMeta<FolderModel>(
+      FolderCollection, getSystemQuery(this.tenantId), 'name', 'asc'));
+  }
+
+  /**
+   * The first server emission, or after 10 s (or when the stream ends) the latest emission as a cache
+   * answer. A failed read is never a server answer.
+   */
+  private readAnswer<T>(source: Observable<{ items: T[]; fromCache: boolean; failed: boolean }>): Promise<ReadAnswer<T>> {
+    return new Promise(resolve => {
+      let latest: { items: T[]; fromCache: boolean; failed: boolean } | undefined;
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        subscription?.unsubscribe();
+        resolve({ items: latest?.items ?? [], fromServer: !!latest && !latest.fromCache && !latest.failed });
+      };
+      const timer = setTimeout(finish, SERVER_ANSWER_TIMEOUT_MS);
+      let subscription: { unsubscribe(): void } | undefined;
+      const sub = source.subscribe({
+        next: r => {
+          latest = r;
+          if (!r.fromCache || r.failed) finish();
+        },
+        error: () => finish(),
+        complete: () => finish(),
+      });
+      if (settled) sub.unsubscribe();
+      else subscription = sub;
+    });
+  }
+}
