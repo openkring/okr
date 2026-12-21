@@ -98,7 +98,7 @@ function layoutStorage(): Storage | undefined {
           <ion-button (click)="nextLayout()" [attr.aria-label]="store.i18n.guest_layout()" [title]="store.i18n.guest_layout()"><ion-icon slot="icon-only" src="{{ 'layout' | svgIcon }}" /></ion-button>
           @if (store.canWrite()) {
             <!-- shown offline too: a tap then says that the guest view needs the internet -->
-            <ion-button (click)="openGuestPage()" [attr.aria-label]="store.i18n.guest_page_open()" [title]="store.i18n.guest_page_open()"><ion-icon slot="icon-only" src="{{ 'globe' | svgIcon }}" /></ion-button>
+            <ion-button (click)="openGuestPage()" [disabled]="openingGuestPage()" [attr.aria-label]="store.i18n.guest_page_open()" [title]="store.i18n.guest_page_open()"><ion-icon slot="icon-only" src="{{ 'globe' | svgIcon }}" /></ion-button>
           }
           <ion-button (click)="info()" [attr.aria-label]="store.i18n.info()"><ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" /></ion-button>
           @if (menuItems().length > 0) {
@@ -191,6 +191,8 @@ export class JournalOverviewPage {
       })),
     }];
   });
+  /** The guest link is being fetched: further taps are ignored, a second `Browser.open` would be rejected (BKG-7). */
+  protected readonly openingGuestPage = signal(false);
   protected readonly columns = signal(typeof window !== 'undefined' && window.matchMedia(COLUMNS_QUERY).matches);
   /** the author's layout (1.234); until it is read, the footprints in a right column */
   private readonly layout = signal<GuestLayout>('right');
@@ -330,15 +332,23 @@ export class JournalOverviewPage {
       await (await this.toastController.create({ message: this.store.i18n.guest_page_offline(), duration: 3000, position: 'bottom' })).present();
       return;
     }
-    // a browser opens a tab only during the tap itself: open it now, fill it once the link is known
-    const tab = this.store.native() ? undefined : window.open('', '_blank');
-    const url = await this.guestsSheet.guestPageUrl(this.journalKey());
-    if (!url) {
-      tab?.close();
-      return;
+    // the link takes a callable round trip: a tap meanwhile would open a second tab, and in the app a second
+    // Browser.open while the first browser shows is rejected with «Unable to display URL» (BKG-7)
+    if (this.openingGuestPage()) return;
+    this.openingGuestPage.set(true);
+    try {
+      // a browser opens a tab only during the tap itself: open it now, fill it once the link is known
+      const tab = this.store.native() ? undefined : window.open('', '_blank');
+      const url = await this.guestsSheet.guestPageUrl(this.journalKey());
+      if (!url) {
+        tab?.close();
+        return;
+      }
+      if (tab) tab.location.href = url;
+      else await Browser.open({ url }).catch(() => undefined); // a browser is already showing: nothing more to do
+    } finally {
+      this.openingGuestPage.set(false);
     }
-    if (tab) tab.location.href = url;
-    else await Browser.open({ url });
   }
 
   protected async fly(): Promise<void> {
