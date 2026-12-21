@@ -15,9 +15,10 @@ const i18nProxy = new Proxy({}, { get: () => () => 'x' });
 function matrixMock() {
   return {
     ensureInitialized: vi.fn().mockResolvedValue(undefined),
-    rooms: of([]),
+    rooms: of<unknown[]>([]),
     roomsLoaded: new BehaviorSubject(false),
     syncState: of('PREPARED'),
+    isRoomHidden: vi.fn((_roomId: string) => false),
   };
 }
 
@@ -63,5 +64,19 @@ describe('MessagesStore (1.107 chat block)', () => {
     const { store, matrix } = makeStore(false);
     await vi.waitFor(() => expect(matrix.ensureInitialized).toHaveBeenCalledTimes(1), { timeout: 4000 });
     expect(store.isBlocked()).toBe(false);
+  });
+});
+
+describe('MessagesStore (1.109 hidden rooms)', () => {
+  it('drops a hidden room from the dashboard list', async () => {
+    const room = (roomId: string) => ({ roomId, tenants: ['p13'], unreadCount: 1, lastMessage: { timestamp: 1 } });
+    const matrix = {
+      ...matrixMock(),
+      rooms: of([room('!shown:x'), room('!hidden:x')]),
+      roomsLoaded: new BehaviorSubject(true),
+      isRoomHidden: vi.fn((roomId: string) => roomId === '!hidden:x'),
+    };
+    const { store } = makeStore(false, matrix);
+    await vi.waitFor(() => expect(store.rooms().map(r => r.roomId)).toEqual(['!shown:x']), { timeout: 4000 });
   });
 });

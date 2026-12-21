@@ -201,6 +201,14 @@ export class MatrixChatService {
     );
   }
 
+  /**
+   * Whether the user hid this room (spec 1.109 §10.1). Reads the prefs' hidden version, so a
+   * caller inside a `computed` re-evaluates when a room is hidden or shown again.
+   */
+  public isRoomHidden(roomId: string): boolean {
+    return this.prefs.isHidden(roomId);
+  }
+
   /** Synchronous snapshot of the current rooms list (BehaviorSubject value). */
   get roomsCurrentValue(): MatrixRoom[] {
     return this.roomList.roomsCurrentValue;

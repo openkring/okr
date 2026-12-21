@@ -18,6 +18,8 @@ type MessagesSnapshot = {
   /** unread rooms of EVERY tenant — the tenant filter is applied in `rooms` below */
   rooms: MatrixRoom[];
   chatUtil?: ChatUtil;
+  /** whether the user hid a room (spec 1.109 §10.1) — hidden rooms stay off the dashboard */
+  isHidden?: (roomId: string) => boolean;
 };
 
 export type MessagesState = {
@@ -60,12 +62,13 @@ export const MessagesStore = signalStore(
               }),
               startWith(false),
             );
+            const isHidden = (roomId: string): boolean => svc.isRoomHidden(roomId);
             return combineLatest([svc.rooms, svc.roomsLoaded, svc.syncState, init$]).pipe(
               map(([rooms, roomsLoaded, syncState, initFailed]): MessagesSnapshot => {
                 // `rooms` is [] before the initial sync, which is indistinguishable from a
                 // user without unread rooms — only roomsLoaded tells the two apart.
                 if (!roomsLoaded) {
-                  return { status: initFailed || syncState === 'ERROR' ? 'error' : 'loading', rooms: [], chatUtil };
+                  return { status: initFailed || syncState === 'ERROR' ? 'error' : 'loading', rooms: [], chatUtil, isHidden };
                 }
                 const unreadRooms = rooms
                   .filter(r => r.unreadCount > 0)
@@ -75,7 +78,7 @@ export const MessagesStore = signalStore(
                     const bTime = b.lastMessage?.timestamp ?? 0;
                     return bTime - aTime;
                   });
-                return { status: 'ready', rooms: unreadRooms, chatUtil };
+                return { status: 'ready', rooms: unreadRooms, chatUtil, isHidden };
               }),
             );
           }),
@@ -89,6 +92,7 @@ export const MessagesStore = signalStore(
       // `svc.rooms` is the RAW joined-room list and spans every tenant (one Matrix account per
       // person). Filter it exactly like MatrixChatStore.rooms does, or the dashboard shows
       // unread rooms of another tenant's app — the "second leak" of the matrix-chat skill.
+      // Hidden rooms are dropped too, like the menu badge (`unmutedUnreadCount$`) does.
       rooms: computed(() => {
         const snapshot = state.roomsWithUnreadResource.value();
         if (!snapshot?.chatUtil) return [];
@@ -99,7 +103,7 @@ export const MessagesStore = signalStore(
           new Set(state.appStore.allPersons().map((p: PersonModel) => p.okey.toLowerCase())),
           state.appStore.tenantId(),
           serverNameOf(state.appStore.env.services.matrixHomeserver),
-        );
+        ).filter(r => !snapshot.isHidden?.(r.roomId));
         const maxItems = state.maxItems();
         return maxItems !== undefined ? rooms.slice(0, maxItems) : rooms;
       }),
