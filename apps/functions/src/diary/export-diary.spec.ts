@@ -1,0 +1,175 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('firebase-functions/v2', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
+
+import { DiaryModel } from '@okr/shared-models';
+import { DiaryExportContext } from '@okr/content-diary-util';
+import { avatarSlug, DiaryExportDeps, exportDiaryEntry, slugsByTarget, tripSlugOf } from './export-diary';
+
+const OWNER = 'owner-uid';
+
+/** An archive file as the converter wrote it (anonymised): nav line and footer must survive a patch. */
+const ARCHIVE_FILE = `---
+tags:
+  - diary
+date: 2026-08-16
+status: final
+location: Musterdorf ZH
+people: [anna]
+---
+
+← [20260815diaryGestern](../20260815sa/20260815diaryGestern.md)
+
+## Persönliche Gedanken
+
+Ein Tag.
+
+---
+*Original: [20260816.pdf](20260816.pdf)*
+`;
+const ctx: DiaryExportContext = { personSlug: (a) => a.label, locationSlug: (a) => a.label, tripSlug: tripSlugOf };
+
+function entry(patch: Partial<DiaryModel> = {}): DiaryModel {
+  return {
+    ...new DiaryModel('bka'), authorKey: OWNER, date: '20260816', scope: 'day', status: 'final',
+    title: 'Sommerfest', text: 'Ein Tag.', ...patch,
+  } as DiaryModel;
+}
+
+function deps(files: { id: string; name: string; mimeType: string }[] = [], download = '') {
+  const d = {
+    rootId: 'root',
+    ownerUid: OWNER,
+    ctx,
+    getToken: vi.fn(async () => 'token'),
+    ensureDayFolder: vi.fn(async () => ({ id: 'day', created: true })),
+    listChildren: vi.fn(async () => files),
+    downloadText: vi.fn(async () => download),
+    uploadText: vi.fn(async () => 'file1'),
+    writeFolderId: vi.fn(async () => undefined),
+  };
+  return d satisfies DiaryExportDeps;
+}
+
+const driveCalls = (d: ReturnType<typeof deps>) =>
+  d.ensureDayFolder.mock.calls.length + d.listChildren.mock.calls.length + d.downloadText.mock.calls.length + d.uploadText.mock.calls.length;
+
+describe('exportDiaryEntry — skips', () => {
+  it('skips a foreign author without fetching a token', async () => {
+    const d = deps();
+    expect(await exportDiaryEntry(d, undefined, entry({ authorKey: 'someone' }), 'k')).toEqual({ status: 'skipped', reason: 'not-owner' });
+    expect(d.getToken).not.toHaveBeenCalled();
+  });
+
+  it('skips an aggregate and an archived entry', async () => {
+    const d = deps();
+    expect((await exportDiaryEntry(d, undefined, entry({ scope: 'month', date: '20260800' }), 'k')).status).toBe('skipped');
+    expect((await exportDiaryEntry(d, undefined, entry({ isArchived: true }), 'k')).status).toBe('skipped');
+    expect(d.getToken).not.toHaveBeenCalled();
+  });
+
+  it('skips an albumKeys-only write', async () => {
+    const d = deps();
+    const before = entry();
+    expect(await exportDiaryEntry(d, before, { ...before, albumKeys: ['x'] } as DiaryModel, 'k')).toEqual({ status: 'skipped', reason: 'no-change' });
+    expect(d.getToken).not.toHaveBeenCalled();
+  });
+
+  it('the driveFolderId write-back is a no-op', async () => {
+    const d = deps();
+    const before = entry();
+    expect((await exportDiaryEntry(d, before, { ...before, driveFolderId: 'day' }, 'k')).status).toBe('skipped');
+    expect(driveCalls(d)).toBe(0);
+    expect(d.writeFolderId).not.toHaveBeenCalled();
+  });
+
+  it('a deleted entry leaves the file alone', async () => {
+    const d = deps();
+    expect(await exportDiaryEntry(d, entry(), undefined, 'k')).toEqual({ status: 'skipped', reason: 'deleted' });
+    expect(driveCalls(d)).toBe(0);
+  });
+});
+
+describe('exportDiaryEntry — writes', () => {
+  it('creates folder and file for an app entry and writes the folder id once', async () => {
+    const d = deps();
+    expect(await exportDiaryEntry(d, undefined, entry(), 'k')).toEqual({ status: 'written', fileId: 'file1', created: true });
+    expect(d.ensureDayFolder).toHaveBeenCalledWith('token', 'root', '20260816');
+    expect(d.writeFolderId).toHaveBeenCalledTimes(1);
+    expect(d.writeFolderId).toHaveBeenCalledWith('k', 'day');
+    const [, target, text] = d.uploadText.mock.calls[0] as unknown as [string, { parentId: string; name: string }, string];
+    expect(target).toEqual({ parentId: 'day', name: '20260816diarySommerfest.md' });
+    expect(text).toContain('\nstatus: final\n');
+    expect(text).toContain('## Persönliche Gedanken\n\nEin Tag.\n');
+  });
+
+  it('uses a stored folder id without walking the tree', async () => {
+    const d = deps();
+    await exportDiaryEntry(d, undefined, entry({ driveFolderId: 'known' }), 'k');
+    expect(d.ensureDayFolder).not.toHaveBeenCalled();
+    expect(d.writeFolderId).not.toHaveBeenCalled();
+    expect(d.listChildren).toHaveBeenCalledWith('token', 'known');
+  });
+
+  it('patches one line of an archive file', async () => {
+    const f0 = ARCHIVE_FILE;
+    const d = deps([{ id: 'f0', name: '20260816diarySommerfest.md', mimeType: 'text/markdown' }], f0);
+    const before = entry({ driveFolderId: 'day' });
+    const result = await exportDiaryEntry(d, before, { ...before, status: 'draft' }, 'k');
+    expect(result).toEqual({ status: 'written', fileId: 'file1', created: false });
+    const [, target, text] = d.uploadText.mock.calls[0] as unknown as [string, { fileId: string }, string];
+    expect(target).toEqual({ fileId: 'f0' });
+    expect(text).toBe(f0.replace('\nstatus: final\n', '\nstatus: draft\n'));
+  });
+
+  it('does not upload an unchanged file', async () => {
+    const f0 = ARCHIVE_FILE;
+    const d = deps([{ id: 'f0', name: '20260816diarySommerfest.md', mimeType: 'text/markdown' }], f0);
+    const before = entry({ driveFolderId: 'day', status: 'draft' });
+    expect(await exportDiaryEntry(d, before, { ...before, status: 'final' }, 'k')).toEqual({ status: 'unchanged' });
+    expect(d.uploadText).not.toHaveBeenCalled();
+  });
+
+  it('skips a folder with two diary files', async () => {
+    const md = 'text/markdown';
+    const d = deps([{ id: 'a', name: '20260816diary.md', mimeType: md }, { id: 'b', name: '20260816diaryKopie.md', mimeType: md }, { id: 'c', name: 'foto.jpg', mimeType: 'image/jpeg' }]);
+    expect(await exportDiaryEntry(d, undefined, entry({ driveFolderId: 'day' }), 'k')).toEqual({ status: 'skipped', reason: 'ambiguous-file' });
+    expect(d.uploadText).not.toHaveBeenCalled();
+  });
+
+  it('skips an ambiguous day folder', async () => {
+    const d = deps();
+    d.ensureDayFolder.mockResolvedValueOnce({ ambiguous: true } as never);
+    expect(await exportDiaryEntry(d, undefined, entry(), 'k')).toEqual({ status: 'skipped', reason: 'ambiguous-folder' });
+    expect(d.writeFolderId).not.toHaveBeenCalled();
+  });
+
+  it('a Drive error is logged and returned as skipped, not thrown', async () => {
+    const d = deps();
+    d.listChildren.mockRejectedValueOnce(new Error('drive list failed: 500'));
+    expect(await exportDiaryEntry(d, undefined, entry({ driveFolderId: 'day' }), 'k')).toEqual({ status: 'skipped', reason: 'error:file' });
+  });
+});
+
+describe('tripSlugOf', () => {
+  it('takes the part after the last __', () => {
+    expect(tripSlugOf('bka__travel__beispielreise')).toBe('beispielreise');
+    expect(tripSlugOf('')).toBe('');
+  });
+});
+
+describe('avatarSlug', () => {
+  const alias = (alias: string, targetKey: string, extra = {}) => ({ space: 'person', alias, targetKey, isEnabled: true, isArchived: false, ...extra });
+  const slugs = slugsByTarget([alias('Muster', 'person.p1'), alias('anna', 'person.p1'), alias('old', 'person.p2', { isEnabled: false })]);
+  const person = (key: string, name1: string, name2 = '') => ({ key, name1, name2, label: '', modelType: 'person', type: '', subType: '' }) as never;
+
+  it('prefers the alias equal to the name slug, else the first alias', () => {
+    expect(avatarSlug(slugs, 'person', person('p1', 'Anna'))).toBe('anna');
+    expect(avatarSlug(slugs, 'person', person('p1', 'Anna', 'Beispiel'))).toBe('anna');
+  });
+
+  it('falls back to the name slug for free text and a revoked alias', () => {
+    expect(avatarSlug(slugs, 'person', person('', 'Carla Neu'))).toBe('carla-neu');
+    expect(avatarSlug(slugs, 'person', person('p2', 'Dora'))).toBe('dora');
+  });
+});

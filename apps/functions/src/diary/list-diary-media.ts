@@ -13,11 +13,11 @@ import { driveFetch, getDriveAccessToken, isDriveId } from './drive-client';
 import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
 
-const DIARY_DRIVE_CLIENT_ID = defineSecret('DIARY_DRIVE_CLIENT_ID');
-const DIARY_DRIVE_CLIENT_SECRET = defineSecret('DIARY_DRIVE_CLIENT_SECRET');
-const DIARY_DRIVE_REFRESH_TOKEN = defineSecret('DIARY_DRIVE_REFRESH_TOKEN');
+export const DIARY_DRIVE_CLIENT_ID = defineSecret('DIARY_DRIVE_CLIENT_ID');
+export const DIARY_DRIVE_CLIENT_SECRET = defineSecret('DIARY_DRIVE_CLIENT_SECRET');
+export const DIARY_DRIVE_REFRESH_TOKEN = defineSecret('DIARY_DRIVE_REFRESH_TOKEN');
 /** The one person whose Drive the refresh token opens. */
-const DIARY_OWNER_UID = defineSecret('DIARY_OWNER_UID');
+export const DIARY_OWNER_UID = defineSecret('DIARY_OWNER_UID');
 
 /**
  * True when `callerUid` is the ONE person this deployment's Drive secrets belong to. The Drive
