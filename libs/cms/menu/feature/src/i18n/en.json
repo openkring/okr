@@ -868,7 +868,9 @@
     "instrument-swot": "SWOT analysis",
     "instrument-pestel": "PESTEL analysis",
     "instrument-bmc": "Business Model Canvas",
-    "instrument-eisenhower": "Eisenhower matrix"
+    "instrument-eisenhower": "Eisenhower matrix",
+    "whiteboard": "Whiteboard",
+    "whiteboard-add": "Add whiteboard"
   },
   "ownership": {
     "fork_confirm": "«{name}» belongs to the feature catalogue ({blocks}).\n\nSaving creates a tenant-private copy «{forkKey}» and detaches this tenant from the shared original. Future catalogue corrections (url, action, role) will no longer reach this entry.\n\nSave anyway?",

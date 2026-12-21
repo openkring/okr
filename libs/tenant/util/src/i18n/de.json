@@ -275,6 +275,9 @@
     },
     "eisenhower": {
       "label": "Eisenhower-Matrix"
+    },
+    "whiteboard": {
+      "label": "Whiteboard"
     }
   },
   "picker": {

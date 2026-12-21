@@ -2798,7 +2798,7 @@ const instruments: FeatureBlock = {
   // and both referenced by their own service + store (grepped). Topic cards and canvas items are
   // EMBEDDED arrays on those documents, not subcollections — stated explicitly in both models'
   // doc comments — so there is no third collection.
-  collections: ['instruments', 'whiteboards'],
+  collections: ['instruments'], // 'whiteboards' moved to the `whiteboard` block 2026-12-21
   // NO LIVE `menuItems` DOC EXISTS FOR EITHER SUBDOMAIN, and neither list screen has a context
   // wrapper — verified with two query shapes per the `c-yearlyevents` lesson, because a
   // single-shape "no doc" claim has been wrong here before:
@@ -2813,8 +2813,9 @@ const instruments: FeatureBlock = {
   // not invented around: both list routes take a `:contextMenuName` segment and `WhiteboardList`
   // renders `<okr-menu [menuName]="contextMenuName()">` from it, so until someone authors those
   // docs the screens have no add/export action and are reachable only by typing a URL.
-  // (Since 2026-12-21 the four instrument lists are reached through their own blocks' rows —
-  // `swot`, `pestel`, `bmc`, `eisenhower` below; the whiteboard still has none.) Authoring
+  // (Since 2026-12-21 the four instrument lists and the whiteboard are blocks of their own —
+  // `swot`, `pestel`, `bmc`, `eisenhower` and `whiteboard` below — each with its own Tools row;
+  // the whiteboard block also catalogues the `c-whiteboards` context menu.) Authoring
   // them is a data change (and the values would be guesses); cataloguing invented docs would
   // seed them into all 16 tenants.
   //
@@ -2923,6 +2924,40 @@ const eisenhower: FeatureBlock = {
   dependsOn: ['instruments'],
   collections: [],
   menu: [toolsMenuParent([instrumentRow('eisenhower', 'time')])],
+};
+
+/**
+ * 2.24.1 WHITEBOARD (BLANK CANVAS) as a block of its own (owner request 2026-12-21), same shape as
+ * the four grid instruments above: `dependsOn: ['instruments']`, bundle «Instrumente», one
+ * privileged row in the «Tools» accordion. Unlike them it owns its data and its route: the
+ * `whiteboards` collection and the `/whiteboard` paths moved here from the `instruments`
+ * umbrella, so switching the whiteboard off locks its screens too.
+ *
+ * `WhiteboardList` adds boards only through its context menu (`onPopoverDismiss` handles
+ * `add`), and no live `c-whiteboards` doc existed (see the `instruments` comment), so the
+ * context menu is catalogued here: one `call` child `whiteboard-add`. The list ignores
+ * `:listId`; `all` only fills the segment. `roleNeeded: 'privileged'` on row and context menu
+ * matches the list route's `isPrivilegedGuard`.
+ */
+const whiteboard: FeatureBlock = {
+  id: 'whiteboard',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.whiteboard.label',
+  icon: 'easel',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: ['whiteboards'],
+  menu: [
+    toolsMenuParent([
+      {
+        key: 'whiteboard', name: 'whiteboard', url: '/whiteboard/all/c-whiteboards',
+        action: 'navigate', roleNeeded: 'privileged', icon: 'easel', label: '@item.whiteboard',
+      },
+    ]),
+    { key: 'c-whiteboards', name: 'c-whiteboards', url: '', action: 'context', roleNeeded: 'privileged', icon: 'help-circle', label: '', children: [
+      { key: 'whiteboard-add', name: 'whiteboard-add', url: 'add', action: 'call', roleNeeded: 'privileged', icon: 'add-circle', label: '@item.whiteboard-add' },
+    ] },
+  ],
 };
 
 /**
@@ -4118,7 +4153,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

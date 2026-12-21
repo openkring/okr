@@ -868,7 +868,9 @@
     "instrument-swot": "SWOT-Analyse",
     "instrument-pestel": "PESTEL-Analyse",
     "instrument-bmc": "Business Model Canvas",
-    "instrument-eisenhower": "Eisenhower-Matrix"
+    "instrument-eisenhower": "Eisenhower-Matrix",
+    "whiteboard": "Whiteboard",
+    "whiteboard-add": "Whiteboard hinzufügen"
   },
   "ownership": {
     "fork_confirm": "«{name}» gehört zum Feature-Katalog ({blocks}).\n\nBeim Speichern wird eine eigene Kopie «{forkKey}» für diesen Mandanten angelegt und der Mandant vom gemeinsamen Original abgehängt. Künftige Katalog-Korrekturen (URL, Aktion, Berechtigung) erreichen diesen Eintrag dann nicht mehr.\n\nTrotzdem speichern?",

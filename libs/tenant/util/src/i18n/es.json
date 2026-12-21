@@ -275,6 +275,9 @@
     },
     "eisenhower": {
       "label": "Matriz de Eisenhower"
+    },
+    "whiteboard": {
+      "label": "Pizarra"
     }
   },
   "picker": {

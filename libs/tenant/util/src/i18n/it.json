@@ -275,6 +275,9 @@
     },
     "eisenhower": {
       "label": "Matrice di Eisenhower"
+    },
+    "whiteboard": {
+      "label": "Lavagna"
     }
   },
   "picker": {

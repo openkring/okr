@@ -1423,20 +1423,13 @@ const task: BlockRoutes = {
  * `lupe` (`libs/instruments/lupe`, idea 2.125) is the fourth — same shape as `calculator`.
  * `translator` (`libs/instruments/translator`, idea 2.126) is the fifth — same shape again.
  *
+ * The `whiteboard` path moved to its own `whiteboard` block on 2026-12-21.
  * The instrument LIST route moved out on 2026-12-21: each of `swot`, `pestel`, `bmc`,
  * `eisenhower` owns its own `instruments/<type>/:contextMenuName` (see `instrumentListRoute`).
  */
 const instruments: BlockRoutes = {
   id: 'instruments',
   routes: (): Route[] => [
-    {
-      path: 'whiteboard',
-      canActivate: [isAuthenticatedGuard],
-      children: [
-        { path: ':listId/:contextMenuName', canActivate: [isPrivilegedGuard], loadComponent: () => import('@okr/instruments-whiteboard-feature').then(m => m.WhiteboardList), data: { color: 'secondary' } },
-        { path: ':whiteboardKey', loadComponent: () => import('@okr/instruments-whiteboard-feature').then(m => m.WhiteboardEditorPage) },
-      ],
-    },
     {
       path: 'instruments',
       canActivate: [isAuthenticatedGuard],
@@ -1486,6 +1479,21 @@ function instrumentListRoute(id: 'swot' | 'pestel' | 'bmc' | 'eisenhower'): Bloc
     }],
   };
 }
+/**
+ * 2.24.1 Whiteboard — its own block since 2026-12-21. The `/whiteboard` fragment moved here
+ * unchanged from the `instruments` umbrella.
+ */
+const whiteboard: BlockRoutes = {
+  id: 'whiteboard',
+  routes: (): Route[] => [{
+    path: 'whiteboard',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: ':listId/:contextMenuName', canActivate: [isPrivilegedGuard], loadComponent: () => import('@okr/instruments-whiteboard-feature').then(m => m.WhiteboardList), data: { color: 'secondary' } },
+      { path: ':whiteboardKey', loadComponent: () => import('@okr/instruments-whiteboard-feature').then(m => m.WhiteboardEditorPage) },
+    ],
+  }],
+};
 const swot = instrumentListRoute('swot');
 const pestel = instrumentListRoute('pestel');
 const bmc = instrumentListRoute('bmc');
@@ -2199,7 +2207,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,
