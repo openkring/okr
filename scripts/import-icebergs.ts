@@ -134,13 +134,18 @@ async function main() {
 
   for (const berg of icebergs) {
     const ref = db.collection(ResourceCollection).doc(berg.okey);
-    const exists = (await ref.get()).exists;
+    const snap = await ref.get();
+    const exists = snap.exists;
+    if (exists && (snap.get('type') !== ICEBERG_TYPE || !(snap.get('tenants') ?? []).includes(tenantId))) {
+      console.warn(`  skip   ${berg.okey}: the existing document is not an iceberg of tenant ${tenantId} (type ${snap.get('type')}, tenants ${JSON.stringify(snap.get('tenants'))})`);
+      continue;
+    }
     const index = `n:${berg.name} t:${ICEBERG_TYPE}`;
     const first = berg.positions[0]?.at ?? '-';
     console.log(`  ${exists ? 'update' : 'create'} ${berg.okey.padEnd(14)} ${String(berg.lengthKm).padStart(5)} × ${String(berg.widthKm).padEnd(5)} km · ${String(berg.positions.length).padStart(3)} positions since ${first}`);
     if (!apply) continue;
 
-    const png = Buffer.from(await (await fetchOk(`${USNIC}/images/icebergs/${berg.name}.png`)).arrayBuffer());
+    const png = Buffer.from(await (await fetchOk(`${USNIC}/images/icebergs/${encodeURIComponent(berg.name)}.png`)).arrayBuffer());
     await bucket.file(berg.imagePath).save(png, { contentType: 'image/png', resumable: false });
     await sleep(PAUSE_MS);
 

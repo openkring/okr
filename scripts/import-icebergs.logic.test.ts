@@ -29,6 +29,13 @@ test('dates: US «Last Update» and archive prd become StoreDate', () => {
   assert.equal(prdToStoreDate('13511072014'), '', 'only product 134 (CSV)');
 });
 
+test('names: footnote asterisks are stripped, anything but a NIC name is dropped', () => {
+  const rows = parseNicCsv('Iceberg,Length (NM),Width (NM),Latitude,Longitude\n*C36,22,15,-67.9,147.5\nA61*,9,4,-66,-60\n'
+    + '*B15K has broken up and is no longer large enough to track.,,,,\n../../x,1,1,-60,10\nA1/B,1,1,-60,10\nE12,1,1,-60,10', '20190208');
+  assert.deepEqual(rows.map((r) => r.name), ['C36', 'A61']);
+  assert.throws(() => icebergOkey('../x'));
+});
+
 test('okey and image path', () => {
   assert.equal(icebergOkey('A76C'), 'iceberg-a76c');
   assert.equal(icebergImagePath('bkg', 'A76C'), 'tenant/bkg/resource/iceberg-a76c/image/a76c.png');

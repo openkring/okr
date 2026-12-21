@@ -40,14 +40,25 @@ export function nmToKm(nm: number): number {
   return Math.round(nm * NM_TO_KM * 10) / 10;
 }
 
-/** NIC name as the archive writes it, upper case without spaces (`B09B` keeps its zero: the archive has used it since 2014). */
+/** A NIC iceberg name: sector letter A–D, a number, up to two suffix letters (`A76C`, `B09B`, `B15AB`). */
+export const NIC_NAME = /^[A-D]\d{1,3}[A-Z]{0,2}$/;
+
+/**
+ * NIC name as the archive writes it, upper case without spaces or footnote asterisks (`*C36`, `B30**`); `B09B`
+ * keeps its zero, as the archive has written it since 2014. '' when the result is not a NIC name: the name goes
+ * into a document id, a Storage path and a URL, so anything else in the first column (a footnote sentence,
+ * a path) is dropped.
+ */
 export function normalizeName(raw: string): string {
-  return raw.replace(/\s+/g, '').toUpperCase();
+  const name = raw.replace(/\s+/g, '').replace(/^\*+|\*+$/g, '').toUpperCase();
+  return NIC_NAME.test(name) ? name : '';
 }
 
 /** The resource okey of an iceberg: `iceberg-<lower-case NIC name>`. */
 export function icebergOkey(name: string): string {
-  return `iceberg-${normalizeName(name).toLowerCase()}`;
+  const nic = normalizeName(name);
+  if (!nic) throw new Error(`not a NIC iceberg name: ${JSON.stringify(name)}`);
+  return `iceberg-${nic.toLowerCase()}`;
 }
 
 /** Storage path of the iceberg's picture (a `tenant/…` path, so checkUrlType reads it as `storage`). */
