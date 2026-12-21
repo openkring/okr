@@ -260,7 +260,7 @@
     "back": "Overview",
     "empty": "Nothing published yet – check back soon.",
     "hello": "Hello {name}, nice to have you along.",
-    "scroll_hint": "Swipe down for all footprints",
+    "layout": "Change layout",
     "now": "now: {place} · day {day}",
     "now_place": "now: {place}",
     "whole_trip": "Whole trip · {count} footprints · {planned} planned",

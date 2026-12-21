@@ -1,4 +1,5 @@
-import { Component, computed, DestroyRef, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { ActionSheetController, IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
@@ -15,7 +16,7 @@ import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core'
 import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
   baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestSectionItems, JOURNAL_I18N_KEYS,
-  GUEST_LIST_VIEW_KEY, guestListViewOf, GuestListView, guestPageModel, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
+  GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
 
@@ -31,10 +32,10 @@ import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectio
 
 const browserOnline = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** How far the guest scrolls before the flight gives way to the banner. */
-const SCROLL_BANNER_PX = 8;
-/** The map's height transition (CSS below); the flyover is told the new size once it is over. */
+/** The layout transition (CSS below); the map keeps one size during it and is resized once, when it is over. */
 const RESIZE_MS = 350;
+/** Two columns need a wider screen; below it the column layouts show the map as a top row (CSS below). */
+const COLUMNS_QUERY = '(min-width: 701px)';
 
 /** The localStorage of the guest's browser; absent in SSR or when the browser refuses it. */
 function guestStorage(): Storage | undefined {
@@ -72,7 +73,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
-  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, RouteMap, JournalFeedback, JournalSection, JournalFlyover, SvgIconPipe],
+  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalSection, JournalFlyover, SvgIconPipe],
   styles: [`
     :host {
       --site-font: var(--okr-site-font, var(--ion-font-family));
@@ -102,30 +103,41 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .center { text-align: center; padding: 48px 16px; color: var(--site-ink-soft); }
     .map { height: 40vh; min-height: 240px; }
 
-    /* the flight (1.234): the whole screen, then a banner of the current position, or the free map */
-    .flight { position: sticky; top: 0; z-index: 5; height: calc(100dvh - var(--guest-header-h, 64px)); min-height: 240px;
-      overflow: hidden; background: #0b1d33; transition: height 350ms ease; }
-    .flight.banner { height: 90px; min-height: 0; }
-    .flight.full { height: calc(100dvh - var(--guest-header-h, 64px)); }
+    /*
+     * the layouts (1.234): the map on the whole screen, the map as a top row (a third of the height) with the footprints
+     * below, the footprints in a right or a left column. Map and footprints each have their own area, the footprints
+     * scroll in theirs, so the map never covers them. Only full ↔ top animates (same tracks); the map keeps one size
+     * meanwhile (.frozen), because MapLibre clears and redraws its canvas on every size change — that was the flicker.
+     */
+    .stage { display: grid; height: 100%; overflow: hidden; background: var(--site-paper); overflow-anchor: none;
+      transition: grid-template-rows 350ms ease; }
+    .stage.layout-full { grid-template-rows: 1fr 0fr; grid-template-columns: 1fr; }
+    .stage.layout-top { grid-template-rows: 1fr 2fr; grid-template-columns: 1fr; }
+    .stage.layout-right { grid-template-rows: 1fr; grid-template-columns: 3fr 2fr; }
+    .stage.layout-left { grid-template-rows: 1fr; grid-template-columns: 2fr 3fr; }
+    .stage.layout-left .flight { grid-column: 2; grid-row: 1; }
+    .stage.layout-left .wrap { grid-column: 1; grid-row: 1; }
+    .stage.layout-full .wrap { visibility: hidden; }
+    @media (max-width: 700px) {
+      .stage.layout-right, .stage.layout-left { grid-template-rows: 1fr 2fr; grid-template-columns: 1fr; }
+      .stage.layout-left .flight { grid-column: 1; grid-row: 1; }
+      .stage.layout-left .wrap { grid-column: 1; grid-row: 2; }
+    }
+    .flight { position: relative; min-height: 0; min-width: 0; overflow: hidden; background: #0b1d33; }
     .flight okr-journal-flyover { position: absolute; inset: 0; }
+    .flight okr-journal-flyover.frozen { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); }
     .flight .chip { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 80px); padding: 6px 12px; border-radius: 999px;
       background: rgba(11, 29, 51, .78); color: #fff; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .flight.banner .chip { bottom: auto; top: 50%; transform: translateY(-50%); }
     .flight .chip button { margin-left: 10px; padding: 0; border: 0; background: none; color: #ffb08a; font: inherit; cursor: pointer; }
     .flight .expand { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; border: 0;
       background: rgba(255, 255, 255, .92); color: #10253d; display: grid; place-items: center; font-size: 22px; cursor: pointer;
       box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
-    .flight.banner .expand { top: 50%; bottom: auto; transform: translateY(-50%); }
-    .flight .hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px;
-      background: rgba(11, 29, 51, .7); color: #fff; font-size: .85rem; animation: hint-bob 1.6s ease-in-out infinite; pointer-events: none; }
-    @keyframes hint-bob { 50% { transform: translate(-50%, -6px); } }
     .plan-card { position: absolute; left: 12px; top: 12px; z-index: 2; max-width: min(320px, calc(100% - 80px)); padding: 10px 36px 10px 12px;
       border-radius: 10px; background: #fff; color: #10253d; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
     .plan-card h3 { margin: 0; font-size: 1rem; }
     .plan-card p { margin: 4px 0 0; font-size: .85rem; color: #44576b; }
     .plan-card .plan-close { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; padding: 0; border: 0; background: none;
       color: inherit; font-size: 18px; cursor: pointer; }
-    .flight.banner .plan-card { display: none; }
     .layer-panel { position: absolute; top: 56px; right: 10px; z-index: 2; min-width: 180px; padding: 6px; border-radius: 10px;
       background: #fff; color: #10253d; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
     .layer-panel button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: none; text-align: left;
@@ -133,11 +145,16 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .layer-panel button:hover, .layer-panel button[aria-checked='true'] { background: #eef2f6; }
     .layer-panel button[aria-checked='true']::before { content: '✓ '; }
     @media (prefers-reduced-motion: reduce) {
-      .flight { transition: none; }
-      .flight .hint { animation: none; }
+      .stage { transition: none; }
     }
 
-    .wrap.after-flight { min-height: calc(100dvh - 90px); } /* the banner must stay scrollable with a short list */
+    .stage .wrap { min-height: 0; min-width: 0; max-width: none; margin: 0; overflow-y: auto; padding: 16px 20px 24px; }
+    .stage .wrap > * { max-width: var(--site-max-w); margin-left: auto; margin-right: auto; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+    .stat { display: flex; flex-direction: column; align-items: center; padding: 10px 4px; background: var(--site-surface);
+      border: 1px solid var(--site-line); border-radius: var(--site-radius); }
+    .stat b { font-size: 1.25rem; font-weight: 600; color: var(--site-brand); }
+    .stat span { font-size: .8rem; color: var(--site-ink-soft); }
     .list-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .list-head .hello { flex: 1; }
     .toggle { display: inline-flex; border: 1px solid var(--site-line); border-radius: 999px; overflow: hidden; }
@@ -180,7 +197,12 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         @if (selected()) { <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button> }
         <h1>{{ view()?.journal?.title || i18n.untitled() }}</h1>
         @if (view()) {
-          @if (!selected() && pageMode() === 'full') {
+          @if (!selected() && timeline() && !expanded()) {
+            <button type="button" class="icon-button" [attr.aria-label]="i18n.guest_layout()" [title]="i18n.guest_layout()" (click)="nextLayout()">
+              <ion-icon src="{{ 'layout' | svgIcon }}" aria-hidden="true" />
+            </button>
+          }
+          @if (!selected() && expanded()) {
             <button type="button" class="icon-button" [attr.aria-label]="i18n.guest_map_close()" [title]="i18n.guest_map_close()" (click)="closeFull()">
               <ion-icon src="{{ 'cancel' | svgIcon }}" aria-hidden="true" />
             </button>
@@ -192,7 +214,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         }
       </header>
     </ion-header>
-    <ion-content [scrollEvents]="!!timeline() && !selected()" (ionScroll)="onScroll($event.detail.scrollTop)">
+    <ion-content [scrollY]="!timeline() || !!selected() || !view()">
       @if (error()) {
         <p class="center">{{ error() }}</p>
       } @else if (!view()) {
@@ -220,9 +242,11 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         </div>
       } @else {
         @if (timeline(); as timeline) {
-          <div class="flight" [class.banner]="pageMode() === 'banner'" [class.full]="pageMode() === 'full'" (transitionend)="resized($event)">
+          <div #stage class="stage" [class]="'stage layout-' + shownLayout()" (transitionend)="resized($event)">
+          <div class="flight">
             @for (run of [replayRun()]; track run) {
               <okr-journal-flyover [timeline]="timeline" [layers]="flyLayers()" [i18n]="i18n" [embedded]="true" [mode]="flyMode()"
+                [class.frozen]="!!frozen()" [style.width.px]="frozen()?.[0]" [style.height.px]="frozen()?.[1]"
                 [plan]="model()?.plan" [focus]="focus()" [layerId]="flyLayerId()" [autoplay]="!flown()"
                 (stopClicked)="open($event)" (planStopClicked)="planStopKey.set($event)" (layerRequested)="layerPanel.set(!layerPanel())" (flightEnded)="flightEnded()" />
             }
@@ -245,29 +269,43 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
                 @if (stop.detail) { <p>{{ stop.detail }}</p> }
               </div>
             }
-            @if (pageMode() === 'play' && !flown()) {
-              <div class="hint">{{ i18n.guest_scroll_hint() }}</div>
-            } @else if (pageMode() === 'full') {
-              <div class="chip">{{ wholeTrip() }}<button type="button" (click)="replay()">{{ i18n.guest_replay() }}</button></div>
-            } @else if (nowLabel()) {
+            @if (!flown()) {
+              <!-- the flight shows its own caption -->
+            } @else if (flyMode() === 'banner' && nowLabel()) {
               <div class="chip">{{ nowLabel() }}</div>
+            } @else {
+              <div class="chip">{{ wholeTrip() }}<button type="button" (click)="replay()">{{ i18n.guest_replay() }}</button></div>
             }
-            @if (pageMode() !== 'full') {
+            @if (shownLayout() !== 'full') {
               <button type="button" class="expand" [attr.aria-label]="i18n.guest_map_expand()" [title]="i18n.guest_map_expand()" (click)="openFull()">
                 <ion-icon src="{{ 'chevron-expand' | svgIcon }}" aria-hidden="true" />
               </button>
             }
           </div>
-        } @else if (pins().length > 0) {
+          <ng-container *ngTemplateOutlet="footprintList" />
+          </div>
+        } @else {
+          @if (pins().length > 0) {
           <div class="map">
             <okr-route-map [route]="route()" [pins]="pins()" [baseLayers]="baseLayers()"
               [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="chosenBaseId.set($event)"
               [layerSwitchLabel]="i18n.layer_switch()" [googleAttribution]="googleAttribution()"
               (pinClicked)="open($event)" (viewChanged)="mapView.set($event)" (googleTileError)="renewGoogle($event)" />
           </div>
+          }
+          <ng-container *ngTemplateOutlet="footprintList" />
         }
-        @if (pageMode() !== 'full') {
-          <div class="wrap" [class.after-flight]="!!timeline()">
+      }
+      <ng-template #footprintList>
+          <div class="wrap">
+            @if (stats(); as stats) {
+              <div class="stats">
+                <div class="stat"><b>{{ stats.days }}</b><span>{{ i18n.stats_days() }}</span></div>
+                <div class="stat"><b>{{ stats.km }}</b><span>{{ i18n.stats_km() }}</span></div>
+                <div class="stat"><b>{{ stats.footprints }}</b><span>{{ i18n.stats_footprints() }}</span></div>
+                <div class="stat"><b>{{ stats.photos }}</b><span>{{ i18n.stats_photos() }}</span></div>
+              </div>
+            }
             <div class="list-head">
               <p class="hello">{{ hello() }}</p>
               @if ((view()?.footprints ?? []).length > 0) {
@@ -312,8 +350,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
             }
             @if (nextPlanned(); as next) { <p class="next">{{ next }}</p> }
           </div>
-        }
-      }
+      </ng-template>
     </ion-content>
   `,
 })
@@ -329,7 +366,7 @@ export class JournalGuestPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly googleKey = inject(ENV).services.gmapKey;
   private readonly flyover = viewChild(JournalFlyover);
-  private readonly content = viewChild(IonContent);
+  private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   protected readonly i18n = inject(I18nService).translateAll(JOURNAL_I18N_KEYS) as JournalI18n;
   protected readonly commentI18n = inject(I18nService).translateAll(COMMENT_LIST_I18N_KEYS) as CommentListI18n;
   protected readonly openImage = signal<OpenImage | undefined>(undefined);
@@ -505,14 +542,19 @@ export class JournalGuestPage {
   protected readonly planStopKey = signal<string | undefined>(undefined);
   protected readonly planStop = computed(() => this.model()?.plan.stops.find((s) => s.key === this.planStopKey()));
   protected readonly layerPanel = signal(false);
-  /** The page's state; the flyover is told after the height transition (`flyMode`). */
-  protected readonly pageMode = signal<FlyoverMode>('play');
-  protected readonly flyMode = signal<FlyoverMode>('play');
-  /** The flight is over (played out or interrupted): no scroll hint, no replay on growing back. */
+  /** The guest's layout (1.234), kept per person in this browser; read once the view names the guest. */
+  protected readonly layout = signal<GuestLayout>('full');
+  private layoutRead = false;
+  /** The map opened on the whole screen with its expand button, from another layout; ✕ goes back. Not stored. */
+  protected readonly expanded = signal(false);
+  protected readonly shownLayout = computed<GuestLayout>(() => (this.expanded() ? 'full' : this.layout()));
+  /** What the flyover shows, told once the layout transition is over: the current position in the top row, else the trip. */
+  protected readonly flyMode = signal<FlyoverMode>('full');
+  /** The map's size [width, height] in px while the layout changes: one size, so MapLibre does not redraw every frame. */
+  protected readonly frozen = signal<[number, number] | undefined>(undefined);
+  /** The flight is over (played out or interrupted): no replay when the page comes back from a footprint. */
   protected readonly flown = signal(false);
   protected readonly replayRun = signal(0);
-  private lastScrollTop = 0;
-  private scrollBeforeFull = 0;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   protected readonly listView = signal<GuestListView>(guestListViewOf(guestStorage()?.getItem(GUEST_LIST_VIEW_KEY)));
   protected readonly focus = computed<[number, number] | undefined>(() => {
@@ -538,6 +580,11 @@ export class JournalGuestPage {
   });
   /** 3D (Google): online, a Google key and a footprint with a position. */
   protected readonly hasMap3d = computed(() => browserOnline() && !!this.googleKey && (this.model()?.stops.length ?? 0) > 0);
+  /** Tage, km, Footprints, Fotos above the footprints, as on the author's overview. */
+  protected readonly stats = computed(() => {
+    const footprints = this.view()?.footprints ?? [];
+    return footprints.length > 0 ? guestStats(footprints) : undefined;
+  });
   protected readonly hello = computed(() => fill(this.i18n.guest_hello(), { name: this.view()?.me.name ?? '' }));
 
   public constructor() {
@@ -581,7 +628,9 @@ export class JournalGuestPage {
 
   private async load(): Promise<void> {
     try {
-      this.view.set(await this.guestService.view(this.journalKey(), this.code()));
+      const view = await this.guestService.view(this.journalKey(), this.code());
+      this.readLayout(view.me.personKey);
+      this.view.set(view);
       this.error.set('');
     } catch (error) {
       const { code } = guestErrorOf(error);
@@ -595,57 +644,75 @@ export class JournalGuestPage {
     this.selectedKey.set(footprintKey);
   }
 
-  /** The first scroll ends the flight and shrinks the map to the banner; back at the top it grows again, without a replay. */
-  protected onScroll(scrollTop: number): void {
-    this.lastScrollTop = scrollTop;
-    const mode = this.pageMode();
-    if (mode === 'play' && scrollTop > SCROLL_BANNER_PX) {
-      this.flyover()?.interrupt();
-      this.flown.set(true);
-      this.setMode('banner');
-    } else if (mode === 'banner' && scrollTop <= SCROLL_BANNER_PX) {
-      this.setMode('play');
-    }
-  }
-
   protected flightEnded(): void {
     this.flown.set(true);
   }
 
-  protected openFull(): void {
-    this.flyover()?.interrupt();
-    this.scrollBeforeFull = this.lastScrollTop;
-    this.setMode('full');
-    void this.content()?.scrollToTop(0);
+  /** The guest's stored layout, once per page (a reload after a comment keeps the layout the guest has now). */
+  private readLayout(personKey: string): void {
+    if (this.layoutRead) return;
+    this.layoutRead = true;
+    const layout = guestLayoutOf(guestStorage()?.getItem(guestLayoutKey(personKey)));
+    this.layout.set(layout);
+    this.flyMode.set(layout === 'top' ? 'banner' : 'full');
   }
 
-  /** ✕ on the free map: back where the guest was, the banner in the list or the full map at the top. */
+  /** The layout button: straight to the next layout, stored for this guest. */
+  protected nextLayout(): void {
+    const columns = typeof matchMedia !== 'function' || matchMedia(COLUMNS_QUERY).matches;
+    const layout = nextGuestLayout(this.layout(), columns);
+    this.changeLayout(() => this.layout.set(layout));
+    const personKey = this.view()?.me.personKey;
+    try {
+      if (personKey) guestStorage()?.setItem(guestLayoutKey(personKey), layout);
+    } catch {
+      // private mode or a full storage: the choice lasts while the page is open
+    }
+  }
+
+  /** The expand button: the map on the whole screen, the flight ends. */
+  protected openFull(): void {
+    this.flyover()?.interrupt();
+    this.changeLayout(() => this.expanded.set(true));
+  }
+
+  /** ✕ on the expanded map: back to the guest's layout. */
   protected closeFull(): void {
-    const top = this.scrollBeforeFull;
-    this.setMode(top > SCROLL_BANNER_PX ? 'banner' : 'play');
-    if (top > SCROLL_BANNER_PX) setTimeout(() => void this.content()?.scrollToPoint(0, top, 0)); // once the list is back
+    this.changeLayout(() => this.expanded.set(false));
   }
 
   protected replay(): void {
     this.flown.set(false);
     this.planStopKey.set(undefined);
-    this.setMode('play');
     this.replayRun.update((n) => n + 1); // a new flyover: the flight starts over
   }
 
-  private setMode(mode: FlyoverMode): void {
-    if (this.pageMode() === mode) return;
-    this.pageMode.set(mode);
+  /**
+   * A layout change: the map is held at the size of the whole stage, centred, while the areas move (the flight clips
+   * it), then takes its new size once — the transition's end, or the timer when none runs (between rows and columns).
+   */
+  private changeLayout(change: () => void): void {
+    const stage = this.stage()?.nativeElement;
     this.layerPanel.set(false);
-    // the flyover resizes once the height transition is over (transitionend, or this timer when none runs)
+    if (stage && !reducedMotion()) this.frozen.set([stage.clientWidth, stage.clientHeight]);
+    change();
     clearTimeout(this.resizeTimer);
-    this.resizeTimer = setTimeout(() => this.flyMode.set(this.pageMode()), reducedMotion() ? 0 : RESIZE_MS + 50);
+    this.resizeTimer = setTimeout(() => this.settle(), reducedMotion() ? 0 : RESIZE_MS + 50);
   }
 
   protected resized(event: TransitionEvent): void {
-    if (event.propertyName !== 'height' || event.target !== event.currentTarget) return;
+    if (!event.propertyName.startsWith('grid-template') || event.target !== event.currentTarget) return;
     clearTimeout(this.resizeTimer);
-    this.flyMode.set(this.pageMode());
+    this.settle();
+  }
+
+  private settle(): void {
+    this.frozen.set(undefined);
+    const shown = this.shownLayout();
+    // a narrow screen shows the column layouts as the top row (CSS): the map then shows the current position too
+    const top = shown === 'top' || (shown !== 'full' && typeof matchMedia === 'function' && !matchMedia(COLUMNS_QUERY).matches);
+    this.flyMode.set(top ? 'banner' : 'full');
+    this.flyover()?.resize();
   }
 
   protected chooseFlyLayer(id: string): void {

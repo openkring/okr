@@ -1,6 +1,7 @@
 import { PlannedStop, TransportMode } from '@okr/shared-models';
 
 import { FlyStop, stopTime } from './journal-flyover.util';
+import { routeLengthKm } from './journal-map.util';
 import { PlannedStopState, planRouteParts, planStopDetail } from './journal-plan.util';
 
 /** Where the guest page keeps the guest's List / Karten choice (1.234). */
@@ -10,6 +11,47 @@ export type GuestListView = 'list' | 'cards';
 /** The stored choice; anything else (nothing stored, an old value) is the card view. */
 export function guestListViewOf(stored: string | null | undefined): GuestListView {
   return stored === 'list' ? 'list' : 'cards';
+}
+
+/**
+ * The guest page's layouts (1.234), in the order the layout button steps through them: the map on the whole screen, the
+ * map as a top row with the footprints below, the footprints in a right or in a left column beside the map.
+ */
+export const GUEST_LAYOUTS = ['full', 'top', 'right', 'left'] as const;
+export type GuestLayout = typeof GUEST_LAYOUTS[number];
+
+/** Where the guest page keeps a person's layout: per person, a shared browser keeps each guest's own choice. */
+export function guestLayoutKey(personKey: string): string {
+  return `okr.journal.guest.layout.${personKey}`;
+}
+
+/** The stored layout; nothing stored or anything unknown is the full map. */
+export function guestLayoutOf(stored: string | null | undefined): GuestLayout {
+  return (GUEST_LAYOUTS as readonly string[]).includes(stored ?? '') ? stored as GuestLayout : 'full';
+}
+
+/** The layout after `current`; a screen too narrow for two columns only switches between the full map and the top row. */
+export function nextGuestLayout(current: GuestLayout, columns: boolean): GuestLayout {
+  if (!columns) return current === 'full' ? 'top' : 'full';
+  return GUEST_LAYOUTS[(GUEST_LAYOUTS.indexOf(current) + 1) % GUEST_LAYOUTS.length];
+}
+
+/** The summary above the footprints, as on the author's overview: Tage, km, Footprints, Fotos. */
+export interface GuestStats { days: number; km: number; footprints: number; photos: number }
+
+interface GuestStatsPhoto { latitude?: number; longitude?: number; takenAt?: string }
+
+/** Days with a footprint, km along the photo positions in time order, the published footprints and their photos. */
+export function guestStats(footprints: { date: string; sections?: { photos: GuestStatsPhoto[] }[] }[]): GuestStats {
+  const photos = footprints.flatMap((f) => (f.sections ?? []).flatMap((s) => s.photos));
+  const route = photos
+    .filter((p) => typeof p.latitude === 'number' && typeof p.longitude === 'number')
+    .sort((a, b) => ((a.takenAt ?? '') < (b.takenAt ?? '') ? -1 : 1))
+    .map((p) => [p.latitude as number, p.longitude as number] as [number, number]);
+  return {
+    days: new Set(footprints.map((f) => f.date).filter((d) => d !== '')).size,
+    km: routeLengthKm(route), footprints: footprints.length, photos: photos.length,
+  };
 }
 
 /** What the guest page reads of the `journalGuest` payload (structural: the util lib does not see data-access). */

@@ -3,11 +3,11 @@ import type { TransportMode } from '@okr/shared-models';
 import type { FlyTimeline } from './journal-flyover.util';
 
 /**
- * The icon of each transport mode («Unterwegs mit»), as a name in the `icons` set of the icon repository. Modes without a
- * fitting icon there (on foot, ski, motorbike) have none and are drawn without one.
+ * The icon of each transport mode («Unterwegs mit»), as a name in the `icons` set of the icon repository. The motorbike has
+ * no fitting icon there and is drawn without one.
  */
 export const TRANSPORT_ICONS: Partial<Record<TransportMode, string>> = {
-  plane: 'airplane', ship: 'boat', bus: 'bus', train: 'train', car: 'car', bike: 'bicycle', row: 'rowing_1x_side',
+  plane: 'airplane', ship: 'boat', bus: 'bus', train: 'train', car: 'car', bike: 'bicycle', foot: 'hiking', row: 'rowing_1x_side', ski: 'ski',
 };
 
 /** The icon name of a transport mode; '' for none or a mode without an icon. */

@@ -260,7 +260,7 @@
     "back": "Vue d’ensemble",
     "empty": "Rien n’est encore publié – reviens bientôt.",
     "hello": "Bonjour {name}, ravi que tu voyages avec nous.",
-    "scroll_hint": "Fais glisser vers le bas pour voir tous les footprints",
+    "layout": "Changer l'affichage",
     "now": "maintenant : {place} · jour {day}",
     "now_place": "maintenant : {place}",
     "whole_trip": "Tout le voyage · {count} footprints · {planned} prévus",

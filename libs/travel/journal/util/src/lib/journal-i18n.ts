@@ -178,7 +178,7 @@ export const JOURNAL_I18N_KEYS = {
   guest_back: PFX + 'guest.back',
   guest_empty: PFX + 'guest.empty',
   guest_hello: PFX + 'guest.hello',
-  guest_scroll_hint: PFX + 'guest.scroll_hint',
+  guest_layout: PFX + 'guest.layout',
   guest_now: PFX + 'guest.now',
   guest_now_place: PFX + 'guest.now_place',
   guest_whole_trip: PFX + 'guest.whole_trip',

@@ -13,7 +13,12 @@ describe('transportIconOf', () => {
   it('has none for no transport or a mode without an icon', () => {
     expect(transportIconOf(undefined)).toBe('');
     expect(transportIconOf('')).toBe('');
-    expect(transportIconOf('foot')).toBe('');
+    expect(transportIconOf('motorbike')).toBe('');
+  });
+
+  it('draws on foot as hiking and ski with the ski icon', () => {
+    expect(transportIconOf('foot')).toBe('hiking');
+    expect(transportIconOf('ski')).toBe('ski');
   });
 });
 
@@ -41,13 +46,13 @@ describe('pathMidpoint', () => {
 describe('legIconsOf', () => {
   it('puts one icon on each leg with a transport that has an icon, planned legs marked', () => {
     const b = stop('b', 10, 0, 'ship');
-    const c = stop('c', 20, 0, 'foot');
+    const c = stop('c', 20, 0, 'motorbike');
     const d = stop('d', 30, 0, 'plane');
     const timeline: FlyTimeline = {
       start: stop('a', 0, 0), totalMs: 0,
       legs: [
         { to: b, transport: 'ship', path: [[0, 0], [10, 0]], durationMs: 1 },
-        { to: c, transport: 'foot', path: [[10, 0], [20, 0]], durationMs: 1 },
+        { to: c, transport: 'motorbike', path: [[10, 0], [20, 0]], durationMs: 1 },
         { to: d, transport: 'plane', path: [[20, 0], [30, 0]], durationMs: 1, planned: true },
         { to: stop('e', 40, 0), path: [[30, 0], [40, 0]], durationMs: 1 },
       ],

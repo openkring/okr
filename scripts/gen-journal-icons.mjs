@@ -20,9 +20,9 @@ const NAMES = [
   'arrow-up', 'arrow-up-circle', 'bicycle', 'boat', 'book', 'bus', 'cancel', 'cancel-circle', 'chatbubble', 'checkbox', 'checkbox-circle', 'checkmark',
   'car', 'chevron-back', 'chevron-collapse', 'chevron-down', 'chevron-expand', 'chevron-forward', 'chevron-up', 'code', 'copy', 'download', 'edit',
   'ellipsis-vertical', 'eye-off', 'eye-on', 'folder', 'format-bold', 'format-fill-color', 'format-italic', 'format-quote', 'format-strike',
-  'format-subscript', 'format-superscript', 'format-text-color', 'format-underline', 'image', 'images', 'indent', 'info-circle', 'link',
+  'format-subscript', 'format-superscript', 'format-text-color', 'format-underline', 'hiking', 'image', 'images', 'indent', 'info-circle', 'layout', 'link',
   'list-bullet', 'list-numbered', 'map', 'mountains', 'navigate', 'outdent', 'people', 'person-add', 'play', 'redo', 'reload',
-  'reorder-four', 'rowing_1x_side', 'send', 'settings', 'smiley', 'swap-horizontal', 'sync-circle', 'text', 'toggle', 'toggle-off', 'train', 'trash', 'undo', 'video',
+  'reorder-four', 'rowing_1x_side', 'send', 'settings', 'ski', 'smiley', 'swap-horizontal', 'sync-circle', 'text', 'toggle', 'toggle-off', 'train', 'trash', 'undo', 'video',
   'warning',
 ];
 

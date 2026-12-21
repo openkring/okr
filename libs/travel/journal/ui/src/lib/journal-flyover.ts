@@ -5,7 +5,9 @@ import type * as MapLibre from 'maplibre-gl';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { getSvgIconUrl } from '@okr/shared-util-core';
-import { CLOSING_MS, FlyLeg, FlyStop, FlyTimeline, JournalI18n, JournalTileSource, iconImageSrc, legIconsOf, OPENING_MS, transportLabelsOf } from '@okr/travel-journal-util';
+import {
+  CLOSING_MS, FlyLeg, FlyStop, FlyTimeline, JournalI18n, JournalTileSource, iconImageSrc, legIconsOf, OPENING_MS, transportIconOf, transportLabelsOf,
+} from '@okr/travel-journal-util';
 
 import { addMapLibreStylesheet, loadMapLibre, rasterStyle, replaceRasterLayers } from './journal-maplibre';
 
@@ -26,13 +28,14 @@ export interface FlyoverPlan {
   stops: { key: string; lat: number; lng: number; label: string; skipped: boolean }[];
 }
 
-/** The embedded flyover's size on the guest page: the flight, a banner of the current position, the free map. */
+/**
+ * What the embedded flyover shows once the flight is over (guest page): the current position (`banner`, the map as a top
+ * row) or the whole trip (`full`, `play`). The page passes a new mode after it resized the map.
+ */
 export type FlyoverMode = 'play' | 'banner' | 'full';
 
 const HANDLERS = ['dragPan', 'scrollZoom', 'boxZoom', 'dragRotate', 'keyboard', 'doubleClickZoom', 'touchZoomRotate', 'touchPitch'] as const;
 const BANNER_ZOOM = 5;
-
-const TRANSPORT_ICON: Record<string, string> = { plane: '✈️', ship: '🚢', bus: '🚌', train: '🚆', car: '🚗', bike: '🚲', foot: '🚶', row: '🚣', ski: '⛷️', motorbike: '🏍️' };
 
 /** Cumulative distances along a path (plain degrees — enough to move a marker evenly). */
 function cumulative(path: [number, number][]): number[] {
@@ -72,7 +75,10 @@ function legZoom(path: [number, number][]): number {
       padding: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.45)); }
     okr-journal-flyover .okr-flyover-title { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 16px; right: 16px;
       color: #fff; font-size: 1.1rem; text-shadow: 0 1px 4px rgba(0,0,0,.7); text-align: center; pointer-events: none; }
-    .okr-flyover-marker { font-size: 28px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+    .okr-flyover-marker { width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 2px solid #ff7a3d; box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.55); pointer-events: none; }
+    .okr-flyover-marker img { width: 20px; height: 20px; display: block; }
+    .okr-flyover-marker.dot { width: 16px; height: 16px; background: #ff7a3d; border-color: #fff; }
     .okr-flyover-pin { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #fff; overflow: hidden; background: #8aa;
       box-shadow: 0 2px 6px rgba(0,0,0,.5); transform: scale(0); transition: transform .35s cubic-bezier(.2,1.6,.4,1); }
     .okr-flyover-pin.shown { transform: scale(1); }
@@ -90,9 +96,7 @@ function legZoom(path: [number, number][]): number {
     okr-journal-flyover .okr-flyover-layer { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%;
       border: 0; background: rgba(255,255,255,.92); color: #10253d; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.35);
       cursor: pointer; font-size: 22px; }
-    okr-journal-flyover.okr-flyover-banner .okr-flyover-layer, okr-journal-flyover.okr-flyover-banner .okr-flyover-title { display: none; }
   `],
-  host: { '[class.okr-flyover-banner]': "embedded() && mode() === 'banner'" },
   template: `
     <div class="okr-flyover-map"></div>
     <div class="okr-flyover-title">{{ caption() }}</div>
@@ -238,23 +242,35 @@ export class JournalFlyover {
     if (this.map && this.lib && this.styleLoaded) this.finish(this.map, this.lib, 0);
   }
 
+  /** Embedded: the page changed the map's size (a new layout); the map takes it and shows the trip or position again. */
+  public resize(): void {
+    this.applyMode(this.mode());
+  }
+
   private get stopped(): boolean {
     return this.destroyed || this.interrupted;
   }
 
-  /** Embedded: the map takes its new size; a banner shows the current position, the free map can be moved. */
+  /**
+   * Embedded: the map takes its new size and, once the flight is over, shows the current position (`banner`) or the whole
+   * trip. The guest moves and zooms the map only then: during the flight the flight keeps the camera.
+   */
   private applyMode(mode: FlyoverMode): void {
     const map = this.map;
     if (!this.embedded() || !map || !this.styleLoaded) return;
     map.resize();
-    for (const h of HANDLERS) {
-      if (mode === 'full') map[h].enable();
-      else map[h].disable();
-    }
+    this.gestures(map, this.finished);
     if (!this.finished) return; // the flight is still on: it keeps the camera
     const focus = this.focus();
     if (mode === 'banner' && focus) map.jumpTo({ center: focus, zoom: Math.min(map.getZoom(), BANNER_ZOOM) });
     else this.fitAll(map, this.lib, 0);
+  }
+
+  private gestures(map: MapLibre.Map, on: boolean): void {
+    for (const h of HANDLERS) {
+      if (on) map[h].enable();
+      else map[h].disable();
+    }
   }
 
   /** The whole route and plan in view. */
@@ -272,6 +288,7 @@ export class JournalFlyover {
     if (this.finished || this.destroyed) return;
     this.finished = true;
     this.caption.set('');
+    if (this.embedded()) this.gestures(map, true);
     this.flyMarker?.remove();
     const timeline = this.timeline();
     const real = timeline.legs.filter((l) => !l.planned);
@@ -292,14 +309,16 @@ export class JournalFlyover {
     const container = (this.el.nativeElement as HTMLElement).querySelector('.okr-flyover-map') as HTMLElement;
     const timeline = this.timeline();
     this.shownId = this.layer()?.id ?? '';
-    // embedded: interactive, with every gesture off until the page opens the free map
+    // embedded: interactive, with every gesture off until the flight is over
     const map = new lib.Map({
-      container, attributionControl: { compact: true }, interactive: this.embedded(),
+      container, attributionControl: false, interactive: this.embedded(),
       center: [timeline.start.lng, timeline.start.lat], zoom: 0.8,
       style: rasterStyle(this.layer()?.sources ?? [], '#163a5f', 'globe'),
     });
     this.map = map;
-    if (this.embedded()) for (const h of HANDLERS) map[h].disable();
+    // the sources' credit (i) at the top left: at the bottom right it covers the page's expand button
+    map.addControl(new lib.AttributionControl({ compact: true }), this.embedded() ? 'top-left' : 'bottom-right');
+    if (this.embedded()) this.gestures(map, false);
     map.on('load', () => {
       this.addPlan(map, lib);
       const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -357,8 +376,7 @@ export class JournalFlyover {
   private async fly(map: MapLibre.Map, lib: typeof MapLibre, timeline: FlyTimeline): Promise<void> {
     this.addRoute(map);
     const marker = document.createElement('div');
-    marker.className = 'okr-flyover-marker';
-    marker.textContent = '📍';
+    this.markerIcon(marker, undefined);
     const markerRef = new lib.Marker({ element: marker }).setLngLat([timeline.start.lng, timeline.start.lat]).addTo(map);
     this.flyMarker = markerRef;
 
@@ -371,7 +389,7 @@ export class JournalFlyover {
     const drawn: [number, number][] = [[timeline.start.lng, timeline.start.lat]];
     for (const leg of timeline.legs) {
       if (this.stopped) return;
-      marker.textContent = TRANSPORT_ICON[leg.transport ?? ''] ?? '📍';
+      this.markerIcon(marker, leg.transport);
       this.caption.set(leg.to.title);
       // a planned leg moves the marker only: the dashed plan already shows the way
       await this.runLeg(map, markerRef, leg, leg.planned ? undefined : drawn);
@@ -423,6 +441,21 @@ export class JournalFlyover {
       };
       this.frame = requestAnimationFrame(tick);
     });
+  }
+
+  /**
+   * The moving marker: the transport icon of the stretch from the icon collection (bundled on the journal pages, so a
+   * data URL without a request), as the legs draw it; a plain dot without a transport or icon.
+   */
+  private markerIcon(marker: HTMLElement, transport: FlyLeg['transport']): void {
+    const icon = transportIconOf(transport);
+    marker.replaceChildren();
+    marker.className = icon ? 'okr-flyover-marker' : 'okr-flyover-marker dot';
+    if (!icon || !transport) return;
+    const img = document.createElement('img');
+    img.src = iconImageSrc(getSvgIconUrl('', icon));
+    img.alt = transportLabelsOf(this.i18n())[transport];
+    marker.appendChild(img);
   }
 
   /** «Unterwegs mit»: an icon halfway along each leg, the planned ones faded; under the thumbnails. */

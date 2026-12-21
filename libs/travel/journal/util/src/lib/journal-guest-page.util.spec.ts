@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { GUEST_LIST_VIEW_KEY, guestListViewOf, guestPageModel, GuestPageInput } from './journal-guest-page.util';
+import {
+  GUEST_LIST_VIEW_KEY, guestLayoutKey, guestLayoutOf, guestListViewOf, guestPageModel, GuestPageInput, guestStats, nextGuestLayout,
+} from './journal-guest-page.util';
 
 const fp = (key: string, date: string, pos?: [number, number], plannedStopKey?: string) => ({
   key, title: `T ${key}`, placeName: `Ort ${key}`, date, time: '10:00', ...(pos ? { latitude: pos[0], longitude: pos[1] } : {}), ...(plannedStopKey ? { plannedStopKey } : {}),
@@ -61,5 +63,52 @@ describe('guestListViewOf', () => {
     expect(guestListViewOf('cards')).toBe('cards');
     expect(guestListViewOf(null)).toBe('cards');
     expect(guestListViewOf('grid')).toBe('cards');
+  });
+});
+
+describe('guest layouts (1.234)', () => {
+  it('cycles full → top → right → left → full with room for columns', () => {
+    expect(nextGuestLayout('full', true)).toBe('top');
+    expect(nextGuestLayout('top', true)).toBe('right');
+    expect(nextGuestLayout('right', true)).toBe('left');
+    expect(nextGuestLayout('left', true)).toBe('full');
+  });
+
+  it('a narrow screen skips the columns: full ↔ top, a stored column layout goes on to full', () => {
+    expect(nextGuestLayout('full', false)).toBe('top');
+    expect(nextGuestLayout('top', false)).toBe('full');
+    expect(nextGuestLayout('right', false)).toBe('full');
+    expect(nextGuestLayout('left', false)).toBe('full');
+  });
+
+  it('reads a stored layout; nothing stored or an unknown value is the full map', () => {
+    expect(guestLayoutOf('top')).toBe('top');
+    expect(guestLayoutOf('right')).toBe('right');
+    expect(guestLayoutOf('left')).toBe('left');
+    expect(guestLayoutOf(null)).toBe('full');
+    expect(guestLayoutOf(undefined)).toBe('full');
+    expect(guestLayoutOf('banner')).toBe('full');
+  });
+
+  it('keeps the layout per person', () => {
+    expect(guestLayoutKey('p1')).toBe('okr.journal.guest.layout.p1');
+    expect(guestLayoutKey('p2')).not.toBe(guestLayoutKey('p1'));
+  });
+});
+
+describe('guestStats', () => {
+  const photo = (lat?: number, lng?: number, takenAt = '') => ({ latitude: lat, longitude: lng, takenAt });
+  it('days with a footprint, km along the photos in time order, footprints and photos', () => {
+    const stats = guestStats([
+      { date: '20270101', sections: [{ photos: [photo(0, 1, '2'), photo(0, 0, '1')] }] },
+      { date: '20270101', sections: [{ photos: [photo()] }] },
+      { date: '20270103', sections: [] },
+      { date: '', sections: [{ photos: [photo(0, 2, '3')] }] },
+    ]);
+    expect(stats).toEqual({ days: 2, km: 222, footprints: 4, photos: 4 });
+  });
+
+  it('an empty journal', () => {
+    expect(guestStats([])).toEqual({ days: 0, km: 0, footprints: 0, photos: 0 });
   });
 });

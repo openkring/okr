@@ -260,7 +260,7 @@
     "back": "Panoramica",
     "empty": "Non è ancora pubblicato nulla – torna presto.",
     "hello": "Ciao {name}, che bello che viaggi con noi.",
-    "scroll_hint": "Scorri verso il basso per vedere tutti i footprint",
+    "layout": "Cambia visualizzazione",
     "now": "ora: {place} · giorno {day}",
     "now_place": "ora: {place}",
     "whole_trip": "Tutto il viaggio · {count} footprint · {planned} previsti",
