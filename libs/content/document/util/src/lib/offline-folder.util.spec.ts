@@ -29,7 +29,7 @@ const SAMPLE_INDEX: OfflineIndex = {
   },
   documents: {
     d1: {
-      model: toOfflineModel(pdf10), storedFormat: '', file: 'd1.pdf', bytes: 10, hash: 'h#orig', storedAt: '2026-12-21',
+      model: toOfflineModel(pdf10), storedFormat: '', file: 'files/d1.pdf', bytes: 10, hash: 'h#orig', storedAt: '2026-12-21',
     },
   },
 };
@@ -95,3 +95,18 @@ describe('offline index', () => {
     ]);
   });
 });
+
+describe('parseOfflineIndex file names', () => {
+  it('drops document entries whose file is not a safe offline file name', () => {
+    const entry = (file: string) => ({ model: {}, storedFormat: '', file, bytes: 1, hash: 'h', storedAt: '' });
+    const index = parseOfflineIndex(JSON.stringify({
+      version: 1, allowMobileData: false, folders: {},
+      documents: {
+        a: entry('files/a.pdf'), b: entry('files/b'), c: entry('../../etc/passwd'),
+        d: entry('files/../d.pdf'), e: entry('files/e.PDF'), f: { model: {} },
+      },
+    }));
+    expect(Object.keys(index.documents)).toEqual(['a', 'b']);
+  });
+});
+

@@ -18,6 +18,8 @@ export const OFFLINE_CONFIRM_BYTES = 200 * 1024 * 1024;
 /** Below this much free space after the download the pin is refused. */
 export const OFFLINE_MIN_FREE_BYTES = 1024 * 1024 * 1024;
 export const OFFLINE_INDEX_VERSION = 1;
+/** The only shape a stored file name may have: `files/<docKey>[.<ext>]`. */
+export const OFFLINE_FILE_PATTERN = /^files\/[A-Za-z0-9_-]+(\.[a-z0-9]{1,10})?$/;
 
 /** Whether the offline feature is offered: native build of one of the three apps. */
 export function isOfflineFolderApp(isNative: boolean, appId: string | undefined): boolean {
@@ -86,7 +88,8 @@ export function parseOfflineIndex(json: string | undefined): OfflineIndex {
       version: OFFLINE_INDEX_VERSION,
       allowMobileData: raw.allowMobileData === true,
       folders: raw.folders ?? {},
-      documents: raw.documents ?? {},
+      documents: Object.fromEntries(Object.entries(raw.documents ?? {})
+        .filter(([, e]) => typeof e?.file === 'string' && OFFLINE_FILE_PATTERN.test(e.file))),
     };
   } catch {
     return emptyOfflineIndex();

@@ -42,6 +42,9 @@ class FakeStore implements OfflineFileStore {
   public files = new Map<string, string>();
   public downloads = 0;
   public failDownloadOf: string | undefined;
+  /** simulates a failed rename: the old final file is already deleted when download throws */
+  public loseFinalOnFail = false;
+  public urls: string[] = [];
   public conn: OfflineConnection = 'wifi';
   public free = 50 * 1024 * 1024 * 1024;
   public connListeners: ((c: OfflineConnection) => void)[] = [];
@@ -57,7 +60,11 @@ class FakeStore implements OfflineFileStore {
   }
   public async download(url: string, area: string, file: string): Promise<number> {
     this.calls.push('download');
-    if (this.failDownloadOf && url.includes(`/${this.failDownloadOf}.`)) throw new Error('fetch failed');
+    this.urls.push(url);
+    if (this.failDownloadOf && url.includes(`/${this.failDownloadOf}.`)) {
+      if (this.loseFinalOnFail) this.files.delete(`${area}/${file}`);
+      throw new Error('fetch failed');
+    }
     this.downloads++;
     this.files.set(`${area}/${file}`, url);
     return 100;
@@ -79,7 +86,7 @@ class FakeStore implements OfflineFileStore {
     this.connListeners.push(cb);
     return () => undefined;
   }
-  public onResume(_cb: () => void): () => void { this.calls.push('onResume'); return () => undefined; }
+  public onResume(): () => void { this.calls.push('onResume'); return () => undefined; }
 }
 
 class FakeFirestore {
@@ -346,6 +353,62 @@ describe('OfflineFolderService', () => {
       expect((await svc.estimate('f')).verdict).toBe('ok');
       await svc.pin('f');
       expect(fake.downloads).toBe(1);
+    });
+
+    it('keeps the previous copy when the download of a changed document fails', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [doc('a', ['f'], { hash: 'h-a2' })], fromCache: false });
+      fake.failDownloadOf = 'a';
+      await svc.syncAll();
+      expect(svc.entry('a')?.hash).toBe('h-a#orig');
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(true);
+    });
+
+    it('drops the entry when a failed download lost the final file', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [doc('a', ['f'], { hash: 'h-a2' })], fromCache: false });
+      fake.failDownloadOf = 'a';
+      fake.loseFinalOnFail = true;
+      await svc.syncAll();
+      expect(svc.entry('a')).toBeUndefined();
+    });
+
+    it('reports a pinned folder gone on a server answer once', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [], fromCache: false }, { items: [], fromCache: false });
+      await svc.syncAll();
+      expect(svc.lostFolders()).toEqual([{ folderKey: 'f', name: 'Folder f' }]);
+      await svc.syncAll();
+      expect(svc.lostFolders()).toEqual([{ folderKey: 'f', name: 'Folder f' }]);
+      svc.acknowledgeLostFolders();
+      expect(svc.lostFolders()).toEqual([]);
+    });
+
+    it('reports no lost folder on a cache answer', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [], fromCache: true }, { items: [], fromCache: true });
+      await svc.syncAll();
+      expect(svc.lostFolders()).toEqual([]);
+      expect(svc.pinnedKeys().has('f')).toBe(true);
+    });
+
+    it('does not store a document whose key or extension is not a safe file name', async () => {
+      firestore.answer({ items: [
+        doc('../evil', ['f']),
+        doc('x', ['f'], { fullPath: 'tenant/scs/document/x.p$f' }),
+        doc('a', ['f']),
+      ], fromCache: false });
+      await svc.pin('f');
+      expect(fake.downloads).toBe(1);
+      expect(svc.entry('../evil')).toBeUndefined();
+      expect(svc.entry('x')).toBeUndefined();
+      expect(svc.entry('a')).toBeDefined();
+    });
+
+    it('downloads from Storage, never from the url written on the document', async () => {
+      firestore.answer({ items: [doc('a', ['f'], { url: 'https://evil.example/a.pdf' })], fromCache: false });
+      await svc.pin('f');
+      expect(fake.urls).toEqual(['https://storage/tenant/scs/document/a.pdf']);
     });
   });
 });

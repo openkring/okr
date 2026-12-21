@@ -36,6 +36,19 @@ interface ReadAnswer<T> {
   fromServer: boolean;
 }
 
+const SAFE_DOC_KEY = /^[A-Za-z0-9_-]+$/;
+const SAFE_EXT = /^[a-z0-9]{1,10}$/;
+
+/** Whether a target's docKey and extension make a safe file name (no path traversal). */
+function isSafeTarget(target: OfflineTarget): boolean {
+  return SAFE_DOC_KEY.test(target.docKey) && (!target.ext || SAFE_EXT.test(target.ext));
+}
+
+export interface OfflineLostFolder {
+  folderKey: string;
+  name: string;
+}
+
 /** File name of a stored document within the offline area. */
 function offlineFileName(target: OfflineTarget): string {
   return `${FILES_DIR}/${target.docKey}` + (target.ext ? `.${target.ext}` : '');
@@ -58,10 +71,13 @@ export class OfflineFolderService {
   private readonly _enabled = signal(false);
   private readonly _index = signal<OfflineIndex>(emptyOfflineIndex());
   private readonly _progress = signal<OfflineProgress | undefined>(undefined);
+  private readonly _lostFolders = signal<readonly OfflineLostFolder[]>([]);
 
   public readonly enabled: Signal<boolean> = this._enabled.asReadonly();
   public readonly index: Signal<OfflineIndex> = this._index.asReadonly();
   public readonly progress: Signal<OfflineProgress | undefined> = this._progress.asReadonly();
+  /** Pinned folders that a server answer reported deleted or no longer readable; their copy is gone. */
+  public readonly lostFolders: Signal<readonly OfflineLostFolder[]> = this._lostFolders.asReadonly();
   public readonly pinnedKeys: Signal<ReadonlySet<string>> = computed(() => new Set(Object.keys(this._index().folders)));
 
   private starting: Promise<void> | undefined;
@@ -173,6 +189,11 @@ export class OfflineFolderService {
     if (allow) await this.syncAll();
   }
 
+  /** Clears {@link lostFolders} once the user was told. */
+  public acknowledgeLostFolders(): void {
+    this._lostFolders.set([]);
+  }
+
   /*-------------------------- reading --------------------------------*/
   public entry(docKey: string): OfflineDocumentEntry | undefined {
     return this._index().documents[docKey];
@@ -239,15 +260,18 @@ export class OfflineFolderService {
     const nextDocuments: Record<string, OfflineDocumentEntry> = { ...index.documents };
     const models: Record<string, OfflineDocumentModel> = {};
     const downloads = new Map<string, OfflineTarget>();
+    const lost: OfflineLostFolder[] = [];
     for (const { key, plan } of plans) {
       if (plan.folder) {
         const live = liveFolders.get(key);
         nextFolders[key] = { ...plan.folder, name: live?.name ?? plan.folder.name, parents: live?.parents ?? plan.folder.parents };
       } else {
+        const previous = index.folders[key];
+        if (previous) lost.push({ folderKey: key, name: previous.name });
         delete nextFolders[key];
       }
       Object.assign(models, plan.documents);
-      plan.download.forEach(t => downloads.set(t.docKey, t));
+      plan.download.filter(isSafeTarget).forEach(t => downloads.set(t.docKey, t));
     }
     for (const [docKey, model] of Object.entries(models)) {
       const entry = nextDocuments[docKey];
@@ -269,6 +293,9 @@ export class OfflineFolderService {
     }
 
     this._index.set({ ...index, folders: nextFolders, documents: nextDocuments });
+    if (lost.length) {
+      this._lostFolders.update(l => [...l, ...lost.filter(f => !l.some(x => x.folderKey === f.folderKey))]);
+    }
     await this.writeIndex();
     for (const file of removedFiles) {
       if (gen !== this.generation) return;
@@ -321,7 +348,7 @@ export class OfflineFolderService {
       const previous = this._index().documents[target.docKey];
       const model = models[target.docKey];
       try {
-        const url = await this.downloadUrl(target, model);
+        const url = await this.downloadUrl(target);
         const bytes = await this.fileStore.download(url, area, file);
         if (gen !== this.generation) return;
         const entry: OfflineDocumentEntry = {
@@ -331,9 +358,11 @@ export class OfflineFolderService {
         await this.writeIndex();
         if (previous && previous.file !== file) await this.fileStore.remove(area, previous.file);
       } catch {
-        // not stored, left pending until the next sync trigger; the old copy under the same name may be gone
+        // Not stored, left pending until the next sync trigger. The previous copy stays: download()
+        // removes the old final file only once the .part is complete, so it is normally intact and its
+        // differing hash makes the next sync retry. Only a failed rename after that delete loses it.
         if (gen !== this.generation) return;
-        if (previous && previous.file === file) {
+        if (previous && previous.file === file && !(await this.fileExists(area, file))) {
           this._index.update(i => {
             const documents = { ...i.documents };
             delete documents[target.docKey];
@@ -347,9 +376,14 @@ export class OfflineFolderService {
     if (gen === this.generation) this._progress.set(undefined);
   }
 
-  private async downloadUrl(target: OfflineTarget, model: OfflineDocumentModel | undefined): Promise<string> {
-    if (!target.format && model?.url) return model.url;
+  /** Always the Storage URL of the target path: `doc.url` is editor-written and may point at any host. */
+  private downloadUrl(target: OfflineTarget): Promise<string> {
     return getDownloadURL(ref(this.storage, target.path));
+  }
+
+  private async fileExists(area: string, file: string): Promise<boolean> {
+    const name = file.slice(FILES_DIR.length + 1);
+    return (await this.fileStore.list(area, FILES_DIR)).includes(name);
   }
 
   /** Writes the current index of the current area; writes are queued so they land in order. */
