@@ -396,5 +396,27 @@
     "videoUnavailable": "Das Video ist gerade nicht verfügbar. Versuche es bitte später noch einmal.",
     "videoPending": "Das Video wird noch aufbereitet. Schau bitte in ein paar Minuten wieder vorbei.",
     "notFramed": "Diese Datei kann hier nicht angezeigt werden. Öffne sie im Browser oder lade sie herunter."
+  },
+  "offline": {
+    "pin": "Offline verfügbar machen",
+    "unpin": "Offline-Kopie entfernen",
+    "confirm": "Dieser Ordner braucht {size} Speicherplatz ({files} Dateien). Trotzdem laden?",
+    "refuse": "Auf diesem Gerät ist zu wenig Platz frei. Es braucht {size}, und mindestens 1 GB soll frei bleiben.",
+    "progress": "{done} von {total} Dateien gespeichert",
+    "waitingWifi": "Wartet auf WLAN",
+    "stored": "Offline gespeichert, Stand {date}",
+    "onlineOnly": "Nur online verfügbar",
+    "notStored": "Dieses Dokument ist offline nicht gespeichert",
+    "writeLocked": "Offline nicht möglich",
+    "folderGone": "Der Ordner «{name}» ist nicht mehr verfügbar. Die Offline-Kopie wurde entfernt.",
+    "page": {
+      "title": "Offline gespeichert",
+      "refresh": "Jetzt aktualisieren",
+      "remove": "Entfernen",
+      "removeAll": "Alle entfernen",
+      "mobileData": "Auch über Mobilfunk laden",
+      "empty": "Du hast noch keinen Ordner offline gespeichert.",
+      "hint": "Offline-Kopien werden beim nächsten Online-Abgleich aktualisiert. Bis dahin siehst du den letzten Stand."
+    }
   }
 }

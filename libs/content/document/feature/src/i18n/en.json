@@ -396,5 +396,27 @@
     "videoUnavailable": "The video isn't available right now. Please try again later.",
     "videoPending": "The video is still being prepared. Please check back in a few minutes.",
     "notFramed": "This file can't be shown here. Open it in the browser or download it."
+  },
+  "offline": {
+    "pin": "Make available offline",
+    "unpin": "Remove offline copy",
+    "confirm": "This folder needs {size} of storage ({files} files). Download anyway?",
+    "refuse": "There is not enough free space on this device. It needs {size}, and at least 1 GB should stay free.",
+    "progress": "{done} of {total} files saved",
+    "waitingWifi": "Waiting for Wi-Fi",
+    "stored": "Saved offline, as of {date}",
+    "onlineOnly": "Only available online",
+    "notStored": "This document is not saved offline",
+    "writeLocked": "Not possible offline",
+    "folderGone": "The folder “{name}” is no longer available. The offline copy has been removed.",
+    "page": {
+      "title": "Saved offline",
+      "refresh": "Update now",
+      "remove": "Remove",
+      "removeAll": "Remove all",
+      "mobileData": "Also download over mobile data",
+      "empty": "You have not saved any folder offline yet.",
+      "hint": "Offline copies are updated at the next online sync. Until then, you see the latest saved version."
+    }
   }
 }

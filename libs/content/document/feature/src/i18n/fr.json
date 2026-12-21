@@ -396,5 +396,27 @@
     "videoUnavailable": "La vidéo n'est pas disponible pour le moment. Réessaie plus tard, s'il te plaît.",
     "videoPending": "La vidéo est encore en préparation. Reviens dans quelques minutes, s'il te plaît.",
     "notFramed": "Ce fichier ne peut pas être affiché ici. Ouvre-le dans le navigateur ou télécharge-le."
+  },
+  "offline": {
+    "pin": "Rendre disponible hors ligne",
+    "unpin": "Supprimer la copie hors ligne",
+    "confirm": "Ce dossier nécessite {size} d’espace de stockage ({files} fichiers). Le télécharger quand même ?",
+    "refuse": "Il n’y a pas assez d’espace libre sur cet appareil. Il faut {size}, et au moins 1 Go doit rester libre.",
+    "progress": "{done} fichiers sur {total} enregistrés",
+    "waitingWifi": "En attente du Wi-Fi",
+    "stored": "Enregistré hors ligne, état du {date}",
+    "onlineOnly": "Disponible uniquement en ligne",
+    "notStored": "Ce document n’est pas enregistré hors ligne",
+    "writeLocked": "Impossible hors ligne",
+    "folderGone": "Le dossier «{name}» n’est plus disponible. La copie hors ligne a été supprimée.",
+    "page": {
+      "title": "Enregistré hors ligne",
+      "refresh": "Actualiser maintenant",
+      "remove": "Supprimer",
+      "removeAll": "Tout supprimer",
+      "mobileData": "Télécharger aussi via les données mobiles",
+      "empty": "Tu n’as pas encore enregistré de dossier hors ligne.",
+      "hint": "Les copies hors ligne sont mises à jour lors de la prochaine synchronisation en ligne. D’ici là, tu vois le dernier état enregistré."
+    }
   }
 }

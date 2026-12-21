@@ -220,6 +220,26 @@ export const DOCUMENT_I18N_KEYS = {
   orphans_check_title:          '@content/document/feature.orphans.check.title',
   orphans_check_content:        '@content/document/feature.orphans.check.content',
   orphans_check_button:         '@content/document/feature.orphans.check.button',
+
+  // offline folders (spec 1.237); params are single-brace: {size} {files} {done} {total} {date} {name}
+  offline_pin:               '@content/document/feature.offline.pin',
+  offline_unpin:             '@content/document/feature.offline.unpin',
+  offline_confirm:           '@content/document/feature.offline.confirm',
+  offline_refuse:            '@content/document/feature.offline.refuse',
+  offline_progress:          '@content/document/feature.offline.progress',
+  offline_waitingWifi:       '@content/document/feature.offline.waitingWifi',
+  offline_stored:            '@content/document/feature.offline.stored',
+  offline_onlineOnly:        '@content/document/feature.offline.onlineOnly',
+  offline_notStored:         '@content/document/feature.offline.notStored',
+  offline_writeLocked:       '@content/document/feature.offline.writeLocked',
+  offline_folderGone:        '@content/document/feature.offline.folderGone',
+  offline_page_title:        '@content/document/feature.offline.page.title',
+  offline_page_refresh:      '@content/document/feature.offline.page.refresh',
+  offline_page_remove:       '@content/document/feature.offline.page.remove',
+  offline_page_removeAll:    '@content/document/feature.offline.page.removeAll',
+  offline_page_mobileData:   '@content/document/feature.offline.page.mobileData',
+  offline_page_empty:        '@content/document/feature.offline.page.empty',
+  offline_page_hint:         '@content/document/feature.offline.page.hint',
 } satisfies Record<string, string>;
 
 export type DocumentI18n = { [K in keyof typeof DOCUMENT_I18N_KEYS]: Signal<string> };

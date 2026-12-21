@@ -396,5 +396,27 @@
     "videoUnavailable": "Il video non è disponibile al momento. Riprova più tardi, per favore.",
     "videoPending": "Il video è ancora in preparazione. Ricontrolla tra qualche minuto, per favore.",
     "notFramed": "Questo file non può essere mostrato qui. Aprilo nel browser o scaricalo."
+  },
+  "offline": {
+    "pin": "Rendi disponibile offline",
+    "unpin": "Rimuovi la copia offline",
+    "confirm": "Questa cartella richiede {size} di spazio ({files} file). Scaricarla comunque?",
+    "refuse": "Su questo dispositivo non c’è abbastanza spazio libero. Servono {size} e almeno 1 GB deve restare libero.",
+    "progress": "{done} di {total} file salvati",
+    "waitingWifi": "In attesa del Wi-Fi",
+    "stored": "Salvato offline, stato del {date}",
+    "onlineOnly": "Disponibile solo online",
+    "notStored": "Questo documento non è salvato offline",
+    "writeLocked": "Non possibile offline",
+    "folderGone": "La cartella «{name}» non è più disponibile. La copia offline è stata rimossa.",
+    "page": {
+      "title": "Salvato offline",
+      "refresh": "Aggiorna ora",
+      "remove": "Rimuovi",
+      "removeAll": "Rimuovi tutto",
+      "mobileData": "Scarica anche con i dati mobili",
+      "empty": "Non hai ancora salvato nessuna cartella offline.",
+      "hint": "Le copie offline vengono aggiornate alla prossima sincronizzazione online. Fino ad allora vedi l’ultimo stato salvato."
+    }
   }
 }
