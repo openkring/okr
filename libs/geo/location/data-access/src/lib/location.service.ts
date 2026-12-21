@@ -10,6 +10,7 @@ import { SYSTEM_TENANT } from "@okr/shared-util-core";
 
 import { getLocationIndex, locationListQueries, mergeLocationLists } from "@okr/location-util";
 import { PFX } from "./scope";
+import { TimezoneService } from "./timezone.service";
 
 @Injectable({
     providedIn: 'root'
@@ -17,6 +18,7 @@ import { PFX } from "./scope";
 export class LocationService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
+  private readonly timezoneService = inject(TimezoneService);
   private readonly i18nService = inject(I18nService);
   private readonly i18n = this.i18nService.translateAll({
     create_conf:  PFX + 'create.conf',
@@ -38,6 +40,7 @@ export class LocationService {
    */
   public async create(location: LocationModel, currentUser?: UserModel, quiet = false): Promise<string | undefined> {
     location.index = getLocationIndex(location);
+    await this.timezoneService.fill(location);
     return await this.firestoreService.createModel<LocationModel>(
       LocationCollection, location, quiet ? undefined : this.i18n.create_conf(), this.i18n.create_error(), currentUser);
   }
@@ -70,6 +73,7 @@ export class LocationService {
    */
   public async update(location: LocationModel, currentUser?: UserModel): Promise<string | undefined> {
     location.index = getLocationIndex(location);
+    await this.timezoneService.fill(location, true);
     return await this.firestoreService.updateModel<LocationModel>(LocationCollection, location, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
   }
 

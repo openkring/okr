@@ -2961,6 +2961,39 @@ const whiteboard: FeatureBlock = {
 };
 
 /**
+ * `libs/instruments/clock/*` — «Uhr» (spec 3.65): Weltuhr, Wecker, Stoppuhr and Timer on one page
+ * `/clock/:segment`. A block OF ITS OWN (owner ruling 2026-12-21), not a row of `instruments`: unlike Rechner,
+ * Lupe and Übersetzer it reads data (the tenant's locations for the Weltuhr) and calls a paid API (Google Time
+ * Zone through `getTimezone`), so a tenant may want it — or not — on its own. Its one row still hangs under the
+ * shared «Tools» accordion (`toolsMenuParent`, field-identical with the other owners).
+ *
+ * `bundle: 'instruments'` lists it under «Tools» in the picker. `dependsOn: ['geo']`: a Weltuhr row IS a
+ * `LocationModel`, picked with the location selector. No collection: every list (Weltuhr, Messprotokoll,
+ * «Zuletzt») is in the device's local storage (Decisions 2). Any logged-in member may use it, matching
+ * `isAuthenticatedGuard`. The context menu `c-clock` carries the page's actions as `call` rows whose url is the
+ * page method. The catalogue reaches `applyFeatureSelection` only with a functions deploy.
+ */
+const clock: FeatureBlock = {
+  id: 'clock',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.clock.label',
+  icon: 'time',
+  defaultAvailability: 'ga',
+  dependsOn: ['geo'],
+  collections: [],
+  menu: [
+    toolsMenuParent([
+      { key: 'clock', name: 'clock', url: '/clock', action: 'navigate', roleNeeded: 'registered', icon: 'time', label: '@item.clock' },
+    ]),
+    { key: 'c-clock', name: 'c-clock', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
+      { key: 'clock-add-place', name: 'clock-add-place', url: 'addWorldClock', action: 'call', roleNeeded: 'registered', icon: 'location', label: '@item.clock-add-place' },
+      { key: 'clock-log', name: 'clock-log', url: 'showMeasurementLog', action: 'call', roleNeeded: 'registered', icon: 'list', label: '@item.clock-log' },
+      { key: 'clock-log-export', name: 'clock-log-export', url: 'exportMeasurementLog', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.clock-log-export' },
+    ] },
+  ],
+};
+
+/**
  * THE `games` DOMAIN, SPLIT PER GAME (owner ruling 2026-09-27) — read this before adding a game.
  *
  * `libs/games` is a container domain with no `libs/games/feature` of its own: every game is a
@@ -4153,7 +4186,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

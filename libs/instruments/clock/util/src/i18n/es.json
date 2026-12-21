@@ -1,0 +1,81 @@
+{
+  "title": "Reloj",
+  "segment": {
+    "world": "Reloj mundial",
+    "alarm": "Alarma",
+    "stopwatch": "Cronómetro",
+    "timer": "Temporizador"
+  },
+  "world": {
+    "here": "Aquí",
+    "today": "hoy",
+    "yesterday": "ayer",
+    "tomorrow": "mañana",
+    "empty": "Todavía no hay lugares. Añade uno con «…».",
+    "full": "El reloj mundial está lleno. Quita primero un lugar.",
+    "noPosition": "Este lugar no tiene coordenadas, por eso se desconoce su zona horaria.",
+    "zoneError": "No se pudo determinar la zona horaria de este lugar. Inténtalo más tarde."
+  },
+  "action": {
+    "title": "Lugar",
+    "showMap": "Mostrar en el mapa",
+    "up": "Subir",
+    "down": "Bajar",
+    "remove": "Quitar",
+    "cancel": "Cancelar"
+  },
+  "map": {
+    "title": "Zonas horarias",
+    "hint": "Las franjas muestran las zonas horarias en pasos de 15°. Las fronteras reales difieren."
+  },
+  "alarm": {
+    "nativeOnly": "Una alarma debe sonar aunque la app esté cerrada. Eso solo funciona en la app del móvil, no en el navegador.",
+    "comingSoon": "La alarma llegará en una de las próximas versiones de la app."
+  },
+  "stopwatch": {
+    "start": "Iniciar",
+    "stop": "Parar",
+    "lap": "Vuelta",
+    "reset": "Reiniciar",
+    "fastest": "la más rápida",
+    "slowest": "la más lenta",
+    "viewDigital": "Ver digital",
+    "viewChrono": "Ver esfera",
+    "saved": "La medición está ahora en el registro."
+  },
+  "log": {
+    "title": "Registro de mediciones",
+    "empty": "Todavía no hay mediciones. Cuando reinicias el cronómetro, la medición aparece aquí.",
+    "rename": "Renombrar",
+    "laps": "Ver vueltas",
+    "delete": "Eliminar",
+    "namePrompt": "Nombre de la medición",
+    "noLaps": "Esta medición no tiene vueltas.",
+    "date": "Fecha",
+    "name": "Nombre",
+    "total": "Total",
+    "fileName": "registro-mediciones"
+  },
+  "timer": {
+    "start": "Iniciar",
+    "pause": "Pausa",
+    "resume": "Reanudar",
+    "cancel": "Cancelar",
+    "hours": "h",
+    "minutes": "min",
+    "seconds": "s",
+    "name": "Nombre",
+    "namePlaceholder": "por ejemplo huevos",
+    "sound": "Sonido final",
+    "sound_bell": "Campana",
+    "sound_beep": "Pitido",
+    "sound_chime": "Gong",
+    "recent": "Recientes",
+    "recentEmpty": "Aquí aparecen los temporizadores que has iniciado.",
+    "recentTitle": "Temporizador",
+    "done": "Se acabó el tiempo.",
+    "ok": "OK"
+  },
+  "ok": "OK",
+  "cancel": "Cancelar"
+}

@@ -167,6 +167,9 @@
     "alias": {
       "label": "Link brevi e codici QR"
     },
+    "clock": {
+      "label": "Orologio"
+    },
     "weather": {
       "label": "Meteo",
       "remarks": "I dati meteo vengono da Open-Meteo. Sono gratuiti per le associazioni e per ogni uso non commerciale. Se li usi a scopo commerciale, ti serve una licenza tua direttamente da Open-Meteo."

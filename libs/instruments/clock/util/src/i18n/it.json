@@ -1,0 +1,81 @@
+{
+  "title": "Orologio",
+  "segment": {
+    "world": "Orologio mondiale",
+    "alarm": "Sveglia",
+    "stopwatch": "Cronometro",
+    "timer": "Timer"
+  },
+  "world": {
+    "here": "Qui",
+    "today": "oggi",
+    "yesterday": "ieri",
+    "tomorrow": "domani",
+    "empty": "Ancora nessun luogo. Aggiungine uno con «…».",
+    "full": "L’orologio mondiale è pieno. Rimuovi prima un luogo.",
+    "noPosition": "Questo luogo non ha coordinate, quindi il suo fuso orario è sconosciuto.",
+    "zoneError": "Non è stato possibile determinare il fuso orario di questo luogo. Riprova più tardi."
+  },
+  "action": {
+    "title": "Luogo",
+    "showMap": "Mostra sulla mappa",
+    "up": "Sposta su",
+    "down": "Sposta giù",
+    "remove": "Rimuovi",
+    "cancel": "Annulla"
+  },
+  "map": {
+    "title": "Fusi orari",
+    "hint": "Le fasce mostrano i fusi orari a passi di 15°. I confini reali sono diversi."
+  },
+  "alarm": {
+    "nativeOnly": "Una sveglia deve suonare anche quando l’app è chiusa. Funziona solo nell’app sul telefono, non nel browser.",
+    "comingSoon": "La sveglia arriverà in una delle prossime versioni dell’app."
+  },
+  "stopwatch": {
+    "start": "Avvia",
+    "stop": "Ferma",
+    "lap": "Giro",
+    "reset": "Azzera",
+    "fastest": "il più veloce",
+    "slowest": "il più lento",
+    "viewDigital": "Mostra digitale",
+    "viewChrono": "Mostra quadrante",
+    "saved": "La misurazione è ora nel registro."
+  },
+  "log": {
+    "title": "Registro delle misurazioni",
+    "empty": "Ancora nessuna misurazione. Quando azzeri il cronometro, la misurazione finisce qui.",
+    "rename": "Rinomina",
+    "laps": "Mostra giri",
+    "delete": "Elimina",
+    "namePrompt": "Nome della misurazione",
+    "noLaps": "Questa misurazione non ha giri.",
+    "date": "Data",
+    "name": "Nome",
+    "total": "Totale",
+    "fileName": "registro-misurazioni"
+  },
+  "timer": {
+    "start": "Avvia",
+    "pause": "Pausa",
+    "resume": "Riprendi",
+    "cancel": "Annulla",
+    "hours": "ore",
+    "minutes": "min",
+    "seconds": "s",
+    "name": "Nome",
+    "namePlaceholder": "per esempio uova",
+    "sound": "Suono finale",
+    "sound_bell": "Campana",
+    "sound_beep": "Bip",
+    "sound_chime": "Gong",
+    "recent": "Recenti",
+    "recentEmpty": "Qui compaiono i timer che hai avviato.",
+    "recentTitle": "Timer",
+    "done": "Il tempo è scaduto.",
+    "ok": "OK"
+  },
+  "ok": "OK",
+  "cancel": "Annulla"
+}

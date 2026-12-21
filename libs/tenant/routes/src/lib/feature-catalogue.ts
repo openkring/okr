@@ -1498,6 +1498,23 @@ const swot = instrumentListRoute('swot');
 const pestel = instrumentListRoute('pestel');
 const bmc = instrumentListRoute('bmc');
 const eisenhower = instrumentListRoute('eisenhower');
+/**
+ * «Uhr» (spec 3.65): `/clock` opens the segment last used on this device, `/clock/:segment` a given one
+ * (`world` · `alarm` · `stopwatch` · `timer`). No data of its own, so only the login guard.
+ */
+const clock: BlockRoutes = {
+  id: 'clock',
+  routes: (): Route[] => [
+    {
+      path: 'clock',
+      canActivate: [isAuthenticatedGuard],
+      children: [
+        { path: '', loadComponent: () => import('@okr/instruments-clock-feature').then(m => m.ClockPage) },
+        { path: ':segment', loadComponent: () => import('@okr/instruments-clock-feature').then(m => m.ClockPage) },
+      ],
+    },
+  ],
+};
 
 /**
  * The `games` domain, one route entry per block since the 2026-09-27 per-game split — see the
@@ -2207,7 +2224,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

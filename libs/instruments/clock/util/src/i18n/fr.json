@@ -1,0 +1,81 @@
+{
+  "title": "Horloge",
+  "segment": {
+    "world": "Horloge mondiale",
+    "alarm": "Réveil",
+    "stopwatch": "Chronomètre",
+    "timer": "Minuteur"
+  },
+  "world": {
+    "here": "Ici",
+    "today": "aujourd’hui",
+    "yesterday": "hier",
+    "tomorrow": "demain",
+    "empty": "Aucun lieu pour l’instant. Ajoute un lieu avec «…».",
+    "full": "L’horloge mondiale est pleine. Retire d’abord un lieu.",
+    "noPosition": "Ce lieu n’a pas de coordonnées, son fuseau horaire est donc inconnu.",
+    "zoneError": "Le fuseau horaire de ce lieu n’a pas pu être déterminé. Réessaie plus tard."
+  },
+  "action": {
+    "title": "Lieu",
+    "showMap": "Afficher sur la carte",
+    "up": "Monter",
+    "down": "Descendre",
+    "remove": "Retirer",
+    "cancel": "Annuler"
+  },
+  "map": {
+    "title": "Fuseaux horaires",
+    "hint": "Les bandes montrent les fuseaux horaires par pas de 15°. Les vraies frontières diffèrent."
+  },
+  "alarm": {
+    "nativeOnly": "Un réveil doit sonner même quand l’app est fermée. Cela ne fonctionne que dans l’app sur ton téléphone, pas dans le navigateur.",
+    "comingSoon": "Le réveil arrive dans une des prochaines versions de l’app."
+  },
+  "stopwatch": {
+    "start": "Démarrer",
+    "stop": "Arrêter",
+    "lap": "Tour",
+    "reset": "Réinitialiser",
+    "fastest": "le plus rapide",
+    "slowest": "le plus lent",
+    "viewDigital": "Affichage numérique",
+    "viewChrono": "Afficher le cadran",
+    "saved": "La mesure est maintenant dans le journal."
+  },
+  "log": {
+    "title": "Journal des mesures",
+    "empty": "Aucune mesure pour l’instant. Quand tu réinitialises le chronomètre, la mesure arrive ici.",
+    "rename": "Renommer",
+    "laps": "Afficher les tours",
+    "delete": "Supprimer",
+    "namePrompt": "Nom de la mesure",
+    "noLaps": "Cette mesure n’a pas de tours.",
+    "date": "Date",
+    "name": "Nom",
+    "total": "Total",
+    "fileName": "journal-des-mesures"
+  },
+  "timer": {
+    "start": "Démarrer",
+    "pause": "Pause",
+    "resume": "Reprendre",
+    "cancel": "Annuler",
+    "hours": "h",
+    "minutes": "min",
+    "seconds": "s",
+    "name": "Nom",
+    "namePlaceholder": "par exemple œufs",
+    "sound": "Son de fin",
+    "sound_bell": "Cloche",
+    "sound_beep": "Bip",
+    "sound_chime": "Gong",
+    "recent": "Récents",
+    "recentEmpty": "Les minuteurs que tu as lancés apparaissent ici.",
+    "recentTitle": "Minuteur",
+    "done": "Le temps est écoulé.",
+    "ok": "OK"
+  },
+  "ok": "OK",
+  "cancel": "Annuler"
+}

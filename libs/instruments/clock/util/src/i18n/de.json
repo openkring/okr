@@ -1,0 +1,81 @@
+{
+  "title": "Uhr",
+  "segment": {
+    "world": "Weltuhr",
+    "alarm": "Wecker",
+    "stopwatch": "Stoppuhr",
+    "timer": "Timer"
+  },
+  "world": {
+    "here": "Hier",
+    "today": "heute",
+    "yesterday": "gestern",
+    "tomorrow": "morgen",
+    "empty": "Noch keine Orte. Über «…» fügst du einen Ort hinzu.",
+    "full": "Die Weltuhr ist voll. Entferne zuerst einen Ort.",
+    "noPosition": "Dieser Ort hat keine Koordinaten, darum ist seine Zeitzone unbekannt.",
+    "zoneError": "Die Zeitzone dieses Orts konnte nicht ermittelt werden. Versuche es später nochmals."
+  },
+  "action": {
+    "title": "Ort",
+    "showMap": "Auf Karte zeigen",
+    "up": "Nach oben",
+    "down": "Nach unten",
+    "remove": "Entfernen",
+    "cancel": "Abbrechen"
+  },
+  "map": {
+    "title": "Zeitzonen",
+    "hint": "Die Streifen zeigen die Zeitzonen in 15°-Schritten. Die echten Grenzen weichen davon ab."
+  },
+  "alarm": {
+    "nativeOnly": "Ein Wecker muss auch klingeln, wenn die App geschlossen ist. Das geht nur in der App auf dem Handy, nicht im Browser.",
+    "comingSoon": "Der Wecker kommt mit einer der nächsten Versionen der App."
+  },
+  "stopwatch": {
+    "start": "Start",
+    "stop": "Stopp",
+    "lap": "Runde",
+    "reset": "Zurücksetzen",
+    "fastest": "schnellste",
+    "slowest": "langsamste",
+    "viewDigital": "Digital anzeigen",
+    "viewChrono": "Zifferblatt anzeigen",
+    "saved": "Die Messung ist jetzt im Messprotokoll."
+  },
+  "log": {
+    "title": "Messprotokoll",
+    "empty": "Noch keine Messungen. Wenn du die Stoppuhr zurücksetzt, kommt die Messung hierher.",
+    "rename": "Umbenennen",
+    "laps": "Runden anzeigen",
+    "delete": "Löschen",
+    "namePrompt": "Name der Messung",
+    "noLaps": "Diese Messung hat keine Runden.",
+    "date": "Datum",
+    "name": "Name",
+    "total": "Gesamt",
+    "fileName": "Messprotokoll"
+  },
+  "timer": {
+    "start": "Start",
+    "pause": "Pause",
+    "resume": "Fortsetzen",
+    "cancel": "Abbrechen",
+    "hours": "Std.",
+    "minutes": "Min.",
+    "seconds": "Sek.",
+    "name": "Name",
+    "namePlaceholder": "zum Beispiel Eier",
+    "sound": "Endton",
+    "sound_bell": "Glocke",
+    "sound_beep": "Piepton",
+    "sound_chime": "Gong",
+    "recent": "Zuletzt",
+    "recentEmpty": "Hier erscheinen die Timer, die du gestartet hast.",
+    "recentTitle": "Timer",
+    "done": "Die Zeit ist um.",
+    "ok": "OK"
+  },
+  "ok": "OK",
+  "cancel": "Abbrechen"
+}

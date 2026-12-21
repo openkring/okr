@@ -275,5 +275,61 @@ export const gmapReverseAdapter: ProviderAdapter<Coords, GmapRaw, string | null>
   sourceTimestamp: () => null,
 };
 
+// ------------------------------- Google Time Zone -------------------------------
+
+interface GmapTimezoneRaw {
+  status?: string;
+  timeZoneId?: string;
+}
+
+/** Fixed request time: the zone id of a place does not depend on it, and a stable value keeps one cache entry per place. */
+const TIMEZONE_TIMESTAMP = 1_767_225_600; // 2026-01-01T00:00:00Z
+
+/**
+ * Coordinates for the time-zone lookup, rounded to 2 decimals (~1 km): no zone border is that close to a
+ * place anyone keeps a clock for, and the coarse key lets nearby locations share one upstream call.
+ */
+export function normaliseTimezoneParams(data: unknown): Coords {
+  const { lat, lng } = (data ?? {}) as { lat?: unknown; lng?: unknown };
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)
+    || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
+    throw new HttpsError('invalid-argument', 'lat/lng expected');
+  }
+  return { lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100 };
+}
+
+/** The IANA zone, or null for a point without one (open sea answers ZERO_RESULTS). */
+export function mapGmapTimezone(raw: GmapTimezoneRaw): { timezone: string | null } {
+  const id = raw?.timeZoneId;
+  return { timezone: typeof id === 'string' && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(id) ? id : null };
+}
+
+/**
+ * Coordinates → IANA time zone (`LocationModel.timezone`, spec 3.65) via the Google Time Zone API. Shared scope:
+ * the zone of a coordinate is the same for every tenant and the inputs are venue locations, as above. 30 days, the
+ * Maps Platform caching ceiling.
+ */
+export const gmapTimezoneAdapter: ProviderAdapter<Coords, GmapTimezoneRaw, { timezone: string | null }> = {
+  id: 'gmap-timezone',
+  baseUrl: GMAP_BASE,
+  secrets: [gmapKey],
+  scope: 'shared',
+  ttlSeconds: GMAP_TTL,
+  requiresAuth: true,
+  monthlyCap: MONTHLY_CAP,
+  attribution: GMAP_ATTRIBUTION,
+  normalizeParams: normaliseTimezoneParams,
+  async fetch(params) {
+    const res = await gatewayFetch<GmapTimezoneRaw>(`${GMAP_BASE}/timezone/json`, {
+      method: 'GET',
+      params: { location: `${params.lat},${params.lng}`, timestamp: TIMEZONE_TIMESTAMP, key: gmapKey.value() },
+    });
+    assertGmapUsable(res.data);
+    return res.data;
+  },
+  map: mapGmapTimezone,
+  sourceTimestamp: () => null,
+};
+
 /** Every secret the orchestrating callable must bind. */
 export const LOCATION_SECRETS = [w3wApiKey, gmapKey];

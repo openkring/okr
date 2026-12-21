@@ -535,7 +535,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     // IP-Adresse und Kartenausschnitt (`log`). In der 3D-Ansicht zeichnet Googles Programm im Browser die Orte, Titel und
     // den Reiseweg des Reisetagebuchs (`content`); ob es davon etwas an Google überträgt, ist nicht geprüft.
     // Adressen: die Cloud Function `geocodeAddress` sendet den Text der Postadresse (`contact`), ohne Namen.
-    // `convertLocation` sendet nur Orte des Vereins.
+    // `convertLocation` sendet nur Orte des Vereins; `getTimezone` (Uhr, Spec 3.65) nur die Koordinaten eines Orts.
     dataClasses: ['contact', 'content', 'log'],
     retentionText:
       'Gemäss Aufbewahrung des Anbieters; Daten fallen an, sobald eine Google-Karte oder die 3D-Ansicht geöffnet oder eine Adresse auf der Karte gesucht wird',
@@ -551,7 +551,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     contact: '',
     // Adressen gehören zum Block «subject», Karten zeigen auch andere Blöcke.
     enabledWhen: (config) => ['subject', 'journal', 'trip', 'mobility'].some((blockId) => byFeatureBlock(blockId)(config)),
-    cloudFunctions: ['location/convertLocation', 'location/geocodeAddress'],
+    cloudFunctions: ['location/convertLocation', 'location/geocodeAddress', 'location/getTimezone'],
     memberNoticeDe:
       'Beim Öffnen von Google-Karten und der 3D-Ansicht wurden deine IP-Adresse und der angezeigte Kartenausschnitt an Google übermittelt. Wurde deine Postadresse auf der Karte gesucht, ging der Text der Adresse ohne deinen Namen an Google.',
   },

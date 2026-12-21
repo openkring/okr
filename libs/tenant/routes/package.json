@@ -74,6 +74,7 @@
     "@okr/project-task-feature": "*",
     "@okr/instruments-feature": "*",
     "@okr/instruments-calculator-feature": "*",
+    "@okr/instruments-clock-feature": "*",
     "@okr/instruments-lupe-feature": "*",
     "@okr/instruments-translator-feature": "*",
     "@okr/instruments-whiteboard-feature": "*",

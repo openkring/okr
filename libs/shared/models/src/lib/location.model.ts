@@ -14,6 +14,7 @@ export class LocationModel implements OkrModel, NamedModel, SearchableModel, Tag
   public longitude = 0;
   public placeId = DEFAULT_ID;
   public what3words = '';
+  public timezone = ''; // IANA zone from latitude/longitude, e.g. 'Europe/Zurich'; '' = not known yet (spec 3.65)
   public seaLevel = 0; // meters above sea level
   public speed = 0; // m/s
   public direction = 0; // degrees

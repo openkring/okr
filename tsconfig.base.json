@@ -271,6 +271,8 @@
       "@okr/instruments-calculator-feature": ["libs/instruments/calculator/feature/src/index.ts"],
       "@okr/instruments-calculator-ui": ["libs/instruments/calculator/ui/src/index.ts"],
       "@okr/instruments-calculator-util": ["libs/instruments/calculator/util/src/index.ts"],
+      "@okr/instruments-clock-feature": ["libs/instruments/clock/feature/src/index.ts"],
+      "@okr/instruments-clock-util": ["libs/instruments/clock/util/src/index.ts"],
       "@okr/instruments-lupe-feature": ["libs/instruments/lupe/feature/src/index.ts"],
       "@okr/instruments-lupe-util": ["libs/instruments/lupe/util/src/index.ts"],
       "@okr/instruments-translator-data-access": ["libs/instruments/translator/data-access/src/index.ts"],

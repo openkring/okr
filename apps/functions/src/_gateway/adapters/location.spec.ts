@@ -14,6 +14,9 @@ import {
   gmapGeocodeAdapter,
   gmapReverseAdapter,
   gmapPostalAddressAdapter,
+  gmapTimezoneAdapter,
+  mapGmapTimezone,
+  normaliseTimezoneParams,
 } from './location';
 
 describe('roundCoord / normaliseCoordParams', () => {
@@ -138,5 +141,25 @@ describe('gmapPostalAddressAdapter', () => {
     expect(await gmapPostalAddressAdapter.fetch({ address: 'x' }, ctx)).toBeNull();
     request.mockResolvedValue({ data: { status: 'REQUEST_DENIED' } });
     await expect(gmapPostalAddressAdapter.fetch({ address: 'x' }, ctx)).rejects.toThrow(/REQUEST_DENIED/);
+  });
+});
+
+describe('Google time zone (spec 3.65)', () => {
+  it('rounds to ~1 km and rejects missing or default coordinates', () => {
+    expect(normaliseTimezoneParams({ lat: 47.23456, lng: 8.71234, extra: 1 })).toEqual({ lat: 47.23, lng: 8.71 });
+    expect(() => normaliseTimezoneParams({ lat: 0, lng: 0 })).toThrow();
+    expect(() => normaliseTimezoneParams({ lat: 91, lng: 0 })).toThrow();
+    expect(() => normaliseTimezoneParams({ lat: '47', lng: 8 })).toThrow();
+    expect(() => normaliseTimezoneParams(undefined)).toThrow();
+  });
+  it('maps the zone id, null for none or junk', () => {
+    expect(mapGmapTimezone({ status: 'OK', timeZoneId: 'Europe/Zurich' })).toEqual({ timezone: 'Europe/Zurich' });
+    expect(mapGmapTimezone({ status: 'OK', timeZoneId: 'America/Argentina/Buenos_Aires' })).toEqual({ timezone: 'America/Argentina/Buenos_Aires' });
+    expect(mapGmapTimezone({ status: 'ZERO_RESULTS' })).toEqual({ timezone: null });
+    expect(mapGmapTimezone({ status: 'OK', timeZoneId: '<script>' })).toEqual({ timezone: null });
+  });
+  it('is shared-scoped and declares its normaliser', () => {
+    expect(gmapTimezoneAdapter.scope).toBe('shared');
+    expect(gmapTimezoneAdapter.normalizeParams).toBe(normaliseTimezoneParams);
   });
 });

@@ -1,0 +1,81 @@
+{
+  "title": "Clock",
+  "segment": {
+    "world": "World clock",
+    "alarm": "Alarm",
+    "stopwatch": "Stopwatch",
+    "timer": "Timer"
+  },
+  "world": {
+    "here": "Here",
+    "today": "today",
+    "yesterday": "yesterday",
+    "tomorrow": "tomorrow",
+    "empty": "No places yet. Add one with «…».",
+    "full": "The world clock is full. Remove a place first.",
+    "noPosition": "This place has no coordinates, so its time zone is unknown.",
+    "zoneError": "The time zone of this place could not be found. Please try again later."
+  },
+  "action": {
+    "title": "Place",
+    "showMap": "Show on map",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove",
+    "cancel": "Cancel"
+  },
+  "map": {
+    "title": "Time zones",
+    "hint": "The bands show the time zones in 15° steps. The real borders differ."
+  },
+  "alarm": {
+    "nativeOnly": "An alarm must ring even when the app is closed. That only works in the app on your phone, not in the browser.",
+    "comingSoon": "The alarm is coming in one of the next versions of the app."
+  },
+  "stopwatch": {
+    "start": "Start",
+    "stop": "Stop",
+    "lap": "Lap",
+    "reset": "Reset",
+    "fastest": "fastest",
+    "slowest": "slowest",
+    "viewDigital": "Show digital",
+    "viewChrono": "Show dial",
+    "saved": "The measurement is now in the log."
+  },
+  "log": {
+    "title": "Measurement log",
+    "empty": "No measurements yet. When you reset the stopwatch, the measurement goes here.",
+    "rename": "Rename",
+    "laps": "Show laps",
+    "delete": "Delete",
+    "namePrompt": "Name of the measurement",
+    "noLaps": "This measurement has no laps.",
+    "date": "Date",
+    "name": "Name",
+    "total": "Total",
+    "fileName": "measurement-log"
+  },
+  "timer": {
+    "start": "Start",
+    "pause": "Pause",
+    "resume": "Resume",
+    "cancel": "Cancel",
+    "hours": "hrs",
+    "minutes": "min",
+    "seconds": "sec",
+    "name": "Name",
+    "namePlaceholder": "for example eggs",
+    "sound": "End sound",
+    "sound_bell": "Bell",
+    "sound_beep": "Beep",
+    "sound_chime": "Chime",
+    "recent": "Recent",
+    "recentEmpty": "The timers you started appear here.",
+    "recentTitle": "Timer",
+    "done": "Time is up.",
+    "ok": "OK"
+  },
+  "ok": "OK",
+  "cancel": "Cancel"
+}

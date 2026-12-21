@@ -11,6 +11,7 @@ import {
   gmapGeocodeAdapter,
   gmapReverseAdapter,
   gmapPostalAddressAdapter,
+  gmapTimezoneAdapter,
 } from '../_gateway/adapters/location';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -166,5 +167,11 @@ export const convertLocation = onSecureCall('convertLocation',
  * browser because the Maps key in the apps is restricted to our websites, which Google's geocoding service refuses.
  */
 export const geocodeAddress = makeGatewayCallable('geocodeAddress', gmapPostalAddressAdapter);
+
+/**
+ * Coordinates → IANA time zone for `LocationModel.timezone` (spec 3.65): called when a location is saved without
+ * one and by the Weltuhr for a location saved before the field existed. Returns `{ timezone: null }` for open sea.
+ */
+export const getTimezone = makeGatewayCallable('getTimezone', gmapTimezoneAdapter);
 
 export { onLocationWritten } from './location-avatar';
