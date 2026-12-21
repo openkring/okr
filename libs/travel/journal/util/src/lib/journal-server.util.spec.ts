@@ -210,6 +210,17 @@ describe('journal server util', () => {
     expect(imageDocOf(state, 'e2', 'j1', ['bkg'])?.videoPath).toBe('tenant/bkg/journal/j1/x-video.mp4');
   });
 
+  it('imageDocOf carries a browser GIF\'s animPath under the trusted journal key, and drops a bad one', () => {
+    const state = materialize([
+      rec({ entity: 'image', entityKey: 'g1', op: 'create', fields: { journalKey: 'other', path2048: 'journals/other/g-2048.jpg', path400: 'journals/other/g-400.jpg', animPath: 'journals/other/g-anim.gif' } }),
+      rec({ entity: 'image', entityKey: 'g2', op: 'create', fields: { journalKey: 'j1', animPath: 'journals/j1/evil.svg' } }),
+      rec({ entity: 'image', entityKey: 'p1', op: 'create', fields: { journalKey: 'j1', path2048: 'journals/j1/a-2048.jpg' } }),
+    ]);
+    expect(imageDocOf(state, 'g1', 'j1', ['bkg'])?.animPath).toBe('tenant/bkg/journal/j1/g-anim.gif');
+    expect(imageDocOf(state, 'g2', 'j1', ['bkg'])).not.toHaveProperty('animPath');
+    expect(imageDocOf(state, 'p1', 'j1', ['bkg'])).not.toHaveProperty('animPath');
+  });
+
   it("storagePath strips the device's journals/<jk>/ prefix", () => {
     expect(storagePath('bkg', 'j1', 'journals/j1/x-400.jpg')).toBe('tenant/bkg/journal/j1/x-400.jpg');
     expect(storagePath('bkg', 'j1', '')).toBe('');

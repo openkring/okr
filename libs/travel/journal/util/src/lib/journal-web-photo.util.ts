@@ -5,7 +5,7 @@ import { PRINT_FILL_LONG_PX, PRINT_FILL_SHORT_PX } from './journal-book-layout.u
  * Browser editing (spec 1.126 phase 3): the pure math of the browser photo pipeline — file sizes (mirroring the
  * iPad plugin) and the EXIF values read with exifr.
  */
-export const WEB_PHOTO_ACCEPT = 'image/jpeg,image/png,image/heic,image/heif,image/webp';
+export const WEB_PHOTO_ACCEPT = 'image/jpeg,image/png,image/heic,image/heif,image/webp,image/gif';
 export const WEB_PHOTO_MAX_BYTES = 15 * 1024 * 1024;
 
 export interface PixelSize {
@@ -50,7 +50,25 @@ export function exifPosition(latitude: unknown, longitude: unknown): { latitude:
   return { latitude, longitude };
 }
 
-/** The three file names of a browser photo. */
-export function webPhotoFiles(imageKey: string): { file400: string; file2048: string; filePrint: string } {
-  return { file400: `${imageKey}-400.jpg`, file2048: `${imageKey}-2048.jpg`, filePrint: `${imageKey}-print.jpg` };
+/** The file names of a browser photo: three JPEGs, plus the original of a GIF (`fileAnim`, kept so it stays animated). */
+export function webPhotoFiles(imageKey: string): { file400: string; file2048: string; filePrint: string; fileAnim: string } {
+  return { file400: `${imageKey}-400.jpg`, file2048: `${imageKey}-2048.jpg`, filePrint: `${imageKey}-print.jpg`, fileAnim: `${imageKey}-anim.gif` };
+}
+
+/** The original GIF of a browser photo (`<uuid>-anim.gif`): no path, no traversal. */
+export const ANIM_FILE = /^[A-Za-z0-9_-]{1,95}-anim\.gif$/;
+
+/** A picked file that is a GIF (by type, or by name where the browser gives no type) and small enough to keep as is. */
+export function keepsAnimation(file: { type: string; name: string; size: number }): boolean {
+  const gif = file.type === 'image/gif' || (file.type === '' && /\.gif$/i.test(file.name));
+  return gif && file.size > 0 && file.size <= WEB_PHOTO_MAX_BYTES;
+}
+
+/**
+ * The file a page shows for a photo: in the browser the animated GIF when there is one and it is in the bucket,
+ * otherwise (and always on the iPad, which holds the JPEGs only) the 2048 px JPEG.
+ */
+export function shownPhotoPath(image: { path2048: string; animPath?: string } | undefined, native: boolean, isMissing: (path: string) => boolean): string | undefined {
+  if (!image) return undefined;
+  return !native && image.animPath && !isMissing(image.animPath) ? image.animPath : image.path2048;
 }

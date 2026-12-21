@@ -155,6 +155,13 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
   const sectionDocs = sectionSnaps.docs.map((d) => ({ id: d.id, data: d.data() }));
 
   const sign = (path: string, w: number) => signImgixUrl(IMGIX_PRIVATE_HOST, token, path, { w, auto: 'format', expires });
+  // a browser GIF (animPath): served as GIF, so it stays animated everywhere (auto=format would send AVIF to Safari)
+  const shown = (image: Record<string, unknown> | undefined, w: number) => {
+    const anim = image?.['animPath'];
+    return typeof anim === 'string' && anim !== ''
+      ? signImgixUrl(IMGIX_PRIVATE_HOST, token, anim, { w, expires })
+      : sign(String(image?.['path2048']), w);
+  };
   const published = publishedGuestFootprints(footprints.docs.map((d) => ({ id: d.id, data: d.data() })), sectionDocs);
   // the writers' and commenters' profile photos (1.234): storage paths from `avatars` only, no person doc is read
   const tenantId = ctx.tenants[0] ?? '';
@@ -196,7 +203,7 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
       const photos = section.imageKeys.map((key) => ({ key, image: imageById.get(key) })).filter((x) => x.image && x.image['path2048'])
         .map(({ key, image }) => ({
           key, width: image?.['width'], height: image?.['height'], latitude: image?.['latitude'], longitude: image?.['longitude'], takenAt: image?.['takenAt'],
-          url: sign(String(image?.['path2048']), 1600),
+          url: shown(image, 1600),
           thumb: sign(String(image?.['path400']), 400),
         }));
       const clips = guestVideoClips(section.clipKeys, imageById, ctx.tenants[0] ?? '', jk);

@@ -54,6 +54,7 @@ export interface ImageView {
   localIdentifier: string;
   videoPath?: string; // a video clip: the mp4, relative to the Documents directory; path2048/path400 are its poster frame
   durationSec?: number; // a video clip: length in seconds
+  animPath?: string; // a GIF added in the browser: the original GIF (browser only); path2048/path400 are its first frame
 }
 
 export interface FootprintView {
@@ -281,6 +282,7 @@ export function imagesOf(state: JournalState, journalKey: string): Map<string, I
       localIdentifier: str(view['localIdentifier']),
       videoPath: str(view['videoPath']) || undefined,
       durationSec: num(view['durationSec']),
+      animPath: str(view['animPath']) || undefined,
     });
   }
   return images;

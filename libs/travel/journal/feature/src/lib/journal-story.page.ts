@@ -17,7 +17,7 @@ import {
   addableSectionTypes, Bbox, boundsOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, plannedStopChoices, htmlToPlainText,
   ImageView, journalMapData, sectionTrackKey, trackPointsOf, trackSummary, trackTileSources,
   isJournalSectionType, JournalSectionType, lostValueText, photoFileName, sectionActions, sectionModelOf, SectionView, sortByOrder,
-  travelStartDate, weatherLine,
+  shownPhotoPath, travelStartDate, weatherLine,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
 
@@ -263,7 +263,7 @@ export class JournalStoryPage {
     const native = this.store.native();
     const photos: JournalTrackPhoto[] = track.photos.flatMap((p, i) => {
       const image = images.get(p.imageKey);
-      const url = this.fileUrl.url(image?.path2048);
+      const url = this.fileUrl.url(shownPhotoPath(image, native, (path) => this.fileUrl.isMissing(path)));
       if (!image || url === '' || (!native && this.fileUrl.isMissing(image.path2048))) return [];
       const alt = fill(this.store.i18n.image_photo(), { n: i + 1 });
       return [{ imageKey: p.imageKey, lat: p.lat, lng: p.lng, thumb: this.fileUrl.url(image.path400) || url, url, alt }];
@@ -303,7 +303,10 @@ export class JournalStoryPage {
   private resolved(section: SectionModel, images: Map<string, ImageView>): { section: SectionModel; clips: VideoClip[]; missing: number } {
     const native = this.store.native();
     const isMissing = (key: string) => !native && this.fileUrl.isMissing(images.get(key)?.path2048);
-    const withUrl = (image: ImageConfig): ImageConfig => ({ ...image, url: this.fileUrl.url(images.get(image.label)?.path2048) });
+    // a browser GIF is shown animated (its original), everything else as the 2048 px JPEG
+    const withUrl = (image: ImageConfig): ImageConfig => ({
+      ...image, url: this.fileUrl.url(shownPhotoPath(images.get(image.label), native, (path) => this.fileUrl.isMissing(path))),
+    });
     const properties = { ...(section.properties as unknown as Record<string, unknown>) };
     let missing = 0;
     if (Array.isArray(properties['images'])) {

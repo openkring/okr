@@ -97,6 +97,7 @@ export interface JournalImageModel {
   path400: string;
   videoPath?: string; // a video clip: the mp4 in the private bucket (path2048/path400 are its poster frame)
   durationSec?: number; // a video clip: length in seconds
+  animPath?: string; // a GIF added in the browser: the original (animated) GIF; path2048/path400 are its first frame
 }
 
 export const JournalCollection = 'journals';

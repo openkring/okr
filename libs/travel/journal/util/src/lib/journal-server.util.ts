@@ -8,6 +8,7 @@ import { sectionModelOf } from './journal-section.util';
 import { planOf } from './journal-plan.util';
 import { TrackCopy, trackOf } from './journal-track.util';
 import { SectionView, sectionViewOf, transportOf, weatherOf } from './journal-view.util';
+import { ANIM_FILE } from './journal-web-photo.util';
 
 /**
  * What the applyJournalChange function writes to Firestore, built from the merged change log (spec
@@ -133,6 +134,7 @@ export function imageDocOf(state: JournalState, imageKey: string, journalKey: st
   if (!v) return undefined;
   const tenant = tenants[0] ?? '';
   const videoFile = (str(v['videoPath']).split('/').pop() ?? '');
+  const animFile = (str(v['animPath']).split('/').pop() ?? '');
   return defined({
     okey: imageKey, tenants, isArchived: false, journalKey, authorKey: entityState?.ownerKey ?? '',
     takenAt: typeof v['takenAt'] === 'string' ? v['takenAt'] : undefined,
@@ -142,6 +144,7 @@ export function imageDocOf(state: JournalState, imageKey: string, journalKey: st
     path400: storagePath(tenant, journalKey, str(v['path400'])),
     videoPath: VIDEO_FILE.test(videoFile) ? storagePath(tenant, journalKey, videoFile) : undefined,
     durationSec: num(v['durationSec']),
+    animPath: ANIM_FILE.test(animFile) ? storagePath(tenant, journalKey, animFile) : undefined,
   });
 }
 

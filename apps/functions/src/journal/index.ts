@@ -130,7 +130,7 @@ async function writeFootprintSections(journalKey: string, footprintKey: string, 
 function fileNames(data: unknown): string[] {
   const files = (data as { files?: unknown } | undefined)?.files;
   if (!Array.isArray(files) || files.length > MAX_FILES_PER_CALL || !files.every(isJournalFileName)) {
-    throw new HttpsError('invalid-argument', `files: up to ${MAX_FILES_PER_CALL} journal file names (photos and video clips).`);
+    throw new HttpsError('invalid-argument', `files: up to ${MAX_FILES_PER_CALL} journal file names (photos, GIFs and video clips).`);
   }
   return [...new Set(files)];
 }
@@ -138,7 +138,7 @@ function fileNames(data: unknown): string[] {
 export interface JournalPhotoUpload { file: string; done: boolean; url?: string; headers?: Record<string, string> }
 
 /**
- * Signed v4 PUT URLs for a journal author's photo files in the private bucket (plan 4): image/jpeg (photos, at most 15 MB) or video/mp4 (clips, at most 9 MB),
+ * Signed v4 PUT URLs for a journal author's photo files in the private bucket (plan 4): image/jpeg (photos, at most 15 MB), image/gif (a browser GIF's original, at most 15 MB) or video/mp4 (clips, at most 9 MB),
  * bound by the headers the device must send verbatim. A file already in the bucket
  * comes back `done` (a retry after a lost response).
  */

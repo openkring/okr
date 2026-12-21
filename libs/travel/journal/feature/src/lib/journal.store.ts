@@ -438,7 +438,7 @@ export const JournalStore = signalStore(
           fields: {
             journalKey, takenAt: photo.takenAt, latitude: photo.latitude, longitude: photo.longitude,
             width: photo.width, height: photo.height, path2048: photo.path2048, path400: photo.path400,
-            localIdentifier: '',
+            localIdentifier: '', ...(photo.animPath ? { animPath: photo.animPath } : {}),
           },
         });
       }

@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 
 import { JournalBookService, PickedPhoto, SkippedPhoto } from '@okr/travel-journal-data-access';
-import { exifPosition, exifTakenAt, PixelSize, printSize, scaledSize, WEB_PHOTO_ACCEPT, WEB_PHOTO_MAX_BYTES, webPhotoFiles } from '@okr/travel-journal-util';
+import { exifPosition, exifTakenAt, PixelSize, keepsAnimation, printSize, scaledSize, WEB_PHOTO_ACCEPT, WEB_PHOTO_MAX_BYTES, webPhotoFiles } from '@okr/travel-journal-util';
 
 import { JournalFileUrlService } from './journal-file-url.service';
 
@@ -9,6 +9,7 @@ import { JournalFileUrlService } from './journal-file-url.service';
 export interface WebPhoto extends PickedPhoto {
   imageKey: string;
   printSize: PixelSize;
+  animPath?: string; // a GIF: its original, uploaded as is so it stays animated
 }
 
 const SMALL_PX = 400;
@@ -96,8 +97,11 @@ export class JournalWebPhotos {
       if (!blob400 || !blob2048 || !blobPrint) return { localIdentifier: file.name, reason: 'writeFailed' };
 
       const blobs: Record<string, Blob> = { [names.file400]: blob400, [names.file2048]: blob2048, [names.filePrint]: blobPrint };
+      // a GIF keeps its original next to the JPEGs (which hold its first frame): the web pages show it animated
+      const animated = keepsAnimation(file);
+      if (animated) blobs[names.fileAnim] = file;
       try {
-        const uploads = await this.bookService.prepareUploads(journalKey, [names.file400, names.file2048, names.filePrint]);
+        const uploads = await this.bookService.prepareUploads(journalKey, Object.keys(blobs));
         if (Object.keys(blobs).some((name) => !uploads.some((u) => u.file === name))) throw new Error('missing upload slot');
         for (const upload of uploads) {
           if (upload.done) continue;
@@ -113,6 +117,8 @@ export class JournalWebPhotos {
       const path2048 = `journals/${journalKey}/${names.file2048}`;
       this.fileUrlService.seed(path400, URL.createObjectURL(blob400));
       this.fileUrlService.seed(path2048, URL.createObjectURL(blob2048));
+      const animPath = animated ? `journals/${journalKey}/${names.fileAnim}` : undefined;
+      if (animPath) this.fileUrlService.seed(animPath, URL.createObjectURL(file));
       return {
         imageKey,
         localIdentifier: '',
@@ -124,6 +130,7 @@ export class JournalWebPhotos {
         path2048,
         path400,
         printSize: print,
+        ...(animPath ? { animPath } : {}),
       };
     } finally {
       bitmap.close();

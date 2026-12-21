@@ -264,6 +264,9 @@ describe('applyJournalChange logic', () => {
     expect(isJournalFileName('ab-video.mp4')).toBe(true);
     expect(isJournalFileName('ab.mp4')).toBe(false);
     expect(isJournalFileName('../x-video.mp4')).toBe(false);
+    expect(isJournalFileName('ab-anim.gif')).toBe(true);
+    expect(isJournalFileName('ab.gif')).toBe(false);
+    expect(isJournalFileName('../ab-anim.gif')).toBe(false);
     expect(journalObjectPath('bkg', 'j1', 'a-400.jpg')).toBe('tenant/bkg/journal/j1/a-400.jpg');
   });
 });
@@ -288,6 +291,7 @@ describe('uploadHeadersFor', () => {
   it('binds a photo to image/jpeg and a clip to video/mp4', () => {
     expect(uploadHeadersFor('a-2048.jpg')).toEqual({ 'Content-Type': 'image/jpeg', 'x-goog-content-length-range': '0,15728640' });
     expect(uploadHeadersFor('ab-video.mp4')).toEqual({ 'Content-Type': 'video/mp4', 'x-goog-content-length-range': '0,9000000' });
+    expect(uploadHeadersFor('ab-anim.gif')).toEqual({ 'Content-Type': 'image/gif', 'x-goog-content-length-range': '0,15728640' });
   });
 });
 
