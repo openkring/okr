@@ -113,6 +113,12 @@ describe('ensureDayFolder', () => {
     expect(tree['new1'].map((f) => f.name)).toEqual(['20260820do']);
   });
 
+  it('with create false creates nothing and reports the day as missing', async () => {
+    const { calls } = fakeDrive({ root: [{ id: 'dec', name: '202x', mimeType: FOLDER }] });
+    expect(await ensureDayFolder('t', 'root', '20260820', false)).toEqual({ id: '', created: true });
+    expect(calls.some((c) => c.init?.method === 'POST')).toBe(false);
+  });
+
   it('reports two candidate day folders as ambiguous', async () => {
     fakeDrive({
       root: [{ id: 'dec', name: '202x', mimeType: FOLDER }],

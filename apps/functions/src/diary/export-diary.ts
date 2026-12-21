@@ -1,17 +1,19 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import { Firestore, getFirestore } from 'firebase-admin/firestore';
 
 import {
-  changedExportParts, DIARY_FILE_NAME, diaryAvatarName, DiaryExportContext, diaryFileName, isDiaryCalendarDay,
+  changedExportParts, DIARY_FILE_NAME, DIARY_FIRST_YEAR, diaryAvatarName, diaryYearBounds, DiaryExportContext, diaryFileName, isDiaryCalendarDay,
   mergeDiaryFile, parseDiaryMarkdown, renderDiaryMarkdown, toDiaryFile, withDiaryLocations,
 } from '@okr/content-diary-util';
-import { AliasCollection, AliasModel, AvatarInfo, DiaryCollection, DiaryModel } from '@okr/shared-models';
+import { AliasCollection, AliasModel, AvatarInfo, DiaryCollection, DiaryModel, UserCollection } from '@okr/shared-models';
 import { toAliasSlug } from '@okr/system-alias-util';
 
 import { driveDownloadText, driveListChildren, driveUploadText, getDriveAccessToken, isDriveId } from './drive-client';
 import { DayFolderResult, ensureDayFolder } from './drive-day-folder';
+import { onSecureCall } from '../_shared/secure-call';
 import {
   DIARY_DRIVE_CLIENT_ID, DIARY_DRIVE_CLIENT_SECRET, DIARY_DRIVE_REFRESH_TOKEN, DIARY_OWNER_UID, isArchiveOwner,
 } from './list-diary-media';
@@ -146,13 +148,111 @@ export async function loadExportContext(db: Firestore, tenantId: string): Promis
   };
 }
 
+export interface DiaryBacklogRequest { year: number; dryRun: boolean }
+export interface DiaryBacklogResult { written: number; created: number; unchanged: number; skipped: Record<string, number> }
+
+/** Owner-only, one plausible year: the refresh token opens the owner's whole Drive. */
+export function assertBacklogCaller(callerUid: string | undefined, ownerUid: string, data: Partial<DiaryBacklogRequest> | undefined): void {
+  if (!isArchiveOwner(callerUid, ownerUid)) throw new HttpsError('permission-denied', 'This operation is not available to this account.');
+  const year = data?.year;
+  if (typeof year !== 'number' || !Number.isInteger(year) || year < DIARY_FIRST_YEAR || year > new Date().getFullYear()) {
+    throw new HttpsError('invalid-argument', `exportDiaryBacklog: year must be between ${DIARY_FIRST_YEAR} and this year`);
+  }
+}
+
+/**
+ * Deps that only count: nothing is created or uploaded, the folder id is not written back.
+ * `findDayFolder` looks a day folder up without creating it; a missing folder (`id ''`) has no files.
+ */
+export function dryRunDeps(
+  deps: DiaryExportDeps,
+  findDayFolder: DiaryExportDeps['ensureDayFolder'] = async () => ({ id: '', created: true }),
+): DiaryExportDeps {
+  return {
+    ...deps,
+    ensureDayFolder: findDayFolder,
+    listChildren: (token, folderId) => (folderId ? deps.listChildren(token, folderId) : Promise.resolve([])),
+    uploadText: async () => 'dry-run',
+    writeFolderId: async () => undefined,
+  };
+}
+
+/** Exports each entry with all parts (`before` undefined), one after the other, and counts the outcomes. */
+export async function runDiaryBacklog(deps: DiaryExportDeps, entries: { key: string; model: DiaryModel }[]): Promise<DiaryBacklogResult> {
+  const result: DiaryBacklogResult = { written: 0, created: 0, unchanged: 0, skipped: {} };
+  let token: Promise<string> | undefined;
+  const shared: DiaryExportDeps = { ...deps, getToken: () => (token ??= deps.getToken()) };
+  for (const { key, model } of entries) {
+    const r = await exportDiaryEntry(shared, undefined, model, key);
+    if (r.status === 'written') {
+      result.written++;
+      if (r.created) result.created++;
+    } else if (r.status === 'unchanged') {
+      result.unchanged++;
+    } else {
+      result.skipped[r.reason] = (result.skipped[r.reason] ?? 0) + 1;
+    }
+  }
+  return result;
+}
+
+function driveDeps(db: Firestore, rootId: string, ownerUid: string, ctx: DiaryExportContext): DiaryExportDeps {
+  return {
+    rootId,
+    ownerUid,
+    ctx,
+    getToken: () => getDriveAccessToken(DIARY_DRIVE_REFRESH_TOKEN.value(), DIARY_DRIVE_CLIENT_ID.value(), DIARY_DRIVE_CLIENT_SECRET.value()),
+    ensureDayFolder,
+    listChildren: driveListChildren,
+    downloadText: driveDownloadText,
+    uploadText: driveUploadText,
+    // driveFolderId only: changedExportParts ignores it, so this write-back exports nothing
+    writeFolderId: (key, folderId) => db.collection(DiaryCollection).doc(key).update({ driveFolderId: folderId }).then(() => undefined),
+  };
+}
+
+const EXPORT_SECRETS = [DIARY_DRIVE_CLIENT_ID, DIARY_DRIVE_CLIENT_SECRET, DIARY_DRIVE_REFRESH_TOKEN, DIARY_OWNER_UID, DIARY_ARCHIVE_ROOT_ID];
+
+/**
+ * The entries written before the trigger existed: the owner's day entries of one year, each
+ * exported with all parts. `dryRun` counts without creating or uploading anything.
+ */
+export const exportDiaryBacklog = onSecureCall<DiaryBacklogRequest, Promise<DiaryBacklogResult>>('exportDiaryBacklog',
+  { region: 'europe-west6', enforceAppCheck: true, timeoutSeconds: 540, memory: '512MiB', secrets: EXPORT_SECRETS },
+  async (request) => {
+    const ownerUid = DIARY_OWNER_UID.value();
+    assertBacklogCaller(request.auth?.uid, ownerUid, request.data);
+    const rootId = DIARY_ARCHIVE_ROOT_ID.value();
+    if (!isDriveId(rootId)) throw new HttpsError('failed-precondition', 'exportDiaryBacklog: DIARY_ARCHIVE_ROOT_ID is not set');
+    const db = getFirestore();
+    const user = await db.collection(UserCollection).doc(ownerUid).get();
+    const tenantId = (user.data()?.['tenants'] as string[] | undefined)?.[0] ?? '';
+    if (!tenantId) throw new HttpsError('failed-precondition', 'exportDiaryBacklog: the owner has no tenant');
+    const { from, to } = diaryYearBounds(request.data.year);
+    const snapshot = await db.collection(DiaryCollection)
+      .where('authorKey', '==', ownerUid)
+      .where('tenants', 'array-contains', tenantId)
+      .where('scope', '==', 'day')
+      .where('date', '>=', from)
+      .where('date', '<=', to)
+      .orderBy('date', 'asc')
+      .get();
+    const ctx = await loadExportContext(db, tenantId);
+    const live = driveDeps(db, rootId, ownerUid, ctx);
+    const deps = request.data.dryRun ? dryRunDeps(live, (token, root, date) => ensureDayFolder(token, root, date, false)) : live;
+    const result = await runDiaryBacklog(deps, snapshot.docs.map(d => ({ key: d.id, model: d.data() as DiaryModel })));
+    logger.info(`exportDiaryBacklog ${request.data.year}${request.data.dryRun ? ' (dry run)' : ''}: ${JSON.stringify(result)}`);
+    return result;
+  },
+);
+
 export const onDiaryDocWritten = onDocumentWritten(
   {
     document: `${DiaryCollection}/{id}`,
     region: 'europe-west6',
     retry: false,
     timeoutSeconds: 120,
-    secrets: [DIARY_DRIVE_CLIENT_ID, DIARY_DRIVE_CLIENT_SECRET, DIARY_DRIVE_REFRESH_TOKEN, DIARY_OWNER_UID, DIARY_ARCHIVE_ROOT_ID],
+    secrets: EXPORT_SECRETS,
   },
   async (event) => {
     const before = event.data?.before.exists ? (event.data.before.data() as DiaryModel) : undefined;
@@ -174,18 +274,7 @@ export const onDiaryDocWritten = onDocumentWritten(
       logger.error(`onDiaryDocWritten: diary ${diaryKey}: alias read failed: ${(error as Error).message}`);
       return;
     }
-    const result = await exportDiaryEntry({
-      rootId,
-      ownerUid,
-      ctx,
-      getToken: () => getDriveAccessToken(DIARY_DRIVE_REFRESH_TOKEN.value(), DIARY_DRIVE_CLIENT_ID.value(), DIARY_DRIVE_CLIENT_SECRET.value()),
-      ensureDayFolder,
-      listChildren: driveListChildren,
-      downloadText: driveDownloadText,
-      uploadText: driveUploadText,
-      // driveFolderId only: changedExportParts ignores it, so this write-back exports nothing
-      writeFolderId: (key, folderId) => db.collection(DiaryCollection).doc(key).update({ driveFolderId: folderId }).then(() => undefined),
-    }, before, after, diaryKey);
+    const result = await exportDiaryEntry(driveDeps(db, rootId, ownerUid, ctx), before, after, diaryKey);
     logger.info(`onDiaryDocWritten: diary ${diaryKey}: ${result.status}${'reason' in result ? ` (${result.reason})` : ''}`);
   },
 );

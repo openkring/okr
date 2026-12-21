@@ -4,7 +4,7 @@ vi.mock('firebase-functions/v2', () => ({ logger: { error: vi.fn(), info: vi.fn(
 
 import { DiaryModel } from '@okr/shared-models';
 import { DiaryExportContext } from '@okr/content-diary-util';
-import { avatarSlug, DiaryExportDeps, exportDiaryEntry, slugsByTarget, tripSlugOf } from './export-diary';
+import { assertBacklogCaller, avatarSlug, DiaryExportDeps, dryRunDeps, exportDiaryEntry, runDiaryBacklog, slugsByTarget, tripSlugOf } from './export-diary';
 
 const OWNER = 'owner-uid';
 
@@ -171,5 +171,41 @@ describe('avatarSlug', () => {
   it('falls back to the name slug for free text and a revoked alias', () => {
     expect(avatarSlug(slugs, 'person', person('', 'Carla Neu'))).toBe('carla-neu');
     expect(avatarSlug(slugs, 'person', person('p2', 'Dora'))).toBe('dora');
+  });
+});
+
+describe('exportDiaryBacklog', () => {
+  const day = (date: string, patch: Partial<DiaryModel> = {}) => ({ key: `d${date}`, model: entry({ date, ...patch }) });
+
+  it('refuses any caller but the owner', () => {
+    expect(() => assertBacklogCaller('someone', OWNER, { year: 2026, dryRun: true })).toThrow(/not available/);
+    expect(() => assertBacklogCaller(undefined, OWNER, { year: 2026, dryRun: true })).toThrow(/not available/);
+    expect(() => assertBacklogCaller(OWNER, '', { year: 2026, dryRun: true })).toThrow(/not available/);
+    expect(() => assertBacklogCaller(OWNER, OWNER, { year: 1900, dryRun: true })).toThrow(/year/);
+    expect(() => assertBacklogCaller(OWNER, OWNER, { year: 2026, dryRun: true })).not.toThrow();
+  });
+
+  it('dry run creates nothing and counts', async () => {
+    const d = deps();
+    const result = await runDiaryBacklog(dryRunDeps(d), [day('20260101'), day('20260102'), day('20260103', { authorKey: 'other' })]);
+    expect(result).toEqual({ written: 2, created: 2, unchanged: 0, skipped: { 'not-owner': 1 } });
+    expect(d.uploadText).not.toHaveBeenCalled();
+    expect(d.writeFolderId).not.toHaveBeenCalled();
+    expect(d.ensureDayFolder).not.toHaveBeenCalled();
+  });
+
+  it('a dry run looks the day folder up without creating it', async () => {
+    const d = deps();
+    const lookUp = vi.fn(async () => ({ id: 'day', created: false }));
+    await runDiaryBacklog(dryRunDeps(d, lookUp), [day('20260101')]);
+    expect(lookUp).toHaveBeenCalledWith('token', 'root', '20260101');
+  });
+
+  it('a year with an unchanged archive file reports it as unchanged', async () => {
+    const d = deps([{ id: 'f0', name: '20260816diary.md', mimeType: 'text/markdown' }], ARCHIVE_FILE);
+    const model = entry({ driveFolderId: 'day', title: '', locations: [{ key: '', name1: 'Musterdorf ZH', name2: '', label: 'Musterdorf ZH', modelType: 'location', type: '', subType: '' }],
+      people: [{ key: '', name1: '', name2: 'anna', label: 'anna', modelType: 'person', type: '', subType: '' }] });
+    expect(await runDiaryBacklog(d, [{ key: 'k', model }])).toEqual({ written: 0, created: 0, unchanged: 1, skipped: {} });
+    expect(d.uploadText).not.toHaveBeenCalled();
   });
 });

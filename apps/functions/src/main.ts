@@ -479,7 +479,7 @@ export { fetchDiaryWeather } from './diary/fetch-diary-weather';
 // spec 1.106: the photos and documents of one diary day, read live from its Drive folder
 export { getDiaryMediaImage, listDiaryMedia } from './diary/list-diary-media';
 // spec 1.34 TP4: day entries of the archive owner into their Drive day folder
-export { onDiaryDocWritten } from './diary/export-diary';
+export { exportDiaryBacklog, onDiaryDocWritten } from './diary/export-diary';
 // Jasstafel (spec 1.67): a finished game's result into every diary that collects it (spec 1.77 §12.5)
 export { recordDiaryLine } from './diary/record-diary-line';
 export { getLogbuchTrack } from './trip/get-logbuch-track';
