@@ -38,6 +38,11 @@ export interface DiaryExportDeps {
   downloadText: (token: string, fileId: string) => Promise<string>;
   uploadText: (token: string, target: { fileId: string } | { parentId: string; name: string }, text: string) => Promise<string>;
   writeFolderId: (diaryKey: string, folderId: string) => Promise<void>;
+  /**
+   * The doc as it is now. Events arrive unordered: a late create event would otherwise write an older
+   * state over a newer file. The parts still come from the event's before/after.
+   */
+  readCurrent?: (diaryKey: string) => Promise<DiaryModel | undefined>;
 }
 
 /** `bka__travel__<slug>` → `<slug>`; '' for no trip. */
@@ -72,13 +77,21 @@ export async function exportDiaryEntry(
   if (reason || !after) return { status: 'skipped', reason: reason || 'deleted' };
   const parts = changedExportParts(before, after);
 
-  let step = 'token';
+  let step = 'read';
   try {
+    let current = after;
+    if (deps.readCurrent) {
+      const raw = await deps.readCurrent(diaryKey);
+      if (!raw) return { status: 'skipped', reason: 'deleted' };
+      if (raw.isArchived) return { status: 'skipped', reason: 'archived' };
+      current = withDiaryLocations(raw);
+    }
+    step = 'token';
     const token = await deps.getToken();
     step = 'folder';
-    let folderId = isDriveId(after.driveFolderId ?? '') ? after.driveFolderId : '';
+    let folderId = isDriveId(current.driveFolderId ?? '') ? current.driveFolderId : '';
     if (!folderId) {
-      const found = await deps.ensureDayFolder(token, deps.rootId, after.date);
+      const found = await deps.ensureDayFolder(token, deps.rootId, current.date);
       if ('ambiguous' in found) {
         logger.warn(`exportDiaryEntry: ambiguous day folder for diary ${diaryKey}`);
         return { status: 'skipped', reason: 'ambiguous-folder' };
@@ -93,10 +106,10 @@ export async function exportDiaryEntry(
       logger.warn(`exportDiaryEntry: ${files.length} diary files in the day folder of diary ${diaryKey}`);
       return { status: 'skipped', reason: 'ambiguous-file' };
     }
-    const generated = toDiaryFile(after, deps.ctx);
+    const generated = toDiaryFile(current, deps.ctx);
     if (files.length === 0) {
       step = 'upload';
-      const fileId = await deps.uploadText(token, { parentId: folderId, name: diaryFileName(after) }, renderDiaryMarkdown(generated));
+      const fileId = await deps.uploadText(token, { parentId: folderId, name: diaryFileName(current) }, renderDiaryMarkdown(generated));
       return { status: 'written', fileId, created: true };
     }
 
@@ -208,6 +221,10 @@ function driveDeps(db: Firestore, rootId: string, ownerUid: string, ctx: DiaryEx
     uploadText: driveUploadText,
     // driveFolderId only: changedExportParts ignores it, so this write-back exports nothing
     writeFolderId: (key, folderId) => db.collection(DiaryCollection).doc(key).update({ driveFolderId: folderId }).then(() => undefined),
+    readCurrent: async (key) => {
+      const doc = await db.collection(DiaryCollection).doc(key).get();
+      return doc.exists ? (doc.data() as DiaryModel) : undefined;
+    },
   };
 }
 
@@ -252,6 +269,9 @@ export const onDiaryDocWritten = onDocumentWritten(
     region: 'europe-west6',
     retry: false,
     timeoutSeconds: 120,
+    // one event at a time: two quick saves of a new day would each create the folder and the file
+    maxInstances: 1,
+    concurrency: 1,
     secrets: EXPORT_SECRETS,
   },
   async (event) => {

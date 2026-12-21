@@ -137,3 +137,20 @@ describe('diaryDayFolderName', () => {
     expect(diaryDayFolderName('20260816')).toBe('20260816so');
   });
 });
+
+describe('toDiaryFile — final review', () => {
+  const ctx2: DiaryExportContext = { personSlug: (a) => a.label, locationSlug: (a) => a.label, tripSlug: () => '' };
+  const m = (patch: Partial<DiaryModel>) => ({ ...new DiaryModel('bka'), date: '20260816', status: 'final', ...patch }) as DiaryModel;
+
+  it('never exports a Jass line and quotes an event YAML would misread', () => {
+    const jass = 'Jass Differenzler: Anna 40 : Beat 40 : Clara 90 · Unentschieden · Weis 0 : 0 : 0 · Match 0 : 0 : 0 · 4 Runden';
+    const out = renderDiaryMarkdown(toDiaryFile(m({ events: ['sommerfest', jass, 'Treffen: Vorstand', 'a, b'] }), ctx2));
+    expect(out).toContain('events: [sommerfest, "Treffen: Vorstand", "a, b"]\n');
+    expect(out).not.toContain('Jass');
+  });
+
+  it('demotes a level-2 heading in the text so it stays inside the thoughts', () => {
+    const out = renderDiaryMarkdown(toDiaryFile(m({ text: 'Morgen.\n\n## Abends\n\nSpät.' }), ctx2));
+    expect(out).toContain('Morgen.\n\n### Abends\n\nSpät.\n');
+  });
+});

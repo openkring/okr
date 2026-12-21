@@ -1,3 +1,4 @@
+import { parseJassDiaryLine } from './diary-jass.util';
 import { AvatarInfo, DiaryModel } from '@okr/shared-models';
 import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 import { diaryAvatarName, mainLocation } from './diary-avatar.util';
@@ -72,12 +73,21 @@ function needsQuotes(value: string): boolean {
   return /: | #|:$/.test(value) || /^[\s\-?:,[\]{}#&*!|>'"%@`]/.test(value) || /\s$/.test(value);
 }
 
+function quoted(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
 function scalar(value: string): string {
-  return needsQuotes(value) ? ` "${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : ` ${value}`;
+  return needsQuotes(value) ? ` ${quoted(value)}` : ` ${value}`;
+}
+
+/** A list item YAML would misread in a flow list: a comma or a bracket on top of what `needsQuotes` catches. */
+function listItem(value: string): string {
+  return needsQuotes(value) || /[,[\]{}]/.test(value) ? quoted(value) : value;
 }
 
 function inlineList(items: string[]): string {
-  return ` [${items.join(', ')}]`;
+  return ` [${items.map(listItem).join(', ')}]`;
 }
 
 function oneDecimal(n: number): string {
@@ -112,13 +122,16 @@ function frontmatterOf(model: DiaryModel, ctx: DiaryExportContext): DiaryFrontma
   values['people'] = inlineList((model.people ?? []).map((p) => ctx.personSlug(p)));
   const locations = model.locations ?? [];
   if (locations.length >= 2) values['places'] = inlineList(locations.map((l) => ctx.locationSlug(l)));
-  if ((model.events ?? []).length > 0) values['events'] = inlineList(model.events);
+  // Jasstafel lines live in events[] for the app only — results and other people's names never go to Drive
+  const events = (model.events ?? []).filter((e) => !parseJassDiaryLine(e));
+  if (events.length > 0) values['events'] = inlineList(events);
   return DIARY_FRONTMATTER_ORDER.filter((key) => values[key] !== undefined).map((key) => ({ key, raw: values[key] as string }));
 }
 
 /** The body sections the app owns: the thoughts, then the done list when there is one. */
 export function bodySectionsOf(model: DiaryModel): { thoughts: DiarySection; done: DiarySection | undefined } {
-  const text = (model.text ?? '').trim();
+  // a level-2 heading would end the thoughts run and be duplicated by the next merge: demote it
+  const text = (model.text ?? '').trim().replace(/^## /gm, '### ');
   const done = model.done ?? [];
   const thoughtsContent = text === '' ? '\n' : `\n\n${text}\n`;
   return {

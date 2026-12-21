@@ -209,3 +209,24 @@ describe('exportDiaryBacklog', () => {
     expect(d.uploadText).not.toHaveBeenCalled();
   });
 });
+
+describe('exportDiaryEntry — out-of-order events (final review)', () => {
+  it('generates the file from the current doc, not the event snapshot', async () => {
+    const d = { ...deps(), readCurrent: vi.fn(async () => entry({ text: 'Neuester Stand.', driveFolderId: 'day' })) };
+    await exportDiaryEntry(d, undefined, entry({ text: 'Alter Stand.' }), 'k');
+    expect(d.readCurrent).toHaveBeenCalledWith('k');
+    expect(d.ensureDayFolder).not.toHaveBeenCalled();
+    const [, , text] = d.uploadText.mock.calls[0] as unknown as [string, unknown, string];
+    expect(text).toContain('Neuester Stand.');
+    expect(text).not.toContain('Alter Stand.');
+  });
+
+  it('skips when the doc was deleted or archived since the event', async () => {
+    const gone = { ...deps(), readCurrent: vi.fn(async () => undefined) };
+    expect(await exportDiaryEntry(gone, undefined, entry(), 'k')).toEqual({ status: 'skipped', reason: 'deleted' });
+    const archived = { ...deps(), readCurrent: vi.fn(async () => entry({ isArchived: true })) };
+    expect(await exportDiaryEntry(archived, undefined, entry(), 'k')).toEqual({ status: 'skipped', reason: 'archived' });
+    expect(gone.uploadText).not.toHaveBeenCalled();
+    expect(archived.uploadText).not.toHaveBeenCalled();
+  });
+});

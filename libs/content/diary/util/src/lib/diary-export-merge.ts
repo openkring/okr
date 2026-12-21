@@ -54,11 +54,26 @@ export function changedExportParts(before: DiaryModel | undefined, after: DiaryM
   return ALL_PARTS.filter((part) => COMPARE[part](before) !== COMPARE[part](after));
 }
 
+const WEATHER_KEYS = PART_KEYS.weather ?? [];
+
+/**
+ * True when the existing value says what the model says, or more than the model can know, so a
+ * rewrite of every part (the backlog) must leave it alone:
+ * - weather keys while the model has no weather (`code -1`: the import never set a code);
+ * - an empty list the model renders as no key (`events: []`);
+ * - `status: active`, which the import read as `draft`.
+ */
+function keepsExisting(key: string, existingRaw: string, gen: DiaryFrontmatterEntry | undefined): boolean {
+  if (!gen) return WEATHER_KEYS.includes(key) || existingRaw.trim() === '[]';
+  return key === 'status' && existingRaw.trim() === 'active' && gen.raw.trim() === 'draft';
+}
+
 function mergeFrontmatter(existing: DiaryFrontmatterEntry[], generated: DiaryFrontmatterEntry[], keys: string[]): DiaryFrontmatterEntry[] {
   const result = existing.map((e) => ({ ...e }));
   for (const key of DIARY_FRONTMATTER_ORDER.filter((k) => keys.includes(k))) {
     const gen = generated.find((e) => e.key === key);
     const at = result.findIndex((e) => e.key === key);
+    if (at >= 0 && keepsExisting(key, result[at].raw, gen)) continue;
     if (gen && at >= 0) {
       result[at] = { ...gen };
     } else if (!gen && at >= 0) {

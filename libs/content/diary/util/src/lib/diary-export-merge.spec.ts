@@ -109,3 +109,18 @@ describe('mergeDiaryFile', () => {
     expect(out).toContain('events: [x]\nimages:');
   });
 });
+
+describe('mergeDiaryFile — a full rewrite keeps what the model cannot know (final review)', () => {
+  // every part but locations: the spec's slug function respells 'Musterdorf ZH' (accepted, plan Task 5)
+  const ALL = changedExportParts(undefined, FULL).filter((p) => p !== 'locations');
+
+  it('keeps the archive weather when the entry has no weather code', () => {
+    const out = merged(F0, { ...FULL, weather: { code: -1, min: 21.8, max: 31.7, precip: 0, sunrise: '06:23', sunset: '20:35' } }, ALL);
+    expect(out).toBe(F0);
+  });
+
+  it('keeps an empty events list and an active status', () => {
+    const legacy = F0.replace('status: final', 'status: active').replace('events: [sommerfest]', 'events: []');
+    expect(merged(legacy, { ...FULL, status: 'draft', events: [] }, ALL)).toBe(legacy);
+  });
+});
