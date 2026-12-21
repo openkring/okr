@@ -6,7 +6,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { Header, ImgDirective, RouteBaseLayer, RouteMap, RouteMarker, RouteOverlay } from '@okr/shared-ui';
 import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
 import {
-  formatLatLng, Iceberg, JOURNAL_I18N_KEYS, JournalI18n, unwrapTrack, USNIC_ICEBERGS_ATTRIBUTION,
+  formatLatLng, Iceberg, JOURNAL_I18N_KEYS, JournalI18n, trackMonthLabels, unwrapTrack, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
 
 const viewDate = (d: string): string => (d ? convertDateFormatToString(d, DateFormat.StoreDate, DateFormat.ViewDate, false) : '');
@@ -14,8 +14,8 @@ const decimal = new Intl.NumberFormat('de-CH', { maximumFractionDigits: 1 });
 
 /**
  * One iceberg of the «Eisberge» layer (spec 2.122), opened from its marker on the journal map and the guest page:
- * first the data of the iceberg resource, then the USNIC picture, then a map with its track (a dot per report, the
- * date in its popup). Read-only — nothing to save.
+ * first the data of the iceberg resource, then the USNIC picture, then a map with its whole track (a dot per report,
+ * each month labelled `MM/YYYY`). Read-only — nothing to save.
  */
 @Component({
   selector: 'okr-journal-iceberg-modal',
@@ -86,18 +86,18 @@ export class JournalIcebergModal {
     return own.length > 0 ? own : layers;
   });
 
-  /** The report dots, switchable in the map's layer sheet (the line stays). */
+  /** The report dots with their month labels, switchable in the map's layer sheet (the line stays). */
   protected readonly trackOn = signal(true);
   private readonly track = computed(() => unwrapTrack(this.iceberg().positions));
   protected readonly route = computed<[number, number][]>(() => this.track().map((p) => [p.lat, p.lng]));
   protected readonly overlays = computed<RouteOverlay[]>(() => {
     const track = this.track();
+    const months = trackMonthLabels(track);
+    // a small dot per report, no tap; the first report of each month carries `MM/YYYY` at every zoom
     const markers: RouteMarker[] = track.map((p, i) => ({
-      lat: p.lat, lng: p.lng, label: viewDate(p.at), detail: formatLatLng(p.lat, ((p.lng + 540) % 360) - 180),
-      // the first and the last report carry their date, the others show it on a tap
-      showLabel: i === 0 || i === track.length - 1,
+      lat: p.lat, lng: p.lng, label: months.get(i) ?? '', showLabel: months.has(i), interactive: false,
     }));
-    return [{ id: 'track', label: this.i18n.iceberg_route(), on: this.trackOn(), markers, attribution: this.source }];
+    return [{ id: 'track', label: this.i18n.iceberg_route(), on: this.trackOn(), markers, attribution: this.source, labelsAlways: true }];
   });
   protected readonly routeHint = computed(() => fill(this.i18n.iceberg_route_hint(), {
     count: String(this.iceberg().positions.length), date: this.firstSeen(),

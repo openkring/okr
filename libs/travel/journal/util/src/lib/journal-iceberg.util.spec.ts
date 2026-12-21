@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatLatLng, icebergAreaOf, icebergOfResource, icebergSnapshotOf, parseStoredIcebergs, unwrapTrack } from './journal-iceberg.util';
+import { formatLatLng, icebergAreaOf, icebergOfResource, icebergSnapshotOf, parseStoredIcebergs, trackMonthLabels, unwrapTrack } from './journal-iceberg.util';
 
 const D15A = {
   type: 'iceberg', name: 'D15A', length: 94.5, width: 40.7, imageUrl: 'tenant/bkg/resource/iceberg-d15a/image/d15a.png',
@@ -87,5 +87,24 @@ describe('unwrapTrack', () => {
   it('leaves an ordinary track as it is', () => {
     const track = [{ at: '1', lat: -60, lng: -40 }, { at: '2', lat: -59, lng: -38 }];
     expect(unwrapTrack(track)).toEqual(track);
+  });
+});
+
+describe('trackMonthLabels', () => {
+  const at = (d: string) => ({ at: d, lat: -66, lng: 80 });
+
+  it('labels the first report of every month as MM/YYYY', () => {
+    const labels = trackMonthLabels([at('20250405'), at('20250412'), at('20250503'), at('20250510'), at('20250607')]);
+    expect([...labels]).toEqual([[0, '04/2025'], [2, '05/2025'], [4, '06/2025']]);
+  });
+
+  it('labels every n-th month of a long track, and always the last month', () => {
+    const months = Array.from({ length: 10 }, (_, m) => at(`2025${String(m + 1).padStart(2, '0')}01`));
+    expect([...trackMonthLabels(months, 4).values()]).toEqual(['01/2025', '04/2025', '07/2025', '10/2025']);
+    expect([...trackMonthLabels(months.slice(0, 9), 4).values()]).toEqual(['01/2025', '04/2025', '07/2025', '09/2025']);
+  });
+
+  it('returns no label for an empty track', () => {
+    expect(trackMonthLabels([]).size).toBe(0);
   });
 });

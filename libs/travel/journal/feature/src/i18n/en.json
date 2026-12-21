@@ -215,7 +215,7 @@
     "iceberg_unknown": "unknown",
     "iceberg_no_photo": "There is no picture of this iceberg.",
     "iceberg_route": "Journey",
-    "iceberg_route_hint": "{count} positions since {date}. Tap a point to see its date."
+    "iceberg_route_hint": "{count} positions since {date}."
   },
   "reactions": {
     "comment_write": "Write a comment",

@@ -125,3 +125,22 @@ export function unwrapTrack(positions: IcebergPosition[]): IcebergPosition[] {
     return { ...p, lng: p.lng + shift };
   });
 }
+
+/**
+ * The month labels of an iceberg track (`MM/YYYY`, e.g. `04/2025`) keyed by the index of the month's first report.
+ * Every month is labelled; a track longer than `maxLabels` months labels every n-th month so the labels stay readable.
+ * Expects the positions sorted by date (as `icebergOfResource` returns them).
+ */
+export function trackMonthLabels(positions: IcebergPosition[], maxLabels = 36): Map<number, string> {
+  const firsts: [number, string][] = [];
+  let last = '';
+  positions.forEach((p, i) => {
+    const month = p.at.slice(0, 6);
+    if (month.length === 6 && month !== last) {
+      last = month;
+      firsts.push([i, `${month.slice(4, 6)}/${month.slice(0, 4)}`]);
+    }
+  });
+  const step = Math.max(1, Math.ceil(firsts.length / Math.max(1, maxLabels)));
+  return new Map(firsts.filter((_, n) => n % step === 0 || n === firsts.length - 1));
+}

@@ -51,11 +51,14 @@ export interface MapView { bounds: [number, number, number, number]; zoom: numbe
 export interface RouteBaseLayer { id: string; label: string; sources: TileSource[]; googleType?: 'roadmap' | 'satellite' }
 /**
  * A point of an overlay: `label` next to it (from MARKER_LABEL_ZOOM on; `showLabel: false` keeps it to the popup),
- * `detail` in its popup. With a `key` a tap emits `markerClicked` instead of opening the popup.
+ * `detail` in its popup. With a `key` a tap emits `markerClicked` instead of opening the popup. `interactive: false`
+ * draws a small dot that takes no tap and has no popup (a track point).
  */
-export interface RouteMarker { lat: number; lng: number; label: string; detail?: string; key?: string; showLabel?: boolean }
-/** One switchable overlay; drawn only while `on`. */
-export interface RouteOverlay { id: string; label: string; on: boolean; markers: RouteMarker[]; attribution?: { provider: string; url: string } }
+export interface RouteMarker { lat: number; lng: number; label: string; detail?: string; key?: string; showLabel?: boolean; interactive?: boolean }
+/** One switchable overlay; drawn only while `on`. `labelsAlways` shows its labels at every zoom, not only from MARKER_LABEL_ZOOM. */
+export interface RouteOverlay {
+  id: string; label: string; on: boolean; markers: RouteMarker[]; attribution?: { provider: string; url: string }; labelsAlways?: boolean;
+}
 
 const FIT_PADDING: L.PointExpression = [40, 40];
 const SINGLE_POINT_ZOOM = 10;
@@ -105,7 +108,8 @@ function escapeHtml(value: string): string {
     .leaflet-tooltip.okr-route-marker-label { background: transparent; border: none; box-shadow: none; padding: 0 0 0 4px;
       font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #1d4e89, 0 0 2px #000; }
     .leaflet-tooltip.okr-route-marker-label::before { display: none; }
-    .okr-route-map-world .okr-route-marker-label { display: none; }
+    .okr-route-map-world .okr-route-marker-label:not(.okr-route-marker-label-always) { display: none; }
+    .okr-route-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; border: 1px solid #1d4e89; box-sizing: border-box; }
     /* Google guidelines: 16–19 px high, clear space 10 px left/right/top and 5 px below, never covered */
     okr-route-map .okr-route-map-google-logo { position: absolute; left: 10px; bottom: 5px; z-index: 1000;
       height: 18px; width: calc(18px * 105 / 22); pointer-events: none; }
@@ -418,15 +422,21 @@ export class RouteMap {
     if (!Lf || !map || !this.markerLayer) return;
     this.markerLayer.clearLayers();
     const icon = Lf.divIcon({ className: 'okr-route-pin-icon', html: '<div class="okr-route-marker"></div>', iconSize: [12, 12], iconAnchor: [6, 6] });
+    const dot = Lf.divIcon({ className: 'okr-route-pin-icon', html: '<div class="okr-route-dot"></div>', iconSize: [6, 6], iconAnchor: [3, 3] });
     const shown = overlays.filter((o) => o.on);
     for (const overlay of shown) {
+      const labelClass = overlay.labelsAlways ? 'okr-route-marker-label okr-route-marker-label-always' : 'okr-route-marker-label';
       for (const m of overlay.markers) {
-        const marker = Lf.marker([m.lat, m.lng], { icon, keyboard: m.key !== undefined, zIndexOffset: -500, title: m.label });
+        const passive = m.interactive === false;
+        const marker = Lf.marker([m.lat, m.lng], {
+          icon: passive ? dot : icon, interactive: !passive, keyboard: m.key !== undefined, zIndexOffset: -500, title: passive ? '' : m.label,
+        });
         if (m.showLabel !== false) {
-          marker.bindTooltip(escapeHtml(m.label), { permanent: true, direction: 'right', offset: [6, 0], className: 'okr-route-marker-label' });
+          marker.bindTooltip(escapeHtml(m.label), { permanent: true, direction: 'right', offset: passive ? [3, 0] : [6, 0], className: labelClass });
         }
         const key = m.key;
-        if (key !== undefined) marker.on('click', () => this.markerClicked.emit(key));
+        if (passive) { /* a track point: no tap */ }
+        else if (key !== undefined) marker.on('click', () => this.markerClicked.emit(key));
         else marker.bindPopup(`<strong>${escapeHtml(m.label)}</strong>${m.detail ? `<br>${escapeHtml(m.detail)}` : ''}`);
         marker.addTo(this.markerLayer);
       }
@@ -544,6 +554,10 @@ export class RouteMap {
   private fit(): void {
     const Lf = this.leaflet;
     if (!Lf || !this.map) return;
+    // a map built while hidden (a modal before it is presented, a page kept in Ionic's stack) has size 0: fitting
+    // then throws on an invalid LatLng and aborts the setup; the ResizeObserver refits once it has a size
+    const size = this.map.getSize();
+    if (size.x === 0 || size.y === 0) return;
     const center = this.center();
     if (center) {
       this.map.setView(center, this.zoom() ?? DEFAULT_CENTER_ZOOM, { animate: false });

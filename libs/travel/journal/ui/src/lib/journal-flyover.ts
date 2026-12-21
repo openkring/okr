@@ -94,11 +94,12 @@ function legZoom(path: [number, number][]): number {
     .okr-flyover-plan-stop { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; background: rgba(11,29,51,.55);
       box-shadow: 0 1px 3px rgba(0,0,0,.6); cursor: pointer; }
     .okr-flyover-plan-stop.skipped { opacity: .45; }
-    .okr-flyover-marker { display: flex; align-items: center; gap: 4px; cursor: pointer; }
-    .okr-flyover-marker::before { content: ''; width: 10px; height: 10px; transform: rotate(45deg); border: 2px solid #1d4e89;
+    /* the page's overlay markers (icebergs): own class, the moving marker's .okr-flyover-marker takes no taps */
+    .okr-flyover-overlay { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+    .okr-flyover-overlay::before { content: ''; width: 10px; height: 10px; transform: rotate(45deg); border: 2px solid #1d4e89;
       background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); }
-    .okr-flyover-marker span { font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #1d4e89, 0 0 2px #000; }
-    .okr-flyover-marker:focus-visible { outline: 3px solid #ff7a3d; outline-offset: 2px; }
+    .okr-flyover-overlay span { font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #1d4e89, 0 0 2px #000; }
+    .okr-flyover-overlay:focus-visible { outline: 3px solid #ff7a3d; outline-offset: 2px; }
     .okr-flyover-plan-stop:focus-visible { outline: 3px solid #ff7a3d; outline-offset: 2px; }
     okr-journal-flyover .okr-flyover-layer { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%;
       border: 0; background: rgba(255,255,255,.92); color: #10253d; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.35);
@@ -387,7 +388,7 @@ export class JournalFlyover {
     for (const m of this.overlayMarkers) m.remove();
     this.overlayMarkers = this.markers().map((m) => {
       const el = document.createElement('div');
-      el.className = 'okr-flyover-marker';
+      el.className = 'okr-flyover-overlay';
       const label = document.createElement('span');
       label.textContent = m.label;
       el.appendChild(label);

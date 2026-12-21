@@ -215,7 +215,7 @@
     "iceberg_unknown": "inconnu",
     "iceberg_no_photo": "Il n’y a pas d’image de cet iceberg.",
     "iceberg_route": "Parcours",
-    "iceberg_route_hint": "{count} positions depuis le {date}. Touche un point pour voir sa date."
+    "iceberg_route_hint": "{count} positions depuis le {date}."
   },
   "reactions": {
     "comment_write": "Écrire un commentaire",
