@@ -331,8 +331,10 @@ const NO_KEYS: ReadonlySet<string> = new Set();
                   @switch(offlineState(doc)) {
                     @case('stored') { <ion-icon class="offline-marker" src="{{ 'checkmark' | svgIcon }}" /> }
                     @case('pending') { <ion-icon class="offline-marker pending" src="{{ 'download' | svgIcon }}" /> }
-                    @case('onlineOnly') { <ion-icon class="offline-marker online-only" src="{{ 'download' | svgIcon }}" [attr.title]="store.i18n.offline_onlineOnly()" /> }
                   }{{doc.fullPath | fileName}}</p>
+                @if(offlineState(doc) === 'onlineOnly') {
+                  <p class="secondary" style="margin: 0;">{{ store.i18n.offline_onlineOnly() }}</p>
+                }
               </ion-col>
             }
           </ion-row>
@@ -512,7 +514,10 @@ export class DocumentList {
   /** «Offline gespeichert, Stand …» for the folder on screen when it is pinned, or its fallback list is shown */
   protected readonly offlineStoredLabel = computed(() => {
     const key = this.folderKey();
-    const entry = this.offlineEnabled() && key ? this.offlineFolders.index().folders[key] : undefined;
+    if (!this.offlineEnabled() || !key) return '';
+    const folders = this.offlineFolders.index().folders;
+    // a sub-folder of a pinned folder shows the pinned folder's date
+    const entry = folders[key] ?? Object.values(folders).find(f => f.subfolders.includes(key));
     if (!entry) return '';
     return fill(this.store.i18n.offline_stored(), { date: this.formatSyncedAt(entry.syncedAt) });
   });
@@ -914,9 +919,9 @@ export class DocumentList {
     // not for kiosk devices: shared tablets keep no personal offline copy (spec 1.237 §8)
     if (this.offlineEnabled() && !hasRole('kiosk', this.currentUser())) {
       const pinned = this.offlineKeys().has(folder.okey);
-      actionSheetOptions.buttons.push(pinned
-        ? createActionSheetButton('folder.offlineUnpin', this.store.i18n.offline_unpin(), this.imgixBaseUrl, 'checkmark')
-        : createActionSheetButton('folder.offlinePin', this.store.i18n.offline_pin(), this.imgixBaseUrl, 'download'));
+      // pin needs the size check, which an offline cache read cannot do: offered online only
+      if (pinned) actionSheetOptions.buttons.push(createActionSheetButton('folder.offlineUnpin', this.store.i18n.offline_unpin(), this.imgixBaseUrl, 'checkmark'));
+      else if (this.online()) actionSheetOptions.buttons.push(createActionSheetButton('folder.offlinePin', this.store.i18n.offline_pin(), this.imgixBaseUrl, 'download'));
     }
     actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
     const actionSheet = await this.actionSheetController.create(actionSheetOptions);
