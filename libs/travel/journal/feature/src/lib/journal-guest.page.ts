@@ -15,7 +15,7 @@ import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core'
 import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
   baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestSectionItems, JOURNAL_I18N_KEYS,
-  GUEST_LIST_VIEW_KEY, guestListViewOf, GuestListView, guestPageModel, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
+  GUEST_LIST_VIEW_KEY, guestListViewOf, GuestListView, guestPageModel, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
 
@@ -154,6 +154,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .photo-card .body { padding: 10px 12px 12px; }
     .photo-card h3 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--site-ink); }
     .photo-card p { margin: 4px 0 0; font-size: .85rem; color: var(--site-ink-soft); }
+    .photo-card p ion-icon.transport { font-size: 1rem; vertical-align: -0.15em; margin-right: 4px; }
     .next { margin: 20px 0 32px; padding: 12px 14px; border: 1px dashed var(--site-ink-soft); border-radius: var(--site-radius);
       color: var(--site-ink-soft); font-size: .95rem; }
     .wrap { max-width: var(--site-max-w); margin: 0 auto; padding: 8px 16px; }
@@ -288,7 +289,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
                     </div>
                     <div class="body">
                       <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
-                      <p>{{ cardFacts(fp) }}</p>
+                      <p>@if (transportIcon(fp); as icon) {<ion-icon class="transport" src="{{ icon | svgIcon }}" aria-hidden="true" />}{{ cardFacts(fp) }}</p>
                       <p>{{ counts(fp) }}</p>
                     </div>
                   </div>
@@ -688,6 +689,11 @@ export class JournalGuestPage {
   protected dayChip(fp: GuestFootprintView): string {
     const day = travelDay(fp.date, this.startDate());
     return [day > 0 ? fill(this.i18n.hero_day(), { day }) : '', dayMonth(fp.date)].filter((x) => x).join(' · ');
+  }
+
+  /** How the travellers got there («Unterwegs mit»), as an icon before the card's facts; '' without one. */
+  protected transportIcon(fp: GuestFootprintView): string {
+    return transportIconOf(fp.transport);
   }
 
   /** Place · weather · transport on a card. */

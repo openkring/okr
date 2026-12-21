@@ -4,7 +4,8 @@ import type * as MapLibre from 'maplibre-gl';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { CLOSING_MS, FlyLeg, FlyStop, FlyTimeline, JournalI18n, JournalTileSource, OPENING_MS } from '@okr/travel-journal-util';
+import { getSvgIconUrl } from '@okr/shared-util-core';
+import { CLOSING_MS, FlyLeg, FlyStop, FlyTimeline, JournalI18n, JournalTileSource, iconImageSrc, legIconsOf, OPENING_MS, transportLabelsOf } from '@okr/travel-journal-util';
 
 import { addMapLibreStylesheet, loadMapLibre, rasterStyle, replaceRasterLayers } from './journal-maplibre';
 
@@ -76,6 +77,10 @@ function legZoom(path: [number, number][]): number {
       box-shadow: 0 2px 6px rgba(0,0,0,.5); transform: scale(0); transition: transform .35s cubic-bezier(.2,1.6,.4,1); }
     .okr-flyover-pin.shown { transform: scale(1); }
     .okr-flyover-pin img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .okr-flyover-leg { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid #ff7a3d; box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.5); pointer-events: none; }
+    .okr-flyover-leg img { width: 15px; height: 15px; display: block; }
+    .okr-flyover-leg.planned { border: 2px dashed #555; opacity: 0.85; }
     .okr-flyover-pin.clickable { cursor: pointer; }
     .okr-flyover-pin.clickable:focus-visible { outline: 3px solid #ff7a3d; outline-offset: 2px; }
     .okr-flyover-plan-stop { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; background: rgba(11,29,51,.55);
@@ -272,6 +277,7 @@ export class JournalFlyover {
     const real = timeline.legs.filter((l) => !l.planned);
     const line: [number, number][] = [[timeline.start.lng, timeline.start.lat], ...real.flatMap((l) => l.path)];
     (map.getSource('route') as MapLibre.GeoJSONSource | undefined)?.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } });
+    this.legIcons(map, lib, timeline);
     for (const s of [...(timeline.startPlanned ? [] : [timeline.start]), ...real.map((l) => l.to)]) this.pin(map, lib, s);
     if (this.mode() === 'banner' && this.focus()) map.jumpTo({ center: this.focus() as [number, number], zoom: BANNER_ZOOM });
     else this.fitAll(map, lib, duration);
@@ -417,6 +423,22 @@ export class JournalFlyover {
       };
       this.frame = requestAnimationFrame(tick);
     });
+  }
+
+  /** «Unterwegs mit»: an icon halfway along each leg, the planned ones faded; under the thumbnails. */
+  private legIcons(map: MapLibre.Map, lib: typeof MapLibre, timeline: FlyTimeline): void {
+    const labels = transportLabelsOf(this.i18n());
+    for (const leg of legIconsOf(timeline)) {
+      const el = document.createElement('div');
+      el.className = leg.planned ? 'okr-flyover-leg planned' : 'okr-flyover-leg';
+      const img = document.createElement('img');
+      // the journal pages bundle the transport icons (JOURNAL_ICONS): a data URL, no request, works offline
+      img.src = iconImageSrc(getSvgIconUrl('', leg.icon));
+      img.alt = labels[leg.transport];
+      el.title = labels[leg.transport];
+      el.appendChild(img);
+      new lib.Marker({ element: el }).setLngLat([leg.lng, leg.lat]).addTo(map);
+    }
   }
 
   /** The footprint's round thumbnail pops up and stays. */

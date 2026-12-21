@@ -5,6 +5,7 @@ import { Box } from './journal-book-layout.util';
 import { LngLat } from './journal-book-map.util';
 import { BookLayout, MAP_BACK, MAP_OVERVIEW, mapFileOf, trackLinesOf } from './journal-book.util';
 import { flyoverInputOf, flyoverTimeline } from './journal-flyover.util';
+import { LegIcon, legIconsOf } from './journal-transport-icon.util';
 import { SWITZERLAND, swisstopoSource } from './journal-map-area.util';
 import { JournalTileSource } from './journal-map.util';
 import { JournalState } from './journal-merge.util';
@@ -33,6 +34,8 @@ export interface BookMapPlan {
   detail?: true;
   /** Overview and back cover: the trip plan (1.234), drawn faint under the route; absent without a plan of two stops. */
   plan?: LngLat[];
+  /** «Unterwegs mit»: the transport icon halfway along each leg drawn (overview, back cover, a stretch). */
+  legIcons?: LegIcon[];
 }
 
 /** The width of a section map on screen, for which the author chose the zoom. */
@@ -70,6 +73,7 @@ export function bookMapPlan(state: JournalState, journalKey: string, book: Journ
   const { stops: flyStops, points } = flyoverInputOf(published, imagesOf(state, journalKey), () => '');
   const timeline = flyoverTimeline(flyStops, points);
   const legs = timeline?.legs ?? [];
+  const withIcons = (icons: LegIcon[]): { legIcons?: LegIcon[] } => (icons.length > 0 ? { legIcons: icons } : {});
 
   const sections = new Map(published.flatMap((fp) => fp.sections.map((section): [string, { fp: FootprintView; section: SectionView }] => [mapFileOf(section.key), { fp, section }])));
   const sectionPlan = (file: string, box: Box): BookMapPlan | undefined => {
@@ -93,7 +97,7 @@ export function bookMapPlan(state: JournalState, journalKey: string, book: Journ
     const box = boxes.get(file);
     if (!box) continue;
     if (file === MAP_OVERVIEW || file === MAP_BACK) {
-      if (stops.length > 0) plans.push({ file, box, route, stops, ...(planLine.length > 1 ? { plan: planLine } : {}) });
+      if (stops.length > 0) plans.push({ file, box, route, stops, ...(planLine.length > 1 ? { plan: planLine } : {}), ...withIcons(legIconsOf(timeline, 'straight')) });
       continue;
     }
     const section = sectionPlan(file, box);
@@ -106,7 +110,10 @@ export function bookMapPlan(state: JournalState, journalKey: string, book: Journ
     const leg = legs[i];
     const prev = i === 0 ? timeline.start : legs[i - 1].to;
     const ends = [prev, leg.to].map((s) => ({ lng: s.lng, lat: s.lat, n: numberOf.get(s.key) ?? 0 }));
-    plans.push({ file, box, route: ends.map((s): LngLat => [s.lng, s.lat]), stops: ends, legPath: leg.path.map(([lng, lat]): LngLat => [lng, lat]) });
+    plans.push({
+      file, box, route: ends.map((s): LngLat => [s.lng, s.lat]), stops: ends, legPath: leg.path.map(([lng, lat]): LngLat => [lng, lat]),
+      ...withIcons(legIconsOf({ start: prev, legs: [leg], totalMs: 0 })),
+    });
   }
   return plans;
 }

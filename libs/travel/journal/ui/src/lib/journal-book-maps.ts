@@ -1,6 +1,7 @@
 import type * as MapLibre from 'maplibre-gl';
 
-import { Box, bookMapBounds, bookMapMaxZoom, bookMapPixels, JournalTileSource, LngLat, mmToPx } from '@okr/travel-journal-util';
+import { getSvgIconUrl } from '@okr/shared-util-core';
+import { Box, bookMapBounds, bookMapMaxZoom, bookMapPixels, iconImageSrc, JournalTileSource, LegIcon, LngLat, mmToPx } from '@okr/travel-journal-util';
 
 import { loadMapLibre, rasterStyle } from './journal-maplibre';
 
@@ -34,6 +35,8 @@ export interface BookMapSpec {
   credit?: string;
   /** The trip plan ([lng, lat], 1.234): a faint dashed line under the route, part of the fitted area. */
   plan?: [number, number][];
+  /** «Unterwegs mit»: a transport icon in a white disc halfway along each leg, under the stop dots. */
+  legIcons?: LegIcon[];
 }
 
 /** Total time for the map to load and its tiles to arrive. */
@@ -43,6 +46,7 @@ const PAD_RATIO = 0.12;
 const DOT_DIAMETER_MM = 3.8;
 const LINE_MM = 0.7;
 const CREDIT_MM = 1.9;
+const LEG_ICON_MM = 5.2;
 /** How far a close-up zooms in, whatever the imagery. */
 const DETAIL_MAX_ZOOM = 17;
 
@@ -67,7 +71,39 @@ function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-function paintOverlay(ctx: CanvasRenderingContext2D, map: MapLibre.Map, spec: BookMapSpec, height: number): void {
+/** The transport icons as images, by name; an icon that does not load is left out (the map is drawn without it). */
+async function loadIcons(icons: LegIcon[]): Promise<Map<string, HTMLImageElement>> {
+  const names = [...new Set(icons.map((i) => i.icon))];
+  const loaded = await Promise.all(names.map((name) => new Promise<[string, HTMLImageElement] | undefined>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve([name, img]);
+    img.onerror = () => resolve(undefined);
+    // the journal pages bundle these icons (JOURNAL_ICONS): a data URL, so the canvas is never tainted
+    img.src = iconImageSrc(getSvgIconUrl('', name));
+  })));
+  return new Map(loaded.filter((e): e is [string, HTMLImageElement] => e !== undefined));
+}
+
+function paintLegIcons(ctx: CanvasRenderingContext2D, map: MapLibre.Map, spec: BookMapSpec, images: Map<string, HTMLImageElement>): void {
+  const radius = mmToPx(LEG_ICON_MM, spec.dpi) / 2;
+  for (const leg of spec.legIcons ?? []) {
+    const img = images.get(leg.icon);
+    if (!img) continue;
+    const p = map.project([leg.lng, leg.lat]);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, radius * 0.14);
+    ctx.strokeStyle = '#ff7a3d';
+    ctx.stroke();
+    const size = radius * 1.2;
+    ctx.drawImage(img, p.x - size / 2, p.y - size / 2, size, size);
+  }
+}
+
+function paintOverlay(ctx: CanvasRenderingContext2D, map: MapLibre.Map, spec: BookMapSpec, height: number, icons: Map<string, HTMLImageElement>): void {
+  paintLegIcons(ctx, map, spec, icons);
   const radius = mmToPx(DOT_DIAMETER_MM, spec.dpi) / 2;
   for (const stop of spec.stops) {
     const p = map.project([stop.lng, stop.lat]);
@@ -168,7 +204,7 @@ export async function renderBookMap(spec: BookMapSpec): Promise<BookMapResult> {
     ctx.fillRect(0, 0, width, height);
     const gl = m.getCanvas();
     ctx.drawImage(gl, 0, 0, width, height);
-    paintOverlay(ctx, m, spec, height);
+    paintOverlay(ctx, m, spec, height, await loadIcons(spec.legIcons ?? []));
     const blob = await toBlob(out);
     out.width = 0;
     out.height = 0;

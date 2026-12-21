@@ -9,12 +9,12 @@ import { TerrainElevationService } from '@okr/mobility-tracker-data-access';
 import { ENV } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { MapView, RouteMap, RouteOverlay, RoutePin, RoutePlanStop } from '@okr/shared-ui';
+import { MapView, RouteLegIcon, RouteMap, RouteOverlay, RoutePin, RoutePlanStop } from '@okr/shared-ui';
 import { FootprintEditModal, JournalPlanEditModal } from '@okr/travel-journal-ui';
 import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
 import {
-  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf,
+  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf, legIconsOf, transportIconOf, FlyStop, iconImageSrc,
   isVideoImage, BYU_ICEBERGS_ATTRIBUTION, JournalTileSource, sectionImageKeys,
 } from '@okr/travel-journal-util';
 
@@ -28,7 +28,7 @@ import { openJournalMenu } from './journal-menu-open';
 import { openOfflineMapsModal } from './journal-offline-maps.modal';
 import { openPhotoBookModal } from './journal-photo-book.modal';
 import { journalLineParts, openPhotoSyncModal } from './journal-photo-sync.modal';
-import { convertDateFormatToString, DateFormat, fill, registerBundledIcons } from '@okr/shared-util-core';
+import { convertDateFormatToString, DateFormat, fill, getSvgIconUrl, registerBundledIcons } from '@okr/shared-util-core';
 import { JOURNAL_ICONS } from './journal-icons';
 import { JournalStore } from './journal.store';
 
@@ -58,6 +58,7 @@ const WIDE_QUERY = '(min-width: 992px)';
     .thumb { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; background: var(--ion-color-light); flex: none; }
     .card h3 { margin: 0 0 2px; font-size: 1rem; }
     .card p { margin: 0; font-size: 0.8rem; color: var(--ion-color-medium); }
+    .card p ion-icon.transport { font-size: 0.95rem; vertical-align: -0.15em; margin-right: 4px; }
     .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 8px; background: var(--ion-color-light); }
     .badge.check { background: var(--ion-color-warning-tint); margin-left: 4px; }
     .empty { color: var(--ion-color-medium); padding: 12px 4px; }
@@ -88,7 +89,7 @@ const WIDE_QUERY = '(min-width: 992px)';
             [baseLayers]="baseLayers()" [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="selectBaseLayer($event)"
             [layerSwitchLabel]="store.i18n.layer_switch()" [googleAttribution]="googleAttribution()"
             [overlays]="overlays()" (overlayToggled)="store.toggleIcebergs()"
-            [planBehind]="planMap().behind" [planAhead]="planMap().ahead" [planStops]="planMap().stops"
+            [planBehind]="planMap().behind" [planAhead]="planMap().ahead" [planStops]="planMap().stops" [legIcons]="legIcons()"
             (pinClicked)="openFootprint($event)" (viewChanged)="view.set($event)" (googleTileError)="store.renewGoogle($event)" />
         </div>
         <div class="side">
@@ -108,7 +109,7 @@ const WIDE_QUERY = '(min-width: 992px)';
                 @if (card.thumbnail) { <img class="thumb" [src]="card.thumbnail" alt="" /> } @else { <div class="thumb"></div> }
                 <div>
                   <h3>{{ card.title || store.i18n.untitled() }}</h3>
-                  <p>{{ card.facts }}</p>
+                  <p>@if (card.transportIcon) {<ion-icon class="transport" src="{{ card.transportIcon | svgIcon }}" [attr.aria-label]="card.transportLabel" />}{{ card.facts }}</p>
                   <span class="badge">{{ card.published ? store.i18n.story_published() : store.i18n.story_draft() }}</span>
                   @if (card.check) { <span class="badge check">{{ store.i18n.footprint_check() }}</span> }
                   @if (card.safety === 'local') {
@@ -139,6 +140,7 @@ export class JournalOverviewPage {
   private readonly terrain = inject(TerrainElevationService);
   private readonly i18nService = inject(I18nService);
   private readonly googleKey = inject(ENV).services.gmapKey;
+  private readonly imgixBaseUrl = inject(ENV).services.imgixBaseUrl;
 
   public readonly journalKey = input.required<string>();
 
@@ -185,6 +187,19 @@ export class JournalOverviewPage {
   });
   protected readonly pins = computed<RoutePin[]>(() =>
     this.map().pins.map((p) => ({ key: p.key, lat: p.lat, lng: p.lng, label: p.label, thumbnailUrl: this.fileUrl.url(p.imagePath) })));
+  /** «Unterwegs mit» on the map: an icon halfway along each leg, the planned legs ahead included (faded). */
+  protected readonly legIcons = computed<RouteLegIcon[]>(() => {
+    const plan = this.journal()?.plan ?? [];
+    const states = plannedStopStates(plan, this.footprints());
+    const ahead = plan.filter((s) => states.get(s.key) === 'ahead').map((s): FlyStop => ({
+      key: s.key, lat: s.latitude, lng: s.longitude, at: '', title: s.placeName, ...(s.transport ? { transport: s.transport } : {}),
+    }));
+    const { stops, points } = this.flyoverInput();
+    const labels = transportLabelsOf(this.store.i18n);
+    return legIconsOf(flyoverTimeline(stops, points, ahead), 'straight-flights').map((l) => ({
+      lat: l.lat, lng: l.lng, label: labels[l.transport], planned: l.planned, iconUrl: iconImageSrc(getSvgIconUrl(this.imgixBaseUrl, l.icon)),
+    }));
+  });
   private readonly flyoverInput = computed(() => flyoverInputOf(this.footprints(), this.images(), (path) => this.fileUrl.url(path) ?? ''));
   protected readonly flyover = computed(() => flyoverTimeline(this.flyoverInput().stops, this.flyoverInput().points));
   /** Google's 3D map needs the network and a key, and at least one footprint with a position. */
@@ -204,12 +219,15 @@ export class JournalOverviewPage {
     const canWrite = this.store.canWrite();
     const safety = this.store.pageSafety();
     const clips = this.store.clipWaiting();
+    const labels = transportLabelsOf(this.store.i18n);
     return this.footprints().map((f) => {
       const firstKey = f.sections.flatMap((s) => sectionImageKeys(s)).find((k) => images.has(k)); // the hero's cover first
       return {
         key: f.key,
         title: f.title,
         facts: footprintChips(f).join(' · '),
+        transportIcon: transportIconOf(f.transport), // how they got there («Unterwegs mit»)
+        transportLabel: f.transport ? labels[f.transport] : '',
         published: f.publishState === 'published',
         // two versions of a section, or a footprint value that lost (spec 1.126 §6.3); only authors resolve them
         check: canWrite && (f.lostValues.length > 0 || f.sections.some((s) => s.conflict)),

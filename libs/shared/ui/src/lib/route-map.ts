@@ -34,6 +34,8 @@ export interface RoutePin { key: string; lat: number; lng: number; thumbnailUrl?
 /** A planned stop of a trip (1.234): a hollow dot with a popup; `skipped` (passed by, not visited) is drawn faint. */
 export interface RoutePlanStop { key: string; lat: number; lng: number; label: string; detail: string; skipped: boolean }
 export interface RoutePlace { name: string; lat: number; lng: number }
+/** A transport icon halfway along a leg (journal 1.234): `iconUrl` is the icon's image, `planned` draws it faded. */
+export interface RouteLegIcon { lat: number; lng: number; iconUrl: string; label: string; planned?: boolean }
 export interface TileSource {
   urlTemplate: string;
   maxNativeZoom: number;
@@ -90,6 +92,10 @@ function escapeHtml(value: string): string {
     .leaflet-tooltip.okr-route-place-label::before { display: none; }
     .okr-route-plan-stop { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #555; background: #fff; box-sizing: border-box; }
     .okr-route-plan-stop.skipped { opacity: 0.4; }
+    .okr-route-leg { width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid #e2531d; box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+    .okr-route-leg img { width: 14px; height: 14px; display: block; }
+    .okr-route-leg.planned { border: 2px dashed #555; opacity: 0.85; }
     .okr-route-map-far .okr-route-place-label { display: none; }
     .okr-route-marker { width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid #1d4e89; box-sizing: border-box;
       background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); cursor: pointer; }
@@ -151,6 +157,8 @@ export class RouteMap {
   public readonly planAhead = input<[number, number][]>([]);
   /** The planned stops (1.234). */
   public readonly planStops = input<RoutePlanStop[]>([]);
+  /** The transport of each leg, an icon halfway along it (drawn above the lines, below the pins). */
+  public readonly legIcons = input<RouteLegIcon[]>([]);
   /** The user switched an overlay in the layer ActionSheet (its id); the caller flips `on`. */
   public readonly overlayToggled = output<string>();
   public readonly pinClicked = output<string>();
@@ -206,7 +214,7 @@ export class RouteMap {
       // re-render whenever an input changes (read all of them here so the effect tracks them)
       const state = { route: this.route(), pins: this.pins(), selected: this.selectedKey(), tiles: this.activeSources(), places: this.places() };
       // the plan is read in render(); read here too so the effect redraws when it changes
-      void [this.planBehind(), this.planAhead(), this.planStops()];
+      void [this.planBehind(), this.planAhead(), this.planStops(), this.legIcons()];
       if (this.map) this.render(state.route, state.pins, state.selected, state.tiles, state.places);
     });
     effect(() => {
@@ -356,6 +364,14 @@ export class RouteMap {
       });
       const popup = `<strong>${escapeHtml(stop.label)}</strong>${stop.detail ? `<br>${escapeHtml(stop.detail)}` : ''}`;
       Lf.marker([stop.lat, stop.lng], { icon, keyboard: false, zIndexOffset: -500 }).bindPopup(popup).addTo(this.overlay);
+    }
+    for (const leg of this.legIcons()) {
+      const icon = Lf.divIcon({
+        className: 'okr-route-pin-icon',
+        html: `<div class="okr-route-leg${leg.planned ? ' planned' : ''}" title="${escapeHtml(leg.label)}"><img src="${escapeHtml(leg.iconUrl)}" alt="${escapeHtml(leg.label)}"></div>`,
+        iconSize: [24, 24], iconAnchor: [12, 12],
+      });
+      Lf.marker([leg.lat, leg.lng], { icon, interactive: false, keyboard: false, zIndexOffset: -200 }).addTo(this.overlay);
     }
     const placeIcon = Lf.divIcon({ className: 'okr-route-pin-icon', html: '<div class="okr-route-place"></div>', iconSize: [10, 10], iconAnchor: [5, 5] });
     for (const place of places) {

@@ -7,7 +7,7 @@ import { startWith, switchMap } from 'rxjs';
 
 import { BookTemplate, JournalBookModel, TRANSPORT_MODES, TransportMode } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { fill } from '@okr/shared-util-core';
+import { fill, registerBundledIcons } from '@okr/shared-util-core';
 import { JournalBookService } from '@okr/travel-journal-data-access';
 import { BookCommentSetting, bookFontsReady, JournalBookEditor, JournalBookPreview, JournalBookSettingsModal } from '@okr/travel-journal-ui';
 import {
@@ -17,6 +17,7 @@ import {
 import { JournalBookExport } from './journal-book-export';
 import { domPaginate } from './journal-book-paginate';
 import { JournalFileUrlService } from './journal-file-url.service';
+import { JOURNAL_ICONS } from './journal-icons';
 import { JournalStore } from './journal.store';
 
 /** Above this page count the page shows a hint: many print shops limit the pages of a bound book. */
@@ -228,6 +229,7 @@ export class JournalBookPage {
   });
 
   public constructor() {
+    registerBundledIcons(JOURNAL_ICONS); // the book maps draw the transport icons from the bundle (no request, no tainted canvas)
     void bookFontsReady().then(() => this.fontsReady.set(true));
     // authors only, desktop only (design §1): the native app has no book page; a journal not among the authored ones is not ours
     effect(() => {
