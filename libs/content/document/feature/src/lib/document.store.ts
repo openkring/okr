@@ -694,7 +694,12 @@ export const DocumentStore = signalStore(
           return true;
         }
         const { Share } = await import('@capacitor/share');
-        await Share.share({ files: [uri] });
+        try {
+          await Share.share({ files: [uri] });
+        } catch (e) {
+          // closing the share sheet rejects with «Share canceled»: the normal way to leave it
+          if (!/cancel/i.test(e instanceof Error ? e.message : String(e))) console.warn('offline share failed', e);
+        }
         return true;
       },
 

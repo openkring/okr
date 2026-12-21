@@ -152,9 +152,12 @@ export class OfflineFolderService {
   /** Pins a folder (with its sub-folders) and syncs. Does nothing when the quota check refuses. */
   public async pin(folderKey: string): Promise<void> {
     if (!this._enabled()) return;
+    const gen = this.generation;
     await this.areaReady;
-    if (!this.area) return;
+    if (!this.area || gen !== this.generation) return;
     if ((await this.estimate(folderKey)).verdict === 'refuse') return;
+    // the user may have changed during the estimate: never carry a pin into another user's area
+    if (gen !== this.generation) return;
     this.pinRequests.add(folderKey);
     await this.syncAll();
   }
@@ -207,9 +210,14 @@ export class OfflineFolderService {
   }
 
   /*-------------------------- sync --------------------------------*/
-  /** Syncs every pinned folder. One sync at a time: a call during a running sync joins it and runs it once more. */
+  /**
+   * Syncs every pinned folder. One sync at a time: a call during a running sync joins it and runs it once more.
+   * With nothing pinned (no folder, no stored document, no pending pin) it reads nothing: most members never
+   * pin a folder, and every start, resume and network change would otherwise read the tenant's documents.
+   */
   public syncAll(): Promise<void> {
     if (!this._enabled() || !this.area) return Promise.resolve();
+    if (this.isEmpty()) return Promise.resolve();
     if (this.running) {
       this.rerun = true;
       return this.running;
@@ -220,6 +228,12 @@ export class OfflineFolderService {
     });
     this.running = run;
     return run;
+  }
+
+  private isEmpty(): boolean {
+    const index = this._index();
+    return this.pinRequests.size === 0 && !this.running
+      && Object.keys(index.folders).length === 0 && Object.keys(index.documents).length === 0;
   }
 
   private async runPasses(gen: number): Promise<void> {
@@ -330,6 +344,7 @@ export class OfflineFolderService {
     for (const target of queue) {
       if (gen !== this.generation) return;
       const connection = await this.fileStore.connection();
+      if (gen !== this.generation) return;
       if (connection === 'none') {
         this._progress.set({ done, total, waitingForWifi: false });
         return;
@@ -340,7 +355,7 @@ export class OfflineFolderService {
       }
       this._progress.set({ done, total, waitingForWifi: false });
       // the folder may have been unpinned while the queue ran
-      if (!Object.values(this._index().folders).some(f => f.documents.includes(target.docKey))) {
+      if (!this.isListed(target.docKey)) {
         done++;
         continue;
       }
@@ -350,7 +365,18 @@ export class OfflineFolderService {
       try {
         const url = await this.downloadUrl(target);
         const bytes = await this.fileStore.download(url, area, file);
-        if (gen !== this.generation) return;
+        // The user changed (logout wipe, uid switch) or the folder was unpinned («Entfernen», «Alle
+        // entfernen») while the file was loading: do not store it (spec §8).
+        if (gen !== this.generation) {
+          await this.discardStale(area, file, previous);
+          return;
+        }
+        if (!this.isListed(target.docKey)) {
+          // keep it only while an index entry still points at this file; the next server sync cleans that up
+          if (this._index().documents[target.docKey]?.file !== file) await this.fileStore.remove(area, file);
+          done++;
+          continue;
+        }
         const entry: OfflineDocumentEntry = {
           model, storedFormat: target.format, file, bytes, hash: target.hash, storedAt: new Date().toISOString(),
         };
@@ -363,6 +389,7 @@ export class OfflineFolderService {
         // differing hash makes the next sync retry. Only a failed rename after that delete loses it.
         if (gen !== this.generation) return;
         if (previous && previous.file === file && !(await this.fileExists(area, file))) {
+          if (gen !== this.generation) return;
           this._index.update(i => {
             const documents = { ...i.documents };
             delete documents[target.docKey];
@@ -374,6 +401,21 @@ export class OfflineFolderService {
       done++;
     }
     if (gen === this.generation) this._progress.set(undefined);
+  }
+
+  /** Whether a pinned folder of the current index lists the document. */
+  private isListed(docKey: string): boolean {
+    return Object.values(this._index().folders).some(f => f.documents.includes(docKey));
+  }
+
+  /**
+   * Deletes a file that finished loading after its user's area was left. It is kept only when it replaces
+   * a copy the area's index still lists, i.e. the area still exists (a uid switch without logout); after
+   * the logout wipe the index is gone and the file must not stay on the device.
+   */
+  private async discardStale(area: string, file: string, previous: OfflineDocumentEntry | undefined): Promise<void> {
+    const keep = previous?.file === file && (await this.fileStore.readText(area, INDEX_FILE)) !== undefined;
+    if (!keep) await this.fileStore.remove(area, file);
   }
 
   /** Always the Storage URL of the target path: `doc.url` is editor-written and may point at any host. */

@@ -12,6 +12,8 @@ import { FolderCollection, FolderModel } from '@okr/shared-models';
 import { debugItemLoaded, debugListLoaded, getSystemQuery, nameMatches } from '@okr/shared-util-core';
 import { AlertService, navigateByUrl } from '@okr/shared-util-angular';
 
+import { OfflineFolderService } from '@okr/content-document-data-access';
+import { DOCUMENT_I18N_KEYS } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
 import { buildFolderTreeRows, FOLDER_I18N_KEYS, newFolderModel } from '@okr/content-folder-util';
 
@@ -38,9 +40,18 @@ export const FolderStore = signalStore(
     folderService: inject(FolderService),
     i18nService: inject(I18nService),
     router: inject(Router),
+    offlineFolders: inject(OfflineFolderService),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(FOLDER_I18N_KEYS),
+    // the offline folder labels (spec 1.237) are the document list's, so both screens say the same
+    offlineI18n: store.i18nService.translateAll({
+      pin: DOCUMENT_I18N_KEYS.offline_pin,
+      unpin: DOCUMENT_I18N_KEYS.offline_unpin,
+      confirm: DOCUMENT_I18N_KEYS.offline_confirm,
+      refuse: DOCUMENT_I18N_KEYS.offline_refuse,
+      ok: DOCUMENT_I18N_KEYS.ok,
+    }),
   })),
   withProps((store) => ({
     foldersResource: rxResource({

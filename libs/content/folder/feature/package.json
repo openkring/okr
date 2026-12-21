@@ -18,6 +18,8 @@
     "@okr/cms-menu-feature": "*",
     "@okr/content-folder-data-access": "*",
     "@okr/content-folder-ui": "*",
-    "@okr/content-folder-util": "*"
+    "@okr/content-folder-util": "*",
+    "@okr/content-document-data-access": "*",
+    "@okr/content-document-util": "*"
   }
 }

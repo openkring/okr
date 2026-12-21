@@ -48,6 +48,8 @@ class FakeStore implements OfflineFileStore {
   public conn: OfflineConnection = 'wifi';
   public free = 50 * 1024 * 1024 * 1024;
   public connListeners: ((c: OfflineConnection) => void)[] = [];
+  /** runs while a download is in flight, before its file lands */
+  public whileLoading: (() => Promise<void>) | undefined;
 
   public async appId(): Promise<string | undefined> { this.calls.push('appId'); return this.appIdValue; }
   public async readText(area: string, file: string): Promise<string | undefined> {
@@ -65,6 +67,9 @@ class FakeStore implements OfflineFileStore {
       if (this.loseFinalOnFail) this.files.delete(`${area}/${file}`);
       throw new Error('fetch failed');
     }
+    const hook = this.whileLoading;
+    this.whileLoading = undefined;
+    if (hook) await hook();
     this.downloads++;
     this.files.set(`${area}/${file}`, url);
     return 100;
@@ -92,12 +97,14 @@ class FakeStore implements OfflineFileStore {
 class FakeFirestore {
   public docs: Answer<DocumentModel> = { items: [], fromCache: false };
   public folders: Answer<FolderModel> = { items: [], fromCache: false };
+  public reads = 0;
   /** Sets the answer of both reads (items for the documents read, none for folders when omitted). */
   public answer(docs: Answer<DocumentModel>, folders?: Answer<FolderModel>): void {
     this.docs = docs;
     this.folders = folders ?? { items: this.folders.items, fromCache: docs.fromCache, failed: docs.failed };
   }
   public searchDataWithMeta<T>(collection: string): Observable<{ items: T[]; fromCache: boolean; failed: boolean }> {
+    this.reads++;
     const a = (collection === DocumentCollection ? this.docs : collection === FolderCollection ? this.folders : undefined)
       ?? { items: [], fromCache: false };
     return of({ items: a.items as unknown as T[], fromCache: a.fromCache, failed: a.failed ?? false });
@@ -173,6 +180,62 @@ describe('OfflineFolderService', () => {
     beforeEach(async () => {
       await svc.start();
       expect(svc.enabled()).toBe(true);
+    });
+
+    it('reads nothing on start, resume or network change while nothing is pinned', async () => {
+      await flush();
+      await svc.syncAll();
+      fake.connListeners.forEach(cb => cb('wifi'));
+      await flush();
+      expect(firestore.reads).toBe(0);
+      await svc.pin('f');
+      expect(firestore.reads).toBeGreaterThan(0);
+    });
+
+    it('does not store a download that finishes after its folder was unpinned', async () => {
+      fake.whileLoading = () => svc.unpin('f');
+      await svc.pin('f');
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(false);
+      expect(svc.entry('a')).toBeUndefined();
+      expect(svc.pinnedKeys().has('f')).toBe(false);
+      const stored = JSON.parse(fake.files.get('offline/scs/u1/index.json') as string);
+      expect(stored.documents).toEqual({});
+    });
+
+    it('does not store a download that finishes after «Alle entfernen»', async () => {
+      fake.whileLoading = () => svc.unpinAll();
+      await svc.pin('f');
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(false);
+      expect(svc.entry('a')).toBeUndefined();
+    });
+
+    it('does not store a download that finishes after a uid switch', async () => {
+      fake.whileLoading = async () => {
+        auth.next({ uid: 'u2' });
+        await flush();
+      };
+      await svc.pin('f');
+      await flush();
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(false);
+      expect(fake.files.has('offline/scs/u2/files/a.pdf')).toBe(false);
+      expect(svc.entry('a')).toBeUndefined();
+      const stored = JSON.parse(fake.files.get('offline/scs/u1/index.json') as string);
+      expect(stored.documents).toEqual({});
+      expect(svc.progress()).toBeUndefined();
+    });
+
+    it('does not carry a pin across a uid switch during the estimate', async () => {
+      const free = fake.freeBytes.bind(fake);
+      fake.freeBytes = async () => {
+        auth.next({ uid: 'u2' });
+        await flush();
+        return free();
+      };
+      await svc.pin('f');
+      await flush();
+      expect(svc.pinnedKeys().has('f')).toBe(false);
+      expect(fake.downloads).toBe(0);
+      expect(fake.files.has('offline/scs/u2/index.json')).toBe(false);
     });
 
     it('pins and downloads into offline/<tenant>/<uid>', async () => {

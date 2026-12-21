@@ -1,14 +1,17 @@
-import { Component, computed, inject, input } from '@angular/core';
-import { ActionSheetController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
+import { Component, DestroyRef, PLATFORM_ID, computed, inject, input, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { ActionSheetController, AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
 import { FolderModel, RoleName } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
-import { AlertService, createActionSheetButton, createActionSheetOptions, keepDefaultTrue } from '@okr/shared-util-angular';
-import { hasRole, contextMenuId } from '@okr/shared-util-core';
+import { AlertService, confirm, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, notify } from '@okr/shared-util-angular';
+import { contextMenuId, fileSizeUnit, fill, hasRole } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 
 import { FolderStore } from './folder.store';
+
+const NO_KEYS: ReadonlySet<string> = new Set<string>();
 
 @Component({
   selector: 'okr-folder-list',
@@ -23,6 +26,7 @@ import { FolderStore } from './folder.store';
   styles: [`
     /* an ancestor shown only because one of its subfolders matches the search */
     ion-item.context-only ion-label { opacity: 0.6; }
+    .offline-marker { font-size: 14px; vertical-align: middle; margin-inline-end: 4px; color: var(--ion-color-success); }
   `],
   template: `
     <ion-header>
@@ -67,7 +71,10 @@ import { FolderStore } from './folder.store';
                 [class.context-only]="!row.isMatch" [style.--padding-start]="indent(row.depth)">
                 <ion-icon slot="start" src="{{ 'folder' | svgIcon }}" />
                 <ion-label>
-                  <h3>{{ folder.name }}</h3>
+                  <h3>
+                    @if(offlineKeys().has(folder.okey)) { <ion-icon class="offline-marker" src="{{ 'checkmark' | svgIcon }}" /> }
+                    {{ folder.name }}
+                  </h3>
                   <p>{{ folder.description }}</p>
                 </ion-label>
               </ion-item>
@@ -104,6 +111,29 @@ export class FolderList {
 
   private imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
+  /* ---- offline folders (spec 1.237 §3): native apps only, `enabled()` is false everywhere else ---- */
+  private readonly offlineFolders = this.store.offlineFolders;
+  private readonly alertController = inject(AlertController);
+  /** whether the device has a network; kept by the window online/offline events */
+  private readonly online = signal(true);
+  protected readonly offlineEnabled = computed(() => this.offlineFolders.enabled());
+  /** the pinned folders, for the markers */
+  protected readonly offlineKeys = computed<ReadonlySet<string>>(() => this.offlineEnabled() ? this.offlineFolders.pinnedKeys() : NO_KEYS);
+
+  constructor() {
+    if (isPlatformBrowser(inject(PLATFORM_ID))) {
+      this.online.set(navigator.onLine);
+      const goOnline = () => this.online.set(true);
+      const goOffline = () => this.online.set(false);
+      window.addEventListener('online', goOnline);
+      window.addEventListener('offline', goOffline);
+      inject(DestroyRef).onDestroy(() => {
+        window.removeEventListener('online', goOnline);
+        window.removeEventListener('offline', goOffline);
+      });
+    }
+  }
+
   /******************************** setters ******************************************* */
   protected onSearchTermChange(searchTerm: string): void {
     this.store.setSearchTerm(searchTerm);
@@ -133,6 +163,13 @@ export class FolderList {
     if (hasRole('admin', this.currentUser())) {
       actionSheetOptions.buttons.push(createActionSheetButton('folder.delete', this.store.i18n.as_delete(), this.imgixBaseUrl, 'trash'));
     }
+    // not for kiosk devices: shared tablets keep no personal offline copy (spec 1.237 §8)
+    if (this.offlineEnabled() && !hasRole('kiosk', this.currentUser())) {
+      const pinned = this.offlineKeys().has(folder.okey);
+      // pin needs the size check, which an offline cache read cannot do: offered online only
+      if (pinned) actionSheetOptions.buttons.push(createActionSheetButton('folder.offlineUnpin', this.store.offlineI18n.unpin(), this.imgixBaseUrl, 'checkmark'));
+      else if (this.online()) actionSheetOptions.buttons.push(createActionSheetButton('folder.offlinePin', this.store.offlineI18n.pin(), this.imgixBaseUrl, 'download'));
+    }
 
     if (actionSheetOptions.buttons.length > 0) {
       const actionSheet = await this.actionSheetController.create(actionSheetOptions);
@@ -143,8 +180,24 @@ export class FolderList {
         case 'folder.open': await this.store.open(folder); break;
         case 'folder.edit': await this.store.edit(folder, this.readOnly()); break;
         case 'folder.delete': await this.store.delete(folder); break;
+        case 'folder.offlinePin': await this.pinOffline(folder); break;
+        case 'folder.offlineUnpin': await this.offlineFolders.unpin(folder.okey); break;
       }
     }
+  }
+
+  /** «Offline verfügbar machen»: the size check first (refuse / confirm), then the download (spec 1.237 §3) */
+  private async pinOffline(folder: FolderModel): Promise<void> {
+    const i18n = this.store.offlineI18n;
+    const estimate = await this.offlineFolders.estimate(folder.okey);
+    const size = fileSizeUnit(estimate.bytes, 1);
+    if (estimate.verdict === 'refuse') {
+      await notify(this.alertController, '', fill(i18n.refuse(), { size }), i18n.ok());
+      return;
+    }
+    if (estimate.verdict === 'confirm'
+      && !await confirm(this.alertController, fill(i18n.confirm(), { size, files: estimate.files }), i18n.ok(), this.store.i18n.cancel(), true)) return;
+    await this.offlineFolders.pin(folder.okey);
   }
 
   /******************************* helpers *************************************** */
