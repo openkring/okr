@@ -280,6 +280,7 @@ export const JOURNAL_I18N_KEYS = {
   menu_photo_sync: PFX + 'menu.photo_sync',
   menu_offline_maps: PFX + 'menu.offline_maps',
   menu_photo_book: PFX + 'menu.photo_book',
+  menu_configure_journal: PFX + 'menu.configure_journal',
   menu_edit_on: PFX + 'menu.edit_on',
   menu_edit_off: PFX + 'menu.edit_off',
   menu_add_section: PFX + 'menu.add_section',

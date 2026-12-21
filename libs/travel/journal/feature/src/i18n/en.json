@@ -464,7 +464,8 @@
     "edit_footprint": "Configure footprint",
     "delete_footprint": "Delete footprint",
     "sort_sections": "Sort sections",
-    "set_position": "Set position"
+    "set_position": "Set position",
+    "configure_journal": "Configure journal …"
   },
   "photo_sync": {
     "title": "Sync photos",

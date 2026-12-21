@@ -464,7 +464,8 @@
     "edit_footprint": "Footprint konfigurieren",
     "delete_footprint": "Footprint löschen",
     "sort_sections": "Sektionen sortieren",
-    "set_position": "Position festlegen"
+    "set_position": "Position festlegen",
+    "configure_journal": "Reisetagebuch konfigurieren …"
   },
   "photo_sync": {
     "title": "Fotos synchronisieren",

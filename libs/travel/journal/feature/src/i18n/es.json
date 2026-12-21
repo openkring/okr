@@ -464,7 +464,8 @@
     "edit_footprint": "Configurar el footprint",
     "delete_footprint": "Eliminar footprint",
     "sort_sections": "Ordenar secciones",
-    "set_position": "Fijar posición"
+    "set_position": "Fijar posición",
+    "configure_journal": "Configurar el diario …"
   },
   "photo_sync": {
     "title": "Sincronizar fotos",

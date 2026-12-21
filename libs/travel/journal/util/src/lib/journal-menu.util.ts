@@ -36,32 +36,32 @@ export function journalListMenu(ctx: { native: boolean; canWrite: boolean }): Jo
 
 export function journalOverviewMenu(ctx: { native: boolean; canWrite: boolean; hasFlyover: boolean; hasMap3d: boolean }): JournalMenuItem[] {
   const nativeWrite = ctx.native && ctx.canWrite;
-  const work: JournalMenuItem[] = [];
-  if (ctx.hasFlyover) work.push({ action: 'flyover', label: 'flyover', icon: 'airplane' });
-  if (ctx.hasMap3d) work.push({ action: 'map3d', label: 'map3d', icon: 'mountains' });
-  if (ctx.canWrite) work.push({ action: 'newFootprint', label: 'footprints_new', icon: 'add' });
-  // the trip plan (1.234): prepared on a laptop before the trip, so every device offers it
-  if (ctx.canWrite) work.push({ action: 'plan', label: 'plan_menu', icon: 'map' });
+  // 1. writing on the trip: a new footprint (on a phone also the track and the photo sync)
+  const write: JournalMenuItem[] = [];
+  if (ctx.canWrite) write.push({ action: 'newFootprint', label: 'footprints_new', icon: 'add' });
   if (nativeWrite) {
-    work.push(
+    write.push(
       { action: 'recordTrack', label: 'tracker_record', icon: 'navigate' },
       { action: 'photoSync', label: 'menu_photo_sync', icon: 'sync-circle' },
     );
   }
-  const manage: JournalMenuItem[] = [];
-  if (nativeWrite) manage.push({ action: 'offlineMaps', label: 'menu_offline_maps', icon: 'map' });
-  manage.push({ action: 'photoBook', label: 'menu_photo_book', icon: 'book' });
-  // the journal, its authors and its guests: the entries of the journal-row ActionSheet on the list (1.234)
+  // 2. the journal itself, its plan (prepared on a laptop, so every device), its authors and its guests (1.234)
   const journal: JournalMenuItem[] = ctx.canWrite ? [
-    { action: 'editJournal', label: 'list_edit', icon: 'edit' },
+    { action: 'editJournal', label: 'menu_configure_journal', icon: 'settings' },
+    { action: 'plan', label: 'plan_menu', icon: 'map' },
     { action: 'group', label: 'list_group_authors' },
     { action: 'manageAuthors', label: 'list_manage', icon: 'person-add' },
     { action: 'group', label: 'list_group_guests' },
     { action: 'manageGuests', label: 'list_manage', icon: 'people' },
     { action: 'notifyGuests', label: 'list_notify', icon: 'send' },
   ] : [];
-  // the browser lists its few entries without a divider; the journal entries keep theirs
-  return ctx.native ? grouped(work, manage, journal) : grouped([...work, ...manage], journal);
+  // 3. looking at the trip: flyover, 3D, photo book (on a phone also the offline maps)
+  const view: JournalMenuItem[] = [];
+  if (ctx.hasFlyover) view.push({ action: 'flyover', label: 'flyover', icon: 'airplane' });
+  if (ctx.hasMap3d) view.push({ action: 'map3d', label: 'map3d', icon: 'mountains' });
+  if (nativeWrite) view.push({ action: 'offlineMaps', label: 'menu_offline_maps', icon: 'map' });
+  view.push({ action: 'photoBook', label: 'menu_photo_book', icon: 'book' });
+  return grouped(write, journal, view);
 }
 
 export function footprintMenu(ctx: { native: boolean; canWrite: boolean; editMode: boolean }): JournalMenuItem[] {

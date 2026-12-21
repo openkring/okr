@@ -17,28 +17,30 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
     expect(journalListMenu({ native: true, canWrite: false })).toEqual([]);
   });
 
-  it('overview: native author order', () => {
-    expect(actions(journalOverviewMenu({ native: true, canWrite: true, hasFlyover: true, hasMap3d: false })))
-      .toEqual(['flyover', 'newFootprint', 'plan', 'recordTrack', 'photoSync', 'divider', 'offlineMaps', 'photoBook', 'divider', 'editJournal', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests']);
+  it('overview: native author order (1.234: write, journal, view)', () => {
+    expect(actions(journalOverviewMenu({ native: true, canWrite: true, hasFlyover: true, hasMap3d: true })))
+      .toEqual(['newFootprint', 'recordTrack', 'photoSync', 'divider', 'editJournal', 'plan', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests',
+        'divider', 'flyover', 'map3d', 'offlineMaps', 'photoBook']);
   });
 
-  it('overview: browser author gets new footprint, no native-only entries', () => {
-    expect(actions(journalOverviewMenu({ native: false, canWrite: true, hasFlyover: true, hasMap3d: false })))
-      .toEqual(['flyover', 'newFootprint', 'plan', 'photoBook', 'divider', 'editJournal', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests']);
+  it('overview: browser author gets the same groups without native-only entries', () => {
+    expect(actions(journalOverviewMenu({ native: false, canWrite: true, hasFlyover: true, hasMap3d: true })))
+      .toEqual(['newFootprint', 'divider', 'editJournal', 'plan', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests',
+        'divider', 'flyover', 'map3d', 'photoBook']);
   });
 
-  it('overview: without write permission flyover and photo book only', () => {
-    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: true, hasMap3d: false }))).toEqual(['flyover', 'photoBook']);
-    // the native overview keeps its divider between the groups
-    expect(actions(journalOverviewMenu({ native: true, canWrite: false, hasFlyover: true, hasMap3d: false }))).toEqual(['flyover', 'divider', 'photoBook']);
+  it('overview: without write permission flyover and photo book only, no divider', () => {
+    for (const native of [true, false]) {
+      expect(actions(journalOverviewMenu({ native, canWrite: false, hasFlyover: true, hasMap3d: false }))).toEqual(['flyover', 'photoBook']);
+    }
   });
 
-  it('overview: the journal, its authors and its guests close the menu of the author, each group under its title', () => {
+  it('overview: authors and guests each under their title; the journal entry says «konfigurieren»', () => {
     const items = journalOverviewMenu({ native: false, canWrite: true, hasFlyover: false, hasMap3d: false });
     expect(items.filter((i) => i.action === 'group')).toEqual([
       { action: 'group', label: 'list_group_authors' }, { action: 'group', label: 'list_group_guests' },
     ]);
-    expect(items.find((i) => i.action === 'editJournal')).toMatchObject({ label: 'list_edit' });
+    expect(items.find((i) => i.action === 'editJournal')).toMatchObject({ label: 'menu_configure_journal' });
   });
 
   it('overview: no flyover entry without a flyover', () => {
