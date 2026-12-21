@@ -322,10 +322,10 @@ describe('CMS menu 1.185', () => {
     expect(declarationsOf('newsletter-all')).toHaveLength(0);
   });
 
-  it('travel-menu («Reisen») holds the four travel rows, each owned by its own block', () => {
+  it('travel-menu («Reisen») holds the five travel rows, each owned by its own block', () => {
     expect([...mergedChildren('travel-menu')].sort()).toEqual([...TRAVEL_MENU_ORDER].sort());
     const owners = FEATURE_BLOCKS.filter((b) => b.menu.some((s) => s.name === 'travel-menu')).map((b) => b.id);
-    expect([...owners].sort()).toEqual(['diary', 'journal', 'mobility', 'tracker']);
+    expect([...owners].sort()).toEqual(['diary', 'journal', 'mobility', 'tracker', 'weather']);
     for (const name of TRAVEL_MENU_ORDER) expect(declarationsOf(name)).toHaveLength(0); // never top-level
   });
 

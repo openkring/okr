@@ -181,9 +181,9 @@ export const COMM_MENU_ORDER: readonly string[] = [
 
 /**
  * «Reisen» (owner ruling 2026-12-18): one main-menu accordion for the travel blocks instead of four rows on
- * the root. A SHARED parent, same pattern as `commMenuParent`: its children belong to four independently
- * switchable blocks — `diary` (Tagebuch), `journal` (Reisetagebuch), `tracker` (Strecken aufzeichnen) and
- * `mobility` (Flight Tracker) — each redeclaring this node field-identically with only its own slice. It
+ * the root. A SHARED parent, same pattern as `commMenuParent`: its children belong to five independently
+ * switchable blocks — `diary` (Tagebuch), `journal` (Reisetagebuch), `tracker` (Strecken aufzeichnen),
+ * `mobility` (Flight Tracker) and, since 2026-12-21, `weather` (Wetter) — each redeclaring this node field-identically with only its own slice. It
  * renders as soon as ANY owner is effective, and `MenuStore.isVisible` hides it when none of its children is
  * visible (Flight Tracker alone stays `contentAdmin`). `rootNavKeys` attaches only the parent to
  * `main_<tenantId>`; `nestedMenuKeys` keeps a picker save from re-appending the rows to the root.
@@ -200,7 +200,7 @@ function travelMenuParent(children: MenuSpec[]): MenuSpec {
  * (tracker, mobility, diary, journal); `scripts/migrate-travel-menu.mjs` writes this order to the live doc.
  * A spec pins this list to the declared children.
  */
-export const TRAVEL_MENU_ORDER: readonly string[] = ['diary', 'journal', 'trip-tracker', 'flighttracker'];
+export const TRAVEL_MENU_ORDER: readonly string[] = ['diary', 'journal', 'trip-tracker', 'flighttracker', 'weather'];
 
 function resourceMenuParent(children: MenuSpec[]): MenuSpec {
   return {
@@ -3638,7 +3638,24 @@ const weather: FeatureBlock = {
   // the tenant's behalf — they take one out themselves — so the obligation has to be stated
   // at the moment they turn the feature on.
   remarks: '@tenant/util.feature.weather.remarks',
-  menu: [],
+  // «Wetter» under «Reisen» (`travelMenuParent`, owner ruling 2026-12-21); before that a hand-made root row of
+  // bka only. The page `weather` is a shared shell on the `'system'` sentinel (seed below), empty until a content
+  // admin adds weather sections — the first edit forks it to `weather_<tenantId>`, which `PageService.read`
+  // prefers (bka's content lives there, `scripts/migrate-weather-menu.mjs`). The sections are location-bound,
+  // so the shell carries none.
+  menu: [
+    travelMenuParent([
+      { key: 'weather', name: 'weather', url: '/private/weather/c-contentpage', action: 'navigate', roleNeeded: 'registered', icon: 'sunny', label: '@item.weather' },
+    ]),
+  ],
+  seed: [
+    { collection: 'pages', okey: 'weather', data: {
+      name: 'Wetter', title: 'Wetter', subTitle: '', abstract: '', type: 'content', state: 'draft', isPrivate: true,
+      sections: [], tenants: ['system'], isArchived: false, tags: '', notes: '', meta: [],
+      bannerUrl: '', bannerAltText: '', logoUrl: '', logoAltText: '', locationKey: '', blogType: 'minimal',
+      index: 'n:Wetter k:weather tt:wetter',
+    } },
+  ],
 };
 
 /**

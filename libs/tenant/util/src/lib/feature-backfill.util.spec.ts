@@ -336,14 +336,12 @@ describe('deriveEnabledFeatures — against the real catalogue', () => {
     // the `calculator` row (spec 1.81), which closes its half of the gap. `vcard` left the list
     // earlier by becoming `core: true` (unioned in regardless of menu evidence).
     //
-    // `weather` (2026-08-29) is here BY DESIGN, not as a gap. Its widgets are CMS section
-    // variants, not menu entries, so there is no menu key to own — and being un-inferable is
-    // the point: the block carries a third-party licence caveat (Open-Meteo excludes
-    // commercial use), so a tenant must tick it deliberately rather than have
-    // `deriveEnabledFeatures` switch it on from menu evidence.
+    // `weather` left this list on 2026-12-21: it owns the «Wetter» row under «Reisen» now. The
+    // backfill ran once (every tenant has `enabledFeatures`), so menu evidence switches nothing on
+    // any more; a tenant enables it in the picker, which states the Open-Meteo licence remark.
     // `energy` (2026-11-04) is here BY DESIGN too. Its figures render in a CMS section variant, so
     // the block owns no menu row; being un-inferable is harmless — a tenant ticks it in the picker.
-    // `games` (2026-09-27) is here BY DESIGN, like `weather`. It is the Spiele UMBRELLA: the
+    // `games` (2026-09-27) is here BY DESIGN. It is the Spiele UMBRELLA: the
     // games it groups own the menu rows, and the shared `games-menu` parent they co-declare is
     // by definition not exclusive to any one of them. Declaring that parent on the umbrella too
     // would satisfy this test and be wrong — it would append an empty "Spiele" accordion to the
@@ -359,6 +357,6 @@ describe('deriveEnabledFeatures — against the real catalogue', () => {
     // `alias` (spec 1.185) is here BY DESIGN too: its two rows left the main menu, the screens are
     // AOC hub cards now, so it owns no menu key. A tenant ticks it in the picker.
     // `social-feed` (ga since 2026-12-11) declares no menu row yet; a tenant ticks it in the picker.
-    expect(withoutExclusive).toEqual(['activity', 'games', 'video', 'social-feed', 'alias', 'weather', 'energy']);
+    expect(withoutExclusive).toEqual(['activity', 'games', 'video', 'social-feed', 'alias', 'energy']);
   });
 });
