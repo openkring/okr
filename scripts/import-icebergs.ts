@@ -88,10 +88,14 @@ async function loadSnapshots(prds: string[]): Promise<NicSnapshot[]> {
     if (existsSync(file)) {
       text = readFileSync(file, 'utf8');
     } else {
-      text = await (await fetchOk(`${USNIC}/File/DownloadArchive?prd=${prd}`)).text();
-      fetched++;
+      const res = await fetch(`${USNIC}/File/DownloadArchive?prd=${prd}`, { signal: AbortSignal.timeout(60_000) });
       await sleep(PAUSE_MS);
+      // a week the archive lists but no longer has (e.g. 2020-08-28) answers 404: skip it, the track just has a gap
+      if (res.status === 404) { skipped++; console.warn(`  ${prd}: not in the archive (404), skipped`); continue; }
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}: archive file ${prd}`);
+      text = await res.text();
       if (/^\s*<!DOCTYPE/i.test(text)) { skipped++; console.warn(`  ${prd}: HTML instead of CSV, skipped`); continue; }
+      fetched++;
       writeFileSync(file, text);
     }
     const rows = parseNicCsv(text, fileDate);
