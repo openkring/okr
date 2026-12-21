@@ -30,7 +30,42 @@
   },
   "alarm": {
     "nativeOnly": "Una alarma debe sonar aunque la app esté cerrada. Eso solo funciona en la app del móvil, no en el navegador.",
-    "comingSoon": "La alarma llegará en una de las próximas versiones de la app."
+    "empty": "Todavía no hay alarmas. Usa «…» para poner una.",
+    "new": "Nueva alarma",
+    "edit": "Editar alarma",
+    "save": "Guardar",
+    "time": "Hora",
+    "timeHelper": "Horas y minutos, por ejemplo 06:30",
+    "label": "Etiqueta",
+    "labelPlaceholder": "por ejemplo Entrenamiento",
+    "days": "Repetir",
+    "daysHelper": "Sin ningún día marcado, la alarma suena una vez.",
+    "once": "una vez",
+    "daily": "todos los días",
+    "weekdays": "de lunes a viernes",
+    "weekend": "los fines de semana",
+    "defaultTitle": "Alarma",
+    "full": "Ya tienes 30 alarmas. Borra una primero.",
+    "noPermission": "La app no puede mostrar notificaciones, así que la alarma no puede sonar. Permite las notificaciones de esta app en los ajustes del móvil.",
+    "exactHint": "Para que la alarma suene a la hora exacta, permite a la app «Alarmas y recordatorios».",
+    "openSettings": "Abrir ajustes",
+    "actionEdit": "Editar",
+    "actionDelete": "Borrar",
+    "ringing": "La alarma está sonando.",
+    "day": {
+      "1": "lun",
+      "2": "mar",
+      "3": "mié",
+      "4": "jue",
+      "5": "vie",
+      "6": "sáb",
+      "7": "dom"
+    },
+    "validation": {
+      "time": "Introduce una hora entre 00:00 y 23:59.",
+      "days": "Elige solo días de la lista."
+    },
+    "channel": "Alarmas y temporizador"
   },
   "stopwatch": {
     "start": "Iniciar",
@@ -74,7 +109,8 @@
     "recentEmpty": "Aquí aparecen los temporizadores que has iniciado.",
     "recentTitle": "Temporizador",
     "done": "Se acabó el tiempo.",
-    "ok": "OK"
+    "ok": "OK",
+    "notifyTitle": "Temporizador"
   },
   "ok": "OK",
   "cancel": "Cancelar"

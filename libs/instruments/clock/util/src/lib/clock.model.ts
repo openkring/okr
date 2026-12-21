@@ -69,6 +69,20 @@ export interface TimerPreset {
   sound: TimerSound;
 }
 
+/**
+ * A Wecker entry. `time` is the device's wall clock `HH:mm`. `days` are ISO weekdays (1 = Monday …
+ * 7 = Sunday, the domain of `getWeekday` in shared-util-core); `[]` rings once. `firesAt` is the
+ * epoch ms a once-alarm was armed for (0 = not armed): when it has passed, the alarm switches itself off.
+ */
+export interface AlarmEntry {
+  id: number;
+  time: string;
+  label: string;
+  days: number[];
+  enabled: boolean;
+  firesAt: number;
+}
+
 /** Everything the Uhr keeps on this device. */
 export interface ClockSettings {
   segment: ClockSegment;
@@ -78,6 +92,7 @@ export interface ClockSettings {
   log: MeasurementEntry[];
   timer: TimerState;
   recent: TimerPreset[];
+  alarms: AlarmEntry[];
 }
 
 export const DEFAULT_CLOCK_SETTINGS: ClockSettings = {
@@ -88,8 +103,13 @@ export const DEFAULT_CLOCK_SETTINGS: ClockSettings = {
   log: [],
   timer: DEFAULT_TIMER,
   recent: [],
+  alarms: [],
 };
 
 export const MAX_WORLD_CLOCKS = 20;
 export const MAX_LOG_ENTRIES = 100;
 export const MAX_RECENT_TIMERS = 10;
+export const MAX_ALARMS = 30;
+export const ALARM_LABEL_LENGTH = 40;
+/** ISO weekdays, Monday first. */
+export const ALARM_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;

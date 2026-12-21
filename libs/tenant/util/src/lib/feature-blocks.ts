@@ -2987,6 +2987,7 @@ const clock: FeatureBlock = {
     ]),
     { key: 'c-clock', name: 'c-clock', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'clock-add-place', name: 'clock-add-place', url: 'addWorldClock', action: 'call', roleNeeded: 'registered', icon: 'location', label: '@item.clock-add-place' },
+      { key: 'clock-add-alarm', name: 'clock-add-alarm', url: 'addAlarm', action: 'call', roleNeeded: 'registered', icon: 'alarm', label: '@item.clock-add-alarm' },
       { key: 'clock-log', name: 'clock-log', url: 'showMeasurementLog', action: 'call', roleNeeded: 'registered', icon: 'list', label: '@item.clock-log' },
       { key: 'clock-log-export', name: 'clock-log-export', url: 'exportMeasurementLog', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.clock-log-export' },
     ] },

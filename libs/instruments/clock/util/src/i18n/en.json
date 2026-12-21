@@ -30,7 +30,42 @@
   },
   "alarm": {
     "nativeOnly": "An alarm must ring even when the app is closed. That only works in the app on your phone, not in the browser.",
-    "comingSoon": "The alarm is coming in one of the next versions of the app."
+    "empty": "No alarms yet. Use «…» to set one.",
+    "new": "New alarm",
+    "edit": "Edit alarm",
+    "save": "Save",
+    "time": "Time",
+    "timeHelper": "Hours and minutes, for example 06:30",
+    "label": "Label",
+    "labelPlaceholder": "for example Training",
+    "days": "Repeat",
+    "daysHelper": "With no day ticked, the alarm rings once.",
+    "once": "once",
+    "daily": "every day",
+    "weekdays": "Monday to Friday",
+    "weekend": "weekends",
+    "defaultTitle": "Alarm",
+    "full": "You already have 30 alarms. Delete one first.",
+    "noPermission": "The app may not show notifications, so the alarm cannot ring. Allow notifications for this app in your phone's settings.",
+    "exactHint": "For the alarm to ring on the minute, allow the app «Alarms & reminders».",
+    "openSettings": "Open settings",
+    "actionEdit": "Edit",
+    "actionDelete": "Delete",
+    "ringing": "The alarm is ringing.",
+    "day": {
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat",
+      "7": "Sun"
+    },
+    "validation": {
+      "time": "Enter a time between 00:00 and 23:59.",
+      "days": "Only pick weekdays from the list."
+    },
+    "channel": "Alarms and timer"
   },
   "stopwatch": {
     "start": "Start",
@@ -74,7 +109,8 @@
     "recentEmpty": "The timers you started appear here.",
     "recentTitle": "Timer",
     "done": "Time is up.",
-    "ok": "OK"
+    "ok": "OK",
+    "notifyTitle": "Timer"
   },
   "ok": "OK",
   "cancel": "Cancel"

@@ -30,7 +30,42 @@
   },
   "alarm": {
     "nativeOnly": "Un réveil doit sonner même quand l’app est fermée. Cela ne fonctionne que dans l’app sur ton téléphone, pas dans le navigateur.",
-    "comingSoon": "Le réveil arrive dans une des prochaines versions de l’app."
+    "empty": "Pas encore de réveil. Utilise «…» pour en régler un.",
+    "new": "Nouveau réveil",
+    "edit": "Modifier le réveil",
+    "save": "Enregistrer",
+    "time": "Heure",
+    "timeHelper": "Heures et minutes, par exemple 06:30",
+    "label": "Libellé",
+    "labelPlaceholder": "par exemple Entraînement",
+    "days": "Répéter",
+    "daysHelper": "Sans jour coché, le réveil sonne une seule fois.",
+    "once": "une fois",
+    "daily": "tous les jours",
+    "weekdays": "du lundi au vendredi",
+    "weekend": "le week-end",
+    "defaultTitle": "Réveil",
+    "full": "Tu as déjà 30 réveils. Supprimes-en un d'abord.",
+    "noPermission": "L'app n'a pas le droit d'afficher des notifications, le réveil ne peut donc pas sonner. Autorise les notifications pour cette app dans les réglages du téléphone.",
+    "exactHint": "Pour que le réveil sonne à la minute près, autorise l'app «Alarmes et rappels».",
+    "openSettings": "Ouvrir les réglages",
+    "actionEdit": "Modifier",
+    "actionDelete": "Supprimer",
+    "ringing": "Le réveil sonne.",
+    "day": {
+      "1": "lun",
+      "2": "mar",
+      "3": "mer",
+      "4": "jeu",
+      "5": "ven",
+      "6": "sam",
+      "7": "dim"
+    },
+    "validation": {
+      "time": "Saisis une heure entre 00:00 et 23:59.",
+      "days": "Choisis uniquement des jours de la liste."
+    },
+    "channel": "Réveils et minuteur"
   },
   "stopwatch": {
     "start": "Démarrer",
@@ -74,7 +109,8 @@
     "recentEmpty": "Les minuteurs que tu as lancés apparaissent ici.",
     "recentTitle": "Minuteur",
     "done": "Le temps est écoulé.",
-    "ok": "OK"
+    "ok": "OK",
+    "notifyTitle": "Minuteur"
   },
   "ok": "OK",
   "cancel": "Annuler"

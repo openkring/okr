@@ -14,6 +14,7 @@ import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { TimezoneService } from '@okr/location-data-access';
 import { CLOCK_SEGMENTS, ClockSegment, MAX_WORLD_CLOCKS, isClockSegment, isValidTimeZone } from '@okr/instruments-clock-util';
 
+import { ClockAlarm } from './clock-alarm';
 import { ClockStore } from './clock.store';
 import { ClockStopwatch } from './clock-stopwatch';
 import { ClockTimer } from './clock-timer';
@@ -27,13 +28,13 @@ export const CLOCK_CONTEXT_MENU = 'c-clock';
  * «Uhr» (spec 3.65) on `/clock/:segment`: Weltuhr, Wecker, Stoppuhr and Timer as segments under the header, the
  * selected one in the URL and remembered on this device. Actions sit in the «…» context menu (`c-clock`), the
  * Stoppuhr's view toggle left of it. The Wecker needs the native app (an alarm must ring while the app is
- * closed) and is not offered in the browser.
+ * closed) and is not offered in the browser; there it rings as an OS notification (`ClockNotifications`).
  */
 @Component({
   selector: 'okr-clock-page',
   standalone: true,
   imports: [
-    SvgIconPipe, Menu, ClockWorld, ClockStopwatch, ClockTimer,
+    SvgIconPipe, Menu, ClockWorld, ClockAlarm, ClockStopwatch, ClockTimer,
     IonHeader, IonToolbar, IonButtons, IonButton, IonMenuButton, IonTitle, IonIcon, IonPopover, IonContent,
     IonSegment, IonSegmentButton, IonLabel, IonNote,
   ],
@@ -77,7 +78,7 @@ export const CLOCK_CONTEXT_MENU = 'c-clock';
       @switch (current()) {
         @case ('world') { <okr-clock-world /> }
         @case ('alarm') {
-          <ion-note class="note">{{ isNative ? i18n.alarm_comingSoon() : i18n.alarm_nativeOnly() }}</ion-note>
+          @if (isNative) { <okr-clock-alarm /> } @else { <ion-note class="note">{{ i18n.alarm_nativeOnly() }}</ion-note> }
         }
         @case ('stopwatch') { <okr-clock-stopwatch /> }
         @case ('timer') { <okr-clock-timer /> }
@@ -146,6 +147,9 @@ export class ClockPage {
     if (!method) return;
     switch (method) {
       case 'addWorldClock': this.select('world'); await this.addWorldClock(); break;
+      case 'addAlarm':
+        if (!this.isNative) { await this.alertService.showToast(this.i18n.alarm_nativeOnly()); break; }
+        this.select('alarm'); await this.store.editAlarm(); break;
       case 'showMeasurementLog': this.select('stopwatch'); await this.showLog(); break;
       case 'exportMeasurementLog': await exportMeasurementLog(this.store.log(), this.i18n); break;
       default: this.alertService.error(`ClockPage.onPopoverDismiss: unknown method ${method}`);

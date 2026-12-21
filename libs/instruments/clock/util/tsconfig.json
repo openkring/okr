@@ -16,5 +16,5 @@
   },
   "include": ["src/**/*", "**/*.spec.ts", "**/*.test.ts"],
   "exclude": ["dist/**/*"],
-  "references": []
+  "references": [{ "path": "../../../shared/util-core/tsconfig.lib.json" }]
 }

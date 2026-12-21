@@ -16,6 +16,7 @@
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
     "@okr/cms-menu-feature": "*",
-    "@okr/location-data-access": "*"
+    "@okr/location-data-access": "*",
+    "@okr/instruments-clock-ui": "*"
   }
 }

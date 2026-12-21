@@ -1,9 +1,10 @@
 import {
-  ClockSettings, DEFAULT_CLOCK_SETTINGS, DEFAULT_TIMER, EMPTY_STOPWATCH, MAX_LOG_ENTRIES, MAX_RECENT_TIMERS,
+  AlarmEntry, ClockSettings, DEFAULT_CLOCK_SETTINGS, MAX_ALARMS, DEFAULT_TIMER, EMPTY_STOPWATCH, MAX_LOG_ENTRIES, MAX_RECENT_TIMERS,
   MAX_WORLD_CLOCKS, MeasurementEntry, StopwatchState, TIMER_SOUNDS, TimerPreset, TimerSound, TimerState,
   WorldClockEntry, isClockSegment,
 } from './clock.model';
 import { isValidTimeZone } from './timezone.util';
+import { isAlarmTime } from './alarm.util';
 
 export const CLOCK_STORAGE_KEY = 'okr.clock.v1';
 
@@ -73,6 +74,23 @@ function restoreRecent(v: unknown): TimerPreset[] {
     .slice(0, MAX_RECENT_TIMERS);
 }
 
+function restoreAlarms(v: unknown): AlarmEntry[] {
+  if (!Array.isArray(v)) return [];
+  const out: AlarmEntry[] = [];
+  for (const a of v) {
+    if (!isObj(a) || typeof a['id'] !== 'number' || a['id'] < 1 || !isAlarmTime(a['time'])) continue;
+    if (out.some((o) => o.id === a['id'])) continue;
+    const days = Array.isArray(a['days'])
+      ? [...new Set(a['days'].filter((d): d is number => Number.isInteger(d) && d >= 1 && d <= 7))].sort()
+      : [];
+    out.push({
+      id: a['id'] as number, time: a['time'] as string, label: str(a['label']), days,
+      enabled: a['enabled'] === true, firesAt: nonNeg(a['firesAt'], 0),
+    });
+  }
+  return out.slice(0, MAX_ALARMS);
+}
+
 export function serializeClock(settings: ClockSettings): string {
   return JSON.stringify(settings);
 }
@@ -95,13 +113,14 @@ export function restoreClock(json: string | null): ClockSettings {
     log: restoreLog(raw['log']),
     timer: restoreTimer(raw['timer']),
     recent: restoreRecent(raw['recent']),
+    alarms: restoreAlarms(raw['alarms']),
   };
 }
 
 function structuredCloneDefaults(): ClockSettings {
   return {
     ...DEFAULT_CLOCK_SETTINGS,
-    world: [], log: [], recent: [],
+    world: [], log: [], recent: [], alarms: [],
     stopwatch: { ...EMPTY_STOPWATCH, splits: [] },
     timer: { ...DEFAULT_TIMER },
   };

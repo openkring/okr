@@ -445,6 +445,7 @@
     "lupe": "Lupa",
     "clock": "Reloj",
     "clock-add-place": "Añadir lugar",
+    "clock-add-alarm": "Poner alarma",
     "clock-log": "Registro de mediciones",
     "clock-log-export": "Registro de mediciones en CSV",
     "translator": "Traductor",

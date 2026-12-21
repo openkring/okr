@@ -30,7 +30,42 @@
   },
   "alarm": {
     "nativeOnly": "Una sveglia deve suonare anche quando l’app è chiusa. Funziona solo nell’app sul telefono, non nel browser.",
-    "comingSoon": "La sveglia arriverà in una delle prossime versioni dell’app."
+    "empty": "Ancora nessuna sveglia. Usa «…» per impostarne una.",
+    "new": "Nuova sveglia",
+    "edit": "Modifica sveglia",
+    "save": "Salva",
+    "time": "Ora",
+    "timeHelper": "Ore e minuti, per esempio 06:30",
+    "label": "Etichetta",
+    "labelPlaceholder": "per esempio Allenamento",
+    "days": "Ripeti",
+    "daysHelper": "Senza giorni selezionati, la sveglia suona una volta.",
+    "once": "una volta",
+    "daily": "ogni giorno",
+    "weekdays": "dal lunedì al venerdì",
+    "weekend": "nel fine settimana",
+    "defaultTitle": "Sveglia",
+    "full": "Hai già 30 sveglie. Eliminane prima una.",
+    "noPermission": "L'app non può mostrare notifiche, quindi la sveglia non può suonare. Consenti le notifiche per questa app nelle impostazioni del telefono.",
+    "exactHint": "Perché la sveglia suoni al minuto esatto, consenti all'app «Sveglie e promemoria».",
+    "openSettings": "Apri impostazioni",
+    "actionEdit": "Modifica",
+    "actionDelete": "Elimina",
+    "ringing": "La sveglia sta suonando.",
+    "day": {
+      "1": "lun",
+      "2": "mar",
+      "3": "mer",
+      "4": "gio",
+      "5": "ven",
+      "6": "sab",
+      "7": "dom"
+    },
+    "validation": {
+      "time": "Inserisci un'ora tra 00:00 e 23:59.",
+      "days": "Scegli solo giorni dalla lista."
+    },
+    "channel": "Sveglie e timer"
   },
   "stopwatch": {
     "start": "Avvia",
@@ -74,7 +109,8 @@
     "recentEmpty": "Qui compaiono i timer che hai avviato.",
     "recentTitle": "Timer",
     "done": "Il tempo è scaduto.",
-    "ok": "OK"
+    "ok": "OK",
+    "notifyTitle": "Timer"
   },
   "ok": "OK",
   "cancel": "Annulla"

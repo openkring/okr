@@ -445,6 +445,7 @@
     "lupe": "Lupe",
     "clock": "Uhr",
     "clock-add-place": "Ort hinzufügen",
+    "clock-add-alarm": "Wecker stellen",
     "clock-log": "Messprotokoll",
     "clock-log-export": "Messprotokoll als CSV",
     "translator": "Übersetzer",

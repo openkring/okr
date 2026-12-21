@@ -7,3 +7,5 @@ export * from './lib/timer.util';
 export * from './lib/world-clock.util';
 export * from './lib/clock-persist';
 export * from './lib/clock-i18n';
+export * from './lib/alarm.util';
+export * from './lib/alarm.validations';
