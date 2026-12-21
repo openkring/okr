@@ -11,7 +11,8 @@
  *   NOT used: it holds ship sightings 1977–2010 by size class, without iceberg names.
  *
  * WHAT IT WRITES, for each iceberg in the NEWEST weekly file (the «current» icebergs, ~30):
- *   1. Storage `tenant/<tenant>/resource/iceberg-<name>/image/<name>.png` — the USNIC picture (overwritten);
+ *   1. Storage `tenant/<tenant>/resource/iceberg-<name>/image/<name>.png` — the USNIC picture (overwritten; some
+ *      icebergs have none: then no upload, and `imageUrl` stays '' on a new doc and unchanged on an existing one);
  *   2. `resources/iceberg-<name>`: new → a full ResourceModel (type `iceberg`, tenants [<tenant>]);
  *      existing → only `length`, `width` (km), `imageUrl`, `positions`, `index`; other fields (description, tags)
  *      that someone edited are kept.
@@ -149,14 +150,25 @@ async function main() {
     console.log(`  ${exists ? 'update' : 'create'} ${berg.okey.padEnd(14)} ${String(berg.lengthKm).padStart(5)} × ${String(berg.widthKm).padEnd(5)} km · ${String(berg.positions.length).padStart(3)} positions since ${first}`);
     if (!apply) continue;
 
-    const png = Buffer.from(await (await fetchOk(`${USNIC}/images/icebergs/${encodeURIComponent(berg.name)}.png`)).arrayBuffer());
-    await bucket.file(berg.imagePath).save(png, { contentType: 'image/png', resumable: false });
+    // USNIC has no picture for some icebergs (e.g. a new one): 404 → no upload, imageUrl stays as it is ('' when new)
+    const imgRes = await fetch(`${USNIC}/images/icebergs/${encodeURIComponent(berg.name)}.png`, { signal: AbortSignal.timeout(60_000) });
+    let hasImage = false;
+    if (imgRes.ok) {
+      await bucket.file(berg.imagePath).save(Buffer.from(await imgRes.arrayBuffer()), { contentType: 'image/png', resumable: false });
+      hasImage = true;
+    } else if (imgRes.status === 404) {
+      console.warn(`         ${berg.okey}: no USNIC picture (404)`);
+    } else {
+      throw new Error(`${imgRes.status} ${imgRes.statusText}: picture of ${berg.name}`);
+    }
     await sleep(PAUSE_MS);
 
     if (exists) {
-      await ref.update({ length: berg.lengthKm, width: berg.widthKm, imageUrl: berg.imagePath, positions: berg.positions, index });
+      await ref.update({
+        length: berg.lengthKm, width: berg.widthKm, positions: berg.positions, index, ...(hasImage ? { imageUrl: berg.imagePath } : {}),
+      });
     } else {
-      await ref.set(newIcebergDoc(berg, index));
+      await ref.set({ ...newIcebergDoc(berg, index), imageUrl: hasImage ? berg.imagePath : '' });
     }
   }
 
