@@ -90,3 +90,27 @@ Documents form an optional linked list: `priorVersionKey` points to the previous
 ## Verwaiste Dateien (`/document/orphans`)
 
 `DocumentOrphans` / `DocumentOrphansStore` (moved from AOC, spec 1.101 phase 2; reached from the Dokumente context menu, admin only). Lists every file under `tenant/{tenantId}/` in Storage that has no `docs` entry (via the `listTenantStorageFiles` callable, which requires `roles.admin`) and offers per-file actions (download, create the document, copy path or link, delete) plus a bulk create above 10 files.
+
+## Offline-Ordner (1.237)
+
+A member can pin a folder (sub-folders included) in the document list. `OfflineFolderService`
+(`@okr/document-data-access`) stores its documents (PDF, images, the PDF rendering of Office files) on the device
+and keeps them in sync. Videos and external links are not stored.
+
+- **Gate:** `isOfflineFolderApp(Capacitor.isNativePlatform(), appId)` with `OFFLINE_FOLDER_APP_IDS`
+  (`org.bkaiser.kring`, `.bkg`, `.bka`) from `@okr/document-util`. Web and every other native app see no pin action.
+- **Loading:** the service is imported lazily by `offline-folder.provider.ts` from the app initializer.
+- **Files:** `Directory.LibraryNoCloud` (never in the iCloud backup), per user in `offline/<tenantId>/<uid>/`, an
+  `index.json` plus `files/<docKey>[.<ext>]`. `parseOfflineIndex` drops entries that do not match `OFFLINE_FILE_PATTERN`.
+- **Download:** always via the Storage path (`getDownloadURL(ref(storage, path))`), never `doc.url`. Wi-Fi only by
+  default, confirmation above 200 MB. Free space is not readable on Capacitor 8, so the browser storage estimate is
+  used; 0 means unknown and skips the 1 GB refusal.
+- **Delete only on a server answer:** a copy is removed only when the sync got the document or folder gone from the
+  server (not from the cache). A folder that vanished is reported once as `lostFolders`.
+- **Write lock:** while offline in an enabled app, `DocumentList.writeLocked` blocks add, upload, edit and delete and
+  shows `offline_writeLocked`. The pin action is hidden while offline (the size estimate needs the server).
+- **Page:** `/document/offline` (`OfflineFoldersPage`), reached from the list toolbar; it shows the pinned folders,
+  progress and the empty state. Offline the list falls back to the stored documents of the folder (no sub-folders,
+  search or filters).
+- **Viewer:** `OfflineDocumentViewerModal` for PDF and image; other types go through the share sheet.
+- **Logout:** the whole area of the user is wiped.
