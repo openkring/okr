@@ -10,7 +10,7 @@ import { userEditRedirect } from './user-edit-redirect';
 import { BOAT_DAMAGE_REPORTER, RESOURCE_EDIT_MODAL } from '@okr/resource-ui';
 import { loadCalEventList, loadYearlyEvents } from '@okr/calendar-calevent-feature';
 import { loadSectionAllList } from '@okr/cms-section-feature';
-import { loadDocumentList, loadDocumentOrphans } from '@okr/content-document-feature';
+import { loadDocumentList, loadDocumentOrphans, loadOfflineFolders } from '@okr/content-document-feature';
 import { loadActivityList } from '@okr/activity-feature';
 
 /**
@@ -1195,6 +1195,9 @@ const documentBlock: BlockRoutes = {
       // Orphaned files (moved from AOC, spec 1.101 phase 2). BEFORE `:listId/:contextMenuName`, which
       // would otherwise swallow `orphans` as a listId. Admin-only: `listTenantStorageFiles` requires
       // `roles.admin` server-side.
+      // «Offline gespeichert» (spec 1.237 §3): opened from the document list's toolbar, no menuItems row. Same guard as
+      // the sibling routes (the parent's isAuthenticatedGuard); before `:listId` for the same reason as `orphans`.
+      { path: 'offline', loadComponent: loadOfflineFolders },
       { path: 'orphans', canActivate: [isAdminGuard()], loadComponent: loadDocumentOrphans },
       // NO ROLE GUARD, by owner ruling R-7 (2026-08-25), which reverses R-6's
       // `isContentAdminGuard()` here.

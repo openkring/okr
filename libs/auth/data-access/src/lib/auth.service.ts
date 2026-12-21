@@ -6,7 +6,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { AUTH, ENV, activeFirebaseApp } from '@okr/shared-config';
 import { AuthCredentials, UserModel } from '@okr/shared-models';
-import { AlertService, confirm, navigateByUrl } from '@okr/shared-util-angular';
+import { AlertService, clearOfflineAreasOfUser, confirm, navigateByUrl } from '@okr/shared-util-angular';
 import { clearOfflineSnapshots, die, warn } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { ActivityService } from '@okr/activity-data-access';
@@ -366,9 +366,18 @@ export class AuthService {
           ]),
           new Promise<void>(resolve => setTimeout(resolve, LOGOUT_AUDIT_TIMEOUT_MS)),
         ]);
+        // The offline folder copies are keyed by the Firebase Auth uid; read it before signOut clears it.
+        const uid = this.auth.currentUser?.uid;
         await signOut(this.auth);
         // The offline copy of users/{uid} must not outlive the session on a shared device.
         clearOfflineSnapshots('user.');
+        // The user's offline folder copies go too (spec 1.237 §8). Bounded and never failing: it must not block logout.
+        if (uid) {
+          await Promise.race([
+            clearOfflineAreasOfUser(uid).catch(() => undefined),
+            new Promise<void>(resolve => setTimeout(resolve, LOGOUT_AUDIT_TIMEOUT_MS)),
+          ]);
+        }
         await this.clearMatrixCredentials();
         await this.alertService.showToast(this.i18n.logout_conf());
         return true;

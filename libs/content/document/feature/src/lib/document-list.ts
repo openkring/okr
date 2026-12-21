@@ -1,7 +1,7 @@
 import { Component, DestroyRef, PLATFORM_ID, computed, inject, input, linkedSignal, effect, output, signal, untracked } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AsyncPipe } from '@angular/common';
 import { ActionSheetController, ActionSheetOptions, AlertController, IonButton, IonButtons, IonCol, IonThumbnail, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 
@@ -10,7 +10,7 @@ import { DEFAULT_DOCUMENT_ROOT_ROLE, DocumentModel, FolderModel, IMAGE_STYLE_SHA
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, openImageGallery, showPdfView, showVideoView, Spinner } from '@okr/shared-ui';
-import { confirm, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, persistedSignal, notify, showToast } from '@okr/shared-util-angular';
+import { AppNavigationService, confirm, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, navigateByUrl, persistedSignal, notify, showToast } from '@okr/shared-util-angular';
 import { TranslatePipe } from '@okr/shared-i18n';
 import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 
@@ -128,6 +128,12 @@ const NO_KEYS: ReadonlySet<string> = new Set();
             <ion-button (click)="foldersAsc.set(!foldersAsc())"
               [attr.title]="folderSortLabel()" [attr.aria-label]="folderSortLabel()">
               <ion-icon slot="icon-only" src="{{ (foldersAsc() ? 'arrow-up' : 'arrow-down') | svgIcon }}" />
+            </ion-button>
+          }
+          @if(offlineEnabled()) {
+            <!-- «Offline gespeichert» (spec 1.237 §3): the page's only entry, no menuItems row -->
+            <ion-button (click)="openOfflinePage()" [attr.title]="store.i18n.offline_page_title()" [attr.aria-label]="store.i18n.offline_page_title()">
+              <ion-icon slot="icon-only" src="{{ 'checkmark' | svgIcon }}" />
             </ion-button>
           }
           <!-- list/grid view toggle — available to every viewer, left of the context menu -->
@@ -478,6 +484,8 @@ export class DocumentList {
   /* ---- offline folders (spec 1.237): native apps only, `enabled()` is false everywhere else ---- */
   private readonly offlineFolders = this.store.offlineFolders;
   private readonly alertController = inject(AlertController);
+  private readonly router = inject(Router);
+  private readonly appNavigationService = inject(AppNavigationService);
   /** whether the device has a network; kept by the window online/offline events */
   private readonly online = signal(true);
   protected readonly offlineEnabled = computed(() => this.offlineFolders.enabled());
@@ -959,6 +967,14 @@ export class DocumentList {
     if (this.offlineFolders.entry(doc.okey)) return 'stored';
     if (!(doc.folderKeys ?? []).some(k => this.offlineScope().has(k))) return '';
     return offlineTarget(doc as DocumentModel) ? 'pending' : 'onlineOnly';
+  }
+
+  /** the «Offline gespeichert» page: seed the link history so its back button returns to this list */
+  protected async openOfflinePage(): Promise<void> {
+    const url = '/document/offline';
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink(url);
+    await navigateByUrl(this.router, url);
   }
 
   private formatSyncedAt(iso: string): string {
