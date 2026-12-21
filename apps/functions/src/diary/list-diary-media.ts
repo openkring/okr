@@ -8,7 +8,7 @@ import type { DiaryMediaFile, DiaryMediaResult } from '@okr/content-diary-util';
 import { DiaryCollection } from '@okr/shared-models';
 import { logger } from 'firebase-functions/v2';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
-import { driveFetch, getDriveAccessToken } from './drive-client';
+import { driveFetch, getDriveAccessToken, isDriveId } from './drive-client';
 
 import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
@@ -34,10 +34,9 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 /**
  * A Drive file id is `[A-Za-z0-9_-]+`. Anything else is refused before it is interpolated into
  * the Drive query string — a quote would otherwise break out of `'<id>' in parents`.
+ * Lives in `drive-client.ts` since the export (spec 1.34 TP4) needs it too.
  */
-export function isDriveId(id: string): boolean {
-  return /^[A-Za-z0-9_-]+$/.test(id);
-}
+export { isDriveId };
 
 const byName = (a: DiaryMediaFile, b: DiaryMediaFile) => a.name.localeCompare(b.name);
 const isVisualMedia = (f: DiaryMediaFile) => f.mimeType.startsWith('image/') || f.mimeType.startsWith('video/');

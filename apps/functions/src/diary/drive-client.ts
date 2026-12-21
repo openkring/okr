@@ -45,3 +45,97 @@ export async function driveFetch(
   const url = `${DRIVE_API}${path}?${new URLSearchParams(params)}`;
   return fetch(url, { headers: { Authorization: `Bearer ${token}` } });
 }
+
+const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+/** A Drive id is `[A-Za-z0-9_-]+`; anything else must never reach a query string. */
+export function isDriveId(id: string): boolean {
+  return /^[A-Za-z0-9_-]+$/.test(id);
+}
+
+/** A string literal for a Drive `q` query: backslash and single quote escaped. */
+function queryLiteral(value: string): string {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+async function failure(response: Response, what: string): Promise<Error> {
+  let message = '';
+  try {
+    message = ((await response.json()) as { error?: { message?: string } }).error?.message ?? '';
+  } catch {
+    message = '';
+  }
+  return new Error(`drive ${what} failed: ${response.status}${message ? ` ${message}` : ''}`);
+}
+
+function checkId(id: string, what: string): void {
+  if (!isDriveId(id)) throw new Error(`drive ${what}: invalid id`);
+}
+
+/** The ids of the non-trashed children of `parentId` with exactly this name. */
+export async function driveFindChild(token: string, parentId: string, name: string, kind: 'folder' | 'file'): Promise<string[]> {
+  checkId(parentId, 'find');
+  const type = kind === 'folder' ? `mimeType = '${FOLDER_MIME}'` : `mimeType != '${FOLDER_MIME}'`;
+  const response = await driveFetch(token, '/files', {
+    q: `${queryLiteral(parentId)} in parents and name = ${queryLiteral(name)} and ${type} and trashed = false`,
+    fields: 'files(id)',
+    pageSize: '10',
+  });
+  if (!response.ok) throw await failure(response, 'find');
+  return (((await response.json()) as { files?: { id: string }[] }).files ?? []).map((f) => f.id);
+}
+
+/** The non-trashed children of a folder (up to 1000). */
+export async function driveListChildren(token: string, parentId: string): Promise<{ id: string; name: string; mimeType: string }[]> {
+  checkId(parentId, 'list');
+  const response = await driveFetch(token, '/files', {
+    q: `${queryLiteral(parentId)} in parents and trashed = false`,
+    fields: 'files(id,name,mimeType)',
+    pageSize: '1000',
+  });
+  if (!response.ok) throw await failure(response, 'list');
+  return (((await response.json()) as { files?: { id: string; name: string; mimeType: string }[] }).files ?? [])
+    .map(({ id, name, mimeType }) => ({ id, name, mimeType }));
+}
+
+export async function driveCreateFolder(token: string, name: string, parentId: string): Promise<string> {
+  checkId(parentId, 'create folder');
+  const response = await fetch(`${DRIVE_API}/files?fields=id`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, parents: [parentId], mimeType: FOLDER_MIME }),
+  });
+  if (!response.ok) throw await failure(response, 'create folder');
+  return ((await response.json()) as { id: string }).id;
+}
+
+export async function driveDownloadText(token: string, fileId: string): Promise<string> {
+  checkId(fileId, 'download');
+  const response = await fetch(`${DRIVE_API}/files/${fileId}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) throw await failure(response, 'download');
+  return response.text();
+}
+
+/** Creates (`parentId` + `name`) or overwrites (`fileId`) a markdown file; returns its id. */
+export async function driveUploadText(
+  token: string,
+  target: { fileId: string } | { parentId: string; name: string },
+  text: string,
+): Promise<string> {
+  const isUpdate = 'fileId' in target;
+  checkId(isUpdate ? target.fileId : target.parentId, 'upload');
+  const metadata = isUpdate ? {} : { name: target.name, parents: [target.parentId], mimeType: 'text/markdown' };
+  const boundary = `okr-diary-${Date.now().toString(36)}`;
+  const body =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+    `--${boundary}\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
+  const url = `${UPLOAD_API}/files${isUpdate ? `/${target.fileId}` : ''}?uploadType=multipart&fields=id`;
+  const response = await fetch(url, {
+    method: isUpdate ? 'PATCH' : 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  if (!response.ok) throw await failure(response, 'upload');
+  return ((await response.json()) as { id: string }).id;
+}
