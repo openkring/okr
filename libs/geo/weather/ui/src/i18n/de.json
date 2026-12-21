@@ -53,5 +53,10 @@
   "place": {
     "add": "Ort hinzufügen",
     "remove": "Ort entfernen"
+  },
+  "waves": {
+    "label": "Wellen",
+    "from": "Wellen aus",
+    "swell": "Dünung"
   }
 }

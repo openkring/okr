@@ -53,5 +53,10 @@
   "place": {
     "add": "Aggiungi un luogo",
     "remove": "Rimuovi il luogo"
+  },
+  "waves": {
+    "label": "Onde",
+    "from": "Onde da",
+    "swell": "Mare lungo"
   }
 }

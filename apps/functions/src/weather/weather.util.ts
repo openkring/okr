@@ -78,6 +78,50 @@ export interface LocationDoc {
 export interface OpenMeteoResponse {
   daily: Record<string, (number | string)[]>;
   hourly: Record<string, (number | string)[]>;
+  /** Set when the request asked for `timezone: 'auto'`: the zone resolved for the coordinates. */
+  timezone?: string;
+  utc_offset_seconds?: number;
+}
+
+/**
+ * The Marine API's answer. Every value is `null` where the grid has no sea (a Swiss lake, a
+ * point far inland) — the only way to tell "no data" from "flat calm".
+ */
+export interface OpenMeteoMarineResponse {
+  daily?: Record<string, (number | string | null)[]>;
+  hourly?: Record<string, (number | string | null)[]>;
+}
+
+/** A finite number, or undefined — for the optional sea-state fields, where 0 would be a lie. */
+export function optNum(value: number | string | null | undefined): number | undefined {
+  if (value === null || value === undefined || value === '') return undefined;
+  const n = typeof value === 'string' ? Number(value) : value;
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * Today as a StoreDate at the location: `now` shifted by the provider's UTC offset. Without an
+ * offset (a legacy response, or one fetched with a fixed zone) it falls back to Europe/Zurich.
+ */
+export function localStoreDate(now: Date, utcOffsetSeconds?: number): string {
+  if (utcOffsetSeconds === undefined || !Number.isFinite(utcOffsetSeconds)) return toStoreDate(now);
+  const shifted = new Date(now.getTime() + utcOffsetSeconds * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${shifted.getUTCFullYear()}${pad(shifted.getUTCMonth() + 1)}${pad(shifted.getUTCDate())}`;
+}
+
+/** Copies the defined entries only, so an absent sea state leaves no key behind (Firestore rejects undefined). */
+function defined(values: Record<string, number | undefined>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(values)) if (v !== undefined) out[k] = v;
+  return out;
+}
+
+/** The sea state of one marine series entry, keyed by its local ISO time. */
+function marineIndex(series: Record<string, (number | string | null)[]> | undefined): Map<string, number> {
+  const byTime = new Map<string, number>();
+  ((series?.['time'] ?? []) as string[]).forEach((iso, i) => byTime.set(iso, i));
+  return byTime;
 }
 
 /** `'2026-08-29T16:00'` (Open-Meteo's local ISO) → `{ date: '20260829', time: '16:00' }`. */
@@ -112,10 +156,24 @@ export function hoursSince(storeDateTime: string | undefined, now: Date): number
 
 /** Builds the per-day documents for one location out of a single provider response. */
 export function buildWeatherDocs(
-  location: LocationDoc, data: OpenMeteoResponse, now: Date
+  location: LocationDoc, data: OpenMeteoResponse, now: Date, marine?: OpenMeteoMarineResponse
 ): Record<string, unknown>[] {
-  const today = toStoreDate(now);
+  // The location's own today: in Ushuaia it is still yesterday for the first hours of a Zurich day.
+  const today = localStoreDate(now, data.utc_offset_seconds);
   const fetchedAt = toStoreDateTime(now);
+
+  // Both requests ask for `timezone: 'auto'` at the same coordinates, so their local ISO times
+  // line up; joining on the time string (not the array index) survives a shorter marine series.
+  const marineHour = marineIndex(marine?.hourly);
+  const marineDay = marineIndex(marine?.daily);
+  const mh = (name: string, iso: string) => {
+    const i = marineHour.get(iso);
+    return i === undefined ? undefined : optNum(marine?.hourly?.[name]?.[i]);
+  };
+  const md = (name: string, iso: string) => {
+    const i = marineDay.get(iso);
+    return i === undefined ? undefined : optNum(marine?.daily?.[name]?.[i]);
+  };
 
   // Group the hourly series by day first, so each document carries only its own hours.
   const hoursByDate = new Map<string, Record<string, unknown>[]>();
@@ -141,6 +199,13 @@ export function buildWeatherDocs(
       windDirection: num(data.hourly['wind_direction_10m']?.[i]),
       gusts: num(data.hourly['wind_gusts_10m']?.[i]),
       sunshineMinutes: Math.round(num(data.hourly['sunshine_duration']?.[i]) / 60),
+      ...defined({
+        waveHeight: mh('wave_height', iso),
+        waveDirection: mh('wave_direction', iso),
+        wavePeriod: mh('wave_period', iso),
+        swellHeight: mh('swell_wave_height', iso),
+        swellPeriod: mh('swell_wave_period', iso),
+      }),
     };
     hoursByDate.set(date, [...(hoursByDate.get(date) ?? []), hour]);
   });
@@ -158,6 +223,8 @@ export function buildWeatherDocs(
       date,
       fetchedAt,
       provider: PROVIDER,
+      ...(data.timezone ? { timezone: data.timezone } : {}),
+      ...(Number.isFinite(data.utc_offset_seconds) ? { utcOffsetSeconds: data.utc_offset_seconds } : {}),
       // A day still in the future (or today) is a forecast; anything earlier has happened and
       // freezes on the next run. This is the whole archiving mechanism.
       isForecast: date >= today,
@@ -173,6 +240,12 @@ export function buildWeatherDocs(
         sunshineMinutes: Math.round(num(data.daily['sunshine_duration']?.[i]) / 60),
         sunrise: splitIsoLocal(String(data.daily['sunrise']?.[i] ?? '')).time,
         sunset: splitIsoLocal(String(data.daily['sunset']?.[i] ?? '')).time,
+        ...defined({
+          waveHeightMax: md('wave_height_max', iso),
+          waveDirection: md('wave_direction_dominant', iso),
+          wavePeriodMax: md('wave_period_max', iso),
+          swellHeightMax: md('swell_wave_height_max', iso),
+        }),
       },
       hourly: hoursByDate.get(date) ?? [],
       notes: '',

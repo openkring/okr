@@ -2,10 +2,11 @@ import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
 import * as admin from 'firebase-admin';
 
-import { LocationDoc, OpenMeteoResponse, WEATHER_TAG, buildWeatherDocs, hoursSince, weatherLocationsOf, weatherTenantChunks } from './weather.util';
+import { LocationDoc, OpenMeteoMarineResponse, OpenMeteoResponse, WEATHER_TAG, buildWeatherDocs, hoursSince, weatherLocationsOf, weatherTenantChunks } from './weather.util';
 import { toStoreDate } from '../srv/zurich-time';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
+const OPEN_METEO_MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
 
 /** Fallback when a tenant's app-config does not set `weatherIntervalHours`. */
 const DEFAULT_INTERVAL_HOURS = 4;
@@ -23,6 +24,17 @@ const HOURLY_FIELDS = [
   'weather_code', 'is_day', 'temperature_2m', 'precipitation', 'precipitation_probability',
   'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'sunshine_duration',
 ].join(',');
+
+const MARINE_DAILY_FIELDS = [
+  'wave_height_max', 'wave_direction_dominant', 'wave_period_max', 'swell_wave_height_max',
+].join(',');
+
+const MARINE_HOURLY_FIELDS = [
+  'wave_height', 'wave_direction', 'wave_period', 'swell_wave_height', 'swell_wave_period',
+].join(',');
+
+/** One day in ms — the interval gate also looks at tomorrow's document (see below). */
+const DAY_MS = 86_400_000;
 
 /**
  * Fetches the forecast for every weather-tagged location and writes one document per
@@ -64,9 +76,14 @@ export async function runWeatherFetch(): Promise<void> {
   let skipped = 0;
 
   for (const location of locations) {
-    const todayRef = db.collection('weather').doc(`${location.okey}-${toStoreDate(now)}`);
-    const existing = await todayRef.get();
-    const age = hoursSince(existing.data()?.['fetchedAt'] as string | undefined, now);
+    // Documents are dated in the location's own zone. East of Zurich its today can already be
+    // Zurich's tomorrow, so the Zurich-today document may not exist; then tomorrow's carries the stamp.
+    let stamp: string | undefined;
+    for (const date of [toStoreDate(now), toStoreDate(new Date(now.getTime() + DAY_MS))]) {
+      stamp = (await db.collection('weather').doc(`${location.okey}-${date}`).get()).data()?.['fetchedAt'] as string | undefined;
+      if (stamp) break;
+    }
+    const age = hoursSince(stamp, now);
     if (age < intervalHours) { skipped++; continue; }
 
     try {
@@ -76,14 +93,41 @@ export async function runWeatherFetch(): Promise<void> {
           longitude: location.longitude,
           daily: DAILY_FIELDS,
           hourly: HOURLY_FIELDS,
-          timezone: 'Europe/Zurich',
+          // The location's own zone: hours, sunrise and the document date are its wall clock.
+          timezone: 'auto',
           forecast_days: FORECAST_DAYS,
         },
         timeout: 20_000,
       });
 
+      // Sea state is a bonus: inland the API answers with nulls, and a failure here must not
+      // cost the location its forecast. Then the documents are written without waves.
+      let marine: OpenMeteoMarineResponse | undefined;
+      try {
+        ({ data: marine } = await axios.get<OpenMeteoMarineResponse>(OPEN_METEO_MARINE_URL, {
+          params: {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            daily: MARINE_DAILY_FIELDS,
+            hourly: MARINE_HOURLY_FIELDS,
+            timezone: 'auto',
+            forecast_days: FORECAST_DAYS,
+          },
+          timeout: 20_000,
+        }));
+      } catch (error) {
+        logger.warn(`scheduledWeatherFetch: marine ${location.name} (${location.okey}) failed`, error);
+      }
+
       const batch = db.batch();
-      for (const doc of buildWeatherDocs(location, data, now)) {
+      for (const doc of buildWeatherDocs(location, data, now, marine)) {
+        // `merge` merges the `daily` map key by key: without marine data, clear the previous run's
+        // sea state explicitly, or yesterday's waves would sit next to today's hours (which have none).
+        if (!marine) {
+          const del = admin.firestore.FieldValue.delete();
+          Object.assign(doc['daily'] as Record<string, unknown>,
+            { waveHeightMax: del, waveDirection: del, wavePeriodMax: del, swellHeightMax: del });
+        }
         batch.set(db.collection('weather').doc(doc['okey'] as string), doc, { merge: true });
       }
       await batch.commit();

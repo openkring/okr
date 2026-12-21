@@ -23,6 +23,12 @@ export interface WeatherDaily {
   sunshineMinutes: number;  // minutes over the day
   sunrise: string;          // DateFormat.Time (HH:mm), local wall clock
   sunset: string;           // DateFormat.Time (HH:mm)
+  // Sea state (Open-Meteo Marine API). Absent inland, on legacy documents and when the
+  // marine request failed — never 0, which would read as "flat calm".
+  waveHeightMax?: number;   // m, significant wave height (wind sea + swell), max over the day
+  waveDirection?: number;   // degrees the dominant waves come FROM, 0 = north
+  wavePeriodMax?: number;   // s
+  swellHeightMax?: number;  // m, swell only
 }
 
 /** One hour of the forecast. `time` is the hour's start, local wall clock. */
@@ -43,6 +49,12 @@ export interface WeatherHour {
   windDirection: number;    // degrees, 0 = from north
   gusts: number;            // km/h
   sunshineMinutes: number;  // minutes within this hour
+  // Sea state — optional for the same reasons as on `WeatherDaily`.
+  waveHeight?: number;      // m, significant wave height
+  waveDirection?: number;   // degrees, FROM, 0 = north
+  wavePeriod?: number;      // s
+  swellHeight?: number;     // m
+  swellPeriod?: number;     // s
 }
 
 /**
@@ -58,7 +70,11 @@ export class WeatherModel implements OkrModel, SearchableModel {
   public isArchived = false;
   public index = DEFAULT_INDEX;
   public locationKey = DEFAULT_KEY;  // FK -> locations
-  public date = '';                  // StoreDate (yyyyMMdd), local wall clock
+  public date = '';                  // StoreDate (yyyyMMdd), the location's local wall clock
+  /** IANA zone the provider resolved for the coordinates ('Etc/GMT+4' at sea). Empty on legacy docs (= Europe/Zurich). */
+  public timezone = '';
+  /** Offset of `timezone` from UTC at fetch time. Undefined on legacy docs, which are Europe/Zurich. */
+  public utcOffsetSeconds?: number;
   public fetchedAt = '';             // StoreDateTime of the last successful fetch
   public provider = 'open-meteo';
   public isForecast = true;          // false once the day is over

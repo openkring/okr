@@ -53,5 +53,10 @@
   "place": {
     "add": "Add place",
     "remove": "Remove place"
+  },
+  "waves": {
+    "label": "Waves",
+    "from": "Waves from",
+    "swell": "Swell"
   }
 }

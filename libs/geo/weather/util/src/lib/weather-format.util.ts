@@ -53,3 +53,27 @@ export function windDirectionIndex(degrees: number): number {
   const normalized = ((degrees % 360) + 360) % 360;
   return Math.round(normalized / 45) % 8;
 }
+
+/** `2.4 m` — significant wave height. One decimal: half a metre matters at sea. */
+export function formatWaveHeight(metres: number): string {
+  return `${(Math.round(metres * 10) / 10).toFixed(1)} m`;
+}
+
+/** `8 s` — wave period, whole seconds. */
+export function formatWavePeriod(seconds: number): string {
+  return `${Math.round(seconds)} s`;
+}
+
+/**
+ * The location's wall clock now, as the StoreDate (yyyyMMdd) and hour (`HH:00`) its weather
+ * documents are keyed by. Without an offset (legacy documents, all Europe/Zurich) it is the
+ * device's clock, which is what the widgets always used.
+ */
+export function locationClock(utcOffsetSeconds: number | undefined, now = new Date()): { date: string; hour: string } {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (utcOffsetSeconds === undefined || !Number.isFinite(utcOffsetSeconds)) {
+    return { date: `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`, hour: `${pad(now.getHours())}:00` };
+  }
+  const t = new Date(now.getTime() + utcOffsetSeconds * 1000);
+  return { date: `${t.getUTCFullYear()}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}`, hour: `${pad(t.getUTCHours())}:00` };
+}

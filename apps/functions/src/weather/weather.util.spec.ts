@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { WEATHER_TAG, buildWeatherDocs, hasWeatherTag, hoursSince, isWeatherLocation, weatherLocationsOf, weatherTenantChunks } from './weather.util';
+import {
+  WEATHER_TAG, buildWeatherDocs, hasWeatherTag, hoursSince, isWeatherLocation, localStoreDate, optNum, weatherLocationsOf,
+  weatherTenantChunks,
+} from './weather.util';
 import fixture from './open-meteo.fixture.json';
 
 /**
@@ -188,5 +191,92 @@ describe('weatherLocationsOf', () => {
       loc('d', { latitude: undefined }), loc('e', { tags: '@tag.diary, @tag.weather' }),
     ]]);
     expect(out.map((l) => l.okey)).toEqual(['e']);
+  });
+});
+
+describe('localStoreDate', () => {
+  // 2026-12-21 01:30 UTC = 02:30 in Zurich, still 2026-12-20 22:30 in Ushuaia (UTC-3)
+  const instant = new Date(Date.UTC(2026, 11, 21, 1, 30));
+
+  it("dates by the location's offset, not by Zurich", () => {
+    expect(localStoreDate(instant, -3 * 3600)).toBe('20261220');
+    expect(localStoreDate(instant, 13 * 3600)).toBe('20261221');
+  });
+
+  it('falls back to Zurich without an offset (legacy response)', () => {
+    expect(localStoreDate(instant)).toBe('20261221');
+  });
+});
+
+describe('optNum', () => {
+  it('keeps real numbers, including 0', () => {
+    expect(optNum(0)).toBe(0);
+    expect(optNum(2.24)).toBe(2.24);
+    expect(optNum('7.5')).toBe(7.5);
+  });
+
+  it('turns null, missing and garbage into undefined — never into a flat-calm 0', () => {
+    expect(optNum(null)).toBeUndefined();
+    expect(optNum(undefined)).toBeUndefined();
+    expect(optNum('')).toBeUndefined();
+    expect(optNum('n/a')).toBeUndefined();
+  });
+});
+
+describe('buildWeatherDocs — sea state and time zone', () => {
+  const drake = { okey: 'drake', name: 'Drake', latitude: -58, longitude: -64, tags: WEATHER_TAG, tenants: ['bkg'] };
+  const hours = ['2026-12-21T00:00', '2026-12-21T01:00'];
+  const data = {
+    timezone: 'Etc/GMT+4', utc_offset_seconds: -14400,
+    daily: { time: ['2026-12-21'], weather_code: [3] },
+    hourly: { time: hours, weather_code: [3, 3] },
+  };
+  const marine = {
+    daily: { time: ['2026-12-21'], wave_height_max: [4.28], wave_direction_dominant: [264], wave_period_max: [10.5], swell_wave_height_max: [4.16] },
+    // the second hour first, to prove the join is by time and not by index
+    hourly: {
+      time: [hours[1], hours[0]], wave_height: [2.3, 2.24], wave_direction: [241, 240],
+      wave_period: [7.9, 7.85], swell_wave_height: [2.0, 1.96], swell_wave_period: [7.2, 7.15],
+    },
+  };
+  // 2026-12-21 03:30 UTC = 23:30 on the 20th at sea (UTC-4)
+  const now = new Date(Date.UTC(2026, 11, 21, 3, 30));
+
+  it('stores the resolved zone and offset', () => {
+    const [doc] = buildWeatherDocs(drake, data as never, now, marine as never);
+    expect(doc['timezone']).toBe('Etc/GMT+4');
+    expect(doc['utcOffsetSeconds']).toBe(-14400);
+  });
+
+  it('joins the marine series to the hours by local time', () => {
+    const [doc] = buildWeatherDocs(drake, data as never, now, marine as never);
+    const [h0, h1] = doc['hourly'] as Record<string, unknown>[];
+    expect(h0).toMatchObject({ waveHeight: 2.24, waveDirection: 240, wavePeriod: 7.85, swellHeight: 1.96, swellPeriod: 7.15 });
+    expect(h1).toMatchObject({ waveHeight: 2.3, swellHeight: 2.0 });
+    expect(doc['daily']).toMatchObject({ waveHeightMax: 4.28, waveDirection: 264, wavePeriodMax: 10.5, swellHeightMax: 4.16 });
+  });
+
+  it('writes no wave keys inland, where the API answers null', () => {
+    const inland = {
+      daily: { time: ['2026-12-21'], wave_height_max: [null] },
+      hourly: { time: hours, wave_height: [null, null] },
+    };
+    const [doc] = buildWeatherDocs(drake, data as never, now, inland as never);
+    expect(doc['daily']).not.toHaveProperty('waveHeightMax');
+    expect((doc['hourly'] as Record<string, unknown>[])[0]).not.toHaveProperty('waveHeight');
+  });
+
+  it('writes no wave keys without a marine response', () => {
+    const [doc] = buildWeatherDocs(drake, data as never, now);
+    expect(doc['daily']).not.toHaveProperty('waveHeightMax');
+  });
+
+  it("decides forecast vs. archive by the location's today", () => {
+    // 03:30 UTC is 23:30 on the 20th at sea: the 21st is still tomorrow there, so a forecast
+    const [doc] = buildWeatherDocs(drake, data as never, now);
+    expect(doc['isForecast']).toBe(true);
+    // two days later at sea, the 21st has passed
+    const [later] = buildWeatherDocs(drake, data as never, new Date(Date.UTC(2026, 11, 23, 12)));
+    expect(later['isForecast']).toBe(false);
   });
 });

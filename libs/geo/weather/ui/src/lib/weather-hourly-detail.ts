@@ -2,14 +2,16 @@ import { Component, computed, input } from '@angular/core';
 
 import { WeatherHour } from '@okr/shared-models';
 import {
-  formatPrecipitationRate, formatSunshine, formatTemp, formatWind, windDirectionIndex
+  formatPrecipitationRate, formatSunshine, formatTemp, formatWaveHeight, formatWavePeriod, formatWind, windDirectionIndex
 } from '@okr/weather-util';
 
 import { WeatherIcon } from './weather-icon';
 
 /**
  * `hourly_detail` — one hour in full: temperature, precipitation, wind and sunshine, each
- * with the provider's uncertainty range where it differs from the expected value.
+ * with the provider's uncertainty range where it differs from the expected value. At sea the
+ * waves follow: height, where they come from, period and the swell within them. Inland the
+ * hour has no sea state and the block is left out.
  *
  * A range identical to the value carries no information, so it is hidden rather than
  * printed as "27.4 – 27.4 °C".
@@ -84,6 +86,24 @@ import { WeatherIcon } from './weather-icon';
           </div>
         </div>
 
+        @if (h.waveHeight !== undefined) {
+          <div class="metric">
+            <svg class="glyph" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+              <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <path d="M2 9c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-1.5 5 0" />
+                <path d="M2 15c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-1.5 5 0" />
+              </g>
+            </svg>
+            <div>
+              <div class="value">{{ waves() }}</div>
+              <div class="caption">{{ wavesFromLabel() }} {{ waveDirectionLabel() }}{{ wavePeriod() }}</div>
+              @if (swell()) {
+                <div class="range">{{ swellLabel() }} {{ swell() }}</div>
+              }
+            </div>
+          </div>
+        }
+
         <div class="metric">
           <svg class="glyph" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
             <g stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
@@ -110,6 +130,8 @@ export class WeatherHourlyDetail {
   public uncertaintyLabel = input('');
   public windFromLabel = input('');
   public sunshineLabel = input('');
+  public wavesFromLabel = input('');
+  public swellLabel = input('');
   public emptyLabel = input('');
   /** The eight compass labels, index 0 = north. */
   public directionLabels = input<string[]>([]);
@@ -118,6 +140,20 @@ export class WeatherHourlyDetail {
   protected precip = computed(() => formatPrecipitationRate(this.hour()?.precipitation ?? 0));
   protected wind = computed(() => formatWind(this.hour()?.wind ?? 0));
   protected sunshine = computed(() => formatSunshine(this.hour()?.sunshineMinutes ?? 0));
+  protected waves = computed(() => formatWaveHeight(this.hour()?.waveHeight ?? 0));
+  protected swell = computed(() => {
+    const m = this.hour()?.swellHeight;
+    return m === undefined ? '' : formatWaveHeight(m);
+  });
+  /** ` · 8 s` — appended to the direction caption, empty when the period is missing. */
+  protected wavePeriod = computed(() => {
+    const s = this.hour()?.wavePeriod;
+    return s === undefined ? '' : ` · ${formatWavePeriod(s)}`;
+  });
+  protected waveDirectionLabel = computed(() => {
+    const deg = this.hour()?.waveDirection;
+    return deg === undefined ? '' : this.directionLabels()[windDirectionIndex(deg)] ?? '';
+  });
 
   /** `'16:00'` + 1 h, without pulling a date library in for an hour boundary. */
   protected endTime = computed(() => {

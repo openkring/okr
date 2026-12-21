@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatPrecipitation, formatPrecipitationRange, formatPrecipitationRate,
-  formatSunshine, formatTemp, formatWind, windDirectionIndex
+  formatSunshine, formatTemp, formatWaveHeight, formatWavePeriod, formatWind, locationClock, windDirectionIndex
 } from './weather-format.util';
 
 describe('formatTemp', () => {
@@ -92,5 +92,33 @@ describe('windDirectionIndex', () => {
 
   it('handles a negative bearing', () => {
     expect(windDirectionIndex(-90)).toBe(6);  // W
+  });
+});
+
+describe('formatWaveHeight', () => {
+  it('shows one decimal', () => {
+    expect(formatWaveHeight(2.24)).toBe('2.2 m');
+    expect(formatWaveHeight(4)).toBe('4.0 m');
+  });
+});
+
+describe('formatWavePeriod', () => {
+  it('rounds to whole seconds', () => {
+    expect(formatWavePeriod(7.85)).toBe('8 s');
+  });
+});
+
+describe('locationClock', () => {
+  // 2026-12-21 01:30 UTC
+  const now = new Date(Date.UTC(2026, 11, 21, 1, 30));
+
+  it("reads the location's wall clock from its offset", () => {
+    expect(locationClock(-3 * 3600, now)).toEqual({ date: '20261220', hour: '22:00' });
+    expect(locationClock(3600, now)).toEqual({ date: '20261221', hour: '02:00' });
+  });
+
+  it('uses the device clock without an offset (legacy documents)', () => {
+    const local = new Date(2026, 11, 21, 9, 15);
+    expect(locationClock(undefined, local)).toEqual({ date: '20261221', hour: '09:00' });
   });
 });

@@ -15,7 +15,7 @@ import { DateFormat, convertDateFormatToString } from '@okr/shared-util-core';
 import { LocationService } from '@okr/location-data-access';
 import { mergeLocationLists, missingLocationKeys } from '@okr/location-util';
 import { WeatherService } from '@okr/weather-data-access';
-import { WEATHER_I18N_KEYS, WEATHER_VARIANT_KEYS, WIND_DIRECTION_KEYS } from '@okr/weather-util';
+import { WEATHER_I18N_KEYS, WEATHER_VARIANT_KEYS, WIND_DIRECTION_KEYS, locationClock } from '@okr/weather-util';
 import {
   WeatherForecastDetail, WeatherForecastOverview, WeatherForecastTable, WeatherDayPill,
   WeatherDayTile, WeatherHourlyDetail, WeatherMap, WeatherMapPin
@@ -98,7 +98,8 @@ import type { WeatherRainRadar } from './weather-rain-radar';
 
             @case ('forecast_table') {
               <okr-weather-forecast-table
-                [days]="days()" [todayLabel]="i18n.today()" [emptyLabel]="i18n.empty()" />
+                [days]="days()" [todayLabel]="i18n.today()" [emptyLabel]="i18n.empty()"
+                [wavesLabel]="i18n.waves()" />
             }
 
             @case ('hourly_detail') {
@@ -106,6 +107,7 @@ import type { WeatherRainRadar } from './weather-rain-radar';
                 [hour]="currentHour()" [dateLabel]="todayLabel()"
                 [uncertaintyLabel]="i18n.uncertainty()" [windFromLabel]="i18n.wind_from()"
                 [sunshineLabel]="i18n.sunshine()" [emptyLabel]="i18n.empty()"
+                [wavesFromLabel]="i18n.waves_from()" [swellLabel]="i18n.swell()"
                 [directionLabels]="directionLabels()" />
             }
 
@@ -252,10 +254,17 @@ export class WeatherSectionComponent {
           : of([] as WeatherModel[]))),
     { initialValue: [] as WeatherModel[] });
 
-  protected today = computed(() => this.days().find((d) => d.date === this.todayKey) ?? this.days()[0]);
+  /**
+   * The location's clock, not the device's: in Ushuaia it is four hours earlier than in Zurich.
+   * Documents carry the offset since the provider switched to the location's own zone; legacy
+   * ones have none and use the device clock, as before.
+   */
+  private clock = computed(() => locationClock(this.days()[0]?.utcOffsetSeconds));
+
+  protected today = computed(() => this.days().find((d) => d.date === this.clock().date) ?? this.days()[0]);
 
   protected todayLabel = computed(() =>
-    convertDateFormatToString(this.todayKey, DateFormat.StoreDate, DateFormat.ViewDate, false));
+    convertDateFormatToString(this.today()?.date || this.todayKey, DateFormat.StoreDate, DateFormat.ViewDate, false));
 
   /** "Mi 21.10." — weekday first, so a narrow day can drop the date and keep the weekday. */
   protected dayLabels = computed(() => {
@@ -269,7 +278,7 @@ export class WeatherSectionComponent {
   /** The hour the clock is in, falling back to the first one the provider returned. */
   protected currentHour = computed(() => {
     const hours = this.today()?.hourly ?? [];
-    const now = `${String(new Date().getHours()).padStart(2, '0')}:00`;
+    const now = this.clock().hour;
     return hours.find((h) => h.time === now) ?? hours[0];
   });
 
