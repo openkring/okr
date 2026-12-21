@@ -1,22 +1,22 @@
-import { Component, DestroyRef, PLATFORM_ID, computed, inject, input, linkedSignal, effect, output, signal } from '@angular/core';
+import { Component, DestroyRef, PLATFORM_ID, computed, inject, input, linkedSignal, effect, output, signal, untracked } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AsyncPipe } from '@angular/common';
-import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonThumbnail, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, AlertController, IonButton, IonButtons, IonCol, IonThumbnail, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 
 
 import { DEFAULT_DOCUMENT_ROOT_ROLE, DocumentModel, FolderModel, IMAGE_STYLE_SHAPE, ImageConfig, RoleName } from '@okr/shared-models';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, openImageGallery, showPdfView, showVideoView, Spinner } from '@okr/shared-ui';
-import { copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, persistedSignal, showToast } from '@okr/shared-util-angular';
+import { confirm, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, persistedSignal, notify, showToast } from '@okr/shared-util-angular';
 import { TranslatePipe } from '@okr/shared-i18n';
-import { fileName, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
+import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, hasRendering, isRootListId, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, hasRendering, isRootListId, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
 
 import { VideoUrlService } from '@okr/content-document-data-access';
@@ -35,6 +35,8 @@ const FILTER_VISIBLE_AT_START = typeof window !== 'undefined' && window.matchMed
 const LONG_PRESS_MS = 500;
 /** Movement (css px) after which a press counts as a scroll and the long-press is dropped. */
 const LONG_PRESS_SLOP_PX = 10;
+
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 @Component({
   selector: 'okr-document-list',
@@ -60,6 +62,10 @@ const LONG_PRESS_SLOP_PX = 10;
     .browser.split > .sidebar, .browser.split > .main { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
     .folder-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .secondary { font-size: 0.8rem; }
+    .offline-marker { font-size: 14px; vertical-align: middle; margin-inline-end: 4px; color: var(--ion-color-success); }
+    .offline-marker.pending, .offline-marker.online-only { color: var(--ion-color-medium); }
+    .offline-bar { display: flex; align-items: center; gap: 6px; padding: 6px 16px; font-size: 0.8rem; background: var(--ion-color-light); }
+    .offline-bar ion-icon { font-size: 16px; flex: 0 0 auto; }
     @media (min-width: 1200px) { ion-toolbar.with-sidebar { --padding-start: 220px; } }
   `],
   template: `
@@ -97,7 +103,7 @@ const LONG_PRESS_SLOP_PX = 10;
         <!-- member upload into an upload-enabled folder: label→input (Safari-compatible, same
              pattern as the c-docs addFiles menu item) -->
         <ion-buttons slot="end">
-          <label for="doc-files-input" style="cursor:pointer;display:flex;align-items:center;padding:0 12px;">
+          <label for="doc-files-input" style="cursor:pointer;display:flex;align-items:center;padding:0 12px;" (click)="onUploadLabelClick($event)">
             <ion-icon src="{{ 'upload' | svgIcon }}" style="font-size:24px;" color="primary" />
           </label>
         </ion-buttons>
@@ -194,14 +200,20 @@ const LONG_PRESS_SLOP_PX = 10;
     <div class="sidebar ion-hide-lg-down">
       <okr-folder-tree [rows]="sidebarRows()" [selectedKey]="sidebarSelectedKey()"
         [expandLabel]="store.i18n.tree_expand()" [collapseLabel]="store.i18n.tree_collapse()"
-        [rootLabel]="sidebarRootLabel()" [rootKey]="rootListId" (folderSelected)="onSidebarSelected($event)" />
+        [rootLabel]="sidebarRootLabel()" [rootKey]="rootListId" [offlineKeys]="offlineKeys()" (folderSelected)="onSidebarSelected($event)" />
     </div>
   }
   <div class="main">
+  @if(offlineProgressLabel(); as progressLabel) {
+    <div class="offline-bar"><ion-icon src="{{ 'download' | svgIcon }}" /><span>{{ progressLabel }}</span></div>
+  }
+  @if(offlineStoredLabel(); as storedLabel) {
+    <div class="offline-bar"><ion-icon src="{{ 'checkmark' | svgIcon }}" /><span>{{ storedLabel }}</span></div>
+  }
   @if(isRoot() && !rootAllowed()) {
     <!-- the root needs appConfig.documentRootRole (default contentAdmin, spec 1.189) -->
     <okr-empty-list [message]="store.i18n.root_denied()" />
-  } @else if(isLoading()) {
+  } @else if(isLoading() && !fallbackActive()) {
     <okr-spinner />
   } @else {
     @if (isEmpty()) {
@@ -222,7 +234,10 @@ const LONG_PRESS_SLOP_PX = 10;
                     <ion-icon style="width: 100%; height: 100%;" src="{{ 'folder' | svgIcon }}" />
                   </ion-thumbnail>
                   <ion-label>
-                    <h3>{{ folder.title || folder.name }}</h3>
+                    <h3>
+                      @if(offlineKeys().has(folder.okey)) { <ion-icon class="offline-marker" src="{{ 'checkmark' | svgIcon }}" /> }
+                      {{ folder.title || folder.name }}
+                    </h3>
                     <p>{{ folderDocumentCounts().get(folder.okey) ?? 0 }} {{ store.i18n.file_count() }}</p>
                   </ion-label>
                 </ion-item>
@@ -248,6 +263,11 @@ const LONG_PRESS_SLOP_PX = 10;
                     <h3>{{ doc.title }}</h3>
                     <!-- recursive view: name the folder the file sits in, the list mixes several -->
                     <p>{{ store.recursive() ? folderNameOf(doc) : (doc.fullPath | fileName) }}</p>
+                    @switch(offlineState(doc)) {
+                      @case('stored') { <p><ion-icon class="offline-marker" src="{{ 'checkmark' | svgIcon }}" /></p> }
+                      @case('pending') { <p><ion-icon class="offline-marker pending" src="{{ 'download' | svgIcon }}" /></p> }
+                      @case('onlineOnly') { <p class="secondary">{{ store.i18n.offline_onlineOnly() }}</p> }
+                    }
                   </ion-label>
                 </ion-item>
               </ion-col>
@@ -289,7 +309,7 @@ const LONG_PRESS_SLOP_PX = 10;
                     </ion-thumbnail>
                   }
                 </div>
-                <p style="font-size: 0.75rem; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ folder.title || folder.name }} ({{ folderDocumentCounts().get(folder.okey) ?? 0 }})</p>
+                <p style="font-size: 0.75rem; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@if(offlineKeys().has(folder.okey)) { <ion-icon class="offline-marker" src="{{ 'checkmark' | svgIcon }}" /> }{{ folder.title || folder.name }} ({{ folderDocumentCounts().get(folder.okey) ?? 0 }})</p>
               </ion-col>
             }
             <!-- documents -->
@@ -307,7 +327,12 @@ const LONG_PRESS_SLOP_PX = 10;
                     }
                   </ion-thumbnail>
                 </div>
-                <p style="font-size: 0.75rem; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{doc.fullPath | fileName}}</p>
+                <p style="font-size: 0.75rem; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                  @switch(offlineState(doc)) {
+                    @case('stored') { <ion-icon class="offline-marker" src="{{ 'checkmark' | svgIcon }}" /> }
+                    @case('pending') { <ion-icon class="offline-marker pending" src="{{ 'download' | svgIcon }}" /> }
+                    @case('onlineOnly') { <ion-icon class="offline-marker online-only" src="{{ 'download' | svgIcon }}" [attr.title]="store.i18n.offline_onlineOnly()" /> }
+                  }{{doc.fullPath | fileName}}</p>
               </ion-col>
             }
           </ion-row>
@@ -382,7 +407,12 @@ export class DocumentList {
 
   // data
   protected documentsCount = computed(() => this.store.documentsCount());
-  protected filteredDocuments = computed(() => this.store.filteredDocuments() ?? []);
+  private readonly liveDocuments = computed(() => this.store.filteredDocuments() ?? []);
+  /** the live list; the offline copy's list instead while the device is offline and the live one is empty (spec 1.237 §7) */
+  protected filteredDocuments = computed<DocumentModel[]>(() => {
+    const live = this.liveDocuments();
+    return live.length > 0 ? live : this.offlineFallbackDocuments();
+  });
   protected filteredDocumentsCount = computed(() => this.filteredDocuments().length);
   // sorting (list view header); grid view follows the same order
   protected readonly sortKey = linkedSignal<FilesSortField>(() => this.viewConfig().sort);
@@ -443,6 +473,50 @@ export class DocumentList {
   protected readOnly = computed(() => !hasRole('contentAdmin', this.currentUser()) && !hasRole('privileged', this.currentUser()) && !this.groupAdmin());
   protected readonly currentFolder = computed(() => this.store.currentFolder());
   protected readonly canUpload = computed(() => canUploadToFolder(this.currentFolder(), this.currentUser(), this.groupAdmin()));
+  /* ---- offline folders (spec 1.237): native apps only, `enabled()` is false everywhere else ---- */
+  private readonly offlineFolders = this.store.offlineFolders;
+  private readonly alertController = inject(AlertController);
+  /** whether the device has a network; kept by the window online/offline events */
+  private readonly online = signal(true);
+  protected readonly offlineEnabled = computed(() => this.offlineFolders.enabled());
+  /** the pinned folders, for the markers */
+  protected readonly offlineKeys = computed<ReadonlySet<string>>(() => this.offlineEnabled() ? this.offlineFolders.pinnedKeys() : NO_KEYS);
+  /** the pinned folders and everything below them */
+  private readonly offlineScope = computed<ReadonlySet<string>>(() => {
+    if (!this.offlineEnabled()) return NO_KEYS;
+    const scope = new Set<string>();
+    for (const [key, folder] of Object.entries(this.offlineFolders.index().folders)) {
+      scope.add(key);
+      folder.subfolders.forEach(k => scope.add(k));
+    }
+    return scope;
+  });
+  /** the device is offline: edit, upload and delete are off (spec 1.237 §9) */
+  protected readonly writeLocked = computed(() => this.offlineEnabled() && !this.online());
+  /** the offline copy's documents of the folder on screen, shown when the live list is empty and the device offline */
+  private readonly offlineFallbackDocuments = computed<DocumentModel[]>(() => {
+    const key = this.folderKey();
+    if (!this.offlineEnabled() || this.online() || !key || !this.offlineScope().has(key)) return [];
+    return Object.values(this.offlineFolders.index().documents)
+      .filter(e => (e.model.folderKeys ?? []).includes(key))
+      .map(e => ({ altText: '', ...e.model }) as DocumentModel);
+  });
+  protected readonly fallbackActive = computed(() => this.liveDocuments().length === 0 && this.offlineFallbackDocuments().length > 0);
+  /** «12 von 40 Dateien gespeichert» / «Wartet auf WLAN» while a download runs */
+  protected readonly offlineProgressLabel = computed(() => {
+    const progress = this.offlineEnabled() ? this.offlineFolders.progress() : undefined;
+    if (!progress) return '';
+    const text = fill(this.store.i18n.offline_progress(), { done: progress.done, total: progress.total });
+    return progress.waitingForWifi ? `${text} – ${this.store.i18n.offline_waitingWifi()}` : text;
+  });
+  /** «Offline gespeichert, Stand …» for the folder on screen when it is pinned, or its fallback list is shown */
+  protected readonly offlineStoredLabel = computed(() => {
+    const key = this.folderKey();
+    const entry = this.offlineEnabled() && key ? this.offlineFolders.index().folders[key] : undefined;
+    if (!entry) return '';
+    return fill(this.store.i18n.offline_stored(), { date: this.formatSyncedAt(entry.syncedAt) });
+  });
+
   protected readonly popupId = contextMenuId('c_docs');
   protected readonly folderKey = computed(() => this.getFolderName(this.store.listId()));
   /** the virtual root folder is on screen (spec 1.189) */
@@ -499,7 +573,26 @@ export class DocumentList {
       const onChange = (e: MediaQueryListEvent) => this.isSidebarWidth.set(e.matches);
       media.addEventListener('change', onChange);
       inject(DestroyRef).onDestroy(() => media.removeEventListener('change', onChange));
+
+      this.online.set(navigator.onLine);
+      const goOnline = () => this.online.set(true);
+      const goOffline = () => this.online.set(false);
+      window.addEventListener('online', goOnline);
+      window.addEventListener('offline', goOffline);
+      inject(DestroyRef).onDestroy(() => {
+        window.removeEventListener('online', goOnline);
+        window.removeEventListener('offline', goOffline);
+      });
     }
+    // spec 1.237 §6: a pinned folder that disappeared on the server is announced once, then forgotten
+    effect(() => {
+      const lost = this.offlineFolders.lostFolders();
+      if (lost.length === 0) return;
+      untracked(() => {
+        for (const folder of lost) void showToast(this.toastController, fill(this.store.i18n.offline_folderGone(), { name: folder.name }));
+        this.offlineFolders.acknowledgeLostFolders();
+      });
+    });
     effect(() => this.store.setListId(this.listId()));
     effect(() => this.store.setGroupKey(this.groupKey()));
     effect(() => this.store.setMimeFilter(this.mimeFilter()));
@@ -553,6 +646,7 @@ export class DocumentList {
   protected readonly acceptMimeTypes = DEFAULT_ACCEPT_ATTRIBUTE;
 
   protected onFilesSelected(event: Event): void {
+    if (this.writeLocked()) return;
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
@@ -568,7 +662,7 @@ export class DocumentList {
   protected readonly dropUpload = signal(false);
 
   protected onDragStart(event: DragEvent, doc: DocumentModel): void {
-    if (!canEditDocument(doc, this.currentFolder(), this.currentUser(), this.groupAdmin())) {
+    if (this.writeLocked() || !canEditDocument(doc, this.currentFolder(), this.currentUser(), this.groupAdmin())) {
       event.preventDefault();
       return;
     }
@@ -599,7 +693,7 @@ export class DocumentList {
   }
 
   protected onContentDragOver(event: DragEvent): void {
-    if (!this.canUpload() || !event.dataTransfer?.types.includes('Files')) return;
+    if (this.writeLocked() || !this.canUpload() || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
     this.dropUpload.set(true);
@@ -608,7 +702,7 @@ export class DocumentList {
   protected async onContentDrop(event: DragEvent): Promise<void> {
     this.dropUpload.set(false);
     const files = Array.from(event.dataTransfer?.files ?? []);
-    if (!files.length || !this.canUpload()) return;
+    if (!files.length || !this.canUpload() || this.writeLocked()) return;
     event.preventDefault();
     await this.store.addFiles(files);
   }
@@ -695,6 +789,10 @@ export class DocumentList {
   public async onPopoverDismiss($event: CustomEvent): Promise<void> {
     const selectedMethod = $event.detail.data;
     if (!selectedMethod) return; // dismissed without choosing an item (backdrop/escape) — not an error
+    if (this.writeLocked() && ['add', 'addFiles', 'addFolder'].includes(selectedMethod)) {
+      await this.showWriteLocked();
+      return;
+    }
     switch(selectedMethod) {
       case 'add':  await this.store.add(); break;
       case 'addFiles': break; // handled by the toolbar label→input (Safari-compatible)
@@ -711,6 +809,17 @@ export class DocumentList {
    * After user selected an action this action is executed.
    * @param document 
    */
+  /** spec 1.237 §9: the upload label does nothing offline but tell why */
+  protected onUploadLabelClick(event: Event): void {
+    if (!this.writeLocked()) return;
+    event.preventDefault();
+    void this.showWriteLocked();
+  }
+
+  private async showWriteLocked(): Promise<void> {
+    await showToast(this.toastController, this.store.i18n.offline_writeLocked());
+  }
+
   protected async showActions(document: DocumentModel, forceSheet = false): Promise<void> {
     if (!this.editMode() && !forceSheet) {
       await this.openViewer(document);
@@ -728,6 +837,8 @@ export class DocumentList {
    * the browser as before.
    */
   private async openViewer(document: DocumentModel): Promise<void> {
+    // spec 1.237 §5: the offline copy first; false = no copy and online, take the online path
+    if (this.offlineEnabled() && await this.store.openOffline(document)) return;
     const mime = document.mimeType ?? '';
     if (mime.startsWith('image/')) {
       await openImageGallery(this.modalController, this.galleryImages(), toGalleryImage(document), IMAGE_STYLE_SHAPE);
@@ -793,12 +904,19 @@ export class DocumentList {
     actionSheetOptions.buttons.push(createActionSheetButton('folder.open', this.store.i18n.folder_open(), this.imgixBaseUrl, 'folder'));
     actionSheetOptions.buttons.push(createActionSheetButton('folder.link', this.store.i18n.folder_link(), this.imgixBaseUrl, 'link'));
     // a saved view is a page + section + menu row: content admins only, like the CMS editors that write them
-    if (hasRole('contentAdmin', this.currentUser())) {
+    if (hasRole('contentAdmin', this.currentUser()) && !this.writeLocked()) {
       actionSheetOptions.buttons.push(createActionSheetButton('folder.publish', this.store.i18n.view_publish(), this.imgixBaseUrl, 'folder-open'));
     }
-    if (canEdit) {
+    if (canEdit && !this.writeLocked()) {
       actionSheetOptions.buttons.push(createActionSheetButton('folder.edit', this.store.i18n.folder_edit(), this.imgixBaseUrl, 'edit'));
       actionSheetOptions.buttons.push(createActionSheetButton('folder.delete', this.store.i18n.folder_delete(), this.imgixBaseUrl, 'trash'));
+    }
+    // not for kiosk devices: shared tablets keep no personal offline copy (spec 1.237 §8)
+    if (this.offlineEnabled() && !hasRole('kiosk', this.currentUser())) {
+      const pinned = this.offlineKeys().has(folder.okey);
+      actionSheetOptions.buttons.push(pinned
+        ? createActionSheetButton('folder.offlineUnpin', this.store.i18n.offline_unpin(), this.imgixBaseUrl, 'checkmark')
+        : createActionSheetButton('folder.offlinePin', this.store.i18n.offline_pin(), this.imgixBaseUrl, 'download'));
     }
     actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
     const actionSheet = await this.actionSheetController.create(actionSheetOptions);
@@ -806,6 +924,8 @@ export class DocumentList {
     const { data } = await actionSheet.onDidDismiss();
     if (!data) return;
     switch (data.action) {
+      case 'folder.offlinePin': await this.pinOffline(folder); break;
+      case 'folder.offlineUnpin': await this.offlineFolders.unpin(folder.okey); break;
       case 'folder.open': this.onSubfolderClick(folder.okey); break;
       case 'folder.link': await this.copyFolderLink(folder); break;
       case 'folder.publish': await this.fileViewService.publish(folder, this.viewConfig()); break;
@@ -814,13 +934,40 @@ export class DocumentList {
     }
   }
 
+  /** «Offline verfügbar machen»: the size check first (refuse / confirm), then the download (spec 1.237 §3) */
+  private async pinOffline(folder: FolderModel): Promise<void> {
+    const i18n = this.store.i18n;
+    const estimate = await this.offlineFolders.estimate(folder.okey);
+    const size = fileSizeUnit(estimate.bytes, 1);
+    if (estimate.verdict === 'refuse') {
+      await notify(this.alertController, '', fill(i18n.offline_refuse(), { size }), i18n.ok());
+      return;
+    }
+    if (estimate.verdict === 'confirm'
+      && !await confirm(this.alertController, fill(i18n.offline_confirm(), { size, files: estimate.files }), i18n.ok(), i18n.cancel(), true)) return;
+    await this.offlineFolders.pin(folder.okey);
+  }
+
+  /** the marker of a file row: stored, waiting to be downloaded, or never stored (spec 1.237 §3, §5) */
+  protected offlineState(doc: DocumentModel | OfflineDocumentModel): '' | 'stored' | 'pending' | 'onlineOnly' {
+    if (!this.offlineEnabled()) return '';
+    if (this.offlineFolders.entry(doc.okey)) return 'stored';
+    if (!(doc.folderKeys ?? []).some(k => this.offlineScope().has(k))) return '';
+    return offlineTarget(doc as DocumentModel) ? 'pending' : 'onlineOnly';
+  }
+
+  private formatSyncedAt(iso: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
   /**
    * Fills the ActionSheet with all possible actions, considering the user permissions.
    * @param document
    */
   private addActionSheetButtons(actionSheetOptions: ActionSheetOptions, document: DocumentModel): void {
     const folder = this.currentFolder();
-    if (canEditDocument(document, folder, this.currentUser(), this.groupAdmin())) {
+    if (canEditDocument(document, folder, this.currentUser(), this.groupAdmin()) && !this.writeLocked()) {
       actionSheetOptions.buttons.push(createActionSheetButton('document.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit'));
       actionSheetOptions.buttons.push(createActionSheetButton('document.update', this.store.i18n.upload_new(), this.imgixBaseUrl, 'upload'));
       // raster → SVG is the only conversion offered today, so only JPG/PNG can be vectorized
@@ -835,7 +982,7 @@ export class DocumentList {
     actionSheetOptions.buttons.push(createActionSheetButton('document.download', this.store.i18n.download(), this.imgixBaseUrl, 'download'));
     actionSheetOptions.buttons.push(createActionSheetButton('document.share', this.store.i18n.share(), this.imgixBaseUrl, 'share'));
     actionSheetOptions.buttons.push(createActionSheetButton('document.showRevisions', this.store.i18n.revisions(), this.imgixBaseUrl, 'timeline'));
-    if (canDeleteDocument(document, folder, this.currentUser(), this.groupAdmin())) {
+    if (canDeleteDocument(document, folder, this.currentUser(), this.groupAdmin()) && !this.writeLocked()) {
       actionSheetOptions.buttons.push(createActionSheetButton('document.delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
     }
     actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));

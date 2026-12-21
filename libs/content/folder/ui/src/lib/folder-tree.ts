@@ -20,6 +20,7 @@ import { FolderTreeRow, initiallyCollapsed, visibleTreeRows } from '@okr/content
     ion-icon { font-size: 18px; margin-inline-end: 8px; }
     ion-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .chevron { font-size: 16px; margin-inline-end: 2px; cursor: pointer; flex: 0 0 auto; }
+    .offline-marker { font-size: 16px; margin-inline-end: 0; margin-inline-start: 4px; color: var(--ion-color-success); }
     .chevron-space { display: inline-block; width: 18px; flex: 0 0 auto; }
   `],
   template: `
@@ -44,6 +45,10 @@ import { FolderTreeRow, initiallyCollapsed, visibleTreeRows } from '@okr/content
           }
           <ion-icon src="{{ 'folder' | svgIcon }}" />
           <ion-label>{{ row.folder.title || row.folder.name }}</ion-label>
+          @if(offlineKeys().has(row.folder.okey)) {
+            <!-- available offline (spec 1.237) -->
+            <ion-icon class="offline-marker" slot="end" src="{{ 'checkmark' | svgIcon }}" />
+          }
         </ion-item>
       }
     </ion-list>
@@ -60,6 +65,8 @@ export class FolderTree {
   /** aria labels of the chevrons, translated by the host */
   public readonly expandLabel = input('');
   public readonly collapseLabel = input('');
+  /** okeys of the folders kept available offline (spec 1.237): they show a marker */
+  public readonly offlineKeys = input<ReadonlySet<string>>(new Set());
   public readonly folderSelected = output<string>();
 
   /**
