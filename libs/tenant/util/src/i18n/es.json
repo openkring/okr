@@ -263,6 +263,18 @@
     },
     "kringdog": {
       "label": "KringDog"
+    },
+    "swot": {
+      "label": "Análisis DAFO"
+    },
+    "pestel": {
+      "label": "Análisis PESTEL"
+    },
+    "bmc": {
+      "label": "Business Model Canvas"
+    },
+    "eisenhower": {
+      "label": "Matriz de Eisenhower"
     }
   },
   "picker": {

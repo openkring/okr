@@ -2812,7 +2812,9 @@ const instruments: FeatureBlock = {
   // So this is genuinely `menu: []`, not an oversight. CONSEQUENCE, reported and deliberately
   // not invented around: both list routes take a `:contextMenuName` segment and `WhiteboardList`
   // renders `<okr-menu [menuName]="contextMenuName()">` from it, so until someone authors those
-  // docs the screens have no add/export action and are reachable only by typing a URL. Authoring
+  // docs the screens have no add/export action and are reachable only by typing a URL.
+  // (Since 2026-12-21 the four instrument lists are reached through their own blocks' rows —
+  // `swot`, `pestel`, `bmc`, `eisenhower` below; the whiteboard still has none.) Authoring
   // them is a data change (and the values would be guesses); cataloguing invented docs would
   // seed them into all 16 tenants.
   //
@@ -2847,6 +2849,80 @@ const instruments: FeatureBlock = {
       },
     ]),
   ],
+};
+
+/**
+ * THE FOUR GRID INSTRUMENTS, ONE BLOCK EACH (owner ruling 2026-12-21, spec 2.24) — SWOT,
+ * PESTEL, Business Model Canvas, Eisenhower-Matrix. Each one is installable on its own and puts
+ * one row into the «Tools» accordion (`tools-menu`), next to Rechner, Lupe and Übersetzer.
+ *
+ * This narrows the 2026-11-01 ruling «tools stay inside the `instruments` block» for these four
+ * only: Rechner, Lupe and Übersetzer stay in `instruments`. Same shape as the per-game split:
+ * `instruments` is the umbrella (it keeps the `instruments` + `whiteboards` collections, the
+ * board route `/instruments/board/:key` and the whiteboard), and every instrument block has
+ * `dependsOn: ['instruments']`, so ticking one closes the umbrella over.
+ *
+ * ONE COLLECTION, FOUR BLOCKS. All four types live in the one `instruments` collection,
+ * discriminated by `type` (`InstrumentType`), so `collections: []` here — the collection is the
+ * umbrella's. Each block owns its list route `/instruments/<type>/:contextMenuName` in
+ * `FEATURE_ROUTES` (the generic `:listId` list route is gone), so a type that is switched off is
+ * unreachable by url as well, not only hidden from the menu.
+ *
+ * `roleNeeded: 'privileged'` matches the list route's `isPrivilegedGuard`; a row a member could
+ * see would open a screen that refuses them. The `:contextMenuName` segment is `none`:
+ * `InstrumentList` renders no `<okr-menu>` (it adds through its own FAB), so the segment only
+ * satisfies the route shape. Deliberately not a `c-*` name — that would claim a context menu
+ * the catalogue does not declare (the context-wrapper coverage spec refuses it).
+ */
+function instrumentRow(type: 'swot' | 'pestel' | 'bmc' | 'eisenhower', icon: string): MenuSpec {
+  return {
+    key: `instrument-${type}`, name: `instrument-${type}`, url: `/instruments/${type}/none`,
+    action: 'navigate', roleNeeded: 'privileged', icon, label: `@item.instrument-${type}`,
+  };
+}
+
+const swot: FeatureBlock = {
+  id: 'swot',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.swot.label',
+  icon: 'grid',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: [],
+  menu: [toolsMenuParent([instrumentRow('swot', 'grid')])],
+};
+
+const pestel: FeatureBlock = {
+  id: 'pestel',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.pestel.label',
+  icon: 'globe',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: [],
+  menu: [toolsMenuParent([instrumentRow('pestel', 'globe')])],
+};
+
+const bmc: FeatureBlock = {
+  id: 'bmc',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.bmc.label',
+  icon: 'company',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: [],
+  menu: [toolsMenuParent([instrumentRow('bmc', 'company')])],
+};
+
+const eisenhower: FeatureBlock = {
+  id: 'eisenhower',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.eisenhower.label',
+  icon: 'time',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: [],
+  menu: [toolsMenuParent([instrumentRow('eisenhower', 'time')])],
 };
 
 /**
@@ -4042,7 +4118,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

@@ -864,7 +864,11 @@
     "uhu-profile": "Mi perfil de ayuda",
     "uhu-moderation": "Moderación UHU",
     "game-schieber": "Schieber",
-    "game-kringdog": "KringDog"
+    "game-kringdog": "KringDog",
+    "instrument-swot": "Análisis DAFO",
+    "instrument-pestel": "Análisis PESTEL",
+    "instrument-bmc": "Business Model Canvas",
+    "instrument-eisenhower": "Matriz de Eisenhower"
   },
   "ownership": {
     "fork_confirm": "«{name}» pertenece al catálogo de funciones ({blocks}).\n\nAl guardar se crea una copia propia del inquilino «{forkKey}» y se desvincula este inquilino del original compartido. Las futuras correcciones del catálogo (URL, acción, rol) ya no llegarán a esta entrada.\n\n¿Guardar de todos modos?",

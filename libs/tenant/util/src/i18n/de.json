@@ -263,6 +263,18 @@
     },
     "kringdog": {
       "label": "KringDog"
+    },
+    "swot": {
+      "label": "SWOT-Analyse"
+    },
+    "pestel": {
+      "label": "PESTEL-Analyse"
+    },
+    "bmc": {
+      "label": "Business Model Canvas"
+    },
+    "eisenhower": {
+      "label": "Eisenhower-Matrix"
     }
   },
   "picker": {

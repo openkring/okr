@@ -1422,6 +1422,9 @@ const task: BlockRoutes = {
  * `calculator` (`libs/instruments/calculator`, spec 1.81) is the third path; no menu doc yet.
  * `lupe` (`libs/instruments/lupe`, idea 2.125) is the fourth — same shape as `calculator`.
  * `translator` (`libs/instruments/translator`, idea 2.126) is the fifth — same shape again.
+ *
+ * The instrument LIST route moved out on 2026-12-21: each of `swot`, `pestel`, `bmc`,
+ * `eisenhower` owns its own `instruments/<type>/:contextMenuName` (see `instrumentListRoute`).
  */
 const instruments: BlockRoutes = {
   id: 'instruments',
@@ -1439,7 +1442,6 @@ const instruments: BlockRoutes = {
       canActivate: [isAuthenticatedGuard],
       children: [
         { path: 'board/:instrumentKey', canActivate: [isPrivilegedGuard], loadComponent: () => import('@okr/instruments-feature').then(m => m.InstrumentPage), data: { color: 'secondary' } },
-        { path: ':listId/:contextMenuName', canActivate: [isPrivilegedGuard], loadComponent: () => import('@okr/instruments-feature').then(m => m.InstrumentList), data: { color: 'secondary' } },
       ],
     },
     {
@@ -1465,6 +1467,29 @@ const instruments: BlockRoutes = {
     },
   ],
 };
+
+/**
+ * The four grid instruments, one block each since 2026-12-21 (see the `swot` block comment in
+ * `feature-blocks.ts`). Each owns its own list path, so a type that is switched off is
+ * unreachable by url too. The list reads its type from `data.listId` (component input
+ * binding), exactly what the old shared `instruments/:listId/:contextMenuName` child fed it.
+ * The board `instruments/board/:instrumentKey` stays with the `instruments` umbrella.
+ */
+function instrumentListRoute(id: 'swot' | 'pestel' | 'bmc' | 'eisenhower'): BlockRoutes {
+  return {
+    id,
+    routes: (): Route[] => [{
+      path: `instruments/${id}/:contextMenuName`,
+      canActivate: [isAuthenticatedGuard, isPrivilegedGuard],
+      loadComponent: () => import('@okr/instruments-feature').then(m => m.InstrumentList),
+      data: { color: 'secondary', listId: id },
+    }],
+  };
+}
+const swot = instrumentListRoute('swot');
+const pestel = instrumentListRoute('pestel');
+const bmc = instrumentListRoute('bmc');
+const eisenhower = instrumentListRoute('eisenhower');
 
 /**
  * The `games` domain, one route entry per block since the 2026-09-27 per-game split — see the
@@ -2174,7 +2199,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,
