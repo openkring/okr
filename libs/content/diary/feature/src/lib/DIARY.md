@@ -57,6 +57,22 @@ included. `DiaryService.list` therefore filters on `authorKey` alone server-side
 `isArchived`/tenant in memory: a second `where` clause would demand a composite index for a
 collection that only ever holds one person's own entries.
 
+## Export to Drive (spec 1.34 Teilprojekt 4)
+
+The app is the master; the Drive archive's md files are an export. The Cloud Function trigger
+`onDiaryDocWritten` (`apps/functions/src/diary/export-diary.ts`) writes a **day** entry of the archive
+owner into `archive/202x/yyyy/MM/<day>/` on every save that changes an exported field:
+
+- an app entry gets a new file `yyyyMMdddiary<Title>.md` (`toDiaryFile`); the day folder is created when
+  missing and its id written back to `driveFolderId`;
+- an archive file gets only the changed parts (`changedExportParts` + `mergeDiaryFile`): nav line,
+  `## Bilder`, the `*Original:*` footer and unknown frontmatter keys stay byte for byte.
+
+It never touches Drive for: a delete, an archive, an aggregate (`scope` month/year), another author,
+or a write of `albumKeys`/`index`/`media`/`driveFolderId` only. Two diary files in one folder, or two
+candidate day folders, are skipped and logged, never guessed. Entries from before the trigger are
+caught up per year with the owner-only callable `exportDiaryBacklog({ year, dryRun })`.
+
 ## Alben
 
 Albums (spec 1.114) give a quick way into the diary by person, location, event, trip, tag and date.
