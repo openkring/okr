@@ -10,12 +10,12 @@ import { ENV } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { MapView, RouteLegIcon, RouteMap, RouteOverlay, RoutePin, RoutePlanStop } from '@okr/shared-ui';
-import { FootprintEditModal, JournalPlanEditModal } from '@okr/travel-journal-ui';
+import { FootprintEditModal, JournalPlanEditModal, openJournalIceberg } from '@okr/travel-journal-ui';
 import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
 import {
   FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf, legIconsOf, transportIconOf, FlyStop, iconImageSrc,
-  isVideoImage, BYU_ICEBERGS_ATTRIBUTION, sectionImageKeys, GuestLayout, guestLayoutOf, journalLayoutKey, nextGuestLayout,
+  isVideoImage, USNIC_ICEBERGS_ATTRIBUTION, sectionImageKeys, GuestLayout, guestLayoutOf, journalLayoutKey, nextGuestLayout,
 } from '@okr/travel-journal-util';
 import { Browser } from '@capacitor/browser';
 
@@ -113,7 +113,7 @@ function layoutStorage(): Storage | undefined {
           <okr-route-map [route]="map().route" [pins]="pins()" [selectedKey]="selectedKey()" [places]="places()"
             [baseLayers]="baseLayers()" [selectedBaseId]="selectedBaseId()" (selectedBaseIdChange)="selectBaseLayer($event)"
             [layerSwitchLabel]="store.i18n.layer_switch()" [googleAttribution]="googleAttribution()"
-            [overlays]="overlays()" (overlayToggled)="store.toggleIcebergs()"
+            [overlays]="overlays()" (overlayToggled)="store.toggleIcebergs()" (markerClicked)="openIceberg($event)"
             [planBehind]="planMap().behind" [planAhead]="planMap().ahead" [planStops]="planMap().stops" [legIcons]="legIcons()"
             (pinClicked)="openFootprint($event)" (viewChanged)="view.set($event)" (googleTileError)="store.renewGoogle($event)" />
         </div>
@@ -180,13 +180,13 @@ export class JournalOverviewPage {
   protected readonly googleAttribution = googleAttributionOf(this.selectedGoogleType, this.view,
     (bbox, zoom, type) => this.store.googleAttribution(bbox, zoom, type));
   protected readonly places = computed(() => this.store.mapPlacesFor(this.journalKey()));
-  /** «Eisberge» (spec 2.122): BYU's current positions, each labelled with the day it was last observed. */
+  /** «Eisberge» (spec 2.122): the tenant's iceberg resources at their latest position; a tap opens the iceberg. */
   protected readonly overlays = computed<RouteOverlay[]>(() => {
     const seen = this.store.i18n.iceberg_seen();
     return [{
-      id: 'icebergs', label: this.store.i18n.layer_icebergs(), on: this.store.icebergsOn(), attribution: BYU_ICEBERGS_ATTRIBUTION,
+      id: 'icebergs', label: this.store.i18n.layer_icebergs(), on: this.store.icebergsOn(), attribution: USNIC_ICEBERGS_ATTRIBUTION,
       markers: (this.store.icebergs()?.icebergs ?? []).map((i) => ({
-        lat: i.lat, lng: i.lng, label: i.name,
+        key: i.key, lat: i.lat, lng: i.lng, label: i.name,
         detail: fill(seen, { date: convertDateFormatToString(i.seenAt, DateFormat.StoreDate, DateFormat.ViewDate, false) }),
       })),
     }];
@@ -297,6 +297,12 @@ export class JournalOverviewPage {
 
   protected selectBaseLayer(id: string | undefined): void {
     if (id) this.store.selectBaseLayer(id);
+  }
+
+  /** An iceberg marker was tapped: its data, picture and track. */
+  protected openIceberg(key: string): Promise<void> {
+    const iceberg = this.store.icebergs()?.icebergs.find((i) => i.key === key);
+    return iceberg ? openJournalIceberg(this.modalController, iceberg, this.baseLayers()) : Promise.resolve();
   }
 
   protected info(): Promise<void> {

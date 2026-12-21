@@ -204,7 +204,18 @@
     "layer_switch": "Karte wählen",
     "layer_icebergs": "Eisberge",
     "iceberg_seen": "zuletzt gesehen am {date}",
-    "no_position": "Dieser Footprint hat noch keinen Ort."
+    "no_position": "Dieser Footprint hat noch keinen Ort.",
+    "iceberg_first_seen": "Erstmals erfasst",
+    "iceberg_last_update": "Letzte Meldung",
+    "iceberg_length": "Länge",
+    "iceberg_width": "Breite",
+    "iceberg_area": "Fläche",
+    "iceberg_position": "Aktuelle Position",
+    "iceberg_source": "Quelle",
+    "iceberg_unknown": "unbekannt",
+    "iceberg_no_photo": "Für diesen Eisberg gibt es kein Bild.",
+    "iceberg_route": "Reiseroute",
+    "iceberg_route_hint": "{count} Positionen seit {date}. Tippe auf einen Punkt, um sein Datum zu sehen."
   },
   "reactions": {
     "comment_write": "Kommentar schreiben",

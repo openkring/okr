@@ -42,7 +42,7 @@ import { getStorage } from 'firebase-admin/storage';
 
 import { ResourceCollection, ResourceModel } from '@okr/shared-models';
 import {
-  buildIcebergs, ICEBERG_TYPE, type IcebergResource, type NicSnapshot, parseArchiveList, parseNicCsv, prdToStoreDate,
+  buildIcebergs, ICEBERG_AREA_KEY, ICEBERG_TYPE, type IcebergResource, type NicSnapshot, parseArchiveList, parseNicCsv, prdToStoreDate,
 } from './import-icebergs.logic';
 
 const USNIC = 'https://usicecenter.gov';
@@ -107,6 +107,12 @@ async function loadSnapshots(prds: string[]): Promise<NicSnapshot[]> {
   return snapshots;
 }
 
+/** `data` with the USNIC area set (other entries kept); no entry when USNIC gives no area. */
+function areaData(data: unknown, areaKm2: number): { key: string; value: unknown }[] {
+  const others = (Array.isArray(data) ? data : []).filter((p) => p?.key !== ICEBERG_AREA_KEY);
+  return areaKm2 > 0 ? [...others, { key: ICEBERG_AREA_KEY, value: areaKm2 }] : others;
+}
+
 /** A complete new resource document (no okey: that is the document id). */
 function newIcebergDoc(berg: IcebergResource, index: string): Record<string, unknown> {
   const defaults: Record<string, unknown> = { ...new ResourceModel(tenantId) };
@@ -122,6 +128,7 @@ function newIcebergDoc(berg: IcebergResource, index: string): Record<string, unk
     width: berg.widthKm,
     imageUrl: berg.imagePath,
     positions: berg.positions,
+    data: areaData([], berg.areaKm2),
     index,
   };
 }
@@ -147,7 +154,7 @@ async function main() {
     }
     const index = `n:${berg.name} t:${ICEBERG_TYPE}`;
     const first = berg.positions[0]?.at ?? '-';
-    console.log(`  ${exists ? 'update' : 'create'} ${berg.okey.padEnd(14)} ${String(berg.lengthKm).padStart(5)} × ${String(berg.widthKm).padEnd(5)} km · ${String(berg.positions.length).padStart(3)} positions since ${first}`);
+    console.log(`  ${exists ? 'update' : 'create'} ${berg.okey.padEnd(14)} ${String(berg.lengthKm).padStart(5)} × ${String(berg.widthKm).padEnd(5)} km · ${String(berg.areaKm2).padStart(6)} km² · ${String(berg.positions.length).padStart(3)} positions since ${first}`);
     if (!apply) continue;
 
     // USNIC has no picture for some icebergs (e.g. a new one): 404 → no upload, imageUrl stays as it is ('' when new)
@@ -165,7 +172,7 @@ async function main() {
 
     if (exists) {
       await ref.update({
-        length: berg.lengthKm, width: berg.widthKm, positions: berg.positions, index, ...(hasImage ? { imageUrl: berg.imagePath } : {}),
+        length: berg.lengthKm, width: berg.widthKm, positions: berg.positions, data: areaData(snap.get('data'), berg.areaKm2), index, ...(hasImage ? { imageUrl: berg.imagePath } : {}),
       });
     } else {
       await ref.set({ ...newIcebergDoc(berg, index), imageUrl: hasImage ? berg.imagePath : '' });

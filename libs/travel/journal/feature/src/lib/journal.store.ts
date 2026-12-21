@@ -245,13 +245,13 @@ export const JournalStore = signalStore(
     let webPersonKey = '';
     let pending: JournalChange[] = []; // browser: records written here that no snapshot has confirmed yet
     /**
-     * The current iceberg positions from `getIcebergs` (shared 60-day cache, spec 2.122). Offline or on failure the
+     * The tenant's iceberg resources from `getIcebergs` (USNIC import, spec 2.122). Offline or on failure the
      * snapshot this device stored last stays — the layer shows it with its observation dates, or nothing without one.
      */
     async function loadIcebergs(): Promise<void> {
       if (!store.online()) return;
       try {
-        const res = await store.icebergService.fetch();
+        const res = await store.icebergService.fetch(store.appStore.tenantId());
         patchState(store, { icebergs: { revisedAt: res.revisedAt, icebergs: res.icebergs } });
       } catch (err: unknown) {
         console.warn('JournalStore.loadIcebergs: keeping the stored snapshot', err);

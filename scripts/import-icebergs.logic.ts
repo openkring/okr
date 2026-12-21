@@ -11,6 +11,8 @@ export interface NicRow {
   name: string;
   lengthNm: number;
   widthNm: number;
+  /** «Area (sqKM)», measured by USNIC (not length × width); 0 in older files without areas. */
+  areaKm2: number;
   lat: number;
   lng: number;
   date: string;
@@ -28,12 +30,15 @@ export interface IcebergResource {
   name: string;
   lengthKm: number;
   widthKm: number;
+  areaKm2: number;
   imagePath: string;
   positions: ResourcePosition[];
 }
 
 export const NM_TO_KM = 1.852;
 export const ICEBERG_TYPE = 'iceberg';
+/** Key of the USNIC area in `ResourceModel.data` (km², a number): ResourceModel has no area field. */
+export const ICEBERG_AREA_KEY = 'areaKm2';
 
 /** Nautical miles to kilometres, rounded to 0.1 km (the source gives whole nautical miles). */
 export function nmToKm(nm: number): number {
@@ -113,6 +118,7 @@ export function parseNicCsv(text: string, fileDate: string): NicRow[] {
   const header = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
   const col = (prefix: string) => header.findIndex((h) => h.startsWith(prefix));
   const iName = col('iceberg'), iLen = col('length'), iWid = col('width'), iLat = col('latitude'), iLng = col('longitude'), iUpd = col('last update');
+  const iArea = col('area (sqkm)');
   if (iName < 0 || iLat < 0 || iLng < 0) return [];
   const rows: NicRow[] = [];
   for (const line of lines.slice(1)) {
@@ -125,6 +131,7 @@ export function parseNicCsv(text: string, fileDate: string): NicRow[] {
       name,
       lengthNm: iLen >= 0 ? Number(cells[iLen]) || 0 : 0,
       widthNm: iWid >= 0 ? Number(cells[iWid]) || 0 : 0,
+      areaKm2: iArea >= 0 ? Number(cells[iArea]) || 0 : 0,
       lat,
       lng,
       date: (iUpd >= 0 ? usDateToStoreDate(cells[iUpd] ?? '') : '') || fileDate,
@@ -158,6 +165,7 @@ export function buildIcebergs(snapshots: NicSnapshot[], tenantId: string): Icebe
       name: row.name,
       lengthKm: nmToKm(row.lengthNm),
       widthKm: nmToKm(row.widthNm),
+      areaKm2: Math.round(row.areaKm2 * 10) / 10,
       imagePath: icebergImagePath(tenantId, row.name),
       positions: [...(tracks.get(row.name)?.values() ?? [])].sort((a, b) => a.at.localeCompare(b.at)),
     }));

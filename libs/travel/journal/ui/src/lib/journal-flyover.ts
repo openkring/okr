@@ -20,6 +20,8 @@ import { addMapLibreStylesheet, loadMapLibre, rasterStyle, replaceRasterLayers }
  */
 /** A base layer the flyover offers: raster tiles only. */
 export interface FlyoverLayer { id: string; label: string; sources: JournalTileSource[] }
+/** A tappable point above the map (embedded, e.g. an iceberg, spec 2.122): a diamond with its label. */
+export interface FlyoverMarker { key: string; lat: number; lng: number; label: string }
 
 /** The trip plan on an embedded flyover (1.234), positions as [lng, lat]. */
 export interface FlyoverPlan {
@@ -92,6 +94,11 @@ function legZoom(path: [number, number][]): number {
     .okr-flyover-plan-stop { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; background: rgba(11,29,51,.55);
       box-shadow: 0 1px 3px rgba(0,0,0,.6); cursor: pointer; }
     .okr-flyover-plan-stop.skipped { opacity: .45; }
+    .okr-flyover-marker { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+    .okr-flyover-marker::before { content: ''; width: 10px; height: 10px; transform: rotate(45deg); border: 2px solid #1d4e89;
+      background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.6); }
+    .okr-flyover-marker span { font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #1d4e89, 0 0 2px #000; }
+    .okr-flyover-marker:focus-visible { outline: 3px solid #ff7a3d; outline-offset: 2px; }
     .okr-flyover-plan-stop:focus-visible { outline: 3px solid #ff7a3d; outline-offset: 2px; }
     okr-journal-flyover .okr-flyover-layer { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%;
       border: 0; background: rgba(255,255,255,.92); color: #10253d; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.35);
@@ -140,6 +147,10 @@ export class JournalFlyover {
 
   /** A footprint thumbnail was tapped (its key); embedded only. */
   public readonly stopClicked = output<string>();
+  /** Embedded: tappable points above the route (e.g. icebergs), drawn once the map is loaded and redrawn on change. */
+  public readonly markers = input<FlyoverMarker[]>([]);
+  /** A marker was tapped (its key); embedded only. */
+  public readonly markerClicked = output<string>();
   /** A stop of the plan was tapped (its key); embedded only. */
   public readonly planStopClicked = output<string>();
   /** The layer button was tapped; the page shows its layer panel. */
@@ -166,6 +177,7 @@ export class JournalFlyover {
   private finished = false;
   private readonly pinned = new Set<string>();
   private flyMarker?: MapLibre.Marker;
+  private overlayMarkers: MapLibre.Marker[] = [];
 
   public constructor() {
     afterNextRender(() => void this.start());
@@ -173,6 +185,11 @@ export class JournalFlyover {
     effect(() => {
       this.layer();
       untracked(() => this.showLayer());
+    });
+    // the page's markers (embedded): as soon as the style is loaded, then on every change
+    effect(() => {
+      this.markers();
+      untracked(() => this.showMarkers());
     });
     // the page resized the map (after its height transition): fit it to the new size
     effect(() => {
@@ -326,6 +343,7 @@ export class JournalFlyover {
       if (!flight) this.addRoute(map);
       this.styleLoaded = true;
       this.showLayer();
+      this.showMarkers();
       if (!flight) this.finish(map, lib, 0);
       else this.applyMode(this.mode());
       void flight;
@@ -359,6 +377,27 @@ export class JournalFlyover {
       this.clickable(el, stop.label, () => this.planStopClicked.emit(stop.key));
       new lib.Marker({ element: el }).setLngLat([stop.lng, stop.lat]).addTo(map);
     }
+  }
+
+  /** The page's markers, replacing the ones drawn before. */
+  private showMarkers(): void {
+    const map = this.map;
+    const lib = this.lib;
+    if (!map || !lib || !this.styleLoaded || !this.embedded()) return;
+    for (const m of this.overlayMarkers) m.remove();
+    this.overlayMarkers = this.markers().map((m) => {
+      const el = document.createElement('div');
+      el.className = 'okr-flyover-marker';
+      const label = document.createElement('span');
+      label.textContent = m.label;
+      el.appendChild(label);
+      this.clickable(el, m.label, () => {
+        this.interrupt();
+        this.markerClicked.emit(m.key);
+      });
+      // anchored at the diamond, the label to its right
+      return new lib.Marker({ element: el, anchor: 'left', offset: [-7, 0] }).setLngLat([m.lng, m.lat]).addTo(map);
+    });
   }
 
   /** A marker the guest can tap or reach with the keyboard. */

@@ -50,7 +50,7 @@ test('archive list: unique prd ids in page order', () => {
 test('parses the current format (BOM, CRLF, area columns)', () => {
   const rows = parseNicCsv(NEW_CSV, '20261218');
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], { name: 'A81', lengthNm: 28, widthNm: 25, lat: -52.65, lng: -37.39, date: '20261218' });
+  assert.deepEqual(rows[0], { name: 'A81', lengthNm: 28, widthNm: 25, areaKm2: 1151.47, lat: -52.65, lng: -37.39, date: '20261218' });
 });
 
 test('parses the old format (Remarks, CR-only lines) and drops empty rows', () => {
@@ -80,6 +80,7 @@ test('only icebergs of the newest snapshot; track ascending, one point per day',
   assert.equal(d15a.okey, 'iceberg-d15a');
   assert.equal(d15a.lengthKm, 94.5, 'size from the newest file: 51 NM');
   assert.equal(d15a.widthKm, 40.7, '22 NM, not the older 24');
+  assert.equal(icebergs[0].areaKm2, 1151.5, 'the measured USNIC area, rounded to 0.1 km²');
   assert.deepEqual(d15a.positions, [
     { at: '20221014', lat: -66.63, lng: 81.9 },
     { at: '20261218', lat: -66.63, lng: 81.92 },
