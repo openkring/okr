@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { judgeWeatherPlace, withWeatherTag } from './add-weather-place';
+import { hasRoomFor, judgeWeatherPlace, withWeatherTag } from './add-weather-place';
 
 const place = { okey: 'k', name: 'Ufenau', latitude: 47.21, longitude: 8.78, tags: '', tenants: ['bka'], isArchived: false };
 
@@ -12,7 +12,7 @@ describe('judgeWeatherPlace', () => {
     expect(judgeWeatherPlace({ ...place, tags: 'x,@tag.weather' }, 'bka')).toEqual({ ok: true, addTag: false });
   });
   it('accepts a shared place, but tags it only while it has no other tags', () => {
-    expect(judgeWeatherPlace({ ...place, tenants: ['system'] }, 'bka')).toEqual({ ok: true, addTag: true });
+    expect(judgeWeatherPlace({ ...place, tenants: ['system'] }, 'bka')).toEqual({ ok: true, addTag: false });
     expect(judgeWeatherPlace({ ...place, tenants: ['system'], tags: '@tag.harbour' }, 'bka')).toEqual({ ok: true, addTag: false });
   });
   it('refuses a missing or archived place', () => {
@@ -37,5 +37,18 @@ describe('withWeatherTag', () => {
     expect(withWeatherTag('')).toBe('@tag.weather');
     expect(withWeatherTag('a, b')).toBe('a,b,@tag.weather');
     expect(withWeatherTag('a,@tag.weather')).toBe('a,@tag.weather');
+  });
+});
+
+describe('hasRoomFor', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => `p${i}`);
+  it('takes a key already on the list or one that fits', () => {
+    expect(hasRoomFor(undefined, 'a')).toBe(true);
+    expect(hasRoomFor(ten.slice(0, 9), 'a')).toBe(true);
+    expect(hasRoomFor(ten, 'p3')).toBe(true);
+  });
+  it('refuses a new key on a full list', () => {
+    expect(hasRoomFor(ten, 'a')).toBe(false);
+    expect(hasRoomFor([...ten, 42], 'a')).toBe(false);
   });
 });

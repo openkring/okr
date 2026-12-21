@@ -2,11 +2,15 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { checkAppCheckToken, isRegisterLocation } from '@okr/shared-util-functions';
+import { AppConfigCollection, FeatureRolloutCollection } from '@okr/shared-models';
+import { effectiveFeatures, FEATURE_BLOCKS, type FeatureRollout } from '@okr/tenant-util';
+import { MAX_WEATHER_PLACES } from '@okr/weather-util';
 
 import { onSecureCall } from '../_shared/secure-call';
 import { fetchLocationForecast } from './fetch-weather';
 import { LocationDoc, WEATHER_TAG, hasWeatherTag, hoursSince } from './weather.util';
 import { toStoreDate } from '../srv/zurich-time';
+import { checkRateLimit } from '../publicApi/rateLimit';
 
 export interface AddWeatherPlaceRequest {
   locationKey: string;
@@ -17,6 +21,15 @@ export type AddWeatherPlaceResult = { status: 'fetched' | 'fresh' | 'failed' };
 
 /** A forecast younger than this is not fetched again: a place added twice costs one request. */
 export const FRESH_HOURS = 0.25;
+
+/** Calls per user and window: «Orte ändern» adds one place per tap, ten at most. */
+export const ADD_PLACE_WINDOW = { limit: 20, windowMs: 60 * 60_000 };
+
+/** Whether this key may still go on a list of `keys` (pure): already on it, or the list has room. */
+export function hasRoomFor(keys: unknown, key: string): boolean {
+  const list = Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string') : [];
+  return list.includes(key) || list.length < MAX_WEATHER_PLACES;
+}
 
 export type WeatherPlaceVerdict =
   | { ok: true; addTag: boolean }
@@ -39,10 +52,9 @@ export function judgeWeatherPlace(
   if (!Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) {
     return { ok: false, code: 'failed-precondition', reason: 'location without coordinates' };
   }
-  // A shared place is found by the scheduler only when the weather tag is its ONLY tag (`tags == WEATHER_TAG`), and its
-  // other tags belong to every tenant: such a place is fetched once now but not re-tagged.
-  const own = tenants.includes(callerTenantId);
-  const addTag = !hasWeatherTag(location.tags) && (own || !(location.tags ?? '').trim());
+  // Only the tenant's own places are tagged for the scheduled fetch. A shared `system` place belongs to every
+  // tenant: one member's request must not add it to the nightly fetch for good, so it is fetched once now.
+  const addTag = tenants.includes(callerTenantId) && !hasWeatherTag(location.tags);
   return { ok: true, addTag };
 }
 
@@ -70,6 +82,18 @@ export const addWeatherPlace = onSecureCall<AddWeatherPlaceRequest, Promise<AddW
     const db = getFirestore();
     const user = (await db.collection('users').doc(uid).get()).data();
     const callerTenantId = (user?.['tenants'] as string[] | undefined)?.[0] ?? '';
+    if (!callerTenantId) throw new HttpsError('permission-denied', 'no tenant');
+    const [configSnap, rolloutSnap] = await Promise.all([
+      db.collection(AppConfigCollection).doc(callerTenantId).get(), db.collection(FeatureRolloutCollection).get(),
+    ]);
+    const rollouts = rolloutSnap.docs.map((d) => ({ okey: d.id, ...d.data() }) as FeatureRollout);
+    const enabled = effectiveFeatures({ catalogue: FEATURE_BLOCKS, rollouts, tenantId: callerTenantId,
+      enabled: configSnap.get('enabledFeatures') as string[] | undefined });
+    if (!enabled.has('weather')) throw new HttpsError('failed-precondition', 'weather block not enabled');
+    // The client saves the list after this call: the key is either on it already or must fit.
+    if (!hasRoomFor(user?.['weatherLocationKeys'], locationKey)) throw new HttpsError('resource-exhausted', 'place list full');
+    const limit = await checkRateLimit('addWeatherPlace', uid, ADD_PLACE_WINDOW);
+    if (!limit.allowed) throw new HttpsError('resource-exhausted', 'too many places added', { retryAfterMs: limit.retryAfterMs });
     const ref = db.collection('locations').doc(locationKey);
     const data = (await ref.get()).data() as Partial<LocationDoc> | undefined;
     const verdict = judgeWeatherPlace(data, callerTenantId);
