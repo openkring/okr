@@ -3,6 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { firstValueFrom, Observable, of } from 'rxjs';
 
 import { NAME_LENGTH } from '@okr/shared-constants';
@@ -13,7 +14,7 @@ import { chipMatches, debugItemLoaded, debugListLoaded, fileName, getFileHash, g
 import { confirm, AppNavigationService, downloadFile, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
-import { DocumentService } from '@okr/content-document-data-access';
+import { DocumentService, OfflineFolderService } from '@okr/content-document-data-access';
 import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planUpload, uploadSkipMessage } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
 import { canWriteFolderDirectly, FOLDER_I18N_KEYS, FolderI18n, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
@@ -82,7 +83,8 @@ export const DocumentStore = signalStore(
     documentService: inject(DocumentService),
     folderService: inject(FolderService),
     uploadService: inject(UploadService),
-    i18nService: inject(I18nService)
+    i18nService: inject(I18nService),
+    offlineFolders: inject(OfflineFolderService)
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(DOCUMENT_I18N_KEYS),
@@ -661,13 +663,54 @@ export const DocumentStore = signalStore(
         store.appNavigationService.back();
       },
 
+      /**
+       * Open a document from its offline copy when the folder is available offline: PDF and
+       * images in the in-app viewer (PDF on Android goes to the share sheet, its WebView cannot
+       * render PDFs inline), anything else in the share sheet. Returns true when handled here.
+       * Offline without a copy shows a toast. Otherwise the caller falls back to the online path.
+       */
+      async openOffline(document: DocumentModel): Promise<boolean> {
+        if (!store.offlineFolders.enabled()) return false;
+        const entry = store.offlineFolders.entry(document.okey);
+        if (!entry) {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            await showToast(store.toastController, store.i18n.offline_notStored());
+            return true;
+          }
+          return false;
+        }
+        const uri = await store.offlineFolders.localUri(document.okey);
+        if (!uri) return false;
+        const ext = (entry.file.split('.').pop() ?? '').toLowerCase();
+        const kind = ext === 'pdf' ? 'pdf' : ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'svg'].includes(ext) ? 'image' : undefined;
+        if (kind && !(kind === 'pdf' && Capacitor.getPlatform() === 'android')) {
+          const { OfflineDocumentViewerModal } = await import('./offline-document-viewer.modal');
+          const modal = await store.modalController.create({
+            component: OfflineDocumentViewerModal,
+            componentProps: { title: document.title || fileName(document.fullPath), src: Capacitor.convertFileSrc(uri), kind },
+            cssClass: 'modal-fullscreen'
+          });
+          await modal.present();
+          return true;
+        }
+        const { Share } = await import('@capacitor/share');
+        await Share.share({ files: [uri] });
+        return true;
+      },
+
+      async openDocument(document: DocumentModel): Promise<void> {
+        if (await this.openOffline(document)) return;
+        await Browser.open({ url: document.url, windowName: '_blank' });
+      },
+
       async preview(document?: DocumentModel, readOnly = true): Promise<void> {
         if (!document || readOnly) return;
-        await Browser.open({ url: document.url, windowName: '_blank' });
+        await this.openDocument(document);
       },
 
       async download(document?: DocumentModel, readOnly = true): Promise<void> {
         if (!document || readOnly) return;
+        if (await this.openOffline(document)) return;
         window.open(document.url, '_blank');
       },
 
