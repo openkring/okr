@@ -1,1 +1,27 @@
-{}
+{
+  "name": {
+    "label": "Nombre",
+    "helper": "Así aparece el dibujo en la lista.",
+    "required": "Introduce un nombre, por favor.",
+    "tooLong": "El nombre es demasiado largo."
+  },
+  "width": {
+    "label": "Ancho"
+  },
+  "height": {
+    "label": "Alto"
+  },
+  "size": {
+    "tooSmall": "El tamaño debe ser de al menos 100.",
+    "tooLarge": "El tamaño puede ser como máximo 10000."
+  },
+  "roleNeeded": {
+    "label": "¿Quién puede ver el dibujo?",
+    "helper": "Elige el rol mínimo necesario para ver el dibujo."
+  },
+  "editRoleNeeded": {
+    "label": "¿Quién puede editar el dibujo?",
+    "helper": "Elige el rol mínimo necesario para modificar el dibujo."
+  },
+  "notDrawing": "Este archivo no es un dibujo editable."
+}

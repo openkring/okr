@@ -1,1 +1,27 @@
-{}
+{
+  "name": {
+    "label": "Name",
+    "helper": "So heisst die Zeichnung in der Liste.",
+    "required": "Bitte gib einen Namen ein.",
+    "tooLong": "Der Name ist zu lang."
+  },
+  "width": {
+    "label": "Breite"
+  },
+  "height": {
+    "label": "Höhe"
+  },
+  "size": {
+    "tooSmall": "Die Grösse muss mindestens 100 betragen.",
+    "tooLarge": "Die Grösse darf höchstens 10000 betragen."
+  },
+  "roleNeeded": {
+    "label": "Wer darf die Zeichnung ansehen?",
+    "helper": "Wähle die Rolle, die du mindestens brauchst, um die Zeichnung zu sehen."
+  },
+  "editRoleNeeded": {
+    "label": "Wer darf die Zeichnung bearbeiten?",
+    "helper": "Wähle die Rolle, die du mindestens brauchst, um die Zeichnung zu ändern."
+  },
+  "notDrawing": "Diese Datei ist keine bearbeitbare Zeichnung."
+}

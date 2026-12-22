@@ -1,1 +1,5 @@
 export * from './lib/scope';
+export * from './lib/drawing-document';
+export * from './lib/drawing-svg-metadata';
+export * from './lib/drawing.validations';
+export * from './lib/drawing-i18n';

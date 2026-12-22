@@ -1,1 +1,27 @@
-{}
+{
+  "name": {
+    "label": "Nom",
+    "helper": "C'est le nom sous lequel le dessin apparaît dans la liste.",
+    "required": "Saisis un nom, s'il te plaît.",
+    "tooLong": "Le nom est trop long."
+  },
+  "width": {
+    "label": "Largeur"
+  },
+  "height": {
+    "label": "Hauteur"
+  },
+  "size": {
+    "tooSmall": "La taille doit être d'au moins 100.",
+    "tooLarge": "La taille ne peut pas dépasser 10000."
+  },
+  "roleNeeded": {
+    "label": "Qui peut voir le dessin ?",
+    "helper": "Choisis le rôle minimal nécessaire pour voir le dessin."
+  },
+  "editRoleNeeded": {
+    "label": "Qui peut modifier le dessin ?",
+    "helper": "Choisis le rôle minimal nécessaire pour modifier le dessin."
+  },
+  "notDrawing": "Ce fichier n'est pas un dessin modifiable."
+}

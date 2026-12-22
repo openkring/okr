@@ -1,1 +1,27 @@
-{}
+{
+  "name": {
+    "label": "Name",
+    "helper": "This is how the drawing appears in the list.",
+    "required": "Please enter a name.",
+    "tooLong": "The name is too long."
+  },
+  "width": {
+    "label": "Width"
+  },
+  "height": {
+    "label": "Height"
+  },
+  "size": {
+    "tooSmall": "The size must be at least 100.",
+    "tooLarge": "The size can be at most 10000."
+  },
+  "roleNeeded": {
+    "label": "Who can view the drawing?",
+    "helper": "Choose the minimum role needed to view the drawing."
+  },
+  "editRoleNeeded": {
+    "label": "Who can edit the drawing?",
+    "helper": "Choose the minimum role needed to change the drawing."
+  },
+  "notDrawing": "This file is not an editable drawing."
+}
