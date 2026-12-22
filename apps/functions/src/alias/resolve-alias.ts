@@ -58,6 +58,25 @@ export async function findExistingAlias(
 }
 
 /**
+ * Zeigt ein bestehender Alias auf GENAU das angefragte Ziel?
+ *
+ * Ohne diese Prüfung ist `original` ein frei wählbarer Schlüssel, den jeder prägeberechtigte Aufrufer
+ * zuerst belegen kann: ein Mitglied ruft `resolveAlias({ original: 'qr.group.<okey>', targetUrl:
+ * 'https://fremd.example' })` direkt auf, und jeder später gedruckte QR-Code dieser Gruppe leitet dorthin
+ * weiter. Ein Treffer mit anderem Ziel wird deshalb NICHT wiederverwendet — der Aufrufer fällt auf seinen
+ * langen Link zurück.
+ */
+export function existingMatchesTarget(
+  existing: Pick<AliasModel, 'targetType' | 'targetUrl' | 'targetKey'>,
+  targetType: AliasTargetType,
+  targetUrl: string,
+  targetKey: string,
+): boolean {
+  if (existing.targetType !== targetType) return false;
+  return targetType === 'url' ? existing.targetUrl === targetUrl : existing.targetKey === targetKey;
+}
+
+/**
  * `resolveAlias` — idempotent: sucht den bestehenden Alias und prägt nur, wenn keiner da ist.
  *
  * Für Identitäten: derselbe Trip, dasselbe geteilte Dokument, egal wie oft verlinkt. Die
@@ -83,18 +102,22 @@ export const resolveAlias = onSecureCall<ResolveAliasRequest, Promise<ResolveAli
     const space = await loadSpace(db, tenantId, spaceName);
     const baseUrl = await appBaseUrl(tenantId);
 
+    const targetType = request.data?.targetType ?? 'url';
+    const targetUrl = request.data?.targetUrl ?? original;
+    const targetKey = request.data?.targetKey ?? '';
+
     const existing = await findExistingAlias(db, tenantId, space.name, original);
     if (existing) {
+      if (!existingMatchesTarget(existing, targetType, targetUrl, targetKey)) {
+        logger.warn(`resolveAlias: ${tenantId}/${spaceName} original '${original}' is taken by a different target`);
+        throw new HttpsError('failed-precondition', 'This original already belongs to an alias with a different target.');
+      }
       return { alias: existing.alias, url: shortUrl(baseUrl, space.name, existing.alias), created: false };
     }
 
     // Erst jetzt wird geschrieben — also erst jetzt die Schreibrechte prüfen. Wer nur lesen
     // darf, soll einen bestehenden Alias trotzdem auflösen können.
     assertMayMint(space, roles);
-
-    const targetType = request.data?.targetType ?? 'url';
-    const targetUrl = request.data?.targetUrl ?? original;
-    const targetKey = request.data?.targetKey ?? '';
     assertTargetAcceptable(space, targetType, targetUrl, targetKey);
 
     const minted = await mintAlias(db, {

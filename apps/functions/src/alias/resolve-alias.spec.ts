@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { findExistingAlias } from './resolve-alias';
+import { existingMatchesTarget, findExistingAlias } from './resolve-alias';
 
 /**
  * Ein Query-Doppel, das die aufgebauten where()-Klauseln mitschreibt — der Reverse-Lookup
@@ -62,5 +62,27 @@ describe('findExistingAlias', () => {
   it('ignores a revoked alias so a fresh one gets minted', async () => {
     const { db } = fakeDb([aliasDoc({ isEnabled: false })]);
     expect(await findExistingAlias(db, 'scs', 'link', 'https://seeclub.org/trip/42')).toBeUndefined();
+  });
+});
+
+describe('existingMatchesTarget', () => {
+  const url = { targetType: 'url' as const, targetUrl: 'https://app.seeclub.org/group/g1', targetKey: '' };
+
+  it('reuses an alias with the same url target', () => {
+    expect(existingMatchesTarget(url, 'url', 'https://app.seeclub.org/group/g1', '')).toBe(true);
+  });
+
+  it('refuses an alias squatted with a foreign url under the same original', () => {
+    expect(existingMatchesTarget({ ...url, targetUrl: 'https://evil.example/' }, 'url', 'https://app.seeclub.org/group/g1', '')).toBe(false);
+  });
+
+  it('refuses a different target type', () => {
+    expect(existingMatchesTarget(url, 'model', '', 'group.g1')).toBe(false);
+  });
+
+  it('compares model targets by key', () => {
+    const model = { targetType: 'model' as const, targetUrl: '', targetKey: 'group.g1' };
+    expect(existingMatchesTarget(model, 'model', '', 'group.g1')).toBe(true);
+    expect(existingMatchesTarget(model, 'model', '', 'group.g2')).toBe(false);
   });
 });

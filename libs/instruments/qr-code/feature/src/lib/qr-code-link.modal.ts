@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Capacitor } from '@capacitor/core';
 import { IonButton, IonContent, IonIcon, IonSpinner, ModalController } from '@ionic/angular';
@@ -7,7 +8,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header } from '@okr/shared-ui';
 import { downloadFile } from '@okr/shared-util-angular';
-import { AliasMintService } from '@okr/system-alias-data-access';
+import { AliasMintService, AliasService } from '@okr/system-alias-data-access';
 import { buildModelDeepLink, buildQrSvg, qrAliasOriginal, DEFAULT_QR_CODE_SETTINGS, QR_CODE_I18N_KEYS, QrCodeI18n, qrFileName } from '@okr/instruments-qr-code-util';
 
 import { printQrSvg, svgToPngBlob } from './qr-code-export';
@@ -33,6 +34,11 @@ export const QR_LINK_ALIAS_SPACE = 'link';
  * easier-to-scan code. Minted with `resolveAlias`, which is idempotent on `aliasOriginal` — every poster of
  * the same record carries the same code. When minting fails (no `link` space for this tenant, missing role,
  * offline) the code falls back to the full link: a missing short link must never cost the QR code.
+ *
+ * `original` is a key any member may claim first, so a REUSED alias is checked against our own target before
+ * it goes on paper (`verifiedShortLink`): an alias someone minted for `qr.group.<okey>` with a foreign url must
+ * never end up in the code. `resolveAlias` refuses such a reuse itself as well; this check also covers a
+ * functions deploy that is behind the app.
  */
 @Component({
   selector: 'okr-qr-code-link-modal',
@@ -85,6 +91,7 @@ export class QrCodeLinkModal implements OnInit {
   protected readonly i18n = inject(I18nService).translateAll(QR_CODE_I18N_KEYS) as QrCodeI18n;
   private readonly sanitizer = inject(DomSanitizer);
   private readonly aliasMintService = inject(AliasMintService);
+  private readonly aliasService = inject(AliasService);
 
   /** The full deep link of the record; the short link redirects here, and it is the fallback. */
   public readonly link = input.required<string>();
@@ -124,7 +131,20 @@ export class QrCodeLinkModal implements OnInit {
       notes: this.caption(),
     });
     if (!result.ok) console.warn(`QrCodeLinkModal: no short link (${result.code}), using the full link`);
-    this.value.set(result.ok ? result.url : this.link());
+    this.value.set(result.ok && await this.verifiedShortLink(original, result.alias, result.created) ? result.url : this.link());
+  }
+
+  /** True when the short link really redirects to `link()`; a just-minted one carries our own target. */
+  private async verifiedShortLink(original: string, alias: string, created: boolean): Promise<boolean> {
+    if (created) return true;
+    try {
+      const existing = await firstValueFrom(this.aliasService.findByOriginal(QR_LINK_ALIAS_SPACE, original));
+      const ok = existing?.alias === alias && existing.targetType === 'url' && existing.targetUrl === this.link();
+      if (!ok) console.warn(`QrCodeLinkModal: short link for ${original} points elsewhere, using the full link`);
+      return ok;
+    } catch {
+      return false;
+    }
   }
 
   protected async downloadSvg(): Promise<void> {
