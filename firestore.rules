@@ -647,6 +647,12 @@ service cloud.firestore {
         && d.get('lastPublishedAt', '') in ['', null] && d.get('lastPublishedBy', '') in ['', null] && d.get('lastPublishedVersion', '') in ['', null];
     }
     match /websites/{id} { allow read: if tenantRead(); allow create: if (isContentAdminOrAdmin() && tenantCreateOrDetach() && id in request.resource.data.tenants && websiteServerFieldsUnset(request.resource.data)) && writesOpen(); allow update: if (isContentAdminOrAdmin() && tenantCreateOrDetach() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostingSite', 'domain', 'templateVersion', 'lastPublishedAt', 'lastPublishedBy', 'lastPublishedVersion'])) && writesOpen(); allow delete: if false; }
+    // presentations (spec 2.175): members read published only; contentAdmin/admin read and write all. Public read is postponed.
+    match /presentations/{id} {
+      allow read: if tenantRead() && (resource == null || resource.data.isPublished == true || isContentAdminOrAdmin());
+      allow create, update: if (isContentAdminOrAdmin() && tenantCreateOrDetach()) && writesOpen();
+      allow delete: if (isContentAdminOrAdmin() && canWriteTenant(resource.data)) && writesOpen();
+    }
     // Publish log + lock (spec 1.153 §7.2), written only by publishWebsite/rollbackWebsite (Admin SDK).
     // Read: contentAdmin/admin of a tenant of the PARENT site (the log docs' own tenants[] is a copy).
     match /websites/{id}/publishes/{p} { allow read: if isContentAdminOrAdmin() && belongsToTenant(get(/databases/$(database)/documents/websites/$(id)).data); allow write: if false; }

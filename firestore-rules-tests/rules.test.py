@@ -177,6 +177,9 @@ seed("sections/secA",{"tenants": ["t1"], "isArchived": False, "type": "article"}
 # websites (spec 1.153): the sitemap tree document; tenant read, contentAdmin write, no delete.
 seed("websites/wsA", {"tenants": ["t1"], "isArchived": False, "name": "Site A", "nav": [], "hostingSite": "scs-website-54aef", "domain": "https://seeclub.org", "templateVersion": "v1", "lastPublishedVersion": "sites/scs-website-54aef/versions/v1"})
 seed("websites/wsA/publishes/pub1", {"tenants": ["t1"], "state": "done", "startedBy": "pC", "startedAt": "2026-11-10T10:00:00.000Z"})
+# presentations (spec 2.175): members read published, contentAdmin/admin read + write all.
+seed("presentations/pPub", {"tenants": ["t1"], "isArchived": False, "isPublished": True, "name": "Pub"})
+seed("presentations/pDraft", {"tenants": ["t1"], "isArchived": False, "isPublished": False, "name": "Draft"})
 # fork-on-edit (D-BB-8): shared catalogue-owned menu docs a tenant may detach itself from.
 seed("categories/sysCat", {"tenants": ["system"], "isArchived": False, "name": "SysCat"})
 seed("menuItems/shared1", {"tenants": ["t1", "t2"], "isArchived": False, "name": "shared1", "label": "L"})
@@ -862,6 +865,24 @@ single_cases = [
     ("userD(admin) PATCH websites/wsA/publishes/pub1 -> DENY", False, PATCH, "websites/wsA/publishes/pub1", D,
      body({"state": "failed"}), ["state"]),
     ("userD(admin) DELETE websites/wsA/publishes/pub1 -> DENY", False, DELETE, "websites/wsA/publishes/pub1", D, None, None),
+    # presentations (spec 2.175): members read published only; contentAdmin/admin write; public read postponed.
+    ("userA(member) GET presentations/pPub -> ALLOW", True, GET, "presentations/pPub", A, None, None),
+    ("userA(member) GET presentations/pDraft -> DENY", False, GET, "presentations/pDraft", A, None, None),
+    ("userC(contentAdmin) GET presentations/pDraft -> ALLOW", True, GET, "presentations/pDraft", C, None, None),
+    ("userB(other tenant) GET presentations/pPub -> DENY", False, GET, "presentations/pPub", B, None, None),
+    ("anon GET presentations/pPub -> DENY", False, GET, "presentations/pPub", None, None, None),
+    ("userA(member) create presentations -> DENY", False, POST, "presentations?documentId=pNewA", A,
+     body({"tenants": ["t1"], "isArchived": False, "isPublished": False, "name": "N"}), None),
+    ("userC(contentAdmin) create presentations in t1 -> ALLOW", True, POST, "presentations?documentId=pNewC", C,
+     body({"tenants": ["t1"], "isArchived": False, "isPublished": False, "name": "N"}), None),
+    ("userC(contentAdmin) create presentations in t2 -> DENY", False, POST, "presentations?documentId=pNewX", C,
+     body({"tenants": ["t2"], "isArchived": False, "isPublished": False, "name": "N"}), None),
+    ("userC(contentAdmin) PATCH presentations/pDraft -> ALLOW", True, PATCH, "presentations/pDraft", C,
+     body({"name": "Renamed"}), ["name"]),
+    ("userA(member) PATCH presentations/pPub -> DENY", False, PATCH, "presentations/pPub", A,
+     body({"name": "x"}), ["name"]),
+    ("userA(member) DELETE presentations/pPub -> DENY", False, DELETE, "presentations/pPub", A, None, None),
+    ("userC(contentAdmin) DELETE presentations/pPub -> ALLOW", True, DELETE, "presentations/pPub", C, None, None),
     # M-7: orgs/resources/tags no longer public — anon DENY, tenant member ALLOW, cross-tenant DENY.
     ("anon GET orgs/oA -> DENY", False, GET, "orgs/oA", None, None, None),
     ("anon GET resources/rA -> DENY", False, GET, "resources/rA", None, None, None),
@@ -2078,6 +2099,13 @@ STAFF_NON_STRICT = STAFF + [("isStrictlyConfidential", "EQUAL", False)]
 SYSQ = [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"])]
 MY = lambda pk: [("partyPersonKeys", "ARRAY_CONTAINS", pk), ("isArchived", "EQUAL", False)]
 field_cases = [
+    # presentations (spec 2.175): the exact PresentationService.list(false/true) query shapes
+    ("userA(member) LIST presentations list(false) isPublished==true -> ALLOW", True, "presentations",
+     [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"]), ("isPublished", "EQUAL", True)], A),
+    ("userA(member) LIST presentations without isPublished filter -> DENY", False, "presentations",
+     [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"])], A),
+    ("userC(contentAdmin) LIST presentations list(true) no isPublished filter -> ALLOW", True, "presentations",
+     [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"])], C),
     # spec 1.114 §3: the album queries constrain authorKey alone (no tenant filter)
     ("userA LIST diaries authorKey == uidA only -> ALLOW", True, "diaries", [("authorKey", "EQUAL", "uidA")], A),
     ("userA LIST diaries authorKey == uidD (foreign) -> DENY", False, "diaries", [("authorKey", "EQUAL", "uidD")], A),
