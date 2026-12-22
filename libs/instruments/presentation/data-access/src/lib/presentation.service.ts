@@ -38,7 +38,7 @@ export class PresentationService {
   public async create(presentation: PresentationModel, currentUser?: UserModel): Promise<string | undefined> {
     presentation.index = getPresentationIndex(presentation);
     const key = await this.firestoreService.createModel<PresentationModel>(PresentationCollection, presentation, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('presentation', 'create', currentUser, `${key}:${presentation.name}`);
+    void this.activityService.log('presentation', 'create', currentUser, key);
     return key;
   }
 
@@ -49,12 +49,12 @@ export class PresentationService {
   public async update(presentation: PresentationModel, currentUser?: UserModel): Promise<string | undefined> {
     presentation.index = getPresentationIndex(presentation);
     const key = await this.firestoreService.updateModel<PresentationModel>(PresentationCollection, presentation, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('presentation', 'update', currentUser, `${key}:${presentation.name}`);
+    void this.activityService.log('presentation', 'update', currentUser, key);
     return key;
   }
 
   public async delete(presentation: PresentationModel, currentUser?: UserModel): Promise<void> {
-    const payload = `${presentation.okey}:${presentation.name}`;
+    const payload = presentation.okey;
     await this.firestoreService.deleteModel<PresentationModel>(PresentationCollection, presentation, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
     void this.activityService.log('presentation', 'delete', currentUser, payload);
   }
