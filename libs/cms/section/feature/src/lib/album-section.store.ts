@@ -15,7 +15,7 @@ import { downloadFilesAsZip, exportCsv, getExportFileName, showToast, ZipEntry }
 import { UploadService } from '@okr/avatar-data-access';
 import { DocumentService, VideoUrlService } from '@okr/content-document-data-access';
 import { FolderService } from '@okr/content-folder-data-access';
-import { planDocumentLinks, resignDelay, SignedVideo } from '@okr/content-document-util';
+import { planDocumentLinks, resignDelay, SignedVideo, uploadSkipMessage } from '@okr/content-document-util';
 import { inheritMembersMayUpload, newFolderModel } from '@okr/content-folder-util';
 
 import { buildAlbumUploadPath, compareByFileName, isPrivateVideo, isVideoFileName, isVisibleInAlbum, SECTION_I18N_KEYS, toImageConfig } from '@okr/cms-section-util';
@@ -287,14 +287,34 @@ export const AlbumStore = signalStore(
     async linkDocuments(documents: DocumentModel[]): Promise<void> {
       const folderKey = store.currentFolderKey();
       if (!store.currentUser() || !folderKey || documents.length === 0) return;
+      const plan = planDocumentLinks(documents, folderKey, store.appStore.tenantId());
+      // each document is tried on its own: one denied write must not skip the rest or the reload
+      let failed = 0;
       try {
-        const plan = planDocumentLinks(documents, folderKey, store.appStore.tenantId());
         for (const { document, patch } of plan.links) {
-          await store.documentService.updateFolderMembership(document, patch);
+          try {
+            await store.documentService.updateFolderMembership(document, patch);
+          } catch (ex) {
+            failed++;
+            console.error(`AlbumStore.linkDocuments: could not add ${document.okey} to folder ${folderKey}`, ex);
+          }
         }
       } finally {
         store.documentsResource.reload();
       }
+      if (failed > 0) await showToast(store.toastController, store.i18n.album_add_failed());
+      // a document of another tenant is refused; one already in the folder is skipped silently (it is visible right there)
+      const refused = uploadSkipMessage(plan.refused, [], {
+        refusedOne: store.i18n.album_link_refused_one(), refusedMany: store.i18n.album_link_refused_many(),
+        existsOne: '', existsMany: '',
+      });
+      if (refused) await showToast(store.toastController, refused);
+    },
+
+    /** A pick that failed before anything reached the album (picker, gallery, upload): logged and told. */
+    async addFailed(ex: unknown): Promise<void> {
+      console.error('AlbumStore: adding the picked files failed', ex);
+      await showToast(store.toastController, store.i18n.album_add_failed());
     },
 
     goUp(): void {

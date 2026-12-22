@@ -2,10 +2,17 @@ import { Directive, input, output, signal } from '@angular/core';
 
 import { capFiles, matchesAccept } from '@okr/shared-util-core';
 
+/** What a drop or paste left out: files of a type the host does not take, and files beyond its `max`. */
+export interface FileDropRefusal {
+  wrongType: number;
+  overLimit: number;
+}
+
 /**
  * Drop and paste of files onto an element (spec 1.238 §6.4). Only files that pass `accept` are emitted
  * (a HEIC with an empty mime type passes on its extension), at most `max` of them, and nothing while
  * `disabled`. An empty `accept` is no filter: every file is emitted. Text pasted into a field is left alone.
+ * Files left out are counted in `filesRefused`, so the host can tell the user.
  */
 @Directive({
   selector: '[okrFileDrop]',
@@ -25,6 +32,8 @@ export class FileDropDirective {
   public readonly max = input<number | undefined>();
   public readonly disabled = input(false);
   public readonly filesDropped = output<File[]>();
+  /** emitted when a drop or paste left files out (wrong type or beyond `max`) */
+  public readonly filesRefused = output<FileDropRefusal>();
 
   protected readonly active = signal(false);
 
@@ -65,7 +74,10 @@ export class FileDropDirective {
 
   private emit(files: File[]): void {
     const accept = this.accept();
-    const { kept } = capFiles(files.filter((f) => matchesAccept(f, accept)), this.max());
+    const matching = files.filter((f) => matchesAccept(f, accept));
+    const { kept, dropped } = capFiles(matching, this.max());
     if (kept.length > 0) this.filesDropped.emit(kept);
+    const wrongType = files.length - matching.length;
+    if (wrongType > 0 || dropped > 0) this.filesRefused.emit({ wrongType, overLimit: dropped });
   }
 }

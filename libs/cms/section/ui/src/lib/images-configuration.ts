@@ -10,11 +10,10 @@ import {
 import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 
 import { ENV, FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, resolveImageUrl, STORAGE } from '@okr/shared-config';
-import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
-import { ErrorNote, FileDropDirective, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
+import { ErrorNote, FileDropDirective, FileDropRefusal, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, downloadToBrowser } from '@okr/shared-util-angular';
-import { fileSizeUnit, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toImgixImageUrl, toStoragePath } from '@okr/shared-util-core';
+import { acceptFor, fileSizeUnit, fill, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toImgixImageUrl, toStoragePath } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { getImageErrors, ImageDetails, ImageUploadTarget, SECTION_IMAGE_PICKER, SectionErrors, SectionI18n, SectionImagePicker, uniqueFileName } from '@okr/cms-section-util';
@@ -75,7 +74,7 @@ import { ImageEditModal } from './image-edit.modal';
     }
 
     <ng-template #imageList>
-        <ion-list lines="inset" [okrFileDrop]="dropAccept()" [max]="dropMax()" [disabled]="dropDisabled()" (filesDropped)="onFilesDropped($event)">
+        <ion-list lines="inset" [okrFileDrop]="dropAccept()" [max]="dropMax()" [disabled]="dropDisabled()" (filesDropped)="onFilesDropped($event)" (filesRefused)="onFilesRefused($event)">
           @if(images().length === 0) {
             <ion-item>
               <ion-label color="medium">{{ emptyText() || i18n().image_empty() }}</ion-label>
@@ -174,8 +173,11 @@ export class ImagesConfiguration {
   public readonly requirePicker = input(false);
   /** picker only: the most images the list holds (a journal video's clips); the add button hides there. Unset = no cap. */
   public readonly max = input<number | undefined>();
-  /** what the upload dialog accepts (the scene of a hero adds svg); the usual images when unset */
-  public readonly mimeTypes = input<readonly string[]>(IMAGE_MIMETYPES);
+  /**
+   * what the upload dialog and the drop zone accept (the scene of a hero adds svg). Unset = the image preset's
+   * list (heic included); a list REPLACES it (see FileSourceOptions.mimeTypes).
+   */
+  public readonly mimeTypes = input<readonly string[] | undefined>(undefined);
   /** inside a host card (the article's «Bilder» card): no own card and title, only the add button and the list */
   public readonly embedded = input(false);
   /**
@@ -204,7 +206,7 @@ export class ImagesConfiguration {
   /** drop and paste upload like the add button, but bypass the source sheet (spec 1.238 §6.4); never for the picker, a read-only list or a full one */
   protected readonly dropDisabled = computed(() =>
     this.readOnly() || !!this.picker || this.requirePicker() || !this.uploads() || this.freeSlots() === 0);
-  protected readonly dropAccept = computed(() => this.mimeTypes().join(','));
+  protected readonly dropAccept = computed(() => acceptFor('image', this.mimeTypes()).accept);
   protected readonly dropMax = computed(() => this.multiple() ? this.freeSlots() : 1);
   /** the add button of a single image that is there replaces it */
   protected readonly replaces = computed(() => !this.multiple() && this.images().length > 0);
@@ -282,7 +284,7 @@ export class ImagesConfiguration {
       return;
     }
     // a single slot (the hero's cover or logo) takes one file, and that file replaces the image
-    const accept = [...this.mimeTypes()];
+    const accept = this.dropAccept().split(',').filter(Boolean);
     const files = this.multiple()
       ? await this.uploadService.pickMultipleFiles(accept)
       : [await this.uploadService.pickFile(accept)].filter((f): f is File => !!f);
@@ -292,6 +294,15 @@ export class ImagesConfiguration {
   protected async onFilesDropped(files: File[]): Promise<void> {
     if (this.dropDisabled()) return;
     await this.uploadAndAdd(files);
+  }
+
+  /** a drop or paste that left files out says so, as the picker does */
+  protected async onFilesRefused(refused: FileDropRefusal): Promise<void> {
+    const messages: string[] = [];
+    if (refused.wrongType > 0) messages.push(fill(this.i18n().image_drop_type(), { dropped: refused.wrongType }));
+    if (refused.overLimit > 0) messages.push(fill(this.i18n().image_drop_limit(), { max: this.dropMax() ?? 0, dropped: refused.overLimit }));
+    const toast = await this.toastController.create({ message: messages.join(' '), duration: 4000 });
+    await toast.present();
   }
 
   /** how many images the picker may still return: unset without `max`, for a single slot and for a host target (it manages its own list) */

@@ -118,6 +118,15 @@
     },
     "upload": {
       "failed": "«{name}» could not be uploaded. Check your connection and try again."
+    },
+    "add": {
+      "failed": "Not everything could be added to the album. Check your connection and try again."
+    },
+    "link": {
+      "refused": {
+        "one": "«{file}» can't be added to this album.",
+        "many": "{count} files can't be added to this album: {files}."
+      }
     }
   },
   "article": {
@@ -1182,6 +1191,10 @@
       "error": "Image could not be added.",
       "empty": "No images have been configured yet. Please add images first.",
       "title": "Images"
+    },
+    "drop": {
+      "type": "{dropped} can't be used here and were left out.",
+      "limit": "At most {max} are possible. {dropped} were left out."
     },
     "edit": {
       "title": "Edit image configuration",
@@ -3075,7 +3088,8 @@
     },
     "logo": {
       "upload": "Upload logo",
-      "replace": "Replace logo"
+      "replace": "Replace logo",
+      "refused": "Portraits, logos and icons from the album can't be used here. Choose a picture from the album or upload one."
     },
     "height": {
       "label": "Size",

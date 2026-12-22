@@ -680,7 +680,7 @@ export class DocumentList {
 
   /**
    * The labels (toolbar, menu row 'files-add') activate the hidden input. Inside a folder the app's
-   * file-source picker takes over that click, so «Aus der Ablage» can link a stored document into the
+   * file-source picker takes over that click, so «Aus den Dokumenten» can link a stored document into the
    * folder; its «Hochladen» opens the file dialog from the sheet's own tap (Safari). At the root a
    * link adds nothing, so the input opens the dialog as before.
    */
@@ -690,6 +690,9 @@ export class DocumentList {
     void this.filePicker.pick({ preset: 'document', multiple: true }).then(async (result) => {
       if (result.kind === 'files') await this.store.addFiles(result.files);
       else if (result.kind === 'documents') await this.store.linkDocuments(result.documents);
+    }).catch(async (ex: unknown) => {
+      console.error('DocumentList.onFileInputClick: adding the picked files failed', ex);
+      await showToast(this.toastController, this.store.i18n.update_error());
     });
   }
 

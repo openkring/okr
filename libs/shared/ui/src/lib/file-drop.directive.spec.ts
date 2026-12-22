@@ -16,7 +16,9 @@ function setup(opts: { accept?: string; max?: number; disabled?: boolean } = {})
   });
   const emitted: File[][] = [];
   dir.filesDropped.subscribe((f) => emitted.push(f));
-  return { dir, emitted };
+  const refused: { wrongType: number; overLimit: number }[] = [];
+  dir.filesRefused.subscribe((r) => refused.push(r));
+  return { dir, emitted, refused };
 }
 
 const dropEvent = (files: File[]) => ({
@@ -44,6 +46,19 @@ describe('FileDropDirective', () => {
     const { dir, emitted } = setup();
     dir.onDrop(dropEvent([file('b.pdf', 'application/pdf')]));
     expect(emitted).toEqual([]);
+  });
+
+  it('counts what a drop left out: wrong type and beyond max', () => {
+    const { dir, emitted, refused } = setup({ max: 1 });
+    dir.onDrop(dropEvent([file('a.png', 'image/png'), file('b.png', 'image/png'), file('c.pdf', 'application/pdf')]));
+    expect(emitted).toHaveLength(1);
+    expect(refused).toEqual([{ wrongType: 1, overLimit: 1 }]);
+  });
+
+  it('reports nothing refused when every file fits', () => {
+    const { dir, refused } = setup();
+    dir.onDrop(dropEvent([file('a.png', 'image/png')]));
+    expect(refused).toEqual([]);
   });
 
   it('paste emits a pasted image', () => {

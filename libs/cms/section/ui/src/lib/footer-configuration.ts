@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, model, signal, Signal } from '@angular/core';
 import {
-  ActionSheetController, ActionSheetOptions, AlertController,
+  ActionSheetController, ActionSheetOptions, AlertController, ToastController,
   IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid,
   IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, IonSelect, IonSelectOption
 } from '@ionic/angular';
@@ -11,7 +11,7 @@ import {
   FOOTER_ITEM_TYPES, FOOTER_LOGO_HEIGHTS, FOOTER_MAX_COLUMNS, FooterConfig, FooterItem, FooterItemType, FooterLink, FooterLogoHeight, UserModel
 } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, ImgDirective, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { confirm, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
+import { confirm, createActionSheetButton, createActionSheetOptions, showToast } from '@okr/shared-util-angular';
 import { fill, IMGIX_THUMBNAIL_PARAMS, parseImageRef, sanitizeFileName } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -70,6 +70,7 @@ interface FooterConfigI18n {
   footer_icon_helper:             Signal<string>;
   footer_logo_upload:             Signal<string>;
   footer_logo_replace:            Signal<string>;
+  footer_logo_refused:            Signal<string>;
   footer_height_label:            Signal<string>;
   footer_height_small:            Signal<string>;
   footer_height_medium:           Signal<string>;
@@ -291,6 +292,7 @@ export class FooterConfiguration {
   private readonly sourcePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly alertController = inject(AlertController);
+  private readonly toastController = inject(ToastController);
   private readonly imgixBaseUrl = this.env.services.imgixBaseUrl;
 
   public formData = model.required<FooterConfig>();
@@ -516,10 +518,12 @@ export class FooterConfiguration {
       const result = await this.sourcePicker.pick({ preset: 'image', multiple: false });
       if (result.kind === 'images') {
         // an album pick is a stored path (kept, nothing uploaded); the footer renderers cannot resolve avatar:/icon: references
-        // (they would build a broken imgix url), so those are ignored and the item stays unchanged
+        // (they would build a broken imgix url), so those are refused with a toast and the item stays unchanged
         const picked = result.images[0];
-        const kind = picked ? parseImageRef(picked.url).kind : undefined;
-        if (picked && (kind === 'path' || kind === 'http')) this.patchItem(column, index, { image: picked.url, label: current?.label || picked.label || picked.altText || '' });
+        if (!picked) return;
+        const kind = parseImageRef(picked.url).kind;
+        if (kind === 'path' || kind === 'http') this.patchItem(column, index, { image: picked.url, label: current?.label || picked.label || picked.altText || '' });
+        else await showToast(this.toastController, this.i18n().footer_logo_refused());
         return;
       }
       file = result.kind === 'files' ? result.files[0] : undefined;

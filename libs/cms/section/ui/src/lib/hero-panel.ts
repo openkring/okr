@@ -371,8 +371,8 @@ export class HeroPanel {
 
   // scene
   protected readonly sceneMax = HERO_SCENE_LAYERS_MAX;
-  /** svg is for the layers of a scene only; every other image list keeps the usual types */
-  protected readonly sceneMimeTypes: readonly string[] = [...IMAGE_MIMETYPES, 'image/svg+xml'];
+  /** svg is for the layers of a scene only; every other image list keeps the usual types (heic included: a phone photo) */
+  protected readonly sceneMimeTypes: readonly string[] = [...IMAGE_MIMETYPES, 'image/heic', 'image/heif', 'image/svg+xml'];
   protected readonly sceneColorKeys: readonly (keyof HeroSceneColors)[] = ['background', 'text', 'accent', 'accentText'];
   protected readonly sceneLayers = computed(() => this.config().scene?.layers ?? []);
   protected readonly hasSceneKey = computed(() => !!this.config().scene);

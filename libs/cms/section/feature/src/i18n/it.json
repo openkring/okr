@@ -118,6 +118,15 @@
     },
     "upload": {
       "failed": "«{name}» non è stato caricato. Controlla la connessione e riprova."
+    },
+    "add": {
+      "failed": "Non è stato possibile aggiungere tutto all'album. Controlla la connessione e riprova."
+    },
+    "link": {
+      "refused": {
+        "one": "«{file}» non può essere aggiunto a questo album.",
+        "many": "{count} file non possono essere aggiunti a questo album: {files}."
+      }
     }
   },
   "article": {
@@ -1182,6 +1191,10 @@
       "error": "Non è stato possibile aggiungere l'immagine.",
       "empty": "Non è ancora stata configurata alcuna immagine. Aggiungere prima le immagini.",
       "title": "Immagini"
+    },
+    "drop": {
+      "type": "{dropped} non vanno bene qui e sono stati tralasciati.",
+      "limit": "Sono possibili al massimo {max}. {dropped} sono stati tralasciati."
     },
     "edit": {
       "title": "Modificare la configurazione dell'immagine",
@@ -3075,7 +3088,8 @@
     },
     "logo": {
       "upload": "Carica logo",
-      "replace": "Sostituisci logo"
+      "replace": "Sostituisci logo",
+      "refused": "Ritratti, loghi e icone dell'album non vanno bene qui. Scegli un'immagine dell'album o caricane una."
     },
     "height": {
       "label": "Dimensione",

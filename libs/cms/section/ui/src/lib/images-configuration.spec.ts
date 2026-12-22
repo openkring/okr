@@ -5,7 +5,7 @@ import { ActionSheetController, ModalController, ToastController } from '@ionic/
 
 import { ENV, FILE_SOURCE_PICKER, FileSourcePicker, FileSourceResult, IMAGE_REF_RESOLVER, STORAGE } from '@okr/shared-config';
 import { ImageConfig, ImageType } from '@okr/shared-models';
-import { IMAGE_MIMETYPES } from '@okr/shared-constants';
+import { matchesAccept } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SECTION_IMAGE_PICKER, SectionImagePicker } from '@okr/cms-section-util';
 
@@ -14,6 +14,7 @@ import { ImagesConfiguration } from './images-configuration';
 const img = (url: string): ImageConfig => ({ label: url, type: ImageType.Image, url, actionUrl: '', altText: '', overlay: '' });
 
 function setup(opts: { result?: FileSourceResult; multiple: boolean; journal?: SectionImagePicker; existing?: ImageConfig[]; resolve?: (url: string) => string; variant?: 'list' | 'single'; max?: number }) {
+  const toastCreate = vi.fn<(options: { message: string }) => Promise<{ present: () => void }>>(async () => ({ present: vi.fn() }));
   const pick = vi.fn<FileSourcePicker['pick']>().mockResolvedValue(opts.result ?? { kind: 'none' });
   const uploadService = {
     pickFile: vi.fn(), pickMultipleFiles: vi.fn(),
@@ -29,7 +30,7 @@ function setup(opts: { result?: FileSourceResult; multiple: boolean; journal?: S
     { provide: IMAGE_REF_RESOLVER, useValue: opts.resolve ? { resolve: opts.resolve } : null },
     { provide: UploadService, useValue: uploadService },
     { provide: ModalController, useValue: modalController },
-    { provide: ToastController, useValue: {} },
+    { provide: ToastController, useValue: { create: toastCreate } },
     { provide: ActionSheetController, useValue: actionSheetController },
     { provide: FILE_SOURCE_PICKER, useValue: { pick } },
   ];
@@ -45,7 +46,7 @@ function setup(opts: { result?: FileSourceResult; multiple: boolean; journal?: S
     uniqueNames: signal(false), prefillAltText: signal(true), uploadTarget: signal(undefined), max: signal(opts.max),
     currentUser: signal(undefined), kind: signal('image'), variant: signal(opts.variant ?? 'list'),
   });
-  return { cmp, pick, uploadService, modalController, actionSheetController };
+  return { cmp, pick, uploadService, modalController, actionSheetController, toastCreate };
 }
 
 describe('ImagesConfiguration image source', () => {
@@ -54,7 +55,7 @@ describe('ImagesConfiguration image source', () => {
   it('single slot: an album result keeps only the first and replaces the list', async () => {
     const { cmp, pick } = setup({ result: { kind: 'images', images: two }, multiple: false, existing: [img('old')] });
     await cmp.addImages();
-    expect(pick).toHaveBeenCalledWith({ preset: 'image', multiple: false, max: undefined, audience: 'members', mimeTypes: IMAGE_MIMETYPES });
+    expect(pick).toHaveBeenCalledWith({ preset: 'image', multiple: false, max: undefined, audience: 'members', mimeTypes: undefined });
     expect(cmp.images().map(i => i.url)).toEqual(['avatar:person.a']);
   });
 
@@ -125,6 +126,27 @@ describe('ImagesConfiguration image source', () => {
     expect(journal.pick).toHaveBeenCalled();
     expect(pick).not.toHaveBeenCalled();
     expect(cmp.images().map(i => i.url)).toEqual(['j1']);
+  });
+});
+
+describe('ImagesConfiguration drop zone', () => {
+  type Cmp = ReturnType<typeof setup>['cmp'] & {
+    dropAccept(): string; onFilesRefused(r: { wrongType: number; overLimit: number }): Promise<void>;
+  };
+
+  it('the default list takes a HEIC, with an empty type or as image/heic', () => {
+    const { cmp } = setup({ multiple: true });
+    const accept = (cmp as Cmp).dropAccept();
+    expect(matchesAccept(new File(['x'], 'IMG_1.HEIC', { type: '' }), accept)).toBe(true);
+    expect(matchesAccept(new File(['x'], 'IMG_2.heic', { type: 'image/heic' }), accept)).toBe(true);
+    expect(matchesAccept(new File(['x'], 'a.pdf', { type: 'application/pdf' }), accept)).toBe(false);
+  });
+
+  it('a refused drop is told with the picker texts', async () => {
+    const { cmp, toastCreate } = setup({ multiple: true, max: 3, existing: [img('a')] });
+    cmp['i18n'] = signal({ image_drop_type: () => 'type {dropped}', image_drop_limit: () => 'max {max} dropped {dropped}' });
+    await (cmp as Cmp).onFilesRefused({ wrongType: 1, overLimit: 2 });
+    expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: 'type 1 max 2 dropped 2' }));
   });
 });
 

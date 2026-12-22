@@ -219,6 +219,11 @@ export class AlbumSectionComponent {
     await this.store.linkDocuments(documents);
   }
 
+  /** The hosting page's pick failed (picker, gallery, upload): logged and told, never silent. */
+  public async addFailed(ex: unknown): Promise<void> {
+    await this.store.addFailed(ex);
+  }
+
   /**
    * Images open the full-screen viewer with prev/next across the sibling images of this folder,
    * download and an info button (storage metadata + EXIF). Videos open the full-screen player;

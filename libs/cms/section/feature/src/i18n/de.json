@@ -118,6 +118,15 @@
     },
     "upload": {
       "failed": "«{name}» konnte nicht hochgeladen werden. Prüf deine Verbindung und versuch es noch einmal."
+    },
+    "add": {
+      "failed": "Nicht alles konnte ins Album übernommen werden. Prüf deine Verbindung und versuch es noch einmal."
+    },
+    "link": {
+      "refused": {
+        "one": "«{file}» kann diesem Album nicht hinzugefügt werden.",
+        "many": "{count} Dateien können diesem Album nicht hinzugefügt werden: {files}."
+      }
     }
   },
   "article": {
@@ -1182,6 +1191,10 @@
       "error": "Bild konnte nicht hinzugefügt werden.",
       "empty": "Es sind noch keine Bilder konfiguriert. Bitte zuerst Bilder hinzufügen.",
       "title": "Bilder"
+    },
+    "drop": {
+      "type": "{dropped} passen hier nicht und wurden weggelassen.",
+      "limit": "Es sind höchstens {max} möglich. {dropped} wurden weggelassen."
     },
     "edit": {
       "title": "Bild-Konfiguration bearbeiten",
@@ -3075,7 +3088,8 @@
     },
     "logo": {
       "upload": "Logo hochladen",
-      "replace": "Logo ersetzen"
+      "replace": "Logo ersetzen",
+      "refused": "Personen, Logos und Icons aus dem Album passen hier nicht. Wähl ein Bild aus dem Album oder lade eines hoch."
     },
     "height": {
       "label": "Grösse",

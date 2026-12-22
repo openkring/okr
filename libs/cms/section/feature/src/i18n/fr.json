@@ -118,6 +118,15 @@
     },
     "upload": {
       "failed": "«{name}» n'a pas pu être téléversé. Vérifie ta connexion et réessaie."
+    },
+    "add": {
+      "failed": "Tout n'a pas pu être ajouté à l'album. Vérifie ta connexion et réessaie."
+    },
+    "link": {
+      "refused": {
+        "one": "«{file}» ne peut pas être ajouté à cet album.",
+        "many": "{count} fichiers ne peuvent pas être ajoutés à cet album : {files}."
+      }
     }
   },
   "article": {
@@ -1182,6 +1191,10 @@
       "error": "L'image n'a pas pu être ajoutée.",
       "empty": "Aucune image n'a encore été configurée. Veuillez d'abord ajouter des images.",
       "title": "Images"
+    },
+    "drop": {
+      "type": "{dropped} ne conviennent pas ici et ont été ignorés.",
+      "limit": "{max} au maximum sont possibles. {dropped} ont été ignorés."
     },
     "edit": {
       "title": "Modifier la configuration de l'image",
@@ -3075,7 +3088,8 @@
     },
     "logo": {
       "upload": "Téléverser le logo",
-      "replace": "Remplacer le logo"
+      "replace": "Remplacer le logo",
+      "refused": "Les portraits, logos et icônes de l'album ne conviennent pas ici. Choisis une image de l'album ou téléverse-en une."
     },
     "height": {
       "label": "Taille",

@@ -34,8 +34,8 @@ export interface FileInputI18n {
       <ion-label position="stacked">{{ i18n().label }}</ion-label>
       @if (usesPicker()) {
         <ion-button fill="outline" [disabled]="isReadOnly()" (click)="onPickClick()">{{ i18n().label }}</ion-button>
-        @if (!isMultiple() && files().length === 1) {
-          <ion-note class="file-name">{{ files()[0].name }}</ion-note>
+        @if (pickedName()) {
+          <ion-note class="file-name">{{ pickedName() }}</ion-note>
         }
       } @else {
         <input type="file" [name]="i18n().name" [attr.accept]="acceptAttribute()" [multiple]="isMultiple()"
@@ -84,6 +84,8 @@ export class FileInput {
 
   private readonly picker = inject(FILE_SOURCE_PICKER, { optional: true });
   protected readonly usesPicker = computed(() => !!this.preset() && !!this.picker);
+  /** the name next to the picker button: a single picked file, also in multiple mode (several are listed below) */
+  protected readonly pickedName = computed(() => (this.files().length === 1 ? this.files()[0].name : ''));
   protected readonly acceptAttribute = computed(() => {
     const preset = this.preset();
     return this.accept() ?? (preset ? acceptFor(preset, this.mimeTypes()).accept : '*/*');

@@ -220,7 +220,7 @@ export class AlbumPage {
 
   /**
    * The menu row 'files-add' activates the hidden input. With the app's file-source picker that click
-   * opens the source sheet instead: «Aus der Ablage» links a stored document into the album's folder
+   * opens the source sheet instead: «Aus den Dokumenten» links a stored document into the album's folder
    * (no re-upload), «Hochladen» opens the file dialog from the sheet's own tap (Safari).
    */
   protected onFileInputClick(event: Event): void {
@@ -230,7 +230,7 @@ export class AlbumPage {
     void this.filePicker.pick({ preset: 'document', multiple: true }).then(async (result) => {
       if (result.kind === 'files') await album.addFiles(result.files);
       else if (result.kind === 'documents') await album.linkDocuments(result.documents);
-    });
+    }).catch((ex: unknown) => album.addFailed(ex));
   }
 
   /**

@@ -78,6 +78,9 @@ export const SECTION_I18N_KEYS = {
   album_video_link_copied:                  PFX + 'album.video.linkCopied',
 
   album_upload_failed:                      PFX + 'album.upload.failed',
+  album_add_failed:                         PFX + 'album.add.failed',
+  album_link_refused_one:                   PFX + 'album.link.refused.one',
+  album_link_refused_many:                  PFX + 'album.link.refused.many',
 
   album_zoom:                               PFX + 'album.zoom',
   album_zoomed:                             PFX + 'album.zoomed',
@@ -499,6 +502,7 @@ export const SECTION_I18N_KEYS = {
   footer_icon_helper:                       PFX + 'footer.icon.helper',
   footer_logo_upload:                       PFX + 'footer.logo.upload',
   footer_logo_replace:                      PFX + 'footer.logo.replace',
+  footer_logo_refused:                      PFX + 'footer.logo.refused',
   footer_height_label:                      PFX + 'footer.height.label',
   footer_height_small:                      PFX + 'footer.height.small',
   footer_height_medium:                     PFX + 'footer.height.medium',
@@ -595,6 +599,8 @@ export const SECTION_I18N_KEYS = {
   image_add_error:                          PFX + 'image.add.error',
   image_add_empty:                          PFX + 'image.add.empty',
   image_add_title:                          PFX + 'image.add.title',
+  image_drop_type:                          PFX + 'image.drop.type',
+  image_drop_limit:                         PFX + 'image.drop.limit',
 
   image_edit_title:                         PFX + 'image.edit.title',
   image_edit_title_modal:                   PFX + 'image.edit.title_modal',

@@ -369,7 +369,7 @@ export class SectionPreviewEditor {
     void this.filePicker.pick({ preset: 'document', multiple: true }).then(async (result) => {
       if (result.kind === 'files') await album.addFiles(result.files);
       else if (result.kind === 'documents') await album.linkDocuments(result.documents);
-    });
+    }).catch((ex: unknown) => album.addFailed(ex));
   }
 
   /** uploads into the folder the album on the canvas shows (AlbumStore.addFiles) */

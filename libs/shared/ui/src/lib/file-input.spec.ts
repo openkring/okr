@@ -24,7 +24,7 @@ function setup(opts: { preset?: FilePreset; picker?: Partial<FileSourcePicker>; 
     mimeTypes: signal(opts.mimeTypes),
     readOnly: signal(false),
   });
-  return cmp as FileInput & { usesPicker(): boolean; acceptAttribute(): string; onPickClick(): Promise<void> };
+  return cmp as FileInput & { usesPicker(): boolean; acceptAttribute(): string; onPickClick(): Promise<void>; pickedName(): string };
 }
 
 describe('FileInput with a preset', () => {
@@ -38,6 +38,16 @@ describe('FileInput with a preset', () => {
     await cmp['onPickClick']();
     expect(pickFiles).toHaveBeenCalledWith({ preset: 'image', multiple: true, max: 3, sources: ['upload', 'camera'], mimeTypes: undefined });
     expect(cmp.files()).toEqual([file]);
+  });
+
+  it('names a single picked file, also in multiple mode', async () => {
+    const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
+    const cmp = setup({ preset: 'image', picker: { pickFiles: vi.fn(async () => [file]) }, multiple: true });
+    expect(cmp['pickedName']()).toBe('');
+    await cmp['onPickClick']();
+    expect(cmp['pickedName']()).toBe('a.jpg');
+    cmp.files.set([file, new File(['y'], 'b.jpg', { type: 'image/jpeg' })]);
+    expect(cmp['pickedName']()).toBe('');
   });
 
   it('a cancelled pick keeps the current files', async () => {
