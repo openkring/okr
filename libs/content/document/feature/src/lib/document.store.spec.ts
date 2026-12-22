@@ -67,6 +67,18 @@ describe('DocumentStore.linkDocuments', () => {
     expect(ctx.toastController.create).toHaveBeenCalledWith(expect.objectContaining({ message: 'upload_skip_exists_one:a' }));
   });
 
+  it('tries every document when one write is denied, reloads and reports the failure', async () => {
+    ctx.store.setListId('f:f1');
+    const reload = vi.spyOn(ctx.store.documentsResource, 'reload');
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    ctx.documentService.updateFolderMembership.mockRejectedValueOnce(new Error('permission-denied'));
+    await ctx.store.linkDocuments([doc('a'), doc('b')]);
+    expect(ctx.documentService.updateFolderMembership).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalled();
+    expect(ctx.toastController.create).toHaveBeenCalledWith(expect.objectContaining({ message: 'update_error:{file}' }));
+    errorLog.mockRestore();
+  });
+
   it('does nothing at the root, where a link adds no folder', async () => {
     ctx.store.setListId('d:all');
     await ctx.store.linkDocuments([doc('a')]);

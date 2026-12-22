@@ -456,10 +456,21 @@ export const DocumentStore = signalStore(
         const folderKey = store.listId().startsWith('f:') ? store.listId().substring(2) : '';
         if (!documents.length || !folderKey || !store.currentUser()) return;
         const plan = planDocumentLinks(documents, folderKey, store.tenantId());
-        for (const { document, patch } of plan.links) {
-          await store.documentService.updateFolderMembership(document, patch);
+        // each document is tried on its own: one denied write must not skip the rest or the reload
+        let failed = 0;
+        try {
+          for (const { document, patch } of plan.links) {
+            try {
+              await store.documentService.updateFolderMembership(document, patch);
+            } catch (ex) {
+              failed++;
+              console.error(`DocumentStore.linkDocuments: could not add ${document.okey} to folder ${folderKey}`, ex);
+            }
+          }
+        } finally {
+          store.documentsResource.reload();
         }
-        store.documentsResource.reload();
+        if (failed > 0) await showToast(store.toastController, store.i18n.update_error());
         const skipped = uploadSkipMessage(plan.refused, plan.present, {
           refusedOne: store.i18n.upload_skip_refused_one(), refusedMany: store.i18n.upload_skip_refused_many(),
           existsOne: store.i18n.upload_skip_exists_one(), existsMany: store.i18n.upload_skip_exists_many(),
