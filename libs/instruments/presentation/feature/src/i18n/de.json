@@ -1,0 +1,63 @@
+{
+  "presentation": "Präsentation",
+  "plural": "Präsentationen",
+  "desc": "Inhalte auf einer freien Fläche, durch die du mit Zoom und Bewegung führst.",
+  "empty": "Noch keine Präsentationen vorhanden.",
+  "draft": "Entwurf",
+  "delete": "Löschen",
+  "done": "Fertig",
+  "operation": {
+    "create": { "label": "Präsentation erstellen" },
+    "edit": { "label": "Präsentation bearbeiten" },
+    "settings": { "label": "Einstellungen" },
+    "delete": { "confirm": "Möchtest du diese Präsentation wirklich löschen?" }
+  },
+  "changeConfirmation": {
+    "ok": "Speichern",
+    "cancel": "Abbrechen",
+    "confirmation": "Möchtest du deine Änderungen speichern?"
+  },
+  "actionsheet": {
+    "choose": "Wähle eine Aktion",
+    "present": "Präsentieren",
+    "edit": "Bearbeiten",
+    "settings": "Einstellungen",
+    "delete": "Löschen"
+  },
+  "editor": {
+    "addContent": "Inhalt hinzufügen",
+    "addStopItem": "Haltepunkt: dieses Element",
+    "addStopViewport": "Haltepunkt: aktueller Ausschnitt",
+    "addStopOverview": "Haltepunkt: Gesamtansicht",
+    "present": "Präsentieren",
+    "pdf": "Als PDF drucken",
+    "stops": "Haltepunkte",
+    "noStops": "Noch keine Haltepunkte. Wähle ein Element oder einen Ausschnitt und füge einen Haltepunkt hinzu.",
+    "emptyCanvas": "Die Fläche ist noch leer. Füge mit «Inhalt hinzufügen» deinen ersten Inhalt ein.",
+    "editOnLargerScreen": "Bearbeiten kannst du die Präsentation auf einem Tablet oder Computer. Hier kannst du sie präsentieren.",
+    "zoomIn": "Vergrössern",
+    "zoomOut": "Verkleinern",
+    "zoomReset": "Alles zeigen",
+    "contentUnavailable": "Dieser Inhalt ist nicht verfügbar."
+  },
+  "player": {
+    "next": "Weiter",
+    "prev": "Zurück",
+    "first": "Zum Anfang",
+    "autoOn": "Automatisch weiterschalten",
+    "autoOff": "Von Hand weiterschalten",
+    "exit": "Beenden",
+    "presenterView": "Vortragsansicht"
+  },
+  "presenter": {
+    "currentStop": "Jetzt",
+    "nextStop": "Als Nächstes",
+    "notes": "Deine Notizen",
+    "elapsed": "Vergangene Zeit",
+    "stopOf": "Haltepunkt {current} von {total}"
+  },
+  "print": {
+    "print": "Drucken",
+    "notes": "Notizen mitdrucken"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "presentation": "Presentación",
+  "plural": "Presentaciones",
+  "desc": "Contenidos en una superficie libre que recorres con zoom y movimiento.",
+  "empty": "Todavía no hay presentaciones.",
+  "draft": "Borrador",
+  "delete": "Eliminar",
+  "done": "Listo",
+  "operation": {
+    "create": { "label": "Crear presentación" },
+    "edit": { "label": "Editar presentación" },
+    "settings": { "label": "Ajustes" },
+    "delete": { "confirm": "¿De verdad quieres eliminar esta presentación?" }
+  },
+  "changeConfirmation": {
+    "ok": "Guardar",
+    "cancel": "Cancelar",
+    "confirmation": "¿Quieres guardar tus cambios?"
+  },
+  "actionsheet": {
+    "choose": "Elige una acción",
+    "present": "Presentar",
+    "edit": "Editar",
+    "settings": "Ajustes",
+    "delete": "Eliminar"
+  },
+  "editor": {
+    "addContent": "Añadir contenido",
+    "addStopItem": "Parada: este elemento",
+    "addStopViewport": "Parada: vista actual",
+    "addStopOverview": "Parada: vista general",
+    "present": "Presentar",
+    "pdf": "Imprimir como PDF",
+    "stops": "Paradas",
+    "noStops": "Todavía no hay paradas. Elige un elemento o una vista y añade una parada.",
+    "emptyCanvas": "La superficie todavía está vacía. Añade tu primer contenido con «Añadir contenido».",
+    "editOnLargerScreen": "Puedes editar la presentación en una tableta o un ordenador. Aquí puedes presentarla.",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reducir",
+    "zoomReset": "Mostrar todo",
+    "contentUnavailable": "Este contenido no está disponible."
+  },
+  "player": {
+    "next": "Siguiente",
+    "prev": "Atrás",
+    "first": "Al inicio",
+    "autoOn": "Avanzar automáticamente",
+    "autoOff": "Avanzar a mano",
+    "exit": "Salir",
+    "presenterView": "Vista del presentador"
+  },
+  "presenter": {
+    "currentStop": "Ahora",
+    "nextStop": "A continuación",
+    "notes": "Tus notas",
+    "elapsed": "Tiempo transcurrido",
+    "stopOf": "Parada {current} de {total}"
+  },
+  "print": {
+    "print": "Imprimir",
+    "notes": "Imprimir también las notas"
+  }
+}

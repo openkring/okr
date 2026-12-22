@@ -1,0 +1,63 @@
+{
+  "presentation": "Presentation",
+  "plural": "Presentations",
+  "desc": "Content on an open canvas that you guide through with zoom and motion.",
+  "empty": "No presentations yet.",
+  "draft": "Draft",
+  "delete": "Delete",
+  "done": "Done",
+  "operation": {
+    "create": { "label": "Create presentation" },
+    "edit": { "label": "Edit presentation" },
+    "settings": { "label": "Settings" },
+    "delete": { "confirm": "Do you really want to delete this presentation?" }
+  },
+  "changeConfirmation": {
+    "ok": "Save",
+    "cancel": "Cancel",
+    "confirmation": "Do you want to save your changes?"
+  },
+  "actionsheet": {
+    "choose": "Choose an action",
+    "present": "Present",
+    "edit": "Edit",
+    "settings": "Settings",
+    "delete": "Delete"
+  },
+  "editor": {
+    "addContent": "Add content",
+    "addStopItem": "Stop: this element",
+    "addStopViewport": "Stop: current view",
+    "addStopOverview": "Stop: overview",
+    "present": "Present",
+    "pdf": "Print as PDF",
+    "stops": "Stops",
+    "noStops": "No stops yet. Select an element or a view and add a stop.",
+    "emptyCanvas": "The canvas is still empty. Use «Add content» to place your first content.",
+    "editOnLargerScreen": "You can edit the presentation on a tablet or computer. Here you can present it.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Show everything",
+    "contentUnavailable": "This content is not available."
+  },
+  "player": {
+    "next": "Next",
+    "prev": "Back",
+    "first": "To the start",
+    "autoOn": "Advance automatically",
+    "autoOff": "Advance by hand",
+    "exit": "Exit",
+    "presenterView": "Presenter view"
+  },
+  "presenter": {
+    "currentStop": "Now",
+    "nextStop": "Next up",
+    "notes": "Your notes",
+    "elapsed": "Elapsed time",
+    "stopOf": "Stop {current} of {total}"
+  },
+  "print": {
+    "print": "Print",
+    "notes": "Include notes"
+  }
+}

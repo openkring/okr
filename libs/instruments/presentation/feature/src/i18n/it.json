@@ -1,0 +1,63 @@
+{
+  "presentation": "Presentazione",
+  "plural": "Presentazioni",
+  "desc": "Contenuti su una superficie libera che percorri con zoom e movimento.",
+  "empty": "Ancora nessuna presentazione.",
+  "draft": "Bozza",
+  "delete": "Elimina",
+  "done": "Fatto",
+  "operation": {
+    "create": { "label": "Crea presentazione" },
+    "edit": { "label": "Modifica presentazione" },
+    "settings": { "label": "Impostazioni" },
+    "delete": { "confirm": "Vuoi davvero eliminare questa presentazione?" }
+  },
+  "changeConfirmation": {
+    "ok": "Salva",
+    "cancel": "Annulla",
+    "confirmation": "Vuoi salvare le tue modifiche?"
+  },
+  "actionsheet": {
+    "choose": "Scegli un'azione",
+    "present": "Presenta",
+    "edit": "Modifica",
+    "settings": "Impostazioni",
+    "delete": "Elimina"
+  },
+  "editor": {
+    "addContent": "Aggiungi contenuto",
+    "addStopItem": "Tappa: questo elemento",
+    "addStopViewport": "Tappa: vista attuale",
+    "addStopOverview": "Tappa: vista d'insieme",
+    "present": "Presenta",
+    "pdf": "Stampa come PDF",
+    "stops": "Tappe",
+    "noStops": "Ancora nessuna tappa. Scegli un elemento o una vista e aggiungi una tappa.",
+    "emptyCanvas": "La superficie è ancora vuota. Aggiungi il tuo primo contenuto con «Aggiungi contenuto».",
+    "editOnLargerScreen": "Puoi modificare la presentazione su un tablet o un computer. Qui puoi presentarla.",
+    "zoomIn": "Ingrandisci",
+    "zoomOut": "Riduci",
+    "zoomReset": "Mostra tutto",
+    "contentUnavailable": "Questo contenuto non è disponibile."
+  },
+  "player": {
+    "next": "Avanti",
+    "prev": "Indietro",
+    "first": "All'inizio",
+    "autoOn": "Avanza automaticamente",
+    "autoOff": "Avanza a mano",
+    "exit": "Esci",
+    "presenterView": "Vista relatore"
+  },
+  "presenter": {
+    "currentStop": "Adesso",
+    "nextStop": "Prossima",
+    "notes": "Le tue note",
+    "elapsed": "Tempo trascorso",
+    "stopOf": "Tappa {current} di {total}"
+  },
+  "print": {
+    "print": "Stampa",
+    "notes": "Stampa anche le note"
+  }
+}

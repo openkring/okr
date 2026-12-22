@@ -1,0 +1,63 @@
+{
+  "presentation": "Présentation",
+  "plural": "Présentations",
+  "desc": "Des contenus sur une surface libre, que tu parcours avec zoom et mouvement.",
+  "empty": "Aucune présentation pour l'instant.",
+  "draft": "Brouillon",
+  "delete": "Supprimer",
+  "done": "Terminé",
+  "operation": {
+    "create": { "label": "Créer une présentation" },
+    "edit": { "label": "Modifier la présentation" },
+    "settings": { "label": "Paramètres" },
+    "delete": { "confirm": "Veux-tu vraiment supprimer cette présentation ?" }
+  },
+  "changeConfirmation": {
+    "ok": "Enregistrer",
+    "cancel": "Annuler",
+    "confirmation": "Veux-tu enregistrer tes modifications ?"
+  },
+  "actionsheet": {
+    "choose": "Choisis une action",
+    "present": "Présenter",
+    "edit": "Modifier",
+    "settings": "Paramètres",
+    "delete": "Supprimer"
+  },
+  "editor": {
+    "addContent": "Ajouter du contenu",
+    "addStopItem": "Étape : cet élément",
+    "addStopViewport": "Étape : vue actuelle",
+    "addStopOverview": "Étape : vue d'ensemble",
+    "present": "Présenter",
+    "pdf": "Imprimer en PDF",
+    "stops": "Étapes",
+    "noStops": "Pas encore d'étapes. Choisis un élément ou une vue et ajoute une étape.",
+    "emptyCanvas": "La surface est encore vide. Ajoute ton premier contenu avec «Ajouter du contenu».",
+    "editOnLargerScreen": "Tu peux modifier la présentation sur une tablette ou un ordinateur. Ici, tu peux la présenter.",
+    "zoomIn": "Agrandir",
+    "zoomOut": "Réduire",
+    "zoomReset": "Tout afficher",
+    "contentUnavailable": "Ce contenu n'est pas disponible."
+  },
+  "player": {
+    "next": "Suivant",
+    "prev": "Retour",
+    "first": "Au début",
+    "autoOn": "Avancer automatiquement",
+    "autoOff": "Avancer à la main",
+    "exit": "Quitter",
+    "presenterView": "Vue présentateur"
+  },
+  "presenter": {
+    "currentStop": "Maintenant",
+    "nextStop": "Ensuite",
+    "notes": "Tes notes",
+    "elapsed": "Temps écoulé",
+    "stopOf": "Étape {current} sur {total}"
+  },
+  "print": {
+    "print": "Imprimer",
+    "notes": "Imprimer aussi les notes"
+  }
+}
