@@ -79,12 +79,18 @@ export const EnergySectionStore = signalStore(
   })),
 
   withComputed((store) => ({
-    /** Not settled yet: without this the section would flash «no location» before the first read. */
+    /**
+     * Not settled yet: without this the section would flash «no location» before the first read.
+     * Waits for the auth state, not for a user: a logged-out visitor never gets one, and waiting
+     * for it spun forever.
+     */
     isLoading: computed(() =>
-      (!!store.locationKey() && !store.appStore.currentUser())
+      (!!store.locationKey() && !store.appStore.isUserSessionReady())
       || store.locationResource.isLoading()
       || store.figuresResource.isLoading()),
-    state: computed(() => energySectionState(store.locationResource.value(), store.figuresResource.value())),
+    state: computed(() => energySectionState(
+      store.locationResource.value(), store.figuresResource.value(),
+      store.appStore.isUserSessionReady() && !store.appStore.isAuthenticated())),
     header: computed(() => {
       const figures = store.figuresResource.value();
       return figures ? energyHeader(figures, store.locationResource.value()?.name ?? '', store.i18n) : undefined;

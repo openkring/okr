@@ -1,5 +1,6 @@
 {
   "state": {
+    "membersOnly": "Die Energiezahlen sind nur für Mitglieder sichtbar. Melde dich an, um sie zu sehen.",
     "noLocation": "Für diesen Abschnitt ist noch kein Ort gewählt.",
     "preparing": "Die Daten werden vorbereitet. Sie erscheinen nach der nächsten nächtlichen Aktualisierung.",
     "noData": "Für diesen Ort gibt es keine Gemeindedaten. Prüfe beim Ort, ob die BFS-Nummer stimmt und ob der Ort als Gemeinde erfasst ist.",

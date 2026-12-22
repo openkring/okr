@@ -1,5 +1,6 @@
 {
   "state": {
+    "membersOnly": "Las cifras de energía solo son visibles para los miembros. Inicia sesión para verlas.",
     "noLocation": "Todavía no se ha elegido ningún lugar para esta sección.",
     "preparing": "Los datos se están preparando. Aparecerán después de la próxima actualización nocturna.",
     "noData": "No hay datos municipales para este lugar. Comprueba en el lugar que el número BFS es correcto y que está registrado como municipio.",

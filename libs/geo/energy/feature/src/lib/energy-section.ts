@@ -38,6 +38,7 @@ import { EnergySectionStore } from './energy-section.store';
           <okr-spinner />
         } @else {
           @switch (store.state()) {
+            @case ('membersOnly') { <p>{{ store.i18n.state_membersOnly() }}</p> }
             @case ('noLocation') { <p>{{ store.i18n.state_noLocation() }}</p> }
             @case ('preparing') { <p>{{ store.i18n.state_preparing() }}</p> }
             @case ('noData') { <p>{{ store.i18n.state_noData() }}</p> }

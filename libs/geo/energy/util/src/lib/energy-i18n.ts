@@ -12,6 +12,7 @@ const PFX = '@geo/energy/feature.';
  * `tiles_periodRange` {from} {until}, `tiles_asOf` {date}, `tariffs_operator` {name}.
  */
 export const ENERGY_I18N_KEYS = {
+  state_membersOnly:            PFX + 'state.membersOnly',
   state_noLocation:             PFX + 'state.noLocation',
   state_preparing:              PFX + 'state.preparing',
   state_noData:                 PFX + 'state.noData',

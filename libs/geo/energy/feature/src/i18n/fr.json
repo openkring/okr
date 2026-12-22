@@ -1,5 +1,6 @@
 {
   "state": {
+    "membersOnly": "Les chiffres de l'énergie ne sont visibles que pour les membres. Connecte-toi pour les voir.",
     "noLocation": "Aucun lieu n'a encore été choisi pour cette section.",
     "preparing": "Les données sont en préparation. Elles apparaîtront après la prochaine mise à jour de la nuit.",
     "noData": "Il n'y a pas de données communales pour ce lieu. Vérifie sur le lieu que le numéro OFS est correct et que le lieu est saisi comme commune.",

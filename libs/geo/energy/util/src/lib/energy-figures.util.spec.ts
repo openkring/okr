@@ -40,6 +40,10 @@ function figures(months: EnergyMonth[] = [], tariffs: EnergyTariff[] = []): Ener
 }
 
 describe('energySectionState', () => {
+  it('is members only for a logged-out visitor, whatever else is known', () => {
+    expect(energySectionState(undefined, undefined, true)).toBe('membersOnly');
+    expect(energySectionState(loc({ bfsNr: '158' }), figures(), true)).toBe('membersOnly');
+  });
   it('has no location', () => expect(energySectionState(undefined, undefined)).toBe('noLocation'));
   it('prepares while there is no status and no document', () => {
     expect(energySectionState(loc({ bfsNr: '158' }), undefined)).toBe('preparing');

@@ -1,5 +1,6 @@
 {
   "state": {
+    "membersOnly": "Le cifre dell'energia sono visibili solo ai soci. Accedi per vederle.",
     "noLocation": "Per questa sezione non è ancora stato scelto nessun luogo.",
     "preparing": "I dati sono in preparazione. Compariranno dopo il prossimo aggiornamento notturno.",
     "noData": "Per questo luogo non ci sono dati comunali. Controlla nel luogo che il numero UST sia corretto e che sia registrato come comune.",

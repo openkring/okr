@@ -4,7 +4,7 @@ import {
   getBfsNr, getDayDiff, getLocationProperty
 } from '@okr/shared-util-core';
 
-export type EnergySectionState = 'noLocation' | 'preparing' | 'noData' | 'ready';
+export type EnergySectionState = 'membersOnly' | 'noLocation' | 'preparing' | 'noData' | 'ready';
 
 /** The part of a LocationModel this lib needs; keeps the util free of the full model. */
 export type LocationLike = { properties?: BaseProperty[] };
@@ -26,8 +26,13 @@ export const MAX_COMPARE_KEYS = 4;
  * Without figures, the job's status counts only while it was written for the CURRENT number
  * (or is `none`, which names no number): after someone fixes a wrong BFS number the old status
  * is stale and the section goes back to «preparing» until the next run.
+ * A logged-out visitor can read neither the location nor the figures, so they get «members only»
+ * instead of a state that would wrongly blame the configuration.
  */
-export function energySectionState(location: LocationLike | undefined, figures: EnergyFiguresModel | undefined): EnergySectionState {
+export function energySectionState(
+  location: LocationLike | undefined, figures: EnergyFiguresModel | undefined, isLoggedOut = false
+): EnergySectionState {
+  if (isLoggedOut) return 'membersOnly';
   if (figures) return 'ready';
   if (!location) return 'noLocation';
   const status = getLocationProperty(location, LOCATION_PROPERTY_BFS_STATUS);

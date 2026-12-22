@@ -1,5 +1,6 @@
 {
   "state": {
+    "membersOnly": "The energy figures are visible to members only. Log in to see them.",
     "noLocation": "No place has been chosen for this section yet.",
     "preparing": "The figures are being prepared. They will appear after the next nightly update.",
     "noData": "There are no municipal figures for this place. Check on the place whether the BFS number is correct and whether it is recorded as a municipality.",
