@@ -5,10 +5,10 @@ import {
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { ensureAppCheckToken, FIRESTORE, activeFirebaseApp } from '@okr/shared-config';
+import { ensureAppCheckToken, ENV, FIRESTORE, activeFirebaseApp } from '@okr/shared-config';
 import { JournalChange, JournalChangeCollection, JournalCollection, TripModel } from '@okr/shared-models';
 import {
-  BoundAuthor, classifyUploadError, deliverEach, DeliveryOutcome, mergeOutboxJournals, nextBoundAuthor, orphanedDeliveries, OutboxDelivery, OutboxJournal,
+  BoundAuthor, classifyUploadError, deliverEach, DeliveryOutcome, isAuthoredJournal, mergeOutboxJournals, nextBoundAuthor, orphanedDeliveries, OutboxDelivery, OutboxJournal,
   OutboxStamp, pagesOf, parseBoundAuthor, sendableDeliveries,
   parseOutboxJournals, parseOutboxStamp, serializeBoundAuthor, serializeOutboxJournals, serializeOutboxStamp, stampDelivery, trackCopyOf, TrackCopyInput,
   trackDeliveryDrafts, trackKeyOf, trackPhotoPlan, UPLOAD_PAGE,
@@ -67,6 +67,7 @@ const sentKey = (journalKey: string, tripKey: string) => `${journalKey}|${tripKe
 export class JournalOutboxService {
   private readonly db = inject(JournalOutboxDb);
   private readonly firestore = inject(FIRESTORE);
+  private readonly tenantId = inject(ENV).tenantId;
   private readonly pendingSignal = signal<OutboxDelivery[]>([]);
   private queue: Promise<unknown> = Promise.resolve();
   private loaded?: Promise<void>;
@@ -140,7 +141,8 @@ export class JournalOutboxService {
       await ensureAppCheckToken();
       const snaps = await withTimeout(getDocsFromServer(query(collection(this.firestore, JournalCollection), where('authorKeys', 'array-contains', personKey))));
       const fetched = snaps.docs
-        .filter((d) => d.data()['isArchived'] !== true)
+        // this tenant's only: a person shared by two tenants' logins sees both, and the secret call refuses the other's
+        .filter((d) => isAuthoredJournal(d.data(), personKey, this.tenantId))
         .map((d) => {
           const data = d.data();
           const tenants = Array.isArray(data['tenants']) ? (data['tenants'] as unknown[]).filter((t): t is string => typeof t === 'string') : [];

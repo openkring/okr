@@ -9,7 +9,7 @@ import { ActionSheetController, AlertController, ModalController, ToastControlle
 
 import { AppStore } from '@okr/shared-feature';
 import { AvatarInfo, ChatReminderModel, GroupModel, MatrixMessage, MatrixReadReceipt, MatrixRoom, MatrixUser, PersonModel } from '@okr/shared-models';
-import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, warn } from '@okr/shared-util-core';
+import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, warn } from '@okr/shared-util-core';
 import { AlertService, confirm, copyToClipboardWithConfirmation, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -143,7 +143,9 @@ export const _MatrixChatStore = signalStore(
     availablePinboardsResource: rxResource({
       params: resourceParams(() => ({
         tenantId: store.appStore.tenantId() ?? '',
-        ready: store.isMatrixInitialized() && !isKioskOnly(store.appStore.currentUser()),
+        // a login of another tenant is refused by the callable (spec 1.228 D2) and signed out by AppStore
+        ready: store.isMatrixInitialized() && !isKioskOnly(store.appStore.currentUser())
+          && isUserOfTenant(store.appStore.currentUser(), store.appStore.tenantId() ?? ''),
       })),
       stream: ({ params }) => {
         if (!params.tenantId || !params.ready) return of([] as AvailablePinboard[]);

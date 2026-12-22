@@ -165,9 +165,18 @@ describe('SessionService update writes', () => {
     const svc = await startedService();
     ensureAppCheckTokenMock.mockResolvedValue(true);
 
-    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch' } as never);
+    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch', tenants: ['elab'] } as never);
 
     expect(updateModelMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a login of another tenant alone: registerSession would refuse it, AppStore signs it out', async () => {
+    const svc = await startedService();
+    ensureAppCheckTokenMock.mockResolvedValue(true);
+
+    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch', tenants: ['scs'] } as never);
+
+    expect(updateModelMock).not.toHaveBeenCalled();
   });
 
   // Skipping is safe: userKey/userEmail are on the in-memory session and the next heartbeat
@@ -176,7 +185,7 @@ describe('SessionService update writes', () => {
     const svc = await startedService();
     ensureAppCheckTokenMock.mockResolvedValue(false);
 
-    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch' } as never);
+    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch', tenants: ['elab'] } as never);
 
     expect(updateModelMock).not.toHaveBeenCalled();
   });
@@ -230,7 +239,7 @@ describe('SessionService update writes', () => {
     ensureAppCheckTokenMock.mockResolvedValue(true);
     const svc = makeService();
     const starting = svc.startSession();
-    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch' } as never); // session not recorded yet
+    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch', tenants: ['elab'] } as never); // session not recorded yet
     await starting;
 
     const written = updateModelMock.mock.calls[0][1] as Record<string, unknown>;
@@ -298,7 +307,7 @@ describe('SessionService with registerSession', () => {
     const svc = makeService();
     await svc.startSession();
 
-    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch' } as never);
+    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch', tenants: ['elab'] } as never);
 
     expect(callableMock).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'heartbeat', sessionKey: 'srv1' }));
     expect(updateModelMock).not.toHaveBeenCalled();

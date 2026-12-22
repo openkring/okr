@@ -8,7 +8,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { FIRESTORE, ensureAppCheckToken, activeFirebaseApp } from '@okr/shared-config';
 import { DiaryWeather, JournalChange, JournalChangeCollection, JournalCollection } from '@okr/shared-models';
 import {
-  acceptRecord, advanceCursor, remoteChangeOf, withCheckedBases, classifyUploadError, DOWNLOAD_PAGE, downloadStart, foldSpeed, HourQueue, hourOrder, hourQueue, JournalPhotoMode, nextPending, pagesOf, pendingVideoStats, shouldRefreshPeerSecret, uploadOrder, UPLOAD_PAGE,
+  acceptRecord, advanceCursor, remoteChangeOf, withCheckedBases, classifyUploadError, DOWNLOAD_PAGE, downloadStart, foldSpeed, HourQueue, hourOrder, hourQueue, JournalPhotoMode, isAuthoredJournal, nextPending, pagesOf, pendingVideoStats, shouldRefreshPeerSecret, uploadOrder, UPLOAD_PAGE,
 } from '@okr/travel-journal-util';
 
 import { JournalDb, RemoteChange } from './journal-db';
@@ -106,7 +106,7 @@ export class JournalSyncService {
     }
     const files: { file: string; bytes?: number }[] = [];
     try {
-      const journalKeys = await this.journalKeys(ctx).catch(async () => [...new Set((await this.db.listChanges()).filter((c) => c.entity === 'journal').map((c) => c.journalKey))]);
+      const journalKeys = await this.journalKeys(ctx).then((k) => k.all).catch(async () => [...new Set((await this.db.listChanges()).filter((c) => c.entity === 'journal').map((c) => c.journalKey))]);
       for (const journalKey of journalKeys) {
         const published = new Set(ctx.photoFiles(journalKey).published);
         const names = (await this.db.photoFiles(journalKey)).filter((r) => published.has(r.file) && r.present && !r.uploaded).map((r) => r.file);
@@ -142,13 +142,14 @@ export class JournalSyncService {
     try {
       await ensureAppCheckToken();
       await this.uploadRecords(ctx);
-      const journalKeys = await this.journalKeys(ctx);
+      const { all, authored } = await this.journalKeys(ctx);
       let stored = 0;
-      for (const journalKey of journalKeys) stored += await this.downloadRecords(journalKey);
+      for (const journalKey of all) stored += await this.downloadRecords(journalKey);
       if (stored > 0) await ctx.onRecordsStored();
-      for (const journalKey of journalKeys) await this.ensurePeerSecret(journalKey);
-      const pendingPhotos = await this.photoPhase(ctx, journalKeys, download);
-      this.patch({ state: 'idle', lastSyncAt: Date.now(), pendingRecords: await this.db.countPendingUploads(), pendingPhotos, ...await this.pendingVideos(ctx, journalKeys) });
+      // the callables serve authors in this tenant only: a key only this device knows waits until the server lists it
+      for (const journalKey of authored) await this.ensurePeerSecret(journalKey);
+      const pendingPhotos = await this.photoPhase(ctx, authored, download);
+      this.patch({ state: 'idle', lastSyncAt: Date.now(), pendingRecords: await this.db.countPendingUploads(), pendingPhotos, ...await this.pendingVideos(ctx, authored) });
     } catch (error) {
       this.patch({
         state: isOffline(error) ? 'offline' : 'error',
@@ -222,12 +223,17 @@ export class JournalSyncService {
 
   // ---------------------------------------------------------------- records down ------------
 
-  /** The journals this person writes in (server) plus the ones on this device. */
-  private async journalKeys(ctx: JournalSyncContext): Promise<string[]> {
+  /**
+   * `authored`: the journals this person writes in from this app (server, this tenant); `all`: those plus the ones on
+   * this device. A device key can belong to another login (dev servers share one origin) or to a journal not on the
+   * server yet: its records still sync, but the journal callables are called for `authored` only.
+   */
+  private async journalKeys(ctx: JournalSyncContext): Promise<{ all: string[]; authored: string[] }> {
     const snaps = await withTimeout(getDocsFromServer(query(collection(this.firestore, JournalCollection), where('authorKeys', 'array-contains', ctx.personKey))));
-    const keys = new Set(snaps.docs.filter((d) => d.data()['isArchived'] !== true).map((d) => d.id));
+    const authored = snaps.docs.filter((d) => isAuthoredJournal(d.data(), ctx.personKey, ctx.tenantId)).map((d) => d.id);
+    const keys = new Set(authored);
     for (const c of await this.db.listChanges()) if (c.entity === 'journal') keys.add(c.journalKey);
-    return [...keys];
+    return { all: [...keys], authored };
   }
 
   /** Pages of DOWNLOAD_PAGE, the cursor stored after each page. Returns the number of records received. */

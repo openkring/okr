@@ -5,7 +5,7 @@ import { activeFirebaseApp, ensureAppCheckToken, ENV } from '@okr/shared-config'
 import { FirestoreService } from '@okr/shared-data-access';
 import { OsName, SessionCollection, SessionModel, UserModel } from '@okr/shared-models';
 import { CURRENT_APP_VERSION, getBrowser, isBrowser, isIOS, isAndroid, isMacOS, isNativePlatform, isSafari } from '@okr/shared-util-angular';
-import { DateFormat, getTodayStr } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, isUserOfTenant } from '@okr/shared-util-core';
 import { getSessionIndex } from '@okr/session-util';
 
 /** Region of the registerSession callable (apps/functions/src/security/register-session.ts). */
@@ -91,6 +91,8 @@ export class SessionService {
   }
 
   public async upgradeSession(user: UserModel): Promise<void> {
+    // a login of another tenant: registerSession refuses it (one more denied call, spec 1.228 D2), and AppStore signs it out
+    if (!isUserOfTenant(user, this.env.tenantId)) return;
     // the bootstrap effect fires while startSession() is still in flight: keep the user for then (BKA-D)
     if (!this.session) { this.pendingUser = user; return; }
     this.pendingUser = null;

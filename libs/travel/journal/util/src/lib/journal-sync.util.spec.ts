@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceCursor, allPhotoFiles, classifyUploadError, coalesced, CURSOR_OVERLAP_MS, downloadStart, pagesOf, parsePhotoMode, photoFileName, publishedPhotoFiles,
-  nextPending, remoteChangeOf, retryWithBackoff, PEER_SECRET_REFRESH_MS, shouldRefreshPeerSecret,
+  isAuthoredJournal, nextPending, remoteChangeOf, retryWithBackoff, PEER_SECRET_REFRESH_MS, shouldRefreshPeerSecret,
 } from './journal-sync.util';
 import { formatHlc } from './journal-hlc.util';
 import { FootprintView, ImageView } from './journal-view.util';
@@ -201,5 +201,26 @@ describe('coalesced', () => {
     expect(ends).toHaveLength(2);
     ends[1].ok();
     await expect(first).resolves.toBeUndefined();
+  });
+});
+
+describe('isAuthoredJournal', () => {
+  const doc = { authorKeys: ['kaiser', 'anna'], tenants: ['bkg'] };
+  it('accepts an author of a journal of this tenant', () => {
+    expect(isAuthoredJournal(doc, 'kaiser', 'bkg')).toBe(true);
+  });
+  it('refuses a journal of another tenant (one person, two tenants\' logins)', () => {
+    expect(isAuthoredJournal(doc, 'kaiser', 'bka')).toBe(false);
+  });
+  it('refuses a non-author, an archived journal and a missing doc', () => {
+    expect(isAuthoredJournal(doc, 'otto', 'bkg')).toBe(false);
+    expect(isAuthoredJournal({ ...doc, isArchived: true }, 'kaiser', 'bkg')).toBe(false);
+    expect(isAuthoredJournal(undefined, 'kaiser', 'bkg')).toBe(false);
+  });
+  it('refuses malformed fields and empty keys', () => {
+    expect(isAuthoredJournal({ authorKeys: 'kaiser', tenants: ['bkg'] }, 'kaiser', 'bkg')).toBe(false);
+    expect(isAuthoredJournal({ authorKeys: ['kaiser'] }, 'kaiser', 'bkg')).toBe(false);
+    expect(isAuthoredJournal(doc, '', 'bkg')).toBe(false);
+    expect(isAuthoredJournal(doc, 'kaiser', '')).toBe(false);
   });
 });

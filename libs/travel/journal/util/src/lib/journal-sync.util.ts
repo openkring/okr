@@ -143,6 +143,19 @@ export async function retryWithBackoff<T>(fn: () => Promise<T>, tries: number, b
   }
 }
 
+/**
+ * Whether a journal doc counts as one this person writes in from this app: not archived, `personKey` among its
+ * `authorKeys` and this app's tenant among its `tenants`. The journal callables (peer secret, photos) check the
+ * same and refuse the rest (spec 1.228 §5, D2): a person shared by two tenants' logins sees the other tenant's
+ * journals in the author query, and its calls there were refused every sync round.
+ */
+export function isAuthoredJournal(data: Record<string, unknown> | undefined, personKey: string, tenantId: string): boolean {
+  if (!data || data['isArchived'] === true || personKey === '' || tenantId === '') return false;
+  const authors = data['authorKeys'];
+  const tenants = data['tenants'];
+  return Array.isArray(authors) && authors.includes(personKey) && Array.isArray(tenants) && tenants.includes(tenantId);
+}
+
 /** How long a device trusts its last peer-secret fetch for one journal (spec 1.154 §9). */
 export const PEER_SECRET_REFRESH_MS = 10 * 60 * 1000;
 
