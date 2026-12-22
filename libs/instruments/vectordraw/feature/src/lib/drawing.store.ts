@@ -177,6 +177,7 @@ export const DrawingStore = signalStore(
       const origins = store.imageOrigins();
       const { svg, dropped } = sanitizeSvgForImport(raw, origins);
       if (dropped.includes(SVG_DROPPED_INVALID)) throw new Error(`DrawingStore: svg of ${documentKey} is invalid.`);
+      // read from raw: the sanitiser drops <metadata>; re-embedded via the DOM after sanitising (S11)
       const native = readMetadataFromSvg(raw);
       return native ? toSvgWithMetadata(svg, sanitizeDrawingDocument(native, origins).doc) : svg;
     }

@@ -191,6 +191,7 @@ export class DrawingCanvas {
     // a single XML-invalid character (U+000B from a Word paste …) would make the whole export unparseable
     const { svg: clean, dropped } = sanitizeSvgForImport(stripXmlInvalidChars(svg), this.imageOrigins);
     if (dropped.includes(SVG_DROPPED_INVALID)) throw new Error('svg export failed');
+    // sanitiser drops all <metadata> and CDATA; the native document is embedded afterwards via the DOM (S11)
     return stripXmlInvalidChars(toSvgWithMetadata(clean, this.getDocument()));
   }
 

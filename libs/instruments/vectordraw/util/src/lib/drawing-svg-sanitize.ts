@@ -3,8 +3,13 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Elements Fabric can turn into objects (or needs to resolve them); everything else is dropped. */
 const ALLOWED_ELEMENTS = new Set([
   'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'image', 'use',
-  'defs', 'symbol', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'style', 'title', 'desc', 'metadata',
+  'defs', 'symbol', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'style', 'title', 'desc',
 ]);
+/**
+ * Removed silently (not reported in `dropped`): `<metadata>` carries nothing visible, and the native document is
+ * re-embedded after sanitising by the DOM-based `toSvgWithMetadata` — a foreign `metadata#okr-drawing` must never survive.
+ */
+const SILENT_DROP_ELEMENTS = new Set(['metadata']);
 /** Containers that are removed but whose children stay (a link around a shape keeps the shape). */
 const UNWRAP_ELEMENTS = new Set(['a', 'switch']);
 
@@ -55,6 +60,8 @@ export interface SanitizedSvg {
  * absolute URLs on one of `allowedOrigins`; CSS `url()` only for `#id`. `style` attributes and `<style>` rules keep
  * allow-listed properties only (comments, at-rules and `@import` go); `id` must match `[A-Za-z_][\w.-]*`.
  * Also the single choke point for EXPORT: Fabric writes ids and font names into its SVG unescaped.
+ * `<metadata>` is removed and CDATA sections become plain text (escaped on serialisation), so no later step can be
+ * fooled by markup hidden in CDATA (S11).
  * Anything that is not an SVG document gives `{ svg: '', dropped: ['invalid'] }`. Browser only (DOMParser).
  */
 export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = []): SanitizedSvg {
@@ -161,9 +168,17 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
         parent.removeChild(child);
         continue;
       }
+      if (child.nodeType === 4) {   // CDATA → text node, so `<` is escaped when serialised
+        parent.replaceChild(doc.createTextNode(child.nodeValue ?? ''), child);
+        continue;
+      }
       if (child.nodeType !== 1) continue;
       const el = child as Element;
       const known = el.namespaceURI === SVG_NS;
+      if (known && SILENT_DROP_ELEMENTS.has(el.localName)) {
+        parent.removeChild(el);
+        continue;
+      }
       if (known && UNWRAP_ELEMENTS.has(el.localName)) {
         cleanAttributes(el);   // reports a dangerous link before the element goes
         walk(el);

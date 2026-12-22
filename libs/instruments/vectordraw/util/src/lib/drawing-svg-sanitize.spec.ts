@@ -158,4 +158,16 @@ describe('sanitizeSvgForImport', () => {
     expect(svg).toContain('transform: translate(1px, 2px) rotate(3deg)');
     expect(svg).not.toContain('opacity');
   });
+  it('drops <metadata> elements (the native document is re-embedded after sanitising)', () => {
+    const { svg } = sanitizeSvgForImport(wrap('<metadata id="okr-drawing">{"x":1}</metadata><metadata><rdf/></metadata><rect width="1" height="1"/>'));
+    expect(svg).not.toContain('metadata');
+    expect(svg).toContain('<rect');
+  });
+
+  it('turns CDATA sections into escaped text (no CDATA survives sanitising)', () => {
+    const { svg } = sanitizeSvgForImport(wrap('<title><![CDATA[<metadata id="okr-drawing"> & <b>]]></title><desc>a<![CDATA[<x>]]>b</desc>'));
+    expect(svg).not.toContain('CDATA');
+    expect(svg).toContain('<title>&lt;metadata id="okr-drawing"&gt; &amp; &lt;b&gt;</title>');
+    expect(svg).toContain('<desc>a&lt;x&gt;b</desc>');
+  });
 });

@@ -1,30 +1,44 @@
 import { DrawingDocument, migrateDrawingDocument } from './drawing-document';
 
 const METADATA_ID = 'okr-drawing';
-const EXISTING_METADATA = /<metadata\s+id="okr-drawing"[^>]*>[\s\S]*?<\/metadata>/g;
-const SVG_OPEN_TAG = /<svg\b[^>]*>/;
 
-const escapeXml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Embeds the native document as XML-escaped JSON in `<metadata id="okr-drawing">`, right after the opening `<svg>` tag. */
-export function toSvgWithMetadata(svg: string, doc: DrawingDocument): string {
-  const clean = svg.replace(EXISTING_METADATA, '');
-  const open = SVG_OPEN_TAG.exec(clean);
-  if (!open || open[0].endsWith('/>')) throw new Error('not an svg');
-  const at = open.index + open[0].length;
-  const meta = `<metadata id="${METADATA_ID}">${escapeXml(JSON.stringify(doc))}</metadata>`;
-  return clean.slice(0, at) + meta + clean.slice(at);
+/** Parses `svg` as XML; undefined on a parse error or when the root is not an `<svg>`. DOMParser is touched only here, never at module load. */
+function parseSvg(svg: string): Document | undefined {
+  const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  if (parsed.getElementsByTagName('parsererror').length > 0) return undefined;
+  const root = parsed.documentElement;
+  return root && root.localName === 'svg' ? parsed : undefined;
 }
 
-/** Reads the embedded document back; undefined for anything missing, malformed or foreign. Never throws. */
+/** Every `<metadata id="okr-drawing">` in the document, in any namespace. */
+function nativeMetadata(doc: Document): Element[] {
+  return Array.from(doc.getElementsByTagNameNS('*', 'metadata')).filter((m) => m.getAttribute('id') === METADATA_ID);
+}
+
+/**
+ * Embeds the native document as JSON text in `<metadata id="okr-drawing">`, the first child of `<svg>`.
+ * DOM-based (S11): parses, removes every existing `metadata#okr-drawing`, sets the JSON via `textContent` and serialises
+ * once — no regex editing of markup, so nothing hidden in CDATA or comments can be spliced into live markup.
+ * Throws for anything that does not parse as an SVG document.
+ */
+export function toSvgWithMetadata(svg: string, doc: DrawingDocument): string {
+  const parsed = parseSvg(svg);
+  if (!parsed) throw new Error('not an svg');
+  const root = parsed.documentElement;
+  for (const old of nativeMetadata(parsed)) old.parentNode?.removeChild(old);
+  const meta = parsed.createElementNS(root.namespaceURI, 'metadata');
+  meta.setAttribute('id', METADATA_ID);
+  meta.textContent = JSON.stringify(doc);
+  root.insertBefore(meta, root.firstChild);
+  return new XMLSerializer().serializeToString(root);   // root only: no doctype / prolog nodes
+}
+
+/** Reads the embedded document back (textContent of the first `metadata#okr-drawing`); undefined for anything missing, malformed or foreign. Never throws. */
 export function readMetadataFromSvg(svg: string): DrawingDocument | undefined {
   try {
     if (typeof svg !== 'string' || !svg.includes(METADATA_ID)) return undefined;
-    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
-    if (parsed.getElementsByTagName('parsererror').length > 0) return undefined;
-    const metas = Array.from(parsed.getElementsByTagName('metadata'));
-    const meta = metas.find((m) => m.getAttribute('id') === METADATA_ID);
-    const text = meta?.textContent;
+    const parsed = parseSvg(svg);
+    const text = parsed ? nativeMetadata(parsed)[0]?.textContent : undefined;
     if (!text) return undefined;
     return migrateDrawingDocument(JSON.parse(text));
   } catch {
