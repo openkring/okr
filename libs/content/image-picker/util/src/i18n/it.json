@@ -10,5 +10,9 @@
   "tab_images": "Immagini",
   "album_search": "Cerca",
   "album_empty": "Nessuna immagine trovata",
-  "album_add": "Aggiungi"
+  "album_add": "Aggiungi",
+  "source_camera": "Fotocamera",
+  "source_documents": "Dai documenti",
+  "source_header_document": "Aggiungi documento",
+  "limit_toast": "Sono possibili al massimo {max}. {dropped} sono stati tralasciati."
 }

@@ -10,5 +10,9 @@
   "tab_images": "Bilder",
   "album_search": "Suchen",
   "album_empty": "Keine Bilder gefunden",
-  "album_add": "Hinzufügen"
+  "album_add": "Hinzufügen",
+  "source_camera": "Kamera",
+  "source_documents": "Aus den Dokumenten",
+  "source_header_document": "Dokument hinzufügen",
+  "limit_toast": "Es sind höchstens {max} möglich. {dropped} wurden weggelassen."
 }

@@ -32,6 +32,18 @@ describe('pickGalleryFiles', () => {
     expect(chooseFromGallery).toHaveBeenCalledWith(expect.objectContaining({ allowMultipleSelection: false }));
   });
 
+  it('passes the limit to the gallery', async () => {
+    chooseFromGallery.mockResolvedValue({ results: [] });
+    await pickGalleryFiles(true, 5);
+    expect(chooseFromGallery).toHaveBeenCalledWith(expect.objectContaining({ limit: 5 }));
+  });
+
+  it('sends no limit when none is given', async () => {
+    chooseFromGallery.mockResolvedValue({ results: [] });
+    await pickGalleryFiles(true);
+    expect(chooseFromGallery.mock.calls[0][0]).not.toHaveProperty('limit');
+  });
+
   it('returns no files when the user cancels', async () => {
     chooseFromGallery.mockRejectedValue(new Error('User cancelled photos app'));
     expect(await pickGalleryFiles(true)).toEqual([]);
