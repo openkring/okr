@@ -258,7 +258,8 @@ export class RagSectionComponent {
     protected pickFiles(): void {
         void this.filePicker?.pickFiles({
             preset: 'document', multiple: true, sources: ['upload'], mimeTypes: RAG_ACCEPT_ATTRIBUTE.split(','),
-        }).then((files) => this.store.addDocument(files));
+        }).then((files) => this.store.addDocument(files))
+            .catch((err) => console.error('RagSection.pickFiles: picking or adding files failed', err));
     }
 
     protected onFilesSelected(event: Event): void {

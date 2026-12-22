@@ -114,7 +114,11 @@ export class ProspectFilesAccordion {
       return;
     }
     void this.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: ['*/*'] })
-      .then((files) => this.upload(files[0]));
+      .then((files) => this.upload(files[0]))
+      .catch((err) => {
+        console.error('ProspectFilesAccordion.choose: picking a file failed', err);
+        this.alertService.error(this.i18n.file_upload_error());
+      });
   }
 
   protected async onPicked(event: Event): Promise<void> {

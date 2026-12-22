@@ -1579,7 +1579,6 @@ export class EmailComposerModal {
     return fill(this.i18n.events_reach_warning(), { count: warning.count, eventName: warning.eventName });
   }
 
-  /** Read a user-picked file from the device and attach it inline (base64). */
   /**
    * Files only: the attachment's bytes are inlined into the mail, so a stored document cannot be
    * linked. Any file type, as the plain input; without the picker the plain input opens.
@@ -1591,7 +1590,8 @@ export class EmailComposerModal {
       return;
     }
     void this.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: ['*/*'] })
-      .then((files) => this.addAttachment(files[0]));
+      .then((files) => this.addAttachment(files[0]))
+      .catch((err) => console.error('EmailComposerModal.chooseAttachment: picking a file failed', err));
   }
 
   protected onFileSelected(event: Event): void {
@@ -1601,6 +1601,7 @@ export class EmailComposerModal {
     this.addAttachment(file);
   }
 
+  /** Read a user-picked file from the device and attach it inline (base64). */
   private addAttachment(file: File | undefined): void {
     if (!file) return;
     if (file.size > MAX_ATTACHMENT_BYTES) {

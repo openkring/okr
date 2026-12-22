@@ -248,7 +248,8 @@ export class LearningRoomPage {
   protected pickFiles(topic: string): void {
     if (this.store.uploading()) return;
     void this.filePicker?.pickFiles({ preset: 'document', multiple: true, mimeTypes: ['*/*'] })
-      .then((files) => (files.length ? this.store.upload(topic, files) : undefined));
+      .then((files) => (files.length ? this.store.upload(topic, files) : undefined))
+      .catch((err) => console.error('LearningRoomPage.pickFiles: picking or uploading files failed', err));
   }
 
   protected async onFiles(topic: string, event: Event): Promise<void> {
