@@ -25,6 +25,7 @@ import { RichTextInput } from '@okr/shared-ui-editor';
 import { DEFAULT_POST_OPTIONS, DeliveryChannel, EmailLayoutChoice, LAYOUT_CHOICES, PostOptions } from '@okr/shared-models';
 import { fill, hasRole, householdRecipientKey, MailingHousehold, mailRegistrationKeys, needsEmailNormalization, withFrameZoomGuard } from '@okr/shared-util-core';
 import { dismissOverlay, isBrowser, validateVestTree, vestErrors } from '@okr/shared-util-angular';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import {
   ACTIVE_MAILING_CHANNELS, applyHouseholds, buildVersandRows, EMAIL_ONLY_MAILING_CHANNELS, emailBodyHasContent, emailLayoutOptions, emailOnlyDeliveries,
@@ -356,7 +357,7 @@ interface AddressField {
                       </ion-chip>
                     }
                     <span class="spacer"></span>
-                    <ion-button fill="outline" size="small" (click)="fileInput.click()">
+                    <ion-button fill="outline" size="small" (click)="chooseAttachment(fileInput)">
                       <ion-icon src="{{ 'add' | svgIcon }}" slot="start" />
                       {{ i18n.attachment_add() }}
                     </ion-button>
@@ -413,7 +414,7 @@ interface AddressField {
                             </ion-chip>
                           }
                           <span class="spacer"></span>
-                          <ion-button fill="outline" size="small" (click)="fileInput.click()">
+                          <ion-button fill="outline" size="small" (click)="chooseAttachment(fileInput)">
                             <ion-icon src="{{ 'add' | svgIcon }}" slot="start" />
                             {{ i18n.attachment_add() }}
                           </ion-button>
@@ -595,6 +596,7 @@ export class EmailComposerModal {
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly mailPageService = inject(MailPageService);
   private readonly mailingService = inject(MailingService);
   /** The modal this composer is shown in; absent when it is rendered elsewhere (then nothing asks before it goes). */
@@ -1578,10 +1580,28 @@ export class EmailComposerModal {
   }
 
   /** Read a user-picked file from the device and attach it inline (base64). */
+  /**
+   * Files only: the attachment's bytes are inlined into the mail, so a stored document cannot be
+   * linked. Any file type, as the plain input; without the picker the plain input opens.
+   * No `await` before either: Safari opens a file dialog only inside the tap.
+   */
+  protected chooseAttachment(input: HTMLInputElement): void {
+    if (!this.filePicker) {
+      input.click();
+      return;
+    }
+    void this.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: ['*/*'] })
+      .then((files) => this.addAttachment(files[0]));
+  }
+
   protected onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';                          // allow re-selecting the same file later
+    this.addAttachment(file);
+  }
+
+  private addAttachment(file: File | undefined): void {
     if (!file) return;
     if (file.size > MAX_ATTACHMENT_BYTES) {
       void this.showParamToast(EMAIL_COMPOSER_MSG_KEYS.attachment_toolarge, {

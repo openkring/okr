@@ -10,6 +10,7 @@ import {
 import {
   LearningFilter, LearningTab, PublicLearningItem, filterLearningDocs, learningTabOf,
 } from '@okr/content-learning-util';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { DocumentModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner, browse, showVideoView } from '@okr/shared-ui';
@@ -113,14 +114,21 @@ function publicItemAsDoc(item: PublicLearningItem): DocumentModel {
         @if (store.curatableTopics().length > 0) {
           <div class="upload-row">
             @for (topic of store.curatableTopics(); track topic) {
-              <!-- a real <label> around the input: the file dialog opens from the user's own tap (Safari) -->
-              <label>
-                <ion-chip color="primary" [disabled]="!!store.uploading()">
+              @if (filePicker) {
+                <ion-chip color="primary" [disabled]="!!store.uploading()" (click)="pickFiles(topic)">
                   <ion-icon src="{{ 'upload' | svgIcon }}" />
                   <ion-label>{{ store.i18n.room_upload() }}: {{ topic }}</ion-label>
                 </ion-chip>
-                <input type="file" multiple [disabled]="!!store.uploading()" (change)="onFiles(topic, $event)" />
-              </label>
+              } @else {
+                <!-- a real <label> around the input: the file dialog opens from the user's own tap (Safari) -->
+                <label>
+                  <ion-chip color="primary" [disabled]="!!store.uploading()">
+                    <ion-icon src="{{ 'upload' | svgIcon }}" />
+                    <ion-label>{{ store.i18n.room_upload() }}: {{ topic }}</ion-label>
+                  </ion-chip>
+                  <input type="file" multiple [disabled]="!!store.uploading()" (change)="onFiles(topic, $event)" />
+                </label>
+              }
             }
           </div>
         }
@@ -153,6 +161,7 @@ function publicItemAsDoc(item: PublicLearningItem): DocumentModel {
 export class LearningRoomPage {
   protected readonly store = inject(LearningStore);
   private readonly modalController = inject(ModalController);
+  protected readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   protected readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
   // inputs (set by PageDispatcher)
@@ -230,6 +239,16 @@ export class LearningRoomPage {
 
   protected uploading(name: string): string {
     return fill(this.store.i18n.room_uploading(), { name });
+  }
+
+  /**
+   * Files only: learning-room uploads go to the private bucket through a callable, so no stored
+   * document can be linked. Any file type, as the plain input. No `await` before pickFiles(): Safari.
+   */
+  protected pickFiles(topic: string): void {
+    if (this.store.uploading()) return;
+    void this.filePicker?.pickFiles({ preset: 'document', multiple: true, mimeTypes: ['*/*'] })
+      .then((files) => (files.length ? this.store.upload(topic, files) : undefined));
   }
 
   protected async onFiles(topic: string, event: Event): Promise<void> {
