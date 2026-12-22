@@ -60,6 +60,7 @@
     "rules:newsletter": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/newsletter-rules-matrix.mjs'",
     "rules:calevent": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/calevent-rules-matrix.mjs'",
     "rules:membership": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/membership-rules-matrix.mjs'",
+    "rules:drawing": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/drawing-rules-matrix.mjs'",
     "file-sync:install": "node scripts/file-sync-install.mjs"
   },
   "private": true,

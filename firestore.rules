@@ -2135,23 +2135,13 @@ service cloud.firestore {
         allow write: if (userExists() && exists(coursePath(id)) && courseFinanceWriteOk(get(coursePath(id)).data)) && writesOpen();
       }
     }
-    // groups (spec 1.115 §7.2): created by privileged/memberAdmin only; changed, archived, detached
-    // or deleted by those roles OR by an admin of THIS group. Group admins are matched against
-    // `adminKeys`, the exact `admins[].key` mirror that only the adminKeys handler of the
-    // onGroupDocWritten trigger (Admin SDK) maintains — a client can never write it, so a plain
-    // member cannot make itself admin by adding itself to `admins[]` (the check reads the STORED
-    // adminKeys, not the incoming doc).
-    // A group admin who removes itself from admins[] still passes (stored adminKeys) and loses
-    // the right once the trigger has rewritten adminKeys. Client writers strip adminKeys
-    // (stripAdminKeys, @okr/subject-group-util) so an updateDoc never touches the field.
-    // Newsletter docs (spec 1.213 §5.10) are groups with kind 'newsletter'. They are created and their
-    // scope and owner are set by the saveNewsletter callable (Admin SDK), which enforces the invariants
-    // of §5.1/§5.2; group newsletters come from a trigger. A client never creates one, never turns a
-    // group into one or back, and never changes newsletterScope, the owner (parentModelType/parentKey)
-    // or tenants. An old app may still update an existing newsletter (name, description, archive) when
-    // those fields stay as stored; a pre-migration doc without newsletterScope passes as unchanged.
-    // Updates use tenantUpdateNoForeignAdd (security review 1.213): a group manager may not add a
-    // foreign tenant to a group; detaching the own tenant (selfDetach) stays allowed for plain groups.
+    // groups (1.115 §7.2): created by privileged/memberAdmin; changed/archived/detached/deleted by them OR an
+    // admin of THIS group, matched against the STORED `adminKeys` (mirror of admins[].key kept only by the
+    // onGroupDocWritten trigger; clients strip it via stripAdminKeys), so nobody self-promotes via admins[].
+    // Newsletter groups (1.213 §5.10) are created/scoped by the saveNewsletter callable or a trigger; a client
+    // never creates one, converts a group, or changes newsletterScope, owner or tenants (old apps may edit
+    // name/description/archive; a doc without newsletterScope passes as unchanged). Updates use
+    // tenantUpdateNoForeignAdd: no foreign tenant added; selfDetach stays allowed for plain groups.
     match /groups/{id} {
       function isGroupManager() {
         return isPrivileged() || hasRole('memberAdmin')
@@ -2245,19 +2235,12 @@ service cloud.firestore {
       allow delete: if (tenantDelete()) && writesOpen();
     }
     // ── address register (spec 1.164 §5.1) ──
-    // A postal address is one shared `locations` doc whose only tenant is the register marker
-    // 'address-register' (ADDRESS_REGISTER_TENANT). Any signed-in user may GET one by key (to render
-    // an own address or a map). NO client may LIST them, privileged and admin included: the register
-    // has no tenant, so a list would expose every home of every tenant; lookups (by EGAID, search) go
-    // through the server. Only Cloud Functions (Admin SDK) write register docs — EGAID dedupe needs a
-    // transaction — so no client may create, change, delete or convert one, nor tag a club doc with
-    // the marker. Club locations keep the plain tenant rules.
-    // The list exclusion is caller-side on purpose. A list rule is checked against the query's
-    // filters, not against each stored doc, so a doc-side `!tenants.hasAny([marker])` would filter
-    // nothing (the emulator lets a `tenants array-contains 't1'` query pass it). What holds instead:
-    // register docs carry only the marker (no club, no 'system'), no client can put the marker on
-    // any doc, and a caller whose own tenants include the marker is refused — so the tenant match
-    // below can never select a register doc.
+    // A postal address is a shared `locations` doc whose only tenant is 'address-register'. Any signed-in
+    // user may GET one by key; NO client may LIST them (every home of every tenant) — lookups go through the
+    // server, and only Cloud Functions write them (EGAID dedupe needs a transaction); no client tags a doc
+    // with the marker. The list exclusion is caller-side on purpose: list rules see the query's filters,
+    // not stored docs, so a doc-side check filters nothing. Register docs carry only the marker and a
+    // caller whose tenants include it is refused, so the tenant match below never selects one.
     function isRegisterLocation(data) {
       return data.tenants.hasAny(['address-register']);
     }
@@ -2773,17 +2756,13 @@ service cloud.firestore {
         && request.resource.data.isArchived == false) && writesOpen();
       allow update, delete: if false;
     }
-    // The ledger (spec 1.132 §16, 2026-11-02): bookings and their lines carry every amount of the books,
-    // trainer compensation included — not tenant-wide reading material. Readers: treasurer/admin (the books)
-    // privileged (the project result sums every line, spec 1.65 D26) and auditor (the Revisor reads the books,
-    // owner decision 2026-11-02 — all periods; rules cannot pin "closed" for a list query). A plain member reads ONLY the booking
-    // of their own expense (author or payee, mirrors the `expenses` rule below): an expense booking's id is the
-    // expense id (OCR pipeline), so the rule looks the expense up by the booking id resp. the line's bookingKey.
-    // The role check comes first, so staff list queries never pay for the get(). A member's line query must pin
-    // bookingKey (ExpenseService.listBookingLines), otherwise it cannot be proven and is denied.
-    // No `resource == null` leg: compensation ids are deterministic (course-<courseKey>-<personKey>), and a
-    // 404-vs-403 answer would let members probe which trainers have a booking. A member GET of a missing
-    // booking is therefore denied — except for their own expense, whose booking may not exist yet (404).
+    // The ledger (1.132 §16): bookings and lines carry every amount (trainer pay included). Readers: treasurer/
+    // admin, privileged (project result, 1.65 D26), auditor (all periods; a list query cannot pin "closed").
+    // A member reads ONLY the booking of their own expense (author or payee, as `expenses` below): its id is
+    // the expense id, looked up by booking id resp. the line's bookingKey. Role check first, so staff lists
+    // skip the get(); a member's line query must pin bookingKey (ExpenseService.listBookingLines).
+    // No `resource == null` leg: compensation ids are deterministic (course-<courseKey>-<personKey>), so
+    // 404-vs-403 would let members probe trainer bookings; only their own expense's missing booking is a 404.
     function isLedgerReader() { return isTreasurerOrAdmin() || isPrivileged() || hasRole('auditor'); }
     function expenseOfCaller(e) {
       return e.tenants.hasAny(callerTenants())
@@ -3882,6 +3861,46 @@ service cloud.firestore {
       allow read: if signedIn() && resource != null && belongsToTenant(resource.data)
         && (resource.data.get('ownerUid', '') == request.auth.uid || isAdmin());
       allow write: if false;
+    }
+
+    // drawings (1.239 §11.2): seen by roleNeeded (public roles signed-out too) or a content manager (list);
+    // written by editRoleNeeded of the new AND old doc, so nobody lowers the role they just passed.
+    function pubRole(r) { return r in ['public', 'none', 'anonymous']; }
+    function roleOk(roles, r) { return roleCovered(roles, pubRole(r) ? 'registered' : r); }
+    function drawingWrite(a, b) {
+      let roles = userData().roles;
+      return canWriteTenant(a) && roleOk(roles, a.editRoleNeeded)
+        && (b == null || (canWriteTenant(b) && roleOk(roles, b.editRoleNeeded)));
+    }
+    match /drawings/{id} {
+      allow read: if resource == null ? userExists() : (pubRole(resource.data.roleNeeded) || (userExists()
+        && belongsToTenant(resource.data) && (isContentManager() || roleOk(userData().roles, resource.data.roleNeeded))));
+      allow create: if drawingWrite(request.resource.data, null) && writesOpen();
+      allow update: if drawingWrite(request.resource.data, resource.data) && writesOpen();
+      allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
+    }
+    // whiteboards (1.239 §17.1): seen by author, content manager, visibility OR roleNeeded; edited by
+    // editRoleNeeded when set (old AND new doc), else by author + content manager. u = userData(), bound once.
+    function boardOwn(d, u) {
+      return roleCovered(u.roles, 'contentAdmin') || roleCovered(u.roles, 'privileged')
+        || (u.get('personKey', '') != '' && d.get(['author', 'key'], '') == u.personKey);
+    }
+    function boardEdit(d, u) {
+      return d.get('editRoleNeeded', '') != '' ? roleOk(u.roles, d.editRoleNeeded) : boardOwn(d, u);
+    }
+    function boardSeen(d, u) {
+      return belongsToTenant(d) && (boardOwn(d, u) || boardEdit(d, u)
+        || roleOk(u.roles, d.get('visibility', '')) || roleOk(u.roles, d.get('roleNeeded', '')));
+    }
+    function boardWrite(a, b) {
+      let u = userData();
+      return canWriteTenant(a) && boardEdit(a, u) && (b == null || (canWriteTenant(b) && boardEdit(b, u)));
+    }
+    match /whiteboards/{id} {
+      allow read: if resource == null ? userExists() : (userExists() && boardSeen(resource.data, userData()));
+      allow create: if boardWrite(request.resource.data, null) && writesOpen();
+      allow update: if boardWrite(request.resource.data, resource.data) && writesOpen();
+      allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
     }
 
     // external-docs: a linked provider file. Read by the person who linked it (ownerPersonKey ==

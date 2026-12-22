@@ -1,0 +1,180 @@
+// scripts/drawing-rules-matrix.mjs — rules matrix for `drawings` and the whiteboard rights (spec 1.239 §11.2,
+// §4.3, §17.1).
+//
+//   pnpm rules:drawing     # starts a throwaway Firestore emulator with firestore.rules and runs this
+//
+// Runs ONLY against an emulator (FIRESTORE_EMULATOR_HOST, set by `firebase emulators:exec`); it refuses
+// otherwise. Same harness as scripts/marketplace-rules-matrix.mjs: seeds with the owner token (bypasses rules),
+// sends every client request over REST with an unsigned emulator ID token, reseeds before each case.
+// 200 = allowed, 403 = denied. Exits 1 on any mismatch.
+const EMU = process.env.FIRESTORE_EMULATOR_HOST;
+if (!EMU) {
+  console.error('drawing-rules-matrix: FIRESTORE_EMULATOR_HOST is not set — run it via `pnpm rules:drawing`.');
+  process.exit(2);
+}
+const HOST = `http://${EMU}`;
+const P = process.env.GCLOUD_PROJECT || 'demo-okr-rules';
+const BASE = `${HOST}/v1/projects/${P}/databases/(default)/documents`;
+
+function enc(v) {
+  if (v === null) return { nullValue: null };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(enc) } };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
+}
+const fields = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)]));
+
+function token(uid) {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  return `${b({ alg: 'none', typ: 'JWT' })}.${b({
+    iss: `https://securetoken.google.com/${P}`, aud: P, sub: uid, user_id: uid, iat: now, exp: now + 3600, auth_time: now,
+    firebase: { sign_in_provider: 'password', identities: {} },
+  })}.`;
+}
+// uid null = signed out (no Authorization header)
+const auth = (uid) => (uid === null ? {} : { Authorization: `Bearer ${uid === 'owner' ? 'owner' : token(uid)}` });
+
+async function req(uid, method, path, body, query = '') {
+  const r = await fetch(`${BASE}/${path}${query}`, {
+    method, headers: { 'Content-Type': 'application/json', ...auth(uid) }, body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: r.status, text: await r.text() };
+}
+const set = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) });
+const create = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) }, '?currentDocument.exists=false');
+const get = (uid, path) => req(uid, 'GET', path);
+const del = (uid, path) => req(uid, 'DELETE', path);
+
+// ---- seed ----------------------------------------------------------------------------------
+const T = ['scs'];
+const drawing = (o) => ({
+  name: 'Skizze', tenants: T, isArchived: false, index: '', tags: '', notes: '', width: 1600, height: 900,
+  documentKey: 'doc1', versionCount: 1, updatedAt: '2026-12-22T10:00:00Z', updatedBy: 'pCA',
+  roleNeeded: 'registered', editRoleNeeded: 'contentAdmin', ...o,
+});
+const board = (o) => ({
+  name: 'Brett', tenants: T, isArchived: false, index: '', tags: '', notes: '', description: '', templateKey: '',
+  author: { key: 'pAuthor', name1: 'A', name2: 'B', modelType: 'person', type: '', subType: '', label: '' },
+  visibility: '', items: [], ...o,
+});
+const SEED = {
+  'users/uMember': { tenants: T, roles: { registered: true }, personKey: 'pMember' },
+  'users/uAuthor': { tenants: T, roles: { registered: true }, personKey: 'pAuthor' },
+  'users/uCA': { tenants: T, roles: { registered: true, contentAdmin: true }, personKey: 'pCA' },
+  'users/uPriv': { tenants: T, roles: { registered: true, privileged: true }, personKey: 'pPriv' },
+  'users/uAdmin': { tenants: T, roles: { admin: true }, personKey: 'pAdmin' },
+  'users/uForeign': { tenants: ['kring'], roles: { registered: true, contentAdmin: true }, personKey: 'pF' },
+  'drawings/dReg': drawing({}),
+  'drawings/dPub': drawing({ roleNeeded: 'public' }),
+  'drawings/dNone': drawing({ roleNeeded: 'none' }),
+  'drawings/dPriv': drawing({ roleNeeded: 'privileged' }),
+  'drawings/dAdminEdit': drawing({ editRoleNeeded: 'admin' }),
+  'drawings/dRegEdit': drawing({ editRoleNeeded: 'registered' }),
+  'whiteboards/wLegacy': board({}),
+  'whiteboards/wVis': board({ visibility: 'registered' }),
+  'whiteboards/wRole': board({ roleNeeded: 'registered' }),
+  'whiteboards/wRoleEdit': board({ roleNeeded: 'registered', editRoleNeeded: 'registered' }),
+  'whiteboards/wAdminEdit': board({ editRoleNeeded: 'admin' }),
+};
+async function reseed() {
+  const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
+  if (!r.ok) throw new Error('reset failed ' + r.status);
+  for (const [p, d] of Object.entries(SEED)) {
+    const x = await set('owner', p, d);
+    if (x.status !== 200) throw new Error(`seed ${p}: ${x.status} ${x.text}`);
+  }
+}
+const S = (p) => SEED[p];
+const D = 'drawings/';
+const W = 'whiteboards/';
+
+// ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
+const C = [
+  // drawings — read
+  ['D1', 'member reads registered drawing', 'allow', () => get('uMember', D + 'dReg')],
+  ['D2', 'signed-out reads registered drawing', 'deny', () => get(null, D + 'dReg')],
+  ['D3', 'signed-out reads none drawing', 'allow', () => get(null, D + 'dNone')],
+  ['D3b', 'signed-out reads public drawing', 'allow', () => get(null, D + 'dPub')],
+  ['D4', 'member reads privileged drawing', 'deny', () => get('uMember', D + 'dPriv')],
+  ['D4c', 'privileged reads privileged drawing (control)', 'allow', () => get('uPriv', D + 'dPriv')],
+  ['D5', 'foreign-tenant reads registered drawing', 'deny', () => get('uForeign', D + 'dReg')],
+  ['D6', 'member reads missing drawing (clean not-found)', 'allow', () => get('uMember', D + 'gone').then((r) => ({ ...r, status: r.status === 404 ? 200 : r.status }))],
+  // drawings — create
+  ['D7', 'member creates with editRoleNeeded contentAdmin', 'deny', () => create('uMember', D + 'n1', drawing({}))],
+  ['D7c', 'contentAdmin creates (control)', 'allow', () => create('uCA', D + 'n1', drawing({}))],
+  ['D8', 'member creates with editRoleNeeded registered', 'allow', () => create('uMember', D + 'n1', drawing({ editRoleNeeded: 'registered' }))],
+  ['D9', 'contentAdmin creates in foreign tenant', 'deny', () => create('uCA', D + 'n1', drawing({ tenants: ['kring'] }))],
+  ['D10', 'signed-out creates with editRoleNeeded public', 'deny', () => create(null, D + 'n1', drawing({ roleNeeded: 'public', editRoleNeeded: 'public' }))],
+  // drawings — update
+  ['D11', 'contentAdmin lowers editRoleNeeded admin→registered', 'deny', () => set('uCA', D + 'dAdminEdit', { ...S(D + 'dAdminEdit'), editRoleNeeded: 'registered' })],
+  ['D11c', 'admin lowers editRoleNeeded admin→registered (control)', 'allow', () => set('uAdmin', D + 'dAdminEdit', { ...S(D + 'dAdminEdit'), editRoleNeeded: 'registered' })],
+  ['D12', 'contentAdmin updates name', 'allow', () => set('uCA', D + 'dReg', { ...S(D + 'dReg'), name: 'Neu' })],
+  ['D13', 'member updates contentAdmin drawing', 'deny', () => set('uMember', D + 'dReg', { ...S(D + 'dReg'), name: 'Neu' })],
+  ['D14', 'member updates registered-edit drawing', 'allow', () => set('uMember', D + 'dRegEdit', { ...S(D + 'dRegEdit'), name: 'Neu' })],
+  ['D15', 'member raises editRoleNeeded registered→admin', 'deny', () => set('uMember', D + 'dRegEdit', { ...S(D + 'dRegEdit'), editRoleNeeded: 'admin' })],
+  ['D16', 'foreign contentAdmin updates', 'deny', () => set('uForeign', D + 'dReg', { ...S(D + 'dReg'), name: 'Neu' })],
+  ['D17', 'contentAdmin moves drawing to foreign tenant', 'deny', () => set('uCA', D + 'dReg', { ...S(D + 'dReg'), tenants: ['kring'] })],
+  // drawings — delete
+  ['D18', 'member deletes', 'deny', () => del('uMember', D + 'dRegEdit')],
+  ['D18c', 'contentAdmin deletes (control)', 'allow', () => del('uCA', D + 'dReg')],
+  // whiteboards — today's behaviour (no new fields)
+  ['W1', 'author reads legacy board', 'allow', () => get('uAuthor', W + 'wLegacy')],
+  ['W2', 'plain member reads legacy board', 'deny', () => get('uMember', W + 'wLegacy')],
+  ['W3', 'privileged reads legacy board', 'allow', () => get('uPriv', W + 'wLegacy')],
+  ['W4', 'author edits legacy board', 'allow', () => set('uAuthor', W + 'wLegacy', { ...S(W + 'wLegacy'), name: 'Neu' })],
+  ['W5', 'plain member edits legacy board', 'deny', () => set('uMember', W + 'wLegacy', { ...S(W + 'wLegacy'), name: 'Neu' })],
+  ['W6', 'privileged edits legacy board', 'allow', () => set('uPriv', W + 'wLegacy', { ...S(W + 'wLegacy'), name: 'Neu' })],
+  ['W7', 'member reads board with visibility registered', 'allow', () => get('uMember', W + 'wVis')],
+  ['W8', 'member edits board with visibility registered', 'deny', () => set('uMember', W + 'wVis', { ...S(W + 'wVis'), name: 'Neu' })],
+  // whiteboards — new fields
+  ['W9', 'member reads board with roleNeeded registered, empty visibility', 'allow', () => get('uMember', W + 'wRole')],
+  ['W10', 'member edits board with only roleNeeded', 'deny', () => set('uMember', W + 'wRole', { ...S(W + 'wRole'), name: 'Neu' })],
+  ['W11', 'member edits board with editRoleNeeded registered', 'allow', () => set('uMember', W + 'wRoleEdit', { ...S(W + 'wRoleEdit'), name: 'Neu' })],
+  ['W12', 'member raises board editRoleNeeded to admin', 'deny', () => set('uMember', W + 'wRoleEdit', { ...S(W + 'wRoleEdit'), editRoleNeeded: 'admin' })],
+  ['W13', 'author edits board with editRoleNeeded admin', 'deny', () => set('uAuthor', W + 'wAdminEdit', { ...S(W + 'wAdminEdit'), name: 'Neu' })],
+  ['W13c', 'admin edits board with editRoleNeeded admin (control)', 'allow', () => set('uAdmin', W + 'wAdminEdit', { ...S(W + 'wAdminEdit'), name: 'Neu' })],
+  ['W14', 'author strips editRoleNeeded admin to regain edit', 'deny', () => { const d = { ...S(W + 'wAdminEdit') }; delete d.editRoleNeeded; return set('uAuthor', W + 'wAdminEdit', d); }],
+  ['W15', 'foreign tenant reads board with roleNeeded registered', 'deny', () => get('uForeign', W + 'wRole')],
+  ['W16', 'member creates board as self', 'allow', () => create('uMember', W + 'n1', board({ author: { ...S(W + 'wLegacy').author, key: 'pMember' } }))],
+  ['W17', 'member creates board as someone else', 'deny', () => create('uMember', W + 'n1', board({}))],
+  ['W18', 'member deletes own board', 'deny', () => del('uAuthor', W + 'wLegacy')],
+  ['W18c', 'privileged deletes board (control)', 'allow', () => del('uPriv', W + 'wLegacy')],
+];
+
+let fail = 0;
+for (const [row, label, want, fn] of C) {
+  await reseed();
+  const r = await fn();
+  const got = r.status === 200 ? 'allow' : r.status === 403 ? 'deny' : `HTTP ${r.status}`;
+  const ok = got === want;
+  if (!ok) fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${row.padEnd(6)} ${want.padEnd(5)} got ${got.padEnd(5)}  ${label}${ok ? '' : '\n      ' + r.text.slice(0, 300).replace(/\s+/g, ' ')}`);
+}
+console.log(`\nmatrix: ${C.length - fail}/${C.length} passed\n`);
+
+// ---- queries that must stay provable (the shape the list pages send: getSystemQuery) ----------
+const sv = (v) => (typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(sv) } } : { stringValue: v });
+const f = (field, op, value) => ({ fieldFilter: { field: { fieldPath: field }, op, value: sv(value) } });
+const q = (coll) => ({ structuredQuery: { from: [{ collectionId: coll }], where: { compositeFilter: { op: 'AND', filters: [f('isArchived', 'EQUAL', false), f('tenants', 'ARRAY_CONTAINS_ANY', ['scs', 'system'])] } } } });
+async function runQuery(uid, body) {
+  const r = await fetch(`${BASE}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token(uid)}` }, body: JSON.stringify(body) });
+  const t = await r.json();
+  return r.ok ? `allow (${t.filter((x) => x.document).length} docs)` : `deny ${r.status}`;
+}
+const cases = [
+  ['drawing list, contentAdmin', 'uCA', q('drawings'), 'allow'],
+  ['whiteboard list, privileged', 'uPriv', q('whiteboards'), 'allow'],
+];
+await reseed();
+let qfail = 0;
+for (const [l, u, b, w] of cases) {
+  const g = await runQuery(u, b);
+  const ok = g.startsWith(w);
+  if (!ok) qfail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${w.padEnd(5)} got ${g.padEnd(16)} ${l}`);
+}
+console.log(`\nqueries: ${cases.length - qfail}/${cases.length} passed`);
+process.exit(fail || qfail ? 1 : 0);
