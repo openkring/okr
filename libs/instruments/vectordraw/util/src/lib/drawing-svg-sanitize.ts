@@ -12,10 +12,23 @@ const UNWRAP_ELEMENTS = new Set(['a', 'switch']);
 export const SVG_DROPPED_EVENT_HANDLERS = 'eventHandlers';
 export const SVG_DROPPED_EXTERNAL_LINKS = 'externalLinks';
 export const SVG_DROPPED_INVALID = 'invalid';
+export const SVG_DROPPED_IDS = 'ids';
+export const SVG_DROPPED_STYLES = 'styles';
 
 const RASTER_DATA_URL = /^data:image\/(png|jpe?g|gif|webp)[;,]/i;
 const CSS_URL = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi;
-const CSS_IMPORT = /@import[^;]*;?/gi;
+const CSS_COMMENT = /\/\*[\s\S]*?(\*\/|$)/g;
+const SAFE_ID = /^[A-Za-z_][\w.-]*$/;
+const SAFE_SELECTOR = /^[\w\s.#,>*:+~-]+$/;
+const UNSAFE_CSS_VALUE = /[<>"\\{}]|expression\s*\(|javascript:|@/i;
+/** CSS properties kept in `style` attributes and `<style>` rules; everything else is dropped. */
+const CSS_PROPERTIES = new Set([
+  'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap',
+  'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'opacity', 'font', 'font-family', 'font-size', 'font-style',
+  'font-weight', 'font-variant', 'text-anchor', 'text-decoration', 'letter-spacing', 'white-space', 'dominant-baseline',
+  'transform', 'display', 'visibility', 'stop-color', 'stop-opacity', 'clip-path', 'clip-rule', 'paint-order',
+  'vector-effect', 'mix-blend-mode', 'color',
+]);
 
 export interface SanitizedSvg {
   svg: string;
@@ -26,8 +39,10 @@ export interface SanitizedSvg {
 /**
  * Prepares a foreign SVG for Fabric's `loadSVGFromString` (spec 1.239 §9.1, hostile input).
  * Keeps only elements Fabric understands, removes `on*` handlers, scripts, `foreignObject`, and every
- * reference that leaves the document: `href`/`xlink:href` and CSS `url()` are kept only for `#id`,
- * raster `data:image/…` and absolute URLs on one of `allowedOrigins`. `@import` in `<style>` is removed.
+ * reference that leaves the document: `href`/`xlink:href` are kept only for `#id`, raster `data:image/…` and
+ * absolute URLs on one of `allowedOrigins`; CSS `url()` only for `#id`. `style` attributes and `<style>` rules keep
+ * allow-listed properties only (comments, at-rules and `@import` go); `id` must match `[A-Za-z_][\w.-]*`.
+ * Also the single choke point for EXPORT: Fabric writes ids and font names into its SVG unescaped.
  * Anything that is not an SVG document gives `{ svg: '', dropped: ['invalid'] }`. Browser only (DOMParser).
  */
 export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = []): SanitizedSvg {
@@ -54,17 +69,49 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
       return false;   // relative or malformed: would resolve against the app, never trusted
     }
   };
-  const cleanCss = (css: string): string => {
-    let out = css.replace(CSS_IMPORT, () => {
-      dropped.add(SVG_DROPPED_EXTERNAL_LINKS);
-      return '';
-    });
-    out = out.replace(CSS_URL, (match: string, _q: string, ref: string) => {
-      if (isAllowedRef(ref)) return match;
+  /** A CSS value: `url()` only to `#id` (else `none`); undefined when the value is unsafe as a whole. */
+  const cleanCssValue = (value: string): string | undefined => {
+    const out = value.replace(CSS_URL, (match: string, _q: string, ref: string) => {
+      if (ref.trim().startsWith('#') && SAFE_ID.test(ref.trim().slice(1))) return match;
       dropped.add(SVG_DROPPED_EXTERNAL_LINKS);
       return 'none';
     });
-    return out;
+    return UNSAFE_CSS_VALUE.test(out) ? undefined : out;
+  };
+  /** `prop: value; …` → only allow-listed properties with safe values. */
+  const cleanDeclarations = (css: string): string => {
+    const kept: string[] = [];
+    for (const decl of css.replace(CSS_COMMENT, '').split(';')) {
+      const at = decl.indexOf(':');
+      if (at < 0) continue;
+      const prop = decl.slice(0, at).trim().toLowerCase();
+      const value = cleanCssValue(decl.slice(at + 1).trim());
+      if (CSS_PROPERTIES.has(prop) && value !== undefined && value !== '') kept.push(`${prop}: ${value}`);
+      else dropped.add(/url\(|href|import/i.test(decl) ? SVG_DROPPED_EXTERNAL_LINKS : SVG_DROPPED_STYLES);
+    }
+    return kept.join('; ');
+  };
+  /** A `<style>` sheet → plain `selector { declarations }` rules only; at-rules (@import, @font-face …) are dropped. */
+  const cleanStyleSheet = (css: string): string => {
+    const text = css.replace(CSS_COMMENT, '').replace(/@[^{};]*;/g, (stmt: string) => {   // @import, @charset, @namespace
+      dropped.add(/@import|url\(/i.test(stmt) ? SVG_DROPPED_EXTERNAL_LINKS : SVG_DROPPED_STYLES);
+      return '';
+    });
+    const rules: string[] = [];
+    const rule = /([^{}]*)\{([^{}]*)\}/g;
+    let rest = text;
+    for (let m = rule.exec(text); m; m = rule.exec(text)) {
+      rest = rest.replace(m[0], '');
+      const selector = m[1].trim();
+      if (!selector || selector.includes('@') || !SAFE_SELECTOR.test(selector)) {
+        dropped.add(/@import|url\(/i.test(m[0]) ? SVG_DROPPED_EXTERNAL_LINKS : SVG_DROPPED_STYLES);
+        continue;
+      }
+      const body = cleanDeclarations(m[2]);
+      if (body) rules.push(`${selector} { ${body} }`);
+    }
+    if (rest.trim()) dropped.add(/@import|url\(/i.test(rest) ? SVG_DROPPED_EXTERNAL_LINKS : SVG_DROPPED_STYLES);
+    return rules.join('\n');
   };
   const cleanAttributes = (el: Element): void => {
     for (const attr of Array.from(el.attributes)) {
@@ -77,9 +124,21 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
         if (name === 'href' && isAllowedRef(value)) continue;
         el.removeAttributeNode(attr);
         dropped.add(SVG_DROPPED_EXTERNAL_LINKS);
-      } else if (/url\(/i.test(value)) {
-        const cleaned = cleanCss(value);
-        if (cleaned !== value) attr.value = cleaned;
+      } else if (name === 'id') {
+        if (!SAFE_ID.test(value)) {
+          el.removeAttributeNode(attr);
+          dropped.add(SVG_DROPPED_IDS);
+        }
+      } else if (name === 'style') {
+        const cleaned = cleanDeclarations(value);
+        if (cleaned) attr.value = cleaned;
+        else el.removeAttributeNode(attr);
+      } else if (/url\(|[<>]/i.test(value)) {
+        const cleaned = cleanCssValue(value);
+        if (cleaned === undefined) {
+          el.removeAttributeNode(attr);
+          dropped.add(SVG_DROPPED_STYLES);
+        } else if (cleaned !== value) attr.value = cleaned;
       }
     }
   };
@@ -89,10 +148,7 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
         parent.removeChild(child);
         continue;
       }
-      if (child.nodeType !== 1) {
-        if (parent.localName === 'style' && child.nodeValue) child.nodeValue = cleanCss(child.nodeValue);
-        continue;
-      }
+      if (child.nodeType !== 1) continue;
       const el = child as Element;
       const known = el.namespaceURI === SVG_NS;
       if (known && UNWRAP_ELEMENTS.has(el.localName)) {
@@ -108,6 +164,11 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
         continue;
       }
       cleanAttributes(el);
+      if (el.localName === 'style') {
+        const sheet = cleanStyleSheet(el.textContent ?? '');
+        el.textContent = sheet;   // also drops any nested markup
+        continue;
+      }
       walk(el);
     }
   };

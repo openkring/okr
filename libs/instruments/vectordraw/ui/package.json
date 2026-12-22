@@ -17,6 +17,7 @@
     "@okr/instruments-vectordraw-util": "*",
     "@angular/core": "*",
     "@ionic/angular": "*",
-    "fabric": "6.9.1"
+    "fabric": "7.4.0",
+    "@okr/shared-config": "*"
   }
 }

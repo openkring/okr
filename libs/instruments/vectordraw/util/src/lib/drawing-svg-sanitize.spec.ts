@@ -94,4 +94,49 @@ describe('sanitizeSvgForImport', () => {
     expect(sanitizeSvgForImport('<html><body/></html>')).toEqual({ svg: '', dropped: ['invalid'] });
     expect(sanitizeSvgForImport('not xml <<<')).toEqual({ svg: '', dropped: ['invalid'] });
   });
+
+  it('removes upper-case <SCRIPT> and mixed-case OnLoad', () => {
+    const { svg, dropped } = sanitizeSvgForImport(wrap('<SCRIPT>alert(1)</SCRIPT><rect OnLoad="evil()" width="1" height="1"/>'));
+    expect(svg).not.toMatch(/script|alert|onload|evil/i);
+    expect(dropped).toEqual(expect.arrayContaining(['SCRIPT', 'eventHandlers']));
+  });
+
+  it('drops a hostile id and keeps a plain one', () => {
+    const { svg, dropped } = sanitizeSvgForImport(wrap('<rect id="a&quot; onclick=&quot;x" width="1" height="1"/><rect id="ok_1.a-b" width="1" height="1"/>'));
+    expect(svg).not.toContain('onclick');
+    expect(svg).toContain('id="ok_1.a-b"');
+    expect(dropped).toContain('ids');
+  });
+
+  it('neutralises markup injected through an unescaped font-family (Fabric export)', () => {
+    const fabricLike = wrap('<text font-family="x"/><script>alert(1)</script><foo a="" font-size="12"><tspan>Hi</tspan></text>');
+    const { svg } = sanitizeSvgForImport(fabricLike);
+    expect(svg).not.toMatch(/script|alert|<foo/);
+  });
+
+  it('keeps only allow-listed properties in a style attribute', () => {
+    const { svg, dropped } = sanitizeSvgForImport(
+      wrap('<rect style="fill: red; /* c */ behavior: url(x.htc); stroke-width: 2; fill: url(https://evil.example/#p); -moz-binding: url(y)" width="1" height="1"/>'),
+    );
+    expect(svg).toContain('fill: red');
+    expect(svg).toContain('stroke-width: 2');
+    expect(svg).not.toMatch(/behavior|binding|evil|htc|\/\*/);
+    expect(dropped).toContain('externalLinks');
+  });
+
+  it('removes style=url(http…) and a style with only unknown properties', () => {
+    const { svg } = sanitizeSvgForImport(wrap('<rect style="background:url(http://evil.example/a.png)" width="1" height="1"/><rect style="fill:url(#g)" width="1" height="1"/>'));
+    expect(svg).not.toContain('evil.example');
+    expect(svg).not.toContain('background');
+    expect(svg).toContain('fill: url(#g)');
+  });
+
+  it('keeps plain <style> rules and drops at-rules, comments, hostile selectors and url()', () => {
+    const { svg, dropped } = sanitizeSvgForImport(
+      wrap('<style><![CDATA[ /* x */ @font-face { font-family: f; src: url(https://evil.example/f.woff) } .a { fill: blue; cursor: url(https://evil.example/c.cur) } rect[x="1"] { fill: red } ]]></style><rect class="a" width="1" height="1"/>'),
+    );
+    expect(svg).toContain('.a { fill: blue }');
+    expect(svg).not.toMatch(/evil|font-face|cursor|\[x=|\/\*/);
+    expect(dropped).toEqual(expect.arrayContaining(['styles']));
+  });
 });

@@ -2,7 +2,11 @@ import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, inp
 import type * as FabricNS from 'fabric';
 import type { Canvas, FabricObject, Line, TPointerEvent, TPointerEventInfo, XY } from 'fabric';
 
-import { DrawingDocument, DrawingHistory, drawingPayload, readMetadataFromSvg, sanitizeSvgForImport, toSvgWithMetadata } from '@okr/instruments-vectordraw-util';
+import { ENV } from '@okr/shared-config';
+import {
+  DrawingDocument, DrawingHistory, drawingPayload, isAllowedImageUrl, readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport,
+  SVG_DROPPED_INVALID, toSvgWithMetadata,
+} from '@okr/instruments-vectordraw-util';
 
 import { DrawingToolbar } from './drawing-toolbar';
 import { dashArray, DEFAULT_DRAWING_PROPS, DrawingAction, DrawingProps, DrawingTool } from './drawing-tools';
@@ -14,6 +18,8 @@ const SHAPE_TOOLS: DrawingTool[] = ['line', 'arrow', 'rect', 'ellipse'];
 const CHANGE_DEBOUNCE_MS = 3000;
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 20;
+/** Fabric 7 defaults origins to center; this component positions everything by its top-left corner. */
+const TOP_LEFT = { originX: 'left', originY: 'top' } as const;
 
 /**
  * Fabric.js drawing surface (spec 1.239 §7.1). Dumb: the document comes in as `drawing`, changes go out
@@ -67,6 +73,8 @@ export class DrawingCanvas {
   protected readonly hasSelection = signal(false);
 
   private readonly stage = viewChild.required<ElementRef<HTMLDivElement>>('stage');
+  /** Origins image URLs may point to (imgix and the app itself); everything else is dropped on load, import and export. */
+  private readonly imageOrigins = imageOriginsOf(inject(ENV).services.imgixBaseUrl);
   private fabric?: FabricModule;
   private canvas?: Canvas;
   private resizeObserver?: ResizeObserver;
@@ -79,6 +87,9 @@ export class DrawingCanvas {
   private changeQueued = false;
   private restoring = false;
   private loadSeq = 0;
+  private restoreSeq = 0;
+  private loadAbort?: AbortController;
+  private lastInputPayload = '';
   private userZoomed = false;
   private exporting = false;
   // pointer interaction state
@@ -128,6 +139,8 @@ export class DrawingCanvas {
 
   /** Resets `dirty` after the consumer has saved. */
   public markSaved(): void {
+    clearTimeout(this.changeTimer);
+    this.changeTimer = undefined;
     this.lastPayload = drawingPayload(this.getDocument());
     if (this.isDirty) {
       this.isDirty = false;
@@ -142,7 +155,10 @@ export class DrawingCanvas {
     const svg = this.withExportState(() =>
       canvas.toSVG({ width: `${base.width}`, height: `${base.height}`, viewBox: { x: 0, y: 0, width: base.width, height: base.height } }),
     );
-    return toSvgWithMetadata(svg, this.getDocument());
+    // single choke point: Fabric writes ids and font names into the markup unescaped (spec 1.239 review)
+    const { svg: clean, dropped } = sanitizeSvgForImport(svg, this.imageOrigins);
+    if (dropped.includes(SVG_DROPPED_INVALID)) throw new Error('svg export failed');
+    return toSvgWithMetadata(clean, this.getDocument());
   }
 
   public async exportPng(scale = 2): Promise<Blob> {
@@ -157,14 +173,14 @@ export class DrawingCanvas {
 
   /** Places an image (an imgix/Storage URL, never base64) centred in the drawing, at most half its size. */
   public async addImage(url: string): Promise<void> {
-    if (!/^https?:\/\//i.test(url)) throw new Error('image url must be http(s)');
+    if (!/^https?:\/\//i.test(url) || !isAllowedImageUrl(url, this.imageOrigins)) throw new Error('image url not allowed');
     const f = this.requireFabric();
     const canvas = this.requireCanvas();
     const base = this.requireBase();
     const img = await f.FabricImage.fromURL(url, { crossOrigin: 'anonymous' });
     const scale = Math.min(1, (base.width * 0.5) / (img.width || 1), (base.height * 0.5) / (img.height || 1));
     img.scale(scale);
-    img.set({ left: (base.width - img.getScaledWidth()) / 2, top: (base.height - img.getScaledHeight()) / 2 });
+    img.set({ ...TOP_LEFT, left: (base.width - img.getScaledWidth()) / 2, top: (base.height - img.getScaledHeight()) / 2 });
     canvas.add(img);
     this.setTool('select');
     canvas.setActiveObject(img);
@@ -186,16 +202,17 @@ export class DrawingCanvas {
       this.recordChange();
       return [];
     }
-    const { svg: clean, dropped } = sanitizeSvgForImport(svg, [globalThis.location?.origin ?? '']);
+    const { svg: clean, dropped } = sanitizeSvgForImport(svg, this.imageOrigins);
     if (!clean) return dropped;
     const { objects, options } = await f.loadSVGFromString(clean, undefined, { crossOrigin: 'anonymous' });
-    const items = objects.filter((o): o is FabricObject => !!o);
+    const items = objects.filter((o): o is FabricObject => !!o && this.imagesAllowed(o));
+    if (items.length < objects.filter((o) => !!o).length && !dropped.includes('image')) dropped.push('image');
     if (items.length === 0) return dropped;
     const base = this.requireBase();
     const group = f.util.groupSVGElements(items, options);
     const scale = Math.min(1, (base.width * 0.9) / (group.width || 1), (base.height * 0.9) / (group.height || 1));
     group.scale(scale);
-    group.set({ left: (base.width - group.getScaledWidth()) / 2, top: (base.height - group.getScaledHeight()) / 2 });
+    group.set({ ...TOP_LEFT, left: (base.width - group.getScaledWidth()) / 2, top: (base.height - group.getScaledHeight()) / 2 });
     canvas.add(group);
     this.setTool('select');
     canvas.setActiveObject(group);
@@ -270,7 +287,11 @@ export class DrawingCanvas {
   protected onKeyDown(e: KeyboardEvent): void {
     if (this.mode() !== 'edit' || !this.canvas || this.isTyping(e)) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (e.code === 'Space') { this.spaceDown = true; e.preventDefault(); return; }
+    if (e.code === 'Space') {
+      this.spaceDown = true;
+      if (!this.eventTarget(e)?.closest('button')) e.preventDefault();   // a focused button keeps its space activation
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? this.redo() : this.undo(); }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); return this.redo(); }
     if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); return void this.duplicateSelection(); }
@@ -283,8 +304,14 @@ export class DrawingCanvas {
     if (e.code === 'Space') this.spaceDown = false;
   }
 
+  /** The real target, also inside shadow DOM (Ionic inputs). */
+  private eventTarget(e: Event): HTMLElement | undefined {
+    const t = e.composedPath()[0] ?? e.target;
+    return t instanceof HTMLElement ? t : undefined;
+  }
+
   private isTyping(e: KeyboardEvent): boolean {
-    const t = e.target as HTMLElement | null;
+    const t = this.eventTarget(e);
     if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return true;
     const active = this.canvas?.getActiveObject() as { isEditing?: boolean } | undefined;
     return !!active?.isEditing;
@@ -300,7 +327,7 @@ export class DrawingCanvas {
       const stage = this.stage().nativeElement;
       const el = document.createElement('canvas');
       stage.prepend(el);
-      const canvas = new fabric.Canvas(el, { preserveObjectStacking: true, stopContextMenu: true, width: stage.clientWidth || 300, height: stage.clientHeight || 150 });
+      const canvas = new fabric.Canvas(el, { preserveObjectStacking: true, width: stage.clientWidth || 300, height: stage.clientHeight || 150 });
       this.canvas = canvas;
       this.wireCanvas(canvas);
       this.wireTouch(stage);
@@ -315,7 +342,13 @@ export class DrawingCanvas {
   }
 
   private dispose(): void {
+    if (this.changeTimer !== undefined && this.isDirty && this.canvas && this.base) {
+      clearTimeout(this.changeTimer);
+      this.changeTimer = undefined;
+      this.emitChange();   // flush the pending debounced change instead of dropping it
+    }
     this.destroyed = true;
+    this.loadAbort?.abort();
     clearTimeout(this.changeTimer);
     this.resizeObserver?.disconnect();
     void this.canvas?.dispose();
@@ -325,22 +358,22 @@ export class DrawingCanvas {
   /** Reloads only when the input is not what this canvas last emitted/holds (the consumer echoes our output back). */
   private async loadIfForeign(doc: DrawingDocument): Promise<void> {
     const payload = drawingPayload(doc);
-    if (payload === this.lastPayload || payload === drawingPayload(this.getDocument())) return;
+    if (payload === this.lastPayload || payload === this.lastInputPayload || payload === drawingPayload(this.getDocument())) return;
     await this.load(doc);
   }
 
-  private async load(doc: DrawingDocument): Promise<void> {
+  /** Loads a document; it is untrusted (any member can write a version file) and is sanitised first. */
+  private async load(raw: DrawingDocument): Promise<void> {
     const canvas = this.requireCanvas();
     const seq = ++this.loadSeq;
+    ++this.restoreSeq;   // a pending undo/redo must not land on the new document
+    const { doc, dropped } = sanitizeDrawingDocument(raw, this.imageOrigins);
+    if (dropped.length) console.warn('DrawingCanvas: dropped unsupported drawing content', dropped);
+    this.lastInputPayload = drawingPayload(raw);
     this.cancelInteraction();
     this.base = doc;
-    this.restoring = true;
-    try {
-      await canvas.loadFromJSON({ objects: doc.fabric.objects ?? [] });
-    } finally {
-      this.restoring = false;
-    }
-    if (seq !== this.loadSeq || this.destroyed) return;
+    const loaded = await this.loadObjects(doc.fabric.objects);
+    if (!loaded || seq !== this.loadSeq || this.destroyed) return;
     canvas.backgroundColor = '';
     this.applyMode();
     this.userZoomed = false;
@@ -528,7 +561,7 @@ export class DrawingCanvas {
     const f = this.requireFabric();
     const canvas = this.requireCanvas();
     const { stroke, opacity, fontSize } = this.props();
-    const text = new f.Textbox(this.i18n().text_placeholder() || 'Text', { left: p.x, top: p.y, width: fontSize * 10, fontSize, fill: stroke, opacity });
+    const text = new f.Textbox(this.i18n().text_placeholder() || 'Text', { ...TOP_LEFT, left: p.x, top: p.y, width: fontSize * 10, fontSize, fill: stroke, opacity });
     canvas.add(text);
     this.tool.set('select');
     this.applyMode();
@@ -649,28 +682,61 @@ export class DrawingCanvas {
     }
     clearTimeout(this.changeTimer);
     this.changeTimer = setTimeout(() => {
-      if (this.destroyed || !this.canvas) return;
-      const doc = this.getDocument();
-      this.lastPayload = drawingPayload(doc);
-      this.drawingChange.emit(doc);
+      this.changeTimer = undefined;
+      if (!this.destroyed && this.canvas) this.emitChange();
     }, CHANGE_DEBOUNCE_MS);
+  }
+
+  private emitChange(): void {
+    const doc = this.getDocument();
+    this.lastPayload = drawingPayload(doc);
+    this.drawingChange.emit(doc);
+  }
+
+  /** False when the object (or anything nested in it) is an image whose source is not on an allowed origin. */
+  private imagesAllowed(o: FabricObject): boolean {
+    const f = this.requireFabric();
+    if (o instanceof f.FabricImage) return isAllowedImageUrl(o.getSrc(), this.imageOrigins);
+    if (o instanceof f.Group) return o.getObjects().every((c) => this.imagesAllowed(c));
+    return true;
   }
 
   private async restore(snap: string): Promise<void> {
     const canvas = this.requireCanvas();
+    const seq = ++this.restoreSeq;
     this.cancelInteraction();
     canvas.discardActiveObject();
-    this.restoring = true;
-    try {
-      await canvas.loadFromJSON({ objects: JSON.parse(snap) as unknown[] });
-    } finally {
-      this.restoring = false;
-    }
+    const loaded = await this.loadObjects(JSON.parse(snap) as unknown[]);
+    if (!loaded || seq !== this.restoreSeq || this.destroyed) return;   // a later undo/redo/load superseded this one   // a later undo/redo/load superseded this one
     canvas.backgroundColor = '';
     this.applyMode();
     canvas.requestRenderAll();
     this.updateUndoState();
     this.changed();
+  }
+
+  /**
+   * Replaces the canvas objects. A newer call aborts the older one (Fabric's loadFromJSON is async: two in
+   * flight could otherwise finish out of order). Resolves false when aborted.
+   */
+  private async loadObjects(objects: unknown[]): Promise<boolean> {
+    const canvas = this.requireCanvas();
+    this.loadAbort?.abort();
+    const abort = new AbortController();
+    this.loadAbort = abort;
+    this.restoring = true;
+    try {
+      await canvas.loadFromJSON({ objects }, undefined, { signal: abort.signal });
+      return !abort.signal.aborted;
+    } catch (e) {
+      if (abort.signal.aborted) return false;
+      throw e;
+    } finally {
+      if (this.loadAbort === abort) {
+        this.restoring = false;
+        this.loadAbort = undefined;
+      }
+    }
   }
 
   private updateUndoState(): void {
@@ -741,6 +807,7 @@ export class DrawingCanvas {
       opacity: p.opacity,
       fill: closed ? p.fill || null : null,
       strokeUniform: true,
+      ...TOP_LEFT,
       selectable: false,
       evented: false,
       excludeFromExport: true,   // cleared when the shape is finished
@@ -887,3 +954,12 @@ function arrowPoints(a: XY, b: XY, strokeWidth: number): XY[] {
   return [a, b, wing(Math.PI / 6), b, wing(-Math.PI / 6)];
 }
 
+function imageOriginsOf(imgixBaseUrl: string): string[] {
+  const origins = [globalThis.location?.origin].filter((o): o is string => !!o && o !== 'null');
+  try {
+    origins.push(new URL(imgixBaseUrl).origin);
+  } catch {
+    /* no imgix configured */
+  }
+  return origins;
+}
