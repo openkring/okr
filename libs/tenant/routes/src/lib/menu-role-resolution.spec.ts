@@ -187,6 +187,9 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  *
  * Grouped by the role the menu doc declares.
  *
+ * REMOVED 2026-12-23: `expenses-all` (2.109) — by the first route: `expense/all/:contextMenuName` now carries
+ * `isTreasurerGuard`, matching its menu row. The rules already refused the query below treasurer/admin.
+ *
  * REMOVED 2026-09-02: `person-contacts`. It is the one entry so far to leave this list by the
  * OTHER route — not by adding a guard, but by the menu doc dropping the claim it could not
  * back. `elab` and `p13` had independently forked that row from `privileged` to `registered`,
@@ -223,8 +226,6 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   'lockers-all', 'keys-all', 'boats-private',
   // eventAdmin
   'calevent-all', 'invitation-all',
-  // treasurer
-  'expenses-all',
   // `courses-all`: the treasurer's overview of every course (`/course/all/all/c-courses`, spec 1.132, controller
   // ruling of fix round 1). The route is the member-reachable course list on purpose — courses are
   // `allow read: if tenantRead()` — so `roleNeeded: treasurer` only decides who SEES the menu row. The yearly

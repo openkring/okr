@@ -1078,6 +1078,10 @@ const expense: BlockRoutes = {
       path: 'expense',
       canActivate: [isAuthenticatedGuard],
       children: [
+        // 2.109: the list of ALL expenses is the treasurer's (menu row `expenses-all`, roleNeeded treasurer);
+        // the rules refuse its query below treasurer/admin anyway. Listed before the generic route, which keeps
+        // `my` (and any other listId) open to every member.
+        { path: 'all/:contextMenuName', canActivate: [isTreasurerGuard], data: { listId: 'all' }, loadComponent: () => import('@okr/finance-expense-feature').then(m => m.ExpenseList) },
         { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/finance-expense-feature').then(m => m.ExpenseList) },
         // The deep-link target of a workflow task (spec 2026-09-02 §3.4): a task for an expense
         // carries `relatedKey: 'expense.<okey>'`, which RELATED_ROUTES maps to `/expense/<okey>`.
