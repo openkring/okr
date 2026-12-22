@@ -183,7 +183,8 @@ export interface SubjectDataEntry {
    * Runs in the anonymization pass, independent of `onErasure` / `anonymizeFields` (those
    * govern the documents `find` returns). Read via `resolveArrayItemDocs`, which applies
    * the row's `tenantScope` exactly like `resolveDocs`. The erasure preview lists these
-   * documents under `willAnonymize` (so the preview token covers them); the export does not.
+   * documents under `willAnonymize` (so the preview token covers them); the export lists them
+   * only where `exportAs` says how (reduced to what the subject may see).
    * No document-level `anonymizedAt` is stamped: the document is someone else's record and
    * stays un-anonymised as a whole.
    */
@@ -226,4 +227,15 @@ export interface ArrayItemAnonymization {
   readonly extraKeys?: (ctx: SubjectCtx) => Promise<string[]>;
   /** Element properties set to `''` — the identity, never the join keys. */
   readonly clearProps: readonly string[];
+  /**
+   * How the data export lists these documents; absent = not exported. They are someone else's
+   * records, so they never go out verbatim: `project` reduces each one to what the subject could
+   * already see (never the other elements of `arrayField`, never hashes or storage paths), and the
+   * result lands in `bundle.full[section]` — a label-only section name such as
+   * `'file-transfers/received'`, kept apart from the row's own documents.
+   */
+  readonly exportAs?: {
+    readonly section: string;
+    readonly project: (doc: Record<string, unknown>, ctx: SubjectCtx) => Record<string, unknown>;
+  };
 }

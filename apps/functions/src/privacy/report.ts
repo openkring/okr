@@ -166,6 +166,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   // spec 1.115: the shipped list title is «Meine Transfers» (libs/content/file-transfer/util/src/i18n/de.json);
   // «Datei-» keeps them apart from the ownership `transfers` row just above.
   'file-transfers': 'Dateitransfers',
+  'file-transfers/received': 'Dateitransfers, die du erhalten hast', // the subject only as a recipient
   'news-subscriptions': 'NewsCenter-Abonnements',
   'news-channel-requests': 'NewsCenter-Kanalwünsche',
   'marketplace-listings': 'Marktplatz-Inserate',

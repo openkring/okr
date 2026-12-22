@@ -1,6 +1,6 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
-import { resolveDocs, SUBJECT_DATA_MAP } from './subject-data-map';
+import { resolveArrayItemDocs, resolveDocs, SUBJECT_DATA_MAP } from './subject-data-map';
 import type { SubjectCtx, SubjectDataEntry } from './types';
 
 /**
@@ -15,6 +15,10 @@ import type { SubjectCtx, SubjectDataEntry } from './types';
  *             comments, …) a list of links rather than a wholesale dump. Any field not
  *             named in `indexFields` MUST NOT reach the bundle.
  * - `'none'`  the row is skipped entirely; its fetcher is never even invoked.
+ *
+ * Independent of `onExport`, a row whose `anonymizeArrayItems` declares `exportAs` adds the
+ * documents where the subject is only an element (another member's file transfer naming them as
+ * a recipient), each reduced by `exportAs.project`, under `bundle.full[exportAs.section]`.
  */
 
 /** One entry in an `index`-mode export section. Only these three fields ever appear. */
@@ -76,6 +80,7 @@ export async function buildBundle(
   ctx: SubjectCtx,
   entries: readonly SubjectDataEntry[],
   fetch: Fetcher,
+  fetchArrayItems: Fetcher = async () => [],
 ): Promise<SubjectDataBundle> {
   const bundle: SubjectDataBundle = {
     generatedAt: new Date().toISOString(),
@@ -85,6 +90,13 @@ export async function buildBundle(
   };
 
   for (const entry of entries) {
+    const asElement = entry.anonymizeArrayItems?.exportAs;
+    if (asElement) {
+      // someone else's documents: only the projection leaves, never the raw document
+      const docs = await fetchArrayItems(entry, ctx);
+      bundle.full[asElement.section] = docs.map((d) => asElement.project(d, ctx));
+    }
+
     if (entry.onExport === 'none') continue;
 
     const docs = await fetch(entry, ctx);
@@ -126,7 +138,13 @@ export const firestoreFetcher: Fetcher = async (entry, ctx) => {
   return docs.map((d) => ({ okey: d.id, ...d.data() }));
 };
 
+/** Production fetcher for `anonymizeArrayItems.exportAs` — tenant-scoped via `resolveArrayItemDocs`. */
+export const firestoreArrayItemFetcher: Fetcher = async (entry, ctx) => {
+  const docs = await resolveArrayItemDocs(entry, ctx);
+  return docs.map((d) => ({ okey: d.id, ...d.data() }));
+};
+
 /** Production entry point: gathers the full export bundle for one subject. */
 export function gatherSubjectData(ctx: SubjectCtx): Promise<SubjectDataBundle> {
-  return buildBundle(ctx, SUBJECT_DATA_MAP, firestoreFetcher);
+  return buildBundle(ctx, SUBJECT_DATA_MAP, firestoreFetcher, firestoreArrayItemFetcher);
 }

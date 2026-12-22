@@ -228,6 +228,29 @@ function expenseIsOpen(bookingKey: string, status: string, ocrError = ''): boole
 /** Firestore caps a disjunctive `in` at 30 values. Prospect key sets are tiny; chunk rather than truncate. */
 const IN_CHUNK = 30;
 
+/**
+ * Someone else's file transfer as the subject's data export lists it (spec 1.115 §7.1): exactly
+ * what the recipient's transfer page shows them, plus their own recipient entry. Built field by
+ * field on purpose — never spread the document: `recipients[]` holds the other recipients' names
+ * and outside addresses, `tokenHashes`/`passwordHash` are credentials, `files[].path` a bucket path.
+ */
+export function receivedFileTransfer(doc: Record<string, unknown>, ctx: SubjectCtx): Record<string, unknown> {
+  const recipients = Array.isArray(doc['recipients']) ? doc['recipients'] as Record<string, unknown>[] : [];
+  const own = recipients.find((r) => r !== null && typeof r === 'object' && r['personKey'] === ctx.personKey);
+  const files = Array.isArray(doc['files']) ? doc['files'] as Record<string, unknown>[] : [];
+  return {
+    okey: String(doc['okey'] ?? ''),
+    senderName: String(doc['senderName'] ?? ''),
+    message: String(doc['message'] ?? ''),
+    files: files.map((f) => ({ name: String(f?.['name'] ?? ''), size: Number(f?.['size'] ?? 0), contentType: String(f?.['contentType'] ?? '') })),
+    createdAt: String(doc['createdAt'] ?? ''),
+    expiresAt: String(doc['expiresAt'] ?? ''),
+    state: String(doc['state'] ?? ''),
+    recipientName: String(own?.['name'] ?? ''),
+    viaGroupKeys: Array.isArray(own?.['viaGroupKeys']) ? own['viaGroupKeys'] as string[] : [],
+  };
+}
+
 function chunk<T>(items: T[], size = IN_CHUNK): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -1880,8 +1903,8 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     // Quick file transfers (spec 1.115). `find` is keyed on the SENDER only: a recipient-side OR
     // query would make the flat `senderName` write below wipe the sender's name on someone else's
     // transfer. The subject's element in recipients[] of OTHER members' transfers is reached
-    // separately through `anonymizeArrayItems` below (name/email cleared, keys kept). Open: the
-    // data export does not list transfers where the subject is only a recipient.
+    // separately through `anonymizeArrayItems` below (name/email cleared, keys kept), which also
+    // exports them, reduced, as `file-transfers/received`.
     collection: 'file-transfers',
     dataClass: 'content',
     tier: 'T4',
@@ -1904,6 +1927,10 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       arrayField: 'recipients',
       keyProp: 'personKey',
       clearProps: ['name', 'email'],
+      // The export of someone else's transfer: what the recipient's own transfer page shows
+      // (sender, message, file names/sizes/types, dates) plus their own recipient entry — never
+      // the other recipients (names, outside addresses), token/password hashes or bucket paths.
+      exportAs: { section: 'file-transfers/received', project: receivedFileTransfer },
     },
     retention: CLUB_RECORD,
   },
@@ -1911,12 +1938,17 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     // The audit log of those transfers: keys, event type and timestamps only — no member name
     // or member e-mail (a member recipient is `recipientId: 'p:<personKey>'`; only an OUTSIDE
     // recipient's id carries their address, `'e:<email>'`, which the spec keeps on purpose) —
-    // so nothing to anonymise; kept permanently.
+    // so nothing to anonymise; kept permanently. Found as the SENDER of the transfer and as the
+    // ACTOR of an event on someone else's (their own opens/downloads as a recipient, a transfer they
+    // ended as admin): an actor event carries the actor's own recipient id or '' — never an address.
     collection: 'file-transfer-events',
     dataClass: 'log',
     tier: 'T4',
     onTenantExit: 'retain',
-    find: (c: SubjectCtx) => db().collection('file-transfer-events').where('senderKey', '==', c.personKey),
+    find: (c: SubjectCtx) => db().collection('file-transfer-events').where(Filter.or(
+      Filter.where('senderKey', '==', c.personKey),
+      Filter.where('actorKey', '==', c.personKey),
+    )),
     tenantScope: 'tenantsArray',
     onExport: 'full',
     onErasure: 'retain',

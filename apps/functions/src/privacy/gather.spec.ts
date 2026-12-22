@@ -2,6 +2,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { describe, expect, it, vi } from 'vitest';
 import type { SubjectCtx, SubjectDataEntry } from './types';
 import { buildBundle } from './gather';
+import { receivedFileTransfer } from './subject-data-map';
 
 // CONTRACT UPDATE (Task A2 review): SubjectCtx.email is required — three map rows
 // (applications, esignList signees, logAuth) can only identify the subject by e-mail.
@@ -81,5 +82,61 @@ describe('buildBundle', () => {
     expect(bundle.index['esignList']).toEqual([
       { title: 'Statuten', date: '20260115', route: '/esign/e1' },
     ]);
+  });
+  describe('documents where the subject is only an element (anonymizeArrayItems.exportAs)', () => {
+    const asElement = entry({
+      collection: 'file-transfers',
+      anonymizeArrayItems: {
+        find: vi.fn() as never, arrayField: 'recipients', keyProp: 'personKey', clearProps: ['name'],
+        exportAs: { section: 'file-transfers/received', project: (d) => ({ okey: d['okey'] }) },
+      },
+    });
+
+    it('lists them, projected, under their own section next to the own documents', async () => {
+      const bundle = await buildBundle(ctx, [asElement], async () => [{ okey: 'mine' }], async () => [{ okey: 'theirs', secret: 'x' }]);
+      expect(bundle.full['file-transfers']).toEqual([{ okey: 'mine' }]);
+      expect(bundle.full['file-transfers/received']).toEqual([{ okey: 'theirs' }]);
+    });
+
+    it('lists them even when the row itself is not exported', async () => {
+      const bundle = await buildBundle(ctx, [{ ...asElement, onExport: 'none' }], async () => [], async () => [{ okey: 'theirs' }]);
+      expect(bundle.full['file-transfers']).toBeUndefined();
+      expect(bundle.full['file-transfers/received']).toEqual([{ okey: 'theirs' }]);
+    });
+
+    it('never fetches element documents for a row without exportAs', async () => {
+      const fetchItems = vi.fn(async () => []);
+      await buildBundle(ctx, [entry({ collection: 'persons' })], async () => [], fetchItems);
+      expect(fetchItems).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('receivedFileTransfer', () => {
+    const doc = {
+      okey: 't1', senderKey: 'p9', senderName: 'Anna', message: 'Video', createdAt: '20261020 1000', expiresAt: '2026-10-29T10:00:00.000Z',
+      state: 'open', passwordHash: 'salt:hash', tokenHashes: ['h1', 'h2'], recipientPersonKeys: ['p1', 'p2'],
+      files: [{ index: 0, name: 'a.mov', size: 10, contentType: 'video/quicktime', path: 'file-transfers/scs/t1/a.mov', uploaded: true }],
+      recipients: [
+        { id: 'p:p1', kind: 'person', personKey: 'p1', email: '', name: 'Ann', tokenHash: 'h1', aliasUrl: '', viaGroupKeys: ['g1'] },
+        { id: 'p:p2', kind: 'person', personKey: 'p2', email: '', name: 'Beat', tokenHash: 'h2', aliasUrl: '', viaGroupKeys: [] },
+        { id: 'e:x@example.ch', kind: 'email', personKey: '', email: 'x@example.ch', name: 'x@example.ch', tokenHash: 'h3', aliasUrl: '', viaGroupKeys: [] },
+      ],
+    };
+
+    it('keeps what the recipient sees and their own entry only', () => {
+      expect(receivedFileTransfer(doc, ctx)).toEqual({
+        okey: 't1', senderName: 'Anna', message: 'Video',
+        files: [{ name: 'a.mov', size: 10, contentType: 'video/quicktime' }],
+        createdAt: '20261020 1000', expiresAt: '2026-10-29T10:00:00.000Z', state: 'open',
+        recipientName: 'Ann', viaGroupKeys: ['g1'],
+      });
+    });
+
+    it('leaks no other recipient, address, hash or bucket path', () => {
+      const out = JSON.stringify(receivedFileTransfer(doc, ctx));
+      for (const leak of ['Beat', 'x@example.ch', 'h1', 'h2', 'salt:hash', 'file-transfers/scs', 'p9', 'p2']) {
+        expect(out, leak).not.toContain(leak);
+      }
+    });
   });
 });

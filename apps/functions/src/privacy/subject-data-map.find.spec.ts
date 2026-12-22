@@ -279,6 +279,16 @@ describe('find() query shapes', () => {
     expect(predicates).toEqual([{ field: 'recipientPersonKeys', op: 'array-contains', value: CTX.personKey }]);
   });
 
+  // spec 1.115 §7.1: the subject's own transfers' log AND their own actions on someone else's
+  it('finds file-transfer events as sender OR actor, by the RAW personKey', () => {
+    const r = record('file-transfer-events');
+    expect(r.root).toBe('file-transfer-events');
+    expect(r.predicates).toEqual([
+      { field: 'senderKey', op: '==', value: CTX.personKey },
+      { field: 'actorKey', op: '==', value: CTX.personKey },
+    ]);
+  });
+
   // spec 1.180: the grantee's stamp on the invitee's invitation; a RAW personKey, like inviteeKey
   it('finds invitations answered under a Vollmacht by actedByKey == the RAW personKey', () => {
     const spec = SUBJECT_DATA_MAP.find((x) => x.collection === 'invitations')?.anonymizeArrayItems;
