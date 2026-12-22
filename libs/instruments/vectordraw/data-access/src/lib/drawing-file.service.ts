@@ -46,6 +46,20 @@ export function drawingVersionPathPrefix(tenantId: string, drawingKey: string): 
   return `tenant/${tenantId}/${DocumentModelName}/${drawingKey}-`;
 }
 
+/** Storage path of one version's files without extension: the prefix plus the save time, `:` and `.` made `-`. */
+export function drawingVersionBasePath(tenantId: string, drawingKey: string, savedAt: string): string {
+  return drawingVersionPathPrefix(tenantId, drawingKey) + savedAt.replace(/[:.]/g, '-');
+}
+
+/**
+ * Storage path of the SVG rendition of the version saved at `savedAt`. A drawing's `updatedAt` is that time of its
+ * current version (`commitVersion` writes both in one transaction), so `drawingSvgPath(tid, d.okey, d.updatedAt)` finds
+ * the current SVG without reading the version record — which a visitor without an account may not read (spec 1.239 §11.3).
+ */
+export function drawingSvgPath(tenantId: string, drawingKey: string, savedAt: string): string {
+  return drawingVersionBasePath(tenantId, drawingKey, savedAt) + '.svg';
+}
+
 /**
  * Versions of a drawing (spec 1.239 §6): one immutable `DocumentModel` per save, chained by
  * `priorVersionKey`, in the tenant's `drawings` folder. The drawing points at the current one.
@@ -141,9 +155,9 @@ export class DrawingFileService {
     const folderKey = await this.ensureDrawingsFolder(tenantId);
     const savedAt = new Date().toISOString();
     const fileContent: DrawingDocument = { ...this.withoutMeta(content), meta: { drawingKey: drawing.okey, savedAt } };
-    const basePath = drawingVersionPathPrefix(tenantId, drawing.okey) + savedAt.replace(/[:.]/g, '-');
+    const basePath = drawingVersionBasePath(tenantId, drawing.okey, savedAt);
     const jsonPath = basePath + DRAWING_FILE_EXTENSION;
-    const svgPath = basePath + '.svg';
+    const svgPath = drawingSvgPath(tenantId, drawing.okey, savedAt);
     const pngPath = basePath + '.png';
     const baseName = basePath.substring(basePath.lastIndexOf('/') + 1);
     const jsonFile = new File([JSON.stringify(fileContent)], baseName + DRAWING_FILE_EXTENSION, { type: DRAWING_FILE_MIMETYPE });

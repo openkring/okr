@@ -1,7 +1,8 @@
 /**
  * ONE-TIME SEED (spec 1.239 Task 10, `vector` section): the `section_type` category gets the item
  * `vector`, so the section picker offers the drawing section (hidden while the `vectordraw` block is off). Items already present are skipped;
- * archived docs are reported only. A go-live step: run it with the 1.239 release, not before.
+ * archived docs are reported only. A go-live step: run it only after ALL tenant apps run 1.239 —
+ * an older client would offer `vector` in its picker but cannot render or configure it.
  *
  * Usage:
  *   node scripts/seed-vector-section-1239.mjs            # dry run (default)

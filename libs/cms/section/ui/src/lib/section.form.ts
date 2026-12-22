@@ -1011,7 +1011,8 @@ export class SectionForm {
   /** the section is shown to someone who may not see its drawing (spec 1.239 §11.3) */
   protected vectorMismatch = computed(() => {
     const drawing = this.vectorDrawing();
-    return !!drawing?.found && roleMismatchWarning(this.formData().roleNeeded, drawing.roleNeeded);
+    // same default as the configuration screen: a section without a stored roleNeeded is 'registered'
+    return !!drawing?.found && roleMismatchWarning(this.formData().roleNeeded ?? 'registered', drawing.roleNeeded);
   });
   protected contactConfig = computed(() => this.formData().type === 'contact' ? (this.formData() as ContactSection).properties : undefined);
   protected footerConfig = computed(() => this.getFooterConfig());

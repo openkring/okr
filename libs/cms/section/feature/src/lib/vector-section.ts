@@ -5,17 +5,16 @@ import { IonButton, IonCard, IonCardContent, IonIcon } from '@ionic/angular';
 import { catchError, map, of, switchMap } from 'rxjs';
 
 import {
-  heldRoles, vectorSectionCanEdit, vectorViewState,
+  canViewDrawing, heldRoles, vectorSectionCanEdit, vectorViewState,
 } from '@okr/cms-section-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { DocumentCollection, DocumentModel, DrawingModel, RoleName, SectionModel, VectorSection } from '@okr/shared-models';
+import { DrawingModel, SectionModel, VectorSection } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { OptionalCardHeader } from '@okr/shared-ui';
 import { AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
-import { hasRole } from '@okr/shared-util-core';
 
-import { DrawingService, drawingVersionPathPrefix } from '@okr/instruments-vectordraw-data-access';
+import { DrawingService, drawingSvgPath } from '@okr/instruments-vectordraw-data-access';
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n, DrawingViewer } from '@okr/instruments-vectordraw-ui';
 
 import { SectionStore } from './section.store';
@@ -60,7 +59,8 @@ const CONTAIN_MAX_HEIGHT_VH = 80;
             <div class="frame" [style.max-width]="frameMaxWidth()">
               <okr-drawing-viewer [svgUrl]="svgUrl()" [canEdit]="canEdit()" [i18n]="uiI18n" (edit)="edit()" />
             </div>
-            @if (section.properties?.allowDownload) {
+            <!-- signed-in only: the download reads the version record and the stored file, both closed to visitors -->
+            @if (section.properties?.allowDownload && currentUser()) {
               <div class="actions">
                 <ion-button fill="clear" [disabled]="downloading()" (click)="download()">
                   <ion-icon slot="start" src="{{ 'download' | svgIcon }}" />
@@ -88,7 +88,7 @@ export class VectorSectionComponent {
 
   protected readonly vectorSection = computed(() => this.section() as VectorSection);
   private readonly drawingKey = computed(() => this.vectorSection().properties?.drawingKey ?? '');
-  private readonly currentUser = computed(() => this.appStore.currentUser());
+  protected readonly currentUser = computed(() => this.appStore.currentUser());
 
   /** the drawing; undefined while loading, when absent, or when the rules deny the read (no `roleNeeded`) */
   private readonly drawingState = toSignal(toObservable(this.drawingKey).pipe(
@@ -101,29 +101,22 @@ export class VectorSectionComponent {
   protected readonly loaded = computed(() => this.drawingState() !== undefined);
   private readonly drawing = computed<DrawingModel | undefined>(() => this.drawingState()?.drawing);
 
-  /** the rules hide a drawing without its roleNeeded; the client check covers a cached copy after a role change */
+  /** the rules hide a drawing without its roleNeeded; the client check (same rule) covers a cached copy after a role change */
   private readonly canView = computed(() => {
     const drawing = this.drawing();
-    return !!drawing && hasRole((drawing.roleNeeded || 'registered') as RoleName, this.currentUser());
+    return !!drawing && canViewDrawing(drawing.roleNeeded, this.currentUser());
   });
   protected readonly viewState = computed(() => vectorViewState(this.drawing(), this.canView()));
 
-  /** the current version, for its SVG rendition */
-  private readonly version = toSignal(toObservable(computed(() => this.viewState() === 'ready' ? this.drawing()?.documentKey ?? '' : '')).pipe(
-    switchMap((key) => (key
-      ? this.appStore.firestoreService.readModel<DocumentModel>(DocumentCollection, key).pipe(catchError(() => of(undefined)))
-      : of(undefined))),
-  ));
-
   /**
-   * The SVG rendition through imgix (also readable on a public page, spec 1.239 §11.3). Only a file of this drawing's
-   * own versions: the drawings folder is open to members, so a version record could point anywhere (R14).
+   * The current version's SVG through imgix. Its path follows from the drawing alone (`updatedAt` = the save time of
+   * the current version, `drawingSvgPath`), so a visitor without an account — who may not read the version record —
+   * sees it on a public page too (spec 1.239 §11.3). Built from this drawing's own key: never a path from elsewhere (R14).
    */
   protected readonly svgUrl = computed(() => {
     const drawing = this.drawing();
-    const fullPath = this.version()?.renderings?.find((r) => r.format === 'svg')?.fullPath;
-    if (!drawing || !fullPath?.startsWith(drawingVersionPathPrefix(this.appStore.tenantId(), drawing.okey))) return '';
-    return `${this.appStore.env.services.imgixBaseUrl}/${fullPath}`;
+    if (!drawing?.documentKey || !drawing.updatedAt) return '';
+    return `${this.appStore.env.services.imgixBaseUrl}/${drawingSvgPath(this.appStore.tenantId(), drawing.okey, drawing.updatedAt)}`;
   });
 
   /** `contain`: as wide as fits CONTAIN_MAX_HEIGHT_VH of the screen height at the drawing's aspect ratio; `width`: no limit */
@@ -156,7 +149,7 @@ export class VectorSectionComponent {
    */
   protected async download(): Promise<void> {
     const drawing = this.drawing();
-    if (!drawing || this.downloading()) return;
+    if (!drawing || !this.currentUser() || this.downloading()) return;
     this.downloading.set(true);
     try {
       const { DrawingStore } = await import('@okr/instruments-vectordraw-feature');

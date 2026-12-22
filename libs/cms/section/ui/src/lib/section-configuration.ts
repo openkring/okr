@@ -149,8 +149,8 @@ const EMPHASES: ArticleEmphasis[] = ['none', 'banner'];
       <ion-col size="6">
         <okr-cat-select [category]="states()!" [selectedItemName]="state()" (selectedItemNameChange)="onFieldChange('state', $event)" [withAll]="false" [readOnly]="isReadOnly()" />
       </ion-col>
-      <!-- who may change the content in place (spec 1.239 §4.2; only the vector section uses it so far) -->
-      @if (editRoles(); as editRoles) {
+      <!-- who may change the content in place (spec 1.239 §4.2); shown only where it has an effect: the vector section (R17) -->
+      @if (type() === 'vector' && editRoles(); as editRoles) {
         <ion-col size="6">
           <ion-item lines="none">
             <ion-label>{{ i18n().form_editRoleNeeded() }}</ion-label>

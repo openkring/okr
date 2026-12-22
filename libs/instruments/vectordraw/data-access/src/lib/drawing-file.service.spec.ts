@@ -46,7 +46,7 @@ import { UploadService } from '@okr/avatar-data-access';
 import { DocumentModel, DrawingModel, FolderModel, UserModel } from '@okr/shared-models';
 import { createEmptyDrawingDocument, DrawingDocument } from '@okr/instruments-vectordraw-util';
 
-import { DRAWINGS_FOLDER_MISSING, DrawingFileService } from './drawing-file.service';
+import { DRAWINGS_FOLDER_MISSING, DrawingFileService, drawingSvgPath } from './drawing-file.service';
 
 type Data = Record<string, unknown>;
 
@@ -150,6 +150,12 @@ function seedDrawing(w: World, d: DrawingModel, versionCount = 1): void {
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect/></svg>';
 const PNG = new Blob(['png-bytes'], { type: 'image/png' });
+
+describe('drawingSvgPath', () => {
+  it('is the version prefix plus the save time with : and . made -, ending .svg', () => {
+    expect(drawingSvgPath('scs', 'd1', '2026-12-22T10:11:12.345Z')).toBe('tenant/scs/document/d1-2026-12-22T10-11-12-345Z.svg');
+  });
+});
 
 describe('DrawingFileService.saveVersion', () => {
   let w: World;
@@ -295,6 +301,15 @@ describe('DrawingFileService.saveVersion', () => {
     await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
     expect(w.db['drawings/d1']['updatedBy']).toBe('p7');
     expect(w.db['drawings/d1']['updatedAt']).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  it('the drawing\'s updatedAt names its current SVG: drawingSvgPath(tenant, key, updatedAt) is the stored rendition', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const service = w.newService();
+    const key = await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
+    const stored = w.db[`docs/${key}`] as unknown as DocumentModel;
+    const updatedAt = w.db['drawings/d1']['updatedAt'] as string;
+    expect(drawingSvgPath('scs', 'd1', updatedAt)).toBe(stored.renderings?.[0].fullPath);
   });
 
   it('R9: two different drawings with identical content get two different documents', async () => {

@@ -45,13 +45,30 @@ export function vectorSectionCanEdit(
 /**
  * Whether the section is shown to someone who may not see its drawing (spec 1.239 §11.3: the form warns).
  * Compares who passes each role — nobody signed in, and a user of each single role — not a rank, so two
- * unrelated roles (treasurer vs. contentAdmin) warn too. An absent drawing role is 'registered' (the model default).
+ * unrelated roles (treasurer vs. contentAdmin) warn too. An absent role is 'registered' on both sides: the drawing's
+ * model default, and the section's as the configuration screen shows it (`roleNeeded ?? 'registered'`).
  */
 export function roleMismatchWarning(sectionRole: string | undefined, drawingRole: string | undefined): boolean {
-  const sectionNeeds = (sectionRole || undefined) as RoleName | undefined;
+  const sectionNeeds = ((sectionRole ?? 'registered') || undefined) as RoleName | undefined;
   const drawingNeeds = (drawingRole || 'registered') as RoleName;
   const probes: (UserModel | undefined)[] = [undefined, ...Object.keys(ROLE_KEYS).map((role) => userWith([role]))];
   return probes.some((user) => hasRole(sectionNeeds, user) && !hasRole(drawingNeeds, user));
+}
+
+/** Roles the drawings rule treats as open to everyone (`pubRole` in firestore.rules). */
+const DRAWING_PUBLIC_ROLES: ReadonlySet<string> = new Set(['public', 'none', 'anonymous']);
+/** Roles that may read any drawing of their tenant (`isContentManager()` in firestore.rules). */
+const DRAWING_CONTENT_MANAGERS: readonly RoleName[] = ['contentAdmin', 'privileged', 'admin'];
+
+/**
+ * Whether the user may see a drawing of `roleNeeded` (absent = 'registered'), as the drawings read rule decides:
+ * a public role (incl. 'anonymous') is open to everyone, a content manager sees every drawing, else the role itself.
+ */
+export function canViewDrawing(roleNeeded: string | undefined, currentUser: UserModel | undefined): boolean {
+  const role = roleNeeded || 'registered';
+  if (DRAWING_PUBLIC_ROLES.has(role)) return true;
+  if (!currentUser) return false;
+  return hasRole(role as RoleName, currentUser) || DRAWING_CONTENT_MANAGERS.some((r) => hasRole(r, currentUser));
 }
 
 /**
