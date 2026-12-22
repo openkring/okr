@@ -53,6 +53,7 @@ const MAX_RECEIPTS = 10;
         [allowMember]="allowMember()"
         [(formData)]="formValue"
         [(files)]="files"
+        [maxFiles]="maxReceipts"
         (pickFiles)="onPickFiles()"
         (dirty)="formDirty.set($event)"
         (valid)="isValid.set($event)"
@@ -152,6 +153,7 @@ export class ExpenseNewModal {
     belege_pick:      this.i18n.belege_pick,
   };
 
+  protected readonly maxReceipts = MAX_RECEIPTS;
   private ibanPrefilled = false;
 
   constructor() {

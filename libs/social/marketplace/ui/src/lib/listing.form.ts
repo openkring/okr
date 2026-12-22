@@ -237,7 +237,7 @@ type Option<T extends string> = { value: T; label: string };
                 </div>
               }
               <okr-file-input [i18n]="photosI18n()" preset="image" [sources]="imageSources" [max]="imageRoom()" [multiple]="true"
-                [files]="newFiles()" (filesChange)="onFilesChange($event)" [readOnly]="isReadOnly()" />
+                [files]="newFiles()" (filesChange)="onFilesChange($event)" [readOnly]="isReadOnly() || imageRoom() === 0" />
               <ion-note class="group-label">{{ i18n().photo_count }}: {{ imageTotal() }} / {{ board().maxImages }}</ion-note>
               <okr-error-note [errors]="imageErrors()" />
             </ion-card-content>

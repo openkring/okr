@@ -144,7 +144,7 @@ export interface ExpenseFormI18n {
             </ion-list>
             <ion-row>
               <ion-col>
-                <ion-button fill="outline" (click)="pickFiles.emit()">
+                <ion-button fill="outline" [disabled]="isFull()" (click)="pickFiles.emit()">
                   {{ i18n().belege_pick() }}
                 </ion-button>
               </ion-col>
@@ -172,6 +172,8 @@ export class ExpenseForm {
   public readonly allowMember = input(false);
   public formData = model.required<ExpenseFormValue>();
   public files = model<File[]>([]);
+  /** the most receipts an expense takes; the pick button is off once they are there. Unset = no cap */
+  public readonly maxFiles = input<number | undefined>(undefined);
 
   public dirty = output<boolean>();
   public valid = output<boolean>();
@@ -195,6 +197,8 @@ export class ExpenseForm {
   protected readonly currencyErrors = computed(() => this.result().getErrors('currency'));
   protected readonly ibanErrors     = computed(() => this.result().getErrors('iban'));
   protected readonly memberErrors   = computed(() => this.result().getErrors('memberKey'));
+
+  protected readonly isFull = computed(() => { const max = this.maxFiles(); return max !== undefined && this.files().length >= max; });
 
   protected readonly abstract = computed(() => this.formData()?.abstract);
   protected readonly currency = computed(() => this.formData()?.currency);
