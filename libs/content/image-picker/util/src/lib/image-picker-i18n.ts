@@ -11,6 +11,7 @@ export const IMAGE_PICKER_I18N_KEYS = {
   source_header: PFX + 'source_header',
   source_header_document: PFX + 'source_header_document',
   limit_toast: PFX + 'limit_toast',
+  type_toast: PFX + 'type_toast',
   album_title: PFX + 'album_title',
   tab_person: PFX + 'tab_person',
   tab_logo: PFX + 'tab_logo',

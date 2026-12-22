@@ -15,6 +15,7 @@
   "source_documents": "Depuis les documents",
   "source_header_document": "Ajouter un document",
   "limit_toast": "{max} au maximum sont possibles. {dropped} ont été ignorés.",
+  "type_toast": "{dropped} ne conviennent pas ici et ont été ignorés.",
   "browser_title": "Documents",
   "browser_empty": "Aucun document trouvé",
   "browser_unfiled": "Sans dossier",

@@ -15,6 +15,7 @@
   "source_documents": "Dai documenti",
   "source_header_document": "Aggiungi documento",
   "limit_toast": "Sono possibili al massimo {max}. {dropped} sono stati tralasciati.",
+  "type_toast": "{dropped} non vanno bene qui e sono stati tralasciati.",
   "browser_title": "Documenti",
   "browser_empty": "Nessun documento trovato",
   "browser_unfiled": "Senza cartella",

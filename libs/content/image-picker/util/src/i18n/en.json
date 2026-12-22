@@ -15,6 +15,7 @@
   "source_documents": "From the documents",
   "source_header_document": "Add document",
   "limit_toast": "At most {max} are possible. {dropped} were left out.",
+  "type_toast": "{dropped} can't be used here and were left out.",
   "browser_title": "Documents",
   "browser_empty": "No documents found",
   "browser_unfiled": "No folder",

@@ -205,6 +205,32 @@ describe('FileSourcePickerService', () => {
     expect(files.map((f) => f.name)).toEqual(['a.jpg', 'b.jpg']);
   });
 
+  it('drops gallery photos the site list does not take, and says so', async () => {
+    platform.mockReturnValue('ios');
+    chooseFromGallery.mockResolvedValue(photoResults(2));
+    const service = build();
+    create.mockImplementation(async ({ buttons }: { buttons: { text: string; handler?: () => void }[] }) => ({
+      present: async () => buttons.find((b) => b.text.includes('source_gallery'))?.handler?.(),
+      onDidDismiss: async () => ({}),
+    }));
+    const result = await service.pick({ preset: 'document', multiple: true, mimeTypes: ['application/pdf'] });
+    expect(result).toEqual({ kind: 'none' });
+    expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('type_toast') }));
+  });
+
+  it('keeps gallery photos when the site takes any type', async () => {
+    platform.mockReturnValue('ios');
+    chooseFromGallery.mockResolvedValue(photoResults(2));
+    const service = build();
+    create.mockImplementation(async ({ buttons }: { buttons: { text: string; handler?: () => void }[] }) => ({
+      present: async () => buttons.find((b) => b.text.includes('source_gallery'))?.handler?.(),
+      onDidDismiss: async () => ({}),
+    }));
+    const result = await service.pick({ preset: 'document', multiple: true, mimeTypes: ['*/*'] });
+    expect(result.kind === 'files' && result.files).toHaveLength(2);
+    expect(toastCreate).not.toHaveBeenCalled();
+  });
+
   it('a cancelled camera is none', async () => {
     platform.mockReturnValue('ios');
     getPhoto.mockRejectedValue(new Error('User cancelled photos app'));

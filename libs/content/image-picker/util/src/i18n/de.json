@@ -15,6 +15,7 @@
   "source_documents": "Aus den Dokumenten",
   "source_header_document": "Dokument hinzufügen",
   "limit_toast": "Es sind höchstens {max} möglich. {dropped} wurden weggelassen.",
+  "type_toast": "{dropped} passen hier nicht und wurden weggelassen.",
   "browser_title": "Dokumente",
   "browser_empty": "Keine Dokumente gefunden",
   "browser_unfiled": "Ohne Ordner",

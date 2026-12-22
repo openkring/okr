@@ -9,7 +9,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DocumentModel, ImageConfig } from '@okr/shared-models';
 import {
-  acceptFor, availableSources, capFiles, fill, FileSource, FileSourceOptions, PickerPlatform,
+  acceptFor, availableSources, capFiles, fill, FileSource, FileSourceOptions, matchesAccept, PickerPlatform,
 } from '@okr/shared-util-core';
 
 import { takeCameraPhoto } from './camera.util';
@@ -93,8 +93,8 @@ export class FileSourcePickerService implements FileSourcePicker {
   private async run(source: FileSource, opts: FileSourceOptions): Promise<FileSourceResult> {
     switch (source) {
       case 'upload': return this.capped(await this.upload(opts), opts);
-      case 'gallery': return this.capped(this.asFiles(await pickGalleryFiles(opts.multiple, opts.max)), opts);
-      case 'camera': return this.capped(this.asFiles(await takeCameraPhoto()), opts);
+      case 'gallery': return this.capped(await this.accepted(await pickGalleryFiles(opts.multiple, opts.max), opts), opts);
+      case 'camera': return this.capped(await this.accepted(await takeCameraPhoto(), opts), opts);
       case 'storage': return this.capped(await this.storage(opts), opts);
     }
   }
@@ -109,6 +109,22 @@ export class FileSourcePickerService implements FileSourcePicker {
       ? this.uploadService.pickMultipleFiles(types)
       : this.uploadService.pickFile(types).then((file) => (file ? [file] : []));
     return picked.then((files) => this.asFiles(files));
+  }
+
+  /**
+   * Gallery and camera take no type filter of their own, so their files are checked against the
+   * site's accept list here (a photo where only PDFs fit is dropped, with a toast). The upload
+   * dialog is already filtered by the same list.
+   */
+  private async accepted(files: File[], opts: FileSourceOptions): Promise<FileSourceResult> {
+    const { accept } = acceptFor(opts.preset, opts.mimeTypes);
+    const kept = files.filter((file) => matchesAccept(file, accept));
+    const dropped = files.length - kept.length;
+    if (dropped > 0) {
+      const toast = await this.toastController.create({ message: fill(this.i18n.type_toast(), { dropped }), duration: 4000 });
+      await toast.present();
+    }
+    return this.asFiles(kept);
   }
 
   private asFiles(files: File[]): FileSourceResult {
