@@ -1,0 +1,72 @@
+{
+  "name": {
+    "label": "Nom",
+    "placeholder": "Nom de la présentation",
+    "helper": "Tu retrouves la présentation sous ce nom dans la liste."
+  },
+  "description": {
+    "label": "Description",
+    "placeholder": "De quoi parle cette présentation ?"
+  },
+  "isPublished": {
+    "label": "Publiée",
+    "helper": "Si activé, tous les membres connectés voient la présentation. Sinon, seules les personnes qui la modifient."
+  },
+  "autoAdvance": {
+    "label": "Avancer automatiquement",
+    "helper": "La présentation démarre en passant toute seule à l’étape suivante."
+  },
+  "defaultDwellMs": {
+    "label": "Durée par étape (millisecondes)",
+    "helper": "Durée d’affichage de chaque étape en mode automatique si elle n’a pas sa propre durée. 1000 correspond à une seconde."
+  },
+  "loop": {
+    "label": "Répéter en boucle",
+    "helper": "En mode automatique, la présentation recommence après la dernière étape."
+  },
+  "background": {
+    "label": "Couleur de fond"
+  },
+  "item": {
+    "text": {
+      "label": "Texte",
+      "placeholder": "Texte, titre ou légende"
+    },
+    "color": {
+      "label": "Couleur"
+    },
+    "rotation": {
+      "label": "Rotation (degrés)"
+    },
+    "position": {
+      "label": "Position"
+    },
+    "size": {
+      "label": "Taille"
+    }
+  },
+  "stop": {
+    "transition": {
+      "label": "Transition"
+    },
+    "durationMs": {
+      "label": "Durée de la transition (millisecondes)",
+      "helper": "Durée du déplacement vers cette étape. 1000 correspond à une seconde."
+    },
+    "easing": {
+      "label": "Mouvement"
+    },
+    "viaOverview": {
+      "label": "Par la vue d’ensemble",
+      "helper": "En allant vers cette étape, la vue fait un zoom arrière et montre tout."
+    },
+    "dwellMs": {
+      "label": "Durée d’affichage (millisecondes)",
+      "helper": "Durée de cette étape en mode automatique. 0 reprend la durée de la présentation."
+    },
+    "notes": {
+      "label": "Tes notes",
+      "placeholder": "Que veux-tu dire à cette étape ?"
+    }
+  }
+}

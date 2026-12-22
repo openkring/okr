@@ -1,0 +1,72 @@
+{
+  "name": {
+    "label": "Name",
+    "placeholder": "Name of the presentation",
+    "helper": "You will find the presentation in the list under this name."
+  },
+  "description": {
+    "label": "Description",
+    "placeholder": "What is this presentation about?"
+  },
+  "isPublished": {
+    "label": "Published",
+    "helper": "When switched on, all signed-in members see the presentation. Otherwise only the people who edit it."
+  },
+  "autoAdvance": {
+    "label": "Advance automatically",
+    "helper": "The presentation starts moving to the next stop on its own."
+  },
+  "defaultDwellMs": {
+    "label": "Time per stop (milliseconds)",
+    "helper": "How long each stop stays when advancing automatically, unless it has its own time. 1000 equals one second."
+  },
+  "loop": {
+    "label": "Loop",
+    "helper": "When advancing automatically, the presentation starts over after the last stop."
+  },
+  "background": {
+    "label": "Background colour"
+  },
+  "item": {
+    "text": {
+      "label": "Text",
+      "placeholder": "Text, title or caption"
+    },
+    "color": {
+      "label": "Colour"
+    },
+    "rotation": {
+      "label": "Rotation (degrees)"
+    },
+    "position": {
+      "label": "Position"
+    },
+    "size": {
+      "label": "Size"
+    }
+  },
+  "stop": {
+    "transition": {
+      "label": "Transition"
+    },
+    "durationMs": {
+      "label": "Transition time (milliseconds)",
+      "helper": "How long the move to this stop takes. 1000 equals one second."
+    },
+    "easing": {
+      "label": "Motion"
+    },
+    "viaOverview": {
+      "label": "Via the overview",
+      "helper": "On the way to this stop the view briefly zooms out and shows everything."
+    },
+    "dwellMs": {
+      "label": "Time on screen (milliseconds)",
+      "helper": "How long this stop stays when advancing automatically. 0 uses the presentation’s time."
+    },
+    "notes": {
+      "label": "Your notes",
+      "placeholder": "What do you want to say at this stop?"
+    }
+  }
+}
