@@ -18,7 +18,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { UploadService } from '@okr/avatar-data-access';
 import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService, TimelineEditorGate } from '@okr/cms-section-data-access';
 import { createPickedSection, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor, usesTimelineEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
-import { IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
+import { FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
 import { allowedSectionTypesForPage } from '@okr/cms-website-render';
 
 import { openArticleEditor, type OpenedArticleEditor } from './article-editor.loader';
@@ -86,6 +86,8 @@ export const _SectionStore = signalStore(
     firestoreService: inject(FirestoreService),
     i18nService: inject(I18nService),
     imageRefResolver: inject(IMAGE_REF_RESOLVER, { optional: true }),
+    // the source sheet (spec 1.238); absent in hosts without a provider, which keep the plain file dialog
+    filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(SECTION_I18N_KEYS),
@@ -403,8 +405,28 @@ export const _SectionStore = signalStore(
           await showToast(store.toastController, fill(store.i18n.article_not_linked(), { name: section.name || section.title || section.okey }));
           return;
         }
-        // 1) pick an image file
-        const file = await store.uploadService.pickFile(IMAGE_MIMETYPES);
+        // 1) pick an image file; the source sheet may also return a reference (album, avatar, icon) that needs no upload
+        let file: File | undefined;
+        if (store.filePicker) {
+          const result = await store.filePicker.pick({ preset: 'image', multiple: false });
+          if (result.kind === 'images') {
+            const picked = result.images[0];
+            if (!picked) return;
+            section.properties.images = [...(section.properties.images ?? []), picked];
+            store.clearError();
+            try {
+              await store.sectionService.update(section, store.currentUser());
+              this.reload();
+            } catch (error) {
+              store.setError(store.i18n.error_save());
+              throw error;
+            }
+            return;
+          }
+          file = result.kind === 'files' ? result.files[0] : undefined;
+        } else {
+          file = await store.uploadService.pickFile(IMAGE_MIMETYPES);
+        }
         if (!file) return;
 
         // 2) upload the image file into Firestorage

@@ -5,7 +5,7 @@ import {
   IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, IonThumbnail, ModalController
 } from '@ionic/angular';
 
-import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { ENV, FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { AdventConfig, AdventDoor, IMAGE_CONFIG_SHAPE, ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, ImgDirective, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n } from '@okr/shared-ui';
@@ -124,6 +124,8 @@ export class AdventConfiguration {
   private readonly env = inject(ENV);
   private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
   private readonly uploadService = inject(UploadService);
+  /** Hochladen · Galerie · Kamera · Aus dem Album (spec 1.238); absent without a provider: the plain file dialog */
+  private readonly sourcePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly modalController = inject(ModalController);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly alertController = inject(AlertController);
@@ -250,7 +252,25 @@ export class AdventConfiguration {
       const ok = await confirm(this.alertController, this.i18n().image_overwrite_message(), this.i18n().ok(), this.i18n().cancel(), true);
       if (ok !== true) return;
     }
-    const file = await this.uploadService.pickFile(IMAGE_MIMETYPES);
+    let file: File | undefined;
+    if (this.sourcePicker) {
+      const result = await this.sourcePicker.pick({ preset: 'image', multiple: false });
+      if (result.kind === 'images') {
+        // an album image is a ready reference (avatar:/icon: or a stored path): kept as it is, nothing is uploaded
+        const picked = result.images[0];
+        if (picked) {
+          this.setDoorImage(door.day, {
+            ...door.image, // keeps a text overlay and a link entered before
+            url: picked.url, label: String(door.day), altText: picked.altText || picked.label,
+            type: ImageType.Image, documentKey: '', credit: picked.credit ?? '',
+          });
+        }
+        return;
+      }
+      file = result.kind === 'files' ? result.files[0] : undefined;
+    } else {
+      file = await this.uploadService.pickFile(IMAGE_MIMETYPES);
+    }
     if (!file) return;
     const fullPath = `${this.storagePath()}/${sanitizeFileName(file.name)}`;
     const downloadUrl = await this.uploadService.uploadFile(file, fullPath, this.i18n().image_upload());

@@ -10,6 +10,7 @@ import { ChatStatusService, FirestoreService } from '@okr/shared-data-access';
 import { ChatBlockedError } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
 import { UploadService } from '@okr/avatar-data-access';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { MatrixChatService } from '@okr/chat-data-access';
 import { ArticleBlocksGate, ListItemService, SectionService } from '@okr/cms-section-data-access';
 import type { SectionModel } from '@okr/shared-models';
@@ -66,6 +67,8 @@ interface StoreDeps {
   gate?: ReturnType<typeof gateMock>;
   modalController?: { create: ReturnType<typeof vi.fn> };
   listItemService?: { removeAll: ReturnType<typeof vi.fn> };
+  uploadService?: Record<string, unknown>;
+  filePicker?: { pick: ReturnType<typeof vi.fn>; pickFiles: ReturnType<typeof vi.fn> };
 }
 
 function gateMock(open: boolean) {
@@ -82,7 +85,8 @@ function makeStore(sectionService = sectionServiceMock(), deps: StoreDeps = {}):
       { provide: AppStore, useValue: appStore },
       { provide: SectionService, useValue: sectionService },
       { provide: ListItemService, useValue: deps.listItemService ?? { removeAll: vi.fn().mockResolvedValue(undefined) } },
-      { provide: UploadService, useValue: {} },
+      { provide: UploadService, useValue: deps.uploadService ?? {} },
+      ...(deps.filePicker ? [{ provide: FILE_SOURCE_PICKER, useValue: deps.filePicker }] : []),
       { provide: MatrixChatService, useValue: deps.chat ?? { isInitialized: false } },
       { provide: ChatStatusService, useValue: deps.chatStatus ?? chatStatusMock() },
       { provide: ModalController, useValue: deps.modalController ?? {} },
@@ -342,6 +346,48 @@ describe('SectionStore.edit of an article (1.175)', () => {
     Object.assign(store.i18n, { article_not_linked: () => 'Der Artikel «{name}» …' });
     await store.uploadImage(article({ name: 'Regatta', properties: { blocks: [] } }) as never);
     expect(toastController.create).toHaveBeenCalledWith(expect.objectContaining({ message: 'Der Artikel «Regatta» …' }));
+  });
+
+  it('uploadImage with a picker: the sheet is asked for one image; an album reference is stored as it is', async () => {
+    const ref = { label: 'Anna', type: 0, url: 'avatar:person.anna', actionUrl: '', altText: 'Anna', overlay: '' };
+    const filePicker = { pick: vi.fn().mockResolvedValue({ kind: 'images', images: [ref] }), pickFiles: vi.fn() };
+    const uploadService = { pickFile: vi.fn(), uploadFile: vi.fn() };
+    const sectionService = sectionServiceMock();
+    const store = makeStore(sectionService, { filePicker, uploadService });
+    const section = article({ properties: { images: [] } }) as never as { properties: { images: unknown[] } };
+    await store.uploadImage(section as never);
+    expect(filePicker.pick).toHaveBeenCalledWith({ preset: 'image', multiple: false });
+    expect(uploadService.pickFile).not.toHaveBeenCalled();
+    expect(uploadService.uploadFile).not.toHaveBeenCalled();
+    expect(sectionService.update).toHaveBeenCalledTimes(1);
+    expect(section.properties.images).toEqual([ref]);
+  });
+
+  it('uploadImage with a picker: files are uploaded as before; nothing picked changes nothing', async () => {
+    const file = new File(['x'], 'Foto.jpg', { type: 'image/jpeg' });
+    const filePicker = { pick: vi.fn().mockResolvedValue({ kind: 'files', files: [file] }), pickFiles: vi.fn() };
+    const uploadService = {
+      pickFile: vi.fn(), uploadFile: vi.fn().mockResolvedValue('https://dl/x'),
+      createAndSaveDocument: vi.fn().mockResolvedValue('doc1'),
+    };
+    const sectionService = sectionServiceMock();
+    const store = makeStore(sectionService, { filePicker, uploadService });
+    await store.uploadImage(article({ properties: { images: [] } }) as never);
+    expect(uploadService.uploadFile).toHaveBeenCalledTimes(1);
+    expect(sectionService.update).toHaveBeenCalledTimes(1);
+
+    filePicker.pick.mockResolvedValue({ kind: 'none' });
+    uploadService.uploadFile.mockClear(); sectionService.update.mockClear();
+    await store.uploadImage(article({ properties: { images: [] } }) as never);
+    expect(uploadService.uploadFile).not.toHaveBeenCalled();
+    expect(sectionService.update).not.toHaveBeenCalled();
+  });
+
+  it('uploadImage without a picker keeps the plain file dialog', async () => {
+    const uploadService = { pickFile: vi.fn().mockResolvedValue(undefined) };
+    const store = makeStore(sectionServiceMock(), { uploadService });
+    await store.uploadImage(article({ properties: { images: [] } }) as never);
+    expect(uploadService.pickFile).toHaveBeenCalledTimes(1);
   });
 
   it('gate open, nothing saved (closed, or the trial mode): no key, no reload', async () => {

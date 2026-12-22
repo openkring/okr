@@ -5,7 +5,7 @@ import {
   IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, IonSelect, IonSelectOption
 } from '@ionic/angular';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import {
   FOOTER_ITEM_TYPES, FOOTER_LOGO_HEIGHTS, FOOTER_MAX_COLUMNS, FooterConfig, FooterItem, FooterItemType, FooterLink, FooterLogoHeight, UserModel
@@ -287,6 +287,8 @@ interface FooterConfigI18n {
 export class FooterConfiguration {
   private readonly env = inject(ENV);
   private readonly uploadService = inject(UploadService);
+  /** Hochladen · Galerie · Kamera · Aus dem Album (spec 1.238); absent without a provider: the plain file dialog */
+  private readonly sourcePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly alertController = inject(AlertController);
   private readonly imgixBaseUrl = this.env.services.imgixBaseUrl;
@@ -509,7 +511,19 @@ export class FooterConfiguration {
       const ok = await confirm(this.alertController, this.i18n().image_overwrite_message(), this.i18n().ok(), this.i18n().cancel(), true);
       if (ok !== true) return;
     }
-    const file = await this.uploadService.pickFile(IMAGE_MIMETYPES);
+    let file: File | undefined;
+    if (this.sourcePicker) {
+      const result = await this.sourcePicker.pick({ preset: 'image', multiple: false });
+      if (result.kind === 'images') {
+        // an album image is a ready reference (avatar:/icon: or a stored path): kept as it is, nothing is uploaded
+        const picked = result.images[0];
+        if (picked) this.patchItem(column, index, { image: picked.url, label: current?.label || picked.label || picked.altText || '' });
+        return;
+      }
+      file = result.kind === 'files' ? result.files[0] : undefined;
+    } else {
+      file = await this.uploadService.pickFile(IMAGE_MIMETYPES);
+    }
     if (!file) return;
     const fullPath = `${this.storagePath()}/${sanitizeFileName(file.name)}`;
     const downloadUrl = await this.uploadService.uploadFile(file, fullPath, this.i18n().image_upload());

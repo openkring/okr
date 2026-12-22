@@ -3,6 +3,7 @@ import { ActionSheetController, AlertController } from '@ionic/angular';
 
 import { ImageConfig, ImageType, SectionModel, UserModel } from '@okr/shared-models';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { sanitizeFileName } from '@okr/shared-util-core';
 import { confirm, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 import { UploadService } from '@okr/avatar-data-access';
@@ -28,6 +29,8 @@ export interface SectionImageUploadLabels {
 @Injectable({ providedIn: 'root' })
 export class SectionImageService {
   private readonly uploadService = inject(UploadService);
+  /** Hochladen · Galerie · Kamera (spec 1.238); absent without a provider: the plain file dialog */
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly alertController = inject(AlertController);
   private readonly actionSheetController = inject(ActionSheetController);
 
@@ -49,9 +52,11 @@ export class SectionImageService {
     }
 
     const basePath = `tenant/${tenantId}/section/${section.okey}`;
-    const files = slot.multi
-      ? await this.uploadService.pickMultipleFiles(IMAGE_MIMETYPES)
-      : [await this.uploadService.pickFile(IMAGE_MIMETYPES)].filter((f): f is File => !!f);
+    const files = this.filePicker
+      ? await this.filePicker.pickFiles({ preset: 'image', multiple: slot.multi, sources: ['upload', 'gallery', 'camera'] })
+      : slot.multi
+        ? await this.uploadService.pickMultipleFiles(IMAGE_MIMETYPES)
+        : [await this.uploadService.pickFile(IMAGE_MIMETYPES)].filter((f): f is File => !!f);
     if (!files.length) return undefined;
 
     // the storage path must be sanitized (spaces/umlauts break the image url); labels keep the raw name
