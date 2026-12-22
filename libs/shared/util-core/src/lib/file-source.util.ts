@@ -71,6 +71,8 @@ export function acceptFor(preset: FilePreset, mimeTypes?: readonly string[]): { 
   const p = FILE_PRESETS[preset];
   if (!mimeTypes) return { accept: p.accept, nativeTypes: [...p.mimeTypes] };
   const universe = new Set([...p.accept.split(',').filter((t) => !t.startsWith('.')), ...p.mimeTypes]);
+  // the default image list has no svg, but a caller (a hero scene) may add it explicitly
+  if (preset === 'image') universe.add('image/svg+xml');
   const nativeTypes = mimeTypes.filter((t) => universe.has(t));
   if (nativeTypes.length === 0) {
     throw new Error(`acceptFor: none of [${mimeTypes.join(', ')}] is accepted by preset '${preset}'`);

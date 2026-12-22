@@ -20,7 +20,10 @@ vi.mock('@okr/shared-util-angular', () => ({}));
 import { UploadService } from '@okr/avatar-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
+import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { FileSourcePickerService } from './file-source-picker.service';
+import { ImageSourcePickerService } from './image-source-picker.adapter';
 
 const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 const photoResults = (n: number) => ({ results: Array.from({ length: n }, (_, i) => ({ webPath: `file:///p${i}.jpg` })) });
@@ -111,6 +114,18 @@ describe('FileSourcePickerService', () => {
     pickFile.mockResolvedValue(file('a.jpg'));
     await build().pick({ preset: 'image', multiple: false });
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('keeps svg through the adapter when the hero scene lists it', async () => {
+    user = null; // anonymous: upload is the only source, so the dialog opens directly
+    pickMultipleFiles.mockResolvedValue([file('a.svg')]);
+    const service = build();
+    const injector = Injector.create({ providers: [{ provide: FILE_SOURCE_PICKER, useValue: service }] });
+    const adapter = runInInjectionContext(injector, () => new ImageSourcePickerService());
+    const scene = [...IMAGE_MIMETYPES, 'image/svg+xml'];
+    const result = await adapter.pick({ multiple: true, audience: 'public', mimeTypes: scene } as never);
+    expect(result.kind).toBe('files');
+    expect(pickMultipleFiles).toHaveBeenCalledWith(expect.arrayContaining(['image/svg+xml', 'image/png']));
   });
 
   it('pickFiles resolves to files only', async () => {
