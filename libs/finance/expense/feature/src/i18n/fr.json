@@ -63,8 +63,7 @@
     "note": "Note interne",
     "belege": {
       "label": "Justificatifs",
-      "pick": "Choisir un fichier",
-      "photo": "Prendre une photo"
+      "pick": "Choisir un fichier"
     },
     "date": "Date",
     "author": "Soumis par",

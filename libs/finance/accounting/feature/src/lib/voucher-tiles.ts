@@ -1,14 +1,14 @@
 import { Component, computed, inject, input, output, resource, signal } from '@angular/core';
 import { IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonNote, IonProgressBar } from '@ionic/angular';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { FileTile, FileTiles } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { fileExtension, reduceLogoName } from '@okr/shared-util-core';
 import { FinanceDocumentService } from '@okr/finance-accounting-data-access';
-import { ACCOUNTING_I18N_KEYS, AccountingI18n, BOOKING_VOUCHER_ACCEPT, voucherTileImage } from '@okr/finance-accounting-util';
+import { ACCOUNTING_I18N_KEYS, AccountingI18n, BOOKING_VOUCHER_MIME_TYPES, voucherTileImage } from '@okr/finance-accounting-util';
 
 /**
  * The vouchers (Belege) of a booking, bill or invoice as a row of clickable tiles (spec 1.74). The files sit
@@ -36,8 +36,8 @@ import { ACCOUNTING_I18N_KEYS, AccountingI18n, BOOKING_VOUCHER_ACCEPT, voucherTi
           <ion-card-title>{{ i18n.voucher_title() }}</ion-card-title>
           @if (canAdd()) {
             <ion-buttons>
-              <!-- input.click() runs synchronously in the click handler: Safari opens the dialog only in the gesture's own call stack -->
-              <ion-button fill="clear" [title]="i18n.voucher_add()" [disabled]="uploading()" (click)="fileInput.click()">
+              <!-- the picker / input.click() run synchronously in the click handler: Safari opens the dialog only in the gesture's own call stack -->
+              <ion-button fill="clear" [title]="i18n.voucher_add()" [disabled]="uploading()" (click)="onAdd(fileInput)">
                 <ion-icon slot="icon-only" src="{{ 'add-circle' | svgIcon }}" />
               </ion-button>
             </ion-buttons>
@@ -63,7 +63,9 @@ export class VoucherTiles {
   private readonly imgixBaseUrl = inject(ENV).services.imgixBaseUrl;
   // direct inject: this component sits in modals the feature stores open
   protected readonly i18n = inject(I18nService).translateAll(ACCOUNTING_I18N_KEYS) as AccountingI18n;
-  protected readonly accept = BOOKING_VOUCHER_ACCEPT;
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
+  /** Where the picker is not provided: the plain file input, HEIC by extension too (a browser that cannot decode it reports no type). */
+  protected readonly accept = [...BOOKING_VOUCHER_MIME_TYPES, '.heic', '.heif'].join(',');
 
   /** finance-documents okeys, e.g. booking.documentKeys or bill.attachments */
   public readonly documentKeys = input<string[]>([]);
@@ -91,6 +93,19 @@ export class VoucherTiles {
     const voucher = this.vouchers.value()?.find(v => v.key === tile.key);
     // the link is signed for ~10 minutes; after that, reopening the modal fetches fresh ones
     if (voucher) window.open(voucher.url, '_blank', 'noopener');
+  }
+
+  /**
+   * The add button: the file-source picker (file dialog, gallery, camera) when the app provides it, else the plain
+   * file input. The picker's list is the server's own voucher list (a file outside it would be refused on upload).
+   */
+  protected async onAdd(fileInput: HTMLInputElement): Promise<void> {
+    if (!this.filePicker) {
+      fileInput.click();
+      return;
+    }
+    const files = await this.filePicker.pickFiles({ preset: 'receipt', multiple: true, mimeTypes: BOOKING_VOUCHER_MIME_TYPES });
+    if (files.length > 0) this.filesAdded.emit(files);
   }
 
   protected onPicked(fileInput: HTMLInputElement): void {

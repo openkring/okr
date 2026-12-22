@@ -37,7 +37,7 @@ export const FILE_PRESETS: Record<FilePreset, { mimeTypes: readonly string[]; ac
   image: { mimeTypes: IMAGE_MIMETYPES, accept: IMAGE_ACCEPT_ATTRIBUTE, sources: ALL_SOURCES },
   // gallery/camera: a phone photo of a paper is a document too (native apps only, see availableSources)
   document: { mimeTypes: DEFAULT_MIMETYPES, accept: DEFAULT_ACCEPT_ATTRIBUTE, sources: ALL_SOURCES },
-  receipt: { mimeTypes: RECEIPT_MIMETYPES, accept: RECEIPT_MIMETYPES.join(','), sources: ['upload', 'gallery', 'camera'] },
+  receipt: { mimeTypes: RECEIPT_MIMETYPES, accept: [...RECEIPT_MIMETYPES, '.heic', '.heif'].join(','), sources: ['upload', 'gallery', 'camera'] },
   svg: { mimeTypes: ['image/svg+xml'], accept: 'image/svg+xml', sources: ['upload'] },
   video: { mimeTypes: VIDEO_MIMETYPES, accept: VIDEO_MIMETYPES.join(','), sources: ['upload', 'gallery'] },
   audio: { mimeTypes: AUDIO_MIMETYPES, accept: AUDIO_MIMETYPES.join(','), sources: ['upload'] },

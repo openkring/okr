@@ -63,8 +63,7 @@
     "note": "Interne Notiz",
     "belege": {
       "label": "Belege",
-      "pick": "Datei wählen",
-      "photo": "Foto aufnehmen"
+      "pick": "Datei wählen"
     },
     "date": "Datum",
     "author": "Eingereicht von",

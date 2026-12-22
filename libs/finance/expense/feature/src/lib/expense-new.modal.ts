@@ -19,10 +19,13 @@ import { ExpenseFormValue } from '@okr/finance-expense-util';
 import { ExpenseForm, ExpenseFormI18n } from '@okr/finance-expense-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { readFileIntoMemory } from '@okr/shared-util-core';
+import { RECEIPT_MIMETYPES } from '@okr/shared-constants';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { ExpenseStore, MEMBER_NO_IBAN, UPLOAD_FAILED } from './expense.store';
 import { PFX } from './scope';
 
-const EXPENSE_MIMETYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/heic'];
+/** The most receipts one expense takes. */
+const MAX_RECEIPTS = 10;
 
 @Component({
   selector: 'okr-expense-new-modal',
@@ -51,7 +54,6 @@ const EXPENSE_MIMETYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/
         [(formData)]="formValue"
         [(files)]="files"
         (pickFiles)="onPickFiles()"
-        (takePhoto)="onTakePhoto()"
         (dirty)="formDirty.set($event)"
         (valid)="isValid.set($event)"
       />
@@ -63,6 +65,7 @@ export class ExpenseNewModal {
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   private readonly uploadService = inject(UploadService);
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly addressService = inject(AddressService);
   private readonly appStore = inject(AppStore);
   private readonly i18nService = inject(I18nService);
@@ -89,7 +92,6 @@ export class ExpenseNewModal {
     note_label:     PFX + 'field.note',
     belege_label:   PFX + 'field.belege.label',
     belege_pick:    PFX + 'field.belege.pick',
-    belege_photo:   PFX + 'field.belege.photo',
     toast_success:  PFX + 'submit.done',
     toast_error:    PFX + 'submit.error',
     toast_member_no_iban: PFX + 'submit.memberNoIban',
@@ -148,7 +150,6 @@ export class ExpenseNewModal {
     note_label:       this.i18n.note_label,
     belege_label:     this.i18n.belege_label,
     belege_pick:      this.i18n.belege_pick,
-    belege_photo:     this.i18n.belege_photo,
   };
 
   private ibanPrefilled = false;
@@ -167,10 +168,15 @@ export class ExpenseNewModal {
   }
 
   protected async onPickFiles(): Promise<void> {
-    const picked = await this.readPicked(await this.uploadService.pickMultipleFiles(EXPENSE_MIMETYPES));
+    // one picker for file dialog, gallery and camera; the plain file pick stays where the picker is not provided.
+    // No await before the call: the file dialog must open inside the tap's user activation (Safari).
+    const files = this.filePicker
+      ? await this.filePicker.pickFiles({ preset: 'receipt', multiple: true, max: MAX_RECEIPTS - this.files().length })
+      : await this.uploadService.pickMultipleFiles(RECEIPT_MIMETYPES);
+    const picked = await this.readPicked(files);
     if (picked.length > 0) {
       this.formDirty.set(true);
-      this.files.update(fs => [...fs, ...picked].slice(0, 10));
+      this.files.update(fs => [...fs, ...picked].slice(0, MAX_RECEIPTS));
     }
   }
 
@@ -193,17 +199,6 @@ export class ExpenseNewModal {
       }
     }
     return readable;
-  }
-
-  protected async onTakePhoto(): Promise<void> {
-    const photo = await this.uploadService.takePhoto();
-    if (photo?.webPath) {
-      const response = await fetch(photo.webPath);
-      const blob = await response.blob();
-      const file = new File([blob], `photo_${Date.now()}.jpg`, { type: 'image/jpeg' });
-      this.formDirty.set(true);
-      this.files.update(fs => [...fs, file].slice(0, 10));
-    }
   }
 
   protected async onSubmit(): Promise<void> {

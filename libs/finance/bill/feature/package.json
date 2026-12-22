@@ -18,6 +18,7 @@
     "@okr/finance-invoice-util": "*",
     "@okr/project-project-data-access": "*",
     "@okr/shared-config": "*",
+    "@okr/shared-constants": "*",
     "@okr/shared-data-access": "*",
     "@okr/shared-feature": "*",
     "@okr/shared-i18n": "*",

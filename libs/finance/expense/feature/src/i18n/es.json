@@ -63,8 +63,7 @@
     "note": "Nota interna",
     "belege": {
       "label": "Comprobantes",
-      "pick": "Elegir archivo",
-      "photo": "Tomar foto"
+      "pick": "Elegir archivo"
     },
     "date": "Fecha",
     "author": "Enviado por",

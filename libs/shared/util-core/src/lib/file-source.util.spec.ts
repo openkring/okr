@@ -25,6 +25,11 @@ describe('file-source rules', () => {
   });
   it('narrowing to heic keeps native types and accept in step', () =>
     expect(acceptFor('image', ['image/heic'])).toEqual({ accept: 'image/heic,.heic', nativeTypes: ['image/heic'] }));
+  it('receipt accepts HEIC by extension too (a browser that cannot decode it reports no type)', () => {
+    const { accept, nativeTypes } = acceptFor('receipt');
+    expect(accept.split(',')).toEqual(expect.arrayContaining(['application/pdf', 'image/heic', '.heic', '.heif']));
+    expect(nativeTypes).not.toContain('.heic');
+  });
   it('narrowed receipt', () =>
     expect(acceptFor('receipt', ['application/pdf'])).toEqual({ accept: 'application/pdf', nativeTypes: ['application/pdf'] }));
   it('image narrowing admits svg when the caller lists it', () => {

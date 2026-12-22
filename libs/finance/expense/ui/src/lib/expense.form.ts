@@ -32,7 +32,6 @@ export interface ExpenseFormI18n {
   note_label: Signal<string>;
   belege_label: Signal<string>;
   belege_pick: Signal<string>;
-  belege_photo: Signal<string>;
 }
 
 @Component({
@@ -149,11 +148,6 @@ export interface ExpenseFormI18n {
                   {{ i18n().belege_pick() }}
                 </ion-button>
               </ion-col>
-              <ion-col>
-                <ion-button fill="outline" (click)="takePhoto.emit()">
-                  {{ i18n().belege_photo() }}
-                </ion-button>
-              </ion-col>
             </ion-row>
           </ion-col>
         </ion-row>
@@ -182,7 +176,6 @@ export class ExpenseForm {
   public dirty = output<boolean>();
   public valid = output<boolean>();
   public pickFiles = output<void>();
-  public takePhoto = output<void>();
 
   private readonly modelSelector = inject(MODEL_SELECTOR);
   protected readonly currencies = ALLOWED_CURRENCIES;

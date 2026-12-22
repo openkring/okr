@@ -63,8 +63,7 @@
     "note": "Internal note",
     "belege": {
       "label": "Receipts",
-      "pick": "Choose file",
-      "photo": "Take photo"
+      "pick": "Choose file"
     },
     "date": "Date",
     "author": "Submitted by",

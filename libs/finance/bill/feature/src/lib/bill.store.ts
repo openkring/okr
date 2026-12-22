@@ -29,7 +29,8 @@ import { AccountingStore } from '@okr/finance-accounting-feature';
 
 import { BillEditModal, BillEditResult } from './bill-edit.modal';
 import { BillQrScanModal } from './bill-qr-scan.modal';
-import { activeFirebaseApp } from '@okr/shared-config';
+import { FILE_SOURCE_PICKER, activeFirebaseApp } from '@okr/shared-config';
+import { RECEIPT_MIMETYPES } from '@okr/shared-constants';
 
 export type { BillI18n };
 
@@ -44,11 +45,6 @@ interface ParsedQrInvoice {
   dueDate: string;     // always '' — a QR-bill carries no due date
 }
 
-/**
- * The supported scan formats of «Rechnung hochladen» (the OCR pipeline reads PDFs and images). Mime types only:
- * the native FilePicker takes no extensions; the web picker adds `.heic`/`.heif` itself (UploadService.pickFile).
- */
-const BILL_SCAN_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/heif'];
 /** How long the upload waits for the OCR result before the treasurer fills the draft by hand. */
 const BILL_SCAN_TIMEOUT_MS = 60_000;
 
@@ -86,6 +82,7 @@ export const BillStore = signalStore(
       toastController: inject(ToastController),
       loadingController: inject(LoadingController),
       uploadService: inject(UploadService),
+      filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
       accountService: inject(AccountService),
       functions,
       i18nService: inject(I18nService),
@@ -268,7 +265,10 @@ export const BillStore = signalStore(
      */
     async upload(): Promise<void> {
       if (store.accountingStore.isExternallyManaged()) return;
-      const file = await store.uploadService.pickFile(BILL_SCAN_MIME_TYPES);
+      // the OCR pipeline reads PDFs and images; the receipt preset lists them. No await before the call (Safari user activation).
+      const file = store.filePicker
+        ? (await store.filePicker.pickFiles({ preset: 'receipt', multiple: false }))[0]
+        : await store.uploadService.pickFile(RECEIPT_MIMETYPES);
       if (!file) return;
       const tenantId = store.appStore.tenantId();
       const scanKey = generateRandomString(20);
