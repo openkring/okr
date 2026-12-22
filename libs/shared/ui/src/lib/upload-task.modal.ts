@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import {
-  IonContent, IonIcon, IonItem, IonLabel, IonList, IonProgressBar, ModalController
+  IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonProgressBar, ModalController
 } from '@ionic/angular';
 import { UploadTask, getDownloadURL } from 'firebase/storage';
 
@@ -9,10 +9,14 @@ import { captureMessage } from '@sentry/angular';
 
 import { attestAppCheck, uploadToFirebaseStorage } from '@okr/shared-config';
 import { dismissOverlay, type UploadEntry } from '@okr/shared-util-angular';
-import { describeUploadError, isRetryableUploadError } from '@okr/shared-util-core';
+import {
+  describeUploadError, fill, isRetryableUploadError, uploadErrorReason, type UploadErrorReason
+} from '@okr/shared-util-core';
+import { I18nService } from '@okr/shared-i18n';
+import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { Header } from './header';
-import { SvgIconPipe } from '@okr/shared-pipes';
+import { PFX } from './scope';
 
 /** Re-exported for existing callers; the type lives with UPLOAD_PRESENTER in shared-util-angular. */
 export type { UploadEntry };
@@ -32,6 +36,8 @@ interface UploadState {
   state: 'running' | 'paused' | 'success' | 'error' | 'pending';
   task?: UploadTask;
   downloadUrl?: string;
+  /** why the last attempt failed, in plain words (only on state 'error') */
+  reason?: UploadErrorReason;
 }
 
 @Component({
@@ -40,7 +46,7 @@ interface UploadState {
   imports: [
     DecimalPipe, SvgIconPipe,
     Header,
-    IonContent, IonList, IonItem, IonLabel, IonProgressBar, IonIcon,
+    IonContent, IonList, IonItem, IonLabel, IonProgressBar, IonIcon, IonButton,
   ],
   styles: [`
     ion-list { padding: 8px 0; }
@@ -54,9 +60,16 @@ interface UploadState {
     .status-icon { font-size: 1.4rem; }
     .status-success { color: var(--ion-color-success); }
     .status-error { color: var(--ion-color-danger); }
+    .reason-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+    .reason { font-size: 0.8rem; color: var(--ion-color-danger); }
+    .overall { padding: 8px 16px; }
+    .overall-label { font-size: 0.85rem; margin-bottom: 4px; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 16px; }
   `],
   template: `
-    <okr-header [i18n]="{ title: title() }" [isModal]="true" />
+    <!-- the close icon cancels the running uploads and hands back the finished files -->
+    <okr-header [i18n]="{ title: title() }" [isModal]="true" [showCloseButton]="false"
+      actionIcon="cancel" [actionTitle]="labels.close()" (actionClicked)="cancel()" />
     <ion-content>
       <ion-list lines="none">
         @for(item of uploadStates(); track item.name + $index) {
@@ -86,11 +99,30 @@ interface UploadState {
                   <ion-progress-bar value="0" color="danger" />
                   <ion-icon class="status-icon status-error" slot="end" src="{{'cancel' | svgIcon }}" />
                 </div>
+                <div class="reason-row">
+                  <span class="reason">{{ reasonLabel($index) }}</span>
+                  <ion-button fill="clear" size="small" (click)="retryOne($index)"
+                    [title]="labels.retry_all()" [attr.aria-label]="labels.retry_all()">
+                    <ion-icon slot="icon-only" src="{{'reload' | svgIcon }}" />
+                  </ion-button>
+                </div>
               }
             </ion-label>
           </ion-item>
         }
       </ion-list>
+      @if(showOverall()) {
+        <div class="overall">
+          <div class="overall-label">{{ overallLabel() }}</div>
+          <ion-progress-bar [value]="overall()" color="primary" />
+        </div>
+      }
+      @if(failed().length > 0) {
+        <div class="actions">
+          <ion-button fill="outline" color="medium" (click)="continueWithout()">{{ continueLabel() }}</ion-button>
+          <ion-button color="primary" (click)="retryAll()">{{ labels.retry_all() }}</ion-button>
+        </div>
+      }
     </ion-content>
   `
 })
@@ -104,9 +136,42 @@ export class UploadTaskModal implements OnInit {
   // state
   public uploadStates = signal<UploadState[]>([]);
   private downloadUrls: (string | undefined)[] = [];
-  private completedCount = 0;
+  /** set once the modal has handed its result back; later task callbacks change nothing */
+  private dismissed = false;
 
-  ngOnInit() {
+  protected readonly labels = inject(I18nService).translateAll({
+    close: PFX + 'close',
+    total: PFX + 'upload.total',
+    retry_all: PFX + 'upload.retry_all',
+    continue_without_one: PFX + 'upload.continue_without_one',
+    continue_without_many: PFX + 'upload.continue_without_many',
+    reason_network: PFX + 'upload.reason_network',
+    reason_too_large: PFX + 'upload.reason_too_large',
+    reason_denied: PFX + 'upload.reason_denied',
+    reason_cancelled: PFX + 'upload.reason_cancelled',
+    reason_unknown: PFX + 'upload.reason_unknown',
+  });
+
+  /** share of all bytes uploaded so far, over every file (Σ bytesTransferred / Σ totalBytes) */
+  protected readonly overall = computed<number>(() => {
+    const states = this.uploadStates();
+    const total = states.reduce((sum, s) => sum + s.totalBytes, 0);
+    return total > 0 ? states.reduce((sum, s) => sum + s.bytesTransferred, 0) / total : 0;
+  });
+  /** the overall bar only helps with more than one file */
+  protected readonly showOverall = computed(() => this.uploadStates().length > 1);
+  protected readonly overallLabel = computed(() => fill(this.labels.total(), {
+    done: this.uploadStates().filter(s => s.state === 'success').length,
+    count: this.uploadStates().length,
+  }));
+  /** indexes of the files whose upload failed for good (after the automatic retry) */
+  protected readonly failed = computed<number[]>(() =>
+    this.uploadStates().flatMap((s, i) => s.state === 'error' ? [i] : []));
+  protected readonly continueLabel = computed(() => this.failed().length === 1
+    ? this.labels.continue_without_one()
+    : this.labels.continue_without_many());
+
+  public ngOnInit(): void {
     this.uploadStates.set(
       this.uploads().map(u => ({
         name: u.file.name,
@@ -123,12 +188,14 @@ export class UploadTaskModal implements OnInit {
   }
 
   private startUpload(entry: UploadEntry, index: number, attempt: number): void {
+    if (this.dismissed) return; // closed while a retry was re-attesting
     const task = uploadToFirebaseStorage(entry.fullPath, entry.file, entry.bucket);
-    this.setState(index, { task, state: 'running', percentage: 0, bytesTransferred: 0 });
+    this.setState(index, { task, state: 'running', percentage: 0, bytesTransferred: 0, reason: undefined });
 
     task.on(
       'state_changed',
       (snapshot) => {
+        if (this.dismissed) return;
         this.setState(index, {
           percentage: (snapshot.bytesTransferred / snapshot.totalBytes) * 100,
           bytesTransferred: snapshot.bytesTransferred,
@@ -137,18 +204,20 @@ export class UploadTaskModal implements OnInit {
         });
       },
       (ex) => {
+        if (this.dismissed) return; // e.g. storage/canceled after cancel()
         const willRetry = attempt < MAX_UPLOAD_ATTEMPTS && isRetryableUploadError(describeUploadError(ex).code);
         this.report('upload', entry, ex, attempt, willRetry);
         if (willRetry) {
           void this.retryUpload(entry, index, attempt + 1);
           return;
         }
-        this.setState(index, { state: 'error' });
+        this.setState(index, { state: 'error', reason: uploadErrorReason(describeUploadError(ex).code) });
         this.markCompleted();
       },
       () => {
+        if (this.dismissed) return;
         // task.on() does not await this callback: an uncaught rejection here would surface as an
-        // unhandled rejection AND leave completedCount short, so the modal would never dismiss.
+        // unhandled rejection AND leave the row running, so the modal would never dismiss.
         // No client read on the private bucket — the path is the success signal (spec 1.82 §4).
         const urlPromise: Promise<string> = entry.bucket === 'private'
           ? Promise.resolve(entry.fullPath)
@@ -160,7 +229,7 @@ export class UploadTaskModal implements OnInit {
           })
           .catch((ex) => {
             this.report('getDownloadURL', entry, ex, attempt, false);
-            this.setState(index, { state: 'error' });
+            this.setState(index, { state: 'error', reason: uploadErrorReason(describeUploadError(ex).code) });
           })
           .finally(() => this.markCompleted());
       }
@@ -192,11 +261,48 @@ export class UploadTaskModal implements OnInit {
     });
   }
 
+  /**
+   * Called whenever a file has ended. Closes the modal by itself only when every file succeeded;
+   * a failed file keeps it open with its reason, a retry icon and the two buttons (spec 1.238 §6.8),
+   * so the user learns that a file is missing instead of it silently coming back as `undefined`.
+   */
   private markCompleted(): void {
-    this.completedCount++;
-    if (this.completedCount === this.uploads().length) {
-      dismissOverlay(this.modalController, this.downloadUrls, 'confirm');
+    const states = this.uploadStates();
+    if (states.every(s => s.state === 'success')) void this.finish();
+  }
+
+  /** Start one failed file again: re-attest (forced) and upload with a fresh automatic retry. */
+  public retryOne(index: number): void {
+    if (this.dismissed || this.uploadStates()[index]?.state !== 'error') return;
+    void this.retryUpload(this.uploads()[index], index, 1);
+  }
+
+  /** «Erneut versuchen»: every failed file again. */
+  public retryAll(): void {
+    for (const index of this.failed()) this.retryOne(index);
+  }
+
+  /** «Ohne diese weiter»: close and hand back the successful files; failed ones stay `undefined`. */
+  public async continueWithout(): Promise<void> {
+    await this.finish();
+  }
+
+  /**
+   * Close icon: cancel the uploads still running (the host never receives a half-uploaded file)
+   * and hand back the files that are already done. Same result contract as a normal close.
+   */
+  public async cancel(): Promise<void> {
+    await this.finish();
+  }
+
+  /** Hand the urls back exactly once, cancelling whatever is still running or waiting. */
+  private async finish(): Promise<void> {
+    if (this.dismissed) return;
+    this.dismissed = true;
+    for (const s of this.uploadStates()) {
+      if (s.state !== 'success' && s.state !== 'error') s.task?.cancel();
     }
+    await dismissOverlay(this.modalController, [...this.downloadUrls], 'confirm');
   }
 
   /**
@@ -240,7 +346,13 @@ export class UploadTaskModal implements OnInit {
     });
   }
 
-  formatBytes(bytes: number): string {
+  /** the plain-words reason of a failed row */
+  protected reasonLabel(index: number): string {
+    const reason = this.uploadStates()[index]?.reason ?? 'unknown';
+    return this.labels[`reason_${reason}`]();
+  }
+
+  public formatBytes(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;

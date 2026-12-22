@@ -166,5 +166,16 @@
     "addPlaceholder": "New value",
     "removeConfirm": "Remove «{value}» from the choice? Where the value is already in use, it stays.",
     "saveError": "The values could not be saved."
+  },
+  "upload": {
+    "total": "Total {done} of {count}",
+    "retry_all": "Try again",
+    "continue_without_one": "Continue without this file",
+    "continue_without_many": "Continue without these files",
+    "reason_network": "Network interrupted",
+    "reason_too_large": "File too large",
+    "reason_denied": "No permission",
+    "reason_cancelled": "Cancelled",
+    "reason_unknown": "That did not work"
   }
 }

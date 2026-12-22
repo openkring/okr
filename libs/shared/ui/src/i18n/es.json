@@ -166,5 +166,16 @@
     "addPlaceholder": "Nuevo valor",
     "removeConfirm": "¿Quitar «{value}» de la selección? Donde el valor ya se usa, se mantiene.",
     "saveError": "No se pudieron guardar los valores."
+  },
+  "upload": {
+    "total": "Total {done} de {count}",
+    "retry_all": "Inténtalo de nuevo",
+    "continue_without_one": "Continuar sin este archivo",
+    "continue_without_many": "Continuar sin estos archivos",
+    "reason_network": "Red interrumpida",
+    "reason_too_large": "Archivo demasiado grande",
+    "reason_denied": "Sin permiso",
+    "reason_cancelled": "Cancelado",
+    "reason_unknown": "No ha funcionado"
   }
 }

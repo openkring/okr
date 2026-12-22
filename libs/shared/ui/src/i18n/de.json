@@ -166,5 +166,16 @@
     "addPlaceholder": "Neuer Wert",
     "removeConfirm": "Soll «{value}» aus der Auswahl entfernt werden? Wo der Wert schon vergeben ist, bleibt er stehen.",
     "saveError": "Die Werte konnten nicht gespeichert werden."
+  },
+  "upload": {
+    "total": "Gesamt {done} von {count}",
+    "retry_all": "Erneut versuchen",
+    "continue_without_one": "Ohne diese Datei weiter",
+    "continue_without_many": "Ohne diese Dateien weiter",
+    "reason_network": "Netzwerk unterbrochen",
+    "reason_too_large": "Datei zu gross",
+    "reason_denied": "Keine Berechtigung",
+    "reason_cancelled": "Abgebrochen",
+    "reason_unknown": "Hat nicht geklappt"
   }
 }
