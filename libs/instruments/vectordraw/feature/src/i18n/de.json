@@ -1,1 +1,54 @@
-{}
+{
+  "list": {
+    "title": "Zeichnungen",
+    "empty": "Es gibt noch keine Zeichnungen.",
+    "colName": "Name",
+    "colUpdated": "Zuletzt gespeichert",
+    "colVersions": "Versionen"
+  },
+  "action": {
+    "title": "Zeichnung",
+    "open": "Öffnen",
+    "edit": "Name und Rechte ändern",
+    "view": "Details ansehen",
+    "export": "Als Bild herunterladen",
+    "archive": "Archivieren",
+    "archiveConfirm": "Willst du diese Zeichnung archivieren? Sie verschwindet aus der Liste.",
+    "cancel": "Abbrechen"
+  },
+  "modal": {
+    "create": "Neue Zeichnung",
+    "update": "Zeichnung ändern",
+    "view": "Zeichnung",
+    "save": "Speichern"
+  },
+  "editor": {
+    "title": "Zeichnung",
+    "versions": "Versionen",
+    "current": "Aktuell",
+    "restore": "Diese Version wiederherstellen",
+    "restoreConfirm": "Willst du diese Version wiederherstellen? Sie wird zur aktuellen Version, die anderen Versionen bleiben erhalten.",
+    "restoreConf": "Die Version wurde wiederhergestellt.",
+    "restoreError": "Die Version konnte nicht wiederhergestellt werden.",
+    "saveError": "Die Zeichnung konnte nicht gespeichert werden. Deine Änderungen bleiben auf diesem Gerät erhalten.",
+    "draftRestore": "Auf diesem Gerät gibt es ungespeicherte Änderungen an dieser Zeichnung. Willst du sie übernehmen?",
+    "offline": "Du bist offline. Du kannst die Zeichnung ansehen und wieder bearbeiten, sobald du verbunden bist.",
+    "readOnly": "Du kannst diese Zeichnung ansehen, aber nicht ändern.",
+    "noAccess": "Du darfst diese Zeichnung nicht ansehen.",
+    "notFound": "Diese Zeichnung gibt es nicht (mehr).",
+    "loadError": "Die Zeichnung konnte nicht geladen werden. Bitte versuche es später nochmals.",
+    "emptyDrawing": "Diese Zeichnung ist noch leer.",
+    "noVersions": "Es gibt noch keine gespeicherte Version."
+  },
+  "export": {
+    "noVersion": "Diese Zeichnung wurde noch nie gespeichert.",
+    "error": "Die Zeichnung konnte nicht heruntergeladen werden."
+  },
+  "picker": {
+    "title": "Zeichnung auswählen",
+    "search": "Suchen",
+    "new": "Neue Zeichnung",
+    "newName": "Wie soll die neue Zeichnung heissen?",
+    "empty": "Keine Zeichnung gefunden."
+  }
+}

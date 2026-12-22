@@ -1,1 +1,54 @@
-{}
+{
+  "list": {
+    "title": "Dessins",
+    "empty": "Il n'y a pas encore de dessins.",
+    "colName": "Nom",
+    "colUpdated": "Dernier enregistrement",
+    "colVersions": "Versions"
+  },
+  "action": {
+    "title": "Dessin",
+    "open": "Ouvrir",
+    "edit": "Modifier le nom et les droits",
+    "view": "Voir les détails",
+    "export": "Télécharger comme image",
+    "archive": "Archiver",
+    "archiveConfirm": "Veux-tu archiver ce dessin ? Il disparaît de la liste.",
+    "cancel": "Annuler"
+  },
+  "modal": {
+    "create": "Nouveau dessin",
+    "update": "Modifier le dessin",
+    "view": "Dessin",
+    "save": "Enregistrer"
+  },
+  "editor": {
+    "title": "Dessin",
+    "versions": "Versions",
+    "current": "Actuelle",
+    "restore": "Restaurer cette version",
+    "restoreConfirm": "Veux-tu restaurer cette version ? Elle devient la version actuelle, les autres versions sont conservées.",
+    "restoreConf": "La version a été restaurée.",
+    "restoreError": "La version n'a pas pu être restaurée.",
+    "saveError": "Le dessin n'a pas pu être enregistré. Tes modifications restent sur cet appareil.",
+    "draftRestore": "Cet appareil contient des modifications non enregistrées de ce dessin. Veux-tu les reprendre ?",
+    "offline": "Tu es hors ligne. Tu peux voir le dessin et le modifier à nouveau dès que tu es connecté.",
+    "readOnly": "Tu peux voir ce dessin, mais pas le modifier.",
+    "noAccess": "Tu n'as pas le droit de voir ce dessin.",
+    "notFound": "Ce dessin n'existe pas (ou plus).",
+    "loadError": "Le dessin n'a pas pu être chargé. Réessaie plus tard.",
+    "emptyDrawing": "Ce dessin est encore vide.",
+    "noVersions": "Il n'y a pas encore de version enregistrée."
+  },
+  "export": {
+    "noVersion": "Ce dessin n'a jamais été enregistré.",
+    "error": "Le dessin n'a pas pu être téléchargé."
+  },
+  "picker": {
+    "title": "Choisir un dessin",
+    "search": "Rechercher",
+    "new": "Nouveau dessin",
+    "newName": "Comment le nouveau dessin doit-il s'appeler ?",
+    "empty": "Aucun dessin trouvé."
+  }
+}

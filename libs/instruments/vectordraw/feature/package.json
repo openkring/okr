@@ -17,6 +17,15 @@
     "@okr/shared-util-core": "*",
     "@okr/instruments-vectordraw-data-access": "*",
     "@okr/instruments-vectordraw-ui": "*",
-    "@okr/instruments-vectordraw-util": "*"
+    "@okr/instruments-vectordraw-util": "*",
+    "@okr/cms-menu-feature": "*",
+    "@okr/shared-config": "*",
+    "@angular/core": "*",
+    "@angular/common": "*",
+    "@angular/router": "*",
+    "@ionic/angular": "*",
+    "@ngrx/signals": "*",
+    "firebase": "*",
+    "rxjs": "*"
   }
 }

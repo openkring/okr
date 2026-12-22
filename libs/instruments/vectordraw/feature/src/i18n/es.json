@@ -1,1 +1,54 @@
-{}
+{
+  "list": {
+    "title": "Dibujos",
+    "empty": "Todavía no hay dibujos.",
+    "colName": "Nombre",
+    "colUpdated": "Guardado por última vez",
+    "colVersions": "Versiones"
+  },
+  "action": {
+    "title": "Dibujo",
+    "open": "Abrir",
+    "edit": "Cambiar nombre y permisos",
+    "view": "Ver detalles",
+    "export": "Descargar como imagen",
+    "archive": "Archivar",
+    "archiveConfirm": "¿Quieres archivar este dibujo? Desaparece de la lista.",
+    "cancel": "Cancelar"
+  },
+  "modal": {
+    "create": "Nuevo dibujo",
+    "update": "Cambiar dibujo",
+    "view": "Dibujo",
+    "save": "Guardar"
+  },
+  "editor": {
+    "title": "Dibujo",
+    "versions": "Versiones",
+    "current": "Actual",
+    "restore": "Restaurar esta versión",
+    "restoreConfirm": "¿Quieres restaurar esta versión? Será la versión actual, las demás versiones se conservan.",
+    "restoreConf": "La versión se ha restaurado.",
+    "restoreError": "No se pudo restaurar la versión.",
+    "saveError": "No se pudo guardar el dibujo. Tus cambios se quedan en este dispositivo.",
+    "draftRestore": "Este dispositivo tiene cambios sin guardar de este dibujo. ¿Quieres usarlos?",
+    "offline": "Estás sin conexión. Puedes ver el dibujo y volver a editarlo en cuanto tengas conexión.",
+    "readOnly": "Puedes ver este dibujo, pero no cambiarlo.",
+    "noAccess": "No tienes permiso para ver este dibujo.",
+    "notFound": "Este dibujo no existe (ya).",
+    "loadError": "No se pudo cargar el dibujo. Inténtalo de nuevo más tarde.",
+    "emptyDrawing": "Este dibujo todavía está vacío.",
+    "noVersions": "Todavía no hay ninguna versión guardada."
+  },
+  "export": {
+    "noVersion": "Este dibujo nunca se ha guardado.",
+    "error": "No se pudo descargar el dibujo."
+  },
+  "picker": {
+    "title": "Elegir un dibujo",
+    "search": "Buscar",
+    "new": "Nuevo dibujo",
+    "newName": "¿Cómo se debe llamar el nuevo dibujo?",
+    "empty": "No se encontró ningún dibujo."
+  }
+}

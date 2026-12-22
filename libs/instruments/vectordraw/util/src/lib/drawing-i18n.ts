@@ -1,3 +1,5 @@
+import type { Signal } from '@angular/core';
+
 import { PFX } from './scope';
 
 /** i18n keys of the drawing UI (resolved to signals via `I18nService.translateAll` in the feature store). */
@@ -16,3 +18,5 @@ export const DRAWING_I18N_KEYS = {
   editRoleNeeded_helper: PFX + 'editRoleNeeded.helper',
   notDrawing: PFX + 'notDrawing',
 } as const;
+
+export type DrawingI18n = { [K in keyof typeof DRAWING_I18N_KEYS]: Signal<string> };

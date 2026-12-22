@@ -5,5 +5,6 @@ export * from './lib/drawing.validations';
 export * from './lib/drawing-i18n';
 export * from './lib/drawing-versions';
 export * from './lib/drawing-history';
+export * from './lib/drawing-editor.util';
 export * from './lib/drawing-svg-sanitize';
 export * from './lib/drawing-document-sanitize';

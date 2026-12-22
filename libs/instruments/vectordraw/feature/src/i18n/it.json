@@ -1,1 +1,54 @@
-{}
+{
+  "list": {
+    "title": "Disegni",
+    "empty": "Non ci sono ancora disegni.",
+    "colName": "Nome",
+    "colUpdated": "Ultimo salvataggio",
+    "colVersions": "Versioni"
+  },
+  "action": {
+    "title": "Disegno",
+    "open": "Apri",
+    "edit": "Cambia nome e diritti",
+    "view": "Vedi dettagli",
+    "export": "Scarica come immagine",
+    "archive": "Archivia",
+    "archiveConfirm": "Vuoi archiviare questo disegno? Scompare dall'elenco.",
+    "cancel": "Annulla"
+  },
+  "modal": {
+    "create": "Nuovo disegno",
+    "update": "Modifica disegno",
+    "view": "Disegno",
+    "save": "Salva"
+  },
+  "editor": {
+    "title": "Disegno",
+    "versions": "Versioni",
+    "current": "Attuale",
+    "restore": "Ripristina questa versione",
+    "restoreConfirm": "Vuoi ripristinare questa versione? Diventa la versione attuale, le altre versioni restano.",
+    "restoreConf": "La versione è stata ripristinata.",
+    "restoreError": "Non è stato possibile ripristinare la versione.",
+    "saveError": "Non è stato possibile salvare il disegno. Le tue modifiche restano su questo dispositivo.",
+    "draftRestore": "Su questo dispositivo ci sono modifiche non salvate a questo disegno. Vuoi riprenderle?",
+    "offline": "Sei offline. Puoi vedere il disegno e modificarlo di nuovo appena sei connesso.",
+    "readOnly": "Puoi vedere questo disegno, ma non modificarlo.",
+    "noAccess": "Non puoi vedere questo disegno.",
+    "notFound": "Questo disegno non esiste (più).",
+    "loadError": "Non è stato possibile caricare il disegno. Riprova più tardi.",
+    "emptyDrawing": "Questo disegno è ancora vuoto.",
+    "noVersions": "Non c'è ancora nessuna versione salvata."
+  },
+  "export": {
+    "noVersion": "Questo disegno non è mai stato salvato.",
+    "error": "Non è stato possibile scaricare il disegno."
+  },
+  "picker": {
+    "title": "Scegli un disegno",
+    "search": "Cerca",
+    "new": "Nuovo disegno",
+    "newName": "Come deve chiamarsi il nuovo disegno?",
+    "empty": "Nessun disegno trovato."
+  }
+}

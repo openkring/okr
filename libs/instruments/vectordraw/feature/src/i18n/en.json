@@ -1,1 +1,54 @@
-{}
+{
+  "list": {
+    "title": "Drawings",
+    "empty": "There are no drawings yet.",
+    "colName": "Name",
+    "colUpdated": "Last saved",
+    "colVersions": "Versions"
+  },
+  "action": {
+    "title": "Drawing",
+    "open": "Open",
+    "edit": "Change name and rights",
+    "view": "View details",
+    "export": "Download as image",
+    "archive": "Archive",
+    "archiveConfirm": "Do you want to archive this drawing? It disappears from the list.",
+    "cancel": "Cancel"
+  },
+  "modal": {
+    "create": "New drawing",
+    "update": "Change drawing",
+    "view": "Drawing",
+    "save": "Save"
+  },
+  "editor": {
+    "title": "Drawing",
+    "versions": "Versions",
+    "current": "Current",
+    "restore": "Restore this version",
+    "restoreConfirm": "Do you want to restore this version? It becomes the current version, the other versions are kept.",
+    "restoreConf": "The version was restored.",
+    "restoreError": "The version could not be restored.",
+    "saveError": "The drawing could not be saved. Your changes are kept on this device.",
+    "draftRestore": "This device has unsaved changes to this drawing. Do you want to use them?",
+    "offline": "You are offline. You can view the drawing and edit it again once you are connected.",
+    "readOnly": "You can view this drawing, but not change it.",
+    "noAccess": "You may not view this drawing.",
+    "notFound": "This drawing does not exist (any more).",
+    "loadError": "The drawing could not be loaded. Please try again later.",
+    "emptyDrawing": "This drawing is still empty.",
+    "noVersions": "There is no saved version yet."
+  },
+  "export": {
+    "noVersion": "This drawing has never been saved.",
+    "error": "The drawing could not be downloaded."
+  },
+  "picker": {
+    "title": "Choose a drawing",
+    "search": "Search",
+    "new": "New drawing",
+    "newName": "What should the new drawing be called?",
+    "empty": "No drawing found."
+  }
+}
