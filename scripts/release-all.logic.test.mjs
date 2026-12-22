@@ -102,6 +102,8 @@ test('bundleConfigProblem', () => {
   assert.match(bundleConfigProblem('a={production:!0};b={production:!1,appId:"1:2:web:own"}', '1:2:web:own', []), /production:!1/);
   assert.ok(bundleConfigProblem(ok, '', []));
   assert.ok(bundleConfigProblem(ok, null, []));
+  // 1.116: apps sharing one web app list our own id among the others; that is not foreign
+  assert.equal(bundleConfigProblem(ok, '1:2:web:own', ['1:2:web:own', '1:2:web:own']), null);
 });
 
 test('appVersionPatch: all verified', () => {

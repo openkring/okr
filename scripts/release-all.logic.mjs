@@ -167,7 +167,9 @@ export function bundleConfigProblem(bundleText, ownAppId, otherAppIds) {
   // Same rule as fastlane's gate_production!: every production flag must be !0, none may be !1.
   if (!bundleText.includes('production:!0')) return 'bundle is a development build (production:!0 not found)';
   if (bundleText.includes('production:!1')) return 'bundle is not a pure production build (production:!1 found as well)';
-  const foreign = otherAppIds.find((id) => id && bundleText.includes(id));
+  // Since 1.116 all tenant web builds share one Firebase web app, so another app's id equal to our
+  // own is not foreign; only a different id in the bundle means a mixed-up config.
+  const foreign = otherAppIds.find((id) => id && id !== ownAppId && bundleText.includes(id));
   if (foreign) return `bundle contains another app's id (${foreign})`;
   if (!bundleText.includes(ownAppId)) return `bundle does not contain its own appId (${ownAppId})`;
   return null;
