@@ -135,7 +135,7 @@ export class UploadService {
 
   /**
    * The picker of the iOS and Android apps. The plugin fills `blob` on the web only; in the apps a
-   * picked file is a `webPath` that the web view loads .
+   * picked file is a `webPath` that the web view loads.
    * A failed load rejects: dropping the file silently is what made choosing a file do nothing.
    * @param limit the maximum number of files, 0 = no limit
    */

@@ -1,7 +1,6 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { Photo } from '@capacitor/camera';
 import { from, of, take } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
@@ -220,7 +219,7 @@ export const ProfileStore = signalStore(
         }
       },
 
-      async saveAvatar(photo: Photo | File): Promise<void> {
+      async saveAvatar(photo: File): Promise<void> {
         const person = store.person();
         if (!person) return;
         await store.avatarService.saveAvatarPhoto(photo, person.okey, store.appStore.env.tenantId, PersonModelName);

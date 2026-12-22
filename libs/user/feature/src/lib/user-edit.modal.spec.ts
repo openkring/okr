@@ -1,12 +1,11 @@
 // The save path of the user editor (no rendering).
 import { ElementRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Platform } from '@ionic/angular';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@okr/avatar-data-access', () => ({ AvatarService: class AvatarService {}, UploadService: class UploadService {} }));
 vi.mock('@okr/avatar-feature', () => ({ AvatarToolbar: class {} }));
-vi.mock('@okr/avatar-util', () => ({ newAvatarModel: vi.fn(), readAsFile: vi.fn() }));
+vi.mock('@okr/avatar-util', () => ({ newAvatarModel: vi.fn() }));
 vi.mock('@okr/comment-feature', () => ({ CommentsCard: class {} }));
 vi.mock('@okr/shared-feature', () => ({ AppStore: class AppStore {} }));
 vi.mock('@okr/shared-i18n', () => ({ I18nService: class I18nService {} }));
@@ -48,7 +47,7 @@ describe('user editor: save', () => {
       { provide: ElementRef, useValue: { nativeElement: { closest: () => modal } } },
       { provide: AppStore, useValue: { tenantId: () => 'scs' } },
       { provide: I18nService, useValue: { translateAll: () => new Proxy({}, { get: (_t, key) => () => String(key) }) } },
-      ...[AvatarService, UploadService, Platform].map((provide) => ({ provide, useValue: {} })),
+      ...[AvatarService, UploadService].map((provide) => ({ provide, useValue: {} })),
     ] });
     // the inputs are set by hand: nothing is rendered
     const component = TestBed.runInInjectionContext(() => new UserEditModal());

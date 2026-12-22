@@ -1,7 +1,6 @@
 import { ChangeDetectorRef, Component, ComponentRef, computed, DestroyRef, effect, inject, input, linkedSignal, signal, untracked, viewChild, ViewContainerRef } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
-import { Photo } from '@capacitor/camera';
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, ModalController } from '@ionic/angular';
 
 import { CategoryListModel, OrgModel, OrgModelName, ResourceModel, RoleName, UserModel } from '@okr/shared-models';
@@ -225,9 +224,9 @@ export class OrgEditModal {
 
   /**
    * Uploads an image to Firebase storage and saves it as an avatar model in the database.
-   * @param photo the avatar photo that is uploaded to and stored in the firebase storage
+   * @param photo the avatar image (a picked file) that is uploaded to and stored in the firebase storage
    */
-  public async onImageSelected(photo: Photo | File): Promise<void> {
+  public async onImageSelected(photo: File): Promise<void> {
     await this.avatarService.saveAvatarPhoto(photo, this.orgKey(), this.env.tenantId, OrgModelName);
   }
 

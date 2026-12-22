@@ -1,6 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { Photo } from '@capacitor/camera';
 import { IonContent, ModalController } from '@ionic/angular';
 
 import { AvatarInfo, PersonModel, ResponsibilityModel, ResponsibilityModelName, RoleName, UserModel } from '@okr/shared-models';
@@ -127,7 +126,7 @@ export class ResponsibilityEditModal {
   }
 
   /** Uploads the portrait right away (like every avatar); it overrides the person's avatar for this responsibility. */
-  protected async onImageSelected(photo: Photo | File): Promise<void> {
+  protected async onImageSelected(photo: File): Promise<void> {
     const okey = this.responsibility().okey;
     if (!okey) return;
     await this.avatarService.saveAvatarPhoto(photo, okey, this.tenantId(), ResponsibilityModelName);

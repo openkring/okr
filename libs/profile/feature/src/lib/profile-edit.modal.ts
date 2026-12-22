@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Photo } from '@capacitor/camera';
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLabel, ModalController } from '@ionic/angular';
 
 import { Languages } from '@okr/shared-categories';
@@ -189,9 +188,9 @@ export class ProfileEditModal {
 
   /**
    * Uploads an image to Firebase storage and saves it as an avatar model in the database.
-   * @param photo the avatar photo that is uploaded to and stored in the firebase storage
+   * @param photo the avatar image (a picked file) that is uploaded to and stored in the firebase storage
    */
-  public async onImageSelected(photo: Photo | File): Promise<void> {
+  public async onImageSelected(photo: File): Promise<void> {
     await this.store.saveAvatar(photo);
   }
 

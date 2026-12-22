@@ -1,9 +1,5 @@
-import { Photo } from '@capacitor/camera';
-import { Filesystem } from '@capacitor/filesystem';
-import { Platform } from '@ionic/angular/lazy';
-
 import { AvatarDirectory, AvatarModel, OrgModelName, PersonModelName } from '@okr/shared-models';
-import { blobToFile, die, getPartsOfTupel, isImage, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
+import { die, getPartsOfTupel, isImage, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
 
 export type AvatarSubjectType = 'person' | 'org' | 'location' | 'group' | 'responsibility' | 'resource';
 export type SharedExists = boolean | 'unknown';
@@ -120,31 +116,6 @@ export function newAvatarModel(tenantIds: string[], modelType: string, key: stri
     storagePath: `${avatarStorageDir(tenantIds[0], `${modelType}.${key}`)}/${fn}.${ext}`,
     isArchived: false,
   };
-}
-
-// https://ionicframework.com/docs/angular/your-first-app/3-saving-photos
-/** A `File` (from the file-source picker) is already what is wanted; a Capacitor `Photo` is read from its path or web path. */
-export async function readAsFile(photo: Photo | File, platform: Platform): Promise<File> {
-  if (photo instanceof File) return photo;
-  if (platform.is('hybrid') && photo.path) {
-    const _file = await Filesystem.readFile({
-      path: photo.path,
-    });
-    const _fileContent = _file.data;
-    if (typeof _fileContent !== 'string') die('ProfilePage.readAsFile: _fileContent is not a string.');
-    // Convert base64 string to Uint8Array using browser-compatible atob
-    const binaryString = atob(_fileContent);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    return blobToFile(new Blob([bytes], { type: 'image/' + photo.format }), new Date().getTime() + '.' + photo.format);
-  } else {
-    // Fetch the photo, read as a blob, then convert to base64 format
-    if (!photo.webPath) die('ProfilePage.readAsBase64: webPath is mandatory.');
-    const response = await fetch(photo.webPath);
-    return blobToFile(await response.blob(), new Date().getTime() + '.' + photo.format);
-  }
 }
 
 export function getDefaultIcon(modelType: string): string {

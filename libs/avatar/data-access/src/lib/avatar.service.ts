@@ -1,8 +1,6 @@
 import { computed, effect, inject, Injectable, Injector, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { map, Observable, of, switchMap, take } from 'rxjs';
-import { Platform } from '@ionic/angular';
-import { Photo } from '@capacitor/camera';
 import { listAll, ref } from 'firebase/storage';
 
 import { ENV, STORAGE } from '@okr/shared-config';
@@ -13,7 +11,7 @@ import { addImgixParams, getImgixUrl, hasRole, isImage, isOperator, warn } from 
 
 import {
   AvatarSubjectType, AvatarWriteContext, avatarDocId, avatarStorageDir, avatarWriteTarget, getAvatarChoices,
-  newAvatarModel, readAsFile, sharedAvatarDocId,
+  newAvatarModel, sharedAvatarDocId,
 } from '@okr/avatar-util';
 import { UploadService } from './upload.service';
 
@@ -37,7 +35,6 @@ export class AvatarService {
   // false until the avatars stream emitted once: an empty cache before that does not mean "no shared doc"
   private readonly streamEmitted = signal(false);
 
-  private readonly platform = inject(Platform);
   private readonly firestoreService = inject(FirestoreService);
   private readonly uploadService = inject(UploadService);
   private readonly env = inject(ENV);
@@ -122,8 +119,7 @@ export class AvatarService {
     );
   }
 
-  public async saveAvatarPhoto(photo: Photo | File, key: string, tenantId: string, modelName: string): Promise<string | undefined> {
-    const file = await readAsFile(photo, this.platform);
+  public async saveAvatarPhoto(file: File, key: string, tenantId: string, modelName: string): Promise<string | undefined> {
     const avatar = newAvatarModel([tenantId], modelName, key, file.name);
     const downloadUrl = await this.uploadService.uploadFile(file, avatar.storagePath, '@avatar/data-access.document.upload.avatar.title')
 

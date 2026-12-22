@@ -4,7 +4,6 @@ import { firstValueFrom, map, of } from 'rxjs';
 import { Router } from '@angular/router';
 import { ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { Photo } from '@capacitor/camera';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
@@ -426,7 +425,7 @@ export const GroupStore = signalStore(
       });
     },
 
-    async saveAvatar(photo: Photo | File): Promise<void> {
+    async saveAvatar(photo: File): Promise<void> {
       const group = store.group();
       if (!group) return;
       await store.avatarService.saveAvatarPhoto(photo, group.okey, store.tenantId(), GroupModelName);

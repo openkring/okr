@@ -42,7 +42,7 @@ Presentational toolbar that shows a circular avatar image, an optional title, an
 | `subTitle` | string? | Displayed beneath title; `tel:` or `mailto:` prefixes render as clickable links |
 | `color` | ColorIonic | Toolbar color |
 
-Output: `imageSelected` — emits the selected `Photo` object (Capacitor) after upload.
+Output: `imageSelected` — emits the picked image as a `File`; the host uploads it (e.g. `AvatarService.saveAvatarPhoto`).
 
 ### AvatarToolbarStore
 
@@ -53,7 +53,7 @@ NgRx Signal Store (provided at component level). Key behaviours:
 - `url` (computed) — calls `AvatarService.getAvatarUrl(key, defaultIcon)` to build the full imgix URL.
 - `showZoomedImage()` — Opens the shared zoom view for the avatar's storage path. The view sizes the image itself, so no dimensions are read; the shared `IMAGE_STYLE_SHAPE` is passed unchanged and must never be written to.
 - `showZoomedImage(title, true)` — additionally lists this tenant's uploads of the subject (`AvatarService.listAvatarChoices`) as a thumbnail strip; a tap asks for confirmation, then `AvatarService.selectAvatar` points the avatar at that picture. Nothing is uploaded or deleted.
-- `uploadPhoto()` — Delegates to `UploadService.takePhoto()` (Capacitor Camera).
+- `uploadPhoto()` — Picks one image through the app's file-source picker (`FILE_SOURCE_PICKER`: upload, gallery, camera); without a picker, the plain file dialog (`UploadService.pickFile`). Resolves to a `File`, or `undefined` when cancelled.
 
 ## Related Libraries
 

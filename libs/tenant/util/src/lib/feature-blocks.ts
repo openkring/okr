@@ -856,7 +856,7 @@ const avatar: FeatureBlock = {
   // a `docs` row). Same reasoning as on the `cms` block: a `core: true` block must not name
   // a non-core dependency, or the always-on core makes `document` permanently on for every
   // tenant. It would also be a dependsOn CYCLE — `libs/document` imports `UploadService`
-  // and `readAsFile` straight back out of `@okr/avatar-*`.
+  // straight back out of `@okr/avatar-*`.
   //
   // Same honest caveat as on `cms` (fix round 1): this preserves switchability only IN
   // PRINCIPLE. `subject` declares `document` in its `dependsOn` and `resolveWithDeps`

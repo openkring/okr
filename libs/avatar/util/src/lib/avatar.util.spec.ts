@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 // Mocks for external dependencies
 vi.mock('@okr/shared-categories', () => ({
@@ -57,59 +57,6 @@ describe('getAvatarChoices', () => {
     const { getAvatarChoices } = await import('./avatar.util');
     expect(getAvatarChoices([`${dir}/1.pdf`, `${dir}/2.png`], '')).toEqual([`${dir}/2.png`]);
     expect(getAvatarChoices([])).toEqual([]);
-  });
-});
-
-describe('readAsFile', () => {
-  const mockBlob = {};
-
-  beforeEach(() => {
-    vi.resetModules();
-  });
-
-  it('should read file in hybrid platform', async () => {
-    vi.mock('@capacitor/filesystem', () => ({
-      Filesystem: {
-        readFile: vi.fn(async () => ({ data: Buffer.from('test').toString('base64') })),
-      },
-    }));
-    const { readAsFile } = await import('./avatar.util');
-    const photo = { path: 'some/path', format: 'png' };
-    const platform = { is: vi.fn(type => type === 'hybrid') };
-
-    await readAsFile(photo as any, platform as any);
-    expect(platform.is).toHaveBeenCalledWith('hybrid');
-  });
-
-  it('returns a File from the file-source picker as it is', async () => {
-    const { readAsFile } = await import('./avatar.util');
-    const file = new File(['x'], 'a.png', { type: 'image/png' });
-    const platform = { is: vi.fn(() => false) };
-
-    await expect(readAsFile(file, platform as any)).resolves.toBe(file);
-    expect(platform.is).not.toHaveBeenCalled();
-  });
-
-  it('should read file in web platform', async () => {
-    const { readAsFile } = await import('./avatar.util');
-    const photo = { webPath: 'http://test', format: 'jpg' };
-    const platform = { is: vi.fn(() => false) };
-    global.fetch = vi.fn(async () => ({
-      blob: async () => mockBlob,
-    })) as any;
-
-    await readAsFile(photo as any, platform as any);
-    expect(platform.is).toHaveBeenCalledWith('hybrid');
-    expect(global.fetch).toHaveBeenCalledWith('http://test');
-  });
-
-  it('should throw error if photo.webPath is missing in web platform', async () => {
-    const { readAsFile } = await import('./avatar.util');
-    const photo = { format: 'jpg' };
-    const platform = { is: vi.fn(() => false) };
-
-    await expect(readAsFile(photo as any, platform as any)).rejects.toThrow();
-    // die is already mocked to throw
   });
 });
 

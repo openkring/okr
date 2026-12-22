@@ -3,7 +3,6 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import { Photo } from '@capacitor/camera';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
@@ -319,7 +318,7 @@ export const PersonStore = signalStore(
             this.saveAddress(address, avatarKey);
         },
 
-        async saveAvatar(photo: Photo | File, okey: string): Promise<void> {
+        async saveAvatar(photo: File, okey: string): Promise<void> {
           if (!okey) return;
           await store.avatarService.saveAvatarPhoto(photo, okey, store.appStore.env.tenantId, PersonModelName);
           store.personResource.reload();

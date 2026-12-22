@@ -1,6 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { Photo } from '@capacitor/camera';
-import { IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton, Platform } from '@ionic/angular';
+import { IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { PersonModel, UserModel, UserModelName } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Chips, Header } from '@okr/shared-ui';
@@ -9,7 +8,7 @@ import { mirrorPrivacyUsageToPerson, PRIVACY_USAGE_FIELDS } from '@okr/subject-p
 
 import { AvatarService, UploadService } from '@okr/avatar-data-access';
 import { AvatarToolbar } from '@okr/avatar-feature';
-import { newAvatarModel, readAsFile } from '@okr/avatar-util';
+import { newAvatarModel } from '@okr/avatar-util';
 import { CommentsCard } from '@okr/comment-feature';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
@@ -76,7 +75,6 @@ import type { EditorSave } from './user-roles.saver';
 export class UserEditModal {
   private readonly avatarService = inject(AvatarService);
   private readonly uploadService = inject(UploadService);
-  private readonly platform = inject(Platform);
   private readonly appStore = inject(AppStore);
   protected readonly i18n = inject(I18nService).translateAll(USER_I18N_KEYS) as UserI18n;
 
@@ -174,10 +172,9 @@ export class UserEditModal {
     return PRIVACY_USAGE_FIELDS.some(field => edited[field] !== stored[field]);
   }
 
-  public async onImageSelected(photo: Photo | File): Promise<void> {
+  public async onImageSelected(file: File): Promise<void> {
     const user = this.user();
     if (!user) return;
-    const file = await readAsFile(photo, this.platform);
     const avatar = newAvatarModel([this.appStore.tenantId()], 'user', user.okey, file.name);
     const downloadUrl = await this.uploadService.uploadFile(file, avatar.storagePath, this.i18n.upload_avatar());
 
