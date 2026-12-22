@@ -9,7 +9,7 @@ import {
   Checkbox, CheckboxI18n, ErrorNote, FileInput, FileInputI18n, PasswordInput, PasswordInputI18n, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n,
 } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean, type FileSource } from '@okr/shared-util-core';
 import {
   cardNumberLooksWrong, ITEM_FIELDS, PFX, VAULT_CUSTOM_LABEL_LENGTH, VAULT_FIELD_LENGTH, VAULT_MAX_CUSTOM_FIELDS, VAULT_TITLE_LENGTH, VaultI18n, VaultItemFormModel, vaultItemValidations,
 } from '@okr/security-vault-util';
@@ -138,7 +138,7 @@ interface FieldView {
                         <ion-label>{{ name }}</ion-label>
                       </ion-item>
                     }
-                    <okr-file-input [i18n]="fileI18n()" [files]="pickedFiles()" (filesChange)="onFilePicked($event)" [readOnly]="isReadOnly()" />
+                    <okr-file-input [i18n]="fileI18n()" preset="document" [sources]="privateSources" [mimeTypes]="anyFile" [files]="pickedFiles()" (filesChange)="onFilePicked($event)" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="fileErrors()" />
                   </ion-col>
                 </ion-row>
@@ -160,6 +160,11 @@ interface FieldView {
   `,
 })
 export class VaultItemForm {
+  /** private files: only the device's file dialog, never storage, gallery or camera (spec 1.238 §4.2) */
+  protected readonly privateSources: readonly FileSource[] = ['upload'];
+  /** any file is accepted, as before */
+  protected readonly anyFile: readonly string[] = ['*/*'];
+
   // inputs
   public readonly i18n = input.required<VaultI18n>();
   public formData = model.required<VaultItemFormModel>();

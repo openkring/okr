@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { IonButton, IonIcon, IonItem, IonLabel, IonNote } from '@ionic/angular';
 
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { SvgIconPipe } from '@okr/shared-pipes';
 
 import {
@@ -55,7 +56,7 @@ import {
               <ion-icon slot="start" src="{{ 'mic' | svgIcon }}" />
               {{ i18n().audio_record() }}
             </ion-button>
-            <ion-button fill="outline" [disabled]="busy()" (click)="fileInput.click()">
+            <ion-button fill="outline" [disabled]="busy()" (click)="onChooseFile(fileInput)">
               <ion-icon slot="start" src="{{ 'upload' | svgIcon }}" />
               {{ i18n().audio_upload() }}
             </ion-button>
@@ -71,6 +72,7 @@ import {
 })
 export class HearingQuizAudioInput {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly picker = inject(FILE_SOURCE_PICKER, { optional: true });
 
   public readonly i18n = input.required<HearingQuizI18n>();
   public readonly audioUrl = input('');
@@ -134,11 +136,27 @@ export class HearingQuizAudioInput {
     if (this.recorder && this.recorder.state !== 'inactive') this.recorder.stop();
   }
 
+  /**
+   * Opens the app's file-source picker (upload only: audio has no gallery or camera source);
+   * without a picker the native input opens.
+   */
+  protected async onChooseFile(fallback: HTMLInputElement): Promise<void> {
+    if (!this.picker) {
+      fallback.click();
+      return;
+    }
+    const [file] = await this.picker.pickFiles({ preset: 'audio', multiple: false, mimeTypes: this.accept.split(',') });
+    if (file) await this.checkAndEmit(file);
+  }
+
   protected async onFileChosen(event: Event): Promise<void> {
     const target = event.target as HTMLInputElement;
     const file = target.files?.[0];
     target.value = ''; // the same file may be chosen again after a fix
-    if (!file) return;
+    if (file) await this.checkAndEmit(file);
+  }
+
+  private async checkAndEmit(file: File): Promise<void> {
     this.problem.set('');
     if (!isAcceptedAudioType(file.type)) {
       this.problem.set(this.i18n().audio_unsupported());

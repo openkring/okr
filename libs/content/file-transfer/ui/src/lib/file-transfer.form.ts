@@ -11,7 +11,7 @@ import {
   StringList, TextareaInput, TextInputI18n,
 } from '@okr/shared-ui';
 import { MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { coerceBoolean, fill, getFullName } from '@okr/shared-util-core';
+import { coerceBoolean, fill, getFullName, type FileSource } from '@okr/shared-util-core';
 import { AvatarPipe } from '@okr/avatar-ui';
 import { getDefaultIcon } from '@okr/avatar-util';
 import {
@@ -73,7 +73,7 @@ type FileTransferField = keyof FileTransferFormData;
         <ion-card>
           <ion-card-header><ion-card-title>{{ i18n().files_title() }}</ion-card-title></ion-card-header>
           <ion-card-content class="ion-no-padding">
-            <okr-file-input [i18n]="filesI18n()" [files]="files()" (filesChange)="onFieldChange('files', $event)"
+            <okr-file-input [i18n]="filesI18n()" preset="document" [sources]="privateSources" [mimeTypes]="anyFile" [files]="files()" (filesChange)="onFieldChange('files', $event)"
               [multiple]="true" [readOnly]="isReadOnly()" />
             @if (files().length > 0) {
               <ion-item lines="none">
@@ -188,6 +188,11 @@ type FileTransferField = keyof FileTransferFormData;
   `,
 })
 export class FileTransferForm {
+  /** private files: only the device's file dialog, never storage, gallery or camera (spec 1.238 §4.2) */
+  protected readonly privateSources: readonly FileSource[] = ['upload'];
+  /** any file is accepted, as before */
+  protected readonly anyFile: readonly string[] = ['*/*'];
+
   private readonly modelSelector = inject(MODEL_SELECTOR);
 
   // inputs

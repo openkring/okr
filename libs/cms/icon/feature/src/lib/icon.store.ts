@@ -5,7 +5,7 @@ import { ModalController } from '@ionic/angular';
 import { I18nService } from '@okr/shared-i18n';
 import { getMetadata, listAll, ref } from 'firebase/storage';
 
-import { STORAGE } from '@okr/shared-config';
+import { FILE_SOURCE_PICKER, STORAGE } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
 import { IconModel, IconModelName } from '@okr/shared-models';
 import { resourceParams } from '@okr/shared-util-angular';
@@ -40,6 +40,7 @@ export const IconStore = signalStore(
     appStore: inject(AppStore),
     iconService: inject(IconService),
     uploadService: inject(UploadService),
+    filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
     modalController: inject(ModalController),
     storage: inject(STORAGE),
     i18nService: inject(I18nService),
@@ -107,7 +108,9 @@ export const IconStore = signalStore(
       /******************************* CRUD on single event  *************************************** */
       async add(readOnly = true): Promise<void> {
         if (readOnly) return;
-        const file = await store.uploadService.pickFile(['image/svg+xml']);
+        const file = store.filePicker
+          ? (await store.filePicker.pickFiles({ preset: 'svg', multiple: false }))[0]
+          : await store.uploadService.pickFile(['image/svg+xml']);
         if (!file) return;
 
         // use current filter type or fall back to first available set or 'icons'

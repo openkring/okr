@@ -1,7 +1,8 @@
-import { Component, computed, effect, input, linkedSignal, model, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, model, output, signal, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton, IonSpinner } from '@ionic/angular';
 
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { UhuEntryKind, UhuEntryState, UhuLibraryEntryModel } from '@okr/shared-models';
 import { Checkbox, CheckboxGroup, ErrorNote, StringSelect, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -135,7 +136,7 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
                       </div>
                     } @else if (!isReadOnly()) {
                       <div class="upload">
-                        <ion-button fill="outline" size="small" (click)="fileInput.click()">
+                        <ion-button fill="outline" size="small" (click)="onChooseVideo(fileInput)">
                           <ion-icon slot="start" src="{{ 'upload' | svgIcon }}" />
                           {{ i18n().entry_video_upload() }}
                         </ion-button>
@@ -197,6 +198,7 @@ export class UhuLibraryEntryForm {
   protected readonly summaryLength = UHU_SUMMARY_MAX;
   protected readonly bodyLength = UHU_BODY_MAX;
   protected readonly videoUrlLength = UHU_VIDEO_URL_MAX;
+  private readonly picker = inject(FILE_SOURCE_PICKER, { optional: true });
   protected readonly languageList = LANGUAGES;
   protected readonly videoAccept = [...UHU_VIDEO_EXTENSIONS.map((e) => '.' + e), 'video/mp4', 'video/quicktime', 'video/webm'].join(',');
   protected readonly uploading = signal(false);
@@ -255,12 +257,26 @@ export class UhuLibraryEntryForm {
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
   }
 
+  /** Opens the app's file-source picker (video: upload and gallery); without a picker the native input opens. */
+  protected async onChooseVideo(fallback: HTMLInputElement): Promise<void> {
+    if (!this.picker) {
+      fallback.click();
+      return;
+    }
+    const [file] = await this.picker.pickFiles({ preset: 'video', multiple: false, mimeTypes: this.videoAccept.split(',') });
+    if (file) await this.uploadPickedVideo(file);
+  }
+
   protected async onVideoPicked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = ''; // the same file can be picked again after a failure
+    if (file) await this.uploadPickedVideo(file);
+  }
+
+  private async uploadPickedVideo(file: File): Promise<void> {
     const upload = this.uploadVideo();
-    if (!file || !upload) return;
+    if (!upload) return;
     const check = checkUhuVideoFile(file);
     this.fileProblem.set(check === 'ok' ? undefined : check);
     if (check !== 'ok') return;
