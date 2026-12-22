@@ -14,6 +14,57 @@ export interface OldJuniorTexts {
   nodob: string;
 }
 
+export interface NoTeamTexts {
+  /** `{birthYear}` */
+  detail: string;
+}
+
+/** The tag that marks a group as a team (idea 2.133 / 2.173: no schema change, just a tag). */
+export const TEAM_TAG = 'team';
+
+/** The keys of the groups tagged `team`. Tags are a comma-separated list; the match is exact, ignoring case. */
+export function teamGroupKeys(groups: { okey: string, tags?: string }[]): Set<string> {
+  return new Set(groups
+    .filter(g => (g.tags ?? '').split(',').some(t => t.trim().toLowerCase() === TEAM_TAG))
+    .map(g => g.okey));
+}
+
+/**
+ * Active members of the given org who are in no team: no current membership in a group of `teamKeys`.
+ * A group membership counts while it has no exit date or one on/after `today` (yyyymmdd).
+ * The memberships must be tenant-scoped by the caller's query and include the group memberships.
+ */
+export function noTeamFindings(
+  memberships: MembershipModel[],
+  orgKey: string,
+  teamKeys: Set<string>,
+  today: string,
+  texts: NoTeamTexts,
+): ReportFinding[] {
+  const inTeam = new Set<string>();
+  for (const m of memberships) {
+    if (m.orgModelType !== 'group' || !teamKeys.has(m.orgKey)) continue;
+    if (m.dateOfExit && !isOngoing(m.dateOfExit) && m.dateOfExit < today) continue;
+    inTeam.add(m.memberKey);
+  }
+  const seen = new Set<string>();
+  const members: MembershipModel[] = [];
+  for (const m of memberships) {
+    if (m.orgKey !== orgKey || m.memberModelType !== 'person' || m.state !== 'active' || m.relIsLast !== true) continue;
+    if (inTeam.has(m.memberKey) || seen.has(m.memberKey)) continue;
+    seen.add(m.memberKey);
+    members.push(m);
+  }
+  // by last name, then first name, as the member lists sort
+  members.sort((a, b) => a.memberName2.localeCompare(b.memberName2, 'de') || a.memberName1.localeCompare(b.memberName1, 'de'));
+  return members.map(m => ({
+    id: m.okey,
+    title: getFullName(m.memberName1, m.memberName2),
+    detail: m.memberBirthYear ? fill(texts.detail, { birthYear: m.memberBirthYear }) : undefined,
+    url: memberUrl(m.memberKey),
+  }));
+}
+
 export interface CategoryChangeTexts {
   /** `{date}`, `{oldCategory}`, `{newCategory}` */
   detail: string;

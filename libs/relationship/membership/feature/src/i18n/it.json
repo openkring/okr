@@ -618,6 +618,12 @@
       "detail": "Nato nel {birthYear}, {age} anni",
       "nodob": "Nessun anno di nascita registrato"
     },
+    "noTeam": {
+      "title": "Membri senza squadra",
+      "explanation": "Mostra i membri attivi di questa organizzazione che non fanno parte di nessuna squadra. Una squadra è un gruppo con il tag «team».",
+      "noTeams": "Nessun gruppo ha ancora il tag «team», perciò sono elencati tutti i membri attivi. Dai questo tag alle tue squadre e la lista mostrerà solo chi non è in nessuna squadra.",
+      "detail": "Anno {birthYear}"
+    },
     "categoryChanges": {
       "title": "Cambi di categoria dei soci",
       "explanation": "Mostra i soci di questa organizzazione che hanno cambiato categoria nell'anno scelto.",

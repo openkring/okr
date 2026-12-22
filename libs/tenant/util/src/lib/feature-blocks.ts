@@ -1327,6 +1327,8 @@ const relationship: FeatureBlock = {
       { key: 'membership-export', name: 'membership-export', url: 'export', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.membership-export' },
       { key: 'maint-divider-member', name: 'maint-divider-member', url: '', action: 'divider', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '@item.maint-divider-member' },
       { key: 'membership-old-juniors', name: 'membership-old-juniors', url: 'oldJuniors', action: 'call', roleNeeded: 'memberAdmin', icon: 'checkbox-circle-double', label: '@item.membership-old-juniors' },
+      // «Mitglieder ohne Team» (2.133): active members in no group tagged `team`; `scripts/seed-no-team-menu.mjs` adds it to the live docs.
+      { key: 'membership-no-team', name: 'membership-no-team', url: 'noTeam', action: 'call', roleNeeded: 'memberAdmin', icon: 'checkbox-circle-double', label: '@item.membership-no-team' },
       { key: 'membership-category-changes', name: 'membership-category-changes', url: 'categoryChanges', action: 'call', roleNeeded: 'memberAdmin', icon: 'checkbox-circle-double', label: '@item.membership-category-changes' },
       { key: 'membership-srv', name: 'membership-srv', url: '/membership/srv', action: 'navigate', roleNeeded: 'memberAdmin', icon: 'checkbox-circle-double', label: '@item.membership-srv' },
     ] },

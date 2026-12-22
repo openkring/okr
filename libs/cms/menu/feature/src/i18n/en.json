@@ -841,6 +841,7 @@
     "diary-export-archive": "Export archive to Drive",
     "maint-divider-member": "Maintenance",
     "membership-old-juniors": "Juniors to be reassigned",
+    "membership-no-team": "Members without a team",
     "membership-category-changes": "Member category changes",
     "membership-srv": "Federation reconciliation (SRV)",
     "person-bexio-contacts": "Bexio contacts",
