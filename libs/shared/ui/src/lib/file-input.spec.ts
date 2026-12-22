@@ -8,7 +8,7 @@ import type { FilePreset, FileSource } from '@okr/shared-util-core';
 
 import { FileInput } from './file-input';
 
-function setup(opts: { preset?: FilePreset; picker?: Partial<FileSourcePicker>; multiple?: boolean; max?: number; sources?: FileSource[]; accept?: string } = {}) {
+function setup(opts: { preset?: FilePreset; picker?: Partial<FileSourcePicker>; multiple?: boolean; max?: number; sources?: FileSource[]; accept?: string; mimeTypes?: string[] } = {}) {
   TestBed.configureTestingModule({
     providers: opts.picker ? [{ provide: FILE_SOURCE_PICKER, useValue: opts.picker }] : [],
   });
@@ -21,6 +21,7 @@ function setup(opts: { preset?: FilePreset; picker?: Partial<FileSourcePicker>; 
     max: signal(opts.max),
     multiple: signal(opts.multiple ?? false),
     accept: signal(opts.accept),
+    mimeTypes: signal(opts.mimeTypes),
     readOnly: signal(false),
   });
   return cmp as FileInput & { usesPicker(): boolean; acceptAttribute(): string; onPickClick(): Promise<void> };
@@ -35,7 +36,7 @@ describe('FileInput with a preset', () => {
     const cmp = setup({ preset: 'image', picker: { pickFiles }, multiple: true, max: 3, sources: ['upload', 'camera'] });
     expect(cmp['usesPicker']()).toBe(true);
     await cmp['onPickClick']();
-    expect(pickFiles).toHaveBeenCalledWith({ preset: 'image', multiple: true, max: 3, sources: ['upload', 'camera'] });
+    expect(pickFiles).toHaveBeenCalledWith({ preset: 'image', multiple: true, max: 3, sources: ['upload', 'camera'], mimeTypes: undefined });
     expect(cmp.files()).toEqual([file]);
   });
 
@@ -57,5 +58,17 @@ describe('FileInput with a preset', () => {
     const cmp = setup({ picker: { pickFiles: vi.fn() }, accept: 'application/pdf' });
     expect(cmp['usesPicker']()).toBe(false);
     expect(cmp['acceptAttribute']()).toBe('application/pdf');
+  });
+
+  it('a site list reaches the picker and the fallback accept attribute', async () => {
+    const pickFiles = vi.fn(async () => []);
+    const mimeTypes = ['message/rfc822', '.eml'];
+    const cmp = setup({ preset: 'document', picker: { pickFiles }, mimeTypes });
+    await cmp['onPickClick']();
+    expect(pickFiles).toHaveBeenCalledWith(expect.objectContaining({ preset: 'document', mimeTypes }));
+  });
+
+  it('without a provider the site list is the accept attribute', () => {
+    expect(setup({ preset: 'document', mimeTypes: ['message/rfc822', '.eml'] })['acceptAttribute']()).toBe('message/rfc822,.eml');
   });
 });

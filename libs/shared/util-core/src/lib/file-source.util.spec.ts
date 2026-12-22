@@ -36,8 +36,23 @@ describe('file-source rules', () => {
     expect(acceptFor('image').accept).not.toContain('svg');
     expect(acceptFor('image').nativeTypes).not.toContain('image/svg+xml');
   });
-  it('a disjoint narrowing throws instead of widening', () =>
-    expect(() => acceptFor('svg', ['image/png'])).toThrow(/image\/png.*svg/));
+  it('mimeTypes overrides the preset list, even beyond it', () => {
+    const r = acceptFor('document', ['application/pdf', 'message/rfc822', 'application/vnd.oasis.opendocument.text', '.eml', '.odt']);
+    expect(r.nativeTypes).toEqual(['application/pdf', 'message/rfc822', 'application/vnd.oasis.opendocument.text']);
+    expect(r.accept).toBe('application/pdf,message/rfc822,application/vnd.oasis.opendocument.text,.eml,.odt');
+  });
+  it('bare extensions in the override reach accept only, never the native picker', () => {
+    const r = acceptFor('document', ['text/markdown', '.md', 'image/heic', '.heic']);
+    expect(r.nativeTypes).toEqual(['text/markdown', 'image/heic']);
+    expect(r.accept).toBe('text/markdown,image/heic,.md,.heic');
+  });
+  it('*/* overrides to any file', () =>
+    expect(acceptFor('document', ['*/*'])).toEqual({ accept: '', nativeTypes: [] }));
+  it('document on ios offers all four, on web upload and storage', () => {
+    expect(availableSources({ preset: 'document' }, 'ios')).toEqual(['upload', 'gallery', 'camera', 'storage']);
+    expect(availableSources({ preset: 'document' }, 'web')).toEqual(['upload', 'storage']);
+    expect(availableSources({ preset: 'document', sources: ['upload', 'storage'] }, 'android')).toEqual(['upload', 'storage']);
+  });
   it('HEIC with empty type matches the image accept', () =>
     expect(matchesAccept(new File([''], 'IMG_1.HEIC', { type: '' }), IMAGE_ACCEPT_ATTRIBUTE)).toBe(true));
   it('pdf does not match the image accept', () =>

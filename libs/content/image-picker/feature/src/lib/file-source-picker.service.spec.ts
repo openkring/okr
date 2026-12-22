@@ -165,6 +165,40 @@ describe('FileSourcePickerService', () => {
     expect(pickMultipleFiles).toHaveBeenCalledWith(expect.arrayContaining(['image/svg+xml', 'image/png']));
   });
 
+  it('a site list overrides the preset: the web dialog gets its bare extensions too', async () => {
+    pickFile.mockResolvedValue(file('a.eml'));
+    await build().pickFiles({ preset: 'document', multiple: false, mimeTypes: ['message/rfc822', '.eml'] });
+    expect(pickFile).toHaveBeenCalledWith(['message/rfc822', '.eml']);
+  });
+
+  it('the apps get mime types only, any type = no filter', async () => {
+    platform.mockReturnValue('ios');
+    const service = build();
+    create.mockImplementation(async ({ buttons }: { buttons: { text: string; handler?: () => void }[] }) => ({
+      present: async () => buttons.find((b) => b.text.includes('source_upload'))?.handler?.(),
+      onDidDismiss: async () => ({}),
+    }));
+    pickFile.mockResolvedValue(file('a.eml'));
+    await service.pickFiles({ preset: 'document', multiple: false, mimeTypes: ['message/rfc822', '.eml'] });
+    expect(pickFile).toHaveBeenLastCalledWith(['message/rfc822']);
+    pickMultipleFiles.mockResolvedValue([file('a.bin')]);
+    await service.pickFiles({ preset: 'document', multiple: true, mimeTypes: ['*/*'] });
+    expect(pickMultipleFiles).toHaveBeenLastCalledWith([]);
+  });
+
+  it('document in the apps offers gallery and camera', async () => {
+    platform.mockReturnValue('ios');
+    let texts: string[] = [];
+    create.mockImplementation(async ({ buttons }: { buttons: { text: string }[] }) => {
+      texts = buttons.map((b) => b.text);
+      return { present: async () => undefined, onDidDismiss: async () => ({}) };
+    });
+    await build().pick({ preset: 'document', multiple: true });
+    expect(texts.some((t) => t.includes('source_gallery'))).toBe(true);
+    expect(texts.some((t) => t.includes('source_camera'))).toBe(true);
+    expect(texts.some((t) => t.includes('source_documents'))).toBe(true);
+  });
+
   it('pickFiles resolves to files only', async () => {
     pickMultipleFiles.mockResolvedValue([file('a.jpg'), file('b.jpg')]);
     const files = await build().pickFiles({ preset: 'svg', multiple: true });

@@ -71,6 +71,8 @@ export class FileInput {
   public readonly preset = input<FilePreset | undefined>(undefined);
   /** narrows the sources the preset offers; public forms pass upload, gallery, camera (no storage) */
   public readonly sources = input<readonly FileSource[] | undefined>(undefined);
+  /** the accepted types of this site; replaces the preset's list (see FileSourceOptions.mimeTypes) */
+  public readonly mimeTypes = input<readonly string[] | undefined>(undefined);
   /** the most files one pick may return */
   public readonly max = input<number | undefined>(undefined);
   public readonly multiple = input(false);
@@ -84,13 +86,15 @@ export class FileInput {
   protected readonly usesPicker = computed(() => !!this.preset() && !!this.picker);
   protected readonly acceptAttribute = computed(() => {
     const preset = this.preset();
-    return this.accept() ?? (preset ? acceptFor(preset).accept : '*/*');
+    return this.accept() ?? (preset ? acceptFor(preset, this.mimeTypes()).accept : '*/*');
   });
 
   protected async onPickClick(): Promise<void> {
     const preset = this.preset();
     if (!preset || !this.picker) return;
-    const picked = await this.picker.pickFiles({ preset, multiple: this.isMultiple(), max: this.max(), sources: this.sources() });
+    const picked = await this.picker.pickFiles({
+      preset, multiple: this.isMultiple(), max: this.max(), sources: this.sources(), mimeTypes: this.mimeTypes(),
+    });
     if (picked.length > 0) this.files.set(this.isMultiple() ? picked : picked.slice(0, 1));
   }
 

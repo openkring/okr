@@ -22,6 +22,11 @@ export interface FileSourceOptions {
   max?: number;
   audience?: ImageAudience;
   sources?: readonly FileSource[];
+  /**
+   * The accepted types of this site, an explicit OVERRIDE of the preset's list (the site's list is the
+   * authority): mime types, plus bare extensions (`.eml`) that only the web `accept` uses; `'*\/*'` = any file.
+   * Omitted = the preset's list.
+   */
   mimeTypes?: readonly string[];
   storage?: 'reference' | 'copy';
 }
@@ -30,7 +35,8 @@ const ALL_SOURCES: readonly FileSource[] = ['upload', 'gallery', 'camera', 'stor
 
 export const FILE_PRESETS: Record<FilePreset, { mimeTypes: readonly string[]; accept: string; sources: readonly FileSource[] }> = {
   image: { mimeTypes: IMAGE_MIMETYPES, accept: IMAGE_ACCEPT_ATTRIBUTE, sources: ALL_SOURCES },
-  document: { mimeTypes: DEFAULT_MIMETYPES, accept: DEFAULT_ACCEPT_ATTRIBUTE, sources: ['upload', 'storage'] },
+  // gallery/camera: a phone photo of a paper is a document too (native apps only, see availableSources)
+  document: { mimeTypes: DEFAULT_MIMETYPES, accept: DEFAULT_ACCEPT_ATTRIBUTE, sources: ALL_SOURCES },
   receipt: { mimeTypes: RECEIPT_MIMETYPES, accept: RECEIPT_MIMETYPES.join(','), sources: ['upload', 'gallery', 'camera'] },
   svg: { mimeTypes: ['image/svg+xml'], accept: 'image/svg+xml', sources: ['upload'] },
   video: { mimeTypes: VIDEO_MIMETYPES, accept: VIDEO_MIMETYPES.join(','), sources: ['upload', 'gallery'] },
@@ -64,21 +70,18 @@ const BARE_EXTENSIONS: Record<string, string> = { 'image/heic': '.heic', 'image/
 /**
  * The accepted types of a preset: `accept` for the `<input accept>` attribute (mime types plus bare
  * extensions, for browsers that report an empty type), `nativeTypes` for the native picker (mime types only).
- * `mimeTypes` narrows the preset list (a tenant's banner format list), it never widens it;
- * a narrowing that shares no type with the preset is a caller bug and throws.
+ * `mimeTypes` REPLACES the preset list (a tenant's banner formats, a contract's odt/eml, a RAG text list):
+ * bare extensions in it go into `accept` only, `'*\/*'` means any file (empty `accept`, no native filter).
  */
 export function acceptFor(preset: FilePreset, mimeTypes?: readonly string[]): { accept: string; nativeTypes: string[] } {
   const p = FILE_PRESETS[preset];
   if (!mimeTypes) return { accept: p.accept, nativeTypes: [...p.mimeTypes] };
-  const universe = new Set([...p.accept.split(',').filter((t) => !t.startsWith('.')), ...p.mimeTypes]);
-  // the default image list has no svg, but a caller (a hero scene) may add it explicitly
-  if (preset === 'image') universe.add('image/svg+xml');
-  const nativeTypes = mimeTypes.filter((t) => universe.has(t));
-  if (nativeTypes.length === 0) {
-    throw new Error(`acceptFor: none of [${mimeTypes.join(', ')}] is accepted by preset '${preset}'`);
-  }
-  const extensions = nativeTypes.map((t) => BARE_EXTENSIONS[t]).filter((e): e is string => !!e);
-  return { accept: [...nativeTypes, ...extensions].join(','), nativeTypes };
+  if (mimeTypes.includes('*/*')) return { accept: '', nativeTypes: [] };
+  const tokens = [...new Set(mimeTypes.map((t) => t.trim()).filter(Boolean))];
+  const nativeTypes = tokens.filter((t) => !t.startsWith('.'));
+  const listed = new Set(tokens.filter((t) => t.startsWith('.')));
+  const extensions = nativeTypes.map((t) => BARE_EXTENSIONS[t]).filter((e): e is string => !!e && !listed.has(e));
+  return { accept: [...nativeTypes, ...listed, ...extensions].join(','), nativeTypes };
 }
 
 /** Whether a file passes an `accept` list; an empty `file.type` falls back to the extension. */

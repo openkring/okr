@@ -101,7 +101,10 @@ export class FileSourcePickerService implements FileSourcePicker {
 
   // not async: pickFile / pickMultipleFiles must open the dialog synchronously (see UploadService)
   private upload(opts: FileSourceOptions): Promise<FileSourceResult> {
-    const types = acceptFor(opts.preset, opts.mimeTypes).nativeTypes;
+    // the web dialog also takes bare extensions (a .md or .eml whose type the browser cannot name);
+    // the apps' FilePicker takes mime types only
+    const { accept, nativeTypes } = acceptFor(opts.preset, opts.mimeTypes);
+    const types = this.platform() === 'web' ? accept.split(',').filter(Boolean) : nativeTypes;
     const picked = opts.multiple
       ? this.uploadService.pickMultipleFiles(types)
       : this.uploadService.pickFile(types).then((file) => (file ? [file] : []));
