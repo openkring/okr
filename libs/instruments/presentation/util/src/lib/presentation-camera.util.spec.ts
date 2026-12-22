@@ -73,6 +73,29 @@ describe('interpolateCamera', () => {
     expect(m.y).toBeCloseTo(-10);
   });
 
+  it.each([
+    ['zoom-in', { x: 0, y: 0, zoom: 0.2, rotation: 0 }, { x: 4000, y: 1000, zoom: 4, rotation: 0 }],
+    ['zoom-out', { x: 0, y: 0, zoom: 4, rotation: 0 }, { x: 4000, y: 1000, zoom: 0.2, rotation: 0 }],
+  ] as [string, Camera, Camera][])('the target screen offset never increases on a %s leg', (_name, a, b) => {
+    for (const easing of ['linear', 'ease-in-out'] as const) {
+      let prevX = Infinity;
+      let prevY = Infinity;
+      for (let i = 0; i <= 100; i++) {
+        const c = interpolateCamera(a, b, i / 100, easing);
+        const offX = Math.abs((b.x - c.x) * c.zoom);
+        const offY = Math.abs((b.y - c.y) * c.zoom);
+        expect(offX).toBeLessThanOrEqual(prevX + 1e-9);
+        expect(offY).toBeLessThanOrEqual(prevY + 1e-9);
+        prevX = offX;
+        prevY = offY;
+      }
+      const end = interpolateCamera(a, b, 1, easing);
+      expect(end.x).toBeCloseTo(b.x);
+      expect(end.y).toBeCloseTo(b.y);
+      expect(interpolateCamera(a, b, 0, easing)).toEqual(a);
+    }
+  });
+
   it('interpolateCamera takes the shorter arc for rotation', () => {
     const m = interpolateCamera({ ...ORIGIN, rotation: 350 }, { ...ORIGIN, rotation: 10 }, 0.5, 'linear');
     expect(((m.rotation % 360) + 360) % 360).toBeCloseTo(0);
@@ -108,7 +131,8 @@ describe('legCameraAt', () => {
   it('starts at a and ends at b via the overview', () => {
     expect(legCameraAt(a, b, overview, 0, 'linear').x).toBeCloseTo(0);
     expect(legCameraAt(a, b, overview, 1, 'linear').x).toBeCloseTo(1000);
-    expect(legCameraAt(a, b, overview, 0.25, 'linear').x).toBeCloseTo(250);
+    expect(legCameraAt(a, b, overview, 0.25, 'linear')).toEqual(interpolateCamera(a, overview, 0.5, 'linear'));
+    expect(legCameraAt(a, b, overview, 0.75, 'linear')).toEqual(interpolateCamera(overview, b, 0.5, 'linear'));
   });
 
   it('without an overview it is a plain interpolation', () => {

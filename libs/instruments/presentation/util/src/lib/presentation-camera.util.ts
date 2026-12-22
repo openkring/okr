@@ -23,6 +23,9 @@ export interface Camera {
 export const MIN_ZOOM = 0.05;
 export const MAX_ZOOM = 8;
 
+/** Below this |log(zb / za)| a leg counts as "no zoom change" and x/y move by plain easing. */
+const ZOOM_EPSILON = 1e-6;
+
 const ZERO_RECT: Rect = { x: 0, y: 0, w: 0, h: 0, rotation: 0 };
 
 /*-------------------------- bounds --------------------------------*/
@@ -123,10 +126,14 @@ export function interpolateCamera(a: Camera, b: Camera, t: number, easing: Prese
   const e = ease(Math.min(1, Math.max(0, t)), easing);
   const za = Math.max(a.zoom, MIN_ZOOM);
   const zb = Math.max(b.zoom, MIN_ZOOM);
+  const zoom = Math.exp(lerp(Math.log(za), Math.log(zb), e));
+  // With a zoom change, x/y follow the inverse zoom: the target's screen offset (b − x)·zoom then
+  // shrinks steadily instead of swinging off-screen first. Without one, plain eased lerp.
+  const w = Math.abs(Math.log(zb / za)) > ZOOM_EPSILON ? (1 / za - 1 / zoom) / (1 / za - 1 / zb) : e;
   return {
-    x: lerp(a.x, b.x, e),
-    y: lerp(a.y, b.y, e),
-    zoom: Math.exp(lerp(Math.log(za), Math.log(zb), e)),
+    x: lerp(a.x, b.x, w),
+    y: lerp(a.y, b.y, w),
+    zoom,
     rotation: a.rotation + shortestArc(a.rotation, b.rotation) * e,
   };
 }
