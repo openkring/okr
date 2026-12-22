@@ -6,9 +6,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { ButtonCopy, ButtonCopyI18n } from '@okr/shared-ui';
 import { isEnterToSendDevice } from '@okr/shared-util-angular';
 
-import { DocumentModel } from '@okr/shared-models';
-
-import { CommentListI18n, isImageFile, isImageMimeType } from '@okr/comment-util';
+import { CommentListI18n, isImageFile } from '@okr/comment-util';
 
 /**
  * The comment input, built with the same anatomy as the chat composer
@@ -166,29 +164,8 @@ import { CommentListI18n, isImageFile, isImageMimeType } from '@okr/comment-util
   template: `
     <div class="composer" [class.focused]="isFocused()">
 
-      @if (pendingFiles().length > 0 || pendingDocuments().length > 0) {
+      @if (pendingFiles().length > 0) {
         <div class="attachments">
-          @for (doc of pendingDocuments(); track doc.okey; let i = $index) {
-            <div class="thumb-wrapper">
-              @if (isImageDocument(doc)) {
-                <img [src]="doc.url" [alt]="doc.title" class="thumb" />
-              } @else {
-                <div class="thumb thumb-fallback">
-                  <ion-icon src="{{ 'document' | svgIcon }}" />
-                  <span class="thumb-ext">{{ extensionOfName(doc.fullPath) }}</span>
-                </div>
-              }
-              <ion-button
-                fill="clear"
-                size="small"
-                color="danger"
-                class="thumb-remove"
-                [attr.aria-label]="i18n().remove_attachment()"
-                (click)="documentRemoved.emit(i)">
-                <ion-icon slot="icon-only" src="{{ 'cancel' | svgIcon }}" />
-              </ion-button>
-            </div>
-          }
           @for (file of pendingFiles(); track file; let i = $index) {
             <div class="thumb-wrapper">
               @if (isImage(file) && !failedThumbs().has(file)) {
@@ -280,8 +257,6 @@ export class CommentComposer {
   public readonly i18n = input.required<CommentListI18n>();
   /** files the user picked but has not sent yet — owned by the feature store */
   public readonly pendingFiles = input<File[]>([]);
-  /** stored documents the user linked from the storage, not sent yet — owned by the feature store */
-  public readonly pendingDocuments = input<DocumentModel[]>([]);
   /** true while the store uploads the attachments; blocks a second send */
   public readonly isBusy = input<boolean>(false);
   /** false hides the attach button (e.g. finance notes, whose files would belong in the private bucket) */
@@ -293,7 +268,6 @@ export class CommentComposer {
   public readonly sent = output<string>();
   public readonly attachRequested = output<void>();
   public readonly attachmentRemoved = output<number>();
-  public readonly documentRemoved = output<number>();
 
   protected readonly text = signal<string>('');
   protected readonly isFocused = signal<boolean>(false);
@@ -308,7 +282,7 @@ export class CommentComposer {
   protected readonly sendsOnEnter = isEnterToSendDevice();
 
   protected readonly canSend = computed(() =>
-    (this.text().trim().length > 0 || this.pendingFiles().length > 0 || this.pendingDocuments().length > 0) && !this.isBusy());
+    (this.text().trim().length > 0 || this.pendingFiles().length > 0) && !this.isBusy());
 
   private readonly objectUrlCache = new Map<File, string>();
 
@@ -335,16 +309,8 @@ export class CommentComposer {
   }
 
   protected extensionOf(file: File): string {
-    return this.extensionOfName(file.name);
-  }
-
-  protected extensionOfName(name: string): string {
-    const dot = name.lastIndexOf('.');
-    return dot > 0 ? name.substring(dot + 1).slice(0, 4) : '';
-  }
-
-  protected isImageDocument(doc: DocumentModel): boolean {
-    return !!doc.url && isImageMimeType(doc.mimeType, doc.fullPath);
+    const dot = file.name.lastIndexOf('.');
+    return dot > 0 ? file.name.substring(dot + 1).slice(0, 4) : '';
   }
 
   protected onThumbError(file: File): void {

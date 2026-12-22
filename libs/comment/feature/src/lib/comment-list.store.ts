@@ -19,14 +19,12 @@ import { COMMENT_LIST_I18N_KEYS, isImageMimeType } from '@okr/comment-util';
 export type CommentListState = {
   parentKey: string; // modelType.key of the parent model
   pendingFiles: File[]; // picked in the composer, uploaded on send
-  pendingDocuments: DocumentModel[]; // linked from the storage in the composer, referenced on send
   isUploading: boolean;
 };
 
 export const initialState: CommentListState = {
   parentKey: '',
   pendingFiles: [],
-  pendingDocuments: [],
   isUploading: false,
 };
 
@@ -114,21 +112,16 @@ export const CommentListStore = signalStore(
        * Pick files for the next comment. They are held in state and only uploaded on send, so
        * abandoning the comment leaves nothing behind in storage.
        *
-       * With the app's file-source picker «Aus der Ablage» links stored documents instead: they are
-       * only referenced on send, never uploaded again.
+       * With the app's file-source picker the files come from upload, gallery or camera — never
+       * from the storage: an attachment is always its own upload with `folderKeys = [parentKey]`.
        *
-       * Deliberately no `await` before pick() / pickMultipleFiles(): the file dialog must open inside the
+       * Deliberately no `await` before pickFiles() / pickMultipleFiles(): the file dialog must open inside the
        * user-activation context of the tap, or Safari blocks it.
        */
       async pickFiles(): Promise<void> {
         if (store.filePicker) {
-          const result = await store.filePicker.pick({ preset: 'document', multiple: true });
-          if (result.kind === 'files') patchState(store, { pendingFiles: [...store.pendingFiles(), ...result.files] });
-          if (result.kind === 'documents') {
-            const known = new Set(store.pendingDocuments().map((d) => d.okey));
-            const added = result.documents.filter((d) => !known.has(d.okey));
-            patchState(store, { pendingDocuments: [...store.pendingDocuments(), ...added] });
-          }
+          const picked = await store.filePicker.pickFiles({ preset: 'document', multiple: true, sources: ['upload', 'gallery', 'camera'] });
+          if (picked.length > 0) patchState(store, { pendingFiles: [...store.pendingFiles(), ...picked] });
           return;
         }
         const files = await store.uploadService.pickMultipleFiles(DEFAULT_MIMETYPES);
@@ -138,10 +131,6 @@ export const CommentListStore = signalStore(
 
       removeFile(index: number): void {
         patchState(store, { pendingFiles: store.pendingFiles().filter((_, i) => i !== index) });
-      },
-
-      removeDocument(index: number): void {
-        patchState(store, { pendingDocuments: store.pendingDocuments().filter((_, i) => i !== index) });
       },
 
       /** Open an attachment: images zoom in place, everything else opens in a new tab. */
@@ -161,19 +150,17 @@ export const CommentListStore = signalStore(
        * The documents are created exactly the way `DocumentStore.addFiles` creates them
        * (same storage path, `folderKeys = [parentKey]`), so they also appear in the documents
        * accordion of the same parent — the comment merely records which of them belong to it.
-       * Linked documents are only referenced: they keep their folders, no second `docs` entry.
        */
       async add(comment: string): Promise<void> {
         const currentUser = store.currentUser();
         if (!currentUser) return;
         const files = store.pendingFiles();
-        const linked = store.pendingDocuments();
-        if (comment.length === 0 && files.length === 0 && linked.length === 0) return;
+        if (comment.length === 0 && files.length === 0) return;
         if (store.isUploading()) return;
 
         patchState(store, { isUploading: true });
         try {
-          const attachmentKeys: string[] = linked.map((d) => d.okey);
+          const attachmentKeys: string[] = [];
           const basePath = `tenant/${store.tenantId()}/${DocumentModelName}`;
           for (const file of files) {
             const fullPath = `${basePath}/${sanitizeFileName(file.name)}`;
@@ -186,10 +173,10 @@ export const CommentListStore = signalStore(
             doc.priorVersionKey = '';
             doc.version = '1.0';
             const key = await store.documentService.create(doc, currentUser);
-            if (key && !attachmentKeys.includes(key)) attachmentKeys.push(key);
+            if (key) attachmentKeys.push(key);
           }
           await store.commentService.create(store.parentKey(), comment, currentUser, attachmentKeys);
-          patchState(store, { pendingFiles: [], pendingDocuments: [] });
+          patchState(store, { pendingFiles: [] });
           store.commentsResource.reload();
         } finally {
           patchState(store, { isUploading: false });

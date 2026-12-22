@@ -602,8 +602,8 @@ export const AddressStore = signalStore(
 
       /**
        * Attach a file (e.g. a Twint QR code) to the address: its url is stored on the address.
-       * With the app's file-source picker a document already in the storage can be chosen instead —
-       * its url is taken as is, nothing is uploaded again.
+       * Files only, never a stored document: the address keeps its own copy under
+       * tenant/<t>/address/, so archiving a document elsewhere can never break its url.
        */
       async uploadFile(address?: AddressModel): Promise<string | undefined> {
         if (!address) return undefined;
@@ -611,10 +611,8 @@ export const AddressStore = signalStore(
         const path = 'tenant/' + tid + '/' + AddressModelName;
         let url: string | undefined;
         if (store.filePicker) {
-          const result = await store.filePicker.pick({ preset: 'document', multiple: false });
-          if (result.kind === 'documents') url = result.documents[0]?.url || undefined;
-          if (result.kind === 'files') {
-            const file = result.files[0];
+          const file = (await store.filePicker.pickFiles({ preset: 'document', multiple: false }))[0];
+          if (file) {
             url = await store.uploadService.uploadFile(file, `${path}/${sanitizeFileName(file.name)}`, `Uploading ${file.name}`);
           }
         } else {
