@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { chooseCacheMode, FIRESTORE, FIRESTORE_EMULATOR_PORT, isSafari, isWebStorageAvailable } from './firestore';
+import { chooseCacheMode, FIRESTORE, FIRESTORE_EMULATOR_PORT, isIos, isNativeIosShell, isSafari, isWebStorageAvailable } from './firestore';
 
 describe('isSafari', () => {
   const originalNavigator = global.navigator;
@@ -32,6 +32,65 @@ describe('isSafari', () => {
   it('should return false for Chrome on iOS (CriOS)', () => {
     global.navigator = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/116.0.5845.90 Mobile/15E148 Safari/604.1' } as unknown as Navigator;
     expect(isSafari()).toBe(false);
+  });
+});
+
+describe('isIos', () => {
+  const originalNavigator = global.navigator;
+  const g = globalThis as unknown as Record<string, unknown>;
+  // WKWebView of the native iOS app on an Apple Silicon Mac (KRING-W): desktop UA, no touch.
+  const macWkWebViewUa = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  const capacitor = (platform: string, native = true) => ({ isNativePlatform: () => native, getPlatform: () => platform });
+
+  afterEach(() => {
+    global.navigator = originalNavigator;
+    delete g['Capacitor'];
+  });
+
+  it('is true for an iPhone user agent', () => {
+    global.navigator = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15', maxTouchPoints: 5 } as unknown as Navigator;
+    expect(isIos()).toBe(true);
+  });
+
+  it('is true for iPadOS posing as a Mac (touch points)', () => {
+    global.navigator = { userAgent: macWkWebViewUa, maxTouchPoints: 5 } as unknown as Navigator;
+    expect(isIos()).toBe(true);
+  });
+
+  it('is false for a desktop Mac browser', () => {
+    global.navigator = { userAgent: macWkWebViewUa, maxTouchPoints: 0 } as unknown as Navigator;
+    expect(isIos()).toBe(false);
+  });
+
+  it('is true for the native iOS app on a Mac', () => {
+    global.navigator = { userAgent: macWkWebViewUa, maxTouchPoints: 0 } as unknown as Navigator;
+    g['Capacitor'] = capacitor('ios');
+    expect(isIos()).toBe(true);
+  });
+
+  it('is false for the native Android app', () => {
+    global.navigator = { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', maxTouchPoints: 5 } as unknown as Navigator;
+    g['Capacitor'] = capacitor('android');
+    expect(isIos()).toBe(false);
+  });
+});
+
+describe('isNativeIosShell', () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  afterEach(() => delete g['Capacitor']);
+
+  it('is false without Capacitor', () => {
+    expect(isNativeIosShell()).toBe(false);
+  });
+
+  it('is false for Capacitor on the web', () => {
+    g['Capacitor'] = { isNativePlatform: () => false, getPlatform: () => 'web' };
+    expect(isNativeIosShell()).toBe(false);
+  });
+
+  it('is true for the native iOS bridge', () => {
+    g['Capacitor'] = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+    expect(isNativeIosShell()).toBe(true);
   });
 });
 
