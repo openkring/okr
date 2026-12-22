@@ -1,6 +1,5 @@
 import { HttpClient } from "@angular/common/http";
 import { inject, Injectable } from "@angular/core";
-import { Camera, CameraResultType, CameraSource, Photo } from "@capacitor/camera";
 import { Capacitor } from "@capacitor/core";
 import { FilePicker, PickedFile } from "@capawesome/capacitor-file-picker";
 import { firstValueFrom } from "rxjs";
@@ -136,7 +135,7 @@ export class UploadService {
 
   /**
    * The picker of the iOS and Android apps. The plugin fills `blob` on the web only; in the apps a
-   * picked file is a `webPath` that the web view loads (the same way takePhoto's callers do).
+   * picked file is a `webPath` that the web view loads .
    * A failed load rejects: dropping the file silently is what made choosing a file do nothing.
    * @param limit the maximum number of files, 0 = no limit
    */
@@ -226,24 +225,6 @@ export class UploadService {
   public async createAndSaveDocument(file: File, tenantId: string, storagePath: string, downloadUrl: string, currentUser?: UserModel): Promise<string | undefined> {
     const document = await buildDocumentModel(file, tenantId, storagePath, downloadUrl, currentUser);
     return this.documentService.create(document, currentUser);
-  }
-
-  /**
-   * Take a photo using the device camera.
-   * @returns a Photo object containing the image taken by the camera
-   */
-   public async takePhoto(): Promise<Photo | undefined> {
-    try {
-      return await Camera.getPhoto({
-        resultType: CameraResultType.Uri,
-        source: Capacitor.isNativePlatform() ? CameraSource.Prompt : CameraSource.Photos,
-        quality: 100
-      });
-    } catch (ex) {
-      // user cancelling the picker is normal control flow, not an error
-      if (isPickerCancellation(ex)) return undefined;
-      throw ex;
-    }
   }
 
   public async showZoomedImage(url: string, title = 'Zoom', style = IMAGE_STYLE_SHAPE, altText = '', cssClass = 'modal-fixed-height'): Promise<void> {
