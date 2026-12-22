@@ -71,7 +71,10 @@ owner into `archive/202x/yyyy/MM/<day>/` on every save that changes an exported 
 It never touches Drive for: a delete, an archive, an aggregate (`scope` month/year), another author,
 or a write of `albumKeys`/`index`/`media`/`driveFolderId` only. Two diary files in one folder, or two
 candidate day folders, are skipped and logged, never guessed. Entries from before the trigger are
-caught up per year with the owner-only callable `exportDiaryBacklog({ year, dryRun })`.
+caught up per year with the owner-only callable `exportDiaryBacklog({ year, dryRun })`. A run stops after
+about 8 minutes and returns `nextDate`; call again with `fromDate: nextDate` to go on. A file with
+CRLF line endings or without frontmatter is skipped (`unparsed`), and an empty stored day folder that
+sits in the trash is replaced by a fresh lookup.
 
 ## Alben
 

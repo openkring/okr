@@ -124,3 +124,44 @@ describe('mergeDiaryFile — a full rewrite keeps what the model cannot know (fi
     expect(merged(legacy, { ...FULL, status: 'draft', events: [] }, ALL)).toBe(legacy);
   });
 });
+
+describe('mergeDiaryFile — deferred minors', () => {
+  const file = (done: string) => `---
+tags:
+  - diary
+date: 2026-08-16
+status: final
+people: []
+---
+
+## Persönliche Gedanken
+
+Alt.
+
+## Erledigt
+
+${done}
+`;
+
+  it('leaves one blank line under an emptied thoughts heading', () => {
+    const out = merged(file('- [x] Eins'), model({ text: '', done: ['Eins'] }), ['text']);
+    expect(out).toContain('## Persönliche Gedanken\n\n## Erledigt\n');
+  });
+
+  it('ends an emptied last thoughts section with one newline', () => {
+    const last = file('- [x] Eins').replace(/\n## Erledigt[\s\S]*$/, '');
+    expect(merged(last, model({ text: '' }), ['text'])).toMatch(/## Persönliche Gedanken\n$/);
+  });
+
+  it('removes a done item without touching sub-headings and prose', () => {
+    const before = file('- [x] Eins\n- [x] Zwei\n\n### Garten\n\nNotiz.\n\n- [x] Drei');
+    const out = merged(before, model({ done: ['Eins', 'Drei'] }), ['done']);
+    expect(out).toContain('## Erledigt\n\n- [x] Eins\n\n### Garten\n\nNotiz.\n\n- [x] Drei\n');
+  });
+
+  it('keeps the prose of an Erledigt section when its last item goes', () => {
+    const out = merged(file('Ein guter Tag.\n\n- [x] Eins'), model({ done: [] }), ['done']);
+    expect(out).toContain('## Erledigt\n\nEin guter Tag.\n');
+    expect(out).not.toContain('Eins');
+  });
+});

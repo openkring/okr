@@ -154,3 +154,14 @@ describe('toDiaryFile — final review', () => {
     expect(out).toContain('Morgen.\n\n### Abends\n\nSpät.\n');
   });
 });
+
+describe('toDiaryFile — scalars YAML would type', () => {
+  const ctx3: DiaryExportContext = { personSlug: (a) => a.label, locationSlug: (a) => a.label, tripSlug: () => '' };
+  const m = (title: string) => ({ ...new DiaryModel('bka'), date: '20260816', status: 'final', title }) as DiaryModel;
+  it.each(['true', 'No', 'null', '~', '2026', '1.5', '-3', '2026-01-01', '0x1F', '.inf'])('quotes the title %s', (title) => {
+    expect(renderDiaryMarkdown(toDiaryFile(m(title), ctx3))).toContain(`title: "${title}"\n`);
+  });
+  it('leaves an ordinary title bare', () => {
+    expect(renderDiaryMarkdown(toDiaryFile(m('Tote Fische 2026'), ctx3))).toContain('title: Tote Fische 2026\n');
+  });
+});

@@ -4,7 +4,7 @@ vi.mock('firebase-functions/v2', () => ({ logger: { error: vi.fn(), info: vi.fn(
 
 import { DiaryModel } from '@okr/shared-models';
 import { DiaryExportContext } from '@okr/content-diary-util';
-import { assertBacklogCaller, avatarSlug, DiaryExportDeps, dryRunDeps, exportDiaryEntry, runDiaryBacklog, slugsByTarget, tripSlugOf } from './export-diary';
+import { assertBacklogCaller, avatarSlug, loadExportContext, DiaryExportDeps, dryRunDeps, exportDiaryEntry, runDiaryBacklog, slugsByTarget, tripSlugOf } from './export-diary';
 
 const OWNER = 'owner-uid';
 
@@ -228,5 +228,62 @@ describe('exportDiaryEntry — out-of-order events (final review)', () => {
     expect(await exportDiaryEntry(archived, undefined, entry(), 'k')).toEqual({ status: 'skipped', reason: 'archived' });
     expect(gone.uploadText).not.toHaveBeenCalled();
     expect(archived.uploadText).not.toHaveBeenCalled();
+  });
+});
+
+describe('export — deferred minors', () => {
+  it('skips an existing file without a readable frontmatter, never uploads', async () => {
+    const crlf = ARCHIVE_FILE.replace(/\n/g, '\r\n');
+    for (const text of [crlf, '# Nur ein Titel\n\nText.\n']) {
+      const d = deps([{ id: 'f', name: '20260816diary.md', mimeType: 'text/markdown' }], text);
+      expect(await exportDiaryEntry(d, entry(), entry({ status: 'draft' }), 'k')).toEqual({ status: 'skipped', reason: 'unparsed' });
+      expect(d.uploadText).not.toHaveBeenCalled();
+    }
+  });
+
+  it('finds the day folder again when the stored one is trashed and holds no diary file', async () => {
+    const d = { ...deps(), folderAlive: vi.fn(async () => false) };
+    const r = await exportDiaryEntry(d, undefined, entry({ driveFolderId: '1AbC-d_EfGh2345678901234567890xyz' }), 'k');
+    expect(d.folderAlive).toHaveBeenCalledWith('token', '1AbC-d_EfGh2345678901234567890xyz');
+    expect(d.ensureDayFolder).toHaveBeenCalled();
+    expect(d.writeFolderId).toHaveBeenCalledWith('k', 'day');
+    expect(r).toEqual({ status: 'written', fileId: 'file1', created: true });
+  });
+
+  it('does not check a stored folder that holds the diary file', async () => {
+    const d = { ...deps([{ id: 'f', name: '20260816diary.md', mimeType: 'text/markdown' }], ARCHIVE_FILE), folderAlive: vi.fn(async () => true) };
+    await exportDiaryEntry(d, entry(), entry({ status: 'draft', driveFolderId: '1AbC-d_EfGh2345678901234567890xyz' }), 'k');
+    expect(d.folderAlive).not.toHaveBeenCalled();
+  });
+
+  it('stops the backlog before the deadline and names the date to resume from', async () => {
+    let t = 0;
+    const entries = ['20260101', '20260102', '20260103'].map((date) => ({ key: date, model: entry({ date }) }));
+    const r = await runDiaryBacklog(deps(), entries, { deadline: 2, now: () => t++ });
+    expect(r.written).toBe(2);
+    expect(r.nextDate).toBe('20260103');
+  });
+
+  it('a backlog that finishes has no resume date', async () => {
+    const r = await runDiaryBacklog(deps(), [{ key: 'a', model: entry() }], { deadline: 100, now: () => 0 });
+    expect(r.nextDate).toBeUndefined();
+  });
+
+  it('accepts the new year once it has begun in Zurich, while UTC is still in the old one', () => {
+    const now = new Date('2026-12-31T23:30:00Z');
+    expect(() => assertBacklogCaller(OWNER, OWNER, { year: 2027, dryRun: true }, now)).not.toThrow();
+    expect(() => assertBacklogCaller(OWNER, OWNER, { year: 2028, dryRun: true }, now)).toThrow();
+  });
+
+  it('accepts a resume date inside the year only', () => {
+    expect(() => assertBacklogCaller(OWNER, OWNER, { year: 2026, dryRun: false, fromDate: '20260615' })).not.toThrow();
+    expect(() => assertBacklogCaller(OWNER, OWNER, { year: 2026, dryRun: false, fromDate: '20250615' })).toThrow();
+  });
+
+  it('reads aliases with the filters of the existing composite index', async () => {
+    const wheres: unknown[][] = [];
+    const query = { where: (...a: unknown[]) => (wheres.push(a), query), get: async () => ({ docs: [] }) };
+    await loadExportContext({ collection: () => query } as never, 'bka');
+    expect(wheres).toEqual([['tenants', 'array-contains', 'bka'], ['isArchived', '==', false], ['space', 'in', ['person', 'location']]]);
   });
 });

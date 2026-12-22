@@ -86,17 +86,33 @@ export async function driveFindChild(token: string, parentId: string, name: stri
   return (((await response.json()) as { files?: { id: string }[] }).files ?? []).map((f) => f.id);
 }
 
-/** The non-trashed children of a folder (up to 1000). */
+/** The non-trashed children of a folder, every page. */
 export async function driveListChildren(token: string, parentId: string): Promise<{ id: string; name: string; mimeType: string }[]> {
   checkId(parentId, 'list');
-  const response = await driveFetch(token, '/files', {
-    q: `${queryLiteral(parentId)} in parents and trashed = false`,
-    fields: 'files(id,name,mimeType)',
-    pageSize: '1000',
-  });
-  if (!response.ok) throw await failure(response, 'list');
-  return (((await response.json()) as { files?: { id: string; name: string; mimeType: string }[] }).files ?? [])
-    .map(({ id, name, mimeType }) => ({ id, name, mimeType }));
+  const result: { id: string; name: string; mimeType: string }[] = [];
+  let pageToken = '';
+  do {
+    const response = await driveFetch(token, '/files', {
+      q: `${queryLiteral(parentId)} in parents and trashed = false`,
+      fields: 'nextPageToken,files(id,name,mimeType)',
+      pageSize: '1000',
+      ...(pageToken ? { pageToken } : {}),
+    });
+    if (!response.ok) throw await failure(response, 'list');
+    const page = (await response.json()) as { files?: { id: string; name: string; mimeType: string }[]; nextPageToken?: string };
+    result.push(...(page.files ?? []).map(({ id, name, mimeType }) => ({ id, name, mimeType })));
+    pageToken = page.nextPageToken ?? '';
+  } while (pageToken);
+  return result;
+}
+
+/** False when the folder is gone or in the trash (a trashed ancestor trashes it too). */
+export async function driveFolderAlive(token: string, folderId: string): Promise<boolean> {
+  checkId(folderId, 'folder');
+  const response = await driveFetch(token, `/files/${folderId}`, { fields: 'id,trashed' });
+  if (response.status === 404) return false;
+  if (!response.ok) throw await failure(response, 'folder');
+  return ((await response.json()) as { trashed?: boolean }).trashed !== true;
 }
 
 export async function driveCreateFolder(token: string, name: string, parentId: string): Promise<string> {

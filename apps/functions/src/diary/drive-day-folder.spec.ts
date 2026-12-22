@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { driveCreateFolder, driveDownloadText, driveFindChild, driveListChildren, driveUploadText } from './drive-client';
+import { driveCreateFolder, driveDownloadText, driveFindChild, driveFolderAlive, driveListChildren, driveUploadText } from './drive-client';
 import { decadeFolderName, ensureDayFolder } from './drive-day-folder';
 
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -138,5 +138,30 @@ describe('ensureDayFolder', () => {
     const { calls } = fakeDrive({});
     await expect(ensureDayFolder('t', 'root', '2026-08-20')).rejects.toThrow(/date/);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('drive-client — deferred minors', () => {
+  it('driveListChildren follows nextPageToken', async () => {
+    const pages: Record<string, unknown> = {
+      '': { files: [{ id: 'a', name: 'a.md', mimeType: 'text/markdown' }], nextPageToken: 'p2' },
+      p2: { files: [{ id: 'b', name: 'b.md', mimeType: 'text/markdown' }] },
+    };
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(pages[new URL(url).searchParams.get('pageToken') ?? '']), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await driveListChildren('t', 'p')).map((f) => f.id)).toEqual(['a', 'b']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('driveFolderAlive: a live folder, a trashed one, a missing one', async () => {
+    const answers: Record<string, Response> = {
+      live: new Response(JSON.stringify({ id: 'live', trashed: false, mimeType: FOLDER }), { status: 200 }),
+      gone: new Response(JSON.stringify({ id: 'gone', trashed: true, mimeType: FOLDER }), { status: 200 }),
+      none: new Response('{}', { status: 404 }),
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => answers[new URL(url).pathname.split('/').pop() ?? '']));
+    expect(await driveFolderAlive('t', 'live')).toBe(true);
+    expect(await driveFolderAlive('t', 'gone')).toBe(false);
+    expect(await driveFolderAlive('t', 'none')).toBe(false);
   });
 });

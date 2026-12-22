@@ -158,7 +158,9 @@ function mergeThoughts(sections: DiarySection[], generated: DiaryFile): DiarySec
     return result;
   }
   const { lead, tail, footer } = frame(runContent(sections, run));
-  const content = text === '' ? `${lead || '\n'}${footer ? tail : tail.includes('\n') ? tail : '\n'}${footer}` : `${lead}${text}${tail || '\n'}${footer}`;
+  // an emptied text leaves the heading with one blank line below it, as toDiaryFile writes it
+  const empty = footer ? `\n${footer}` : run[1] < sections.length ? '\n\n' : '\n';
+  const content = text === '' ? empty : `${lead}${text}${tail || '\n'}${footer}`;
   return [...sections.slice(0, run[0]), { heading: THOUGHTS_HEADING, content }, ...sections.slice(run[1])];
 }
 
@@ -178,15 +180,54 @@ function mergeDone(sections: DiarySection[], generated: DiaryFile): DiarySection
   const content = runContent(sections, run);
   const existing = itemsOf(content);
   if (JSON.stringify(existing) === JSON.stringify(items)) return sections;
-  if (items.length === 0) return [...sections.slice(0, run[0]), ...sections.slice(run[1])];
   const { lead, body, tail, footer } = frame(content);
-  const lastItem = body.split('\n').reverse().find((l) => DONE_ITEM.test(l.trim()));
-  const prefix = lastItem && !/^-\s+\[[ xX]\]/.test(lastItem.trim()) ? '- ' : '- [x] ';
-  const appended = existing.every((item, i) => items[i] === item);
-  const newBody = appended && existing.length > 0
-    ? `${body}\n${items.slice(existing.length).map((i) => `${prefix}${i}`).join('\n')}`
-    : items.map((i) => `${prefix}${i}`).join('\n');
+  const newBody = editDoneLines(body, items) ?? items.map((i) => `- [x] ${i}`).join('\n');
+  if (newBody === '') return [...sections.slice(0, run[0]), ...sections.slice(run[1])];
   return [...sections.slice(0, run[0]), { heading: DONE_HEADING, content: `${lead}${newBody}${tail || '\n'}${footer}` }, ...sections.slice(run[1])];
+}
+
+/**
+ * The done run's body with the item lines edited in place: an item that is gone loses its line, a new
+ * one goes below the last item in the file's own style; sub-headings and prose stay. Undefined when
+ * the items were reordered (the caller then writes a flat list).
+ */
+function editDoneLines(body: string, items: string[]): string | undefined {
+  const pool = [...items];
+  const kept: string[] = [];
+  const keptItems: string[] = [];
+  let lastItem = -1;
+  let dropped = false;
+  for (const line of body.split('\n')) {
+    const item = DONE_ITEM.exec(line.trim())?.[1].trim();
+    if (item === undefined) {
+      // a line dropped between two blank lines must not leave a double blank line
+      if (line.trim() === '' && dropped && (kept.length === 0 || kept[kept.length - 1].trim() === '')) continue;
+      dropped = false;
+      kept.push(line);
+      continue;
+    }
+    const at = pool.indexOf(item);
+    if (at < 0) {
+      dropped = true;
+      continue;
+    }
+    pool.splice(at, 1);
+    keptItems.push(item);
+    kept.push(line);
+    lastItem = kept.length - 1;
+    dropped = false;
+  }
+  if (JSON.stringify([...keptItems, ...pool]) !== JSON.stringify(items)) return undefined;
+  const styleLine = lastItem >= 0 ? kept[lastItem] : undefined;
+  const prefix = styleLine && !/^-\s+\[[ xX]\]/.test(styleLine.trim()) ? '- ' : '- [x] ';
+  const added = pool.map((i) => `${prefix}${i}`);
+  if (lastItem >= 0) kept.splice(lastItem + 1, 0, ...added);
+  else {
+    while (kept.length > 0 && kept[kept.length - 1].trim() === '') kept.pop();
+    if (kept.length > 0 && added.length > 0) kept.push('');
+    kept.push(...added);
+  }
+  return kept.join('\n').replace(/\s+$/, '').replace(/^\n+/, '');
 }
 
 export function mergeDiaryFile(existing: DiaryFile, generated: DiaryFile, parts: DiaryExportPart[]): DiaryFile {

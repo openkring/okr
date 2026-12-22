@@ -69,8 +69,11 @@ export function diaryFileName(model: Pick<DiaryModel, 'date' | 'title'>): string
 }
 
 /** A scalar YAML would misread unquoted: a ': ' or ' #', a leading indicator character, surrounding blanks. */
+/** A plain scalar YAML 1.1/1.2 reads as a boolean, null, number or date instead of a string. */
+const YAML_TYPED = /^(?:true|false|yes|no|on|off|y|n|null|~|[-+]?(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?|[-+]?\.(?:inf|nan)|0x[0-9a-f]+|0o[0-7]+|\d{4}-\d{2}-\d{2}.*)$/i;
+
 function needsQuotes(value: string): boolean {
-  return /: | #|:$/.test(value) || /^[\s\-?:,[\]{}#&*!|>'"%@`]/.test(value) || /\s$/.test(value);
+  return /: | #|:$/.test(value) || /^[\s\-?:,[\]{}#&*!|>'"%@`]/.test(value) || /\s$/.test(value) || YAML_TYPED.test(value);
 }
 
 function quoted(value: string): string {
