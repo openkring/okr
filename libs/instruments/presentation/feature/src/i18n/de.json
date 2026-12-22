@@ -38,7 +38,7 @@
     "addStopViewport": "Haltepunkt: aktueller Ausschnitt",
     "addStopOverview": "Haltepunkt: Gesamtansicht",
     "present": "Präsentieren",
-    "pdf": "Als PDF drucken",
+    "pdf": "PDF",
     "stops": "Haltepunkte",
     "noStops": "Noch keine Haltepunkte. Wähle ein Element oder einen Ausschnitt und füge einen Haltepunkt hinzu.",
     "emptyCanvas": "Die Fläche ist noch leer. Füge mit «Inhalt hinzufügen» deinen ersten Inhalt ein.",
@@ -73,7 +73,7 @@
     "noNotes": "Zu diesem Haltepunkt gibt es keine Notizen."
   },
   "print": {
-    "print": "Drucken",
-    "notes": "Notizen mitdrucken"
+    "print": "Drucken / Als PDF sichern",
+    "notes": "Notizen anzeigen"
   }
 }

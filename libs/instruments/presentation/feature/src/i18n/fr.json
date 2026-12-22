@@ -38,7 +38,7 @@
     "addStopViewport": "Étape : vue actuelle",
     "addStopOverview": "Étape : vue d'ensemble",
     "present": "Présenter",
-    "pdf": "Imprimer en PDF",
+    "pdf": "PDF",
     "stops": "Étapes",
     "noStops": "Pas encore d'étapes. Choisis un élément ou une vue et ajoute une étape.",
     "emptyCanvas": "La surface est encore vide. Ajoute ton premier contenu avec «Ajouter du contenu».",
@@ -73,7 +73,7 @@
     "noNotes": "Il n'y a pas de notes pour cette étape."
   },
   "print": {
-    "print": "Imprimer",
-    "notes": "Imprimer aussi les notes"
+    "print": "Imprimer / Enregistrer en PDF",
+    "notes": "Afficher les notes"
   }
 }

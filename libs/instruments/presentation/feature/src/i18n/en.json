@@ -38,7 +38,7 @@
     "addStopViewport": "Stop: current view",
     "addStopOverview": "Stop: overview",
     "present": "Present",
-    "pdf": "Print as PDF",
+    "pdf": "PDF",
     "stops": "Stops",
     "noStops": "No stops yet. Select an element or a view and add a stop.",
     "emptyCanvas": "The canvas is still empty. Use «Add content» to place your first content.",
@@ -73,7 +73,7 @@
     "noNotes": "There are no notes for this stop."
   },
   "print": {
-    "print": "Print",
-    "notes": "Include notes"
+    "print": "Print / Save as PDF",
+    "notes": "Show notes"
   }
 }

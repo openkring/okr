@@ -38,7 +38,7 @@
     "addStopViewport": "Tappa: vista attuale",
     "addStopOverview": "Tappa: vista d'insieme",
     "present": "Presenta",
-    "pdf": "Stampa come PDF",
+    "pdf": "PDF",
     "stops": "Tappe",
     "noStops": "Ancora nessuna tappa. Scegli un elemento o una vista e aggiungi una tappa.",
     "emptyCanvas": "La superficie è ancora vuota. Aggiungi il tuo primo contenuto con «Aggiungi contenuto».",
@@ -73,7 +73,7 @@
     "noNotes": "Non ci sono note per questa tappa."
   },
   "print": {
-    "print": "Stampa",
-    "notes": "Stampa anche le note"
+    "print": "Stampa / Salva come PDF",
+    "notes": "Mostra le note"
   }
 }

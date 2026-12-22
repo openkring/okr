@@ -51,6 +51,9 @@ const ITEM_KINDS: PresentationItemKind[] = ['text', 'image', 'video', 'document'
               <ion-icon slot="icon-only" src="{{ 'settings' | svgIcon }}" />
             </ion-button>
           }
+          <ion-button (click)="openPrint()" [title]="store.i18n.print()">
+            <ion-icon slot="start" src="{{ 'download' | svgIcon }}" />{{ store.i18n.pdf() }}
+          </ion-button>
           <ion-button (click)="present()" [title]="store.i18n.present()">
             <ion-icon slot="icon-only" src="{{ 'play' | svgIcon }}" />
           </ion-button>
@@ -225,6 +228,15 @@ export class PresentationEditorPage {
     const key = this.presentation()?.okey ?? this.presentationKey();
     if (!key) return;
     const url = `/presentation/${key}`;
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink(url);
+    await navigateByUrl(this.router, url);
+  }
+
+  protected async openPrint(): Promise<void> {
+    const key = this.presentation()?.okey ?? this.presentationKey();
+    if (!key) return;
+    const url = `/presentation/print/${key}`;
     this.appNavigationService.resetLinkHistory(this.router.url);
     this.appNavigationService.pushLink(url);
     await navigateByUrl(this.router, url);

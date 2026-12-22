@@ -9,3 +9,4 @@ export * from './lib/presentation-section-item';
 export * from './lib/presentation-player';
 export * from './lib/presentation-player.page';
 export * from './lib/presentation-presenter.page';
+export * from './lib/presentation-print.page';

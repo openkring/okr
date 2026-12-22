@@ -1,9 +1,10 @@
 import { isPlatformBrowser } from '@angular/common';
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, PLATFORM_ID, signal, untracked, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
 import { IonButton, IonContent, IonIcon } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { AppNavigationService } from '@okr/shared-util-angular';
+import { AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
 
 import { PresentationCanvas } from '@okr/instruments-presentation-ui';
 import { isSyncMessage, presentationChannelName, PresentationSyncMessage } from '@okr/instruments-presentation-util';
@@ -108,6 +109,9 @@ function createPlayer(): PresentationPlayer {
               <ion-icon slot="icon-only" src="{{ 'presentation' | svgIcon }}" />
             </ion-button>
           }
+          <ion-button fill="clear" (click)="openPrint()" [title]="store.i18n.print()">
+            <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
+          </ion-button>
           <ion-button fill="clear" (click)="close()" [title]="store.i18n.exit()">
             <ion-icon slot="icon-only" src="{{ 'close' | svgIcon }}" />
           </ion-button>
@@ -123,6 +127,7 @@ function createPlayer(): PresentationPlayer {
 export class PresentationPlayerPage {
   protected readonly store = inject(PresentationStore);
   private readonly appNavigationService = inject(AppNavigationService);
+  private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -214,6 +219,15 @@ export class PresentationPlayerPage {
     const key = this.presentationKey();
     if (!this.isBrowser || !key) return;
     window.open(`/presentation/presenter/${key}`, '_blank');
+  }
+
+  protected async openPrint(): Promise<void> {
+    const key = this.presentationKey();
+    if (!key) return;
+    const url = `/presentation/print/${key}`;
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink(url);
+    await navigateByUrl(this.router, url);
   }
 
   protected close(): void {

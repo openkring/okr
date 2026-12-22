@@ -38,7 +38,7 @@
     "addStopViewport": "Parada: vista actual",
     "addStopOverview": "Parada: vista general",
     "present": "Presentar",
-    "pdf": "Imprimir como PDF",
+    "pdf": "PDF",
     "stops": "Paradas",
     "noStops": "Todavía no hay paradas. Elige un elemento o una vista y añade una parada.",
     "emptyCanvas": "La superficie todavía está vacía. Añade tu primer contenido con «Añadir contenido».",
@@ -73,7 +73,7 @@
     "noNotes": "Esta parada no tiene notas."
   },
   "print": {
-    "print": "Imprimir",
-    "notes": "Imprimir también las notas"
+    "print": "Imprimir / Guardar como PDF",
+    "notes": "Mostrar las notas"
   }
 }
