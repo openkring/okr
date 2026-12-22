@@ -666,14 +666,21 @@ export class RouteMap {
     if (!Lf || !this.map) return;
     // a map built while hidden (a modal before it is presented, a page kept in Ionic's stack) has size 0: fitting
     // then throws on an invalid LatLng and aborts the setup; the ResizeObserver refits once it has a size
-    const size = this.map.getSize();
-    if (size.x === 0 || size.y === 0) return;
+    const container = this.map.getContainer();
+    if (container.clientWidth === 0 || container.clientHeight === 0) return;
     const center = this.center();
+    const points = this.lastPoints;
+    // Leaflet keeps the size 0 it measured until the map has a view (invalidateSize ignores a map without one), so a
+    // map built hidden would wait for ever: give it a first view, then let it measure again
+    const size = this.map.getSize();
+    if (size.x === 0 || size.y === 0) {
+      this.map.setView(center ?? points[0] ?? [-60, -62], this.zoom() ?? DEFAULT_CENTER_ZOOM, { animate: false });
+      this.map.invalidateSize();
+    }
     if (center) {
       this.map.setView(center, this.zoom() ?? DEFAULT_CENTER_ZOOM, { animate: false });
       return;
     }
-    const points = this.lastPoints;
     if (points.length > 1) this.map.fitBounds(Lf.latLngBounds(points), { padding: FIT_PADDING });
     else if (points.length === 1) this.map.setView(points[0], SINGLE_POINT_ZOOM);
     else this.map.setView([-60, -62], 3); // nothing yet: the route area (spec §9.4)
