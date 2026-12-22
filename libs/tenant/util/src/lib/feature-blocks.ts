@@ -2827,6 +2827,8 @@ const instruments: FeatureBlock = {
   // The Lupe (idea `2026-10-31-lupe-idea.md`, entry `instruments/lupe`) belongs here too, by
   // owner ruling 2026-11-01: Rechner and Lupe stay INSIDE this block rather than becoming
   // blocks of their own. Same shape as the Rechner: `/lupe`, no data, no context wrapper.
+  // The QR-Code generator (spec 2.29 slice 1, `/qr-code`) joins them the same way: no data, the
+  // code is encoded on the device.
   //
   // ONE `tools-menu` SUBMENU, NOT FLAT ROWS (owner ruling 2026-11-02). Every instrument row
   // hangs under the «Tools» accordion so the main menu gains one row, not one per tool;
@@ -2847,6 +2849,10 @@ const instruments: FeatureBlock = {
       {
         key: 'translator', name: 'translator', url: '/translator',
         action: 'navigate', roleNeeded: 'registered', icon: 'globe', label: '@item.translator',
+      },
+      {
+        key: 'qr-code', name: 'qr-code', url: '/qr-code',
+        action: 'navigate', roleNeeded: 'registered', icon: 'qrcode', label: '@item.qrCode',
       },
     ]),
   ],

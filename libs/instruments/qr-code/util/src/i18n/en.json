@@ -1,0 +1,34 @@
+{
+  "title": "QR code",
+  "text": {
+    "label": "Content",
+    "placeholder": "Link or text, e.g. https://…",
+    "clear": "Clear content"
+  },
+  "ecc": {
+    "label": "Error correction",
+    "hint": "The higher the level, the better a dirty or damaged code can still be read – the code gets denser in return. For posters and labels, choose “High”.",
+    "L": "Low",
+    "M": "Medium",
+    "Q": "High",
+    "H": "Maximum"
+  },
+  "color": {
+    "dark": "Colour",
+    "light": "Background",
+    "reset": "Reset colours",
+    "inverted": "Light code on a dark background: some scanner apps cannot read it.",
+    "lowContrast": "Not enough contrast: many phones will not recognise this code. Choose a darker colour or a lighter background."
+  },
+  "png": {
+    "size": "Image size (PNG)"
+  },
+  "download": {
+    "svg": "Download SVG",
+    "png": "Download PNG",
+    "failed": "The download did not work. Please try again."
+  },
+  "print": "Print",
+  "empty": "Enter a link or some text above and the QR code appears here.",
+  "tooLong": "The text is too long for a QR code. Shorten it or choose a lower error correction."
+}

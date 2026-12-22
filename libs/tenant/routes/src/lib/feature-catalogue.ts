@@ -1425,6 +1425,7 @@ const task: BlockRoutes = {
  * `calculator` (`libs/instruments/calculator`, spec 1.81) is the third path; no menu doc yet.
  * `lupe` (`libs/instruments/lupe`, idea 2.125) is the fourth — same shape as `calculator`.
  * `translator` (`libs/instruments/translator`, idea 2.126) is the fifth — same shape again.
+ * `qr-code` (`libs/instruments/qr-code`, spec 2.29 slice 1) is the sixth — same shape again.
  *
  * The `whiteboard` path moved to its own `whiteboard` block on 2026-12-21.
  * The instrument LIST route moved out on 2026-12-21: each of `swot`, `pestel`, `bmc`,
@@ -1450,6 +1451,12 @@ const instruments: BlockRoutes = {
       path: 'lupe',
       canActivate: [isAuthenticatedGuard],
       loadComponent: () => import('@okr/instruments-lupe-feature').then(m => m.LupePage),
+    },
+    {
+      path: 'qr-code',
+      canActivate: [isAuthenticatedGuard],
+      loadComponent: () => import('@okr/instruments-qr-code-feature').then(m => m.QrCodePage),
+      data: { color: 'secondary' },
     },
     {
       path: 'translator',

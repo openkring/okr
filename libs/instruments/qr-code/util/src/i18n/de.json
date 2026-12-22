@@ -1,0 +1,34 @@
+{
+  "title": "QR-Code",
+  "text": {
+    "label": "Inhalt",
+    "placeholder": "Link oder Text, z. B. https://…",
+    "clear": "Inhalt löschen"
+  },
+  "ecc": {
+    "label": "Fehlerkorrektur",
+    "hint": "Je höher die Stufe, desto besser lässt sich ein verschmutzter oder beschädigter Code noch lesen – der Code wird dafür dichter. Für Plakate und Etiketten eignet sich «Hoch».",
+    "L": "Tief",
+    "M": "Mittel",
+    "Q": "Hoch",
+    "H": "Maximal"
+  },
+  "color": {
+    "dark": "Farbe",
+    "light": "Hintergrund",
+    "reset": "Farben zurücksetzen",
+    "inverted": "Heller Code auf dunklem Grund: Manche Scanner-Apps können ihn nicht lesen.",
+    "lowContrast": "Zu wenig Kontrast: Viele Handys erkennen diesen Code nicht. Wähle eine dunklere Farbe oder einen helleren Hintergrund."
+  },
+  "png": {
+    "size": "Bildgrösse (PNG)"
+  },
+  "download": {
+    "svg": "SVG herunterladen",
+    "png": "PNG herunterladen",
+    "failed": "Der Download hat nicht geklappt. Versuche es nochmals."
+  },
+  "print": "Drucken",
+  "empty": "Gib oben einen Link oder einen Text ein, dann erscheint hier der QR-Code.",
+  "tooLong": "Der Text ist zu lang für einen QR-Code. Kürze ihn oder wähle eine tiefere Fehlerkorrektur."
+}

@@ -92,6 +92,7 @@
     { "path": "../../instruments/clock/feature/tsconfig.lib.json" },
     { "path": "../../instruments/feature/tsconfig.lib.json" },
     { "path": "../../instruments/lupe/feature/tsconfig.lib.json" },
+    { "path": "../../instruments/qr-code/feature/tsconfig.lib.json" },
     { "path": "../../instruments/translator/feature/tsconfig.lib.json" },
     { "path": "../../instruments/whiteboard/feature/tsconfig.lib.json" },
     { "path": "../../mobility/flighttracker/feature/tsconfig.lib.json" },

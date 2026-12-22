@@ -1,0 +1,34 @@
+{
+  "title": "Código QR",
+  "text": {
+    "label": "Contenido",
+    "placeholder": "Enlace o texto, p. ej. https://…",
+    "clear": "Borrar el contenido"
+  },
+  "ecc": {
+    "label": "Corrección de errores",
+    "hint": "Cuanto más alto el nivel, mejor se puede leer un código sucio o dañado – a cambio, el código se vuelve más denso. Para carteles y etiquetas, elige «Alta».",
+    "L": "Baja",
+    "M": "Media",
+    "Q": "Alta",
+    "H": "Máxima"
+  },
+  "color": {
+    "dark": "Color",
+    "light": "Fondo",
+    "reset": "Restablecer los colores",
+    "inverted": "Código claro sobre fondo oscuro: algunas apps de escaneo no pueden leerlo.",
+    "lowContrast": "Contraste insuficiente: muchos móviles no reconocerán este código. Elige un color más oscuro o un fondo más claro."
+  },
+  "png": {
+    "size": "Tamaño de imagen (PNG)"
+  },
+  "download": {
+    "svg": "Descargar SVG",
+    "png": "Descargar PNG",
+    "failed": "La descarga no ha funcionado. Inténtalo de nuevo."
+  },
+  "print": "Imprimir",
+  "empty": "Escribe arriba un enlace o un texto y aquí aparece el código QR.",
+  "tooLong": "El texto es demasiado largo para un código QR. Acórtalo o elige una corrección de errores más baja."
+}
