@@ -31,7 +31,7 @@ export interface OldGroup {
   notifyType?: string;
 }
 
-export interface HiddenGroupState { okey: string; matrixRoomId?: string; isArchived?: boolean; }
+export interface HiddenGroupState { okey: string; matrixRoomId?: string; isArchived?: boolean; postPolicy?: string; notifyType?: string; }
 
 export interface MigrationInput {
   tenantId: string;
@@ -62,7 +62,7 @@ export type ReportLevel = 'info' | 'check' | 'blocker';
 
 export type Step =
   | { kind: 'createHiddenGroup'; groupKey: string; doc: Record<string, unknown> }
-  | { kind: 'updateHiddenGroup'; groupKey: string; matrixRoomId: string; hasChat: true }
+  | { kind: 'updateHiddenGroup'; groupKey: string; matrixRoomId: string; hasChat: true; postPolicy: string; notifyType: string }
   | { kind: 'moveAlias'; roomId: string; add?: string; remove?: string }
   | { kind: 'unlinkOldGroup'; groupKey: string }
   | { kind: 'setCalendarOwner'; calendarKey: string; owner: string }
@@ -75,19 +75,32 @@ export function groupAlias(groupKey: string, serverName: string): string {
   return `#group_${groupKey.toLowerCase().replace(/[^a-z0-9._~-]/g, '_')}:${serverName}`;
 }
 
+export interface Policies { postPolicy: string; notifyType: string; }
+
+/**
+ * What the room keeps across the move: the stricter postPolicy ('privileged' wins if either group has it, or
+ * post-policy-sync would re-open an announcement room) and the hidden group's own notifyType, else the old one's.
+ */
+export function resolvePolicies(old: OldGroup | undefined, hidden: HiddenGroupState | undefined): Policies {
+  return {
+    postPolicy: old?.postPolicy === 'privileged' || hidden?.postPolicy === 'privileged' ? 'privileged' : 'all',
+    notifyType: hidden?.notifyType || old?.notifyType || 'memberOnly',
+  };
+}
+
 /**
  * The group document of `<tenant>_all`, mirroring `newHiddenGroup` (libs/tenant/feature/src/lib/feature-picker.util.ts)
  * on top of the `GroupModel` defaults (libs/shared/models): chat only, visible to every registered user. The
  * `okey` is the document id and is not stored as a field.
  */
-function hiddenGroupDoc(tenantId: string, name: string, matrixRoomId: string, old: OldGroup | undefined): Record<string, unknown> {
+function hiddenGroupDoc(tenantId: string, name: string, matrixRoomId: string, policies: Policies): Record<string, unknown> {
   return {
     name, kind: 'group', notes: '', tags: '', icon: 'group', subTitle: '', color: '',
     hasContent: false, hasChat: true, hasCalendar: false, hasTasks: false, hasFiles: false, filesFolder: '', hasMembers: true,
     email: '', hasManagedAlias: false, matrixRoomId,
     admins: [], adminKeys: [], memberKeys: [],
     parentKey: '', parentName: '', parentModelType: 'org',
-    visibility: 'registered', notifyType: old?.notifyType ?? 'memberOnly', chatMode: 'shared', postPolicy: old?.postPolicy ?? 'all',
+    visibility: 'registered', notifyType: policies.notifyType, chatMode: 'shared', postPolicy: policies.postPolicy,
     sourceGroupKeys: [], joinMode: 'optOut', allowReplyAll: false, newsletterScope: 'tenant', hasNewsletter: false,
     tenants: [tenantId], isArchived: false, index: '',
   };
@@ -158,13 +171,13 @@ export function planTenantKeyGroupMigration(input: MigrationInput): Step[] {
   const steps: Step[] = [];
 
   if (!hiddenGroup) {
-    steps.push({ kind: 'createHiddenGroup', groupKey: allKey, doc: hiddenGroupDoc(tenantId, orgGroup?.name?.trim() || allKey, room, orgGroup) });
+    steps.push({ kind: 'createHiddenGroup', groupKey: allKey, doc: hiddenGroupDoc(tenantId, orgGroup?.name?.trim() || allKey, room, resolvePolicies(orgGroup, undefined)) });
   }
 
   // `<t>_all` exists without the room (the club-chat switch was turned on before the migration): link it,
   // or the unlink step below would leave the room attached to no group.
   if (hiddenGroup && !newRoom && oldRoom) {
-    steps.push({ kind: 'updateHiddenGroup', groupKey: allKey, matrixRoomId: oldRoom, hasChat: true });
+    steps.push({ kind: 'updateHiddenGroup', groupKey: allKey, matrixRoomId: oldRoom, hasChat: true, ...resolvePolicies(orgGroup, hiddenGroup) });
   }
 
   if (room) {
@@ -188,8 +201,8 @@ export function planTenantKeyGroupMigration(input: MigrationInput): Step[] {
   for (const m of input.memberships) {
     const exit = m.dateOfExit ?? '';
     const active = !m.isArchived && (exit === '' || exit > today);
+    // relLog / relIsLast: as MembershipService.endMembershipByDate
     if (active) steps.push({ kind: 'endMembership', membershipKey: m.okey, memberKey: m.memberKey, dateOfExit: today, relLog: relLogEntry(today, 'X', m.relLog), relIsLast: true });
-    // mirrors MembershipService.endMembershipByDate
   }
 
   if (orgGroup && !orgGroup.isArchived) steps.push({ kind: 'archiveGroup', groupKey: oldKey });

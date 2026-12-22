@@ -204,8 +204,26 @@ test('endMembership carries relLog appended with the exit entry and relIsLast', 
 test('existing <t>_all without a room: linked by updateHiddenGroup before the alias move; re-run is a no-op', () => {
   const steps = planTenantKeyGroupMigration(input('scs', { hiddenGroup: { okey: 'scs_all', matrixRoomId: '', isArchived: false } }));
   assert.deepEqual(kinds(steps).filter(k => k !== 'report'), ['updateHiddenGroup', 'moveAlias', 'unlinkOldGroup', 'archiveGroup']);
-  assert.deepEqual(ofKind(steps, 'updateHiddenGroup')[0], { kind: 'updateHiddenGroup', groupKey: 'scs_all', matrixRoomId: '!room:' + HOST, hasChat: true });
+  assert.deepEqual(ofKind(steps, 'updateHiddenGroup')[0], { kind: 'updateHiddenGroup', groupKey: 'scs_all', matrixRoomId: '!room:' + HOST, hasChat: true, postPolicy: 'privileged', notifyType: 'memberOnly' });
   assert.equal(ofKind(steps, 'createHiddenGroup').length, 0);
   const again = planTenantKeyGroupMigration(migrated('scs'));
   assert.deepEqual([...new Set(kinds(again))].filter(k => k !== 'report'), []);
+});
+
+test('privileged old group + room-less existing <t>_all: the update carries postPolicy privileged; re-run is a no-op', () => {
+  const steps = planTenantKeyGroupMigration(input('scs', { hiddenGroup: { okey: 'scs_all', matrixRoomId: '', isArchived: false, postPolicy: 'all' } }));
+  const [update] = ofKind(steps, 'updateHiddenGroup');
+  assert.equal(update.postPolicy, 'privileged');
+  assert.equal(update.notifyType, 'memberOnly');
+  assert.deepEqual([...new Set(kinds(planTenantKeyGroupMigration(migrated('scs', { hiddenGroup: { okey: 'scs_all', matrixRoomId: '!room:' + HOST, postPolicy: 'privileged' } }))))].filter(k => k !== 'report'), []);
+});
+
+test('privileged <t>_all wins over an open old group; the hidden notifyType wins, else the old one', () => {
+  const open = { okey: 'scs', name: 'x', matrixRoomId: '!room:' + HOST, postPolicy: 'all', notifyType: 'membersAndMatchingVisibility' };
+  const a = ofKind(planTenantKeyGroupMigration(input('scs', { orgGroup: open, hiddenGroup: { okey: 'scs_all', matrixRoomId: '', postPolicy: 'privileged' } })), 'updateHiddenGroup')[0];
+  assert.equal(a.postPolicy, 'privileged');
+  assert.equal(a.notifyType, 'membersAndMatchingVisibility');
+  const b = ofKind(planTenantKeyGroupMigration(input('scs', { orgGroup: open, hiddenGroup: { okey: 'scs_all', matrixRoomId: '', notifyType: 'memberOnly' } })), 'updateHiddenGroup')[0];
+  assert.equal(b.notifyType, 'memberOnly');
+  assert.equal(b.postPolicy, 'all');
 });

@@ -133,7 +133,7 @@ const aliases = roomId
 const plan = planTenantKeyGroupMigration({
   tenantId, serverName: SERVER_NAME, today: TODAY,
   orgGroup: orgGroup && { okey: orgGroup.okey, name: orgGroup.name ?? tenantId, matrixRoomId: orgGroup.matrixRoomId, hasChat: orgGroup.hasChat, isArchived: orgGroup.isArchived, postPolicy: orgGroup.postPolicy, notifyType: orgGroup.notifyType },
-  hiddenGroup: hiddenGroup && { okey: hiddenGroup.okey, matrixRoomId: hiddenGroup.matrixRoomId, isArchived: hiddenGroup.isArchived },
+  hiddenGroup: hiddenGroup && { okey: hiddenGroup.okey, matrixRoomId: hiddenGroup.matrixRoomId, isArchived: hiddenGroup.isArchived, postPolicy: hiddenGroup.postPolicy, notifyType: hiddenGroup.notifyType },
   supportGroup: supportGroup && { okey: supportGroup.okey, name: supportGroup.name },
   aliases, roomName,
   calendars: [...calendarDocs.values()].map(c => ({ okey: c.okey, owner: c.owner ?? '' })),
@@ -145,7 +145,7 @@ const plan = planTenantKeyGroupMigration({
 const describe = (s) => {
   switch (s.kind) {
     case 'createHiddenGroup': return `1. create group ${s.groupKey} «${s.doc.name}» (room ${s.doc.matrixRoomId || 'none'}, postPolicy ${s.doc.postPolicy}, notifyType ${s.doc.notifyType})`;
-    case 'updateHiddenGroup': return `1. link existing group ${s.groupKey} to room ${s.matrixRoomId} (matrixRoomId, hasChat true)`;
+    case 'updateHiddenGroup': return `1. link existing group ${s.groupKey} to room ${s.matrixRoomId} (matrixRoomId, hasChat true, postPolicy ${s.postPolicy}, notifyType ${s.notifyType})`;
     case 'moveAlias': return `2. alias on ${s.roomId}: ${s.add ? `add ${s.add}` : 'new alias already set'}${s.remove ? `, delete ${s.remove}` : ''}`;
     case 'unlinkOldGroup': return `3. unlink group ${s.groupKey}: matrixRoomId '', hasChat false`;
     case 'setCalendarOwner': return `3. calendar ${s.calendarKey}: owner → ${s.owner}`;
@@ -207,7 +207,7 @@ for (const s of writes) {
       await db.collection('groups').doc(s.groupKey).create(s.doc); // fails when it exists: never overwrite
       break;
     case 'updateHiddenGroup':
-      await db.collection('groups').doc(s.groupKey).update({ matrixRoomId: s.matrixRoomId, hasChat: s.hasChat });
+      await db.collection('groups').doc(s.groupKey).update({ matrixRoomId: s.matrixRoomId, hasChat: s.hasChat, postPolicy: s.postPolicy, notifyType: s.notifyType });
       break;
     case 'moveAlias':
       if (s.add) await matrix(aliasPath(s.add), { method: 'PUT', body: JSON.stringify({ room_id: s.roomId }) });
