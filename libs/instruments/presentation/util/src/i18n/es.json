@@ -1,0 +1,25 @@
+{
+  "kind": {
+    "text": "Texto",
+    "image": "Imagen",
+    "video": "Vídeo",
+    "document": "Archivo",
+    "section": "Sección",
+    "frame": "Marco"
+  },
+  "stopKind": {
+    "item": "Elemento",
+    "viewport": "Área visible",
+    "overview": "Vista general"
+  },
+  "transition": {
+    "fly": "Volar hasta allí",
+    "cut": "Cambiar directamente",
+    "fade": "Fundido",
+    "pan": "Deslizar"
+  },
+  "easing": {
+    "linear": "Uniforme",
+    "easeInOut": "Arrancar y frenar con suavidad"
+  }
+}

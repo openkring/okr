@@ -1,0 +1,25 @@
+{
+  "kind": {
+    "text": "Text",
+    "image": "Bild",
+    "video": "Video",
+    "document": "Datei",
+    "section": "Abschnitt",
+    "frame": "Rahmen"
+  },
+  "stopKind": {
+    "item": "Element",
+    "viewport": "Ausschnitt",
+    "overview": "Gesamtansicht"
+  },
+  "transition": {
+    "fly": "Hinfliegen",
+    "cut": "Direkt wechseln",
+    "fade": "Überblenden",
+    "pan": "Verschieben"
+  },
+  "easing": {
+    "linear": "Gleichmässig",
+    "easeInOut": "Sanft anfahren und abbremsen"
+  }
+}
