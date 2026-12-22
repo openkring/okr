@@ -8,6 +8,7 @@ import { DocumentModel, RagConfig, SectionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { hasRole } from '@okr/shared-util-core';
 import { RAG_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 
 import { RagStore } from './rag-section.store';
 
@@ -113,13 +114,19 @@ import { RagStore } from './rag-section.store';
                              <label>+<input> bypasses Ionic's shadow-DOM re-dispatch
                              so Safari receives a trusted user gesture for the file dialog. -->
                         @if (editMode() && isContentAdmin()) {
-                            <input id="rag-file-input" type="file" multiple
-                                   [accept]="acceptMimeTypes"
-                                   style="display:none"
-                                   (change)="onFilesSelected($event)" />
-                            <label for="rag-file-input" class="file-pick-label">
-                                <ion-icon src="{{ 'add-circle' | svgIcon }}" />
-                            </label>
+                            @if (filePicker) {
+                                <ion-button fill="clear" (click)="pickFiles()">
+                                    <ion-icon slot="icon-only" src="{{ 'add-circle' | svgIcon }}" />
+                                </ion-button>
+                            } @else {
+                                <input id="rag-file-input" type="file" multiple
+                                       [accept]="acceptMimeTypes"
+                                       style="display:none"
+                                       (change)="onFilesSelected($event)" />
+                                <label for="rag-file-input" class="file-pick-label">
+                                    <ion-icon src="{{ 'add-circle' | svgIcon }}" />
+                                </label>
+                            }
                         }
                     </div>
 
@@ -213,6 +220,7 @@ export class RagSectionComponent {
 
     // constants
     protected readonly acceptMimeTypes = RAG_ACCEPT_ATTRIBUTE;
+    protected readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
 
     // constructor
     constructor() {
@@ -240,6 +248,17 @@ export class RagSectionComponent {
         anchor.download = source.title;
         anchor.click();
         URL.revokeObjectURL(objectUrl);
+    }
+
+    /**
+     * The RAG list takes uploads only: the onStorageFinalized rag handler indexes files under
+     * tenant/{id}/rag/ (RagStore.addDocument), so a stored document cannot be linked, and its text
+     * types leave no room for gallery or camera photos. No `await` before pickFiles(): Safari.
+     */
+    protected pickFiles(): void {
+        void this.filePicker?.pickFiles({
+            preset: 'document', multiple: true, sources: ['upload'], mimeTypes: RAG_ACCEPT_ATTRIBUTE.split(','),
+        }).then((files) => this.store.addDocument(files));
     }
 
     protected onFilesSelected(event: Event): void {
