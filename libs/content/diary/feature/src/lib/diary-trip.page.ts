@@ -1,18 +1,16 @@
-import { Component, computed, effect, inject, input, linkedSignal, resource, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import {
   IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle,
   IonContent, IonHeader, IonIcon, IonNote, IonTitle, IonToolbar,
 } from '@ionic/angular';
-import { firstValueFrom, timeout } from 'rxjs';
 
-import { diaryListUrl, encodeDiaryFilter, formatDiaryDate, mainLocation, tripMapPoints, TripMapPoint } from '@okr/content-diary-util';
-import { LocationService } from '@okr/location-data-access';
+import { diaryListUrl, encodeDiaryFilter, formatDiaryDate } from '@okr/content-diary-util';
 import { TripModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { ChangeConfirmation, LeafletMap, MapMarker, Spinner, TextareaInputI18n } from '@okr/shared-ui';
+import { ChangeConfirmation, Spinner, TextareaInputI18n } from '@okr/shared-ui';
 import { RichTextInput } from '@okr/shared-ui-editor';
-import { resourceParams } from '@okr/shared-util-angular';
 
+import { DiaryTripMap } from './diary-trip-map';
 import { DiaryStore } from './diary.store';
 
 /** The editor's empty document; treated as «no notes» so opening the page never marks it dirty. */
@@ -22,27 +20,21 @@ function normaliseNotes(html: string | undefined): string {
   return value === EMPTY_EDITOR ? '' : value;
 }
 
-interface Coordinates { lat: number; lng: number }
-
 /**
  * A travel trip of the diary (spec 1.114 §6): header with span and day count, an inline route map of
- * the trip's located entries (date order) plus its own locations, and the trip notes.
- * Route: `diary/trip/:tripKey`. Leaflet loads inside `okr-leaflet-map`, the rich-text engine through a dynamic
+ * the trip's located entries (date order, `okr-diary-trip-map`) plus its own locations, and the trip notes.
+ * Route: `diary/trip/:tripKey`. Leaflet loads inside `okr-route-map`, the rich-text engine through a dynamic
  * import (Pattern A, `lazy-loading` skill) — neither reaches the eager bundle.
  */
 @Component({
   selector: 'okr-diary-trip-page',
   standalone: true,
   imports: [
-    SvgIconPipe, Spinner, LeafletMap, ChangeConfirmation, RichTextInput,
+    SvgIconPipe, Spinner, DiaryTripMap, ChangeConfirmation, RichTextInput,
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonButton, IonIcon, IonTitle, IonContent,
     IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonNote,
   ],
   providers: [DiaryStore],
-  styles: [`
-    .trip-map { height: 50vh; min-height: 280px; }
-    .trip-map okr-leaflet-map { height: 100%; }
-  `],
   template: `
     <ion-header>
       <ion-toolbar color="secondary">
@@ -77,14 +69,13 @@ interface Coordinates { lat: number; lng: number }
         <ion-card>
           <ion-card-header><ion-card-title>{{ store.i18n.trip_map() }}</ion-card-title></ion-card-header>
           <ion-card-content>
-            @if (points().length > 0) {
-              <div class="trip-map">
-                <okr-leaflet-map [markers]="points()" [route]="true" tiles="osm" (markerClick)="openPoint($event)" />
-              </div>
-            } @else if (pointsLoading()) {
-              <okr-spinner />
-            } @else {
-              <ion-note>{{ store.i18n.trip_no_points() }}</ion-note>
+            <okr-diary-trip-map #tripMap [trip]="trip" [entries]="entries()" (entryClicked)="openEntry($event)" />
+            @if (tripMap.points().length === 0) {
+              @if (store.isLoading() || tripMap.isLoading()) {
+                <okr-spinner />
+              } @else {
+                <ion-note>{{ store.i18n.trip_no_points() }}</ion-note>
+              }
             }
           </ion-card-content>
         </ion-card>
@@ -104,7 +95,6 @@ interface Coordinates { lat: number; lng: number }
 })
 export class DiaryTripPage {
   protected readonly store = inject(DiaryStore);
-  private readonly locationService = inject(LocationService);
 
   // route input — withComponentInputBinding writes undefined when the param is missing
   public readonly tripKey = input<string | undefined>('');
@@ -118,47 +108,7 @@ export class DiaryTripPage {
    * The trip's entries: the store's own trip filter (`initFromRoute('trip.<okey>')`), so the store
    * queries `listByTrip` instead of the year range, and an entry edited from the view modal reloads it.
    */
-  private readonly entries = computed(() => this.store.diaries());
-
-  /** Coordinates of every location the page needs (entries + trip-own), read once per key set. */
-  private readonly coordsResource = resource({
-    params: resourceParams(() => {
-      const keys = new Set<string>();
-      for (const entry of this.entries()) for (const location of entry.locations ?? []) if (location.key) keys.add(location.key);
-      for (const location of this.trip()?.locations ?? []) if (location?.key) keys.add(location.key);
-      return { keys: [...keys].sort() };
-    }),
-    loader: ({ params }) => this.readCoordinates(params.keys),
-  });
-
-  protected readonly pointsLoading = computed(() => this.store.isLoading() || this.coordsResource.isLoading());
-
-  /** the last loaded coordinates — kept while the resource reloads, so the map does not flicker away */
-  private readonly coords = linkedSignal<Map<string, Coordinates> | undefined, Map<string, Coordinates>>({
-    source: () => this.coordsResource.value(),
-    computation: (value, previous) => value ?? previous?.value ?? new Map<string, Coordinates>(),
-  });
-
-  protected readonly points = computed((): TripMapPoint[] => {
-    const coords = this.coords();
-    const entries = this.entries().map(entry => {
-      const mainKey = mainLocation(entry)?.key;
-      const c = mainKey ? coords.get(mainKey) : undefined;
-      // pin detail = date + entry title
-      const title = [formatDiaryDate(entry.date), entry.title].filter(part => !!part).join(' · ');
-      return { date: entry.date, okey: entry.okey, title, lat: c?.lat, lng: c?.lng };
-    });
-    const own = (this.trip()?.locations ?? []).flatMap(location => {
-      const c = location?.key ? coords.get(location.key) : undefined;
-      return c ? [{ lat: c.lat, lng: c.lng, title: location.name1 || location.label || '' }] : [];
-    });
-    // every further keyed location of an entry is an extra pin (not part of the route)
-    const extra = this.entries().flatMap(entry => (entry.locations ?? []).slice(1).flatMap(location => {
-      const c = location.key ? coords.get(location.key) : undefined;
-      return c ? [{ lat: c.lat, lng: c.lng, title: location.name1 || location.label || '', date: entry.date, diaryKey: entry.okey }] : [];
-    }));
-    return tripMapPoints(entries, own, extra);
-  });
+  protected readonly entries = computed(() => this.store.diaries());
 
   protected readonly span = computed(() => {
     const trip = this.trip();
@@ -231,24 +181,8 @@ export class DiaryTripPage {
     this.notes.set(this.savedNotes());
   }
 
-  protected async openPoint(marker: MapMarker): Promise<void> {
-    const diaryKey = (marker as Partial<TripMapPoint>).diaryKey;
-    if (!diaryKey) return;
+  protected async openEntry(diaryKey: string): Promise<void> {
     const diary = this.entries().find(entry => entry.okey === diaryKey);
     if (diary) await this.store.view(diary);
-  }
-
-  /** Bounded like `DiaryStore.coordinatesOf`: a location stream that never emits must not hang the map. */
-  private async readCoordinates(keys: string[]): Promise<Map<string, Coordinates>> {
-    const result = new Map<string, Coordinates>();
-    await Promise.all(keys.map(async key => {
-      const record = await firstValueFrom(this.locationService.read(key).pipe(timeout(5000))).catch(() => undefined);
-      const lat = record?.latitude;
-      const lng = record?.longitude;
-      if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
-        result.set(key, { lat, lng });
-      }
-    }));
-    return result;
   }
 }

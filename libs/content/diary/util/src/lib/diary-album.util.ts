@@ -206,3 +206,23 @@ export function tripMapPoints(
     .map(o => ({ lat: o.lat, lng: o.lng, title: o.title, date: '', diaryKey: '', inRoute: false }));
   return [...dated, ...extras, ...located];
 }
+
+/** A pin of the trip route map; structurally a shared-ui `RoutePin`. `key` is the entry's okey, '' for a trip-own location. */
+export interface TripRoutePin { key: string; lat: number; lng: number; label: string }
+
+/**
+ * The trip route map's data (spec 1.34, like the journal's footprints, spec 1.113 §9.1): the line connects the
+ * route points in date order (consecutive repeats of one place dropped), and every point is a pin. A pin keeps
+ * its entry's okey so a tap opens that entry; a trip-own location carries '' and opens nothing.
+ */
+export function tripRouteMapData(points: TripMapPoint[]): { route: [number, number][]; pins: TripRoutePin[] } {
+  const route: [number, number][] = [];
+  for (const p of points) {
+    if (p.inRoute === false) continue;
+    const last = route[route.length - 1];
+    if (last && last[0] === p.lat && last[1] === p.lng) continue;
+    route.push([p.lat, p.lng]);
+  }
+  const pins = points.map(p => ({ key: p.diaryKey, lat: p.lat, lng: p.lng, label: p.title }));
+  return { route, pins };
+}

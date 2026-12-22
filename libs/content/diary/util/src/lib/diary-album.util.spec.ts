@@ -2,7 +2,7 @@ import { AvatarInfo, TripModel } from '@okr/shared-models';
 import { customLocationAvatar } from './diary-avatar.util';
 import { parseJassDiaryLine } from './diary-jass.util';
 import { describe, expect, it } from 'vitest';
-import { avatarTitle, canApplyDiaryDateRange, decodeDiaryFilter, diaryListUrl, DiaryFilter, diaryAlbumId, diaryFilterLabel, mergeDiaryDateRange, diaryAlbumKeys, encodeDiaryFilter, eventSlug, inDiaryDateRange, trackFilterDates, trackFilterTitle, tripMapPoints } from './diary-album.util';
+import { avatarTitle, canApplyDiaryDateRange, decodeDiaryFilter, diaryListUrl, DiaryFilter, diaryAlbumId, diaryFilterLabel, mergeDiaryDateRange, diaryAlbumKeys, encodeDiaryFilter, eventSlug, inDiaryDateRange, trackFilterDates, trackFilterTitle, tripMapPoints, tripRouteMapData } from './diary-album.util';
 
 describe('diary album utils', () => {
   it('derives sorted, de-duplicated keys', () => {
@@ -251,5 +251,37 @@ describe('track filter («Strecken»)', () => {
     it('is empty without matches', () => {
       expect(trackFilterDates(trips, 'ski', '', '')).toEqual([]);
     });
+  });
+});
+
+describe('tripRouteMapData', () => {
+  it('connects the route points in order and pins every point with its entry key', () => {
+    const data = tripRouteMapData([
+      { lat: 1, lng: 10, title: 'Eins', date: '20240501', diaryKey: 'd1' },
+      { lat: 2, lng: 20, title: 'Zwei', date: '20240502', diaryKey: 'd2' },
+      { lat: 5, lng: 50, title: 'Ausflug', date: '20240502', diaryKey: 'd2', inRoute: false },
+      { lat: 9, lng: 90, title: 'Hotel', date: '', diaryKey: '', inRoute: false },
+    ]);
+    expect(data.route).toEqual([[1, 10], [2, 20]]);
+    expect(data.pins).toEqual([
+      { key: 'd1', lat: 1, lng: 10, label: 'Eins' },
+      { key: 'd2', lat: 2, lng: 20, label: 'Zwei' },
+      { key: 'd2', lat: 5, lng: 50, label: 'Ausflug' },
+      { key: '', lat: 9, lng: 90, label: 'Hotel' },
+    ]);
+  });
+
+  it('drops consecutive stays at the same place from the line', () => {
+    const data = tripRouteMapData([
+      { lat: 1, lng: 10, title: 'A', date: '20240501', diaryKey: 'd1' },
+      { lat: 1, lng: 10, title: 'B', date: '20240502', diaryKey: 'd2' },
+      { lat: 2, lng: 20, title: 'C', date: '20240503', diaryKey: 'd3' },
+    ]);
+    expect(data.route).toEqual([[1, 10], [2, 20]]);
+    expect(data.pins).toHaveLength(3);
+  });
+
+  it('returns nothing for no points', () => {
+    expect(tripRouteMapData([])).toEqual({ route: [], pins: [] });
   });
 });

@@ -18,6 +18,7 @@ import {
   DiaryStateFilter,
 } from '@okr/content-diary-util';
 import { DiaryRangeSelect } from './diary-range-select';
+import { DiaryTripMap } from './diary-trip-map';
 import { DiaryStore } from './diary.store';
 
 import { contextMenuId } from '@okr/shared-util-core';
@@ -29,12 +30,13 @@ const DIARY_STATE_I18N_SCOPE = '@content/diary/feature';
  * state. `listId` is `all` for the year range, or an album filter over all years (spec 1.114 §5):
  * `person.<okey>`, `location.<okey>`, `event.<slug>`, `tag.<tag>` or `trip.<okey>` — so a filtered
  * list is linkable. A date filter from «Alben» has no listId and stays in the store.
+ * Filtered by a travel trip, the list opens with the trip's route map (`okr-diary-trip-map`, spec 1.34).
  */
 @Component({
   selector: 'okr-diary-list',
   standalone: true,
   imports: [
-    NgTemplateOutlet, SvgIconPipe, AvatarPipe, ImgDirective, Spinner, EmptyList, ListFilter, Menu, DiaryRangeSelect,
+    NgTemplateOutlet, SvgIconPipe, AvatarPipe, ImgDirective, Spinner, EmptyList, ListFilter, Menu, DiaryRangeSelect, DiaryTripMap,
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon, IonPopover,
     IonContent, IonList, IonItem, IonLabel, IonNote, IonBadge, IonAvatar, IonAccordionGroup, IonAccordion, IonChip,
   ],
@@ -89,6 +91,9 @@ const DIARY_STATE_I18N_SCOPE = '@content/diary/feature';
     </ion-header>
 
     <ion-content>
+      @if (tripFilter()) {
+        <okr-diary-trip-map [trip]="tripFilter()" [entries]="store.diaries()" (entryClicked)="openEntry($event)" />
+      }
       @if (store.isLoading()) {
         <okr-spinner />
       } @else if (filteredCount() === 0) {
@@ -190,6 +195,11 @@ export class DiaryList {
   protected readonly locationIcon = DIARY_TEXT_LOCATION_ICON;
 
   protected readonly count = computed(() => this.store.diaries().length);
+  /** the travel trip the list is filtered by, if any — it gets the route map on top */
+  protected readonly tripFilter = computed(() => {
+    const filter = this.store.filter();
+    return filter?.kind === 'trip' ? this.store.travelTrips().find(t => t.okey === filter.key) : undefined;
+  });
   protected readonly filteredCount = computed(() => this.store.filteredDiaries().length);
   protected readonly popupId = contextMenuId('c_diaries');
   protected readonly isWide = computed(() => isWideDiaryRange(this.store.selectedRange()));
@@ -220,6 +230,11 @@ export class DiaryList {
     category.items = (['final', 'draft', 'placeholder'] as const).map(name => new CategoryItemModel(name, ''));
     return category;
   });
+
+  protected async openEntry(diaryKey: string): Promise<void> {
+    const diary = this.store.diaries().find(d => d.okey === diaryKey);
+    if (diary) await this.store.view(diary);
+  }
 
   protected formatDate(date: string): string {
     return formatDiaryDateShort(date, this.store.lang());
