@@ -321,5 +321,17 @@
     "doneOne": "{name} saved and linked to this day.",
     "linked": "{name} linked to {count} days.",
     "linkedOne": "{name} linked to this day."
+  },
+  "archive": {
+    "yearHeader": "Export archive to Drive",
+    "yearPlaceholder": "Year, for example 2024",
+    "yearInvalid": "Enter a year between 1930 and the current year.",
+    "checking": "Checking {year} …",
+    "exporting": "Exporting {year} …",
+    "dryRun": "{year}: {written} day notes will be written to Drive, {created} of them new. {unchanged} are already up to date, {skipped} will be skipped. Export now?",
+    "nothing": "{year}: all day notes in Drive are already up to date ({unchanged}), {skipped} will be skipped.",
+    "doneHeader": "Export finished",
+    "done": "{year}: {written} day notes written, {created} of them new. {unchanged} were already up to date, {skipped} were skipped.",
+    "failed": "The export did not work. Please try again later."
   }
 }

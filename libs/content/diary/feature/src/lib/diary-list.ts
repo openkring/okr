@@ -259,6 +259,7 @@ export class DiaryList {
       case 'add': await this.store.add(); break;
       case 'albums': await this.store.openAlbums(); break;
       case 'toggleMonthGroups': this.store.toggleGroupByMonth(); break;
+      case 'exportArchive': await this.store.exportArchive(); break;
       case undefined: case null: break;
       default: this.alertService.error(`DiaryList.onPopoverDismiss: unknown method ${$event.detail.data}`);
     }

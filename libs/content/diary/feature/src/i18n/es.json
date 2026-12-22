@@ -321,5 +321,17 @@
     "doneOne": "{name} guardado y vinculado a este día.",
     "linked": "{name} vinculado a {count} días.",
     "linkedOne": "{name} vinculado a este día."
+  },
+  "archive": {
+    "yearHeader": "Exportar el archivo a Drive",
+    "yearPlaceholder": "Año, por ejemplo 2024",
+    "yearInvalid": "Escribe un año entre 1930 y el año actual.",
+    "checking": "Estoy comprobando {year} …",
+    "exporting": "Estoy exportando {year} …",
+    "dryRun": "{year}: se escribirán {written} notas del día en Drive, {created} de ellas nuevas. {unchanged} ya están al día, {skipped} se omitirán. ¿Exportar ahora?",
+    "nothing": "{year}: todas las notas del día en Drive ya están al día ({unchanged}), {skipped} se omitirán.",
+    "doneHeader": "Exportación terminada",
+    "done": "{year}: {written} notas del día escritas, {created} de ellas nuevas. {unchanged} ya estaban al día, {skipped} se omitieron.",
+    "failed": "La exportación no ha funcionado. Vuelve a intentarlo más tarde."
   }
 }

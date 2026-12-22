@@ -7,8 +7,9 @@ import { catchError, firstValueFrom, map, of, switchMap, take, timeout } from 'r
 import type { DiaryLocationPick, DiaryNeighbours } from '@okr/content-diary-ui';
 import { TrackService } from '@okr/mobility-tracker-data-access';
 import { TrackPoint } from '@okr/mobility-tracker-util';
-import { DiaryAlbumService, DiaryMediaService, DiaryService, DiaryWeatherService } from '@okr/content-diary-data-access';
+import { DiaryAlbumService, DiaryArchiveService, DiaryMediaService, DiaryService, DiaryWeatherService } from '@okr/content-diary-data-access';
 import {
+  addDiaryBacklogResults, diaryBacklogParams, DiaryBacklogResult, EMPTY_DIARY_BACKLOG_RESULT, parseDiaryExportYear,
   DIARY_FIRST_YEAR, DIARY_I18N_KEYS, DiarySectionRoute, DiaryTrackCard, DiaryTrackChange, toDiaryTrackCards, customLocationAvatar, locationAvatar, mainLocation, DiaryFilter, DiaryMediaResult, DiaryRange, DiaryStateFilter, albumKey, albumRefOf,
   buildDiaryRangeTree, decodeDiaryFilter, diaryFilterLabel, diaryListUrl, diaryRangeOfYear, diaryStateMatches, encodeDiaryFilter,
   diaryTrackModeLabel, formatDiaryDate, getDiaryIndex, groupDiariesByMonth, hasDiaryWeather, inDiaryDateRange, newDiary, trackFilterDates, trackFilterTitle,
@@ -90,6 +91,7 @@ export const DiaryStore = signalStore(
     albumService: inject(DiaryAlbumService),
     navController: inject(NavController),
     weatherService: inject(DiaryWeatherService),
+    archiveService: inject(DiaryArchiveService),
     mediaService: inject(DiaryMediaService),
     locationService: inject(LocationService),
     placeSearchService: inject(PlaceSearchService),
@@ -785,6 +787,50 @@ export const DiaryStore = signalStore(
           ? handed
           : { ...decoded, title: '', from: '', to: '' };
         patchState(store, { filter });
+      },
+
+      /**
+       * «Archiv nach Drive exportieren» (spec 1.34 «Drive-Export», admin row of `c-diary`): asks for a year, runs
+       * `exportDiaryBacklog` as a dry run, shows its counts and, once confirmed, exports the year. A call stops at
+       * the server's time limit with a `nextDate`; both runs resume from there until the year is through.
+       * Only the archive owner may call it — the server refuses everybody else.
+       */
+      async exportArchive(): Promise<void> {
+        const currentYear = new Date().getFullYear();
+        const value = await store.alertService.okrPrompt(store.i18n.archive_year_header(), store.i18n.archive_year_placeholder(), String(currentYear));
+        if (value === undefined) return;
+        const year = parseDiaryExportYear(value, currentYear);
+        if (year === undefined) { void store.alertService.showToast(store.i18n.archive_year_invalid()); return; }
+        const params = (result: DiaryBacklogResult) => diaryBacklogParams(year, result);
+        const runYear = async (dryRun: boolean, message: string): Promise<DiaryBacklogResult> => {
+          const loading = await store.loadingController.create({ message: fill(message, { year: String(year) }) });
+          await loading.present();
+          try {
+            let total = EMPTY_DIARY_BACKLOG_RESULT;
+            let fromDate: string | undefined;
+            do {
+              const part = await store.archiveService.exportBacklog(fromDate ? { year, dryRun, fromDate } : { year, dryRun });
+              total = addDiaryBacklogResults(total, part);
+              fromDate = part.nextDate;
+            } while (fromDate);
+            return total;
+          } finally {
+            await loading.dismiss();
+          }
+        };
+        try {
+          const dry = await runYear(true, store.i18n.archive_checking());
+          if (dry.written === 0) {
+            await store.alertService.notify(store.i18n.archive_year_header(), fill(store.i18n.archive_nothing(), params(dry)));
+            return;
+          }
+          if (!await store.alertService.confirm(fill(store.i18n.archive_dry_run(), params(dry)), true)) return;
+          const done = await runYear(false, store.i18n.archive_exporting());
+          await store.alertService.notify(store.i18n.archive_done_header(), fill(store.i18n.archive_done(), params(done)));
+        } catch (ex) {
+          console.error('DiaryStore.exportArchive', ex);
+          void store.alertService.showToast(store.i18n.archive_failed());
+        }
       },
 
       /** «Alben» (spec 1.114 §4): pick an album, trip, tag or date range and filter the list by it. */

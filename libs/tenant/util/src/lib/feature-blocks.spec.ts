@@ -54,7 +54,6 @@ describe('FEATURE_BLOCKS Wartung rows (1.101 phase 2)', () => {
     ['c-pages', 'maint-divider-content', 'contentAdmin', 'page-integrity', 'navigate', 'contentAdmin'],
     ['c-documents', 'maint-divider', 'admin', 'document-orphans', 'navigate', 'admin'],
     ['c-trips', 'maint-divider', 'admin', 'trip-kiosk', 'navigate', 'admin'],
-    ['c-diary', 'maint-divider', 'admin', 'diary-import', 'navigate', 'admin'],
   ];
 
   it.each(cases)('%s ends with %s then %s', (ctx, divider, dividerRole, row, action, rowRole) => {
@@ -63,6 +62,16 @@ describe('FEATURE_BLOCKS Wartung rows (1.101 phase 2)', () => {
     expect(tail.map(c => c.name)).toEqual([divider, row]);
     expect(tail[0]).toMatchObject({ action: 'divider', url: '', roleNeeded: dividerRole });
     expect(tail[1]).toMatchObject({ action, roleNeeded: rowRole });
+  });
+
+  it('c-diary ends with the divider, the place/person repair page and the Drive export, all admin', () => {
+    const tail = (findContext('c-diary')?.children ?? []).slice(-3);
+    expect(tail.map(c => c.name)).toEqual(['maint-divider', 'diary-import', 'diary-export-archive']);
+    expect(tail[0]).toMatchObject({ action: 'divider', url: '', roleNeeded: 'admin' });
+    expect(tail.slice(1).map(c => [c.url, c.action, c.roleNeeded])).toEqual([
+      ['/diary/import', 'navigate', 'admin'],
+      ['exportArchive', 'call', 'admin'],
+    ]);
   });
 
   it('c-persons ends with the divider, the favourite-address check and the Bexio contacts page, all admin', () => {

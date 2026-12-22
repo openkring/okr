@@ -321,5 +321,17 @@
     "doneOne": "{name} gespeichert und mit diesem Tag verknüpft.",
     "linked": "{name} mit {count} Tagen verknüpft.",
     "linkedOne": "{name} mit diesem Tag verknüpft."
+  },
+  "archive": {
+    "yearHeader": "Archiv nach Drive exportieren",
+    "yearPlaceholder": "Jahr, zum Beispiel 2024",
+    "yearInvalid": "Gib ein Jahr zwischen 1930 und dem laufenden Jahr ein.",
+    "checking": "Ich prüfe {year} …",
+    "exporting": "Ich exportiere {year} …",
+    "dryRun": "{year}: {written} Tagesnotizen werden in Drive geschrieben, davon {created} neu. {unchanged} sind schon aktuell, {skipped} werden übersprungen. Jetzt exportieren?",
+    "nothing": "{year}: Alle Tagesnotizen sind in Drive schon aktuell ({unchanged}), {skipped} werden übersprungen.",
+    "doneHeader": "Export fertig",
+    "done": "{year}: {written} Tagesnotizen geschrieben, davon {created} neu. {unchanged} waren schon aktuell, {skipped} wurden übersprungen.",
+    "failed": "Der Export hat nicht geklappt. Versuch es später noch einmal."
   }
 }

@@ -3730,6 +3730,8 @@ const diary: FeatureBlock = {
       { key: 'diary-month-groups', name: 'diary-month-groups', url: 'toggleMonthGroups', action: 'toggle', roleNeeded: 'registered', icon: 'calendar', iconAlt: 'list', label: '@item.diary-month-groups', labelAlt: '@item.diary-month-groups-off' },
       { key: 'maint-divider', name: 'maint-divider', url: '', action: 'divider', roleNeeded: 'admin', icon: 'help-circle', label: '@item.maint-divider' },
       { key: 'diary-import', name: 'diary-import', url: '/diary/import', action: 'navigate', roleNeeded: 'admin', icon: 'download', label: '@item.diary-import' },
+      // spec 1.34 «Drive-Export»: the year-by-year backlog run (`exportDiaryBacklog`, owner-only on the server)
+      { key: 'diary-export-archive', name: 'diary-export-archive', url: 'exportArchive', action: 'call', roleNeeded: 'admin', icon: 'upload', label: '@item.diary-export-archive' },
     ] },
   ],
 };
