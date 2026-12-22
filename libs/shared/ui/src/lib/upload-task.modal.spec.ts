@@ -36,6 +36,7 @@ vi.mock('@okr/shared-config', () => ({
   }),
 }));
 vi.mock('@sentry/angular', () => ({ captureMessage: vi.fn() }));
+import { captureMessage } from '@sentry/angular';
 vi.mock('firebase/storage', () => ({ getDownloadURL: vi.fn() }));
 
 import { UploadTaskModal } from './upload-task.modal';
@@ -129,7 +130,28 @@ describe('UploadTaskModal', () => {
     expect(tasks[0].cancel).not.toHaveBeenCalled();
     expect(dismiss).toHaveBeenCalledTimes(1);
     expect(dismiss).toHaveBeenCalledWith(['t/f1.jpg', 't/f2.jpg', undefined], 'confirm');
+    const before = cmp.uploadStates()[2];
+    vi.mocked(captureMessage).mockClear();
     tasks[2].fail('storage/canceled');
+    await flush();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(captureMessage).not.toHaveBeenCalled();
+    expect(cmp.uploadStates()[2]).toBe(before);
+  });
+
+  it('a backdrop / Escape / back dismissal runs the cancel path and closes once with the finished urls', async () => {
+    const { cmp, dismiss } = setup(2);
+    tasks[0].succeed();
+    tasks[1].progress(10, 200);
+    await flush();
+    expect(await cmp.canDismiss(undefined, 'backdrop')).toBe(false);
+    await flush();
+    expect(tasks[1].cancel).toHaveBeenCalled();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(dismiss).toHaveBeenCalledWith(['t/f1.jpg', undefined], 'confirm');
+    // the modal's own dismissal is let through; a second attempt does not dismiss again
+    expect(await cmp.canDismiss(['t/f1.jpg', undefined], 'confirm')).toBe(true);
+    expect(await cmp.canDismiss(undefined, undefined)).toBe(false);
     await flush();
     expect(dismiss).toHaveBeenCalledTimes(1);
   });

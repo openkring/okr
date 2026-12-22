@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import {
   IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonProgressBar, ModalController
 } from '@ionic/angular';
@@ -128,6 +128,17 @@ interface UploadState {
 })
 export class UploadTaskModal implements OnInit {
   private readonly modalController = inject(ModalController);
+  private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
+
+  public constructor() {
+    // Every close path must go through finish(): backdrop click, Escape and the Android back button
+    // dismiss the modal with role 'backdrop' / undefined, which would drop the finished files and
+    // leave the running tasks uploading. Guard the own ion-modal once it is in the DOM.
+    afterNextRender(() => {
+      const modal = this.elementRef?.nativeElement.closest('ion-modal');
+      if (modal) modal.canDismiss = this.canDismiss;
+    });
+  }
 
   // inputs
   public uploads = input.required<UploadEntry[]>();
@@ -294,6 +305,17 @@ export class UploadTaskModal implements OnInit {
   public async cancel(): Promise<void> {
     await this.finish();
   }
+
+  /**
+   * `canDismiss` of the own ion-modal: only the modal's own result (role 'confirm', after finish())
+   * may close it. Any other attempt runs the cancel path instead, which then closes the modal with
+   * the finished files. Not awaited: Ionic holds its dismiss lock until this returns.
+   */
+  public readonly canDismiss = async (_data?: unknown, role?: string): Promise<boolean> => {
+    if (this.dismissed && role === 'confirm') return true;
+    void this.cancel();
+    return false;
+  };
 
   /** Hand the urls back exactly once, cancelling whatever is still running or waiting. */
   private async finish(): Promise<void> {
