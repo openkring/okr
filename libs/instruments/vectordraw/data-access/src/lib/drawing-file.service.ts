@@ -5,7 +5,6 @@ import { UploadService } from '@okr/avatar-data-access';
 import { buildDocumentModel, getDocumentIndex } from '@okr/content-document-util';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { I18nService } from '@okr/shared-i18n';
 import {
   DocumentCollection, DocumentModel, DocumentModelName, DocumentRendering, DrawingCollection, DrawingModel,
   FolderCollection, FolderModel, UserModel,
@@ -26,11 +25,25 @@ export const RESTORED_FROM_PREFIX = 'restoredFrom:';
 const RENDERING_GENERATOR = 'okr-vectordraw';
 const MAX_CHAIN = 5000;
 
+/**
+ * Message (an i18n key, translate it in the UI) when the drawings folder is missing and the caller may not
+ * create it: only a content manager can (folders rule); the seed script creates it for every tenant.
+ */
+export const DRAWINGS_FOLDER_MISSING = PFX + 'folder.missing';
+
 export interface SaveVersionOptions {
   /** okey of the version this save restores; recorded as `notes: 'restoredFrom:<key>'`. */
   restoredFrom?: string;
-  /** the editor: author of the version document, `updatedBy` on the drawing. */
-  currentUser?: UserModel;
+}
+
+/** Key of the tenant's drawings folder: fixed, so it is read by key and never found by a name a member could copy. */
+export function drawingsFolderKey(tenantId: string): string {
+  return `${tenantId}-${DRAWINGS_FOLDER_NAME}`;
+}
+
+/** Storage path prefix of every version file of one drawing (`<prefix><ISO>.okrdraw.json|.svg|.png`). */
+export function drawingVersionPathPrefix(tenantId: string, drawingKey: string): string {
+  return `tenant/${tenantId}/${DocumentModelName}/${drawingKey}-`;
 }
 
 /**
@@ -44,10 +57,6 @@ export class DrawingFileService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
   private readonly uploadService = inject(UploadService);
-  private readonly i18n = inject(I18nService).translateAll({
-    upload_title: PFX + 'version.upload',
-  });
-
   /** tenantId → folder key; the promise is memoised so concurrent first calls create one folder. */
   private readonly folderKeys = new Map<string, Promise<string>>();
   /** documentKey → canonical payload. A version file never changes, so this never goes stale. */
@@ -55,9 +64,10 @@ export class DrawingFileService {
 
   /*-------------------------- FOLDER --------------------------------*/
   /**
-   * The key of the tenant's `drawings` folder, created on first use. Found by name + tenant (not a
-   * generated key), so another device finds the same folder; if two devices did create one at the same
-   * moment, every device settles on the smallest key.
+   * The key of the tenant's `drawings` folder (`<tenantId>-drawings`), created on first use (content managers
+   * only; owner decision: `membersMayUpload`, so members with edit rights can save versions). Read by its fixed
+   * key, so every device uses the same folder and a folder a member merely NAMED «drawings» is never picked up.
+   * A folder under that key that a member owns (ownerKey set) is refused rather than used.
    */
   public ensureDrawingsFolder(tenantId: string): Promise<string> {
     let pending = this.folderKeys.get(tenantId);
@@ -71,20 +81,31 @@ export class DrawingFileService {
   }
 
   private async findOrCreateFolder(tenantId: string): Promise<string> {
-    // strict: «could not read» must not look like «no folder» — that would create a duplicate
-    const found = await this.firestoreService.getDataOnceStrict<FolderModel>(FolderCollection, [
-      { key: 'isArchived', operator: '==', value: false },
-      { key: 'tenants', operator: 'array-contains', value: tenantId },
-      { key: 'name', operator: '==', value: DRAWINGS_FOLDER_NAME },
-    ]);
-    if (found.length > 0) return found.map((f) => f.okey).sort()[0];
+    const key = drawingsFolderKey(tenantId);
+    // strict: «could not read» must not look like «no folder»
+    const existing = await this.firestoreService.readObjectStrict<FolderModel>(`${FolderCollection}/${key}`);
+    if (existing) return this.checkedFolder(key, existing);
 
     const folder = new FolderModel(tenantId);
+    folder.okey = key;
     folder.name = DRAWINGS_FOLDER_NAME;
     folder.title = DRAWINGS_FOLDER_NAME;
+    folder.membersMayUpload = true;
     folder.index = addIndexElement('', 'n', DRAWINGS_FOLDER_NAME);
-    const key = await this.firestoreService.createModel<FolderModel>(FolderCollection, folder, undefined, undefined, undefined, true);
-    if (!key) throw new Error(`DrawingFileService: the ${DRAWINGS_FOLDER_NAME} folder of ${tenantId} could not be created.`);
+    // a caller-chosen key: createModel refuses (undefined) when the folder exists already or the rules deny it
+    const created = await this.firestoreService.createModel<FolderModel>(FolderCollection, folder, undefined, undefined, undefined, true);
+    if (created) return created;
+    // another device was faster: use its folder
+    const raced = await this.firestoreService.readObjectStrict<FolderModel>(`${FolderCollection}/${key}`);
+    if (raced) return this.checkedFolder(key, raced);
+    // denied: the caller is no content manager
+    throw new Error(DRAWINGS_FOLDER_MISSING);
+  }
+
+  private checkedFolder(key: string, folder: FolderModel): string {
+    if (folder.name !== DRAWINGS_FOLDER_NAME || (folder.ownerKey ?? '') !== '') {
+      throw new Error(`DrawingFileService: folders/${key} is not the drawings folder (name ${folder.name}, owner ${folder.ownerKey}).`);
+    }
     return key;
   }
 
@@ -96,22 +117,31 @@ export class DrawingFileService {
    * The previous version is the one the drawing points at INSIDE the transaction (a server read), not the
    * one the editor opened: two saves (two devices, two tabs) then chain one after the other.
    * Unchanged content (same payload as the current version, `meta` ignored) writes nothing.
+   * Files are uploaded without the upload modal; when anything after the upload fails, they are removed again.
    * @param svg the plain SVG of the canvas; the native document is embedded here
+   * @param currentUser the editor — required: the rules demand `authorKey` == the caller's personKey on a
+   *        member's document, and it is `updatedBy` on the drawing
    * @returns the key of the new current version, or the current key when nothing changed
    */
-  public async saveVersion(drawing: DrawingModel, content: DrawingDocument, svg: string, png: Blob, opts: SaveVersionOptions = {}): Promise<string> {
+  public async saveVersion(
+    drawing: DrawingModel, content: DrawingDocument, svg: string, png: Blob, currentUser: UserModel, opts: SaveVersionOptions = {},
+  ): Promise<string> {
     const tenantId = this.env.tenantId;
     const payload = drawingPayload(content);
 
     // a server read (readModelOnce), not firstValueFrom(readModel()) — that replays a cached snapshot
     const stored = await this.firestoreService.readModelOnce<DrawingModel>(DrawingCollection, drawing.okey);
+    if (!stored && !drawing.documentKey) {
+      // nothing to attach a version to: fail before anything is uploaded
+      throw new Error(`DrawingFileService.saveVersion: drawing ${drawing.okey} does not exist.`);
+    }
     const currentKey = stored?.documentKey ?? drawing.documentKey;
     if (currentKey && await this.payloadOf(currentKey) === payload) return currentKey;
 
     const folderKey = await this.ensureDrawingsFolder(tenantId);
     const savedAt = new Date().toISOString();
     const fileContent: DrawingDocument = { ...this.withoutMeta(content), meta: { drawingKey: drawing.okey, savedAt } };
-    const basePath = `tenant/${tenantId}/${DocumentModelName}/${drawing.okey}-${savedAt.replace(/[:.]/g, '-')}`;
+    const basePath = drawingVersionPathPrefix(tenantId, drawing.okey) + savedAt.replace(/[:.]/g, '-');
     const jsonPath = basePath + DRAWING_FILE_EXTENSION;
     const svgPath = basePath + '.svg';
     const pngPath = basePath + '.png';
@@ -120,32 +150,35 @@ export class DrawingFileService {
     const svgFile = new File([toSvgWithMetadata(svg, this.withoutMeta(content))], baseName + '.svg', { type: 'image/svg+xml' });
     const pngFile = new File([png], baseName + '.png', { type: 'image/png' });
 
-    const urls = await this.uploadService.uploadFiles([
-      { file: jsonFile, fullPath: jsonPath },
-      { file: svgFile, fullPath: svgPath },
-      { file: pngFile, fullPath: pngPath },
-    ], this.i18n.upload_title());
-    if (!urls || urls.length !== 3 || urls.some((u) => !u)) {
-      throw new Error(`DrawingFileService.saveVersion(${drawing.okey}): the upload failed.`);
+    try {
+      const urls = await this.uploadService.uploadFilesQuietly([
+        { file: jsonFile, fullPath: jsonPath },
+        { file: svgFile, fullPath: svgPath },
+        { file: pngFile, fullPath: pngPath },
+      ]);
+
+      const version = await buildDocumentModel(jsonFile, tenantId, jsonPath, urls[0], currentUser);
+      version.type = DRAWING_DOCUMENT_TYPE;
+      version.title = drawing.name;
+      version.altText = drawing.name;
+      version.folderKeys = [folderKey];
+      version.version = savedAt;
+      version.isArchived = false;
+      version.renderings = [
+        this.rendering('svg', svgPath, svgFile),
+        this.rendering('png', pngPath, pngFile),
+      ];
+      if (opts.restoredFrom) version.notes = RESTORED_FROM_PREFIX + opts.restoredFrom;
+      version.index = getDocumentIndex(version);
+
+      const newKey = await this.commitVersion(drawing.okey, version, savedAt, currentUser.personKey ?? '');
+      this.payloads.set(newKey, payload);
+      return newKey;
+    } catch (ex) {
+      // no document points at these files (a failed commit writes nothing): remove them, also after a partial upload
+      await this.uploadService.deleteFilesQuietly([jsonPath, svgPath, pngPath]);
+      throw ex;
     }
-
-    const version = await buildDocumentModel(jsonFile, tenantId, jsonPath, urls[0] as string, opts.currentUser);
-    version.type = DRAWING_DOCUMENT_TYPE;
-    version.title = drawing.name;
-    version.altText = drawing.name;
-    version.folderKeys = [folderKey];
-    version.version = savedAt;
-    version.isArchived = false;
-    version.renderings = [
-      this.rendering('svg', svgPath, svgFile),
-      this.rendering('png', pngPath, pngFile),
-    ];
-    if (opts.restoredFrom) version.notes = RESTORED_FROM_PREFIX + opts.restoredFrom;
-    version.index = getDocumentIndex(version);
-
-    const newKey = await this.commitVersion(drawing.okey, version, savedAt, opts.currentUser?.personKey ?? '');
-    this.payloads.set(newKey, payload);
-    return newKey;
   }
 
   /**
@@ -164,11 +197,19 @@ export class DrawingFileService {
       const drawingSnap = await tx.get(drawingRef);
       if (!drawingSnap.exists()) throw new Error(`DrawingFileService.saveVersion: drawing ${drawingKey} does not exist.`);
       const current = drawingSnap.data() as Partial<DrawingModel>;
-      const priorKey = current.documentKey ?? '';
+      const pointedKey = current.documentKey ?? '';
       // the okey is the hash of a file that carries this drawing's key and the save time: never taken
       if ((await tx.get(newRef)).exists()) throw new Error(`DrawingFileService.saveVersion: version ${newKey} exists already.`);
-      const priorRef = priorKey ? doc(db, `${DocumentCollection}/${priorKey}`) : undefined;
-      const priorSnap = priorRef ? await tx.get(priorRef) : undefined;
+      const pointedRef = pointedKey ? doc(db, `${DocumentCollection}/${pointedKey}`) : undefined;
+      const pointedSnap = pointedRef ? await tx.get(pointedRef) : undefined;
+      const pointed = pointedSnap?.exists() ? (pointedSnap.data() as Partial<DocumentModel>) : undefined;
+      // link and archive only a version of THIS drawing: the pointer is writable by every editor, and must not
+      // let a save archive (hide) an arbitrary document of the tenant
+      const isOwnVersion = !!pointed && this.isVersionOf(pointed, tenantId, drawingKey);
+      if (pointedKey && !isOwnVersion) {
+        console.warn(`DrawingFileService.saveVersion(${drawingKey}): docs/${pointedKey} is not a version of this drawing — not linked, not archived.`);
+      }
+      const priorKey = isOwnVersion ? pointedKey : '';
 
       const data: Partial<DocumentModel> = { ...version, priorVersionKey: priorKey };
       delete data.okey;   // the document id, never stored
@@ -179,12 +220,16 @@ export class DrawingFileService {
         updatedAt: savedAt,
         updatedBy: personKey,
       });
-      if (priorRef && priorSnap?.exists()) {
-        const archive = getDeletePatch((priorSnap.data() as Partial<DocumentModel>).tenants, tenantId);
-        if (Object.keys(archive).length > 0) tx.update(priorRef, archive);
+      if (pointedRef && pointed && isOwnVersion) {
+        const archive = getDeletePatch(pointed.tenants, tenantId);
+        if (Object.keys(archive).length > 0) tx.update(pointedRef, archive);
       }
     });
     return newKey;
+  }
+
+  private isVersionOf(document: Partial<DocumentModel>, tenantId: string, drawingKey: string): boolean {
+    return document.type === DRAWING_DOCUMENT_TYPE && (document.fullPath ?? '').startsWith(drawingVersionPathPrefix(tenantId, drawingKey));
   }
 
   private rendering(format: string, fullPath: string, file: File): DocumentRendering {

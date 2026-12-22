@@ -11,7 +11,7 @@
     "conf": "Le dessin a été supprimé.",
     "error": "Le dessin n'a pas pu être supprimé."
   },
-  "version": {
-    "upload": "Enregistrement du dessin"
+  "folder": {
+    "missing": "Le dossier des dessins n'existe pas encore. Demande à une personne qui gère les contenus de le créer, puis tu pourras enregistrer."
   }
 }

@@ -11,7 +11,7 @@
     "conf": "The drawing was deleted.",
     "error": "The drawing could not be deleted."
   },
-  "version": {
-    "upload": "Saving the drawing"
+  "folder": {
+    "missing": "The drawings folder does not exist yet. Please ask a content manager to create it, then you can save."
   }
 }

@@ -11,10 +11,11 @@ vi.mock('@okr/shared-i18n', () => ({ I18nService: class {} }));
 vi.mock('@okr/avatar-data-access', () => ({ UploadService: class {} }));
 vi.mock('@okr/content-document-util', () => ({
   // stand-in for the SHA-256 of the file content: equal content → equal key, as in production
-  buildDocumentModel: async (file: File, tenantId: string, fullPath: string, url: string) => {
+  buildDocumentModel: async (file: File, tenantId: string, fullPath: string, url: string, currentUser?: { personKey: string }) => {
     const hash = 'h' + simpleHash(await readText(file));
     return {
       okey: hash, hash, fullPath, url, title: file.name, mimeType: file.type, size: file.size, source: 'storage',
+      authorKey: currentUser?.personKey ?? '',
       tenants: [tenantId], isArchived: false, folderKeys: [], renderings: [], priorVersionKey: '', type: '',
     };
   },
@@ -42,10 +43,10 @@ import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { UploadService } from '@okr/avatar-data-access';
-import { DocumentModel, DrawingModel, FolderModel } from '@okr/shared-models';
+import { DocumentModel, DrawingModel, FolderModel, UserModel } from '@okr/shared-models';
 import { createEmptyDrawingDocument, DrawingDocument } from '@okr/instruments-vectordraw-util';
 
-import { DrawingFileService } from './drawing-file.service';
+import { DRAWINGS_FOLDER_MISSING, DrawingFileService } from './drawing-file.service';
 
 type Data = Record<string, unknown>;
 
@@ -54,7 +55,9 @@ function makeWorld() {
   const db: Record<string, Data> = {};
   const files: Record<string, string> = {};   // download url → file text
   const events: string[] = [];
-  let folderSeq = 0;
+  const deleted: string[] = [];
+  /** runs during the upload, i.e. between the pre-read and the transaction */
+  const hooks: { onUpload?: () => void } = {};
 
   const fs = {
     firestore: {},
@@ -62,14 +65,12 @@ function makeWorld() {
       const d = db[`${coll}/${key}`];
       return d ? { ...d, okey: key } : undefined;
     }),
-    getDataOnceStrict: vi.fn(async (coll: string, q: { key: string; operator: string; value: unknown }[]) => {
-      return Object.entries(db)
-        .filter(([path]) => path.startsWith(coll + '/'))
-        .filter(([, d]) => q.every((c) => (c.operator === 'array-contains' ? (d[c.key] as unknown[]).includes(c.value) : d[c.key] === c.value)))
-        .map(([path, d]) => ({ ...d, okey: path.split('/')[1] }));
-    }),
+    readObjectStrict: vi.fn(async (path: string): Promise<Data | null> => db[path] ?? null),
+    // as FirestoreService.createModel with a caller-chosen key: refuses (undefined) when the doc exists
     createModel: vi.fn(async (coll: string, model: Data) => {
-      const key = (model['okey'] as string) || `folder${++folderSeq}`;
+      const key = model['okey'] as string;
+      if (!key) throw new Error('test: the folder must be created with a fixed key');
+      if (`${coll}/${key}` in db) return undefined;
       const rest = { ...model };
       delete rest['okey'];
       db[`${coll}/${key}`] = rest;
@@ -90,13 +91,18 @@ function makeWorld() {
     }),
   };
   const upload = {
-    uploadFiles: vi.fn(async (entries: { file: File; fullPath: string }[]) => {
+    uploadFiles: vi.fn(),   // the modal path: must never be used for a version
+    uploadFilesQuietly: vi.fn(async (entries: { file: File; fullPath: string }[]) => {
       events.push(`upload ${entries.map((e) => e.fullPath.split('.').slice(1).join('.')).join('+')}`);
+      hooks.onUpload?.();
       return Promise.all(entries.map(async (e) => {
         const url = `https://storage/${e.fullPath}`;
         files[url] = await readText(e.file);
         return url;
       }));
+    }),
+    deleteFilesQuietly: vi.fn(async (paths: string[]) => {
+      deleted.push(...paths);
     }),
   };
   const i18n = { translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])) };
@@ -108,7 +114,7 @@ function makeWorld() {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (
     url in files ? { ok: true, json: async () => JSON.parse(files[url]) } : { ok: false, status: 404, json: async () => ({}) }
   )));
-  return { db, files, events, fs, upload, newService };
+  return { db, files, events, deleted, hooks, fs, upload, newService };
 }
 
 type World = ReturnType<typeof makeWorld>;
@@ -123,13 +129,18 @@ function drawing(key: string, documentKey = ''): DrawingModel {
   return Object.assign(new DrawingModel('scs'), { okey: key, name: `Plan ${key}`, documentKey });
 }
 
-/** Seeds a stored version (doc + file) and returns its key. */
+/** Seeds a stored version of drawing d1 (doc + file) and returns its key. */
 function seedVersion(w: World, key: string, doc: DrawingDocument, extra: Data = {}): string {
-  const url = `https://storage/tenant/scs/document/${key}.okrdraw.json`;
+  const fullPath = `tenant/scs/document/d1-${key}.okrdraw.json`;
+  const url = `https://storage/${fullPath}`;
   w.files[url] = JSON.stringify(doc);
-  w.db[`docs/${key}`] = { tenants: ['scs'], isArchived: false, url, priorVersionKey: '', folderKeys: ['folder0'], ...extra };
+  w.db[`docs/${key}`] = {
+    tenants: ['scs'], isArchived: false, url, fullPath, type: 'drawing', priorVersionKey: '', folderKeys: ['scs-drawings'], ...extra,
+  };
   return key;
 }
+
+const EDITOR = { okey: 'u7', personKey: 'p7' } as UserModel;
 
 function seedDrawing(w: World, d: DrawingModel, versionCount = 1): void {
   const rest: Data = { ...d, versionCount };
@@ -151,7 +162,7 @@ describe('DrawingFileService.saveVersion', () => {
     seedDrawing(w, drawing('d1', 'v1'));
     const service = w.newService();
 
-    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG);
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
 
     const writes = w.events.filter((e) => !e.startsWith('create folders/'));
     expect(writes).toEqual([
@@ -169,7 +180,7 @@ describe('DrawingFileService.saveVersion', () => {
     seedDrawing(w, drawing('d1', 'v1'));
     const service = w.newService();
 
-    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG);
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
 
     expect(key).toBe('v1');
     expect(w.upload.uploadFiles).not.toHaveBeenCalled();
@@ -183,7 +194,7 @@ describe('DrawingFileService.saveVersion', () => {
     const service = w.newService();
 
     // the editor still holds the drawing as it was when opened (documentKey 'v1')
-    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG);
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
 
     expect(w.db[`docs/${key}`]['priorVersionKey']).toBe('v2');
     expect(w.db['docs/v2']['isArchived']).toBe(true);
@@ -196,8 +207,8 @@ describe('DrawingFileService.saveVersion', () => {
     seedDrawing(w, drawing('d1', 'v1'));
     const service = w.newService();
 
-    const a = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'a' }]), SVG, PNG);
-    const b = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'b' }]), SVG, PNG);
+    const a = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'a' }]), SVG, PNG, EDITOR);
+    const b = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'b' }]), SVG, PNG, EDITOR);
 
     expect(w.db[`docs/${a}`]['priorVersionKey']).toBe('v1');
     expect(w.db[`docs/${b}`]['priorVersionKey']).toBe(a);
@@ -205,40 +216,59 @@ describe('DrawingFileService.saveVersion', () => {
     expect(w.db['drawings/d1']['documentKey']).toBe(b);
   });
 
-  it('creates the drawings folder only once per tenant', async () => {
+  it('creates the drawings folder only once per tenant, under the fixed key <tenant>-drawings', async () => {
     const service = w.newService();
     const [k1, k2] = await Promise.all([service.ensureDrawingsFolder('scs'), service.ensureDrawingsFolder('scs')]);
     const k3 = await service.ensureDrawingsFolder('scs');
-    // a second device (fresh service) finds it by query instead of creating another one
+    // a second device (fresh service) reads it by key instead of creating another one
     const k4 = await w.newService().ensureDrawingsFolder('scs');
 
-    expect(new Set([k1, k2, k3, k4]).size).toBe(1);
+    expect([k1, k2, k3, k4]).toEqual(['scs-drawings', 'scs-drawings', 'scs-drawings', 'scs-drawings']);
     expect(w.fs.createModel).toHaveBeenCalledTimes(1);
     const [coll, folder] = w.fs.createModel.mock.calls[0] as unknown as [string, FolderModel];
     expect(coll).toBe('folders');
-    expect(folder.name).toBe('drawings');
-    expect(folder.tenants).toEqual(['scs']);
+    expect(folder).toMatchObject({ okey: 'scs-drawings', name: 'drawings', tenants: ['scs'], ownerKey: '', membersMayUpload: true });
   });
 
-  it('picks the same folder on every device when two were created concurrently', async () => {
-    w.db['folders/zzz'] = { name: 'drawings', tenants: ['scs'], isArchived: false };
-    w.db['folders/aaa'] = { name: 'drawings', tenants: ['scs'], isArchived: false };
-    expect(await w.newService().ensureDrawingsFolder('scs')).toBe('aaa');
+  it('a member whose create is refused gets a friendly i18n message, not a technical error', async () => {
+    const service = w.newService();
+    w.fs.createModel.mockResolvedValueOnce(undefined);   // permission-denied: createModel answers undefined
+    await expect(service.ensureDrawingsFolder('scs')).rejects.toThrow(DRAWINGS_FOLDER_MISSING);
+    expect(DRAWINGS_FOLDER_MISSING).toBe('@instruments/vectordraw/data-access.folder.missing');
+  });
+
+  it('S2: a folder another member named «drawings» is never picked up', async () => {
+    w.db['folders/random123'] = { name: 'drawings', tenants: ['scs'], isArchived: false, ownerKey: 'pX' };
+    expect(await w.newService().ensureDrawingsFolder('scs')).toBe('scs-drawings');
+  });
+
+  it('S2: refuses a squatted <tenant>-drawings folder owned by a member', async () => {
+    w.db['folders/scs-drawings'] = { name: 'drawings', tenants: ['scs'], isArchived: false, ownerKey: 'pX' };
+    await expect(w.newService().ensureDrawingsFolder('scs')).rejects.toThrow(/not the drawings folder/);
     expect(w.fs.createModel).not.toHaveBeenCalled();
+  });
+
+  it('uses the folder another device created between the read and the create', async () => {
+    const service = w.newService();
+    w.fs.readObjectStrict.mockImplementationOnce(async () => {
+      w.db['folders/scs-drawings'] = { name: 'drawings', tenants: ['scs'], isArchived: false, ownerKey: '' };
+      return null;   // our read saw nothing yet
+    });
+    expect(await service.ensureDrawingsFolder('scs')).toBe('scs-drawings');
   });
 
   it('tries again after a failed folder lookup', async () => {
     const service = w.newService();
-    w.fs.getDataOnceStrict.mockRejectedValueOnce(new Error('offline'));
+    w.fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
     await expect(service.ensureDrawingsFolder('scs')).rejects.toThrow('offline');
-    expect(await service.ensureDrawingsFolder('scs')).toBe('folder1');
+    expect(await service.ensureDrawingsFolder('scs')).toBe('scs-drawings');
   });
 
   it('stores type "drawing", folderKeys [drawingsFolder], SVG + PNG renderings', async () => {
     seedDrawing(w, drawing('d1'), 0);
     const service = w.newService();
 
-    const key = await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG);
+    const key = await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
     const folderKey = await service.ensureDrawingsFolder('scs');
     const stored = w.db[`docs/${key}`] as unknown as DocumentModel;
 
@@ -262,7 +292,7 @@ describe('DrawingFileService.saveVersion', () => {
   it('records the editor and the time on the drawing pointer', async () => {
     seedDrawing(w, drawing('d1'), 0);
     const service = w.newService();
-    await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG, { currentUser: { personKey: 'p7' } as never });
+    await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
     expect(w.db['drawings/d1']['updatedBy']).toBe('p7');
     expect(w.db['drawings/d1']['updatedAt']).toMatch(/^\d{4}-\d\d-\d\dT/);
   });
@@ -272,8 +302,8 @@ describe('DrawingFileService.saveVersion', () => {
     seedDrawing(w, drawing('d2'), 0);
     const service = w.newService();
 
-    const k1 = await service.saveVersion(drawing('d1'), content(), SVG, PNG);
-    const k2 = await service.saveVersion(drawing('d2'), content(), SVG, PNG);
+    const k1 = await service.saveVersion(drawing('d1'), content(), SVG, PNG, EDITOR);
+    const k2 = await service.saveVersion(drawing('d2'), content(), SVG, PNG, EDITOR);
 
     expect(k1).not.toBe(k2);
     expect(w.db['drawings/d1']['documentKey']).toBe(k1);
@@ -288,7 +318,7 @@ describe('DrawingFileService.saveVersion', () => {
     const service = w.newService();
 
     const restored = await service.loadVersion('v1');
-    const key = await service.saveVersion(drawing('d1', 'v2'), restored, SVG, PNG, { restoredFrom: 'v1' });
+    const key = await service.saveVersion(drawing('d1', 'v2'), restored, SVG, PNG, EDITOR, { restoredFrom: 'v1' });
 
     expect(key).not.toBe('v1');
     expect(key).not.toBe('v2');
@@ -300,25 +330,84 @@ describe('DrawingFileService.saveVersion', () => {
   it('stores meta { drawingKey, savedAt } in the file, and nothing in the payload depends on it', async () => {
     seedDrawing(w, drawing('d1'), 0);
     const service = w.newService();
-    const key = await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG);
+    const key = await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
     const stored = JSON.parse(w.files[w.db[`docs/${key}`]['url'] as string]);
     expect(stored.meta.drawingKey).toBe('d1');
     expect(stored.meta.savedAt).toBe(w.db['drawings/d1']['updatedAt']);
     expect(stored.fabric.objects).toEqual([{ type: 'rect' }]);
   });
 
-  it('rejects and writes no document when the drawing does not exist', async () => {
+  it('never opens the upload modal', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    await w.newService().saveVersion(drawing('d1'), content([{ type: 'x' }]), SVG, PNG, EDITOR);
+    expect(w.upload.uploadFiles).not.toHaveBeenCalled();
+    expect(w.upload.uploadFilesQuietly).toHaveBeenCalledTimes(1);
+  });
+
+  it('B: rejects BEFORE uploading when the drawing does not exist', async () => {
     const service = w.newService();
-    await expect(service.saveVersion(drawing('ghost'), content([{ type: 'x' }]), SVG, PNG)).rejects.toThrow();
+    await expect(service.saveVersion(drawing('ghost'), content([{ type: 'x' }]), SVG, PNG, EDITOR)).rejects.toThrow(/does not exist/);
+    expect(w.upload.uploadFilesQuietly).not.toHaveBeenCalled();
     expect(Object.keys(w.db).filter((p) => p.startsWith('docs/'))).toEqual([]);
   });
 
-  it('rejects when an upload fails, before anything is written to Firestore', async () => {
+  it('B: removes the uploaded files when the commit fails, and rethrows the original error', async () => {
     seedDrawing(w, drawing('d1'), 0);
     const service = w.newService();
-    w.upload.uploadFiles.mockResolvedValueOnce(['u1', undefined, 'u3'] as never);
-    await expect(service.saveVersion(drawing('d1'), content([{ type: 'x' }]), SVG, PNG)).rejects.toThrow();
+    const denied = Object.assign(new Error('denied'), { code: 'permission-denied' });
+    w.fs.runTransactionWithRetry.mockRejectedValueOnce(denied);
+    await expect(service.saveVersion(drawing('d1'), content([{ type: 'x' }]), SVG, PNG, EDITOR)).rejects.toBe(denied);
+    expect(w.deleted).toHaveLength(3);
+    expect(w.deleted.map((p) => p.split('.').slice(1).join('.'))).toEqual(['okrdraw.json', 'svg', 'png']);
+    expect(w.deleted.every((p) => p.startsWith('tenant/scs/document/d1-'))).toBe(true);
+  });
+
+  it('B: removes the files after a partial upload, and writes nothing to Firestore', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const service = w.newService();
+    w.upload.uploadFilesQuietly.mockRejectedValueOnce(new Error('storage/unauthorized'));
+    await expect(service.saveVersion(drawing('d1'), content([{ type: 'x' }]), SVG, PNG, EDITOR)).rejects.toThrow('storage/unauthorized');
+    expect(w.deleted).toHaveLength(3);
     expect(w.fs.runTransactionWithRetry).not.toHaveBeenCalled();
+  });
+
+  it('C: the version document names the editor as author', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const key = await w.newService().saveVersion(drawing('d1'), content([{ type: 'x' }]), SVG, PNG, EDITOR);
+    expect(w.db[`docs/${key}`]['authorKey']).toBe('p7');
+  });
+
+  it('D: links to the version that became current DURING the upload (read inside the transaction)', async () => {
+    seedVersion(w, 'v1', content());
+    seedVersion(w, 'v2', content([{ type: 'circle' }]), { priorVersionKey: 'v1' });
+    seedDrawing(w, drawing('d1', 'v1'));
+    const service = w.newService();
+    // another device saves v2 while our files are uploading
+    w.hooks.onUpload = () => { w.db['drawings/d1'] = { ...w.db['drawings/d1'], documentKey: 'v2' }; };
+
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
+
+    expect(w.db[`docs/${key}`]['priorVersionKey']).toBe('v2');
+    expect(w.db['docs/v2']['isArchived']).toBe(true);
+    expect(w.db['docs/v1']['isArchived']).toBe(false);
+  });
+
+  it.each([
+    ['a document that is not a drawing version', { type: 'invoice' }],
+    ['a version of another drawing', { fullPath: 'tenant/scs/document/d9-2026.okrdraw.json' }],
+    ['a file of another tenant', { fullPath: 'tenant/xyz/document/d1-2026.okrdraw.json' }],
+  ])('F: neither links nor archives %s the drawing points at', async (_label, extra) => {
+    seedVersion(w, 'foreign', content([{ type: 'circle' }]), extra);
+    seedDrawing(w, drawing('d1', 'foreign'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const key = await w.newService().saveVersion(drawing('d1', 'foreign'), content([{ type: 'rect' }]), SVG, PNG, EDITOR);
+
+    expect(w.db[`docs/${key}`]['priorVersionKey']).toBe('');
+    expect(w.db['docs/foreign']['isArchived']).toBe(false);
+    expect(w.db['drawings/d1']['documentKey']).toBe(key);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

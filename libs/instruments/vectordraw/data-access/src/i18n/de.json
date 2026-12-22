@@ -11,7 +11,7 @@
     "conf": "Die Zeichnung wurde gelöscht.",
     "error": "Die Zeichnung konnte nicht gelöscht werden."
   },
-  "version": {
-    "upload": "Zeichnung wird gespeichert"
+  "folder": {
+    "missing": "Der Zeichnungsordner fehlt noch. Bitte jemanden aus der Inhaltsverwaltung, ihn anzulegen. Danach kannst du speichern."
   }
 }

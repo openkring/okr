@@ -11,7 +11,7 @@
     "conf": "Il disegno è stato eliminato.",
     "error": "Non è stato possibile eliminare il disegno."
   },
-  "version": {
-    "upload": "Salvataggio del disegno"
+  "folder": {
+    "missing": "La cartella dei disegni non esiste ancora. Chiedi a chi gestisce i contenuti di crearla, poi potrai salvare."
   }
 }

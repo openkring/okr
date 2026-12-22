@@ -3,8 +3,9 @@ import { inject, Injectable } from "@angular/core";
 import { Capacitor } from "@capacitor/core";
 import { FilePicker, PickedFile } from "@capawesome/capacitor-file-picker";
 import { firstValueFrom } from "rxjs";
+import { deleteObject, getDownloadURL, ref } from "firebase/storage";
 
-import { attestAppCheck, ENV, isAttested, StorageBucket } from "@okr/shared-config";
+import { attestAppCheck, ENV, getBkStorage, isAttested, StorageBucket, uploadToFirebaseStorage } from "@okr/shared-config";
 import { DocumentModel, DocumentModelName, IMAGE_STYLE_SHAPE, UserModel } from "@okr/shared-models";
 import { UPLOAD_PRESENTER, UploadEntry } from "@okr/shared-util-angular";
 import { extractCredit, getImgixJsonUrl, ImageCreditMetaData, isPickerCancellation, sanitizeFileName, warn, withResolvedMimeType } from "@okr/shared-util-core";
@@ -72,6 +73,35 @@ export class UploadService {
     // a HEIC photo picked in Chrome/Firefox has no type; Storage would store it without contentType
     const typedUploads = uploads.map(u => ({ ...u, file: withResolvedMimeType(u.file) }));
     return this.presenter.runUploads(typedUploads, title);
+  }
+
+  /**
+   * Upload files into the DEFAULT bucket without the upload modal — for saves the user did not start
+   * as an upload (e.g. a drawing version). Same App Check refresh and `uploadedBy` metadata as
+   * {@link uploadFiles}. Rejects when any upload fails; files already uploaded are left for the caller
+   * to remove (see {@link deleteFilesQuietly}).
+   * @returns the download URLs, in the order of `uploads`
+   */
+  public async uploadFilesQuietly(uploads: { file: File; fullPath: string }[]): Promise<string[]> {
+    await this.attestBeforeUpload();
+    return Promise.all(uploads.map(async (u) => {
+      const snapshot = await uploadToFirebaseStorage(u.fullPath, withResolvedMimeType(u.file));
+      return getDownloadURL(snapshot.ref);
+    }));
+  }
+
+  /**
+   * Best-effort removal of files in the DEFAULT bucket (cleanup after a failed save). A file that is
+   * missing or cannot be deleted is skipped with a warning; never rejects.
+   */
+  public async deleteFilesQuietly(fullPaths: string[]): Promise<void> {
+    await Promise.all(fullPaths.map(async (path) => {
+      try {
+        await deleteObject(ref(getBkStorage(), path));
+      } catch (ex) {
+        warn(`UploadService.deleteFilesQuietly -> could not delete ${path}: ${ex}`);
+      }
+    }));
   }
 
   /**
