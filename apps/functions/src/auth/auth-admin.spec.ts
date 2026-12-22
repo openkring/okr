@@ -9,6 +9,7 @@ import * as authIndex from './index';
 import * as loginIdAdmin from './login-id-admin';
 import * as accountSync from './account-sync';
 import { handleSetUserRoles } from './user-roles';
+import { matrixAdminToken } from '../matrix-simple/shared';
 
 const NAMES = [
   'createCustomToken', 'createFirebaseUser', 'getUidByEmail', 'getFirebaseUser', 'setPassword',
@@ -40,7 +41,9 @@ describe('authAdmin op table', () => {
     });
   }
 
-  it('uses the router options from the consolidation spec (no secrets)', () => {
-    expect(AUTH_ADMIN_OPTIONS).toEqual({ cors: true, region: 'europe-west6', enforceAppCheck: true });
+  it('uses the router options from the consolidation spec, plus the Matrix admin token for syncPersonAccount', () => {
+    expect(AUTH_ADMIN_OPTIONS).toEqual({
+      cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [matrixAdminToken],
+    });
   });
 });

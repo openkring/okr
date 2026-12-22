@@ -34,6 +34,8 @@ import { allocateLoginId, stampPersonKey, syntheticAddressFree, SyntheticCandida
 import { decideLoginIdentity, decideOwnAccount, PERSON_KEY_CLAIM } from './login-id.decide';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { matrixAdminToken } from '../matrix-simple/shared';
+import { removeFromTenantChatRooms } from '../matrix-simple/tenant-chat-rooms';
 const CF_NAME = 'accountSync';
 
 /** Author stamped on activities written by this function. */
@@ -520,6 +522,11 @@ export async function closeAccount(personKey: string, tenantId: string): Promise
     logger.info(`${CF_NAME}: ended group membership ${doc.id} (group ${m.orgKey}) for person ${personKey}`);
     await logActivity(tenantId, 'update', { personKey, membershipKey: doc.id, orgKey: m.orgKey, endedBy: 'accountSync' });
   }
+
+  // 3. leave the tenant's club chat and support room (hidden groups carry no membership docs, so
+  //    step 2 never reaches them). Never throws — a Matrix hiccup must not fail the trigger.
+  const left = await removeFromTenantChatRooms(tenantId, personKey);
+  if (left.length) logger.info(`${CF_NAME}: person ${personKey} left ${left.length} tenant chat room(s) of ${tenantId}`);
 }
 
 /**
@@ -699,4 +706,4 @@ export async function handleSyncPersonAccount(request: CallableRequest<any>) {
   await closeAccount(personKey, tenantId);
   return { ok: true };
 }
-export const syncPersonAccount = onSecureCall('syncPersonAccount', { cors: true, region: 'europe-west6', enforceAppCheck: true }, handleSyncPersonAccount);
+export const syncPersonAccount = onSecureCall('syncPersonAccount', { cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [matrixAdminToken] }, handleSyncPersonAccount);

@@ -18,6 +18,7 @@ import {
   handleUpdateFirebaseUser,
 } from './index';
 import { handleSetLoginId, handleSwapLoginEmail } from './login-id-admin';
+import { matrixAdminToken } from '../matrix-simple/shared';
 import { handleSyncPersonAccount } from './account-sync';
 import { handleSetUserRoles } from './user-roles';
 
@@ -41,6 +42,8 @@ export const AUTH_ADMIN_OPTIONS = {
   cors: true,
   region: 'europe-west6',
   enforceAppCheck: true,
+  // syncPersonAccount → closeAccount removes the person from the tenant's chat rooms
+  secrets: [matrixAdminToken],
 };
 
 export const authAdmin = makeOpRouter('authAdmin', AUTH_ADMIN_OPTIONS, AUTH_ADMIN_OPS);
