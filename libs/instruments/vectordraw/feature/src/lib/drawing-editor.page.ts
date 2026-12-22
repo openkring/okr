@@ -7,6 +7,7 @@ import {
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Header, Spinner } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
+import { hasRole } from '@okr/shared-util-core';
 
 import { DrawingCanvas, DrawingViewer } from '@okr/instruments-vectordraw-ui';
 
@@ -78,7 +79,7 @@ const DUE_CHECK_MS = 30 * 1000;
           @if (isEditing()) {
             @if (store.current(); as current) {
               <okr-drawing-canvas [drawing]="current" mode="edit" [i18n]="store.uiI18n" (drawingChange)="store.onDrawingChange($event)"
-                (imageRequest)="store.pickImage()" (filesImport)="store.importFiles($event)" />
+                (imageRequest)="store.pickImage()" (filesImport)="store.importFiles($event)" (loaded)="store.importPending()" />
             } @else {
               <okr-spinner />
             }
@@ -173,6 +174,9 @@ export class DrawingEditorPage implements ViewWillLeave {
       options.buttons.push(createActionSheetButton('versions', this.showVersions() ? i18n.editor_hideVersions() : i18n.editor_showVersions(), imgix, 'list'));
     }
     if (editing && this.store.filePicker) options.buttons.push(createActionSheetButton('import', i18n.import_file(), imgix, 'upload'));
+    if (this.store.filePicker && hasRole('contentAdmin', this.store.currentUser())) {
+      options.buttons.push(createActionSheetButton('importNew', i18n.import_asNew(), imgix, 'upload'));
+    }
     if (editing || this.hasContent()) {
       options.buttons.push(createActionSheetButton('export.svg', i18n.export_svg(), imgix, 'download'));
       options.buttons.push(createActionSheetButton('export.native', i18n.export_native(), imgix, 'download'));
@@ -186,6 +190,7 @@ export class DrawingEditorPage implements ViewWillLeave {
     switch (data?.action) {
       case 'versions': await this.toggleVersions(); break;
       case 'import': await this.store.pickImport(); break;
+      case 'importNew': await this.store.importAsNew(); break;
       case 'export.svg': await this.store.exportDrawing(drawing, 'svg'); break;
       case 'export.native': await this.store.exportDrawing(drawing, 'native'); break;
       case 'export.png': await this.store.exportDrawing(drawing, 'png'); break;

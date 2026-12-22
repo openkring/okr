@@ -47,6 +47,7 @@ export const DRAWING_FEATURE_I18N_KEYS = {
   export_native: PFX + 'export.native',
   export_png: PFX + 'export.png',
   import_file: PFX + 'import.file',
+  import_asNew: PFX + 'import.asNew',
   import_replaceConfirm: PFX + 'import.replaceConfirm',
   import_unsupported: PFX + 'import.unsupported',
   import_tooLarge: PFX + 'import.tooLarge',

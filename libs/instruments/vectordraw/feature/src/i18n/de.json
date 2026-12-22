@@ -72,6 +72,7 @@
     "featureLinks": "Verweise auf andere Webseiten",
     "featureEffects": "Effekte wie Filter, Masken oder Animationen",
     "featureImages": "Bilder von anderen Webseiten",
-    "featureOther": "weitere Elemente, die der Editor nicht kennt"
+    "featureOther": "weitere Elemente, die der Editor nicht kennt",
+    "asNew": "Als neue Zeichnung importieren"
   }
 }

@@ -74,6 +74,8 @@ export class DrawingCanvas {
    * (pictures are uploaded and placed with `addImage(url)`; SVG and drawings via `importSvg` / `loadDocument`).
    */
   public readonly filesImport = output<File[]>();
+  /** The first document is shown and the canvas takes edits (once per canvas). */
+  public readonly loaded = output<void>();
 
   protected readonly ready = signal(false);
   protected readonly loadError = signal(false);
@@ -404,7 +406,9 @@ export class DrawingCanvas {
       this.resizeObserver = new ResizeObserver(() => this.resize());
       this.resizeObserver.observe(stage);
       await this.load(this.drawing());
+      if (this.destroyed) return;
       this.ready.set(true);
+      this.loaded.emit();
     } catch (e) {
       console.error('DrawingCanvas: fabric failed to load', e);
       this.loadError.set(true);

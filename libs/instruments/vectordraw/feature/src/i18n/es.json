@@ -72,6 +72,7 @@
     "featureLinks": "enlaces a otros sitios web",
     "featureEffects": "efectos como filtros, máscaras o animaciones",
     "featureImages": "imágenes de otros sitios web",
-    "featureOther": "otros elementos que el editor no conoce"
+    "featureOther": "otros elementos que el editor no conoce",
+    "asNew": "Importar como dibujo nuevo"
   }
 }

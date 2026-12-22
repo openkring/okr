@@ -27,6 +27,7 @@ import {
 } from '@okr/instruments-vectordraw-util';
 
 import { DrawingDraftService } from './drawing-draft.service';
+import { DrawingImportHandoff } from './drawing-import-handoff.service';
 import { DRAWING_FEATURE_I18N_KEYS, DrawingFeatureI18n } from './drawing-feature-i18n';
 
 /** What the store needs from the editor's `DrawingCanvas` (attached by `DrawingEditorPage`). */
@@ -111,6 +112,7 @@ export const DrawingStore = signalStore(
     appNavigationService: inject(AppNavigationService),
     /** the one way to pick a file (images skill); optional: an app without it offers no import */
     filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
+    importHandoff: inject(DrawingImportHandoff),
     /** the editor's canvas, the save queue and its length — not state: never rendered, never compared */
     session: { canvas: undefined as DrawingCanvasPort | undefined, queue: Promise.resolve(true), pending: 0 },
   })),
@@ -259,7 +261,9 @@ export const DrawingStore = signalStore(
     async function importNative(raw: DrawingDocument): Promise<void> {
       const session = editorSession();
       if (!session) return;
-      if (!await store.alertService.confirm(store.i18n.import_replaceConfirm(), true)) return;
+      // an empty drawing (e.g. just created for this import) has nothing to replace: no question
+      const isEmpty = session.canvas.getDocument().fabric.objects.length === 0;
+      if (!isEmpty && !await store.alertService.confirm(store.i18n.import_replaceConfirm(), true)) return;
       // the content shown now becomes a version first — when that fails nothing is replaced
       if (!(await enqueue(takeSnapshot()))) return;
       // sanitised before its pictures are uploaded (only allowed raster data: URLs remain); the canvas sanitises again
@@ -294,11 +298,19 @@ export const DrawingStore = signalStore(
       await session.canvas.addImage(url);
     }
 
-    async function importFile(file: File): Promise<void> {
+    /** Why a file cannot be imported (a sentence for the toast), or undefined when it can be tried. */
+    function importRefusal(file: File): string | undefined {
       const kind = classifyImport(file);
-      if (kind === 'unsupported') throw new ImportProblem(store.i18n.import_unsupported());
-      if (importTooLarge(file, kind)) throw new ImportProblem(fill(store.i18n.import_tooLarge(), { max: MAX_IMPORT_BYTES[kind] / MB }));
-      if (typeof navigator !== 'undefined' && !navigator.onLine) throw new ImportProblem(store.i18n.import_offline());
+      if (kind === 'unsupported') return store.i18n.import_unsupported();
+      if (importTooLarge(file, kind)) return fill(store.i18n.import_tooLarge(), { max: MAX_IMPORT_BYTES[kind] / MB });
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return store.i18n.import_offline();
+      return undefined;
+    }
+
+    async function importFile(file: File): Promise<void> {
+      const refusal = importRefusal(file);
+      if (refusal) throw new ImportProblem(refusal);
+      const kind = classifyImport(file);
       if (kind === 'raster') return importRaster(file);
       const text = await file.text();
       if (kind === 'svg') {
@@ -523,6 +535,32 @@ export const DrawingStore = signalStore(
         if (!store.filePicker || !editorSession()) return;
         const files = await store.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: DRAWING_IMPORT_MIMETYPES });
         await this.importFiles(files);
+      },
+
+      /**
+       * «Als neue Zeichnung importieren»: picks a file, asks for the new drawing's name and rights (the normal create
+       * dialog), opens it, and its editor imports the file once the canvas has loaded (`importPending`) — through the
+       * same sanitising import path as every other import.
+       */
+      async importAsNew(): Promise<void> {
+        if (!store.filePicker) return;
+        const [file] = await store.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: DRAWING_IMPORT_MIMETYPES });
+        if (!file) return;
+        const refusal = importRefusal(file);   // before a drawing is created for a file that cannot be used
+        if (refusal) {
+          await store.alertService.showToast(refusal);
+          return;
+        }
+        const created = await this.edit(new DrawingModel(store.tenantId()));
+        if (!created?.okey) return;
+        store.importHandoff.put(created.okey, file);
+        await this.open(created);
+      },
+
+      /** Imports the file handed over for this drawing by `importAsNew` (called when the editor's canvas has loaded). */
+      async importPending(): Promise<void> {
+        const file = store.importHandoff.take(store.drawingKey());
+        if (file) await this.importFiles([file]);
       },
 
       /** The canvas' image tool: picks one picture and places it. */

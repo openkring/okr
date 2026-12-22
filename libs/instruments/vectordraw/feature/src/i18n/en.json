@@ -72,6 +72,7 @@
     "featureLinks": "links to other websites",
     "featureEffects": "effects such as filters, masks or animations",
     "featureImages": "pictures from other websites",
-    "featureOther": "other elements the editor does not know"
+    "featureOther": "other elements the editor does not know",
+    "asNew": "Import as new drawing"
   }
 }

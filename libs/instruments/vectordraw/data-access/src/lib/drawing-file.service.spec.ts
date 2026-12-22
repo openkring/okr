@@ -101,6 +101,7 @@ function makeWorld() {
         return url;
       }));
     }),
+    fileExistsQuietly: vi.fn(async (path: string) => `https://storage/${path}` in files),
     deleteFilesQuietly: vi.fn(async (paths: string[]) => {
       deleted.push(...paths);
     }),
@@ -500,12 +501,28 @@ describe('DrawingFileService.uploadImage', () => {
     expect(w.upload.uploadFiles).not.toHaveBeenCalled();
   });
 
-  it('uses the same file for the same picture (no second document)', async () => {
+  it('places the same picture again without uploading or creating anything (no overwrite, no DocumentExistsError)', async () => {
     const w = makeWorld();
     const service = w.newService();
     const a = await service.uploadImage(new File(['pic'], 'a.png', { type: 'image/png' }), EDITOR);
+    const docCreates = () => w.fs.createModel.mock.calls.filter(([coll]) => coll === 'docs').length;
+    expect(docCreates()).toBe(1);
     const b = await service.uploadImage(new File(['pic'], 'b.png', { type: 'image/png' }), EDITOR);
     expect(b).toBe(a);
+    expect(w.upload.uploadFilesQuietly).toHaveBeenCalledTimes(1);
+    expect(docCreates()).toBe(1);
+  });
+
+  it('creates no document when one with the same content exists already, readable or not', async () => {
+    const w = makeWorld();
+    const service = w.newService();
+    w.fs.readObjectStrict.mockImplementation(async (path: string) => {
+      if (path.startsWith('docs/')) throw new Error('permission-denied');   // another tenant's copy
+      return w.db[path] ?? null;
+    });
+    const url = await service.uploadImage(new File(['pic'], 'a.png', { type: 'image/png' }), EDITOR);
+    expect(url).toContain('drawing-image-');
+    expect(w.fs.createModel.mock.calls.filter(([coll]) => coll === 'docs')).toEqual([]);
   });
 
   it('refuses anything the canvas cannot show as a picture, before uploading', async () => {

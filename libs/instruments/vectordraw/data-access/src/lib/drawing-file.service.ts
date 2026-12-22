@@ -69,6 +69,11 @@ export const DRAWING_IMAGE_PREFIX = 'drawing-image-';
 const DRAWING_IMAGE_EXTENSIONS: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
 const RASTER_DATA_URL = /^\s*data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]*)$/i;
 
+/** Storage path of a picture placed in a drawing: content-addressed, so one file per picture and tenant. */
+export function drawingImagePath(tenantId: string, hash: string, ext: string): string {
+  return `tenant/${tenantId}/${DocumentModelName}/${DRAWING_IMAGE_PREFIX}${hash}${ext}`;
+}
+
 /**
  * Storage path of the SVG rendition of the version saved at `savedAt`. A drawing's `updatedAt` is that time of its
  * current version (`commitVersion` writes both in one transaction), so `drawingSvgPath(tid, d.okey, d.updatedAt)` finds
@@ -145,7 +150,8 @@ export class DrawingFileService {
   /**
    * Uploads a picture placed in a drawing (picked, pasted, dropped or embedded in an import): one file per content
    * (`drawing-image-<hash>.<ext>`, so the same picture is stored once) and one `DocumentModel` in the drawings folder.
-   * Drawings reference pictures by URL, never as base64 (spec 1.239 §5).
+   * A picture that is stored already is neither uploaded again (members may not overwrite these files — storage rules)
+   * nor given a second document. Drawings reference pictures by URL, never as base64 (spec 1.239 §5).
    * @returns the imgix URL of the picture (an origin the canvas allows)
    */
   public async uploadImage(file: File, currentUser: UserModel): Promise<string> {
@@ -154,15 +160,30 @@ export class DrawingFileService {
     const tenantId = this.env.tenantId;
     const folderKey = await this.ensureDrawingsFolder(tenantId);
     const document = await buildDocumentModel(file, tenantId, '', '', currentUser);   // okey = content hash
-    const fullPath = `tenant/${tenantId}/${DocumentModelName}/${DRAWING_IMAGE_PREFIX}${document.okey}${ext}`;
+    const fullPath = drawingImagePath(tenantId, document.okey, ext);
+    const imgixUrl = `${this.env.services.imgixBaseUrl}/${fullPath}`;
+    if (await this.uploadService.fileExistsQuietly(fullPath)) return imgixUrl;   // the same picture, placed again
+
     const [url] = await this.uploadService.uploadFilesQuietly([{ file, fullPath }]);
+    if (await this.documentExists(document.okey)) return imgixUrl;   // the same bytes are a document elsewhere already
     document.fullPath = fullPath;
     document.url = url;
     document.folderKeys = [folderKey];
     document.index = getDocumentIndex(document);
-    // undefined when a document with this hash exists already (the same picture): the file is in place either way
     await this.firestoreService.createModel<DocumentModel>(DocumentCollection, document, undefined, undefined, currentUser, true);
-    return `${this.env.services.imgixBaseUrl}/${fullPath}`;
+    return imgixUrl;
+  }
+
+  /**
+   * Whether `docs/<key>` exists. A document the caller may not read (another tenant's copy of the same bytes) counts
+   * as existing: `createModel` would refuse it anyway, and loudly (DocumentExistsError is always reported).
+   */
+  private async documentExists(key: string): Promise<boolean> {
+    try {
+      return !!(await this.firestoreService.readObjectStrict(`${DocumentCollection}/${key}`));
+    } catch {
+      return true;
+    }
   }
 
   /**

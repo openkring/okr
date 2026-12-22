@@ -3,7 +3,7 @@ import { inject, Injectable } from "@angular/core";
 import { Capacitor } from "@capacitor/core";
 import { FilePicker, PickedFile } from "@capawesome/capacitor-file-picker";
 import { firstValueFrom } from "rxjs";
-import { deleteObject, getDownloadURL, ref } from "firebase/storage";
+import { deleteObject, getDownloadURL, getMetadata, ref } from "firebase/storage";
 
 import { attestAppCheck, ENV, getBkStorage, isAttested, StorageBucket, uploadToFirebaseStorage } from "@okr/shared-config";
 import { DocumentModel, DocumentModelName, IMAGE_STYLE_SHAPE, UserModel } from "@okr/shared-models";
@@ -93,6 +93,22 @@ export class UploadService {
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
     return results.map((r) => (r as PromiseFulfilledResult<string>).value);
+  }
+
+  /**
+   * Whether a file exists in the DEFAULT bucket (a metadata read, no download). Never rejects: «not found» and
+   * any other failure both answer false — the caller then uploads, and the storage rules decide.
+   */
+  public async fileExistsQuietly(fullPath: string): Promise<boolean> {
+    try {
+      await getMetadata(ref(getBkStorage(), fullPath));
+      return true;
+    } catch (ex) {
+      if ((ex as { code?: string })?.code !== 'storage/object-not-found') {
+        warn(`UploadService.fileExistsQuietly -> could not check ${fullPath}: ${ex}`);
+      }
+      return false;
+    }
   }
 
   /**
