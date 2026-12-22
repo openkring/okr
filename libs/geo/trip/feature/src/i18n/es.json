@@ -116,7 +116,10 @@
     "error": "No se ha podido guardar la salida."
   },
   "list": {
-    "title": "Cuaderno de bitácora"
+    "title": "Cuaderno de bitácora",
+    "title_travel": "Viajes",
+    "title_private": "Salidas privadas",
+    "title_tracker": "Salidas registradas"
   },
   "warning": {
     "suspicious": "Se ha detectado actividad sospechosa. Confirme por favor.",

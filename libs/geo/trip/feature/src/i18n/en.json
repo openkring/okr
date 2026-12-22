@@ -116,7 +116,10 @@
     "error": "The trip could not be saved."
   },
   "list": {
-    "title": "Logbook"
+    "title": "Logbook",
+    "title_travel": "Travels",
+    "title_private": "Private trips",
+    "title_tracker": "Recorded trips"
   },
   "warning": {
     "suspicious": "Suspicious activity detected. Please confirm.",

@@ -116,7 +116,10 @@
     "error": "Die Fahrt konnte nicht gespeichert werden."
   },
   "list": {
-    "title": "Logbuch"
+    "title": "Logbuch",
+    "title_travel": "Reisen",
+    "title_private": "Private Ausfahrten",
+    "title_tracker": "Aufgezeichnete Ausfahrten"
   },
   "warning": {
     "suspicious": "Verdächtige Aktivität erkannt. Bitte bestätigen.",

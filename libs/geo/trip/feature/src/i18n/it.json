@@ -116,7 +116,10 @@
     "error": "Non è stato possibile salvare l'uscita."
   },
   "list": {
-    "title": "Giornale di bordo"
+    "title": "Giornale di bordo",
+    "title_travel": "Viaggi",
+    "title_private": "Uscite private",
+    "title_tracker": "Uscite registrate"
   },
   "warning": {
     "suspicious": "Rilevata attività sospetta. Si prega di confermare.",

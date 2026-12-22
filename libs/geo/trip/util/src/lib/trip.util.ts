@@ -220,3 +220,19 @@ export function hasParticipant(participants: AvatarInfo[], person: AvatarInfo): 
 export function uniqueParticipants(participants: AvatarInfo[]): AvatarInfo[] {
   return participants.filter((p, i) => participants.findIndex((q) => isSameParticipant(p, q)) === i);
 }
+
+/** The `TRIP_I18N_KEYS` key of the trip list's title for a trip type (the list's listId). */
+export type TripListTitleKey = 'list_title' | 'list_title_travel' | 'list_title_private' | 'list_title_tracker';
+
+/**
+ * The title of the trip list for a trip type: «Reisen» for `travel`, «Private Ausfahrten» for `private`, and so on.
+ * `logbuch`, `all` and any type without its own title fall back to «Logbuch».
+ */
+export function tripListTitleKey(type: string | undefined): TripListTitleKey {
+  switch (type) {
+    case 'travel':  return 'list_title_travel';
+    case 'private': return 'list_title_private';
+    case 'tracker': return 'list_title_tracker';
+    default:        return 'list_title';
+  }
+}

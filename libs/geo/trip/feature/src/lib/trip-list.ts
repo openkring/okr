@@ -12,7 +12,7 @@ import { RoleName, TripModel } from '@okr/shared-models';
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { MenuService } from '@okr/cms-menu-data-access';
 
-import { formatTripTime, isTripEditable } from '@okr/trip-util';
+import { formatTripTime, isTripEditable, tripListTitleKey } from '@okr/trip-util';
 import { TripStore } from './trip.store';
 import { getCategoryIcon, getCurrentTime, getWeekdayI18nKey, getYear, getYearList, hasRole, isKioskOnly, contextMenuId } from '@okr/shared-util-core';
 import { TranslatePipe } from '@okr/shared-i18n';
@@ -48,7 +48,7 @@ const WAKE_REFRESH_MS = 5 * 60_000;
           } @else if(showMenuButton() === true) {
             <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
           }
-          <ion-title>{{ store.i18n.list_title() }}</ion-title>
+          <ion-title>{{ title() }}</ion-title>
           <ion-buttons slot="end">
             @if(isKiosk() || isAdmin()) {
               <!-- «when does the next bus go?» — the departure board of the club's own place (spec 1.130);
@@ -227,6 +227,8 @@ export class TripList {
 
   // derived
   protected readonly popupId = contextMenuId('c_trips');
+  // the header follows the trip type: «Reisen» on /trips/travel/…, «Logbuch» on /trips/logbuch/…
+  protected readonly title = computed(() => this.store.i18n[tripListTitleKey(this.store.type())]());
 
   // the context menu doc carries its own roleNeeded; honour it instead of hard-coding kiosk/admin
   private readonly contextMenu = toSignal(toObservable(this.contextMenuName).pipe(

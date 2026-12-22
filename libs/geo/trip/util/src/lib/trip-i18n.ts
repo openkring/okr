@@ -120,6 +120,10 @@ export const TRIP_I18N_KEYS = {
   update_error:             PFX + 'update.error',
 
   list_title:               PFX + 'list.title',
+  // per trip type (the list's listId); `logbuch`, `all` and unknown types keep `list_title` — see tripListTitleKey
+  list_title_travel:        PFX + 'list.title_travel',
+  list_title_private:       PFX + 'list.title_private',
+  list_title_tracker:       PFX + 'list.title_tracker',
 
   warning_suspicious:       PFX + 'warning.suspicious',
   warning_distance_zero:    PFX + 'warning.distance_zero',

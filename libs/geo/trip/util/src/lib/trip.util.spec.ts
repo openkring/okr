@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { AvatarInfo, TripModel } from '@okr/shared-models';
 import {
+  tripListTitleKey,
   newTrip,
   newTripName,
   copyTrip,
@@ -424,5 +425,21 @@ describe('isCoxOptional / toCoxedType', () => {
   it('leaves every other type untouched', () => {
     expect(toCoxedType('b4m')).toBe('b4m');
     expect(toCoxedType('b2mx')).toBe('b2mx');
+  });
+});
+
+describe('tripListTitleKey', () => {
+  it('gives travel, private and tracker their own title', () => {
+    expect(tripListTitleKey('travel')).toBe('list_title_travel');
+    expect(tripListTitleKey('private')).toBe('list_title_private');
+    expect(tripListTitleKey('tracker')).toBe('list_title_tracker');
+  });
+
+  it('keeps «Logbuch» for logbuch, all and unknown types', () => {
+    expect(tripListTitleKey('logbuch')).toBe('list_title');
+    expect(tripListTitleKey('all')).toBe('list_title');
+    expect(tripListTitleKey('')).toBe('list_title');
+    expect(tripListTitleKey(undefined)).toBe('list_title');
+    expect(tripListTitleKey('regatta')).toBe('list_title');
   });
 });

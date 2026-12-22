@@ -116,7 +116,10 @@
     "error": "La sortie n'a pas pu être enregistrée."
   },
   "list": {
-    "title": "Carnet de bord"
+    "title": "Carnet de bord",
+    "title_travel": "Voyages",
+    "title_private": "Sorties privées",
+    "title_tracker": "Sorties enregistrées"
   },
   "warning": {
     "suspicious": "Activité suspecte détectée. Veuillez confirmer.",
