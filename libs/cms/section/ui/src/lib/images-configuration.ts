@@ -12,7 +12,7 @@ import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 import { ENV, FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, resolveImageUrl, STORAGE } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
-import { ErrorNote, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
+import { ErrorNote, FileDropDirective, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, downloadToBrowser } from '@okr/shared-util-angular';
 import { fileSizeUnit, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toImgixImageUrl, toStoragePath } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
@@ -29,7 +29,7 @@ import { ImageEditModal } from './image-edit.modal';
     IonCard, IonCardHeader, IonCardTitle, IonCardContent,
     IonList, IonItem, IonLabel, IonButtons, IonButton, IonIcon,
     IonThumbnail, IonReorderGroup, IonReorder,
-    ErrorNote
+    ErrorNote, FileDropDirective
   ],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px; } }
@@ -39,6 +39,7 @@ import { ImageEditModal } from './image-edit.modal';
     ion-thumbnail { --size: 44px; --border-radius: 4px; margin-inline-end: 8px; }
     .embedded-actions { display: flex; justify-content: flex-end; }
     .single-name { word-break: break-all; }
+    .okr-drop-active { outline: 2px dashed var(--ion-color-primary); outline-offset: -2px; }
   `],
   template: `
     @if(embedded()) {
@@ -74,7 +75,7 @@ import { ImageEditModal } from './image-edit.modal';
     }
 
     <ng-template #imageList>
-        <ion-list lines="inset">
+        <ion-list lines="inset" [okrFileDrop]="dropAccept()" [max]="dropMax()" [disabled]="dropDisabled()" (filesDropped)="onFilesDropped($event)">
           @if(images().length === 0) {
             <ion-item>
               <ion-label color="medium">{{ emptyText() || i18n().image_empty() }}</ion-label>
@@ -200,6 +201,11 @@ export class ImagesConfiguration {
   protected readonly imageErrors = computed(() => getImageErrors(this.errors()));
   protected readonly canAdd = computed(() => !!this.picker || (!this.requirePicker() && this.uploads()));
   protected readonly atMax = computed(() => { const max = this.max(); return max !== undefined && this.images().length >= max; });
+  /** drop and paste upload like the add button, but bypass the source sheet (spec 1.238 §6.4); never for the picker, a read-only list or a full one */
+  protected readonly dropDisabled = computed(() =>
+    this.readOnly() || !!this.picker || this.requirePicker() || !this.uploads() || this.freeSlots() === 0);
+  protected readonly dropAccept = computed(() => this.mimeTypes().join(','));
+  protected readonly dropMax = computed(() => this.multiple() ? this.freeSlots() : 1);
   /** the add button of a single image that is there replaces it */
   protected readonly replaces = computed(() => !this.multiple() && this.images().length > 0);
 
@@ -280,6 +286,11 @@ export class ImagesConfiguration {
     const files = this.multiple()
       ? await this.uploadService.pickMultipleFiles(accept)
       : [await this.uploadService.pickFile(accept)].filter((f): f is File => !!f);
+    await this.uploadAndAdd(files);
+  }
+
+  protected async onFilesDropped(files: File[]): Promise<void> {
+    if (this.dropDisabled()) return;
     await this.uploadAndAdd(files);
   }
 

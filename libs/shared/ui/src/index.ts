@@ -104,3 +104,4 @@ export * from './lib/rules.modal';
 export * from './lib/route-map';
 export * from './lib/google-attribution';
 export * from './lib/panel-width-toggle';
+export * from './lib/file-drop.directive';
