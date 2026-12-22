@@ -1,0 +1,31 @@
+{
+  "name": "instruments-vectordraw-util",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/instruments/vectordraw/util/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:util", "scope:instruments", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/instruments/vectordraw/util",
+        "main": "libs/instruments/vectordraw/util/src/index.ts",
+        "tsConfig": "libs/instruments/vectordraw/util/tsconfig.lib.json",
+        "assets": ["libs/instruments/vectordraw/util/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    },
+    "test": {
+      "executor": "@nx/vitest:test",
+      "outputs": ["{workspaceRoot}/coverage/{projectRoot}"],
+      "options": {
+        "configFile": "libs/instruments/vectordraw/util/vite.config.ts"
+      }
+    }
+  }
+}
