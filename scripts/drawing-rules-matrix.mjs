@@ -38,7 +38,7 @@ function token(uid) {
 const auth = (uid) => (uid === null ? {} : { Authorization: `Bearer ${uid === 'owner' ? 'owner' : token(uid)}` });
 
 async function req(uid, method, path, body, query = '') {
-  const r = await fetch(`${BASE}/${path}${query}`, {
+  const r = await fetch(path === '' ? `${BASE}${query}` : `${BASE}/${path}${query}`, {
     method, headers: { 'Content-Type': 'application/json', ...auth(uid) }, body: body ? JSON.stringify(body) : undefined,
   });
   return { status: r.status, text: await r.text() };
@@ -47,6 +47,18 @@ const set = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) 
 const create = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) }, '?currentDocument.exists=false');
 const get = (uid, path) => req(uid, 'GET', path);
 const del = (uid, path) => req(uid, 'DELETE', path);
+// one atomic commit, the shape of DrawingFileService.commitVersion's transaction
+const NAME = `projects/${P}/databases/(default)/documents/`;
+const commit = (uid, writes) => req(uid, 'POST', '', { writes }, ':commit');
+const wCreate = (path, data) => ({ update: { name: NAME + path, fields: fields(data) }, currentDocument: { exists: false } });
+const wPatch = (path, data) => ({ update: { name: NAME + path, fields: fields(data) }, updateMask: { fieldPaths: Object.keys(data) } });
+// a folder create needs the key free: the seed has scs-drawings, so drop it first (owner bypasses rules)
+const createFolder = async (uid, key, data) => { await del('owner', 'folders/' + key); return create(uid, 'folders/' + key, data); };
+const saveVersionAs = (uid, pk) => commit(uid, [
+  wCreate('docs/v2', version({ authorKey: pk, priorVersionKey: 'doc1', fullPath: 'tenant/scs/document/dRegEdit-v2.okrdraw.json' })),
+  wPatch(D + 'dRegEdit', { documentKey: 'v2', versionCount: 2, updatedAt: '2026-12-22T11:00:00Z', updatedBy: pk }),
+  wPatch('docs/doc1', { isArchived: true }),
+]);
 
 // ---- seed ----------------------------------------------------------------------------------
 const T = ['scs'];
@@ -59,6 +71,13 @@ const board = (o) => ({
   name: 'Brett', tenants: T, isArchived: false, index: '', tags: '', notes: '', description: '', templateKey: '',
   author: { key: 'pAuthor', name1: 'A', name2: 'B', modelType: 'person', type: '', subType: '', label: '' },
   visibility: '', items: [], ...o,
+});
+const drawingsFolder = () => ({
+  name: 'drawings', title: 'Zeichnungen', tenants: T, isArchived: false, index: '', ownerKey: '', membersMayUpload: true,
+});
+const version = (o) => ({
+  title: 'Skizze', type: 'drawing', tenants: T, isArchived: false, index: '', authorKey: 'pCA', folderKeys: ['scs-drawings'],
+  fullPath: 'tenant/scs/document/dRegEdit-v1.okrdraw.json', priorVersionKey: '', ...o,
 });
 const SEED = {
   'users/uMember': { tenants: T, roles: { registered: true }, personKey: 'pMember' },
@@ -79,6 +98,9 @@ const SEED = {
   'whiteboards/wRole': board({ roleNeeded: 'registered' }),
   'whiteboards/wRoleEdit': board({ roleNeeded: 'registered', editRoleNeeded: 'registered' }),
   'whiteboards/wAdminEdit': board({ editRoleNeeded: 'admin' }),
+  // the shared drawings folder (open folder, ruling R11) with the live version dRegEdit points at
+  'folders/scs-drawings': drawingsFolder(),
+  'docs/doc1': version({}),
 };
 async function reseed() {
   const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
@@ -128,6 +150,13 @@ const C = [
   // drawings — delete
   ['D18', 'member deletes', 'deny', () => del('uMember', D + 'dRegEdit')],
   ['D18c', 'contentAdmin deletes (control)', 'allow', () => del('uCA', D + 'dReg')],
+  // drawings folder — the `<tenant>-drawings` key is reserved for content managers (ruling R11); a member
+  // saves versions into it because it is an open folder (membersMayUpload)
+  ['F1', 'member creates scs-drawings folder (as owner)', 'deny', () => createFolder('uMember', 'scs-drawings', { ...drawingsFolder(), ownerKey: 'pMember' })],
+  ['F1c', 'member creates an ordinary own folder (control)', 'allow', () => createFolder('uMember', 'scs-mine', { ...drawingsFolder(), name: 'mine', ownerKey: 'pMember' })],
+  ['F2', 'content manager creates scs-drawings folder', 'allow', () => createFolder('uCA', 'scs-drawings', drawingsFolder())],
+  ['F3', 'member saves a version into scs-drawings (doc create + pointer + archive prior)', 'allow', () => saveVersionAs('uMember', 'pMember')],
+  ['F3b', 'member saves a version authored as someone else', 'deny', () => saveVersionAs('uMember', 'pCA')],
   // whiteboards — today's behaviour (no new fields)
   ['W1', 'author reads legacy board', 'allow', () => get('uAuthor', W + 'wLegacy')],
   ['W2', 'plain member reads legacy board', 'deny', () => get('uMember', W + 'wLegacy')],

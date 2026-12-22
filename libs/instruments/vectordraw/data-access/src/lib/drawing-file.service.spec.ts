@@ -351,7 +351,7 @@ describe('DrawingFileService.saveVersion', () => {
     expect(Object.keys(w.db).filter((p) => p.startsWith('docs/'))).toEqual([]);
   });
 
-  it('B: removes the uploaded files when the commit fails, and rethrows the original error', async () => {
+  it('B/S4: removes the uploaded files when the commit fails and the server confirms no version doc, rethrows the original error', async () => {
     seedDrawing(w, drawing('d1'), 0);
     const service = w.newService();
     const denied = Object.assign(new Error('denied'), { code: 'permission-denied' });
@@ -360,6 +360,39 @@ describe('DrawingFileService.saveVersion', () => {
     expect(w.deleted).toHaveLength(3);
     expect(w.deleted.map((p) => p.split('.').slice(1).join('.'))).toEqual(['okrdraw.json', 'svg', 'png']);
     expect(w.deleted.every((p) => p.startsWith('tenant/scs/document/d1-'))).toBe(true);
+  });
+
+  it('S4: a commit that reached the server although the client saw an error counts as saved; files are kept', async () => {
+    seedVersion(w, 'v1', content());
+    seedDrawing(w, drawing('d1', 'v1'));
+    const service = w.newService();
+    const real = w.fs.runTransactionWithRetry.getMockImplementation() as (ctx: string, fn: (tx: unknown) => Promise<void>) => Promise<void>;
+    w.fs.runTransactionWithRetry.mockImplementationOnce(async (ctx: string, fn: (tx: unknown) => Promise<void>) => {
+      await real(ctx, fn);   // committed on the server ...
+      throw Object.assign(new Error('network'), { code: 'unavailable' });   // ... but the answer was lost
+    });
+
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'x' }]), SVG, PNG, EDITOR);
+
+    expect(w.db['drawings/d1']['documentKey']).toBe(key);
+    expect(w.db[`docs/${key}`]).toBeDefined();
+    expect(w.deleted).toEqual([]);
+    expect(w.fs.readObjectStrict).toHaveBeenCalledWith(`docs/${key}`);
+  });
+
+  it('S4: keeps the files and rethrows when the server cannot say whether the commit happened', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const service = w.newService();
+    await service.ensureDrawingsFolder('scs');
+    const lost = Object.assign(new Error('network'), { code: 'unavailable' });
+    w.fs.runTransactionWithRetry.mockRejectedValueOnce(lost);
+    w.fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(service.saveVersion(drawing('d1'), content([{ type: 'x' }]), SVG, PNG, EDITOR)).rejects.toBe(lost);
+
+    expect(w.deleted).toEqual([]);
+    warn.mockRestore();
   });
 
   it('B: removes the files after a partial upload, and writes nothing to Firestore', async () => {

@@ -51,6 +51,20 @@ describe('UploadService quiet paths', () => {
     await expect(service.uploadFilesQuietly([{ file, fullPath: 'p/a.txt' }, { file, fullPath: 'p/b.txt' }])).rejects.toThrow('storage/unauthorized');
   });
 
+  it('uploadFilesQuietly rejects only after every upload has settled (so a cleanup cannot race a running upload)', async () => {
+    let slowDone = false;
+    uploadToFirebaseStorage.mockImplementation(async (path: string) => {
+      if (path === 'p/fast-fail') throw new Error('storage/unauthorized');
+      await new Promise((r) => setTimeout(r, 20));
+      slowDone = true;
+      return { ref: path };
+    });
+    const service = new UploadService();
+    const file = new File(['x'], 'a.txt');
+    await expect(service.uploadFilesQuietly([{ file, fullPath: 'p/fast-fail' }, { file, fullPath: 'p/slow' }])).rejects.toThrow('storage/unauthorized');
+    expect(slowDone).toBe(true);
+  });
+
   it('deleteFilesQuietly deletes every path and never rejects', async () => {
     deleteObject.mockImplementation(async (path: string) => {
       if (path === 'p/missing') throw new Error('storage/object-not-found');

@@ -78,16 +78,21 @@ export class UploadService {
   /**
    * Upload files into the DEFAULT bucket without the upload modal — for saves the user did not start
    * as an upload (e.g. a drawing version). Same App Check refresh and `uploadedBy` metadata as
-   * {@link uploadFiles}. Rejects when any upload fails; files already uploaded are left for the caller
+   * {@link uploadFiles}. Rejects with the first failure, but only once every upload has settled; files already uploaded are left for the caller
    * to remove (see {@link deleteFilesQuietly}).
    * @returns the download URLs, in the order of `uploads`
    */
   public async uploadFilesQuietly(uploads: { file: File; fullPath: string }[]): Promise<string[]> {
     await this.attestBeforeUpload();
-    return Promise.all(uploads.map(async (u) => {
+    // allSettled, not all: reject only once EVERY upload has finished, so a caller's cleanup cannot run
+    // while another file is still being written (and would be left behind)
+    const results = await Promise.allSettled(uploads.map(async (u) => {
       const snapshot = await uploadToFirebaseStorage(u.fullPath, withResolvedMimeType(u.file));
       return getDownloadURL(snapshot.ref);
     }));
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) throw failed.reason;
+    return results.map((r) => (r as PromiseFulfilledResult<string>).value);
   }
 
   /**

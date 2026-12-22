@@ -150,6 +150,8 @@ export class DrawingFileService {
     const svgFile = new File([toSvgWithMetadata(svg, this.withoutMeta(content))], baseName + '.svg', { type: 'image/svg+xml' });
     const pngFile = new File([png], baseName + '.png', { type: 'image/png' });
 
+    const files = [jsonPath, svgPath, pngPath];
+    let committing: DocumentModel | undefined;   // set once the transaction was sent: from then on its outcome is unknown
     try {
       const urls = await this.uploadService.uploadFilesQuietly([
         { file: jsonFile, fullPath: jsonPath },
@@ -171,14 +173,40 @@ export class DrawingFileService {
       if (opts.restoredFrom) version.notes = RESTORED_FROM_PREFIX + opts.restoredFrom;
       version.index = getDocumentIndex(version);
 
+      committing = version;
       const newKey = await this.commitVersion(drawing.okey, version, savedAt, currentUser.personKey ?? '');
       this.payloads.set(newKey, payload);
       return newKey;
     } catch (ex) {
-      // no document points at these files (a failed commit writes nothing): remove them, also after a partial upload
-      await this.uploadService.deleteFilesQuietly([jsonPath, svgPath, pngPath]);
+      if (!committing) {
+        // nothing was sent to Firestore: no document can point at these files (also after a partial upload)
+        await this.uploadService.deleteFilesQuietly(files);
+        throw ex;
+      }
+      return this.settleFailedCommit(committing.okey, payload, files, ex);
+    }
+  }
+
+  /**
+   * The transaction failed as far as the client knows — but it may have committed on the server (an answer lost
+   * to a network drop). The files are removed only when the server confirms the version document is absent;
+   * deleting them under a live document would break that version for good, while an orphan is harmless.
+   * @returns the version key when it was written after all; rejects (with the original error) otherwise
+   */
+  private async settleFailedCommit(versionKey: string, payload: string, files: string[], ex: unknown): Promise<string> {
+    let stored: unknown;
+    try {
+      stored = await this.firestoreService.readObjectStrict(`${DocumentCollection}/${versionKey}`);
+    } catch (readEx) {
+      console.warn(`DrawingFileService.saveVersion: cannot tell whether docs/${versionKey} was written; its files are kept.`, readEx);
       throw ex;
     }
+    if (stored) {
+      this.payloads.set(versionKey, payload);
+      return versionKey;
+    }
+    await this.uploadService.deleteFilesQuietly(files);
+    throw ex;
   }
 
   /**
