@@ -4,11 +4,10 @@ import { JOURNAL_MAP_ZOOM_MAX, JOURNAL_MAP_ZOOM_MIN, journalModeSectionFields } 
 import type { SectionErrors } from './section-errors';
 
 /**
- * The section types whose journal editor is the graphical canvas of the CMS (spec 1.233). The canvases of
- * hero, video, map and article are built; the list stays empty, and the journal opens the form for every type as before,
- * until the owner opens it after the trip (plan Task 9).
+ * The section types whose journal editor is the graphical canvas of the CMS (spec 1.233). A type left out opens the
+ * form as before; album and track always do (CANVAS_TYPES). Opened by the owner on 2026-12-22 (plan Task 9).
  */
-export const JOURNAL_GRAPHICAL_EDITORS: readonly SectionType[] = [];
+export const JOURNAL_GRAPHICAL_EDITORS: readonly SectionType[] = ['hero', 'map', 'video', 'article'];
 
 /** The types that have a canvas at all; a type outside this list never opens one, whatever the list names. */
 const CANVAS_TYPES: readonly SectionType[] = ['hero', 'video', 'map', 'article'];
