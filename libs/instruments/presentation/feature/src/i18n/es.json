@@ -60,7 +60,9 @@
     "autoOn": "Avanzar automáticamente",
     "autoOff": "Avanzar a mano",
     "exit": "Salir",
-    "presenterView": "Vista del presentador"
+    "presenterView": "Vista del presentador",
+    "start": "Iniciar la presentación",
+    "unavailable": "Esta presentación no está disponible. Quizá todavía no se ha publicado."
   },
   "presenter": {
     "currentStop": "Ahora",

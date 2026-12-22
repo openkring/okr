@@ -60,7 +60,9 @@
     "autoOn": "Automatisch weiterschalten",
     "autoOff": "Von Hand weiterschalten",
     "exit": "Beenden",
-    "presenterView": "Vortragsansicht"
+    "presenterView": "Vortragsansicht",
+    "start": "Präsentation starten",
+    "unavailable": "Diese Präsentation ist nicht verfügbar. Vielleicht wurde sie noch nicht veröffentlicht."
   },
   "presenter": {
     "currentStop": "Jetzt",

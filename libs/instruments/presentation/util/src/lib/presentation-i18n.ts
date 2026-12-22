@@ -62,6 +62,8 @@ export const PRESENTATION_I18N_KEYS = {
   autoOff:                   F + 'player.autoOff',
   exit:                      F + 'player.exit',
   presenterView:             F + 'player.presenterView',
+  start:                     F + 'player.start',
+  unavailable:               F + 'player.unavailable',
   currentStop:               F + 'presenter.currentStop',
   nextStop:                  F + 'presenter.nextStop',
   notes:                     F + 'presenter.notes',
