@@ -14,5 +14,9 @@
   "source_camera": "Camera",
   "source_documents": "From the documents",
   "source_header_document": "Add document",
-  "limit_toast": "At most {max} are possible. {dropped} were left out."
+  "limit_toast": "At most {max} are possible. {dropped} were left out.",
+  "browser_title": "Documents",
+  "browser_empty": "No documents found",
+  "browser_unfiled": "No folder",
+  "browser_confirm": "Apply"
 }

@@ -7,7 +7,7 @@ import { IMAGE_PICKER_I18N_KEYS } from '@okr/content-image-picker-util';
 import { FILE_SOURCE_PICKER, FileSourcePicker, FileSourceResult } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { ImageConfig } from '@okr/shared-models';
+import { DocumentModel, ImageConfig } from '@okr/shared-models';
 import {
   acceptFor, availableSources, capFiles, fill, FileSource, FileSourceOptions, PickerPlatform,
 } from '@okr/shared-util-core';
@@ -20,7 +20,8 @@ const NONE: FileSourceResult = { kind: 'none' };
 /**
  * Lets the user choose where a file comes from: the file dialog, the device gallery or camera (apps only)
  * or the app's own storage. Which sources are offered is decided by `availableSources`.
- * Only this small service is eager; the album modal and `@capacitor/camera` load on demand (lazy-loading skill).
+ * Only this small service is eager; the album modal, the document browser and `@capacitor/camera` load on
+ * demand (lazy-loading skill).
  */
 @Injectable()
 export class FileSourcePickerService implements FileSourcePicker {
@@ -76,8 +77,8 @@ export class FileSourcePickerService implements FileSourcePicker {
   private sourcesFor(opts: FileSourceOptions, files: boolean): FileSource[] {
     const anonymous = !this.appStore?.fbUser();
     return availableSources(opts, this.platform(), { anonymous, copyAvailable: false, files })
-      // until the document browser exists, only images can come from storage (the album)
-      .filter((source) => source !== 'storage' || opts.preset === 'image');
+      // storage has a browser for images (the album) and documents (the document browser) only
+      .filter((source) => source !== 'storage' || opts.preset === 'image' || opts.preset === 'document');
   }
 
   private label(source: FileSource, opts: FileSourceOptions): string {
@@ -112,6 +113,7 @@ export class FileSourcePickerService implements FileSourcePicker {
   }
 
   private async storage(opts: FileSourceOptions): Promise<FileSourceResult> {
+    if (opts.preset === 'document') return this.documents(opts);
     if (opts.preset !== 'image') {
       console.warn(`FileSourcePickerService: no storage source for preset '${opts.preset}' yet`);
       return NONE;
@@ -127,6 +129,18 @@ export class FileSourcePickerService implements FileSourcePicker {
     return role === 'confirm' && data?.length ? { kind: 'images', images: data } : NONE;
   }
 
+  private async documents(opts: FileSourceOptions): Promise<FileSourceResult> {
+    const { DocumentBrowserModal } = await import('./document-browser.modal');
+    const modal = await this.modalController.create({
+      component: DocumentBrowserModal,
+      componentProps: { multiple: opts.multiple, max: opts.max },
+      cssClass: 'modal-wide',
+    });
+    await modal.present();
+    const { data, role } = await modal.onDidDismiss<DocumentModel[]>();
+    return role === 'confirm' && data?.length ? { kind: 'documents', documents: data } : NONE;
+  }
+
   /** Keeps at most `max` of what was picked and tells the user when some were left out. */
   private async capped(result: FileSourceResult, opts: FileSourceOptions): Promise<FileSourceResult> {
     if (result.kind === 'files') {
@@ -138,6 +152,11 @@ export class FileSourcePickerService implements FileSourcePicker {
       const { kept, dropped } = capFiles(result.images, opts.max);
       await this.tellDropped(dropped, opts.max);
       return kept.length ? { kind: 'images', images: kept } : NONE;
+    }
+    if (result.kind === 'documents') {
+      const { kept, dropped } = capFiles(result.documents, opts.max);
+      await this.tellDropped(dropped, opts.max);
+      return kept.length ? { kind: 'documents', documents: kept } : NONE;
     }
     return result;
   }

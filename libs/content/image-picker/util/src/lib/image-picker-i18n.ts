@@ -19,6 +19,10 @@ export const IMAGE_PICKER_I18N_KEYS = {
   album_search: PFX + 'album_search',
   album_empty: PFX + 'album_empty',
   album_add: PFX + 'album_add',
+  browser_title: PFX + 'browser_title',
+  browser_empty: PFX + 'browser_empty',
+  browser_unfiled: PFX + 'browser_unfiled',
+  browser_confirm: PFX + 'browser_confirm',
 } satisfies Record<string, string>;
 
 export type ImagePickerI18n = { [K in keyof typeof IMAGE_PICKER_I18N_KEYS]: Signal<string> };

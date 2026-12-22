@@ -14,5 +14,9 @@
   "source_camera": "Cámara",
   "source_documents": "Desde los documentos",
   "source_header_document": "Añadir documento",
-  "limit_toast": "Se permiten como máximo {max}. Se han omitido {dropped}."
+  "limit_toast": "Se permiten como máximo {max}. Se han omitido {dropped}.",
+  "browser_title": "Documentos",
+  "browser_empty": "No se encontraron documentos",
+  "browser_unfiled": "Sin carpeta",
+  "browser_confirm": "Aplicar"
 }

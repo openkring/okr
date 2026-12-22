@@ -14,5 +14,9 @@
   "source_camera": "Appareil photo",
   "source_documents": "Depuis les documents",
   "source_header_document": "Ajouter un document",
-  "limit_toast": "{max} au maximum sont possibles. {dropped} ont été ignorés."
+  "limit_toast": "{max} au maximum sont possibles. {dropped} ont été ignorés.",
+  "browser_title": "Documents",
+  "browser_empty": "Aucun document trouvé",
+  "browser_unfiled": "Sans dossier",
+  "browser_confirm": "Reprendre"
 }

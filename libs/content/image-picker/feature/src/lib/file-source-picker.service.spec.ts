@@ -16,6 +16,8 @@ vi.mock('@okr/avatar-data-access', () => ({ UploadService: class {} }));
 vi.mock('@okr/shared-feature', () => ({ AppStore: class {} }));
 vi.mock('@okr/shared-i18n', () => ({ I18nService: class {} }));
 vi.mock('@okr/shared-util-angular', () => ({}));
+class DocumentBrowserModal {}
+vi.mock('./document-browser.modal', () => ({ DocumentBrowserModal }));
 
 import { UploadService } from '@okr/avatar-data-access';
 import { AppStore } from '@okr/shared-feature';
@@ -28,6 +30,7 @@ const photoResults = (n: number) => ({ results: Array.from({ length: n }, (_, i)
 
 describe('FileSourcePickerService', () => {
   const create = vi.fn();
+  const modalCreate = vi.fn();
   const toastCreate = vi.fn();
   const pickFile = vi.fn();
   const pickMultipleFiles = vi.fn();
@@ -37,7 +40,7 @@ describe('FileSourcePickerService', () => {
     const injector = Injector.create({
       providers: [
         { provide: ActionSheetController, useValue: { create } },
-        { provide: ModalController, useValue: { create: vi.fn() } },
+        { provide: ModalController, useValue: { create: modalCreate } },
         { provide: ToastController, useValue: { create: toastCreate } },
         { provide: UploadService, useValue: { pickFile, pickMultipleFiles } },
         { provide: AppStore, useValue: { fbUser: () => user } },
@@ -56,7 +59,7 @@ describe('FileSourcePickerService', () => {
   beforeEach(() => {
     platform.mockReturnValue('web');
     user = { uid: 'u' };
-    for (const m of [create, toastCreate, pickFile, pickMultipleFiles, chooseFromGallery, getPhoto]) m.mockReset();
+    for (const m of [create, modalCreate, toastCreate, pickFile, pickMultipleFiles, chooseFromGallery, getPhoto]) m.mockReset();
     toastCreate.mockResolvedValue({ present: vi.fn() });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ blob: async () => new Blob([url], { type: 'image/jpeg' }) })));
   });
@@ -98,13 +101,52 @@ describe('FileSourcePickerService', () => {
     expect(toastCreate).not.toHaveBeenCalled();
   });
 
-  it('never offers storage to pickFiles and to presets other than image', async () => {
-    pickFile.mockResolvedValue(file('a.jpg'));
-    const service = build();
-    // document would offer upload + storage; storage is withheld until the document browser exists
-    await service.pick({ preset: 'document', multiple: false });
+  it('never offers storage to pickFiles', async () => {
+    pickFile.mockResolvedValue(file('a.pdf'));
+    // document offers upload + storage; pickFiles has no storage copy, so the dialog opens directly
+    const files = await build().pickFiles({ preset: 'document', multiple: false });
     expect(create).not.toHaveBeenCalled();
-    expect(pickFile).toHaveBeenCalled();
+    expect(files.map((f) => f.name)).toEqual(['a.pdf']);
+  });
+
+  const chooseStorage = () =>
+    create.mockImplementation(async ({ buttons }: { buttons: { text: string; handler?: () => void }[] }) => ({
+      present: async () => buttons.find((b) => b.text.includes('source_documents'))?.handler?.(),
+      onDidDismiss: async () => ({}),
+    }));
+  const browserReturns = (data: unknown, role = 'confirm') =>
+    modalCreate.mockResolvedValue({ present: vi.fn(), onDidDismiss: async () => ({ data, role }) });
+
+  it('opens the document browser for the document preset and returns its documents', async () => {
+    chooseStorage();
+    browserReturns([{ okey: 'd1' }, { okey: 'd2' }]);
+    const result = await build().pick({ preset: 'document', multiple: true, max: 5 });
+    expect(modalCreate).toHaveBeenCalledWith(expect.objectContaining({
+      component: DocumentBrowserModal, componentProps: { multiple: true, max: 5 },
+    }));
+    expect(result).toEqual({ kind: 'documents', documents: [{ okey: 'd1' }, { okey: 'd2' }] });
+  });
+
+  it('a dismissed document browser is none', async () => {
+    chooseStorage();
+    browserReturns(undefined, 'cancel');
+    expect(await build().pick({ preset: 'document', multiple: false })).toEqual({ kind: 'none' });
+  });
+
+  it('caps the browsed documents at max', async () => {
+    chooseStorage();
+    browserReturns([{ okey: 'a' }, { okey: 'b' }, { okey: 'c' }]);
+    const result = await build().pick({ preset: 'document', multiple: true, max: 2 });
+    expect(result.kind === 'documents' && result.documents.map((d) => d.okey)).toEqual(['a', 'b']);
+    expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: 'max 2 dropped 1' }));
+  });
+
+  it('offers no document storage to an anonymous visitor', async () => {
+    user = null;
+    pickFile.mockResolvedValue(file('a.pdf'));
+    await build().pick({ preset: 'document', multiple: false });
+    expect(create).not.toHaveBeenCalled();
+    expect(modalCreate).not.toHaveBeenCalled();
   });
 
   it('offers no storage to an anonymous visitor', async () => {

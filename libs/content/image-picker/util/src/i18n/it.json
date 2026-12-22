@@ -14,5 +14,9 @@
   "source_camera": "Fotocamera",
   "source_documents": "Dai documenti",
   "source_header_document": "Aggiungi documento",
-  "limit_toast": "Sono possibili al massimo {max}. {dropped} sono stati tralasciati."
+  "limit_toast": "Sono possibili al massimo {max}. {dropped} sono stati tralasciati.",
+  "browser_title": "Documenti",
+  "browser_empty": "Nessun documento trovato",
+  "browser_unfiled": "Senza cartella",
+  "browser_confirm": "Applica"
 }
