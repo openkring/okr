@@ -12,6 +12,7 @@
     "@okr/shared-util-angular": "*",
     "@okr/instruments-qr-code-util": "*",
     "@okr/system-alias-util": "*",
-    "@okr/shared-ui": "*"
+    "@okr/shared-ui": "*",
+    "@okr/system-alias-data-access": "*"
   }
 }

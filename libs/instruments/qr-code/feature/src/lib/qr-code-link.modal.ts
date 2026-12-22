@@ -1,13 +1,14 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Capacitor } from '@capacitor/core';
-import { IonButton, IonContent, IonIcon, ModalController } from '@ionic/angular';
+import { IonButton, IonContent, IonIcon, IonSpinner, ModalController } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header } from '@okr/shared-ui';
 import { downloadFile } from '@okr/shared-util-angular';
-import { buildModelDeepLink, buildQrSvg, DEFAULT_QR_CODE_SETTINGS, QR_CODE_I18N_KEYS, QrCodeI18n, qrFileName } from '@okr/instruments-qr-code-util';
+import { AliasMintService } from '@okr/system-alias-data-access';
+import { buildModelDeepLink, buildQrSvg, qrAliasOriginal, DEFAULT_QR_CODE_SETTINGS, QR_CODE_I18N_KEYS, QrCodeI18n, qrFileName } from '@okr/instruments-qr-code-util';
 
 import { printQrSvg, svgToPngBlob } from './qr-code-export';
 
@@ -15,16 +16,28 @@ import { printQrSvg, svgToPngBlob } from './qr-code-export';
 const LINK_PNG_SIZE = 1024;
 
 /**
+ * The short-link space the codes are minted in — the same `link` space the calendar's poll links use.
+ * Seeded for scs, kring and p13 (role `registered`, url targets); elsewhere the code carries the full link.
+ */
+export const QR_LINK_ALIAS_SPACE = 'link';
+
+/**
  * QR code of a record's deep link (spec 3.66 «Deep links»), opened from a list ActionSheet.
  *
  * Read-only tool dialog, no form: preview, the link it encodes, download as SVG or PNG, print (browser only).
  * Error correction is fixed at «Hoch» (Q) — these codes end up on posters and labels. Anyone who needs other
  * colours or levels pastes the link into the QR-Code page.
+ *
+ * The code carries a SHORT LINK (`/s/link/<code>`), not the detail URL: a printed code can then be revoked,
+ * counted and redirected in the alias admin without reprinting, and the shorter text gives a coarser,
+ * easier-to-scan code. Minted with `resolveAlias`, which is idempotent on `aliasOriginal` — every poster of
+ * the same record carries the same code. When minting fails (no `link` space for this tenant, missing role,
+ * offline) the code falls back to the full link: a missing short link must never cost the QR code.
  */
 @Component({
   selector: 'okr-qr-code-link-modal',
   standalone: true,
-  imports: [Header, IonContent, IonButton, IonIcon, SvgIconPipe],
+  imports: [Header, IonContent, IonButton, IonIcon, IonSpinner, SvgIconPipe],
   styles: [`
     .sheet { max-width: 480px; margin: 0 auto; padding: 24px 24px 32px; text-align: center; }
     .frame { display: flex; justify-content: center; padding: 1rem; background: #ffffff; border-radius: 8px; }
@@ -40,7 +53,9 @@ const LINK_PNG_SIZE = 1024;
     <okr-header [i18n]="{ title: i18n.title() }" [isModal]="true" />
     <ion-content>
       <div class="sheet">
-        @if (svg()) {
+        @if (!value()) {
+          <ion-spinner name="dots" />
+        } @else if (svg()) {
           <div class="frame"><div class="svg" [innerHTML]="svgHtml()"></div></div>
           @if (caption()) { <p class="caption">{{ caption() }}</p> }
           <p class="url">{{ value() }}</p>
@@ -66,25 +81,51 @@ const LINK_PNG_SIZE = 1024;
     </ion-content>
   `,
 })
-export class QrCodeLinkModal {
+export class QrCodeLinkModal implements OnInit {
   protected readonly i18n = inject(I18nService).translateAll(QR_CODE_I18N_KEYS) as QrCodeI18n;
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly aliasMintService = inject(AliasMintService);
 
-  /** The link to encode. */
-  public readonly value = input.required<string>();
+  /** The full deep link of the record; the short link redirects here, and it is the fallback. */
+  public readonly link = input.required<string>();
+  /** Identity of the short link, e.g. `qr.group.<okey>`; '' = encode the full link, mint nothing. */
+  public readonly aliasOriginal = input('');
   /** Printed under the code and used for the file name, e.g. the group's name. */
   public readonly caption = input('');
 
   /** The native WebViews have no reliable window.print(); there the PNG goes to the share sheet instead. */
   protected readonly canPrint = !Capacitor.isNativePlatform();
   protected readonly downloadFailed = signal(false);
+  /** What the code carries: the short link once minted, else the full link; '' while minting. */
+  protected readonly value = signal('');
 
   protected readonly svg = computed(() => {
     const result = buildQrSvg({ ...DEFAULT_QR_CODE_SETTINGS, text: this.value(), ecc: 'Q' });
     return result.status === 'ok' ? result.svg : '';
   });
   protected readonly svgHtml = computed<SafeHtml>(() => this.sanitizer.bypassSecurityTrustHtml(this.svg()));
-  private readonly fileName = computed(() => qrFileName(this.caption() || this.value()));
+  private readonly fileName = computed(() => qrFileName(this.caption() || this.link()));
+
+  public ngOnInit(): void {
+    void this.mintShortLink();
+  }
+
+  private async mintShortLink(): Promise<void> {
+    const original = this.aliasOriginal();
+    if (!original) {
+      this.value.set(this.link());
+      return;
+    }
+    const result = await this.aliasMintService.resolveAlias({
+      space: QR_LINK_ALIAS_SPACE,
+      original,
+      targetType: 'url',
+      targetUrl: this.link(),
+      notes: this.caption(),
+    });
+    if (!result.ok) console.warn(`QrCodeLinkModal: no short link (${result.code}), using the full link`);
+    this.value.set(result.ok ? result.url : this.link());
+  }
 
   protected async downloadSvg(): Promise<void> {
     await this.save(new Blob([this.svg()], { type: 'image/svg+xml;charset=utf-8' }), 'svg');
@@ -132,11 +173,11 @@ export interface QrCodeModelTarget {
  * Callers `await import()` this lib, so the QR encoder stays out of their chunk until the action is used.
  */
 export async function openQrCodeForModel(modalController: ModalController, target: QrCodeModelTarget): Promise<void> {
-  const value = buildModelDeepLink(target.origin, target.modelType, target.okey);
-  if (!value) return;
+  const link = buildModelDeepLink(target.origin, target.modelType, target.okey);
+  if (!link) return;
   const modal = await modalController.create({
     component: QrCodeLinkModal,
-    componentProps: { value, caption: target.caption },
+    componentProps: { link, aliasOriginal: qrAliasOriginal(target.modelType, target.okey), caption: target.caption },
   });
   await modal.present();
   await modal.onDidDismiss();

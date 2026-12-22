@@ -18,3 +18,12 @@ export function buildModelDeepLink(origin: string, modelType: string, okey: stri
   if (!segment || !base || !okey) return '';
   return `${base}/${segment}/${encodeURIComponent(okey)}`;
 }
+
+/**
+ * Identity of a record's QR short link (`AliasModel.original`): `resolveAlias` returns the existing code for
+ * it, so the same record always gets the same printed code. Prefixed `qr.` so it never collides with another
+ * feature's identity in the same space (e.g. the calendar's `schedulePoll.<id>`).
+ */
+export function qrAliasOriginal(modelType: string, okey: string): string {
+  return `qr.${modelType}.${okey}`;
+}

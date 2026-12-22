@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildModelDeepLink } from './qr-code-deep-link';
+import { buildModelDeepLink, qrAliasOriginal } from './qr-code-deep-link';
 
 describe('buildModelDeepLink', () => {
   it('builds the detail route of a routable model', () => {
@@ -25,5 +25,12 @@ describe('buildModelDeepLink', () => {
   it('returns empty for an empty origin or key', () => {
     expect(buildModelDeepLink('', 'group', 'g')).toBe('');
     expect(buildModelDeepLink('https://x.ch', 'group', '')).toBe('');
+  });
+});
+
+describe('qrAliasOriginal', () => {
+  it('is stable per record and prefixed', () => {
+    expect(qrAliasOriginal('group', 'abc')).toBe('qr.group.abc');
+    expect(qrAliasOriginal('group', 'abc')).toBe(qrAliasOriginal('group', 'abc'));
   });
 });
