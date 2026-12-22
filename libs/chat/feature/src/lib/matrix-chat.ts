@@ -807,6 +807,10 @@ export class MatrixChat {
     togglePin: this.store.isCurrentRoomFavourite(),
   }));
 
+  /** Menu rows to hide: `chat-room-settings` only belongs to the hidden groups (club chat, support), which have no group page. */
+  public readonly roomMenuExcludeNames = computed<string[]>(() =>
+    this.store.currentHiddenGroup() ? [] : ['chat-room-settings']);
+
   // Whether a room is currently open — read by the parent ChatPage to gate the hoisted info icon.
   public readonly hasCurrentRoom = computed(() => !!this.store.currentRoom());
 
@@ -1865,6 +1869,9 @@ export class MatrixChat {
         if (room) await this.store.editRoom(room);
         break;
       }
+      case 'editHiddenGroupChat':
+        await this.store.editHiddenGroupChat();
+        break;
       case 'togglePin':
         await this.store.toggleCurrentRoomFavourite();
         break;

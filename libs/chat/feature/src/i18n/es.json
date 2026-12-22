@@ -301,7 +301,16 @@
     "sourceGroupsRequired": "Elige al menos un grupo.",
     "pollAnswersTooFew": "Una encuesta necesita al menos dos opciones.",
     "pollAnswersTooMany": "Una encuesta puede tener como máximo 20 opciones.",
-    "bodyRequired": "El mensaje no puede estar vacío."
+    "bodyRequired": "El mensaje no puede estar vacío.",
+    "chatSettingsInvalid": "Elige uno de los valores ofrecidos."
+  },
+  "settings": {
+    "header": "Ajustes del chat",
+    "conf": "Los ajustes del chat están guardados.",
+    "error": "No se pudieron guardar los ajustes del chat.",
+    "postPolicy": { "label": "Quién puede escribir", "helper": "Con «Todos», cualquier persona del chat puede escribir. Con «Solo junta y administración», los demás solo pueden leer y reaccionar.", "all": "Todos", "privileged": "Solo junta y administración" },
+    "notifyType": { "label": "A quién se notifica", "helper": "Elige si reciben una notificación solo los miembros o también otras personas con una visibilidad adecuada.", "memberOnly": "Solo miembros", "membersAndMatchingVisibility": "Miembros y personas con una visibilidad adecuada" },
+    "chatMode": { "label": "Cada consulta en su propia sala", "helper": "Con «Una sala compartida», todos leen en la misma sala. Con «Una sala por consulta», cada persona recibe su propia sala con el equipo, para que las consultas sigan siendo confidenciales.", "shared": "Una sala compartida", "ask": "Una sala por consulta" }
   },
   "askRoom": {
     "hint": "Todavía no hay conversación. Tu mensaje llega a todos los miembros de {group}."

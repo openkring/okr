@@ -35,6 +35,7 @@ export * from './lib/email-delivery.util';
 export * from './lib/room-details.util';
 export * from './lib/message-info.util';
 export * from './lib/message-edit.validations';
+export * from './lib/chat-settings.validations';
 export * from './lib/matrix-credentials.util';
 export * from './lib/sync-store-guard.util';
 export * from './lib/chat-gate.util';

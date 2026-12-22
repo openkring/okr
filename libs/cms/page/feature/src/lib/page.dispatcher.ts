@@ -206,6 +206,8 @@ export class PageDispatcher implements ViewWillEnter {
   // toggle state for the hoisted chat menu's 'chat-room-pin' item (keyed by its url, 'togglePin')
   public readonly chatMenuToggleStates = computed<Record<string, boolean>>(() => this.chatPage()?.roomMenuToggleStates() ?? {});
 
+  public readonly chatMenuExcludeNames = computed<string[]>(() => this.chatPage()?.roomMenuExcludeNames() ?? []);
+
   public async onHoistMenuDismiss($event: CustomEvent): Promise<void> {
     switch (this.page()?.type) {
       case 'content': await this.contentPage()?.onPopoverDismiss($event); break;

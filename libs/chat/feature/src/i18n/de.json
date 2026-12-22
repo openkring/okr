@@ -301,7 +301,16 @@
     "sourceGroupsRequired": "Wähle mindestens eine Gruppe aus.",
     "pollAnswersTooFew": "Eine Umfrage braucht mindestens zwei Optionen.",
     "pollAnswersTooMany": "Eine Umfrage kann höchstens 20 Optionen haben.",
-    "bodyRequired": "Die Mitteilung darf nicht leer sein."
+    "bodyRequired": "Die Mitteilung darf nicht leer sein.",
+    "chatSettingsInvalid": "Wähle einen der angebotenen Werte aus."
+  },
+  "settings": {
+    "header": "Chat-Einstellungen",
+    "conf": "Die Chat-Einstellungen sind gespeichert.",
+    "error": "Die Chat-Einstellungen konnten nicht gespeichert werden.",
+    "postPolicy": { "label": "Wer darf schreiben", "helper": "Bei «Alle» schreibt jede Person im Chat mit. Bei «Nur Vorstand und Verwaltung» können die anderen nur lesen und reagieren.", "all": "Alle", "privileged": "Nur Vorstand und Verwaltung" },
+    "notifyType": { "label": "Wer wird benachrichtigt", "helper": "Lege fest, ob nur die Mitglieder oder auch weitere Personen mit passender Sichtbarkeit eine Benachrichtigung erhalten.", "memberOnly": "Nur Mitglieder", "membersAndMatchingVisibility": "Mitglieder und Personen mit passender Sichtbarkeit" },
+    "chatMode": { "label": "Jede Anfrage in einem eigenen Raum", "helper": "Bei «Ein gemeinsamer Raum» lesen alle im selben Raum mit. Bei «Eigener Raum je Anfrage» erhält jede Person einen eigenen Raum mit dem Team, damit Anfragen vertraulich bleiben.", "shared": "Ein gemeinsamer Raum", "ask": "Eigener Raum je Anfrage" }
   },
   "askRoom": {
     "hint": "Noch kein Gespräch. Deine Nachricht geht an alle Mitglieder von {group}."

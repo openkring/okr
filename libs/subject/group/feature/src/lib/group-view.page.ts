@@ -367,7 +367,8 @@ export class GroupViewPage implements ViewWillEnter {
   // Rows the calendar list hides for this user (admin-only Wartung rows): [forceVisible] bypasses roleNeeded
   // for a group admin, so the list's own exclusions must be passed on to the hoisted menu too.
   protected readonly segmentExcludedNames = computed<string[]>(() =>
-    this.selectedSegment() === 'calendar' ? (this.caleventList()?.excludedMenuNames() ?? []) : []);
+    this.selectedSegment() === 'calendar' ? (this.caleventList()?.excludedMenuNames() ?? [])
+      : this.selectedSegment() === 'chat' ? (this.pageDispatcher()?.chatMenuExcludeNames() ?? []) : []);
 
   // Show the hoisted context-menu button only when the active segment permits changes.
   protected readonly showSegmentContextMenu = computed(() => {

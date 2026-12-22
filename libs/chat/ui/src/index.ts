@@ -16,3 +16,5 @@ export * from './lib/message-actions.sheet';
 export * from './lib/message-edit.form';
 export * from './lib/message-edit.modal';
 export * from './lib/emoji-picker.modal';
+export * from './lib/chat-settings.form';
+export * from './lib/chat-settings.modal';

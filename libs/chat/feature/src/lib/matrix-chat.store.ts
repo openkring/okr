@@ -9,7 +9,7 @@ import { ActionSheetController, AlertController, ModalController, ToastControlle
 
 import { AppStore } from '@okr/shared-feature';
 import { AvatarInfo, ChatReminderModel, GroupModel, MatrixMessage, MatrixReadReceipt, MatrixRoom, MatrixUser, PersonModel } from '@okr/shared-models';
-import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, warn } from '@okr/shared-util-core';
+import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, isHiddenGroupKey, warn } from '@okr/shared-util-core';
 import { AlertService, confirm, copyToClipboardWithConfirmation, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -17,9 +17,9 @@ import { ActivityService } from '@okr/activity-data-access';
 import { GroupService } from '@okr/subject-group-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { ChatReminderService, isServiceAccount, MatrixChatService, MatrixPinsService, MatrixRoomPrefsService, MatrixJumpResult, MatrixPollData } from '@okr/chat-data-access';
-import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
+import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
 
-import { ChatFileTransferCard, EmojiPickerModal, MessageEditModal } from '@okr/chat-ui';
+import { ChatFileTransferCard, ChatSettingsModal, EmojiPickerModal, MessageEditModal } from '@okr/chat-ui';
 // Quick file transfer (spec 1.115 §4.5): the callable client and the pure open helper are light and
 // needed inside a tap (the tab must open synchronously); the transfer FEATURE (store + send modals)
 // is imported dynamically in openFileTransfer and stays out of the chat bundle.
@@ -342,6 +342,19 @@ export const _MatrixChatStore = signalStore(
         if (!roomId) return undefined;
         return state.appStore.allGroupsAndChats().find((g: GroupModel) =>
           (g.kind ?? 'group') === 'chat' && g.matrixRoomId === roomId);
+      }),
+
+      /**
+       * Die versteckte Gruppe (`<tenant>_all`, `<tenant>_support`) des aktuellen Raums, sonst undefined.
+       * Sie hat keine Gruppenseite; ihre Chat-Einstellungen sind nur hier erreichbar. Treibt die Zeile
+       * `chat-room-settings` im Chat-Kontextmenue.
+       */
+      currentHiddenGroup: computed((): GroupModel | undefined => {
+        const roomId = state.currentRoomId();
+        const tenantId = state.appStore.tenantId();
+        if (!roomId || !tenantId) return undefined;
+        return state.appStore.allGroupsAndChats().find((g: GroupModel) =>
+          !g.isArchived && g.matrixRoomId === roomId && isHiddenGroupKey(g.okey, tenantId));
       }),
 
       /** Das Pinnwand-Dokument des aktuellen Raums, sonst undefined (spec 2026-10-11). */
@@ -1152,6 +1165,41 @@ export const _MatrixChatStore = signalStore(
         } catch (error) {
           console.error('MatrixChatStore.editRoom: Failed to update room:', error);
           await store.alertService.showToast(store.i18n.room_update_error());
+        }
+      },
+
+      /**
+       * «Chat-Einstellungen» der versteckten Gruppe des offenen Raums (Vereinschat, Support): wer schreiben
+       * darf, wer benachrichtigt wird und beim Support, ob jede Anfrage einen eigenen Raum bekommt.
+       * Schreibt nur diese drei Felder; die Server-Handler uebertragen `postPolicy` und `chatMode` nach Synapse.
+       */
+      async editHiddenGroupChat(): Promise<void> {
+        const group = store.currentHiddenGroup();
+        if (!group) return;
+        const isSupport = group.okey.endsWith('_support');
+        const settings: ChatSettingsFormModel = {
+          postPolicy: group.postPolicy ?? 'all',
+          notifyType: group.notifyType ?? 'memberOnly',
+          chatMode: group.chatMode === 'ask' ? 'ask' : 'shared',
+        };
+        const modal = await store.modalController.create({
+          component: ChatSettingsModal,
+          componentProps: { i18n: store.i18n, settings, showChatMode: isSupport },
+        });
+        await modal.present();
+        const { data, role } = await modal.onDidDismiss<ChatSettingsFormModel>();
+        if (role !== 'confirm' || !data) return;
+        try {
+          const key = await store.groupService.updateChatSettings(
+            group.okey,
+            { postPolicy: data.postPolicy, notifyType: data.notifyType, ...(isSupport ? { chatMode: data.chatMode } : {}) },
+            store.appStore.currentUser(),
+          );
+          if (!key) throw new Error('group update returned no key');
+          await store.alertService.showToast(store.i18n.settings_conf());
+        } catch (error) {
+          console.error('MatrixChatStore.editHiddenGroupChat: Failed to update group:', error);
+          await store.alertService.showToast(store.i18n.settings_error());
         }
       },
 

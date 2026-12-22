@@ -1197,6 +1197,7 @@ const subject: FeatureBlock = {
     // (`chat-room-add` is gone, 1.95: rooms are created via the ＋ button in the room list.)
     { key: 'contextMenuChat', name: 'contextMenuChat', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'chat-room-edit', name: 'chat-room-edit', url: 'editRoom', action: 'call', roleNeeded: 'admin', icon: 'edit', label: '@item.chat-room-edit' },
+      { key: 'chat-room-settings', name: 'chat-room-settings', url: 'editHiddenGroupChat', action: 'call', roleNeeded: 'admin', icon: 'settings', label: '@item.chat-room-settings' },
       { key: 'chat-room-pin', name: 'chat-room-pin', url: 'togglePin', action: 'toggle', roleNeeded: 'registered', icon: 'star-outline', iconAlt: 'star', label: '@item.chat-room-pin', labelAlt: '@item.chat-room-unpin' },
       { key: 'maint-divider', name: 'maint-divider', url: '', action: 'divider', roleNeeded: 'admin', icon: 'help-circle', label: '@item.maint-divider' },
       { key: 'chat-maintenance', name: 'chat-maintenance', url: '/chat/maintenance', action: 'navigate', roleNeeded: 'admin', icon: 'settings', label: '@item.chat-maintenance' },
@@ -2367,6 +2368,7 @@ const chat: FeatureBlock = {
     // (`chat-room-add` is gone, 1.95: rooms are created via the ＋ button in the room list.)
     { key: 'contextMenuChat', name: 'contextMenuChat', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'chat-room-edit', name: 'chat-room-edit', url: 'editRoom', action: 'call', roleNeeded: 'admin', icon: 'edit', label: '@item.chat-room-edit' },
+      { key: 'chat-room-settings', name: 'chat-room-settings', url: 'editHiddenGroupChat', action: 'call', roleNeeded: 'admin', icon: 'settings', label: '@item.chat-room-settings' },
       { key: 'chat-room-pin', name: 'chat-room-pin', url: 'togglePin', action: 'toggle', roleNeeded: 'registered', icon: 'star-outline', iconAlt: 'star', label: '@item.chat-room-pin', labelAlt: '@item.chat-room-unpin' },
       { key: 'maint-divider', name: 'maint-divider', url: '', action: 'divider', roleNeeded: 'admin', icon: 'help-circle', label: '@item.maint-divider' },
       { key: 'chat-maintenance', name: 'chat-maintenance', url: '/chat/maintenance', action: 'navigate', roleNeeded: 'admin', icon: 'settings', label: '@item.chat-maintenance' },

@@ -57,7 +57,7 @@ import type { MatrixChat } from '@okr/chat-feature';
               <ion-popover #ctxPopover [showBackdrop]="true" [dismissOnSelect]="true" (ionPopoverDidDismiss)="onContextMenuDismiss($event)">
                 <ng-template>
                   <ion-content>
-                    <okr-menu [menuName]="contextMenuName()" [toggleStates]="roomMenuToggleStates()" />
+                    <okr-menu [menuName]="contextMenuName()" [toggleStates]="roomMenuToggleStates()" [excludeNames]="roomMenuExcludeNames()" />
                   </ion-content>
                 </ng-template>
               </ion-popover>
@@ -118,6 +118,8 @@ export class ChatPage {
   public readonly canOpenRoomMenu = computed(() => this.chatRef()?.instance.canOpenRoomMenu() ?? false);
   /** Toggle state for the `chat-room-pin` row, forwarded to <okr-menu>. */
   public readonly roomMenuToggleStates = computed<Record<string, boolean>>(() => this.chatRef()?.instance.roomMenuToggleStates() ?? {});
+  /** Menu rows to hide in the room context menu (the settings row belongs to hidden groups only). */
+  public readonly roomMenuExcludeNames = computed<string[]>(() => this.chatRef()?.instance.roomMenuExcludeNames() ?? ['chat-room-settings']);
   public readonly hasRoom = computed(() => this.chatRef()?.instance.hasCurrentRoom() ?? false);
 
   constructor() {

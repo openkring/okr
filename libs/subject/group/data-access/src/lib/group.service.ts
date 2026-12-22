@@ -71,6 +71,21 @@ export class GroupService  {
   }
 
   /**
+   * Partial update of the three chat fields of a group (`postPolicy`, `notifyType`, `chatMode`).
+   * Writes only the fields given, so a concurrent change by a Cloud Function (members, room id) is not reverted by a stale copy.
+   * @returns the key, or undefined if the write failed
+   */
+  public async updateChatSettings(
+    key: string,
+    fields: Partial<Pick<GroupModel, 'postPolicy' | 'notifyType' | 'chatMode'>>,
+    currentUser?: UserModel,
+  ): Promise<string | undefined> {
+    const result = await this.firestoreService.updateFields(GroupCollection, key, fields, this.i18n.update_error());
+    if (result) void this.activityService.log('group', 'update', currentUser, `${key}: chat settings`);
+    return result;
+  }
+
+  /**
    * Delete an existing group (archive, or detach this tenant from a shared group — see getDeletePatch).
    * Unlike a bare `FirestoreService.deleteModel`, the caller's `group` object is NOT patched: the
    * archive/detach patch is applied to a copy without `adminKeys`/`memberKeys` (stripServerKeys). Reload the group

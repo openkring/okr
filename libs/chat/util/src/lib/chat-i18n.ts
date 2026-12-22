@@ -418,6 +418,22 @@ export const MATRIX_CHAT_I18N_KEYS = {
   readOnly_ask:              PFX + 'readOnly.ask',
 
   exempt_banner:             PFX + 'exempt.banner',
+
+  settings_header:            PFX + 'settings.header',
+  settings_conf:              PFX + 'settings.conf',
+  settings_error:             PFX + 'settings.error',
+  settings_postPolicy_label: PFX + 'settings.postPolicy.label',
+  settings_postPolicy_helper: PFX + 'settings.postPolicy.helper',
+  settings_postPolicy_all: PFX + 'settings.postPolicy.all',
+  settings_postPolicy_privileged: PFX + 'settings.postPolicy.privileged',
+  settings_notifyType_label: PFX + 'settings.notifyType.label',
+  settings_notifyType_helper: PFX + 'settings.notifyType.helper',
+  settings_notifyType_memberOnly: PFX + 'settings.notifyType.memberOnly',
+  settings_notifyType_membersAndMatchingVisibility: PFX + 'settings.notifyType.membersAndMatchingVisibility',
+  settings_chatMode_label: PFX + 'settings.chatMode.label',
+  settings_chatMode_helper: PFX + 'settings.chatMode.helper',
+  settings_chatMode_shared: PFX + 'settings.chatMode.shared',
+  settings_chatMode_ask: PFX + 'settings.chatMode.ask',
 } satisfies Record<string, string>;
 
 export type MatrixChatI18n = { [K in keyof typeof MATRIX_CHAT_I18N_KEYS]: Signal<string> };
