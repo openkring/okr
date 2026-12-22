@@ -272,4 +272,21 @@ describe('«Besetzt» (spec 1.187 §12 R13)', () => {
     expect(await call(inviteToVideoCall, 'u-AnnaCaller', { callId: started['callId'], inviteeKeys: ['BeatXy'] })).toEqual({ ok: false, reason: 'busy' });
     expect(h.rings).toEqual([]);
   });
+
+  it('answers «busy» to nobody outside the call: a non-participant adding someone gets «not-participant»', async () => {
+    const callId = await beatTalksToCarla();
+    member(store, 'DoraQq', 'Dora');
+    const started = await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['DoraQq'] });
+    h.rings = [];
+    // Dora never answered, so she may not add anybody — not even to learn that Beat is busy
+    expect(await call(inviteToVideoCall, 'u-DoraQq', { callId: started['callId'], inviteeKeys: ['BeatXy'] })).toEqual({ ok: false, reason: 'not-participant' });
+    expect(await call(inviteToVideoCall, 'u-DoraQq', { callId: 'noSuchCall', inviteeKeys: ['BeatXy'] })).toEqual({ ok: false, reason: 'ended' });
+    expect(callId).toBeTruthy();
+  });
+
+  it('a call in another club does not count: the person is rung as usual', async () => {
+    const callId = await beatTalksToCarla();
+    store[`calls/${callId}`] = { ...store[`calls/${callId}`], tenants: ['other'] };
+    expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['BeatXy'] })).toMatchObject({ ok: true, rungKeys: ['BeatXy'], busyKeys: [] });
+  });
 });

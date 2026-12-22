@@ -182,19 +182,27 @@ export function callToDoc(call: CallModel): DocumentData {
 }
 
 /**
- * The given persons who are in a conversation in another call right now (R13, «Besetzt»; see
- * `isBusyIn`). One query per person, on the ringing listener's index (`participantKeys`
- * array-contains + `state` in): the request names at most a handful. `exceptCallId` is the call
- * someone is being added to — being in it is not busy, `invite` skips them anyway.
+ * The given persons who are in a conversation in another call of `tenantId` right now (R13,
+ * «Besetzt»; see `isBusyIn`). Only calls that list the tenant count: a call in another club's app
+ * is that club's business and is never disclosed (tenant isolation) — such a person is rung as
+ * usual. One query per person, on the ringing listener's index (`participantKeys` array-contains +
+ * `state` in): the request names at most a handful. `exceptCallId` is the call someone is being
+ * added to — being in it is not busy, `invite` skips them anyway.
  */
-export async function busyKeysAmong(db: Firestore, personKeys: string[], nowIso: string, exceptCallId = ''): Promise<Set<string>> {
+export async function busyKeysAmong(
+  db: Firestore, personKeys: string[], tenantId: string, nowIso: string, exceptCallId = '',
+): Promise<Set<string>> {
   const unique = [...new Set(personKeys.filter((k) => k.length > 0))];
   const busy = await Promise.all(unique.map(async (key) => {
     const snap = await db.collection(CallCollection)
       .where('participantKeys', 'array-contains', key)
       .where('state', 'in', ['ringing', 'active'])
       .get();
-    return snap.docs.some((d) => d.id !== exceptCallId && isBusyIn(callFromDoc(d.id, d.data()), key, nowIso)) ? key : '';
+    return snap.docs.some((d) => {
+      if (d.id === exceptCallId) return false;
+      const call = callFromDoc(d.id, d.data());
+      return call.tenants.includes(tenantId) && isBusyIn(call, key, nowIso);
+    }) ? key : '';
   }));
   return new Set(busy.filter((k) => k !== ''));
 }

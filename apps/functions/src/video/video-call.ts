@@ -177,7 +177,7 @@ export const startVideoCall = onSecureCall('startVideoCall',
 
     // R13: whoever is in a conversation in another call is not rung (and not interrupted); a big room's
     // members are rung by nobody, so only the invitees are checked.
-    const busy = await busyKeysAmong(db, invitees.map((p) => p.key), new Date().toISOString());
+    const busy = await busyKeysAmong(db, invitees.map((p) => p.key), ringTenantId, new Date().toISOString());
     invitees = invitees.filter((p) => !busy.has(p.key));
     if (invitees.length === 0 && extraParticipantKeys.length === 0) {
       logger.info('startVideoCall', { uid: caller.uid, origin, busy: busy.size });
@@ -241,10 +241,19 @@ export const inviteToVideoCall = onSecureCall('inviteToVideoCall', OPTIONS, asyn
   checkRingRateLimit(caller.uid);
   if (!isDocId(callId) || !isKeyList(inviteeKeys) || inviteeKeys.length === 0) return refuse('invalid');
 
+  // Only an accepted participant of a running call of this tenant may add someone — checked BEFORE anybody's busy
+  // state is looked up, so «Besetzt» is never an answer to someone outside the call. The transaction checks again.
+  const current = await db.collection(CallCollection).doc(callId).get();
+  if (!current.exists) return refuse('ended');
+  const before = callFromDoc(current.id, current.data() ?? {});
+  if (!before.tenants.includes(caller.tenantId)) return refuse('ended');
+  const allowed = invite(before, caller.personKey, [], new Date().toISOString()).result;
+  if (allowed !== 'ok') return refuse(allowed);
+
   const callable = await callablePersons(db, inviteeKeys, caller.tenantId, caller.personKey);
   if (callable.length === 0) return refuse('no-account');
   // R13: whoever is in a conversation in another call is not rung; someone already in this call is skipped by `invite`
-  const busy = await busyKeysAmong(db, callable.map((p) => p.key), new Date().toISOString(), callId);
+  const busy = await busyKeysAmong(db, callable.map((p) => p.key), caller.tenantId, new Date().toISOString(), callId);
   const persons = callable.filter((p) => !busy.has(p.key));
   if (persons.length === 0) {
     logger.info('inviteToVideoCall', { uid: caller.uid, callId, busy: busy.size });
