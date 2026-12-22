@@ -33,6 +33,7 @@ import {
   ensureAdminInRoom,
   kickUserFromRoom,
   activeGroupMemberKeys,
+  resolveGroupRoom,
 } from './shared';
 import { readRoomMemberState, SERVICE_ACCOUNT_LOCALPARTS } from './membership-sync';
 
@@ -66,6 +67,11 @@ export function needsClosedRoomCleanup(
   if (after.chatMode !== 'members') return false;
   if (!(after.matrixRoomId ?? '').trim()) return false;
   if (before.chatMode !== 'members') return true;
+  return adminsChanged(before, after);
+}
+
+/** Hat sich `admins[]` geaendert (Reihenfolge und Gross-/Kleinschreibung zaehlen nicht)? */
+export function adminsChanged(before: GroupChatModeDoc, after: GroupChatModeDoc): boolean {
   const had = adminKeysOf(before);
   const has = adminKeysOf(after);
   return had.length !== has.length || had.some((k, i) => k !== has[i]);
@@ -77,8 +83,10 @@ export function isSupportGroup(groupId: string, doc: GroupChatModeDoc | undefine
 }
 
 /**
- * Muss der Raum der Support-Gruppe aufgeraeumt werden? Nur beim Wechsel einer bestehenden Gruppe
- * mit Raum auf 'ask' (ein fehlendes `chatMode` gilt als 'shared').
+ * Muss der Raum der Support-Gruppe aufgeraeumt werden? Beim Wechsel einer bestehenden Gruppe auf 'ask'
+ * (ein fehlendes `chatMode` gilt als 'shared') und, wie bei 'members', wenn sich `admins[]` einer
+ * 'ask'-Support-Gruppe aendert. Ein leeres `matrixRoomId` beweist nicht, dass es keinen
+ * Raum gibt (Alias, Name) — der Handler loest ihn darum selbst auf, ohne einen anzulegen.
  */
 export function needsSupportAskCleanup(
   groupId: string,
@@ -87,8 +95,8 @@ export function needsSupportAskCleanup(
 ): boolean {
   if (!before || !after) return false;
   if (!isSupportGroup(groupId, after)) return false;
-  if (after.chatMode !== 'ask' || before.chatMode === 'ask') return false;
-  return (after.matrixRoomId ?? '').trim().length > 0;
+  if (after.chatMode !== 'ask') return false;
+  return before.chatMode !== 'ask' || adminsChanged(before, after);
 }
 
 /**
@@ -124,10 +132,12 @@ export async function handleGroupChatMode(event: GroupWrittenEvent): Promise<voi
   const supportToAsk = needsSupportAskCleanup(groupId, before, after);
   if (!supportToAsk && !needsClosedRoomCleanup(before, after)) return;
 
-  const roomId = after!.matrixRoomId!.trim();
   try {
     const adminToken = matrixAdminToken.value();
     const hostname = serverHostname();
+    const roomId = after!.matrixRoomId?.trim()
+      || (supportToAsk ? await resolveGroupRoom(groupId, hostname, adminToken, { create: false }) : undefined);
+    if (!roomId) return;
     const roomMembers = await readRoomMemberState(roomId, adminToken);
     const intruders = closedRoomIntruders(
       roomMembers.keys(),
@@ -140,7 +150,9 @@ export async function handleGroupChatMode(event: GroupWrittenEvent): Promise<voi
     let kicked = 0;
     for (const localpart of intruders) {
       try {
-        const reason = supportToAsk ? 'Support-Anfragen laufen jetzt in eigenen Räumen' : 'Keine Mitgliedschaft in dieser Gruppe';
+        const reason = supportToAsk && before?.chatMode !== 'ask'
+          ? 'Support-Anfragen laufen jetzt in eigenen Räumen'
+          : 'Keine Mitgliedschaft in dieser Gruppe';
         if (await kickUserFromRoom(roomId, `@${localpart}:${hostname}`, adminToken, reason)) {
           kicked++;
         }

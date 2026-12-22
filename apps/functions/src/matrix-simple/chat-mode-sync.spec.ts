@@ -50,12 +50,21 @@ describe('needsSupportAskCleanup', () => {
     expect(needsSupportAskCleanup('p13_support', { ...t, chatMode: 'shared' }, { ...t, chatMode: 'ask' })).toBe(true);
   });
 
-  it('ignores other groups, writes that keep ask, creations and room-less groups', () => {
+  it('fires without a room id too: the handler resolves the room itself', () => {
+    expect(needsSupportAskCleanup('p13_support', { tenants: ['p13'] }, { tenants: ['p13'], chatMode: 'ask', matrixRoomId: ' ' })).toBe(true);
+  });
+
+  it('ignores other groups, writes that keep ask and creations', () => {
     expect(needsSupportAskCleanup('vorstand', { ...t }, { ...t, chatMode: 'ask' })).toBe(false);
     expect(needsSupportAskCleanup('scs_support', { ...t }, { ...t, chatMode: 'ask' })).toBe(false);
     expect(needsSupportAskCleanup('p13_support', { ...t, chatMode: 'ask' }, { ...t, chatMode: 'ask' })).toBe(false);
     expect(needsSupportAskCleanup('p13_support', undefined, { ...t, chatMode: 'ask' })).toBe(false);
-    expect(needsSupportAskCleanup('p13_support', { tenants: ['p13'] }, { tenants: ['p13'], chatMode: 'ask', matrixRoomId: ' ' })).toBe(false);
+  });
+
+  it('fires when an admin is removed from a support group already in ask', () => {
+    const before = { ...t, chatMode: 'ask', admins: [{ key: 'kaiser' }, { key: 'x' }] };
+    expect(needsSupportAskCleanup('p13_support', before, { ...before, admins: [{ key: 'kaiser' }] })).toBe(true);
+    expect(needsSupportAskCleanup('p13_support', before, { ...before, admins: [{ key: 'X' }, { key: 'Kaiser' }] })).toBe(false);
   });
 
   it('does not touch a support group that goes back to shared', () => {
