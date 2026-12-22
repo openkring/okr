@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ChatSettingsFormModel, chatSettingsPatch, chatSettingsValidations } from './chat-settings.validations';
 
-const base: ChatSettingsFormModel = { postPolicy: 'all', notifyType: 'memberOnly', chatMode: 'shared' };
+const base: ChatSettingsFormModel = { postPolicy: 'all', notifyType: 'memberOnly' };
 
 describe('chatSettingsValidations', () => {
   it.each(['all', 'privileged'] as const)('accepts postPolicy %s', (postPolicy) => {
@@ -13,15 +13,6 @@ describe('chatSettingsValidations', () => {
     expect(chatSettingsValidations({ ...base, notifyType }).isValid()).toBe(true);
   });
 
-  it.each(['shared', 'ask'] as const)('accepts chatMode %s', (chatMode) => {
-    expect(chatSettingsValidations({ ...base, chatMode }).isValid()).toBe(true);
-  });
-
-  it('rejects chatMode members', () => {
-    const result = chatSettingsValidations({ ...base, chatMode: 'members' as never });
-    expect(result.hasErrors('chatMode')).toBe(true);
-  });
-
   it('rejects unknown postPolicy and notifyType', () => {
     expect(chatSettingsValidations({ ...base, postPolicy: 'nobody' as never }).hasErrors('postPolicy')).toBe(true);
     expect(chatSettingsValidations({ ...base, notifyType: '' as never }).hasErrors('notifyType')).toBe(true);
@@ -30,16 +21,16 @@ describe('chatSettingsValidations', () => {
 
 describe('chatSettingsPatch', () => {
   it('writes nothing when nothing changed', () => {
-    expect(chatSettingsPatch(base, { ...base }, true)).toEqual({});
+    expect(chatSettingsPatch(base, { ...base })).toEqual({});
   });
 
-  it('does not write chatMode on an unrelated change', () => {
-    expect(chatSettingsPatch(base, { ...base, notifyType: 'membersAndMatchingVisibility' }, true))
+  it('writes only the changed field', () => {
+    expect(chatSettingsPatch(base, { ...base, notifyType: 'membersAndMatchingVisibility' }))
       .toEqual({ notifyType: 'membersAndMatchingVisibility' });
   });
 
-  it('writes chatMode only when changed and offered', () => {
-    expect(chatSettingsPatch(base, { ...base, chatMode: 'ask' }, true)).toEqual({ chatMode: 'ask' });
-    expect(chatSettingsPatch(base, { ...base, chatMode: 'ask' }, false)).toEqual({});
+  it('never writes a chat mode', () => {
+    const edited = { ...base, postPolicy: 'privileged', chatMode: 'shared' } as ChatSettingsFormModel;
+    expect(chatSettingsPatch(base, edited)).toEqual({ postPolicy: 'privileged' });
   });
 });

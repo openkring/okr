@@ -26,7 +26,6 @@ import { ChatSettingsForm } from './chat-settings.form';
           [formData]="formData"
           (formDataChange)="onFormDataChange($event)"
           [i18n]="i18n()"
-          [showChatMode]="showChatMode()"
           [showForm]="showForm()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -41,7 +40,6 @@ export class ChatSettingsModal {
   public readonly i18n = input.required<MatrixChatI18n>();
   /** The current settings of the group. */
   public readonly settings = input.required<ChatSettingsFormModel>();
-  public readonly showChatMode = input(false);
 
   protected formDirty = signal(false);
   protected formValid = signal(false);

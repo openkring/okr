@@ -8,14 +8,17 @@ export function hiddenGroupState(groups: GroupModel[], tenantId: string, kind: H
   return groups.some(g => g.okey === key && !g.isArchived) ? 'on' : 'off';
 }
 
-/** The group document of a reserved hidden group: chat only, every registered user may see it. */
+/**
+ * The group document of a reserved hidden group: chat only, every registered user may see it. The club chat is one
+ * shared room; support is always `ask` — each person gets a private room with the club's team.
+ */
 export function newHiddenGroup(tenantId: string, kind: HiddenGroupKind, name: string): GroupModel {
   const group = new GroupModel(tenantId);
   group.okey = hiddenGroupKey(tenantId, kind);
   group.name = name;
   group.kind = 'group';
   group.visibility = 'registered';
-  group.chatMode = 'shared';
+  group.chatMode = kind === 'support' ? 'ask' : 'shared';
   group.hasChat = true;
   group.hasContent = false;
   group.hasFiles = false;

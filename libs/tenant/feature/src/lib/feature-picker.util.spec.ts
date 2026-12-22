@@ -125,7 +125,7 @@ describe('newHiddenGroup', () => {
     });
   });
 
-  it('keys the support group', () => {
-    expect(newHiddenGroup('kwa', 'support', 'Support').okey).toBe('kwa_support');
+  it('keys the support group and gives each request its own room', () => {
+    expect(newHiddenGroup('kwa', 'support', 'Support')).toMatchObject({ okey: 'kwa_support', chatMode: 'ask' });
   });
 });

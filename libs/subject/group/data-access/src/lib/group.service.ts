@@ -71,13 +71,13 @@ export class GroupService  {
   }
 
   /**
-   * Partial update of the three chat fields of a group (`postPolicy`, `notifyType`, `chatMode`).
+   * Partial update of the chat settings of a hidden group (`postPolicy`, `notifyType`).
    * Writes only the fields given, so a concurrent change by a Cloud Function (members, room id) is not reverted by a stale copy.
    * @returns the key, or undefined if the write failed
    */
   public async updateChatSettings(
     key: string,
-    fields: Partial<Pick<GroupModel, 'postPolicy' | 'notifyType' | 'chatMode'>>,
+    fields: Partial<Pick<GroupModel, 'postPolicy' | 'notifyType'>>,
     currentUser?: UserModel,
   ): Promise<string | undefined> {
     const result = await this.firestoreService.updateFields(GroupCollection, key, fields, this.i18n.update_error());

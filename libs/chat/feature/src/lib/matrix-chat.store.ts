@@ -9,7 +9,7 @@ import { ActionSheetController, AlertController, ModalController, ToastControlle
 
 import { AppStore } from '@okr/shared-feature';
 import { AvatarInfo, ChatReminderModel, GroupModel, MatrixMessage, MatrixReadReceipt, MatrixRoom, MatrixUser, PersonModel } from '@okr/shared-models';
-import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, isHiddenGroupKey, hiddenGroupKey, warn } from '@okr/shared-util-core';
+import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, isHiddenGroupKey, warn } from '@okr/shared-util-core';
 import { AlertService, confirm, copyToClipboardWithConfirmation, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -1170,31 +1170,25 @@ export const _MatrixChatStore = signalStore(
 
       /**
        * «Chat-Einstellungen» der versteckten Gruppe des offenen Raums (Vereinschat, Support): wer schreiben
-       * darf, wer benachrichtigt wird und beim Support, ob jede Anfrage einen eigenen Raum bekommt.
-       * Schreibt nur diese drei Felder; die Server-Handler uebertragen `postPolicy` und `chatMode` nach Synapse.
+       * darf und wer benachrichtigt wird. Der Chat-Modus bleibt fest (Support immer `ask`).
+       * Schreibt nur diese zwei Felder; der Server-Handler uebertraegt `postPolicy` nach Synapse.
        */
       async editHiddenGroupChat(): Promise<void> {
         if (!hasRole('admin', store.appStore.currentUser())) return;
         const group = store.currentHiddenGroup();
-        const tenantId = store.appStore.tenantId();
-        if (!group || !tenantId) return;
-        const isSupport = group.okey === hiddenGroupKey(tenantId, 'support');
-        // A group in another mode (`members`) keeps it: the field is neither shown nor written.
-        const mode = group.chatMode ?? 'shared';
-        const offerChatMode = isSupport && (mode === 'shared' || mode === 'ask');
+        if (!group) return;
         const seeded: ChatSettingsFormModel = {
           postPolicy: group.postPolicy ?? 'all',
           notifyType: group.notifyType ?? 'memberOnly',
-          chatMode: mode === 'ask' ? 'ask' : 'shared',
         };
         const modal = await store.modalController.create({
           component: ChatSettingsModal,
-          componentProps: { i18n: store.i18n, settings: seeded, showChatMode: offerChatMode },
+          componentProps: { i18n: store.i18n, settings: seeded },
         });
         await modal.present();
         const { data, role } = await modal.onDidDismiss<ChatSettingsFormModel>();
         if (role !== 'confirm' || !data) return;
-        const patch = chatSettingsPatch(seeded, data, offerChatMode);
+        const patch = chatSettingsPatch(seeded, data);
         if (Object.keys(patch).length === 0) return;
         try {
           const key = await store.groupService.updateChatSettings(group.okey, patch, store.appStore.currentUser());
