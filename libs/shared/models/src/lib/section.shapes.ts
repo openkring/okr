@@ -10,7 +10,7 @@ import type {
   HeroConfig, HeroSection, IconConfig, IframeConfig,
   IframeSection, FilesConfig, FilesSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
   PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
-  TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection, ImageMapConfig, ImageMapSection
+  TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection, ImageMapConfig, ImageMapSection, VectorConfig, VectorSection
 } from "./section.model";
 import { ButtonAction } from './enums/button-action.enum';
 import { ColorIonic } from './enums/color-ionic.enum';
@@ -794,3 +794,16 @@ export const LEARNING_SECTION_SHAPE = {
   type: 'learning',
   properties: LEARNING_CONFIG_SHAPE
 } as LearningSection;
+
+// --------------------------------------- VECTOR ----------------------------------------
+export const VECTOR_CONFIG_SHAPE: VectorConfig = {
+  drawingKey: '',
+  fit: 'width',
+  allowDownload: false,
+};
+
+export const VECTOR_SECTION_SHAPE = {
+  ...BASE_SECTION_SHAPE,
+  type: 'vector' as const,
+  properties: VECTOR_CONFIG_SHAPE,
+} as VectorSection;

@@ -1,5 +1,6 @@
 import { DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DEFAULT_TENANTS } from '@okr/shared-constants';
 import { AvatarInfo } from './avatar-info';
+import { RoleName } from './menu-item.model';
 import { NamedModel, OkrModel, PersistedModel, SearchableModel, TaggedModel } from './base.model';
 
 /**
@@ -7,11 +8,12 @@ import { NamedModel, OkrModel, PersistedModel, SearchableModel, TaggedModel } fr
  *
  * - `sticker` — a Post-it: a coloured card with wrapped text and a size (the default object).
  * - `label`   — standalone free text without card chrome (v1 scope: "stickers + labels").
+ * - `drawing` — a vector drawing (`drawingKey`, FK -> drawings), placed like the other items.
  *
  * Arrows / connectors / freehand / images are deliberately NOT part of v1 — they would push the
  * renderer towards a canvas library (Konva). See the whiteboard spec, "Bibliotheken-Evaluation".
  */
-export type WhiteboardItemKind = 'sticker' | 'label';
+export type WhiteboardItemKind = 'sticker' | 'label' | 'drawing';
 
 /**
  * One object on the canvas. Embedded in `WhiteboardModel.items` (D: embedded array, not a
@@ -35,6 +37,7 @@ export interface WhiteboardItem {
   h: number;                // height in canvas units
   color: string;            // sticker fill tint / label text colour; '' = theme default
   ownerKey: string;         // optional person okey the item is assigned to; '' = unassigned
+  drawingKey?: string;      // FK -> drawings; only for kind 'drawing'
 }
 
 /**
@@ -60,6 +63,9 @@ export class WhiteboardModel implements OkrModel, PersistedModel, NamedModel, Se
 
   public author: AvatarInfo | undefined; // the person who created/owns the whiteboard
   public visibility = '';                // extends visibility beyond author + privileged (see group.model)
+
+  public roleNeeded?: RoleName;          // who may see the whole board; absent = today's behaviour
+  public editRoleNeeded?: RoleName;      // who may edit the whole board; absent = today's behaviour
 
   public items: WhiteboardItem[] = [];
 

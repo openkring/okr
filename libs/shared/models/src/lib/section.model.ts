@@ -26,7 +26,7 @@ export const SECTION_TYPES = [
     'people', 'responsibility', 'table', 'tracker', 'video', 'accordion', 'events', 'invitations', 'tasks',
     'news', 'activities', 'messages', 'rag', 'orgchart', 'context', 'member-age', 'member-cat', 'trip-stats', 'form',
     'sankey', 'spider', 'toc', 'testimonial', 'timeline', 'weather', 'learning', 'advent', 'connections', 'departures', 'energy', 'counter', 'footer', 'notices', 'marketplace', 'tiles',
-    'track', 'course', 'contact', 'files', 'list', 'uhu-library', 'imagemap',
+    'track', 'course', 'contact', 'files', 'list', 'uhu-library', 'imagemap', 'vector',
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number];
@@ -36,7 +36,7 @@ export type SectionModel =
     AlbumSection | ArticleSection | ButtonSection | CalendarSection | ChartSection | ChatSection |
     HeroSection | IframeSection | MapSection | PeopleSection | ResponsibilitySection |
     TableSection | TrackerSection | VideoSection | AccordionSection | EventsSection | InvitationsSection | TasksSection |
-    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection | FilesSection | ListSection | UhuLibrarySection | ImageMapSection;
+    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection | FilesSection | ListSection | UhuLibrarySection | ImageMapSection | VectorSection;
 
 // --------------------------------------- ABSTRACT BASE SECTION MODELS ----------------------------------------
 // --------------------------------------- ORGCHART ----------------------------------------
@@ -498,11 +498,12 @@ export interface BaseSection {
   color: ColorIonic;
   colSize: string; // col size(s) of the section card itself, e.g. '12' or '12,6,4' (default, md, lg)
   roleNeeded: RoleName;
+  editRoleNeeded?: RoleName; // who may edit the content in place (vector: draw); absent = 'contentAdmin' (see effectiveEditRole)
   isArchived: boolean;
   content: EditorConfig; // content from rich text editor
   properties?: AccordionConfig | AlbumConfig | ArticleConfig | ButtonConfig | CalendarOptions | EChartsOption | ChatConfig | HeroConfig |
   IframeConfig | MapConfig | OrgchartConfig | ContextDiagramConfig | PeopleConfig | ResponsibilityConfig | TableConfig | TrackerConfig | VideoConfig | EventsConfig | InvitationsConfig |
-  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig | FilesConfig | ListConfig | UhuLibraryConfig | ImageMapConfig;
+  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig | FilesConfig | ListConfig | UhuLibraryConfig | ImageMapConfig | VectorConfig;
   notes: string;
   tags: string;
   tenants: string[]; // list of tenant ids
@@ -1791,4 +1792,16 @@ export interface LearningConfig {
   topics: string;        // comma-separated tags shown as chips, in order
   curators: LearningCurators[]; // per topic; persons only
   defaultTab: 'files' | 'videos' | 'images';
+}
+
+// --------------------------------------- VECTOR ----------------------------------------
+export interface VectorConfig {
+  drawingKey: string;                 // FK -> drawings
+  fit: 'width' | 'contain';           // scale to the card width, or fit width+height
+  allowDownload: boolean;             // show SVG/PDF download for viewers
+}
+
+export interface VectorSection extends BaseSection {
+  type: 'vector';
+  properties: VectorConfig;
 }

@@ -52,6 +52,7 @@ export * from './lib/diary-album.model';
 export * from './lib/diary.model';
 export * from './lib/diary-import.model';
 export * from './lib/document.model';
+export * from './lib/drawing.model';
 export * from './lib/erasure-log.model';
 export * from './lib/tenant-allocation-log.model';
 export * from './lib/expense.model';
