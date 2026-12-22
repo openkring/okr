@@ -2984,7 +2984,7 @@ const presentation: FeatureBlock = {
   id: 'presentation',
   bundle: 'instruments',
   label: '@tenant/util.feature.presentation.label',
-  icon: 'easel',
+  icon: 'presentation',
   defaultAvailability: 'ga',
   dependsOn: ['instruments'],
   collections: ['presentations'],
@@ -2992,7 +2992,7 @@ const presentation: FeatureBlock = {
     toolsMenuParent([
       {
         key: 'presentation', name: 'presentation', url: '/presentation/all/c-presentations',
-        action: 'navigate', roleNeeded: 'registered', icon: 'easel', label: '@item.presentation',
+        action: 'navigate', roleNeeded: 'registered', icon: 'presentation', label: '@item.presentation',
       },
     ]),
     { key: 'c-presentations', name: 'c-presentations', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
