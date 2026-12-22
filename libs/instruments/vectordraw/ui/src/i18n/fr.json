@@ -1,1 +1,53 @@
-{}
+{
+  "tool": {
+    "select": "Sélectionner",
+    "pen": "Crayon",
+    "eraser": "Gomme",
+    "line": "Ligne",
+    "arrow": "Flèche",
+    "rect": "Rectangle",
+    "ellipse": "Ellipse",
+    "polygon": "Polygone",
+    "text": "Texte",
+    "image": "Image"
+  },
+  "prop": {
+    "stroke": "Couleur du trait",
+    "fill": "Couleur de remplissage",
+    "noFill": "Sans remplissage",
+    "strokeWidth": "Épaisseur du trait",
+    "dash": "Style de trait",
+    "dashSolid": "Continu",
+    "dashDashed": "Tirets",
+    "dashDotted": "Pointillé",
+    "opacity": "Opacité",
+    "fontSize": "Taille de police",
+    "snap": "Aligner sur la grille",
+    "gridSize": "Taille de la grille"
+  },
+  "action": {
+    "undo": "Annuler",
+    "redo": "Rétablir",
+    "delete": "Supprimer",
+    "duplicate": "Dupliquer",
+    "front": "Mettre au premier plan",
+    "back": "Mettre à l'arrière-plan",
+    "group": "Grouper",
+    "ungroup": "Dissocier",
+    "zoomIn": "Agrandir",
+    "zoomOut": "Réduire",
+    "fit": "Afficher tout le dessin"
+  },
+  "text": {
+    "placeholder": "Texte"
+  },
+  "polygon": {
+    "hint": "Touche chaque coin. Touche le premier coin pour fermer la forme."
+  },
+  "loading": "Chargement du dessin …",
+  "loadFailed": "Le dessin n'a pas pu être chargé. Recharge la page.",
+  "viewer": {
+    "alt": "Dessin",
+    "edit": "Modifier"
+  }
+}

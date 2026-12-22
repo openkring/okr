@@ -1,1 +1,53 @@
-{}
+{
+  "tool": {
+    "select": "Seleccionar",
+    "pen": "Lápiz",
+    "eraser": "Borrador",
+    "line": "Línea",
+    "arrow": "Flecha",
+    "rect": "Rectángulo",
+    "ellipse": "Elipse",
+    "polygon": "Polígono",
+    "text": "Texto",
+    "image": "Imagen"
+  },
+  "prop": {
+    "stroke": "Color de línea",
+    "fill": "Color de relleno",
+    "noFill": "Sin relleno",
+    "strokeWidth": "Grosor de línea",
+    "dash": "Estilo de línea",
+    "dashSolid": "Continua",
+    "dashDashed": "Discontinua",
+    "dashDotted": "Punteada",
+    "opacity": "Opacidad",
+    "fontSize": "Tamaño de letra",
+    "snap": "Ajustar a la cuadrícula",
+    "gridSize": "Tamaño de la cuadrícula"
+  },
+  "action": {
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "delete": "Eliminar",
+    "duplicate": "Duplicar",
+    "front": "Traer al frente",
+    "back": "Enviar al fondo",
+    "group": "Agrupar",
+    "ungroup": "Desagrupar",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reducir",
+    "fit": "Mostrar todo el dibujo"
+  },
+  "text": {
+    "placeholder": "Texto"
+  },
+  "polygon": {
+    "hint": "Toca cada esquina. Toca la primera esquina para cerrar la forma."
+  },
+  "loading": "Cargando el dibujo …",
+  "loadFailed": "No se pudo cargar el dibujo. Vuelve a cargar la página.",
+  "viewer": {
+    "alt": "Dibujo",
+    "edit": "Editar"
+  }
+}

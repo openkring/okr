@@ -1,1 +1,53 @@
-{}
+{
+  "tool": {
+    "select": "Auswählen",
+    "pen": "Stift",
+    "eraser": "Radierer",
+    "line": "Linie",
+    "arrow": "Pfeil",
+    "rect": "Rechteck",
+    "ellipse": "Ellipse",
+    "polygon": "Vieleck",
+    "text": "Text",
+    "image": "Bild"
+  },
+  "prop": {
+    "stroke": "Linienfarbe",
+    "fill": "Füllfarbe",
+    "noFill": "Keine Füllung",
+    "strokeWidth": "Linienbreite",
+    "dash": "Linienart",
+    "dashSolid": "Durchgezogen",
+    "dashDashed": "Gestrichelt",
+    "dashDotted": "Gepunktet",
+    "opacity": "Deckkraft",
+    "fontSize": "Schriftgrösse",
+    "snap": "Am Raster ausrichten",
+    "gridSize": "Rasterweite"
+  },
+  "action": {
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "delete": "Löschen",
+    "duplicate": "Duplizieren",
+    "front": "Nach vorne",
+    "back": "Nach hinten",
+    "group": "Gruppieren",
+    "ungroup": "Gruppe auflösen",
+    "zoomIn": "Vergrössern",
+    "zoomOut": "Verkleinern",
+    "fit": "Ganze Zeichnung zeigen"
+  },
+  "text": {
+    "placeholder": "Text"
+  },
+  "polygon": {
+    "hint": "Tippe für jede Ecke. Tippe auf die erste Ecke, um die Form zu schliessen."
+  },
+  "loading": "Die Zeichnung wird geladen …",
+  "loadFailed": "Die Zeichnung konnte nicht geladen werden. Bitte lade die Seite neu.",
+  "viewer": {
+    "alt": "Zeichnung",
+    "edit": "Bearbeiten"
+  }
+}

@@ -1,1 +1,53 @@
-{}
+{
+  "tool": {
+    "select": "Seleziona",
+    "pen": "Penna",
+    "eraser": "Gomma",
+    "line": "Linea",
+    "arrow": "Freccia",
+    "rect": "Rettangolo",
+    "ellipse": "Ellisse",
+    "polygon": "Poligono",
+    "text": "Testo",
+    "image": "Immagine"
+  },
+  "prop": {
+    "stroke": "Colore linea",
+    "fill": "Colore di riempimento",
+    "noFill": "Nessun riempimento",
+    "strokeWidth": "Spessore linea",
+    "dash": "Stile linea",
+    "dashSolid": "Continua",
+    "dashDashed": "Tratteggiata",
+    "dashDotted": "Punteggiata",
+    "opacity": "Opacità",
+    "fontSize": "Dimensione carattere",
+    "snap": "Allinea alla griglia",
+    "gridSize": "Dimensione griglia"
+  },
+  "action": {
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "delete": "Elimina",
+    "duplicate": "Duplica",
+    "front": "Porta in primo piano",
+    "back": "Porta in fondo",
+    "group": "Raggruppa",
+    "ungroup": "Separa",
+    "zoomIn": "Ingrandisci",
+    "zoomOut": "Riduci",
+    "fit": "Mostra tutto il disegno"
+  },
+  "text": {
+    "placeholder": "Testo"
+  },
+  "polygon": {
+    "hint": "Tocca ogni angolo. Tocca il primo angolo per chiudere la forma."
+  },
+  "loading": "Caricamento del disegno …",
+  "loadFailed": "Non è stato possibile caricare il disegno. Ricarica la pagina.",
+  "viewer": {
+    "alt": "Disegno",
+    "edit": "Modifica"
+  }
+}

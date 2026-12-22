@@ -1,1 +1,53 @@
-{}
+{
+  "tool": {
+    "select": "Select",
+    "pen": "Pen",
+    "eraser": "Eraser",
+    "line": "Line",
+    "arrow": "Arrow",
+    "rect": "Rectangle",
+    "ellipse": "Ellipse",
+    "polygon": "Polygon",
+    "text": "Text",
+    "image": "Image"
+  },
+  "prop": {
+    "stroke": "Line colour",
+    "fill": "Fill colour",
+    "noFill": "No fill",
+    "strokeWidth": "Line width",
+    "dash": "Line style",
+    "dashSolid": "Solid",
+    "dashDashed": "Dashed",
+    "dashDotted": "Dotted",
+    "opacity": "Opacity",
+    "fontSize": "Font size",
+    "snap": "Snap to grid",
+    "gridSize": "Grid size"
+  },
+  "action": {
+    "undo": "Undo",
+    "redo": "Redo",
+    "delete": "Delete",
+    "duplicate": "Duplicate",
+    "front": "Bring to front",
+    "back": "Send to back",
+    "group": "Group",
+    "ungroup": "Ungroup",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Show whole drawing"
+  },
+  "text": {
+    "placeholder": "Text"
+  },
+  "polygon": {
+    "hint": "Tap for each corner. Tap the first corner to close the shape."
+  },
+  "loading": "Loading the drawing …",
+  "loadFailed": "The drawing could not be loaded. Please reload the page.",
+  "viewer": {
+    "alt": "Drawing",
+    "edit": "Edit"
+  }
+}
