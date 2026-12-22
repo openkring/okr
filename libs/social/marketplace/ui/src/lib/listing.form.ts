@@ -21,7 +21,6 @@ import {
   parsePriceInput,
 } from '@okr/social-marketplace-util';
 
-
 type Option<T extends string> = { value: T; label: string };
 
 /** The listing form of a board (spec 1.183 §11.2). No save button: the parent's change-confirmation drives saving. */

@@ -8,12 +8,13 @@ import { HearingQuizAnswer, HearingQuizNodeModel, HearingQuizNodeType } from '@o
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Checkbox, CheckboxI18n, ErrorNote, TextareaInput, TextareaInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { acceptFor, coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean } from '@okr/shared-util-core';
 
 import {
   HQ_ANSWER_LENGTH,
   HQ_CAPTION_LENGTH,
   HQ_HINT_LENGTH,
+  HQ_IMAGE_ACCEPT,
   HQ_MAX_ANSWERS,
   HQ_MIN_ANSWERS,
   HQ_QUESTION_LENGTH,
@@ -194,8 +195,8 @@ export class HearingQuizNodeForm {
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   protected readonly minAnswers = HQ_MIN_ANSWERS;
   protected readonly maxAnswers = HQ_MAX_ANSWERS;
-  /** the native fallback when the app provides no picker */
-  protected readonly imageAccept = acceptFor('image').accept;
+  /** the quiz's old formats (no HEIC: the hint image is rendered raw); also the native fallback */
+  protected readonly imageAccept = HQ_IMAGE_ACCEPT;
   private readonly picker = inject(FILE_SOURCE_PICKER, { optional: true });
   protected readonly types: HearingQuizNodeType[] = ['folder', 'question'];
 
@@ -341,7 +342,7 @@ export class HearingQuizNodeForm {
       fallback.click();
       return;
     }
-    const [file] = await this.picker.pickFiles({ preset: 'image', multiple: false });
+    const [file] = await this.picker.pickFiles({ preset: 'image', multiple: false, mimeTypes: HQ_IMAGE_ACCEPT.split(',') });
     if (file) this.hintImageSelected.emit(file);
   }
 
