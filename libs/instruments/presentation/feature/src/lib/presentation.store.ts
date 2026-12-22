@@ -9,7 +9,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DocumentModel, PresentationItem, PresentationItemKind, PresentationModel, PresentationStop, PresentationStopKind } from '@okr/shared-models';
 import { AlertService } from '@okr/shared-util-angular';
-import { debugItemLoaded, debugListLoaded, nameMatches } from '@okr/shared-util-core';
+import { debugItemLoaded, debugListLoaded, getAvatarInfoForCurrentUser, nameMatches } from '@okr/shared-util-core';
 
 import { SectionSelectModal } from '@okr/cms-section-feature';
 import { PresentationService } from '@okr/instruments-presentation-data-access';
@@ -106,11 +106,11 @@ export const PresentationStore = signalStore(
   })),
 
   withMethods((store) => {
-    /** Writes one change onto the presentation as it is NOW (never onto a copy taken before a modal opened). */
+    /** Writes one change onto the presentation as it is NOW (never onto a copy taken before a modal opened). Quiet: no toast, comment or activity per canvas edit. */
     async function writeLatest(change: (p: PresentationModel) => PresentationModel): Promise<void> {
       const latest = store.presentation();
       if (!latest || !store.canEdit()) return;
-      await store.presentationService.update(change(latest), store.currentUser());
+      await store.presentationService.updateCanvas(change(latest));
     }
 
     /** A toast for a pick that places nothing (the user always learns why nothing appeared). */
@@ -168,7 +168,10 @@ export const PresentationStore = signalStore(
       /*-------------------------- presentation CRUD --------------------------------*/
       async add(): Promise<void> {
         if (!store.canEdit()) return;
-        await this.editMeta(createPresentation(store.tenantId()));
+        const fresh = createPresentation(store.tenantId());
+        const user = store.currentUser();
+        fresh.author = user ? getAvatarInfoForCurrentUser(user) : undefined;
+        await this.editMeta(fresh);
       },
 
       /** The settings modal (name, description, publishing, auto-advance, background, tags). */

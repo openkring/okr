@@ -43,7 +43,8 @@ export class PresentationService {
   }
 
   public read(key: string): Observable<PresentationModel | undefined> {
-    return this.firestoreService.readModel<PresentationModel>(PresentationCollection, key);
+    // an archived presentation is «not found» for every reader (the player shows «nicht verfügbar»)
+    return this.firestoreService.readTenantModel<PresentationModel>(PresentationCollection, key, this.tenantId);
   }
 
   public async update(presentation: PresentationModel, currentUser?: UserModel): Promise<string | undefined> {
@@ -51,6 +52,15 @@ export class PresentationService {
     const key = await this.firestoreService.updateModel<PresentationModel>(PresentationCollection, presentation, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     void this.activityService.log('presentation', 'update', currentUser, key);
     return key;
+  }
+
+  /**
+   * A canvas edit (move/resize/stop/item): the same write as `update`, but quiet — no confirm toast, no
+   * `comments` doc, no `activities` row (neither a message nor a currentUser reaches `updateModel`), because a
+   * drag would otherwise leave one of each per gesture. A failed write still shows the error toast.
+   */
+  public async updateCanvas(presentation: PresentationModel): Promise<string | undefined> {
+    return this.firestoreService.updateModel<PresentationModel>(PresentationCollection, presentation, false, undefined, this.i18n.update_error());
   }
 
   public async delete(presentation: PresentationModel, currentUser?: UserModel): Promise<void> {
