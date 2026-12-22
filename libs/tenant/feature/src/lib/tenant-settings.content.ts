@@ -11,6 +11,7 @@ import { MenuService } from '@okr/cms-menu-data-access';
 import { expandMenuTokens, resolveMenuLabelKey } from '@okr/cms-menu-util';
 import { PageService } from '@okr/cms-page-data-access';
 import { LocationService } from '@okr/location-data-access';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -119,6 +120,8 @@ export class TenantSettingsContent {
   private readonly modelSelect = inject(ModelSelectService);
   private readonly router = inject(Router);
   private readonly uploadService = inject(UploadService);
+  // absent in hosts without a provider: the plain file dialog stays the fallback
+  private readonly sourcePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly alertService = inject(AlertService);
   private readonly toastController = inject(ToastController);
 
@@ -244,11 +247,13 @@ export class TenantSettingsContent {
    * storage path; undefined when the picker was cancelled, the file is no JPG or PNG, or the upload failed.
    * Nothing is saved here: the path becomes the form value, and the change confirmation saves it. Leaving without saving
    * leaves the uploaded file unused in storage.
-   * `pickFile` stays the first call: Safari opens the file dialog only inside the tap that asked for it.
+   * The file pick stays the first call: Safari opens the file dialog only inside the tap that asked for it.
    * An old Safari never reports a cancelled dialog: the promise then stays pending, and the form stays busy until it is closed.
    */
   private async uploadImage(field: string): Promise<string | undefined> {
-    const file = await this.uploadService.pickFile([...SETTINGS_IMAGE_MIMETYPES]);
+    const file = this.sourcePicker
+      ? (await this.sourcePicker.pickFiles({ preset: 'image', multiple: false, mimeTypes: SETTINGS_IMAGE_MIMETYPES, sources: ['upload', 'gallery'] }))[0]
+      : await this.uploadService.pickFile([...SETTINGS_IMAGE_MIMETYPES]);
     if (!file) return undefined;
     // the accept list of a file dialog is advisory: check the picked file again, by the type the images skill resolves
     const extension = settingsImageExtension(resolveMimeType(file.name, file.type));

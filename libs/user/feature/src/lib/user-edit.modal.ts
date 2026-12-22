@@ -174,7 +174,7 @@ export class UserEditModal {
     return PRIVACY_USAGE_FIELDS.some(field => edited[field] !== stored[field]);
   }
 
-  public async onImageSelected(photo: Photo): Promise<void> {
+  public async onImageSelected(photo: Photo | File): Promise<void> {
     const user = this.user();
     if (!user) return;
     const file = await readAsFile(photo, this.platform);

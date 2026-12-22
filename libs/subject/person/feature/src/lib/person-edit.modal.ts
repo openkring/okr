@@ -198,7 +198,7 @@ export class PersonEditModal {
    * Uploads an image to Firebase storage and saves it as an avatar model in the database.
    * @param photo the avatar photo that is uploaded to and stored in the firebase storage
    */
-  public async onImageSelected(photo: Photo): Promise<void> {
+  public async onImageSelected(photo: Photo | File): Promise<void> {
     await this.store.saveAvatar(photo, this.person().okey);
   }
 

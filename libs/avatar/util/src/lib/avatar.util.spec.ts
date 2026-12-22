@@ -81,6 +81,15 @@ describe('readAsFile', () => {
     expect(platform.is).toHaveBeenCalledWith('hybrid');
   });
 
+  it('returns a File from the file-source picker as it is', async () => {
+    const { readAsFile } = await import('./avatar.util');
+    const file = new File(['x'], 'a.png', { type: 'image/png' });
+    const platform = { is: vi.fn(() => false) };
+
+    await expect(readAsFile(file, platform as any)).resolves.toBe(file);
+    expect(platform.is).not.toHaveBeenCalled();
+  });
+
   it('should read file in web platform', async () => {
     const { readAsFile } = await import('./avatar.util');
     const photo = { webPath: 'http://test', format: 'jpg' };

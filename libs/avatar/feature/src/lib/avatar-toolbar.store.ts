@@ -1,10 +1,10 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { Photo } from '@capacitor/camera';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { Observable, of } from 'rxjs';
-import { ModalController } from '@ionic/angular';
+import { ModalController, Platform } from '@ionic/angular';
 
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { ImageChoices, showZoomedImage } from '@okr/shared-ui';
@@ -13,7 +13,7 @@ import { getModelAndKey, warn } from '@okr/shared-util-core';
 import { CategoryItemModel, IMAGE_STYLE_SHAPE } from '@okr/shared-models';
 
 import { AvatarService, UploadService } from '@okr/avatar-data-access';
-import { AVATAR_I18N_KEYS, getDefaultIcon } from '@okr/avatar-util';
+import { AVATAR_I18N_KEYS, getDefaultIcon, readAsFile } from '@okr/avatar-util';
 
 export interface AvatarToolbarState {
   key: string; // = ModelType.ModelKey e.g. person.lasdfölj
@@ -34,6 +34,9 @@ export const AvatarToolbarStore = signalStore(
     avatarService: inject(AvatarService),
     uploadService: inject(UploadService),
     modalController: inject(ModalController),
+    platform: inject(Platform),
+    // absent in hosts without a provider (tests): the camera plugin path below stays the fallback
+    filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
     alertService: inject(AlertService),
     i18n: inject(I18nService).translateAll(AVATAR_I18N_KEYS),
   })),
@@ -112,8 +115,14 @@ export const AvatarToolbarStore = signalStore(
         }
       },
 
-      async uploadPhoto(): Promise<Photo | undefined> {
-        return await store.uploadService.takePhoto();
+      /** One image from the upload dialog, the gallery or the camera; undefined when cancelled. */
+      async uploadPhoto(): Promise<File | undefined> {
+        if (store.filePicker) {
+          const files = await store.filePicker.pickFiles({ preset: 'image', multiple: false, sources: ['upload', 'gallery', 'camera'] });
+          return files[0];
+        }
+        const photo = await store.uploadService.takePhoto();
+        return photo ? await readAsFile(photo, store.platform) : undefined;
       },
 
       getModelTypeCategoryItemFromKey(): CategoryItemModel | undefined {

@@ -220,7 +220,7 @@ export const ProfileStore = signalStore(
         }
       },
 
-      async saveAvatar(photo: Photo): Promise<void> {
+      async saveAvatar(photo: Photo | File): Promise<void> {
         const person = store.person();
         if (!person) return;
         await store.avatarService.saveAvatarPhoto(photo, person.okey, store.appStore.env.tenantId, PersonModelName);

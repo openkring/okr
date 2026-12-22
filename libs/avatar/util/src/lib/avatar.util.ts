@@ -123,7 +123,9 @@ export function newAvatarModel(tenantIds: string[], modelType: string, key: stri
 }
 
 // https://ionicframework.com/docs/angular/your-first-app/3-saving-photos
-export async function readAsFile(photo: Photo, platform: Platform): Promise<File> {
+/** A `File` (from the file-source picker) is already what is wanted; a Capacitor `Photo` is read from its path or web path. */
+export async function readAsFile(photo: Photo | File, platform: Platform): Promise<File> {
+  if (photo instanceof File) return photo;
   if (platform.is('hybrid') && photo.path) {
     const _file = await Filesystem.readFile({
       path: photo.path,

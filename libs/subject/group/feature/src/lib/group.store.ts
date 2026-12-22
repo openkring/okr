@@ -426,7 +426,7 @@ export const GroupStore = signalStore(
       });
     },
 
-    async saveAvatar(photo: Photo): Promise<void> {
+    async saveAvatar(photo: Photo | File): Promise<void> {
       const group = store.group();
       if (!group) return;
       await store.avatarService.saveAvatarPhoto(photo, group.okey, store.tenantId(), GroupModelName);

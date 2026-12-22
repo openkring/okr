@@ -127,7 +127,7 @@ export class ResponsibilityEditModal {
   }
 
   /** Uploads the portrait right away (like every avatar); it overrides the person's avatar for this responsibility. */
-  protected async onImageSelected(photo: Photo): Promise<void> {
+  protected async onImageSelected(photo: Photo | File): Promise<void> {
     const okey = this.responsibility().okey;
     if (!okey) return;
     await this.avatarService.saveAvatarPhoto(photo, okey, this.tenantId(), ResponsibilityModelName);

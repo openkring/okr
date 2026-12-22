@@ -229,7 +229,7 @@ export const OrgStore = signalStore(
       store.appStore.reloadOrgs();
     },
 
-    async saveAvatar(photo: Photo, okey: string): Promise<void> {
+    async saveAvatar(photo: Photo | File, okey: string): Promise<void> {
       if (!okey) return;
       await store.avatarService.saveAvatarPhoto(photo, okey, store.appStore.env.tenantId, OrgModelName);
       store.orgResource.reload();

@@ -6,7 +6,7 @@ import { UploadService } from '@okr/avatar-data-access';
 import {
   formatInvoiceNo, TRAINER_MAX_PAYMENT_TERM_DAYS, TRAINER_NUMBER_TEMPLATE_LENGTH, TRAINER_VAT_NUMBER_LENGTH, TrainerBillingI18n, trainerProfileValidations
 } from '@okr/finance-trainer-billing-util';
-import { ENV } from '@okr/shared-config';
+import { ENV, FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { DESCRIPTION_LENGTH, IMAGE_MIMETYPES, NAME_LENGTH } from '@okr/shared-constants';
 import { AddressModel, TrainerProfileModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -14,7 +14,7 @@ import {
   Checkbox, CheckboxI18n, ErrorNote, ImgDirective, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextareaInput, TextInput, TextInputI18n
 } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { coerceBoolean, DateFormat, fill, getTodayStr, sanitizeFileName } from '@okr/shared-util-core';
+import { coerceBoolean, DateFormat, fill, getTodayStr, parseImageRef, sanitizeFileName } from '@okr/shared-util-core';
 
 /** `CH9300762011623852957` → `CH93 0076 2011 6238 5295 7`. */
 function groupedIban(iban: string): string {
@@ -182,6 +182,8 @@ function postalLine(a: AddressModel): string {
 })
 export class TrainerProfileForm {
   private readonly uploadService = inject(UploadService);
+  // absent in hosts without a provider: the plain file dialog stays the fallback
+  private readonly sourcePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   private readonly imgixBaseUrl = inject(ENV).services.imgixBaseUrl;
 
   // inputs
@@ -307,7 +309,21 @@ export class TrainerProfileForm {
    */
   protected async uploadLogo(): Promise<void> {
     if (this.isReadOnly()) return;
-    const file = await this.uploadService.pickFile(IMAGE_MIMETYPES);
+    let file: File | undefined;
+    if (this.sourcePicker) {
+      const result = await this.sourcePicker.pick({ preset: 'image', multiple: false });
+      if (result.kind === 'images') {
+        // an album pick is a stored path (kept, nothing uploaded); the logo is built into an imgix url, which cannot resolve
+        // avatar:/icon: references, so those are ignored and the logo stays unchanged
+        const picked = result.images[0];
+        const kind = picked ? parseImageRef(picked.url).kind : undefined;
+        if (picked && (kind === 'path' || kind === 'http')) this.onFieldChange('logoUrl', picked.url);
+        return;
+      }
+      file = result.kind === 'files' ? result.files[0] : undefined;
+    } else {
+      file = await this.uploadService.pickFile(IMAGE_MIMETYPES);
+    }
     if (!file) return;
     const fullPath = `tenant/${this.tenantId()}/person/${this.personKey()}/trainer-logo/${sanitizeFileName(file.name)}`;
     const url = await this.uploadService.uploadFile(file, fullPath, this.i18n().profile_logo_uploadTitle());

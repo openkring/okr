@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, output } from '@angular/core';
-import { Photo } from '@capacitor/camera';
 import { IonAvatar, IonIcon, IonItem, IonLabel, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { ImgDirective } from '@okr/shared-ui';
@@ -74,7 +73,7 @@ export class AvatarToolbar {
   public defaultIcon = input<string>('');
 
   // signals
-  public imageSelected = output<Photo>();
+  public imageSelected = output<File>();
 
   // computed
   protected canChoose = computed(() => this.showChoices() && !this.readOnly());
@@ -96,10 +95,10 @@ export class AvatarToolbar {
     if (this.readOnly() === true) {
       this.avatarToolbarStore.showZoomedImage(this.title()); // zoom the avatar image to show it bigger
     } else {
-      const photo = await this.avatarToolbarStore.uploadPhoto();
+      const file = await this.avatarToolbarStore.uploadPhoto();
 
-      if (photo) {
-        this.imageSelected.emit(photo);
+      if (file) {
+        this.imageSelected.emit(file);
       }
     }
   }
