@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, computed, effect, inject, input, PLATFORM_ID, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, PLATFORM_ID, signal, ViewEncapsulation } from '@angular/core';
 import { IonButton, IonButtons, IonHeader, IonIcon, IonTitle, IonToggle, IonToolbar } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -43,7 +43,8 @@ const PAGE_H = 900;
     okr-presentation-print-page .toggle { padding-inline: 8px; }
     @page { size: A4 landscape; margin: 10mm; }
     @media print {
-      html, body, ion-app, ion-router-outlet, .ion-page { position: static !important; display: block !important;
+      html.okr-presentation-printing, html.okr-presentation-printing body, html.okr-presentation-printing ion-app,
+      html.okr-presentation-printing ion-router-outlet, html.okr-presentation-printing .ion-page { position: static !important; display: block !important;
         overflow: visible !important; height: auto !important; contain: none !important; transform: none !important; }
       okr-presentation-print-page { position: static; overflow: visible; }
       okr-presentation-print-page ion-header { display: none !important; }
@@ -102,6 +103,7 @@ export class PresentationPrintPage {
   protected readonly store = inject(PresentationStore);
   private readonly appNavigationService = inject(AppNavigationService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Route param, bound by withComponentInputBinding(). */
   public readonly presentationKey = input('');
@@ -129,6 +131,24 @@ export class PresentationPrintPage {
       const key = this.presentationKey();
       if (key) this.store.setPresentationKey(key);
     });
+    // the global print rules apply only while this page is the active one
+    this.setPrinting(true);
+    this.destroyRef.onDestroy(() => this.setPrinting(false));
+  }
+
+  /** Ionic lifecycle: the page is shown again from the stack. */
+  public ionViewWillEnter(): void {
+    this.setPrinting(true);
+  }
+
+  /** Ionic lifecycle: the page stays alive, hidden, behind the next one. */
+  public ionViewWillLeave(): void {
+    this.setPrinting(false);
+  }
+
+  private setPrinting(on: boolean): void {
+    if (!this.isBrowser) return;
+    document.documentElement.classList.toggle('okr-presentation-printing', on);
   }
 
   protected print(): void {
