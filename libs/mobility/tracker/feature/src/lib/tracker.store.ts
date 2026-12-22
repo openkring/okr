@@ -15,7 +15,7 @@ import { DateFormat, fill, generateRandomString, getCurrentTime, getTodayStr } f
 import { LogbuchLinkResult, NativeLocation, PhotoAccess, queryPedometerSteps, ThumbSourceMissingError, TrackDb, TrackerLocation, TrackerPhotos, TrackService } from '@okr/mobility-tracker-data-access';
 import {
   accumulateDistance, allThumbsUploaded, alignSections, correctedTrack, DetectionInput, hasNoPoints, LocalSection, sameTrackContent, DetectState, initialDetectState, LocalTrack,
-  mergePhotos, MotionActivity, needsThumbUpload, needsUpload, nextThumbNumber, photoWindowEnd, placePhotos, nextSectionStartPoint, nextSections, pendingUploadOwner, resumeDecision, sectionsAfterPause, sessionDetectStep, StartWarning, localStoreDate, startWarning, summarize, toTrackPoint, TRACK_PROFILES, TRACKER_I18N_KEYS, TrackerI18n, TrackPoint, withPhotoHidden, withThumbPaths,
+  autoResumeAfterReload, mergePhotos, MotionActivity, needsThumbUpload, needsUpload, nextThumbNumber, photoWindowEnd, placePhotos, nextSectionStartPoint, nextSections, pendingUploadOwner, resumeDecision, sectionsAfterPause, sessionDetectStep, StartWarning, localStoreDate, startWarning, summarize, toTrackPoint, TRACK_PROFILES, TRACKER_I18N_KEYS, TrackerI18n, TrackPoint, withPhotoHidden, withThumbPaths,
   LIVE_SPLIT_WINDOW_MS, liveSplitS, sectionMeta, toLocalSections, withQueriedSteps, hasPendingLogbuchLink, isTransientLinkError, withoutLogbuchLink, isExpiringApp, recordingDeleteDate,
 } from '@okr/mobility-tracker-util';
 
@@ -71,6 +71,19 @@ export interface TrackerSession {
   links: Map<string, Promise<LocalTrack | undefined>>; // track key -> its running Logbuch link attempt (one at a time)
   pushTaps: boolean; // the native push-tap listener (trackRequest / trackStop) is registered
   stopJournalRetry: (() => void) | undefined; // stops the iPhone's retry of waiting journal deliveries (1.232 F2)
+}
+
+/**
+ * True when this page load is a reload of the WebView (location.reload() by the Firestore queue recovery, or the
+ * native shell reloading a terminated web content process), not a fresh app start.
+ */
+function webViewReloaded(): boolean {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return nav?.type === 'reload';
+  } catch {
+    return false;
+  }
 }
 
 /** A Logbuch trip to link a recording to (spec 1.123 §4): its key and the boat. */
@@ -712,6 +725,36 @@ export const TrackerStore = signalStore(
       return done.key;
     }
 
+    /** Continues the resumable track with its last section's profile («Weiter aufnehmen», or on its own after a reload). */
+    async function resumeRecording(): Promise<void> {
+      await enqueue(async () => {
+        const r = store.resumable();
+        const busy = store.active();
+        if (!r || (busy && busy.state !== 'done')) return;
+        const groups = alignSections(await store.db.points(r.key), r.sections.length);
+        const lastSection = r.sections[r.sections.length - 1] ?? { mode: 'foot' as TransportMode, detected: true };
+        const lastGroup = groups[groups.length - 1] ?? [];
+        resetSession(lastSection.mode); // lastPoint undefined: the time the app was away is a gap, like a pause
+        const next = sectionsAfterPause(r.sections, lastGroup.length > 0);
+        const recording: LocalTrack = { ...r, state: 'recording', sections: next.sections };
+        await store.db.updateTrack(recording);
+        patchState(store, {
+          active: recording, currentMode: lastSection.mode, resumable: undefined, proposal: undefined,
+          points: groups.reduce((n, g) => n + g.length, 0),
+          distanceM: groups.reduce((m, g) => m + summarize(g).distanceM, 0),
+        });
+        if (!(await startPlugin(lastSection.mode))) {
+          // keep it paused: the person can try again or finish it
+          const paused: LocalTrack = { ...recording, state: 'paused' };
+          await store.db.updateTrack(paused);
+          patchState(store, { active: paused });
+        }
+        // every path into 'recording' (start, resume, resumeRecording) ends here: stroke detection and calibration
+        // follow the resumed row section (init() stopped the native side)
+        await syncCalibration();
+      });
+    }
+
     function resetSession(mode: TransportMode): void {
       s.detect = initialDetectState(mode);
       s.lastPoint = undefined;
@@ -723,7 +766,8 @@ export const TrackerStore = signalStore(
     return {
       /**
        * Opens the database and offers a resumable track: native GPS that may still run after a WebView reload (with
-       * no JS listener left) is stopped first, and a toast «Öffnen» leads to /tracker. Pending uploads are retried
+       * no JS listener left) is stopped first. A track that was recording when the WebView reloaded (the Firestore
+       * queue recovery, iOS restarting the web content) continues on its own; otherwise a toast «Öffnen» leads to /tracker. Pending uploads are retried
        * silently whenever the owner (person + auth uid) becomes known — not here: at app start nobody is signed in yet.
        */
       init(): Promise<void> {
@@ -736,6 +780,10 @@ export const TrackerStore = signalStore(
           if (resumable && !store.active()) await stopPlugin();
           patchState(store, { resumable, initialized: true });
           watchOwner();
+          if (autoResumeAfterReload(resumable, webViewReloaded())) {
+            await resumeRecording(); // GPS again at once; a failed start leaves it paused with the warning shown
+            if (!store.resumable()) return;
+          }
           if (resumable) {
             void toast(TRACKER_I18N_KEYS.resume_title, {
               key: TRACKER_I18N_KEYS.resume_open,
@@ -950,34 +998,7 @@ export const TrackerStore = signalStore(
       },
 
       /** «Weiter aufnehmen»: continues the resumable track with its last section's profile. */
-      async resumeRecording(): Promise<void> {
-        await enqueue(async () => {
-          const r = store.resumable();
-          const busy = store.active();
-          if (!r || (busy && busy.state !== 'done')) return;
-          const groups = alignSections(await store.db.points(r.key), r.sections.length);
-          const lastSection = r.sections[r.sections.length - 1] ?? { mode: 'foot' as TransportMode, detected: true };
-          const lastGroup = groups[groups.length - 1] ?? [];
-          resetSession(lastSection.mode); // lastPoint undefined: the time the app was away is a gap, like a pause
-          const next = sectionsAfterPause(r.sections, lastGroup.length > 0);
-          const recording: LocalTrack = { ...r, state: 'recording', sections: next.sections };
-          await store.db.updateTrack(recording);
-          patchState(store, {
-            active: recording, currentMode: lastSection.mode, resumable: undefined, proposal: undefined,
-            points: groups.reduce((n, g) => n + g.length, 0),
-            distanceM: groups.reduce((m, g) => m + summarize(g).distanceM, 0),
-          });
-          if (!(await startPlugin(lastSection.mode))) {
-            // keep it paused: the person can try again or finish it
-            const paused: LocalTrack = { ...recording, state: 'paused' };
-            await store.db.updateTrack(paused);
-            patchState(store, { active: paused });
-          }
-          // every path into 'recording' (start, resume, resumeRecording) ends here: stroke detection and calibration
-          // follow the resumed row section (init() stopped the native side)
-          await syncCalibration();
-        });
-      },
+      resumeRecording,
 
       /** «Beenden»: finishes the resumable track without recording more, and uploads it. */
       async finishResumable(): Promise<string | undefined> {

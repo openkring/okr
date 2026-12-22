@@ -26,6 +26,16 @@ export function resumeDecision(tracks: LocalTrack[]): LocalTrack | undefined {
   return tracks.find((t) => t.state === 'recording' || t.state === 'paused');
 }
 
+/**
+ * Whether the resumable track continues without asking: only a track that was still recording, and only when the
+ * WebView reloaded under it (the Firestore queue recovery or iOS restarting the web content). Then the person never
+ * chose to stop, and a «Weiter aufnehmen» card on a screen in a pocket silently loses the rest of the route.
+ * A paused track, or one left from an earlier app start, still waits for the person.
+ */
+export function autoResumeAfterReload(t: LocalTrack | undefined, reloaded: boolean): boolean {
+  return reloaded && t?.state === 'recording';
+}
+
 export function needsUpload(t: LocalTrack): boolean {
   return t.state === 'done' && !t.uploaded;
 }

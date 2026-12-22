@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { initialDetectState } from './track-detection.util';
 import type { LocalTrack } from './track-local.model';
 import {
-  accumulateDistance, alignSections, allThumbsUploaded, hasNoPoints, needsThumbUpload, needsUpload, nextSections, nextSectionStartPoint, pendingUploadOwner, resumeDecision, sectionsAfterPause,
+  accumulateDistance, alignSections, allThumbsUploaded, autoResumeAfterReload, hasNoPoints, needsThumbUpload, needsUpload, nextSections, nextSectionStartPoint, pendingUploadOwner, resumeDecision, sectionsAfterPause,
   sessionDetectStep, startWarning, toTrackPoint, withThumbPaths,
 } from './tracker-session.util';
 
@@ -28,6 +28,13 @@ describe('resumeDecision', () => {
   });
   it('picks a paused track', () => expect(resumeDecision([track('a', 'done'), track('p', 'paused')])?.key).toBe('p'));
   it('undefined when all are done', () => expect(resumeDecision([track('a', 'done')])).toBeUndefined());
+});
+
+describe('autoResumeAfterReload', () => {
+  it('a recording track after a reload', () => expect(autoResumeAfterReload(track('r', 'recording'), true)).toBe(true));
+  it('not without a reload (a fresh app start)', () => expect(autoResumeAfterReload(track('r', 'recording'), false)).toBe(false));
+  it('a paused track stays paused', () => expect(autoResumeAfterReload(track('p', 'paused'), true)).toBe(false));
+  it('nothing to resume', () => expect(autoResumeAfterReload(undefined, true)).toBe(false));
 });
 
 describe('needsUpload', () => {
