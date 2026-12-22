@@ -665,7 +665,10 @@ const subject: BlockRoutes = {
         // old links (tasks, mails) are redirected. Before `:listId/:contextMenuName`, which would swallow
         // `<groupKey>/subscribers`.
         { path: ':groupKey/subscribers', redirectTo: '/newsletter/:groupKey' },
-        { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupList) },
+        // 2.109: a member's own groups stay open; every other listId (`all`, and any unknown one, which
+        // GroupList renders as all groups) is the member admin's overview, guarded like its menu row `group-all`.
+        { path: 'my/:contextMenuName', data: { listId: 'my' }, loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupList) },
+        { path: ':listId/:contextMenuName', canActivate: [isMemberAdminGuard], loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupList) },
         { path: ':groupKey', loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupViewPage) },
       ],
     },
@@ -755,12 +758,14 @@ const relationship: BlockRoutes = {
     {
       path: 'personalrel',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-personal-rel-feature').then(m => m.PersonalRelList) }],
+      // 2.109: only the member admin's list exists (menu row memberAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isMemberAdminGuard], loadComponent: () => import('@okr/relationship-personal-rel-feature').then(m => m.PersonalRelList) }],
     },
     {
       path: 'workrel',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-workrel-feature').then(m => m.WorkrelList) }],
+      // 2.109: only the member admin's list exists (menu row memberAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isMemberAdminGuard], loadComponent: () => import('@okr/relationship-workrel-feature').then(m => m.WorkrelList) }],
     },
     {
       path: 'transfer',

@@ -351,7 +351,8 @@ export const GroupStore = signalStore(
       if (!group?.okey || group.okey.length === 0) return;
       // a newsletter has no group page: its view is the newsletter detail view (spec 1.213 §5.3)
       if (isNewsletterGroup(group)) return this.showNewsletter(group.okey);
-      store.appNavigationService.pushLink('/group/all/c-groups');
+      // back to the list it was opened from: `group/my` for a member, whom `group/all` would turn away (2.109)
+      store.appNavigationService.pushLink(store.router.url);
       await navigateByUrl(store.router, `/group-view/${group.okey}`, { readOnly });
     },
 

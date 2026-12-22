@@ -187,6 +187,9 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  *
  * Grouped by the role the menu doc declares.
  *
+ * REMOVED 2026-12-23: `group-all`, `personal-rel-all`, `workrel-all` (2.109) — `isMemberAdminGuard` on every
+ * listId but the member's own `group/my`.
+ *
  * REMOVED 2026-12-23: `expenses-all` (2.109) — by the first route: `expense/all/:contextMenuName` now carries
  * `isTreasurerGuard`, matching its menu row. The rules already refused the query below treasurer/admin.
  *
@@ -219,8 +222,12 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // :contextMenuName` — p13's fork says `registered` and dead-ended on `isPrivilegedGuard`.
   // The screen gates its own actions; `calevents` is readable by every member anyway.
   'org-all', 'task-all', 'yearlyevent-all',
-  // memberAdmin
-  'group-all', 'membership-all', 'personal-rel-all', 'workrel-all',
+  // memberAdmin — `membership-all` BY DESIGN (2.109, 2026-12-23): `/membership/:listId/:orgId/:contextMenuName`
+  // also carries the member-facing lists (scs `active`, `entries`, `exits`, roleNeeded registered), the
+  // `memberships` rules are tenant-readable, and an unknown listId falls back to the full list — a guard on
+  // `memberships` alone would hide one view and protect nothing. `group-all`, `personal-rel-all` and
+  // `workrel-all` left 2026-12-23 behind `isMemberAdminGuard`.
+  'membership-all',
   // resourceAdmin
   'reservation-all', 'transfer-all', 'resource-all', 'rboat-all',
   'lockers-all', 'keys-all', 'boats-private',
