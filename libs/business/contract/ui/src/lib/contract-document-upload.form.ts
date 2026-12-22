@@ -1,10 +1,10 @@
-import { Component, computed, effect, input, model, output } from '@angular/core';
+import { Component, computed, effect, input, model, output, signal } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { ContractDocumentRef } from '@okr/shared-models';
-import { ErrorNote, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
+import { ErrorNote, FileInput, FileInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 
@@ -21,10 +21,9 @@ import {
 @Component({
   selector: 'okr-contract-document-upload-form',
   standalone: true,
-  imports: [TextInput, StringSelect, ErrorNote, IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonItem, IonLabel, IonNote],
+  imports: [TextInput, StringSelect, ErrorNote, FileInput, IonCard, IonCardContent, IonGrid, IonRow, IonCol],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
-    input[type=file] { padding: 8px 0; width: 100%; }
   `],
   template: `
     @if (showForm()) {
@@ -34,13 +33,9 @@ import {
             <ion-grid>
               <ion-row>
                 <ion-col size="12">
-                  <ion-item lines="none">
-                    <ion-label position="stacked">{{ i18n().file_pick_label() }}</ion-label>
-                    <input type="file" name="file" [accept]="accept" [disabled]="isReadOnly()" (change)="onFileChange($event)" />
-                  </ion-item>
-                  <ion-item lines="none">
-                    <ion-note>{{ i18n().file_pick_helper() }}</ion-note>
-                  </ion-item>
+                  <!-- files only: the dossier keeps its files in its own collection, nothing is linked -->
+                  <okr-file-input [i18n]="fileI18n()" preset="document" [mimeTypes]="mimeTypes" [multiple]="false"
+                    [files]="files()" (filesChange)="onFilesChange($event)" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="fileNameErrors()" />
                 </ion-col>
               </ion-row>
@@ -82,7 +77,9 @@ import {
 export class ContractDocumentUploadForm {
   protected readonly roles: string[] = CONTRACT_DOCUMENT_ROLES;
   protected readonly docStates: string[] = CONTRACT_DOC_STATES;
-  protected readonly accept = CONTRACT_ACCEPT_ATTRIBUTE;
+  /** the dossier's own list (odt, eml, txt …), mime types plus bare extensions */
+  protected readonly mimeTypes = CONTRACT_ACCEPT_ATTRIBUTE.split(',');
+  protected readonly files = signal<File[]>([]);
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly titleLength = LONG_NAME_LENGTH;
 
@@ -116,6 +113,9 @@ export class ContractDocumentUploadForm {
   protected readonly docState = computed(() => this.formData()?.docState ?? '');
   protected readonly priorVersionKey = computed(() => this.formData()?.priorVersionKey ?? '');
 
+  protected readonly fileI18n = computed<FileInputI18n>(() => ({
+    name: 'file', label: this.i18n().file_pick_label(), helper: this.i18n().file_pick_helper(),
+  }));
   protected readonly titleI18n = computed(() => ({
     name: 'title', label: this.i18n().file_title_label(), placeholder: this.i18n().file_title_placeholder(),
     helper: this.i18n().file_title_helper(),
@@ -147,8 +147,9 @@ export class ContractDocumentUploadForm {
     this.formData.update((vm) => ({ ...vm, priorVersionKey: docKey ?? '', ...(prior ? { role: prior.role } : {}) }));
   }
 
-  protected onFileChange(event: Event): void {
-    const file = (event.target as HTMLInputElement | null)?.files?.[0];
+  protected onFilesChange(files: File[]): void {
+    this.files.set(files);
+    const file = files[0];
     this.fileSelected.emit(file);
     this.dirty.emit(true);
     this.formData.update((vm) => ({

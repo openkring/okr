@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import { IonAccordion, IonButton, IonIcon, IonItem, IonLabel, IonList } from '@ionic/angular';
 
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { ProspectFileModel, ProspectModel } from '@okr/shared-models';
 import { FileLogoPipe, FileSizePipe, PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
@@ -43,7 +44,7 @@ import { PROSPECT_I18N_KEYS, ProspectI18n } from '@okr/business-prospect-util';
           <okr-count-pill slot="end" [count]="files().length" />
         }
         @if (!isReadOnly()) {
-          <ion-button fill="clear" size="default" [disabled]="busy()" (click)="picker.click(); $event.stopPropagation()">
+          <ion-button fill="clear" size="default" [disabled]="busy()" (click)="choose(picker); $event.stopPropagation()">
             <ion-icon slot="icon-only" src="{{ 'add-circle' | svgIcon }}" />
           </ion-button>
         }
@@ -82,6 +83,7 @@ import { PROSPECT_I18N_KEYS, ProspectI18n } from '@okr/business-prospect-util';
 export class ProspectFilesAccordion {
   private readonly fileService = inject(ProspectFileService);
   private readonly alertService = inject(AlertService);
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   protected readonly i18n = inject(I18nService).translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
 
   /** a saved prospect (with its okey) */
@@ -101,10 +103,28 @@ export class ProspectFilesAccordion {
   });
   protected readonly files = computed(() => (this.filesResource.value() ?? []).filter((f) => f.tag === this.tag()));
 
+  /**
+   * The app's file-source picker, files only: the prospect's files live in their own collection and
+   * the private bucket, so no stored document can be linked. Any file type, as the plain input.
+   * Without the picker the plain input opens. No `await` before either: Safari.
+   */
+  protected choose(input: HTMLInputElement): void {
+    if (!this.filePicker) {
+      input.click();
+      return;
+    }
+    void this.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: ['*/*'] })
+      .then((files) => this.upload(files[0]));
+  }
+
   protected async onPicked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const picked = input.files?.[0];
     input.value = '';   // the same file may be picked again
+    await this.upload(picked);
+  }
+
+  private async upload(picked: File | undefined): Promise<void> {
     if (!picked) return;
     this.busy.set(true);
     try {
