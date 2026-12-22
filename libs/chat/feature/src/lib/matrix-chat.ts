@@ -6,7 +6,7 @@ import { captureMessage } from '@sentry/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ImageLightboxModal, LightboxImage, showVideoView, Spinner } from '@okr/shared-ui';
-import { debugMessage, fileSizeUnit, fill, hasRole, isChatBlockedError, isHiddenGroupKey, isKioskOnly, warn } from '@okr/shared-util-core';
+import { debugMessage, fileSizeUnit, fill, hasRole, hiddenGroupKey, isChatBlockedError, isHiddenGroupKey, isKioskOnly, warn } from '@okr/shared-util-core';
 import { AlertService, createActionSheetButton, createActionSheetOptions, downloadFile, isBrowser, isNativePlatform, navigateByUrl, saveFile } from '@okr/shared-util-angular';
 import { MatrixMessage, PersonModelName, RoleName } from '@okr/shared-models';
 
@@ -1091,7 +1091,8 @@ export class MatrixChat {
       if (isHiddenGroupKey(roomAlias, appStore.tenantId())) {
         if (appStore.groupsResource.isLoading() || appStore.groupsResource.value() === undefined) return;
         if (!appStore.allGroupsAndChats().some(g => g.okey === roomAlias && !g.isArchived)) {
-          if (this.noClubChatToastFor !== roomAlias) {
+          // Only the club chat has wording for this; a missing support group just stays silent.
+          if (roomAlias === hiddenGroupKey(appStore.tenantId(), 'all') && this.noClubChatToastFor !== roomAlias) {
             this.noClubChatToastFor = roomAlias;
             void this.alertService.showToast(this.store.i18n.noClubChat());
           }

@@ -421,7 +421,6 @@ export const MATRIX_CHAT_I18N_KEYS = {
 
   settings_header:            PFX + 'settings.header',
   settings_conf:              PFX + 'settings.conf',
-  settings_error:             PFX + 'settings.error',
   settings_postPolicy_label: PFX + 'settings.postPolicy.label',
   settings_postPolicy_helper: PFX + 'settings.postPolicy.helper',
   settings_postPolicy_all: PFX + 'settings.postPolicy.all',

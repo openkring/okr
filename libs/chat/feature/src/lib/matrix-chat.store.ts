@@ -1198,11 +1198,10 @@ export const _MatrixChatStore = signalStore(
         if (Object.keys(patch).length === 0) return;
         try {
           const key = await store.groupService.updateChatSettings(group.okey, patch, store.appStore.currentUser());
-          if (!key) throw new Error('group update returned no key');
-          await store.alertService.showToast(store.i18n.settings_conf());
+          // A failed write already showed GroupService's `update_error` toast and returned undefined.
+          if (key) await store.alertService.showToast(store.i18n.settings_conf());
         } catch (error) {
           console.error('MatrixChatStore.editHiddenGroupChat: Failed to update group:', error);
-          await store.alertService.showToast(store.i18n.settings_error());
         }
       },
 
