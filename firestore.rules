@@ -2574,23 +2574,26 @@ service cloud.firestore {
     // number, written ONLY by the scheduled job (Admin SDK). `tenants` is the union of the tenants
     // with a city location for that municipality, so tenantRead() lets exactly those read it.
     match /energy-figures/{id}     { allow read: if tenantRead(); allow write: if false; }
-    // memberships (1.195): a membership in a GROUP feeds groups.memberKeys (onMembershipDocWritten),
-    // which grants access to the group's shared list. So only a memberAdmin, a privileged user or
-    // one of the group's admins (groups.adminKeys) may create or change one — checked on both the
-    // stored and the new doc, so nobody turns an org membership into a group one or back. Org
-    // memberships (orgModelType absent or 'org') keep the plain tenant rule.
+    // memberships (1.195, 2.120): memberAdmin/privileged write all; a group's admins also its group
+    // memberships (they feed groups.memberKeys); a treasurer only updates org ones (member-fee edit).
+    // Org memberships open/close accounts (account-sync). Old and new doc are both checked.
     match /memberships/{id} {
-      function groupMembershipWriter(data) {
-        return data.get('orgModelType', 'org') != 'group'
-               || isPrivileged() || hasRole('memberAdmin')
-               || (callerPersonKey() != ''
+      function isGroupMembership(data) {
+        return data.get('orgModelType', 'org') == 'group';
+      }
+      function membershipWriter(data) {
+        return isPrivileged() || hasRole('memberAdmin')
+               || (isGroupMembership(data)
+                   && callerPersonKey() != ''
                    && callerPersonKey() in get(/databases/$(database)/documents/groups/$(data.get('orgKey', '-'))).data.get('adminKeys', []));
       }
       allow read: if tenantRead();
-      allow create, update: if (tenantCreateOrDetach()
-                               && groupMembershipWriter(request.resource.data)
-                               && (resource == null || groupMembershipWriter(resource.data))) && writesOpen();
-      allow delete: if (tenantDelete()) && writesOpen();
+      allow create: if (tenantCreateOrDetach() && membershipWriter(request.resource.data)) && writesOpen();
+      allow update: if (tenantCreateOrDetach()
+                        && ((membershipWriter(request.resource.data) && membershipWriter(resource.data))
+                            || (hasRole('treasurer')
+                                && !isGroupMembership(resource.data) && !isGroupMembership(request.resource.data)))) && writesOpen();
+      allow delete: if (tenantDelete() && membershipWriter(resource.data)) && writesOpen();
     }
     match /ownerships/{id}         { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     match /personal-rels/{id}      { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
