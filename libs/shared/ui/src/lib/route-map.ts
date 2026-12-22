@@ -8,6 +8,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 
 import { googleMapsLogoUrl } from './google-maps-logo';
+import { landRings, loadWorldOutline } from './world-outline-loader';
 
 /**
  * A map with a dashed route line and round photo pins (travel journal overview, spec 1.113 §9.1).
@@ -52,7 +53,11 @@ export interface TileSource {
 /** The visible map: bounds as [west, south, east, north] and the zoom. */
 export interface MapView { bounds: [number, number, number, number]; zoom: number }
 /** One selectable base layer: the shared-ui mirror of the journal's `BaseLayerOption`, plus its label. */
-export interface RouteBaseLayer { id: string; label: string; sources: TileSource[]; googleType?: 'roadmap' | 'satellite' }
+/**
+ * `underlay`: tiles drawn beneath `sources` as plain images (never Google), e.g. downloaded tiles under a live layer, so a
+ * tile of `sources` that does not arrive (a zoom on a dropped connection) shows them instead of nothing.
+ */
+export interface RouteBaseLayer { id: string; label: string; sources: TileSource[]; googleType?: 'roadmap' | 'satellite'; underlay?: TileSource[] }
 /**
  * A point of an overlay: `label` next to it (from MARKER_LABEL_ZOOM on; `showLabel: false` keeps it to the popup),
  * `detail` in its popup. With a `key` a tap emits `markerClicked` instead of opening the popup. `interactive: false`
@@ -65,6 +70,10 @@ export interface RouteOverlay {
 }
 
 const FIT_PADDING: L.PointExpression = [40, 40];
+/** The land of the bundled world outline, beneath every tile layer (Leaflet's tile pane is at z-index 200). */
+const LAND_PANE = 'okr-land';
+const LAND_PANE_Z = 150;
+const LAND_COLOR = '#cfc8b8';
 const SINGLE_POINT_ZOOM = 10;
 const DEFAULT_CENTER_ZOOM = 13;
 const PLACE_LABEL_ZOOM = 7; // below, the labels of a whole island group would overlap
@@ -290,6 +299,7 @@ export class RouteMap {
     if (this.holding) this.holdCenter(this.map, container);
     this.map.on('moveend', () => this.emitView());
     this.map.on('zoomend', () => this.markFar());
+    void this.addLand(this.leaflet, this.map);
     this.overlay = this.leaflet.layerGroup().addTo(this.map);
     this.markerLayer = this.leaflet.layerGroup().addTo(this.map);
     const prefix = this.map.attributionControl?.options.prefix;
@@ -363,8 +373,10 @@ export class RouteMap {
     // limits on the layers, not on the map: Leaflet's map options would replace the layer's own limit
     const maxZoom = Math.min(layerMaxZoom, this.maxZoom() ?? layerMaxZoom);
     const minZoom = this.minZoom();
-    const tilesKey = `${minZoom ?? ''}-${maxZoom}#` + sources.map((t) => `${t.kind ?? 'raster'}|${t.urlTemplate}|${t.minZoom ?? ''}|${t.minNativeZoom ?? ''}|${t.maxNativeZoom}|${t.bounds?.join(',') ?? ''}`).join(';');
-    const needsVector = sources.some((t) => t.kind === 'vector');
+    const underlay = this.baseLayers().length > 0 ? this.selectedBase()?.underlay ?? [] : [];
+    const keyOf = (t: TileSource): string => `${t.kind ?? 'raster'}|${t.urlTemplate}|${t.minZoom ?? ''}|${t.minNativeZoom ?? ''}|${t.maxNativeZoom}|${t.bounds?.join(',') ?? ''}`;
+    const tilesKey = `${minZoom ?? ''}-${maxZoom}#` + underlay.map(keyOf).join(';') + '#' + sources.map(keyOf).join(';');
+    const needsVector = [...underlay, ...sources].some((t) => t.kind === 'vector');
     if (needsVector && !this.vectorLib) void this.loadVector(); // renders again once loaded
     if (tilesKey !== this.lastTilesKey && (!needsVector || this.vectorLib)) {
       this.lastTilesKey = tilesKey;
@@ -372,22 +384,24 @@ export class RouteMap {
       // a layer with a lower limit zooms the map out
       this.moveOurselves(() => {
         for (const layer of this.tileLayers) layer.remove();
-        this.tileLayers = sources.map((t) => {
+        // added in order, so the underlay lies beneath; it is never Google and reports no Google tile errors
+        const make = (t: TileSource, google: typeof googleType): L.TileLayer => {
           const bounds = t.bounds ? Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) : undefined;
           if (t.kind === 'vector' && this.vectorLib) {
             const vector = this.vectorLayer(this.vectorLib, t, bounds);
             if (minZoom !== undefined) vector.options.minZoom = minZoom;
             return vector.addTo(map);
           }
-          const layer = this.rasterLayer(Lf, googleType !== undefined, t.urlTemplate, {
+          const layer = this.rasterLayer(Lf, google !== undefined, t.urlTemplate, {
             maxNativeZoom: t.maxNativeZoom, maxZoom, attribution: t.attribution, errorTileUrl: TRANSPARENT_PNG,
             ...(t.minZoom !== undefined || minZoom !== undefined ? { minZoom: Math.max(t.minZoom ?? 0, minZoom ?? 0) } : {}),
             ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
             ...(bounds ? { bounds } : {}),
           });
-          if (googleType) layer.on('tileerror', () => this.onGoogleTileError(googleType));
+          if (google) layer.on('tileerror', () => this.onGoogleTileError(google));
           return layer.addTo(map);
-        });
+        };
+        this.tileLayers = [...underlay.map((t) => make(t, undefined)), ...sources.map((t) => make(t, googleType))];
       });
       // the layer before may have drawn less than `zoom`
       if (this.holding) untracked(() => { if (this.center()) this.fit(); });
@@ -505,6 +519,21 @@ export class RouteMap {
     layer.paintRules = layer.paintRules.filter((r) => !(r.dataLayer === 'water' && r.symbolizer instanceof lib.PolygonSymbolizer));
     layer.backgroundColor = undefined;
     return layer;
+  }
+
+  /**
+   * The land of the bundled world outline in its own pane beneath the tiles, on the map's sea-coloured background: the
+   * map is never empty — before the first tile arrives, offline without downloads, and at every zoom.
+   */
+  private async addLand(Lf: typeof L, map: L.Map): Promise<void> {
+    const rings = landRings(await loadWorldOutline().catch(() => ''));
+    if (this.map !== map || rings.length === 0) return; // destroyed meanwhile
+    const pane = map.createPane(LAND_PANE);
+    pane.style.zIndex = String(LAND_PANE_Z);
+    pane.style.pointerEvents = 'none';
+    Lf.polygon(rings.map((ring) => [ring]), {
+      pane: LAND_PANE, renderer: Lf.svg({ pane: LAND_PANE }), interactive: false, stroke: false, fillColor: LAND_COLOR, fillOpacity: 1,
+    }).addTo(map);
   }
 
   /** Google tiles in an iOS app with its own key are requested with the app's bundle id; every other tile is a plain image. */

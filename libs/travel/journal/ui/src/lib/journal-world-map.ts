@@ -1,8 +1,7 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 
+import { loadWorldOutline } from '@okr/shared-ui';
 import { Bbox, MapPlace } from '@okr/travel-journal-util';
-
-import { WORLD_OUTLINE_PATH } from './world-outline';
 
 /** One map area on the world map; `filled` = at least one of its layers is usable on this iPad. */
 export interface WorldMapArea { id: string; bbox: Bbox; filled: boolean }
@@ -29,7 +28,7 @@ const MIN_HEIGHT = 12; // degrees: a single small area is not blown up to a blur
   `],
   template: `
     <svg [attr.viewBox]="viewBox()" preserveAspectRatio="xMidYMid meet" role="img" [attr.aria-label]="label()">
-      <path class="land" [attr.d]="outline" />
+      <path class="land" [attr.d]="outline()" />
       @for (area of boxes(); track area.id) {
         <rect class="area" [class.filled]="area.filled" vector-effect="non-scaling-stroke"
           [attr.x]="area.x" [attr.y]="area.y" [attr.width]="area.w" [attr.height]="area.h" />
@@ -46,7 +45,12 @@ export class JournalWorldMap {
   /** Accessible name of the map. */
   public readonly label = input('');
 
-  protected readonly outline = WORLD_OUTLINE_PATH;
+  /** The land outline, loaded on demand (it is bundled with the app, so offline too). */
+  protected readonly outline = signal('');
+
+  public constructor() {
+    void loadWorldOutline().then((path) => this.outline.set(path));
+  }
 
   protected readonly boxes = computed(() => this.areas().map((a) => {
     const [w, s, e, n] = a.bbox;

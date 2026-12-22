@@ -113,6 +113,32 @@ describe('baseLayerOptions', () => {
   });
 });
 
+describe('baseLayerOptions underlay', () => {
+  const background = { urlTemplate: `${BASE}/gibs/{z}/{x}/{y}.jpg`, maxNativeZoom: 4, attribution: 'Imagery: NASA GIBS' };
+
+  it('on the iPad, google, live swisstopo and the online world map lie on the downloaded background', () => {
+    const options = baseLayerOptions(input({ view: BERN_VIEW }));
+    for (const option of options) expect(option.underlay).toEqual([background]);
+  });
+
+  it('the underlay carries the downloaded satellite tiles of the usable areas', () => {
+    const options = baseLayerOptions(input({ areas: [OSLO], usable: new Set(['oslo:satellite']) }));
+    const google = options.find((o) => o.id === 'google-satellite');
+    expect(google?.underlay).toEqual([background, { ...background, maxNativeZoom: 8, bounds: OSLO.bbox }]);
+    expect(google?.sources).toHaveLength(1); // Google itself still draws alone
+  });
+
+  it('offline options and the offline world map draw the local tiles themselves: no underlay', () => {
+    const offline = baseLayerOptions(input({ online: false, areas: [OSLO], usable: new Set(['oslo:satellite']) }));
+    expect(offline.map((o) => o.id)).toEqual(['offline-satellite', 'world']);
+    for (const option of offline) expect(option.underlay).toBeUndefined();
+  });
+
+  it('in the browser there is nothing downloaded: no underlay', () => {
+    for (const option of baseLayerOptions(input({ tilesBaseUrl: '', view: BERN_VIEW }))) expect(option.underlay).toBeUndefined();
+  });
+});
+
 describe('pickBaseLayer', () => {
   it('a stored id still offered is kept', () => {
     const options = baseLayerOptions(input({ view: BERN_VIEW }));

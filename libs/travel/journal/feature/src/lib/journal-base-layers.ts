@@ -16,5 +16,6 @@ const LABEL_OF: Record<BaseLayerOption['id'], keyof JournalI18n> = {
 export function routeBaseLayers(options: BaseLayerOption[], i18n: JournalI18n): RouteBaseLayer[] {
   return options.map((o) => ({
     id: o.id, label: i18n[LABEL_OF[o.id]](), sources: o.sources, ...(o.googleType ? { googleType: o.googleType } : {}),
+    ...(o.underlay ? { underlay: o.underlay } : {}),
   }));
 }

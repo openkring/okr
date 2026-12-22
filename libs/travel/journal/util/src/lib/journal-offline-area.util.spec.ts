@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finishRun, isUsable, layerTilesToFree, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer } from './journal-offline-area.util';
+import { finishRun, isUsable, layerTilesToFree, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, recoveredLayer } from './journal-offline-area.util';
 import { MapArea } from './journal-map-area.util';
 import { TileJob } from './journal-tiles.util';
 
@@ -75,5 +75,31 @@ describe('offline area state', () => {
 
   it("freeing one layer keeps tiles another journal's layer needs", () => {
     expect(layerTilesToFree([job('a'), job('b')], [job('b')])).toEqual(['a']);
+  });
+});
+
+describe('recoveredLayer', () => {
+  const AT = '2026-12-22T10:00:00.000Z';
+
+  it('all tiles on the iPad: ready', () => {
+    expect(recoveredLayer(200, { present: 200, bytes: 5000 }, AT)).toEqual({
+      ...NO_OFFLINE_LAYER, state: 'ready', total: 200, done: 200, failed: 0, tiles: 200, bytes: 5000, at: AT,
+    });
+  });
+
+  it('a few missing (e.g. new footprints since the download): usable partial', () => {
+    const status = recoveredLayer(200, { present: 185, bytes: 4000 }, AT);
+    expect(status).toMatchObject({ state: 'partial', done: 185, failed: 15, tiles: 185 });
+    expect(status && isUsable(status)).toBe(true);
+  });
+
+  it('too few tiles, none, or an empty plan: not recovered', () => {
+    expect(recoveredLayer(200, { present: 100, bytes: 1 }, AT)).toBeUndefined();
+    expect(recoveredLayer(200, { present: 0, bytes: 0 }, AT)).toBeUndefined();
+    expect(recoveredLayer(0, { present: 0, bytes: 0 }, AT)).toBeUndefined();
+  });
+
+  it('more files than the plan (shared tiles) count as the whole plan', () => {
+    expect(recoveredLayer(10, { present: 12, bytes: 9 }, AT)).toMatchObject({ state: 'ready', done: 10, failed: 0 });
   });
 });

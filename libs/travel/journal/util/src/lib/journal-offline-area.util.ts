@@ -39,6 +39,21 @@ export function isUsable(s: OfflineLayerStatus): boolean {
 }
 
 /**
+ * A layer that has no download record but whose tiles are on the iPad (the record was lost, e.g. in an app update, while
+ * the files in Documents stayed): the present tiles count as done. `undefined` unless the result is usable — a layer
+ * with only the shared world background, or a few stray tiles, stays not downloaded.
+ */
+export function recoveredLayer(total: number, stats: { present: number; bytes: number }, at: string): OfflineLayerStatus | undefined {
+  if (total <= 0) return undefined;
+  const done = Math.min(total, Math.max(0, stats.present));
+  const failed = total - done;
+  const status: OfflineLayerStatus = {
+    ...NO_OFFLINE_LAYER, state: failed === 0 ? 'ready' : 'partial', total, done, failed, tiles: done, bytes: stats.bytes, at,
+  };
+  return isUsable(status) ? status : undefined;
+}
+
+/**
  * One-time migration of the old per-journal record: every area in its areaIds, but only the layers the old download
  * fetched (`phase3LayerKinds`). A layer a phase 4 iPad added later stays `none`.
  */

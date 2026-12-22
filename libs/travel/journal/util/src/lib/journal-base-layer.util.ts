@@ -19,6 +19,12 @@ export interface BaseLayerOption {
   kind: BaseLayerKind;
   sources: JournalTileSource[];
   googleType?: 'roadmap' | 'satellite';
+  /**
+   * Downloaded tiles drawn beneath `sources` (iPad only): where a Google or live tile does not arrive — a zoom on a slow
+   * or dropped connection, or beyond the imagery of a place — the map shows these instead of nothing. Absent in the
+   * browser and on the offline options, which draw the downloaded tiles themselves.
+   */
+  underlay?: JournalTileSource[];
 }
 export interface BaseLayerInput {
   online: boolean;
@@ -65,13 +71,29 @@ function satelliteSources(area: MapArea, maxZoom: number, tilesBaseUrl: string):
   ];
 }
 
+/**
+ * The downloaded tiles every online option draws beneath its own (iPad): the world background (z0–4, part of every
+ * download) and the satellite tiles of the usable areas. Local files only — a live underlay would load every tile twice
+ * over the ship's connection. A file that is not on the iPad draws nothing.
+ */
+function localUnderlay(input: BaseLayerInput): JournalTileSource[] {
+  const { tilesBaseUrl } = input;
+  if (tilesBaseUrl === '') return [];
+  return [
+    localGibsSource(tilesBaseUrl, BACKGROUND_MAX_ZOOM),
+    ...usableLayers(input, 'satellite').flatMap(({ area, maxZoom }) => satelliteSources(area, maxZoom, tilesBaseUrl)),
+  ];
+}
+
 export function baseLayerOptions(input: BaseLayerInput): BaseLayerOption[] {
   const { online, google, view, tilesBaseUrl } = input;
+  const underlay = localUnderlay(input);
+  const withUnderlay = (option: BaseLayerOption): BaseLayerOption => (underlay.length > 0 ? { ...option, underlay } : option);
   const options: BaseLayerOption[] = [];
-  if (online && google.roadmap) options.push(googleOption('roadmap', google.roadmap));
-  if (online && google.satellite) options.push(googleOption('satellite', google.satellite));
+  if (online && google.roadmap) options.push(withUnderlay(googleOption('roadmap', google.roadmap)));
+  if (online && google.satellite) options.push(withUnderlay(googleOption('satellite', google.satellite)));
   if (online && intersects(SWITZERLAND, view)) {
-    options.push({ id: 'swisstopo-live', kind: 'live', sources: [GIBS_BLUE_MARBLE, swisstopoSource(undefined, 18, SWITZERLAND)] });
+    options.push(withUnderlay({ id: 'swisstopo-live', kind: 'live', sources: [GIBS_BLUE_MARBLE, swisstopoSource(undefined, 18, SWITZERLAND)] }));
   }
 
   if (tilesBaseUrl !== '') {
@@ -94,7 +116,9 @@ export function baseLayerOptions(input: BaseLayerInput): BaseLayerOption[] {
   }
 
   const localWorld = !online && tilesBaseUrl !== '';
-  options.push({ id: 'world', kind: 'background', sources: [localWorld ? localGibsSource(tilesBaseUrl, BACKGROUND_MAX_ZOOM) : GIBS_BLUE_MARBLE] });
+  options.push(localWorld
+    ? { id: 'world', kind: 'background', sources: [localGibsSource(tilesBaseUrl, BACKGROUND_MAX_ZOOM)] }
+    : withUnderlay({ id: 'world', kind: 'background', sources: [GIBS_BLUE_MARBLE] }));
   return options;
 }
 

@@ -25,7 +25,7 @@ import {
   changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionClipKeys, sectionImageKeys, stripUndefined,
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
-  layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer,
+  layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer, recoveredLayer,
   hourEndsAt, HourQueue, hourProgress, JOURNAL_HOUR_MS, footprintEntityKeys, footprintPhotoFiles, JournalSafety, JournalSafetyData, localHintDue, PhotoRows,
   knownSafety, safetyOfKeys, waitingClip, journalAuthorKeys, isTrackOutdated, trackCopyOf, trackCorrection, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
 } from '@okr/travel-journal-util';
@@ -46,6 +46,7 @@ const HOUR_MAX_STALLED = 3; // rounds in a row without progress that end the hou
 const META_OFFLINE_MAP = 'offlineMap:'; // + journalKey: the phase 3 per-journal state, migrated once (phase 4 design §4)
 const BASE_LAYER_KEY = 'okr.journal.baseLayer'; // the chosen base layer, per device (phase 4 design §2)
 const STATS_CHUNK = 500; // tileStats / deleteTiles take at most 500 paths per call
+const RECOVER_SAMPLE = 200; // tiles of an area's own plan looked at before a layer without a record is counted in full
 const MAP_WORKERS = 4; // parallel tile requests: polite to GIBS, the USGS WMS, swisstopo and Protomaps
 const PRESENT_CHUNK = 200;
 const META_ACTIVE_JOURNAL = 'activeJournal'; // the journal last opened: the one P2P runs for
@@ -1049,11 +1050,13 @@ export const JournalStore = signalStore(
 
     /**
      * Native init: this iPad's per-layer download state from SQLite, migrating the phase 3 per-journal record once.
-     * Returns the journals that were migrated (their tile counts are filled by a background tileStats run).
+     * Returns the journals that were migrated (their tile counts are filled by a background tileStats run) and the layers
+     * without any record (`recoverOfflineLayers` looks for their tiles on disk).
      */
-    async function loadOfflineLayers(): Promise<string[]> {
+    async function loadOfflineLayers(): Promise<{ migrated: string[]; unrecorded: { journalKey: string; area: MapArea; layer: AreaLayer }[] }> {
       const offlineLayers: Record<string, OfflineLayerStatus> = {};
       const migrated: string[] = [];
+      const unrecorded: { journalKey: string; area: MapArea; layer: AreaLayer }[] = [];
       for (const journal of journalsOf(store.journalState())) {
         const areas = areasOf(journal.key);
         let found = false;
@@ -1069,7 +1072,10 @@ export const JournalStore = signalStore(
         }
         if (found) continue;
         const legacy = parseLegacyOfflineMap(await store.db.getMeta(META_OFFLINE_MAP + journal.key));
-        if (!legacy) continue;
+        if (!legacy) {
+          for (const area of areas) for (const layer of area.layers) unrecorded.push({ journalKey: journal.key, area, layer });
+          continue;
+        }
         for (const [areaLayer, status] of Object.entries(migrateOfflineMap(legacy, areas))) {
           const [areaId, kind] = [areaLayer.slice(0, areaLayer.lastIndexOf(':')), areaLayer.slice(areaLayer.lastIndexOf(':') + 1) as MapLayerKind];
           offlineLayers[layerKey(journal.key, areaId, kind)] = status;
@@ -1079,7 +1085,29 @@ export const JournalStore = signalStore(
         migrated.push(journal.key);
       }
       patchState(store, { offlineLayers });
-      return migrated;
+      return { migrated, unrecorded };
+    }
+
+    /**
+     * Layers of a journal with no download record at all, whose tiles may still be on the iPad: after an app update the
+     * records were gone while the files in Documents stayed, and the map showed nothing offline. A sample of the area's
+     * own tiles decides cheaply; only a layer with tiles there is counted in full (`recoveredLayer`). The answer is
+     * stored either way («none» too), so each layer is looked at once. Background, never throws.
+     */
+    async function recoverOfflineLayers(unrecorded: { journalKey: string; area: MapArea; layer: AreaLayer }[]): Promise<void> {
+      for (const { journalKey, area, layer } of unrecorded) {
+        const key = layerKey(journalKey, area.id, layer.kind);
+        const own = areaLayerTilePlan(area, layer, positionsOf(journalKey));
+        const sample = await tileStats(own.slice(0, RECOVER_SAMPLE).map((j) => j.path));
+        if (!sample) return; // no tileStats in this plugin: nothing to look at
+        const plan = layerPlan(journalKey, area, layer);
+        const stats = sample.present > 0 ? await tileStats(plan.map((j) => j.path)) : undefined;
+        const status = stats ? recoveredLayer(plan.length, stats, new Date().toISOString()) : undefined;
+        const current = store.offlineLayers()[key];
+        if (current && current.state !== 'none') continue; // downloaded meanwhile
+        if (status) setLayer(key, status);
+        await store.db.setMeta(offlineAreaKey(journalKey, area.id, layer.kind), JSON.stringify(status ?? NO_OFFLINE_LAYER));
+      }
     }
 
     /** Landing sites of the journal's map presets, as named points on the map. */
@@ -1155,8 +1183,9 @@ export const JournalStore = signalStore(
               writeMinVersion: (await store.db.getMeta(META_WRITE_MIN_VERSION)) ?? '',
 
             });
-            const migrated = await loadOfflineLayers(); // SQLite only
+            const { migrated, unrecorded } = await loadOfflineLayers(); // SQLite only
             for (const journalKey of migrated) void refreshTileStats(journalKey); // background: sizes of migrated layers
+            void recoverOfflineLayers(unrecorded).catch(() => undefined); // background: downloads whose record was lost
             startAutoSync();
             void refreshWriteMinVersion(); // fire and forget: never blocks startup
             if (store.activeJournalKey()) void startLockWatch(store.activeJournalKey());
