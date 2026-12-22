@@ -79,6 +79,7 @@
     "@okr/instruments-qr-code-feature": "*",
     "@okr/instruments-translator-feature": "*",
     "@okr/instruments-whiteboard-feature": "*",
+    "@okr/instruments-vectordraw-feature": "*",
     "@okr/games-hearing-quiz-feature": "*",
     "@okr/games-battleship-feature": "*",
     "@okr/games-bimaru-feature": "*",

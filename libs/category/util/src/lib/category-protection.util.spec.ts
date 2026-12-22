@@ -19,6 +19,10 @@ describe('protectedItems', () => {
     expect(protectedItems('resource_type', b => b === 'trip')).toEqual(['other', 'rboat']);
     expect(protectedItems('resource_type', b => b === 'finance')).toEqual(['other']);
   });
+  it('adds drawing to document_type only while the vectordraw block is on', () => {
+    expect(protectedItems('document_type', on)).toEqual(['drawing']);
+    expect(protectedItems('document_type', off)).toEqual([]);
+  });
   it('protects nothing in other lists', () => {
     expect(protectedItems('mcat', on)).toEqual([]);
   });

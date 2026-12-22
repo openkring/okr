@@ -90,7 +90,7 @@ export class DrawingList {
 
   // inputs
   public readonly listId = input('all');
-  public readonly contextMenuName = input.required<string>();   // route :contextMenuName, e.g. 'drawing-context'
+  public readonly contextMenuName = input.required<string>();   // route :contextMenuName, e.g. 'c-drawings'
 
   protected readonly filtered = computed(() => this.store.filteredDrawings());
   protected readonly filteredCount = computed(() => this.filtered().length);

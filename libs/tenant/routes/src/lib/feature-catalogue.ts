@@ -1504,6 +1504,23 @@ const whiteboard: BlockRoutes = {
     ],
   }],
 };
+/**
+ * 1.239 Vektorzeichnung — block `vectordraw`. The list is for content managers (ruling R2: `isContentAdminGuard`,
+ * the menu row's `roleNeeded: 'contentAdmin'`); the editor checks the drawing's own `roleNeeded` / `editRoleNeeded`
+ * itself, so a section or whiteboard can link a member to it. Both render in the app's `ion-router-outlet`:
+ * `DrawingEditorPage` saves on `ionViewWillLeave`, which only an Ionic outlet fires.
+ */
+const vectordraw: BlockRoutes = {
+  id: 'vectordraw',
+  routes: (): Route[] => [{
+    path: 'drawing',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/instruments-vectordraw-feature').then(m => m.DrawingList), data: { color: 'secondary' } },
+      { path: ':drawingKey', loadComponent: () => import('@okr/instruments-vectordraw-feature').then(m => m.DrawingEditorPage) },
+    ],
+  }],
+};
 const swot = instrumentListRoute('swot');
 const pestel = instrumentListRoute('pestel');
 const bmc = instrumentListRoute('bmc');
@@ -2241,7 +2258,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

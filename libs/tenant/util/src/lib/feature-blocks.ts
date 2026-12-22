@@ -2971,6 +2971,38 @@ const whiteboard: FeatureBlock = {
 };
 
 /**
+ * 1.239 VEKTORZEICHNUNG as a block of its own, same shape as `whiteboard`: `dependsOn: ['instruments']`,
+ * bundle «Instrumente», one row «Zeichnungen» in the «Tools» accordion. It owns the `drawings` collection
+ * and the `/drawing` paths (`FEATURE_ROUTES`), so switching it off locks its screens too; the `vector`
+ * section type, the whiteboard item kind and the «Zeichnungen» document filter follow the block.
+ *
+ * `DrawingList` adds drawings only through its context menu (`onPopoverDismiss` handles `add`), so the
+ * context menu `c-drawings` is catalogued here with one `call` child `drawing-add`. The list ignores
+ * `:listId`; `all` only fills the segment. `roleNeeded: 'contentAdmin'` on row and context menu matches the
+ * list route's `isContentAdminGuard` (ruling R2); the editor checks each drawing's own rights.
+ */
+const vectordraw: FeatureBlock = {
+  id: 'vectordraw',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.vectordraw.label',
+  icon: 'edit',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: ['drawings'],
+  menu: [
+    toolsMenuParent([
+      {
+        key: 'drawing', name: 'drawing', url: '/drawing/all/c-drawings',
+        action: 'navigate', roleNeeded: 'contentAdmin', icon: 'edit', label: '@item.drawing',
+      },
+    ]),
+    { key: 'c-drawings', name: 'c-drawings', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+      { key: 'drawing-add', name: 'drawing-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.drawing-add' },
+    ] },
+  ],
+};
+
+/**
  * `libs/instruments/clock/*` — «Uhr» (spec 3.65): Weltuhr, Wecker, Stoppuhr and Timer on one page
  * `/clock/:segment`. A block OF ITS OWN (owner ruling 2026-12-21), not a row of `instruments`: unlike Rechner,
  * Lupe and Übersetzer it reads data (the tenant's locations for the Weltuhr) and calls a paid API (Google Time
@@ -4199,7 +4231,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

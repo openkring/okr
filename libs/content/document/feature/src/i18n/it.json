@@ -307,6 +307,10 @@
     "media": {
       "label": "Media",
       "description": "Video, audio, grafica, fumetti, visual, illustrazione, design, icona, font."
+    },
+    "drawing": {
+      "label": "Disegni",
+      "description": "Disegni che hai creato nell’editor di disegno."
     }
   },
   "document_source": {

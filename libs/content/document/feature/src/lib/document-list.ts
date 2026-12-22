@@ -17,12 +17,13 @@ import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } fr
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offlineChildFolders, offlineFolderDocuments, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offeredDocumentTypes, offlineChildFolders, offlineFolderDocuments, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
 
 import { VideoUrlService } from '@okr/content-document-data-access';
 import { isPrivateVideo } from '@okr/cms-section-util';
 
+import { FeatureStore } from '@okr/tenant-feature';
 import { DocumentStore } from './document.store';
 import { FileViewService } from './file-view.service';
 
@@ -357,6 +358,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
 })
 export class DocumentList {
   protected readonly store = inject(DocumentStore);
+  private readonly featureStore = inject(FeatureStore);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly modalController = inject(ModalController);
   private readonly route = inject(ActivatedRoute);
@@ -464,7 +466,8 @@ export class DocumentList {
   protected isLoading = computed(() => this.store.isLoading());
   protected isEmpty = computed(() => this.filteredDocumentsCount() === 0 && this.subFolders().length === 0);
   protected tags = computed(() => this.store.getTags());
-  protected types = computed(() => this.store.appStore.getCategory('document_type'));
+  /** the type filter's choices: a type of a switched-off block (e.g. `drawing` without `vectordraw`) is left out */
+  protected types = computed(() => offeredDocumentTypes(this.store.appStore.getCategory('document_type'), this.featureStore.isEnabled()));
   protected sources = computed(() => this.store.appStore.getCategory('document_source'));
   protected readonly currentUser = computed(() => this.store.appStore.currentUser());
   public isListView = linkedSignal(() => (this.config()?.view ?? this.viewParam() ?? this.view()) === 'list');

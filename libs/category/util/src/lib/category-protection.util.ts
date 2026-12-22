@@ -17,7 +17,10 @@ const WARNED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 export function protectedItems(listName: string, isEnabled: (block: string) => boolean): readonly string[] {
   const names = PROTECTED[listName] ?? [];
   // the boat register reads rboat, so it is only held while the Logbuch is on
-  return listName === 'resource_type' && isEnabled('trip') ? [...names, 'rboat'] : names;
+  if (listName === 'resource_type' && isEnabled('trip')) return [...names, 'rboat'];
+  // drawing versions are stored with type 'drawing' (spec 1.239), held while the drawings are on
+  if (listName === 'document_type' && isEnabled('vectordraw')) return [...names, 'drawing'];
+  return names;
 }
 
 /**
