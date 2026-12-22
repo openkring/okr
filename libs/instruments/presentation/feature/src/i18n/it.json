@@ -7,10 +7,18 @@
   "delete": "Elimina",
   "done": "Fatto",
   "operation": {
-    "create": { "label": "Crea presentazione" },
-    "edit": { "label": "Modifica presentazione" },
-    "settings": { "label": "Impostazioni" },
-    "delete": { "confirm": "Vuoi davvero eliminare questa presentazione?" }
+    "create": {
+      "label": "Crea presentazione"
+    },
+    "edit": {
+      "label": "Modifica presentazione"
+    },
+    "settings": {
+      "label": "Impostazioni"
+    },
+    "delete": {
+      "confirm": "Vuoi davvero eliminare questa presentazione?"
+    }
   },
   "changeConfirmation": {
     "ok": "Salva",
@@ -38,7 +46,12 @@
     "zoomIn": "Ingrandisci",
     "zoomOut": "Riduci",
     "zoomReset": "Mostra tutto",
-    "contentUnavailable": "Questo contenuto non è disponibile."
+    "contentUnavailable": "Questo contenuto non è disponibile.",
+    "pickNotStored": "Questo file non è ancora nell'archivio. Caricalo prima e poi sceglilo qui.",
+    "pickEmpty": "Nessun file è stato aggiunto.",
+    "pickNoVideo": "Questo file non è un video. Scegli un file MP4 o MOV.",
+    "deleteItem": "Vuoi rimuovere questo elemento e le sue tappe?",
+    "deleteStop": "Vuoi rimuovere questa tappa?"
   },
   "player": {
     "next": "Avanti",

@@ -3,10 +3,20 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { catchError, map, Observable, of } from 'rxjs';
 
 import { SectionModel, UserModel } from '@okr/shared-models';
+import { hasRole } from '@okr/shared-util-core';
 
 import { SectionService } from '@okr/cms-section-data-access';
 import { SectionDispatcher } from '@okr/cms-section-feature';
 import { PresentationI18n } from '@okr/instruments-presentation-util';
+
+/**
+ * Whether the section may be shown to this user — the same gate the CMS page hosts apply
+ * (content/blog/dashboard/files page): archived never, a draft only to content admins.
+ */
+export function isSectionShowable(section: SectionModel, currentUser: UserModel | undefined): boolean {
+  if (section.isArchived) return false;
+  return section.state === 'published' || hasRole('contentAdmin', currentUser);
+}
 
 /** What the read of the section came to: still loading, the section, or nothing to show. */
 type SectionLoad = { state: 'loading' } | { state: 'ready'; section: SectionModel } | { state: 'unavailable' };
@@ -14,7 +24,8 @@ type SectionLoad = { state: 'loading' } | { state: 'ready'; section: SectionMode
 /**
  * The content of a `section` item on the canvas: reads the CMS section by its key and renders it read-only
  * through the `SectionDispatcher`. A section that is gone, not readable for the user (rules) or fails to load
- * shows the placeholder `i18n.contentUnavailable` instead — the presentation itself keeps working.
+ * shows the placeholder `i18n.contentUnavailable` instead — the presentation itself keeps working. A draft
+ * section is shown to content admins only, an archived one to nobody (`isSectionShowable`).
  *
  * Only the lazily routed editor (and later the player) import this component; the `@okr/cms-section-feature`
  * barrel it binds is in every app's start bundle anyway (dashboard), so the static import adds nothing eager.
@@ -43,14 +54,16 @@ export class PresentationSectionItem {
   public readonly i18n = input.required<PresentationI18n>();
   public readonly currentUser = input<UserModel | undefined>();
 
-  protected readonly sectionLoad = rxResource<SectionLoad, string>({
-    params: () => this.sectionKey(),
+  protected readonly sectionLoad = rxResource<SectionLoad, { key: string; currentUser: UserModel | undefined }>({
+    params: () => ({ key: this.sectionKey(), currentUser: this.currentUser() }),
     stream: ({ params }): Observable<SectionLoad> => {
-      if (!params) return of({ state: 'unavailable' });
-      return this.sectionService.read(params).pipe(
-        map((section): SectionLoad => section ? { state: 'ready', section } : { state: 'unavailable' }),
+      const { key, currentUser } = params;
+      if (!key) return of({ state: 'unavailable' });
+      return this.sectionService.read(key).pipe(
+        map((section): SectionLoad =>
+          section && isSectionShowable(section, currentUser) ? { state: 'ready', section } : { state: 'unavailable' }),
         catchError((error: unknown) => {
-          console.warn(`PresentationSectionItem: section ${params} is not available`, error);
+          console.warn(`PresentationSectionItem: section ${key} is not available`, error);
           return of<SectionLoad>({ state: 'unavailable' });
         }),
       );

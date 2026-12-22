@@ -48,6 +48,11 @@ export const PRESENTATION_I18N_KEYS = {
   zoomOut:                   F + 'editor.zoomOut',
   zoomReset:                 F + 'editor.zoomReset',
   contentUnavailable:        F + 'editor.contentUnavailable',
+  pickNotStored:             F + 'editor.pickNotStored',
+  pickEmpty:                 F + 'editor.pickEmpty',
+  pickNoVideo:               F + 'editor.pickNoVideo',
+  deleteItem_confirm:        F + 'editor.deleteItem',
+  deleteStop_confirm:        F + 'editor.deleteStop',
 
   // player and presenter view
   next:                      F + 'player.next',

@@ -7,7 +7,7 @@ import { Observable } from 'rxjs';
 import { FILE_SOURCE_PICKER, FilePreset } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { PresentationItem, PresentationItemKind, PresentationModel, PresentationStop, PresentationStopKind } from '@okr/shared-models';
+import { DocumentModel, PresentationItem, PresentationItemKind, PresentationModel, PresentationStop, PresentationStopKind } from '@okr/shared-models';
 import { AlertService } from '@okr/shared-util-angular';
 import { debugItemLoaded, debugListLoaded, nameMatches } from '@okr/shared-util-core';
 
@@ -30,6 +30,24 @@ const initialState: PresentationState = {
 /** A copy of the presentation with `patch` applied; never mutates the streamed value. */
 function withChanges(p: PresentationModel, patch: Partial<PresentationModel>): PresentationModel {
   return Object.assign(createPresentation(p.tenants[0] ?? ''), p, patch);
+}
+
+/** The settings the meta modal edits — everything but the canvas (items, stops), which may have changed meanwhile. */
+function metaOf(p: PresentationModel): Partial<PresentationModel> {
+  return {
+    name: p.name, index: p.index, tags: p.tags, notes: p.notes, description: p.description, author: p.author,
+    isPublished: p.isPublished, autoAdvance: p.autoAdvance, defaultDwellMs: p.defaultDwellMs, loop: p.loop,
+    background: p.background, isArchived: p.isArchived,
+  };
+}
+
+const VIDEO_EXTENSIONS = ['mp4', 'mov'];
+
+/** A stored document the player can show as a video: a `video/*` mime type, or an .mp4/.mov file. */
+export function isVideoDocument(doc: Pick<DocumentModel, 'mimeType' | 'fullPath'>): boolean {
+  if (doc.mimeType?.toLowerCase().startsWith('video/')) return true;
+  const ext = (doc.fullPath ?? '').split('?')[0].split('.').pop()?.toLowerCase() ?? '';
+  return VIDEO_EXTENSIONS.includes(ext);
 }
 
 /** What an «add content» pick put on the item: the media reference, and a caption or title. */
@@ -95,25 +113,39 @@ export const PresentationStore = signalStore(
       await store.presentationService.update(change(latest), store.currentUser());
     }
 
-    /** Asks the picker of the app for an image, a video or a file; undefined when nothing was chosen. */
-    async function pickMedia(preset: FilePreset): Promise<PickedContent | undefined> {
-      if (!store.filePicker) return undefined;
-      const result = await store.filePicker.pick({ preset, multiple: false, storage: 'reference' });
+    /** A toast for a pick that places nothing (the user always learns why nothing appeared). */
+    async function ignorePick(message: string): Promise<undefined> {
+      await store.alertService.showToast(message);
+      return undefined;
+    }
+
+    /**
+     * Asks the app's picker for stored content: only the storage source is offered, because the canvas
+     * places a reference to a stored file (an upload from the device has no reference yet). A video is
+     * picked as a document and accepted only when it is an MP4/MOV video. Undefined when nothing is placed.
+     */
+    async function pickMedia(kind: 'image' | 'video' | 'document'): Promise<PickedContent | undefined> {
+      if (!store.filePicker) return ignorePick(store.i18n.pickEmpty());
+      const preset: FilePreset = kind === 'image' ? 'image' : 'document';
+      const result = await store.filePicker.pick({ preset, sources: ['storage'], multiple: false, storage: 'reference' });
       switch (result.kind) {
+        case 'none':
+          return undefined; // the user cancelled the picker
         case 'images': {
           const image = result.images[0];
-          return image?.url ? { refKey: '', url: image.url, text: '' } : undefined;
+          if (kind !== 'image' || !image?.url) return ignorePick(store.i18n.pickEmpty());
+          return { refKey: '', url: image.url, text: '' };
         }
         case 'documents': {
           const doc = result.documents[0];
-          return doc ? { refKey: doc.okey, url: doc.url ?? '', text: doc.title ?? '' } : undefined;
+          if (!doc) return ignorePick(store.i18n.pickEmpty());
+          if (kind === 'video' && !isVideoDocument(doc)) return ignorePick(store.i18n.pickNoVideo());
+          return { refKey: doc.okey, url: doc.url ?? '', text: doc.title ?? '' };
         }
         case 'files':
-          // an upload from the device has no stored reference yet; the canvas only places stored content
-          console.warn(`PresentationStore.pickMedia: a ${preset} upload is not placed on the canvas, pick it from the storage`);
-          return undefined;
+          return ignorePick(store.i18n.pickNotStored());
         default:
-          return undefined;
+          return ignorePick(store.i18n.pickEmpty());
       }
     }
 
@@ -154,8 +186,11 @@ export const PresentationStore = signalStore(
           await store.presentationService.create(data, store.currentUser());
         } else {
           // the canvas may have changed while the settings were open: keep its latest items and stops
-          const latest = store.presentation()?.okey === data.okey ? store.presentation() : undefined;
-          const merged = latest ? Object.assign(data, { items: latest.items, stops: latest.stops }) : data;
+          // (the list never opens one presentation, so there the latest version comes from the list stream)
+          const latest = store.presentation()?.okey === data.okey
+            ? store.presentation()
+            : store.presentations().find(x => x.okey === data.okey);
+          const merged = latest ? withChanges(latest, metaOf(data)) : data;
           await store.presentationService.update(merged, store.currentUser());
         }
         this.reload();
@@ -179,9 +214,9 @@ export const PresentationStore = signalStore(
         if (!store.presentation() || !store.canEdit()) return;
         let picked: PickedContent | undefined = { refKey: '', url: '', text: '' };
         switch (kind) {
-          case 'image': picked = await pickMedia('image'); break;
-          case 'video': picked = await pickMedia('video'); break;
-          case 'document': picked = await pickMedia('document'); break;
+          case 'image':
+          case 'video':
+          case 'document': picked = await pickMedia(kind); break;
           case 'section': picked = await pickSection(); break;
         }
         if (!picked) return;
@@ -216,6 +251,7 @@ export const PresentationStore = signalStore(
         if (role === 'confirm' && data) {
           await writeLatest(p => withChanges(p, { items: p.items.map(it => it.key === data.key ? data : it) }));
         } else if (role === 'delete') {
+          if (await store.alertService.confirm(store.i18n.deleteItem_confirm(), true) !== true) return;
           await writeLatest(p => removeItem(p, item.key));
         }
       },
@@ -246,6 +282,7 @@ export const PresentationStore = signalStore(
         if (role === 'confirm' && data) {
           await writeLatest(p => withChanges(p, { stops: p.stops.map(s => s.key === data.key ? data : s) }));
         } else if (role === 'delete') {
+          if (await store.alertService.confirm(store.i18n.deleteStop_confirm(), true) !== true) return;
           await writeLatest(p => withChanges(p, { stops: p.stops.filter(s => s.key !== stop.key) }));
         }
       },

@@ -7,10 +7,18 @@
   "delete": "Löschen",
   "done": "Fertig",
   "operation": {
-    "create": { "label": "Präsentation erstellen" },
-    "edit": { "label": "Präsentation bearbeiten" },
-    "settings": { "label": "Einstellungen" },
-    "delete": { "confirm": "Möchtest du diese Präsentation wirklich löschen?" }
+    "create": {
+      "label": "Präsentation erstellen"
+    },
+    "edit": {
+      "label": "Präsentation bearbeiten"
+    },
+    "settings": {
+      "label": "Einstellungen"
+    },
+    "delete": {
+      "confirm": "Möchtest du diese Präsentation wirklich löschen?"
+    }
   },
   "changeConfirmation": {
     "ok": "Speichern",
@@ -38,7 +46,12 @@
     "zoomIn": "Vergrössern",
     "zoomOut": "Verkleinern",
     "zoomReset": "Alles zeigen",
-    "contentUnavailable": "Dieser Inhalt ist nicht verfügbar."
+    "contentUnavailable": "Dieser Inhalt ist nicht verfügbar.",
+    "pickNotStored": "Diese Datei ist noch nicht in der Ablage. Lade sie zuerst hoch und wähle sie dann hier aus.",
+    "pickEmpty": "Es wurde keine Datei übernommen.",
+    "pickNoVideo": "Diese Datei ist kein Video. Wähle eine MP4- oder MOV-Datei aus.",
+    "deleteItem": "Möchtest du dieses Element und seine Haltepunkte entfernen?",
+    "deleteStop": "Möchtest du diesen Haltepunkt entfernen?"
   },
   "player": {
     "next": "Weiter",

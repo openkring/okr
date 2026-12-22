@@ -19,7 +19,7 @@ vi.mock('@okr/cms-section-feature', async () => {
 });
 
 import { SectionService } from '@okr/cms-section-data-access';
-import { SectionModel } from '@okr/shared-models';
+import { Roles, SectionModel, UserModel } from '@okr/shared-models';
 import { PresentationI18n } from '@okr/instruments-presentation-util';
 
 import { PresentationSectionItem } from './presentation-section-item';
@@ -40,20 +40,28 @@ const i18n = new Proxy({}, { get: (_t, key) => () => String(key) }) as unknown a
 @Component({
   standalone: true,
   imports: [PresentationSectionItem],
-  template: `<okr-presentation-section-item [sectionKey]="key()" [i18n]="i18n" />`,
+  template: `<okr-presentation-section-item [sectionKey]="key()" [i18n]="i18n" [currentUser]="user()" />`,
 })
 class Host {
   protected readonly i18n = i18n;
   public readonly key = signal('s1');
+  public readonly user = signal<UserModel | undefined>(undefined);
 }
 
-async function render(read: () => unknown): Promise<HTMLElement> {
+const userWith = (roles: Roles): UserModel => Object.assign(new UserModel('scs'), { okey: 'u1', roles });
+const member = userWith({ registered: true });
+const contentAdmin = userWith({ registered: true, contentAdmin: true });
+const sectionIn = (state: string, isArchived = false): SectionModel =>
+  ({ okey: 's1', type: 'article', tenants: ['scs'], state, isArchived }) as unknown as SectionModel;
+
+async function render(read: () => unknown, user: UserModel | undefined = member): Promise<HTMLElement> {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     imports: [Host],
     providers: [{ provide: SectionService, useValue: { read: vi.fn(read) } }],
   });
   const fixture = TestBed.createComponent(Host);
+  fixture.componentInstance.user.set(user);
   await fixture.whenStable();
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
@@ -74,10 +82,24 @@ describe('PresentationSectionItem', () => {
   });
 
   it('renders the section through the dispatcher', async () => {
-    const section = { okey: 's1', type: 'article', tenants: ['scs'] } as unknown as SectionModel;
-    const el = await render(() => of(section));
+    const el = await render(() => of(sectionIn('published')));
     expect(el.querySelector('.dispatcher')?.textContent).toBe('s1');
     expect(el.textContent).not.toContain('contentUnavailable');
   });
-});
 
+  it('shows the placeholder for a draft section to a member', async () => {
+    const el = await render(() => of(sectionIn('draft')), member);
+    expect(el.textContent).toContain('contentUnavailable');
+    expect(el.querySelector('.dispatcher')).toBeNull();
+  });
+
+  it('renders a draft section for a content admin', async () => {
+    const el = await render(() => of(sectionIn('draft')), contentAdmin);
+    expect(el.querySelector('.dispatcher')?.textContent).toBe('s1');
+  });
+
+  it('shows the placeholder for an archived section, even to a content admin', async () => {
+    const el = await render(() => of(sectionIn('published', true)), contentAdmin);
+    expect(el.textContent).toContain('contentUnavailable');
+  });
+});

@@ -7,10 +7,18 @@
   "delete": "Delete",
   "done": "Done",
   "operation": {
-    "create": { "label": "Create presentation" },
-    "edit": { "label": "Edit presentation" },
-    "settings": { "label": "Settings" },
-    "delete": { "confirm": "Do you really want to delete this presentation?" }
+    "create": {
+      "label": "Create presentation"
+    },
+    "edit": {
+      "label": "Edit presentation"
+    },
+    "settings": {
+      "label": "Settings"
+    },
+    "delete": {
+      "confirm": "Do you really want to delete this presentation?"
+    }
   },
   "changeConfirmation": {
     "ok": "Save",
@@ -38,7 +46,12 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "zoomReset": "Show everything",
-    "contentUnavailable": "This content is not available."
+    "contentUnavailable": "This content is not available.",
+    "pickNotStored": "This file is not in the storage yet. Upload it first, then choose it here.",
+    "pickEmpty": "No file was added.",
+    "pickNoVideo": "This file is not a video. Choose an MP4 or MOV file.",
+    "deleteItem": "Do you want to remove this element and its stops?",
+    "deleteStop": "Do you want to remove this stop?"
   },
   "player": {
     "next": "Next",
