@@ -46,12 +46,12 @@ import { DRAWING_MAX_SIZE, DRAWING_MIN_SIZE, DRAWING_NAME_MAX_LENGTH, DrawingFor
               </ion-row>
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  <okr-cat-select [category]="roles()" [selectedItemName]="roleNeeded()" (selectedItemNameChange)="onFieldChange('roleNeeded', $event)"
+                  <okr-cat-select [category]="viewRoles()" [selectedItemName]="roleNeeded()" (selectedItemNameChange)="onFieldChange('roleNeeded', $event)"
                     [withAll]="false" [fieldStyle]="true" [label]="i18n().roleNeeded_label()" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="roleNeededErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
-                  <okr-cat-select [category]="roles()" [selectedItemName]="editRoleNeeded()" (selectedItemNameChange)="onFieldChange('editRoleNeeded', $event)"
+                  <okr-cat-select [category]="editRoles()" [selectedItemName]="editRoleNeeded()" (selectedItemNameChange)="onFieldChange('editRoleNeeded', $event)"
                     [withAll]="false" [fieldStyle]="true" [label]="i18n().editRoleNeeded_label()" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="editRoleNeededErrors()" />
                 </ion-col>
@@ -67,8 +67,10 @@ export class DrawingForm {
   // inputs
   public readonly i18n = input.required<DrawingI18n>();
   public formData = model.required<DrawingFormData>();
-  /** the `roles` category (AppStore.getCategory('roles')) */
-  public readonly roles = input<CategoryListModel | undefined>();
+  /** the roles the user may give as `roleNeeded` (`drawingRoleOptions(roles, 'view', …)`) */
+  public readonly viewRoles = input<CategoryListModel | undefined>();
+  /** the roles the user may give as `editRoleNeeded` (`drawingRoleOptions(roles, 'edit', …)`) */
+  public readonly editRoles = input<CategoryListModel | undefined>();
   public readonly readOnly = input(true);
   public readonly sizeReadOnly = input(false);
   public readonly showForm = input(true);

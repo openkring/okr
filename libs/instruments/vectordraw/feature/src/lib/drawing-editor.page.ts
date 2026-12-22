@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { IonButton, IonCard, IonCardContent, IonChip, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, ViewWillLeave } from '@ionic/angular';
+import { IonButton, IonChip, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, ViewWillLeave } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Header, Spinner } from '@okr/shared-ui';
@@ -23,7 +23,7 @@ const DUE_CHECK_MS = 30 * 1000;
   standalone: true,
   imports: [
     DatePipe, SvgIconPipe, Header, Spinner, EmptyList, DrawingCanvas, DrawingViewer,
-    IonContent, IonList, IonItem, IonLabel, IonButton, IonIcon, IonNote, IonChip, IonCard, IonCardContent,
+    IonContent, IonList, IonItem, IonLabel, IonButton, IonIcon, IonNote, IonChip,
   ],
   providers: [DrawingStore],
   styles: [`
@@ -58,7 +58,7 @@ const DUE_CHECK_MS = 30 * 1000;
                   @if (first) {
                     <ion-chip slot="end" color="primary">{{ store.i18n.editor_current() }}</ion-chip>
                   } @else if (isEditing()) {
-                    <ion-button slot="end" fill="clear" [disabled]="store.saving()" (click)="store.restore(version.okey)">
+                    <ion-button slot="end" fill="clear" [disabled]="store.busy()" (click)="store.restore(version.okey)">
                       <ion-icon slot="start" src="{{ 'reload' | svgIcon }}" />
                       {{ store.i18n.editor_restore() }}
                     </ion-button>

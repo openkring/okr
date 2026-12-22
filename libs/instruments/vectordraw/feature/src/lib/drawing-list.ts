@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input } from '@angular/core';
 import {
-  ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel,
-  IonList, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar,
+  ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonLabel,
+  IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
@@ -24,7 +24,7 @@ import { DrawingStore } from './drawing.store';
   imports: [
     DatePipe, SvgIconPipe, Spinner, EmptyList, ListFilter, Menu,
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon, IonPopover,
-    IonContent, IonList, IonItem, IonLabel, IonGrid, IonRow, IonCol,
+    IonContent, IonLabel, IonGrid, IonRow, IonCol,
   ],
   providers: [DrawingStore],
   template: `

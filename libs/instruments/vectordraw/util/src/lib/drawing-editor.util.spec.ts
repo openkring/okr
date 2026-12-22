@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { DrawingModel, RoleName, UserModel } from '@okr/shared-models';
+import { CategoryItemModel, CategoryListModel, DrawingModel, RoleName, UserModel } from '@okr/shared-models';
 
 import { createEmptyDrawingDocument, DrawingDocument, drawingPayload } from './drawing-document';
 import {
-  canEditDrawing, canViewDrawing, DrawingDraft, drawingDraftKey, isVersionDue, shouldOfferDraft, shouldWriteVersion,
-  VERSION_INTERVAL_MS,
+  canEditDrawing, canViewDrawing, DrawingDraft, drawingDraftKey, drawingRoleOptions, isPublicDrawingRole, isVersionDue,
+  mayAssignDrawingRole, mayCreateDrawing, shouldOfferDraft, shouldWriteVersion, VERSION_INTERVAL_MS,
 } from './drawing-editor.util';
 
 function user(roles: Partial<Record<RoleName, boolean>>): UserModel {
@@ -150,5 +150,69 @@ describe('drawingDraftKey', () => {
   it('keys a draft by drawing and user', () => {
     expect(drawingDraftKey('d1', 'p1')).toBe('d1|p1');
     expect(drawingDraftKey('d1', 'p1')).not.toBe(drawingDraftKey('d1', 'p2'));
+  });
+});
+
+describe('isPublicDrawingRole', () => {
+  it('is true for the roles that open a drawing to everyone', () => {
+    for (const r of ['public', 'none', 'anonymous', '']) expect(isPublicDrawingRole(r)).toBe(true);
+    expect(isPublicDrawingRole(undefined)).toBe(true);
+    expect(isPublicDrawingRole('registered')).toBe(false);
+  });
+});
+
+describe('mayAssignDrawingRole', () => {
+  const member = user({});
+  const manager = user({ contentAdmin: true });
+
+  it('view: a public role only for a content manager', () => {
+    expect(mayAssignDrawingRole('public', 'view', member)).toBe(false);
+    expect(mayAssignDrawingRole('anonymous', 'view', member)).toBe(false);
+    expect(mayAssignDrawingRole('public', 'view', manager)).toBe(true);
+    expect(mayAssignDrawingRole('registered', 'view', member)).toBe(true);
+    expect(mayAssignDrawingRole('admin', 'view', member)).toBe(true);
+  });
+
+  it('edit: only roles the user holds, never a public one', () => {
+    expect(mayAssignDrawingRole('registered', 'edit', member)).toBe(true);
+    expect(mayAssignDrawingRole('contentAdmin', 'edit', member)).toBe(false);
+    expect(mayAssignDrawingRole('contentAdmin', 'edit', manager)).toBe(true);
+    expect(mayAssignDrawingRole('public', 'edit', manager)).toBe(false);
+  });
+
+  it('nothing without a user', () => {
+    expect(mayAssignDrawingRole('registered', 'view', undefined)).toBe(false);
+  });
+});
+
+describe('drawingRoleOptions', () => {
+  function roles(...names: string[]): CategoryListModel {
+    const list = new CategoryListModel('scs');
+    list.items = names.map((name) => new CategoryItemModel(name, ''));
+    return list;
+  }
+  const all = roles('public', 'anonymous', 'registered', 'contentAdmin', 'admin');
+
+  it('filters the items by kind and user, keeping the current value', () => {
+    const member = user({});
+    expect(drawingRoleOptions(all, 'view', member)?.items.map((i) => i.name)).toEqual(['registered', 'contentAdmin', 'admin']);
+    expect(drawingRoleOptions(all, 'edit', member)?.items.map((i) => i.name)).toEqual(['registered']);
+    expect(drawingRoleOptions(all, 'edit', member, 'admin')?.items.map((i) => i.name)).toEqual(['registered', 'admin']);
+  });
+
+  it('does not change the input list', () => {
+    drawingRoleOptions(all, 'edit', user({}));
+    expect(all.items).toHaveLength(5);
+    expect(drawingRoleOptions(undefined, 'view', user({}))).toBeUndefined();
+  });
+});
+
+describe('mayCreateDrawing', () => {
+  it('needs the inherited edit role, and content manager rights for a public drawing', () => {
+    const member = user({});
+    expect(mayCreateDrawing({ roleNeeded: 'registered', editRoleNeeded: 'registered' }, member)).toBe(true);
+    expect(mayCreateDrawing({ roleNeeded: 'public', editRoleNeeded: 'registered' }, member)).toBe(false);
+    expect(mayCreateDrawing({ roleNeeded: 'registered', editRoleNeeded: 'contentAdmin' }, member)).toBe(false);
+    expect(mayCreateDrawing({ roleNeeded: 'public', editRoleNeeded: 'contentAdmin' }, user({ contentAdmin: true }))).toBe(true);
   });
 });

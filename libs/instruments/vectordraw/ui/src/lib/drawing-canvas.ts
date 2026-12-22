@@ -154,6 +154,21 @@ export class DrawingCanvas {
     return this.getDocument();
   }
 
+  /**
+   * Shows another document now (a restored version), sanitised like every load. Resolves true when it is shown;
+   * false when it was superseded, failed (the previous document stays) or the canvas is not ready. Emits no change:
+   * the consumer reads the result with `getDocument()` and passes it back as the `drawing` input (no reload then).
+   */
+  public async loadDocument(doc: DrawingDocument): Promise<boolean> {
+    if (!this.canvas || this.destroyed) return false;
+    try {
+      return await this.load(doc);
+    } catch (e) {
+      console.error('DrawingCanvas.loadDocument failed', e);
+      return false;
+    }
+  }
+
   /** Resets `dirty` after the consumer has saved. Does nothing while a document is loading. */
   public markSaved(): void {
     if (!this.loads.idle) return;

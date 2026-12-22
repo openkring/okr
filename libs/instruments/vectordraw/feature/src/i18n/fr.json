@@ -11,7 +11,7 @@
     "open": "Ouvrir",
     "edit": "Modifier le nom et les droits",
     "view": "Voir les détails",
-    "export": "Télécharger comme image",
+    "export": "Télécharger en fichier SVG",
     "archive": "Archiver",
     "archiveConfirm": "Veux-tu archiver ce dessin ? Il disparaît de la liste.",
     "cancel": "Annuler"

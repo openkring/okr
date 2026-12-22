@@ -40,7 +40,8 @@ function toFormData(drawing: DrawingModel): DrawingFormData {
         <okr-drawing-form
           [formData]="formData" (formDataChange)="onFormDataChange($event)"
           [i18n]="formI18n"
-          [roles]="roles()"
+          [viewRoles]="viewRoles()"
+          [editRoles]="editRoles()"
           [readOnly]="isReadOnly()"
           [sizeReadOnly]="sizeReadOnly()"
           [showForm]="showForm()"
@@ -59,7 +60,10 @@ export class DrawingEditModal {
 
   // inputs
   public readonly drawing = input.required<DrawingModel>();
-  public readonly roles = input<CategoryListModel | undefined>();
+  /** the roles the user may assign (`drawingRoleOptions`): no public view role without content manager rights,
+   * no edit role the user does not hold (spec 1.239 R5) */
+  public readonly viewRoles = input<CategoryListModel | undefined>();
+  public readonly editRoles = input<CategoryListModel | undefined>();
   public readonly readOnly = input(true);
   /** the size is fixed once a version exists (changing it would not resize the content) */
   public readonly sizeReadOnly = input(false);

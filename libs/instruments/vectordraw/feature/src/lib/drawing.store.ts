@@ -10,15 +10,18 @@ import { STORAGE } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { DocumentCollection, DocumentModel, DrawingModel, UserModel } from '@okr/shared-models';
+import { DocumentCollection, DocumentModel, DrawingModel, effectiveEditRole, UserModel } from '@okr/shared-models';
 import { AlertService, AppNavigationService, downloadFile, navigateByUrl } from '@okr/shared-util-angular';
 import { chipMatches, nameMatches } from '@okr/shared-util-core';
 
-import { DRAWINGS_FOLDER_MISSING, DrawingFileService, DrawingService } from '@okr/instruments-vectordraw-data-access';
+import {
+  DRAWING_DOCUMENT_TYPE, DRAWINGS_FOLDER_MISSING, DrawingFileService, DrawingService, drawingVersionPathPrefix, SaveVersionOptions,
+} from '@okr/instruments-vectordraw-data-access';
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import {
   canEditDrawing, canViewDrawing, createEmptyDrawingDocument, DRAWING_I18N_KEYS, DrawingDocument, drawingPayload, DrawingI18n,
-  isVersionDue, shouldOfferDraft, shouldWriteVersion,
+  drawingRoleOptions, isVersionDue, migrateDrawingDocument, readMetadataFromSvg, sanitizeDrawingDocument,
+  sanitizeSvgForImport, shouldOfferDraft, shouldWriteVersion, SVG_DROPPED_INVALID, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 
 import { DrawingDraftService } from './drawing-draft.service';
@@ -27,6 +30,7 @@ import { DRAWING_FEATURE_I18N_KEYS, DrawingFeatureI18n } from './drawing-feature
 /** What the store needs from the editor's `DrawingCanvas` (attached by `DrawingEditorPage`). */
 export interface DrawingCanvasPort {
   flush(): DrawingDocument | undefined;
+  loadDocument(doc: DrawingDocument): Promise<boolean>;
   getDocument(): DrawingDocument;
   exportSvg(): string;
   exportPng(scale?: number): Promise<Blob>;
@@ -57,6 +61,7 @@ export type DrawingState = {
   loadedKey: string;                     // the drawing whose content is loaded ('' = none yet)
   loadError: boolean;
   saving: boolean;
+  restoring: boolean;                    // a restore runs (confirm → pre-save → load → write)
   versions: DocumentModel[];
 };
 
@@ -72,6 +77,7 @@ export const initialState: DrawingState = {
   loadedKey: '',
   loadError: false,
   saving: false,
+  restoring: false,
   versions: [],
 };
 
@@ -93,8 +99,8 @@ export const DrawingStore = signalStore(
     i18nService: inject(I18nService),
     router: inject(Router),
     appNavigationService: inject(AppNavigationService),
-    /** the editor's canvas and the save queue — not state: never rendered, never compared */
-    session: { canvas: undefined as DrawingCanvasPort | undefined, queue: Promise.resolve(true) },
+    /** the editor's canvas, the save queue and its length — not state: never rendered, never compared */
+    session: { canvas: undefined as DrawingCanvasPort | undefined, queue: Promise.resolve(true), pending: 0 },
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(DRAWING_FEATURE_I18N_KEYS) as DrawingFeatureI18n,
@@ -130,6 +136,10 @@ export const DrawingStore = signalStore(
     canView: computed(() => canViewDrawing(store.drawing(), store.currentUser())),
     canEdit: computed(() => canEditDrawing(store.drawing(), store.currentUser())),
     isDirty: computed(() => store.unsavedSince() !== undefined),
+    /** a version is being written or restored: no second restore */
+    busy: computed(() => store.saving() || store.restoring()),
+    /** origins a drawing may load images from (the app itself and imgix), as the canvas allows them */
+    imageOrigins: computed(() => imageOriginsOf(store.appStore.env.services.imgixBaseUrl)),
     /** the SVG rendition of the current version, for the read-only view */
     svgUrl: computed(() => {
       const svg = store.currentVersion()?.renderings?.find((r) => r.format === 'svg');
@@ -143,12 +153,41 @@ export const DrawingStore = signalStore(
       return await getDownloadURL(ref(store.storage, fullPath));
     }
 
-    async function rendition(version: DocumentModel | undefined, format: 'svg' | 'png'): Promise<Response> {
-      const fullPath = version?.renderings?.find((r) => r.format === format)?.fullPath;
-      if (!fullPath) throw new Error(`DrawingStore: version ${version?.okey} has no ${format} rendition.`);
+    /**
+     * A file of a version of this drawing, by its Storage path — never by a URL stored on the record. The version
+     * must be a drawing version and the path one of this drawing's version files (spec 1.239 R14): the drawings
+     * folder is open to members, so a record could point anywhere.
+     */
+    async function versionFile(drawing: DrawingModel, documentKey: string, format: 'native' | 'svg'): Promise<Response> {
+      const version = await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, documentKey);
+      const prefix = drawingVersionPathPrefix(store.tenantId(), drawing.okey);
+      if (!version || version.type !== DRAWING_DOCUMENT_TYPE || !(version.fullPath ?? '').startsWith(prefix)) {
+        throw new Error(`DrawingStore: ${documentKey} is not a version of drawing ${drawing.okey}.`);
+      }
+      const fullPath = format === 'native' ? version.fullPath : version.renderings?.find((r) => r.format === 'svg')?.fullPath;
+      if (!fullPath?.startsWith(prefix)) throw new Error(`DrawingStore: version ${documentKey} has no ${format} file of this drawing.`);
       const response = await fetch(await storageUrl(fullPath));
-      if (!response.ok) throw new Error(`DrawingStore: ${format} of ${version?.okey}: HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`DrawingStore: ${format} of ${documentKey}: HTTP ${response.status}`);
       return response;
+    }
+
+    /** The stored SVG of a version, cleaned like an import: never hand out stored bytes as they are (S10). */
+    async function cleanStoredSvg(drawing: DrawingModel, documentKey: string): Promise<string> {
+      const raw = await (await versionFile(drawing, documentKey, 'svg')).text();
+      const origins = store.imageOrigins();
+      const { svg, dropped } = sanitizeSvgForImport(raw, origins);
+      if (dropped.includes(SVG_DROPPED_INVALID)) throw new Error(`DrawingStore: svg of ${documentKey} is invalid.`);
+      const native = readMetadataFromSvg(raw);
+      return native ? toSvgWithMetadata(svg, sanitizeDrawingDocument(native, origins).doc) : svg;
+    }
+
+    async function downloadSvg(svg: string, name: string): Promise<void> {
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      try {
+        await downloadFile(url, `${name || 'drawing'}.svg`);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     }
 
     function personKey(): string {
@@ -199,7 +238,7 @@ export const DrawingStore = signalStore(
     }
 
     /** Writes one snapshot as a version. Resolves false when nothing could be written (the draft keeps the edits). */
-    async function writeVersion(snapshot: VersionSnapshot | 'unchanged' | undefined): Promise<boolean> {
+    async function writeVersion(snapshot: VersionSnapshot | 'unchanged' | undefined, options?: SaveVersionOptions): Promise<boolean> {
       if (snapshot === 'unchanged') return true;
       if (!snapshot) return false;
       const { drawing, currentUser } = snapshot;
@@ -211,7 +250,7 @@ export const DrawingStore = signalStore(
       patchState(store, { saving: true });
       try {
         const png = await snapshot.png;
-        const key = await store.drawingFileService.saveVersion(drawing, snapshot.doc, snapshot.svg, png, currentUser);
+        const key = await store.drawingFileService.saveVersion(drawing, snapshot.doc, snapshot.svg, png, currentUser, options);
         const pending = drawingPayload(store.current() ?? snapshot.doc) !== payload;   // edits made while saving
         patchState(store, {
           savedPayload: payload,
@@ -231,6 +270,15 @@ export const DrawingStore = signalStore(
       } finally {
         patchState(store, { saving: false });
       }
+    }
+
+    /** Queues a write behind the running ones (one version at a time; each re-checks the payload). */
+    function enqueue(snapshot: VersionSnapshot | 'unchanged' | undefined, options?: SaveVersionOptions): Promise<boolean> {
+      store.session.pending++;
+      const run = (): Promise<boolean> => writeVersion(snapshot, options);
+      const next = store.session.queue.then(run, run).finally(() => store.session.pending--);
+      store.session.queue = next;
+      return next;
     }
 
     return {
@@ -273,13 +321,17 @@ export const DrawingStore = signalStore(
       async edit(drawing: DrawingModel): Promise<DrawingModel | undefined> {
         const isNew = !drawing.okey;
         const readOnly = !isNew && !canEditDrawing(drawing, store.currentUser());
+        const roles = store.appStore.getCategory('roles');
         // dynamic import: the modal is only loaded when it opens
         const { DrawingEditModal } = await import('./drawing-edit.modal');
         const modal = await store.modalController.create({
           component: DrawingEditModal,
           componentProps: {
             drawing,
-            roles: store.appStore.getCategory('roles'),
+            // R5: no public view role without content manager rights, no edit role the user does not hold;
+            // an existing drawing keeps showing the roles it has
+            viewRoles: drawingRoleOptions(roles, 'view', store.currentUser(), isNew ? undefined : drawing.roleNeeded),
+            editRoles: drawingRoleOptions(roles, 'edit', store.currentUser(), isNew ? undefined : effectiveEditRole(drawing)),
             readOnly,
             sizeReadOnly: !!drawing.documentKey,
           },
@@ -301,17 +353,27 @@ export const DrawingStore = signalStore(
         store.drawingsResource.reload();
       },
 
-      /** Downloads the SVG of the current version (the bearbeitbare Datei: it re-imports editable). */
+      /**
+       * Downloads the drawing as SVG (re-imports editable). In the editor: the canvas export (what is shown, saved or
+       * not). Elsewhere: the current version's stored SVG — only after the version check and cleaned like an import
+       * (the folder is member-writable: stored bytes are never handed out as they are, S10).
+       */
       async exportSvg(drawing: DrawingModel): Promise<void> {
-        if (!drawing.documentKey) {
+        const canvas = store.drawingKey() === drawing.okey ? store.session.canvas : undefined;
+        if (!canvas && !drawing.documentKey) {
           await store.alertService.showToast(store.i18n.export_noVersion());
           return;
         }
         try {
-          const version = await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, drawing.documentKey);
-          const fullPath = version?.renderings?.find((r) => r.format === 'svg')?.fullPath;
-          if (!fullPath) throw new Error(`DrawingStore.exportSvg: version ${drawing.documentKey} has no svg.`);
-          await downloadFile(await storageUrl(fullPath), `${drawing.name || 'drawing'}.svg`);
+          let svg: string;
+          if (canvas && canvas.flush()) {
+            svg = canvas.exportSvg();
+          } else if (drawing.documentKey) {
+            svg = await cleanStoredSvg(drawing, drawing.documentKey);
+          } else {
+            throw new Error('DrawingStore.exportSvg: canvas still loading and no version.');
+          }
+          await downloadSvg(svg, drawing.name);
         } catch (ex) {
           console.error(ex);
           await store.alertService.showToast(store.i18n.export_error());
@@ -372,8 +434,9 @@ export const DrawingStore = signalStore(
         await this.saveIfDue();
       },
 
-      /** Writes a version after 5 minutes of active editing. */
+      /** Writes a version after 5 minutes of active editing — not while a write or restore runs (the next check comes). */
       async saveIfDue(): Promise<void> {
+        if (store.session.pending > 0 || store.restoring()) return;
         if (isVersionDue(store.unsavedSince(), Date.now())) await this.save();
       },
 
@@ -382,10 +445,7 @@ export const DrawingStore = signalStore(
        * Saves run one after another. Resolves false when the content could not be written (the draft keeps it).
        */
       save(): Promise<boolean> {
-        const snapshot = takeSnapshot();
-        const next = store.session.queue.then(() => writeVersion(snapshot), () => writeVersion(snapshot));
-        store.session.queue = next;
-        return next;
+        return enqueue(takeSnapshot());
       },
 
       async loadVersions(): Promise<void> {
@@ -399,36 +459,50 @@ export const DrawingStore = signalStore(
       },
 
       /**
-       * «Diese Version wiederherstellen»: writes the content of an older version as the new current version
-       * (the chain is never rewritten; the cleanup keeps versions that were restored from).
+       * «Diese Version wiederherstellen»: loads an older version into the canvas and writes it as the new current
+       * version through the normal save path (`restoredFrom`; the chain is never rewritten). Pending edits are written
+       * first — when that fails nothing is replaced. The old version's stored SVG/PNG are never reused (R14): the
+       * native file is read after the version check, sanitised by the canvas, and exported afresh.
        */
       async restore(documentKey: string): Promise<void> {
         const drawing = store.drawing();
         const currentUser = store.currentUser();
-        if (!drawing || !currentUser || !canEditDrawing(drawing, currentUser)) return;
+        if (!drawing || !currentUser || !canEditDrawing(drawing, currentUser) || store.busy()) return;
         if (!await store.alertService.confirm(store.i18n.editor_restoreConfirm(), true)) return;
-        await this.save();   // pending edits become a version first, so they are not lost
+        if (store.busy()) return;   // a second confirmation that was open at the same time
+        patchState(store, { restoring: true });
         try {
-          const version = await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, documentKey);
-          const content = await store.drawingFileService.loadVersion(documentKey);
-          const svg = await (await rendition(version, 'svg')).text();
-          const png = await (await rendition(version, 'png')).blob();
-          const latest = store.drawing() ?? drawing;
-          const key = await store.drawingFileService.saveVersion(latest, content, svg, png, currentUser, { restoredFrom: documentKey });
-          patchState(store, {
-            current: content,
-            savedPayload: drawingPayload(content),
-            unsavedSince: undefined,
-            currentVersion: await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, key),
-          });
-          await clearDraft(drawing.okey);
-          patchState(store, { versions: await store.drawingFileService.listVersions({ ...latest, documentKey: key }) });
-          await store.alertService.showToast(store.i18n.editor_restoreConf());
+          if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('offline');
+          if (!(await this.save())) return;   // pending edits could not be written: keep them, replace nothing
+          const canvas = store.session.canvas;
+          if (!canvas) throw new Error('no canvas');
+          const content = migrateDrawingDocument(await (await versionFile(drawing, documentKey, 'native')).json());
+          if (!(await canvas.loadDocument(content))) throw new Error('version could not be shown');
+          const shown = canvas.getDocument();
+          patchState(store, { current: shown, unsavedSince: store.unsavedSince() ?? Date.now() });
+          await saveDraft(shown);   // if the write fails, the restored content is kept locally
+          const snapshot = takeSnapshot();
+          if (snapshot === undefined) throw new Error('snapshot failed');
+          // writeVersion shows its own error toast
+          if (await enqueue(snapshot, { restoredFrom: documentKey })) await store.alertService.showToast(store.i18n.editor_restoreConf());
         } catch (ex) {
           console.error(`DrawingStore.restore(${documentKey}):`, ex);
           await store.alertService.showToast(errorMessage(ex, store.i18n.editor_restoreError()));
+        } finally {
+          patchState(store, { restoring: false });
         }
       },
     };
   }),
 );
+
+/** The origins a drawing may load images from: the app itself and imgix (as `DrawingCanvas` allows them). */
+function imageOriginsOf(imgixBaseUrl: string): string[] {
+  const origins = [globalThis.location?.origin].filter((o): o is string => !!o && o !== 'null');
+  try {
+    origins.push(new URL(imgixBaseUrl).origin);
+  } catch {
+    /* no imgix configured */
+  }
+  return origins;
+}

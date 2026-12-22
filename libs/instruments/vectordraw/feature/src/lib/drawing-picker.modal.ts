@@ -8,10 +8,10 @@ import { DrawingModel, RoleName } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Header } from '@okr/shared-ui';
 import { AlertService, dismissOverlay } from '@okr/shared-util-angular';
-import { hasRole, nameMatches } from '@okr/shared-util-core';
+import { nameMatches } from '@okr/shared-util-core';
 
 import { DrawingService } from '@okr/instruments-vectordraw-data-access';
-import { canViewDrawing } from '@okr/instruments-vectordraw-util';
+import { canViewDrawing, mayCreateDrawing } from '@okr/instruments-vectordraw-util';
 
 import { DRAWING_FEATURE_I18N_KEYS, DrawingFeatureI18n } from './drawing-feature-i18n';
 
@@ -27,7 +27,8 @@ export type DrawingPickerResult = { drawingKey: string } | undefined;
 /**
  * Picks an existing drawing or creates a new one (spec 1.239 §8.1/§8.2). A picker, not an edit dialog: it changes
  * no record except creating the new drawing, which takes the consumer's rights (`inherit`). «Neue Zeichnung»
- * appears only for users with the inherited `editRoleNeeded` (the rules demand it on create).
+ * appears only when the user may give those rights (`mayCreateDrawing`): the inherited `editRoleNeeded` held, and
+ * content manager rights for a public `roleNeeded` (spec 1.239 R5; the rules deny the rest).
  * Open it with `openDrawingPicker`.
  */
 @Component({
@@ -76,7 +77,7 @@ export class DrawingPickerModal {
   protected readonly filtered = computed(() => this.drawings()
     .filter((d) => canViewDrawing(d, this.appStore.currentUser()))
     .filter((d) => nameMatches(d.index, this.searchTerm())));
-  protected readonly mayCreate = computed(() => hasRole(this.inherit().editRoleNeeded, this.appStore.currentUser()));
+  protected readonly mayCreate = computed(() => mayCreateDrawing(this.inherit(), this.appStore.currentUser()));
 
   protected async pick(drawingKey: string): Promise<void> {
     await dismissOverlay(this.modalController, { drawingKey }, 'confirm');

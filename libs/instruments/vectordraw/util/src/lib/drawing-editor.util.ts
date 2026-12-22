@@ -1,4 +1,4 @@
-import { DrawingModel, effectiveEditRole, UserModel } from '@okr/shared-models';
+import { CategoryListModel, DrawingModel, effectiveEditRole, RoleName, UserModel } from '@okr/shared-models';
 import { hasRole } from '@okr/shared-util-core';
 
 import { DrawingDocument, drawingPayload } from './drawing-document';
@@ -33,6 +33,42 @@ export function canViewDrawing(drawing: DrawingModel | undefined, currentUser: U
 export function canEditDrawing(drawing: DrawingModel | undefined, currentUser: UserModel | undefined): boolean {
   if (!drawing || !currentUser) return false;
   return hasRole(effectiveEditRole(drawing), currentUser);
+}
+
+/** Roles that open a drawing to everyone, logged in or not ('none' is the legacy spelling of 'public'). */
+const PUBLIC_DRAWING_ROLES: ReadonlySet<string> = new Set(['', 'none', 'public', 'anonymous']);
+
+/** Whether a role opens a drawing to everyone (absent counts as open: nothing restricts it). */
+export function isPublicDrawingRole(role: string | undefined): boolean {
+  return PUBLIC_DRAWING_ROLES.has(role ?? '');
+}
+
+/**
+ * Whether the user may give a drawing this role (spec 1.239 R5; the rules deny the rest):
+ * - `view` (roleNeeded): a public role only for a content manager — publishing is their decision;
+ * - `edit` (editRoleNeeded): only a role the user holds, never a public one (editing needs a login).
+ */
+export function mayAssignDrawingRole(role: string | undefined, kind: 'view' | 'edit', currentUser: UserModel | undefined): boolean {
+  if (!currentUser) return false;
+  if (kind === 'edit') return !isPublicDrawingRole(role) && hasRole(role as RoleName, currentUser);
+  return !isPublicDrawingRole(role) || hasRole('contentAdmin', currentUser);
+}
+
+/**
+ * The `roles` category reduced to what the user may assign (see `mayAssignDrawingRole`). `keep` (the value the
+ * drawing has now) always stays, so an existing drawing still shows its role. Returns a copy; undefined stays undefined.
+ */
+export function drawingRoleOptions(
+  roles: CategoryListModel | undefined, kind: 'view' | 'edit', currentUser: UserModel | undefined, keep?: string,
+): CategoryListModel | undefined {
+  if (!roles) return undefined;
+  const items = roles.items.filter((item) => item.name === keep || mayAssignDrawingRole(item.name, kind, currentUser));
+  return { ...roles, items };
+}
+
+/** Whether the user may create a drawing that takes over these rights (the picker's «Neue Zeichnung»). */
+export function mayCreateDrawing(inherit: { roleNeeded: string; editRoleNeeded: string }, currentUser: UserModel | undefined): boolean {
+  return mayAssignDrawingRole(inherit.roleNeeded, 'view', currentUser) && mayAssignDrawingRole(inherit.editRoleNeeded, 'edit', currentUser);
 }
 
 /**
