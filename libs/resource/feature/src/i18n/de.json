@@ -173,6 +173,9 @@
     },
     "legaldoc": {
       "label": "Ausweis"
+    },
+    "facility": {
+      "label": "Anlage"
     }
   },
   "type": {
@@ -430,6 +433,31 @@
       },
       "view": {
         "label": "Immobilie anzeigen"
+      }
+    },
+    "facility": {
+      "label": "Anlage",
+      "plural": "Anlagen",
+      "formTitle": "Angaben zur Anlage",
+      "description": "Platz, Halle, Raum oder Garderobe, die der Verein belegt oder vermietet. Teilflächen gibst du bei der Reservation an.",
+      "create": {
+        "label": "Neue Anlage erfassen",
+        "conf": "Die neue Anlage wurde gespeichert.",
+        "error": "Die Anlage konnte nicht gespeichert werden."
+      },
+      "update": {
+        "label": "Anlage ändern",
+        "conf": "Die Änderungen wurden gespeichert.",
+        "error": "Die Änderungen konnten nicht gespeichert werden."
+      },
+      "delete": {
+        "label": "Anlage löschen",
+        "conf": "Die Anlage wurde gelöscht.",
+        "error": "Die Anlage konnte nicht gelöscht werden.",
+        "askConfirmation": "Willst du die Anlage wirklich löschen?"
+      },
+      "view": {
+        "label": "Anlage anzeigen"
       }
     }
   },

@@ -43,6 +43,10 @@ describe('Resource Utils', () => {
       expect(isReservable('locker')).toBe(false);
       expect(isReservable('key')).toBe(false);
     });
+
+    it('is true for a facility («Anlage»)', () => {
+      expect(isReservable('facility')).toBe(true);
+    });
   });
 
   describe('getKeyNr / getLockerNr', () => {

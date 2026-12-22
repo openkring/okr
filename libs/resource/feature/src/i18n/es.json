@@ -173,6 +173,9 @@
     },
     "legaldoc": {
       "label": "Documento"
+    },
+    "facility": {
+      "label": "Instalación"
     }
   },
   "type": {
@@ -430,6 +433,31 @@
       },
       "view": {
         "label": "Mostrar el inmueble"
+      }
+    },
+    "facility": {
+      "label": "Instalación",
+      "plural": "Instalaciones",
+      "formTitle": "Datos de la instalación",
+      "description": "Campo, pabellón, sala o vestuario que el club utiliza o alquila. Indicas la parte al hacer la reserva.",
+      "create": {
+        "label": "Añadir instalación",
+        "conf": "La nueva instalación se ha guardado.",
+        "error": "No se ha podido guardar la instalación."
+      },
+      "update": {
+        "label": "Editar instalación",
+        "conf": "Los cambios se han guardado.",
+        "error": "No se han podido guardar los cambios."
+      },
+      "delete": {
+        "label": "Eliminar instalación",
+        "conf": "La instalación se ha eliminado.",
+        "error": "No se ha podido eliminar la instalación.",
+        "askConfirmation": "¿Seguro que quieres eliminar la instalación?"
+      },
+      "view": {
+        "label": "Mostrar instalación"
       }
     }
   },

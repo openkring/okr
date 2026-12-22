@@ -173,6 +173,9 @@
     },
     "legaldoc": {
       "label": "Document"
+    },
+    "facility": {
+      "label": "Facility"
     }
   },
   "type": {
@@ -430,6 +433,31 @@
       },
       "view": {
         "label": "Show property"
+      }
+    },
+    "facility": {
+      "label": "Facility",
+      "plural": "Facilities",
+      "formTitle": "Facility details",
+      "description": "Pitch, hall, room or changing room that the club uses or rents out. You give the part of it when you reserve.",
+      "create": {
+        "label": "Add new facility",
+        "conf": "The new facility has been saved.",
+        "error": "The facility could not be saved."
+      },
+      "update": {
+        "label": "Edit facility",
+        "conf": "The changes have been saved.",
+        "error": "The changes could not be saved."
+      },
+      "delete": {
+        "label": "Delete facility",
+        "conf": "The facility has been deleted.",
+        "error": "The facility could not be deleted.",
+        "askConfirmation": "Do you really want to delete the facility?"
+      },
+      "view": {
+        "label": "Show facility"
       }
     }
   },

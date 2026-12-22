@@ -11,7 +11,7 @@ import { getResourceIndex } from '@okr/resource-util';
 import { ActivityService } from '@okr/activity-data-access';
 import { PFX } from './scope';
 
-const RESOURCE_TYPES = ['boat', 'rboat', 'car', 'locker', 'key', 'realestate', 'pet'] as const;
+const RESOURCE_TYPES = ['boat', 'rboat', 'car', 'locker', 'key', 'realestate', 'pet', 'facility'] as const;
 
 @Injectable({
     providedIn: 'root'
