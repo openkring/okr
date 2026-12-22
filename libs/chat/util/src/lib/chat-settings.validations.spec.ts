@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ChatSettingsFormModel, chatSettingsValidations } from './chat-settings.validations';
+import { ChatSettingsFormModel, chatSettingsPatch, chatSettingsValidations } from './chat-settings.validations';
 
 const base: ChatSettingsFormModel = { postPolicy: 'all', notifyType: 'memberOnly', chatMode: 'shared' };
 
@@ -25,5 +25,21 @@ describe('chatSettingsValidations', () => {
   it('rejects unknown postPolicy and notifyType', () => {
     expect(chatSettingsValidations({ ...base, postPolicy: 'nobody' as never }).hasErrors('postPolicy')).toBe(true);
     expect(chatSettingsValidations({ ...base, notifyType: '' as never }).hasErrors('notifyType')).toBe(true);
+  });
+});
+
+describe('chatSettingsPatch', () => {
+  it('writes nothing when nothing changed', () => {
+    expect(chatSettingsPatch(base, { ...base }, true)).toEqual({});
+  });
+
+  it('does not write chatMode on an unrelated change', () => {
+    expect(chatSettingsPatch(base, { ...base, notifyType: 'membersAndMatchingVisibility' }, true))
+      .toEqual({ notifyType: 'membersAndMatchingVisibility' });
+  });
+
+  it('writes chatMode only when changed and offered', () => {
+    expect(chatSettingsPatch(base, { ...base, chatMode: 'ask' }, true)).toEqual({ chatMode: 'ask' });
+    expect(chatSettingsPatch(base, { ...base, chatMode: 'ask' }, false)).toEqual({});
   });
 });

@@ -9,7 +9,7 @@ import { ActionSheetController, AlertController, ModalController, ToastControlle
 
 import { AppStore } from '@okr/shared-feature';
 import { AvatarInfo, ChatReminderModel, GroupModel, MatrixMessage, MatrixReadReceipt, MatrixRoom, MatrixUser, PersonModel } from '@okr/shared-models';
-import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, isHiddenGroupKey, warn } from '@okr/shared-util-core';
+import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, isHiddenGroupKey, hiddenGroupKey, warn } from '@okr/shared-util-core';
 import { AlertService, confirm, copyToClipboardWithConfirmation, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -17,7 +17,7 @@ import { ActivityService } from '@okr/activity-data-access';
 import { GroupService } from '@okr/subject-group-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { ChatReminderService, isServiceAccount, MatrixChatService, MatrixPinsService, MatrixRoomPrefsService, MatrixJumpResult, MatrixPollData } from '@okr/chat-data-access';
-import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
+import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, chatSettingsPatch, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
 
 import { ChatFileTransferCard, ChatSettingsModal, EmojiPickerModal, MessageEditModal } from '@okr/chat-ui';
 // Quick file transfer (spec 1.115 §4.5): the callable client and the pure open helper are light and
@@ -1174,27 +1174,30 @@ export const _MatrixChatStore = signalStore(
        * Schreibt nur diese drei Felder; die Server-Handler uebertragen `postPolicy` und `chatMode` nach Synapse.
        */
       async editHiddenGroupChat(): Promise<void> {
+        if (!hasRole('admin', store.appStore.currentUser())) return;
         const group = store.currentHiddenGroup();
-        if (!group) return;
-        const isSupport = group.okey.endsWith('_support');
-        const settings: ChatSettingsFormModel = {
+        const tenantId = store.appStore.tenantId();
+        if (!group || !tenantId) return;
+        const isSupport = group.okey === hiddenGroupKey(tenantId, 'support');
+        // A group in another mode (`members`) keeps it: the field is neither shown nor written.
+        const mode = group.chatMode ?? 'shared';
+        const offerChatMode = isSupport && (mode === 'shared' || mode === 'ask');
+        const seeded: ChatSettingsFormModel = {
           postPolicy: group.postPolicy ?? 'all',
           notifyType: group.notifyType ?? 'memberOnly',
-          chatMode: group.chatMode === 'ask' ? 'ask' : 'shared',
+          chatMode: mode === 'ask' ? 'ask' : 'shared',
         };
         const modal = await store.modalController.create({
           component: ChatSettingsModal,
-          componentProps: { i18n: store.i18n, settings, showChatMode: isSupport },
+          componentProps: { i18n: store.i18n, settings: seeded, showChatMode: offerChatMode },
         });
         await modal.present();
         const { data, role } = await modal.onDidDismiss<ChatSettingsFormModel>();
         if (role !== 'confirm' || !data) return;
+        const patch = chatSettingsPatch(seeded, data, offerChatMode);
+        if (Object.keys(patch).length === 0) return;
         try {
-          const key = await store.groupService.updateChatSettings(
-            group.okey,
-            { postPolicy: data.postPolicy, notifyType: data.notifyType, ...(isSupport ? { chatMode: data.chatMode } : {}) },
-            store.appStore.currentUser(),
-          );
+          const key = await store.groupService.updateChatSettings(group.okey, patch, store.appStore.currentUser());
           if (!key) throw new Error('group update returned no key');
           await store.alertService.showToast(store.i18n.settings_conf());
         } catch (error) {

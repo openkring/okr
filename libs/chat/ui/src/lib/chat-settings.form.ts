@@ -1,6 +1,6 @@
 import { Component, computed, effect, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonNote, IonRow } from '@ionic/angular';
 
 import { ErrorNote, StringSelect, StringSelectI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
@@ -16,7 +16,7 @@ import {
 @Component({
   selector: 'okr-chat-settings-form',
   standalone: true,
-  imports: [StringSelect, ErrorNote, IonGrid, IonRow, IonCol, IonCard, IonCardContent],
+  imports: [StringSelect, ErrorNote, IonGrid, IonRow, IonCol, IonCard, IonCardContent, IonNote],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
     @if (showForm()) {
@@ -43,6 +43,7 @@ import {
                       (selectedStringChange)="onFieldChange('chatMode', $event)"
                       [stringList]="chatModeOptions" [labels]="chatModeLabels()" [readOnly]="false" />
                     <okr-error-note [errors]="chatModeErrors()" />
+                    <ion-note class="ion-padding-horizontal" style="display:block">{{ i18n().settings_chatMode_stays() }}</ion-note>
                   </ion-col>
                 }
               </ion-row>

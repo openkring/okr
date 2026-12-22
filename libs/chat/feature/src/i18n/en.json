@@ -310,7 +310,7 @@
     "error": "The chat settings could not be saved.",
     "postPolicy": { "label": "Who can write", "helper": "With «Everyone», every person in the chat can write. With «Board and administration only», the others can only read and react.", "all": "Everyone", "privileged": "Board and administration only" },
     "notifyType": { "label": "Who gets notified", "helper": "Choose whether only the members, or also other people with a matching visibility, get a notification.", "memberOnly": "Members only", "membersAndMatchingVisibility": "Members and people with a matching visibility" },
-    "chatMode": { "label": "Each request in its own room", "helper": "With «One shared room», everyone reads along in the same room. With «Own room per request», each person gets their own room with the team, so requests stay confidential.", "shared": "One shared room", "ask": "Own room per request" }
+    "chatMode": { "label": "Each request in its own room", "helper": "With «One shared room», everyone reads along in the same room. With «Own room per request», each person gets their own room with the team, so requests stay confidential.", "shared": "One shared room", "ask": "Own room per request", "stays": "Anyone who is already in the support room stays there until you remove them." }
   },
   "askRoom": {
     "hint": "No conversation yet. Your message goes to all members of {group}."

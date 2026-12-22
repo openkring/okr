@@ -310,7 +310,7 @@
     "error": "Die Chat-Einstellungen konnten nicht gespeichert werden.",
     "postPolicy": { "label": "Wer darf schreiben", "helper": "Bei «Alle» schreibt jede Person im Chat mit. Bei «Nur Vorstand und Verwaltung» können die anderen nur lesen und reagieren.", "all": "Alle", "privileged": "Nur Vorstand und Verwaltung" },
     "notifyType": { "label": "Wer wird benachrichtigt", "helper": "Lege fest, ob nur die Mitglieder oder auch weitere Personen mit passender Sichtbarkeit eine Benachrichtigung erhalten.", "memberOnly": "Nur Mitglieder", "membersAndMatchingVisibility": "Mitglieder und Personen mit passender Sichtbarkeit" },
-    "chatMode": { "label": "Jede Anfrage in einem eigenen Raum", "helper": "Bei «Ein gemeinsamer Raum» lesen alle im selben Raum mit. Bei «Eigener Raum je Anfrage» erhält jede Person einen eigenen Raum mit dem Team, damit Anfragen vertraulich bleiben.", "shared": "Ein gemeinsamer Raum", "ask": "Eigener Raum je Anfrage" }
+    "chatMode": { "label": "Jede Anfrage in einem eigenen Raum", "helper": "Bei «Ein gemeinsamer Raum» lesen alle im selben Raum mit. Bei «Eigener Raum je Anfrage» erhält jede Person einen eigenen Raum mit dem Team, damit Anfragen vertraulich bleiben.", "shared": "Ein gemeinsamer Raum", "ask": "Eigener Raum je Anfrage", "stays": "Wer schon im Support-Raum ist, bleibt dort, bis du die Person entfernst." }
   },
   "askRoom": {
     "hint": "Noch kein Gespräch. Deine Nachricht geht an alle Mitglieder von {group}."

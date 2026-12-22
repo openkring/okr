@@ -310,7 +310,7 @@
     "error": "Les paramètres du chat n'ont pas pu être enregistrés.",
     "postPolicy": { "label": "Qui peut écrire", "helper": "Avec « Tout le monde », chaque personne du chat peut écrire. Avec « Comité et administration uniquement », les autres peuvent seulement lire et réagir.", "all": "Tout le monde", "privileged": "Comité et administration uniquement" },
     "notifyType": { "label": "Qui est notifié", "helper": "Choisis si seuls les membres, ou aussi d'autres personnes avec une visibilité correspondante, reçoivent une notification.", "memberOnly": "Membres uniquement", "membersAndMatchingVisibility": "Membres et personnes avec une visibilité correspondante" },
-    "chatMode": { "label": "Chaque demande dans son propre salon", "helper": "Avec « Un salon commun », tout le monde lit dans le même salon. Avec « Un salon par demande », chaque personne obtient son propre salon avec l'équipe, pour que les demandes restent confidentielles.", "shared": "Un salon commun", "ask": "Un salon par demande" }
+    "chatMode": { "label": "Chaque demande dans son propre salon", "helper": "Avec « Un salon commun », tout le monde lit dans le même salon. Avec « Un salon par demande », chaque personne obtient son propre salon avec l'équipe, pour que les demandes restent confidentielles.", "shared": "Un salon commun", "ask": "Un salon par demande", "stays": "Les personnes déjà dans le salon d'assistance y restent jusqu'à ce que tu les retires." }
   },
   "askRoom": {
     "hint": "Pas encore de conversation. Ton message est transmis à tous les membres de {group}."

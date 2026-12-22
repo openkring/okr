@@ -310,7 +310,7 @@
     "error": "Non è stato possibile salvare le impostazioni della chat.",
     "postPolicy": { "label": "Chi può scrivere", "helper": "Con «Tutti», ogni persona nella chat può scrivere. Con «Solo comitato e amministrazione», gli altri possono solo leggere e reagire.", "all": "Tutti", "privileged": "Solo comitato e amministrazione" },
     "notifyType": { "label": "Chi riceve le notifiche", "helper": "Scegli se ricevono una notifica solo i membri o anche altre persone con una visibilità adatta.", "memberOnly": "Solo membri", "membersAndMatchingVisibility": "Membri e persone con una visibilità adatta" },
-    "chatMode": { "label": "Ogni richiesta in una stanza propria", "helper": "Con «Una stanza condivisa», tutti leggono nella stessa stanza. Con «Una stanza per richiesta», ogni persona riceve una stanza propria con il team, così le richieste restano riservate.", "shared": "Una stanza condivisa", "ask": "Una stanza per richiesta" }
+    "chatMode": { "label": "Ogni richiesta in una stanza propria", "helper": "Con «Una stanza condivisa», tutti leggono nella stessa stanza. Con «Una stanza per richiesta», ogni persona riceve una stanza propria con il team, così le richieste restano riservate.", "shared": "Una stanza condivisa", "ask": "Una stanza per richiesta", "stays": "Chi è già nella stanza del supporto ci resta finché non lo rimuovi." }
   },
   "askRoom": {
     "hint": "Ancora nessuna conversazione. Il tuo messaggio arriva a tutti i membri di {group}."

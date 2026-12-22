@@ -27,3 +27,19 @@ export const chatSettingsValidations = staticSuite((model: ChatSettingsFormModel
     enforce((CHAT_SETTINGS_CHAT_MODES as readonly string[]).includes(model.chatMode)).isTruthy();
   });
 });
+
+/**
+ * The fields to write: `postPolicy` and `notifyType` when changed, `chatMode` only when the form offers it
+ * (`includeChatMode`) AND the user changed it. A group in another mode (`members`) is never touched.
+ */
+export function chatSettingsPatch(
+  seeded: ChatSettingsFormModel,
+  edited: ChatSettingsFormModel,
+  includeChatMode: boolean,
+): Partial<ChatSettingsFormModel> {
+  const patch: Partial<ChatSettingsFormModel> = {};
+  if (edited.postPolicy !== seeded.postPolicy) patch.postPolicy = edited.postPolicy;
+  if (edited.notifyType !== seeded.notifyType) patch.notifyType = edited.notifyType;
+  if (includeChatMode && edited.chatMode !== seeded.chatMode) patch.chatMode = edited.chatMode;
+  return patch;
+}
