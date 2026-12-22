@@ -64,16 +64,19 @@ const BARE_EXTENSIONS: Record<string, string> = { 'image/heic': '.heic', 'image/
 /**
  * The accepted types of a preset: `accept` for the `<input accept>` attribute (mime types plus bare
  * extensions, for browsers that report an empty type), `nativeTypes` for the native picker (mime types only).
- * `mimeTypes` narrows the preset list (a tenant's banner format list), it never widens it.
+ * `mimeTypes` narrows the preset list (a tenant's banner format list), it never widens it;
+ * a narrowing that shares no type with the preset is a caller bug and throws.
  */
 export function acceptFor(preset: FilePreset, mimeTypes?: readonly string[]): { accept: string; nativeTypes: string[] } {
   const p = FILE_PRESETS[preset];
   if (!mimeTypes) return { accept: p.accept, nativeTypes: [...p.mimeTypes] };
-  const nativeTypes = mimeTypes.filter((t) => p.mimeTypes.includes(t));
-  const universe = p.accept.split(',').filter((t) => !t.startsWith('.'));
-  const kept = mimeTypes.filter((t) => universe.includes(t));
-  const extensions = kept.map((t) => BARE_EXTENSIONS[t]).filter((e): e is string => !!e);
-  return { accept: [...kept, ...extensions].join(','), nativeTypes };
+  const universe = new Set([...p.accept.split(',').filter((t) => !t.startsWith('.')), ...p.mimeTypes]);
+  const nativeTypes = mimeTypes.filter((t) => universe.has(t));
+  if (nativeTypes.length === 0) {
+    throw new Error(`acceptFor: none of [${mimeTypes.join(', ')}] is accepted by preset '${preset}'`);
+  }
+  const extensions = nativeTypes.map((t) => BARE_EXTENSIONS[t]).filter((e): e is string => !!e);
+  return { accept: [...nativeTypes, ...extensions].join(','), nativeTypes };
 }
 
 /** Whether a file passes an `accept` list; an empty `file.type` falls back to the extension. */

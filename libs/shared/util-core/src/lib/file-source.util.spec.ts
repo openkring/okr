@@ -23,6 +23,12 @@ describe('file-source rules', () => {
     expect(acceptFor('image', ['image/png', 'image/webp']).accept).toBe('image/png,image/webp,.webp');
     expect(acceptFor('image', ['image/heic']).accept).toBe('image/heic,.heic');
   });
+  it('narrowing to heic keeps native types and accept in step', () =>
+    expect(acceptFor('image', ['image/heic'])).toEqual({ accept: 'image/heic,.heic', nativeTypes: ['image/heic'] }));
+  it('narrowed receipt', () =>
+    expect(acceptFor('receipt', ['application/pdf'])).toEqual({ accept: 'application/pdf', nativeTypes: ['application/pdf'] }));
+  it('a disjoint narrowing throws instead of widening', () =>
+    expect(() => acceptFor('svg', ['image/png'])).toThrow(/svg.*image\/png/));
   it('HEIC with empty type matches the image accept', () =>
     expect(matchesAccept(new File([''], 'IMG_1.HEIC', { type: '' }), IMAGE_ACCEPT_ATTRIBUTE)).toBe(true));
   it('pdf does not match the image accept', () =>
