@@ -414,7 +414,8 @@
       "error": "Non è stato possibile preparare la bacheca."
     },
     "broadcast": {
-      "confirm": "{count} membri riceveranno una notifica da parte tua. Vuoi davvero procedere?"
+      "confirm": "{count} membri riceveranno una notifica da parte tua. Vuoi davvero procedere?",
+      "confirmOne": "1 membro riceverà una notifica da parte tua. Vuoi davvero procedere?"
     },
     "reply": {
       "private": "Rispondi in privato",

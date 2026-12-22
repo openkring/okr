@@ -414,7 +414,8 @@
       "error": "Le panneau d'affichage n'a pas pu être créé."
     },
     "broadcast": {
-      "confirm": "{count} membres recevront une notification de ta part. Veux-tu vraiment continuer ?"
+      "confirm": "{count} membres recevront une notification de ta part. Veux-tu vraiment continuer ?",
+      "confirmOne": "1 membre recevra une notification de ta part. Veux-tu vraiment continuer ?"
     },
     "reply": {
       "private": "Répondre en privé",

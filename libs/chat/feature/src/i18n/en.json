@@ -414,7 +414,8 @@
       "error": "The notice board could not be set up."
     },
     "broadcast": {
-      "confirm": "{count} members will receive a notification from you. Do you really want to do this?"
+      "confirm": "{count} members will receive a notification from you. Do you really want to do this?",
+      "confirmOne": "1 member will receive a notification from you. Do you really want to do this?"
     },
     "reply": {
       "private": "Reply privately",

@@ -414,7 +414,8 @@
       "error": "No se pudo preparar el tablón de anuncios."
     },
     "broadcast": {
-      "confirm": "{count} miembros recibirán una notificación tuya. ¿Seguro que quieres hacerlo?"
+      "confirm": "{count} miembros recibirán una notificación tuya. ¿Seguro que quieres hacerlo?",
+      "confirmOne": "1 miembro recibirá una notificación tuya. ¿Seguro que quieres hacerlo?"
     },
     "reply": {
       "private": "Responder en privado",

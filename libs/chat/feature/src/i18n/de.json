@@ -414,7 +414,8 @@
       "error": "Die Pinnwand konnte nicht eingerichtet werden."
     },
     "broadcast": {
-      "confirm": "{count} Mitglieder werden von dir eine Benachrichtigung erhalten. Willst du das wirklich?"
+      "confirm": "{count} Mitglieder werden von dir eine Benachrichtigung erhalten. Willst du das wirklich?",
+      "confirmOne": "1 Mitglied wird von dir eine Benachrichtigung erhalten. Willst du das wirklich?"
     },
     "reply": {
       "private": "Privat antworten",

@@ -389,6 +389,7 @@ export const MATRIX_CHAT_I18N_KEYS = {
   pinboard_create_conf:              PFX + 'pinboard.create.conf',
   pinboard_create_error:             PFX + 'pinboard.create.error',
   pinboard_broadcast_confirm:        PFX + 'pinboard.broadcast.confirm',
+  pinboard_broadcast_confirm_one:    PFX + 'pinboard.broadcast.confirmOne',
   pinboard_reply_private:            PFX + 'pinboard.reply.private',
   pinboard_reply_all:                PFX + 'pinboard.reply.all',
   pinboard_reply_draft:              PFX + 'pinboard.reply.draft',
