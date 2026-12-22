@@ -106,7 +106,7 @@ function makeWorld() {
     }),
   };
   const i18n = { translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])) };
-  const deps = new Map<unknown, unknown>([[ENV, { tenantId: 'scs' }], [FirestoreService, fs], [UploadService, upload], [I18nService, i18n]]);
+  const deps = new Map<unknown, unknown>([[ENV, { tenantId: 'scs', services: { imgixBaseUrl: 'https://okr.imgix.net' } }], [FirestoreService, fs], [UploadService, upload], [I18nService, i18n]]);
   const newService = () => {
     (inject as ReturnType<typeof vi.fn>).mockImplementation((token: unknown) => deps.get(token));
     return new DrawingFileService();
@@ -485,5 +485,66 @@ describe('DrawingFileService.loadVersion / listVersions', () => {
   it('returns no versions for a drawing that was never saved', async () => {
     const w = makeWorld();
     expect(await w.newService().listVersions(drawing('d1'))).toEqual([]);
+  });
+});
+
+describe('DrawingFileService.uploadImage', () => {
+  it('uploads a picture into the drawings folder under its content hash and returns its imgix URL', async () => {
+    const w = makeWorld();
+    const url = await w.newService().uploadImage(new File(['pic'], 'Foto.png', { type: 'image/png' }), EDITOR);
+
+    const path = url.replace('https://okr.imgix.net/', '');
+    expect(path).toMatch(/^tenant\/scs\/document\/drawing-image-h[0-9a-f]+\.png$/);
+    const key = path.substring(path.lastIndexOf('-') + 1).replace('.png', '');
+    expect(w.db[`docs/${key}`]).toMatchObject({ fullPath: path, folderKeys: ['scs-drawings'], authorKey: 'p7', title: 'Foto.png' });
+    expect(w.upload.uploadFiles).not.toHaveBeenCalled();
+  });
+
+  it('uses the same file for the same picture (no second document)', async () => {
+    const w = makeWorld();
+    const service = w.newService();
+    const a = await service.uploadImage(new File(['pic'], 'a.png', { type: 'image/png' }), EDITOR);
+    const b = await service.uploadImage(new File(['pic'], 'b.png', { type: 'image/png' }), EDITOR);
+    expect(b).toBe(a);
+  });
+
+  it('refuses anything the canvas cannot show as a picture, before uploading', async () => {
+    const w = makeWorld();
+    await expect(w.newService().uploadImage(new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' }), EDITOR)).rejects.toThrow();
+    expect(w.upload.uploadFilesQuietly).not.toHaveBeenCalled();
+  });
+});
+
+describe('DrawingFileService.saveVersion with embedded pictures (data: URLs)', () => {
+  const DATA = 'data:image/png;base64,' + btoa('png-bytes');
+
+  it('uploads each picture once first and stores only URLs, in the file and in the SVG', async () => {
+    const w = makeWorld();
+    seedDrawing(w, drawing('d1'));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><image href="${DATA}"/></svg>`;
+
+    const key = await w.newService().saveVersion(
+      drawing('d1'), content([{ type: 'image', src: DATA }, { type: 'group', objects: [{ type: 'image', src: DATA }] }]), svg, PNG, EDITOR,
+    );
+
+    expect(w.events.filter((e) => e.startsWith('upload'))).toEqual(['upload png', 'upload okrdraw.json+svg+png']);
+    const stored = Object.entries(w.files).filter(([u]) => u.includes('/d1-')).map(([, text]) => text);
+    expect(stored.length).toBe(3);
+    for (const text of stored.slice(0, 2)) {
+      expect(text).not.toContain('data:');
+      expect(text).toContain('https://okr.imgix.net/tenant/scs/document/drawing-image-');
+    }
+    expect(w.db[`docs/${key}`]['type']).toBe('drawing');
+  });
+
+  it('fails visibly and writes nothing when a picture cannot be uploaded', async () => {
+    const w = makeWorld();
+    seedDrawing(w, drawing('d1'));
+    w.upload.uploadFilesQuietly.mockRejectedValueOnce(new Error('storage/unauthorized'));
+
+    await expect(w.newService().saveVersion(drawing('d1'), content([{ type: 'image', src: DATA }]), SVG, PNG, EDITOR))
+      .rejects.toThrow('storage/unauthorized');
+    expect(w.fs.runTransactionWithRetry).not.toHaveBeenCalled();
+    expect(w.upload.uploadFilesQuietly).toHaveBeenCalledTimes(1);   // the version files were never uploaded
   });
 });

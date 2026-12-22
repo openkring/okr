@@ -125,6 +125,7 @@ export class DrawingList {
     options.buttons.push(createActionSheetButton('drawing.edit', mayEdit ? this.store.i18n.edit() : this.store.i18n.view(), this.imgixBaseUrl, 'document'));
     if (drawing.documentKey) {
       options.buttons.push(createActionSheetButton('drawing.export', this.store.i18n.export(), this.imgixBaseUrl, 'download'));
+      options.buttons.push(createActionSheetButton('drawing.exportNative', this.store.i18n.exportNative(), this.imgixBaseUrl, 'download'));
     }
     if (mayEdit) {
       options.buttons.push(createActionSheetDivider());
@@ -141,7 +142,8 @@ export class DrawingList {
     switch (data.action) {
       case 'drawing.open': await this.store.open(drawing); break;
       case 'drawing.edit': await this.store.edit(drawing); break;
-      case 'drawing.export': await this.store.exportSvg(drawing); break;
+      case 'drawing.export': await this.store.exportDrawing(drawing, 'svg'); break;
+      case 'drawing.exportNative': await this.store.exportDrawing(drawing, 'native'); break;
       case 'drawing.archive': await this.store.archive(drawing); break;
     }
   }

@@ -14,7 +14,8 @@
     "export": "Télécharger en fichier SVG",
     "archive": "Archiver",
     "archiveConfirm": "Veux-tu archiver ce dessin ? Il disparaît de la liste.",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "exportNative": "Télécharger en fichier modifiable"
   },
   "modal": {
     "create": "Nouveau dessin",
@@ -38,11 +39,17 @@
     "notFound": "Ce dessin n'existe pas (ou plus).",
     "loadError": "Le dessin n'a pas pu être chargé. Réessaie plus tard.",
     "emptyDrawing": "Ce dessin est encore vide.",
-    "noVersions": "Il n'y a pas encore de version enregistrée."
+    "noVersions": "Il n'y a pas encore de version enregistrée.",
+    "menu": "Dessin",
+    "showVersions": "Afficher les versions",
+    "hideVersions": "Masquer les versions"
   },
   "export": {
     "noVersion": "Ce dessin n'a jamais été enregistré.",
-    "error": "Le dessin n'a pas pu être téléchargé."
+    "error": "Le dessin n'a pas pu être téléchargé.",
+    "svg": "Télécharger en fichier SVG",
+    "native": "Télécharger en fichier modifiable",
+    "png": "Télécharger en image (PNG)"
   },
   "picker": {
     "title": "Choisir un dessin",
@@ -50,5 +57,21 @@
     "new": "Nouveau dessin",
     "newName": "Comment le nouveau dessin doit-il s'appeler ?",
     "empty": "Aucun dessin trouvé."
+  },
+  "import": {
+    "file": "Insérer un fichier ou une image",
+    "replaceConfirm": "Ce fichier remplace le contenu du dessin. Ce que tu as dessiné jusqu’ici est conservé comme version. Veux-tu continuer ?",
+    "unsupported": "Ce fichier ne peut pas être repris dans un dessin. Sont possibles les images (PNG, JPG, WebP, GIF), les fichiers SVG et les dessins modifiables.",
+    "tooLarge": "Ce fichier est trop volumineux. {max} Mo au maximum sont possibles, sinon l’éditeur devient très lent.",
+    "invalid": "Ce fichier n’a pas pu être lu. Il est peut-être endommagé.",
+    "offline": "Tu es hors ligne. Tu pourras insérer des fichiers dès que tu seras de nouveau connecté.",
+    "error": "Le fichier n’a pas pu être repris. Essaie encore une fois.",
+    "dropped": "Tout le contenu du fichier n’a pas pu être repris. Ont été omis : {features}.",
+    "featureScripts": "du code de programme intégré",
+    "featureEmbedded": "des contenus externes intégrés",
+    "featureLinks": "des liens vers d’autres sites web",
+    "featureEffects": "des effets comme des filtres, des masques ou des animations",
+    "featureImages": "des images d’autres sites web",
+    "featureOther": "d’autres éléments que l’éditeur ne connaît pas"
   }
 }

@@ -6,22 +6,24 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { FirebaseStorage, getDownloadURL, ref } from 'firebase/storage';
 import { of } from 'rxjs';
 
-import { STORAGE } from '@okr/shared-config';
+import { FILE_SOURCE_PICKER, STORAGE } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DocumentCollection, DocumentModel, DrawingModel, effectiveEditRole, UserModel } from '@okr/shared-models';
 import { AlertService, AppNavigationService, downloadFile, navigateByUrl } from '@okr/shared-util-angular';
-import { chipMatches, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, fill, nameMatches } from '@okr/shared-util-core';
 
 import {
   DRAWING_DOCUMENT_TYPE, DRAWINGS_FOLDER_MISSING, DrawingFileService, DrawingService, drawingVersionPathPrefix, SaveVersionOptions,
 } from '@okr/instruments-vectordraw-data-access';
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import {
-  canEditDrawing, canViewDrawing, createEmptyDrawingDocument, DRAWING_I18N_KEYS, DrawingDocument, drawingPayload, DrawingI18n,
-  drawingRoleOptions, isVersionDue, migrateDrawingDocument, readMetadataFromSvg, sanitizeDrawingDocument,
-  sanitizeSvgForImport, shouldOfferDraft, shouldWriteVersion, SVG_DROPPED_INVALID, toSvgWithMetadata,
+  canEditDrawing, canViewDrawing, classifyImport, createEmptyDrawingDocument, DRAWING_FILE_MIMETYPE, DRAWING_I18N_KEYS,
+  DRAWING_IMPORT_MIMETYPES, DrawingDocument, DrawingExportFormat, drawingFileName, drawingPayload, DrawingI18n, drawingRoleOptions,
+  DroppedFeature, droppedFeatures, importTooLarge, isVersionDue, MAX_IMPORT_BYTES, migrateDrawingDocument, RASTER_IMPORT_MIMETYPES,
+  readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport, shouldOfferDraft, shouldWriteVersion, stripDataUrls,
+  SVG_DROPPED_INVALID, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 
 import { DrawingDraftService } from './drawing-draft.service';
@@ -35,6 +37,8 @@ export interface DrawingCanvasPort {
   exportSvg(): string;
   exportPng(scale?: number): Promise<Blob>;
   markSaved(): void;
+  importSvg(svg: string): Promise<string[]>;
+  addImage(url: string): Promise<void>;
 }
 
 interface VersionSnapshot {
@@ -48,6 +52,12 @@ interface VersionSnapshot {
 
 /** Scale of the PNG thumbnail written with every version (lists, chat, mail, public view). */
 const THUMBNAIL_SCALE = 0.5;
+/** Scale of the PNG download (spec 1.239 §9.2). */
+const EXPORT_PNG_SCALE = 2;
+const MB = 1024 * 1024;
+
+/** Shown to the user when an import fails; its message is already a sentence for the toast. */
+class ImportProblem extends Error {}
 
 export type DrawingState = {
   listId: string;                        // '' = no list (editor only): the list query is not run
@@ -99,6 +109,8 @@ export const DrawingStore = signalStore(
     i18nService: inject(I18nService),
     router: inject(Router),
     appNavigationService: inject(AppNavigationService),
+    /** the one way to pick a file (images skill); optional: an app without it offers no import */
+    filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
     /** the editor's canvas, the save queue and its length — not state: never rendered, never compared */
     session: { canvas: undefined as DrawingCanvasPort | undefined, queue: Promise.resolve(true), pending: 0 },
   })),
@@ -182,13 +194,124 @@ export const DrawingStore = signalStore(
       return native ? toSvgWithMetadata(svg, sanitizeDrawingDocument(native, origins).doc) : svg;
     }
 
-    async function downloadSvg(svg: string, name: string): Promise<void> {
-      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    async function downloadBlob(blob: Blob, fileName: string): Promise<void> {
+      const url = URL.createObjectURL(blob);
       try {
-        await downloadFile(url, `${name || 'drawing'}.svg`);
+        await downloadFile(url, fileName);
       } finally {
         URL.revokeObjectURL(url);
       }
+    }
+
+    /** The current version's native document, read after the version check and sanitised like an import (S10). */
+    async function cleanStoredDocument(drawing: DrawingModel, documentKey: string): Promise<DrawingDocument> {
+      const raw = migrateDrawingDocument(await (await versionFile(drawing, documentKey, 'native')).json());
+      return withoutMeta(sanitizeDrawingDocument(raw, store.imageOrigins()).doc);
+    }
+
+    function withoutMeta(doc: DrawingDocument): DrawingDocument {
+      const rest = { ...doc };
+      delete rest.meta;
+      return rest;
+    }
+
+    /** The plain words for dropped content, e.g. «eingebauter Programmcode, Verweise auf andere Webseiten». */
+    function featureNames(features: DroppedFeature[]): string {
+      const names: Record<DroppedFeature, () => string> = {
+        scripts: store.i18n.import_featureScripts,
+        embedded: store.i18n.import_featureEmbedded,
+        links: store.i18n.import_featureLinks,
+        effects: store.i18n.import_featureEffects,
+        images: store.i18n.import_featureImages,
+        other: store.i18n.import_featureOther,
+      };
+      return features.map((f) => names[f]()).join(', ');
+    }
+
+    async function reportDropped(dropped: readonly string[]): Promise<void> {
+      const features = droppedFeatures(dropped);
+      if (features.length > 0) await store.alertService.showToast(fill(store.i18n.import_dropped(), { features: featureNames(features) }));
+    }
+
+    /** The open editor's canvas, drawing and user when the user may change the drawing; otherwise undefined. */
+    function editorSession(): { canvas: DrawingCanvasPort; drawing: DrawingModel; currentUser: UserModel } | undefined {
+      const canvas = store.session.canvas;
+      const drawing = store.drawing();
+      const currentUser = store.currentUser();
+      if (!canvas || !drawing || !currentUser || !canEditDrawing(drawing, currentUser) || !canvas.flush()) return undefined;
+      return { canvas, drawing, currentUser };
+    }
+
+    /**
+     * Shows `doc` in the canvas (sanitised there) as an unsaved edit of the open drawing: the change is kept as a draft
+     * and written as a new version like any other edit. Pictures embedded as `data:` are uploaded first.
+     */
+    async function showAsEdit(canvas: DrawingCanvasPort, doc: DrawingDocument, currentUser: UserModel): Promise<void> {
+      const { content } = await store.drawingFileService.uploadDataUrls(doc, '', currentUser);
+      if (!(await canvas.loadDocument(content))) throw new Error('DrawingStore: imported drawing could not be shown.');
+      const shown = canvas.getDocument();
+      const changed = drawingPayload(shown) !== store.savedPayload();
+      patchState(store, { current: shown, unsavedSince: changed ? (store.unsavedSince() ?? Date.now()) : store.unsavedSince() });
+      await saveDraft(shown);
+    }
+
+    /** An editable drawing (`.okrdraw.json` or the document inside an exported SVG) REPLACES the content, after asking. */
+    async function importNative(raw: DrawingDocument): Promise<void> {
+      const session = editorSession();
+      if (!session) return;
+      if (!await store.alertService.confirm(store.i18n.import_replaceConfirm(), true)) return;
+      // the content shown now becomes a version first — when that fails nothing is replaced
+      if (!(await enqueue(takeSnapshot()))) return;
+      // sanitised before its pictures are uploaded (only allowed raster data: URLs remain); the canvas sanitises again
+      const { doc, dropped } = sanitizeDrawingDocument(raw, store.imageOrigins());
+      await showAsEdit(session.canvas, doc, session.currentUser);
+      await reportDropped(dropped);
+    }
+
+    /** A foreign SVG is ADDED to the open drawing (one group); its embedded pictures are uploaded right away. */
+    async function importForeignSvg(svg: string): Promise<void> {
+      const session = editorSession();
+      if (!session) return;
+      const dropped = await session.canvas.importSvg(svg);
+      if (dropped.includes(SVG_DROPPED_INVALID)) throw new ImportProblem(store.i18n.import_invalid());
+      const doc = session.canvas.flush();
+      if (doc && stripDataUrls(doc).dataUrls.length > 0) {
+        try {
+          await showAsEdit(session.canvas, doc, session.currentUser);
+        } catch (ex) {
+          // the pictures stay in the drawing; the next save uploads them (or fails visibly) — nothing is lost
+          console.warn('DrawingStore.import: embedded pictures not uploaded yet:', ex);
+        }
+      }
+      await reportDropped(dropped);
+    }
+
+    /** A picture is uploaded into the drawings folder and placed by its URL (never as base64). */
+    async function importRaster(file: File): Promise<void> {
+      const session = editorSession();
+      if (!session) return;
+      const url = await store.drawingFileService.uploadImage(file, session.currentUser);
+      await session.canvas.addImage(url);
+    }
+
+    async function importFile(file: File): Promise<void> {
+      const kind = classifyImport(file);
+      if (kind === 'unsupported') throw new ImportProblem(store.i18n.import_unsupported());
+      if (importTooLarge(file, kind)) throw new ImportProblem(fill(store.i18n.import_tooLarge(), { max: MAX_IMPORT_BYTES[kind] / MB }));
+      if (typeof navigator !== 'undefined' && !navigator.onLine) throw new ImportProblem(store.i18n.import_offline());
+      if (kind === 'raster') return importRaster(file);
+      const text = await file.text();
+      if (kind === 'svg') {
+        const native = readMetadataFromSvg(text);   // an exported drawing: its document wins (lossless round trip)
+        return native ? importNative(native) : importForeignSvg(text);
+      }
+      let raw: DrawingDocument;
+      try {
+        raw = migrateDrawingDocument(JSON.parse(text));
+      } catch {
+        throw new ImportProblem(store.i18n.import_invalid());
+      }
+      return importNative(raw);
     }
 
     function personKey(): string {
@@ -360,24 +483,70 @@ export const DrawingStore = signalStore(
        * (the folder is member-writable: stored bytes are never handed out as they are, S10).
        */
       async exportSvg(drawing: DrawingModel): Promise<void> {
-        const canvas = store.drawingKey() === drawing.okey ? store.session.canvas : undefined;
-        if (!canvas && !drawing.documentKey) {
+        await this.exportDrawing(drawing, 'svg');
+      },
+
+      /**
+       * Downloads the drawing as SVG (re-imports editable), as editable file (`.okrdraw.json`) or as picture (PNG 2×).
+       * In the editor: from the canvas (what is shown, saved or not; sanitised there). Elsewhere: the current version's
+       * stored files — only after the version check and cleaned like an import (the folder is member-writable: stored
+       * bytes are never handed out as they are, S10). PNG needs the open editor.
+       */
+      async exportDrawing(drawing: DrawingModel, format: DrawingExportFormat): Promise<void> {
+        const open = store.drawingKey() === drawing.okey ? store.session.canvas : undefined;
+        const canvas = open?.flush() ? open : undefined;   // undefined while a document loads
+        if (!canvas && (!drawing.documentKey || format === 'png')) {
           await store.alertService.showToast(store.i18n.export_noVersion());
           return;
         }
+        const fileName = drawingFileName(drawing.name, format);
         try {
-          let svg: string;
-          if (canvas && canvas.flush()) {
-            svg = canvas.exportSvg();
-          } else if (drawing.documentKey) {
-            svg = await cleanStoredSvg(drawing, drawing.documentKey);
+          if (format === 'png') {
+            if (!canvas) throw new Error('DrawingStore.exportDrawing: png needs the editor.');
+            await downloadBlob(await canvas.exportPng(EXPORT_PNG_SCALE), fileName);
+          } else if (format === 'svg') {
+            const svg = canvas ? canvas.exportSvg() : await cleanStoredSvg(drawing, drawing.documentKey ?? '');
+            await downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), fileName);
           } else {
-            throw new Error('DrawingStore.exportSvg: canvas still loading and no version.');
+            const doc = canvas ? withoutMeta(canvas.getDocument()) : await cleanStoredDocument(drawing, drawing.documentKey ?? '');
+            await downloadBlob(new Blob([JSON.stringify(doc)], { type: DRAWING_FILE_MIMETYPE }), fileName);
           }
-          await downloadSvg(svg, drawing.name);
         } catch (ex) {
           console.error(ex);
           await store.alertService.showToast(store.i18n.export_error());
+        }
+      },
+
+      /******************************** import ******************************************* */
+      /** «Datei importieren»: picks a picture, SVG or editable drawing through the file-source picker. */
+      async pickImport(): Promise<void> {
+        if (!store.filePicker || !editorSession()) return;
+        const files = await store.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: DRAWING_IMPORT_MIMETYPES });
+        await this.importFiles(files);
+      },
+
+      /** The canvas' image tool: picks one picture and places it. */
+      async pickImage(): Promise<void> {
+        if (!store.filePicker || !editorSession()) return;
+        const files = await store.filePicker.pickFiles({ preset: 'image', multiple: false, mimeTypes: RASTER_IMPORT_MIMETYPES });
+        await this.importFiles(files);
+      },
+
+      /**
+       * Imports picked, pasted or dropped files into the open drawing, one after the other: a picture is uploaded and
+       * placed, a foreign SVG is added (sanitised; a message names what was left out), an editable drawing replaces the
+       * content after asking. Nothing is stored as it came in — every import passes the sanitisers (spec 1.239 §9.1).
+       */
+      async importFiles(files: File[]): Promise<void> {
+        for (const file of files) {
+          if (store.busy()) return;
+          try {
+            await importFile(file);
+          } catch (ex) {
+            console.error(`DrawingStore.importFiles(${file.name}):`, ex);
+            const message = ex instanceof ImportProblem ? ex.message : errorMessage(ex, store.i18n.import_error());
+            await store.alertService.showToast(message);
+          }
         }
       },
 

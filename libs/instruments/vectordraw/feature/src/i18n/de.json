@@ -14,7 +14,8 @@
     "export": "Als SVG-Datei herunterladen",
     "archive": "Archivieren",
     "archiveConfirm": "Willst du diese Zeichnung archivieren? Sie verschwindet aus der Liste.",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "exportNative": "Als bearbeitbare Datei herunterladen"
   },
   "modal": {
     "create": "Neue Zeichnung",
@@ -38,11 +39,17 @@
     "notFound": "Diese Zeichnung gibt es nicht (mehr).",
     "loadError": "Die Zeichnung konnte nicht geladen werden. Bitte versuche es später nochmals.",
     "emptyDrawing": "Diese Zeichnung ist noch leer.",
-    "noVersions": "Es gibt noch keine gespeicherte Version."
+    "noVersions": "Es gibt noch keine gespeicherte Version.",
+    "menu": "Zeichnung",
+    "showVersions": "Versionen anzeigen",
+    "hideVersions": "Versionen ausblenden"
   },
   "export": {
     "noVersion": "Diese Zeichnung wurde noch nie gespeichert.",
-    "error": "Die Zeichnung konnte nicht heruntergeladen werden."
+    "error": "Die Zeichnung konnte nicht heruntergeladen werden.",
+    "svg": "Als SVG-Datei herunterladen",
+    "native": "Als bearbeitbare Datei herunterladen",
+    "png": "Als Bild (PNG) herunterladen"
   },
   "picker": {
     "title": "Zeichnung auswählen",
@@ -50,5 +57,21 @@
     "new": "Neue Zeichnung",
     "newName": "Wie soll die neue Zeichnung heissen?",
     "empty": "Keine Zeichnung gefunden."
+  },
+  "import": {
+    "file": "Datei oder Bild einfügen",
+    "replaceConfirm": "Diese Datei ersetzt den Inhalt der Zeichnung. Was du bisher gezeichnet hast, bleibt als Version erhalten. Willst du fortfahren?",
+    "unsupported": "Diese Datei kann nicht in eine Zeichnung übernommen werden. Möglich sind Bilder (PNG, JPG, WebP, GIF), SVG-Dateien und bearbeitbare Zeichnungen.",
+    "tooLarge": "Diese Datei ist zu gross. Möglich sind höchstens {max} MB, sonst wird der Editor sehr langsam.",
+    "invalid": "Diese Datei konnte nicht gelesen werden. Vielleicht ist sie beschädigt.",
+    "offline": "Du bist offline. Du kannst Dateien einfügen, sobald du wieder verbunden bist.",
+    "error": "Die Datei konnte nicht übernommen werden. Bitte versuche es nochmals.",
+    "dropped": "Nicht alles aus der Datei konnte übernommen werden. Weggelassen wurden: {features}.",
+    "featureScripts": "eingebauter Programmcode",
+    "featureEmbedded": "eingebettete fremde Inhalte",
+    "featureLinks": "Verweise auf andere Webseiten",
+    "featureEffects": "Effekte wie Filter, Masken oder Animationen",
+    "featureImages": "Bilder von anderen Webseiten",
+    "featureOther": "weitere Elemente, die der Editor nicht kennt"
   }
 }

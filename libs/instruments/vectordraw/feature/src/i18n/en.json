@@ -14,7 +14,8 @@
     "export": "Download as SVG file",
     "archive": "Archive",
     "archiveConfirm": "Do you want to archive this drawing? It disappears from the list.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "exportNative": "Download as editable file"
   },
   "modal": {
     "create": "New drawing",
@@ -38,11 +39,17 @@
     "notFound": "This drawing does not exist (any more).",
     "loadError": "The drawing could not be loaded. Please try again later.",
     "emptyDrawing": "This drawing is still empty.",
-    "noVersions": "There is no saved version yet."
+    "noVersions": "There is no saved version yet.",
+    "menu": "Drawing",
+    "showVersions": "Show versions",
+    "hideVersions": "Hide versions"
   },
   "export": {
     "noVersion": "This drawing has never been saved.",
-    "error": "The drawing could not be downloaded."
+    "error": "The drawing could not be downloaded.",
+    "svg": "Download as SVG file",
+    "native": "Download as editable file",
+    "png": "Download as picture (PNG)"
   },
   "picker": {
     "title": "Choose a drawing",
@@ -50,5 +57,21 @@
     "new": "New drawing",
     "newName": "What should the new drawing be called?",
     "empty": "No drawing found."
+  },
+  "import": {
+    "file": "Insert file or picture",
+    "replaceConfirm": "This file replaces the content of the drawing. What you have drawn so far is kept as a version. Do you want to continue?",
+    "unsupported": "This file cannot be added to a drawing. You can use pictures (PNG, JPG, WebP, GIF), SVG files and editable drawings.",
+    "tooLarge": "This file is too large. At most {max} MB are possible, otherwise the editor becomes very slow.",
+    "invalid": "This file could not be read. It may be damaged.",
+    "offline": "You are offline. You can insert files as soon as you are connected again.",
+    "error": "The file could not be added. Please try again.",
+    "dropped": "Not everything in the file could be taken over. Left out: {features}.",
+    "featureScripts": "built-in program code",
+    "featureEmbedded": "embedded foreign content",
+    "featureLinks": "links to other websites",
+    "featureEffects": "effects such as filters, masks or animations",
+    "featureImages": "pictures from other websites",
+    "featureOther": "other elements the editor does not know"
   }
 }

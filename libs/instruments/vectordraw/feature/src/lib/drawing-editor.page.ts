@@ -1,9 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { IonButton, IonChip, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, ViewWillLeave } from '@ionic/angular';
+import {
+  ActionSheetController, IonButton, IonChip, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, ViewWillLeave,
+} from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Header, Spinner } from '@okr/shared-ui';
+import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 
 import { DrawingCanvas, DrawingViewer } from '@okr/instruments-vectordraw-ui';
 
@@ -34,8 +37,8 @@ const DUE_CHECK_MS = 30 * 1000;
     .viewer { padding: 8px; }
   `],
   template: `
-    <okr-header [i18n]="{ title: title() }" [actionIcon]="canView() && hasContent() ? 'list' : ''"
-      [actionTitle]="store.i18n.editor_versions()" (actionClicked)="toggleVersions()" />
+    <okr-header [i18n]="{ title: title() }" [actionIcon]="canView() && (hasContent() || isEditing()) ? 'ellipsis-vertical' : ''"
+      [actionTitle]="store.i18n.editor_menu()" (actionClicked)="showActions()" />
     <ion-content [scrollY]="!isEditing()">
       @if (isLoading()) {
         <okr-spinner />
@@ -74,7 +77,8 @@ const DUE_CHECK_MS = 30 * 1000;
           }
           @if (isEditing()) {
             @if (store.current(); as current) {
-              <okr-drawing-canvas [drawing]="current" mode="edit" [i18n]="store.uiI18n" (drawingChange)="store.onDrawingChange($event)" />
+              <okr-drawing-canvas [drawing]="current" mode="edit" [i18n]="store.uiI18n" (drawingChange)="store.onDrawingChange($event)"
+                (imageRequest)="store.pickImage()" (filesImport)="store.importFiles($event)" />
             } @else {
               <okr-spinner />
             }
@@ -93,6 +97,7 @@ const DUE_CHECK_MS = 30 * 1000;
 export class DrawingEditorPage implements ViewWillLeave {
   protected readonly store = inject(DrawingStore);
   private readonly canvas = viewChild(DrawingCanvas);
+  private readonly actionSheetController = inject(ActionSheetController);
 
   // inputs
   public readonly drawingKey = input<string>();   // route :drawingKey (undefined when unbound)
@@ -154,6 +159,37 @@ export class DrawingEditorPage implements ViewWillLeave {
   /** Leaving the editor writes a version (flush first, inside save) while the canvas still exists. */
   public ionViewWillLeave(): void {
     void this.store.save();
+  }
+
+  /** The header menu: versions, import (while editing) and the downloads (PNG only from the open canvas). */
+  protected async showActions(): Promise<void> {
+    const drawing = this.drawing();
+    if (!drawing) return;
+    const i18n = this.store.i18n;
+    const imgix = this.store.imgixBaseUrl();
+    const editing = this.isEditing() && !!this.canvas();
+    const options = createActionSheetOptions(i18n.editor_menu());
+    if (this.hasContent()) {
+      options.buttons.push(createActionSheetButton('versions', this.showVersions() ? i18n.editor_hideVersions() : i18n.editor_showVersions(), imgix, 'list'));
+    }
+    if (editing && this.store.filePicker) options.buttons.push(createActionSheetButton('import', i18n.import_file(), imgix, 'upload'));
+    if (editing || this.hasContent()) {
+      options.buttons.push(createActionSheetButton('export.svg', i18n.export_svg(), imgix, 'download'));
+      options.buttons.push(createActionSheetButton('export.native', i18n.export_native(), imgix, 'download'));
+    }
+    if (editing) options.buttons.push(createActionSheetButton('export.png', i18n.export_png(), imgix, 'download'));
+    options.buttons.push(createActionSheetButton('cancel', i18n.cancel(), imgix, 'cancel'));
+
+    const sheet = await this.actionSheetController.create(options);
+    await sheet.present();
+    const { data } = await sheet.onDidDismiss();
+    switch (data?.action) {
+      case 'versions': await this.toggleVersions(); break;
+      case 'import': await this.store.pickImport(); break;
+      case 'export.svg': await this.store.exportDrawing(drawing, 'svg'); break;
+      case 'export.native': await this.store.exportDrawing(drawing, 'native'); break;
+      case 'export.png': await this.store.exportDrawing(drawing, 'png'); break;
+    }
   }
 
   protected async toggleVersions(): Promise<void> {

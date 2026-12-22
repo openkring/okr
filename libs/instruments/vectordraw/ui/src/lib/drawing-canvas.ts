@@ -39,6 +39,7 @@ const TOP_LEFT = { originX: 'left', originY: 'top' } as const;
   host: {
     '(document:keydown)': 'onKeyDown($event)',
     '(document:keyup)': 'onKeyUp($event)',
+    '(document:paste)': 'onPaste($event)',
   },
   styles: [`
     :host { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 240px; }
@@ -53,7 +54,7 @@ const TOP_LEFT = { originX: 'left', originY: 'top' } as const;
       <okr-drawing-toolbar [tool]="tool()" [props]="props()" [canUndo]="canUndo()" [canRedo]="canRedo()" [hasSelection]="hasSelection()"
         [i18n]="i18n()" (toolChange)="setTool($event)" (propChange)="setProps($event)" (action)="runAction($event)" />
     }
-    <div class="stage" #stage>
+    <div class="stage" #stage (dragover)="onDragOver($event)" (drop)="onDrop($event)">
       @if (!ready()) { <div class="state">{{ loadError() ? i18n().loadFailed() : i18n().loading() }}</div> }
       @if (ready() && mode() === 'edit' && tool() === 'polygon') { <div class="hint">{{ i18n().polygon_hint() }}</div> }
     </div>
@@ -68,6 +69,11 @@ export class DrawingCanvas {
   public readonly dirty = output<boolean>();
   /** The image tool was chosen: the consumer picks/uploads an image and calls `addImage(url)`. */
   public readonly imageRequest = output<void>();
+  /**
+   * Files were dropped on the canvas or pasted (edit mode only). The consumer imports them like picked files
+   * (pictures are uploaded and placed with `addImage(url)`; SVG and drawings via `importSvg` / `loadDocument`).
+   */
+  public readonly filesImport = output<File[]>();
 
   protected readonly ready = signal(false);
   protected readonly loadError = signal(false);
@@ -339,6 +345,33 @@ export class DrawingCanvas {
 
   protected onKeyUp(e: KeyboardEvent): void {
     if (e.code === 'Space') this.spaceDown = false;
+  }
+
+  // ---------------------------------------------------------------- paste / drop
+
+  /** Pasted files (a copied picture) go to the consumer; pasted text stays with the field or text box being edited. */
+  protected onPaste(e: ClipboardEvent): void {
+    if (this.mode() !== 'edit' || !this.ready()) return;
+    const files = Array.from(e.clipboardData?.files ?? []);
+    if (files.length === 0) return;
+    const t = this.eventTarget(e);
+    if (t && (t.isContentEditable || ['INPUT', 'SELECT'].includes(t.tagName))) return;   // a form field elsewhere on the page
+    e.preventDefault();
+    this.filesImport.emit(files);
+  }
+
+  protected onDragOver(e: DragEvent): void {
+    if (this.mode() !== 'edit' || !this.ready() || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();   // allows the drop
+    e.dataTransfer.dropEffect = 'copy';
+  }
+
+  protected onDrop(e: DragEvent): void {
+    if (this.mode() !== 'edit' || !this.ready()) return;
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length === 0) return;
+    e.preventDefault();   // never let the browser open the file instead
+    this.filesImport.emit(files);
   }
 
   /** The real target, also inside shadow DOM (Ionic inputs). */

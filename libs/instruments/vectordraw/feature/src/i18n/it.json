@@ -14,7 +14,8 @@
     "export": "Scarica come file SVG",
     "archive": "Archivia",
     "archiveConfirm": "Vuoi archiviare questo disegno? Scompare dall'elenco.",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "exportNative": "Scarica come file modificabile"
   },
   "modal": {
     "create": "Nuovo disegno",
@@ -38,11 +39,17 @@
     "notFound": "Questo disegno non esiste (più).",
     "loadError": "Non è stato possibile caricare il disegno. Riprova più tardi.",
     "emptyDrawing": "Questo disegno è ancora vuoto.",
-    "noVersions": "Non c'è ancora nessuna versione salvata."
+    "noVersions": "Non c'è ancora nessuna versione salvata.",
+    "menu": "Disegno",
+    "showVersions": "Mostra versioni",
+    "hideVersions": "Nascondi versioni"
   },
   "export": {
     "noVersion": "Questo disegno non è mai stato salvato.",
-    "error": "Non è stato possibile scaricare il disegno."
+    "error": "Non è stato possibile scaricare il disegno.",
+    "svg": "Scarica come file SVG",
+    "native": "Scarica come file modificabile",
+    "png": "Scarica come immagine (PNG)"
   },
   "picker": {
     "title": "Scegli un disegno",
@@ -50,5 +57,21 @@
     "new": "Nuovo disegno",
     "newName": "Come deve chiamarsi il nuovo disegno?",
     "empty": "Nessun disegno trovato."
+  },
+  "import": {
+    "file": "Inserisci file o immagine",
+    "replaceConfirm": "Questo file sostituisce il contenuto del disegno. Ciò che hai disegnato finora resta salvato come versione. Vuoi continuare?",
+    "unsupported": "Questo file non può essere usato in un disegno. Puoi usare immagini (PNG, JPG, WebP, GIF), file SVG e disegni modificabili.",
+    "tooLarge": "Questo file è troppo grande. Sono possibili al massimo {max} MB, altrimenti l’editor diventa molto lento.",
+    "invalid": "Non è stato possibile leggere questo file. Forse è danneggiato.",
+    "offline": "Sei offline. Potrai inserire file appena sarai di nuovo connesso.",
+    "error": "Non è stato possibile usare il file. Riprova.",
+    "dropped": "Non tutto il contenuto del file è stato ripreso. È stato tralasciato: {features}.",
+    "featureScripts": "codice di programma incorporato",
+    "featureEmbedded": "contenuti esterni incorporati",
+    "featureLinks": "link ad altri siti web",
+    "featureEffects": "effetti come filtri, maschere o animazioni",
+    "featureImages": "immagini da altri siti web",
+    "featureOther": "altri elementi che l’editor non conosce"
   }
 }

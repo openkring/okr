@@ -14,7 +14,8 @@
     "export": "Descargar como archivo SVG",
     "archive": "Archivar",
     "archiveConfirm": "¿Quieres archivar este dibujo? Desaparece de la lista.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "exportNative": "Descargar como archivo editable"
   },
   "modal": {
     "create": "Nuevo dibujo",
@@ -38,11 +39,17 @@
     "notFound": "Este dibujo no existe (ya).",
     "loadError": "No se pudo cargar el dibujo. Inténtalo de nuevo más tarde.",
     "emptyDrawing": "Este dibujo todavía está vacío.",
-    "noVersions": "Todavía no hay ninguna versión guardada."
+    "noVersions": "Todavía no hay ninguna versión guardada.",
+    "menu": "Dibujo",
+    "showVersions": "Mostrar versiones",
+    "hideVersions": "Ocultar versiones"
   },
   "export": {
     "noVersion": "Este dibujo nunca se ha guardado.",
-    "error": "No se pudo descargar el dibujo."
+    "error": "No se pudo descargar el dibujo.",
+    "svg": "Descargar como archivo SVG",
+    "native": "Descargar como archivo editable",
+    "png": "Descargar como imagen (PNG)"
   },
   "picker": {
     "title": "Elegir un dibujo",
@@ -50,5 +57,21 @@
     "new": "Nuevo dibujo",
     "newName": "¿Cómo se debe llamar el nuevo dibujo?",
     "empty": "No se encontró ningún dibujo."
+  },
+  "import": {
+    "file": "Insertar archivo o imagen",
+    "replaceConfirm": "Este archivo reemplaza el contenido del dibujo. Lo que has dibujado hasta ahora se conserva como versión. ¿Quieres continuar?",
+    "unsupported": "Este archivo no se puede usar en un dibujo. Puedes usar imágenes (PNG, JPG, WebP, GIF), archivos SVG y dibujos editables.",
+    "tooLarge": "Este archivo es demasiado grande. Se permiten como máximo {max} MB; si no, el editor se vuelve muy lento.",
+    "invalid": "No se ha podido leer este archivo. Quizás esté dañado.",
+    "offline": "Estás sin conexión. Podrás insertar archivos en cuanto vuelvas a estar conectado.",
+    "error": "No se ha podido usar el archivo. Inténtalo de nuevo.",
+    "dropped": "No se ha podido usar todo el contenido del archivo. Se ha omitido: {features}.",
+    "featureScripts": "código de programa incorporado",
+    "featureEmbedded": "contenido externo incrustado",
+    "featureLinks": "enlaces a otros sitios web",
+    "featureEffects": "efectos como filtros, máscaras o animaciones",
+    "featureImages": "imágenes de otros sitios web",
+    "featureOther": "otros elementos que el editor no conoce"
   }
 }

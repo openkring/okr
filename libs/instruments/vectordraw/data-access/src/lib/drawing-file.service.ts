@@ -9,10 +9,11 @@ import {
   DocumentCollection, DocumentModel, DocumentModelName, DocumentRendering, DrawingCollection, DrawingModel,
   FolderCollection, FolderModel, UserModel,
 } from '@okr/shared-models';
-import { addIndexElement, getDeletePatch, removeUndefinedFields } from '@okr/shared-util-core';
+import { addIndexElement, getDeletePatch, removeUndefinedFields, resolveMimeType } from '@okr/shared-util-core';
 
 import {
-  DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DrawingDocument, drawingPayload, migrateDrawingDocument, toSvgWithMetadata,
+  DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DrawingDocument, drawingPayload, migrateDrawingDocument, replaceDataUrls,
+  replaceDataUrlsInSvg, stripDataUrls, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 import { PFX } from './scope';
 
@@ -36,6 +37,17 @@ export interface SaveVersionOptions {
   restoredFrom?: string;
 }
 
+/** A raster `data:…;base64` URL as a file; throws for anything else (the sanitiser lets only these through). */
+function dataUrlToFile(dataUrl: string): File {
+  const match = RASTER_DATA_URL.exec(dataUrl);
+  if (!match) throw new Error('DrawingFileService: unsupported embedded picture');
+  const type = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const binary = atob(match[2].replace(/\s/g, ''));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new File([bytes], `picture${DRAWING_IMAGE_EXTENSIONS[type]}`, { type });
+}
+
 /** Key of the tenant's drawings folder: fixed, so it is read by key and never found by a name a member could copy. */
 export function drawingsFolderKey(tenantId: string): string {
   return `${tenantId}-${DRAWINGS_FOLDER_NAME}`;
@@ -50,6 +62,12 @@ export function drawingVersionPathPrefix(tenantId: string, drawingKey: string): 
 export function drawingVersionBasePath(tenantId: string, drawingKey: string, savedAt: string): string {
   return drawingVersionPathPrefix(tenantId, drawingKey) + savedAt.replace(/[:.]/g, '-');
 }
+
+/** File name prefix of a picture placed in a drawing (`tenant/<tid>/document/drawing-image-<hash>.<ext>`). */
+export const DRAWING_IMAGE_PREFIX = 'drawing-image-';
+/** Pictures a drawing can hold and their file extension (what the canvas can draw; no HEIC/TIFF). */
+const DRAWING_IMAGE_EXTENSIONS: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
+const RASTER_DATA_URL = /^\s*data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]*)$/i;
 
 /**
  * Storage path of the SVG rendition of the version saved at `savedAt`. A drawing's `updatedAt` is that time of its
@@ -123,6 +141,44 @@ export class DrawingFileService {
     return key;
   }
 
+  /*-------------------------- IMAGES --------------------------------*/
+  /**
+   * Uploads a picture placed in a drawing (picked, pasted, dropped or embedded in an import): one file per content
+   * (`drawing-image-<hash>.<ext>`, so the same picture is stored once) and one `DocumentModel` in the drawings folder.
+   * Drawings reference pictures by URL, never as base64 (spec 1.239 §5).
+   * @returns the imgix URL of the picture (an origin the canvas allows)
+   */
+  public async uploadImage(file: File, currentUser: UserModel): Promise<string> {
+    const ext = DRAWING_IMAGE_EXTENSIONS[resolveMimeType(file.name, file.type)];
+    if (!ext) throw new Error(`DrawingFileService.uploadImage: ${file.name} (${file.type}) is no picture a drawing can show.`);
+    const tenantId = this.env.tenantId;
+    const folderKey = await this.ensureDrawingsFolder(tenantId);
+    const document = await buildDocumentModel(file, tenantId, '', '', currentUser);   // okey = content hash
+    const fullPath = `tenant/${tenantId}/${DocumentModelName}/${DRAWING_IMAGE_PREFIX}${document.okey}${ext}`;
+    const [url] = await this.uploadService.uploadFilesQuietly([{ file, fullPath }]);
+    document.fullPath = fullPath;
+    document.url = url;
+    document.folderKeys = [folderKey];
+    document.index = getDocumentIndex(document);
+    // undefined when a document with this hash exists already (the same picture): the file is in place either way
+    await this.firestoreService.createModel<DocumentModel>(DocumentCollection, document, undefined, undefined, currentUser, true);
+    return `${this.env.services.imgixBaseUrl}/${fullPath}`;
+  }
+
+  /**
+   * Uploads every `data:` picture of a document (each once) and puts its URL in the document AND the SVG (spec 1.239
+   * review focus 2). Rejects when one cannot be uploaded: a version with base64 pictures is never written.
+   */
+  public async uploadDataUrls(content: DrawingDocument, svg: string, currentUser: UserModel): Promise<{ content: DrawingDocument; svg: string }> {
+    const { dataUrls } = stripDataUrls(content);
+    if (dataUrls.length === 0) return { content, svg };
+    const uploaded: Record<string, string> = {};
+    for (const dataUrl of dataUrls) {
+      uploaded[dataUrl] = await this.uploadImage(dataUrlToFile(dataUrl), currentUser);
+    }
+    return { content: replaceDataUrls(content, uploaded), svg: replaceDataUrlsInSvg(svg, uploaded) };
+  }
+
   /*-------------------------- SAVE --------------------------------*/
   /**
    * Writes a new version of a drawing and makes it current:
@@ -132,15 +188,17 @@ export class DrawingFileService {
    * one the editor opened: two saves (two devices, two tabs) then chain one after the other.
    * Unchanged content (same payload as the current version, `meta` ignored) writes nothing.
    * Files are uploaded without the upload modal; when anything after the upload fails, they are removed again.
+   * Embedded `data:` pictures are uploaded first and replaced by their URLs; when that fails, nothing is written.
    * @param svg the plain SVG of the canvas; the native document is embedded here
    * @param currentUser the editor — required: the rules demand `authorKey` == the caller's personKey on a
    *        member's document, and it is `updatedBy` on the drawing
    * @returns the key of the new current version, or the current key when nothing changed
    */
   public async saveVersion(
-    drawing: DrawingModel, content: DrawingDocument, svg: string, png: Blob, currentUser: UserModel, opts: SaveVersionOptions = {},
+    drawing: DrawingModel, original: DrawingDocument, originalSvg: string, png: Blob, currentUser: UserModel, opts: SaveVersionOptions = {},
   ): Promise<string> {
     const tenantId = this.env.tenantId;
+    const { content, svg } = await this.uploadDataUrls(original, originalSvg, currentUser);
     const payload = drawingPayload(content);
 
     // a server read (readModelOnce), not firstValueFrom(readModel()) — that replays a cached snapshot
