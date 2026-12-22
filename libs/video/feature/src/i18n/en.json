@@ -20,7 +20,9 @@
   "invite": {
     "noAccount": "Only people with an account in the app can be called.",
     "ended": "The call is over.",
-    "error": "That did not work. Please try again."
+    "error": "That did not work. Please try again.",
+    "busy": "Busy – in another call right now. Please try again later.",
+    "busySome": "People who are in another call right now are not being called."
   },
   "ringing": {
     "message": "would like to start a video call with you",

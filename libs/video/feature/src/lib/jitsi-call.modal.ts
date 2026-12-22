@@ -233,6 +233,7 @@ export class JitsiCallModal {
     try {
       const res = await this.videoCallService.invite(callId, keys);
       if (!res.ok) await showToast(this.toastController, this.refusalText(res.reason));
+      else if (res.busyKeys?.length) await showToast(this.toastController, this.i18n.invite_busy_some());
     } catch (err) {
       warn(`JitsiCallModal.addPerson(${callId}): ${err}`);
       await showToast(this.toastController, this.i18n.invite_error());
@@ -295,6 +296,7 @@ export class JitsiCallModal {
     switch (reason) {
       case 'no-account': return this.i18n.invite_no_account();
       case 'ended': return this.i18n.invite_ended();
+      case 'busy': return this.i18n.invite_busy();
       default: return this.i18n.invite_error();
     }
   }

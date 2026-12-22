@@ -136,6 +136,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   approvals: 'Freigaben',
   comments: 'Kommentare',
   notices: 'Mitteilungen',
+  calls: 'Video-Anrufe', // spec 1.187 R6: the calls the person took part in (kept 30 days)
   sendings: 'Postversand',
   docs: 'Dokumente',
   documents: 'Dokumente',

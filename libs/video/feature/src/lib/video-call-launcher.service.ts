@@ -86,6 +86,7 @@ export class VideoCallLauncherService {
     switch (reason) {
       case 'no-account': return VIDEO_I18N_KEYS.invite_no_account;
       case 'ended': return VIDEO_I18N_KEYS.invite_ended;
+      case 'busy': return VIDEO_I18N_KEYS.invite_busy;
       default: return VIDEO_I18N_KEYS.invite_error;
     }
   }
@@ -97,7 +98,7 @@ export class VideoCallLauncherService {
    */
   public async start(request: StartVideoCallRequest): Promise<StartedVideoCall | undefined> {
     const loading = await this.showConnecting();
-    let pass: (VideoCallPass & { callId: string; ringLimitExceeded: boolean; rungKeys: string[] }) | undefined;
+    let pass: (VideoCallPass & { callId: string; ringLimitExceeded: boolean; rungKeys: string[]; busyKeys?: string[] }) | undefined;
     let failure: string | undefined;
     let component: Type<JitsiCallModal> | undefined;
     try {
@@ -122,6 +123,8 @@ export class VideoCallLauncherService {
     const { callId, ringLimitExceeded, rungKeys } = pass;
     try {
       const modal = await this.openCall(request.origin, callId, pass, component);
+      // R13: some were in another call and were not rung; the call view is already open behind the toast
+      if (pass.busyKeys?.length) void this.toast(VIDEO_I18N_KEYS.invite_busy_some).catch(() => undefined);
       return { callId, ringLimitExceeded, rungKeys, viewClosed: modal?.onDidDismiss() };
     } catch (err) {
       warn(`VideoCallLauncherService.openCall(${callId}): ${err}`);

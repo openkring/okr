@@ -1,13 +1,14 @@
 import { FieldPath, Filter, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ADDRESS_REGISTER_TENANT } from '@okr/shared-constants';
-import { ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, LegacyMemberFeeCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
+import { CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, LegacyMemberFeeCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
 import type { AvatarInfo } from '@okr/shared-models';
 import { getContractIndex } from '@okr/business-contract-util';
 import { getCourseIndex } from '@okr/calendar-course-util';
 import { getTripIndex } from '@okr/trip-util';
 import { householdRecipientKey } from '@okr/shared-util-core';
 import { householdAfterErasure } from '../household/household.logic';
+import { callAfterErasure } from '../video/video-call.logic';
 import type { ArrayItemAnonymization, Blocker, SubjectCtx, SubjectDataEntry } from './types';
 
 /**
@@ -67,6 +68,8 @@ const db = () => getFirestore();
 
 const RETAIN_10Y = { months: 120, legalBasis: 'GebüV / OR Art. 958f — 10 Jahre Aufbewahrungspflicht' } as const;
 const KEEP_WHILE_MEMBER = { months: 'indefinite', legalBasis: 'Vertragserfüllung (Mitgliedschaft)' } as const;
+/** A video call (spec 1.187): deleted by the Firestore TTL policy on `expireAt` 30 days after it started. */
+const CALL_TTL = { months: 1, legalBasis: 'Anrufliste — wird 30 Tage nach dem Anruf automatisch gelöscht' } as const;
 const CLUB_RECORD = { months: 'indefinite', legalBasis: 'Vereinsdokumentation (berechtigtes Interesse)' } as const;
 const APPLICATION_RECORD = { months: 24, legalBasis: 'Nachweis über das Aufnahmeverfahren — 2 Jahre' } as const;
 const SIGNUP_PENDING = { months: 1, legalBasis: 'Bestätigung der Newsletter-Anmeldung — unbestätigte Anmeldungen verfallen nach kurzer Frist' } as const;
@@ -2530,6 +2533,27 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onErasure: 'delete',
     retention: LOG_24M,
   },
+  {
+    // Video-Anruf (spec 1.187 §4, owner decision R6 of 2026-12-22): callerKey, callerName, the invitee map
+    // (personKey → state, name, invitedBy, invitedAt, answeredAt), ringingKeys, participantKeys and the call times —
+    // who called whom. `participantKeys` lists everyone ever invited, caller included, so it is the exact link. The
+    // call is shared: erasure takes the subject out (their key leaves both key arrays here; `callAfterErasure`
+    // drops their invitee entry, clears `invitedBy` where they rang someone and, if they started the call,
+    // `callerKey`/`callerName`) and keeps the other participants' data. The export lists the whole call: the
+    // others' names and states are what the subject saw in the call's status strip. A Firestore TTL policy on
+    // `expireAt` deletes every call 30 days after `createdAt`.
+    collection: CallCollection,
+    dataClass: 'communication',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection(CallCollection).where('participantKeys', 'array-contains', c.personKey),
+    tenantScope: 'tenantsArray',  // a UHU call (1.188) lists both clubs; any other call exactly one
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['participantKeys', 'ringingKeys'],
+    recomputeDerived: (d) => callAfterErasure(d),
+    retention: CALL_TTL,
+  },
 ];
 
 export function entriesFor(mode: 'full' | 'index'): readonly SubjectDataEntry[] {
@@ -2713,12 +2737,6 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   directly, never through `eraseMyData`. Turning it into a row would require SubjectCtx to
 //   carry an identity that does not exist in this system. Retention and the direct-request path
 //   are C3 §9's open item.
-// gap: calls — an ad-hoc video call (spec 1.187 §4): callerKey, callerName, the invitee map (personKey →
-//   state, name, invitedBy, invitedAt, answeredAt), ringingKeys, participantKeys and the call times. It records
-//   who called whom, so it is personal data. Written only by the video callables; deleted by a Firestore TTL
-//   policy on `expireAt` 30 days after `createdAt`. Not yet a row: export (array-contains on
-//   participantKeys) and erasure (the call is shared by several people — detach or delete) are still to be
-//   decided; the 30-day TTL bounds the exposure meanwhile.
 // gap: schieber-tables — a live Schieber table (spec 1.215 «Mode 2»): hostPersonKey, guestPersonKey,
 //   hostName, guestName, the invitation status and the game state. It records who played with whom, so it is
 //   personal data. Deleted by a Firestore TTL policy on `expiresAt` (an invitation after 5 minutes, a running

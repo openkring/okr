@@ -3,8 +3,11 @@
  * client (`libs/video/data-access`) reads them. A refusal is a normal result, never an error.
  */
 
-/** Why a callable refused; the client maps each value to an i18n text. */
-export type VideoCallRefusal = 'not-enabled' | 'no-account' | 'not-participant' | 'ended' | 'invalid';
+/**
+ * Why a callable refused; the client maps each value to an i18n text. `busy` (spec 1.187 R13): everyone
+ * to be rung is in a conversation in another call right now — nobody was rung, the caller sees «Besetzt».
+ */
+export type VideoCallRefusal = 'not-enabled' | 'no-account' | 'not-participant' | 'ended' | 'invalid' | 'busy';
 
 export type VideoCallRefused = { ok: false; reason: VideoCallRefusal };
 
@@ -16,15 +19,19 @@ export type VideoCallPass = { domain: string; roomName: string; jwt: string };
  * `inviteeKeys` is exactly the other party; no `video` add-on is needed in either club.
  */
 export type StartVideoCallRequest = { inviteeKeys?: string[]; origin: 'person' | 'chat'; matrixRoomId?: string; uhuRequestKey?: string };
+/**
+ * `busyKeys` (R13): the persons left out because they are in another call (not rung, not in the call). Optional:
+ * a server from before R13 does not send it.
+ */
 export type StartVideoCallResponse =
-  | ({ ok: true; callId: string; rungKeys: string[]; ringLimitExceeded: boolean } & VideoCallPass)
+  | ({ ok: true; callId: string; rungKeys: string[]; ringLimitExceeded: boolean; busyKeys?: string[] } & VideoCallPass)
   | VideoCallRefused;
 
 export type AnswerVideoCallRequest = { callId: string; accept: boolean };
 export type AnswerVideoCallResponse = ({ ok: true } & VideoCallPass) | { ok: true; declined: true } | VideoCallRefused;
 
 export type InviteToVideoCallRequest = { callId: string; inviteeKeys: string[] };
-export type InviteToVideoCallResponse = { ok: true; rungKeys: string[] } | VideoCallRefused;
+export type InviteToVideoCallResponse = { ok: true; rungKeys: string[]; busyKeys?: string[] } | VideoCallRefused;
 
 export type RejoinVideoCallRequest = { callId: string };
 export type RejoinVideoCallResponse = ({ ok: true } & VideoCallPass) | VideoCallRefused;

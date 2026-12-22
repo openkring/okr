@@ -126,8 +126,10 @@ function handlePush(payload, { updateBadge }) {
     ...(appIconUrl && { icon: appIconUrl }),
     data: payload.data,
     // Per-room tag: a shared tag makes a second sender's message REPLACE the first one's
-    // banner instead of stacking, so one of the two is never seen.
-    tag: isVideoCall ? 'video-call' : (payload.data?.roomId || payload.data?.channelId || 'default'),
+    // banner instead of stacking, so one of the two is never seen. An ad-hoc call (spec 1.187)
+    // rings under `call.<callId>`, the tag its missed-call push carries as `channelId`, so the
+    // missed notice REPLACES the ring banner (R8). A kiosk ring has no callId: 'video-call'.
+    tag: isVideoCall ? (payload.data?.callId ? `call.${payload.data.callId}` : 'video-call') : (payload.data?.roomId || payload.data?.channelId || 'default'),
     ...(supportsActions && {
       requireInteraction: isVideoCall,
       actions: isVideoCall

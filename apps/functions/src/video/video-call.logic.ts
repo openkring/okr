@@ -117,6 +117,19 @@ export function isCallEnded(call: CallModel, nowIso: string): boolean {
 }
 
 /**
+ * «Besetzt» (spec 1.187 §12 R13): `key` is in a conversation in this call right now, so a new call
+ * must not ring them. True when the call has not ended, they are 'accepted' in it and someone else
+ * is with them — another accepted participant, or, while they are calling, an invitee whose ring has
+ * not timed out. Someone left alone in a call (the others hung up, or a crashed app never left) is
+ * not busy: nobody would be interrupted.
+ */
+export function isBusyIn(call: CallModel, key: string, nowIso: string): boolean {
+  const { call: next } = expireRinging(call, nowIso);
+  if (next.state === 'ended' || next.invitees[key]?.state !== 'accepted') return false;
+  return Object.entries(next.invitees).some(([k, inv]) => k !== key && (inv.state === 'accepted' || inv.state === 'ringing'));
+}
+
+/**
  * Lazy expiry: ringing invitees whose ring timeout (45 s) has passed become 'missed' and are listed
  * in `missedKeys` (for the missed-call push); a call past the 6 h hard end gets state 'ended' with
  * `endedAt` = createdAt + 6 h.
@@ -241,4 +254,42 @@ export function leave(call: CallModel, key: string, nowIso: string): { call: Cal
     next.endedAt = nowIso;
   }
   return { call: withKeys(next), missedKeys };
+}
+
+/**
+ * Privacy erasure of one participant (spec 1.187 §12 R6), as the `calls` row of the subject-data map
+ * runs it: the executor has already removed the subject's key from `participantKeys` and
+ * `ringingKeys` (plain key arrays); this function, its `recomputeDerived`, gets that anonymized
+ * document and removes everything else that names them. Invitees are always a subset of
+ * `participantKeys` (`withKeys`), so an invitee entry, a `callerKey` or an `invitedBy` whose key
+ * is no longer listed is the erased person: their entry leaves the map, `invitedBy` on the other
+ * entries is cleared, and if they started the call `callerKey` and `callerName` are cleared. The
+ * other participants' entries, names and times stay. Returns only the fields that change.
+ */
+export function callAfterErasure(doc: Record<string, unknown>): Record<string, unknown> {
+  const listed = new Set(Array.isArray(doc['participantKeys']) ? (doc['participantKeys'] as unknown[]).filter((k): k is string => typeof k === 'string') : []);
+  const patch: Record<string, unknown> = {};
+  const raw = doc['invitees'];
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+    const invitees: Record<string, unknown> = {};
+    let changed = false;
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (!listed.has(key)) { changed = true; continue; }
+      const entry = value as Record<string, unknown> | null;
+      const by = entry?.['invitedBy'];
+      if (entry && typeof by === 'string' && by !== '' && !listed.has(by)) {
+        invitees[key] = { ...entry, invitedBy: '' };
+        changed = true;
+      } else {
+        invitees[key] = value;
+      }
+    }
+    if (changed) patch['invitees'] = invitees;
+  }
+  const callerKey = doc['callerKey'];
+  if (typeof callerKey === 'string' && callerKey !== '' && !listed.has(callerKey)) {
+    patch['callerKey'] = '';
+    patch['callerName'] = '';
+  }
+  return patch;
 }

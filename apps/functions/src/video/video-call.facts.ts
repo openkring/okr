@@ -5,13 +5,13 @@
  */
 import { logger } from 'firebase-functions/v2';
 import { Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
-import { CallModel, type UserModel } from '@okr/shared-models';
+import { CallCollection, CallModel, type UserModel } from '@okr/shared-models';
 import { isKioskOnly } from '@okr/shared-util-core';
 import { isVideoEnabledIn } from '@okr/video-util';
 import { selectUserDocs, type UserAccount } from '../srv/push';
 import { checkRateLimit, matrixAdminToken } from '../matrix-simple/shared';
 import { readRoomMemberState, SERVICE_ACCOUNT_LOCALPARTS } from '../matrix-simple/membership-sync';
-import { personKeysOfRoomMembers, type CallPerson } from './video-call.logic';
+import { isBusyIn, personKeysOfRoomMembers, type CallPerson } from './video-call.logic';
 
 type Doc = Record<string, unknown>;
 
@@ -179,4 +179,22 @@ export function callToDoc(call: CallModel): DocumentData {
   const rest: Partial<CallModel> = { ...call };
   delete rest.okey;
   return { ...rest, expireAt: call.expireAt ? Timestamp.fromDate(call.expireAt) : null };
+}
+
+/**
+ * The given persons who are in a conversation in another call right now (R13, «Besetzt»; see
+ * `isBusyIn`). One query per person, on the ringing listener's index (`participantKeys`
+ * array-contains + `state` in): the request names at most a handful. `exceptCallId` is the call
+ * someone is being added to — being in it is not busy, `invite` skips them anyway.
+ */
+export async function busyKeysAmong(db: Firestore, personKeys: string[], nowIso: string, exceptCallId = ''): Promise<Set<string>> {
+  const unique = [...new Set(personKeys.filter((k) => k.length > 0))];
+  const busy = await Promise.all(unique.map(async (key) => {
+    const snap = await db.collection(CallCollection)
+      .where('participantKeys', 'array-contains', key)
+      .where('state', 'in', ['ringing', 'active'])
+      .get();
+    return snap.docs.some((d) => d.id !== exceptCallId && isBusyIn(callFromDoc(d.id, d.data()), key, nowIso)) ? key : '';
+  }));
+  return new Set(busy.filter((k) => k !== ''));
 }

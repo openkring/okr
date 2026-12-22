@@ -20,7 +20,9 @@
   "invite": {
     "noAccount": "Si possono chiamare solo le persone che hanno un account nell'app.",
     "ended": "La chiamata è terminata.",
-    "error": "Non ha funzionato. Riprova, per favore."
+    "error": "Non ha funzionato. Riprova, per favore.",
+    "busy": "Occupato – in un'altra chiamata in questo momento. Riprova più tardi.",
+    "busySome": "Chi è già in un'altra chiamata non viene chiamato."
   },
   "ringing": {
     "message": "vorrebbe avviare una videochiamata con te",

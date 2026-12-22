@@ -229,3 +229,47 @@ describe('UHU calls across clubs (spec 1.188 §8, O12)', () => {
     expect(await call(rejoinVideoCall, 'u-RitaReq', { callId })).toEqual({ ok: false, reason: 'ended' });
   });
 });
+
+describe('«Besetzt» (spec 1.187 §12 R13)', () => {
+  /** Beat calls Carla and she answers: both are in a conversation. */
+  async function beatTalksToCarla(): Promise<string> {
+    member(store, 'CarlaZz', 'Carla');
+    const started = await call(startVideoCall, 'u-BeatXy', { origin: 'person', inviteeKeys: ['CarlaZz'] });
+    expect(await call(answerVideoCall, 'u-CarlaZz', { callId: started['callId'], accept: true })).toMatchObject({ ok: true });
+    h.rings = [];
+    return started['callId'] as string;
+  }
+
+  it('refuses a call to someone in a conversation with «busy» and rings nobody', async () => {
+    await beatTalksToCarla();
+    expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['BeatXy'] })).toEqual({ ok: false, reason: 'busy' });
+    expect(h.rings).toEqual([]);
+    expect(Object.keys(store).filter((k) => k.startsWith('calls/'))).toHaveLength(1);
+  });
+
+  it('rings the others and names the busy ones when only some are busy', async () => {
+    await beatTalksToCarla();
+    member(store, 'DoraQq', 'Dora');
+    const out = await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['BeatXy', 'DoraQq'] });
+    expect(out).toMatchObject({ ok: true, rungKeys: ['DoraQq'], busyKeys: ['BeatXy'] });
+    expect(store[`calls/${out['callId']}`]['participantKeys']).toEqual(['AnnaCaller', 'DoraQq']);
+  });
+
+  it('is not busy alone in a call, nor once the call ended', async () => {
+    const callId = await beatTalksToCarla();
+    const doc = store[`calls/${callId}`] as Record<string, unknown>;
+    const invitees = doc['invitees'] as Record<string, Record<string, unknown>>;
+    store[`calls/${callId}`] = { ...doc, invitees: { ...invitees, CarlaZz: { ...invitees['CarlaZz'], state: 'left' } } };
+    expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['BeatXy'] })).toMatchObject({ ok: true, rungKeys: ['BeatXy'], busyKeys: [] });
+  });
+
+  it('adding a busy person to a running call is refused with «busy»', async () => {
+    await beatTalksToCarla();
+    member(store, 'DoraQq', 'Dora');
+    const started = await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['DoraQq'] });
+    await call(answerVideoCall, 'u-DoraQq', { callId: started['callId'], accept: true });
+    h.rings = [];
+    expect(await call(inviteToVideoCall, 'u-AnnaCaller', { callId: started['callId'], inviteeKeys: ['BeatXy'] })).toEqual({ ok: false, reason: 'busy' });
+    expect(h.rings).toEqual([]);
+  });
+});

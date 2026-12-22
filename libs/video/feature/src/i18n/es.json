@@ -20,7 +20,9 @@
   "invite": {
     "noAccount": "Solo se puede llamar a personas que tienen una cuenta en la app.",
     "ended": "La llamada ha terminado.",
-    "error": "No ha funcionado. Inténtalo de nuevo, por favor."
+    "error": "No ha funcionado. Inténtalo de nuevo, por favor.",
+    "busy": "Ocupado – en otra llamada en este momento. Inténtalo más tarde.",
+    "busySome": "Las personas que ya están en otra llamada no reciben la llamada."
   },
   "ringing": {
     "message": "quiere iniciar una videollamada contigo",

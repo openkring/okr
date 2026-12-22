@@ -20,7 +20,9 @@
   "invite": {
     "noAccount": "Wer kein Konto in der App hat, kann nicht angerufen werden.",
     "ended": "Der Anruf ist vorbei.",
-    "error": "Das hat nicht geklappt. Versuche es bitte noch einmal."
+    "error": "Das hat nicht geklappt. Versuche es bitte noch einmal.",
+    "busy": "Besetzt – gerade in einem anderen Anruf. Versuche es später noch einmal.",
+    "busySome": "Wer gerade in einem anderen Anruf ist, wird nicht angerufen."
   },
   "ringing": {
     "message": "möchte mit dir einen Video-Anruf starten",

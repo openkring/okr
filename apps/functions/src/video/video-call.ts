@@ -26,7 +26,7 @@ import { isValidCalEventKey, signJitsiJwt } from '../calendar/online-meeting.log
 import { matrixAdminToken } from '../matrix-simple/shared';
 import { answer, invite, leave, newCall, rejoin, videoCallRoomName, type CallPerson } from './video-call.logic';
 import {
-  callableKeysAmong, callablePersons, callFromDoc, callToDoc, checkRingRateLimit, isCallableAccount, isVideoOnFor, readCaller, roomMemberKeys,
+  busyKeysAmong, callableKeysAmong, callablePersons, callFromDoc, callToDoc, checkRingRateLimit, isCallableAccount, isVideoOnFor, readCaller, roomMemberKeys,
   tenantCallAccounts, withNames, type VideoCaller,
 } from './video-call.facts';
 import { sendMissedPush, sendRingPush } from './video-call.push';
@@ -175,6 +175,16 @@ export const startVideoCall = onSecureCall('startVideoCall',
     }
     if (invitees.length === 0 && extraParticipantKeys.length === 0) return refuse('no-account');
 
+    // R13: whoever is in a conversation in another call is not rung (and not interrupted); a big room's
+    // members are rung by nobody, so only the invitees are checked.
+    const busy = await busyKeysAmong(db, invitees.map((p) => p.key), new Date().toISOString());
+    invitees = invitees.filter((p) => !busy.has(p.key));
+    if (invitees.length === 0 && extraParticipantKeys.length === 0) {
+      logger.info('startVideoCall', { uid: caller.uid, origin, busy: busy.size });
+      return refuse('busy');
+    }
+    const busyKeys = [...busy];
+
     const ref = db.collection(CallCollection).doc();
     const newCallDoc = newCall({
       callId: ref.id,
@@ -194,8 +204,8 @@ export const startVideoCall = onSecureCall('startVideoCall',
     const rungKeys = call.ringingKeys;
     await sendRingPush(rungKeys, ringTenantId, caller.name, call.okey);
     const ringLimitExceeded = extraParticipantKeys.length > 0;
-    logger.info('startVideoCall', { uid: caller.uid, callId: call.okey, origin: call.origin, rung: rungKeys.length, ringLimitExceeded });
-    return { ok: true, callId: call.okey, ...passFor(call, caller), rungKeys, ringLimitExceeded };
+    logger.info('startVideoCall', { uid: caller.uid, callId: call.okey, origin: call.origin, rung: rungKeys.length, busy: busyKeys.length, ringLimitExceeded });
+    return { ok: true, callId: call.okey, ...passFor(call, caller), rungKeys, ringLimitExceeded, busyKeys };
   },
 );
 
@@ -231,18 +241,25 @@ export const inviteToVideoCall = onSecureCall('inviteToVideoCall', OPTIONS, asyn
   checkRingRateLimit(caller.uid);
   if (!isDocId(callId) || !isKeyList(inviteeKeys) || inviteeKeys.length === 0) return refuse('invalid');
 
-  const persons = await callablePersons(db, inviteeKeys, caller.tenantId, caller.personKey);
-  if (persons.length === 0) return refuse('no-account');
+  const callable = await callablePersons(db, inviteeKeys, caller.tenantId, caller.personKey);
+  if (callable.length === 0) return refuse('no-account');
+  // R13: whoever is in a conversation in another call is not rung; someone already in this call is skipped by `invite`
+  const busy = await busyKeysAmong(db, callable.map((p) => p.key), new Date().toISOString(), callId);
+  const persons = callable.filter((p) => !busy.has(p.key));
+  if (persons.length === 0) {
+    logger.info('inviteToVideoCall', { uid: caller.uid, callId, busy: busy.size });
+    return refuse('busy');
+  }
   const out = await updateCall(db, callId, caller.tenantId, (call, now) => {
     const r = invite(call, caller.personKey, persons, now);
     return { call: r.call, missedKeys: r.missedKeys, result: r };
   });
   if (out === 'gone') return refuse('ended');
   await notifyMissed(out.call, out.missedKeys);
-  logger.info('inviteToVideoCall', { uid: caller.uid, callId, result: out.result.result, rung: out.result.rungKeys.length });
+  logger.info('inviteToVideoCall', { uid: caller.uid, callId, result: out.result.result, rung: out.result.rungKeys.length, busy: busy.size });
   if (out.result.result !== 'ok') return refuse(out.result.result);
   await sendRingPush(out.result.rungKeys, caller.tenantId, caller.name, callId);
-  return { ok: true, rungKeys: out.result.rungKeys };
+  return { ok: true, rungKeys: out.result.rungKeys, busyKeys: [...busy] };
 });
 
 export const rejoinVideoCall = onSecureCall('rejoinVideoCall', OPTIONS, async (request): Promise<RejoinVideoCallResponse> => {

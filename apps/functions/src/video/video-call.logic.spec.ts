@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CallModel } from '@okr/shared-models';
 import { onlineMeetingRoomName } from '../calendar/online-meeting.logic';
-import { answer, expireRinging, invite, isCallEnded, leave, newCall, personKeysOfRoomMembers, rejoin, videoCallRoomName } from './video-call.logic';
+import { answer, callAfterErasure, expireRinging, invite, isBusyIn, isCallEnded, leave, newCall, personKeysOfRoomMembers, rejoin, videoCallRoomName } from './video-call.logic';
 
 const T0 = '2026-11-29T10:00:00.000Z';
 const T10S = '2026-11-29T10:00:10.000Z';
@@ -285,5 +285,41 @@ describe('personKeysOfRoomMembers', () => {
     const byLocalpart = new Map([['annacaller', 'AnnaCaller'], ['beatxy', 'BeatXy']]);
     expect(personKeysOfRoomMembers(['annacaller', 'beatxy', 'stranger', 'BeatXy'], byLocalpart)).toEqual(['AnnaCaller', 'BeatXy']);
     expect(personKeysOfRoomMembers([], byLocalpart)).toEqual([]);
+  });
+});
+
+describe('callAfterErasure', () => {
+  it('drops unlisted invitees, clears their invitedBy stamps and the caller fields', () => {
+    const c = call([B, C]);
+    const doc = { ...c, participantKeys: ['pB', 'pC'] } as unknown as Record<string, unknown>;
+    const patch = callAfterErasure(doc);
+    expect(Object.keys(patch['invitees'] as object)).toEqual(['pB', 'pC']);
+    expect((patch['invitees'] as Record<string, { invitedBy: string }>)['pB'].invitedBy).toBe('');
+    expect(patch['callerKey']).toBe('');
+    expect(patch['callerName']).toBe('');
+  });
+
+  it('returns nothing when everybody is still listed', () => {
+    const c = call([B]);
+    expect(callAfterErasure(c as unknown as Record<string, unknown>)).toEqual({});
+  });
+});
+
+describe('isBusyIn', () => {
+  it('a caller is busy while an invitee still rings, an answered pair is busy', () => {
+    const c = call([B]);
+    expect(isBusyIn(c, 'pA', T10S)).toBe(true);
+    expect(isBusyIn(c, 'pB', T10S)).toBe(false);
+    const { call: talking } = answer(c, 'pB', true, T10S);
+    expect(isBusyIn(talking, 'pA', T20S)).toBe(true);
+    expect(isBusyIn(talking, 'pB', T20S)).toBe(true);
+  });
+
+  it('nobody is busy alone: the ring timed out, the other left, or the call ended', () => {
+    const c = call([B]);
+    expect(isBusyIn(c, 'pA', T60S)).toBe(false);
+    const { call: talking } = answer(c, 'pB', true, T10S);
+    expect(isBusyIn(leave(talking, 'pB', T20S).call, 'pA', T30S)).toBe(false);
+    expect(isBusyIn(talking, 'pA', T6H1S)).toBe(false);
   });
 });

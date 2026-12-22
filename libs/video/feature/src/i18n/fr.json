@@ -20,7 +20,9 @@
   "invite": {
     "noAccount": "Seules les personnes qui ont un compte dans l'app peuvent être appelées.",
     "ended": "L'appel est terminé.",
-    "error": "Ça n'a pas marché. Réessaie, s'il te plaît."
+    "error": "Ça n'a pas marché. Réessaie, s'il te plaît.",
+    "busy": "Occupé – en ce moment dans un autre appel. Réessaie plus tard.",
+    "busySome": "Les personnes qui sont déjà dans un autre appel ne sont pas appelées."
   },
   "ringing": {
     "message": "aimerait démarrer un appel vidéo avec toi",
