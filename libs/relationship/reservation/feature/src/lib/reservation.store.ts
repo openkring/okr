@@ -180,8 +180,9 @@ export const ReservationStore = signalStore(
               filtered = filtered.filter(r => r.reserver?.key === value);
               break;
             default:
+              // 2.109: never fall back to all reservations — that list is the resource admin's (`reservation/all`)
               console.warn(`ReservationStore: unknown listId prefix '${prefix}' in listId '${listId}'`);
-              return allReservations;
+              return [];
             }
           }
           

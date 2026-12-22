@@ -187,6 +187,10 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  *
  * Grouped by the role the menu doc declares.
  *
+ * REMOVED 2026-12-23: the resourceAdmin rows `reservation-all`, `transfer-all`, `resource-all`, `rboat-all`,
+ * `lockers-all`, `keys-all`, `boats-private`, `ownerships-all` (2.109) — `isResourceStaffGuard`; `reservation/<filter>`
+ * and `ownership/scsBoats` stay open.
+ *
  * REMOVED 2026-12-23: `group-all`, `personal-rel-all`, `workrel-all` (2.109) — `isMemberAdminGuard` on every
  * listId but the member's own `group/my`.
  *
@@ -203,7 +207,7 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  */
 const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // contentAdmin — the four that surfaced alongside the R-5/R-6 work
-  'icon-all', 'ownerships-all', 'responsibility-all', 'flighttracker',
+  'icon-all', 'responsibility-all', 'flighttracker',
   // contentAdmin, covered by ruling R-7 (2026-08-25), which took the role guard off
   // `document/:listId/:contextMenuName`: `:listId` is `root`, `all` or `f:<folderKey>`, and menu docs
   // legitimately differ per listId (scs `stuerbord`, elab's `document-all` fork, both `registered`).
@@ -228,9 +232,6 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // `memberships` alone would hide one view and protect nothing. `group-all`, `personal-rel-all` and
   // `workrel-all` left 2026-12-23 behind `isMemberAdminGuard`.
   'membership-all',
-  // resourceAdmin
-  'reservation-all', 'transfer-all', 'resource-all', 'rboat-all',
-  'lockers-all', 'keys-all', 'boats-private',
   // eventAdmin
   'calevent-all', 'invitation-all',
   // `courses-all`: the treasurer's overview of every course (`/course/all/all/c-courses`, spec 1.132, controller

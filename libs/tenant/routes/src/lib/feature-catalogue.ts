@@ -744,7 +744,12 @@ const relationship: BlockRoutes = {
         { provide: RESOURCE_EDIT_MODAL, useValue: () => import('@okr/resource-feature').then(m => m.ResourceEditModal) },
         { provide: BOAT_DAMAGE_REPORTER, useValue: () => import('@okr/trip-feature').then(m => m.reportBoatDamage) },
       ],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-ownership-feature').then(m => m.OwnershipList) }],
+      // 2.109: the club boats are every member's list; all other listIds (all, lockers, keys, privateBoats, and
+      // any unknown one, which OwnershipList renders as all ownerships) are the resource admin's.
+      children: [
+        { path: 'scsBoats/:contextMenuName', data: { listId: 'scsBoats' }, loadComponent: () => import('@okr/relationship-ownership-feature').then(m => m.OwnershipList) },
+        { path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/relationship-ownership-feature').then(m => m.OwnershipList) },
+      ],
     },
     {
       path: 'reservation',
@@ -752,6 +757,9 @@ const relationship: BlockRoutes = {
       children: [
         // Schadensliste (damages and locks of the rowing boats) — before ':listId', which would swallow it
         { path: 'damages/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/relationship-reservation-feature').then(m => m.DamageList) },
+        // 2.109: all reservations are the resource admin's (menu row `reservation-all`); the filtered lists
+        // (r_resource, p_person, t_type, o_org, my) stay open — an unknown listId shows nothing (ReservationStore).
+        { path: 'all/:contextMenuName', canActivate: [isResourceStaffGuard], data: { listId: 'all' }, loadComponent: () => import('@okr/relationship-reservation-feature').then(m => m.ReservationList) },
         { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-reservation-feature').then(m => m.ReservationList) },
       ],
     },
@@ -770,7 +778,8 @@ const relationship: BlockRoutes = {
     {
       path: 'transfer',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-transfer-feature').then(m => m.TransferList) }],
+      // 2.109: the resource admin's list (menu row roleNeeded resourceAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/relationship-transfer-feature').then(m => m.TransferList) }],
     },
     {
       path: 'responsibility',
@@ -799,7 +808,8 @@ const resource: BlockRoutes = {
       path: 'resource',
       canActivate: [isAuthenticatedGuard],
       children: [
-        { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/resource-feature').then(m => m.ResourceList) },
+        // 2.109: the resource admin's list (menu row roleNeeded resourceAdmin); the list ignores listId.
+        { path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/resource-feature').then(m => m.ResourceList) },
       ],
     },
     {
@@ -807,7 +817,8 @@ const resource: BlockRoutes = {
       canActivate: [isAuthenticatedGuard],
       // «Schaden melden» in the boat ActionSheet is the Logbuch's report flow (trip-feature), loaded on demand
       providers: [{ provide: BOAT_DAMAGE_REPORTER, useValue: () => import('@okr/trip-feature').then(m => m.reportBoatDamage) }],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/resource-feature').then(m => m.RowingBoatList) }],
+      // 2.109: the resource admin's list (menu row roleNeeded resourceAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/resource-feature').then(m => m.RowingBoatList) }],
     },
     {
       path: 'rboat-allocation',
