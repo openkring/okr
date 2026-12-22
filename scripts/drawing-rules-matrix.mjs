@@ -73,6 +73,7 @@ const SEED = {
   'drawings/dPriv': drawing({ roleNeeded: 'privileged' }),
   'drawings/dAdminEdit': drawing({ editRoleNeeded: 'admin' }),
   'drawings/dRegEdit': drawing({ editRoleNeeded: 'registered' }),
+  'drawings/dPubEdit': drawing({ roleNeeded: 'public', editRoleNeeded: 'registered' }),
   'whiteboards/wLegacy': board({}),
   'whiteboards/wVis': board({ visibility: 'registered' }),
   'whiteboards/wRole': board({ roleNeeded: 'registered' }),
@@ -117,6 +118,13 @@ const C = [
   ['D15', 'member raises editRoleNeeded registered→admin', 'deny', () => set('uMember', D + 'dRegEdit', { ...S(D + 'dRegEdit'), editRoleNeeded: 'admin' })],
   ['D16', 'foreign contentAdmin updates', 'deny', () => set('uForeign', D + 'dReg', { ...S(D + 'dReg'), name: 'Neu' })],
   ['D17', 'contentAdmin moves drawing to foreign tenant', 'deny', () => set('uCA', D + 'dReg', { ...S(D + 'dReg'), tenants: ['kring'] })],
+  // drawings — public roleNeeded only by a content manager (ruling R5)
+  ['D19', 'member creates with roleNeeded public', 'deny', () => create('uMember', D + 'n1', drawing({ roleNeeded: 'public', editRoleNeeded: 'registered' }))],
+  ['D20', 'member updates roleNeeded registered→public', 'deny', () => set('uMember', D + 'dRegEdit', { ...S(D + 'dRegEdit'), roleNeeded: 'public' })],
+  ['D20b', 'member updates roleNeeded registered→none', 'deny', () => set('uMember', D + 'dRegEdit', { ...S(D + 'dRegEdit'), roleNeeded: 'none' })],
+  ['D21', 'contentAdmin creates with roleNeeded public', 'allow', () => create('uCA', D + 'n1', drawing({ roleNeeded: 'public' }))],
+  ['D22', 'contentAdmin updates roleNeeded registered→public', 'allow', () => set('uCA', D + 'dReg', { ...S(D + 'dReg'), roleNeeded: 'public' })],
+  ['D23', 'member edits name of an already-public drawing', 'allow', () => set('uMember', D + 'dPubEdit', { ...S(D + 'dPubEdit'), name: 'Neu' })],
   // drawings — delete
   ['D18', 'member deletes', 'deny', () => del('uMember', D + 'dRegEdit')],
   ['D18c', 'contentAdmin deletes (control)', 'allow', () => del('uCA', D + 'dReg')],
@@ -140,6 +148,13 @@ const C = [
   ['W15', 'foreign tenant reads board with roleNeeded registered', 'deny', () => get('uForeign', W + 'wRole')],
   ['W16', 'member creates board as self', 'allow', () => create('uMember', W + 'n1', board({ author: { ...S(W + 'wLegacy').author, key: 'pMember' } }))],
   ['W17', 'member creates board as someone else', 'deny', () => create('uMember', W + 'n1', board({}))],
+  // whiteboards — author cannot be forged (fix round 1)
+  ['W19', 'member creates board as someone else with editRoleNeeded registered', 'deny', () => create('uMember', W + 'n1', board({ editRoleNeeded: 'registered' }))],
+  ['W19c', 'member creates board as self with editRoleNeeded registered (control)', 'allow', () => create('uMember', W + 'n1', board({ editRoleNeeded: 'registered', author: { ...S(W + 'wLegacy').author, key: 'pMember' } }))],
+  ['W20', 'member changes author on registered-edit board', 'deny', () => set('uMember', W + 'wRoleEdit', { ...S(W + 'wRoleEdit'), author: { ...S(W + 'wRoleEdit').author, key: 'pMember' } })],
+  ['W21', 'legacy author sets editRoleNeeded and hands author over in one write', 'deny', () => set('uAuthor', W + 'wLegacy', { ...S(W + 'wLegacy'), editRoleNeeded: 'registered', author: { ...S(W + 'wLegacy').author, key: 'pMember' } })],
+  ['W22', 'content manager creates board for someone else', 'allow', () => create('uCA', W + 'n1', board({}))],
+  ['W23', 'content manager reassigns author', 'allow', () => set('uPriv', W + 'wLegacy', { ...S(W + 'wLegacy'), author: { ...S(W + 'wLegacy').author, key: 'pMember' } })],
   ['W18', 'member deletes own board', 'deny', () => del('uAuthor', W + 'wLegacy')],
   ['W18c', 'privileged deletes board (control)', 'allow', () => del('uPriv', W + 'wLegacy')],
 ];

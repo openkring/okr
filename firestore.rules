@@ -3863,13 +3863,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // drawings (1.239 §11.2): seen by roleNeeded (public roles signed-out too) or a content manager (list);
-    // written by editRoleNeeded of the new AND old doc, so nobody lowers the role they just passed.
+    // drawings (1.239 §11.2): seen by roleNeeded (public roles signed-out too) or a content manager (cm, list);
+    // written by editRoleNeeded of new AND old doc; only a cm makes roleNeeded public (R5).
     function pubRole(r) { return r in ['public', 'none', 'anonymous']; }
     function roleOk(roles, r) { return roleCovered(roles, pubRole(r) ? 'registered' : r); }
+    function cm(r) { return roleCovered(r, 'contentAdmin') || roleCovered(r, 'privileged'); }
     function drawingWrite(a, b) {
       let roles = userData().roles;
       return canWriteTenant(a) && roleOk(roles, a.editRoleNeeded)
+        && (cm(roles) || !pubRole(a.roleNeeded) || (b != null && a.roleNeeded == b.roleNeeded))
         && (b == null || (canWriteTenant(b) && roleOk(roles, b.editRoleNeeded)));
     }
     match /drawings/{id} {
@@ -3880,10 +3882,9 @@ service cloud.firestore {
       allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
     }
     // whiteboards (1.239 §17.1): seen by author, content manager, visibility OR roleNeeded; edited by
-    // editRoleNeeded when set (old AND new doc), else by author + content manager. u = userData(), bound once.
+    // editRoleNeeded when set (old AND new doc), else by author + cm. Non-cm: author is self on create, fixed after.
     function boardOwn(d, u) {
-      return roleCovered(u.roles, 'contentAdmin') || roleCovered(u.roles, 'privileged')
-        || (u.get('personKey', '') != '' && d.get(['author', 'key'], '') == u.personKey);
+      return cm(u.roles) || (u.get('personKey', '') != '' && d.get(['author', 'key'], '') == u.personKey);
     }
     function boardEdit(d, u) {
       return d.get('editRoleNeeded', '') != '' ? roleOk(u.roles, d.editRoleNeeded) : boardOwn(d, u);
@@ -3894,7 +3895,9 @@ service cloud.firestore {
     }
     function boardWrite(a, b) {
       let u = userData();
-      return canWriteTenant(a) && boardEdit(a, u) && (b == null || (canWriteTenant(b) && boardEdit(b, u)));
+      return canWriteTenant(a) && boardEdit(a, u) && (cm(u.roles)
+        || a.get(['author', 'key'], '') == (b == null ? u.get('personKey', '') : b.get(['author', 'key'], '')))
+        && (b == null || (canWriteTenant(b) && boardEdit(b, u)));
     }
     match /whiteboards/{id} {
       allow read: if resource == null ? userExists() : (userExists() && boardSeen(resource.data, userData()));
