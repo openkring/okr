@@ -69,6 +69,7 @@ export const PRESENTATION_I18N_KEYS = {
   notes:                     F + 'presenter.notes',
   elapsed:                   F + 'presenter.elapsed',
   stopOf:                    F + 'presenter.stopOf',
+  noNotes:                   F + 'presenter.noNotes',
 
   // print / PDF
   print:                     F + 'print.print',

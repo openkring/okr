@@ -1,10 +1,12 @@
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, PLATFORM_ID, signal, untracked, viewChild } from '@angular/core';
 import { IonButton, IonContent, IonIcon } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { AppNavigationService } from '@okr/shared-util-angular';
 
 import { PresentationCanvas } from '@okr/instruments-presentation-ui';
+import { isSyncMessage, presentationChannelName, PresentationSyncMessage } from '@okr/instruments-presentation-util';
 
 import { PresentationPlayer } from './presentation-player';
 import { PresentationSectionItem } from './presentation-section-item';
@@ -101,6 +103,11 @@ function createPlayer(): PresentationPlayer {
               <ion-icon slot="icon-only" src="{{ 'repeat' | svgIcon }}" />
             </ion-button>
           }
+          @if (store.canEdit()) {
+            <ion-button fill="clear" (click)="openPresenterView()" [title]="store.i18n.presenterView()">
+              <ion-icon slot="icon-only" src="{{ 'presentation' | svgIcon }}" />
+            </ion-button>
+          }
           <ion-button fill="clear" (click)="close()" [title]="store.i18n.exit()">
             <ion-icon slot="icon-only" src="{{ 'close' | svgIcon }}" />
           </ion-button>
@@ -118,6 +125,7 @@ export class PresentationPlayerPage {
   private readonly appNavigationService = inject(AppNavigationService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
 
   /** Route param, bound by withComponentInputBinding(). */
@@ -135,10 +143,30 @@ export class PresentationPlayerPage {
   /** The stage's measured size; 0×0 until the first layout. */
   private readonly size = signal({ w: 0, h: 0 });
 
+  private channel: BroadcastChannel | undefined;
+
   constructor() {
     effect(() => {
       const key = this.presentationKey();
       if (key) this.store.setPresentationKey(key);
+    });
+
+    // the presenter view (second window) talks to us over a BroadcastChannel, once the presentation is loaded
+    effect(() => {
+      const key = this.presentationKey();
+      if (!key || !this.presentation() || !this.isBrowser || this.channel || typeof BroadcastChannel === 'undefined') return;
+      const channel = new BroadcastChannel(presentationChannelName(key));
+      channel.onmessage = (e: MessageEvent<unknown>) => this.onSyncMessage(e.data);
+      this.channel = channel;
+    });
+
+    // tell the presenter view about every real change (signals only notify on a changed value, so no echo loop)
+    effect(() => {
+      const index = this.player.index();
+      const auto = this.player.auto();
+      const channel = this.channel;
+      if (!channel || !this.presentation()) return;
+      untracked(() => this.send({ type: 'state', index, auto }));
     });
 
     // keep the camera fitted to the stage (window resize, entering/leaving full screen)
@@ -158,7 +186,11 @@ export class PresentationPlayerPage {
       this.destroyRef.onDestroy(() => observer.disconnect());
     });
 
-    this.destroyRef.onDestroy(() => this.player.destroy());
+    this.destroyRef.onDestroy(() => {
+      this.channel?.close();
+      this.channel = undefined;
+      this.player.destroy();
+    });
   }
 
   /*-------------------------- commands --------------------------------*/
@@ -175,6 +207,13 @@ export class PresentationPlayerPage {
 
   protected toggleAuto(): void {
     this.player.setAuto(!this.player.auto());
+  }
+
+  /** The notes are the editor's tool: a second window on the same device follows this player. */
+  protected openPresenterView(): void {
+    const key = this.presentationKey();
+    if (!this.isBrowser || !key) return;
+    window.open(`/presentation/presenter/${key}`, '_blank');
   }
 
   protected close(): void {
@@ -232,6 +271,20 @@ export class PresentationPlayerPage {
         return; // Escape and everything else: the browser's own handling
     }
     event.preventDefault();
+  }
+
+  private send(msg: PresentationSyncMessage): void {
+    this.channel?.postMessage(msg);
+  }
+
+  private onSyncMessage(data: unknown): void {
+    if (!isSyncMessage(data)) return;
+    if (data.type === 'hello') {
+      this.send({ type: 'state', index: this.player.index(), auto: this.player.auto() });
+    } else if (data.type === 'goto') {
+      const valid = Number.isInteger(data.index) && data.index >= 0 && data.index < this.player.count();
+      if (valid && data.index !== this.player.index()) this.player.goTo(data.index);
+    }
   }
 
   private requestFullscreen(): void {

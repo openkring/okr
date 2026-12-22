@@ -65,11 +65,12 @@
     "unavailable": "This presentation is not available. Maybe it has not been published yet."
   },
   "presenter": {
-    "currentStop": "Now",
+    "currentStop": "Current",
     "nextStop": "Next up",
-    "notes": "Your notes",
+    "notes": "Notes",
     "elapsed": "Elapsed time",
-    "stopOf": "Stop {current} of {total}"
+    "stopOf": "Stop {current} of {total}",
+    "noNotes": "There are no notes for this stop."
   },
   "print": {
     "print": "Print",

@@ -60,16 +60,17 @@
     "autoOn": "Automatisch weiterschalten",
     "autoOff": "Von Hand weiterschalten",
     "exit": "Beenden",
-    "presenterView": "Vortragsansicht",
+    "presenterView": "Referentenansicht",
     "start": "Präsentation starten",
     "unavailable": "Diese Präsentation ist nicht verfügbar. Vielleicht wurde sie noch nicht veröffentlicht."
   },
   "presenter": {
-    "currentStop": "Jetzt",
+    "currentStop": "Aktuell",
     "nextStop": "Als Nächstes",
-    "notes": "Deine Notizen",
-    "elapsed": "Vergangene Zeit",
-    "stopOf": "Haltepunkt {current} von {total}"
+    "notes": "Notizen",
+    "elapsed": "Verstrichene Zeit",
+    "stopOf": "Haltepunkt {current} von {total}",
+    "noNotes": "Zu diesem Haltepunkt gibt es keine Notizen."
   },
   "print": {
     "print": "Drucken",

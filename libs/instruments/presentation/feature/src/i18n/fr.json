@@ -65,11 +65,12 @@
     "unavailable": "Cette présentation n'est pas disponible. Elle n'a peut-être pas encore été publiée."
   },
   "presenter": {
-    "currentStop": "Maintenant",
+    "currentStop": "Actuel",
     "nextStop": "Ensuite",
-    "notes": "Tes notes",
+    "notes": "Notes",
     "elapsed": "Temps écoulé",
-    "stopOf": "Étape {current} sur {total}"
+    "stopOf": "Étape {current} sur {total}",
+    "noNotes": "Il n'y a pas de notes pour cette étape."
   },
   "print": {
     "print": "Imprimer",
