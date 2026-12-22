@@ -2,12 +2,12 @@ import { Component, computed, effect, input, linkedSignal, model, output, signal
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
 
-import { IMAGE_MIMETYPES, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { CategoryItemModel, CategoryListModel, Handover, ListingModel, MarketplaceBoardModel, OfferKind, PriceKind, PricePeriod, ResourceModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { CategorySelect, DateInput, DateInputI18n, ErrorNote, FileInput, FileInputI18n, ImgDirective, NumberInput, NumberInputI18n, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean, type FileSource } from '@okr/shared-util-core';
 import {
   ITEM_DIMENSION_MAX_CM,
   ITEM_WEIGHT_MAX_KG,
@@ -21,7 +21,6 @@ import {
   parsePriceInput,
 } from '@okr/social-marketplace-util';
 
-const IMAGE_ACCEPT = [...IMAGE_MIMETYPES, 'image/heic', 'image/heif', '.heic', '.heif', '.webp'].join(',');
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -238,7 +237,7 @@ type Option<T extends string> = { value: T; label: string };
                   }
                 </div>
               }
-              <okr-file-input [i18n]="photosI18n()" [accept]="imageAccept" [multiple]="true"
+              <okr-file-input [i18n]="photosI18n()" preset="image" [sources]="imageSources" [max]="imageRoom()" [multiple]="true"
                 [files]="newFiles()" (filesChange)="onFilesChange($event)" [readOnly]="isReadOnly()" />
               <ion-note class="group-label">{{ i18n().photo_count }}: {{ imageTotal() }} / {{ board().maxImages }}</ion-note>
               <okr-error-note [errors]="imageErrors()" />
@@ -269,7 +268,7 @@ export class ListingForm {
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
   protected readonly dimensionMax = ITEM_DIMENSION_MAX_CM;
   protected readonly weightMax = ITEM_WEIGHT_MAX_KG;
-  protected readonly imageAccept = IMAGE_ACCEPT;
+  protected readonly imageSources: readonly FileSource[] = ['upload', 'gallery', 'camera'];
 
   // inputs
   public formData = model.required<ListingModel>();
@@ -327,6 +326,8 @@ export class ListingForm {
   // new pictures picked in this session; uploading is the store's job
   protected readonly newFiles = signal<File[]>([]);
   protected readonly existingImages = computed(() => this.formData()?.imageKeys ?? []);
+  /** how many more pictures the board's cap still allows */
+  protected readonly imageRoom = computed(() => Math.max(0, this.board().maxImages - this.existingImages().length));
   protected readonly imageTotal = computed(() => this.existingImages().length + this.newFiles().length);
   protected readonly tooManyNewImages = computed(() => this.imageTotal() > this.board().maxImages);
   protected readonly imageErrors = computed(() => {

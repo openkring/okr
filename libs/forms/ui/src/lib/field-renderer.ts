@@ -9,7 +9,7 @@ import { COMMENT_LENGTH, SSN_LENGTH } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
 import { categoryChoices, choicePriceSuffix, isKnownFieldType } from '@okr/forms-util';
 import { CategoryListModel, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
-import { AhvFormat, FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, fill, formatAhv, formatCourseRange, getItemLabel, isModelSelect, matchModelChoices } from '@okr/shared-util-core';
+import { AhvFormat, FORM_OTHER_TEXT_MAX, type FileSource, ModelSelectChoice, PublicCourseOption, choiceByName, fill, formatAhv, formatCourseRange, getItemLabel, isModelSelect, matchModelChoices } from '@okr/shared-util-core';
 
 /** Angular validator error → `validation.*` key of the main i18n bundle (resolved by okr-error-note). */
 const ERROR_KEYS: [string, string][] = [
@@ -180,7 +180,7 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
           (filesChange)="onFilesChange($event)" [readOnly]="readOnly()" />
       }
       @case ('images') {
-        <okr-file-input [i18n]="fileI18n()" accept="image/*" [multiple]="maxCount() > 1"
+        <okr-file-input [i18n]="fileI18n()" preset="image" [sources]="publicImageSources" [multiple]="maxCount() > 1" [max]="maxCount()"
           (filesChange)="onFilesChange($event)" [readOnly]="readOnly()" />
       }
       @case ('label') {
@@ -392,6 +392,8 @@ export class FieldRenderer {
   );
 
   protected readonly isKnownType = computed(() => isKnownFieldType(this.field().type));
+  /** public forms are anonymous: never the app's storage */
+  protected readonly publicImageSources: readonly FileSource[] = ['upload', 'gallery', 'camera'];
   protected readonly maxCount = computed(() => {
     const f = this.field();
     return f.type === 'file' || f.type === 'images' ? f.maxCount ?? 1 : 1;

@@ -1,19 +1,19 @@
-import { Component, computed, effect, input, model, output } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { DESCRIPTION_LENGTH } from '@okr/shared-constants';
 import { HearingQuizAnswer, HearingQuizNodeModel, HearingQuizNodeType } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Checkbox, CheckboxI18n, ErrorNote, TextareaInput, TextareaInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { coerceBoolean } from '@okr/shared-util-core';
+import { acceptFor, coerceBoolean } from '@okr/shared-util-core';
 
 import {
   HQ_ANSWER_LENGTH,
   HQ_CAPTION_LENGTH,
   HQ_HINT_LENGTH,
-  HQ_IMAGE_ACCEPT,
   HQ_MAX_ANSWERS,
   HQ_MIN_ANSWERS,
   HQ_QUESTION_LENGTH,
@@ -160,7 +160,7 @@ export interface HearingQuizFolderOption {
                 <img class="hq-hint-image" [src]="hintImageUrl()" alt="" />
               }
               @if (!isReadOnly()) {
-                <ion-button fill="outline" (click)="imageInput.click()">
+                <ion-button fill="outline" (click)="onChooseImage(imageInput)">
                   <ion-icon slot="start" src="{{ 'image' | svgIcon }}" />
                   {{ i18n().hintImage_choose() }}
                 </ion-button>
@@ -194,7 +194,9 @@ export class HearingQuizNodeForm {
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   protected readonly minAnswers = HQ_MIN_ANSWERS;
   protected readonly maxAnswers = HQ_MAX_ANSWERS;
-  protected readonly imageAccept = HQ_IMAGE_ACCEPT;
+  /** the native fallback when the app provides no picker */
+  protected readonly imageAccept = acceptFor('image').accept;
+  private readonly picker = inject(FILE_SOURCE_PICKER, { optional: true });
   protected readonly types: HearingQuizNodeType[] = ['folder', 'question'];
 
   // inputs
@@ -328,6 +330,19 @@ export class HearingQuizNodeForm {
       else if (correct > index) correct--;
       return { ...vm, answers, correctAnswer: correct };
     });
+  }
+
+  /**
+   * Opens the app's file-source picker (files only: this form emits the File and the parent uploads it,
+   * so an album or avatar reference could never be stored here); without a picker the native input opens.
+   */
+  protected async onChooseImage(fallback: HTMLInputElement): Promise<void> {
+    if (!this.picker) {
+      fallback.click();
+      return;
+    }
+    const [file] = await this.picker.pickFiles({ preset: 'image', multiple: false });
+    if (file) this.hintImageSelected.emit(file);
   }
 
   protected onImageChosen(event: Event): void {

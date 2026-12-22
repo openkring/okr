@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { FILE_SOURCE_PICKER, type FileSourcePicker } from '@okr/shared-config';
+import { IMAGE_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
+import type { FilePreset, FileSource } from '@okr/shared-util-core';
+
+import { FileInput } from './file-input';
+
+function setup(opts: { preset?: FilePreset; picker?: Partial<FileSourcePicker>; multiple?: boolean; max?: number; sources?: FileSource[]; accept?: string } = {}) {
+  TestBed.configureTestingModule({
+    providers: opts.picker ? [{ provide: FILE_SOURCE_PICKER, useValue: opts.picker }] : [],
+  });
+  const cmp = TestBed.runInInjectionContext(() => new FileInput());
+  // Vitest runs without the Angular compiler transform: replace the signal inputs
+  Object.assign(cmp, {
+    i18n: signal({ name: 'f', label: 'Foto' }),
+    preset: signal(opts.preset),
+    sources: signal(opts.sources),
+    max: signal(opts.max),
+    multiple: signal(opts.multiple ?? false),
+    accept: signal(opts.accept),
+    readOnly: signal(false),
+  });
+  return cmp as FileInput & { usesPicker(): boolean; acceptAttribute(): string; onPickClick(): Promise<void> };
+}
+
+describe('FileInput with a preset', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  it('clicking the button calls pickFiles and sets files', async () => {
+    const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
+    const pickFiles = vi.fn(async () => [file]);
+    const cmp = setup({ preset: 'image', picker: { pickFiles }, multiple: true, max: 3, sources: ['upload', 'camera'] });
+    expect(cmp['usesPicker']()).toBe(true);
+    await cmp['onPickClick']();
+    expect(pickFiles).toHaveBeenCalledWith({ preset: 'image', multiple: true, max: 3, sources: ['upload', 'camera'] });
+    expect(cmp.files()).toEqual([file]);
+  });
+
+  it('a cancelled pick keeps the current files', async () => {
+    const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
+    const cmp = setup({ preset: 'image', picker: { pickFiles: vi.fn(async () => []) } });
+    cmp.files.set([file]);
+    await cmp['onPickClick']();
+    expect(cmp.files()).toEqual([file]);
+  });
+
+  it('without a provider the native input is used with the image accept attribute', () => {
+    const cmp = setup({ preset: 'image' });
+    expect(cmp['usesPicker']()).toBe(false);
+    expect(cmp['acceptAttribute']()).toBe(IMAGE_ACCEPT_ATTRIBUTE);
+  });
+
+  it('without a preset the native input is used even with a provider', () => {
+    const cmp = setup({ picker: { pickFiles: vi.fn() }, accept: 'application/pdf' });
+    expect(cmp['usesPicker']()).toBe(false);
+    expect(cmp['acceptAttribute']()).toBe('application/pdf');
+  });
+});
