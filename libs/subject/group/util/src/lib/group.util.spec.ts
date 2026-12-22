@@ -457,3 +457,11 @@ describe('groupListEntries (spec 1.213 §5.6)', () => {
     expect(groupListEntries(undefined)).toEqual([]);
   });
 });
+
+describe('getUniqueGroupKey reserved hidden keys', () => {
+  it('never returns a reserved hidden-group key', () => {
+    expect(getUniqueGroupKey('Support', 'scs', [])).toBe('scs_support2');
+    expect(getUniqueGroupKey('All', 'scs', [])).toBe('scs_all2');
+    expect(getUniqueGroupKey('Notfall', 'scs', [])).toBe('scs_notfall');
+  });
+});

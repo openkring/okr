@@ -100,3 +100,4 @@ export * from './lib/gemini-cost.util';
 export * from './lib/activity-audit';
 export * from './lib/offline-area.util';
 export * from './lib/file-source.util';
+export * from './lib/hidden-group.util';

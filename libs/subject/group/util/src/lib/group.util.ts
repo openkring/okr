@@ -1,5 +1,5 @@
 import { AvatarInfo, GroupModel, RoleName, UserModel } from '@okr/shared-models';
-import { addIndexElement, deaccent, hasRole } from '@okr/shared-util-core';
+import { addIndexElement, deaccent, hasRole, hiddenGroupKey } from '@okr/shared-util-core';
 
 /*-------------------------- key derivation --------------------------------*/
 /** Maximum length of a group key derived from the group name. */
@@ -30,9 +30,12 @@ export function getGroupKeyFromName(name: string | undefined, tenantId: string, 
 }
 
 /**
- * Derive a group key from the name that is unique among `takenKeys`. Group keys share
- * a namespace with org keys (membership FKs point to org OR group), so `takenKeys`
- * should include every existing group AND org key. On collision a numeric suffix is
+ * Derive a group key from the name that is unique among `takenKeys`. Membership FKs point
+ * to org OR group, so `takenKeys` should include every existing group AND org key (once
+ * spec 2.174 is migrated the default org no longer shares keys with groups, but other orgs
+ * still can). The tenant's reserved hidden-group keys (`<tenantId>_all`, `<tenantId>_support`,
+ * see {@link hiddenGroupKey}) are always treated as taken, so a group named "All" or
+ * "Support" gets a suffix instead of colliding. On collision a numeric suffix is
  * appended (`base`, `base2`, `base3`, …) while keeping the result within `maxLength`.
  * @param name the group display name
  * @param tenantId the tenant the group is created in (prefixes the key, see {@link getGroupKeyFromName})
@@ -40,7 +43,9 @@ export function getGroupKeyFromName(name: string | undefined, tenantId: string, 
  * @param maxLength maximum length of the name part (default {@link GROUP_KEY_MAX_LENGTH})
  */
 export function getUniqueGroupKey(name: string | undefined, tenantId: string, takenKeys: Iterable<string>, maxLength = GROUP_KEY_MAX_LENGTH): string {
-  const taken = takenKeys instanceof Set ? takenKeys : new Set(takenKeys);
+  const taken = new Set(takenKeys);
+  taken.add(hiddenGroupKey(tenantId, 'all'));
+  taken.add(hiddenGroupKey(tenantId, 'support'));
   const base = getGroupKeyFromName(name, tenantId, maxLength);
   if (!base) return '';
   if (!taken.has(base)) return base;
