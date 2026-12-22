@@ -1,6 +1,6 @@
 import { Component, computed, effect, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonNote, IonRow } from '@ionic/angular';
 
 import { DESCRIPTION_LENGTH } from '@okr/shared-constants';
 import { PresentationEasing, PresentationStop, PresentationTransition } from '@okr/shared-models';
@@ -34,8 +34,11 @@ const EASING_LABEL_KEYS: Record<PresentationEasing, keyof PresentationI18n> = {
 @Component({
   selector: 'okr-presentation-stop-form',
   standalone: true,
-  imports: [StringSelect, NumberInput, Checkbox, TextareaInput, ErrorNote, IonGrid, IonRow, IonCol, IonCard, IonCardContent],
-  styles: [`@media (width <= 600px) { ion-card { margin: 5px; } }`],
+  imports: [StringSelect, NumberInput, Checkbox, TextareaInput, ErrorNote, IonGrid, IonRow, IonCol, IonCard, IonCardContent, IonNote],
+  styles: [`
+    @media (width <= 600px) { ion-card { margin: 5px; } }
+    .notes-hint { display: block; margin: 0 16px 16px; font-size: 13px; }
+  `],
   template: `
     @if (showForm()) {
       <form novalidate>
@@ -79,6 +82,8 @@ const EASING_LABEL_KEYS: Record<PresentationEasing, keyof PresentationI18n> = {
 
         <okr-textarea-input variant="card" [i18n]="notesI18n()" [value]="notes()" (valueChange)="onFieldChange('notes', $event)"
           [maxLength]="descriptionLength" [readOnly]="isReadOnly()" [errors]="notesErrors()" />
+        <!-- always visible (not a helper the user can switch off): published notes are readable by every member -->
+        <ion-note class="notes-hint">{{ i18n().stopNotes_helper() }}</ion-note>
       </form>
     }
   `,

@@ -66,7 +66,8 @@
     },
     "notes": {
       "label": "Your notes",
-      "placeholder": "What do you want to say at this stop?"
+      "placeholder": "What do you want to say at this stop?",
+      "helper": "Members can see the notes of a published presentation."
     }
   }
 }

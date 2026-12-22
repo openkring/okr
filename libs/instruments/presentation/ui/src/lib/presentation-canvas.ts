@@ -116,15 +116,16 @@ const INTERACTIVE = 'video, audio, a, button, input, textarea, select, ion-butto
         @if (showPath()) {
           @for (vs of viewportStops(); track vs.key) {
             <div class="viewport-stop"
+                 [style.z-index]="topZ()"
                  [style.left.px]="vs.rect.x" [style.top.px]="vs.rect.y"
                  [style.width.px]="vs.rect.w" [style.height.px]="vs.rect.h"
                  [style.transform]="'rotate(' + vs.rect.rotation + 'deg)'"></div>
           }
-          <svg class="path">
+          <svg class="path" [style.z-index]="topZ()">
             <polyline [attr.points]="pathPoints()" vector-effect="non-scaling-stroke" />
           </svg>
           @for (m of markers(); track m.key) {
-            <div class="anchor" [style.left.px]="m.x" [style.top.px]="m.y" [style.z-index]="topZ()">
+            <div class="anchor" [style.left.px]="m.x" [style.top.px]="m.y" [style.z-index]="topZ() + 1">
               <div class="marker"
                    [attr.data-stop-index]="m.index"
                    [class.drop-target]="m.index === dropTarget()"

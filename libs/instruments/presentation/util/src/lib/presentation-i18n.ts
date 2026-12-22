@@ -108,6 +108,7 @@ export const PRESENTATION_I18N_KEYS = {
   stopDwellMs_helper:        U + 'stop.dwellMs.helper',
   stopNotes_label:           U + 'stop.notes.label',
   stopNotes_placeholder:     U + 'stop.notes.placeholder',
+  stopNotes_helper:          U + 'stop.notes.helper',
 
   // value labels (util)
   kind_text:                 PFX + 'kind.text',
