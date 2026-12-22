@@ -1,1 +1,17 @@
-{}
+{
+  "create": {
+    "conf": "Die Zeichnung wurde hinzugefügt.",
+    "error": "Die Zeichnung konnte nicht hinzugefügt werden."
+  },
+  "update": {
+    "conf": "Die Zeichnung wurde geändert.",
+    "error": "Die Zeichnung konnte nicht geändert werden."
+  },
+  "delete": {
+    "conf": "Die Zeichnung wurde gelöscht.",
+    "error": "Die Zeichnung konnte nicht gelöscht werden."
+  },
+  "version": {
+    "upload": "Zeichnung wird gespeichert"
+  }
+}

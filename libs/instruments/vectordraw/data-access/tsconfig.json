@@ -20,6 +20,8 @@
   "exclude": ["dist/**/*"],
   "references": [
     { "path": "../../../activity/data-access/tsconfig.lib.json" },
+    { "path": "../../../avatar/data-access/tsconfig.lib.json" },
+    { "path": "../../../content/document/util/tsconfig.lib.json" },
     { "path": "../../../shared/config/tsconfig.lib.json" },
     { "path": "../../../shared/data-access/tsconfig.lib.json" },
     { "path": "../../../shared/i18n/tsconfig.lib.json" },

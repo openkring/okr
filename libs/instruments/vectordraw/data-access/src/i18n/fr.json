@@ -1,1 +1,17 @@
-{}
+{
+  "create": {
+    "conf": "Le dessin a été ajouté.",
+    "error": "Le dessin n'a pas pu être ajouté."
+  },
+  "update": {
+    "conf": "Le dessin a été modifié.",
+    "error": "Le dessin n'a pas pu être modifié."
+  },
+  "delete": {
+    "conf": "Le dessin a été supprimé.",
+    "error": "Le dessin n'a pas pu être supprimé."
+  },
+  "version": {
+    "upload": "Enregistrement du dessin"
+  }
+}

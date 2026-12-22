@@ -1,0 +1,352 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, inject: vi.fn() };
+});
+vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, path: string) => path }));
+vi.mock('@okr/shared-config', () => ({ ENV: 'ENV' }));
+vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
+vi.mock('@okr/shared-i18n', () => ({ I18nService: class {} }));
+vi.mock('@okr/avatar-data-access', () => ({ UploadService: class {} }));
+vi.mock('@okr/content-document-util', () => ({
+  // stand-in for the SHA-256 of the file content: equal content → equal key, as in production
+  buildDocumentModel: async (file: File, tenantId: string, fullPath: string, url: string) => {
+    const hash = 'h' + simpleHash(await readText(file));
+    return {
+      okey: hash, hash, fullPath, url, title: file.name, mimeType: file.type, size: file.size, source: 'storage',
+      tenants: [tenantId], isArchived: false, folderKeys: [], renderings: [], priorVersionKey: '', type: '',
+    };
+  },
+  getDocumentIndex: () => 'idx',
+}));
+
+/** jsdom's Blob has no text(). */
+function readText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
+function simpleHash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(16);
+}
+
+import { inject } from '@angular/core';
+import { ENV } from '@okr/shared-config';
+import { FirestoreService } from '@okr/shared-data-access';
+import { I18nService } from '@okr/shared-i18n';
+import { UploadService } from '@okr/avatar-data-access';
+import { DocumentModel, DrawingModel, FolderModel } from '@okr/shared-models';
+import { createEmptyDrawingDocument, DrawingDocument } from '@okr/instruments-vectordraw-util';
+
+import { DrawingFileService } from './drawing-file.service';
+
+type Data = Record<string, unknown>;
+
+/** In-memory Firestore + Storage. `events` records every write in the order it happened. */
+function makeWorld() {
+  const db: Record<string, Data> = {};
+  const files: Record<string, string> = {};   // download url → file text
+  const events: string[] = [];
+  let folderSeq = 0;
+
+  const fs = {
+    firestore: {},
+    readModelOnce: vi.fn(async (coll: string, key: string) => {
+      const d = db[`${coll}/${key}`];
+      return d ? { ...d, okey: key } : undefined;
+    }),
+    getDataOnceStrict: vi.fn(async (coll: string, q: { key: string; operator: string; value: unknown }[]) => {
+      return Object.entries(db)
+        .filter(([path]) => path.startsWith(coll + '/'))
+        .filter(([, d]) => q.every((c) => (c.operator === 'array-contains' ? (d[c.key] as unknown[]).includes(c.value) : d[c.key] === c.value)))
+        .map(([path, d]) => ({ ...d, okey: path.split('/')[1] }));
+    }),
+    createModel: vi.fn(async (coll: string, model: Data) => {
+      const key = (model['okey'] as string) || `folder${++folderSeq}`;
+      const rest = { ...model };
+      delete rest['okey'];
+      db[`${coll}/${key}`] = rest;
+      events.push(`create ${coll}/${key}`);
+      return key;
+    }),
+    runTransactionWithRetry: vi.fn(async (_ctx: string, fn: (tx: unknown) => Promise<void>) => {
+      const pending: (() => void)[] = [];
+      await fn({
+        get: async (path: string) => ({ exists: () => path in db, data: () => db[path] }),
+        set: (path: string, data: Data) => { events.push(`set ${path}`); pending.push(() => { db[path] = { ...data }; }); },
+        update: (path: string, data: Data) => {
+          events.push(`update ${path} ${Object.keys(data).sort().join(',')}`);
+          pending.push(() => { db[path] = { ...db[path], ...data }; });
+        },
+      });
+      pending.forEach((p) => p());
+    }),
+  };
+  const upload = {
+    uploadFiles: vi.fn(async (entries: { file: File; fullPath: string }[]) => {
+      events.push(`upload ${entries.map((e) => e.fullPath.split('.').slice(1).join('.')).join('+')}`);
+      return Promise.all(entries.map(async (e) => {
+        const url = `https://storage/${e.fullPath}`;
+        files[url] = await readText(e.file);
+        return url;
+      }));
+    }),
+  };
+  const i18n = { translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])) };
+  const deps = new Map<unknown, unknown>([[ENV, { tenantId: 'scs' }], [FirestoreService, fs], [UploadService, upload], [I18nService, i18n]]);
+  const newService = () => {
+    (inject as ReturnType<typeof vi.fn>).mockImplementation((token: unknown) => deps.get(token));
+    return new DrawingFileService();
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (
+    url in files ? { ok: true, json: async () => JSON.parse(files[url]) } : { ok: false, status: 404, json: async () => ({}) }
+  )));
+  return { db, files, events, fs, upload, newService };
+}
+
+type World = ReturnType<typeof makeWorld>;
+
+function content(objects: unknown[] = []): DrawingDocument {
+  const d = createEmptyDrawingDocument();
+  d.fabric = { version: '6.9.1', objects };
+  return d;
+}
+
+function drawing(key: string, documentKey = ''): DrawingModel {
+  return Object.assign(new DrawingModel('scs'), { okey: key, name: `Plan ${key}`, documentKey });
+}
+
+/** Seeds a stored version (doc + file) and returns its key. */
+function seedVersion(w: World, key: string, doc: DrawingDocument, extra: Data = {}): string {
+  const url = `https://storage/tenant/scs/document/${key}.okrdraw.json`;
+  w.files[url] = JSON.stringify(doc);
+  w.db[`docs/${key}`] = { tenants: ['scs'], isArchived: false, url, priorVersionKey: '', folderKeys: ['folder0'], ...extra };
+  return key;
+}
+
+function seedDrawing(w: World, d: DrawingModel, versionCount = 1): void {
+  const rest: Data = { ...d, versionCount };
+  delete rest['okey'];
+  w.db[`drawings/${d.okey}`] = rest;
+}
+
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect/></svg>';
+const PNG = new Blob(['png-bytes'], { type: 'image/png' });
+
+describe('DrawingFileService.saveVersion', () => {
+  let w: World;
+  beforeEach(() => {
+    w = makeWorld();
+  });
+
+  it('writes upload → document → drawing pointer → archive previous, in that order', async () => {
+    seedVersion(w, 'v1', content());
+    seedDrawing(w, drawing('d1', 'v1'));
+    const service = w.newService();
+
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG);
+
+    const writes = w.events.filter((e) => !e.startsWith('create folders/'));
+    expect(writes).toEqual([
+      'upload okrdraw.json+svg+png',
+      `set docs/${key}`,
+      'update drawings/d1 documentKey,updatedAt,updatedBy,versionCount',
+      'update docs/v1 isArchived',
+    ]);
+    expect(w.db['docs/v1']['isArchived']).toBe(true);
+    expect(w.db['drawings/d1']['documentKey']).toBe(key);
+  });
+
+  it('creates no new version when the content hash equals the current document', async () => {
+    seedVersion(w, 'v1', { ...content([{ type: 'rect' }]), meta: { drawingKey: 'd1', savedAt: '2026-12-01T00:00:00.000Z' } });
+    seedDrawing(w, drawing('d1', 'v1'));
+    const service = w.newService();
+
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG);
+
+    expect(key).toBe('v1');
+    expect(w.upload.uploadFiles).not.toHaveBeenCalled();
+    expect(w.fs.runTransactionWithRetry).not.toHaveBeenCalled();
+  });
+
+  it('links priorVersionKey to the CURRENT documentKey read at save time, not the one the editor opened', async () => {
+    seedVersion(w, 'v1', content(), { isArchived: true });
+    seedVersion(w, 'v2', content([{ type: 'circle' }]), { priorVersionKey: 'v1' });
+    seedDrawing(w, drawing('d1', 'v2'), 2);
+    const service = w.newService();
+
+    // the editor still holds the drawing as it was when opened (documentKey 'v1')
+    const key = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG);
+
+    expect(w.db[`docs/${key}`]['priorVersionKey']).toBe('v2');
+    expect(w.db['docs/v2']['isArchived']).toBe(true);
+    expect(w.events).not.toContain('update docs/v1 isArchived');
+    expect(w.db['drawings/d1']['versionCount']).toBe(3);
+  });
+
+  it('reads the drawing inside the transaction, so two saves chain one after the other', async () => {
+    seedVersion(w, 'v1', content());
+    seedDrawing(w, drawing('d1', 'v1'));
+    const service = w.newService();
+
+    const a = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'a' }]), SVG, PNG);
+    const b = await service.saveVersion(drawing('d1', 'v1'), content([{ type: 'b' }]), SVG, PNG);
+
+    expect(w.db[`docs/${a}`]['priorVersionKey']).toBe('v1');
+    expect(w.db[`docs/${b}`]['priorVersionKey']).toBe(a);
+    expect(w.db[`docs/${a}`]['isArchived']).toBe(true);
+    expect(w.db['drawings/d1']['documentKey']).toBe(b);
+  });
+
+  it('creates the drawings folder only once per tenant', async () => {
+    const service = w.newService();
+    const [k1, k2] = await Promise.all([service.ensureDrawingsFolder('scs'), service.ensureDrawingsFolder('scs')]);
+    const k3 = await service.ensureDrawingsFolder('scs');
+    // a second device (fresh service) finds it by query instead of creating another one
+    const k4 = await w.newService().ensureDrawingsFolder('scs');
+
+    expect(new Set([k1, k2, k3, k4]).size).toBe(1);
+    expect(w.fs.createModel).toHaveBeenCalledTimes(1);
+    const [coll, folder] = w.fs.createModel.mock.calls[0] as unknown as [string, FolderModel];
+    expect(coll).toBe('folders');
+    expect(folder.name).toBe('drawings');
+    expect(folder.tenants).toEqual(['scs']);
+  });
+
+  it('picks the same folder on every device when two were created concurrently', async () => {
+    w.db['folders/zzz'] = { name: 'drawings', tenants: ['scs'], isArchived: false };
+    w.db['folders/aaa'] = { name: 'drawings', tenants: ['scs'], isArchived: false };
+    expect(await w.newService().ensureDrawingsFolder('scs')).toBe('aaa');
+    expect(w.fs.createModel).not.toHaveBeenCalled();
+  });
+
+  it('tries again after a failed folder lookup', async () => {
+    const service = w.newService();
+    w.fs.getDataOnceStrict.mockRejectedValueOnce(new Error('offline'));
+    await expect(service.ensureDrawingsFolder('scs')).rejects.toThrow('offline');
+    expect(await service.ensureDrawingsFolder('scs')).toBe('folder1');
+  });
+
+  it('stores type "drawing", folderKeys [drawingsFolder], SVG + PNG renderings', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const service = w.newService();
+
+    const key = await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG);
+    const folderKey = await service.ensureDrawingsFolder('scs');
+    const stored = w.db[`docs/${key}`] as unknown as DocumentModel;
+
+    expect(stored.type).toBe('drawing');
+    expect(stored.folderKeys).toEqual([folderKey]);
+    expect(stored.title).toBe('Plan d1');
+    expect(stored.mimeType).toBe('application/json');
+    expect(stored.priorVersionKey).toBe('');
+    expect(stored.isArchived).toBe(false);
+    expect(stored.tenants).toEqual(['scs']);
+    expect(stored.fullPath).toMatch(/^tenant\/scs\/document\/d1-[0-9T-]+Z\.okrdraw\.json$/);
+    expect(stored.renderings.map((r) => [r.format, r.mimeType])).toEqual([['svg', 'image/svg+xml'], ['png', 'image/png']]);
+    expect(stored.renderings[0].fullPath).toBe(stored.fullPath.replace('.okrdraw.json', '.svg'));
+    expect(stored.renderings[1].fullPath).toBe(stored.fullPath.replace('.okrdraw.json', '.png'));
+    expect('okey' in stored).toBe(false);
+    // the SVG rendering re-imports fully editable
+    expect(w.files[`https://storage/${stored.renderings[0].fullPath}`]).toContain('<metadata id="okr-drawing">');
+    expect(w.db['drawings/d1']).toMatchObject({ documentKey: key, versionCount: 1 });
+  });
+
+  it('records the editor and the time on the drawing pointer', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const service = w.newService();
+    await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG, { currentUser: { personKey: 'p7' } as never });
+    expect(w.db['drawings/d1']['updatedBy']).toBe('p7');
+    expect(w.db['drawings/d1']['updatedAt']).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  it('R9: two different drawings with identical content get two different documents', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    seedDrawing(w, drawing('d2'), 0);
+    const service = w.newService();
+
+    const k1 = await service.saveVersion(drawing('d1'), content(), SVG, PNG);
+    const k2 = await service.saveVersion(drawing('d2'), content(), SVG, PNG);
+
+    expect(k1).not.toBe(k2);
+    expect(w.db['drawings/d1']['documentKey']).toBe(k1);
+    expect(w.db['drawings/d2']['documentKey']).toBe(k2);
+  });
+
+  it('R9: restoring a version whose content equals an older archived version creates a NEW document', async () => {
+    const old = content([{ type: 'old' }]);
+    seedVersion(w, 'v1', { ...old, meta: { drawingKey: 'd1', savedAt: '2026-12-01T00:00:00.000Z' } }, { isArchived: true });
+    seedVersion(w, 'v2', content([{ type: 'new' }]), { priorVersionKey: 'v1' });
+    seedDrawing(w, drawing('d1', 'v2'), 2);
+    const service = w.newService();
+
+    const restored = await service.loadVersion('v1');
+    const key = await service.saveVersion(drawing('d1', 'v2'), restored, SVG, PNG, { restoredFrom: 'v1' });
+
+    expect(key).not.toBe('v1');
+    expect(key).not.toBe('v2');
+    expect(w.db[`docs/${key}`]).toMatchObject({ notes: 'restoredFrom:v1', priorVersionKey: 'v2', isArchived: false });
+    expect(w.db['docs/v1']['isArchived']).toBe(true);   // the old document is left as it was
+    expect(w.db['docs/v2']['isArchived']).toBe(true);
+  });
+
+  it('stores meta { drawingKey, savedAt } in the file, and nothing in the payload depends on it', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const service = w.newService();
+    const key = await service.saveVersion(drawing('d1'), content([{ type: 'rect' }]), SVG, PNG);
+    const stored = JSON.parse(w.files[w.db[`docs/${key}`]['url'] as string]);
+    expect(stored.meta.drawingKey).toBe('d1');
+    expect(stored.meta.savedAt).toBe(w.db['drawings/d1']['updatedAt']);
+    expect(stored.fabric.objects).toEqual([{ type: 'rect' }]);
+  });
+
+  it('rejects and writes no document when the drawing does not exist', async () => {
+    const service = w.newService();
+    await expect(service.saveVersion(drawing('ghost'), content([{ type: 'x' }]), SVG, PNG)).rejects.toThrow();
+    expect(Object.keys(w.db).filter((p) => p.startsWith('docs/'))).toEqual([]);
+  });
+
+  it('rejects when an upload fails, before anything is written to Firestore', async () => {
+    seedDrawing(w, drawing('d1'), 0);
+    const service = w.newService();
+    w.upload.uploadFiles.mockResolvedValueOnce(['u1', undefined, 'u3'] as never);
+    await expect(service.saveVersion(drawing('d1'), content([{ type: 'x' }]), SVG, PNG)).rejects.toThrow();
+    expect(w.fs.runTransactionWithRetry).not.toHaveBeenCalled();
+  });
+});
+
+describe('DrawingFileService.loadVersion / listVersions', () => {
+  it('loads and migrates the native file of a version', async () => {
+    const w = makeWorld();
+    seedVersion(w, 'v1', content([{ type: 'rect' }]));
+    const doc = await w.newService().loadVersion('v1');
+    expect(doc.format).toBe('okr-drawing');
+    expect(doc.fabric.objects).toEqual([{ type: 'rect' }]);
+  });
+
+  it('rejects an unknown version', async () => {
+    const w = makeWorld();
+    await expect(w.newService().loadVersion('nope')).rejects.toThrow();
+  });
+
+  it('walks priorVersionKey from the current version, newest first, and stops at a cycle', async () => {
+    const w = makeWorld();
+    seedVersion(w, 'v1', content(), { priorVersionKey: 'v3' });   // corrupt link back to v3
+    seedVersion(w, 'v2', content(), { priorVersionKey: 'v1' });
+    seedVersion(w, 'v3', content(), { priorVersionKey: 'v2' });
+    const versions = await w.newService().listVersions(drawing('d1', 'v3'));
+    expect(versions.map((v) => v.okey)).toEqual(['v3', 'v2', 'v1']);
+  });
+
+  it('returns no versions for a drawing that was never saved', async () => {
+    const w = makeWorld();
+    expect(await w.newService().listVersions(drawing('d1'))).toEqual([]);
+  });
+});

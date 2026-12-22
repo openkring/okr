@@ -1,1 +1,17 @@
-{}
+{
+  "create": {
+    "conf": "The drawing was added.",
+    "error": "The drawing could not be added."
+  },
+  "update": {
+    "conf": "The drawing was changed.",
+    "error": "The drawing could not be changed."
+  },
+  "delete": {
+    "conf": "The drawing was deleted.",
+    "error": "The drawing could not be deleted."
+  },
+  "version": {
+    "upload": "Saving the drawing"
+  }
+}

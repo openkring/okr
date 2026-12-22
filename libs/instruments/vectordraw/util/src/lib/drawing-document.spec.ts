@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { createEmptyDrawingDocument, DRAWING_FILE_EXTENSION, DRAWING_FORMAT_VERSION, migrateDrawingDocument } from './drawing-document';
+import { DrawingModel } from '@okr/shared-models';
+
+import { createEmptyDrawingDocument, DRAWING_FILE_EXTENSION, DRAWING_FORMAT_VERSION, drawingPayload, getDrawingIndex, migrateDrawingDocument } from './drawing-document';
 
 describe('drawing-document', () => {
   it('creates an empty document with defaults', () => {
@@ -25,5 +27,58 @@ describe('drawing-document', () => {
   });
   it('rejects a document with a broken structure', () => {
     expect(() => migrateDrawingDocument({ format: 'okr-drawing', version: 1, width: 'x', height: 1, background: '', fabric: {} })).toThrow('not an okr drawing');
+  });
+});
+
+describe('drawing-document meta (R9)', () => {
+  const meta = { drawingKey: 'd1', savedAt: '2026-12-22T10:00:00.000Z' };
+  it('migrate keeps a well-formed meta', () => {
+    const doc = { ...createEmptyDrawingDocument(), meta };
+    expect(migrateDrawingDocument(doc).meta).toEqual(meta);
+  });
+  it('migrate drops a malformed meta instead of rejecting the drawing', () => {
+    const doc = { ...createEmptyDrawingDocument(), meta: { drawingKey: 42 } };
+    const migrated = migrateDrawingDocument(doc);
+    expect(migrated.meta).toBeUndefined();
+    expect(migrated.fabric).toEqual({ version: '', objects: [] });
+  });
+  it('a document without meta stays valid', () => {
+    expect(migrateDrawingDocument(createEmptyDrawingDocument()).meta).toBeUndefined();
+  });
+});
+
+describe('drawingPayload', () => {
+  it('ignores meta: two saves of the same content compare equal', () => {
+    const a = { ...createEmptyDrawingDocument(), meta: { drawingKey: 'd1', savedAt: '2026-12-22T10:00:00.000Z' } };
+    const b = { ...createEmptyDrawingDocument(), meta: { drawingKey: 'd2', savedAt: '2026-12-23T10:00:00.000Z' } };
+    expect(drawingPayload(a)).toBe(drawingPayload(b));
+    expect(drawingPayload(a)).toBe(drawingPayload(createEmptyDrawingDocument()));
+  });
+  it('is independent of key order', () => {
+    const a = createEmptyDrawingDocument();
+    a.fabric.objects = [{ type: 'rect', left: 1, top: 2 }];
+    const b = { fabric: { objects: [{ top: 2, left: 1, type: 'rect' }], version: '' }, background: '#ffffff', height: 900, width: 1600, version: 1, format: 'okr-drawing' as const };
+    expect(drawingPayload(a)).toBe(drawingPayload(b));
+  });
+  it('differs when the content differs', () => {
+    const a = createEmptyDrawingDocument();
+    const b = createEmptyDrawingDocument();
+    b.fabric.objects = [{ type: 'circle' }];
+    expect(drawingPayload(a)).not.toBe(drawingPayload(b));
+    expect(drawingPayload(createEmptyDrawingDocument(800, 600))).not.toBe(drawingPayload(a));
+  });
+  it('keeps array order (z-order matters)', () => {
+    const a = createEmptyDrawingDocument();
+    a.fabric.objects = [{ type: 'rect' }, { type: 'circle' }];
+    const b = createEmptyDrawingDocument();
+    b.fabric.objects = [{ type: 'circle' }, { type: 'rect' }];
+    expect(drawingPayload(a)).not.toBe(drawingPayload(b));
+  });
+});
+
+describe('getDrawingIndex', () => {
+  it('indexes the name', () => {
+    const d = Object.assign(new DrawingModel('scs'), { name: 'Bootsplan' });
+    expect(getDrawingIndex(d)).toBe('n:Bootsplan');
   });
 });
