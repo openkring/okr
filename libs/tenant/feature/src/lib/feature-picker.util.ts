@@ -1,4 +1,29 @@
+import { GroupModel } from '@okr/shared-models';
+import { hiddenGroupKey, type HiddenGroupKind } from '@okr/shared-util-core';
 import type { FeatureBlock, MenuSpec } from '@okr/tenant-util';
+
+/** 'on' iff a non-archived group with the tenant's reserved key for `kind` exists. */
+export function hiddenGroupState(groups: GroupModel[], tenantId: string, kind: HiddenGroupKind): 'on' | 'off' {
+  const key = hiddenGroupKey(tenantId, kind);
+  return groups.some(g => g.okey === key && !g.isArchived) ? 'on' : 'off';
+}
+
+/** The group document of a reserved hidden group: chat only, every registered user may see it. */
+export function newHiddenGroup(tenantId: string, kind: HiddenGroupKind, name: string): GroupModel {
+  const group = new GroupModel(tenantId);
+  group.okey = hiddenGroupKey(tenantId, kind);
+  group.name = name;
+  group.kind = 'group';
+  group.visibility = 'registered';
+  group.chatMode = 'shared';
+  group.hasChat = true;
+  group.hasContent = false;
+  group.hasFiles = false;
+  group.hasCalendar = false;
+  group.hasTasks = false;
+  group.tenants = [tenantId];
+  return group;
+}
 
 /**
  * Which blocks directly depend on `id`? Used to warn before an unpick, naming exactly what

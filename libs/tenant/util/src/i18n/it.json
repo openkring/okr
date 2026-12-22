@@ -376,7 +376,14 @@
     "help_promise": "Questa pagina non elimina nulla e non modifica nessuna riga esistente senza il tuo consenso.",
     "enable_dialog_intro": "Qui scegli quali righe di menu vengono create. Ciò che non selezioni semplicemente non viene creato — non si perde nulla, e puoi aggiungerlo in seguito in qualsiasi momento dall'elenco delle righe di menu.",
     "segment_customize": "Personalizza",
-    "help_customize": "La scheda «Personalizza» mostra o nasconde campi nei moduli, per tutte le persone che usano questa app. Nascondere non cancella alcun dato. «Ripristina predefiniti» riporta un gruppo al valore originale. I valori degli elenchi si modificano nell’editor collegato."
+    "help_customize": "La scheda «Personalizza» mostra o nasconde campi nei moduli, per tutte le persone che usano questa app. Nascondere non cancella alcun dato. «Ripristina predefiniti» riporta un gruppo al valore originale. I valori degli elenchi si modificano nell’editor collegato.",
+    "hidden_groups_title": "Chat per tutti",
+    "hidden_all_label": "Chat del club",
+    "hidden_all_hint": "Una chat per tutti i membri del club.",
+    "hidden_all_name": "Tutti i membri",
+    "hidden_support_label": "Supporto",
+    "hidden_support_hint": "Una stanza in cui tutti possono farti domande.",
+    "hidden_support_name": "Supporto"
   },
   "plan": {
     "block_disabled": "verrà disattivata — le voci di menu restano e vengono solo nascoste, i dati restano invariati",

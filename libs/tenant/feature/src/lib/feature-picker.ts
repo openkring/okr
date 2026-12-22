@@ -34,6 +34,7 @@ import { buildMenuTree, filterMenuRows, foldMenuRows, foldableMenuRows } from '.
 import type { MenuTreeRow } from './menu-tree.util';
 import { actionableFieldsOf, patchNoteFor } from './menu-row-actions.util';
 import { CustomizeTab } from './customize-tab';
+import { HiddenGroupsCard } from './hidden-groups.card';
 
 /** Which of the three `IonSegment` tabs is showing. */
 type PickerSegment = 'blocks' | 'rows' | 'customize';
@@ -74,7 +75,7 @@ type PickerSegment = 'blocks' | 'rows' | 'customize';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    SvgIconPipe, ListFilter, Spinner, CustomizeTab,
+    SvgIconPipe, ListFilter, Spinner, CustomizeTab, HiddenGroupsCard,
     IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonButton, IonIcon,
     IonContent, IonList, IonItemGroup, IonItemDivider, IonItem, IonLabel, IonNote,
     IonSegment, IonSegmentButton, IonGrid, IonRow, IonCol, IonAccordionGroup, IonAccordion,
@@ -114,6 +115,7 @@ type PickerSegment = 'blocks' | 'rows' | 'customize';
 
     <ion-content>
       @if (segment() === 'blocks') {
+        <okr-hidden-groups-card />
         <ion-list>
           <ion-item-group>
             <ion-item-divider>

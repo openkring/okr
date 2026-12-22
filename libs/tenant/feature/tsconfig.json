@@ -33,6 +33,7 @@
     { "path": "../../cms/menu/data-access/tsconfig.lib.json" },
     { "path": "../../cms/menu/util/tsconfig.lib.json" },
     { "path": "../../cms/page/data-access/tsconfig.lib.json" },
-    { "path": "../../cms/section/data-access/tsconfig.lib.json" }
+    { "path": "../../cms/section/data-access/tsconfig.lib.json" },
+    { "path": "../../subject/group/data-access/tsconfig.lib.json" }
   ]
 }

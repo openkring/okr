@@ -29,6 +29,7 @@
     "@okr/shared-util-core": "*",
     "@okr/activity-data-access": "*",
     "@okr/avatar-data-access": "*",
-    "@okr/security-processing-util": "*"
+    "@okr/security-processing-util": "*",
+    "@okr/subject-group-data-access": "*"
   }
 }

@@ -376,7 +376,14 @@
     "help_promise": "Cette page ne supprime rien et ne modifie aucune ligne existante sans ton accord.",
     "enable_dialog_intro": "Ici, tu choisis quelles lignes de menu sont créées. Ce que tu ne coches pas n'est simplement pas créé — rien n'est perdu, et tu peux l'ajouter plus tard à tout moment depuis la liste des lignes de menu.",
     "segment_customize": "Personnaliser",
-    "help_customize": "L’onglet «Personnaliser» affiche ou masque des champs dans les formulaires, pour toutes les personnes qui utilisent cette application. Masquer ne supprime aucune donnée. «Rétablir les valeurs par défaut» remet un groupe à la valeur d’origine. Tu modifies les valeurs des listes dans l’éditeur lié."
+    "help_customize": "L’onglet «Personnaliser» affiche ou masque des champs dans les formulaires, pour toutes les personnes qui utilisent cette application. Masquer ne supprime aucune donnée. «Rétablir les valeurs par défaut» remet un groupe à la valeur d’origine. Tu modifies les valeurs des listes dans l’éditeur lié.",
+    "hidden_groups_title": "Discussions pour tous",
+    "hidden_all_label": "Chat du club",
+    "hidden_all_hint": "Un chat pour tous les membres du club.",
+    "hidden_all_name": "Tous les membres",
+    "hidden_support_label": "Support",
+    "hidden_support_hint": "Un salon où chacun peut te poser ses questions.",
+    "hidden_support_name": "Support"
   },
   "plan": {
     "block_disabled": "sera désactivé — les entrées de menu subsistent et sont seulement masquées, les données restent inchangées",

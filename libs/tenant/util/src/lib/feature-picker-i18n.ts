@@ -190,6 +190,13 @@ export const FEATURE_PICKER_I18N_KEYS = {
   // `PickerHelpModal` (the (i) icon in the toolbar, both segments).
   help_title: PFX + 'picker.help_title',
   help_button: PFX + 'picker.help_button',
+  hidden_groups_title: PFX + 'picker.hidden_groups_title',
+  hidden_all_label: PFX + 'picker.hidden_all_label',
+  hidden_all_hint: PFX + 'picker.hidden_all_hint',
+  hidden_all_name: PFX + 'picker.hidden_all_name',
+  hidden_support_label: PFX + 'picker.hidden_support_label',
+  hidden_support_hint: PFX + 'picker.hidden_support_hint',
+  hidden_support_name: PFX + 'picker.hidden_support_name',
   /** What a Baustein is, versus a Menüzeile. */
   help_blocks_vs_rows: PFX + 'picker.help_blocks_vs_rows',
   /** The three actions plus the test that tells «Fixieren» and «Katalog anpassen» apart:

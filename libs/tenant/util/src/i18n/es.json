@@ -376,7 +376,14 @@
     "help_promise": "Esta página no elimina nada y no cambia ninguna fila existente sin tu consentimiento.",
     "enable_dialog_intro": "Aquí eliges qué filas de menú se crean. Lo que no marques simplemente no se crea — no se pierde nada, y puedes añadirlo más tarde en cualquier momento desde la lista de filas de menú.",
     "segment_customize": "Personalizar",
-    "help_customize": "La pestaña «Personalizar» muestra u oculta campos en los formularios, para todas las personas que usan esta aplicación. Ocultar no borra ningún dato. «Restablecer valores predeterminados» devuelve un grupo a su valor original. Los valores de las listas se cambian en el editor enlazado."
+    "help_customize": "La pestaña «Personalizar» muestra u oculta campos en los formularios, para todas las personas que usan esta aplicación. Ocultar no borra ningún dato. «Restablecer valores predeterminados» devuelve un grupo a su valor original. Los valores de las listas se cambian en el editor enlazado.",
+    "hidden_groups_title": "Chats para todos",
+    "hidden_all_label": "Chat del club",
+    "hidden_all_hint": "Un chat para todos los miembros del club.",
+    "hidden_all_name": "Todos los miembros",
+    "hidden_support_label": "Soporte",
+    "hidden_support_hint": "Una sala donde todos pueden hacerte preguntas.",
+    "hidden_support_name": "Soporte"
   },
   "plan": {
     "block_disabled": "se desactivará — las entradas de menú se mantienen y solo se ocultan, los datos quedan sin cambios",

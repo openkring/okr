@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dependentsOf, escapeHtml, menuReferencesByName, transitiveDependentsOf,
+  dependentsOf, escapeHtml, hiddenGroupState, menuReferencesByName, newHiddenGroup, transitiveDependentsOf,
 } from './feature-picker.util';
 import type { FeatureBlock, MenuSpec } from '@okr/tenant-util';
+import { GroupModel } from '@okr/shared-models';
 
 // `FeatureBlock` (feature-catalogue.types.ts) has no `routes` field — that lives in
 // `@okr/tenant-routes`'s `BlockRoutes` now (split out to break a circular dependency, see
@@ -94,5 +95,37 @@ describe('escapeHtml', () => {
 
   it('leaves an ordinary menu name untouched', () => {
     expect(escapeHtml('calevent-export-raw')).toBe('calevent-export-raw');
+  });
+});
+
+describe('hiddenGroupState', () => {
+  const group = (okey: string, isArchived = false): GroupModel => Object.assign(new GroupModel('kwa'), { okey, isArchived });
+
+  it('is off when the group is missing', () => {
+    expect(hiddenGroupState([group('kwa_support')], 'kwa', 'all')).toBe('off');
+  });
+
+  it('is off when the group is archived', () => {
+    expect(hiddenGroupState([group('kwa_all', true)], 'kwa', 'all')).toBe('off');
+  });
+
+  it('is on for an active group of that kind only', () => {
+    const groups = [group('kwa_all')];
+    expect(hiddenGroupState(groups, 'kwa', 'all')).toBe('on');
+    expect(hiddenGroupState(groups, 'kwa', 'support')).toBe('off');
+  });
+});
+
+describe('newHiddenGroup', () => {
+  it('builds a chat-only group with the reserved key', () => {
+    const g = newHiddenGroup('kwa', 'all', 'Alle Mitglieder');
+    expect(g).toMatchObject({
+      okey: 'kwa_all', name: 'Alle Mitglieder', tenants: ['kwa'], visibility: 'registered', chatMode: 'shared',
+      hasChat: true, hasContent: false, hasFiles: false, hasCalendar: false, hasTasks: false, isArchived: false,
+    });
+  });
+
+  it('keys the support group', () => {
+    expect(newHiddenGroup('kwa', 'support', 'Support').okey).toBe('kwa_support');
   });
 });

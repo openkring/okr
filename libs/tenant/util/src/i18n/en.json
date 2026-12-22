@@ -376,7 +376,14 @@
     "help_promise": "This page deletes nothing and never changes an existing row without your consent.",
     "enable_dialog_intro": "Here you choose which menu rows are created. Anything you leave unticked is simply not created — nothing is lost, and you can add it later at any time from the menu rows list.",
     "segment_customize": "Customize",
-    "help_customize": "The «Customize» tab shows or hides fields in the forms, for everybody who uses this app. Hiding does not delete any data. «Restore defaults» sets a group back to the default. You change the values of the lists in the linked editor."
+    "help_customize": "The «Customize» tab shows or hides fields in the forms, for everybody who uses this app. Hiding does not delete any data. «Restore defaults» sets a group back to the default. You change the values of the lists in the linked editor.",
+    "hidden_groups_title": "Chats for everyone",
+    "hidden_all_label": "Club chat",
+    "hidden_all_hint": "One chat for all members of the club.",
+    "hidden_all_name": "All members",
+    "hidden_support_label": "Support",
+    "hidden_support_hint": "A room where everyone can reach you with questions.",
+    "hidden_support_name": "Support"
   },
   "plan": {
     "block_disabled": "will be switched off — the menu entries remain and are only hidden, the data stays unchanged",

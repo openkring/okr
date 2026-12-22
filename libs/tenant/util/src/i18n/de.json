@@ -376,7 +376,14 @@
     "help_promise": "Diese Seite löscht nichts und ändert keine bestehende Zeile ohne dein Einverständnis.",
     "enable_dialog_intro": "Hier wählst du, welche Menüzeilen angelegt werden. Was du nicht ankreuzt, wird einfach nicht angelegt — es geht nichts verloren, und du kannst es später jederzeit aus der Liste der Menüzeilen ergänzen.",
     "segment_customize": "Anpassen",
-    "help_customize": "Der Reiter «Anpassen» blendet Felder in den Formularen ein oder aus, für alle, die diese App benutzen. Ausblenden löscht keine Angaben. «Standard wiederherstellen» setzt eine Gruppe auf die Vorgabe zurück. Die Werte der Listen änderst du im verlinkten Editor."
+    "help_customize": "Der Reiter «Anpassen» blendet Felder in den Formularen ein oder aus, für alle, die diese App benutzen. Ausblenden löscht keine Angaben. «Standard wiederherstellen» setzt eine Gruppe auf die Vorgabe zurück. Die Werte der Listen änderst du im verlinkten Editor.",
+    "hidden_groups_title": "Chats für alle",
+    "hidden_all_label": "Vereins-Chat",
+    "hidden_all_hint": "Ein Chat für alle Mitglieder des Vereins.",
+    "hidden_all_name": "Alle Mitglieder",
+    "hidden_support_label": "Support",
+    "hidden_support_hint": "Ein Raum, in dem dich alle mit Fragen erreichen.",
+    "hidden_support_name": "Support"
   },
   "plan": {
     "block_disabled": "wird ausgeschaltet — die Menüzeilen bleiben bestehen und werden nur ausgeblendet, die Daten bleiben unverändert",

@@ -1,11 +1,15 @@
-import { computed, inject } from '@angular/core';
-import { signalStore, withComputed, withProps } from '@ngrx/signals';
+import { computed, inject, Injector } from '@angular/core';
+import { signalStore, withComputed, withMethods, withProps } from '@ngrx/signals';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, map, of, switchMap, type Observable } from 'rxjs';
+import { catchError, firstValueFrom, map, of, switchMap, type Observable } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
-import type { FeatureRolloutModel } from '@okr/shared-models';
+import { I18nService } from '@okr/shared-i18n';
+import { hiddenGroupKey, type HiddenGroupKind } from '@okr/shared-util-core';
+import { FirestoreService } from '@okr/shared-data-access';
+import { GroupCollection, type FeatureRolloutModel, type GroupModel } from '@okr/shared-models';
 import { FeatureRolloutService } from '@okr/tenant-data-access';
-import { FEATURE_BLOCKS, effectiveFeatures, hiddenKeySet } from '@okr/tenant-util';
+import { FEATURE_BLOCKS, FEATURE_PICKER_I18N_KEYS, effectiveFeatures, hiddenKeySet } from '@okr/tenant-util';
+import { newHiddenGroup } from './feature-picker.util';
 
 interface RolloutRead { uid: string; rollouts: FeatureRolloutModel[]; }
 
@@ -144,5 +148,32 @@ export const FeatureStore = signalStore(
      * hiding a row the tenant never opted out of.
      */
     hiddenMenuKeys: computed(() => hiddenKeySet(store._appStore.appConfig()?.hiddenMenuKeys)),
+  })),
+  withProps(() => ({ _injector: inject(Injector) })),
+  withMethods(store => ({
+    /**
+     * Switch one of the tenant's reserved hidden groups (`<tenant>_all`, `<tenant>_support`) on or off.
+     * On: create it, or un-archive the archived one. Off: archive it (the chat lifecycle then unassigns the
+     * room). Never deletes. Reads the document itself, archived ones
+     * included: `AppStore`'s group list filters `isArchived == false` out, so an archived group is invisible there.
+     */
+    async setHiddenGroup(kind: HiddenGroupKind, enabled: boolean): Promise<void> {
+      // Resolved on demand, not at construction: this store is in every app's eager bundle and in the guard's
+      // tests, and only the admin card ever switches a hidden group.
+      const { GroupService } = await import('@okr/subject-group-data-access');
+      const groupService = store._injector.get(GroupService);
+      const firestoreService = store._injector.get(FirestoreService);
+      const tenantId = store._appStore.tenantId();
+      const user = store._appStore.currentUser();
+      const key = hiddenGroupKey(tenantId, kind);
+      const existing = await firstValueFrom(firestoreService.readTenantModel<GroupModel>(GroupCollection, key, tenantId, true));
+      if (existing) {
+        if (existing.isArchived === !enabled) return;
+        await groupService.update({ ...existing, isArchived: !enabled }, user);
+      } else if (enabled) {
+        const name = await store._injector.get(I18nService).translateOnce(FEATURE_PICKER_I18N_KEYS[`hidden_${kind}_name`]);
+        await groupService.create(newHiddenGroup(tenantId, kind, name), user);
+      }
+    },
   })),
 );
