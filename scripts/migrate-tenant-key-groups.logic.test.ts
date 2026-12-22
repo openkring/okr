@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  planTenantKeyGroupMigration, roomsNamedExactly,
+  planTenantKeyGroupMigration, relLogEntry, roomsNamedExactly,
   type MigrationInput, type Step,
 } from './migrate-tenant-key-groups.logic';
 
@@ -48,6 +48,7 @@ test('scs: creates scs_all with the old room and postPolicy privileged, no calen
   assert.deepEqual(create.doc['tenants'], ['scs']);
   assert.equal(ofKind(steps, 'setCalendarOwner').length, 0);
   assert.deepEqual(ofKind(steps, 'endMembership').map(s => [s.membershipKey, s.dateOfExit]), [['m1', TODAY]]);
+  assert.equal(ofKind(steps, 'endMembership')[0].relIsLast, true);
 });
 
 test('hidden group doc mirrors newHiddenGroup: chat only, registered, shared, tenant-scoped', () => {
@@ -188,4 +189,23 @@ test('roomsNamedExactly: only an exact name match counts (the resolveGroupRoom n
   ];
   assert.deepEqual(roomsNamedExactly(rooms, 'scs').map(r => r.room_id), ['!a']);
   assert.deepEqual(roomsNamedExactly(rooms, 'elab'), []);
+});
+
+test('relLogEntry matches getRelLogEntry: first entry, then appended', () => {
+  assert.equal(relLogEntry('20261222', 'X'), '20261222:X');
+  assert.equal(relLogEntry('20261222', 'X', '20200715:K->A'), '20200715:K->A,20261222:X');
+});
+
+test('endMembership carries relLog appended with the exit entry and relIsLast', () => {
+  const steps = planTenantKeyGroupMigration(input('elab', { memberships: [membership('a', 'pa', { relLog: '20200715:K' }), membership('b', 'pb')] }));
+  assert.deepEqual(ofKind(steps, 'endMembership').map(s => s.relLog), [`20200715:K,${TODAY}:X`, `${TODAY}:X`]);
+});
+
+test('existing <t>_all without a room: linked by updateHiddenGroup before the alias move; re-run is a no-op', () => {
+  const steps = planTenantKeyGroupMigration(input('scs', { hiddenGroup: { okey: 'scs_all', matrixRoomId: '', isArchived: false } }));
+  assert.deepEqual(kinds(steps).filter(k => k !== 'report'), ['updateHiddenGroup', 'moveAlias', 'unlinkOldGroup', 'archiveGroup']);
+  assert.deepEqual(ofKind(steps, 'updateHiddenGroup')[0], { kind: 'updateHiddenGroup', groupKey: 'scs_all', matrixRoomId: '!room:' + HOST, hasChat: true });
+  assert.equal(ofKind(steps, 'createHiddenGroup').length, 0);
+  const again = planTenantKeyGroupMigration(migrated('scs'));
+  assert.deepEqual([...new Set(kinds(again))].filter(k => k !== 'report'), []);
 });

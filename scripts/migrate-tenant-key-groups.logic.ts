@@ -51,7 +51,7 @@ export interface MigrationInput {
   roomName?: string;
   calendars: { okey: string; owner: string }[];
   /** Person memberships of the old group (orgKey == tenant, orgModelType 'group'). */
-  memberships: { okey: string; memberKey: string; dateOfExit?: string; isArchived?: boolean }[];
+  memberships: { okey: string; memberKey: string; dateOfExit?: string; isArchived?: boolean; relLog?: string }[];
   pages: { okey: string }[];
   sections: { okey: string; name?: string }[];
   menuItems: { okey: string; name?: string; url?: string }[];
@@ -62,10 +62,11 @@ export type ReportLevel = 'info' | 'check' | 'blocker';
 
 export type Step =
   | { kind: 'createHiddenGroup'; groupKey: string; doc: Record<string, unknown> }
+  | { kind: 'updateHiddenGroup'; groupKey: string; matrixRoomId: string; hasChat: true }
   | { kind: 'moveAlias'; roomId: string; add?: string; remove?: string }
   | { kind: 'unlinkOldGroup'; groupKey: string }
   | { kind: 'setCalendarOwner'; calendarKey: string; owner: string }
-  | { kind: 'endMembership'; membershipKey: string; memberKey: string; dateOfExit: string }
+  | { kind: 'endMembership'; membershipKey: string; memberKey: string; dateOfExit: string; relLog: string; relIsLast: true }
   | { kind: 'archiveGroup'; groupKey: string }
   | { kind: 'report'; level: ReportLevel; text: string };
 
@@ -90,6 +91,12 @@ function hiddenGroupDoc(tenantId: string, name: string, matrixRoomId: string, ol
     sourceGroupKeys: [], joinMode: 'optOut', allowReplyAll: false, newsletterScope: 'tenant', hasNewsletter: false,
     tenants: [tenantId], isArchived: false, index: '',
   };
+}
+
+/** Same format as `getRelLogEntry` (libs/relationship/membership/util): `<date>:<category>` appended to the prior log. */
+export function relLogEntry(date: string, category: string, priorRelLog?: string): string {
+  const entry = `${date}:${category}`;
+  return priorRelLog ? `${priorRelLog},${entry}` : entry;
 }
 
 const report = (level: ReportLevel, text: string): Step => ({ kind: 'report', level, text });
@@ -154,6 +161,12 @@ export function planTenantKeyGroupMigration(input: MigrationInput): Step[] {
     steps.push({ kind: 'createHiddenGroup', groupKey: allKey, doc: hiddenGroupDoc(tenantId, orgGroup?.name?.trim() || allKey, room, orgGroup) });
   }
 
+  // `<t>_all` exists without the room (the club-chat switch was turned on before the migration): link it,
+  // or the unlink step below would leave the room attached to no group.
+  if (hiddenGroup && !newRoom && oldRoom) {
+    steps.push({ kind: 'updateHiddenGroup', groupKey: allKey, matrixRoomId: oldRoom, hasChat: true });
+  }
+
   if (room) {
     const newAlias = groupAlias(allKey, serverName);
     const oldAlias = groupAlias(oldKey, serverName);
@@ -175,7 +188,8 @@ export function planTenantKeyGroupMigration(input: MigrationInput): Step[] {
   for (const m of input.memberships) {
     const exit = m.dateOfExit ?? '';
     const active = !m.isArchived && (exit === '' || exit > today);
-    if (active) steps.push({ kind: 'endMembership', membershipKey: m.okey, memberKey: m.memberKey, dateOfExit: today });
+    if (active) steps.push({ kind: 'endMembership', membershipKey: m.okey, memberKey: m.memberKey, dateOfExit: today, relLog: relLogEntry(today, 'X', m.relLog), relIsLast: true });
+    // mirrors MembershipService.endMembershipByDate
   }
 
   if (orgGroup && !orgGroup.isArchived) steps.push({ kind: 'archiveGroup', groupKey: oldKey });

@@ -8,7 +8,8 @@
  * migrate-tenant-key-groups.logic.ts; this file only reads, prints the plan and applies it.
  *
  * ORDER PER TENANT (do not reorder — the plan pins it):
- *   1. create group `<t>_all` carrying the old group's `matrixRoomId`
+ *   1. create group `<t>_all` carrying the old group's `matrixRoomId` (or, when `<t>_all` already exists without a
+ *      room, link it: partial update of `matrixRoomId` + `hasChat`)
  *   2. move the alias: add `#group_<t>_all:<host>`, then delete `#group_<t>:<host>`
  *   3. unlink the old group: `matrixRoomId: ''`, `hasChat: false`
  *      (+ calendars owned by `group.<t>` move to `org.<t>`)
@@ -67,7 +68,8 @@ if (!tenantId) {
 
 const HOMESERVER = process.env.MATRIX_HOMESERVER || 'https://matrix.bkchat.etke.host';
 const SERVER_NAME = new URL(HOMESERVER).hostname.replace('matrix.', '');
-const TODAY = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+// local (Europe/Zurich) calendar day, as the app's StoreDate
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date()).replaceAll('-', '');
 
 const token = execFileSync('gcloud',
   ['secrets', 'versions', 'access', 'latest', '--secret=MATRIX_ADMIN_TOKEN', '--project=bkaiser-org'],
@@ -135,7 +137,7 @@ const plan = planTenantKeyGroupMigration({
   supportGroup: supportGroup && { okey: supportGroup.okey, name: supportGroup.name },
   aliases, roomName,
   calendars: [...calendarDocs.values()].map(c => ({ okey: c.okey, owner: c.owner ?? '' })),
-  memberships: membershipSnap.docs.map(d => ({ okey: d.id, memberKey: d.data().memberKey, dateOfExit: d.data().dateOfExit, isArchived: d.data().isArchived })),
+  memberships: membershipSnap.docs.map(d => ({ okey: d.id, memberKey: d.data().memberKey, dateOfExit: d.data().dateOfExit, isArchived: d.data().isArchived, relLog: d.data().relLog })),
   pages, sections, menuItems, albumSections,
 });
 
@@ -143,10 +145,11 @@ const plan = planTenantKeyGroupMigration({
 const describe = (s) => {
   switch (s.kind) {
     case 'createHiddenGroup': return `1. create group ${s.groupKey} «${s.doc.name}» (room ${s.doc.matrixRoomId || 'none'}, postPolicy ${s.doc.postPolicy}, notifyType ${s.doc.notifyType})`;
+    case 'updateHiddenGroup': return `1. link existing group ${s.groupKey} to room ${s.matrixRoomId} (matrixRoomId, hasChat true)`;
     case 'moveAlias': return `2. alias on ${s.roomId}: ${s.add ? `add ${s.add}` : 'new alias already set'}${s.remove ? `, delete ${s.remove}` : ''}`;
     case 'unlinkOldGroup': return `3. unlink group ${s.groupKey}: matrixRoomId '', hasChat false`;
     case 'setCalendarOwner': return `3. calendar ${s.calendarKey}: owner → ${s.owner}`;
-    case 'endMembership': return `4. end membership ${s.membershipKey} (person ${s.memberKey}), dateOfExit ${s.dateOfExit}`;
+    case 'endMembership': return `4. end membership ${s.membershipKey} (person ${s.memberKey}), dateOfExit ${s.dateOfExit}, relLog +${s.dateOfExit}:X, relIsLast true`;
     case 'archiveGroup': return `5. archive group ${s.groupKey} (isArchived true; the document is kept)`;
     case 'report': return `   [${s.level}] ${s.text}`;
   }
@@ -203,6 +206,9 @@ for (const s of writes) {
     case 'createHiddenGroup':
       await db.collection('groups').doc(s.groupKey).create(s.doc); // fails when it exists: never overwrite
       break;
+    case 'updateHiddenGroup':
+      await db.collection('groups').doc(s.groupKey).update({ matrixRoomId: s.matrixRoomId, hasChat: s.hasChat });
+      break;
     case 'moveAlias':
       if (s.add) await matrix(aliasPath(s.add), { method: 'PUT', body: JSON.stringify({ room_id: s.roomId }) });
       if (s.remove) {
@@ -217,7 +223,7 @@ for (const s of writes) {
       await db.collection('calendars').doc(s.calendarKey).update({ owner: s.owner });
       break;
     case 'endMembership':
-      await db.collection('memberships').doc(s.membershipKey).update({ dateOfExit: s.dateOfExit });
+      await db.collection('memberships').doc(s.membershipKey).update({ dateOfExit: s.dateOfExit, relLog: s.relLog, relIsLast: s.relIsLast });
       break;
     case 'archiveGroup': {
       // chatCleanup reads after?.matrixRoomId || before?.matrixRoomId: a room id still on the group would
