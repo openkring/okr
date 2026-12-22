@@ -107,7 +107,7 @@ module.exports = [
             { sourceTag: 'type:util', onlyDependOnLibsWithTags: ['type:util', 'type:model', 'type:constants', 'type:config'] },
             { sourceTag: 'type:model', onlyDependOnLibsWithTags: ['type:constants'] },
             { sourceTag: 'type:constants', onlyDependOnLibsWithTags: [] },
-            { sourceTag: 'type:config', onlyDependOnLibsWithTags: [] },
+            { sourceTag: 'type:config', onlyDependOnLibsWithTags: ['type:model', 'type:util', 'type:constants'] },
             { sourceTag: 'type:api', onlyDependOnLibsWithTags: ['type:util', 'type:model', 'type:constants', 'platform:node'] },
 
             // Scope-based domain enforcement. Only the scopes listed here are constrained at

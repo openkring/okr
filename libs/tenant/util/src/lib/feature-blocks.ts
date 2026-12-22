@@ -2101,8 +2101,8 @@ const pdfTemplate: FeatureBlock = {
  * `activity`, which is the settled "no edge" case (same as `finance` and `chat`).
  *
  * NOT declared although they ARE real runtime imports — `avatar` and `cms`:
- * `document.store.ts` and `image-select.modal.ts` inject `UploadService`
- * (`@okr/avatar-data-access`), `document.util.ts` uses `readAsFile` (`@okr/avatar-util`),
+ * `document.store.ts` injects `UploadService`
+ * (`@okr/avatar-data-access`),
  * and `document-list.ts` renders `Menu` (`@okr/cms-menu-feature`). Both targets are
  * `core: true`, i.e. unconditionally effective for every tenant, and NO block in this
  * catalogue declares a core dependency (no core block names a non-core dependency either, except the
