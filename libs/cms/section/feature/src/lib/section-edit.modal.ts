@@ -17,7 +17,6 @@ import { ResponsibilityService } from '@okr/relationship-responsibility-data-acc
 import { FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
 import { isPreviewEditorType, journalSectionResult, opensJournalCanvas, SECTION_I18N_KEYS, SECTION_ICON_PICKER, SectionI18n, withImageStyleDefaults, withLegacyEmergency } from '@okr/cms-section-util';
 
-import { provideImageSourcePicker } from '@okr/content-image-picker-feature';
 
 import { ButtonEditor } from './button-editor';
 import { HeroEditor } from './hero-editor';
@@ -56,7 +55,7 @@ import { AppStore } from '@okr/shared-feature';
       ButtonEditor, DeferError, Spinner, JournalArticleEditor, HeroEditor, LinkedSectionNote, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, ImageMapEditor, VideoEditor,
       IonContent
     ],
-    providers: [SectionStore, { provide: SECTION_ICON_PICKER, useClass: CmsSectionIconPicker }, provideImageSourcePicker()],
+    providers: [SectionStore, { provide: SECTION_ICON_PICKER, useClass: CmsSectionIconPicker }],
     template: `
       <okr-header [i18n]="{ title: headerTitle() }" [isModal]="true" />
       @if(formDirty() && formValid() && formData()) {

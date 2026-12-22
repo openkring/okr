@@ -9,7 +9,7 @@ import {
 
 import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 
-import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl, STORAGE } from '@okr/shared-config';
+import { ENV, FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, resolveImageUrl, STORAGE } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { ErrorNote, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
@@ -17,7 +17,6 @@ import { createActionSheetButton, createActionSheetOptions, downloadToBrowser } 
 import { fileSizeUnit, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toImgixImageUrl, toStoragePath } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { IMAGE_SOURCE_PICKER } from '@okr/content-image-picker-util';
 import { getImageErrors, ImageDetails, ImageUploadTarget, SECTION_IMAGE_PICKER, SectionErrors, SectionI18n, SectionImagePicker, uniqueFileName } from '@okr/cms-section-util';
 
 import { ImageEditModal } from './image-edit.modal';
@@ -148,8 +147,8 @@ export class ImagesConfiguration {
    * (spec 1.154). Absent in the CMS, which keeps today's upload to the public bucket unchanged.
    */
   protected readonly picker = inject(SECTION_IMAGE_PICKER, { optional: true });
-  /** Upload · Galerie · Aus dem Album (spec 1.200); provided by the section editor, absent elsewhere (plain upload). */
-  private readonly sourcePicker = inject(IMAGE_SOURCE_PICKER, { optional: true });
+  /** Hochladen · Galerie · Kamera · Aus dem Album (spec 1.238); provided at the app root, absent elsewhere (plain upload). */
+  private readonly sourcePicker = inject(FILE_SOURCE_PICKER, { optional: true });
 
   // inputs
   public images = model.required<ImageConfig[]>();
@@ -268,9 +267,12 @@ export class ImagesConfiguration {
     }
     if (!this.uploads()) return;
     if (this.sourcePicker) {
-      const result = await this.sourcePicker.pick({ multiple: this.multiple(), audience: this.audience(), mimeTypes: this.mimeTypes() });
+      const result = await this.sourcePicker.pick({
+        preset: 'image', multiple: this.multiple(), max: this.freeSlots(), audience: this.audience(), mimeTypes: this.mimeTypes(),
+      });
       if (result.kind === 'files') await this.uploadAndAdd(result.files);
       else if (result.kind === 'images') this.addReferences(result.images);
+      // 'documents' cannot come out of the image preset
       return;
     }
     // a single slot (the hero's cover or logo) takes one file, and that file replaces the image
@@ -279,6 +281,13 @@ export class ImagesConfiguration {
       ? await this.uploadService.pickMultipleFiles(accept)
       : [await this.uploadService.pickFile(accept)].filter((f): f is File => !!f);
     await this.uploadAndAdd(files);
+  }
+
+  /** how many images the picker may still return: unset without `max`, for a single slot and for a host target (it manages its own list) */
+  private freeSlots(): number | undefined {
+    const max = this.max();
+    if (max === undefined || !this.multiple() || this.uploadTarget()) return undefined;
+    return Math.max(0, max - this.images().length);
   }
 
   /** album images are ready references (no upload): one replaces the list, several are appended — never beyond `max` */

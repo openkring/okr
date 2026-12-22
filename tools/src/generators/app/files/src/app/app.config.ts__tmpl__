@@ -16,6 +16,7 @@ import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
 import { provideVideoRinging } from '@okr/video-feature';
 import { provideSchieberInvites } from '@okr/games-schieber-invites';
 import { provideKringDogInvites } from '@okr/games-kringdog-invites';
+import { provideFileSourcePicker } from '@okr/content-image-picker-feature';
 import { environment } from '../environments/environment';
 
 import { appRoutes } from './app.routes';
@@ -180,5 +181,9 @@ export const appConfig: ApplicationConfig = {
     provideVideoRinging(),
     provideSchieberInvites(),
     provideKringDogInvites(),
+
+    // One file-source picker for every image/file selection (spec 1.238): Hochladen · Galerie · Kamera · Aus dem Album.
+    // Hosts inject FILE_SOURCE_PICKER optionally; without this provider they fall back to the plain file dialog.
+    provideFileSourcePicker(),
   ],
 };

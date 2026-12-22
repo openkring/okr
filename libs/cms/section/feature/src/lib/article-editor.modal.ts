@@ -4,7 +4,6 @@ import { AlertController, IonButton, IonContent, IonIcon, IonModalToken, IonSpin
 import { ArticleEditorSurface, changeSection, restore, topOverlay, uploadInto } from '@okr/cms-article-feature';
 import { ArticleBlocksGate, ArticleSaveService, type ArticleSaveResult } from '@okr/cms-section-data-access';
 import { ArticlePanel, LinkedSectionNote } from '@okr/cms-section-ui';
-import { provideImageSourcePicker } from '@okr/content-image-picker-feature';
 import { imageAudienceOf } from '@okr/shared-util-core';
 import {
   ARTICLE_EDITOR_I18N_KEYS, ARTICLE_PROFILE, SECTION_I18N_KEYS, articleImageChoices, articleOwnErrors, articleSectionValidations, blockIdsWithErrors,
@@ -36,7 +35,6 @@ const CLOSE_AGAIN_MS = 300;
     ArticleEditorSurface, ArticlePanel, ChangeConfirmation, LinkedSectionNote, Header, SvgIconPipe,
     IonButton, IonContent, IonIcon, IonSpinner,
   ],
-  providers: [provideImageSourcePicker()],
   styles: [`
     .running { flex: none; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
     .running ion-spinner { width: 20px; height: 20px; }

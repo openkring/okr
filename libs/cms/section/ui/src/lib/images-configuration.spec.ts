@@ -3,19 +3,18 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActionSheetController, ModalController, ToastController } from '@ionic/angular';
 
-import { ENV, IMAGE_REF_RESOLVER, STORAGE } from '@okr/shared-config';
+import { ENV, FILE_SOURCE_PICKER, FileSourcePicker, FileSourceResult, IMAGE_REF_RESOLVER, STORAGE } from '@okr/shared-config';
 import { ImageConfig, ImageType } from '@okr/shared-models';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { UploadService } from '@okr/avatar-data-access';
-import { ImageSourcePicker, ImageSourceResult, IMAGE_SOURCE_PICKER } from '@okr/content-image-picker-util';
 import { SECTION_IMAGE_PICKER, SectionImagePicker } from '@okr/cms-section-util';
 
 import { ImagesConfiguration } from './images-configuration';
 
 const img = (url: string): ImageConfig => ({ label: url, type: ImageType.Image, url, actionUrl: '', altText: '', overlay: '' });
 
-function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: SectionImagePicker; existing?: ImageConfig[]; resolve?: (url: string) => string; variant?: 'list' | 'single'; max?: number }) {
-  const pick = vi.fn<ImageSourcePicker['pick']>().mockResolvedValue(opts.result ?? { kind: 'none' });
+function setup(opts: { result?: FileSourceResult; multiple: boolean; journal?: SectionImagePicker; existing?: ImageConfig[]; resolve?: (url: string) => string; variant?: 'list' | 'single'; max?: number }) {
+  const pick = vi.fn<FileSourcePicker['pick']>().mockResolvedValue(opts.result ?? { kind: 'none' });
   const uploadService = {
     pickFile: vi.fn(), pickMultipleFiles: vi.fn(),
     uploadFiles: vi.fn(async (entries: { fullPath: string }[]) => entries.map(e => `https://dl/${e.fullPath}`)),
@@ -32,7 +31,7 @@ function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: 
     { provide: ModalController, useValue: modalController },
     { provide: ToastController, useValue: {} },
     { provide: ActionSheetController, useValue: actionSheetController },
-    { provide: IMAGE_SOURCE_PICKER, useValue: { pick } },
+    { provide: FILE_SOURCE_PICKER, useValue: { pick } },
   ];
   if (opts.journal) providers.push({ provide: SECTION_IMAGE_PICKER, useValue: opts.journal });
   TestBed.configureTestingModule({ providers: providers as never[] });
@@ -55,7 +54,7 @@ describe('ImagesConfiguration image source', () => {
   it('single slot: an album result keeps only the first and replaces the list', async () => {
     const { cmp, pick } = setup({ result: { kind: 'images', images: two }, multiple: false, existing: [img('old')] });
     await cmp.addImages();
-    expect(pick).toHaveBeenCalledWith({ multiple: false, audience: 'members', mimeTypes: IMAGE_MIMETYPES });
+    expect(pick).toHaveBeenCalledWith({ preset: 'image', multiple: false, max: undefined, audience: 'members', mimeTypes: IMAGE_MIMETYPES });
     expect(cmp.images().map(i => i.url)).toEqual(['avatar:person.a']);
   });
 
@@ -96,6 +95,19 @@ describe('ImagesConfiguration image source', () => {
     await cmp.addImages();
     expect(uploadService.uploadFiles.mock.calls[0][0]).toHaveLength(2);
     expect(cmp.images().map(i => i.url)).toEqual(['old', 'tenant/x/a.jpg', 'tenant/x/b.jpg']);
+  });
+
+  it('max: the picker is asked for the free slots only', async () => {
+    const { cmp, pick } = setup({ result: { kind: 'none' }, multiple: true, existing: [img('old')], max: 3 });
+    await cmp.addImages();
+    expect(pick).toHaveBeenCalledWith(expect.objectContaining({ preset: 'image', multiple: true, max: 2 }));
+  });
+
+  it('documents are not images: the list stays unchanged', async () => {
+    const { cmp, uploadService } = setup({ result: { kind: 'documents', documents: [] }, multiple: true, existing: [img('old')] });
+    await cmp.addImages();
+    expect(cmp.images().map(i => i.url)).toEqual(['old']);
+    expect(uploadService.uploadFiles).not.toHaveBeenCalled();
   });
 
   it('max: a full list uploads nothing', async () => {

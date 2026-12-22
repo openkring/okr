@@ -135,4 +135,13 @@ describe('app generator', () => {
     const html = tree.read('apps/acme-app/src/index.html', 'utf-8') ?? '';
     expect(html.toLowerCase()).toContain(`<meta name="theme-color" content="${secondary}" />`);
   });
+
+  // Every image or file selection injects FILE_SOURCE_PICKER (spec 1.238). Provided only in a modal,
+  // a host outside it silently falls back to the plain file dialog, so the root must provide it.
+  it('provides the file-source picker at the root', async () => {
+    await appGenerator(tree, { tenantId: 'acme', appName: 'Acme' });
+    const config = tree.read('apps/acme-app/src/app/app.config.ts', 'utf-8') ?? '';
+    expect(config).toContain("import { provideFileSourcePicker } from '@okr/content-image-picker-feature';");
+    expect(config).toContain('provideFileSourcePicker(),');
+  });
 });
