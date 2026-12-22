@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { mockCollection, mockError } from '@okr/shared-feature/testing';
 import { ChatStatusService, FirestoreService } from '@okr/shared-data-access';
-import { ChatBlockedError } from '@okr/shared-models';
+import { ChatBlockedError, ImageActionType } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
 import { UploadService } from '@okr/avatar-data-access';
 import { FILE_SOURCE_PICKER } from '@okr/shared-config';
@@ -354,13 +354,14 @@ describe('SectionStore.edit of an article (1.175)', () => {
     const uploadService = { pickFile: vi.fn(), uploadFile: vi.fn() };
     const sectionService = sectionServiceMock();
     const store = makeStore(sectionService, { filePicker, uploadService });
-    const section = article({ properties: { images: [] } }) as never as { properties: { images: unknown[] } };
+    const section = article({ properties: { images: [], imageStyle: { action: ImageActionType.Download } } }) as never as { properties: { images: unknown[]; imageStyle: { action: ImageActionType } } };
     await store.uploadImage(section as never);
     expect(filePicker.pick).toHaveBeenCalledWith({ preset: 'image', multiple: false });
     expect(uploadService.pickFile).not.toHaveBeenCalled();
     expect(uploadService.uploadFile).not.toHaveBeenCalled();
     expect(sectionService.update).toHaveBeenCalledTimes(1);
     expect(section.properties.images).toEqual([ref]);
+    expect(section.properties.imageStyle.action).toBe(ImageActionType.OpenSlider);
   });
 
   it('uploadImage with a picker: files are uploaded as before; nothing picked changes nothing', async () => {

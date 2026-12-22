@@ -413,6 +413,10 @@ export const _SectionStore = signalStore(
             const picked = result.images[0];
             if (!picked) return;
             section.properties.images = [...(section.properties.images ?? []), picked];
+            // a reference has no file to download: a download action left by an earlier upload falls back to the default
+            if (section.properties.imageStyle?.action === ImageActionType.Download) {
+              section.properties.imageStyle = { ...section.properties.imageStyle, action: ImageActionType.OpenSlider };
+            }
             store.clearError();
             try {
               await store.sectionService.update(section, store.currentUser());

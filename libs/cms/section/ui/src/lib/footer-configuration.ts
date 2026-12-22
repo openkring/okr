@@ -12,7 +12,7 @@ import {
 } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, ImgDirective, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { confirm, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
-import { fill, IMGIX_THUMBNAIL_PARAMS, sanitizeFileName } from '@okr/shared-util-core';
+import { fill, IMGIX_THUMBNAIL_PARAMS, parseImageRef, sanitizeFileName } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import {
@@ -515,9 +515,11 @@ export class FooterConfiguration {
     if (this.sourcePicker) {
       const result = await this.sourcePicker.pick({ preset: 'image', multiple: false });
       if (result.kind === 'images') {
-        // an album image is a ready reference (avatar:/icon: or a stored path): kept as it is, nothing is uploaded
+        // an album pick is a stored path (kept, nothing uploaded); the footer renderers cannot resolve avatar:/icon: references
+        // (they would build a broken imgix url), so those are ignored and the item stays unchanged
         const picked = result.images[0];
-        if (picked) this.patchItem(column, index, { image: picked.url, label: current?.label || picked.label || picked.altText || '' });
+        const kind = picked ? parseImageRef(picked.url).kind : undefined;
+        if (picked && (kind === 'path' || kind === 'http')) this.patchItem(column, index, { image: picked.url, label: current?.label || picked.label || picked.altText || '' });
         return;
       }
       file = result.kind === 'files' ? result.files[0] : undefined;
