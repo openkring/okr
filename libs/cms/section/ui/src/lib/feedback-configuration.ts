@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonRow } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCardHeader, IonCardTitle } from '@ionic/angular';
 
 import { SECTION_FEEDBACK_DEFAULT, SectionFeedback } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n } from '@okr/shared-ui';
@@ -13,8 +13,13 @@ import { SectionI18n } from '@okr/cms-section-util';
 @Component({
   selector: 'okr-feedback-config',
   standalone: true,
-  imports: [Checkbox, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonGrid, IonRow, IonCol],
-  styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
+  imports: [Checkbox, IonCard, IonCardHeader, IonCardTitle, IonCardContent],
+  // the columns follow the space the card has, not the viewport: in the narrow side panel of the canvas editors a
+  // viewport breakpoint would still pick two columns and wrap the labels in the middle of a word
+  styles: [`
+    @media (width <= 600px) { ion-card { margin: 5px;} }
+    .toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(14rem, calc(50% - 16px)), 1fr)); gap: 0 16px; margin-top: 8px; }
+  `],
   template: `
     <ion-card>
       <ion-card-header>
@@ -22,24 +27,14 @@ import { SectionI18n } from '@okr/cms-section-util';
       </ion-card-header>
       <ion-card-content>
         <small>{{ i18n().feedback_helper() }}</small>
-        <ion-grid>
-          <ion-row>
-            <ion-col size="12" size-md="6">
-              <okr-checkbox [i18n]="commentsI18n()" [checked]="value().comments" (checkedChange)="onChange('comments', $event)" [readOnly]="readOnly()" />
-            </ion-col>
-            <ion-col size="12" size-md="6">
-              <okr-checkbox [i18n]="reactionsI18n()" [checked]="value().reactions" (checkedChange)="onChange('reactions', $event)" [readOnly]="readOnly()" />
-            </ion-col>
-            @if (showImages()) {
-              <ion-col size="12" size-md="6">
-                <okr-checkbox [i18n]="imageCommentsI18n()" [checked]="value().imageComments" (checkedChange)="onChange('imageComments', $event)" [readOnly]="readOnly()" />
-              </ion-col>
-              <ion-col size="12" size-md="6">
-                <okr-checkbox [i18n]="imageReactionsI18n()" [checked]="value().imageReactions" (checkedChange)="onChange('imageReactions', $event)" [readOnly]="readOnly()" />
-              </ion-col>
-            }
-          </ion-row>
-        </ion-grid>
+        <div class="toggles">
+          <okr-checkbox [i18n]="commentsI18n()" [checked]="value().comments" (checkedChange)="onChange('comments', $event)" [readOnly]="readOnly()" />
+          <okr-checkbox [i18n]="reactionsI18n()" [checked]="value().reactions" (checkedChange)="onChange('reactions', $event)" [readOnly]="readOnly()" />
+          @if (showImages()) {
+            <okr-checkbox [i18n]="imageCommentsI18n()" [checked]="value().imageComments" (checkedChange)="onChange('imageComments', $event)" [readOnly]="readOnly()" />
+            <okr-checkbox [i18n]="imageReactionsI18n()" [checked]="value().imageReactions" (checkedChange)="onChange('imageReactions', $event)" [readOnly]="readOnly()" />
+          }
+        </div>
       </ion-card-content>
     </ion-card>
   `
