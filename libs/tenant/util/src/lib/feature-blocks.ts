@@ -2353,6 +2353,8 @@ const chat: FeatureBlock = {
     // Live root child of BOTH `main_scs` and `main_test` (not nested under any submenu), on
     // all 16 tenants — mirrored as a top-level `navigate` spec accordingly.
     { key: 'chat', name: 'chat', url: '/private/chat/contextMenuChat', action: 'navigate', roleNeeded: 'registered', icon: 'chatbubbles', label: '@item.chat' },
+    // Opens the tenant's hidden club-chat group `<tenant>_all` (2.174). `@TID@` is the app tenant; the room is created on first open.
+    { key: 'chat-club', name: 'chat-club', url: '/private/chat/contextMenuChat?selectedRoom=@TID@_all', action: 'navigate', roleNeeded: 'registered', icon: 'chatbubbles', label: '@item.chatClub' },
     // Not named `c-…`; see the long note above for why the wrapper-coverage test structurally
     // cannot reach this one and why it must be catalogued regardless. CO-DECLARED, verbatim,
     // on the `subject` block as well (the group view's "Chat" segment hoists this key) — the

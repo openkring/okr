@@ -38,6 +38,7 @@
   "connecting": "conectando...",
   "noRoomsError": "No hay salas de chat disponibles. Crea una sala o únete a una para empezar.",
   "roomAccessDenied": "Este chat está reservado a los miembros del grupo. Habla con una administradora del grupo si quieres participar.",
+  "noClubChat": "Este club no tiene un chat del club.",
   "createTestRoom": "Crear sala de prueba",
   "typeMessage": "Escribir un mensaje...",
   "recordAudio": "Grabar mensaje de voz",

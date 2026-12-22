@@ -35,6 +35,7 @@ export const MATRIX_CHAT_I18N_KEYS = {
   connecting:                PFX + 'connecting',
   noRoomsError:              PFX + 'noRoomsError',
   roomAccessDenied:          PFX + 'roomAccessDenied',
+  noClubChat:                PFX + 'noClubChat',
   createTestRoom:            PFX + 'createTestRoom',
   type_message:              PFX + 'typeMessage',
   record_audio:              PFX + 'recordAudio',

@@ -413,3 +413,13 @@ describe('FEATURE_BLOCKS newsletter block (1.213)', () => {
     ]);
   });
 });
+
+describe('chat block club-chat row (2.174)', () => {
+  it('declares chat-club, opening the tenant hidden group <tenant>_all', () => {
+    const row = FEATURE_BLOCKS.find(b => b.id === 'chat')?.menu.find(m => m.name === 'chat-club');
+    expect(row).toMatchObject({
+      key: 'chat-club', action: 'navigate', roleNeeded: 'registered', label: '@item.chatClub',
+      url: '/private/chat/contextMenuChat?selectedRoom=@TID@_all',
+    });
+  });
+});

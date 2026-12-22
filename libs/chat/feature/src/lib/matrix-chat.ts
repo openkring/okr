@@ -6,7 +6,7 @@ import { captureMessage } from '@sentry/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ImageLightboxModal, LightboxImage, showVideoView, Spinner } from '@okr/shared-ui';
-import { debugMessage, fileSizeUnit, fill, hasRole, isChatBlockedError, isKioskOnly, warn } from '@okr/shared-util-core';
+import { debugMessage, fileSizeUnit, fill, hasRole, isChatBlockedError, isHiddenGroupKey, isKioskOnly, warn } from '@okr/shared-util-core';
 import { AlertService, createActionSheetButton, createActionSheetOptions, downloadFile, isBrowser, isNativePlatform, navigateByUrl, saveFile } from '@okr/shared-util-angular';
 import { MatrixMessage, PersonModelName, RoleName } from '@okr/shared-models';
 
@@ -783,6 +783,8 @@ export class MatrixChat {
    * else a personkey was given and a direct chat to this person requested
    */
   public selectedRoom = input<string | undefined>();
+  /** The hidden group the «no club chat» toast was last shown for — one toast per deep link, not per re-run. */
+  private noClubChatToastFor: string | undefined;
   /** Deep link to one message of `selectedRoom`. The router sets unbound inputs to undefined = no jump. */
   public eventId = input<string | undefined>();
   public contextMenuName = input<string>('contextMenuChat');
@@ -1076,6 +1078,22 @@ export class MatrixChat {
         return;
       }
       this.pendingAskGroup.set(undefined);
+
+      // A hidden tenant group (`<tenant>_all`, 2.174) exists only where the tenant has it active:
+      // the catalogue row is shown everywhere, so without this the CF would be asked for a room
+      // of a group that does not exist. Decide only once the groups have loaded — an empty,
+      // still-loading list proves nothing.
+      const appStore = this.store.appStore;
+      if (isHiddenGroupKey(roomAlias, appStore.tenantId())) {
+        if (appStore.groupsResource.isLoading() || appStore.groupsResource.value() === undefined) return;
+        if (!appStore.allGroupsAndChats().some(g => g.okey === roomAlias && !g.isArchived)) {
+          if (this.noClubChatToastFor !== roomAlias) {
+            this.noClubChatToastFor = roomAlias;
+            void this.alertService.showToast(this.store.i18n.noClubChat());
+          }
+          return;
+        }
+      }
 
       // Otherwise it's a group alias / person key → request access via CF.
       const isReady = this.isGroupView()
