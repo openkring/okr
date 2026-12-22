@@ -1,0 +1,16 @@
+{
+  "create": {
+    "label": "Add presentation",
+    "conf": "The presentation was added.",
+    "error": "The presentation could not be added."
+  },
+  "update": {
+    "conf": "The presentation was changed.",
+    "error": "The presentation could not be changed."
+  },
+  "delete": {
+    "conf": "The presentation was deleted.",
+    "confirm": "Do you really want to delete the presentation ?",
+    "error": "The presentation could not be deleted."
+  }
+}

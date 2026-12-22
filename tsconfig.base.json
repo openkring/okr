@@ -264,6 +264,7 @@
       "@okr/instruments-feature": ["libs/instruments/feature/src/index.ts"],
       "@okr/instruments-ui": ["libs/instruments/ui/src/index.ts"],
       "@okr/instruments-util": ["libs/instruments/util/src/index.ts"],
+      "@okr/instruments-presentation-data-access": ["libs/instruments/presentation/data-access/src/index.ts"],
       "@okr/instruments-whiteboard-data-access": ["libs/instruments/whiteboard/data-access/src/index.ts"],
       "@okr/instruments-whiteboard-feature": ["libs/instruments/whiteboard/feature/src/index.ts"],
       "@okr/instruments-whiteboard-ui": ["libs/instruments/whiteboard/ui/src/index.ts"],

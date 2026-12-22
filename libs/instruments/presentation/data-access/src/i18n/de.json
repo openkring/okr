@@ -1,0 +1,16 @@
+{
+  "create": {
+    "label": "Präsentation hinzufügen",
+    "conf": "Die Präsentation wurde hinzugefügt.",
+    "error": "Die Präsentation konnte nicht hinzugefügt werden."
+  },
+  "update": {
+    "conf": "Die Präsentation wurde geändert.",
+    "error": "Die Präsentation konnte nicht geändert werden."
+  },
+  "delete": {
+    "conf": "Die Präsentation wurde gelöscht.",
+    "confirm": "Soll die Präsentation wirklich gelöscht werden ?",
+    "error": "Die Präsentation konnte nicht gelöscht werden."
+  }
+}
