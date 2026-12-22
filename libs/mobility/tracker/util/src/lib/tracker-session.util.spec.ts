@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { initialDetectState } from './track-detection.util';
 import type { LocalTrack } from './track-local.model';
 import {
-  accumulateDistance, alignSections, allThumbsUploaded, autoResumeAfterReload, hasNoPoints, needsThumbUpload, needsUpload, nextSections, nextSectionStartPoint, pendingUploadOwner, resumeDecision, sectionsAfterPause,
+  accumulateDistance, alignSections, allThumbsUploaded, autoResumeAfterReload, canUploadTrack, trackTenant, hasNoPoints, needsThumbUpload, needsUpload, nextSections, nextSectionStartPoint, pendingUploadOwner, resumeDecision, sectionsAfterPause,
   sessionDetectStep, startWarning, toTrackPoint, withThumbPaths,
 } from './tracker-session.util';
 
@@ -35,6 +35,20 @@ describe('autoResumeAfterReload', () => {
   it('not without a reload (a fresh app start)', () => expect(autoResumeAfterReload(track('r', 'recording'), false)).toBe(false));
   it('a paused track stays paused', () => expect(autoResumeAfterReload(track('p', 'paused'), true)).toBe(false));
   it('nothing to resume', () => expect(autoResumeAfterReload(undefined, true)).toBe(false));
+});
+
+describe('trackTenant', () => {
+  it('the tenant the recording started in', () => expect(trackTenant({ ...track('a', 'done'), tenantId: 'bkg' }, 'scs')).toBe('bkg'));
+  it('an older track without one takes the current app', () => expect(trackTenant(track('a', 'done'), 'scs')).toBe('scs'));
+});
+
+describe('canUploadTrack', () => {
+  const bkgTrack = { ...track('a', 'done'), tenantId: 'bkg' };
+  it('a login of the track tenant', () => expect(canUploadTrack(bkgTrack, 'bkg', ['bkg'])).toBe(true));
+  it('the same login in another app still uploads into the track tenant', () => expect(canUploadTrack(bkgTrack, 'scs', ['bkg'])).toBe(true));
+  it('waits while signed in with another tenant\'s login', () => expect(canUploadTrack(bkgTrack, 'bkg', ['scs'])).toBe(false));
+  it('an older track follows the current app', () => expect(canUploadTrack(track('a', 'done'), 'scs', ['scs'])).toBe(true));
+  it('no user loaded', () => expect(canUploadTrack(bkgTrack, 'bkg', undefined)).toBe(false));
 });
 
 describe('needsUpload', () => {

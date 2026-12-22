@@ -36,6 +36,20 @@ export function autoResumeAfterReload(t: LocalTrack | undefined, reloaded: boole
   return reloaded && t?.state === 'recording';
 }
 
+/** The app tenant the track is uploaded into: where its recording started, else (older tracks) the current app. */
+export function trackTenant(t: LocalTrack, currentTenantId: string): string {
+  return t.tenantId || currentTenantId;
+}
+
+/**
+ * Whether the signed-in login may upload the track now: its users doc must belong to the track's tenant, as the
+ * trips rule requires. Otherwise the track waits on the device for a login there (e.g. recorded in one app while
+ * signed in with another app's login), instead of landing in whichever app happens to retry it.
+ */
+export function canUploadTrack(t: LocalTrack, currentTenantId: string, userTenants: readonly string[] | undefined): boolean {
+  return (userTenants ?? []).includes(trackTenant(t, currentTenantId));
+}
+
 export function needsUpload(t: LocalTrack): boolean {
   return t.state === 'done' && !t.uploaded;
 }

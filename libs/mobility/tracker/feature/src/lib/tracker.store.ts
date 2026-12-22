@@ -15,7 +15,7 @@ import { DateFormat, fill, generateRandomString, getCurrentTime, getTodayStr } f
 import { LogbuchLinkResult, NativeLocation, PhotoAccess, queryPedometerSteps, ThumbSourceMissingError, TrackDb, TrackerLocation, TrackerPhotos, TrackService } from '@okr/mobility-tracker-data-access';
 import {
   accumulateDistance, allThumbsUploaded, alignSections, correctedTrack, DetectionInput, hasNoPoints, LocalSection, sameTrackContent, DetectState, initialDetectState, LocalTrack,
-  autoResumeAfterReload, mergePhotos, MotionActivity, needsThumbUpload, needsUpload, nextThumbNumber, photoWindowEnd, placePhotos, nextSectionStartPoint, nextSections, pendingUploadOwner, resumeDecision, sectionsAfterPause, sessionDetectStep, StartWarning, localStoreDate, startWarning, summarize, toTrackPoint, TRACK_PROFILES, TRACKER_I18N_KEYS, TrackerI18n, TrackPoint, withPhotoHidden, withThumbPaths,
+  autoResumeAfterReload, canUploadTrack, mergePhotos, MotionActivity, needsThumbUpload, needsUpload, nextThumbNumber, photoWindowEnd, placePhotos, nextSectionStartPoint, nextSections, pendingUploadOwner, resumeDecision, sectionsAfterPause, sessionDetectStep, StartWarning, localStoreDate, startWarning, summarize, toTrackPoint, TRACK_PROFILES, TRACKER_I18N_KEYS, TrackerI18n, TrackPoint, withPhotoHidden, withThumbPaths, trackTenant,
   LIVE_SPLIT_WINDOW_MS, liveSplitS, sectionMeta, toLocalSections, withQueriedSteps, hasPendingLogbuchLink, isTransientLinkError, withoutLogbuchLink, isExpiringApp, recordingDeleteDate,
 } from '@okr/mobility-tracker-util';
 
@@ -334,6 +334,11 @@ export const TrackerStore = signalStore(
       const uid = store.appStore.fbUser()?.uid;
       try {
         if (!personKey || !uid) throw new Error('not signed in');
+        const tenantId = trackTenant(t, store.appStore.tenantId());
+        // recorded in an app whose login is not this one: it waits on the device (the rule would refuse it anyway)
+        if (!canUploadTrack(t, store.appStore.tenantId(), store.appStore.currentUser()?.tenants)) {
+          throw new Error(`track ${t.key} belongs to tenant ${tenantId}: waits for a login there`);
+        }
         // a Logbuch link that failed at start (offline) is tried once more before the upload (spec 1.123 §4)
         const before = await findTrack(t.key);
         if (before && hasPendingLogbuchLink(before)) await linkTrack(t.key);
@@ -344,7 +349,7 @@ export const TrackerStore = signalStore(
           if (!current || !needsUpload(current)) return { track: current, commit: undefined };
           const points = alignSections(await store.db.points(current.key), current.sections.length);
           const strokes = await store.db.strokes(current.key);
-          const commit = store.trackService.upload(current, points, { personKey, uid, tenants: [store.appStore.tenantId()] }, current.extraPointsUpTo, strokes);
+          const commit = store.trackService.upload(current, points, { personKey, uid, tenants: [tenantId] }, current.extraPointsUpTo, strokes);
           commit.catch(() => undefined); // awaited below, outside the queue (offline it resolves only on reconnect)
           return { track: current, commit };
         });
@@ -444,7 +449,8 @@ export const TrackerStore = signalStore(
       try {
         const snap = await findTrack(key);
         if (!snap || !needsThumbUpload(snap)) return;
-        const tenantId = store.appStore.tenantId();
+        if (!canUploadTrack(snap, store.appStore.tenantId(), store.appStore.currentUser()?.tenants)) return; // waits like its trip
+        const tenantId = trackTenant(snap, store.appStore.tenantId());
         const uploaded: { assetId: string; thumbPath: string; path400?: string }[] = [];
         const photos = snap.photos ?? [];
         // numbers only grow (thumbSeq): a merged-in photo never overwrites another photo's file
@@ -845,6 +851,7 @@ export const TrackerStore = signalStore(
             uploaded: false,
             name: `${label} ${getTodayStr(DateFormat.ViewDate)} ${getCurrentTime()}`,
             startedAt: Date.now(),
+            tenantId: store.appStore.tenantId(), // uploaded into this app's tenant, wherever the upload runs later
             sections: [{ mode: m, detected: !chosenByHand }],
           };
           if (link?.logbuchKey) track.logbuchKey = link.logbuchKey;

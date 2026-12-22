@@ -9,6 +9,12 @@ export interface LocalTrack {
   name: string;
   startedAt: number;
   endedAt?: number;
+  /**
+   * The app tenant the recording was started in; the trip is uploaded into this tenant only. The device's track
+   * store is shared by every tenant of the app, so the upload may run later in another one. Missing on tracks
+   * recorded before 2026-12-22 and on tracks read back from the server: those take the current app's tenant.
+   */
+  tenantId?: string;
   sections: { mode: TransportMode; detected: boolean; steps?: number }[]; // steps: foot only (spec 1.122)
   /**
    * Set by a correction that reduced the number of sections: track-points docs with an index from
