@@ -29,7 +29,7 @@ vi.mock('./geo', () => ({
 // test-setup.ts mocks this module for every spec; the counter docs here are written by the real recorder.
 vi.unmock('./denials');
 
-import { checkDenials, DENIAL_COUNTER_LIMIT, OBSERVE_MS } from './denial-sweep';
+import { checkDenials, DENIAL_COUNTER_LIMIT, isOwnAccountSubject, OBSERVE_MS } from './denial-sweep';
 import { countAttempt, COUNTER_LIMITS, readCounters } from './counters';
 import { denialCounterId, recordDenial } from './denials';
 import type { Denial } from './denials';
@@ -250,6 +250,30 @@ describe('checkDenials: the event', () => {
     expect(events()).toHaveLength(1);
     expect(events()[0]).toMatchObject({ rules: ['unauthBurst'], score: 40, count: 1000, uid: '', tenants: ['system'] });
     expect(events()[0].ip).toBe(networkOf('2001:db8:1:2::1')); // the network, not one of the addresses
+  });
+
+  it('skips the operator\'s own logins (owner_…), and only them', async () => {
+    observed();
+    db.seed(`${UserCollection}/owner_bkg`, { tenants: ['bkg'], personKey: 'kaiser', roles: { admin: true } });
+    await deny(30, { uid: 'owner_bkg', code: 'permission-denied', label: 'ensureJournalPeerSecret' });
+    await deny(30, { uid: 'owner_bkg', code: 'permission-denied', label: 'signJournalPhotos' });
+    await deny(25, { uid: 'owner_bkg' });
+    await checkDenials(ctx());
+    expect(events()).toEqual([]);
+    expect(pushMock.notify).not.toHaveBeenCalled();
+
+    await deny(3, { code: 'permission-denied', label: 'a' });
+    await deny(2, { code: 'permission-denied', label: 'b' });
+    await checkDenials(ctx());
+    expect(events()).toHaveLength(1);
+    expect(events()[0]).toMatchObject({ uid: 'u1', rules: ['deniedBurst'] });
+  });
+
+  it('isOwnAccountSubject: uids with the owner_ prefix only, never a network', () => {
+    expect(isOwnAccountSubject({ by: 'uid', subject: 'owner_bka' })).toBe(true);
+    expect(isOwnAccountSubject({ by: 'uid', subject: 'u1' })).toBe(false);
+    expect(isOwnAccountSubject({ by: 'uid', subject: 'xowner_bka' })).toBe(false);
+    expect(isOwnAccountSubject({ by: 'ip', subject: 'owner_bka' })).toBe(false);
   });
 
   it('raises nothing below the thresholds', async () => {

@@ -9,6 +9,7 @@
 // - The uid and the ip docs are read one by one, each with its own limit: a flood of rotating addresses must not
 //   push out a member (as Plan B's counter groups). The field is `denyBy`, not `by`, so Plan B's `by == 'ip'` read
 //   never sees a denial doc.
+// - The operator's own logins (`owner_…` uids) are skipped (isOwnAccountSubject); D1 still covers them.
 // - Logs carry error codes only, never a uid or IP.
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -42,6 +43,17 @@ const BASE_RULES: Readonly<Record<BaseRule, DenialCode>> = {
   deniedBurst: 'permission-denied', notFoundProbe: 'not-found', unauthBurst: 'unauthenticated',
 };
 const isBaseRule = (rule: DenialRuleId): rule is BaseRule => rule in BASE_RULES;
+
+/**
+ * The operator's own logins, one per tenant (`owner_bka`, `owner_bkg`, …). Their denials come from developing the
+ * system, so D2–D4 skip them (owner, 2026-12-22); D1 (admin callables) and every other rule still watch them. Only the
+ * Admin SDK chooses a uid, so no sign-up can take this prefix.
+ */
+export const OWN_ACCOUNT_UID_PREFIX = 'owner_';
+
+/** Whether D2–D4 skip this subject: a uid of the operator's own logins. Pure. */
+export const isOwnAccountSubject = (s: Pick<DenialSubject, 'by' | 'subject'>): boolean =>
+  s.by === 'uid' && s.subject.startsWith(OWN_ACCOUNT_UID_PREFIX);
 
 /** One subject's denials of the window. */
 export interface DenialSubject extends DenialSample {
@@ -200,7 +212,7 @@ export async function checkDenials({ now, deadline, report }: SweepContext): Pro
   }
 
   // D5 only adds to a finding: a subject without a base rule is never looked up
-  const findings = denialSubjects(docs).filter((s) => s.at && evaluateDenials(s, { suspicious: false }).rules.some(isBaseRule));
+  const findings = denialSubjects(docs).filter((s) => s.at && !isOwnAccountSubject(s) && evaluateDenials(s, { suspicious: false }).rules.some(isBaseRule));
   const keysOf = (s: DenialSubject): string[] =>
     evaluateDenials(s, { suspicious: false }).rules.filter(isBaseRule).map((rule) => claimKeyOf(s, rule));
   let claims = new Map<string, number>();
