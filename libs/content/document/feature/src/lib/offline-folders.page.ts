@@ -7,7 +7,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { confirm } from '@okr/shared-util-angular';
 import { fileSizeUnit, fill } from '@okr/shared-util-core';
 import { OfflineFolderService } from '@okr/content-document-data-access';
-import { DOCUMENT_I18N_KEYS } from '@okr/content-document-util';
+import { DOCUMENT_I18N_KEYS, formatOfflineSyncedAt } from '@okr/content-document-util';
 
 /** One row of the «Offline gespeichert» page. */
 interface OfflineFolderRow {
@@ -65,7 +65,8 @@ interface OfflineFolderRow {
 export class OfflineFoldersPage {
   private readonly offline = inject(OfflineFolderService);
   private readonly alertController = inject(AlertController);
-  protected readonly i18n = inject(I18nService).translateAll(DOCUMENT_I18N_KEYS);
+  private readonly i18nService = inject(I18nService);
+  protected readonly i18n = this.i18nService.translateAll(DOCUMENT_I18N_KEYS);
 
   protected readonly allowMobileData = computed(() => this.offline.index().allowMobileData);
 
@@ -80,9 +81,7 @@ export class OfflineFoldersPage {
   });
 
   protected storedLabel(row: OfflineFolderRow): string {
-    const date = new Date(row.syncedAt);
-    const text = Number.isNaN(date.getTime()) ? row.syncedAt : date.toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' });
-    return fill(this.i18n.offline_stored(), { date: text });
+    return fill(this.i18n.offline_stored(), { date: formatOfflineSyncedAt(row.syncedAt, this.i18nService.getActiveLang()) });
   }
 
   protected async refresh(): Promise<void> {

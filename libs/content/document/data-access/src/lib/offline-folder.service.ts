@@ -109,9 +109,9 @@ export class OfflineFolderService {
     (authState(this.auth as Auth) as Observable<User | null>).subscribe(user => {
       void this.switchArea(user?.uid).then(() => firstArea());
     });
-    this.fileStore.onResume(() => void this.syncAll());
+    this.fileStore.onResume(() => this.syncInBackground());
     this.fileStore.onConnectionChange((c: OfflineConnection) => {
-      if (c !== 'none') void this.syncAll();
+      if (c !== 'none') this.syncInBackground();
     });
     await ready;
   }
@@ -134,7 +134,7 @@ export class OfflineFolderService {
       this._index.set(index);
     })();
     await this.areaReady;
-    if (area && gen === this.generation) void this.syncAll();
+    if (area && gen === this.generation) this.syncInBackground();
   }
 
   /*-------------------------- pin / unpin --------------------------------*/
@@ -228,6 +228,11 @@ export class OfflineFolderService {
     });
     this.running = run;
     return run;
+  }
+
+  /** A sync nobody awaits (start, resume, network change): a failure is logged, never an unhandled rejection. */
+  private syncInBackground(): void {
+    this.syncAll().catch(err => console.warn('OfflineFolderService: background sync failed', err));
   }
 
   private isEmpty(): boolean {

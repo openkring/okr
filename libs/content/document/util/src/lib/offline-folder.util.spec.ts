@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DocumentModel, DocumentRendering } from '@okr/shared-models';
 
 import {
-  OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp,
+  OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, formatOfflineSyncedAt, isOfflineFolderApp,
   offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel,
 } from './offline-folder.util';
 
@@ -110,3 +110,20 @@ describe('parseOfflineIndex file names', () => {
   });
 });
 
+
+describe('formatOfflineSyncedAt', () => {
+  it('formats a valid timestamp in the given language', () => {
+    const iso = '2026-12-21T14:30:00';
+    expect(formatOfflineSyncedAt(iso, 'de')).toBe(new Date(iso).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' }));
+    expect(formatOfflineSyncedAt(iso, 'fr')).toBe(new Date(iso).toLocaleString('fr-CH', { dateStyle: 'short', timeStyle: 'short' }));
+  });
+
+  it('falls back to German without a language', () => {
+    const iso = '2026-12-21T14:30:00';
+    expect(formatOfflineSyncedAt(iso, undefined)).toBe(formatOfflineSyncedAt(iso, 'de'));
+  });
+
+  it('returns an unparsable value unchanged', () => {
+    expect(formatOfflineSyncedAt('kaputt', 'de')).toBe('kaputt');
+  });
+});

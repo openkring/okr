@@ -16,7 +16,7 @@ import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } fr
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, hasRendering, isRootListId, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
 
 import { VideoUrlService } from '@okr/content-document-data-access';
@@ -527,7 +527,7 @@ export class DocumentList {
     // a sub-folder of a pinned folder shows the pinned folder's date
     const entry = folders[key] ?? Object.values(folders).find(f => f.subfolders.includes(key));
     if (!entry) return '';
-    return fill(this.store.i18n.offline_stored(), { date: this.formatSyncedAt(entry.syncedAt) });
+    return fill(this.store.i18n.offline_stored(), { date: formatOfflineSyncedAt(entry.syncedAt, this.store.i18nService.getActiveLang()) });
   });
 
   protected readonly popupId = contextMenuId('c_docs');
@@ -977,10 +977,6 @@ export class DocumentList {
     await navigateByUrl(this.router, url);
   }
 
-  private formatSyncedAt(iso: string): string {
-    const date = new Date(iso);
-    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' });
-  }
 
   /**
    * Fills the ActionSheet with all possible actions, considering the user permissions.

@@ -117,3 +117,10 @@ export function toOfflineModel(doc: DocumentModel): OfflineDocumentModel {
     tags: doc.tags,
   };
 }
+
+/** Formats an index timestamp (ISO) as a short date and time in the given language; an unparsable value is returned as is. */
+export function formatOfflineSyncedAt(iso: string, lang: string | undefined): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(`${lang || 'de'}-CH`, { dateStyle: 'short', timeStyle: 'short' });
+}
