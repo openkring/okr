@@ -103,14 +103,15 @@ and keeps them in sync. Videos and external links are not stored.
 - **Files:** `Directory.LibraryNoCloud` (never in the iCloud backup), per user in `offline/<tenantId>/<uid>/`, an
   `index.json` plus `files/<docKey>[.<ext>]`. `parseOfflineIndex` drops entries that do not match `OFFLINE_FILE_PATTERN`.
 - **Download:** always via the Storage path (`getDownloadURL(ref(storage, path))`), never `doc.url`. Wi-Fi only by
-  default, confirmation above 200 MB. Free space is not readable on Capacitor 8, so the browser storage estimate is
-  used; 0 means unknown and skips the 1 GB refusal.
+  default, confirmation above 200 MB; the estimate counts only files not stored at their current version. Free
+  space is not readable on Capacitor 8, so the browser storage estimate is used; 0 means unknown and skips the 1 GB
+  refusal.
 - **Delete only on a server answer:** a copy is removed only when the sync got the document or folder gone from the
   server (not from the cache). A folder that vanished is reported once as `lostFolders`.
 - **Write lock:** while offline in an enabled app, `DocumentList.writeLocked` blocks add, upload, edit and delete and
   shows `offline_writeLocked`. The pin action is hidden while offline (the size estimate needs the server).
 - **Page:** `/document/offline` (`OfflineFoldersPage`), reached from the list toolbar; it shows the pinned folders,
-  progress and the empty state. Offline the list falls back to the stored documents of the folder (no sub-folders,
-  search or filters).
+  progress and the empty state. Offline the list falls back to the stored documents and the sub-folders of the folder
+  (`offlineFolderDocuments`, `offlineChildFolders`), filtered by the store's `matchesViewFilters`.
 - **Viewer:** `OfflineDocumentViewerModal` for PDF and image; other types go through the share sheet.
-- **Logout:** the whole area of the user is wiped.
+- **Logout:** the whole area of the user is wiped; a download that finishes after the logout is deleted.

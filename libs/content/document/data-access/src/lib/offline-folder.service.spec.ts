@@ -224,6 +224,53 @@ describe('OfflineFolderService', () => {
       expect(svc.progress()).toBeUndefined();
     });
 
+    it('removes a same-named replacement that lands after a logout, while the wipe has not reached the index', async () => {
+      await svc.pin('f');
+      expect(svc.entry('a')).toBeDefined();
+      firestore.answer({ items: [doc('a', ['f'], { hash: 'h-new' })], fromCache: false }, { items: [folder('f')], fromCache: false });
+      fake.whileLoading = async () => {
+        auth.next(null);
+        await flush();
+      };
+      await svc.syncAll();
+      await flush();
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(false);
+    });
+
+    it('keeps a same-named replacement that lands after a uid switch while the old area still lists it', async () => {
+      await svc.pin('f');
+      firestore.answer({ items: [doc('a', ['f'], { hash: 'h-new' })], fromCache: false }, { items: [folder('f')], fromCache: false });
+      fake.whileLoading = async () => {
+        auth.next({ uid: 'u2' });
+        await flush();
+      };
+      await svc.syncAll();
+      await flush();
+      expect(fake.files.has('offline/scs/u1/files/a.pdf')).toBe(true);
+    });
+
+    it('does not count documents already stored at their current version in the estimate', async () => {
+      await svc.pin('f');
+      expect(await svc.estimate('f')).toMatchObject({ files: 0, bytes: 0 });
+      firestore.answer({ items: [doc('a', ['f'], { hash: 'h-new' })], fromCache: false }, { items: [folder('f')], fromCache: false });
+      expect(await svc.estimate('f')).toMatchObject({ files: 1, bytes: 100 });
+    });
+
+    it('keeps the names of sub-folders, and the previous ones when a folder is missing from the read', async () => {
+      firestore.answer(
+        { items: [doc('a', ['f']), doc('b', ['s'])], fromCache: false },
+        { items: [folder('f'), folder('s', ['f']), folder('t', ['s'])], fromCache: false },
+      );
+      await svc.pin('f');
+      expect(svc.index().folders['f'].subfolderNames).toEqual({
+        s: { name: 'Folder s', parent: 'f' },
+        t: { name: 'Folder t', parent: 's' },
+      });
+      firestore.answer({ items: [doc('a', ['f']), doc('b', ['s'])], fromCache: true }, { items: [folder('f')], fromCache: true });
+      await svc.syncAll();
+      expect(svc.index().folders['f'].subfolderNames?.['s']).toEqual({ name: 'Folder s', parent: 'f' });
+    });
+
     it('does not carry a pin across a uid switch during the estimate', async () => {
       const free = fake.freeBytes.bind(fake);
       fake.freeBytes = async () => {

@@ -194,6 +194,34 @@ export const DocumentStore = signalStore(
 
   withComputed((state) => {
     return {
+      /**
+       * The preset filters of the view, then the filter bar, as one predicate. The offline list of a pinned
+       * folder (spec 1.237 §7) applies it too, so search and filters work on it.
+       */
+      matchesViewFilters: computed(() => {
+        const presetTypes = state.presetTypes();
+        const presetTags = state.presetTags();
+        const namePattern = state.namePattern();
+        const searchTerm = state.searchTerm();
+        const selectedType = state.selectedType();
+        const selectedSource = state.selectedSource();
+        const mimeFilter = state.mimeFilter();
+        const selectedTag = state.selectedTag();
+        return (document: Pick<DocumentModel, 'type' | 'tags' | 'fullPath' | 'title' | 'index' | 'source' | 'mimeType'>): boolean =>
+          matchesAnyType(document.type, presetTypes) &&
+          matchesAnyTag(document.tags, presetTags) &&
+          documentMatchesNamePattern(document.fullPath, document.title, namePattern) &&
+          nameMatches(document.index, searchTerm) &&
+          nameMatches(document.type, selectedType) &&
+          nameMatches(document.source, selectedSource) &&
+          mimeMatches(document.mimeType, mimeFilter) &&
+          chipMatches(document.tags, selectedTag);
+      }),
+    };
+  }),
+
+  withComputed((state) => {
+    return {
       filteredDocuments: computed(() => {
         const allDocs = state.documents() ;
 
@@ -229,19 +257,7 @@ export const DocumentStore = signalStore(
           }
         }
         
-        // preset filters of the view, then the filter bar
-        const presetTypes = state.presetTypes();
-        const presetTags = state.presetTags();
-        const namePattern = state.namePattern();
-        return filtered.filter((document: DocumentModel) =>
-          matchesAnyType(document.type, presetTypes) &&
-          matchesAnyTag(document.tags, presetTags) &&
-          documentMatchesNamePattern(document.fullPath, document.title, namePattern) &&
-          nameMatches(document.index, state.searchTerm()) &&
-          nameMatches(document.type, state.selectedType()) &&
-          nameMatches(document.source, state.selectedSource()) &&
-          mimeMatches(document.mimeType, state.mimeFilter()) &&
-          chipMatches(document.tags, state.selectedTag()))
+        return filtered.filter(state.matchesViewFilters());
       }),
 
       // single document

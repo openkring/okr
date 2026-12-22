@@ -2,7 +2,7 @@ import { DocumentModel } from '@okr/shared-models';
 
 /** The document fields kept in the offline index — enough to list and open a document without Firestore. */
 export type OfflineDocumentModel = Pick<DocumentModel, 'okey' | 'title' | 'description' | 'fullPath' | 'url'
-  | 'mimeType' | 'size' | 'folderKeys' | 'renderings' | 'dateOfDocLastUpdate' | 'hash' | 'type' | 'tags'>;
+  | 'mimeType' | 'size' | 'folderKeys' | 'renderings' | 'dateOfDocLastUpdate' | 'hash' | 'type' | 'tags' | 'source' | 'index'>;
 
 export interface OfflineDocumentEntry {
   model: OfflineDocumentModel;
@@ -19,7 +19,14 @@ export interface OfflineFolderEntry {
   pinnedAt: string;
   syncedAt: string;
   subfolders: string[];
+  /** name and direct parent of each sub-folder, so the offline list can show them without Firestore; absent in older indexes */
+  subfolderNames?: Record<string, OfflineSubfolder>;
   documents: string[];
+}
+
+export interface OfflineSubfolder {
+  name: string;
+  parent: string;
 }
 
 export interface OfflineIndex {

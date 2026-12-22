@@ -16,7 +16,7 @@ import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } fr
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offlineChildFolders, offlineFolderDocuments, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
 
 import { VideoUrlService } from '@okr/content-document-data-access';
@@ -414,7 +414,8 @@ export class DocumentList {
   protected readonly selectedType = linkedSignal(() => this.store.selectedType());
 
   // data
-  protected documentsCount = computed(() => this.store.documentsCount());
+  /** all files, before the filters; the offline copy's count while its list is shown (spec 1.237 §7) */
+  protected documentsCount = computed(() => this.fallbackActive() ? this.offlineFolderDocuments().length : this.store.documentsCount());
   private readonly liveDocuments = computed(() => this.store.filteredDocuments() ?? []);
   /** the live list; the offline copy's list instead while the device is offline and the live one is empty (spec 1.237 §7) */
   protected filteredDocuments = computed<DocumentModel[]>(() => {
@@ -435,7 +436,8 @@ export class DocumentList {
   private readonly documentTypes = computed(() => this.store.appStore.getCategory('document_type'));
   /** the sub-folders on screen: without the empty ones while «Leere Ordner ausblenden» is on */
   protected subFolders = computed(() => {
-    const folders = sortFoldersByName(this.store.subFolders(), this.foldersAsc());
+    const live = this.store.subFolders();
+    const folders = sortFoldersByName(live.length > 0 ? live : this.offlineFallbackFolders(), this.foldersAsc());
     if (!this.hideEmptyFolders()) return folders;
     const empty = this.emptyFolders();
     return folders.filter(f => !empty.has(f.okey));
@@ -503,15 +505,29 @@ export class DocumentList {
   });
   /** the device is offline: edit, upload and delete are off (spec 1.237 §9) */
   protected readonly writeLocked = computed(() => this.offlineEnabled() && !this.online());
-  /** the offline copy's documents of the folder on screen, shown when the live list is empty and the device offline */
-  private readonly offlineFallbackDocuments = computed<DocumentModel[]>(() => {
+  /** the folder on screen when the device is offline and the folder lies in a pinned one; else undefined */
+  private readonly offlineFallbackKey = computed(() => {
     const key = this.folderKey();
-    if (!this.offlineEnabled() || this.online() || !key || !this.offlineScope().has(key)) return [];
-    return Object.values(this.offlineFolders.index().documents)
-      .filter(e => (e.model.folderKeys ?? []).includes(key))
-      .map(e => ({ altText: '', ...e.model }) as DocumentModel);
+    return this.offlineEnabled() && !this.online() && key && this.offlineScope().has(key) ? key : undefined;
   });
-  protected readonly fallbackActive = computed(() => this.liveDocuments().length === 0 && this.offlineFallbackDocuments().length > 0);
+  /** the offline copy's documents of the folder on screen (and below it in recursive views), before the filters */
+  private readonly offlineFolderDocuments = computed<DocumentModel[]>(() => {
+    const key = this.offlineFallbackKey();
+    if (!key) return [];
+    return offlineFolderDocuments(this.offlineFolders.index(), key, this.store.recursive())
+      .map(m => ({ altText: '', ...m }) as DocumentModel);
+  });
+  /** what the list shows when the live list is empty and the device offline: the offline documents, filtered */
+  private readonly offlineFallbackDocuments = computed<DocumentModel[]>(() =>
+    this.offlineFolderDocuments().filter(this.store.matchesViewFilters()));
+  /** the sub-folders of the folder on screen as the offline copy knows them, when the live ones are missing */
+  private readonly offlineFallbackFolders = computed<FolderModel[]>(() => {
+    const key = this.offlineFallbackKey();
+    if (!key) return [];
+    return offlineChildFolders(this.offlineFolders.index(), key).map(f => ({ okey: f.okey, name: f.name, parents: [key] }) as FolderModel);
+  });
+  protected readonly fallbackActive = computed(() => this.liveDocuments().length === 0
+    && (this.offlineFolderDocuments().length > 0 || this.offlineFallbackFolders().length > 0));
   /** «12 von 40 Dateien gespeichert» / «Wartet auf WLAN» while a download runs */
   protected readonly offlineProgressLabel = computed(() => {
     const progress = this.offlineEnabled() ? this.offlineFolders.progress() : undefined;

@@ -115,7 +115,49 @@ export function toOfflineModel(doc: DocumentModel): OfflineDocumentModel {
     hash: doc.hash,
     type: doc.type,
     tags: doc.tags,
+    source: doc.source,
+    index: doc.index,
   };
+}
+
+/** The sub-folders of a folder known to the offline index (from every pinned folder), sorted by name. */
+export function offlineChildFolders(index: OfflineIndex, folderKey: string): { okey: string; name: string }[] {
+  const children = new Map<string, string>();
+  for (const entry of Object.values(index.folders)) {
+    for (const [okey, sub] of Object.entries(entry.subfolderNames ?? {})) {
+      if (sub.parent === folderKey && okey !== folderKey) children.set(okey, sub.name);
+    }
+  }
+  return [...children].map(([okey, name]) => ({ okey, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The documents of a folder in the offline index; with `recursive`, also those of its sub-folders the index lists. */
+export function offlineFolderDocuments(index: OfflineIndex, folderKey: string, recursive: boolean): OfflineDocumentModel[] {
+  const keys = new Set([folderKey]);
+  if (recursive) {
+    let added = true;
+    const all = Object.values(index.folders).flatMap(e => Object.entries(e.subfolderNames ?? {}));
+    while (added) {
+      added = false;
+      for (const [okey, sub] of all) {
+        if (keys.has(sub.parent) && !keys.has(okey)) {
+          keys.add(okey);
+          added = true;
+        }
+      }
+    }
+  }
+  return Object.values(index.documents)
+    .filter(e => (e.model.folderKeys ?? []).some(k => keys.has(k)))
+    .map(e => e.model);
+}
+
+/** The bytes and files a pin would add: documents already stored at their current version are not counted. */
+export function unstoredDocuments(index: OfflineIndex, docs: DocumentModel[]): DocumentModel[] {
+  return docs.filter(d => {
+    const entry = index.documents[d.okey];
+    return !entry || entry.hash !== offlineTarget(d)?.hash;
+  });
 }
 
 /** Formats an index timestamp (ISO) as a short date and time in the given language; an unparsable value is returned as is. */

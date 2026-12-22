@@ -11,9 +11,9 @@ import { DocumentCollection, DocumentModel, FolderCollection, FolderModel } from
 import { getSystemQuery, offlineAreaPath } from '@okr/shared-util-core';
 
 import {
-  OfflineDocumentEntry, OfflineDocumentModel, OfflineFolderEntry, OfflineIndex, OfflineQuotaVerdict, OfflineSyncPlan,
-  OfflineTarget, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp, parseOfflineIndex,
-  planOfflineSync, removeOfflineFolder, serializeOfflineIndex,
+  OfflineDocumentEntry, OfflineDocumentModel, OfflineFolderEntry, OfflineIndex, OfflineQuotaVerdict, OfflineSubfolder,
+  OfflineSyncPlan, OfflineTarget, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp,
+  parseOfflineIndex, planOfflineSync, removeOfflineFolder, serializeOfflineIndex, unstoredDocuments,
 } from '@okr/content-document-util';
 import { descendantFolderKeys } from '@okr/content-folder-util';
 
@@ -142,7 +142,8 @@ export class OfflineFolderService {
     const [docs, folders] = await Promise.all([this.readDocuments(), this.readFolders()]);
     const scope = new Set([folderKey, ...descendantFolderKeys(folders.items, folderKey)]);
     const inScope = docs.items.filter(d => (d.folderKeys ?? []).some(k => scope.has(k)));
-    const size = estimateOfflineSize(inScope);
+    // documents already stored at their current version (another pinned folder holds them) cost nothing
+    const size = estimateOfflineSize(unstoredDocuments(this._index(), inScope));
     const free = await this.fileStore.freeBytes();
     // 0 = free space unknown: skip the floor, keep the confirmation above 200 MB
     const verdict = checkOfflineQuota(size.bytes, free > 0 ? free : Number.POSITIVE_INFINITY);
@@ -283,7 +284,12 @@ export class OfflineFolderService {
     for (const { key, plan } of plans) {
       if (plan.folder) {
         const live = liveFolders.get(key);
-        nextFolders[key] = { ...plan.folder, name: live?.name ?? plan.folder.name, parents: live?.parents ?? plan.folder.parents };
+        nextFolders[key] = {
+          ...plan.folder,
+          name: live?.name ?? plan.folder.name,
+          parents: live?.parents ?? plan.folder.parents,
+          subfolderNames: subfolderNames(plan.folder.subfolders, liveFolders, fromServer ? undefined : index.folders[key]?.subfolderNames),
+        };
       } else {
         const previous = index.folders[key];
         if (previous) lost.push({ folderKey: key, name: previous.name });
@@ -416,10 +422,12 @@ export class OfflineFolderService {
   /**
    * Deletes a file that finished loading after its user's area was left. It is kept only when it replaces
    * a copy the area's index still lists, i.e. the area still exists (a uid switch without logout); after
-   * the logout wipe the index is gone and the file must not stay on the device.
+   * a logout the file must not stay on the device, also when the wipe has not reached the index yet.
    */
   private async discardStale(area: string, file: string, previous: OfflineDocumentEntry | undefined): Promise<void> {
-    const keep = previous?.file === file && (await this.fileStore.readText(area, INDEX_FILE)) !== undefined;
+    // after a logout (no user now) the area is being wiped: never keep, even while its index is still there
+    const keep = this.uid !== undefined && previous?.file === file
+      && (await this.fileStore.readText(area, INDEX_FILE)) !== undefined;
     if (!keep) await this.fileStore.remove(area, file);
   }
 
@@ -486,4 +494,22 @@ export class OfflineFolderService {
       else subscription = sub;
     });
   }
+}
+
+/**
+ * Name and direct parent of each sub-folder. On an answer from the cache (`previous` given) the earlier names
+ * stay: an incomplete read must not take sub-folders off the offline list, as it never deletes documents either.
+ */
+function subfolderNames(
+  keys: string[],
+  live: Map<string, FolderModel>,
+  previous: Record<string, OfflineSubfolder> | undefined,
+): Record<string, OfflineSubfolder> {
+  const result: Record<string, OfflineSubfolder> = { ...previous };
+  for (const key of keys) {
+    const folder = live.get(key);
+    const parent = folder?.parents?.[0];
+    if (folder && parent) result[key] = { name: folder.name, parent };
+  }
+  return result;
 }

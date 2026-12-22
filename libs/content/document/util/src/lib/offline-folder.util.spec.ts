@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { DocumentModel, DocumentRendering } from '@okr/shared-models';
 
 import {
-  OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, formatOfflineSyncedAt, isOfflineFolderApp,
-  offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel,
+  OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, formatOfflineSyncedAt, isOfflineFolderApp, offlineChildFolders, offlineFolderDocuments,
+  offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel, unstoredDocuments,
 } from './offline-folder.util';
 
 const MB = 1024 * 1024;
@@ -90,8 +90,8 @@ describe('offline index', () => {
     expect(parseOfflineIndex(serializeOfflineIndex(SAMPLE_INDEX))).toEqual(SAMPLE_INDEX));
   it('toOfflineModel keeps only the picked fields', () => {
     expect(Object.keys(toOfflineModel(pdf10)).sort()).toEqual([
-      'dateOfDocLastUpdate', 'description', 'folderKeys', 'fullPath', 'hash', 'mimeType', 'okey',
-      'renderings', 'size', 'tags', 'title', 'type', 'url',
+      'dateOfDocLastUpdate', 'description', 'folderKeys', 'fullPath', 'hash', 'index', 'mimeType', 'okey',
+      'renderings', 'size', 'source', 'tags', 'title', 'type', 'url',
     ]);
   });
 });
@@ -125,5 +125,50 @@ describe('formatOfflineSyncedAt', () => {
 
   it('returns an unparsable value unchanged', () => {
     expect(formatOfflineSyncedAt('kaputt', 'de')).toBe('kaputt');
+  });
+});
+
+describe('offline sub-folders', () => {
+  const stored = (okey: string, folderKeys: string[]) => ({
+    model: toOfflineModel(doc({ okey, folderKeys, mimeType: 'application/pdf', fullPath: `${okey}.pdf` })),
+    storedFormat: '' as const, file: `files/${okey}.pdf`, bytes: 1, hash: 'h', storedAt: '2026-12-22',
+  });
+  const index: OfflineIndex = {
+    version: 1,
+    allowMobileData: false,
+    folders: {
+      top: {
+        name: 'Top', parents: [], pinnedAt: '', syncedAt: '', subfolders: ['b', 'a', 'deep'], documents: ['d0', 'd1', 'd2'],
+        subfolderNames: { b: { name: 'Beta', parent: 'top' }, a: { name: 'Alpha', parent: 'top' }, deep: { name: 'Deep', parent: 'a' } },
+      },
+    },
+    documents: { d0: stored('d0', ['top']), d1: stored('d1', ['a']), d2: stored('d2', ['deep']) },
+  };
+
+  it('lists the direct sub-folders by name', () => {
+    expect(offlineChildFolders(index, 'top')).toEqual([{ okey: 'a', name: 'Alpha' }, { okey: 'b', name: 'Beta' }]);
+    expect(offlineChildFolders(index, 'a')).toEqual([{ okey: 'deep', name: 'Deep' }]);
+    expect(offlineChildFolders(index, 'deep')).toEqual([]);
+  });
+
+  it('lists nothing for an index written before sub-folder names were kept', () => {
+    const old: OfflineIndex = { ...index, folders: { top: { ...index.folders['top'], subfolderNames: undefined } } };
+    expect(offlineChildFolders(old, 'top')).toEqual([]);
+  });
+
+  it('returns the documents of a folder, with its sub-folders when recursive', () => {
+    expect(offlineFolderDocuments(index, 'a', false).map(d => d.okey)).toEqual(['d1']);
+    expect(offlineFolderDocuments(index, 'a', true).map(d => d.okey).sort()).toEqual(['d1', 'd2']);
+    expect(offlineFolderDocuments(index, 'top', true).map(d => d.okey).sort()).toEqual(['d0', 'd1', 'd2']);
+  });
+});
+
+describe('unstoredDocuments', () => {
+  it('leaves out documents stored at their current version', () => {
+    const current = doc({ okey: 'd1', mimeType: 'application/pdf', fullPath: 'a/b.pdf', size: 10, hash: 'h' });
+    const changed = doc({ okey: 'd1', mimeType: 'application/pdf', fullPath: 'a/b.pdf', size: 10, hash: 'new' });
+    const other = doc({ okey: 'd2', mimeType: 'application/pdf', fullPath: 'c.pdf', size: 3 });
+    expect(unstoredDocuments(SAMPLE_INDEX, [current, other]).map(d => d.okey)).toEqual(['d2']);
+    expect(unstoredDocuments(SAMPLE_INDEX, [changed]).map(d => d.okey)).toEqual(['d1']);
   });
 });

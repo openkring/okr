@@ -404,10 +404,10 @@
     "refuse": "Su questo dispositivo non c’è abbastanza spazio libero. Servono {size} e almeno 1 GB deve restare libero.",
     "progress": "{done} di {total} file salvati",
     "waitingWifi": "In attesa del Wi-Fi",
-    "stored": "Salvato offline, stato del {date}",
+    "stored": "Salvato offline, aggiornato al {date}",
     "onlineOnly": "Disponibile solo online",
     "notStored": "Questo documento non è salvato offline",
-    "writeLocked": "Non possibile offline",
+    "writeLocked": "Non disponibile offline",
     "folderGone": "La cartella «{name}» non è più disponibile. La copia offline è stata rimossa.",
     "page": {
       "title": "Salvato offline",
@@ -416,7 +416,7 @@
       "removeAll": "Rimuovi tutto",
       "mobileData": "Scarica anche con i dati mobili",
       "empty": "Non hai ancora salvato nessuna cartella offline.",
-      "hint": "Le copie offline vengono aggiornate alla prossima sincronizzazione online. Fino ad allora vedi l’ultimo stato salvato."
+      "hint": "Le copie offline vengono aggiornate appena il dispositivo torna online. Fino ad allora vedi l’ultima versione salvata."
     }
   }
 }

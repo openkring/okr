@@ -398,17 +398,17 @@
     "notFramed": "Este archivo no se puede mostrar aquí. Ábrelo en el navegador o descárgalo."
   },
   "offline": {
-    "pin": "Hacer disponible sin conexión",
+    "pin": "Guardar para usar sin conexión",
     "unpin": "Quitar la copia sin conexión",
     "confirm": "Esta carpeta necesita {size} de espacio ({files} archivos). ¿Descargarla igualmente?",
     "refuse": "No hay suficiente espacio libre en este dispositivo. Se necesitan {size} y debe quedar libre al menos 1 GB.",
     "progress": "{done} de {total} archivos guardados",
     "waitingWifi": "Esperando una red Wi-Fi",
-    "stored": "Guardado sin conexión, estado del {date}",
+    "stored": "Guardado sin conexión, actualizado el {date}",
     "onlineOnly": "Solo disponible con conexión",
     "notStored": "Este documento no está guardado sin conexión",
     "writeLocked": "No es posible sin conexión",
-    "folderGone": "La carpeta “{name}” ya no está disponible. Se ha quitado la copia sin conexión.",
+    "folderGone": "La carpeta «{name}» ya no está disponible. Se ha quitado la copia sin conexión.",
     "page": {
       "title": "Guardado sin conexión",
       "refresh": "Actualizar ahora",
@@ -416,7 +416,7 @@
       "removeAll": "Quitar todo",
       "mobileData": "Descargar también con datos móviles",
       "empty": "Todavía no has guardado ninguna carpeta sin conexión.",
-      "hint": "Las copias sin conexión se actualizan en la próxima sincronización con conexión. Hasta entonces, ves el último estado guardado."
+      "hint": "Las copias sin conexión se actualizan en cuanto el dispositivo vuelve a tener conexión. Hasta entonces, ves la última versión guardada."
     }
   }
 }
