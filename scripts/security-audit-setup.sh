@@ -145,8 +145,8 @@ step_values() {
     fi
   else say '✓ SECURITY_CANARY_BUCKET is set'; fi
   if [ -n "$(value_of SECURITY_TRUSTED_EXPORTERS)" ]; then say '✓ SECURITY_TRUSTED_EXPORTERS is set'; else
-    say '! SECURITY_TRUSTED_EXPORTERS is missing: add by hand the service account that runs the weekly Firestore export'
-    say '  (several with a comma). Without it every export raises an alarm (W6). There is no such export yet.'
+    say '✓ SECURITY_TRUSTED_EXPORTERS is empty: every Firestore export raises an alarm (W6). Backups are not exports.'
+    say '  Only if a scheduled export job is added: put its service account here by hand (several with a comma).'
   fi
   say '  Changed values reach the functions with the next pnpm run deploy:functions.'
 }

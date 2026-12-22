@@ -27,7 +27,7 @@ export interface AuditFinding {
 export interface AuditContext {
   /** The functions' runtime service account: its own calls are skipped where they are our own work. */
   runtimeSa: string;
-  /** Principals allowed to export Firestore (the weekly backup of §8b), `SECURITY_TRUSTED_EXPORTERS`. */
+  /** Principals allowed to export Firestore (none today: the managed backups are not exports), `SECURITY_TRUSTED_EXPORTERS`. */
   trustedExporters: string[];
   /** The separate bucket the setup script created for the decoy; any read there but our own heartbeat is W9. Empty: the rule never fires. */
   canaryBucket: string;

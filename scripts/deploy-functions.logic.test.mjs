@@ -298,11 +298,11 @@ test('securityEnv keeps only the three known keys and writes them as a .env', ()
 test('securityEnv warns about each missing value and says what it costs', () => {
   const none = securityEnv(null);
   assert.equal(none.file, '');
-  assert.equal(none.warnings.length, 2);
+  assert.equal(none.warnings.length, 1);
   assert.match(none.warnings.join('\n'), /SECURITY_CANARY_BUCKET.*W9/);
-  assert.match(none.warnings.join('\n'), /SECURITY_TRUSTED_EXPORTERS.*W6/);
   assert.equal(securityEnv('SECURITY_CANARY_BUCKET=\nSECURITY_TRUSTED_EXPORTERS=a@x').warnings.length, 1);
-  assert.equal(securityEnv('SECURITY_CANARY_BUCKET=b-c\nSECURITY_TRUSTED_EXPORTERS=a@x').warnings.length, 0, 'the runtime account is optional');
+  assert.equal(securityEnv('SECURITY_CANARY_BUCKET=b-c').warnings.length, 0, 'the exporters and the runtime account are optional');
+  assert.match(securityEnv('SECURITY_CANARY_BUCKET=b-c\nSECURITY_TRUSTED_EXPORTERS=nobody').warnings.join('\n'), /SECURITY_TRUSTED_EXPORTERS has no valid value/);
 });
 
 test('lostSecurityValues names what the live functions have and this deploy lacks', () => {

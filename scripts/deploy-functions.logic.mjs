@@ -529,10 +529,9 @@ export const deployedSince = (liveFn, startIso) => !!liveFn && liveFn.state === 
 // that into the unit tests. firebase-tools reads `.env` from the deployed directory.
 const ACCOUNT = /^[^@\s,]+@[^@\s,]+$/;
 const SECURITY_ENV = {
-  SECURITY_TRUSTED_EXPORTERS: {
-    valid: (v) => v.split(',').every((a) => ACCOUNT.test(a)),
-    missing: 'every Firestore export, the weekly backup too, raises an alarm (W6)',
-  },
+  // optional: empty means every Firestore export raises W6, which is wanted while no scheduled export job runs.
+  // The managed backup schedule makes backups, not exports, so it never raises W6.
+  SECURITY_TRUSTED_EXPORTERS: { valid: (v) => v.split(',').every((a) => ACCOUNT.test(a)) },
   SECURITY_CANARY_BUCKET: {
     valid: (v) => /^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/.test(v),
     missing: 'a read of the canary bucket never raises an alarm (W9)',
