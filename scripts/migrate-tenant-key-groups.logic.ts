@@ -12,6 +12,7 @@
  *   3. unlinkOldGroup     clear `matrixRoomId`, `hasChat: false` on the old group
  *   4. endMembership      end the old group's memberships (setCalendarOwner rides along before them)
  *   5. archiveGroup       `isArchived: true` — NEVER delete the group document: the delete trigger purges the room
+ *   6. setSupportAsk      `<t>_support` gets `chatMode: 'ask'` (independent of 1–5)
  * Step 3 must precede step 5: the `chatCleanup` trigger (apps/functions/src/matrix-simple/group-chat-cleanup.ts)
  * reads `after?.matrixRoomId || before?.matrixRoomId` and clears the room's tenant marker on archive; with the
  * room id already cleared on the document it finds nothing to clear and the live room keeps its marker.
@@ -43,8 +44,8 @@ export interface MigrationInput {
   orgGroup: OldGroup | undefined;
   /** `<tenant>_all` as it stands; undefined = not created yet. */
   hiddenGroup?: HiddenGroupState;
-  /** `<tenant>_support` when it exists: it becomes a hidden group by key alone. */
-  supportGroup?: { okey: string; name?: string };
+  /** `<tenant>_support` when it exists: it becomes a hidden group by key alone, and support is always `ask`. */
+  supportGroup?: { okey: string; name?: string; chatMode?: string; isArchived?: boolean };
   /** What the two aliases resolve to on the homeserver (undefined = not set). Absent = unknown, assume both steps needed. */
   aliases?: { all: string | undefined; old: string | undefined };
   /** Display name of the moved room, for the dry-run report. */
@@ -68,6 +69,7 @@ export type Step =
   | { kind: 'setCalendarOwner'; calendarKey: string; owner: string }
   | { kind: 'endMembership'; membershipKey: string; memberKey: string; dateOfExit: string; relLog: string; relIsLast: true }
   | { kind: 'archiveGroup'; groupKey: string }
+  | { kind: 'setSupportAsk'; groupKey: string; chatMode: 'ask' }
   | { kind: 'report'; level: ReportLevel; text: string };
 
 /** Same sanitising as `groupRoomAliasLocalpart` (apps/functions/src/matrix-simple/shared.ts). */
@@ -206,6 +208,13 @@ export function planTenantKeyGroupMigration(input: MigrationInput): Step[] {
   }
 
   if (orgGroup && !orgGroup.isArchived) steps.push({ kind: 'archiveGroup', groupKey: oldKey });
+
+  // Support is always `ask`. An older support group without the field runs as `shared`; the `chatMode` trigger
+  // removes everyone but its team from the old room once the mode switches.
+  const support = input.supportGroup;
+  if (support && !support.isArchived && support.chatMode !== 'ask') {
+    steps.push({ kind: 'setSupportAsk', groupKey: support.okey, chatMode: 'ask' });
+  }
 
   return [...inventory, ...steps];
 }

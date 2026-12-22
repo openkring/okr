@@ -134,7 +134,7 @@ const plan = planTenantKeyGroupMigration({
   tenantId, serverName: SERVER_NAME, today: TODAY,
   orgGroup: orgGroup && { okey: orgGroup.okey, name: orgGroup.name ?? tenantId, matrixRoomId: orgGroup.matrixRoomId, hasChat: orgGroup.hasChat, isArchived: orgGroup.isArchived, postPolicy: orgGroup.postPolicy, notifyType: orgGroup.notifyType },
   hiddenGroup: hiddenGroup && { okey: hiddenGroup.okey, matrixRoomId: hiddenGroup.matrixRoomId, isArchived: hiddenGroup.isArchived, postPolicy: hiddenGroup.postPolicy, notifyType: hiddenGroup.notifyType },
-  supportGroup: supportGroup && { okey: supportGroup.okey, name: supportGroup.name },
+  supportGroup: supportGroup && { okey: supportGroup.okey, name: supportGroup.name, chatMode: supportGroup.chatMode, isArchived: supportGroup.isArchived },
   aliases, roomName,
   calendars: [...calendarDocs.values()].map(c => ({ okey: c.okey, owner: c.owner ?? '' })),
   memberships: membershipSnap.docs.map(d => ({ okey: d.id, memberKey: d.data().memberKey, dateOfExit: d.data().dateOfExit, isArchived: d.data().isArchived, relLog: d.data().relLog })),
@@ -151,6 +151,7 @@ const describe = (s) => {
     case 'setCalendarOwner': return `3. calendar ${s.calendarKey}: owner → ${s.owner}`;
     case 'endMembership': return `4. end membership ${s.membershipKey} (person ${s.memberKey}), dateOfExit ${s.dateOfExit}, relLog +${s.dateOfExit}:X, relIsLast true`;
     case 'archiveGroup': return `5. archive group ${s.groupKey} (isArchived true; the document is kept)`;
+    case 'setSupportAsk': return `6. support group ${s.groupKey}: chatMode → ask (the chatMode trigger then removes everyone but its members and admins from the old room)`;
     case 'report': return `   [${s.level}] ${s.text}`;
   }
 };
@@ -233,6 +234,9 @@ for (const s of writes) {
       await db.collection('groups').doc(s.groupKey).update({ isArchived: true });
       break;
     }
+    case 'setSupportAsk':
+      await db.collection('groups').doc(s.groupKey).update({ chatMode: s.chatMode });
+      break;
   }
 }
 console.log(`\n✔ ${writes.length} step(s) written for ${tenantId}. Re-run without --write to confirm only the inventory is left.`);

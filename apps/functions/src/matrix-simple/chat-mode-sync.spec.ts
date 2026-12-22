@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { closedRoomIntruders, needsClosedRoomCleanup } from './chat-mode-sync';
+import { closedRoomIntruders, isSupportGroup, needsClosedRoomCleanup, needsSupportAskCleanup } from './chat-mode-sync';
 
 const room = '!abc:bkchat.etke.host';
 
@@ -39,5 +39,34 @@ describe('closedRoomIntruders', () => {
 
   it('returns nothing for a room that mirrors its member list', () => {
     expect(closedRoomIntruders(['m1', 'bk2-bot'], ['M1'], [])).toEqual([]);
+  });
+});
+
+describe('needsSupportAskCleanup', () => {
+  const t = { tenants: ['p13'], matrixRoomId: room };
+
+  it('fires when the support group switches from shared (or no mode) to ask', () => {
+    expect(needsSupportAskCleanup('p13_support', { ...t }, { ...t, chatMode: 'ask' })).toBe(true);
+    expect(needsSupportAskCleanup('p13_support', { ...t, chatMode: 'shared' }, { ...t, chatMode: 'ask' })).toBe(true);
+  });
+
+  it('ignores other groups, writes that keep ask, creations and room-less groups', () => {
+    expect(needsSupportAskCleanup('vorstand', { ...t }, { ...t, chatMode: 'ask' })).toBe(false);
+    expect(needsSupportAskCleanup('scs_support', { ...t }, { ...t, chatMode: 'ask' })).toBe(false);
+    expect(needsSupportAskCleanup('p13_support', { ...t, chatMode: 'ask' }, { ...t, chatMode: 'ask' })).toBe(false);
+    expect(needsSupportAskCleanup('p13_support', undefined, { ...t, chatMode: 'ask' })).toBe(false);
+    expect(needsSupportAskCleanup('p13_support', { tenants: ['p13'] }, { tenants: ['p13'], chatMode: 'ask', matrixRoomId: ' ' })).toBe(false);
+  });
+
+  it('does not touch a support group that goes back to shared', () => {
+    expect(needsSupportAskCleanup('p13_support', { ...t, chatMode: 'ask' }, { ...t, chatMode: 'shared' })).toBe(false);
+  });
+});
+
+describe('isSupportGroup', () => {
+  it('matches the reserved key of one of the group tenants only', () => {
+    expect(isSupportGroup('p13_support', { tenants: ['p13'] })).toBe(true);
+    expect(isSupportGroup('p13_support', { tenants: ['scs'] })).toBe(false);
+    expect(isSupportGroup('support', { tenants: ['scs'] })).toBe(false);
   });
 });

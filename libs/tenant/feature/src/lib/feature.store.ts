@@ -168,9 +168,10 @@ export const FeatureStore = signalStore(
       const key = hiddenGroupKey(tenantId, kind);
       const existing = await firstValueFrom(firestoreService.readTenantModel<GroupModel>(GroupCollection, key, tenantId, true));
       if (existing) {
-        if (existing.isArchived === !enabled) return;
-        // Support is always `ask`, also when an older document comes back from the archive.
+        // Support is always `ask`: switching it on also corrects an older document still in `shared`
+        // (the `chatMode` trigger then clears the old room down to the team).
         const chatMode = kind === 'support' && enabled ? 'ask' : existing.chatMode;
+        if (existing.isArchived === !enabled && existing.chatMode === chatMode) return;
         await groupService.update({ ...existing, chatMode, isArchived: !enabled }, user);
       } else if (enabled) {
         const name = await store._injector.get(I18nService).translateOnce(FEATURE_PICKER_I18N_KEYS[`hidden_${kind}_name`]);

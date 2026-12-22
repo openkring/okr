@@ -81,6 +81,22 @@ test('p13: creates p13_all, no membership steps, reports p13_support as becoming
   assert.match(reports(steps), /p13_support.*hidden/);
 });
 
+test('p13: a support group without chatMode is switched to ask, as the last step', () => {
+  const steps = planTenantKeyGroupMigration(p13());
+  assert.deepEqual(ofKind(steps, 'setSupportAsk').map(s => [s.groupKey, s.chatMode]), [['p13_support', 'ask']]);
+  assert.equal(kinds(steps).filter(k => k !== 'report').at(-1), 'setSupportAsk');
+});
+
+test('support already in ask, archived, or missing: no setSupportAsk', () => {
+  for (const supportGroup of [
+    { okey: 'p13_support', chatMode: 'ask' },
+    { okey: 'p13_support', isArchived: true },
+    undefined,
+  ]) {
+    assert.equal(ofKind(planTenantKeyGroupMigration(input('p13', { supportGroup })), 'setSupportAsk').length, 0);
+  }
+});
+
 test('inactive memberships are not ended', () => {
   const steps = planTenantKeyGroupMigration(input('elab', {
     memberships: [membership('a', 'pa'), membership('b', 'pb', { dateOfExit: '20200101' }), membership('c', 'pc', { isArchived: true }), membership('d', 'pd', { dateOfExit: '20270101' })],
@@ -90,7 +106,8 @@ test('inactive memberships are not ended', () => {
 
 test('order for every tenant: create < moveAlias < unlink < every endMembership < archive', () => {
   for (const i of [scs(), elab(), p13()]) {
-    const k: string[] = kinds(planTenantKeyGroupMigration(i)).filter(x => x !== 'report' && x !== 'setCalendarOwner');
+    // setSupportAsk is step 6, independent of the room move (own test above)
+    const k: string[] = kinds(planTenantKeyGroupMigration(i)).filter(x => x !== 'report' && x !== 'setCalendarOwner' && x !== 'setSupportAsk');
     const at = (kind: string) => k.indexOf(kind);
     const lastEnd = k.lastIndexOf('endMembership');
     assert.ok(at('createHiddenGroup') < at('moveAlias'), i.tenantId);

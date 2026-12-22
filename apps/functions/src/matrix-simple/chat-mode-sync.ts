@@ -16,7 +16,14 @@
 //
 // Dieser Trigger raeumt den Raum genau dann auf, wenn sich an der Zulassung etwas aendert:
 // beim Wechsel auf 'members' und bei einer Aenderung von `admins[]` einer 'members'-Gruppe.
-// Fuer 'shared'/'ask' tut er nichts — dort sind Nicht-Mitglieder gewollt (Kursteilnehmende).
+// Fuer 'shared'/'ask' tut er sonst nichts — dort sind Nicht-Mitglieder gewollt (Kursteilnehmende).
+//
+// Ausnahme (2.174): die Support-Gruppe `<tenant>_support` ist immer 'ask' — jede Person bekommt einen
+// eigenen Raum mit dem Team. Wechselt eine aeltere Support-Gruppe von 'shared' auf 'ask', sitzen im
+// Gruppenraum noch alle, die ihn frueher geoeffnet haben, und lesen jede Anfrage mit. Dann wird der
+// Raum wie bei 'members' auf Mitglieder (das Team), Gruppen-Admins und Dienstkonten reduziert.
+
+import { hiddenGroupKey } from '@okr/shared-util-core';
 
 import type { GroupWrittenEvent } from '../group/group-written-event';
 
@@ -31,6 +38,7 @@ import { readRoomMemberState, SERVICE_ACCOUNT_LOCALPARTS } from './membership-sy
 
 interface GroupChatModeDoc {
   chatMode?: string;
+  tenants?: string[];
   matrixRoomId?: string;
   admins?: Array<{ key?: string }>;
 }
@@ -63,6 +71,26 @@ export function needsClosedRoomCleanup(
   return had.length !== has.length || had.some((k, i) => k !== has[i]);
 }
 
+/** Ist `groupId` die reservierte Support-Gruppe eines ihrer Mandanten (`<tenant>_support`)? */
+export function isSupportGroup(groupId: string, doc: GroupChatModeDoc | undefined): boolean {
+  return (doc?.tenants ?? []).some((t) => hiddenGroupKey(t, 'support') === groupId);
+}
+
+/**
+ * Muss der Raum der Support-Gruppe aufgeraeumt werden? Nur beim Wechsel einer bestehenden Gruppe
+ * mit Raum auf 'ask' (ein fehlendes `chatMode` gilt als 'shared').
+ */
+export function needsSupportAskCleanup(
+  groupId: string,
+  before: GroupChatModeDoc | undefined,
+  after: GroupChatModeDoc | undefined,
+): boolean {
+  if (!before || !after) return false;
+  if (!isSupportGroup(groupId, after)) return false;
+  if (after.chatMode !== 'ask' || before.chatMode === 'ask') return false;
+  return (after.matrixRoomId ?? '').trim().length > 0;
+}
+
 /**
  * Wer sitzt im Raum einer geschlossenen Gruppe, ohne dort hinzugehoeren?
  * Zugelassen sind: aktive Mitglieder, Gruppen-Admins (wie in `requestGroupRoomAccess`) und
@@ -92,9 +120,10 @@ export function closedRoomIntruders(
 export async function handleGroupChatMode(event: GroupWrittenEvent): Promise<void> {
   const before = event.data?.before?.exists ? (event.data.before.data() as GroupChatModeDoc) : undefined;
   const after = event.data?.after?.exists ? (event.data.after.data() as GroupChatModeDoc) : undefined;
-  if (!needsClosedRoomCleanup(before, after)) return;
-
   const groupId = event.params.groupId;
+  const supportToAsk = needsSupportAskCleanup(groupId, before, after);
+  if (!supportToAsk && !needsClosedRoomCleanup(before, after)) return;
+
   const roomId = after!.matrixRoomId!.trim();
   try {
     const adminToken = matrixAdminToken.value();
@@ -111,14 +140,15 @@ export async function handleGroupChatMode(event: GroupWrittenEvent): Promise<voi
     let kicked = 0;
     for (const localpart of intruders) {
       try {
-        if (await kickUserFromRoom(roomId, `@${localpart}:${hostname}`, adminToken, 'Keine Mitgliedschaft in dieser Gruppe')) {
+        const reason = supportToAsk ? 'Support-Anfragen laufen jetzt in eigenen Räumen' : 'Keine Mitgliedschaft in dieser Gruppe';
+        if (await kickUserFromRoom(roomId, `@${localpart}:${hostname}`, adminToken, reason)) {
           kicked++;
         }
       } catch (error) {
         console.error(`onGroupChatModeWritten: failed to kick @${localpart} from ${roomId}:`, error);
       }
     }
-    console.log(`onGroupChatModeWritten: ${groupId} closed → removed ${kicked}/${intruders.length} non-member(s) from room ${roomId}`);
+    console.log(`onGroupChatModeWritten: ${groupId} ${supportToAsk ? 'support → ask' : 'closed'} → removed ${kicked}/${intruders.length} non-member(s) from room ${roomId}`);
   } catch (error) {
     console.error(`onGroupChatModeWritten: failed for group ${groupId}:`, error);
   }
