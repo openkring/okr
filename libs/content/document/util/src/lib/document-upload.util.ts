@@ -33,6 +33,41 @@ export function planUpload(sha256: string, existing: DocumentModel | undefined |
   return (existing.folderKeys ?? []).includes(folderKey) ? { op: 'none' } : { op: 'addFolder' };
 }
 
+/** What linking already stored documents into a folder does: the folder-membership patches to write, and what was skipped. */
+export interface DocumentLinkPlan {
+  links: { document: DocumentModel; patch: { folderKeys: string[]; isArchived?: false } }[];
+  /** titles of the documents that already sit in the folder */
+  present: string[];
+  /** titles of the documents that are not the tenant's */
+  refused: string[];
+}
+
+/**
+ * Linking documents picked in the document browser into `folderKey`: the same rules as an upload of
+ * the same content (`planUpload`), so a linked document is never stored a second time — it only gains
+ * the folder (or comes back from the archive into it).
+ */
+export function planDocumentLinks(documents: DocumentModel[], folderKey: string, tenantId: string): DocumentLinkPlan {
+  const plan: DocumentLinkPlan = { links: [], present: [], refused: [] };
+  const seen = new Set<string>();
+  for (const document of documents) {
+    if (seen.has(document.okey)) continue;
+    seen.add(document.okey);
+    const title = document.title || document.okey;
+    const op = planUpload(document.okey, document, folderKey, tenantId).op;
+    if (op === 'addFolder') {
+      plan.links.push({ document, patch: { folderKeys: [...(document.folderKeys ?? []), folderKey] } });
+    } else if (op === 'restore') {
+      plan.links.push({ document, patch: { isArchived: false, folderKeys: folderKey ? [folderKey] : [] } });
+    } else if (op === 'refused') {
+      plan.refused.push(title);
+    } else {
+      plan.present.push(title);
+    }
+  }
+  return plan;
+}
+
 /** The four (already translated) templates of uploadSkipMessage; `{file}`, `{count}`, `{files}` are filled in. */
 export interface UploadSkipTexts {
   refusedOne: string;

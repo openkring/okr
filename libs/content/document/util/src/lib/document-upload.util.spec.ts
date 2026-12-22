@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DocumentModel } from '@okr/shared-models';
-import { buildUploadedDocument, contentDocumentPath, planUpload, UploadedDocumentInput, uploadSkipMessage, UploadSkipTexts } from './document-upload.util';
+import { buildUploadedDocument, contentDocumentPath, planDocumentLinks, planUpload, UploadedDocumentInput, uploadSkipMessage, UploadSkipTexts } from './document-upload.util';
 
 const HASH = 'a'.repeat(64);
 const input = (over: Partial<UploadedDocumentInput> = {}): UploadedDocumentInput => ({
@@ -84,5 +84,26 @@ describe('uploadSkipMessage (I4)', () => {
   it('counts and lists several files, refused first', () => {
     expect(uploadSkipMessage(['a.pdf', 'b.pdf'], ['c.pdf', 'd.pdf'], texts))
       .toBe('2 refused: a.pdf, b.pdf. 2 exist: c.pdf, d.pdf.');
+  });
+});
+
+describe('planDocumentLinks', () => {
+  it('adds the folder to a live document of the tenant', () => {
+    const d = doc({ title: 'A', folderKeys: ['x'] });
+    expect(planDocumentLinks([d], 'f1', 'scs')).toEqual({ links: [{ document: d, patch: { folderKeys: ['x', 'f1'] } }], present: [], refused: [] });
+  });
+  it('skips a document already in the folder and one of another tenant', () => {
+    const inFolder = doc({ okey: 'k1', title: 'A', folderKeys: ['f1'] });
+    const foreign = Object.assign(new DocumentModel('kring'), { okey: 'k2', title: 'B' });
+    expect(planDocumentLinks([inFolder, foreign], 'f1', 'scs')).toEqual({ links: [], present: ['A'], refused: ['B'] });
+  });
+  it('restores an archived document into the folder only', () => {
+    const d = doc({ isArchived: true, folderKeys: ['old'] });
+    expect(planDocumentLinks([d], 'f1', 'scs').links[0].patch).toEqual({ isArchived: false, folderKeys: ['f1'] });
+  });
+  it('links each document once and treats the root as already there', () => {
+    const d = doc({ title: 'A', folderKeys: ['x'] });
+    expect(planDocumentLinks([d, d], 'f1', 'scs').links).toHaveLength(1);
+    expect(planDocumentLinks([d], '', 'scs')).toEqual({ links: [], present: ['A'], refused: [] });
   });
 });

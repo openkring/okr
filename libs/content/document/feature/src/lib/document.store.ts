@@ -15,7 +15,7 @@ import { confirm, AppNavigationService, downloadFile, okrPrompt, showToast } fro
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService, OfflineFolderService } from '@okr/content-document-data-access';
-import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planUpload, uploadSkipMessage } from '@okr/content-document-util';
+import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planDocumentLinks, planUpload, uploadSkipMessage } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
 import { canWriteFolderDirectly, FOLDER_I18N_KEYS, FolderI18n, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
@@ -441,6 +441,26 @@ export const DocumentStore = signalStore(
         }
         store.documentsResource.reload();
         const skipped = uploadSkipMessage(refused, present, {
+          refusedOne: store.i18n.upload_skip_refused_one(), refusedMany: store.i18n.upload_skip_refused_many(),
+          existsOne: store.i18n.upload_skip_exists_one(), existsMany: store.i18n.upload_skip_exists_many(),
+        });
+        if (skipped) await showToast(store.toastController, skipped);
+      },
+
+      /**
+       * Link documents picked from the storage (document browser) into the current folder: they only
+       * gain the folder key, nothing is uploaded or created a second time. The narrow
+       * `updateFolderMembership` write is the one the member rules admit, as in addFiles.
+       */
+      async linkDocuments(documents: DocumentModel[]): Promise<void> {
+        const folderKey = store.listId().startsWith('f:') ? store.listId().substring(2) : '';
+        if (!documents.length || !folderKey || !store.currentUser()) return;
+        const plan = planDocumentLinks(documents, folderKey, store.tenantId());
+        for (const { document, patch } of plan.links) {
+          await store.documentService.updateFolderMembership(document, patch);
+        }
+        store.documentsResource.reload();
+        const skipped = uploadSkipMessage(plan.refused, plan.present, {
           refusedOne: store.i18n.upload_skip_refused_one(), refusedMany: store.i18n.upload_skip_refused_many(),
           existsOne: store.i18n.upload_skip_exists_one(), existsMany: store.i18n.upload_skip_exists_many(),
         });

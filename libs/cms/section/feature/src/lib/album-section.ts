@@ -1,6 +1,6 @@
 import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { AlertController, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
-import { AlbumSection, ImageConfig, ImageType } from '@okr/shared-models';
+import { AlbumSection, DocumentModel, ImageConfig, ImageType } from '@okr/shared-models';
 import { SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { browse, CategorySelect, ImageGrid, Label, openImageGallery, showVideoView, Spinner } from '@okr/shared-ui';
 import { I18nService } from '@okr/shared-i18n';
@@ -212,6 +212,11 @@ export class AlbumSectionComponent {
    */
   public async addFiles(files: File[]): Promise<void> {
     await this.store.addFiles(files);
+  }
+
+  /** Link documents picked from the storage into the folder currently browsed (no re-upload). */
+  public async linkDocuments(documents: DocumentModel[]): Promise<void> {
+    await this.store.linkDocuments(documents);
   }
 
   /**

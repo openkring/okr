@@ -14,6 +14,7 @@ import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { AlbumSectionComponent } from '@okr/cms-section-feature';
 import { createSection } from '@okr/cms-section-util';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { ALBUM_CONFIG_SHAPE, AlbumSection, FolderModel } from '@okr/shared-models';
 
 import { FolderService } from '@okr/content-folder-data-access';
@@ -63,6 +64,7 @@ import { FolderService } from '@okr/content-folder-data-access';
       <input id="doc-files-input" type="file" multiple
              [accept]="acceptMimeTypes"
              style="position:fixed;top:-100px;left:-100px;width:1px;height:1px;opacity:0;"
+             (click)="onFileInputClick($event)"
              (change)="onFilesSelected($event)" />
       @if(showToolbar()) {
         <!-- The route's optional :contextMenuName is only renderable here — okr-header carries no
@@ -214,6 +216,22 @@ export class AlbumPage {
     return hidden;
   });
   protected readonly acceptMimeTypes = DEFAULT_ACCEPT_ATTRIBUTE;
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
+
+  /**
+   * The menu row 'files-add' activates the hidden input. With the app's file-source picker that click
+   * opens the source sheet instead: «Aus der Ablage» links a stored document into the album's folder
+   * (no re-upload), «Hochladen» opens the file dialog from the sheet's own tap (Safari).
+   */
+  protected onFileInputClick(event: Event): void {
+    const album = this.albumSection();
+    if (!this.filePicker || !album) return;
+    event.preventDefault();
+    void this.filePicker.pick({ preset: 'document', multiple: true }).then(async (result) => {
+      if (result.kind === 'files') await album.addFiles(result.files);
+      else if (result.kind === 'documents') await album.linkDocuments(result.documents);
+    });
+  }
 
   /**
    * Upload the picked files into the folder the album is currently showing. The album owns that

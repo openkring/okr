@@ -9,6 +9,7 @@ import { ArticleHeaderEdit, historyKey, type ArticleHeaderChange } from '@okr/cm
 import { AlbumConfiguration, EventsConfiguration, NewsConfiguration, SECTION_PANEL_FIELDS, SectionPanel } from '@okr/cms-section-ui';
 import { FolderService } from '@okr/content-folder-data-access';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import {
   ARTICLE_EDITOR_I18N_KEYS, createHistory, PREVIEW_EDITOR_I18N_KEYS, record, redo, restErrors, SECTION_I18N_KEYS, undo, validateSection,
   type ArticlePreviewDevice, type EditorHistory, type PreviewEditorI18n, type SectionErrors,
@@ -165,7 +166,7 @@ const TYPE_FIELDS = ['moreUrl', 'maxEvents', 'maxItems', 'folder', 'albumStyle',
                   @if (album()?.canUpload()) {
                     <div class="actions">
                       <input #fileInput class="file-input" type="file" multiple [accept]="accept" (change)="uploadFiles($event)" />
-                      <ion-button size="small" (click)="fileInput.click()">
+                      <ion-button size="small" (click)="pickAlbumFiles(fileInput)">
                         <ion-icon slot="start" src="{{ 'upload' | svgIcon }}" aria-hidden="true" />{{ t.preview_editor_album_upload() }}
                       </ion-button>
                       <ion-button size="small" fill="outline" (click)="album()?.addFolder()">
@@ -250,6 +251,7 @@ export class SectionPreviewEditor {
   protected readonly albumPreview = computed(() => this.preview() as AlbumSection);
   protected readonly album = viewChild(AlbumSectionComponent);
   protected readonly accept = DEFAULT_ACCEPT_ATTRIBUTE;
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
 
   /** the album's folder: the chosen one, else the folder named like the section (AlbumStore.setConfig) */
   protected readonly albumFolder = computed(() => this.albumConfig().folder || this.section().name || '');
@@ -351,6 +353,23 @@ export class SectionPreviewEditor {
 
   protected setOrgchart(patch: Partial<OrgchartConfig>, tag: string): void {
     this.change({ ...this.section(), properties: { ...this.orgchartConfig(), ...patch } } as SectionModel, tag);
+  }
+
+  /**
+   * With the app's file-source picker: upload into, or link a stored document into, the folder the album
+   * on the canvas shows (no re-upload). Without it the file dialog opens directly. No `await` before
+   * pick() / click(): Safari opens a file dialog only inside the tap.
+   */
+  protected pickAlbumFiles(fileInput: HTMLInputElement): void {
+    const album = this.album();
+    if (!this.filePicker || !album) {
+      fileInput.click();
+      return;
+    }
+    void this.filePicker.pick({ preset: 'document', multiple: true }).then(async (result) => {
+      if (result.kind === 'files') await album.addFiles(result.files);
+      else if (result.kind === 'documents') await album.linkDocuments(result.documents);
+    });
   }
 
   /** uploads into the folder the album on the canvas shows (AlbumStore.addFiles) */

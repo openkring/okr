@@ -15,7 +15,7 @@ import { downloadFilesAsZip, exportCsv, getExportFileName, showToast, ZipEntry }
 import { UploadService } from '@okr/avatar-data-access';
 import { DocumentService, VideoUrlService } from '@okr/content-document-data-access';
 import { FolderService } from '@okr/content-folder-data-access';
-import { resignDelay, SignedVideo } from '@okr/content-document-util';
+import { planDocumentLinks, resignDelay, SignedVideo } from '@okr/content-document-util';
 import { inheritMembersMayUpload, newFolderModel } from '@okr/content-folder-util';
 
 import { buildAlbumUploadPath, compareByFileName, isPrivateVideo, isVideoFileName, isVisibleInAlbum, SECTION_I18N_KEYS, toImageConfig } from '@okr/cms-section-util';
@@ -273,6 +273,24 @@ export const AlbumStore = signalStore(
             warn(`AlbumStore.addFiles: creating the document for ${fullPath} failed: ${ex}`);
             await showToast(store.toastController, fill(store.i18n.album_upload_failed(), { name: file.name }));
           }
+        }
+      } finally {
+        store.documentsResource.reload();
+      }
+    },
+
+    /**
+     * Link documents picked from the storage (document browser) into the folder currently browsed:
+     * they only gain the folder key, nothing is uploaded or stored twice. One already in the folder
+     * is skipped — it is visible right there.
+     */
+    async linkDocuments(documents: DocumentModel[]): Promise<void> {
+      const folderKey = store.currentFolderKey();
+      if (!store.currentUser() || !folderKey || documents.length === 0) return;
+      try {
+        const plan = planDocumentLinks(documents, folderKey, store.appStore.tenantId());
+        for (const { document, patch } of plan.links) {
+          await store.documentService.updateFolderMembership(document, patch);
         }
       } finally {
         store.documentsResource.reload();

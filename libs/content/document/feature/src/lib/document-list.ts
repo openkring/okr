@@ -8,6 +8,7 @@ import { ActionSheetController, ActionSheetOptions, AlertController, IonButton, 
 
 import { DEFAULT_DOCUMENT_ROOT_ROLE, DocumentModel, FolderModel, IMAGE_STYLE_SHAPE, ImageConfig, RoleName } from '@okr/shared-models';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, openImageGallery, showPdfView, showVideoView, Spinner } from '@okr/shared-ui';
 import { AppNavigationService, confirm, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, navigateByUrl, persistedSignal, notify, showToast } from '@okr/shared-util-angular';
@@ -76,6 +77,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
     <input id="doc-files-input" type="file" multiple
            [accept]="acceptMimeTypes"
            style="position:fixed;top:-100px;left:-100px;width:1px;height:1px;opacity:0;"
+           (click)="onFileInputClick($event)"
            (change)="onFilesSelected($event)" />
   }
   <ion-header>
@@ -673,6 +675,23 @@ export class DocumentList {
   }
 
   protected readonly acceptMimeTypes = DEFAULT_ACCEPT_ATTRIBUTE;
+
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
+
+  /**
+   * The labels (toolbar, menu row 'files-add') activate the hidden input. Inside a folder the app's
+   * file-source picker takes over that click, so «Aus der Ablage» can link a stored document into the
+   * folder; its «Hochladen» opens the file dialog from the sheet's own tap (Safari). At the root a
+   * link adds nothing, so the input opens the dialog as before.
+   */
+  protected onFileInputClick(event: Event): void {
+    if (!this.filePicker || this.writeLocked() || !this.store.listId().startsWith('f:')) return;
+    event.preventDefault();
+    void this.filePicker.pick({ preset: 'document', multiple: true }).then(async (result) => {
+      if (result.kind === 'files') await this.store.addFiles(result.files);
+      else if (result.kind === 'documents') await this.store.linkDocuments(result.documents);
+    });
+  }
 
   protected onFilesSelected(event: Event): void {
     if (this.writeLocked()) return;

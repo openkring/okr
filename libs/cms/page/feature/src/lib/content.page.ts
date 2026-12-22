@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar } from '@ionic/angular';
 import { AccordionSection, ArticleSection, ButtonSection, RoleName, SectionModel } from '@okr/shared-models';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
+import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { createActionSheetButton, createActionSheetOptions, error, getColSizes } from '@okr/shared-util-angular';
 import { hasRole, contextMenuId } from '@okr/shared-util-core';
@@ -148,6 +149,7 @@ import { scrollToFragment } from './fragment-scroll';
       <input id="doc-files-input" type="file" multiple
              [accept]="acceptMimeTypes"
              style="position:fixed;top:-100px;left:-100px;width:1px;height:1px;opacity:0;"
+             (click)="onFileInputClick($event)"
              (change)="onFilesSelected($event)" />
     }
     @if(showMenu()) {
@@ -405,6 +407,22 @@ export class ContentPage {
   }
 
   protected readonly acceptMimeTypes = DEFAULT_ACCEPT_ATTRIBUTE;
+  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
+
+  /**
+   * The menu row 'files-add' activates the hidden input. With the app's file-source picker that click
+   * opens the source sheet instead: «Aus der Ablage» links a stored document into the album's folder
+   * (no re-upload), «Hochladen» opens the file dialog from the sheet's own tap (Safari).
+   */
+  protected onFileInputClick(event: Event): void {
+    const album = this.albumSection();
+    if (!this.filePicker || !album) return;
+    event.preventDefault();
+    void this.filePicker.pick({ preset: 'document', multiple: true }).then(async (result) => {
+      if (result.kind === 'files') await album.addFiles(result.files);
+      else if (result.kind === 'documents') await album.linkDocuments(result.documents);
+    });
+  }
 
   /**
    * Upload the picked files into the album section of this page. The album owns the folder the
