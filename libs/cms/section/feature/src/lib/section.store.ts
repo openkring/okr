@@ -17,9 +17,10 @@ import { I18nService } from '@okr/shared-i18n';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService, TimelineEditorGate } from '@okr/cms-section-data-access';
-import { createPickedSection, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor, usesTimelineEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
+import { createPickedSection, offeredSectionTypes, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor, usesTimelineEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
 import { FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
 import { allowedSectionTypesForPage } from '@okr/cms-website-render';
+import { FeatureStore } from '@okr/tenant-feature';
 
 import { openArticleEditor, type OpenedArticleEditor } from './article-editor.loader';
 import { openPeopleEditor } from './people-editor.loader';
@@ -69,6 +70,7 @@ export const _SectionStore = signalStore(
   withErrorState(),
   withProps(() => ({
     sectionService: inject(SectionService),
+    featureStore: inject(FeatureStore),
     listItemService: inject(ListItemService),
     articleBlocksGate: inject(ArticleBlocksGate),
     peopleEditorGate: inject(PeopleEditorGate),
@@ -148,7 +150,8 @@ export const _SectionStore = signalStore(
 
       // others
       isLoading: computed(() => state.sectionsResource.isLoading() || state.sectionResource.isLoading()),
-      sectionTypes: computed(() => state.appStore.getCategory('section_type')),
+      // a type of a switched-off feature block is not offered (spec 1.239 §13: `vector` follows `vectordraw`)
+      sectionTypes: computed(() => offeredSectionTypes(state.appStore.getCategory('section_type'), state.featureStore.isEnabled())),
       currentUser: computed(() => state.appStore.currentUser()),
       tenantId: computed(() => state.appStore.tenantId()),
       showDebugInfo: computed(() => state.appStore.showDebugInfo()),

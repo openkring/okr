@@ -907,6 +907,9 @@
       "display_dialog": "In einem Fenster",
       "display_helper": "Im Fenster erscheint das Formular erst, wenn jemand auf einen Link zu diesem Abschnitt tippt, zum Beispiel auf einen Knopf.",
       "display_note": "Auf der Website öffnet sich dieses Formular als Fenster. Hier siehst du es auf der Seite."
+    },
+    "editRoleNeeded": {
+      "title": "Darf den Inhalt bearbeiten:"
     }
   },
   "hero": {
@@ -2357,6 +2360,10 @@
     "imagemap": {
       "label": "Bildkarte",
       "description": "Ein Bild mit klickbaren Bereichen — zum Beispiel ein Lageplan, ein Grundriss oder eine Übersicht als Einstieg."
+    },
+    "vector": {
+      "label": "Zeichnung",
+      "description": "Eine Zeichnung mit Formen, Pfeilen und Text, direkt auf der Seite bearbeitbar."
     }
   },
   "sankey": {
@@ -3647,5 +3654,29 @@
     "moveUp": "Angabe nach oben schieben",
     "moveDown": "Angabe nach unten schieben",
     "remove": "Angabe entfernen"
+  },
+  "vector": {
+    "label": "Zeichnung",
+    "missing": "Diese Zeichnung ist nicht mehr verfügbar",
+    "empty": "Diese Zeichnung ist noch leer.",
+    "download": "Herunterladen",
+    "config": {
+      "title": "Zeichnung",
+      "subtitle": "Welche Zeichnung diese Sektion zeigt und wie.",
+      "pick": "Zeichnung wählen",
+      "pickHelper": "Wähle eine bestehende Zeichnung oder erstelle eine neue. Eine neue Zeichnung übernimmt, wer diese Sektion sehen und bearbeiten darf.",
+      "unknown": "Die gewählte Zeichnung ist nicht mehr verfügbar. Wähle eine andere.",
+      "fit": {
+        "label": "Grösse",
+        "helper": "Wie die Zeichnung in die Sektion passt.",
+        "width": "So breit wie die Sektion",
+        "contain": "Ganz sichtbar (Breite und Höhe)"
+      },
+      "allowDownload": {
+        "label": "Herunterladen erlauben",
+        "helper": "Wer die Sektion sieht, kann die Zeichnung als bearbeitbare Datei herunterladen."
+      },
+      "mismatch": "Diese Sektion sehen mehr Leute als die Zeichnung. Wer die Zeichnung nicht sehen darf, sieht hier nur einen Hinweis."
+    }
   }
 }

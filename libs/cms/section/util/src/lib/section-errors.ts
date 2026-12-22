@@ -106,6 +106,9 @@ export function getInlineErrorFields(type: SectionType, showAdvanced = false): s
     case 'video':
       fields.push('url', 'baseUrl', 'documentKey', 'aspectRatio');
       break;
+    case 'vector':
+      fields.push('vector.drawingKey', 'vector.fit');
+      break;
   }
   return fields;
 }

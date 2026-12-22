@@ -30,6 +30,7 @@ export * from './lib/testimonial-entry-panel';
 export * from './lib/events-configuration';
 export * from './lib/marketplace-configuration';
 export * from './lib/uhu-library-configuration';
+export * from './lib/vector-configuration';
 export * from './lib/cta-configuration';
 export * from './lib/hero-configuration';
 export * from './lib/hero-overlay-configuration';

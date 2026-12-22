@@ -1,13 +1,13 @@
 import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { form } from '@angular/forms/signals';
 
-import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
+import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, VectorConfig, VectorSection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
 import { Chips, ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, debugFormModel, hasRole, resolveImageStyle, imageAudienceOf } from '@okr/shared-util-core';
 import { DEFAULT_LABEL, DEFAULT_NOTES, DEFAULT_TAGS } from '@okr/shared-constants';
 import { MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { IonItem, IonLabel, IonNote, IonSegment, IonSegmentButton, IonToggle } from '@ionic/angular';
-import { addPeoplePerson, addPeopleResponsibility, hidePeoplePerson, setPeopleGroup, setPeopleResponsibilityParent, ARTICLE_TAB_FIELDS, ChartOption, ContactDetails, getErrorSegments, getInlineErrorFields, getJournalInlineErrorFields, getRemainingErrors, isJournalModeField, JOURNAL_VIDEO_CLIPS_MAX, SectionErrors, SectionI18n, validateSection } from '@okr/cms-section-util';
+import { addPeoplePerson, addPeopleResponsibility, hidePeoplePerson, setPeopleGroup, setPeopleResponsibilityParent, ARTICLE_TAB_FIELDS, ChartOption, ContactDetails, getErrorSegments, getInlineErrorFields, getJournalInlineErrorFields, getRemainingErrors, isJournalModeField, JOURNAL_VIDEO_CLIPS_MAX, roleMismatchWarning, SectionErrors, SectionI18n, validateSection } from '@okr/cms-section-util';
 import { FormI18n } from '@okr/forms-util';
 
 import { SectionConfigPart, SectionConfiguration } from './section-configuration';
@@ -58,6 +58,7 @@ import { TilesConfiguration } from './tiles-configuration';
 import { NewsConfiguration } from './news-configuration';
 import { MarketplaceConfiguration } from './marketplace-configuration';
 import { UhuLibraryConfiguration } from './uhu-library-configuration';
+import { VectorConfiguration, VectorDrawingInfo } from './vector-configuration';
 import { CtaConfiguration } from './cta-configuration';
 import { HeroLogoConfiguration } from './hero-logo-configuration';
 import { HeroConfiguration } from './hero-configuration';
@@ -77,7 +78,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
     MapConfiguration, FilesConfiguration, TrackerConfiguration, TableGridConfiguration,  TableStyleConfiguration, TableHeader,
     TableBody, EventsConfiguration, CourseConfiguration, InvitationsConfiguration, ImagesConfiguration, CalendarConfiguration, ChartConfiguration,
     MemberConfiguration, RagConfiguration, FormSectionConfiguration, SankeyConfiguration, SpiderConfiguration, TocConfiguration, TestimonialConfiguration, TimelineConfiguration, AdventConfiguration,
-    AccordionConfiguration, TilesConfiguration, NewsConfiguration, MarketplaceConfiguration, UhuLibraryConfiguration, CtaConfiguration, HeroConfiguration, HeroLogoConfiguration, FeedbackConfiguration, JournalMapConfiguration, JournalTrackConfiguration
+    AccordionConfiguration, TilesConfiguration, NewsConfiguration, MarketplaceConfiguration, UhuLibraryConfiguration, VectorConfiguration, CtaConfiguration, HeroConfiguration, HeroLogoConfiguration, FeedbackConfiguration, JournalMapConfiguration, JournalTrackConfiguration
 ],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
@@ -530,6 +531,19 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
             />
           }
         }
+        @case('vector') {
+          @if(vectorConfig(); as vectorConfig) {
+            <okr-vector-config
+              [formData]="vectorConfig" (formDataChange)="onVectorConfigChange($event)"
+              [readOnly]="isReadOnly()"
+              [i18n]="i18n()"
+              [errors]="errors()"
+              [drawing]="vectorDrawing()"
+              [mismatch]="vectorMismatch()"
+              (drawingPickClicked)="drawingPickClicked.emit()"
+            />
+          }
+        }
         @case('footer') {
           @if(footerConfig(); as footerConfig) {
             <okr-footer-config
@@ -820,6 +834,8 @@ export class SectionForm {
   public readonly valid = output<boolean>();
   /** form section: open the form builder for this form key (the modal owns the builder) */
   public readonly openFormClicked = output<string>();
+  /** vector section: open the drawing picker (the modal owns it, loaded on demand) */
+  public readonly drawingPickClicked = output<void>();
 
   // validation (per-type suite, picked from formData().type)
   /** handed to every configuration child so each field can show its own error note */
@@ -883,6 +899,8 @@ export class SectionForm {
   public readonly contactDetails = input<ContactDetails>({});
   /** list section: the name of the configured group, resolved by the host from the group directory; '' = unknown */
   public readonly listGroupName = input('');
+  /** vector section: the chosen drawing as the modal read it; undefined while loading or when none is chosen */
+  public readonly vectorDrawing = input<VectorDrawingInfo | undefined>(undefined);
   /** names of groups picked in this session, so the button shows the name at once */
   private readonly listGroupNames = signal<Record<string, string>>({});
   protected readonly listGroupLabel = computed(() => {
@@ -989,6 +1007,12 @@ export class SectionForm {
   protected counterConfig = computed(() => this.getCounterConfig());
   protected listConfig = computed(() => this.formData().type === 'list' ? (this.formData() as ListSection).properties : undefined);
   protected uhuLibraryConfig = computed(() => this.formData().type === 'uhu-library' ? (this.formData() as UhuLibrarySection).properties : undefined);
+  protected vectorConfig = computed(() => this.formData().type === 'vector' ? (this.formData() as VectorSection).properties : undefined);
+  /** the section is shown to someone who may not see its drawing (spec 1.239 §11.3) */
+  protected vectorMismatch = computed(() => {
+    const drawing = this.vectorDrawing();
+    return !!drawing?.found && roleMismatchWarning(this.formData().roleNeeded, drawing.roleNeeded);
+  });
   protected contactConfig = computed(() => this.formData().type === 'contact' ? (this.formData() as ContactSection).properties : undefined);
   protected footerConfig = computed(() => this.getFooterConfig());
   protected mapConfig = computed(() => this.getMapConfig());
@@ -1721,6 +1745,13 @@ export class SectionForm {
     const section = this.formData();
     if (section.type === 'uhu-library') {
       this.formData.set({ ...section, properties: config } as UhuLibrarySection);
+    }
+  }
+
+  protected onVectorConfigChange(config: VectorConfig): void {
+    const section = this.formData();
+    if (section.type === 'vector') {
+      this.formData.set({ ...section, properties: config } as VectorSection);
     }
   }
 

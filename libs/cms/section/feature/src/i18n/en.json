@@ -907,6 +907,9 @@
       "display_dialog": "In a window",
       "display_helper": "In a window, the form only appears when someone taps a link to this section, for example a button.",
       "display_note": "On the website, this form opens as a window. Here you see it on the page."
+    },
+    "editRoleNeeded": {
+      "title": "May edit the content:"
     }
   },
   "hero": {
@@ -2357,6 +2360,10 @@
     "imagemap": {
       "label": "Image map",
       "description": "An image with clickable areas — for example a site plan, a floor plan or an overview as a starting page."
+    },
+    "vector": {
+      "label": "Drawing",
+      "description": "A drawing with shapes, arrows and text, editable right on the page."
     }
   },
   "sankey": {
@@ -3647,5 +3654,29 @@
     "moveUp": "Move detail up",
     "moveDown": "Move detail down",
     "remove": "Remove detail"
+  },
+  "vector": {
+    "label": "Drawing",
+    "missing": "This drawing is no longer available",
+    "empty": "This drawing is still empty.",
+    "download": "Download",
+    "config": {
+      "title": "Drawing",
+      "subtitle": "Which drawing this section shows, and how.",
+      "pick": "Choose drawing",
+      "pickHelper": "Choose an existing drawing or create a new one. A new drawing takes over who may see and edit this section.",
+      "unknown": "The chosen drawing is no longer available. Choose another one.",
+      "fit": {
+        "label": "Size",
+        "helper": "How the drawing fits into the section.",
+        "width": "As wide as the section",
+        "contain": "Fully visible (width and height)"
+      },
+      "allowDownload": {
+        "label": "Allow download",
+        "helper": "Anyone who sees the section can download the drawing as an editable file."
+      },
+      "mismatch": "More people see this section than the drawing. Anyone who may not see the drawing only sees a note here."
+    }
   }
 }

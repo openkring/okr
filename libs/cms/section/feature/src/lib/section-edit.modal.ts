@@ -3,10 +3,10 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, from, map, of, switchMap } from 'rxjs';
 import { IonContent, ModalController } from '@ionic/angular';
 
-import { ButtonSection, CategoryListModel, ContactSection, FormSection, ListSection, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
+import { ButtonSection, CategoryListModel, ContactSection, DrawingCollection, DrawingModel, effectiveEditRole, FormSection, ListSection, LocationModel, SectionModel, UserModel, VectorSection } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, DeferError, ErrorBanner, Header, Spinner } from '@okr/shared-ui';
 import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
-import { ChoiceFieldOption, CourseOption, FormOption, LinkedSectionNote, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
+import { ChoiceFieldOption, CourseOption, FormOption, LinkedSectionNote, ResponsibilityOption, SectionForm, VectorDrawingInfo } from '@okr/cms-section-ui';
 import { LocationService, PlaceIndexService } from '@okr/location-data-access';
 import { mergeEnergyOptions, missingIndexKeys, missingLocationKeys } from '@okr/location-util';
 import { ContractService } from '@okr/business-contract-data-access';
@@ -226,6 +226,8 @@ import { AppStore } from '@okr/shared-feature';
             [journalMode]="journalMode()"
             [contactDetails]="contactDetails()"
             [listGroupName]="listGroupName()"
+            [vectorDrawing]="vectorDrawing()"
+            (drawingPickClicked)="pickDrawing()"
             (valid)="formValid.set($event)"
           />
         }
@@ -450,6 +452,25 @@ export class SectionEditModal {
     const section = this.formData();
     return section?.type === 'list' ? this.appStore.getGroup((section as ListSection).properties?.groupKey ?? '')?.name ?? '' : '';
   });
+  /** vector section: the chosen drawing's key ('' for any other type or none chosen) */
+  private readonly vectorDrawingKey = computed(() => {
+    const section = this.formData();
+    return !this.journalMode() && section?.type === 'vector' ? (section as VectorSection).properties?.drawingKey ?? '' : '';
+  });
+  /**
+   * vector section: name and view role of the chosen drawing, read by key (a denied read, e.g. a drawing the user may
+   * not see, counts as not found — its name is never shown). Read through FirestoreService, not the drawing libs:
+   * those load only with the picker.
+   */
+  protected readonly vectorDrawing = toSignal(toObservable(this.vectorDrawingKey).pipe(
+    switchMap((key) => (key
+      ? this.appStore.firestoreService.readModel<DrawingModel>(DrawingCollection, key).pipe(
+        map((d): VectorDrawingInfo => (d && !d.isArchived
+          ? { found: true, name: d.name, roleNeeded: d.roleNeeded ?? 'registered' }
+          : { found: false, name: '', roleNeeded: '' })),
+        catchError(() => of<VectorDrawingInfo>({ found: false, name: '', roleNeeded: '' })))
+      : of(undefined))),
+  ), { initialValue: undefined });
   protected formValid = signal(true);
   protected showForm = signal(true);
 
@@ -514,6 +535,22 @@ export class SectionEditModal {
   /** what the button editor edits: a former emergency button as one (`withLegacyEmergency`); any other section as it is */
   private forEditor<T extends SectionModel | undefined>(section: T): T {
     return section && this.isButtonEditor() ? withLegacyEmergency(section as ButtonSection) as T : section;
+  }
+
+  /**
+   * vector section: picks a drawing or creates one (spec 1.239 §8.1). A new drawing takes over the section's
+   * `roleNeeded` and `editRoleNeeded`. The picker lives in the drawing feature and is loaded on demand: the drawing
+   * libs have no business in the section editor's chunk.
+   */
+  protected async pickDrawing(): Promise<void> {
+    const section = this.formData();
+    if (this.isReadOnly() || section?.type !== 'vector') return;
+    const { openDrawingPicker } = await import('@okr/instruments-vectordraw-feature');
+    const picked = await openDrawingPicker(this.modalController, { roleNeeded: section.roleNeeded, editRoleNeeded: effectiveEditRole(section) });
+    if (!picked) return;
+    this.formData.update((vm) => vm?.type === 'vector'
+      ? { ...vm, properties: { ...(vm as VectorSection).properties, drawingKey: picked.drawingKey } } as VectorSection
+      : vm);
   }
 
   protected onFormDataChange(formData: SectionModel): void {

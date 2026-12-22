@@ -77,6 +77,10 @@
     "@okr/cms-icon-feature": "*",
     "@okr/relationship-responsibility-util": "*",
     "@okr/relationship-mandate-feature": "*",
-    "@okr/relationship-mandate-util": "*"
+    "@okr/relationship-mandate-util": "*",
+    "@okr/tenant-feature": "*",
+    "@okr/instruments-vectordraw-ui": "*",
+    "@okr/instruments-vectordraw-data-access": "*",
+    "@okr/instruments-vectordraw-feature": "*"
   }
 }

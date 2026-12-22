@@ -53,6 +53,7 @@ import { FooterSectionComponent } from './footer-section';
 import { WeatherSectionComponent } from '@okr/weather-feature';
 import { EnergySectionComponent } from '@okr/energy-feature';
 import { TransitSectionHost } from './transit-section-host';
+import { VectorSectionHost } from './vector-section-host';
 import { SectionStore } from './section.store';
 
 /**
@@ -84,7 +85,7 @@ import { SectionStore } from './section.store';
     FooterSectionComponent,
     WeatherSectionComponent,
     EnergySectionComponent,
-    TransitSectionHost,
+    TransitSectionHost, VectorSectionHost,
   ],
   template: `
     @if (section(); as section) {
@@ -290,6 +291,10 @@ import { SectionStore } from './section.store';
           }
           @case('imagemap') {
             <okr-imagemap-section [section]="section" />
+          }
+          @case('vector') {
+            <!-- the drawing libs load on demand (spec 1.239 §12): never a static import here -->
+            <okr-vector-section-host [section]="section" />
           }
           @case('tiles') {
             <okr-tiles-section [section]="section" />

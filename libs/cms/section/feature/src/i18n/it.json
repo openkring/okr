@@ -907,6 +907,9 @@
       "display_dialog": "In una finestra",
       "display_helper": "In una finestra il modulo compare solo quando qualcuno tocca un link a questa sezione, ad esempio un pulsante.",
       "display_note": "Sul sito questo modulo si apre in una finestra. Qui lo vedi sulla pagina."
+    },
+    "editRoleNeeded": {
+      "title": "Può modificare il contenuto:"
     }
   },
   "hero": {
@@ -2357,6 +2360,10 @@
     "imagemap": {
       "label": "Immagine cliccabile",
       "description": "Un’immagine con aree cliccabili — per esempio una planimetria, una pianta o una panoramica come pagina d’ingresso."
+    },
+    "vector": {
+      "label": "Disegno",
+      "description": "Un disegno con forme, frecce e testo, modificabile direttamente sulla pagina."
     }
   },
   "sankey": {
@@ -3647,5 +3654,29 @@
     "moveUp": "Sposta il dato in alto",
     "moveDown": "Sposta il dato in basso",
     "remove": "Rimuovi il dato"
+  },
+  "vector": {
+    "label": "Disegno",
+    "missing": "Questo disegno non è più disponibile",
+    "empty": "Questo disegno è ancora vuoto.",
+    "download": "Scarica",
+    "config": {
+      "title": "Disegno",
+      "subtitle": "Quale disegno mostra questa sezione e come.",
+      "pick": "Scegli disegno",
+      "pickHelper": "Scegli un disegno esistente o creane uno nuovo. Un nuovo disegno riprende chi può vedere e modificare questa sezione.",
+      "unknown": "Il disegno scelto non è più disponibile. Scegline un altro.",
+      "fit": {
+        "label": "Dimensione",
+        "helper": "Come il disegno si adatta alla sezione.",
+        "width": "Largo quanto la sezione",
+        "contain": "Interamente visibile (larghezza e altezza)"
+      },
+      "allowDownload": {
+        "label": "Consenti il download",
+        "helper": "Chi vede la sezione può scaricare il disegno come file modificabile."
+      },
+      "mismatch": "Questa sezione la vedono più persone del disegno. Chi non può vedere il disegno qui vede solo un avviso."
+    }
   }
 }

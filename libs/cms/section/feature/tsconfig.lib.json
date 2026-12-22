@@ -59,6 +59,9 @@
     { "path": "../../../geo/trip/data-access/tsconfig.lib.json" },
     { "path": "../../../geo/trip/util/tsconfig.lib.json" },
     { "path": "../../../geo/weather/feature/tsconfig.lib.json" },
+    { "path": "../../../instruments/vectordraw/data-access/tsconfig.lib.json" },
+    { "path": "../../../instruments/vectordraw/feature/tsconfig.lib.json" },
+    { "path": "../../../instruments/vectordraw/ui/tsconfig.lib.json" },
     { "path": "../../../mobility/transit/feature/tsconfig.lib.json" },
     { "path": "../../../project/task/data-access/tsconfig.lib.json" },
     { "path": "../../../project/task/feature/tsconfig.lib.json" },
@@ -100,6 +103,7 @@
     { "path": "../../../subject/org/feature/tsconfig.lib.json" },
     { "path": "../../../subject/person/data-access/tsconfig.lib.json" },
     { "path": "../../../subject/person/feature/tsconfig.lib.json" },
+    { "path": "../../../tenant/feature/tsconfig.lib.json" },
     { "path": "../../../user/data-access/tsconfig.lib.json" }
   ]
 }

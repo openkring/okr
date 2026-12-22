@@ -907,6 +907,9 @@
       "display_dialog": "En una ventana",
       "display_helper": "En una ventana, el formulario solo aparece cuando alguien toca un enlace a esta sección, por ejemplo un botón.",
       "display_note": "En el sitio web, este formulario se abre en una ventana. Aquí lo ves en la página."
+    },
+    "editRoleNeeded": {
+      "title": "Puede editar el contenido:"
     }
   },
   "hero": {
@@ -2357,6 +2360,10 @@
     "imagemap": {
       "label": "Imagen interactiva",
       "description": "Una imagen con zonas clicables — por ejemplo un plano de situación, un plano de planta o una vista general como página de inicio."
+    },
+    "vector": {
+      "label": "Dibujo",
+      "description": "Un dibujo con formas, flechas y texto, editable directamente en la página."
     }
   },
   "sankey": {
@@ -3647,5 +3654,29 @@
     "moveUp": "Subir el dato",
     "moveDown": "Bajar el dato",
     "remove": "Quitar el dato"
+  },
+  "vector": {
+    "label": "Dibujo",
+    "missing": "Este dibujo ya no está disponible",
+    "empty": "Este dibujo todavía está vacío.",
+    "download": "Descargar",
+    "config": {
+      "title": "Dibujo",
+      "subtitle": "Qué dibujo muestra esta sección y cómo.",
+      "pick": "Elegir dibujo",
+      "pickHelper": "Elige un dibujo existente o crea uno nuevo. Un dibujo nuevo adopta quién puede ver y editar esta sección.",
+      "unknown": "El dibujo elegido ya no está disponible. Elige otro.",
+      "fit": {
+        "label": "Tamaño",
+        "helper": "Cómo se ajusta el dibujo a la sección.",
+        "width": "Tan ancho como la sección",
+        "contain": "Completamente visible (ancho y alto)"
+      },
+      "allowDownload": {
+        "label": "Permitir descarga",
+        "helper": "Quien ve la sección puede descargar el dibujo como archivo editable."
+      },
+      "mismatch": "Más personas ven esta sección que el dibujo. Quien no puede ver el dibujo solo ve un aviso aquí."
+    }
   }
 }

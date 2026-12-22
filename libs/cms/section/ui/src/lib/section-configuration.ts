@@ -2,13 +2,13 @@ import { Component, computed, input, linkedSignal, model, signal } from '@angula
 import { NgTemplateOutlet } from '@angular/common';
 import { IonButton, IonCard, IonIcon, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow, IonSelect, IonSelectOption } from '@ionic/angular';
 
-import { ARTICLE_TEXT_COLORS, ArticleConfig, ArticleTextColor, CategoryListModel, RoleName, SECTION_INTRO_POSITIONS, SectionIntroPosition, SectionModel, UserModel } from '@okr/shared-models';
+import { ARTICLE_TEXT_COLORS, ArticleConfig, ArticleTextColor, CategoryListModel, effectiveEditRole, RoleName, SECTION_INTRO_POSITIONS, SectionIntroPosition, SectionModel, UserModel } from '@okr/shared-models';
 import { ButtonCopy, ButtonCopyI18n, CategorySelect, Color, ErrorNote, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { COMMENT_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 import { SectionAddChip, SectionAddChips } from './section-add-chips';
-import { articleUses, getFieldErrors, parseSectionWidths, SECTION_SCREENS, SECTION_SUBTITLE_LENGTH, SectionErrors, SectionI18n, SectionScreen, sectionWidthChoices, setSectionWidth } from '@okr/cms-section-util';
+import { articleUses, getFieldErrors, parseSectionWidths, SECTION_SCREENS, SECTION_SUBTITLE_LENGTH, SectionErrors, SectionI18n, SectionScreen, sectionEditRoleOptions, sectionWidthChoices, setSectionWidth } from '@okr/cms-section-util';
 
 export const PFX = '@cms/section/feature.';
 
@@ -149,6 +149,17 @@ const EMPHASES: ArticleEmphasis[] = ['none', 'banner'];
       <ion-col size="6">
         <okr-cat-select [category]="states()!" [selectedItemName]="state()" (selectedItemNameChange)="onFieldChange('state', $event)" [withAll]="false" [readOnly]="isReadOnly()" />
       </ion-col>
+      <!-- who may change the content in place (spec 1.239 §4.2; only the vector section uses it so far) -->
+      @if (editRoles(); as editRoles) {
+        <ion-col size="6">
+          <ion-item lines="none">
+            <ion-label>{{ i18n().form_editRoleNeeded() }}</ion-label>
+          </ion-item>
+        </ion-col>
+        <ion-col size="6">
+          <okr-cat-select [category]="editRoles" [selectedItemName]="editRoleNeeded()" (selectedItemNameChange)="onFieldChange('editRoleNeeded', $event)" [withAll]="false" [readOnly]="isReadOnly()" />
+        </ion-col>
+      }
     </ng-template>
 
     <!-- how wide the section is on the page, per screen size (colSize); narrower neighbours stand side by side -->
@@ -354,6 +365,10 @@ export class SectionConfiguration {
   protected backgroundChip = computed((): SectionAddChip[] => [{ id: 'background', label: this.i18n().article_add_background() }]);
   protected state = computed(() => this.formData().state);
   protected roleNeeded = linkedSignal(() => this.formData().roleNeeded ?? 'registered');
+  /** absent = 'contentAdmin' (`effectiveEditRole`) */
+  protected editRoleNeeded = computed(() => effectiveEditRole(this.formData()));
+  /** only roles the user holds, never a public one (`sectionEditRoleOptions`); the section's current value stays */
+  protected editRoles = computed(() => sectionEditRoleOptions(this.roles(), this.currentUser(), this.editRoleNeeded()));
   protected widths = computed(() => parseSectionWidths(this.formData().colSize));
   protected widthChoices = computed<Record<SectionScreen, number[]>>(() => {
     const w = this.widths();

@@ -907,6 +907,9 @@
       "display_dialog": "Dans une fenêtre",
       "display_helper": "Dans une fenêtre, le formulaire n'apparaît que lorsque quelqu'un touche un lien vers cette section, par exemple un bouton.",
       "display_note": "Sur le site, ce formulaire s'ouvre dans une fenêtre. Ici, tu le vois sur la page."
+    },
+    "editRoleNeeded": {
+      "title": "Peut modifier le contenu :"
     }
   },
   "hero": {
@@ -2357,6 +2360,10 @@
     "imagemap": {
       "label": "Image cliquable",
       "description": "Une image avec des zones cliquables — par exemple un plan de situation, un plan d’étage ou une vue d’ensemble comme page d’accueil."
+    },
+    "vector": {
+      "label": "Dessin",
+      "description": "Un dessin avec des formes, des flèches et du texte, modifiable directement sur la page."
     }
   },
   "sankey": {
@@ -3647,5 +3654,29 @@
     "moveUp": "Monter l'indication",
     "moveDown": "Descendre l'indication",
     "remove": "Supprimer l'indication"
+  },
+  "vector": {
+    "label": "Dessin",
+    "missing": "Ce dessin n'est plus disponible",
+    "empty": "Ce dessin est encore vide.",
+    "download": "Télécharger",
+    "config": {
+      "title": "Dessin",
+      "subtitle": "Quel dessin cette section affiche, et comment.",
+      "pick": "Choisir un dessin",
+      "pickHelper": "Choisis un dessin existant ou crées-en un nouveau. Un nouveau dessin reprend qui peut voir et modifier cette section.",
+      "unknown": "Le dessin choisi n'est plus disponible. Choisis-en un autre.",
+      "fit": {
+        "label": "Taille",
+        "helper": "Comment le dessin s'adapte à la section.",
+        "width": "Aussi large que la section",
+        "contain": "Entièrement visible (largeur et hauteur)"
+      },
+      "allowDownload": {
+        "label": "Autoriser le téléchargement",
+        "helper": "Toute personne qui voit la section peut télécharger le dessin comme fichier modifiable."
+      },
+      "mismatch": "Plus de personnes voient cette section que le dessin. Qui n'a pas le droit de voir le dessin ne voit ici qu'une remarque."
+    }
   }
 }
