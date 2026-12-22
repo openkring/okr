@@ -107,7 +107,7 @@ export async function remindDueToday(db: Firestore, tenantId: string, today: str
     if (!assigneeKey) continue;
     await pushToPersons(
       [assigneeKey],
-      { type: 'task', tenantId, title: (doc.get('name') as string) ?? '', body: 'Heute fällig', url: TASK_LIST_URL },
+      { type: 'task', tenantId, title: (doc.get('name') as string) ?? '', body: 'Heute fällig', url: TASK_LIST_URL, channelId: `task.${doc.id}` },
       'taskDaily',
     );
   }

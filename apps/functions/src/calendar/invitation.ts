@@ -86,8 +86,8 @@ export function eventInTenant(data: unknown, tenants: string[] | undefined): Ans
  * keep in sync with libs/shared/util-core/src/lib/invitation.util.ts:isCountableInvitation (and
  * calevent-attendance.util.ts:isCaleventAttendanceClosed) — the app badge and the dashboard
  * invitations card count with that rule, so no push announces an invitation they would not show
- * (spec 1.127 2.4). Differences: the push needs an event (no caleventKey, nothing to open) and
- * the open-invitation date check is replaced by the event's last day.
+ * (spec 1.127 2.4). Difference: the push needs an event (no caleventKey, nothing to open). Both
+ * judge an event invitation by the event's last day, so day 2 of a multi-day event counts too.
  * Legacy event docs may lack isLocked/state: undefined reads as "not locked / not cancelled".
  */
 export function shouldNotifyInvitation(inv: InvitationDoc, event: AnswerableEvent | undefined, today: string): boolean {
@@ -112,13 +112,18 @@ export function shouldRecomputeInvitations(before: InvitationDoc | undefined, af
   return (before.tenants ?? []).join('\u0000') !== (after.tenants ?? []).join('\u0000');
 }
 
+/** The tenants whose ledger a write can move: the previous and the new one, each once. */
+export function tenantsToRecompute(before: InvitationDoc | undefined, after: InvitationDoc | undefined): string[] {
+  return [...new Set([before?.tenants?.[0] ?? '', after?.tenants?.[0] ?? ''].filter((key) => key.length > 0))];
+}
+
 /** The invitees whose count a write can move: the previous and the new one, each once. */
 export function inviteesToRecompute(before: InvitationDoc | undefined, after: InvitationDoc | undefined): string[] {
   return [...new Set([before?.inviteeKey ?? '', after?.inviteeKey ?? ''].filter((key) => key.length > 0))];
 }
 
 /** Recomputes the invitation part of the person's ledger in the tenant; never throws. */
-function recomputeInvitationBadge(personKey: string, tenantId: string, context: string): Promise<void> {
+export function recomputeInvitationBadge(personKey: string, tenantId: string, context: string): Promise<void> {
   return setBadgePartForPerson(personKey, tenantId, 'invitations', () => countOpenInvitations(personKey, tenantId), context);
 }
 
@@ -251,7 +256,7 @@ export const onInvitationCreated = onDocumentCreated(
 /**
  * Keeps the invitation part of the server badge ledger on every later change (see file head).
  * Creates are skipped — `onInvitationCreated` handles them. A change of tenant recomputes the
- * new tenant; the account of the old one is corrected when its app opens.
+ * old and the new tenant.
  */
 export const onInvitationWritten = onDocumentWritten(
   // explicit cap (europe-west6 CPU quota is full, see init.ts)
@@ -260,9 +265,10 @@ export const onInvitationWritten = onDocumentWritten(
     const before = trigger.data?.before?.exists ? (trigger.data.before.data() as InvitationDoc) : undefined;
     const after = trigger.data?.after?.exists ? (trigger.data.after.data() as InvitationDoc) : undefined;
     if (!shouldRecomputeInvitations(before, after)) return;
-    const tenantId = (after ?? before)?.tenants?.[0] ?? '';
-    for (const personKey of inviteesToRecompute(before, after)) {
-      await recomputeInvitationBadge(personKey, tenantId, 'onInvitationWritten');
+    for (const tenantId of tenantsToRecompute(before, after)) {
+      for (const personKey of inviteesToRecompute(before, after)) {
+        await recomputeInvitationBadge(personKey, tenantId, 'onInvitationWritten');
+      }
     }
     const answer = answerOfWrite(before, after);
     if (answer && after) await notifyAnswer(after, trigger.params.invitationId, answer);

@@ -6,7 +6,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { CalEventModel, CategoryListModel, InvitationModel } from '@okr/shared-models';
-import { chipMatches, countableInvitationsOf, DateFormat, getTodayStr, isAfterDate, nameMatches, openInvitationsOf } from '@okr/shared-util-core';
+import { chipMatches, countableInvitationsOf, DateFormat, getTodayStr, isAfterDate, nameMatches, candidateInvitationsOf } from '@okr/shared-util-core';
 import { notify, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -108,7 +108,7 @@ export const InvitationSectionStore = signalStore(
       params: resourceParams(() => {
         const invitations = store.invitations();
         const keys = [store.inviteeKey(), ...store.grantorKeys()]
-          .flatMap(personKey => personKey ? openInvitationsOf(invitations, personKey) : [])
+          .flatMap(personKey => personKey ? candidateInvitationsOf(invitations, personKey) : [])
           .map(inv => inv.caleventKey)
           .filter((key): key is string => !!key);
         return { keys: [...new Set(keys)].sort() };

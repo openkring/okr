@@ -13,7 +13,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
 import { AddressDirectoryCollection, AddressDirectoryModel, AppConfig, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
-import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, openInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, withOfflineSnapshot } from '@okr/shared-util-core';
+import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, withOfflineSnapshot } from '@okr/shared-util-core';
 import { AlertService, AppNavigationService, armStartupStallCheck, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
 import { authPhase, isDegradedBoot, openBootGate, type BootState } from './boot-readiness.util';
@@ -292,7 +292,7 @@ export const AppStore = signalStore(
     openInvitationEventsResource: rxResource({
       params: resourceParams(() => {
         const personKey = store.currentUserResource.value()?.personKey ?? '';
-        const keys = openInvitationsOf(store.openInvitationsResource.value()?.items ?? [], personKey)
+        const keys = candidateInvitationsOf(store.openInvitationsResource.value()?.items ?? [], personKey)
           .map(inv => inv.caleventKey)
           .filter((key): key is string => !!key);
         return { keys: [...new Set(keys)].sort(), tenantId: store.tenantId() };

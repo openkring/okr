@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerOfWrite, answerRecipients, eventInTenant, invitationAnswerPushBody, invitationPushBody, inviteesToRecompute, shouldNotifyInvitation, shouldRecomputeInvitations } from './invitation';
+import { answerOfWrite, answerRecipients, eventInTenant, invitationAnswerPushBody, invitationPushBody, inviteesToRecompute, shouldNotifyInvitation, shouldRecomputeInvitations, tenantsToRecompute } from './invitation';
 
 const inv = { tenants: ['scs'], inviteeKey: 'p', caleventKey: 'e', state: 'pending' };
 const event = { name: 'test2', startDate: '20261001', startTime: '11:00' };
@@ -66,6 +66,12 @@ describe('shouldRecomputeInvitations (1.127 B1)', () => {
     expect(inviteesToRecompute(pending, { ...pending, inviteeKey: 'q' })).toEqual(['p', 'q']);
     expect(inviteesToRecompute(pending, { ...pending, state: 'declined' })).toEqual(['p']);
     expect(inviteesToRecompute(pending, undefined)).toEqual(['p']);
+  });
+
+  it('tenantsToRecompute names the old and the new tenant once', () => {
+    expect(tenantsToRecompute(pending, { ...pending, tenants: ['p13'] })).toEqual(['scs', 'p13']);
+    expect(tenantsToRecompute(pending, { ...pending, state: 'declined' })).toEqual(['scs']);
+    expect(tenantsToRecompute(pending, undefined)).toEqual(['scs']);
   });
 });
 

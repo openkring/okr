@@ -112,7 +112,10 @@ function handlePush(payload, { updateBadge }) {
   // iOS PWA silently drops showNotification() when requireInteraction or actions are present
   // (these options are not supported on iOS and cause a silent failure, not a no-op).
   const isVideoCall = payload.data?.type === 'video-call';
-  const isIOS = /iP(ad|hone|od)/.test(self.navigator?.userAgent || '');
+  // iPadOS Safari reports «Macintosh» and a worker has no `maxTouchPoints`, so every Safari
+  // (WebKit without a Chromium or Firefox token) counts: macOS Safari has no actions either.
+  const ua = self.navigator?.userAgent || '';
+  const isIOS = /iP(ad|hone|od)/.test(ua) || (/Macintosh/.test(ua) && /AppleWebKit/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua));
   const supportsActions = !isIOS && typeof Notification !== 'undefined' && (Notification.maxActions ?? 0) > 0;
 
   const notificationOptions = {

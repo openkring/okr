@@ -1,7 +1,7 @@
 import { CalEventModel, InvitationModel } from '@okr/shared-models';
 
 import { isCaleventAttendanceClosed } from './calevent-attendance.util';
-import { DateFormat, getTodayStr, isPastDate } from './date.util';
+import { addDuration, DateFormat, getTodayStr, isPastDate } from './date.util';
 
 /**
  * An invitation is "open" when the signed-in person still owes an answer: it is addressed to them,
@@ -30,8 +30,33 @@ export function openInvitationsOf(invitations: InvitationModel[], personKey: str
 }
 
 /**
- * An invitation is "countable" when the person can actually answer it: it is open
- * ({@link isOpenInvitation}), not locked, and — if it belongs to an event — that event still exists,
+ * How far back an event invitation's `date` (the event's first day) may lie and the event still be
+ * running: a multi-day event is answerable until its last day (spec 1.127, follow-up of phase 2).
+ */
+export const INVITATION_EVENT_LOOKBACK_DAYS = 31;
+
+/**
+ * An invitation that may still be countable, judged without its event: addressed to the person,
+ * pending and not archived, and — with a `caleventKey` — dated within
+ * {@link INVITATION_EVENT_LOOKBACK_DAYS} before `today` (its event's last day decides, once loaded);
+ * without one, {@link isOpenInvitation}'s date rule. Picks the events to load for
+ * {@link countableInvitationsOf}.
+ */
+export function isCandidateInvitation(invitation: InvitationModel, personKey: string, today: string = getTodayStr(DateFormat.StoreDate)): boolean {
+  if (!invitation.caleventKey) return isOpenInvitation(invitation, personKey, today);
+  if (!personKey || invitation.inviteeKey !== personKey || invitation.state !== 'pending' || invitation.isArchived) return false;
+  const earliest = addDuration(today, { days: -INVITATION_EVENT_LOOKBACK_DAYS });
+  return !isPastDate(invitation.date, DateFormat.StoreDate, earliest);
+}
+
+/** The subset of {@link invitations} that may still be countable for the person ({@link isCandidateInvitation}). */
+export function candidateInvitationsOf(invitations: InvitationModel[], personKey: string, today: string = getTodayStr(DateFormat.StoreDate)): InvitationModel[] {
+  return invitations.filter(inv => isCandidateInvitation(inv, personKey, today));
+}
+
+/**
+ * An invitation is "countable" when the person can actually answer it: it is a candidate
+ * ({@link isCandidateInvitation}), not locked, and — if it belongs to an event — that event still exists,
  * is not archived and still takes answers (not over, locked or cancelled,
  * {@link isCaleventAttendanceClosed}).
  *
@@ -49,8 +74,9 @@ export function isCountableInvitation(
   event: CalEventModel | null | undefined,
   today: string = getTodayStr(DateFormat.StoreDate),
 ): boolean {
-  if (!isOpenInvitation(invitation, personKey, today) || invitation.isLocked) return false;
+  if (!isCandidateInvitation(invitation, personKey, today) || invitation.isLocked) return false;
   if (!invitation.caleventKey) return true;
+  // the event's last day decides, not the invitation's date: day 2 of a multi-day event still counts
   return !!event && !event.isArchived && !isCaleventAttendanceClosed(event, today);
 }
 

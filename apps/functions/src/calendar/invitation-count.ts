@@ -9,12 +9,12 @@
 // "Today" is the Europe/Zurich day (`todayStoreDate`), as on the members' clocks — never the
 // container's UTC day.
 //
-// Known gap kept as is (spec 1.127 phase 2): a day-2 invitation of a multi-day event is not
-// counted (`inv.date` is past), although `shouldNotifyInvitation` still pushes it.
+// An event invitation counts until its event's last day (`isCandidateInvitation`), so day 2 of a
+// multi-day event is counted, as `shouldNotifyInvitation` pushes it.
 
 import { getFirestore } from 'firebase-admin/firestore';
 import type { CalEventModel, InvitationModel } from '@okr/shared-models';
-import { countableInvitationsOf, getSystemQuery, openInvitationsOf, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { countableInvitationsOf, getSystemQuery, candidateInvitationsOf, SYSTEM_TENANT } from '@okr/shared-util-core';
 
 import { todayStoreDate } from './recipients';
 
@@ -42,9 +42,9 @@ export async function countOpenInvitations(personKey: string, tenantId: string):
   // The Zurich day, not the container's UTC one: from 00:00 to 01:00/02:00 Zurich time the UTC
   // clock is still on yesterday and would count yesterday's invitations and events.
   const today = todayStoreDate();
-  // Only the open ones (pending, not archived, not past): the query returns every invitation the
+  // Only the candidates (pending, not archived, event at most a month old): the query returns every invitation the
   // person ever got, and their events must not all be read on every invitation write.
-  const invitations = openInvitationsOf(
+  const invitations = candidateInvitationsOf(
     snap.docs.map((doc) => ({ ...doc.data(), okey: doc.id }) as unknown as InvitationModel), personKey, today);
 
   const keys = [...new Set(invitations.map((inv) => inv.caleventKey).filter((key): key is string => !!key))];

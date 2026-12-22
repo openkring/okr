@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { CalEventModel, InvitationModel } from '@okr/shared-models';
 
-import { countableInvitationsOf, isCountableInvitation, isOpenInvitation, openInvitationsOf } from './invitation.util';
-import { DateFormat, getTodayStr } from './date.util';
+import { candidateInvitationsOf, countableInvitationsOf, isCandidateInvitation, isCountableInvitation, isOpenInvitation, openInvitationsOf } from './invitation.util';
+import { addDuration, DateFormat, getTodayStr } from './date.util';
 
 const ME = 'person-me';
 const TODAY = getTodayStr(DateFormat.StoreDate);
@@ -114,6 +114,11 @@ describe('isCountableInvitation', () => {
     expect(isCountableInvitation(invitation(), ME, undefined)).toBe(false);
   });
 
+  it('counts day 2 of a running multi-day event (the event\'s last day decides, not the invitation date)', () => {
+    const yesterday = addDuration(TODAY, { days: -1 });
+    expect(isCountableInvitation(invitation({ date: yesterday }), ME, event({ startDate: yesterday, endDate: FUTURE }))).toBe(true);
+  });
+
   it('counts an invitation without caleventKey, whatever the event argument', () => {
     expect(isCountableInvitation(invitation({ caleventKey: '' }), ME, null)).toBe(true);
     expect(isCountableInvitation(invitation({ caleventKey: '' }), ME, undefined)).toBe(true);
@@ -173,5 +178,26 @@ describe('openInvitationsOf today', () => {
     const inv = { inviteeKey: 'p', state: 'pending', isArchived: false, date: '20261031' } as unknown as InvitationModel;
     expect(openInvitationsOf([inv], 'p', '20261031')).toHaveLength(1);
     expect(openInvitationsOf([inv], 'p', '20261101')).toHaveLength(0);
+  });
+});
+
+describe('isCandidateInvitation', () => {
+  const D = '20261222';
+  it('keeps an event invitation dated within the look-back, drops an older one', () => {
+    expect(isCandidateInvitation(invitation({ date: '20261201' }), ME, D)).toBe(true);
+    expect(isCandidateInvitation(invitation({ date: '20261121' }), ME, D)).toBe(true);
+    expect(isCandidateInvitation(invitation({ date: '20261120' }), ME, D)).toBe(false);
+  });
+
+  it('keeps the open-invitation date rule without a caleventKey', () => {
+    expect(isCandidateInvitation(invitation({ caleventKey: '', date: '20261221' }), ME, D)).toBe(false);
+    expect(isCandidateInvitation(invitation({ caleventKey: '', date: D }), ME, D)).toBe(true);
+  });
+
+  it('drops answered, archived and foreign invitations', () => {
+    expect(isCandidateInvitation(invitation({ state: 'accepted' }), ME, D)).toBe(false);
+    expect(isCandidateInvitation(invitation({ isArchived: true }), ME, D)).toBe(false);
+    expect(isCandidateInvitation(invitation(), 'someone-else', D)).toBe(false);
+    expect(candidateInvitationsOf([invitation()], '', D)).toEqual([]);
   });
 });

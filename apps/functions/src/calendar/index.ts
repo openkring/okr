@@ -9,6 +9,7 @@ export { getPublicCalEvents } from './public-calevents';
 export { ensureCalendarFeedToken, calendarFeed } from './feed';
 export { onCalEventCommentCreated, onCalEventDocumentCreated } from './activity';
 export { onInvitationCreated, onInvitationWritten } from './invitation';
+export { onCaleventWritten } from './calevent-invitees';
 export { invitationAnswer } from './answer';
 export { getOnlineMeetingToken } from './online-meeting';
 export { inviteGuestByEmail } from './invite-guest';

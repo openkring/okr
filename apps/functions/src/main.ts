@@ -221,6 +221,7 @@ export const onCalEventCommentCreated = Calendar.onCalEventCommentCreated;
 export const onCalEventDocumentCreated = Calendar.onCalEventDocumentCreated;
 export const onInvitationCreated = Calendar.onInvitationCreated;
 export const onInvitationWritten = Calendar.onInvitationWritten;
+export const onCaleventWritten = Calendar.onCaleventWritten;
 export const invitationAnswer = Calendar.invitationAnswer;
 export const getOnlineMeetingToken = Calendar.getOnlineMeetingToken;
 export const inviteGuestByEmail = Calendar.inviteGuestByEmail;

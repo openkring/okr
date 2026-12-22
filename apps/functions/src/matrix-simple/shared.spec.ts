@@ -6,6 +6,7 @@ import {
   BoundedTtlCache,
   chatDeepLink,
   directCounterpartOf,
+  dmMembersOf,
   groupKeyFromRoomAlias,
   groupRoomAliasLocalpart,
   isProtectedRoomAlias,
@@ -418,5 +419,21 @@ describe('loadRoomFacts in-flight dedupe (1.127 M6)', () => {
     expect(a).toBeUndefined();
     expect(b).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('dmMembersOf (1.127 DM detection)', () => {
+  it('returns the two people of an unnamed room', () => {
+    expect(dmMembersOf('', ['@anna:hs', '@kaiser:hs'])).toEqual(['@anna:hs', '@kaiser:hs']);
+  });
+  it('never treats a named room as a DM', () => {
+    expect(dmMembersOf('Vorstand', ['@anna:hs', '@kaiser:hs'])).toBeUndefined();
+  });
+  it('ignores service accounts joined into a DM', () => {
+    expect(dmMembersOf(undefined, ['@anna:hs', '@okrbot:hs', '@kaiser:hs'])).toEqual(['@anna:hs', '@kaiser:hs']);
+  });
+  it('is no DM with one or three people', () => {
+    expect(dmMembersOf('', ['@anna:hs'])).toBeUndefined();
+    expect(dmMembersOf('', ['@anna:hs', '@b:hs', '@c:hs'])).toBeUndefined();
   });
 });

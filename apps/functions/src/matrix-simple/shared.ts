@@ -1524,8 +1524,36 @@ export function chatDeepLink(roomId: string, groupKey?: string): string {
  * receives the push — so the cache holds the two joined members and each device derives its own
  * counterpart (`directCounterpartOf`).
  */
+/**
+ * Matrix accounts that legitimately live in every room and must never be reported/kicked.
+ *
+ * `okrbot` is the workflow bot (`workflow/matrix-bot.ts`): it joins a room to post an `openChat`
+ * message and stays. Without it here, every room it has ever posted into reports the bot as an
+ * `extra` — a stranger to prune — and `kickRoomMembers` would remove it, silently killing
+ * workflow posts into that room. Found in 9 of 28 ask rooms by the 2026-09-18 audit.
+ *
+ * This list MIRRORS runtime identities it cannot read: the workflow bot's user id comes from
+ * `whoami(MATRIX_BOT_TOKEN)`, so pointing that secret at a differently-named account silently
+ * un-protects it. Keep them in step.
+ */
+export const SERVICE_ACCOUNT_LOCALPARTS = new Set(['bk2-bot', 'okrbot', 'bruno']);
+
+/**
+ * The members of a DM for the push gateway, mirroring the client's `MatrixDirectRoomService.isDirectRoom`
+ * as far as the server can see it (spec 1.127, follow-up of phase 2): a room with a name is never a
+ * DM (every group room is created with one), and service accounts (`isServiceAccount` on the client)
+ * are not counterparts — so an admin or bot joined into a DM does not turn it into a group. Undefined
+ * when the room is no DM: named, or not exactly 2 people besides the service accounts.
+ * The client also reads `m.direct`, which is per-user account data the gateway does not read.
+ */
+export function dmMembersOf(roomName: string | undefined, joined: Iterable<string>): string[] | undefined {
+  if ((roomName ?? '').trim().length > 0) return undefined;
+  const people = [...joined].filter((id) => !SERVICE_ACCOUNT_LOCALPARTS.has(id.split(':')[0].replace(/^@/, '')));
+  return people.length === 2 ? people : undefined;
+}
+
 export type CachedRoomFacts = Omit<RoomFacts, 'directCounterpart'> & {
-  /** both joined members, only for a room without canonical alias and exactly 2 joined members */
+  /** both people of a DM ({@link dmMembersOf}), only for a room without canonical alias */
   members?: string[];
 };
 
@@ -1649,7 +1677,7 @@ const roomFactsCache = new BoundedTtlCache<CachedRoomFacts | undefined>(2_000, G
 
 /**
  * A room's facts for the push gateway: canonical alias and creator (`getRoomSummary`), plus — for
- * a room WITHOUT alias and with exactly 2 joined members — those two members. Both Synapse reads
+ * a room WITHOUT alias and name that is a DM ({@link dmMembersOf}) — its two people. Both Synapse reads
  * are bounded to 3 s. Cached 5 min per room; `undefined` when either read fails (the gateway then
  * delivers and treats the room as protected, fail open), cached for 10 s.
  */
@@ -1675,10 +1703,10 @@ async function readRoomFacts(roomId: string, adminToken: string, now: number): P
     ...(summary.canonicalAlias ? { canonicalAlias: summary.canonicalAlias } : {}),
     ...(summary.creator ? { creator: summary.creator } : {}),
   };
-  if (!facts.canonicalAlias) {
+  if (!facts.canonicalAlias && !summary.name.trim()) {
     try {
-      const members = await getJoinedMemberIds(roomId, adminToken, SYNAPSE_READ_TIMEOUT_MS);
-      if (members.size === 2) facts.members = [...members];
+      const members = dmMembersOf(summary.name, await getJoinedMemberIds(roomId, adminToken, SYNAPSE_READ_TIMEOUT_MS));
+      if (members) facts.members = members;
     } catch (err) {
       return fail(err);
     }
