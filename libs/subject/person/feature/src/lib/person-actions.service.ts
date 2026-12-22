@@ -1,9 +1,10 @@
 import { computed, inject, Injectable, Injector } from '@angular/core';
-import { ActionSheetController } from '@ionic/angular';
+import { ActionSheetController, ModalController } from '@ionic/angular';
 
 import { PersonModel, RoleName } from '@okr/shared-models';
 import { ACTION_SHEET_DIVIDER, ActionSheetAction, ActionSheetEntry, selectNestedAction } from '@okr/shared-util-angular';
-import { hasRole, isKioskOnly } from '@okr/shared-util-core';
+import { getFullName, hasRole, isKioskOnly, publicAppOrigin } from '@okr/shared-util-core';
+import { QR_CODE_I18N_KEYS } from '@okr/instruments-qr-code-util';
 import { I18nService } from '@okr/shared-i18n';
 import { resolveVcardCapability, VCARD_I18N_KEYS, VcardI18n } from '@okr/vcard-util';
 import { HOUSEHOLD_I18N_KEYS } from '@okr/relationship-household-util';
@@ -31,6 +32,8 @@ export class PersonActionsService {
   private readonly store = inject(PersonStore);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly injector = inject(Injector);
+  private readonly modalController = inject(ModalController);
+  private readonly qrI18n = inject(I18nService).translateAll({ link_action: QR_CODE_I18N_KEYS.link_action });
   private readonly vcardI18n = inject(I18nService).translateAll(VCARD_I18N_KEYS) as VcardI18n;
   private readonly householdI18n = inject(I18nService).translateAll({ action_edit: HOUSEHOLD_I18N_KEYS.action_edit });
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
@@ -69,6 +72,7 @@ export class PersonActionsService {
       if (full && this.hasRole('admin')) {
         entries.push({ action: 'person.delete', text: i18n.delete(), icon: 'trash' });
       }
+      entries.push({ action: 'person.qrCode', text: this.qrI18n.link_action(), icon: 'qrcode' });
     } else {  // registered user
       entries.push({ action: 'person.view', text: i18n.view(), icon: 'eye-on' });
     }
@@ -178,7 +182,20 @@ export class PersonActionsService {
       case 'person.household':
         await this.editHousehold(person);
         break;
+      case 'person.qrCode':
+        await this.showQrCode(person);
+        break;
     }
+  }
+
+  /** The QR code of the person's detail page (spec 3.66). The QR lib is loaded on demand, not with this list. */
+  private async showQrCode(person: PersonModel): Promise<void> {
+    const { openQrCodeForModel } = await import('@okr/instruments-qr-code-feature');
+    const appStore = this.store.appStore;
+    await openQrCodeForModel(this.modalController, {
+      origin: publicAppOrigin(appStore.appConfig().appDomain, appStore.tenantId()),
+      modelType: 'person', okey: person.okey, caption: getFullName(person.firstName, person.lastName),
+    });
   }
 
   /** The household store is loaded on demand: a static import would pull the household modal into the person chunk. */

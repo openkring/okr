@@ -18,6 +18,8 @@
     "@okr/cms-menu-feature": "*",
     "@okr/instruments-whiteboard-data-access": "*",
     "@okr/instruments-whiteboard-ui": "*",
-    "@okr/instruments-whiteboard-util": "*"
+    "@okr/instruments-whiteboard-util": "*",
+    "@okr/instruments-qr-code-feature": "*",
+    "@okr/instruments-qr-code-util": "*"
   }
 }

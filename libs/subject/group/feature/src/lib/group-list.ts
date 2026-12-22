@@ -1,12 +1,14 @@
 import { AsyncPipe } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, ModalController, IonAvatar, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { GroupModel, RoleName } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner, ImgDirective } from '@okr/shared-ui';
 import { AlertService, createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
-import { fill, hasRole, contextMenuId } from '@okr/shared-util-core';
+import { fill, hasRole, contextMenuId, publicAppOrigin } from '@okr/shared-util-core';
+import { I18nService } from '@okr/shared-i18n';
+import { QR_CODE_I18N_KEYS } from '@okr/instruments-qr-code-util';
 
 import { AvatarPipe, AvatarDisplay } from '@okr/avatar-ui';
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
@@ -94,6 +96,8 @@ export class GroupList {
   protected readonly store = inject(GroupStore);
   private readonly chatSync = inject(GroupChatSyncStore);
   private actionSheetController = inject(ActionSheetController);
+  private readonly modalController = inject(ModalController);
+  private readonly qrI18n = inject(I18nService).translateAll({ link_action: QR_CODE_I18N_KEYS.link_action });
   private readonly alertService = inject(AlertService);
 
   // inputs
@@ -160,6 +164,7 @@ export class GroupList {
   private async addActionSheetButtons(actionSheetOptions: ActionSheetOptions, group: GroupModel): Promise<void> {
     actionSheetOptions.buttons.push(createActionSheetButton('as_show', this.store.i18n.show(), this.imgixBaseUrl, 'eye-on'));
     actionSheetOptions.buttons.push(createActionSheetButton('as_edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit'));
+    actionSheetOptions.buttons.push(createActionSheetButton('as_qrCode', this.qrI18n.link_action(), this.imgixBaseUrl, 'qrcode'));
     const isAdmin = hasRole('admin', this.store.appStore.currentUser());
     if (isAdmin || this.isGroupAdmin(group)) {
       actionSheetOptions.buttons.push(createActionSheetDivider());
@@ -212,8 +217,21 @@ export class GroupList {
         case 'as_show':
           await this.store.view(group, readOnly);
           break;
+        case 'as_qrCode':
+          await this.showQrCode(group);
+          break;
       }
     }
+  }
+
+  /** The QR code of the group's detail page (spec 3.66). The QR lib is loaded on demand, not with this list. */
+  private async showQrCode(group: GroupModel): Promise<void> {
+    const { openQrCodeForModel } = await import('@okr/instruments-qr-code-feature');
+    const appStore = this.store.appStore;
+    await openQrCodeForModel(this.modalController, {
+      origin: publicAppOrigin(appStore.appConfig().appDomain, appStore.tenantId()),
+      modelType: 'group', okey: group.okey, caption: group.name,
+    });
   }
 
   /******************************** helpers ******************************************* */

@@ -30,5 +30,9 @@
   },
   "print": "Print",
   "empty": "Enter a link or some text above and the QR code appears here.",
-  "tooLong": "The text is too long for a QR code. Shorten it or choose a lower error correction."
+  "tooLong": "The text is too long for a QR code. Shorten it or choose a lower error correction.",
+  "link": {
+    "action": "QR code",
+    "hint": "The code leads to this page in the app. Whoever scans it must be signed in and allowed to see the page."
+  }
 }

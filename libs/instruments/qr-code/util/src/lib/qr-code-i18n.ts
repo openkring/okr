@@ -25,6 +25,8 @@ export const QR_CODE_I18N_KEYS = {
   empty:             PFX + 'empty',
   tooLong:           PFX + 'tooLong',
   download_failed:   PFX + 'download.failed',
+  link_action:       PFX + 'link.action',
+  link_hint:         PFX + 'link.hint',
 } satisfies Record<string, string>;
 
 export type QrCodeI18n = { [K in keyof typeof QR_CODE_I18N_KEYS]: Signal<string> };

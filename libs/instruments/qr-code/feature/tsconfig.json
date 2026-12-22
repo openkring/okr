@@ -18,5 +18,5 @@
   },
   "include": ["src/**/*", "**/*.spec.ts", "**/*.test.ts"],
   "exclude": ["dist/**/*"],
-  "references": [{ "path": "../../../shared/i18n/tsconfig.lib.json" }, { "path": "../../../shared/pipes/tsconfig.lib.json" }, { "path": "../../../shared/util-angular/tsconfig.lib.json" }, { "path": "../../../system/alias/util/tsconfig.lib.json" }, { "path": "../util/tsconfig.lib.json" }]
+  "references": [{ "path": "../../../shared/i18n/tsconfig.lib.json" }, { "path": "../../../shared/pipes/tsconfig.lib.json" }, { "path": "../../../shared/ui/tsconfig.lib.json" }, { "path": "../../../shared/util-angular/tsconfig.lib.json" }, { "path": "../../../system/alias/util/tsconfig.lib.json" }, { "path": "../util/tsconfig.lib.json" }]
 }

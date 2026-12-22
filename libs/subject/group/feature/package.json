@@ -40,6 +40,8 @@
     "@okr/cms-section-data-access": "*",
     "@okr/relationship-newsletter-feature": "*",
     "@okr/tenant-feature": "*",
-    "@okr/relationship-newsletter-data-access": "*"
+    "@okr/relationship-newsletter-data-access": "*",
+    "@okr/instruments-qr-code-feature": "*",
+    "@okr/instruments-qr-code-util": "*"
   }
 }

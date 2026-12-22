@@ -1,12 +1,14 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
-import { ActionSheetController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
+import { ActionSheetController, ModalController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { RoleName, WhiteboardModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AlertService, createActionSheetButton, createActionSheetOptions, keepDefaultTrue } from '@okr/shared-util-angular';
-import { hasRole, contextMenuId } from '@okr/shared-util-core';
+import { hasRole, contextMenuId, publicAppOrigin } from '@okr/shared-util-core';
+import { I18nService } from '@okr/shared-i18n';
+import { QR_CODE_I18N_KEYS } from '@okr/instruments-qr-code-util';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 
@@ -83,6 +85,8 @@ export class WhiteboardList {
   protected readonly menuItemsStore = inject(MenuItemsStore);
   protected readonly store = inject(WhiteboardStore);
   private readonly actionSheetController = inject(ActionSheetController);
+  private readonly modalController = inject(ModalController);
+  private readonly qrI18n = inject(I18nService).translateAll({ link_action: QR_CODE_I18N_KEYS.link_action });
   private readonly alertService = inject(AlertService);
   private readonly router = inject(Router);
 
@@ -118,6 +122,7 @@ export class WhiteboardList {
   protected async showActions(whiteboard: WhiteboardModel): Promise<void> {
     const options = createActionSheetOptions(this.store.i18n.as_title());
     options.buttons.push(createActionSheetButton('whiteboard.open', this.store.i18n.as_open(), this.imgixBaseUrl, 'eye-on'));
+    options.buttons.push(createActionSheetButton('whiteboard.qrCode', this.qrI18n.link_action(), this.imgixBaseUrl, 'qrcode'));
     if (!this.readOnly()) {
       options.buttons.push(createActionSheetButton('whiteboard.edit', this.store.i18n.as_edit(), this.imgixBaseUrl, 'edit'));
     }
@@ -136,7 +141,18 @@ export class WhiteboardList {
       case 'whiteboard.open': await this.open(whiteboard); break;
       case 'whiteboard.edit': await this.store.editMeta(whiteboard, this.readOnly()); break;
       case 'whiteboard.delete': await this.store.delete(whiteboard); break;
+      case 'whiteboard.qrCode': await this.showQrCode(whiteboard); break;
     }
+  }
+
+  /** The QR code of the whiteboard's detail page (spec 3.66). The QR lib is loaded on demand, not with this list. */
+  private async showQrCode(whiteboard: WhiteboardModel): Promise<void> {
+    const { openQrCodeForModel } = await import('@okr/instruments-qr-code-feature');
+    const appStore = this.store.appStore;
+    await openQrCodeForModel(this.modalController, {
+      origin: publicAppOrigin(appStore.appConfig().appDomain, appStore.tenantId()),
+      modelType: 'whiteboard', okey: whiteboard.okey, caption: whiteboard.name,
+    });
   }
 
   private async open(whiteboard: WhiteboardModel): Promise<void> {
