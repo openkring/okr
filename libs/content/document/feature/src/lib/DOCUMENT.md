@@ -77,7 +77,6 @@ Notable store actions:
 |---|---|
 | `DocumentList` | List view with `listId`-scoped filtering, subfolder navigation, multi-file upload |
 | `DocumentAccordion` | Collapsible accordion embedding a document list (used inside other features) |
-| `ImageSelectModal` | Modal for selecting an existing document/image to reference |
 
 ## Data Access
 

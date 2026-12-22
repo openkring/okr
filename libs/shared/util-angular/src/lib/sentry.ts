@@ -269,7 +269,7 @@ export function buildSentryOptions(
     initialScope: { tags: { ...getDeviceSupportTags() } },
 
     // Benign noise we never want as issues. Backstop only — the source helpers
-    // (takePhoto/pickPhoto) already swallow camera cancellations; this guards any
+    // (takePhoto, the file-source picker camera) already swallow camera cancellations; this guards any
     // call site that bypasses them. The Capacitor cancel message is "User cancelled photos app".
     ignoreErrors: [
       /User cancelled photos app/i,
