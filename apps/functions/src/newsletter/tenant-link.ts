@@ -14,7 +14,7 @@ import { logger } from 'firebase-functions/v2';
 import {
   AddressCollection, ApplicationCollection, AssetCollection, BillCollection, BookingCollection, CompetitionLevelCollection,
   ContractCollection, ContractDocumentCollection, CourseCollection, GroupCollection, HouseholdCollection, InvoiceCollection,
-  InvoicePositionCollection, LegacyMemberFeeCollection, MemberFeeCollection, MembershipCollection,
+  InvoicePositionCollection, MemberFeeCollection, MembershipCollection,
   NewsletterSubscriptionCollection, OwnershipCollection, PersonalRelCollection, PersonCollection, ReservationCollection,
   ResponsibilityCollection, SectionCollection, TrainerAgreementCollection, TrainerInvoiceCollection,
   TrainerProfileCollection, TransferCollection, UserCollection, WorkEntryCollection, WorkrelCollection,
@@ -101,7 +101,6 @@ export const TENANT_LINK_SOURCES: readonly TenantLinkSource[] = [
   byField(InvoicePositionCollection, 'personKey'),
   byPerson(BookingCollection, 'counterparty'),
   byPerson(MemberFeeCollection, 'member'),
-  byPerson(LegacyMemberFeeCollection, 'member'),
   byPerson(BillCollection, 'vendor'),
   byField(ContractCollection, 'partyPersonKeys', { op: 'array-contains' }),
   byPerson(ContractCollection, 'responsible'),

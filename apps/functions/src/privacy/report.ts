@@ -1,5 +1,5 @@
 import Handlebars from 'handlebars';
-import { LegacyMemberFeeCollection, MemberFeeCollection } from '@okr/shared-models';
+import { MemberFeeCollection } from '@okr/shared-models';
 import type { IndexRow, SubjectDataBundle } from './gather';
 
 /**
@@ -109,10 +109,6 @@ export const COLLECTION_LABELS: Record<string, string> = {
   // this exact concept (libs/finance/invoice/feature/src/i18n/de.json).
   'invoice-positions': 'Rechnungspositionen',
   [MemberFeeCollection]: 'Mitgliedergebühren', // libs/relationship/membership/feature/src/i18n/de.json: member-fee.list.title
-  // Same rows, still in the pre-rename collection until the owner drops it (the
-  // migrateMemberFees migration — ran, retired 2026-10-24, spec 1.118 D3 — copied them, it
-  // did not move them). The reader must not see two different names for one thing.
-  [LegacyMemberFeeCollection]: 'Mitgliedergebühren (frühere Ablage)',
   bills: 'Kreditoren-Rechnungen', // libs/finance/bill/feature/src/i18n/de.json: list.title
   'trainer-agreements': 'Trainervereinbarungen', // spec 1.167
   'trainer-profiles': 'Rechnungsprofil als Trainer', // spec 1.167

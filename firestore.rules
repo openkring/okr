@@ -2627,10 +2627,6 @@ service cloud.firestore {
       allow delete: if (tenantDelete() && !(resource.data.get('reason', '') in ['maintenance', 'blocked', 'damage'])) && writesOpen();
     }
     match /member-fees/{id}        { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
-    // Pre-rename home of the member-fee rows; the retired migrateMemberFees migration copied
-    // them id-for-id and left the originals in place, so they stay readable/erasable until the
-    // owner drops the collection.
-    match /scs-memberfees/{id}     { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // tasks (spec 1.72 §2, §3.1, §4): readable/writable by author, assignee and staff
     // (privileged/eventAdmin); shared tasks (shareKey = group key or 'meeting.<okey>') are
     // tenant-readable. Archiving (isArchived -> true, or a self-detach) is author/privileged only.
