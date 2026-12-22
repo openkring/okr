@@ -25,7 +25,8 @@ function toFailure(error: unknown): PublicFailure {
 }
 
 /**
- * The personal link of a transfer — `/public/file-transfer/:token` (spec 1.115 §4.2). Works without
+ * The personal link of a transfer — `/t/:token` (short), or `/public/file-transfer/:token` for links of
+ * older transfers (spec 1.115 §4.2). Works without
  * login and without App Check: it talks only to the public link API (`publicView`,
  * `publicFileUrl`), where the token in the path is the credential. No store (nothing here needs
  * the signed-in user), so the page does not wait for or depend on any member data.

@@ -41,8 +41,8 @@ export function passwordTransferLimit(t: Pick<FileTransferModel, 'recipients'>):
   return { limit: PASSWORD_TOKEN_LIMIT.limit * links + PASSWORD_TOKEN_LIMIT.limit, windowMs: WINDOW_MS, failClosed: true };
 }
 
-/** Personal link tokens are 32 random bytes base64url (43 chars); anything far off is not looked up. */
-const TOKEN_RE = /^[A-Za-z0-9_-]{20,128}$/;
+/** Personal link tokens: 16-symbol short codes, or 43-char base64url on older transfers; anything far off is not looked up. */
+const TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
 const MAX_PASSWORD = 200;
 
 /**

@@ -406,6 +406,13 @@ describe('file-transfer token scrubbing (spec 1.115)', () => {
 
   it('leaves other URLs and undefined alone', () => {
     expect(redactFileTransferTokens('/private/file-transfer/T1')).toBe('/private/file-transfer/T1');
+    // the short personal link /t/<token> — only as a path's first segment
+    expect(redactFileTransferTokens('https://app.seeclub.org/t/k7m2p9qrstuvwxyz')).toBe('https://app.seeclub.org/t/[token]');
+    expect(redactFileTransferTokens('http://localhost:4200/t/k7m2p9qrstuvwxyz?x=1')).toBe('http://localhost:4200/t/[token]?x=1');
+    expect(redactFileTransferTokens('/t/k7m2p9qrstuvwxyz')).toBe('/t/[token]');
+    expect(redactFileTransferTokens('navigate to /t/k7m2p9qrstuvwxyz')).toBe('navigate to /t/[token]');
+    expect(redactFileTransferTokens('https://app.seeclub.org/assets/t/icon.svg')).toBe('https://app.seeclub.org/assets/t/icon.svg');
+    expect(redactFileTransferTokens('/s/t/abc')).toBe('/s/t/abc');
     expect(redactFileTransferTokens(undefined)).toBeUndefined();
   });
 

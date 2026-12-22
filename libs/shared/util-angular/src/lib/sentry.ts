@@ -18,11 +18,13 @@ export interface SentryConfig {
 }
 
 /**
- * A quick file-transfer personal link carries its bearer token in the path — the app page
- * `/public/file-transfer/<token>` and the public API `/public/api/v1/file-transfer/<token>[/file|/view]`
- * (spec 1.115). Replaces the token segment with `[token]` wherever it appears in a string.
+ * A quick file-transfer personal link carries its bearer token in the path — the app page, short
+ * `/t/<token>` or long `/public/file-transfer/<token>`, and the public API
+ * `/public/api/v1/file-transfer/<token>[/file|/view]` (spec 1.115). Replaces the token segment with
+ * `[token]` wherever it appears in a string. `/t/` is matched only as a path's FIRST segment (after a
+ * host, the string start, whitespace or a quote), so `/s/t/…` or `/assets/t/…` are left alone.
  */
-const FILE_TRANSFER_TOKEN_RE = /(\/public\/(?:api\/v1\/)?file-transfer\/)[^/?#\s"'<>)]+/g;
+const FILE_TRANSFER_TOKEN_RE = /(\/public\/(?:api\/v1\/)?file-transfer\/|(?:^|[\s"'(]|\/\/[^/\s"'<>?#]+)\/t\/)[^/?#\s"'<>)]+/g;
 
 export function redactFileTransferTokens<T extends string | undefined>(text: T): T {
   return (typeof text === 'string' ? text.replace(FILE_TRANSFER_TOKEN_RE, '$1[token]') : text) as T;

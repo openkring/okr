@@ -10,11 +10,16 @@ describe('file-transfer-tokens', () => {
     expect(hashToken('abd')).not.toBe(h);
   });
 
-  it('newToken returns distinct base64url tokens of 32 random bytes', () => {
+  it('newToken returns distinct 16-symbol codes from the alias base32-safe alphabet', () => {
     const a = newToken();
     const b = newToken();
     expect(a).not.toBe(b);
-    expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(a).toMatch(/^[abcdefghijkmnpqrstuvwxyz23456789]{16}$/);
+  });
+
+  it('newToken uses the whole alphabet (no byte-range bias toward a subset)', () => {
+    const seen = new Set(Array.from({ length: 200 }, () => newToken()).join(''));
+    expect(seen.size).toBe(32);
   });
 
   it('verifies the right password and rejects a wrong one', async () => {

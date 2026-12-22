@@ -2049,7 +2049,8 @@ const contracts: BlockRoutes = {
  * none of these children match, so `/private/<anyPage>` still reaches `cms`.
  *
  * The paths are fixed by the server: notifications and the group-room card link to
- * `/private/file-transfer/<transferKey>`, outside recipients get `/public/file-transfer/<token>`.
+ * `/private/file-transfer/<transferKey>`, personal links are the short `/t/<token>` (outside recipients,
+ * members without a login); `/public/file-transfer/<token>` is the same page for links of older transfers.
  *
  * - `private/file-transfer` — «Meine Transfers», any signed-in member (the callables refuse kiosk
  *   users and enforce the limits; the list only ever shows the caller's own transfers).
@@ -2057,7 +2058,7 @@ const contracts: BlockRoutes = {
  *   let only the sender or an admin read, so a softer guard would show an empty list).
  * - `private/file-transfer/:transferKey` — one transfer, sender/recipient/admin; the callable
  *   decides and answers «not found» to everybody else.
- * - `public/file-transfer/:token` — the personal link: no role guard, no login. The feature gate
+ * - `t/:token` and `public/file-transfer/:token` — the personal link: no role guard, no login. The feature gate
  *   in front of it decides anonymous visitors on catalogue defaults alone (rollout docs are not
  *   readable signed out), which is why the block is `ga`: a `beta` block would bounce every
  *   outside recipient to the tenant's rootUrl.
@@ -2081,6 +2082,12 @@ const fileTransfer: BlockRoutes = {
         loadComponent: () => import('@okr/content-file-transfer-feature').then(m => m.FileTransferPublicPage),
         data: { showMenu: false },
       }],
+    },
+    {
+      // the short personal link (spec 1.115 §4.2) — same page, dictatable / printable
+      path: 't/:token',
+      loadComponent: () => import('@okr/content-file-transfer-feature').then(m => m.FileTransferPublicPage),
+      data: { showMenu: false },
     },
   ],
 };

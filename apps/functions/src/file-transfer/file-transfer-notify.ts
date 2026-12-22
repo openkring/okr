@@ -11,11 +11,12 @@ import { escapeHtml } from '../calendar/mail';
  * need the transfer password. An OUTSIDE address gets a personal token link, and so does a member
  * WITHOUT a login in this tenant: the private page would only show them a sign-in they cannot pass.
  *
- * Personal token links are the DIRECT url `<appBaseUrl>/public/file-transfer/<token>`,
- * not an alias-service short link (deviation from the plan, fix round 1 of Task 4): alias docs are
- * readable tenant-wide (`aliases`: `allow read: if tenantRead()`) and their `targetUrl` would expose
- * the bearer token to every member. The url therefore exists only inside the notification itself;
- * Firestore holds `tokenHash` only and `recipients[].aliasUrl` stays ''.
+ * Personal token links are SHORT direct urls `<appBaseUrl>/t/<token>` (a 16-symbol code, see
+ * `newToken`), not alias-service links: alias docs are readable tenant-wide (`aliases`: `allow read:
+ * if tenantRead()`), so an alias's code or `targetUrl` would hand the bearer token to every member.
+ * The url therefore exists only inside the notification itself; Firestore holds `tokenHash` only and
+ * `recipients[].aliasUrl` stays ''. `/public/file-transfer/<token>` still opens the same page (links
+ * of older transfers).
  */
 
 /** A person candidate as `sendFileTransfer` resolves it. `email` is server-side only (never stored). */
@@ -125,7 +126,7 @@ export function planNotifications(
 export function notificationLink(baseUrl: string, transferKey: string, mail: Pick<PlannedMail, 'link'>, token: string): string {
   return mail.link === 'member'
     ? `${baseUrl}/private/file-transfer/${transferKey}`
-    : `${baseUrl}/public/file-transfer/${token}`;
+    : `${baseUrl}/t/${token}`;
 }
 
 function fileCountLabel(n: number): string {

@@ -46,7 +46,7 @@ describe('file-transfer-notify', () => {
 
   it('a member is mailed the private page, an outside address its token link', () => {
     expect(notificationLink('https://app.seeclub.org', 't1', { link: 'member' }, 'TOKEN')).toBe('https://app.seeclub.org/private/file-transfer/t1');
-    expect(notificationLink('https://app.seeclub.org', 't1', { link: 'token' }, 'TOKEN')).toBe('https://app.seeclub.org/public/file-transfer/TOKEN');
+    expect(notificationLink('https://app.seeclub.org', 't1', { link: 'token' }, 'TOKEN')).toBe('https://app.seeclub.org/t/TOKEN');
   });
 
   it('the member email asks for a sign-in, never for a password', () => {
