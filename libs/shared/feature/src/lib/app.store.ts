@@ -6,13 +6,15 @@ import { captureMessage } from '@sentry/angular';
 import { authState } from 'rxfire/auth';
 import { combineLatest, from, map, of, takeUntil, timer } from 'rxjs';
 import { App } from '@capacitor/app';
+import { Router } from '@angular/router';
+import { signOut } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
 import { AddressDirectoryCollection, AddressDirectoryModel, AppConfig, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
-import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, openInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, withOfflineSnapshot } from '@okr/shared-util-core';
-import { AppNavigationService, armStartupStallCheck, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
+import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, openInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, withOfflineSnapshot } from '@okr/shared-util-core';
+import { AlertService, AppNavigationService, armStartupStallCheck, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
 import { authPhase, isDegradedBoot, openBootGate, type BootState } from './boot-readiness.util';
 import { I18nService } from '@okr/shared-i18n';
@@ -872,6 +874,29 @@ export const AppStore = signalStore(
         const userKey = store.currentUser()?.okey ?? '';
         const tenantId = store.tenantId();
         untracked(() => store.addressDirectory.setOwner(userKey, tenantId));
+      });
+      // A login of another tenant (its users/{uid}.tenants lacks this app's tenant): the rules deny it every read
+      // here, so the app would run empty without a word (2026-12-22: an scs login in the bkg app for 2+ hours,
+      // its Strecke upload denied). AuthService.login refuses it up front; this catches a session restored from
+      // before that check, and any sign-in path that skipped it. Signed out, told why, sent to the login.
+      const alertService = inject(AlertService);
+      const router = inject(Router);
+      let refusedUid: string | undefined;
+      effect(() => {
+        const user = store.currentUser();
+        if (!user || isUserOfTenant(user, store.env.tenantId) || refusedUid === user.okey) return;
+        refusedUid = user.okey;
+        untracked(() => void (async () => {
+          // no extra named "auth…": Sentry's scrubber nulls it
+          captureMessage('AppStore: signed out a login of another tenant', {
+            level: 'warning',
+            extra: { uid: user.okey, userTenants: (user.tenants ?? []).join(','), appTenant: store.env.tenantId },
+          });
+          await signOut(store.auth).catch(() => undefined);
+          const message = await store.i18nService.translateOnce('@auth/data-access.login.wrongTenant');
+          if (message) await alertService.showToast(message);
+          await navigateByUrl(router, '/auth/login');
+        })());
       });
       effect(() => { if (store.fbUser()) markStartup('fbUser'); });
       effect(() => { if (store.currentUser()) markStartup('user:loaded'); });

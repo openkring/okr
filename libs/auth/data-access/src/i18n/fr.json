@@ -6,7 +6,8 @@
     "invalidEmail": "Cette adresse e-mail semble incorrecte. Vérifie l'orthographe.",
     "disabled": "Ce compte est bloqué. Adresse-toi à l'administration de ton club.",
     "tooManyAttempts": "Trop de tentatives d'affilée. Attends un moment avant de réessayer — ou définis un nouveau mot de passe entre-temps.",
-    "network": "Nous n'avons pas pu joindre le serveur. Vérifie ta connexion internet et réessaie."
+    "network": "Nous n'avons pas pu joindre le serveur. Vérifie ta connexion internet et réessaie.",
+    "wrongTenant": "Ce compte appartient à une autre app. Connecte-toi ici avec le compte que tu as pour cette app."
   },
   "pwdreset": {
     "conf": "Un e-mail avec des instructions pour réinitialiser le mot de passe a été envoyé à l'adresse e-mail suivante : ",

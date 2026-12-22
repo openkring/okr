@@ -11,6 +11,19 @@ import { debugMessage } from "./debug.util";
 export const OPERATOR_TENANT_ID = 'bka';
 
 /**
+ * Whether a login may work in the app of `tenantId`: its `users/{uid}` doc lists that tenant.
+ *
+ * A user doc is single-tenant (one Firebase identity = one tenant), and the Firestore rules scope every read and
+ * write by `users/{uid}.tenants` (`callerTenants()`). A login of another tenant is accepted by Firebase Auth in any
+ * app, but there every read is then denied without a word (2026-12-22: an scs login signed into the bkg app).
+ * A doc without `tenants` belongs nowhere: the rules deny it everywhere too.
+ */
+export function isUserOfTenant(user: Pick<UserModel, 'tenants'> | undefined | null, tenantId: string): boolean {
+  if (!user || !tenantId) return false;
+  return Array.isArray(user.tenants) && user.tenants.includes(tenantId);
+}
+
+/**
  * Determines if the user has a matching role.
  * @param user 
  * @param allowedRoles a list of allowed roles to check for

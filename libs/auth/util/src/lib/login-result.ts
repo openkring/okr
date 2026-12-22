@@ -13,7 +13,14 @@ export type LoginFailure =
   | 'tooManyAttempts'   // auth/too-many-requests
   | 'network'           // auth/network-request-failed
   | 'blocked'           // auth/internal-error from our blocking function beforeSignIn (spec 1.228)
+  | 'wrongTenant'       // okr/wrong-tenant: the right password, but the login belongs to another tenant's app
   | 'unknown';
+
+/**
+ * The code AuthService throws when a sign-in succeeded with a login of another tenant (2026-12-22): Firebase Auth
+ * accepts it in every app, but the rules deny every read of this tenant to it. AuthService signs it out again.
+ */
+export const WRONG_TENANT_LOGIN = 'okr/wrong-tenant';
 
 /**
  * What tells a refusal of beforeSignIn from any other auth/internal-error: the text it throws. The Firebase SDK puts the
@@ -46,6 +53,7 @@ export function toLoginFailure(ex: unknown): LoginFailure {
     case 'functions/unauthenticated':    return 'wrongCredentials';
     case 'functions/resource-exhausted': return 'tooManyAttempts';
     case 'functions/unavailable':        return 'network';
+    case WRONG_TENANT_LOGIN:             return 'wrongTenant';
     default:                             return 'unknown';
   }
 }

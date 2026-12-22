@@ -3,16 +3,17 @@ import { Router } from '@angular/router';
 import { AlertController } from '@ionic/angular';
 import { browserLocalPersistence, confirmPasswordReset, setPersistence, signInWithCustomToken, signInWithEmailAndPassword, signOut, verifyPasswordResetCode } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { doc, getDoc } from 'firebase/firestore';
 
-import { AUTH, ENV, activeFirebaseApp } from '@okr/shared-config';
-import { AuthCredentials, UserModel } from '@okr/shared-models';
+import { AUTH, ENV, FIRESTORE, activeFirebaseApp } from '@okr/shared-config';
+import { AuthCredentials, UserCollection, UserModel } from '@okr/shared-models';
 import { AlertService, clearOfflineAreasOfUser, confirm, navigateByUrl } from '@okr/shared-util-angular';
-import { clearOfflineSnapshots, die, warn } from '@okr/shared-util-core';
+import { clearOfflineSnapshots, die, isUserOfTenant, warn } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { ActivityService } from '@okr/activity-data-access';
 import { FcmService } from '@okr/shared-data-access';
 import { isLoginIdInput, normalizeLoginIdInput } from '@okr/user-util';
-import { LoginFailure, PwdResetFailure, PwdResetResult, passkeyErrorKind, toLoginFailure, toPwdResetFailure } from '@okr/auth-util';
+import { LoginFailure, PwdResetFailure, PwdResetResult, WRONG_TENANT_LOGIN, passkeyErrorKind, toLoginFailure, toPwdResetFailure } from '@okr/auth-util';
 
 import { PFX } from './scope';
 import { PasskeyService, PreparedLogin } from './passkey.service';
@@ -41,6 +42,7 @@ const PASSKEY_OFFERED_KEY = 'okr.passkeyOffered';
 })
 export class AuthService {
   private readonly auth = inject(AUTH);
+  private readonly firestore = inject(FIRESTORE);
   private readonly env = inject(ENV);
   private readonly router = inject(Router);
   private readonly alertService = inject(AlertService);
@@ -56,6 +58,7 @@ export class AuthService {
     login_disabled:         PFX + 'login.disabled',
     login_tooManyAttempts:  PFX + 'login.tooManyAttempts',
     login_network:          PFX + 'login.network',
+    login_wrongTenant:      PFX + 'login.wrongTenant',
     pwdreset_conf:  PFX + 'pwdreset.conf',
     pwdreset_error: PFX + 'pwdreset.error',
     logout_conf:    PFX + 'logout.conf',
@@ -92,6 +95,7 @@ export class AuthService {
       } else {
         await signInWithEmailAndPassword(this.auth, input, credentials.loginPassword);
       }
+      await this.refuseLoginOfOtherTenant();
       void this.activityService.logAuth('login', `${credentials.loginEmail}: SUCCESS`);
       await this.alertService.showToast(this.i18n.login_conf());
       await navigateByUrl(this.router, rootUrl);
@@ -116,10 +120,36 @@ export class AuthService {
       case 'disabled':         return this.i18n.login_disabled();
       case 'tooManyAttempts':  return this.i18n.login_tooManyAttempts();
       case 'network':          return this.i18n.login_network();
+      case 'wrongTenant':      return this.i18n.login_wrongTenant();
       // the same text as an unknown failure: a place that is not allowed is never named (spec 1.228)
       case 'blocked':
       default:                 return this.i18n.login_error();
     }
+  }
+
+  /**
+   * Firebase Auth accepts a login in every app of the project, also one whose `users/{uid}` belongs to another
+   * tenant (an email address the person also uses in another club). The rules then deny every read of this
+   * tenant to it, and the app runs empty (2026-12-22: an scs login in the bkg app). Such a login is signed out
+   * again before it lands anywhere. The Benutzername, passkey and handoff logins are tenant-checked on the
+   * server already; the check is cheap, so it runs for both password paths. A doc that cannot be read (offline)
+   * lets the login pass: AppStore checks the loaded user once more.
+   */
+  private async refuseLoginOfOtherTenant(): Promise<void> {
+    const uid = this.auth.currentUser?.uid;
+    if (!uid) return;
+    let user: Pick<UserModel, 'tenants'> | undefined;
+    try {
+      const snap = await getDoc(doc(this.firestore, UserCollection, uid));
+      if (!snap.exists()) return;
+      user = snap.data() as Pick<UserModel, 'tenants'>;
+    } catch (ex) {
+      warn(`AuthService.refuseLoginOfOtherTenant: users/${uid} not readable, AppStore checks again: ${ex}`);
+      return;
+    }
+    if (isUserOfTenant(user, this.env.tenantId)) return;
+    await signOut(this.auth).catch(() => undefined);
+    throw Object.assign(new Error(`users/${uid} belongs to [${user?.tenants ?? ''}], not ${this.env.tenantId}`), { code: WRONG_TENANT_LOGIN });
   }
 
   /** Benutzername login (spec 1.71 §5.1): the server checks the password and hands back a custom token. */

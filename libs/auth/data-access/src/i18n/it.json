@@ -6,7 +6,8 @@
     "invalidEmail": "Questo indirizzo e-mail non sembra corretto. Controlla come è scritto.",
     "disabled": "Questo account è bloccato. Rivolgiti all'amministrazione della tua società.",
     "tooManyAttempts": "Troppi tentativi di seguito. Aspetta un momento prima di riprovare oppure imposta intanto una nuova password.",
-    "network": "Non siamo riusciti a raggiungere il server. Controlla la connessione a internet e riprova."
+    "network": "Non siamo riusciti a raggiungere il server. Controlla la connessione a internet e riprova.",
+    "wrongTenant": "Questo account appartiene a un'altra app. Accedi qui con l'account che hai per questa app."
   },
   "pwdreset": {
     "conf": "Un'e-mail con le istruzioni per reimpostare la password è stata inviata al seguente indirizzo e-mail: ",

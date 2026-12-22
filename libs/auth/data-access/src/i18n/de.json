@@ -6,7 +6,8 @@
     "invalidEmail": "Diese E-Mail Adresse sieht nicht richtig aus. Bitte prüfe die Schreibweise.",
     "disabled": "Dieses Konto ist gesperrt. Bitte wende dich an die Administration deines Vereins.",
     "tooManyAttempts": "Zu viele Versuche hintereinander. Warte einen Moment, bevor du es nochmals versuchst — oder setze in der Zwischenzeit dein Passwort neu.",
-    "network": "Wir konnten den Server gerade nicht erreichen. Prüfe deine Internetverbindung und versuche es nochmals."
+    "network": "Wir konnten den Server gerade nicht erreichen. Prüfe deine Internetverbindung und versuche es nochmals.",
+    "wrongTenant": "Dieses Konto gehört zu einer anderen App. Melde dich hier mit dem Konto an, das du für diese App hast."
   },
   "pwdreset": {
     "conf": "Ein E-Mail mit Instruktionen zum zurücksetzen des Passworts wurde an die folgende E-Mail Adresse verschickt: ",

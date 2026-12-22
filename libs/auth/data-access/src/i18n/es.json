@@ -6,7 +6,8 @@
     "invalidEmail": "Esta dirección de correo no parece correcta. Comprueba cómo está escrita.",
     "disabled": "Esta cuenta está bloqueada. Ponte en contacto con la administración de tu club.",
     "tooManyAttempts": "Demasiados intentos seguidos. Espera un momento antes de volver a intentarlo o establece mientras tanto una contraseña nueva.",
-    "network": "No hemos podido conectar con el servidor. Comprueba tu conexión a internet e inténtalo de nuevo."
+    "network": "No hemos podido conectar con el servidor. Comprueba tu conexión a internet e inténtalo de nuevo.",
+    "wrongTenant": "Esta cuenta pertenece a otra app. Inicia sesión aquí con la cuenta que tienes para esta app."
   },
   "pwdreset": {
     "conf": "Se ha enviado un correo electrónico con instrucciones para restablecer la contraseña a la siguiente dirección de correo electrónico: ",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { toLoginFailure } from './login-result';
+import { WRONG_TENANT_LOGIN, toLoginFailure } from './login-result';
 
 describe('toLoginFailure', () => {
   it('collapses the three credential errors into one reason', () => {
@@ -37,5 +37,9 @@ describe('toLoginFailure', () => {
     expect(toLoginFailure({ code: 'functions/unauthenticated' })).toBe('wrongCredentials');
     expect(toLoginFailure({ code: 'functions/resource-exhausted' })).toBe('tooManyAttempts');
     expect(toLoginFailure({ code: 'functions/unavailable' })).toBe('network');
+  });
+
+  it('names a login of another tenant', () => {
+    expect(toLoginFailure({ code: WRONG_TENANT_LOGIN })).toBe('wrongTenant');
   });
 });

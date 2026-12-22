@@ -7,6 +7,7 @@ import {
   isKioskOnly,
   isOperator,
   isUhuModerator,
+  isUserOfTenant,
   shouldRedirectKiosk,
   isPrivileged,
   isPrivilegedOr,
@@ -581,5 +582,27 @@ describe('auth.util', () => {
     it('returns false without a user', () => {
       expect(isVaultFieldVisible('dob', { okey: 'pOther' }, scsFloors, undefined)).toBe(false);
     });
+  });
+});
+describe('isUserOfTenant', () => {
+  it('accepts a login whose user doc lists the app tenant', () => {
+    expect(isUserOfTenant({ tenants: ['bkg'] }, 'bkg')).toBe(true);
+  });
+
+  it('refuses a login of another tenant (scs login in the bkg app, 2026-12-22)', () => {
+    expect(isUserOfTenant({ tenants: ['scs'] }, 'bkg')).toBe(false);
+  });
+
+  it('refuses the operator outside its own app', () => {
+    expect(isUserOfTenant({ tenants: ['bka'] }, 'scs')).toBe(false);
+    expect(isUserOfTenant({ tenants: ['bka'] }, 'bka')).toBe(true);
+  });
+
+  it('refuses a doc without tenants, a missing doc and an empty tenant id', () => {
+    expect(isUserOfTenant({ tenants: undefined as unknown as string[] }, 'bkg')).toBe(false);
+    expect(isUserOfTenant({ tenants: [] }, 'bkg')).toBe(false);
+    expect(isUserOfTenant(undefined, 'bkg')).toBe(false);
+    expect(isUserOfTenant(null, 'bkg')).toBe(false);
+    expect(isUserOfTenant({ tenants: ['bkg'] }, '')).toBe(false);
   });
 });
