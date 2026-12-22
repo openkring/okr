@@ -13,7 +13,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
 import { AddressDirectoryCollection, AddressDirectoryModel, AppConfig, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
-import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, withOfflineSnapshot } from '@okr/shared-util-core';
+import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
 import { AlertService, AppNavigationService, armStartupStallCheck, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
 import { authPhase, isDegradedBoot, openBootGate, type BootState } from './boot-readiness.util';
@@ -379,8 +379,8 @@ export const AppStore = signalStore(
        * die zwar in derselben Collection liegen, aber nur in der Chatliste vorkommen.
        * `kind ?? 'group'`, weil bestehende Dokumente das Feld nicht tragen.
        */
-      allGroups: computed(() => (state.groupsResource.value() ?? [])
-        .filter((g: GroupModel) => (g.kind ?? 'group') === 'group')),
+      allGroups: computed(() => visibleGroups((state.groupsResource.value() ?? [])
+        .filter((g: GroupModel) => (g.kind ?? 'group') === 'group'), state.tenantId())),
       /**
        * Gruppen UND Ad-hoc-Chats, also der rohe Bestand. Nur fuer den Chat: der
        * Mandantenfilter (`filterRoomsOfTenant`) loest Raeume ueber Gruppenschluessel und

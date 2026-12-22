@@ -9,7 +9,7 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { ArticleSection, AvatarInfo, CalendarCollection, CalendarModel, ChatSection, ColorIonic, GroupCollection, GroupModel, GroupModelName, ImageActionType, MembershipModel, PageCollection, PageModel, PersonModel, SectionCollection, SectionModel, ViewPosition } from '@okr/shared-models';
 import { AlertService, AppNavigationService, navigateByUrl, showToast } from '@okr/shared-util-angular';
-import { chipMatches, hasRole, debugData, debugItemLoaded, debugListLoaded, fill, generateRandomString, getAvatarInfo, getAvatarInfoForCurrentUser, getSystemQuery, groupNewsletterKey, isGroup, isPerson, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, hasRole, debugData, debugItemLoaded, debugListLoaded, fill, generateRandomString, getAvatarInfo, getAvatarInfoForCurrentUser, getSystemQuery, groupNewsletterKey, isGroup, isPerson, nameMatches, visibleGroups } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { openReport } from '@okr/shared-ui';
 
@@ -77,7 +77,7 @@ export const GroupStore = signalStore(
         // Gleiche Regel wie `AppStore.allGroups()`; `kind ?? 'group'` fuer Altdokumente.
         // Newsletter haben seit 1.213 ihr eigenes Menue «Newsletter» (spec §5.6) und fehlen hier ebenso.
         return store.firestoreService.searchData<GroupModel>(GroupCollection, getSystemQuery(params.tenantId), 'name', 'asc')
-          .pipe(map((groups) => groupListEntries(groups)));
+          .pipe(map((groups) => visibleGroups(groupListEntries(groups), params.tenantId)));
       }
     }),
     groupResource: rxResource({
@@ -410,7 +410,7 @@ export const GroupStore = signalStore(
         await showToast(store.toastController, store.i18n.check_hygiene_read_error());
         return;
       }
-      const findings = groupHygieneFindings(groups, tenantId, {
+      const findings = groupHygieneFindings(visibleGroups(groups, tenantId), tenantId, {
         duplicate: store.i18n.check_hygiene_duplicate(),
         aliasCollision: store.i18n.check_hygiene_alias(),
         unsafeCharacters: store.i18n.check_hygiene_unsafe(),

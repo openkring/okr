@@ -1,10 +1,10 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { DbQuery, GroupCollection, GroupModel, OrgCollection, OrgModel, UserModel } from '@okr/shared-models';
-import { getSystemQuery } from '@okr/shared-util-core';
+import { getSystemQuery, visibleGroups } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { getGroupIndex, stripServerKeys } from '@okr/subject-group-util';
@@ -93,7 +93,8 @@ export class GroupService  {
    * @returns an Observable of the list of groups
    */
   public list(orderBy = 'name', sortOrder = 'asc'): Observable<GroupModel[]> {
-    return this.firestoreService.searchData<GroupModel>(GroupCollection, getSystemQuery(this.env.tenantId), orderBy, sortOrder);
+    return this.firestoreService.searchData<GroupModel>(GroupCollection, getSystemQuery(this.env.tenantId), orderBy, sortOrder)
+      .pipe(map(groups => visibleGroups(groups, this.env.tenantId)));
   }
 
   /**

@@ -15,7 +15,7 @@ import { ActivityCollection, ActivityModel, AddressCollection, AddressModel, Okr
   PersonModel, ReservationCollection, ReservationModel, SessionCollection, SessionModel, TaskCollection, TransferCollection, UserCollection,
   WorkrelCollection, TaskModel, ResourceModel, ResourceCollection, TransferModel, UserModel, WorkrelModel, GroupModel, CategoryModel,
   CategoryListModel, DbQuery, ResponsibilityModel, ResponsibilityCollection, IconModel, IconCollection, isMarketplaceItem } from '@okr/shared-models';
-import { fill, getCategoryIndex, getFullName, getSystemQuery, hasRole, logToFindings, ReportFinding } from '@okr/shared-util-core';
+import { fill, getCategoryIndex, getFullName, getSystemQuery, hasRole, isHiddenGroupKey, logToFindings, ReportFinding } from '@okr/shared-util-core';
 import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util-angular';
 import { openReport } from '@okr/shared-ui';
 import { CookieBannerSettingsModal, FunctionPickModal } from '@okr/aoc-ui';
@@ -262,7 +262,7 @@ export const AocHubStore = signalStore(
       user: () => planIndex<UserModel>(UserCollection, getUserIndex, 'loginEmail'),
       workrel: () => planIndex<WorkrelModel>(WorkrelCollection, getWorkrelIndex),
       category: () => planIndex<CategoryListModel>(CategoryCollection, getCategoryIndex),
-      group: () => planIndex<GroupModel>(GroupCollection, getGroupIndex),
+      group: () => planIndex<GroupModel>(GroupCollection, getGroupIndex, 'none', false, (g) => !isHiddenGroupKey(g.okey, store.appStore.tenantId())),
       responsibility: () => planIndex<ResponsibilityModel>(ResponsibilityCollection, getResponsibilityIndex),
       session: () => planIndex<SessionModel>(SessionCollection, getSessionIndex, 'startedAt'),
       // system icons are written by operators only (canWriteTenant); a non-operator run fails per doc

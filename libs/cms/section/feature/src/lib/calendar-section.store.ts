@@ -7,7 +7,7 @@ import { map, of } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { Attendee, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CategoryListModel, DbQuery, GroupCollection, GroupModel, InvitationModel } from '@okr/shared-models';
-import { getAttendanceStates, getAvatarInfoForCurrentUser, getInvitationStates, getSystemQuery, getTodayStr, isAfterDate, isAfterOrEqualDate } from '@okr/shared-util-core';
+import { getAttendanceStates, getAvatarInfoForCurrentUser, getInvitationStates, getSystemQuery, getTodayStr, isAfterDate, isAfterOrEqualDate, visibleGroups } from '@okr/shared-util-core';
 import { notify, resourceParams, showToast } from '@okr/shared-util-angular';
 
 import { CalEventService } from '@okr/calendar-calevent-data-access';
@@ -108,7 +108,7 @@ export const CalendarStore = signalStore(
               const parts = k.split('.');
               return parts.length > 1 ? parts.slice(1).join('.') : k;
             }));
-            return getVisibleGroupKeys(groups, memberKeys, currentUser);
+            return getVisibleGroupKeys(visibleGroups(groups, store.appStore.env.tenantId), memberKeys, currentUser);
           })
         );
       }
