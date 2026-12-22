@@ -350,6 +350,14 @@ export class FirestoreService {
       console.debug(`FirestoreService.${context}: listener closed by sign-out.`);
       return;
     }
+    // A failed AsyncQueue (the b815 assertion) reaches every open listener's error callback a few
+    // milliseconds BEFORE the global handler of registerFirestoreQueueRecovery() (@okr/shared-util-angular)
+    // reports it once and reloads — so each listener filed its own `unknown` ticket of the same dead
+    // queue (KRING-S/T/V, 20 ms ahead of the KRING-Q recovery report). Leave it to that handler.
+    if (FirestoreService.isQueueFailure(err)) {
+      console.debug(`FirestoreService.${context}: listener stopped by a failed Firestore queue.`);
+      return;
+    }
     console.error(`FirestoreService.${context} stream error:`, err);
     const code = (err as { code?: string } | null)?.code ?? 'unknown';
     if (!FirestoreService.isReportableStreamError(code)) return;
@@ -364,6 +372,15 @@ export class FirestoreService {
       // The SDK message of a missing index carries the console link that creates it.
       extra: { context, detail: (err as Error | null)?.message },
     });
+  }
+
+  /**
+   * The SDK's "AsyncQueue failed" assertion — same pattern as `isFirestoreQueueFailure` in
+   * @okr/shared-util-angular, which this lib cannot import (util-angular depends on data-access).
+   */
+  private static isQueueFailure(err: unknown): boolean {
+    const message = (err as { message?: unknown } | null)?.message;
+    return typeof message === 'string' && /FIRESTORE \([\d.]+\) INTERNAL ASSERTION FAILED/i.test(message);
   }
 
   /** Stream errors already sent to Sentry in this session, by issue title. */
