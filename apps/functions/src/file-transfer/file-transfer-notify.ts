@@ -8,7 +8,8 @@ import { escapeHtml } from '../calendar/mail';
 /*
  * Links in a notification (spec 1.115 §4.2): a MEMBER (person recipient) gets the private page
  * `<appBaseUrl>/private/file-transfer/<transferKey>` — no token, they open it signed in and never
- * need the transfer password. Only an OUTSIDE address gets a personal token link.
+ * need the transfer password. An OUTSIDE address gets a personal token link, and so does a member
+ * WITHOUT a login in this tenant: the private page would only show them a sign-in they cannot pass.
  *
  * Personal token links are the DIRECT url `<appBaseUrl>/public/file-transfer/<token>`,
  * not an alias-service short link (deviation from the plan, fix round 1 of Task 4): alias docs are
@@ -57,7 +58,8 @@ export function mayPostCard(p: { senderJoined: boolean; postPolicy: string | und
 export interface PlannedMail {
   /** the recipient the mail is addressed to */
   recipientId: string;
-  /** 'member': the private page (no token); 'token': the recipient's personal token link */
+  /** 'member': the private page (no token); 'token': the recipient's personal token link (outside
+   *  address, or a member without a login) */
   link: 'member' | 'token';
   to: string;
   /** further recipients this one mail also reaches (an outside address equal to the person's) */
@@ -76,11 +78,15 @@ export interface NotificationPlan {
  * Who gets what. A person whose chat channel is served by a posted card gets no push; email is
  * independent of the card. 'post' is ignored for transfers.
  *
- * A person's mail carries the private member link, an outside address's mail its token link.
+ * A person with a login (`loginPersonKeys`) is mailed the private member link when email is one of
+ * their channels. A person WITHOUT a login has no channel preference of their own, no device to
+ * push to and no Matrix account: email is the only way to reach them, so they are mailed their own
+ * token link whenever an address is known, and never pushed. An outside address's mail carries its
+ * token link.
  *
  * `emailByPerson` holds the members' addresses server-side (never stored, never returned). If an
  * outside address equals the address of a person who is mailed anyway, the address belongs to that
- * member: only ONE mail goes out — with the member's private link — and it counts for both
+ * member: only ONE mail goes out — with the member's link — and it counts for both
  * recipients, so neither the stored doc nor the returned counts reveal the match (see
  * `recipientsForSend`).
  */
@@ -89,6 +95,7 @@ export function planNotifications(
   channelsByPerson: Map<string, DeliveryChannel[]>,
   emailByPerson: Map<string, string>,
   coveredPersonKeys: Set<string>,
+  loginPersonKeys: Set<string>,
 ): NotificationPlan {
   const plan: NotificationPlan = { mails: [], pushKeys: [], coveredIds: [] };
   const personMailByAddress = new Map<string, PlannedMail>();
@@ -96,13 +103,14 @@ export function planNotifications(
     if (r.kind !== 'person') continue;
     const channels = channelsByPerson.get(r.personKey) ?? [];
     const to = (emailByPerson.get(r.personKey) ?? '').trim();
-    if (to && channels.includes(DeliveryChannel.Email)) {
-      const mail: PlannedMail = { recipientId: r.id, link: 'member', to, alsoReaches: [] };
+    const hasLogin = loginPersonKeys.has(r.personKey);
+    if (to && (!hasLogin || channels.includes(DeliveryChannel.Email))) {
+      const mail: PlannedMail = { recipientId: r.id, link: hasLogin ? 'member' : 'token', to, alsoReaches: [] };
       plan.mails.push(mail);
       if (!personMailByAddress.has(to.toLowerCase())) personMailByAddress.set(to.toLowerCase(), mail);
     }
     if (coveredPersonKeys.has(r.personKey)) plan.coveredIds.push(r.id);
-    else if (channels.includes(DeliveryChannel.Chat)) plan.pushKeys.push(r.personKey);
+    else if (hasLogin && channels.includes(DeliveryChannel.Chat)) plan.pushKeys.push(r.personKey);
   }
   for (const r of recipients) {
     if (r.kind !== 'email' || !r.email) continue;

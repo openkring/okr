@@ -92,6 +92,16 @@ async function mapBounded<T, R>(items: T[], fn: (item: T, index: number) => Prom
   return out;
 }
 
+/**
+ * Does the person have a login (a `users` doc) in this tenant? Without one the private transfer
+ * page is useless to them, so they are mailed their personal token link (file-transfer-notify).
+ * Narrowed in memory like `deliveryChannelsFor`: a person may hold accounts in several tenants.
+ */
+async function hasLoginIn(personKey: string, tenantId: string): Promise<boolean> {
+  const snap = await getFirestore().collection('users').where('personKey', '==', personKey).get();
+  return snap.docs.some(d => ((d.data()['tenants'] as string[] | undefined) ?? []).includes(tenantId));
+}
+
 function matrixUserId(personKey: string): string {
   return `@${personKey.toLowerCase()}:${serverHostname()}`;
 }
@@ -191,16 +201,18 @@ export const sendFileTransfer = onSecureCall<unknown, Promise<SendFileTransferRe
     const looked = await mapBounded(distinct, async key => {
       const p = (await db.collection('persons').doc(key).get()).data();
       if (!p || p['isArchived'] === true || !((p['tenants'] as string[] | undefined) ?? []).includes(tenantId)) return undefined;
-      const [channels, email] = await Promise.all([deps.deliveryChannelsFor(key, tenantId, 'news'), deps.emailFor(key, tenantId)]);
+      const [channels, email, hasLogin] = await Promise.all([
+        deps.deliveryChannelsFor(key, tenantId, 'news'), deps.emailFor(key, tenantId), hasLoginIn(key, tenantId),
+      ]);
       const name = [p['firstName'], p['lastName']].filter(Boolean).join(' ').trim();
-      return { personKey: key, name, email, channels };
+      return { personKey: key, name, email, channels, hasLogin };
     });
-    const byKey = new Map(looked.filter((p): p is Omit<PersonCandidate, 'viaGroupKey'> => !!p).map(p => [p.personKey, p]));
+    const byKey = new Map(looked.filter((p): p is Omit<PersonCandidate, 'viaGroupKey'> & { hasLogin: boolean } => !!p).map(p => [p.personKey, p]));
     // Directly chosen persons must belong to this tenant; group members outside it are skipped.
     if (req.personKeys.some(k => k !== personKey && !byKey.has(k))) throw invalid('personKeys');
     const persons: PersonCandidate[] = wanted.flatMap(w => {
       const p = byKey.get(w.personKey);
-      return p ? [{ ...p, viaGroupKey: w.viaGroupKey }] : [];
+      return p ? [{ personKey: p.personKey, name: p.name, email: p.email, channels: p.channels, viaGroupKey: w.viaGroupKey }] : [];
     });
     const built = recipientsForSend(persons, req.emails);
 
@@ -321,8 +333,8 @@ async function postCards(
 }
 
 /**
- * Personal notifications as decided by `planNotifications`: email (a member gets the private page
- * link, an outside address its personal token link),
+ * Personal notifications as decided by `planNotifications`: email (a member with a login gets the
+ * private page link, a member without one and an outside address their personal token link),
  * FCM push (as calendar `notifyPersons` does) opening `/private/file-transfer/<key>` — the push
  * payload never carries a token.
  */
@@ -330,7 +342,7 @@ async function notifyRecipients(
   transfer: FileTransferModel,
   recipients: FileTransferRecipient[],
   tokens: Map<string, string>,
-  persons: Map<string, { channels: DeliveryChannel[]; email: string }>,
+  persons: Map<string, { channels: DeliveryChannel[]; email: string; hasLogin: boolean }>,
   covered: Set<string>,
   tenantId: string,
   baseUrl: string,
@@ -340,7 +352,8 @@ async function notifyRecipients(
   const appName = String(cfg?.['appName'] ?? '');
   const channels = new Map([...persons].map(([k, p]) => [k, p.channels]));
   const emails = new Map([...persons].map(([k, p]) => [k, p.email]));
-  const plan = planNotifications(recipients, channels, emails, covered);
+  const logins = new Set([...persons].filter(([, p]) => p.hasLogin).map(([k]) => k));
+  const plan = planNotifications(recipients, channels, emails, covered, logins);
   const reached = new Set<string>(plan.coveredIds);
 
   if (plan.mails.length > 0) {

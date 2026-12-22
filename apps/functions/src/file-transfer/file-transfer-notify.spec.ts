@@ -79,6 +79,7 @@ describe('file-transfer-notify', () => {
     const mailAndChat = { personKey: 'p2', name: 'Cla', email: 'cla@example.ch', viaGroupKey: 'g1', channels: [DeliveryChannel.Email, DeliveryChannel.Chat] };
     const channels = new Map([['p1', chatOnly.channels], ['p2', mailAndChat.channels]]);
     const emails = new Map([['p1', chatOnly.email], ['p2', mailAndChat.email]]);
+    const logins = new Set(['p1', 'p2']);
 
     it('stored person recipients carry no email', () => {
       const recipients = recipientsForSend([chatOnly, mailAndChat], []);
@@ -88,14 +89,14 @@ describe('file-transfer-notify', () => {
     it('an outside email equal to a mailed member stays its own recipient, but only one mail is planned', () => {
       const recipients = recipientsForSend([mailAndChat], ['Cla@Example.ch']);
       expect(recipients.map(r => r.id)).toEqual(['p:p2', 'e:cla@example.ch']);
-      const plan = planNotifications(recipients, channels, emails, new Set());
+      const plan = planNotifications(recipients, channels, emails, new Set(), logins);
       expect(plan.mails).toEqual([{ recipientId: 'p:p2', link: 'member', to: 'cla@example.ch', alsoReaches: ['e:cla@example.ch'] }]);
     });
 
     it('an outside email equal to a chat-only member stays separate and gets its own mail', () => {
       const recipients = recipientsForSend([chatOnly], ['beat@example.ch', 'x@example.ch']);
       expect(recipients.map(r => r.id)).toEqual(['p:p1', 'e:beat@example.ch', 'e:x@example.ch']);
-      const plan = planNotifications(recipients, channels, emails, new Set());
+      const plan = planNotifications(recipients, channels, emails, new Set(), logins);
       expect(plan.mails.map(m => [m.recipientId, m.link, m.to])).toEqual([
         ['e:beat@example.ch', 'token', 'beat@example.ch'], ['e:x@example.ch', 'token', 'x@example.ch'],
       ]);
@@ -104,7 +105,7 @@ describe('file-transfer-notify', () => {
 
     it('a member covered by a card gets no push but still the email of their channel', () => {
       const recipients = recipientsForSend([chatOnly, mailAndChat], []);
-      const plan = planNotifications(recipients, channels, emails, new Set(['p1', 'p2']));
+      const plan = planNotifications(recipients, channels, emails, new Set(['p1', 'p2']), logins);
       expect(plan.pushKeys).toEqual([]);
       expect(plan.coveredIds).toEqual(['p:p1', 'p:p2']);
       expect(plan.mails.map(m => m.recipientId)).toEqual(['p:p2']);
@@ -114,9 +115,27 @@ describe('file-transfer-notify', () => {
       const postOnly = { personKey: 'p3', name: 'Dora', email: 'd@example.ch', channels: [DeliveryChannel.Post] };
       const recipients = recipientsForSend([mailAndChat, postOnly], []);
       const plan = planNotifications(recipients, new Map([['p2', mailAndChat.channels], ['p3', postOnly.channels]]),
-        new Map([['p2', mailAndChat.email], ['p3', postOnly.email]]), new Set());
+        new Map([['p2', mailAndChat.email], ['p3', postOnly.email]]), new Set(), new Set(['p2', 'p3']));
       expect(plan.pushKeys).toEqual(['p2']);
       expect(plan.mails.map(m => m.recipientId)).toEqual(['p:p2']);
+    });
+    it('a member without a login is mailed their own token link, whatever their channels, and never pushed', () => {
+      const recipients = recipientsForSend([chatOnly, mailAndChat], []);
+      const plan = planNotifications(recipients, channels, emails, new Set(), new Set(['p2']));
+      expect(plan.mails.map(m => [m.recipientId, m.link])).toEqual([['p:p1', 'token'], ['p:p2', 'member']]);
+      expect(plan.pushKeys).toEqual(['p2']);
+    });
+
+    it('a member without a login and without an address is reached by nobody', () => {
+      const plan = planNotifications(recipientsForSend([chatOnly], []), channels, new Map(), new Set(), new Set());
+      expect(plan.mails).toEqual([]);
+      expect(plan.pushKeys).toEqual([]);
+    });
+
+    it('an outside email equal to a member without a login rides on that member\'s token mail', () => {
+      const recipients = recipientsForSend([chatOnly], ['beat@example.ch']);
+      const plan = planNotifications(recipients, channels, emails, new Set(), new Set());
+      expect(plan.mails).toEqual([{ recipientId: 'p:p1', link: 'token', to: 'beat@example.ch', alsoReaches: ['e:beat@example.ch'] }]);
     });
   });
 });
