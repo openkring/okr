@@ -30,6 +30,10 @@ describe('file-source rules', () => {
     expect(accept.split(',')).toEqual(expect.arrayContaining(['application/pdf', 'image/heic', '.heic', '.heif']));
     expect(nativeTypes).not.toContain('.heic');
   });
+  it('receipt lists only what the OCR reads', () => {
+    const { nativeTypes } = acceptFor('receipt');
+    expect(nativeTypes).toEqual(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
+  });
   it('narrowed receipt', () =>
     expect(acceptFor('receipt', ['application/pdf'])).toEqual({ accept: 'application/pdf', nativeTypes: ['application/pdf'] }));
   it('image narrowing admits svg when the caller lists it', () => {

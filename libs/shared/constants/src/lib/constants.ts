@@ -208,8 +208,8 @@ export const DEFAULT_ACCEPT_ATTRIBUTE = [...DEFAULT_MIMETYPES, '.heic', '.heif',
 
 /** The accept attribute of an image-only picker: images plus HEIC/HEIF (empty type in Chrome/Firefox, hence the bare extensions). */
 export const IMAGE_ACCEPT_ATTRIBUTE = [...IMAGE_MIMETYPES, 'image/heic', 'image/heif', '.heic', '.heif', '.webp'].join(',');
-/** Receipts: photos of a slip or a PDF. */
-export const RECEIPT_MIMETYPES = [...IMAGE_MIMETYPES, 'image/heic', 'image/heif', 'application/pdf'];
+/** Receipts: photos of a slip or a PDF. Only what the Gemini OCR can read (no gif/tiff/bmp; image/jpg is a legacy alias of jpeg). */
+export const RECEIPT_MIMETYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 export const VIDEO_MIMETYPES = ['video/mp4', 'video/quicktime', 'video/x-msvideo'];
 export const AUDIO_MIMETYPES = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/aac'];
 /**
