@@ -8,11 +8,11 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref } from 'firebase/storage';
 
 import { FirestoreService } from '@okr/shared-data-access';
-import { STORAGE, activeFirebaseApp } from '@okr/shared-config';
+import { FILE_SOURCE_PICKER, STORAGE, activeFirebaseApp } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
 import { AddressCollection, AddressDirectoryCollection, AddressDirectoryModel, AddressModel, AddressModelName, CategoryListModel, DbQuery, DefaultLanguage, DocumentModel, getAddressDirectoryKey, isSensitiveScalarChannel, OrgModel, PersonModel, TaskModel } from '@okr/shared-models';
 import { AlertService, downloadToBrowser, lazyService, showToast } from '@okr/shared-util-angular';
-import { chipMatches, DateFormat, defaultItemName, getAvatarInfoForCurrentUser, getModelAndKey, getSystemQuery, getTodayStr, hasRole, nameMatches, pickCurrentFavoritePostal, residenceStatus, warn } from '@okr/shared-util-core';
+import { chipMatches, DateFormat, defaultItemName, getAvatarInfoForCurrentUser, getModelAndKey, getSystemQuery, getTodayStr, hasRole, nameMatches, pickCurrentFavoritePostal, residenceStatus, sanitizeFileName, warn } from '@okr/shared-util-core';
 import { Languages } from '@okr/shared-categories';
 import { MapViewModal } from '@okr/shared-ui';
 
@@ -64,6 +64,7 @@ export const AddressStore = signalStore(
     geocodeService: inject(GeocodingService),
     platform: inject(Platform),
     uploadService: inject(UploadService),
+    filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
     documentService: inject(DocumentService),
     folderService: inject(FolderService),
     taskService: inject(TaskService),
@@ -599,17 +600,33 @@ export const AddressStore = signalStore(
         await modal.onWillDismiss();
       },
 
+      /**
+       * Attach a file (e.g. a Twint QR code) to the address: its url is stored on the address.
+       * With the app's file-source picker a document already in the storage can be chosen instead —
+       * its url is taken as is, nothing is uploaded again.
+       */
       async uploadFile(address?: AddressModel): Promise<string | undefined> {
         if (!address) return undefined;
         const tid = store.tenantId();
         const path = 'tenant/' + tid + '/' + AddressModelName;
-        const doc = await store.uploadService.uploadAndCreateDocument(tid, DEFAULT_MIMETYPES, path)
+        let url: string | undefined;
+        if (store.filePicker) {
+          const result = await store.filePicker.pick({ preset: 'document', multiple: false });
+          if (result.kind === 'documents') url = result.documents[0]?.url || undefined;
+          if (result.kind === 'files') {
+            const file = result.files[0];
+            url = await store.uploadService.uploadFile(file, `${path}/${sanitizeFileName(file.name)}`, `Uploading ${file.name}`);
+          }
+        } else {
+          url = (await store.uploadService.uploadAndCreateDocument(tid, DEFAULT_MIMETYPES, path))?.url;
+        }
 
         // Update address with the new URL
-        if (!doc) return undefined;
-        address.url = doc.url;
+        if (!url) return undefined;
+        address.url = url;
         await store.addressService.update(address, store.currentUser());
         this.reload();
+        return url;
       }
     }
   })

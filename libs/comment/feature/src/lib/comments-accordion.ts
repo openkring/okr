@@ -74,10 +74,12 @@ import { CommentListStore } from './comment-list.store';
             <okr-comment-composer
               [i18n]="store.i18n"
               [pendingFiles]="store.pendingFiles()"
+              [pendingDocuments]="store.pendingDocuments()"
               [isBusy]="store.isUploading()"
               (sent)="add($event)"
               (attachRequested)="pickFiles()"
-              (attachmentRemoved)="store.removeFile($event)" />
+              (attachmentRemoved)="store.removeFile($event)"
+              (documentRemoved)="store.removeDocument($event)" />
           </div>
         }
       </div>
