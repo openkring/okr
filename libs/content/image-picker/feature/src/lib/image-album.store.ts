@@ -11,6 +11,8 @@ import { DocumentModel, ImageConfig, OrgModel, PersonModel } from '@okr/shared-m
 import { resourceParams } from '@okr/shared-util-angular';
 import { getFullName, ImageAudience, mayOfferPortrait } from '@okr/shared-util-core';
 
+import { toggleChecked } from './document-browser.store';
+
 export type AlbumTab = 'person' | 'logo' | 'icon' | 'images';
 
 /** How many album images the grid reveals per infinite-scroll step. */
@@ -18,6 +20,8 @@ export const ALBUM_PAGE_SIZE = 60;
 
 type AlbumState = {
   multiple: boolean;
+  /** the most images a multiple pick may check; undefined = no limit */
+  max: number | undefined;
   audience: ImageAudience;
   tab: AlbumTab;
   searchTerm: string;
@@ -28,6 +32,7 @@ type AlbumState = {
 
 const initialState: AlbumState = {
   multiple: false,
+  max: undefined,
   audience: 'public',
   tab: 'person',
   searchTerm: '',
@@ -90,10 +95,12 @@ export const ImageAlbumStore = signalStore(
     hasMore: computed(() => store.albumDocuments().length > store.visibleCount()),
     /** the checked images as configs, in pick order */
     checkedConfigs: computed((): ImageConfig[] => resolveChecked(store.checked(), store.documentsResource.value() ?? [])),
+    /** true once a multiple pick has reached `max`: further images can no longer be checked */
+    isFull: computed(() => store.max() !== undefined && store.checked().length >= (store.max() ?? 0)),
   })),
   withMethods((store) => ({
-    init(multiple: boolean, audience: ImageAudience): void {
-      patchState(store, { multiple, audience });
+    init(multiple: boolean, audience: ImageAudience, max?: number): void {
+      patchState(store, { multiple, audience, max });
     },
     setTab(tab: AlbumTab): void {
       patchState(store, { tab, searchTerm: '', visibleCount: ALBUM_PAGE_SIZE });
@@ -105,8 +112,7 @@ export const ImageAlbumStore = signalStore(
       patchState(store, { visibleCount: store.visibleCount() + ALBUM_PAGE_SIZE });
     },
     toggle(key: string): void {
-      const checked = store.checked();
-      patchState(store, { checked: checked.includes(key) ? checked.filter((k) => k !== key) : [...checked, key] });
+      patchState(store, { checked: toggleChecked(store.checked(), key, store.max()) });
     },
     clearChecked(): void {
       patchState(store, { checked: [] });

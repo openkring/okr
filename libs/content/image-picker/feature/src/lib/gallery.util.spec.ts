@@ -38,6 +38,12 @@ describe('pickGalleryFiles', () => {
     expect(chooseFromGallery).toHaveBeenCalledWith(expect.objectContaining({ limit: 5 }));
   });
 
+  it('shows videos when asked for videos', async () => {
+    chooseFromGallery.mockResolvedValue({ results: [] });
+    await pickGalleryFiles(false, undefined, 'video');
+    expect(chooseFromGallery).toHaveBeenCalledWith(expect.objectContaining({ mediaType: 1 }));
+  });
+
   it('sends no limit when none is given', async () => {
     chooseFromGallery.mockResolvedValue({ results: [] });
     await pickGalleryFiles(true);

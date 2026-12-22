@@ -14,10 +14,12 @@
   "source_camera": "Appareil photo",
   "source_documents": "Depuis les documents",
   "source_header_document": "Ajouter un document",
+  "source_header_file": "Ajouter un fichier",
   "limit_toast": "{max} au maximum sont possibles. {dropped} ont été ignorés.",
   "type_toast": "{dropped} ne conviennent pas ici et ont été ignorés.",
+  "full_toast": "Il n'y a plus de place ici. Retire d'abord quelque chose si tu veux ajouter autre chose.",
   "browser_title": "Documents",
   "browser_empty": "Aucun document trouvé",
   "browser_unfiled": "Sans dossier",
-  "browser_confirm": "Reprendre"
+  "browser_confirm": "Appliquer"
 }

@@ -42,6 +42,8 @@ export class FileSourcePickerService implements FileSourcePicker {
 
   // not async up to the single-source run: the file dialog must open within the tap's call stack
   private choose(opts: FileSourceOptions, sources: FileSource[]): Promise<FileSourceResult> {
+    // no room left: open nothing (the native gallery would even read a limit of 0 as «no limit»)
+    if (opts.max !== undefined && opts.max <= 0) return this.tellFull().then(() => NONE);
     if (sources.length === 0) return Promise.resolve(NONE);
     // a single source needs no menu: run it right inside the tap
     if (sources.length === 1) return this.run(sources[0], opts);
@@ -58,11 +60,19 @@ export class FileSourcePickerService implements FileSourcePicker {
       })),
       { text: this.i18n.cancel(), role: 'cancel' },
     ];
-    const header = opts.preset === 'document' ? this.i18n.source_header_document() : this.i18n.source_header();
-    const sheet = await this.actionSheetController.create({ header, buttons });
+    const sheet = await this.actionSheetController.create({ header: this.header(opts), buttons });
     await sheet.present();
     await sheet.onDidDismiss();
     return started ? started : NONE;
+  }
+
+  /** «Bild hinzufügen» for images only: a receipt, video or sound is not a picture */
+  private header(opts: FileSourceOptions): string {
+    switch (opts.preset) {
+      case 'image': return this.i18n.source_header();
+      case 'document': return this.i18n.source_header_document();
+      default: return this.i18n.source_header_file();
+    }
   }
 
   private filesOf(result: FileSourceResult): File[] {
@@ -93,7 +103,7 @@ export class FileSourcePickerService implements FileSourcePicker {
   private async run(source: FileSource, opts: FileSourceOptions): Promise<FileSourceResult> {
     switch (source) {
       case 'upload': return this.capped(await this.upload(opts), opts);
-      case 'gallery': return this.capped(await this.accepted(await pickGalleryFiles(opts.multiple, opts.max), opts), opts);
+      case 'gallery': return this.capped(await this.accepted(await pickGalleryFiles(opts.multiple, opts.max, opts.preset === 'video' ? 'video' : 'photo'), opts), opts);
       case 'camera': return this.capped(await this.accepted(await takeCameraPhoto(), opts), opts);
       case 'storage': return this.capped(await this.storage(opts), opts);
     }
@@ -140,7 +150,7 @@ export class FileSourcePickerService implements FileSourcePicker {
     const { ImageAlbumModal } = await import('./image-album.modal');
     const modal = await this.modalController.create({
       component: ImageAlbumModal,
-      componentProps: { multiple: opts.multiple, audience: opts.audience },
+      componentProps: { multiple: opts.multiple, audience: opts.audience, max: opts.max },
       cssClass: 'modal-wide',
     });
     await modal.present();
@@ -178,6 +188,11 @@ export class FileSourcePickerService implements FileSourcePicker {
       return kept.length ? { kind: 'documents', documents: kept } : NONE;
     }
     return result;
+  }
+
+  private async tellFull(): Promise<void> {
+    const toast = await this.toastController.create({ message: this.i18n.full_toast(), duration: 4000 });
+    await toast.present();
   }
 
   private async tellDropped(dropped: number, max: number | undefined): Promise<void> {

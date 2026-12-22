@@ -37,7 +37,7 @@ const THUMBNAIL_PARAMS = 'w=240&h=240&fit=crop&auto=compress,format';
               <div class="tile" (click)="tap(doc)">
                 <img okrImg [src]="thumbnail(doc)" [alt]="doc.title || doc.okey" />
                 @if (store.multiple()) {
-                  <ion-checkbox [checked]="store.checked().includes(doc.okey)" aria-label="{{ doc.title || doc.okey }}" />
+                  <ion-checkbox [checked]="store.checked().includes(doc.okey)" [disabled]="isLocked(doc)" aria-label="{{ doc.title || doc.okey }}" />
                 }
               </div>
             </ion-col>
@@ -58,6 +58,11 @@ export class AlbumImagesGrid {
 
   protected thumbnail(doc: DocumentModel): string {
     return toAbsoluteImageUrl(getImgixUrl(doc.fullPath, THUMBNAIL_PARAMS), this.env.services.imgixBaseUrl);
+  }
+
+  /** a further image cannot be checked once `max` are checked */
+  protected isLocked(doc: DocumentModel): boolean {
+    return this.store.multiple() && this.store.isFull() && !this.store.checked().includes(doc.okey);
   }
 
   protected tap(doc: DocumentModel): void {

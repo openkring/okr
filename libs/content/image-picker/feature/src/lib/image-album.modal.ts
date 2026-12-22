@@ -58,9 +58,11 @@ export class ImageAlbumModal implements OnInit {
 
   public readonly multiple = input(false);
   public readonly audience = input<ImageAudience>('public');
+  /** the most images a multiple pick may check; undefined = no limit */
+  public readonly max = input<number | undefined>(undefined);
 
   public ngOnInit(): void {
-    this.store.init(this.multiple(), this.audience());
+    this.store.init(this.multiple(), this.audience(), this.max());
   }
 
   protected choose(images: ImageConfig[]): Promise<boolean> {

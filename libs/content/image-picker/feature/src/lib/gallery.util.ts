@@ -1,18 +1,19 @@
 import { isPickerCancellation } from '@okr/shared-util-core';
 
 /**
- * Let the user choose photos from the device gallery (iOS / Android apps).
+ * Let the user choose photos or videos from the device gallery (iOS / Android apps).
  * `@capacitor/camera` is imported on demand, so it stays out of the eager bundle.
- * @param multiple true: several photos; false: exactly one
- * @param limit the most photos the picker lets the user select (only with `multiple`); no limit when unset
- * @returns the chosen photos as files; an empty list when the user cancels
+ * @param multiple true: several items; false: exactly one
+ * @param limit the most items the picker lets the user select (only with `multiple`); no limit when unset
+ * @param media what the gallery shows: photos (default) or videos
+ * @returns the chosen items as files; an empty list when the user cancels
  */
-export async function pickGalleryFiles(multiple: boolean, limit?: number): Promise<File[]> {
+export async function pickGalleryFiles(multiple: boolean, limit?: number, media: 'photo' | 'video' = 'photo'): Promise<File[]> {
   const { Camera, MediaTypeSelection } = await import('@capacitor/camera');
   let picked;
   try {
     picked = await Camera.chooseFromGallery({
-      mediaType: MediaTypeSelection.Photo,
+      mediaType: media === 'video' ? MediaTypeSelection.Video : MediaTypeSelection.Photo,
       allowMultipleSelection: multiple,
       ...(multiple && limit !== undefined ? { limit } : {}),
       quality: 90,

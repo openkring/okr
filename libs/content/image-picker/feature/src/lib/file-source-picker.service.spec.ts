@@ -8,7 +8,7 @@ const chooseFromGallery = vi.fn();
 const getPhoto = vi.fn();
 vi.mock('@capacitor/camera', () => ({
   Camera: { chooseFromGallery: (...a: unknown[]) => chooseFromGallery(...a), getPhoto: (...a: unknown[]) => getPhoto(...a) },
-  MediaTypeSelection: { Photo: 0 },
+  MediaTypeSelection: { Photo: 0, Video: 1 },
   CameraSource: { Camera: 'CAMERA' },
   CameraResultType: { Uri: 'uri' },
 }));
@@ -18,6 +18,8 @@ vi.mock('@okr/shared-i18n', () => ({ I18nService: class {} }));
 vi.mock('@okr/shared-util-angular', () => ({}));
 class DocumentBrowserModal {}
 vi.mock('./document-browser.modal', () => ({ DocumentBrowserModal }));
+class ImageAlbumModal {}
+vi.mock('./image-album.modal', () => ({ ImageAlbumModal }));
 
 import { UploadService } from '@okr/avatar-data-access';
 import { AppStore } from '@okr/shared-feature';
@@ -240,5 +242,90 @@ describe('FileSourcePickerService', () => {
       onDidDismiss: async () => ({}),
     }));
     expect(await service.pick({ preset: 'image', multiple: false })).toEqual({ kind: 'none' });
+  });
+
+  const chooseSource = (label: string) =>
+    create.mockImplementation(async ({ buttons }: { buttons: { text: string; handler?: () => void }[] }) => ({
+      present: async () => buttons.find((b) => b.text.includes(label))?.handler?.(),
+      onDidDismiss: async () => ({}),
+    }));
+
+  it('the video gallery shows videos, the image gallery photos', async () => {
+    platform.mockReturnValue('ios');
+    chooseFromGallery.mockResolvedValue({ results: [] });
+    chooseSource('source_gallery');
+    const service = build();
+    await service.pick({ preset: 'video', multiple: false });
+    expect(chooseFromGallery).toHaveBeenLastCalledWith(expect.objectContaining({ mediaType: 1 }));
+    await service.pick({ preset: 'image', multiple: false });
+    expect(chooseFromGallery).toHaveBeenLastCalledWith(expect.objectContaining({ mediaType: 0 }));
+  });
+
+  it('with no room left (max 0) it opens nothing and says so', async () => {
+    platform.mockReturnValue('ios');
+    const service = build();
+    expect(await service.pick({ preset: 'image', multiple: true, max: 0 })).toEqual({ kind: 'none' });
+    expect(await service.pickFiles({ preset: 'receipt', multiple: true, max: -1 })).toEqual([]);
+    expect(create).not.toHaveBeenCalled();
+    expect(pickFile).not.toHaveBeenCalled();
+    expect(pickMultipleFiles).not.toHaveBeenCalled();
+    expect(chooseFromGallery).not.toHaveBeenCalled();
+    expect(toastCreate).toHaveBeenCalledTimes(2);
+    expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('full_toast') }));
+  });
+
+  it('heads the sheet by what is added: image, document, or a neutral file', async () => {
+    platform.mockReturnValue('ios');
+    const headers: string[] = [];
+    create.mockImplementation(async ({ header }: { header: string }) => {
+      headers.push(header);
+      return { present: async () => undefined, onDidDismiss: async () => ({}) };
+    });
+    const service = build();
+    await service.pick({ preset: 'image', multiple: false });
+    await service.pick({ preset: 'document', multiple: false });
+    await service.pick({ preset: 'receipt', multiple: false });
+    await service.pick({ preset: 'video', multiple: false });
+    expect(headers).toEqual([
+      expect.stringContaining('source_header'), expect.stringContaining('source_header_document'),
+      expect.stringContaining('source_header_file'), expect.stringContaining('source_header_file'),
+    ]);
+    expect(headers[0]).not.toContain('source_header_');
+  });
+
+  it('a document pick narrowed to upload offers only the upload, even in the apps (vault, file transfer)', async () => {
+    platform.mockReturnValue('ios');
+    pickFile.mockResolvedValue(file('a.pdf'));
+    const result = await build().pick({ preset: 'document', multiple: false, sources: ['upload'] });
+    expect(create).not.toHaveBeenCalled();
+    expect(modalCreate).not.toHaveBeenCalled();
+    expect(chooseFromGallery).not.toHaveBeenCalled();
+    expect(getPhoto).not.toHaveBeenCalled();
+    expect(pickFile).toHaveBeenCalledTimes(1);
+    expect(result.kind).toBe('files');
+  });
+
+  it('the sheet button starts the pick within its handler, before anything is awaited', async () => {
+    pickMultipleFiles.mockResolvedValue([file('a.jpg')]);
+    let handler: (() => void) | undefined;
+    create.mockImplementation(async ({ buttons }: { buttons: { text: string; handler?: () => void }[] }) => {
+      handler = buttons.find((b) => b.text.includes('source_upload'))?.handler;
+      return { present: async () => undefined, onDidDismiss: () => new Promise<void>(() => undefined) };
+    });
+    void build().pick({ preset: 'image', multiple: true });
+    await vi.waitFor(() => expect(handler).toBeDefined());
+    expect(pickMultipleFiles).not.toHaveBeenCalled();
+    handler?.();
+    // the dialog call happens synchronously inside the handler (Safari's user activation)
+    expect(pickMultipleFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps the album selection at max', async () => {
+    chooseSource('source_album');
+    modalCreate.mockResolvedValue({ present: vi.fn(), onDidDismiss: async () => ({ data: [], role: 'cancel' }) });
+    await build().pick({ preset: 'image', multiple: true, max: 3, audience: 'members' });
+    expect(modalCreate).toHaveBeenCalledWith(expect.objectContaining({
+      component: ImageAlbumModal, componentProps: { multiple: true, audience: 'members', max: 3 },
+    }));
   });
 });
