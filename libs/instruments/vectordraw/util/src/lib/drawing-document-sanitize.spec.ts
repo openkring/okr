@@ -125,6 +125,12 @@ describe('sanitizeDrawingDocument, fix round 2', () => {
     expect(dropped).toEqual([]);
   });
 
+  it('drops prototype-chain names used as types', () => {
+    const { doc, dropped } = sanitizeDrawingDocument(withObjects([{ type: 'constructor' }, { type: '__proto__' }, { type: 'toString' }, { type: 'hasOwnProperty' }]));
+    expect(doc.fabric.objects).toEqual([]);
+    expect(dropped).toEqual(expect.arrayContaining(['type:constructor', 'type:__proto__', 'type:toString']));
+  });
+
   it('strips XML-invalid characters from text and font names', () => {
     const { doc } = sanitizeDrawingDocument(
       withObjects([{ type: 'Textbox', text: 'a\u000Bb\u0000c\uFFFEd\uD800e\uDC00f😀\tg\nh', fontFamily: 'Ari\u0001al' }]),

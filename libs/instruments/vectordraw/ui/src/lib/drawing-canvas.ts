@@ -87,9 +87,7 @@ export class DrawingCanvas {
   private base: DrawingDocument | undefined;
   private lastPayload = '';
   private isDirty = false;
-  private readonly changes = new DrawingChangeDebouncer(CHANGE_DEBOUNCE_MS, () => {
-    if (!this.destroyed && this.canvas) this.emitChange();
-  });
+  private readonly changes = new DrawingChangeDebouncer(CHANGE_DEBOUNCE_MS, () => this.emitChange());
   /** True while load() replaces the document: undo/redo are ignored meanwhile (history belongs to the old one). */
   private loading = false;
   private changeQueued = false;
@@ -146,11 +144,12 @@ export class DrawingCanvas {
   }
 
   /**
-   * Emits a pending (debounced) `drawingChange` immediately and returns the current document (undefined before the
-   * canvas is ready). Call it before closing the editor — see the class comment.
+   * Emits a pending (debounced) `drawingChange` immediately and returns the current document. Call it before closing
+   * the editor — see the class comment. Returns undefined (and emits nothing) before the canvas is ready, after
+   * destroy, and while a new document is loading — the canvas then holds neither the old nor the new document.
    */
   public flush(): DrawingDocument | undefined {
-    if (!this.canvas || !this.base || this.destroyed) return undefined;
+    if (!this.canvas || !this.base || this.destroyed || this.loading) return undefined;
     this.changes.flush();
     return this.getDocument();
   }
@@ -386,6 +385,9 @@ export class DrawingCanvas {
     if (dropped.length) console.warn('DrawingCanvas: dropped unsupported drawing content', dropped);
     this.lastInputPayload = drawingPayload(raw);
     this.cancelInteraction();
+    this.changes.cancel();   // a pending edit of the old document must not fire mid-load
+    const prevBase = this.base;
+    const prevSnap = prevBase ? (this.history.current() ?? this.snapshot()) : undefined;
     this.base = doc;
     this.loading = true;
     this.history.reset();   // the old document's history must never be restored onto the new one
@@ -393,6 +395,12 @@ export class DrawingCanvas {
     let loaded = false;
     try {
       loaded = await this.loadObjects(doc.fabric.objects);
+    } catch (e) {
+      if (seq !== this.loadSeq || this.destroyed) return;
+      if (!prevBase || prevSnap === undefined) throw e;   // first load: init() shows loadFailed
+      console.error('DrawingCanvas: document failed to load, keeping the previous one', e);
+      await this.revertLoad(prevBase, prevSnap);
+      return;
     } finally {
       if (seq === this.loadSeq) this.loading = false;
     }
@@ -707,6 +715,7 @@ export class DrawingCanvas {
   }
 
   private emitChange(): void {
+    if (this.destroyed || !this.canvas || this.loading) return;   // mid-load the canvas is half old, half new
     const doc = this.getDocument();
     this.lastPayload = drawingPayload(doc);
     this.drawingChange.emit(doc);
@@ -732,6 +741,21 @@ export class DrawingCanvas {
     canvas.requestRenderAll();
     this.updateUndoState();
     this.changed();
+  }
+
+  /** After a failed load: back to the previous document (base, objects, history); loadFailed if even that fails. */
+  private async revertLoad(prevBase: DrawingDocument, prevSnap: string): Promise<void> {
+    this.base = prevBase;
+    try {
+      await this.loadObjects(JSON.parse(prevSnap) as unknown[]);
+      this.history.reset(prevSnap);
+      this.updateUndoState();
+      this.canvas?.requestRenderAll();
+    } catch (e) {
+      console.error('DrawingCanvas: previous document could not be restored', e);
+      this.ready.set(false);
+      this.loadError.set(true);
+    }
   }
 
   /**

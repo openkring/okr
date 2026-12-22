@@ -203,7 +203,7 @@ function cleanObject(raw: unknown, ctx: Ctx): Record<string, unknown> | undefine
     return undefined;
   }
   const type = raw['type'];
-  const extra = TYPES[type.toLowerCase()];
+  const extra = hasOwn(TYPES, type.toLowerCase()) ? TYPES[type.toLowerCase()] : undefined;   // not 'constructor' / '__proto__'
   if (!extra || ctx.depth >= MAX_DEPTH) {
     ctx.dropped.add(`type:${/^\w{1,40}$/.test(type) ? type : 'unknown'}`);
     return undefined;
@@ -233,6 +233,11 @@ function cleanRecord(raw: Record<string, unknown>, schema: Record<string, Check>
     else ctx?.dropped.add(/^\w{1,40}$/.test(key) ? key : 'unknownProperty');
   }
   return ok(out);
+}
+
+/** `Object.hasOwn` (ES2022) — the workspace lib is ES2020. */
+function hasOwn(o: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(o, key);
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
