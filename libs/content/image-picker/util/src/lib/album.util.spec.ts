@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DocumentModel, ImageType } from '@okr/shared-models';
 
-import { ALBUM_EXCLUDED_DOCUMENT_TYPES, albumImageConfig, iconImageConfig, isAlbumImage, matchesAlbumSearch, subjectImageConfig } from './album.util';
+import { ALBUM_EXCLUDED_DOCUMENT_TYPES, albumImageConfig, iconImageConfig, isAlbumImage, matchesAlbumSearch, newestFirst, subjectImageConfig } from './album.util';
 
 function doc(patch: Partial<DocumentModel>): DocumentModel {
   return Object.assign(new DocumentModel('scs'), { mimeType: 'image/jpeg', fullPath: 'tenant/scs/pics/a.jpg' }, patch);
@@ -67,4 +67,15 @@ describe('subjectImageConfig / iconImageConfig', () => {
 describe('ALBUM_EXCLUDED_DOCUMENT_TYPES', () => {
   it('names the document types that never belong on a page', () =>
     expect([...ALBUM_EXCLUDED_DOCUMENT_TYPES].sort()).toEqual(['accounting', 'corr', 'finance', 'hr', 'legal']));
+});
+
+describe('newestFirst', () => {
+  const doc = (okey: string, dateOfDocCreation: string): DocumentModel =>
+    Object.assign(new DocumentModel('scs'), { okey, dateOfDocCreation });
+
+  it('sorts by dateOfDocCreation, newest first, without touching the input', () => {
+    const input = [doc('a', '20240101'), doc('b', '20261222'), doc('c', '20250615')];
+    expect(newestFirst(input).map((d) => d.okey)).toEqual(['b', 'c', 'a']);
+    expect(input.map((d) => d.okey)).toEqual(['a', 'b', 'c']);
+  });
 });

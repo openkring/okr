@@ -81,3 +81,12 @@ export function iconImageConfig(qualifiedName: string): ImageConfig {
     overlay: '',
   };
 }
+
+/**
+ * The documents, newest first by `dateOfDocCreation` (StoreDate strings sort lexically). The picker
+ * queries `docs` on the indexed default order (`dateOfDocLastUpdate`) and sorts here: a Firestore
+ * `orderBy('dateOfDocCreation', 'desc')` needs a composite index that does not exist.
+ */
+export function newestFirst(docs: readonly DocumentModel[]): DocumentModel[] {
+  return [...docs].sort((a, b) => (b.dateOfDocCreation ?? '').localeCompare(a.dateOfDocCreation ?? ''));
+}

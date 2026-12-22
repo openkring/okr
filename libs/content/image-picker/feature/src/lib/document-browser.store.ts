@@ -1,10 +1,11 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { DocumentService } from '@okr/content-document-data-access';
 import { FolderService } from '@okr/content-folder-data-access';
-import { groupByFolder, IMAGE_PICKER_I18N_KEYS, isBrowsableDocument, matchesAlbumSearch } from '@okr/content-image-picker-util';
+import { groupByFolder, IMAGE_PICKER_I18N_KEYS, isBrowsableDocument, matchesAlbumSearch, newestFirst } from '@okr/content-image-picker-util';
 import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
 import { DocumentModel } from '@okr/shared-models';
@@ -62,7 +63,7 @@ export const DocumentBrowserStore = signalStore(
     // tenant-scoped through DocumentService / FolderService (getSystemQuery(tenantId))
     documentsResource: rxResource({
       params: resourceParams(() => store.appStore.tenantId()),
-      stream: () => store.documentService.list('dateOfDocCreation', 'desc'),
+      stream: () => store.documentService.list().pipe(map(newestFirst)),
     }),
     foldersResource: rxResource({
       params: resourceParams(() => store.appStore.tenantId()),

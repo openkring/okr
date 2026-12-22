@@ -1,10 +1,11 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { DocumentService } from '@okr/content-document-data-access';
 import { FolderService } from '@okr/content-folder-data-access';
-import { albumImageConfig, IMAGE_PICKER_I18N_KEYS, isAlbumImage, matchesAlbumSearch } from '@okr/content-image-picker-util';
+import { albumImageConfig, IMAGE_PICKER_I18N_KEYS, isAlbumImage, matchesAlbumSearch, newestFirst } from '@okr/content-image-picker-util';
 import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
 import { DocumentModel, ImageConfig, OrgModel, PersonModel } from '@okr/shared-models';
@@ -66,7 +67,7 @@ export const ImageAlbumStore = signalStore(
     // loaded on the first visit of the Bilder tab only
     documentsResource: rxResource({
       params: resourceParams(() => (store.tab() === 'images' ? store.appStore.tenantId() : undefined)),
-      stream: () => store.documentService.list('dateOfDocCreation', 'desc'),
+      stream: () => store.documentService.list().pipe(map(newestFirst)),
     }),
     foldersResource: rxResource({
       params: resourceParams(() => (store.tab() === 'images' ? store.appStore.tenantId() : undefined)),
