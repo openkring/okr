@@ -1,0 +1,47 @@
+import { IMAGE_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
+import { describe, expect, it } from 'vitest';
+import { acceptFor, availableSources, capFiles, matchesAccept, uploadErrorReason } from './file-source.util';
+
+describe('file-source rules', () => {
+  it('image on web offers upload and storage', () =>
+    expect(availableSources({ preset: 'image' }, 'web')).toEqual(['upload', 'storage']));
+  it('image on ios and android offers all four', () => {
+    expect(availableSources({ preset: 'image' }, 'ios')).toEqual(['upload', 'gallery', 'camera', 'storage']);
+    expect(availableSources({ preset: 'image' }, 'android')).toEqual(['upload', 'gallery', 'camera', 'storage']);
+  });
+  it('sources narrows, never widens', () =>
+    expect(availableSources({ preset: 'svg', sources: ['upload', 'camera'] }, 'ios')).toEqual(['upload']));
+  it('anonymous never gets storage', () =>
+    expect(availableSources({ preset: 'image' }, 'web', { anonymous: true })).toEqual(['upload']));
+  it('pickFiles without copy drops storage', () =>
+    expect(availableSources({ preset: 'image' }, 'ios', { files: true })).toEqual(['upload', 'gallery', 'camera']));
+  it('pickFiles with copy keeps storage', () =>
+    expect(availableSources({ preset: 'image' }, 'web', { files: true, copyAvailable: true })).toEqual(['upload', 'storage']));
+  it('tenant banner narrowing', () =>
+    expect(acceptFor('image', ['image/jpeg', 'image/png']).nativeTypes).toEqual(['image/jpeg', 'image/png']));
+  it('narrowed accept adds bare extensions only for kept types', () => {
+    expect(acceptFor('image', ['image/png', 'image/webp']).accept).toBe('image/png,image/webp,.webp');
+    expect(acceptFor('image', ['image/heic']).accept).toBe('image/heic,.heic');
+  });
+  it('HEIC with empty type matches the image accept', () =>
+    expect(matchesAccept(new File([''], 'IMG_1.HEIC', { type: '' }), IMAGE_ACCEPT_ATTRIBUTE)).toBe(true));
+  it('pdf does not match the image accept', () =>
+    expect(matchesAccept(new File([''], 'a.pdf', { type: 'application/pdf' }), IMAGE_ACCEPT_ATTRIBUTE)).toBe(false));
+  it('wildcards match', () => {
+    expect(matchesAccept(new File([''], 'a.pdf', { type: 'application/pdf' }), '*/*')).toBe(true);
+    expect(matchesAccept(new File([''], 'a.png', { type: 'image/png' }), 'image/*')).toBe(true);
+    expect(matchesAccept(new File([''], 'a.pdf', { type: 'application/pdf' }), 'image/*')).toBe(false);
+  });
+  it('capFiles respects existing', () =>
+    expect(capFiles([1, 2, 3, 4], 10, 8)).toEqual({ kept: [1, 2], dropped: 2 }));
+  it('capFiles without max keeps all', () => expect(capFiles([1, 2], undefined)).toEqual({ kept: [1, 2], dropped: 0 }));
+  it('maps storage codes to plain reasons', () => {
+    expect(uploadErrorReason('storage/retry-limit-exceeded')).toBe('network');
+    expect(uploadErrorReason('storage/unknown')).toBe('network');
+    expect(uploadErrorReason('storage/quota-exceeded')).toBe('too_large');
+    expect(uploadErrorReason('storage/unauthorized')).toBe('denied');
+    expect(uploadErrorReason('storage/unauthorized-app')).toBe('denied');
+    expect(uploadErrorReason('storage/canceled')).toBe('cancelled');
+    expect(uploadErrorReason('x')).toBe('unknown');
+  });
+});

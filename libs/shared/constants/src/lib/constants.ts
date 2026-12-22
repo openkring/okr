@@ -205,6 +205,13 @@ export const DEFAULT_MIMETYPES = [
  * (Capacitor) expects mime types, so it keeps using DEFAULT_MIMETYPES.
  */
 export const DEFAULT_ACCEPT_ATTRIBUTE = [...DEFAULT_MIMETYPES, '.heic', '.heif', '.webp', '.mp4', '.mov', '.avi'].join(',');
+
+/** The accept attribute of an image-only picker: images plus HEIC/HEIF (empty type in Chrome/Firefox, hence the bare extensions). */
+export const IMAGE_ACCEPT_ATTRIBUTE = [...IMAGE_MIMETYPES, 'image/heic', 'image/heif', '.heic', '.heif', '.webp'].join(',');
+/** Receipts: photos of a slip or a PDF. */
+export const RECEIPT_MIMETYPES = [...IMAGE_MIMETYPES, 'image/heic', 'image/heif', 'application/pdf'];
+export const VIDEO_MIMETYPES = ['video/mp4', 'video/quicktime', 'video/x-msvideo'];
+export const AUDIO_MIMETYPES = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/aac'];
 /**
  * The accept attribute of the RAG upload: what the assistant can read. Text files come first
  * because they index best; pictures, videos and archives are left out on purpose, the RAG store

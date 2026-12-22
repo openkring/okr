@@ -17,5 +17,6 @@
     "compileNonExportedClasses": true
   },
   "include": ["src/**/*", "**/*.spec.ts", "**/*.test.ts"],
-  "exclude": ["dist/**/*"]
+  "exclude": ["dist/**/*"],
+  "references": [{ "path": "../models/tsconfig.lib.json" }, { "path": "../util-core/tsconfig.lib.json" }]
 }
