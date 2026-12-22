@@ -650,7 +650,8 @@ service cloud.firestore {
     // presentations (spec 2.175): members read published only; contentAdmin/admin read and write all. Public read is postponed.
     match /presentations/{id} {
       allow read: if tenantRead() && (resource == null || resource.data.isPublished == true || isContentAdminOrAdmin());
-      allow create, update: if (isContentAdminOrAdmin() && tenantCreateOrDetach()) && writesOpen();
+      allow create: if (isContentAdminOrAdmin() && tenantCreateOwnOnly()) && writesOpen();
+      allow update: if (isContentAdminOrAdmin() && tenantUpdateNoForeignAdd()) && writesOpen();
       allow delete: if (isContentAdminOrAdmin() && canWriteTenant(resource.data)) && writesOpen();
     }
     // Publish log + lock (spec 1.153 §7.2), written only by publishWebsite/rollbackWebsite (Admin SDK).
