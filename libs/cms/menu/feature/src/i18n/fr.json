@@ -879,7 +879,9 @@
     "instrument-bmc": "Business Model Canvas",
     "instrument-eisenhower": "Matrice d’Eisenhower",
     "whiteboard": "Tableau blanc",
-    "whiteboard-add": "Ajouter un tableau blanc"
+    "whiteboard-add": "Ajouter un tableau blanc",
+    "presentation": "Présentations",
+    "presentation-add": "Ajouter une présentation"
   },
   "ownership": {
     "fork_confirm": "« {name} » appartient au catalogue de fonctionnalités ({blocks}).\n\nL'enregistrement crée une copie propre au locataire « {forkKey} » et détache ce locataire de l'original partagé. Les corrections futures du catalogue (URL, action, rôle) n'atteindront plus cette entrée.\n\nEnregistrer quand même ?",

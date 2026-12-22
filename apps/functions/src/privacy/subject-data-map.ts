@@ -1667,6 +1667,18 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
+    collection: 'presentations',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('presentations').where('author.key', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',             // authored content falls squarely under the right of access
+    onErasure: 'anonymize',
+    anonymizeFields: ['author.key', 'author.name1', 'author.name2'],
+    retention: CLUB_RECORD,
+  },
+  {
     collection: 'instruments',
     dataClass: 'content',
     tier: 'T4',

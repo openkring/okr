@@ -57,7 +57,7 @@ const byPerson = (collection: string, avatar: string): TenantLinkSource =>
  * - `tasks`, `comments`, `invitations`, `calevents`, `trips`, `trips/tracker`, `stats_members`, `meetings`,
  *   `approvals`, `projects`: activity around a person, not a relationship with the tenant (the subscriber
  *   tasks of this feature are tasks too).
- * - `docs`, `whiteboards`, `instruments`, `folders`, `websites`, `websites/publishes`, `file-transfers`,
+ * - `docs`, `whiteboards`, `presentations`, `instruments`, `folders`, `websites`, `websites/publishes`, `file-transfers`,
  *   `file-transfer-events`, `ratings`: content a member wrote or sent in the app — the author has a login,
  *   which `users` already counts.
  * - uid-keyed rows (`users/fcmTokens`, `seen`, `badge`, `passkeys`, `expenses`, `diaries`, `diaryAlbums`,

@@ -14,15 +14,15 @@
   },
   "autoAdvance": {
     "label": "Automatisch weiterschalten",
-    "helper": "Die Präsentation startet so, dass sie von selbst zur nächsten Station wechselt."
+    "helper": "Die Präsentation startet so, dass sie von selbst zum nächsten Haltepunkt wechselt."
   },
   "defaultDwellMs": {
-    "label": "Anzeigedauer pro Station (Millisekunden)",
-    "helper": "So lange bleibt jede Station beim automatischen Weiterschalten stehen, wenn sie keine eigene Dauer hat. 1000 entspricht einer Sekunde."
+    "label": "Anzeigedauer pro Haltepunkt (Millisekunden)",
+    "helper": "So lange bleibt jeder Haltepunkt beim automatischen Weiterschalten stehen, wenn er keine eigene Dauer hat. 1000 entspricht einer Sekunde."
   },
   "loop": {
     "label": "Endlos wiederholen",
-    "helper": "Beim automatischen Weiterschalten beginnt die Präsentation nach der letzten Station wieder von vorne."
+    "helper": "Beim automatischen Weiterschalten beginnt die Präsentation nach dem letzten Haltepunkt wieder von vorne."
   },
   "background": {
     "label": "Hintergrundfarbe"
@@ -51,22 +51,22 @@
     },
     "durationMs": {
       "label": "Dauer des Übergangs (Millisekunden)",
-      "helper": "So lange dauert die Bewegung zu dieser Station. 1000 entspricht einer Sekunde."
+      "helper": "So lange dauert die Bewegung zu diesem Haltepunkt. 1000 entspricht einer Sekunde."
     },
     "easing": {
       "label": "Bewegung"
     },
     "viaOverview": {
       "label": "Über die Übersicht",
-      "helper": "Auf dem Weg zu dieser Station zoomt die Ansicht kurz heraus und zeigt alles."
+      "helper": "Auf dem Weg zu diesem Haltepunkt zoomt die Ansicht kurz heraus und zeigt alles."
     },
     "dwellMs": {
       "label": "Anzeigedauer (Millisekunden)",
-      "helper": "So lange bleibt diese Station beim automatischen Weiterschalten stehen. 0 übernimmt die Dauer der Präsentation."
+      "helper": "So lange bleibt dieser Haltepunkt beim automatischen Weiterschalten stehen. 0 übernimmt die Dauer der Präsentation."
     },
     "notes": {
       "label": "Notizen für dich",
-      "placeholder": "Was möchtest du bei dieser Station sagen?",
+      "placeholder": "Was möchtest du bei diesem Haltepunkt sagen?",
       "helper": "Mitglieder können die Notizen einer veröffentlichten Präsentation sehen."
     }
   }

@@ -281,6 +281,9 @@
     },
     "whiteboard": {
       "label": "Whiteboard"
+    },
+    "presentation": {
+      "label": "Präsentation"
     }
   },
   "picker": {

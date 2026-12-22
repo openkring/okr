@@ -1504,6 +1504,25 @@ const whiteboard: BlockRoutes = {
     ],
   }],
 };
+/**
+ * 2.175 Präsentation — zoomable canvas with a path. Editor and presenter view (speaker notes) need
+ * `isContentAdminGuard()`; print and player are open to any authenticated member. Order matters: the fixed
+ * `edit/`, `presenter/`, `print/` prefixes come before the two-segment list route.
+ */
+const presentation: BlockRoutes = {
+  id: 'presentation',
+  routes: (): Route[] => [{
+    path: 'presentation',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: 'edit/:presentationKey', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationEditorPage) },
+      { path: 'presenter/:presentationKey', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationPresenterPage) },
+      { path: 'print/:presentationKey', loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationPrintPage) },
+      { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationList), data: { color: 'secondary' } },
+      { path: ':presentationKey', loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationPlayerPage) },
+    ],
+  }],
+};
 const swot = instrumentListRoute('swot');
 const pestel = instrumentListRoute('pestel');
 const bmc = instrumentListRoute('bmc');
@@ -2241,7 +2260,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

@@ -42,7 +42,7 @@ const ITEM_KINDS: PresentationItemKind[] = ['text', 'image', 'video', 'document'
     <ion-header>
       <ion-toolbar color="secondary">
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/presentation/all/c_presentations" />
+          <ion-back-button defaultHref="/presentation/all/c-presentations" />
         </ion-buttons>
         <ion-title>{{ presentation()?.name || store.i18n.presentation() }}</ion-title>
         <ion-buttons slot="end">

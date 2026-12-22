@@ -2971,6 +2971,37 @@ const whiteboard: FeatureBlock = {
 };
 
 /**
+ * `libs/instruments/presentation/*` — «Präsentation» (spec 2.175): a zoomable canvas with a path of stops
+ * (Prezi-like), edited at `/presentation/edit/:key`, played at `/presentation/:key`, with a presenter view and
+ * a print page. A block of its own under the shared «Tools» accordion, like `whiteboard`.
+ *
+ * Any logged-in member may open the list and play a presentation (`isAuthenticatedGuard` on the fragment);
+ * the context menu `c-presentations` (one `call` child `presentation-add`) is for `contentAdmin`, matching the
+ * editor and presenter routes' `isContentAdminGuard()`. The list ignores `:listId`; `all` only fills the
+ * segment. Icon `easel` is shared with `whiteboard`: no better name could be verified against the DB-backed set.
+ */
+const presentation: FeatureBlock = {
+  id: 'presentation',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.presentation.label',
+  icon: 'easel',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: ['presentations'],
+  menu: [
+    toolsMenuParent([
+      {
+        key: 'presentation', name: 'presentation', url: '/presentation/all/c-presentations',
+        action: 'navigate', roleNeeded: 'registered', icon: 'easel', label: '@item.presentation',
+      },
+    ]),
+    { key: 'c-presentations', name: 'c-presentations', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+      { key: 'presentation-add', name: 'presentation-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.presentation-add' },
+    ] },
+  ],
+};
+
+/**
  * `libs/instruments/clock/*` — «Uhr» (spec 3.65): Weltuhr, Wecker, Stoppuhr and Timer on one page
  * `/clock/:segment`. A block OF ITS OWN (owner ruling 2026-12-21), not a row of `instruments`: unlike Rechner,
  * Lupe and Übersetzer it reads data (the tenant's locations for the Weltuhr) and calls a paid API (Google Time
@@ -4199,7 +4230,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,
