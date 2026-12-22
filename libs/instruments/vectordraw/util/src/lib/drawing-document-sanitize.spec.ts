@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createEmptyDrawingDocument, DrawingDocument } from './drawing-document';
-import { isAllowedImageUrl, sanitizeDrawingDocument } from './drawing-document-sanitize';
+import { isAllowedImageUrl, sanitizeDrawingDocument, stripXmlInvalidChars } from './drawing-document-sanitize';
 
 const ORIGIN = 'https://img.example.com';
 const withObjects = (objects: unknown[], extra: Partial<DrawingDocument> = {}): DrawingDocument => ({
@@ -115,6 +115,43 @@ describe('sanitizeDrawingDocument', () => {
     for (let i = 0; i < 100; i++) deep = { type: 'Group', objects: [deep] };
     const { dropped } = sanitizeDrawingDocument(withObjects([deep]));
     expect(dropped).toContain('type:Group');
+  });
+});
+
+describe('sanitizeDrawingDocument, fix round 2', () => {
+  it('stores the canonical Fabric type for any casing', () => {
+    const { doc, dropped } = sanitizeDrawingDocument(withObjects([{ type: 'RECT', left: 1 }, { type: 'itext', text: 'a' }, { type: 'TEXTBOX', text: 'b' }]));
+    expect(doc.fabric.objects.map((o) => (o as { type: string }).type)).toEqual(['Rect', 'IText', 'Textbox']);
+    expect(dropped).toEqual([]);
+  });
+
+  it('strips XML-invalid characters from text and font names', () => {
+    const { doc } = sanitizeDrawingDocument(
+      withObjects([{ type: 'Textbox', text: 'a\u000Bb\u0000c\uFFFEd\uD800e\uDC00f😀\tg\nh', fontFamily: 'Ari\u0001al' }]),
+    );
+    expect(doc.fabric.objects[0]).toMatchObject({ text: 'abcdef😀\tg\nh', fontFamily: 'Arial' });
+  });
+
+  it('keeps a colour-checked textDecorationColor', () => {
+    const { doc, dropped } = sanitizeDrawingDocument(
+      withObjects([{ type: 'Textbox', text: 'a', textDecorationColor: '#ff0000' }, { type: 'Textbox', text: 'b', textDecorationColor: 'red"/><x' }]),
+    );
+    expect(doc.fabric.objects[0]).toHaveProperty('textDecorationColor', '#ff0000');
+    expect(doc.fabric.objects[1]).not.toHaveProperty('textDecorationColor');
+    expect(dropped).toContain('textDecorationColor');
+  });
+});
+
+describe('stripXmlInvalidChars', () => {
+  it('keeps tab, LF, CR and surrogate pairs; removes the rest', () => {
+    expect(stripXmlInvalidChars('\t\n\r😀\u000B\u001F\uFFFF\uDBFF')).toBe('\t\n\r😀');
+  });
+
+  it('makes a Word-pasted text parseable as SVG', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><text>a${'\u000B'}b</text></svg>`;
+    const parse = (x: string) => new DOMParser().parseFromString(x, 'image/svg+xml').getElementsByTagName('parsererror').length;
+    expect(parse(svg)).toBeGreaterThan(0);
+    expect(parse(stripXmlInvalidChars(svg))).toBe(0);
   });
 });
 

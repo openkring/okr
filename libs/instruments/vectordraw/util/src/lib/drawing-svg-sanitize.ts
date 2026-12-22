@@ -20,7 +20,19 @@ const CSS_URL = /url\(\s*(['"]?)([^'")]*)\1\s*\)/gi;
 const CSS_COMMENT = /\/\*[\s\S]*?(\*\/|$)/g;
 const SAFE_ID = /^[A-Za-z_][\w.-]*$/;
 const SAFE_SELECTOR = /^[\w\s.#,>*:+~-]+$/;
-const UNSAFE_CSS_VALUE = /[<>"\\{}]|expression\s*\(|javascript:|@/i;
+const UNSAFE_CSS_VALUE = /[<>"\\{}]|expression\s*\(|javascript:|@|url\([^)]*'/i;
+const CSS_FUNCTION = /([a-z_-][\w-]*)\s*\(/gi;
+const CSS_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'url']);
+/** Only for the `transform` property / attribute. */
+const TRANSFORM_FUNCTIONS = new Set(['matrix', 'translate', 'scale', 'rotate', 'skewx', 'skewy']);
+/** True when every `name(` in `value` is an allowed function (colour functions, url(), and transforms for `transform`). */
+function onlyKnownFunctions(value: string, prop: string): boolean {
+  for (const m of value.matchAll(CSS_FUNCTION)) {
+    const name = m[1].toLowerCase();
+    if (!CSS_FUNCTIONS.has(name) && !(prop === 'transform' && TRANSFORM_FUNCTIONS.has(name))) return false;
+  }
+  return true;
+}
 /** CSS properties kept in `style` attributes and `<style>` rules; everything else is dropped. */
 const CSS_PROPERTIES = new Set([
   'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap',
@@ -70,7 +82,8 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
     }
   };
   /** A CSS value: `url()` only to `#id` (else `none`); undefined when the value is unsafe as a whole. */
-  const cleanCssValue = (value: string): string | undefined => {
+  const cleanCssValue = (value: string, prop: string): string | undefined => {
+    if (UNSAFE_CSS_VALUE.test(value) || !onlyKnownFunctions(value, prop)) return undefined;
     const out = value.replace(CSS_URL, (match: string, _q: string, ref: string) => {
       if (ref.trim().startsWith('#') && SAFE_ID.test(ref.trim().slice(1))) return match;
       dropped.add(SVG_DROPPED_EXTERNAL_LINKS);
@@ -85,7 +98,7 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
       const at = decl.indexOf(':');
       if (at < 0) continue;
       const prop = decl.slice(0, at).trim().toLowerCase();
-      const value = cleanCssValue(decl.slice(at + 1).trim());
+      const value = cleanCssValue(decl.slice(at + 1).trim(), prop);
       if (CSS_PROPERTIES.has(prop) && value !== undefined && value !== '') kept.push(`${prop}: ${value}`);
       else dropped.add(/url\(|href|import/i.test(decl) ? SVG_DROPPED_EXTERNAL_LINKS : SVG_DROPPED_STYLES);
     }
@@ -134,7 +147,7 @@ export function sanitizeSvgForImport(svg: string, allowedOrigins: string[] = [])
         if (cleaned) attr.value = cleaned;
         else el.removeAttributeNode(attr);
       } else if (/url\(|[<>]/i.test(value)) {
-        const cleaned = cleanCssValue(value);
+        const cleaned = cleanCssValue(value, name);
         if (cleaned === undefined) {
           el.removeAttributeNode(attr);
           dropped.add(SVG_DROPPED_STYLES);

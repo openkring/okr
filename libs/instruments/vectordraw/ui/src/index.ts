@@ -5,3 +5,4 @@ export * from './lib/drawing-toolbar';
 export * from './lib/drawing-viewer';
 // DrawingCanvas loads fabric with a dynamic import() only — this export carries no fabric edge.
 export * from './lib/drawing-canvas';
+export * from './lib/drawing-change-debouncer';

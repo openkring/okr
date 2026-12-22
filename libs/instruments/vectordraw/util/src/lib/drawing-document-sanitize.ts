@@ -23,9 +23,25 @@ const fail = { ok: false as const };
 const num: Check = (v) => (typeof v === 'number' && Number.isFinite(v) ? ok(v) : fail);
 const bool: Check = (v) => (typeof v === 'boolean' ? ok(v) : fail);
 const oneOf = (...allowed: (string | null)[]): Check => (v) => (allowed.includes(v as string | null) ? ok(v) : fail);
-const plainText: Check = (v) => (typeof v === 'string' ? ok(v) : fail);
-const fontText: Check = (v) =>
-  (typeof v === 'string' && !UNSAFE_FONT_CHARS.test(v)) || (typeof v === 'number' && Number.isFinite(v)) ? ok(v) : fail;
+const XML_INVALID_CHARS =
+  // eslint-disable-next-line no-control-regex -- matching XML-invalid control characters is the point
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Removes characters XML 1.0 does not allow (C0 controls other than tab/LF/CR, U+FFFE/U+FFFF, lone surrogates).
+ * One such character (e.g. U+000B from a Word paste) would otherwise make every SVG export unparseable.
+ */
+export function stripXmlInvalidChars(text: string): string {
+  return text.replace(XML_INVALID_CHARS, '');
+}
+
+const plainText: Check = (v) => (typeof v === 'string' ? ok(stripXmlInvalidChars(v)) : fail);
+const fontText: Check = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? ok(v) : fail;
+  if (typeof v !== 'string') return fail;
+  const text = stripXmlInvalidChars(v);
+  return UNSAFE_FONT_CHARS.test(text) ? fail : ok(text);
+};
 const color: Check = (v) => (v === null || v === '' || (typeof v === 'string' && SAFE_COLOR.test(v.trim())) ? ok(v) : fail);
 const numArray: Check = (v) => (v === null || (Array.isArray(v) && v.every((n) => typeof n === 'number' && Number.isFinite(n))) ? ok(v) : fail);
 const emptyList: Check = (v) => (Array.isArray(v) && v.length === 0 ? ok([]) : fail);
@@ -110,9 +126,14 @@ const TEXT: Record<string, Check> = {
   lineHeight: num, underline: bool, overline: bool, linethrough: bool, textAlign: oneOf('left', 'center', 'right', 'justify',
     'justify-left', 'justify-center', 'justify-right'), textBackgroundColor: color, charSpacing: num, direction: oneOf('ltr', 'rtl', 'inherit'),
   minWidth: num, splitByGrapheme: bool, pathStartOffset: num, pathSide: oneOf('left', 'right'), pathAlign: oneOf('baseline', 'center', 'ascender', 'descender'),
-  textDecorationThickness: num,
+  textDecorationThickness: num, textDecorationColor: color,
 };
-/** Known Fabric types (as `toObject().type`) and their extra properties. */
+/** Canonical Fabric class names, as Fabric 7 writes them and loadFromJSON looks them up (case-sensitive). */
+const CANONICAL_TYPE: Record<string, string> = {
+  rect: 'Rect', circle: 'Circle', ellipse: 'Ellipse', triangle: 'Triangle', line: 'Line', polyline: 'Polyline',
+  polygon: 'Polygon', path: 'Path', text: 'Text', itext: 'IText', textbox: 'Textbox', image: 'Image', group: 'Group',
+};
+/** Known Fabric types (lower-cased `toObject().type`) and their extra properties. */
 const TYPES: Record<string, Record<string, Check>> = {
   rect: { rx: num, ry: num },
   circle: { radius: num, startAngle: num, endAngle: num, counterClockwise: bool },
@@ -194,7 +215,10 @@ function cleanObject(raw: unknown, ctx: Ctx): Record<string, unknown> | undefine
   ctx.depth++;
   const r = cleanRecord(raw, { ...COMMON, ...extra }, ctx, ['type']);
   ctx.depth--;
-  return r.ok ? (r.value as Record<string, unknown>) : undefined;
+  if (!r.ok) return undefined;
+  const out = r.value as Record<string, unknown>;
+  out['type'] = CANONICAL_TYPE[type.toLowerCase()];
+  return out;
 }
 
 /** Keeps the keys in `schema` whose value passes; records every other key in `ctx.dropped`. */

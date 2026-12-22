@@ -139,4 +139,23 @@ describe('sanitizeSvgForImport', () => {
     expect(svg).not.toMatch(/evil|font-face|cursor|\[x=|\/\*/);
     expect(dropped).toEqual(expect.arrayContaining(['styles']));
   });
+
+  it('rejects quotes inside url() and unknown CSS functions', () => {
+    const { svg } = sanitizeSvgForImport(
+      wrap("<rect style=\"fill: url('#g'); stroke: var(--x); stroke-width: calc(1px + 2px); opacity: attr(data-o); fill-opacity: 0.5\" width=\"1\" height=\"1\"/>"),
+    );
+    expect(svg).not.toMatch(/url|var\(|calc|attr\(/);
+    expect(svg).toContain('fill-opacity: 0.5');
+  });
+
+  it('keeps colour functions, url(#id) and transforms on transform only', () => {
+    const { svg } = sanitizeSvgForImport(
+      wrap('<rect style="fill: rgba(1, 2, 3, 0.5); stroke: hsl(10, 50%, 50%); clip-path: url(#c); transform: translate(1px, 2px) rotate(3deg); opacity: rotate(1deg)" width="1" height="1"/>'),
+    );
+    expect(svg).toContain('fill: rgba(1, 2, 3, 0.5)');
+    expect(svg).toContain('stroke: hsl(10, 50%, 50%)');
+    expect(svg).toContain('clip-path: url(#c)');
+    expect(svg).toContain('transform: translate(1px, 2px) rotate(3deg)');
+    expect(svg).not.toContain('opacity');
+  });
 });

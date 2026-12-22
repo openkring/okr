@@ -5,9 +5,10 @@ import type { Canvas, FabricObject, Line, TPointerEvent, TPointerEventInfo, XY }
 import { ENV } from '@okr/shared-config';
 import {
   DrawingDocument, DrawingHistory, drawingPayload, isAllowedImageUrl, readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport,
-  SVG_DROPPED_INVALID, toSvgWithMetadata,
+  stripXmlInvalidChars, SVG_DROPPED_INVALID, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 
+import { DrawingChangeDebouncer } from './drawing-change-debouncer';
 import { DrawingToolbar } from './drawing-toolbar';
 import { dashArray, DEFAULT_DRAWING_PROPS, DrawingAction, DrawingProps, DrawingTool } from './drawing-tools';
 import { DrawingUiI18n } from './drawing-ui-i18n';
@@ -26,6 +27,9 @@ const TOP_LEFT = { originX: 'left', originY: 'top' } as const;
  * as `drawingChange` (debounced 3 s) and `dirty` (true on the first change after a load or `markSaved()`).
  * Fabric is loaded ONLY here, with `await import('fabric')` — never import it statically anywhere.
  * The logical drawing area is `width`×`height`; the canvas element fills its container and zooms/pans over it.
+ *
+ * CONSUMERS MUST call `flush()` before closing / destroying the editor: a change still inside the 3 s debounce is
+ * emitted only by `flush()` — it is dropped on destroy (Angular rejects emits from a destroyed component).
  */
 @Component({
   selector: 'okr-drawing-canvas',
@@ -83,7 +87,11 @@ export class DrawingCanvas {
   private base: DrawingDocument | undefined;
   private lastPayload = '';
   private isDirty = false;
-  private changeTimer?: ReturnType<typeof setTimeout>;
+  private readonly changes = new DrawingChangeDebouncer(CHANGE_DEBOUNCE_MS, () => {
+    if (!this.destroyed && this.canvas) this.emitChange();
+  });
+  /** True while load() replaces the document: undo/redo are ignored meanwhile (history belongs to the old one). */
+  private loading = false;
   private changeQueued = false;
   private restoring = false;
   private loadSeq = 0;
@@ -137,10 +145,19 @@ export class DrawingCanvas {
     };
   }
 
+  /**
+   * Emits a pending (debounced) `drawingChange` immediately and returns the current document (undefined before the
+   * canvas is ready). Call it before closing the editor — see the class comment.
+   */
+  public flush(): DrawingDocument | undefined {
+    if (!this.canvas || !this.base || this.destroyed) return undefined;
+    this.changes.flush();
+    return this.getDocument();
+  }
+
   /** Resets `dirty` after the consumer has saved. */
   public markSaved(): void {
-    clearTimeout(this.changeTimer);
-    this.changeTimer = undefined;
+    this.changes.cancel();
     this.lastPayload = drawingPayload(this.getDocument());
     if (this.isDirty) {
       this.isDirty = false;
@@ -156,9 +173,10 @@ export class DrawingCanvas {
       canvas.toSVG({ width: `${base.width}`, height: `${base.height}`, viewBox: { x: 0, y: 0, width: base.width, height: base.height } }),
     );
     // single choke point: Fabric writes ids and font names into the markup unescaped (spec 1.239 review)
-    const { svg: clean, dropped } = sanitizeSvgForImport(svg, this.imageOrigins);
+    // a single XML-invalid character (U+000B from a Word paste …) would make the whole export unparseable
+    const { svg: clean, dropped } = sanitizeSvgForImport(stripXmlInvalidChars(svg), this.imageOrigins);
     if (dropped.includes(SVG_DROPPED_INVALID)) throw new Error('svg export failed');
-    return toSvgWithMetadata(clean, this.getDocument());
+    return stripXmlInvalidChars(toSvgWithMetadata(clean, this.getDocument()));
   }
 
   public async exportPng(scale = 2): Promise<Blob> {
@@ -221,11 +239,13 @@ export class DrawingCanvas {
   }
 
   public undo(): void {
+    if (this.loading) return;
     const snap = this.history.undo();
     if (snap !== undefined) void this.restore(snap);
   }
 
   public redo(): void {
+    if (this.loading) return;
     const snap = this.history.redo();
     if (snap !== undefined) void this.restore(snap);
   }
@@ -342,14 +362,9 @@ export class DrawingCanvas {
   }
 
   private dispose(): void {
-    if (this.changeTimer !== undefined && this.isDirty && this.canvas && this.base) {
-      clearTimeout(this.changeTimer);
-      this.changeTimer = undefined;
-      this.emitChange();   // flush the pending debounced change instead of dropping it
-    }
     this.destroyed = true;
     this.loadAbort?.abort();
-    clearTimeout(this.changeTimer);
+    this.changes.cancel();   // outputs are already destroyed here: the consumer must flush() before closing
     this.resizeObserver?.disconnect();
     void this.canvas?.dispose();
     this.canvas = undefined;
@@ -372,7 +387,15 @@ export class DrawingCanvas {
     this.lastInputPayload = drawingPayload(raw);
     this.cancelInteraction();
     this.base = doc;
-    const loaded = await this.loadObjects(doc.fabric.objects);
+    this.loading = true;
+    this.history.reset();   // the old document's history must never be restored onto the new one
+    this.updateUndoState();
+    let loaded = false;
+    try {
+      loaded = await this.loadObjects(doc.fabric.objects);
+    } finally {
+      if (seq === this.loadSeq) this.loading = false;
+    }
     if (!loaded || seq !== this.loadSeq || this.destroyed) return;
     canvas.backgroundColor = '';
     this.applyMode();
@@ -680,11 +703,7 @@ export class DrawingCanvas {
       this.isDirty = true;
       this.dirty.emit(true);
     }
-    clearTimeout(this.changeTimer);
-    this.changeTimer = setTimeout(() => {
-      this.changeTimer = undefined;
-      if (!this.destroyed && this.canvas) this.emitChange();
-    }, CHANGE_DEBOUNCE_MS);
+    this.changes.schedule();
   }
 
   private emitChange(): void {
@@ -707,7 +726,7 @@ export class DrawingCanvas {
     this.cancelInteraction();
     canvas.discardActiveObject();
     const loaded = await this.loadObjects(JSON.parse(snap) as unknown[]);
-    if (!loaded || seq !== this.restoreSeq || this.destroyed) return;   // a later undo/redo/load superseded this one   // a later undo/redo/load superseded this one
+    if (!loaded || seq !== this.restoreSeq || this.destroyed) return;   // a later undo/redo/load superseded this one
     canvas.backgroundColor = '';
     this.applyMode();
     canvas.requestRenderAll();
