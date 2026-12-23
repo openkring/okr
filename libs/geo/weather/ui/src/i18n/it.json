@@ -87,5 +87,21 @@
     "ok": "OK",
     "cancel": "Annulla",
     "save": "Salva"
+  },
+  "wavesInfo": {
+    "open": "Onde e mare lungo spiegati",
+    "title": "Onde e mare lungo",
+    "wavesTitle": "Onde",
+    "wavesText": "L'altezza delle onde descrive l'intero stato del mare: tutto ciò che vedi sull'acqua. Unisce il mare di vento e il mare lungo.",
+    "windTitle": "Mare di vento",
+    "windText": "Sono le onde sollevate dal vento che soffia qui in questo momento. Sono corte, ripide e irregolari. Quando il vento cala, spariscono presto.",
+    "swellTitle": "Mare lungo",
+    "swellText": "Viene da un vento che soffia lontano o che si è già calmato. È lungo, liscio e regolare e può continuare per giorni, anche senza vento.",
+    "exampleTitle": "Esempio: passaggio di Drake, 24 dicembre 2026",
+    "exampleText": "La previsione indica onde fino a 3.0 m e mare lungo fino a 2.3 m. La parte maggiore del moto ondoso è quindi mare lungo.\n\nLe due parti non si sommano semplicemente, si sommano i loro quadrati: 2.3 m di mare lungo e circa 2 m di mare di vento danno insieme circa 3 m. È solo un valore indicativo, perché i massimi del giorno possono verificarsi a ore diverse.",
+    "readTitle": "Come leggere i valori",
+    "readText": "Mare lungo alto quasi quanto le onde: un movimento lungo e ondeggiante, spesso anche con poco vento.\n\nMare lungo molto più basso delle onde: un mare agitato, segnato dal vento locale.\n\nI secondi in «Meteo attuale» sono il periodo, il tempo tra un’onda e la successiva. A parità di altezza, 10 secondi o più sembrano più dolci di 5 o 6 secondi.",
+    "heightTitle": "Singole onde possono essere più alte",
+    "heightText": "Entrambe le altezze corrispondono all’incirca alla media del terzo più alto delle onde. Singole onde possono essere alte fino a circa il doppio."
   }
 }

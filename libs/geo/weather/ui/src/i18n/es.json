@@ -87,5 +87,21 @@
     "ok": "OK",
     "cancel": "Cancelar",
     "save": "Guardar"
+  },
+  "wavesInfo": {
+    "open": "Olas y mar de fondo explicados",
+    "title": "Olas y mar de fondo",
+    "wavesTitle": "Olas",
+    "wavesText": "La altura de las olas describe todo el estado del mar: todo lo que ves en el agua. Reúne el mar de viento y el mar de fondo.",
+    "windTitle": "Mar de viento",
+    "windText": "Son las olas que levanta el viento que sopla aquí ahora mismo. Son cortas, empinadas e irregulares. Cuando el viento afloja, desaparecen pronto.",
+    "swellTitle": "Mar de fondo",
+    "swellText": "Viene de un viento que sopla lejos o que ya ha amainado. Es largo, suave y regular y puede seguir durante días, incluso sin viento.",
+    "exampleTitle": "Ejemplo: paso de Drake, 24 de diciembre de 2026",
+    "exampleText": "El pronóstico indica olas de hasta 3.0 m y mar de fondo de hasta 2.3 m. La mayor parte del oleaje es, por tanto, mar de fondo.\n\nLas dos partes no se suman sin más, se suman sus cuadrados: 2.3 m de mar de fondo y unos 2 m de mar de viento dan juntos unos 3 m. Es solo una orientación, porque los máximos del día pueden darse a horas distintas.",
+    "readTitle": "Cómo leer los valores",
+    "readText": "Mar de fondo casi tan alto como las olas: un movimiento largo y ondulante, a menudo también con poco viento.\n\nMar de fondo mucho más bajo que las olas: un mar agitado, marcado por el viento local.\n\nLos segundos en «El tiempo ahora» son el período, el tiempo entre una ola y la siguiente. Con la misma altura, 10 segundos o más se sienten más suaves que 5 a 6 segundos.",
+    "heightTitle": "Algunas olas pueden ser más altas",
+    "heightText": "Ambas alturas equivalen más o menos a la media del tercio de olas más altas. Algunas olas pueden llegar a ser aproximadamente el doble de altas."
   }
 }

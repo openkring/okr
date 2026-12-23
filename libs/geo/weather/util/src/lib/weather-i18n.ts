@@ -91,6 +91,7 @@ export const WEATHER_VARIANT_KEYS: Record<WeatherVariant, WeatherI18nKey> = {
  */
 export const WEATHER_PAGE_I18N_KEYS = {
   title:               PFX + 'page.title',
+  waves_info:          PFX + 'wavesInfo.open',
   no_places:           PFX + 'page.noPlaces',
   no_sections:         PFX + 'page.noSections',
   places_title:        PFX + 'places.title',
@@ -120,3 +121,20 @@ export const WEATHER_PAGE_I18N_KEYS = {
 
 export type WeatherPageI18nKey = keyof typeof WEATHER_PAGE_I18N_KEYS;
 export type WeatherPageI18n = Record<WeatherPageI18nKey, Signal<string>>;
+
+/** The (i) explanation of waves and swell on the weather page (`WeatherWavesInfoModal`). */
+export const WEATHER_WAVES_INFO_I18N_KEYS = {
+  info_title:          PFX + 'wavesInfo.title',
+  info_waves_title:    PFX + 'wavesInfo.wavesTitle',
+  info_waves_text:     PFX + 'wavesInfo.wavesText',
+  info_wind_title:     PFX + 'wavesInfo.windTitle',
+  info_wind_text:      PFX + 'wavesInfo.windText',
+  info_swell_title:    PFX + 'wavesInfo.swellTitle',
+  info_swell_text:     PFX + 'wavesInfo.swellText',
+  info_example_title:  PFX + 'wavesInfo.exampleTitle',
+  info_example_text:   PFX + 'wavesInfo.exampleText',
+  info_read_title:     PFX + 'wavesInfo.readTitle',
+  info_read_text:      PFX + 'wavesInfo.readText',
+  info_height_title:   PFX + 'wavesInfo.heightTitle',
+  info_height_text:    PFX + 'wavesInfo.heightText',
+} as const;

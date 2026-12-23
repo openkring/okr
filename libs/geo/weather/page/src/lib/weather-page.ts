@@ -51,6 +51,9 @@ export const WEATHER_PAGE_KEY = 'weather';
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>{{ title() }}</ion-title>
         <ion-buttons slot="end">
+          <ion-button (click)="showWavesInfo()" [title]="i18n.waves_info()" [attr.aria-label]="i18n.waves_info()">
+            <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+          </ion-button>
           @if (menuItemsStore.canOpen(contextMenuName())) {
             <ion-button id="{{ popupId }}">
               <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
@@ -139,6 +142,13 @@ export class WeatherPage {
 
   protected onSegmentChange(value: unknown): void {
     if (typeof value === 'string' && value) this.remembered.set(value);
+  }
+
+  /** The (i) in the toolbar: what waves and swell mean. */
+  protected async showWavesInfo(): Promise<void> {
+    const { WeatherWavesInfoModal } = await import('./weather-waves-info.modal');
+    const modal = await this.modalController.create({ component: WeatherWavesInfoModal });
+    await modal.present();
   }
 
   /** Context-menu actions: DB `call` items whose `url` is the method name. */

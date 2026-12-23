@@ -87,5 +87,21 @@
     "ok": "OK",
     "cancel": "Abbrechen",
     "save": "Speichern"
+  },
+  "wavesInfo": {
+    "open": "Wellen und Dünung erklärt",
+    "title": "Wellen und Dünung",
+    "wavesTitle": "Wellen",
+    "wavesText": "Die Wellenhöhe beschreibt den ganzen Seegang: alles, was du auf dem Wasser siehst. Sie fasst Windwellen und Dünung zusammen.",
+    "windTitle": "Windwellen",
+    "windText": "Sie entstehen durch den Wind, der gerade vor Ort weht. Sie sind kurz, steil und unruhig. Lässt der Wind nach, verschwinden sie rasch.",
+    "swellTitle": "Dünung",
+    "swellText": "Sie stammt von Wind, der weit entfernt weht oder schon abgeflaut ist. Sie ist lang, glatt und regelmässig und kann noch tagelang weiterlaufen, auch bei Windstille.",
+    "exampleTitle": "Beispiel: Drake-Passage, 24. Dezember 2026",
+    "exampleText": "Vorhergesagt sind Wellen bis 3.0 m und Dünung bis 2.3 m. Der grösste Teil des Seegangs ist also Dünung.\n\nDie beiden Teile lassen sich nicht einfach zusammenzählen, sie werden im Quadrat addiert: 2.3 m Dünung und rund 2 m Windwellen ergeben zusammen etwa 3 m. Das ist nur ein Richtwert, denn die Tageshöchstwerte können zu verschiedenen Stunden auftreten.",
+    "readTitle": "So liest du die Werte",
+    "readText": "Dünung fast so hoch wie die Wellen: lange, rollende Bewegung, oft auch bei wenig Wind.\n\nDünung viel niedriger als die Wellen: unruhige See, vom Wind vor Ort geprägt.\n\nDie Sekunden bei «Wetter jetzt» sind die Periode, also die Zeit von einer Welle zur nächsten. Bei gleicher Höhe fühlen sich 10 Sekunden und mehr sanfter an als 5 bis 6 Sekunden.",
+    "heightTitle": "Einzelne Wellen können höher sein",
+    "heightText": "Beide Höhen entsprechen ungefähr dem Durchschnitt des höchsten Drittels der Wellen. Einzelne Wellen können bis etwa doppelt so hoch sein."
   }
 }

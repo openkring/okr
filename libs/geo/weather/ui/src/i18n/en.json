@@ -87,5 +87,21 @@
     "ok": "OK",
     "cancel": "Cancel",
     "save": "Save"
+  },
+  "wavesInfo": {
+    "open": "Waves and swell explained",
+    "title": "Waves and swell",
+    "wavesTitle": "Waves",
+    "wavesText": "The wave height describes the whole sea state: everything you see on the water. It combines wind waves and swell.",
+    "windTitle": "Wind waves",
+    "windText": "They are raised by the wind blowing here right now. They are short, steep and choppy. When the wind drops, they soon disappear.",
+    "swellTitle": "Swell",
+    "swellText": "It comes from wind that is blowing far away or has already died down. It is long, smooth and regular and can keep rolling for days, even without any wind.",
+    "exampleTitle": "Example: Drake Passage, 24 December 2026",
+    "exampleText": "The forecast shows waves up to 3.0 m and swell up to 2.3 m. So most of the sea state is swell.\n\nThe two parts do not simply add up, they are added as squares: 2.3 m of swell and about 2 m of wind waves give roughly 3 m together. This is only a guide, because the daily maximums can occur at different hours.",
+    "readTitle": "How to read the values",
+    "readText": "Swell almost as high as the waves: a long, rolling motion, often even in light wind.\n\nSwell much lower than the waves: a choppy sea, shaped by the local wind.\n\nThe seconds in “Weather now” are the period, the time from one wave to the next. At the same height, 10 seconds or more feel gentler than 5 to 6 seconds.",
+    "heightTitle": "Single waves can be higher",
+    "heightText": "Both heights are roughly the average of the highest third of the waves. Single waves can be up to about twice as high."
   }
 }

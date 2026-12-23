@@ -87,5 +87,21 @@
     "ok": "OK",
     "cancel": "Annuler",
     "save": "Enregistrer"
+  },
+  "wavesInfo": {
+    "open": "Vagues et houle expliquées",
+    "title": "Vagues et houle",
+    "wavesTitle": "Vagues",
+    "wavesText": "La hauteur des vagues décrit l'état de la mer dans son ensemble : tout ce que tu vois sur l'eau. Elle réunit la mer du vent et la houle.",
+    "windTitle": "Mer du vent",
+    "windText": "Ces vagues sont levées par le vent qui souffle sur place en ce moment. Elles sont courtes, raides et agitées. Quand le vent faiblit, elles disparaissent vite.",
+    "swellTitle": "Houle",
+    "swellText": "Elle vient d'un vent qui souffle au loin ou qui est déjà tombé. Elle est longue, lisse et régulière et peut continuer pendant des jours, même sans vent.",
+    "exampleTitle": "Exemple : passage de Drake, 24 décembre 2026",
+    "exampleText": "Les prévisions annoncent des vagues jusqu'à 3.0 m et une houle jusqu'à 2.3 m. L'essentiel de l'état de la mer est donc de la houle.\n\nLes deux parts ne s'additionnent pas simplement, on additionne leurs carrés : 2.3 m de houle et environ 2 m de mer du vent donnent ensemble à peu près 3 m. Ce n'est qu'un ordre de grandeur, car les maximums du jour peuvent survenir à des heures différentes.",
+    "readTitle": "Comment lire les valeurs",
+    "readText": "Houle presque aussi haute que les vagues : un mouvement long et roulant, souvent même par vent faible.\n\nHoule bien plus basse que les vagues : une mer agitée, marquée par le vent local.\n\nLes secondes dans « Météo actuelle » sont la période, le temps d'une vague à la suivante. À hauteur égale, 10 secondes ou plus paraissent plus douces que 5 à 6 secondes.",
+    "heightTitle": "Certaines vagues peuvent être plus hautes",
+    "heightText": "Les deux hauteurs correspondent à peu près à la moyenne du tiers des vagues les plus hautes. Certaines vagues peuvent être jusqu'à environ deux fois plus hautes."
   }
 }
