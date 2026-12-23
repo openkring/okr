@@ -2,10 +2,10 @@ import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, effect, inject, input, out
 import { AlertController, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { AlbumSection, DocumentModel, ImageConfig, ImageType } from '@okr/shared-models';
 import { SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { browse, CategorySelect, ImageGrid, Label, openImageGallery, showVideoView, Spinner } from '@okr/shared-ui';
+import { browse, CategorySelect, ImageGrid, Label, GalleryVideo, openImageGallery, Spinner } from '@okr/shared-ui';
 import { I18nService } from '@okr/shared-i18n';
 import { isSafeLinkTarget, warn } from '@okr/shared-util-core';
-import { downloadToBrowser, showToast } from '@okr/shared-util-angular';
+import { downloadToBrowser } from '@okr/shared-util-angular';
 
 import { FolderBreadcrumb } from '@okr/content-folder-ui';
 import { canUploadIntoFolder } from '@okr/content-folder-util';
@@ -225,9 +225,8 @@ export class AlbumSectionComponent {
   }
 
   /**
-   * Images open the full-screen viewer with prev/next across the sibling images of this folder,
-   * download and an info button (storage metadata + EXIF). Videos open the full-screen player;
-   * everything else besides images is still downloaded / opened.
+   * Images and videos open the full-screen viewer with prev/next across all images and videos of
+   * this folder; everything else is downloaded / opened.
    */
   protected async onImageClicked(image: ImageConfig): Promise<void> {
     if (this.editMode()) return;
@@ -235,51 +234,46 @@ export class AlbumSectionComponent {
       this.imageSelected.emit(image);
       return;
     }
-    if (image.type === ImageType.Video) {
-      const doc = this.store.visibleDocuments().find((d) => d.okey === image.documentKey);
-      if (!doc) return;
-      // i18n über den Store, wie album_style_header und album_cover_apply daneben.
-      const labels = {
-        title: image.label || this.store.i18n.album_video_title(),
-        download: this.store.i18n.album_video_download(),
-        close: this.store.i18n.album_video_close(),
-        error: this.store.i18n.album_video_error(),
-        copyLink: this.store.i18n.album_video_copy_link(),
-        linkCopied: this.store.i18n.album_video_link_copied()
-      };
-      if (isPrivateVideo(doc)) {
-        let signed;
-        try {
-          signed = await this.videoUrls.forPlayback(doc.okey);
-        } catch (ex) {
-          warn(`AlbumSection: signing video for playback failed: ${ex}`);
-          signed = undefined;   // network / App Check failure: same outcome for the member
-        }
-        if (!signed) {
-          await showToast(this.store.toastController, this.store.i18n.album_video_unavailable());
-          return;
-        }
-        // The canonical link, not the signed URL: it outlives the signing window and re-checks access.
-        await showVideoView(this.modalController, { playUrl: signed.playback.url }, signed.downloadUrl ?? '', labels,
-          videoLink(this.store.appStore.appOrigin(), doc.okey));
-        return;
-      }
-      // legacy (spec 1.58): mp4 rendering in the public bucket — removed after the back-fill
-      if (!hasRendering(doc, 'mp4')) {
-        await showToast(this.store.toastController, this.store.i18n.album_video_pending());
-        return;
-      }
-      await showVideoView(this.modalController, { storagePath: resolveRendering(doc, 'mp4') }, image.actionUrl, labels);
-      return;
-    }
-    if (image.type !== ImageType.Image) {
+    if (!isGalleryItem(image)) {
       if (image.actionUrl) {
         if (isSafeLinkTarget(image.actionUrl)) await downloadToBrowser(this.store.toastController, image.actionUrl);
       } else browse(image.url);
       return;
     }
-    const gallery = this.images().filter((img) => img.type === ImageType.Image);
-    await openImageGallery(this.modalController, gallery, image, this.imageStyle());
+    const gallery = this.images().filter(isGalleryItem);
+    await openImageGallery(this.modalController, gallery, image, this.imageStyle(), undefined, {
+      resolve: (video) => this.resolveVideo(video),
+      labels: {
+        download: this.store.i18n.album_video_download(),
+        copyLink: this.store.i18n.album_video_copy_link(),
+        linkCopied: this.store.i18n.album_video_link_copied(),
+        error: this.store.i18n.album_video_error()
+      }
+    });
+  }
+
+  /** How the viewer plays an album video: a private one from a signed URL, a legacy one from its mp4 rendering. */
+  private async resolveVideo(video: ImageConfig): Promise<GalleryVideo> {
+    const doc = this.store.visibleDocuments().find((d) => d.okey === video.documentKey);
+    if (!doc) return { error: this.store.i18n.album_video_unavailable() };
+    if (isPrivateVideo(doc)) {
+      let signed;
+      try {
+        signed = await this.videoUrls.forPlayback(doc.okey);
+      } catch (ex) {
+        warn(`AlbumSection: signing video for playback failed: ${ex}`);   // network / App Check failure
+      }
+      if (!signed) return { error: this.store.i18n.album_video_unavailable() };
+      // The canonical link, not the signed URL: it outlives the signing window and re-checks access.
+      return {
+        playUrl: signed.playback.url,
+        downloadUrl: signed.downloadUrl ?? '',
+        shareUrl: videoLink(this.store.appStore.appOrigin(), doc.okey)
+      };
+    }
+    // legacy (spec 1.58): mp4 rendering in the public bucket — removed after the back-fill
+    if (!hasRendering(doc, 'mp4')) return { error: this.store.i18n.album_video_pending() };
+    return { storagePath: resolveRendering(doc, 'mp4'), downloadUrl: video.actionUrl };
   }
 
   protected onAlbumStyleChange(albumStyle: string): void {
@@ -390,4 +384,9 @@ export class AlbumSectionComponent {
     const albumStyle = (data as { values?: string } | undefined)?.values ?? '';
     if (albumStyle) this.store.setAlbumStyle(albumStyle);
   }
+}
+
+/** What the full-screen viewer pages through. */
+function isGalleryItem(image: ImageConfig): boolean {
+  return image.type === ImageType.Image || image.type === ImageType.Video;
 }

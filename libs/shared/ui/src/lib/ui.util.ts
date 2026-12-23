@@ -1,12 +1,11 @@
 import { Browser } from "@capacitor/browser";
 import { ModalController } from "@ionic/angular";
 
-import { Dimensions, ImageConfig, ImageStyle, UserModel } from "@okr/shared-models";
+import { Dimensions, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, ImageType, UserModel } from "@okr/shared-models";
 import { DateFormat, debugMessage, getTodayStr, warn } from "@okr/shared-util-core";
 
-import { ImageChoices, ImageViewModal } from "./image-view.modal";
+import { GalleryVideos, ImageChoices, ImageViewModal } from "./image-view.modal";
 import { ImageSliderModal } from "./image-slider.modal";
-import { VideoViewModal } from "./video-view.modal";
 import { activeFirebaseApp } from '@okr/shared-config';
 
 export interface ValidationInfo {
@@ -43,19 +42,20 @@ export function findImageIndex(images: ImageConfig[], current: ImageConfig): num
  * The one place that pairs a gallery with its start index: every caller used to repeat the
  * findIndex, and each repetition was free to match on a different field.
  * `gallery` may be empty — the viewer then shows `current` alone.
+ * `videos` is required when the gallery contains videos (ImageType.Video).
  */
 export async function openImageGallery(modalController: ModalController, gallery: ImageConfig[],
-    current: ImageConfig, style: ImageStyle, cssClass = 'modal-fullscreen'): Promise<void> {
+    current: ImageConfig, style: ImageStyle, cssClass = 'modal-fullscreen', videos?: GalleryVideos): Promise<void> {
   const images = gallery.length > 0 ? gallery : [current];
   await showZoomedImage(modalController, current.url, current.label, style, current.altText,
-    cssClass, images, findImageIndex(images, current));
+    cssClass, images, findImageIndex(images, current), undefined, videos);
 }
 
 // show a zoomed version of the image in a modal.
 // When `gallery` holds more than one image, the modal shows prev/next buttons (and ArrowLeft/ArrowRight
 // keyboard support) to page through the list, starting at `startIndex`.
 // `choices` adds a strip of pictures the shown one can be replaced with (single image only).
-export async function showZoomedImage(modalController: ModalController, url: string, title: string, style: ImageStyle, altText = '', cssClass = 'modal-fixed-height', gallery: ImageConfig[] = [], startIndex = 0, choices?: ImageChoices): Promise<void> {
+export async function showZoomedImage(modalController: ModalController, url: string, title: string, style: ImageStyle, altText = '', cssClass = 'modal-fixed-height', gallery: ImageConfig[] = [], startIndex = 0, choices?: ImageChoices, videos?: GalleryVideos): Promise<void> {
   const modal = await modalController.create({
     component: ImageViewModal,
     cssClass,
@@ -66,7 +66,8 @@ export async function showZoomedImage(modalController: ModalController, url: str
       style,
       images: gallery,
       startIndex,
-      choices
+      choices,
+      videos
     }
   });
   modal.present();
@@ -90,28 +91,24 @@ export async function showImageSlider(modalController: ModalController, images: 
   await modal.onWillDismiss();
 }
 
-// Open the full-screen player for one album video. No gallery: videos deliberately stay out of
-// the prev/next paging and out of the slideshow (spec §5.3).
+// Open the full-screen viewer for one video on its own (chat card, video section, file list). An
+// album pages through its videos and images together instead: openImageGallery with `videos`.
 // `shareUrl` (private videos, spec 1.82): the canonical /video/<docKey> link; set → copy-link button.
 export async function showVideoView(
   modalController: ModalController,
   source: { storagePath?: string; playUrl?: string },
   actionUrl: string,
-  labels: { title: string; download: string; close: string; error: string; copyLink?: string; linkCopied?: string },
+  labels: { title: string; download: string; error: string; copyLink?: string; linkCopied?: string },
   shareUrl?: string
 ): Promise<void> {
-  const modal = await modalController.create({
-    component: VideoViewModal,
-    cssClass: 'modal-fullscreen',
-    componentProps: {
-      storagePath: source.storagePath ?? '', playUrl: source.playUrl ?? '', actionUrl,
-      title: labels.title, downloadLabel: labels.download, closeLabel: labels.close,
-      errorLabel: labels.error,
-      shareUrl: shareUrl ?? '', copyLinkLabel: labels.copyLink ?? '', linkCopiedLabel: labels.linkCopied ?? ''
+  const video: ImageConfig = { ...IMAGE_CONFIG_SHAPE, type: ImageType.Video, label: labels.title };
+  await openImageGallery(modalController, [], video, IMAGE_STYLE_SHAPE, undefined, {
+    resolve: async () => ({ ...source, downloadUrl: actionUrl, shareUrl }),
+    labels: {
+      download: labels.download, error: labels.error,
+      copyLink: labels.copyLink ?? '', linkCopied: labels.linkCopied ?? ''
     }
   });
-  modal.present();
-  await modal.onWillDismiss();
 }
 
 export async function browse(url?: string): Promise<void> {

@@ -275,7 +275,7 @@ export class LearningRoomPage {
     this.selectPublic(doc);
     if (!doc.url) return;
     await showVideoView(this.modalController, { playUrl: doc.url }, '', {
-      title: doc.title, download: this.store.i18n.item_download(), close: this.store.i18n.form_cancel(),
+      title: doc.title, download: this.store.i18n.item_download(),
       error: this.store.i18n.item_videoUnavailable(),
     });
   }

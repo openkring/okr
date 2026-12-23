@@ -107,7 +107,6 @@
       "error": "The video cannot be loaded right now. Please try again in a moment.",
       "title": "Video",
       "download": "Download video",
-      "close": "Close",
       "copyLink": "Copy link",
       "linkCopied": "Link copied."
     },

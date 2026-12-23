@@ -1738,7 +1738,6 @@ export class MatrixChat {
     const labels = {
       title: this.store.i18n.video_card_title(),
       download: this.store.i18n.video_download(),
-      close: this.store.i18n.video_close(),
       error: this.store.i18n.video_error(),
       copyLink: this.store.i18n.video_copy_link(),
       linkCopied: this.store.i18n.video_link_copied(),

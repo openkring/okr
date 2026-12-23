@@ -99,7 +99,6 @@ export class VideoSectionComponent {
     const labels = {
       title: this.title() || this.i18n.album_video_title(),
       download: this.i18n.album_video_download(),
-      close: this.i18n.album_video_close(),
       error: this.i18n.album_video_error(),
       copyLink: this.i18n.album_video_copy_link(),
       linkCopied: this.i18n.album_video_link_copied()

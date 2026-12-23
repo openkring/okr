@@ -1,17 +1,19 @@
 import { provideImgixLoader } from '@angular/common';
-import { Component, HostListener, computed, inject, input, linkedSignal } from '@angular/core';
-import { IonButton, IonContent, IonFooter, IonIcon, ModalController, ToastController } from '@ionic/angular';
+import { Component, ElementRef, HostListener, computed, inject, input, linkedSignal, resource, viewChild } from '@angular/core';
+import { IonButton, IonContent, IonFooter, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
-import { IMAGE_CONFIG_SHAPE, ImageConfig, ImageStyle } from '@okr/shared-models';
-import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { IMAGE_CONFIG_SHAPE, ImageConfig, ImageStyle, ImageType } from '@okr/shared-models';
+import { ENV, IMAGE_REF_RESOLVER, STORAGE, resolveImageUrl } from '@okr/shared-config';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { addImgixParams, buildOverlayText, getImgixUrl, toAbsoluteImageUrl } from '@okr/shared-util-core';
-import { downloadToBrowser } from '@okr/shared-util-angular';
+import { addImgixParams, buildOverlayText, getImgixUrl, isSafeLinkTarget, toAbsoluteImageUrl, warn } from '@okr/shared-util-core';
+import { copyToClipboardWithConfirmation, downloadToBrowser } from '@okr/shared-util-angular';
 
+import { getGalleryKeyAction } from './gallery-key.util';
 import { Header } from './header';
 import { ImgDirective } from './img.directive';
 import { PinchZoom } from './pinch-zoom';
 import { ImageDetailModal } from './image-detail.modal';
+import { getStorageVideoUrl } from './storage-video-url';
 
 /** A strip of pictures under the zoomed image; tapping one offers it to `select`. */
 export interface ImageChoices {
@@ -22,12 +24,27 @@ export interface ImageChoices {
   select: (path: string) => Promise<boolean>;
 }
 
+/** What the viewer needs to play one gallery video; resolved when the video is shown. */
+export interface GalleryVideo {
+  playUrl?: string;      // playable mp4 URL (signed, for a private video)
+  storagePath?: string;  // legacy: storage path of the mp4 rendering, used when there is no playUrl
+  downloadUrl?: string;  // the original; empty = no download button
+  shareUrl?: string;     // canonical link to copy; empty = no copy button
+  error?: string;        // why the video cannot be played, shown in its place
+}
+
+/** Lets a gallery contain videos (ImageType.Video): how to resolve one, and the labels of its actions. */
+export interface GalleryVideos {
+  resolve: (video: ImageConfig) => Promise<GalleryVideo>;
+  labels: { download: string; copyLink: string; linkCopied: string; error: string };
+}
+
 @Component({
   selector: 'okr-image-view-modal',
   standalone: true,
   imports: [
     Header, SvgIconPipe, PinchZoom, ImgDirective,
-    IonContent, IonFooter, IonButton, IonIcon
+    IonContent, IonFooter, IonButton, IonIcon, IonSpinner
   ],
   providers: [
     provideImgixLoader('https://bkaiser.imgix.net')
@@ -65,6 +82,17 @@ export interface ImageChoices {
       user-select: none;
       -webkit-user-drag: none;
     }
+    /* Leaves a strip above for the round buttons and one below for the counter, so neither
+       covers the native player controls. */
+    .video-surface {
+      position: absolute;
+      inset: 3.5rem 0 2.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .video-surface video { width: 100%; max-width: 1200px; height: 100%; object-fit: contain; background: #000; }
+    .video-error { max-width: 32rem; padding: 1rem 4rem; color: #fff; text-align: center; }
     .nav-button {
       position: absolute;
       top: 50%;
@@ -78,7 +106,7 @@ export interface ImageChoices {
     }
     .nav-button.prev { left: 0.5rem; }
     .nav-button.next { right: 0.5rem; }
-    .download-button, .info-button {
+    .download-button, .info-button, .link-button {
       position: absolute;
       top: 0.5rem;
       z-index: 10;
@@ -89,7 +117,7 @@ export interface ImageChoices {
       height: 44px;
     }
     .download-button { right: 0.5rem; }
-    .info-button { left: 0.5rem; }
+    .info-button, .link-button { left: 0.5rem; }
     .caption {
       position: absolute;
       left: 0; right: 0; bottom: 0;
@@ -139,7 +167,7 @@ export interface ImageChoices {
     }
   `],
   template: `
-      <okr-header [i18n]="{ title: title() }" [isModal]="true" />
+      <okr-header [i18n]="{ title: currentTitle() }" [isModal]="true" />
       <ion-content>
           <div class="image-container">
             @if (hasMultiple()) {
@@ -147,20 +175,44 @@ export interface ImageChoices {
                 <ion-icon slot="icon-only" src="{{ 'chevron-back' | svgIcon }}" />
               </ion-button>
             }
-            <div class="zoom-surface" [okrPinchZoom]="image" [resetKey]="imgixUrl()">
-              <img #image [src]="imgixUrl()" [alt]="currentAltText()" />
-            </div>
-            @if (caption(); as caption) {
-              <div class="caption">{{ caption }}</div>
-            }
-            @if (hasInfo()) {
-              <ion-button class="info-button" fill="solid" color="light" (click)="showInfo()" aria-label="Info">
-                <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+            @if (isVideo()) {
+              <div class="video-surface">
+                @if (video.value(); as current) {
+                  @if (current.playUrl) {
+                    <video #player [src]="current.playUrl" controls autoplay playsinline></video>
+                  } @else {
+                    <p class="video-error">{{ current.error }}</p>
+                  }
+                } @else {
+                  <ion-spinner name="dots" color="light" />
+                }
+              </div>
+              @if (video.value()?.shareUrl) {
+                <ion-button class="link-button" fill="solid" color="light" (click)="copyVideoLink()" [attr.aria-label]="videos()?.labels?.copyLink">
+                  <ion-icon slot="icon-only" src="{{ 'link' | svgIcon }}" />
+                </ion-button>
+              }
+              @if (video.value()?.downloadUrl) {
+                <ion-button class="download-button" fill="solid" color="light" (click)="downloadVideo()" [attr.aria-label]="videos()?.labels?.download">
+                  <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
+                </ion-button>
+              }
+            } @else {
+              <div class="zoom-surface" [okrPinchZoom]="image" [resetKey]="imgixUrl()">
+                <img #image [src]="imgixUrl()" [alt]="currentAltText()" />
+              </div>
+              @if (caption(); as caption) {
+                <div class="caption">{{ caption }}</div>
+              }
+              @if (hasInfo()) {
+                <ion-button class="info-button" fill="solid" color="light" (click)="showInfo()" aria-label="Info">
+                  <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+                </ion-button>
+              }
+              <ion-button class="download-button" fill="solid" color="light" (click)="download()" aria-label="Download">
+                <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
               </ion-button>
             }
-            <ion-button class="download-button" fill="solid" color="light" (click)="download()" aria-label="Download">
-              <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
-            </ion-button>
             @if (hasMultiple()) {
               <ion-button class="nav-button next" fill="solid" color="light" (click)="next()" aria-label="Next image">
                 <ion-icon slot="icon-only" src="{{ 'chevron-forward' | svgIcon }}" />
@@ -188,6 +240,7 @@ export interface ImageChoices {
 export class ImageViewModal {
   private readonly env = inject(ENV);
   private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
+  private readonly storage = inject(STORAGE);
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
 
@@ -198,9 +251,11 @@ export class ImageViewModal {
   public title = input('');
   public style = input.required<ImageStyle>();
   // Gallery entry point: when more than one image is passed, prev/next navigation
-  // (buttons + ArrowLeft/ArrowRight) pages through the list, wrapping at both ends.
+  // (buttons + ArrowLeft/ArrowRight + < / >) pages through the list, wrapping at both ends.
   public images = input<ImageConfig[]>([]);
   public startIndex = input(0);
+  /** Required when `images` contains videos: they play in place, Space pauses and resumes. */
+  public videos = input<GalleryVideos | undefined>();
   // Picker entry point (single image only): a strip of pictures the shown one can be replaced with.
   public choices = input<ImageChoices | undefined>();
 
@@ -224,6 +279,16 @@ export class ImageViewModal {
   protected currentIndex = linkedSignal(() => this.startIndex());
 
   protected current = computed(() => this.gallery()[this.currentIndex()] ?? this.gallery()[0]);
+  protected currentTitle = computed(() => this.current().label || this.title());
+  protected isVideo = computed(() => this.current().type === ImageType.Video);
+  private readonly player = viewChild<ElementRef<HTMLVideoElement>>('player');
+
+  /** The shown video; undefined while it resolves. Never rejects: a failure is a value with `error`. */
+  protected readonly video = resource({
+    params: () => this.isVideo() ? this.current() : undefined,
+    loader: ({ params }) => this.loadVideo(params),
+  });
+
   protected currentUrl = computed(() => resolveImageUrl(this.imageRefResolver, this.current().url));
   protected currentAltText = computed(() => this.current().altText);
   // Untertitel / Quelle of the current image, rendered as DOM over the letterboxed image
@@ -237,6 +302,39 @@ export class ImageViewModal {
     const url = getImgixUrl(this.currentUrl(), 'auto=format,compress,enhance&fit=max&w=2000');
     return toAbsoluteImageUrl(url, this.imgixBaseUrl);
   });
+
+  private async loadVideo(image: ImageConfig): Promise<GalleryVideo> {
+    const videos = this.videos();
+    const failed = { error: videos?.labels.error ?? '' };
+    if (!videos) return failed;
+    try {
+      const video = await videos.resolve(image);
+      if (video.playUrl || video.error || !video.storagePath) return video;
+      const playUrl = await getStorageVideoUrl(this.storage, video.storagePath);
+      return playUrl ? { ...video, playUrl } : { ...video, ...failed };
+    } catch (ex) {
+      warn(`ImageViewModal: resolving a video failed: ${ex}`);
+      return failed;
+    }
+  }
+
+  protected async downloadVideo(): Promise<void> {
+    const url = this.video.value()?.downloadUrl;
+    if (url && isSafeLinkTarget(url)) await downloadToBrowser(this.toastController, url);
+  }
+
+  /** No await before the clipboard write: it has to start inside the click gesture. */
+  protected async copyVideoLink(): Promise<void> {
+    await copyToClipboardWithConfirmation(this.toastController, this.video.value()?.shareUrl ?? '', this.videos()?.labels.linkCopied ?? '');
+  }
+
+  private togglePlayback(): void {
+    const player = this.player()?.nativeElement;
+    if (!player) return;
+    // play() rejects when it is interrupted (e.g. by paging on); there is nothing to handle then
+    if (player.paused) player.play().catch(() => undefined);
+    else player.pause();
+  }
 
   protected async download(): Promise<void> {
     await downloadToBrowser(this.toastController, this.imgixUrl());
@@ -293,13 +391,20 @@ export class ImageViewModal {
 
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (!this.hasMultiple()) return;
-    if (event.key === 'ArrowRight') {
-      this.next();
-      event.preventDefault();
-    } else if (event.key === 'ArrowLeft') {
-      this.prev();
-      event.preventDefault();
-    }
+    const action = getGalleryKeyAction(event, this.isVideo(), this.hasMultiple());
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'next') this.next();
+    else if (action === 'prev') this.prev();
+    else if (!event.repeat) this.togglePlayback();
+  }
+
+  /**
+   * A focused native player toggles itself on the KEYUP of Space (Chrome), and a focused button is
+   * pressed by it: without this, Space would pause and resume at once.
+   */
+  @HostListener('document:keyup', ['$event'])
+  protected onKeyup(event: KeyboardEvent): void {
+    if (getGalleryKeyAction(event, this.isVideo(), this.hasMultiple()) === 'togglePlayback') event.preventDefault();
   }
 }

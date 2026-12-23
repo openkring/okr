@@ -913,7 +913,6 @@ export class DocumentList {
     const labels = {
       title: document.title || fileName(document.fullPath),
       download: this.store.i18n.download(),
-      close: this.store.i18n.viewer_close(),
       error: this.store.i18n.viewer_video_error(),
       copyLink: this.store.i18n.folder_link(),
       linkCopied: this.store.i18n.viewer_link_copied(),

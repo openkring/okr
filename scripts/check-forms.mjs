@@ -210,7 +210,6 @@ for (const path of Object.keys(MODAL_ALLOWLIST)) {
 /** Modals whose own toolbar is deliberate. Every entry needs a reason; the list only shrinks. */
 const TOOLBAR_ALLOWLIST = {
   'libs/shared/ui/src/lib/image-lightbox.modal.ts': 'full-screen media viewer: dark icon-only bar (prev / next / download / actions / close)',
-  'libs/shared/ui/src/lib/video-view.modal.ts': 'full-screen media viewer: dark title bar, icon-only footer (copy link / download / close)',
 };
 const lineOf = (src, index) => src.slice(0, index).split('\n').length;
 const isTextButton = (inner) => !/slot="icon-only"/.test(inner) && inner.replace(/<[^>]+>/g, '').replace(/@(if|else|for)[^{]*\{|\}/g, '').trim() !== '';
