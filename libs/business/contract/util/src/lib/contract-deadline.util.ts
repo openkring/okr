@@ -1,6 +1,6 @@
-import { endOfMonth, endOfQuarter, endOfYear, format, type Duration } from 'date-fns';
+import { endOfMonth, endOfQuarter, endOfYear, type Duration } from 'date-fns';
 import { ContractModel, DeadlineKind, NoticeAnchor, NoticePeriod } from '@okr/shared-models';
-import { addDuration, DateFormat, parseDate, subDuration } from '@okr/shared-util-core';
+import { addDuration, DateFormat, formatPattern, parseDate, subDuration } from '@okr/shared-util-core';
 
 export interface ContractDeadline { kind: DeadlineKind; date: string; }
 
@@ -16,9 +16,9 @@ export function anchorTo(date: string, to: NoticeAnchor): string {
   const d = parseDate(date, DateFormat.StoreDate, false);
   if (!d) return date;
   switch (to) {
-    case 'monthEnd': return format(endOfMonth(d), DateFormat.StoreDate);
-    case 'quarterEnd': return format(endOfQuarter(d), DateFormat.StoreDate);
-    case 'yearEnd': return format(endOfYear(d), DateFormat.StoreDate);
+    case 'monthEnd': return formatPattern(endOfMonth(d), DateFormat.StoreDate);
+    case 'quarterEnd': return formatPattern(endOfQuarter(d), DateFormat.StoreDate);
+    case 'yearEnd': return formatPattern(endOfYear(d), DateFormat.StoreDate);
     default: return date;
   }
 }

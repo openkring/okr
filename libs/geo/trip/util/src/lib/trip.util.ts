@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 
 import { AvatarInfo, CREW_TRACK_DAYS, TripModel } from '@okr/shared-models';
 import { addIndexElement, convertDateFormatToString, DateFormat, getCurrentTime, getTodayStr, parseDate } from '@okr/shared-util-core';

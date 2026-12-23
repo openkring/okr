@@ -1,6 +1,6 @@
-import { addDays, addMonths, format } from 'date-fns';
+import { addDays, addMonths } from 'date-fns';
 import { CalEventModel, DbQuery } from '@okr/shared-models';
-import { DateFormat, die, fill, getCaleventLastDay, parseDate } from '@okr/shared-util-core';
+import { DateFormat, die, fill, formatPattern, getCaleventLastDay, parseDate } from '@okr/shared-util-core';
 
 /**
  * A date range of calevents on screen (1.197). Both ends are StoreDates (yyyymmdd) and inclusive.
@@ -18,7 +18,7 @@ export const SEARCH_STEP_MONTHS = 6;
 export const MAX_RANGE_MONTHS = 24;
 
 function toStoreDate(date: Date): string {
-  return format(date, DateFormat.StoreDate);
+  return formatPattern(date, DateFormat.StoreDate);
 }
 
 function fromStoreDate(storeDate: string): Date {
@@ -26,7 +26,7 @@ function fromStoreDate(storeDate: string): Date {
 }
 
 function monthKey(date: Date): string {
-  return format(date, 'yyyyMM');
+  return formatPattern(date, 'yyyyMM');
 }
 
 function firstOfMonth(month: string): Date {

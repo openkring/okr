@@ -1,5 +1,6 @@
 import { END_FUTURE_DATE_STR, MAX_DATES_PER_SERIES } from '@okr/shared-constants';
-import { add, sub, compareAsc, differenceInCalendarDays, differenceInHours, Duration, addBusinessDays, format, getISODay, isAfter, isFuture, isLeapYear, isValid, parse } from 'date-fns';
+import { add, sub, compareAsc, differenceInCalendarDays, differenceInHours, Duration, addBusinessDays, getISODay, isAfter, isFuture, isLeapYear, isValid } from 'date-fns';
+import { formatPattern, parsePattern } from './date-format';
 import { die, warn } from './log.util';
 
 export enum DateFormat {
@@ -100,7 +101,7 @@ export function convertDateFormat(value: string, fromFormat: DateFormat, toForma
         if (isStrict === true) die('date.util/convertDateFormat: invalid date');
         else return '';
     }
-    return format(date, toFormat);
+    return formatPattern(date, toFormat);
 }
 
 export function convertDateFormatToString(value: string | undefined, fromFormat: DateFormat, toFormat = DateFormat.StoreDate, isStrict=true): string {
@@ -136,7 +137,7 @@ export function convertDateFromAnyFormatToString(value: string, toFormat = DateF
   const dateFormat = getFormatFromDateLength(value);
   if (!dateFormat || value.startsWith('9999')) return undefined;
   const date = parseDate(value, dateFormat, false);
-  return !date ? undefined : format(date, toFormat);
+  return !date ? undefined : formatPattern(date, toFormat);
 }
 
 /**
@@ -199,8 +200,8 @@ export function parseDate(value: string, fromFormat: DateFormat, isStrict=true):
             return null;
         }
     }
-    const date =  parse(value, fromFormat, new Date());
-    // date-fns parse() returns an Invalid Date (truthy, NaN time) on unparseable input
+    const date =  parsePattern(value, fromFormat, new Date());
+    // parsePattern() returns an Invalid Date (truthy, NaN time) on unparseable input
     return (!isValid(date) || isEndFutureDate(date)) ? null : date;
 }
 
@@ -285,7 +286,7 @@ export function isValidPartialStoreDate(value: string): boolean {
 
 /**
  * True when a StoreDate is a real, complete calendar date — 8 digits, a month and day that
- * exist, and parseable by date-fns. Unlike classifyStoreDate this applies NO year range: it
+ * exist, and parseable by parsePattern. Unlike classifyStoreDate this applies NO year range: it
  * exists so a strict date field renders whatever it holds, while still refusing the Invalid
  * Date that would make format() throw.
  */
@@ -497,7 +498,7 @@ export function compareDate(date1: string, date2: string, dateFormat = DateForma
 export function addDuration(storeDate: string, duration: Duration, dateFormat = DateFormat.StoreDate): string {
   const date = parseDate(storeDate, dateFormat, false) ?? die('date.util/addDays: invalid date ' + storeDate);
   const dateAfterDuration = add(date, duration);
-  return format(dateAfterDuration, dateFormat);
+  return formatPattern(dateAfterDuration, dateFormat);
 }
 
 /**
@@ -514,7 +515,7 @@ export function addDuration(storeDate: string, duration: Duration, dateFormat = 
 export function subDuration(storeDate: string, duration: Duration, dateFormat = DateFormat.StoreDate): string {
   const date = parseDate(storeDate, dateFormat, false) ?? die('date.util/subDuration: invalid date ' + storeDate);
   const dateAfterDuration = sub(date, duration);
-  return format(dateAfterDuration, dateFormat);
+  return formatPattern(dateAfterDuration, dateFormat);
 }
 
 /**
@@ -528,7 +529,7 @@ export function subDuration(storeDate: string, duration: Duration, dateFormat = 
 export function addWorkDays(storeDate: string, days = 1, dateFormat = DateFormat.StoreDate): string {
   const date = parseDate(storeDate, dateFormat, false) ?? die('date.util/addDays: invalid date ' + storeDate);
   const dateAfterDuration = addBusinessDays(date, days);
-  return format(dateAfterDuration, dateFormat);
+  return formatPattern(dateAfterDuration, dateFormat);
 }
 
 const ZURICH_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -566,7 +567,7 @@ export function zurichStoreDateTime(now: Date = new Date()): string {
 export function getTodayStr(dateFormat = DateFormat.StoreDate, yearDiff = 0): string {
     const date = new Date();
     date.setFullYear(getYear(yearDiff));
-    return format(date, dateFormat);
+    return formatPattern(date, dateFormat);
 }
 
 /**
@@ -574,7 +575,7 @@ export function getTodayStr(dateFormat = DateFormat.StoreDate, yearDiff = 0): st
  * @returns the current time in HH:MM format
  */
 export function getCurrentTime(): string {
-    return format(new Date(), DateFormat.Time);
+    return formatPattern(new Date(), DateFormat.Time);
 }
 
 /**
@@ -586,10 +587,10 @@ export function getCurrentTime(): string {
  */
 export function addTime(time?: string, hours = 1, minutes = 0): string {
   if (!time || time.length !== 5) return '';    // time is optional
-  const date = parse(time, DateFormat.Time, new Date());
+  const date = parsePattern(time, DateFormat.Time, new Date());
   if (!date) die('date.util/addTime: invalid time ' + time);
   const dateAfterDuration = add(date, { hours, minutes });
-  return format(dateAfterDuration, DateFormat.Time);
+  return formatPattern(dateAfterDuration, DateFormat.Time);
 }
 
 /**
@@ -637,7 +638,7 @@ export function getDayDiff(fromDate: string, toDate: string): number {
 export function isPastDate(date: string, dateFormat = DateFormat.StoreDate, today: string = getTodayStr(DateFormat.StoreDate)): boolean {
     if (!date || date === END_FUTURE_DATE_STR) return false;
     const parsedDate = parseDate(date, dateFormat, false);
-    return !!parsedDate && format(parsedDate, 'yyyyMMdd') < today;
+    return !!parsedDate && formatPattern(parsedDate, 'yyyyMMdd') < today;
 }
 
 /**
@@ -912,7 +913,7 @@ export function parsePartialViewDate(view: string): string {
  *
  * Deliberately builds the candidate from the regex groups and classifies/validates it directly —
  * same approach as parsePartialViewDate — instead of round-tripping through
- * convertDateFormatToString. date-fns' parse() does NOT reject a nonexistent date: it returns an
+ * convertDateFormatToString. parsePattern() does NOT reject a nonexistent date: it returns an
  * Invalid Date object, and parseDate only maps the end-future sentinel to null, not an Invalid
  * Date, so convertDateFormatToString's isStrict=false escape hatch never fires and format()
  * throws RangeError: Invalid time value.

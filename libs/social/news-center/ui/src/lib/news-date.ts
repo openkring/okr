@@ -1,15 +1,15 @@
-import { format } from 'date-fns';
+import { formatPattern } from '@okr/shared-util-core';
 
 /** `dd.MM.yy HH:mm` of an ISO date-time; '' for an undated or unparseable item. */
 export function formatNewsDate(iso: string | undefined): string {
   if (!iso) return '';
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : format(date, 'dd.MM.yy HH:mm');
+  return Number.isNaN(date.getTime()) ? '' : formatPattern(date, 'dd.MM.yy HH:mm');
 }
 
 /** `dd.MM.yy HH:mm:ss` of a capture time. */
 export function formatNewsTime(date: Date | null | undefined): string {
-  return date && !Number.isNaN(date.getTime()) ? format(date, 'dd.MM.yy HH:mm:ss') : '';
+  return date && !Number.isNaN(date.getTime()) ? formatPattern(date, 'dd.MM.yy HH:mm:ss') : '';
 }
 
 /** `m:ss` or `h:mm:ss` of a duration in seconds. */

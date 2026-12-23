@@ -2,11 +2,10 @@ import { CUSTOM_ELEMENTS_SCHEMA, Component, ComponentRef, DestroyRef, PLATFORM_I
 import { IonCard, IonCardContent } from '@ionic/angular';
 
 import type { CalendarOptions, EventInput } from '@fullcalendar/core';
-import { format } from 'date-fns';
 
 import { CalendarSection, CalendarSmallScreenView, CalEventModel } from '@okr/shared-models';
 import { Spinner } from '@okr/shared-ui';
-import { DateFormat, debugData, debugMessage, parseDate } from '@okr/shared-util-core';
+import { DateFormat, debugData, debugMessage, formatPattern, parseDate } from '@okr/shared-util-core';
 import { isBrowser } from '@okr/shared-util-angular';
 
 import { convertCalEventToFullCalendar } from '@okr/calendar-calevent-util';
@@ -167,8 +166,8 @@ export class CalendarSectionComponent {
   protected async onDateClick(arg: any): Promise<void> {
     if (this.editMode()) return;
     const date = arg.date as Date;
-    const startDate = format(date, DateFormat.StoreDate);
-    const startTime = format(date, 'HH:mm');
+    const startDate = formatPattern(date, DateFormat.StoreDate);
+    const startTime = formatPattern(date, 'HH:mm');
     const created = await this.calEventStore.add(false, startDate, startTime);
     // after creating a new event, jump to the weekly view of that event's start date
     if (created) this.gotoWeekOf(created.startDate);
@@ -189,7 +188,7 @@ export class CalendarSectionComponent {
     const calevent = this.filteredEvents().find((e: CalEventModel) => e.okey === eventKey);
     if (!calevent) { arg.revert(); return; }
     const start = arg.event.start as Date;
-    const updated: CalEventModel = { ...calevent, startDate: format(start, DateFormat.StoreDate), startTime: format(start, 'HH:mm') };
+    const updated: CalEventModel = { ...calevent, startDate: formatPattern(start, DateFormat.StoreDate), startTime: formatPattern(start, 'HH:mm') };
     const saved = await this.calEventStore.edit(updated, false, false, true);
     if (!saved) arg.revert();
   }
@@ -204,7 +203,7 @@ export class CalendarSectionComponent {
     const start = arg.event.start as Date;
     const end = arg.event.end as Date;
     const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
-    const updated: CalEventModel = { ...calevent, startDate: format(start, DateFormat.StoreDate), startTime: format(start, 'HH:mm'), endDate: format(end, DateFormat.StoreDate), durationMinutes };
+    const updated: CalEventModel = { ...calevent, startDate: formatPattern(start, DateFormat.StoreDate), startTime: formatPattern(start, 'HH:mm'), endDate: formatPattern(end, DateFormat.StoreDate), durationMinutes };
     const saved = await this.calEventStore.edit(updated, false, false, true);
     if (!saved) arg.revert();
   }

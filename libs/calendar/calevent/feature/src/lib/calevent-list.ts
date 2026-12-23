@@ -2,7 +2,6 @@ import { Component, ComponentRef, computed, CUSTOM_ELEMENTS_SCHEMA, DestroyRef, 
 import { ActionSheetController, ActionSheetOptions, AlertController, createGesture, Gesture, IonBadge, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonDatetime, IonInfiniteScroll, IonInfiniteScrollContent, IonList, IonMenuButton, IonModal, IonPopover, IonProgressBar, IonRow, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { format } from 'date-fns';
 import { from, of, switchMap } from 'rxjs';
 
 import type { DateSelectArg, DatesSetArg, EventInput } from '@fullcalendar/core';
@@ -13,7 +12,7 @@ import { ModelSelectService } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AppNavigationService, confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, lazyService, navigateByUrl, okrPrompt, QuickEntryService, resourceParams } from '@okr/shared-util-angular';
-import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, prettyFormatDate, warn, isChatBlockedError, contextMenuId } from '@okr/shared-util-core';
+import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, formatPattern, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, prettyFormatDate, warn, isChatBlockedError, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
@@ -525,7 +524,7 @@ export class CalEventList implements OnInit {
   /** The dates the calendar shows, set by FullCalendar's datesSet. */
   private readonly calendarRange = signal<CaleventRange | undefined>(undefined);
   /** List view: scroll to the first event on or after this date once it is loaded (today, or a jump target). */
-  private readonly scrollTarget = signal<string | undefined>(format(new Date(), 'yyyyMMdd'));
+  private readonly scrollTarget = signal<string | undefined>(formatPattern(new Date(), 'yyyyMMdd'));
   /** An ion-infinite-scroll waiting for the range it asked for. */
   private pendingInfinite: { target: HTMLIonInfiniteScrollElement, range: CaleventRange } | undefined;
   protected readonly gotoOpen = signal(false);
@@ -1685,7 +1684,7 @@ export class CalEventList implements OnInit {
     if (!this.canChange()) return;
 
     const { start, end } = arg;
-    const startDate = format(start, DateFormat.StoreDate);
+    const startDate = formatPattern(start, DateFormat.StoreDate);
 
     if (arg.allDay) {
       // dayGridMonth: `end` is exclusive — the day AFTER the last selected one. The span lives in
@@ -1693,7 +1692,7 @@ export class CalEventList implements OnInit {
       const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
       const created = await this.store.add(false, startDate, undefined, true, {
         fullDay: true,
-        endDate: format(lastDay, DateFormat.StoreDate),
+        endDate: formatPattern(lastDay, DateFormat.StoreDate),
         durationMinutes: 1440,
       });
       this.navigateCalendarTo(created?.startDate ?? startDate, viewType);
@@ -1704,7 +1703,7 @@ export class CalEventList implements OnInit {
     // silently shrinking every click-created event to the 30min slot height.
     const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
     const patch = minutes > SINGLE_SLOT_MINUTES ? { durationMinutes: Math.min(minutes, 1440) } : undefined;
-    const created = await this.store.add(false, startDate, format(start, 'HH:mm'), true, patch);
+    const created = await this.store.add(false, startDate, formatPattern(start, 'HH:mm'), true, patch);
     this.navigateCalendarTo(created?.startDate ?? startDate, viewType);
   }
 
@@ -1716,8 +1715,8 @@ export class CalEventList implements OnInit {
     const calevent = this.filteredCalEvents().find(e => e.okey === eventKey);
     if (!calevent) { arg.revert(); return; }
     const start = arg.event.start as Date;
-    const newStartDate = format(start, DateFormat.StoreDate);
-    const updated: CalEventModel = { ...calevent, startDate: newStartDate, endDate: shiftCaleventEndDate(calevent, newStartDate), startTime: format(start, 'HH:mm') };
+    const newStartDate = formatPattern(start, DateFormat.StoreDate);
+    const updated: CalEventModel = { ...calevent, startDate: newStartDate, endDate: shiftCaleventEndDate(calevent, newStartDate), startTime: formatPattern(start, 'HH:mm') };
     const saved = await this.store.update(updated, false, calevent);
     if (!saved) arg.revert();
     else this.navigateCalendarTo(newStartDate);
@@ -1732,8 +1731,8 @@ export class CalEventList implements OnInit {
     const start = arg.event.start as Date;
     const end = arg.event.end as Date;
     const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
-    const newStartDate = format(start, DateFormat.StoreDate);
-    const updated: CalEventModel = { ...calevent, startDate: newStartDate, startTime: format(start, 'HH:mm'), endDate: format(end, DateFormat.StoreDate), durationMinutes };
+    const newStartDate = formatPattern(start, DateFormat.StoreDate);
+    const updated: CalEventModel = { ...calevent, startDate: newStartDate, startTime: formatPattern(start, 'HH:mm'), endDate: formatPattern(end, DateFormat.StoreDate), durationMinutes };
     const saved = await this.store.update(updated, false, calevent);
     if (!saved) arg.revert();
     else this.navigateCalendarTo(newStartDate);

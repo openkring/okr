@@ -3,7 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { Router } from '@angular/router';
-import { addMonths, format } from 'date-fns';
+import { addMonths } from 'date-fns';
 import { deleteField, doc, updateDoc, WriteBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { combineLatest, from, firstValueFrom, map, of } from 'rxjs';
@@ -11,7 +11,7 @@ import { combineLatest, from, firstValueFrom, map, of } from 'rxjs';
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, Attendee, AvatarInfo, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, CategoryListModel, CourseModel, GroupModel, InvitationCollection, InvitationModel, InvitationState, TrainerAgreementModel, WorkEntryModel } from '@okr/shared-models';
-import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterOrEqualDate, nameMatches, pad, prettyFormatDate, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
+import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, formatPattern, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterOrEqualDate, nameMatches, pad, prettyFormatDate, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
 import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
@@ -533,7 +533,7 @@ export const CalEventStore = signalStore(
           newCalevent.calendars = resolveCalendars(cal, store.tenantId());
         }
         const untilDate = addMonths(new Date(), 3);
-        newCalevent.repeatUntilDate = format(untilDate, DateFormat.StoreDate);
+        newCalevent.repeatUntilDate = formatPattern(untilDate, DateFormat.StoreDate);
         Object.assign(newCalevent, patch ?? {});
         return await this.edit(newCalevent, true, false, false, skipReload);
       },

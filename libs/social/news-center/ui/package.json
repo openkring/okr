@@ -7,7 +7,6 @@
   "private": true,
   "dependencies": {
     "tslib": "^2.8.1",
-    "date-fns": "*",
     "@okr/shared-models": "*",
     "@okr/shared-pipes": "*",
     "@okr/shared-ui": "*",
