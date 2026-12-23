@@ -110,12 +110,12 @@ function makeWorld() {
       events.push(`upload ${entries.map((e) => e.fullPath.split('.').slice(1).join('.')).join('+')}`);
       hooks.onUpload?.();
       return Promise.all(entries.map(async (e) => {
-        const url = `https://storage/${e.fullPath}`;
+        const url = storageUrl(e.fullPath);
         files[url] = await readText(e.file);
         return url;
       }));
     }),
-    fileExistsQuietly: vi.fn(async (path: string) => `https://storage/${path}` in files),
+    fileExistsQuietly: vi.fn(async (path: string) => storageUrl(path) in files),
     deleteFilesQuietly: vi.fn(async (paths: string[]) => {
       deleted.push(...paths);
     }),
@@ -128,7 +128,7 @@ function makeWorld() {
   };
   getBytes.mockReset();
   getBytes.mockImplementation(async (path: string, max?: number) => {
-    const text = files[`https://storage/${path}`];
+    const text = files[storageUrl(path)];
     if (text === undefined) throw Object.assign(new Error('not found'), { code: 'storage/object-not-found' });
     const bytes = new TextEncoder().encode(text);
     return (max === undefined ? bytes : bytes.slice(0, max)).buffer as ArrayBuffer;
@@ -141,6 +141,16 @@ function makeWorld() {
 
 type World = ReturnType<typeof makeWorld>;
 
+/** Download URL of a Storage object in the test bucket, as Firebase builds it. */
+function storageUrl(path: string): string {
+  return `https://firebasestorage.googleapis.com/v0/b/okr-bucket/o/${encodeURIComponent(path)}?alt=media&token=t`;
+}
+
+/** The object path inside a test download URL. */
+function objectPathOf(url: string): string {
+  return decodeURIComponent(url.split('/o/')[1]?.split('?')[0] ?? url);
+}
+
 function content(objects: unknown[] = []): DrawingDocument {
   const d = createEmptyDrawingDocument();
   d.fabric = { version: '6.9.1', objects };
@@ -151,10 +161,14 @@ function drawing(key: string, documentKey = ''): DrawingModel {
   return Object.assign(new DrawingModel('scs'), { okey: key, name: `Plan ${key}`, documentKey });
 }
 
+let seedCounter = 0;
+
 /** Seeds a stored version of drawing d1 (doc + file) and returns its key. */
 function seedVersion(w: World, key: string, doc: DrawingDocument, extra: Data = {}): string {
-  const fullPath = `tenant/scs/document/d1-${key}.okrdraw.json`;
-  const url = `https://storage/${fullPath}`;
+  // a real version path carries the save time (colons and dots made dashes); one distinct second per seeded key
+  const second = String(seedCounter++ % 60).padStart(2, '0');
+  const fullPath = `tenant/scs/document/d1-2026-01-01T00-00-${second}-000Z.okrdraw.json`;
+  const url = storageUrl(fullPath);
   w.files[url] = JSON.stringify(doc);
   w.db[`docs/${key}`] = {
     tenants: ['scs'], isArchived: false, url, fullPath, type: 'drawing', priorVersionKey: '', folderKeys: ['scs-drawings'], ...extra,
@@ -313,7 +327,7 @@ describe('DrawingFileService.saveVersion', () => {
     expect(stored.renderings[1].fullPath).toBe(stored.fullPath.replace('.okrdraw.json', '.png'));
     expect('okey' in stored).toBe(false);
     // the SVG rendering re-imports fully editable
-    expect(w.files[`https://storage/${stored.renderings[0].fullPath}`]).toContain('<metadata id="okr-drawing">');
+    expect(w.files[storageUrl(stored.renderings[0].fullPath)]).toContain('<metadata id="okr-drawing">');
     expect(w.db['drawings/d1']).toMatchObject({ documentKey: key, versionCount: 1 });
   });
 
@@ -586,6 +600,26 @@ describe('DrawingFileService.loadVersion / listVersions', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('rejects a record whose url is not the Storage download url of its own fullPath, and never fetches', async () => {
+    const w = makeWorld();
+    const key = seedVersion(w, 'vEvil', content());
+    const good = w.db[`docs/${key}`] as { url: string; fullPath: string };
+    const other = storageUrl('tenant/scs/document/d1-2026-01-01T00-00-59-999Z.okrdraw.json');
+    const service = w.newService();
+    for (const url of [
+      'https://evil.example.com/v0/b/okr-bucket/o/' + encodeURIComponent(good.fullPath),
+      good.url.replace('https://', 'http://'),
+      good.url.replace('/okr-bucket/', '/other-bucket/'),
+      other,
+      good.url.replace('firebasestorage.googleapis.com', 'firebasestorage.googleapis.com.evil.com'),
+      'not a url',
+    ]) {
+      w.db[`docs/${key}`] = { ...good, url };
+      await expect(service.loadVersion('d1', key)).rejects.toThrow(/not a version of drawing d1/);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('walks priorVersionKey from the current version, newest first, and stops at a cycle', async () => {
     const w = makeWorld();
     seedVersion(w, 'v1', content(), { priorVersionKey: 'v3' });   // corrupt link back to v3
@@ -647,7 +681,7 @@ describe('DrawingFileService.uploadImage', () => {
 describe('DrawingFileService.saveVersion with embedded pictures (data: URLs)', () => {
   /** The stored version file of drawing d1 whose name ends with `suffix` ('' when none). */
   function storedFile(w: ReturnType<typeof makeWorld>, suffix: string): string {
-    return Object.entries(w.files).find(([u]) => u.includes('/d1-') && u.endsWith(suffix))?.[1] ?? '';
+    return Object.entries(w.files).find(([u]) => objectPathOf(u).includes('/d1-') && objectPathOf(u).endsWith(suffix))?.[1] ?? '';
   }
   const DATA = 'data:image/png;base64,' + btoa('png-bytes');
 
@@ -661,7 +695,7 @@ describe('DrawingFileService.saveVersion with embedded pictures (data: URLs)', (
     );
 
     expect(w.events.filter((e) => e.startsWith('upload'))).toEqual(['upload png', 'upload okrdraw.json+svg+png']);
-    expect(Object.keys(w.files).filter((u) => u.includes('/d1-')).length).toBe(3);
+    expect(Object.keys(w.files).filter((u) => objectPathOf(u).includes('/d1-')).length).toBe(3);
     const json = storedFile(w, '.okrdraw.json');
     const storedSvg = storedFile(w, '.svg');
     expect(json).not.toContain('data:');
@@ -676,7 +710,7 @@ describe('DrawingFileService.saveVersion with embedded pictures (data: URLs)', (
     const w = makeWorld();
     seedDrawing(w, drawing('d1'));
     const picturePath = 'tenant/scs/document/drawing-image-old1.png';
-    w.files[`https://storage/${picturePath}`] = 'old-png';
+    w.files[storageUrl(picturePath)] = 'old-png';
     const own = `https://okr.imgix.net/${picturePath}`;
     const other = 'https://okr.imgix.net/tenant/other/document/drawing-image-x.png';
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><image href="${own}"/><image href="${other}"/></svg>`;

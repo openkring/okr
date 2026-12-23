@@ -14,7 +14,7 @@ import { addIndexElement, getDeletePatch, removeUndefinedFields, resolveMimeType
 
 import {
   bytesToBase64, DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DRAWING_IMAGE_PREFIX, DrawingDocument,
-  DrawingInlineBudget, drawingImagePath, drawingPayload, drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix,
+  DrawingInlineBudget, drawingImagePath, drawingPayload, drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix, isDrawingNativeVersionPath,
   findDrawingImageRefs, migrateDrawingDocument, replaceDataUrls, replaceDataUrlsInSvg, replaceSvgHrefs, stripDataUrls,
   isStaleDrawingBase, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
@@ -397,6 +397,27 @@ export class DrawingFileService {
     return document.type === DRAWING_DOCUMENT_TYPE && (document.fullPath ?? '').startsWith(drawingVersionPathPrefix(tenantId, drawingKey));
   }
 
+  /** A version's native file: the strict path form of `isDrawingNativeVersionPath`, not just the prefix (R25). */
+  private isNativeVersionOf(document: Partial<DocumentModel>, tenantId: string, drawingKey: string): boolean {
+    return document.type === DRAWING_DOCUMENT_TYPE && isDrawingNativeVersionPath(document.fullPath ?? '', tenantId, drawingKey);
+  }
+
+  /**
+   * R25: the `url` of a record is a separate, member-writable field. It is fetched only when it is the https download
+   * URL of exactly `fullPath` in this app's own bucket — never another host, bucket or object.
+   */
+  private isStorageUrlOf(url: string, fullPath: string): boolean {
+    const bucket = activeFirebaseApp().options.storageBucket;
+    if (!bucket) return false;
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'https:' && parsed.host === 'firebasestorage.googleapis.com' && !parsed.username && !parsed.password
+        && parsed.pathname === `/v0/b/${bucket}/o/${encodeURIComponent(fullPath)}`;
+    } catch {
+      return false;
+    }
+  }
+
   private rendering(format: string, fullPath: string, file: File): DocumentRendering {
     return { format, fullPath, mimeType: file.type, size: file.size, generator: RENDERING_GENERATOR };
   }
@@ -443,7 +464,7 @@ export class DrawingFileService {
   public async loadVersion(drawingKey: string, documentKey: string): Promise<DrawingDocument> {
     const version = await this.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, documentKey);
     if (!version?.url) throw new Error(`DrawingFileService.loadVersion: version ${documentKey} not found.`);
-    if (!this.isVersionOf(version, this.env.tenantId, drawingKey)) {
+    if (!this.isNativeVersionOf(version, this.env.tenantId, drawingKey) || !this.isStorageUrlOf(version.url, version.fullPath)) {
       throw new Error(`DrawingFileService.loadVersion: ${documentKey} is not a version of drawing ${drawingKey}.`);
     }
     const response = await fetch(version.url);
