@@ -1,5 +1,6 @@
 import { MatrixMessage } from '@okr/shared-models';
 import { isImageFileName } from './image.util';
+import { isVideoMessage } from './video.util';
 
 export interface ImageBatchGroup {
   kind: 'image-batch';
@@ -24,6 +25,19 @@ export function isImageMessage(msg: MatrixMessage): boolean {
   // produced `m.file` with `mimetype: ''`, which rendered as a document card instead of the
   // image it is. Reclassifying on read fixes the history without a migration.
   return isImageFileName(msg.body ?? '');
+}
+
+/** True for a video attached to the message itself (not a link to an album video) that can be shown. */
+export function isAttachedVideo(msg: MatrixMessage): boolean {
+  return (msg.type === 'm.video' || msg.type === 'm.file') && isVideoMessage(msg) && !!msg.mediaUrl;
+}
+
+/**
+ * The messages the full-screen viewer pages through, in timeline order: every image and every
+ * playable video. `isAlbumVideo` tells whether a text message shows an available album video.
+ */
+export function getGalleryMessages(messages: MatrixMessage[], isAlbumVideo: (msg: MatrixMessage) => boolean): MatrixMessage[] {
+  return messages.filter(m => !m.isRedacted && (isImageMessage(m) || isAttachedVideo(m) || isAlbumVideo(m)));
 }
 
 export function groupMessages(messages: MatrixMessage[]): MessageOrBatch[] {

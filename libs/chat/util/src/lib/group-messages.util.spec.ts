@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { groupMessages, isImageMessage, ImageBatchGroup } from './group-messages.util';
+import { getGalleryMessages, groupMessages, isImageMessage, ImageBatchGroup } from './group-messages.util';
 import { MatrixMessage } from '@okr/shared-models';
 
 let idSeq = 0;
@@ -124,5 +124,29 @@ describe('isImageMessage', () => {
 
   it('leaves text messages alone', () => {
     expect(isImageMessage(msg({ type: 'm.text', body: 'look at cat.png', content: { msgtype: 'm.text' } }))).toBe(false);
+  });
+});
+
+describe('getGalleryMessages', () => {
+  const none = () => false;
+
+  it('keeps images and attached videos in timeline order', () => {
+    const image = msg();
+    const video = msg({ type: 'm.video', body: 'clip.webm', content: {} });
+    const legacyVideo = msg({ type: 'm.file', body: 'clip.mov', content: { info: { mimetype: 'video/quicktime' } } });
+    const pdf = msg({ type: 'm.file', body: 'a.pdf', content: {} });
+    expect(getGalleryMessages([image, pdf, video, legacyVideo], none)).toEqual([image, video, legacyVideo]);
+  });
+
+  it('adds the text messages that show an album video, but no other text', () => {
+    const album = msg({ type: 'm.text', body: 'https://app/v/1', content: {}, mediaUrl: undefined });
+    const text = msg({ type: 'm.text', body: 'siehe clip.mp4', content: {}, mediaUrl: undefined });
+    expect(getGalleryMessages([text, album], m => m === album)).toEqual([album]);
+  });
+
+  it('leaves out deleted messages and videos that are not loaded', () => {
+    const deleted = msg({ isRedacted: true });
+    const unloaded = msg({ type: 'm.video', body: 'clip.mp4', content: {}, mediaUrl: undefined });
+    expect(getGalleryMessages([deleted, unloaded], none)).toEqual([]);
   });
 });

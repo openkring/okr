@@ -8,7 +8,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { addImgixParams, buildOverlayText, getImgixUrl, isSafeLinkTarget, toAbsoluteImageUrl, warn } from '@okr/shared-util-core';
 import { copyToClipboardWithConfirmation, downloadToBrowser } from '@okr/shared-util-angular';
 
-import { getGalleryKeyAction } from './gallery-key.util';
+import { listenForGalleryKeys } from './gallery-key.util';
 import { Header } from './header';
 import { ImgDirective } from './img.directive';
 import { PinchZoom } from './pinch-zoom';
@@ -303,6 +303,16 @@ export class ImageViewModal {
     return toAbsoluteImageUrl(url, this.imgixBaseUrl);
   });
 
+  constructor() {
+    listenForGalleryKeys({
+      isVideo: this.isVideo,
+      hasMultiple: this.hasMultiple,
+      next: () => this.next(),
+      prev: () => this.prev(),
+      player: () => this.player()?.nativeElement,
+    });
+  }
+
   private async loadVideo(image: ImageConfig): Promise<GalleryVideo> {
     const videos = this.videos();
     const failed = { error: videos?.labels.error ?? '' };
@@ -326,14 +336,6 @@ export class ImageViewModal {
   /** No await before the clipboard write: it has to start inside the click gesture. */
   protected async copyVideoLink(): Promise<void> {
     await copyToClipboardWithConfirmation(this.toastController, this.video.value()?.shareUrl ?? '', this.videos()?.labels.linkCopied ?? '');
-  }
-
-  private togglePlayback(): void {
-    const player = this.player()?.nativeElement;
-    if (!player) return;
-    // play() rejects when it is interrupted (e.g. by paging on); there is nothing to handle then
-    if (player.paused) player.play().catch(() => undefined);
-    else player.pause();
   }
 
   protected async download(): Promise<void> {
@@ -387,24 +389,5 @@ export class ImageViewModal {
   @HostListener('gesturechange', ['$event'])
   protected onGesture(event: Event): void {
     event.preventDefault();
-  }
-
-  @HostListener('document:keydown', ['$event'])
-  protected onKeydown(event: KeyboardEvent): void {
-    const action = getGalleryKeyAction(event, this.isVideo(), this.hasMultiple());
-    if (!action) return;
-    event.preventDefault();
-    if (action === 'next') this.next();
-    else if (action === 'prev') this.prev();
-    else if (!event.repeat) this.togglePlayback();
-  }
-
-  /**
-   * A focused native player toggles itself on the KEYUP of Space (Chrome), and a focused button is
-   * pressed by it: without this, Space would pause and resume at once.
-   */
-  @HostListener('document:keyup', ['$event'])
-  protected onKeyup(event: KeyboardEvent): void {
-    if (getGalleryKeyAction(event, this.isVideo(), this.hasMultiple()) === 'togglePlayback') event.preventDefault();
   }
 }

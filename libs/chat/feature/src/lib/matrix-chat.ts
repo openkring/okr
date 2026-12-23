@@ -5,7 +5,7 @@ import { IonCard, IonCardContent, IonHeader, IonToolbar, IonTitle, IonButtons, I
 import { captureMessage } from '@sentry/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { ImageLightboxModal, LightboxImage, showVideoView, Spinner } from '@okr/shared-ui';
+import { ImageLightboxModal, LightboxImage, Spinner } from '@okr/shared-ui';
 import { debugMessage, fileSizeUnit, fill, hasRole, hiddenGroupKey, isChatBlockedError, isHiddenGroupKey, isKioskOnly, warn } from '@okr/shared-util-core';
 import { AlertService, createActionSheetButton, createActionSheetOptions, downloadFile, isBrowser, isNativePlatform, navigateByUrl, saveFile } from '@okr/shared-util-angular';
 import { MatrixMessage, PersonModelName, RoleName } from '@okr/shared-models';
@@ -18,7 +18,7 @@ import { videoDocKeyOf, videoLink } from '@okr/content-document-util';
 import { CHAT_LOCATION_PICKER, MatrixMessageInput, MatrixMessageList, MatrixRoomList, MessageActionsSheet, PinBanner, PollDetailModal, ReactionDetailsModal, ReminderPicker } from '@okr/chat-ui';
 import { MatrixPollData } from '@okr/chat-data-access';
 import { buildMessageActionLabels, buildMessageActionsCtx } from './message-actions.feature';
-import { fileTransferCardOf, isFileReadable, isOversizeChatVideo, buildEditedPollAnswers, canEditPoll, parsePollContent, convertHeicToJpeg, groupRoomAliasLocalpart, shouldDeferAskRoom, isSupportedImageFile, isUploadTooLargeError, filterRoomsByName, resolveInitialRoomId, readBookmark, isTrustedBookmarkEntry, ChatBookmark, resolvePermalinkTarget, shouldSendReceipt, MessageDraft, UploadTooLargeError, availablePresets, reminderDueAt, ReminderPreset, getMessageActions, MessageActionId, verifiedForwardedNames } from '@okr/chat-util';
+import { fileTransferCardOf, getGalleryMessages, isAttachedVideo, isFileReadable, isOversizeChatVideo, buildEditedPollAnswers, canEditPoll, parsePollContent, convertHeicToJpeg, groupRoomAliasLocalpart, shouldDeferAskRoom, isSupportedImageFile, isUploadTooLargeError, filterRoomsByName, resolveInitialRoomId, readBookmark, isTrustedBookmarkEntry, ChatBookmark, resolvePermalinkTarget, shouldSendReceipt, MessageDraft, UploadTooLargeError, availablePresets, reminderDueAt, ReminderPreset, getMessageActions, MessageActionId, verifiedForwardedNames } from '@okr/chat-util';
 
 import { ModelSelectService } from '@okr/shared-feature';
 import { MatrixChatStore } from './matrix-chat.store';
@@ -532,7 +532,7 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                     [isNotesRoom]="store.isCurrentRoomNotes()"
                     [reminders]="reminderTimes()"
                     [failedMediaIds]="store.failedMediaIds()"
-                    (imageClicked)="onImageClicked($event)"
+                    (mediaClicked)="onMediaClicked($event, messages())"
                     (mediaRetry)="store.retryMedia($event)"
                     (reactionClicked)="onReactionClicked($event)"
                     (threadClicked)="onThreadClicked($event)"
@@ -542,7 +542,6 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                     (personSelected)="onPersonSelected($event)"
                     [videoCards]="videoCards()"
                     [videoUnavailableLabel]="store.i18n.video_unavailable()"
-                    (videoCardClicked)="onVideoCardClicked($event)"
                     [fileTransferCards]="store.fileTransferCards()"
                     (fileTransferOpened)="store.openTransferFile($event.transferKey, $event.event)"
                   />
@@ -677,7 +676,6 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                     [i18n]="store.i18n"
                     [videoCards]="videoCards()"
                     [videoUnavailableLabel]="store.i18n.video_unavailable()"
-                    (videoCardClicked)="onVideoCardClicked($event)"
                     [fileTransferCards]="store.fileTransferCards()"
                     (fileTransferOpened)="store.openTransferFile($event.transferKey, $event.event)"
                     (messageClicked)="onMessageClicked($event)"
@@ -687,7 +685,7 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                     [isNotesRoom]="store.isCurrentRoomNotes()"
                     [reminders]="reminderTimes()"
                     [failedMediaIds]="store.failedMediaIds()"
-                    (imageClicked)="onImageClicked($event)"
+                    (mediaClicked)="onMediaClicked($event, threadMessages())"
                     (mediaRetry)="store.retryMedia($event)"
                     (reactionClicked)="onReactionClicked($event)"
                     (threadClicked)="onThreadClicked($event)"
@@ -925,8 +923,7 @@ export class MatrixChat {
   private readonly visibleVideoKeys = computed(() => {
     const keys = new Set<string>();
     for (const m of [...this.messages(), ...this.threadMessages()]) {
-      if (m.type !== 'm.text' || m.isRedacted) continue;
-      const key = videoDocKeyOf(m.content, m.body ?? '', this.store.appStore.appLinkOrigins());
+      const key = this.albumVideoKeyOf(m);
       if (key) keys.add(key);
     }
     return [...keys].sort();
@@ -1527,25 +1524,70 @@ export class MatrixChat {
     void this.store.jumpToEvent(roomId, eventId);
   }
 
-  protected async onImageClicked(event: { message: MatrixMessage; group: MatrixMessage[] }): Promise<void> {
-    // The list shows a scaled preview of large photos; the lightbox opens on that preview at
-    // once and swaps in the original (also what "download" saves) as soon as it has arrived.
-    const images: LightboxImage[] = event.group.map(m => ({
-      mediaUrl: m.mediaUrl ?? '',
-      filename: m.body,
-      resolveFull: () => this.store.resolveOriginalMediaUrl(m),
-    }));
-    const initialIndex = event.group.indexOf(event.message);
+  /** Open an image or video full screen; the viewer pages through all of them in `messages` (chat or thread). */
+  protected async onMediaClicked(message: MatrixMessage, messages: MatrixMessage[]): Promise<void> {
+    const cards = this.videoCards();
+    const gallery = getGalleryMessages(messages, m => !!cards[this.albumVideoKeyOf(m) ?? '']?.available);
+    const initialIndex = gallery.findIndex(m => m.eventId === message.eventId);
+    if (initialIndex < 0) return;
+    const i18n = this.store.i18n;
     const modal = await this.modalController.create({
       component: ImageLightboxModal,
-      componentProps: { images, initialIndex, actionsLabel: this.store.i18n.sheet_section_message() },
+      componentProps: {
+        images: gallery.map(m => this.toLightboxImage(m)),
+        initialIndex,
+        actionsLabel: i18n.sheet_section_message(),
+        videoLabels: {
+          download: i18n.video_download(),
+          copyLink: i18n.video_copy_link(),
+          linkCopied: i18n.video_link_copied(),
+          error: i18n.video_error(),
+        },
+      },
       cssClass: 'modal-fullscreen',
     });
     await modal.present();
-    // «⋯» in the lightbox: the message sheet of the image that was shown
+    // «⋯» in the lightbox: the message sheet of the item that was shown
     const { data, role } = await modal.onDidDismiss<number>();
-    const shown = role === 'actions' && typeof data === 'number' ? event.group[data] : undefined;
+    const shown = role === 'actions' && typeof data === 'number' ? gallery[data] : undefined;
     if (shown) await this.onMessageClicked(shown);
+  }
+
+  private toLightboxImage(message: MatrixMessage): LightboxImage {
+    const docKey = this.albumVideoKeyOf(message);
+    if (docKey) {
+      return { mediaUrl: '', filename: this.store.i18n.video_card_title(), resolveVideo: () => this.resolveAlbumVideo(docKey) };
+    }
+    const mediaUrl = message.mediaUrl ?? '';
+    if (isAttachedVideo(message)) {
+      return { mediaUrl, filename: message.body, resolveVideo: async () => ({ playUrl: mediaUrl, downloadUrl: mediaUrl }) };
+    }
+    // The list shows a scaled preview of large photos; the lightbox opens on that preview at
+    // once and swaps in the original (also what "download" saves) as soon as it has arrived.
+    return { mediaUrl, filename: message.body, resolveFull: () => this.store.resolveOriginalMediaUrl(message) };
+  }
+
+  /** The album video a text message links to (spec 1.82 §8), if any. */
+  private albumVideoKeyOf(message: MatrixMessage): string | undefined {
+    if (message.type !== 'm.text' || message.isRedacted) return undefined;
+    return videoDocKeyOf(message.content, message.body ?? '', this.store.appStore.appLinkOrigins());
+  }
+
+  /** Fresh signed URLs each time an album video is shown. */
+  private async resolveAlbumVideo(docKey: string): ReturnType<NonNullable<LightboxImage['resolveVideo']>> {
+    let signed;
+    try {
+      signed = await this.videoUrls.forPlayback(docKey);
+    } catch (ex) {
+      warn(`MatrixChat: signing video ${docKey} for playback failed: ${ex}`);   // network / App Check failure
+    }
+    if (!signed) return { error: this.store.i18n.video_unavailable() };
+    return {
+      playUrl: signed.playback.url,
+      downloadUrl: signed.downloadUrl ?? '',
+      // The canonical link, not the signed URL: it outlives the signing window and re-checks access.
+      shareUrl: videoLink(this.store.appStore.appOrigin(), docKey),
+    };
   }
 
   /** Share/download a file attachment. Invoked from the message action sheet (chat.message.share). */
@@ -1720,31 +1762,6 @@ export class MatrixChat {
       console.error('Failed to send thread file:', error);
       this.reportSilentFailure('onThreadFileSent', error);
     }
-  }
-
-  /** Play an album video from its chat card: fresh signed URLs, then the shared player. */
-  protected async onVideoCardClicked(docKey: string): Promise<void> {
-    let signed;
-    try {
-      signed = await this.videoUrls.forPlayback(docKey);
-    } catch (ex) {
-      warn(`MatrixChat: signing video ${docKey} for playback failed: ${ex}`);
-      signed = undefined;   // network / App Check failure: same outcome for the member
-    }
-    if (!signed) {
-      await this.alertService.showToast(this.store.i18n.video_unavailable());
-      return;
-    }
-    const labels = {
-      title: this.store.i18n.video_card_title(),
-      download: this.store.i18n.video_download(),
-      error: this.store.i18n.video_error(),
-      copyLink: this.store.i18n.video_copy_link(),
-      linkCopied: this.store.i18n.video_link_copied(),
-    };
-    // The canonical link, not the signed URL: it outlives the signing window and re-checks access.
-    await showVideoView(this.modalController, { playUrl: signed.playback.url }, signed.downloadUrl ?? '', labels,
-      videoLink(this.store.appStore.appOrigin(), docKey));
   }
 
   // open the chat help modal (shortcuts + direct-vs-group explanation)

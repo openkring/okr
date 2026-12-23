@@ -1,10 +1,14 @@
-import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, linkedSignal, resource, signal, viewChild } from '@angular/core';
 import {
   IonButton, IonButtons, IonContent, IonHeader,
-  IonIcon, IonTitle, IonToolbar, ModalController
+  IonIcon, IonSpinner, IonTitle, IonToolbar, ModalController, ToastController
 } from '@ionic/angular';
-import { dismissOverlay, downloadFile } from '@okr/shared-util-angular';
+import { copyToClipboardWithConfirmation, dismissOverlay, downloadFile, downloadToBrowser } from '@okr/shared-util-angular';
+import { isSafeLinkTarget, warn } from '@okr/shared-util-core';
 import { SvgIconPipe } from '@okr/shared-pipes';
+
+import { listenForGalleryKeys } from './gallery-key.util';
+import type { GalleryVideo, GalleryVideos } from './image-view.modal';
 
 export interface LightboxImage {
   /** What to show right away — may be a scaled preview when `resolveFull` is given. */
@@ -15,13 +19,15 @@ export interface LightboxImage {
    * the original replaces `mediaUrl` on arrival and is what "download" saves.
    */
   resolveFull?: () => Promise<string>;
+  /** Makes this item a video, played in place: resolved each time it is shown. `mediaUrl` is unused then. */
+  resolveVideo?: () => Promise<Omit<GalleryVideo, 'storagePath'>>;
 }
 
 @Component({
   selector: 'okr-image-lightbox-modal',
   standalone: true,
   imports: [
-    IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent,
+    IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonContent, IonSpinner,
     SvgIconPipe
   ],
   styles: [`
@@ -37,20 +43,34 @@ export interface LightboxImage {
       padding: 16px;
       box-sizing: border-box;
     }
+    .lightbox-video {
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      padding-bottom: env(safe-area-inset-bottom);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lightbox-video video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .lightbox-video p { max-width: 32rem; padding: 1rem; color: #fff; text-align: center; }
     ion-title { color: #fff; font-size: 0.9rem; }
   `],
-  // Keyboard navigation: arrow keys and the literal < / > characters.
-  host: { '(document:keydown)': 'onKeydown($event)' },
   template: `
     <ion-header>
       <ion-toolbar color="dark">
-        @if (images().length > 1) {
-          <ion-buttons slot="start">
+        <ion-buttons slot="start">
+          @if (images().length > 1) {
             <ion-button (click)="prev()">
               <ion-icon slot="icon-only" src="{{'chevron-back' | svgIcon }}" />
             </ion-button>
-          </ion-buttons>
-        }
+          }
+          @if (video.value()?.shareUrl) {
+            <ion-button [attr.aria-label]="videoLabels()?.copyLink" (click)="copyVideoLink()">
+              <ion-icon slot="icon-only" src="{{'link' | svgIcon }}" />
+            </ion-button>
+          }
+        </ion-buttons>
         <ion-title>
           {{ currentImage().filename }}
           @if (images().length > 1) { ({{ currentIndex() + 1 }}/{{ images().length }}) }
@@ -61,7 +81,8 @@ export interface LightboxImage {
               <ion-icon slot="icon-only" src="{{'chevron-forward' | svgIcon }}" />
             </ion-button>
           }
-          <ion-button (click)="download()">
+          <!-- disabled, not hidden, while a video resolves: the buttons must not move while paging -->
+          <ion-button [disabled]="isVideo() && !video.value()?.downloadUrl" [attr.aria-label]="isVideo() ? videoLabels()?.download : null" (click)="download()">
             <ion-icon slot="icon-only" src="{{'download' | svgIcon }}" />
           </ion-button>
           @if (actionsLabel()) {
@@ -76,12 +97,27 @@ export interface LightboxImage {
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      <img class="lightbox-img" [class.lightbox-img--svg]="isSvg()" [src]="displayUrl()" [alt]="currentImage().filename" />
+      @if (isVideo()) {
+        <div class="lightbox-video">
+          @if (video.value(); as current) {
+            @if (current.playUrl && !playbackFailed()) {
+              <video #player [src]="current.playUrl" controls autoplay playsinline (error)="playbackFailed.set(true)"></video>
+            } @else {
+              <p>{{ current.error || videoLabels()?.error }}</p>
+            }
+          } @else {
+            <ion-spinner name="dots" color="light" />
+          }
+        </div>
+      } @else {
+        <img class="lightbox-img" [class.lightbox-img--svg]="isSvg()" [src]="displayUrl()" [alt]="currentImage().filename" />
+      }
     </ion-content>
   `
 })
 export class ImageLightboxModal {
   private readonly modalController = inject(ModalController);
+  private readonly toastController = inject(ToastController);
 
   images = input.required<LightboxImage[]>();
   initialIndex = input.required<number>();
@@ -90,6 +126,8 @@ export class ImageLightboxModal {
    * and the index of the shown image, so the caller can open its actions (e.g. the chat sheet).
    */
   actionsLabel = input('');
+  /** Required when `images` contains videos. */
+  videoLabels = input<GalleryVideos['labels'] | undefined>();
 
   protected currentIndex = linkedSignal(() => this.initialIndex());
   protected currentImage = computed(() => this.images()[this.currentIndex()]);
@@ -99,8 +137,40 @@ export class ImageLightboxModal {
   private readonly pendingFull = new Map<number, Promise<string>>();
   protected displayUrl = computed(() => this.fullUrls().get(this.currentIndex()) || this.currentImage().mediaUrl);
 
+  protected readonly isVideo = computed(() => !!this.currentImage().resolveVideo);
+  private readonly player = viewChild<ElementRef<HTMLVideoElement>>('player');
+  /** The browser could not play the shown video (codec, network); reset when another one is shown. */
+  protected readonly playbackFailed = linkedSignal({ source: () => this.currentIndex(), computation: () => false });
+  /** The shown video; undefined while it resolves. Never rejects: a failure is a value with `error`. */
+  protected readonly video = resource({
+    params: () => this.isVideo() ? this.currentImage() : undefined,
+    loader: ({ params }) => this.loadVideo(params),
+  });
+
   constructor() {
+    listenForGalleryKeys({
+      isVideo: this.isVideo,
+      hasMultiple: () => this.images().length > 1,
+      next: () => this.next(),
+      prev: () => this.prev(),
+      player: () => this.player()?.nativeElement,
+    });
     effect(() => { void this.loadFull(this.currentIndex()); });
+  }
+
+  private async loadVideo(item: LightboxImage): Promise<GalleryVideo> {
+    const failed = { error: this.videoLabels()?.error ?? '' };
+    try {
+      return await item.resolveVideo?.() ?? failed;
+    } catch (ex) {
+      warn(`ImageLightboxModal: resolving a video failed: ${ex}`);
+      return failed;
+    }
+  }
+
+  /** No await before the clipboard write: it has to start inside the click gesture. */
+  protected async copyVideoLink(): Promise<void> {
+    await copyToClipboardWithConfirmation(this.toastController, this.video.value()?.shareUrl ?? '', this.videoLabels()?.linkCopied ?? '');
   }
 
   /** Resolve the original of image `index` once; later calls share the same promise. */
@@ -140,28 +210,19 @@ export class ImageLightboxModal {
   }
 
   /**
-   * ← / → and < / > browse the images. `<` and `>` are matched as characters, so they work
-   * whichever key produces them (on the Swiss layout both share one key, `>` with Shift).
-   */
-  protected onKeydown(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === 'ArrowLeft' || event.key === '<') {
-      event.preventDefault();
-      this.prev();
-    } else if (event.key === 'ArrowRight' || event.key === '>') {
-      event.preventDefault();
-      this.next();
-    }
-  }
-
-  /**
    * The url is usually a `blob:` (chat media), which Browser.open cannot show on iOS/Android
    * native — the tap did nothing there. downloadFile picks the share sheet on native and mobile
-   * web and a real file save on desktop.
+   * web and a real file save on desktop. A video behind an https url (album) is streamed by the
+   * browser instead: it can be too large to hold in memory.
    */
   protected async download(): Promise<void> {
     const index = this.currentIndex();
-    const url = await this.loadFull(index);
+    const videoUrl = this.isVideo() ? this.video.value()?.downloadUrl ?? '' : undefined;
+    if (videoUrl !== undefined && !videoUrl.startsWith('blob:')) {
+      if (videoUrl && isSafeLinkTarget(videoUrl)) await downloadToBrowser(this.toastController, videoUrl);
+      return;
+    }
+    const url = videoUrl ?? await this.loadFull(index);
     if (!url) return;
     try {
       await downloadFile(url, this.images()[index]?.filename);

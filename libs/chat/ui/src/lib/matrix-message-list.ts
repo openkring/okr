@@ -631,7 +631,7 @@ const MENTION_AVATAR_SIZE = 36;
                             [alt]="msg.body"
                             class="image-batch-thumb"
                             (error)="onImageError(msg.eventId)"
-                            (click)="imageClicked.emit({ message: msg, group: item.messages }); $event.stopPropagation()"
+                            (click)="mediaClicked.emit(msg); $event.stopPropagation()"
                           />
                         } @else if (failedMediaIds().has(msg.eventId) || brokenImages().has(msg.eventId)) {
                           <button type="button" class="image-batch-thumb image-broken" [title]="msg.body"
@@ -746,7 +746,7 @@ const MENTION_AVATAR_SIZE = 36;
                                 [loading]="card?.loading ?? true"
                                 [title]="i18n().video_card_title()"
                                 [unavailableLabel]="videoUnavailableLabel()"
-                                (clicked)="videoCardClicked.emit(videoKey)"
+                                (clicked)="mediaClicked.emit(item)"
                               />
                               @if (!isCanonicalVideoBody(item, videoKey)) {
                                 <!-- A field-carrying message with any other body: show the text too,
@@ -961,15 +961,14 @@ export class MatrixMessageList {
    * person list) instead of the tap doing nothing.
    */
   personSelected = output<{ localpart: string; message: MatrixMessage }>();
-  imageClicked = output<{ message: MatrixMessage; group: MatrixMessage[] }>();
+  /** An image or an album video was tapped: open it in the full-screen viewer. */
+  public readonly mediaClicked = output<MatrixMessage>();
   /** A tap on a failed image tile: download it again. */
   mediaRetry = output<string>();
   reactionClicked = output<{messageId: string, emoji: string}>();
   threadClicked = output<string>();
   pollVoteClicked = output<{ pollEventId: string; answerIds: string[] }>();
   loadOlder = output<void>();
-  /** A tap on an album video card: the docKey to play. */
-  public readonly videoCardClicked = output<string>();
   /** A file button on a transfer card. Emitted synchronously inside the tap (a tab must open in the gesture). */
   public readonly fileTransferOpened = output<{ transferKey: string; event: FileTransferOpenEvent }>();
   public readonly bookmarkClicked = output<ChatBookmark>();
