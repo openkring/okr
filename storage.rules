@@ -157,12 +157,22 @@ service firebase.storage {
     // request never reaches them, so reading `resource` there is safe (see the note on `list` above).
     match /tenant/{tenantId}/{sub}/{path=**} {
       allow read:   if inTenant(tenantId) && sub != 'private';
-      allow create: if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
-      allow update: if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && (!isDrawingImage(sub, resource.name) || isPrivileged()) && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
-      allow delete: if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && (!isDrawingImage(sub, resource.name) || isPrivileged())) && writesOpen();
+      allow create: if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && drawingVersionOk(sub) && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
+      allow update: if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && (!isDrawingImage(sub, resource.name) || isPrivileged()) && drawingVersionOk(sub) && sizeOk() && contentTypeOk() && uploaderOk()) && writesOpen();
+      allow delete: if (inTenant(tenantId) && sub != 'private' && (sub != 'responsibility' || isPrivileged()) && (sub != 'app' || hasRole('admin')) && (!isDrawingImage(sub, resource.name) || isPrivileged()) && drawingVersionOk(sub)) && writesOpen();
     }
     function isDrawingImage(sub, name) {
       return sub == 'document' && name.matches('tenant/[^/]+/document/drawing-image-[^/]*');
+    }
+    // Drawing version files (`document/<drawingKey>-<save time>.svg|png|okrdraw.json`, spec 1.239 §6) are what a
+    // drawing shows; the folder is open to members, so without this any member could replace them and bypass the
+    // drawing's editRoleNeeded. Only their uploader (a failed save removes its own files) or a privileged user may
+    // replace or remove one; the weekly cleanup runs on the Admin SDK. Also on create when the file exists
+    // (`resource != null`): the emulator checks an overwrite as create.
+    function drawingVersionOk(sub) {
+      return resource == null || !(sub == 'document' && resource.name.matches('tenant/[^/]+/document/[A-Za-z0-9]{20}-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9-]+Z[.](svg|png|okrdraw[.]json)'))
+        || isPrivileged()
+        || (resource.metadata != null && resource.metadata.get('uploadedBy', '') == request.auth.uid);
     }
 
     // ---- album video uploads: the one place the 25 MB cap is lifted ----
