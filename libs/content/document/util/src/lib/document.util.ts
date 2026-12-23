@@ -1,5 +1,5 @@
-import { DOCUMENT_DIR, DocumentModel, IMAGE_CONFIG_SHAPE, ImageConfig, UserModel } from '@okr/shared-models';
-import { addIndexElement, getFileHash, getFullName, getTodayStr, resolveMimeType, warn } from '@okr/shared-util-core';
+import { DOCUMENT_DIR, DocumentModel, IMAGE_CONFIG_SHAPE, ImageConfig, ImageType, UserModel } from '@okr/shared-models';
+import { addIndexElement, fileName, getFileHash, getFullName, getTodayStr, resolveMimeType, warn } from '@okr/shared-util-core';
 
 
 /* ---------------------- Helpers -------------------------*/
@@ -134,12 +134,13 @@ export function mimeMatches(mimeType: string | undefined, filter: MimeClass[]): 
 /**
  * Map a document to the ImageConfig the full-screen viewer renders.
  * `url` is the STORAGE PATH (fullPath), not the download url: the imgix pipes and overlay params
- * the viewer applies are built from the path.
+ * the viewer applies are built from the path. A video is typed as one, so the viewer plays it.
  */
 export function toGalleryImage(document: DocumentModel): ImageConfig {
   return {
     ...IMAGE_CONFIG_SHAPE,
-    label: document.title,
+    type: document.mimeType?.startsWith('video/') ? ImageType.Video : ImageType.Image,
+    label: document.title || fileName(document.fullPath),
     url: document.fullPath,
     altText: document.altText,
     documentKey: document.okey

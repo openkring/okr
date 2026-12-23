@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DocumentModel, IMAGE_CONFIG_SHAPE } from '@okr/shared-models';
+import { DocumentModel, IMAGE_CONFIG_SHAPE, ImageType } from '@okr/shared-models';
 
 import { getMimeClass, mimeMatches, parseMimeFilter, toGalleryImage } from './document.util';
 
@@ -79,5 +79,11 @@ describe('toGalleryImage', () => {
       altText: 'boats',
       documentKey: 'doc1'
     });
+  });
+
+  it('types a video as one and names an untitled file by its file name', () => {
+    const doc = { okey: 'doc2', title: '', mimeType: 'video/mp4', fullPath: 'tenant/p13/2024/start.mp4' } as DocumentModel;
+    expect(toGalleryImage(doc)).toMatchObject({ type: ImageType.Video, label: 'start.mp4', documentKey: 'doc2' });
+    expect(toGalleryImage({ ...doc, mimeType: 'image/jpeg' } as DocumentModel).type).toBe(ImageType.Image);
   });
 });

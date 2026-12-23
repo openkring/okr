@@ -91,8 +91,8 @@ export async function showImageSlider(modalController: ModalController, images: 
   await modal.onWillDismiss();
 }
 
-// Open the full-screen viewer for one video on its own (chat card, video section, file list). An
-// album pages through its videos and images together instead: openImageGallery with `videos`.
+// Open the full-screen viewer for one video on its own (chat card, video section, learning room).
+// The album and the file list page through videos and images together instead: openImageGallery with `videos`.
 // `shareUrl` (private videos, spec 1.82): the canonical /video/<docKey> link; set → copy-link button.
 export async function showVideoView(
   modalController: ModalController,

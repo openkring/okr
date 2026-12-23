@@ -10,7 +10,7 @@ import { DEFAULT_DOCUMENT_ROOT_ROLE, DocumentModel, FolderModel, IMAGE_STYLE_SHA
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { EmptyList, ListFilter, openImageGallery, showPdfView, showVideoView, Spinner } from '@okr/shared-ui';
+import { EmptyList, GalleryVideo, ListFilter, openImageGallery, showPdfView, Spinner } from '@okr/shared-ui';
 import { AppNavigationService, confirm, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, navigateByUrl, persistedSignal, notify, showToast } from '@okr/shared-util-angular';
 import { TranslatePipe } from '@okr/shared-i18n';
 import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
@@ -885,61 +885,55 @@ export class DocumentList {
   }
 
   /**
-   * Read-only tap on a file (spec 1.189): open it in a viewer inside the app — an image in the gallery
-   * overlay (prev/next across the sibling images), a PDF in the PDF viewer, a video in the full-screen
-   * player (as the album plays it). Other files (office, archives, …) have no in-app viewer and open in
-   * the browser as before.
+   * Read-only tap on a file (spec 1.189): open it in a viewer inside the app — an image or a video in the
+   * gallery overlay (prev/next across the images and videos of the list), a PDF in the PDF viewer. Other
+   * files (office, archives, …) have no in-app viewer and open in the browser as before.
    */
   private async openViewer(document: DocumentModel): Promise<void> {
     // spec 1.237 §5: the offline copy first; false = no copy and online, take the online path
     if (this.offlineEnabled() && await this.store.openOffline(document)) return;
     const mime = document.mimeType ?? '';
-    if (mime.startsWith('image/')) {
-      await openImageGallery(this.modalController, this.galleryImages(), toGalleryImage(document), IMAGE_STYLE_SHAPE);
+    if (isGalleryDocument(document)) {
+      await openImageGallery(this.modalController, this.galleryItems(), toGalleryImage(document), IMAGE_STYLE_SHAPE, undefined, {
+        resolve: (video) => this.resolveVideo(video),
+        labels: {
+          download: this.store.i18n.download(),
+          copyLink: this.store.i18n.folder_link(),
+          linkCopied: this.store.i18n.viewer_link_copied(),
+          error: this.store.i18n.viewer_video_error(),
+        }
+      });
     } else if (mime === 'application/pdf' && document.url) {
       await showPdfView(this.modalController, document.url, {
         title: document.title || fileName(document.fullPath), open: this.store.i18n.viewer_open(), download: this.store.i18n.download(),
         notFramed: this.store.i18n.viewer_not_framed(),
       });
-    } else if (mime.startsWith('video/')) {
-      await this.openVideo(document);
     } else {
       await this.store.preview(document, false);
     }
   }
 
-  /** The album's video path: a private video plays from a signed URL, a legacy one from its mp4 rendering. */
-  private async openVideo(document: DocumentModel): Promise<void> {
-    const labels = {
-      title: document.title || fileName(document.fullPath),
-      download: this.store.i18n.download(),
-      error: this.store.i18n.viewer_video_error(),
-      copyLink: this.store.i18n.folder_link(),
-      linkCopied: this.store.i18n.viewer_link_copied(),
-    };
+  /** How the viewer plays a video, as in the album: a private one from a signed URL, a legacy one from its mp4 rendering. */
+  private async resolveVideo(video: ImageConfig): Promise<GalleryVideo> {
+    const document = this.sortedDocuments().find((doc) => doc.okey === video.documentKey);
+    if (!document) return { error: this.store.i18n.viewer_video_unavailable() };
     if (isPrivateVideo(document)) {
       const signed = await this.videoUrls.forPlayback(document.okey).catch(() => undefined);
-      if (!signed) {
-        await showToast(this.toastController, this.store.i18n.viewer_video_unavailable());
-        return;
-      }
+      if (!signed) return { error: this.store.i18n.viewer_video_unavailable() };
       // the canonical link, not the signed URL: it outlives the signing window and re-checks access
-      await showVideoView(this.modalController, { playUrl: signed.playback.url }, signed.downloadUrl ?? '', labels,
-        videoLink(this.store.appStore.appOrigin(), document.okey));
-      return;
+      return {
+        playUrl: signed.playback.url,
+        downloadUrl: signed.downloadUrl ?? '',
+        shareUrl: videoLink(this.store.appStore.appOrigin(), document.okey)
+      };
     }
-    if (!hasRendering(document, 'mp4')) {
-      await showToast(this.toastController, this.store.i18n.viewer_video_pending());
-      return;
-    }
-    await showVideoView(this.modalController, { storagePath: resolveRendering(document, 'mp4') }, document.url, labels);
+    if (!hasRendering(document, 'mp4')) return { error: this.store.i18n.viewer_video_pending() };
+    return { storagePath: resolveRendering(document, 'mp4'), downloadUrl: document.url };
   }
 
-  /** Every image of the current (filtered) list, in display order — the viewer's prev/next range. */
-  private galleryImages(): ImageConfig[] {
-    return this.sortedDocuments()
-      .filter((doc) => doc.mimeType.startsWith('image/'))
-      .map(toGalleryImage);
+  /** Every image and video of the current (filtered) list, in display order — the viewer's prev/next range. */
+  private galleryItems(): ImageConfig[] {
+    return this.sortedDocuments().filter(isGalleryDocument).map(toGalleryImage);
   }
 
   /**
@@ -1173,5 +1167,8 @@ export class DocumentList {
   }
 }
 
-
-
+/** What the full-screen viewer pages through. */
+function isGalleryDocument(document: DocumentModel): boolean {
+  const mime = document.mimeType ?? '';
+  return mime.startsWith('image/') || mime.startsWith('video/');
+}
