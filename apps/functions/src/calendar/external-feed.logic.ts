@@ -61,8 +61,16 @@ export const MAX_FEED_ITERATIONS = 300_000;
 export const MAX_PARSE_MILLIS = 5_000;
 /** Raw DESCRIPTION read at most; HTML is converted from this prefix only. */
 const RAW_DESCRIPTION_LENGTH = 4 * DESCRIPTION_LENGTH;
-/** Sub-daily frequencies are never a club calendar and would explode the expansion: the event is skipped. */
-const SKIPPED_FREQUENCIES = new Set(['SECONDLY', 'MINUTELY', 'HOURLY']);
+/** Allowlist: sub-daily frequencies are never a club calendar and would explode the expansion. */
+const EXPANDED_FREQUENCIES = new Set(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']);
+/** Larger intervals are typos or traps; 1000 weeks is already ~19 years. */
+const MAX_INTERVAL = 1000;
+/** Parts a DAILY or WEEKLY rule may not carry: each lets ical.js search without end inside one next(). */
+const DAY_RULE_FORBIDDEN_PARTS: readonly RecurPart[] = ['BYWEEKNO', 'BYYEARDAY', 'BYSETPOS', 'BYHOUR', 'BYMINUTE', 'BYSECOND'];
+/** The only parts a VTIMEZONE STANDARD/DAYLIGHT rule may carry (besides FREQ=YEARLY, INTERVAL=1, COUNT/UNTIL/WKST). */
+const TIMEZONE_RULE_PARTS = new Set<string>(['BYMONTH', 'BYDAY', 'BYMONTHDAY']);
+/** ical.js weekDay numbering: SUNDAY = 1. */
+const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 /** Longest month (Feb counted as 29) — a BYMONTHDAY beyond it in every BYMONTH month matches no date. */
 const MAX_MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const OKEY_LENGTH = 20;
@@ -172,32 +180,89 @@ export function parseFeed(ics: string, window: { from: string; to: string }, cal
   return { drafts: [...drafts.values()], skipped, truncated };
 }
 
+type IcalRecur = InstanceType<typeof ICAL.Recur>;
+type RecurPart = keyof IcalRecur['parts'];
+
 /**
- * false for rules this import does not expand: sub-daily frequencies, and BYMONTH/BYMONTHDAY combinations
- * no date satisfies (e.g. 30 February). ical.js searches the latter forever inside ONE `next()` call, where
- * no budget check can interrupt it, so they must be refused before the iterator is built.
+ * false when an RRULE or EXRULE of the event is outside the allowlist. ical.js searches some rules forever
+ * inside ONE `next()` call (30 February, `DAILY;INTERVAL=7;BYDAY=TU` from a Monday, `DAILY;BYDAY=1MO`),
+ * where no budget check can interrupt it — so they are refused before the iterator is built.
+ * `parseFeedIsolated` is the hard backstop for whatever this misses.
  */
 function isExpandable(vevent: IcalComponent): boolean {
-  for (const prop of vevent.getAllProperties('rrule')) {
-    const rule = prop.getFirstValue() as InstanceType<typeof ICAL.Recur>;
-    if (SKIPPED_FREQUENCIES.has(rule.freq)) return false;
-    const monthDays = numbers(rule.parts['BYMONTHDAY']);
-    if (monthDays.length === 0) continue;
-    const months = numbers(rule.parts['BYMONTH']);
-    const maxDays = (months.length ? months : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).map(m => MAX_MONTH_DAYS[m - 1] ?? 0);
-    if (!monthDays.some(d => maxDays.some(max => d !== 0 && Math.abs(d) <= max))) return false;
+  const dtstart = vevent.getFirstPropertyValue('dtstart') as IcalTime | null;
+  return [...vevent.getAllProperties('rrule'), ...vevent.getAllProperties('exrule')].every(prop => isExpandableRule(prop.getFirstValue() as IcalRecur, dtstart));
+}
+
+function isExpandableRule(rule: IcalRecur, dtstart: IcalTime | null): boolean {
+  if (!EXPANDED_FREQUENCIES.has(rule.freq)) return false;
+  const interval = rule.interval ?? 1;
+  if (!Number.isInteger(interval) || interval < 1 || interval > MAX_INTERVAL) return false;
+  const byDay = strings(rule.parts['BYDAY']);
+  if (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') {
+    if (DAY_RULE_FORBIDDEN_PARTS.some(part => strings(rule.parts[part]).length > 0)) return false;
+    if (byDay.some(day => /^[+-]?\d/.test(day))) return false; // an ordinal («1MO») only means something per month/year
   }
-  return true;
+  // every 7th day is always the same weekday: a BYDAY without DTSTART's weekday matches nothing
+  if (rule.freq === 'DAILY' && interval % 7 === 0 && byDay.length > 0 && dtstart && !byDay.includes(WEEKDAYS[dtstart.dayOfWeek() - 1])) return false;
+  return monthDaysSatisfiable(rule);
+}
+
+/** false when no month of BYMONTH (all when absent) has any of the BYMONTHDAY days (30 February). */
+function monthDaysSatisfiable(rule: IcalRecur): boolean {
+  const monthDays = numbers(rule.parts['BYMONTHDAY']);
+  if (monthDays.length === 0) return true;
+  const months = numbers(rule.parts['BYMONTH']);
+  const maxDays = (months.length ? months : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).map(m => MAX_MONTH_DAYS[m - 1] ?? 0);
+  return monthDays.some(d => maxDays.some(max => d !== 0 && Math.abs(d) <= max));
+}
+
+/**
+ * A VTIMEZONE's STANDARD/DAYLIGHT rules are expanded by ical.js too, on every time conversion. Only the
+ * shape real zones use passes: FREQ=YEARLY, INTERVAL=1, BYMONTH plus BYDAY or BYMONTHDAY, nothing else.
+ */
+function isPlainTimezone(vtimezone: IcalComponent): boolean {
+  return vtimezone.getAllSubcomponents().every(part =>
+    part.getAllProperties('rrule').every(prop => {
+      const rule = prop.getFirstValue() as IcalRecur;
+      const keys = (Object.keys(rule.parts) as RecurPart[]).filter(key => strings(rule.parts[key]).length > 0);
+      return (
+        rule.freq === 'YEARLY' &&
+        (rule.interval ?? 1) === 1 &&
+        keys.every(key => TIMEZONE_RULE_PARTS.has(key)) &&
+        keys.includes('BYMONTH') &&
+        (keys.includes('BYDAY') || keys.includes('BYMONTHDAY')) &&
+        monthDaysSatisfiable(rule)
+      );
+    }),
+  );
 }
 
 function numbers(value: unknown): number[] {
   return (Array.isArray(value) ? value : value == null ? [] : [value]).map(Number).filter(Number.isFinite);
 }
 
+function strings(value: unknown): string[] {
+  return (Array.isArray(value) ? value : value == null ? [] : [value]).map(String);
+}
+
 function readCalendars(ics: string): IcalComponent[] {
   const jcal = ICAL.parse(ics) as unknown[];
   const roots = Array.isArray(jcal[0]) ? (jcal as unknown[][]) : [jcal];
-  return roots.map(root => new ICAL.Component(root as unknown[]));
+  return roots.map(root => {
+    const calendar = new ICAL.Component(root as unknown[]);
+    // a VTIMEZONE outside the allowlist is dropped: its TZID then reads as Zurich wall clock (unknown TZID)
+    for (const vtimezone of calendar.getAllSubcomponents('vtimezone')) {
+      let plain = false;
+      try {
+        plain = isPlainTimezone(vtimezone);
+      } catch {
+        plain = false;
+      }
+      if (!plain) calendar.removeSubcomponent(vtimezone);
+    }
+    return calendar;
+  });
 }
 
 type TextFields = Pick<ExternalDraft, 'name' | 'description' | 'locations' | 'url' | 'state'>;
@@ -284,19 +349,31 @@ function plainText(value: string): string {
 function htmlToPlainText(html: string): string {
   let out = '';
   let skipDepth = 0;
+  const links: { href: string; start: number }[] = [];
   const parser = new Parser(
     {
-      onopentag(name) {
+      onopentag(name, attribs) {
         if (SKIPPED_TAGS.has(name)) skipDepth++;
+        else if (skipDepth > 0) return;
         else if (name === 'br') out += '\n';
         else if (name === 'li') out += '- ';
+        else if (name === 'img') out += (attribs['alt'] ?? '').trim();
+        else if (name === 'a') links.push({ href: (attribs['href'] ?? '').trim(), start: out.length });
       },
       ontext(data) {
         if (skipDepth === 0) out += data;
       },
       onclosetag(name) {
         if (SKIPPED_TAGS.has(name)) skipDepth = Math.max(0, skipDepth - 1);
-        else if (LINE_TAGS.has(name)) out += '\n';
+        else if (skipDepth > 0) return;
+        else if (name === 'a') {
+          // like email/html-to-text: «label (href)», the bare href when label and target agree or there is no label
+          const link = links.pop();
+          if (!link?.href) return;
+          const label = out.slice(link.start).trim();
+          if (!label) out += link.href;
+          else if (label !== link.href) out += ` (${link.href})`;
+        } else if (LINE_TAGS.has(name)) out += '\n';
         else if (BLOCK_TAGS.has(name)) out += '\n\n';
       },
     },

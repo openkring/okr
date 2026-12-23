@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DESCRIPTION_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 
+import { parseFeedIsolated } from './external-feed.isolated';
 import { ExternalDraft, externalOkey, MAX_EXTERNAL_DRAFTS, parseFeed } from './external-feed.logic';
 
 const WINDOW = { from: '20270101', to: '20281231' };
@@ -360,6 +361,75 @@ describe('parseFeed — expansion limits (fix round 1)', () => {
     const d = single(['UID:a', 'DTSTART:20270115T180000', `DESCRIPTION:<p>a${' '.repeat(DESCRIPTION_LENGTH * 4)}b</p>`]);
     expect(d.description.startsWith('a')).toBe(true);
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+/** Under a hard limit, so a rule that still hangs fails the test instead of the run (fix round 2). */
+async function isolated(lines: string[], extra: string[] = []) {
+  const result = await parseFeedIsolated(feed([...extra, vevent(lines)]), WINDOW, CAL, 3000);
+  expect(result.timedOut).toBe(false);
+  return result;
+}
+
+// 2027-01-04 is a Monday
+describe('parseFeed — RRULE allowlist (fix round 2)', () => {
+  it.each([
+    'FREQ=DAILY;INTERVAL=7;BYDAY=TU',
+    'FREQ=DAILY;INTERVAL=14;BYDAY=TU,WE',
+    'FREQ=DAILY;BYDAY=1MO',
+    'FREQ=WEEKLY;BYDAY=2TU',
+    'FREQ=DAILY;BYWEEKNO=1',
+    'FREQ=DAILY;BYSETPOS=1;BYDAY=MO,TU',
+    'FREQ=WEEKLY;BYSETPOS=1;BYDAY=MO,TU',
+    'FREQ=DAILY;BYHOUR=8',
+    'FREQ=WEEKLY;BYMINUTE=0',
+    'FREQ=DAILY;BYSECOND=0',
+    'FREQ=WEEKLY;INTERVAL=1001',
+  ])('skips %s', async rule => {
+    const result = await isolated(['UID:r', 'DTSTART;TZID=Europe/Zurich:20270104T180000', `RRULE:${rule}`]);
+    expect(result.skipped).toBe(1);
+    expect(result.drafts).toHaveLength(0);
+  });
+
+  it.each([
+    ['FREQ=DAILY;INTERVAL=7;BYDAY=MO', 4],
+    ['FREQ=DAILY;INTERVAL=2;BYDAY=TU', 4],
+    ['FREQ=WEEKLY;INTERVAL=1000', 1],
+    // ical.js normalises INTERVAL <= 0 to 1 while parsing, so it can only ever be a plain daily rule
+    ['FREQ=DAILY;INTERVAL=0', 4],
+    ['FREQ=MONTHLY;BYDAY=1MO', 4],
+    ['FREQ=YEARLY;BYMONTH=1;BYDAY=-1MO', 4],
+  ])('still imports %s', async (rule, count) => {
+    const result = await isolated(['UID:r', 'DTSTART;TZID=Europe/Zurich:20270104T180000', `RRULE:${rule};COUNT=${count}`]);
+    expect(result.skipped).toBe(0);
+    expect(result.drafts.length).toBeGreaterThan(0);
+  });
+});
+
+function vtimezone(tzid: string, rule: string): string {
+  return ['BEGIN:VTIMEZONE', `TZID:${tzid}`, 'BEGIN:STANDARD', 'TZOFFSETFROM:+0500', 'TZOFFSETTO:+0500', 'DTSTART:19701025T030000', `RRULE:${rule}`, 'END:STANDARD', 'END:VTIMEZONE'].join('\r\n');
+}
+
+describe('parseFeed — VTIMEZONE rules (fix round 2)', () => {
+  it('uses a VTIMEZONE whose rule is a plain yearly rule', async () => {
+    const result = await isolated(['UID:t', 'DTSTART;TZID=Test/Plus5:20270115T180000'], [vtimezone('Test/Plus5', 'FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU')]);
+    expect(result.drafts[0].startTime).toBe('14:00'); // 18:00 at +05 = 13:00 UTC = 14:00 CET
+  });
+
+  it.each(['FREQ=DAILY', 'FREQ=YEARLY;INTERVAL=2;BYMONTH=10;BYDAY=-1SU', 'FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;BYSETPOS=1', 'FREQ=YEARLY;BYDAY=-1SU', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30'])(
+    'drops a VTIMEZONE with rule %s and reads its times as Zurich wall clock',
+    async rule => {
+      const result = await isolated(['UID:t', 'DTSTART;TZID=Test/Bad:20270115T180000'], [vtimezone('Test/Bad', rule)]);
+      expect(result.skipped).toBe(0);
+      expect(result.drafts[0].startTime).toBe('18:00');
+    },
+  );
+});
+
+describe('parseFeed — HTML links (fix round 2)', () => {
+  it('keeps link targets and image alt text', () => {
+    const d = single(['UID:a', 'DTSTART:20270115T180000', 'DESCRIPTION:<p>Infos <a href="https://example.com/x">hier</a> und <a href="https://example.com/y">https://example.com/y</a> <img alt="Plan" src="p.png"></p>']);
+    expect(d.description).toBe('Infos hier (https://example.com/x) und https://example.com/y Plan');
   });
 });
 
