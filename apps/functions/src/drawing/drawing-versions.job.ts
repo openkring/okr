@@ -5,11 +5,15 @@
 // chain with the pure `selectVersionsToKeep` (ruling R8): it deletes the files and documents of the thinned versions
 // and relinks the next kept version past them, so the chain stays continuous.
 //
-// Safety, in this order: a drawing whose chain is uncertain (missing link, cycle, a link that is no version of this
-// drawing, an unreadable file, an invalid time) is skipped and logged, never partly thinned. The current version (the
+// Safety: every field of a drawing and its version documents is client-written, so nothing read from them names a file
+// to delete. Delete (and read) paths are COMPUTED by the util path helpers from three validated values: the drawing's
+// key (a Firestore auto-id), its one owning tenant, and each version's save time (strict ISO). A drawing whose chain is
+// uncertain (missing link, cycle, a link that is no version of this drawing, a version of another tenant, an
+// unreadable or oversized file, an invalid time) is skipped and logged, never partly thinned. The current version (the
 // one the drawing points at) is always kept, as are versions restored from and the versions that restored them. The
 // relink is written BEFORE anything is deleted: a crash midway leaves orphan documents or files, never a dangling link.
-// Only files under the drawing's own version prefix are deleted — pictures (`drawing-image-*`) are shared and stay.
+// A thinned version's files are kept when a kept version or the current save time computes the same paths.
+// The run has a time budget; a drawing that reaches it is given up before anything is written.
 // Kept apart from Angular and Fabric: the util lib is pure.
 import { logger } from 'firebase-functions/v2';
 import { FieldPath, getFirestore, type Firestore } from 'firebase-admin/firestore';
@@ -17,7 +21,7 @@ import { getStorage } from 'firebase-admin/storage';
 
 import { DocumentCollection, DrawingCollection } from '@okr/shared-models';
 import {
-  DRAWING_IMAGE_PREFIX, drawingVersionBasePath, drawingVersionPathPrefix, selectVersionsToKeep, type DrawingVersionInfo,
+  DRAWING_FILE_EXTENSION, drawingVersionBasePath, selectVersionsToKeep, type DrawingVersionInfo,
 } from '@okr/instruments-vectordraw-util';
 
 /** Drawings looked at per run (spec §10); the rest wait for the next Sunday. */
@@ -29,14 +33,22 @@ export const DRAWING_CLEANUP_MAX_DRAWINGS = 500;
  * versions collapse into weekly ones.)
  */
 export const DRAWING_CLEANUP_WINDOW_DAYS = 60;
-/** The job stops starting new drawings after this long: it shares the nightly slot (540 s) with the other jobs. */
-export const DRAWING_CLEANUP_BUDGET_MS = 90_000;
+/** The job stops working after this long: it shares the nightly slot (540 s) with the other jobs. */
+export const DRAWING_CLEANUP_BUDGET_MS = 60_000;
+/** A version file larger than this is not downloaded: its drawing is skipped. */
+export const DRAWING_CLEANUP_MAX_FILE_BYTES = 5 * 1024 * 1024;
 /** Drawings worked on at the same time. */
 export const DRAWING_CLEANUP_CONCURRENCY = 4;
 /** Version files of one drawing read at the same time. */
 const FILE_READ_CONCURRENCY = 6;
-/** Longest chain the job walks; a longer one is treated as broken (a loop the visited set did not catch). */
-const MAX_CHAIN = 5000;
+/** Longest chain the job walks; a longer one is treated as broken. */
+const MAX_CHAIN = 1000;
+/** A drawing key as `createModel` makes it: a Firestore auto-id (20 letters and digits, no `-`, `/` or `.`). */
+const DRAWING_KEY_PATTERN = /^[A-Za-z0-9]{20}$/;
+/** A version's save time as `saveVersion` writes it (`new Date().toISOString()`); it names the version's files. */
+const SAVE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** The files of one version: native JSON, SVG and PNG rendition. */
+const VERSION_EXTENSIONS = [DRAWING_FILE_EXTENSION, '.svg', '.png'];
 /** Firestore batch size (500 writes per batch at most). */
 const BATCH_SIZE = 400;
 /** `DocumentModel.type` of a drawing version (DRAWING_DOCUMENT_TYPE in the Angular data-access lib). */
@@ -57,6 +69,7 @@ export interface DrawingRow {
 /** The version (`DocumentModel`) fields the job reads. */
 export interface VersionRow {
   okey: string;
+  tenants?: string[];
   type?: string;
   fullPath?: string;
   priorVersionKey?: string;
@@ -102,27 +115,37 @@ async function pool<T>(items: T[], limit: number, canStart: () => boolean, work:
   await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, lane));
 }
 
-/** The version prefixes of a drawing (one per tenant it belongs to). */
-function prefixesOf(drawing: DrawingRow): string[] {
-  return (drawing.tenants ?? []).filter((t) => !!t).map((t) => drawingVersionPathPrefix(t, drawing.okey));
+/** The base path (without extension) of a version's files, computed — never read from a document. */
+function basePathOf(tenantId: string, drawingKey: string, v: VersionRow): string {
+  return drawingVersionBasePath(tenantId, drawingKey, v.version ?? '');
 }
 
-function isVersionOf(version: VersionRow, prefixes: string[]): boolean {
-  return version.type === DRAWING_DOCUMENT_TYPE && prefixes.some((p) => (version.fullPath ?? '').startsWith(p));
+/** A version document of this drawing in this tenant, with a valid save time and the file path that time computes. */
+function checkVersion(v: VersionRow, tenantId: string, drawingKey: string): void {
+  if (v.type !== DRAWING_DOCUMENT_TYPE) throw new SkipDrawing(`${v.okey} is no drawing version`);
+  if (!SAVE_TIME_PATTERN.test(v.version ?? '') || Number.isNaN(Date.parse(v.version ?? ''))) {
+    throw new SkipDrawing(`invalid version time on ${v.okey}`);
+  }
+  const tenants = v.tenants ?? [];
+  if (tenants.length !== 1 || tenants[0] !== tenantId) throw new SkipDrawing(`${v.okey} belongs to another tenant`);
+  if (v.fullPath !== basePathOf(tenantId, drawingKey, v) + DRAWING_FILE_EXTENSION) {
+    throw new SkipDrawing(`${v.okey} is no version file of this drawing`);
+  }
 }
 
 /** The chain from the current version, newest first; throws SkipDrawing when it is not certain. */
-async function readChain(drawing: DrawingRow, prefixes: string[], ports: DrawingVersionsPorts): Promise<VersionRow[]> {
+async function readChain(drawing: DrawingRow, tenantId: string, ports: DrawingVersionsPorts, over: () => boolean): Promise<VersionRow[]> {
   const chain: VersionRow[] = [];
   const visited = new Set<string>();
   let key = drawing.documentKey ?? '';
   while (key) {
+    if (over()) throw new SkipDrawing('time budget spent');
     if (visited.has(key)) throw new SkipDrawing(`cycle at ${key}`);
     if (chain.length >= MAX_CHAIN) throw new SkipDrawing('chain too long');
     visited.add(key);
     const version = await ports.readVersion(key);
     if (!version) throw new SkipDrawing(`missing version ${key}`);
-    if (!isVersionOf(version, prefixes)) throw new SkipDrawing(`${key} is no version of this drawing`);
+    checkVersion(version, tenantId, drawing.okey);
     chain.push(version);
     key = version.priorVersionKey ?? '';
   }
@@ -142,39 +165,38 @@ function restoreKeys(chain: VersionRow[]): Set<string> {
   return keys;
 }
 
-function svgRendering(v: VersionRow): { fullPath?: string; size?: number } | undefined {
-  return (v.renderings ?? []).find((r) => r.format === 'svg');
-}
-
 function objectCountOf(json: unknown): number {
   const objects = (json as { fabric?: { objects?: unknown } } | null)?.fabric?.objects;
   if (!Array.isArray(objects)) throw new SkipDrawing('version file without objects');
   return objects.length;
 }
 
-async function infoOf(v: VersionRow, restored: Set<string>, ports: DrawingVersionsPorts): Promise<DrawingVersionInfo> {
+async function infoOf(v: VersionRow, base: string, restored: Set<string>, ports: DrawingVersionsPorts): Promise<DrawingVersionInfo> {
+  const jsonPath = base + DRAWING_FILE_EXTENSION;
+  const jsonSize = await ports.fileSize(jsonPath).catch(() => undefined);
+  if (jsonSize === undefined) throw new SkipDrawing(`no size for ${v.okey}`);
+  if (jsonSize > DRAWING_CLEANUP_MAX_FILE_BYTES) throw new SkipDrawing(`${v.okey} is larger than ${DRAWING_CLEANUP_MAX_FILE_BYTES} bytes`);
   let json: unknown;
   try {
-    json = await ports.readJson(v.fullPath ?? '');
+    json = await ports.readJson(jsonPath);
   } catch {
     throw new SkipDrawing(`cannot read ${v.okey}`);
   }
-  const svg = svgRendering(v);
-  let svgSize = typeof svg?.size === 'number' && svg.size > 0 ? svg.size : undefined;
-  if (svgSize === undefined && svg?.fullPath) svgSize = await ports.fileSize(svg.fullPath).catch(() => undefined);
+  // the size on the rendering only steers the decision; a missing one is read from the computed SVG path
+  const recorded = (v.renderings ?? []).find((r) => r.format === 'svg')?.size;
+  const svgSize = typeof recorded === 'number' && recorded > 0 ? recorded : await ports.fileSize(base + '.svg').catch(() => undefined);
   if (svgSize === undefined) throw new SkipDrawing(`no SVG size for ${v.okey}`);
   return { key: v.okey, createdAt: v.version ?? '', objectCount: objectCountOf(json), svgSize, restoredFrom: restored.has(v.okey) };
 }
 
-/** Thins one drawing; returns the number of deleted versions. */
-async function cleanDrawing(drawing: DrawingRow, now: Date, ports: DrawingVersionsPorts): Promise<number> {
-  const prefixes = prefixesOf(drawing);
-  if (prefixes.length === 0) throw new SkipDrawing('no tenant');
-  const chain = await readChain(drawing, prefixes, ports);
+/** Thins one drawing; returns the number of deleted versions. Nothing is written once `over()` says the budget is spent. */
+async function cleanDrawing(drawing: DrawingRow, now: Date, ports: DrawingVersionsPorts, over: () => boolean): Promise<number> {
+  if (!DRAWING_KEY_PATTERN.test(drawing.okey)) throw new SkipDrawing('drawing key is no auto-id');
+  const tenants = drawing.tenants ?? [];
+  if (tenants.length !== 1 || !tenants[0]) throw new SkipDrawing(`${tenants.length} tenants, expected one`);
+  const tenantId = tenants[0];
+  const chain = await readChain(drawing, tenantId, ports, over);
   if (chain.length < 2) return 0;
-  for (const v of chain) {
-    if (!v.version || Number.isNaN(Date.parse(v.version))) throw new SkipDrawing(`invalid version time on ${v.okey}`);
-  }
   const restored = restoreKeys(chain);
   const current = chain[0].okey;
 
@@ -185,14 +207,18 @@ async function cleanDrawing(drawing: DrawingRow, now: Date, ports: DrawingVersio
   rough.add(current);
   if (chain.every((v) => rough.has(v.okey))) return 0;
 
+  const bases = chain.map((v) => basePathOf(tenantId, drawing.okey, v));
   const infos: DrawingVersionInfo[] = new Array(chain.length);
-  await pool(chain.map((v, i) => ({ v, i })), FILE_READ_CONCURRENCY, () => true, async ({ v, i }) => {
-    infos[i] = await infoOf(v, restored, ports);
+  let budgetHit = false;
+  await pool(chain.map((v, i) => ({ v, i })), FILE_READ_CONCURRENCY, () => !(budgetHit ||= over()), async ({ v, i }) => {
+    infos[i] = await infoOf(v, bases[i], restored, ports);
   });
+  if (budgetHit || infos.some((x) => x === undefined)) throw new SkipDrawing('time budget spent');
   const keep = selectVersionsToKeep(infos, now);
   keep.add(current);   // the version the drawing points at, whatever its time says
   const thinned = chain.filter((v) => !keep.has(v.okey));
   if (thinned.length === 0) return 0;
+  if (over()) throw new SkipDrawing('time budget spent');
 
   // 1. relink: every kept version points at the next kept one (or nothing)
   const kept = chain.filter((v) => keep.has(v.okey));
@@ -203,31 +229,21 @@ async function cleanDrawing(drawing: DrawingRow, now: Date, ports: DrawingVersio
   });
   if (updates.length > 0) await ports.relink(updates);
 
-  // 2. the thinned documents, then 3. their files (an orphan file is harmless)
+  // 2. the thinned documents, then 3. their computed files (an orphan file is harmless)
   await ports.deleteVersions(thinned.map((v) => v.okey));
-  const currentBases = (drawing.tenants ?? []).filter((t) => !!t && !!drawing.updatedAt)
-    .map((t) => drawingVersionBasePath(t, drawing.okey, drawing.updatedAt ?? ''));
-  for (const v of thinned) {
-    const paths = new Set([v.fullPath ?? '', ...(v.renderings ?? []).map((r) => r.fullPath ?? '')]);
-    for (const path of paths) {
-      if (!deletable(path, prefixes, currentBases)) continue;
+  const protectedBases = new Set(chain.filter((v) => keep.has(v.okey)).map((v) => basePathOf(tenantId, drawing.okey, v)));
+  if (drawing.updatedAt) protectedBases.add(drawingVersionBasePath(tenantId, drawing.okey, drawing.updatedAt));
+  const doomed = new Set(thinned.map((v) => basePathOf(tenantId, drawing.okey, v)).filter((b) => !protectedBases.has(b)));
+  for (const base of doomed) {
+    for (const ext of VERSION_EXTENSIONS) {
       try {
-        await ports.deleteFile(path);
+        await ports.deleteFile(base + ext);
       } catch (err) {
         logger.warn(`drawingVersionsWeekly: ${drawing.okey} could not delete a version file`, err);
       }
     }
   }
   return thinned.length;
-}
-
-/** A file of this drawing's versions — never a shared picture, never a file of the current version. */
-function deletable(path: string, prefixes: string[], currentBases: string[]): boolean {
-  if (!path || path.includes('..')) return false;
-  const name = path.substring(path.lastIndexOf('/') + 1);
-  if (name.startsWith(DRAWING_IMAGE_PREFIX)) return false;
-  if (currentBases.some((b) => path.startsWith(b + '.'))) return false;
-  return prefixes.some((p) => path.startsWith(p));
 }
 
 /**
@@ -245,12 +261,13 @@ export async function cleanDrawingVersions(
   let drawings = 0;
   let deleted = 0;
   let skipped = 0;
-  await pool(rows, opts.concurrency ?? DRAWING_CLEANUP_CONCURRENCY, () => ports.nowMs() - start < budget, async (drawing) => {
+  const over = (): boolean => ports.nowMs() - start >= budget;
+  await pool(rows, opts.concurrency ?? DRAWING_CLEANUP_CONCURRENCY, () => !over(), async (drawing) => {
     drawings++;
     if (drawing.isArchived || (drawing.versionCount ?? 0) < 2) return;
     try {
       // not `deleted += await …`: that reads `deleted` before the await and loses the other lanes' counts
-      const removed = await cleanDrawing(drawing, now, ports);
+      const removed = await cleanDrawing(drawing, now, ports, over);
       deleted += removed;
     } catch (err) {
       skipped++;

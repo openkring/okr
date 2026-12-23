@@ -88,9 +88,6 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'contactsDavRebuild', run: runContactsDavRebuild },
   // spec 1.177: Sundays, a full rebuild of every set of books with ledger balances (about 34,000 reads for scs)
   { name: 'ledgerBalanceWeekly', run: (now) => runLedgerBalanceWeekly(now), when: isSundayInZurich },
-  // spec 1.239 §10: Sundays, thins the version chains of at most 500 drawings saved in the last 60 days; stops starting
-  // new drawings after 90 s (DRAWING_CLEANUP_BUDGET_MS), the rest wait a week
-  { name: 'drawingVersionsWeekly', run: (now) => runDrawingVersionsWeekly(now), when: isSundayInZurich },
   // spec 1.186: delegate windows start overnight, after residenceSwitch updated the favourites; sequential, 120 s budget
   { name: 'mailAliasSweep', run: (now) => runMailAliasSweep(now) },
   // spec 1.196 §9.1: vault handover windows end, delegate/office access follows the validity dates, recovery requests expire
@@ -103,10 +100,15 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'securityRetention', run: (now) => runSecurityRetention(now.toISOString()) },
   // spec 1.231 §4.4: documents waiting for the assistant's index, at most 50 a night, none while Gemini is blocked
   { name: 'geminiIndexQueue', run: runGeminiIndexQueue },
-  // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s). The
+  // last but the Sunday drawing cleanup (which may be cut off harmlessly): the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s). The
   // geminiIndexQueue before it keeps to 120 s as well (one entry is cut after 60 s), so the jobs above, both budgets
   // and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over 240 s together (540 - 180 for the queue - 120)
   { name: 'postVersandReconcile', run: runPostReconcile },
+  // spec 1.239 §10, after everything else (Sundays only): housekeeping must never delay the reconcile or the security
+  // jobs above. Thins the version chains of at most 500 drawings saved in the last 60 days within a 60 s budget
+  // (DRAWING_CLEANUP_BUDGET_MS); the relink is written before any delete, so a slot timeout mid-drawing leaves at most
+  // orphan documents or files, never a broken chain. The rest waits a week.
+  { name: 'drawingVersionsWeekly', run: (now) => runDrawingVersionsWeekly(now), when: isSundayInZurich },
 ];
 
 export const MORNING_JOBS: NamedJob[] = [

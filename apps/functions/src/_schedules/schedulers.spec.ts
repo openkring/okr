@@ -17,8 +17,8 @@ import { EXTDOC_SECRETS } from '../external-doc/secrets';
 const names = (jobs: { name: string }[]) => jobs.map((j) => j.name);
 
 describe('time-slot schedulers', () => {
-  it('nightly runs its thirty jobs in order; the ledger balance check and the drawing version cleanup only on Sundays', () => {
-    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'drawingVersionsWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'refreshGeoDatabases', 'securityRetention', 'geminiIndexQueue', 'postVersandReconcile']);
+  it('nightly runs its thirty jobs in order, the drawing version cleanup last; the ledger balance check and the cleanup only on Sundays', () => {
+    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'refreshGeoDatabases', 'securityRetention', 'geminiIndexQueue', 'postVersandReconcile', 'drawingVersionsWeekly']);
     const ledger = NIGHTLY_JOBS.find((j) => j.name === 'ledgerBalanceWeekly');
     expect(ledger?.when?.(new Date('2026-11-29T02:15:00Z'))).toBe(true);  // Sunday 03:15 Zurich
     expect(ledger?.when?.(new Date('2026-11-30T02:15:00Z'))).toBe(false);
