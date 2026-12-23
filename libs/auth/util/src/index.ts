@@ -7,3 +7,4 @@ export * from './lib/passkey-host';
 export * from './lib/tenant-handoff';
 export * from './lib/step-up-result';
 export * from './lib/step-up.validations';
+export * from './lib/terms-i18n';

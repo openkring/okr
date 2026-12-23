@@ -235,6 +235,14 @@ export const MATRIX_CHAT_I18N_KEYS = {
   msg_report_conf:           PFX + 'message.report.conf',
   msg_report_error:          PFX + 'message.report.error',
 
+  msg_block_header:          PFX + 'message.block.header',
+  msg_block_confirm:         PFX + 'message.block.confirm',
+  msg_block_conf:            PFX + 'message.block.conf',
+  msg_block_error:           PFX + 'message.block.error',
+  msg_block_notice:          PFX + 'message.block.notice',
+  details_blocked:           PFX + 'details.blocked',
+  details_unblock:           PFX + 'details.unblock',
+
   msg_update_header:         PFX + 'message.update.header',
   msg_update_label:          PFX + 'message.update.label',
   msg_update_placeholder:    PFX + 'message.update.placeholder',

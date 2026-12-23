@@ -144,7 +144,10 @@
     "signOut": "Esci",
     "unknown": "Questa app non esiste (più). Scegline un'altra o chiedi il link giusto.",
     "kiosk": "Questo account è per il tablet del chiosco. Accedi lì o usa il tuo account.",
-    "button": "App"
+    "button": "App",
+    "privacy": "Privacy",
+    "terms": "Condizioni d’uso",
+    "imprint": "Note legali"
   },
   "competition_level": {
     "all": {

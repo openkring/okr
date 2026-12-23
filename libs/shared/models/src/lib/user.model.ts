@@ -62,6 +62,10 @@ export class UserModel implements OkrModel, TaggedModel, SearchableModel {
   public policyAcceptedVersion = ''; // AppConfig.privacyPolicyVersion the user accepted
   public policyAcceptedAt = '';      // store date (yyyymmdd)
 
+  // terms-of-use acceptance (Kring portal); legacy docs lack both (= '')
+  public termsAcceptedVersion = '';  // TERMS_OF_USE_VERSION the user accepted
+  public termsAcceptedAt = '';       // store date (yyyymmdd)
+
   constructor(tenantId: string) {
     this.tenants = [tenantId];
   }

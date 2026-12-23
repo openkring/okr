@@ -218,6 +218,13 @@
       "failed": "Could not forward to “{room}”",
       "from": "Forwarded from {name}",
       "plain": "Forwarded"
+    },
+    "block": {
+      "header": "Block person",
+      "confirm": "Block {name}? You will no longer see their messages, and your administration is informed. You can unblock them in the chat details.",
+      "conf": "The person is blocked.",
+      "error": "That did not work. Please try again.",
+      "notice": "{blocker} blocked {name}."
     }
   },
   "thread": {
@@ -307,8 +314,18 @@
   "settings": {
     "header": "Chat settings",
     "conf": "The chat settings are saved.",
-    "postPolicy": { "label": "Who can write", "helper": "With «Everyone», every person in the chat can write. With «Board and administration only», the others can only read and react.", "all": "Everyone", "privileged": "Board and administration only" },
-    "notifyType": { "label": "Who gets notified", "helper": "Choose whether only the members, or also other people with a matching visibility, get a notification.", "memberOnly": "Members only", "membersAndMatchingVisibility": "Members and people with a matching visibility" }
+    "postPolicy": {
+      "label": "Who can write",
+      "helper": "With «Everyone», every person in the chat can write. With «Board and administration only», the others can only read and react.",
+      "all": "Everyone",
+      "privileged": "Board and administration only"
+    },
+    "notifyType": {
+      "label": "Who gets notified",
+      "helper": "Choose whether only the members, or also other people with a matching visibility, get a notification.",
+      "memberOnly": "Members only",
+      "membersAndMatchingVisibility": "Members and people with a matching visibility"
+    }
   },
   "askRoom": {
     "hint": "No conversation yet. Your message goes to all members of {group}."
@@ -728,7 +745,9 @@
       "hint": "Messages in this chat also go by email to members who want news by email. That is why this chat is not end-to-end encrypted.",
       "enableConfirm": "Messages in this chat will then also go by email to all members who want news by email. Emails are not end-to-end encrypted and stay in the mailbox even if a message is deleted here. All members will see that you switched this on. Do you want that?",
       "disableConfirm": "Do you want to switch off email delivery for this chat?"
-    }
+    },
+    "blocked": "Blocked people",
+    "unblock": "Unblock"
   },
   "mute": {
     "tile": "Mute",

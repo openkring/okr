@@ -144,7 +144,10 @@
     "signOut": "Abmelden",
     "unknown": "Diese App gibt es nicht (mehr). Wähle eine andere oder frag nach dem richtigen Link.",
     "kiosk": "Dieses Konto ist für das Kiosk-Tablet. Melde dich dort an oder nimm dein eigenes Konto.",
-    "button": "Apps"
+    "button": "Apps",
+    "privacy": "Datenschutz",
+    "terms": "Nutzungsbedingungen",
+    "imprint": "Impressum"
   },
   "competition_level": {
     "all": {

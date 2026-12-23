@@ -5,7 +5,7 @@
 
 export type MessageActionId =
   | 'reply' | 'reply.private' | 'reply.all' | 'thread' | 'forward' | 'copy' | 'bookmark' | 'bookmark.remind'
-  | 'pin' | 'unpin' | 'unreadFromHere' | 'share' | 'download' | 'info' | 'edit' | 'delete' | 'report'
+  | 'pin' | 'unpin' | 'unreadFromHere' | 'share' | 'download' | 'info' | 'edit' | 'delete' | 'report' | 'block'
   | 'poll.results' | 'poll.edit' | 'poll.end' | 'bookmark.open' | 'bookmark.reminder';
 
 export interface MessageAction {
@@ -81,7 +81,7 @@ export function getMessageActions(ctx: MessageActionsCtx): MessageActions {
   const danger = ctx.isAuthor
     ? actions([!ctx.isPoll && 'edit', 'delete'], true)
     : social
-      ? actions(['report'], true)
+      ? actions(['report', !ctx.isKiosk && 'block'], true)
       : [];
 
   return { reactions: social && !ctx.isRedacted, tiles, list, danger };

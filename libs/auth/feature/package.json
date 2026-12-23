@@ -17,6 +17,9 @@
     "@okr/auth-data-access": "*",
     "@okr/auth-ui": "*",
     "@okr/activity-data-access": "*",
-    "@okr/auth-util": "*"
+    "@okr/auth-util": "*",
+    "@okr/shared-config": "*",
+    "@okr/shared-data-access": "*",
+    "@okr/user-util": "*"
   }
 }

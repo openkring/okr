@@ -21,3 +21,5 @@ export * from './lib/passkeys.accordion';
 export * from './lib/passkeys.modal';
 export * from './lib/auth-pages.loader';
 export * from './lib/step-up-runner.service';
+
+export * from './lib/terms-gate';

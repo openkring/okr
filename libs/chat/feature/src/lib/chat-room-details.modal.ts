@@ -177,6 +177,19 @@ import type { RoomDetailsMember } from './room-details.feature';
             </ion-list>
           }
 
+          <!-- Blocked people (App Store 1.2); the list is the account's, not the room's -->
+          @if (blocked().length) {
+            <ion-list lines="full">
+              <ion-list-header><ion-label>{{ i18n.details_blocked() }}</ion-label></ion-list-header>
+              @for (b of blocked(); track b.userId) {
+                <ion-item>
+                  <ion-label>{{ b.name }}</ion-label>
+                  <ion-button slot="end" fill="clear" (click)="unblock(b.userId)">{{ i18n.details_unblock() }}</ion-button>
+                </ion-item>
+              }
+            </ion-list>
+          }
+
           <!-- Bottom rows -->
           @if (sections.hide || sections.assignToApp || sections.archive || sections.archiveViaGroup || sections.leave) {
             <ion-list lines="full" class="bottom">
@@ -245,6 +258,13 @@ export class ChatRoomDetailsModal {
     const extra = this.added().filter((a) => !joined.some((j) => j.personKey === a.personKey));
     return [...joined, ...extra].filter((m) => !this.removed().has(m.personKey));
   });
+
+  protected readonly blocked = computed(() => [...this.store.blockedUserIds()]
+    .map((userId) => ({ userId, name: this.store.matrixService.getUserName(userId) })));
+
+  protected async unblock(userId: string): Promise<void> {
+    await this.store.unblockUser(userId);
+  }
 
   protected readonly emailDelivered = computed(() => this.store.isCurrentRoomEmailDelivered());
 

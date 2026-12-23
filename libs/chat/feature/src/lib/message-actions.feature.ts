@@ -61,6 +61,7 @@ export function buildMessageActionLabels(i18n: MatrixChatI18n): MessageActionLab
     'edit': i18n.msg_edit(),
     'delete': i18n.msg_delete(),
     'report': i18n.msg_report_header(),
+    'block': i18n.msg_block_header(),
     'poll.results': i18n.results_title(),
     'poll.edit': i18n.survey_edit(),
     'poll.end': i18n.survey_end(),

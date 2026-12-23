@@ -17,4 +17,7 @@ export const PORTAL_I18N_KEYS = {
   portal_unknown: PFX + 'portal.unknown',
   portal_kiosk:   PFX + 'portal.kiosk',
   portal_button:  PFX + 'portal.button',
+  portal_privacy: PFX + 'portal.privacy',
+  portal_terms:   PFX + 'portal.terms',
+  portal_imprint: PFX + 'portal.imprint',
 };

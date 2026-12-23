@@ -160,5 +160,18 @@
       "notSelf": "Solo la propia persona puede confirmarlo.",
       "general": "No ha funcionado. Inténtalo de nuevo, por favor."
     }
+  },
+  "legal": {
+    "privacy": "Privacidad",
+    "terms": "Condiciones de uso",
+    "imprint": "Aviso legal"
+  },
+  "terms": {
+    "title": "Condiciones de uso",
+    "intro": "Antes de empezar, lee y acepta nuestras condiciones de uso.",
+    "rules": "No toleramos contenidos ofensivos, de acoso o ilegales. Puedes denunciar esos mensajes y bloquear personas. Quien incumpla estas reglas puede ser bloqueado.",
+    "accept": "Aceptar",
+    "decline": "Rechazar y cerrar sesión",
+    "error": "No ha funcionado. Inténtalo de nuevo."
   }
 }

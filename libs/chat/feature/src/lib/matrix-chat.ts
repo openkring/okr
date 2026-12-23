@@ -2051,6 +2051,9 @@ export class MatrixChat {
       case 'report':
         await this.store.reportMessage(message);
         break;
+      case 'block':
+        await this.store.blockSender(message);
+        break;
       case 'share':
         await this.shareFile(message);
         break;

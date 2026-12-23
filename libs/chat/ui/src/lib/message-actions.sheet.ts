@@ -31,6 +31,7 @@ const ACTION_ICONS: Record<MessageActionId, string> = {
   'edit': 'edit',
   'delete': 'trash',
   'report': 'alert-circle',
+  'block': 'remove-circle',
   'poll.results': 'chart',
   'poll.edit': 'edit',
   'poll.end': 'cancel-circle',

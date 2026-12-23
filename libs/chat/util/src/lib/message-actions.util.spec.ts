@@ -27,12 +27,12 @@ describe('getMessageActions', () => {
       reactions: true,
       tiles: ['reply', 'forward', 'copy', 'bookmark'],
       list: ['thread', 'pin', 'bookmark.remind', 'unreadFromHere', 'info'],
-      danger: ['report'],
+      danger: ['report', 'block'],
     });
   });
 
   it('marks danger entries', () => {
-    expect(getMessageActions(BASE).danger).toEqual([{ id: 'report', danger: true }]);
+    expect(getMessageActions(BASE).danger).toEqual([{ id: 'report', danger: true }, { id: 'block', danger: true }]);
   });
 
   it('offers edit and delete on own messages, without unreadFromHere', () => {

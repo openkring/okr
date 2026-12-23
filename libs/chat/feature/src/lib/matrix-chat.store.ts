@@ -17,7 +17,7 @@ import { ActivityService } from '@okr/activity-data-access';
 import { GroupService } from '@okr/subject-group-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { ChatReminderService, isServiceAccount, MatrixChatService, MatrixPinsService, MatrixRoomPrefsService, MatrixJumpResult, MatrixPollData } from '@okr/chat-data-access';
-import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, chatSettingsPatch, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
+import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, withoutBlocked, withoutBlockedPreviews, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, chatSettingsPatch, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
 
 import { ChatFileTransferCard, ChatSettingsModal, EmojiPickerModal, MessageEditModal } from '@okr/chat-ui';
 // Quick file transfer (spec 1.115 §4.5): the callable client and the pure open helper are light and
@@ -178,6 +178,7 @@ export const _MatrixChatStore = signalStore(
     callFeedsResource: rxResource({ stream: () => store.matrixService.callFeeds }),
     typingResource: rxResource({ stream: () => store.matrixService.typing }),
     failedMediaResource: rxResource({ stream: () => store.matrixService.failedMediaIds }),
+    blockedResource: rxResource({ stream: () => store.matrixService.blockedUserIds }),
     jumpStateResource: rxResource({ stream: () => store.matrixService.jumpState }),
     /** Bumped on every jump start, room change and «Zum neusten»: a jump still loading is then stale. */
     jumpSeq: { value: 0 },
@@ -223,7 +224,9 @@ export const _MatrixChatStore = signalStore(
       // rooms and DMs too — filtered down to this tenant (see filterRoomsOfTenant).
       // Everything derived from `rooms` (unread badges included) inherits the filter.
       // Hidden rooms stay in here; the room list shows `visibleRooms` (room-mute.feature.ts).
-      rooms: computed(() => filterRoomsOfTenant(
+      /** Matrix ids of the people this user blocked. */
+      blockedUserIds: computed((): ReadonlySet<string> => state.blockedResource.value() ?? new Set<string>()),
+      rooms: computed(() => withoutBlockedPreviews(filterRoomsOfTenant(
         state.roomsResource.value() || [],
         // Ad-hoc-Chats gehoeren dazu: sie sind Gruppendokumente mit `kind: 'chat'` und
         // werden ueber Alias/matrixRoomId aufgeloest wie jeder andere Gruppenraum.
@@ -234,7 +237,7 @@ export const _MatrixChatStore = signalStore(
         // werden — nur hier laesst sich das entscheiden. Inline berechnet, weil `homeServer`
         // im selben withComputed-Block definiert wird und sich nicht selbst lesen kann.
         serverNameOf(state.appStore.env.services.matrixHomeserver),
-      )),
+      ), state.blockedResource.value())),
       imageUrl: computed(() => state.imageUrlResource.value()),
       activeCall: computed(() => state.activeCallResource.value() as MatrixCall | null | undefined),
       callState: computed(() => state.callStateResource.value()),
@@ -243,7 +246,7 @@ export const _MatrixChatStore = signalStore(
       // Matrix server_name used in user IDs (e.g. @user:bkchat.etke.host).
       homeServer: computed(() => serverNameOf(state.appStore.env.services.matrixHomeserver)),
       messages: computed(() =>
-        (state.messagesResource.value() ?? []).filter(
+        withoutBlocked(state.messagesResource.value() ?? [], state.blockedResource.value()).filter(
           m => m.relatesTo?.relationType !== 'm.thread'
         )
       ),
@@ -266,7 +269,7 @@ export const _MatrixChatStore = signalStore(
         // Matrix user IDs to the members' display names for rendering
         const currentUserId = state.matrixService.getCurrentUserId();
         return notification.users
-          .filter(u => u !== currentUserId)
+          .filter(u => u !== currentUserId && !state.blockedResource.value()?.has(u))
           .map(u => state.matrixService.getMemberDisplayName(notification.roomId, u));
       }),
       isMessagesLoading: computed(() => {
@@ -294,7 +297,7 @@ export const _MatrixChatStore = signalStore(
       threadMessages: computed(() => {
         const threadId = state.selectedThreadId();
         if (!threadId) return [];
-        return (state.messagesResource.value() ?? []).filter(m =>
+        return withoutBlocked(state.messagesResource.value() ?? [], state.blockedResource.value()).filter(m =>
           m.relatesTo?.relationType === 'm.thread' && m.relatesTo.eventId === threadId
         );
       }),
@@ -1575,25 +1578,63 @@ export const _MatrixChatStore = signalStore(
       },
 
       /**
+       * The tenant's support room, asking for access when the user is not in it.
+       * C-7: identified by the immutable canonical alias, not the display name (see findSupportRoom);
+       * store.rooms(), not the raw account-wide list, so nothing lands in another tenant's room.
+       * A support group in `chatMode: 'ask'` gives the user their own room, resolved by the CF.
+       * Undefined for a tenant without a support group.
+       */
+      async findOrJoinSupportRoom(): Promise<string | undefined> {
+        const tenantId = store.appStore.tenantId();
+        const roomId = findSupportRoom(store.rooms(), tenantId)?.roomId;
+        if (roomId) return roomId;
+        return await this.requestGroupRoomAccess(`${tenantId}_support`)
+          .then(r => r.roomId)
+          .catch(() => undefined);
+      },
+
+      /**
+       * Block the sender of a message (App Store 1.2): their messages disappear at once, and the
+       * support channel is told. The notice is best effort — blocking never depends on it.
+       */
+      async blockSender(message: MatrixMessage): Promise<void> {
+        const name = message.senderName || store.matrixService.getUserName(message.sender);
+        const question = fill(store.i18n.msg_block_confirm(), { name });
+        if (!await store.alertService.confirm(question, true)) return;
+        try {
+          await store.matrixService.setUserBlocked(message.sender, true);
+        } catch (error) {
+          console.error('MatrixChatStore.blockSender: Failed:', error);
+          await store.alertService.showToast(store.i18n.msg_block_error());
+          return;
+        }
+        await store.alertService.showToast(store.i18n.msg_block_conf());
+        const user = store.currentUser();
+        const notice = fill(store.i18n.msg_block_notice(), { blocker: user ? `${user.firstName} ${user.lastName}` : '', name });
+        try {
+          const roomId = await this.findOrJoinSupportRoom();
+          if (roomId) await store.matrixService.sendMessage(roomId, `🚫 ${notice}\nhttps://matrix.to/#/${message.roomId}/${message.eventId}`);
+        } catch (error) {
+          console.warn('MatrixChatStore.blockSender: support notice not sent:', error);
+        }
+      },
+
+      async unblockUser(userId: string): Promise<void> {
+        try {
+          await store.matrixService.setUserBlocked(userId, false);
+        } catch (error) {
+          console.error('MatrixChatStore.unblockUser: Failed:', error);
+          await store.alertService.showToast(store.i18n.msg_block_error());
+        }
+      },
+
+      /**
        * Ask for a comment and send a report to the support channel.
        */
       async reportMessage(message: MatrixMessage): Promise<void> {
         const comment = await store.alertService.okrPrompt(store.i18n.msg_report_header(), store.i18n.msg_report_placeholder());
         if (!comment?.trim()) return;
-        // C-7: identified by the immutable canonical alias, not the display name (see findSupportRoom).
-        // store.rooms() (not the raw account-wide room list): a report must never land in
-        // another tenant's support room.
-        const tenantId = store.appStore.tenantId();
-        // No support room among the joined rooms: either the user has never been in one, or the
-        // support group runs in `chatMode: 'ask'` and their own room does not carry the support
-        // alias. Both are fixed by asking the CF, which resolves the right room (shared or ask).
-        // A tenant without a support group still ends here with the noChannel toast.
-        let roomId = findSupportRoom(store.rooms(), tenantId)?.roomId;
-        if (!roomId) {
-          roomId = await this.requestGroupRoomAccess(`${tenantId}_support`)
-            .then(r => r.roomId)
-            .catch(() => undefined);
-        }
+        const roomId = await this.findOrJoinSupportRoom();
         if (!roomId) {
           await store.alertService.showToast(store.i18n.msg_report_noChannel());
           return;

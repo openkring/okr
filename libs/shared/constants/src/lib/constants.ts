@@ -379,3 +379,10 @@ export const SHARED_PLACE_PROPERTY_KEYS = [
 
 /** Tag of a person the travel journal created from an email address alone (spec 1.232 §5.7); `release` archives it again. */
 export const JOURNAL_GUEST_TAG = '@tag.reisetagebuch-gast';
+
+// ─── Kring platform legal texts (App Store 1.2 / 5.1.1) ──────────────────────
+export const KRING_PRIVACY_URL = 'https://kring.ch/datenschutz';
+export const KRING_TERMS_URL = 'https://kring.ch/nutzungsbedingungen.html';
+export const KRING_IMPRINT_URL = 'https://kring.ch/impressum.html';
+/** Raise when the terms of use change in substance: every portal user is asked to accept them again. */
+export const TERMS_OF_USE_VERSION = '2026-12';

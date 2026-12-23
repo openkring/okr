@@ -11,7 +11,7 @@ import { activeFirebaseApp } from '@okr/shared-config';
 import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { Header, ImgDirective } from '@okr/shared-ui';
+import { Header, ImgDirective, LegalLinks } from '@okr/shared-ui';
 import { AlertService, resourceParams } from '@okr/shared-util-angular';
 import { getImgixUrlWithAutoParams } from '@okr/shared-util-core';
 import {
@@ -40,7 +40,7 @@ function deviceStorage(): Storage | undefined {
   selector: 'okr-portal-chooser-page',
   standalone: true,
   imports: [
-    Header, ImgDirective,
+    Header, ImgDirective, LegalLinks,
     IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
   ],
   styles: [`
@@ -77,6 +77,7 @@ function deviceStorage(): Storage | undefined {
           }
         </ion-list>
       }
+      <okr-legal-links [i18n]="{ privacy: i18n.portal_privacy(), terms: i18n.portal_terms(), imprint: i18n.portal_imprint() }" />
     </ion-content>
   `,
 })

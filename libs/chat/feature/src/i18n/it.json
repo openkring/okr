@@ -218,6 +218,13 @@
       "failed": "Impossibile inoltrare a «{room}»",
       "from": "Inoltrato da {name}",
       "plain": "Inoltrato"
+    },
+    "block": {
+      "header": "Blocca persona",
+      "confirm": "Bloccare {name}? Non vedrai più i suoi messaggi e la tua amministrazione viene informata. Puoi sbloccare la persona nei dettagli della chat.",
+      "conf": "La persona è bloccata.",
+      "error": "Non ha funzionato. Riprova.",
+      "notice": "{blocker} ha bloccato {name}."
     }
   },
   "thread": {
@@ -307,8 +314,18 @@
   "settings": {
     "header": "Impostazioni della chat",
     "conf": "Le impostazioni della chat sono salvate.",
-    "postPolicy": { "label": "Chi può scrivere", "helper": "Con «Tutti», ogni persona nella chat può scrivere. Con «Solo comitato e amministrazione», gli altri possono solo leggere e reagire.", "all": "Tutti", "privileged": "Solo comitato e amministrazione" },
-    "notifyType": { "label": "Chi riceve le notifiche", "helper": "Scegli se ricevono una notifica solo i membri o anche altre persone con una visibilità adatta.", "memberOnly": "Solo membri", "membersAndMatchingVisibility": "Membri e persone con una visibilità adatta" }
+    "postPolicy": {
+      "label": "Chi può scrivere",
+      "helper": "Con «Tutti», ogni persona nella chat può scrivere. Con «Solo comitato e amministrazione», gli altri possono solo leggere e reagire.",
+      "all": "Tutti",
+      "privileged": "Solo comitato e amministrazione"
+    },
+    "notifyType": {
+      "label": "Chi riceve le notifiche",
+      "helper": "Scegli se ricevono una notifica solo i membri o anche altre persone con una visibilità adatta.",
+      "memberOnly": "Solo membri",
+      "membersAndMatchingVisibility": "Membri e persone con una visibilità adatta"
+    }
   },
   "askRoom": {
     "hint": "Ancora nessuna conversazione. Il tuo messaggio arriva a tutti i membri di {group}."
@@ -728,7 +745,9 @@
       "hint": "I messaggi di questa chat vengono inviati anche per e-mail ai membri che desiderano ricevere le novità per e-mail. Per questo questa chat non è crittografata end-to-end.",
       "enableConfirm": "I messaggi di questa chat verranno inviati anche per e-mail a tutti i membri che desiderano ricevere le novità per e-mail. Le e-mail non sono crittografate end-to-end e restano nella casella di posta anche se un messaggio viene eliminato qui. Tutti i membri vedranno che l’hai attivato. Lo vuoi?",
       "disableConfirm": "Vuoi disattivare l’invio per e-mail per questa chat?"
-    }
+    },
+    "blocked": "Persone bloccate",
+    "unblock": "Sblocca"
   },
   "mute": {
     "tile": "Silenzia",

@@ -91,6 +91,8 @@ export class MatrixChatService {
   private errors$ = new Subject<MatrixError>();
   private readonly tokenExpired$ = new Subject<void>();
   private readonly roomListToggle$ = new Subject<void>();
+  /** Matrix user ids on the own `m.ignored_user_list` (the people this user blocked). */
+  private readonly blocked$ = new BehaviorSubject<ReadonlySet<string>>(new Set());
   // Bumped on every RoomStateEvent.Events (membership, power levels). The `rooms`
   // observable's distinctUntilChanged deliberately ignores membership (members is
   // hard-coded []), so consumers that need to react to room-state changes (e.g.
@@ -678,6 +680,7 @@ export class MatrixChatService {
       this.syncState$.next(state);
       
       if (state === 'PREPARED') {
+        this.publishBlocked();
         debugMessage('MatrixChatService: Initial sync complete, updating rooms list', this.appStore.currentUser());
         // Drop purged rooms the sync accumulator just replayed, before anything reads the
         // room list (SCS-AS).
@@ -723,6 +726,10 @@ export class MatrixChatService {
     });
     this.client.on(RoomEvent.MyMembership, (room: Room, membership: string) => {
       if (membership === 'join') this.messages.handleRoomArrived(room);
+    });
+
+    this.client.on(ClientEvent.AccountData, (event: MatrixEvent) => {
+      if (event.getType() === EventType.IgnoredUserList) this.publishBlocked();
     });
 
     // Room events — live timeline only (toStartOfTimeline=true means historical/pagination events)
@@ -849,6 +856,31 @@ export class MatrixChatService {
     if (found.size === 0) return;
     for (const [entryId, messageId] of found) state.index.set(entryId, messageId);
     state.subject.next(bookmarkedMessageIds(state.index));
+  }
+
+  // ─── blocked users (App Store 1.2) ──────────────────────────────────────────
+
+  public get blockedUserIds(): Observable<ReadonlySet<string>> {
+    return this.blocked$.asObservable();
+  }
+
+  /** Block or unblock a user. The homeserver then withholds their new messages, invites and pushes. */
+  public async setUserBlocked(userId: string, blocked: boolean): Promise<void> {
+    if (!this.client) throw new Error('Matrix client not initialized');
+    const ids = new Set(this.client.getIgnoredUsers());
+    if (blocked) ids.add(userId);
+    else ids.delete(userId);
+    await this.client.setIgnoredUsers([...ids]);
+    this.blocked$.next(ids);
+  }
+
+  /** Name of any known user (also one who is no member of the open room). */
+  public getUserName(userId: string): string {
+    return resolveMatrixDisplayName(this.client?.getUser(userId)?.displayName, userId);
+  }
+
+  private publishBlocked(): void {
+    this.blocked$.next(new Set(this.client?.getIgnoredUsers() ?? []));
   }
 
   public getCurrentUserId(): string | undefined {

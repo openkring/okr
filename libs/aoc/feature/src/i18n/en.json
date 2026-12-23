@@ -144,7 +144,10 @@
     "signOut": "Sign out",
     "unknown": "This app does not exist (any more). Pick another one or ask for the right link.",
     "kiosk": "This account is for the kiosk tablet. Sign in there or use your own account.",
-    "button": "Apps"
+    "button": "Apps",
+    "privacy": "Privacy",
+    "terms": "Terms of use",
+    "imprint": "Imprint"
   },
   "competition_level": {
     "all": {

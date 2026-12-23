@@ -8,7 +8,7 @@ import { IonButton, IonContent, IonNote, IonSpinner } from '@ionic/angular';
 import { ENV, isValidTenantId, PORTAL_CHOOSER_PATH, TenantMode } from '@okr/shared-config';
 import { AppConfigService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { Header } from '@okr/shared-ui';
+import { Header, LegalLinks } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { chooseTenant, PORTAL_I18N_KEYS, resolveTenantLink, TenantConfigMeta } from '@okr/aoc-util';
 
@@ -20,7 +20,7 @@ import { chooseTenant, PORTAL_I18N_KEYS, resolveTenantLink, TenantConfigMeta } f
 @Component({
   selector: 'okr-tenant-link-page',
   standalone: true,
-  imports: [Header, IonButton, IonContent, IonNote, IonSpinner],
+  imports: [Header, LegalLinks, IonButton, IonContent, IonNote, IonSpinner],
   styles: [`.center { padding: 24px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }`],
   template: `
     <okr-header [i18n]="{ title: i18n.portal_title() }" [showCloseButton]="false" />
@@ -35,6 +35,7 @@ import { chooseTenant, PORTAL_I18N_KEYS, resolveTenantLink, TenantConfigMeta } f
           <ion-spinner />
         }
       </div>
+      <okr-legal-links [i18n]="{ privacy: i18n.portal_privacy(), terms: i18n.portal_terms(), imprint: i18n.portal_imprint() }" />
     </ion-content>
   `,
 })

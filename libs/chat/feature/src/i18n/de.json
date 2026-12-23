@@ -218,6 +218,13 @@
       "failed": "In «{room}» konnte nicht weitergeleitet werden",
       "from": "Weitergeleitet von {name}",
       "plain": "Weitergeleitet"
+    },
+    "block": {
+      "header": "Person blockieren",
+      "confirm": "{name} blockieren? Du siehst die Nachrichten dieser Person nicht mehr, und deine Administration wird informiert. In den Chat-Details kannst du sie wieder freigeben.",
+      "conf": "Die Person ist blockiert.",
+      "error": "Das hat nicht geklappt. Bitte versuche es nochmals.",
+      "notice": "{blocker} hat {name} blockiert."
     }
   },
   "thread": {
@@ -307,8 +314,18 @@
   "settings": {
     "header": "Chat-Einstellungen",
     "conf": "Die Chat-Einstellungen sind gespeichert.",
-    "postPolicy": { "label": "Wer darf schreiben", "helper": "Bei «Alle» schreibt jede Person im Chat mit. Bei «Nur Vorstand und Verwaltung» können die anderen nur lesen und reagieren.", "all": "Alle", "privileged": "Nur Vorstand und Verwaltung" },
-    "notifyType": { "label": "Wer wird benachrichtigt", "helper": "Lege fest, ob nur die Mitglieder oder auch weitere Personen mit passender Sichtbarkeit eine Benachrichtigung erhalten.", "memberOnly": "Nur Mitglieder", "membersAndMatchingVisibility": "Mitglieder und Personen mit passender Sichtbarkeit" }
+    "postPolicy": {
+      "label": "Wer darf schreiben",
+      "helper": "Bei «Alle» schreibt jede Person im Chat mit. Bei «Nur Vorstand und Verwaltung» können die anderen nur lesen und reagieren.",
+      "all": "Alle",
+      "privileged": "Nur Vorstand und Verwaltung"
+    },
+    "notifyType": {
+      "label": "Wer wird benachrichtigt",
+      "helper": "Lege fest, ob nur die Mitglieder oder auch weitere Personen mit passender Sichtbarkeit eine Benachrichtigung erhalten.",
+      "memberOnly": "Nur Mitglieder",
+      "membersAndMatchingVisibility": "Mitglieder und Personen mit passender Sichtbarkeit"
+    }
   },
   "askRoom": {
     "hint": "Noch kein Gespräch. Deine Nachricht geht an alle Mitglieder von {group}."
@@ -728,7 +745,9 @@
       "hint": "Nachrichten dieses Chats gehen auch per E-Mail an Mitglieder, die Neuigkeiten per E-Mail erhalten möchten. Dieser Chat ist deshalb nicht Ende-zu-Ende-verschlüsselt.",
       "enableConfirm": "Nachrichten dieses Chats gehen dann auch per E-Mail an alle Mitglieder, die Neuigkeiten per E-Mail erhalten möchten. E-Mails sind nicht Ende-zu-Ende-verschlüsselt und bleiben im Postfach, auch wenn eine Nachricht hier gelöscht wird. Alle Mitglieder sehen, dass du das eingeschaltet hast. Möchtest du das?",
       "disableConfirm": "Möchtest du die E-Mail-Zustellung für diesen Chat ausschalten?"
-    }
+    },
+    "blocked": "Blockierte Personen",
+    "unblock": "Freigeben"
   },
   "mute": {
     "tile": "Stumm",

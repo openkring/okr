@@ -218,6 +218,13 @@
       "failed": "No se pudo reenviar a «{room}»",
       "from": "Reenviado de {name}",
       "plain": "Reenviado"
+    },
+    "block": {
+      "header": "Bloquear persona",
+      "confirm": "¿Bloquear a {name}? Ya no verás sus mensajes y se informa a tu administración. Puedes desbloquear a la persona en los detalles del chat.",
+      "conf": "La persona está bloqueada.",
+      "error": "No ha funcionado. Inténtalo de nuevo.",
+      "notice": "{blocker} ha bloqueado a {name}."
     }
   },
   "thread": {
@@ -307,8 +314,18 @@
   "settings": {
     "header": "Ajustes del chat",
     "conf": "Los ajustes del chat están guardados.",
-    "postPolicy": { "label": "Quién puede escribir", "helper": "Con «Todos», cualquier persona del chat puede escribir. Con «Solo junta y administración», los demás solo pueden leer y reaccionar.", "all": "Todos", "privileged": "Solo junta y administración" },
-    "notifyType": { "label": "A quién se notifica", "helper": "Elige si reciben una notificación solo los miembros o también otras personas con una visibilidad adecuada.", "memberOnly": "Solo miembros", "membersAndMatchingVisibility": "Miembros y personas con una visibilidad adecuada" }
+    "postPolicy": {
+      "label": "Quién puede escribir",
+      "helper": "Con «Todos», cualquier persona del chat puede escribir. Con «Solo junta y administración», los demás solo pueden leer y reaccionar.",
+      "all": "Todos",
+      "privileged": "Solo junta y administración"
+    },
+    "notifyType": {
+      "label": "A quién se notifica",
+      "helper": "Elige si reciben una notificación solo los miembros o también otras personas con una visibilidad adecuada.",
+      "memberOnly": "Solo miembros",
+      "membersAndMatchingVisibility": "Miembros y personas con una visibilidad adecuada"
+    }
   },
   "askRoom": {
     "hint": "Todavía no hay conversación. Tu mensaje llega a todos los miembros de {group}."
@@ -728,7 +745,9 @@
       "hint": "Los mensajes de este chat también se envían por correo a los miembros que quieren recibir las novedades por correo. Por eso este chat no está cifrado de extremo a extremo.",
       "enableConfirm": "Los mensajes de este chat también se enviarán por correo a todos los miembros que quieren recibir las novedades por correo. Los correos no están cifrados de extremo a extremo y permanecen en el buzón aunque un mensaje se borre aquí. Todos los miembros verán que lo has activado. ¿Lo quieres?",
       "disableConfirm": "¿Quieres desactivar el envío por correo para este chat?"
-    }
+    },
+    "blocked": "Personas bloqueadas",
+    "unblock": "Desbloquear"
   },
   "mute": {
     "tile": "Silenciar",

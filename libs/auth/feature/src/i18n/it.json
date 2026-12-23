@@ -160,5 +160,18 @@
       "notSelf": "Solo la persona stessa può confermarlo.",
       "general": "Non ha funzionato. Riprova, per favore."
     }
+  },
+  "legal": {
+    "privacy": "Privacy",
+    "terms": "Condizioni d’uso",
+    "imprint": "Note legali"
+  },
+  "terms": {
+    "title": "Condizioni d’uso",
+    "intro": "Prima di iniziare, leggi e accetta le nostre condizioni d’uso.",
+    "rules": "Non tolleriamo contenuti offensivi, molesti o illegali. Puoi segnalare questi messaggi e bloccare persone. Chi viola queste regole può essere escluso.",
+    "accept": "Accetta",
+    "decline": "Rifiuta ed esci",
+    "error": "Non ha funzionato. Riprova."
   }
 }

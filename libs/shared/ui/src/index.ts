@@ -106,3 +106,4 @@ export * from './lib/world-outline-loader';
 export * from './lib/google-attribution';
 export * from './lib/panel-width-toggle';
 export * from './lib/file-drop.directive';
+export * from './lib/legal-links';

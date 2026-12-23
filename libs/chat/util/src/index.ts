@@ -40,3 +40,4 @@ export * from './lib/matrix-credentials.util';
 export * from './lib/sync-store-guard.util';
 export * from './lib/chat-gate.util';
 export * from './lib/kiosk-call-room.util';
+export * from './lib/blocked.util';

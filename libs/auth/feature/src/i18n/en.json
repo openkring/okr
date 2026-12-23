@@ -160,5 +160,18 @@
       "notSelf": "Only the person themselves can confirm this.",
       "general": "That did not work. Please try again."
     }
+  },
+  "legal": {
+    "privacy": "Privacy",
+    "terms": "Terms of use",
+    "imprint": "Imprint"
+  },
+  "terms": {
+    "title": "Terms of use",
+    "intro": "Before you start, please read and accept our terms of use.",
+    "rules": "We do not tolerate abusive, harassing or unlawful content. You can report such messages and block people. Anyone who breaks these rules can be locked out.",
+    "accept": "Accept",
+    "decline": "Decline and sign out",
+    "error": "That did not work. Please try again."
   }
 }

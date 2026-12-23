@@ -3,13 +3,15 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonCol, IonContent, IonGrid, IonLabel, IonRow, IonSpinner, ViewDidEnter, ViewWillLeave } from '@ionic/angular';
 
 import { AuthCredentials } from '@okr/shared-models';
-import { Header, ImgDirective } from '@okr/shared-ui';
+import { ENV } from '@okr/shared-config';
+import { I18nService } from '@okr/shared-i18n';
+import { Header, ImgDirective, LegalLinks } from '@okr/shared-ui';
 import { navigateByUrl } from '@okr/shared-util-angular';
 import { getConfigImageUrl, getImgixUrlWithAutoParams, getSafeReturnUrl } from '@okr/shared-util-core';
 
 import { AuthService, PasskeyService } from '@okr/auth-data-access';
 import { LoginForm, PwdResetSent } from '@okr/auth-ui';
-import { emailValidations } from '@okr/auth-util';
+import { emailValidations, TERMS_I18N_KEYS } from '@okr/auth-util';
 
 import { AuthStore } from './auth.store';
 
@@ -29,7 +31,7 @@ const START_URL = '/';
   standalone: true,
   providers: [AuthStore],
   imports: [
-    ImgDirective, Header, LoginForm, PwdResetSent,
+    ImgDirective, Header, LegalLinks, LoginForm, PwdResetSent,
     IonContent, IonLabel, IonGrid, IonRow, IonCol, IonButton, IonSpinner
   ],
   styles: `
@@ -141,6 +143,9 @@ const START_URL = '/';
               </ion-grid>
             </div>
           }
+          @if (isPortal) {
+            <okr-legal-links [i18n]="{ privacy: legalI18n.legal_privacy(), terms: legalI18n.legal_terms(), imprint: legalI18n.legal_imprint() }" />
+          }
         </div>
       </div>
     </ion-content>
@@ -152,6 +157,9 @@ export class LoginPage implements ViewDidEnter, ViewWillLeave {
   protected readonly authService = inject(AuthService);
   protected readonly store = inject(AuthStore);
   private readonly passkeyService = inject(PasskeyService);
+  /** Legal links on the portal's login (the Kring platform terms apply there). */
+  protected readonly isPortal = inject(ENV).tenantMode === 'runtime';
+  protected readonly legalI18n = inject(I18nService).translateAll(TERMS_I18N_KEYS);
 
   /** Read once: device support does not change while the page is open (async: native asks the plugin). */
   protected readonly passkeyAvailable = signal(false);

@@ -160,5 +160,18 @@
       "notSelf": "Das kann nur die Person selbst bestätigen.",
       "general": "Das hat nicht geklappt. Versuch es bitte noch einmal."
     }
+  },
+  "legal": {
+    "privacy": "Datenschutz",
+    "terms": "Nutzungsbedingungen",
+    "imprint": "Impressum"
+  },
+  "terms": {
+    "title": "Nutzungsbedingungen",
+    "intro": "Bevor du loslegst, bitte lies und akzeptiere unsere Nutzungsbedingungen.",
+    "rules": "Beleidigende, belästigende oder rechtswidrige Inhalte dulden wir nicht. Du kannst solche Nachrichten melden und Personen blockieren. Wer dagegen verstösst, kann gesperrt werden.",
+    "accept": "Akzeptieren",
+    "decline": "Ablehnen und abmelden",
+    "error": "Das hat nicht geklappt. Bitte versuche es nochmals."
   }
 }
