@@ -13,6 +13,7 @@
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 
+import { NAME_LENGTH } from '@okr/shared-constants';
 import { CalEventCollection, CalEventModel, type CalendarModel } from '@okr/shared-models';
 import { zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 import { getCaleventIndex } from '@okr/calendar-calevent-util';
@@ -33,24 +34,33 @@ export const WINDOW_MONTHS_FORWARD = 24;
 export const FAILING_NOTIFY_MS = 7 * 24 * 60 * 60 * 1000;
 /** Firestore allows 500 writes per batch; stay well below. */
 export const WRITE_BATCH_SIZE = 400;
+/** Firestore caps a commit at 10 MiB; flush at ~4 MiB of approximate serialized size (security S3). */
+export const MAX_BATCH_BYTES = 4 * 1024 * 1024;
+/** Approximate size of an archive update (path + one field). */
+const ARCHIVE_OP_BYTES = 128;
+/** At most this many calendars of one tenant per nightly run (security S1). */
+export const MAX_CALENDARS_PER_TENANT_RUN = 5;
 /** Pause between two calendars of the nightly run (E1: «nacheinander mit Pause»). */
 export const CALENDAR_PAUSE_MS = 1000;
 /**
  * Budget of the nightly run in the shared 03:15 slot: no new calendar starts after it. One calendar takes at
- * most ~20 s fetch + 15 s parse + writes, so the job ends within ~3 min. Calendars synced longest ago go
- * first, so what is left over is first in line the next night.
+ * most ~20 s fetch + 15 s parse + writes, so the job ends within ~3 min. Order: `orderSubscribedCalendars`
+ * (healthy ones first, longest unsynced first), so what is left over is first in line the next night.
  */
 export const NIGHTLY_SYNC_BUDGET_MS = 120_000;
 /** In-app page the failure notice opens. */
 export const CALENDAR_NOTICE_URL = '/calevent/all/c-calevents';
 
 const NOTICE_TITLE = 'Kalender-Abo funktioniert nicht mehr';
-const noticeBody = (name: string): string =>
-  `Der Kalender «${name}» konnte seit 7 Tagen nicht aktualisiert werden. Die bisherigen Termine bleiben stehen. Prüfe bitte die Adresse des Kalenders.`;
+export const noticeBody = (name: string): string =>
+  `Der Kalender «${name.slice(0, NAME_LENGTH)}» konnte seit 7 Tagen nicht aktualisiert werden. Die bisherigen Termine bleiben stehen. Prüfe bitte die Adresse des Kalenders.`;
 
 export interface StoredExternal { okey: string; contentHash: string; isArchived: boolean; startDate: string }
 
-export type SyncCalendar = Pick<CalendarModel, 'okey' | 'tenants' | 'isArchived' | 'name' | 'owner' | 'sourceUrl' | 'sourceState' | 'sourceFailingSince'>;
+export type SyncCalendar = Pick<CalendarModel, 'okey' | 'tenants' | 'isArchived' | 'name' | 'owner' | 'sourceUrl' | 'sourceState' | 'sourceError' | 'sourceFailingSince'>;
+
+/** What the nightly run needs to order the subscribed calendars. */
+export type SubscribedCalendarEntry = Pick<CalendarModel, 'okey' | 'tenants' | 'isArchived' | 'sourceSyncedAt' | 'sourceFailingSince'>;
 
 export interface SyncResult { written: number; archived: number; skipped: number; error?: FeedError; truncated?: boolean }
 
@@ -64,7 +74,7 @@ export interface CalendarSyncDeps {
   patchCalendar(calendarKey: string, patch: Partial<CalendarModel>): Promise<void>;
   /** Push + mail to the people responsible; must not throw. */
   notifyFailure(cal: SyncCalendar): Promise<void>;
-  /** Keys of non-archived calendars with a `sourceUrl`, longest unsynced first. */
+  /** Keys of the calendars to sync this run, in order (`orderSubscribedCalendars`). */
   listSubscribedCalendars(): Promise<string[]>;
   sleep(ms: number): Promise<void>;
   nowMs?(): number;
@@ -102,7 +112,7 @@ export function planFeedWrites(
  * on that turn. `nowIso` is an ISO instant; the stored fields are Zurich StoreDateTimes.
  */
 export function nextSourceState(
-  cal: Pick<CalendarModel, 'sourceState' | 'sourceFailingSince'>,
+  cal: Pick<CalendarModel, 'sourceState' | 'sourceError' | 'sourceFailingSince'>,
   result: { ok: true } | { ok: false; error: FeedError },
   nowIso: string,
 ): { patch: Partial<CalendarModel>; notify: boolean } {
@@ -113,7 +123,7 @@ export function nextSourceState(
   const threshold = zurichStoreDateTime(new Date(now.getTime() - FAILING_NOTIFY_MS));
   if (cal.sourceFailingSince > threshold) return { patch: {}, notify: false };
   const sourceError = `${SOURCE_ERROR_PREFIX}${result.error}`;
-  if (cal.sourceState === 'error') return { patch: { sourceError }, notify: false };
+  if (cal.sourceState === 'error') return { patch: cal.sourceError === sourceError ? {} : { sourceError }, notify: false };
   return { patch: { sourceState: 'error', sourceError }, notify: true };
 }
 
@@ -140,6 +150,51 @@ export function buildExternalCalevent(draft: ExternalDraft, calendarKey: string,
   delete doc['okey'];
   for (const [k, v] of Object.entries(doc)) if (v === undefined) delete doc[k];
   return doc;
+}
+
+/**
+ * Order of the nightly run (Ruling 14, no schema change): healthy calendars (no failure series) first, the
+ * longest unsynced first; then failing ones by the start of their series. A few timing-out feeds can so never
+ * starve the healthy ones. At most MAX_CALENDARS_PER_TENANT_RUN per tenant; archived ones are dropped.
+ */
+export function orderSubscribedCalendars(entries: SubscribedCalendarEntry[], perTenant = MAX_CALENDARS_PER_TENANT_RUN): string[] {
+  const live = entries.filter((e) => !e.isArchived);
+  const healthy = live.filter((e) => !e.sourceFailingSince).sort((a, b) => (a.sourceSyncedAt ?? '').localeCompare(b.sourceSyncedAt ?? ''));
+  const failing = live.filter((e) => !!e.sourceFailingSince).sort((a, b) => a.sourceFailingSince.localeCompare(b.sourceFailingSince));
+  const taken = new Map<string, number>();
+  const out: string[] = [];
+  for (const e of [...healthy, ...failing]) {
+    const tenants = e.tenants.length > 0 ? e.tenants : [''];
+    if (tenants.some((t) => (taken.get(t) ?? 0) >= perTenant)) continue;
+    for (const t of tenants) taken.set(t, (taken.get(t) ?? 0) + 1);
+    out.push(e.okey);
+  }
+  return out;
+}
+
+/** Splits writes into batches of at most `maxOps` operations and about `maxBytes` (an oversized item goes alone). */
+export function chunkWrites<T>(items: T[], sizeOf: (item: T) => number, maxOps = WRITE_BATCH_SIZE, maxBytes = MAX_BATCH_BYTES): T[][] {
+  const chunks: T[][] = [];
+  let current: T[] = [];
+  let bytes = 0;
+  for (const item of items) {
+    const size = sizeOf(item);
+    if (current.length > 0 && (current.length >= maxOps || bytes + size > maxBytes)) {
+      chunks.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(item);
+    bytes += size;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+/** Firestore error code of a thrown error ('' when none) — never its message, which may carry data. */
+function errorCode(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' || typeof code === 'number' ? String(code) : err instanceof Error ? err.name : 'unknown';
 }
 
 /** Hostname of the feed address — the only part of it that may be logged. */
@@ -182,14 +237,19 @@ async function syncWith(calendarKey: string, now: Date, deps: CalendarSyncDeps):
   let archived = 0;
   const skipped = parsed?.skipped ?? 0;
   if (parsed && !parsed.timedOut) {
-    const stored = await deps.loadStored(calendarKey);
-    const complete = !parsed.truncated && !parsed.timedOut;
-    const plan = planFeedWrites(stored, parsed.drafts, window, { allowArchive: complete });
-    if (plan.upserts.length + plan.archives.length > 0) {
-      await deps.writeEvents(plan.upserts.map((d) => ({ okey: d.okey, data: buildExternalCalevent(d, calendarKey, cal.tenants) })), plan.archives);
+    try {
+      const stored = await deps.loadStored(calendarKey);
+      const plan = planFeedWrites(stored, parsed.drafts, window, { allowArchive: !parsed.truncated });
+      if (plan.upserts.length + plan.archives.length > 0) {
+        await deps.writeEvents(plan.upserts.map((d) => ({ okey: d.okey, data: buildExternalCalevent(d, calendarKey, cal.tenants) })), plan.archives);
+      }
+      written = plan.upserts.length;
+      archived = plan.archives.length;
+    } catch (err) {
+      // a persistent write failure must reach the 7-day rule like a feed failure (security S1)
+      error = 'http-error';
+      logger.warn('externalCalendarSync: writing the events failed', { calendarKey, host, code: errorCode(err) });
     }
-    written = plan.upserts.length;
-    archived = plan.archives.length;
   }
 
   const state = nextSourceState(cal, error ? { ok: false, error } : { ok: true }, now.toISOString());
@@ -243,6 +303,7 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
         owner: typeof d['owner'] === 'string' ? d['owner'] : '',
         sourceUrl: typeof d['sourceUrl'] === 'string' ? d['sourceUrl'] : '',
         sourceState: d['sourceState'] === 'ok' || d['sourceState'] === 'error' ? d['sourceState'] : '',
+        sourceError: typeof d['sourceError'] === 'string' ? d['sourceError'] : '',
         sourceFailingSince: typeof d['sourceFailingSince'] === 'string' ? d['sourceFailingSince'] : '',
       };
     },
@@ -262,13 +323,20 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
         }));
     },
     writeEvents: async (upserts, archives) => {
-      const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [
-        ...upserts.map((u) => (b: FirebaseFirestore.WriteBatch) => { b.set(db.collection(CalEventCollection).doc(u.okey), u.data); }),
-        ...archives.map((k) => (b: FirebaseFirestore.WriteBatch) => { b.update(db.collection(CalEventCollection).doc(k), { isArchived: true }); }),
+      type Op = { bytes: number; apply: (b: FirebaseFirestore.WriteBatch) => void };
+      const ops: Op[] = [
+        ...upserts.map((u): Op => ({
+          bytes: JSON.stringify(u.data).length + u.okey.length,
+          apply: (b) => { b.set(db.collection(CalEventCollection).doc(u.okey), u.data); },
+        })),
+        ...archives.map((k): Op => ({
+          bytes: ARCHIVE_OP_BYTES,
+          apply: (b) => { b.update(db.collection(CalEventCollection).doc(k), { isArchived: true }); },
+        })),
       ];
-      for (let i = 0; i < ops.length; i += WRITE_BATCH_SIZE) {
+      for (const chunk of chunkWrites(ops, (op) => op.bytes)) {
         const batch = db.batch();
-        for (const op of ops.slice(i, i + WRITE_BATCH_SIZE)) op(batch);
+        for (const op of chunk) op.apply(batch);
         await batch.commit();
       }
     },
@@ -278,11 +346,15 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
     notifyFailure: (cal) => notifyCalendarFailure(db, cal),
     listSubscribedCalendars: async () => {
       // single-field inequality: no composite index; archived ones are dropped in memory
-      const snap = await db.collection('calendars').where('sourceUrl', '>', '').select('isArchived', 'sourceSyncedAt').get();
-      return snap.docs
-        .filter((d) => d.get('isArchived') !== true)
-        .sort((a, b) => String(a.get('sourceSyncedAt') ?? '').localeCompare(String(b.get('sourceSyncedAt') ?? '')))
-        .map((d) => d.id);
+      const snap = await db.collection('calendars').where('sourceUrl', '>', '')
+        .select('tenants', 'isArchived', 'sourceSyncedAt', 'sourceFailingSince').get();
+      return orderSubscribedCalendars(snap.docs.map((d) => ({
+        okey: d.id,
+        tenants: Array.isArray(d.get('tenants')) ? (d.get('tenants') as string[]) : [],
+        isArchived: d.get('isArchived') === true,
+        sourceSyncedAt: String(d.get('sourceSyncedAt') ?? ''),
+        sourceFailingSince: String(d.get('sourceFailingSince') ?? ''),
+      })));
     },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

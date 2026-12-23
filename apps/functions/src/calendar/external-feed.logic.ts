@@ -74,6 +74,10 @@ const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 /** Longest month (Feb counted as 29) — a BYMONTHDAY beyond it in every BYMONTH month matches no date. */
 const MAX_MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const OKEY_LENGTH = 20;
+/** Longer UIDs are skipped: the UID is stored (`externalUid`) and must not bloat documents (security S3). */
+export const MAX_UID_LENGTH = 512;
+/** Longer URLs are dropped (security S3). */
+export const MAX_URL_LENGTH = 2048;
 const BASE62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 type IcalTime = InstanceType<typeof ICAL.Time>;
@@ -129,7 +133,7 @@ export function parseFeed(ics: string, window: { from: string; to: string }, cal
   const groups = new Map<string, { master?: IcalComponent; overrides: IcalComponent[] }>();
   for (const vevent of readCalendars(ics).flatMap(cal => cal.getAllSubcomponents('vevent'))) {
     const uid = String(vevent.getFirstPropertyValue('uid') ?? '').trim();
-    if (!uid || !vevent.hasProperty('dtstart')) {
+    if (!uid || uid.length > MAX_UID_LENGTH || !vevent.hasProperty('dtstart')) {
       skipped++;
       continue;
     }
@@ -276,7 +280,7 @@ function textFields(component: IcalComponent): TextFields {
     name: text(component.getFirstPropertyValue('summary')).trim().slice(0, NAME_LENGTH),
     description: plainText(text(component.getFirstPropertyValue('description')).slice(0, RAW_DESCRIPTION_LENGTH)).slice(0, DESCRIPTION_LENGTH),
     locations: location ? [freeTextLocationAvatar(location.slice(0, LONG_NAME_LENGTH))] : [],
-    url: url.startsWith('https://') ? url : '',
+    url: url.startsWith('https://') && url.length <= MAX_URL_LENGTH ? url : '',
     state: status === 'CANCELLED' ? 'cancelled' : 'definitive',
   };
 }

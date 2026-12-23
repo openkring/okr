@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 
+import { NAME_LENGTH } from '@okr/shared-constants';
+
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('./deliver', () => ({ notifyPersons: vi.fn(), tenantLinks: vi.fn(), brandOf: vi.fn(), NO_TENANT_LINKS: {} }));
 
@@ -11,8 +13,13 @@ import {
   SOURCE_ERROR_PREFIX,
   StoredExternal,
   SyncCalendar,
+  MAX_BATCH_BYTES,
+  SubscribedCalendarEntry,
   buildExternalCalevent,
+  chunkWrites,
   nextSourceState,
+  noticeBody,
+  orderSubscribedCalendars,
   planFeedWrites,
   runExternalCalendarSync,
   syncExternalCalendar,
@@ -77,35 +84,40 @@ describe('nextSourceState', () => {
   const NOW_STORE = '20261224031500';
 
   it('a success resets the error fields and stamps the sync time', () => {
-    const r = nextSourceState({ sourceState: 'error', sourceFailingSince: '20261201000000' }, { ok: true }, NOW);
+    const r = nextSourceState({ sourceState: 'error', sourceError: 'x', sourceFailingSince: '20261201000000' }, { ok: true }, NOW);
     expect(r).toEqual({ patch: { sourceState: 'ok', sourceError: '', sourceFailingSince: '', sourceSyncedAt: NOW_STORE }, notify: false });
   });
 
   it('a first failure only starts the failure series', () => {
-    const r = nextSourceState({ sourceState: 'ok', sourceFailingSince: '' }, { ok: false, error: 'timeout' }, NOW);
+    const r = nextSourceState({ sourceState: 'ok', sourceError: '', sourceFailingSince: '' }, { ok: false, error: 'timeout' }, NOW);
     expect(r).toEqual({ patch: { sourceFailingSince: NOW_STORE }, notify: false });
   });
 
   it('a first failure of a never synced calendar keeps the state as it is', () => {
-    const r = nextSourceState({ sourceState: '', sourceFailingSince: '' }, { ok: false, error: 'http-error' }, NOW);
+    const r = nextSourceState({ sourceState: '', sourceError: '', sourceFailingSince: '' }, { ok: false, error: 'http-error' }, NOW);
     expect(r.patch.sourceState).toBeUndefined();
     expect(r.notify).toBe(false);
   });
 
   it('a failure within 7 days keeps the series start and does not notify', () => {
-    const r = nextSourceState({ sourceState: 'ok', sourceFailingSince: '20261218031500' }, { ok: false, error: 'timeout' }, NOW);
+    const r = nextSourceState({ sourceState: 'ok', sourceError: '', sourceFailingSince: '20261218031500' }, { ok: false, error: 'timeout' }, NOW);
     expect(r).toEqual({ patch: {}, notify: false });
   });
 
   it('after 7 days + 1 minute of failures: state error, i18n key, notify once', () => {
-    const r = nextSourceState({ sourceState: 'ok', sourceFailingSince: '20261217031400' }, { ok: false, error: 'not-a-calendar' }, NOW);
+    const r = nextSourceState({ sourceState: 'ok', sourceError: '', sourceFailingSince: '20261217031400' }, { ok: false, error: 'not-a-calendar' }, NOW);
     expect(r).toEqual({ patch: { sourceState: 'error', sourceError: `${SOURCE_ERROR_PREFIX}not-a-calendar` }, notify: true });
     expect(SOURCE_ERROR_PREFIX).toBe('@calendar/calevent/feature.external.error.');
   });
 
-  it('does not notify again while the calendar is already in error', () => {
-    const r = nextSourceState({ sourceState: 'error', sourceFailingSince: '20261201000000' }, { ok: false, error: 'timeout' }, NOW);
+  it('does not notify again while the calendar is already in error; a changed code is written', () => {
+    const r = nextSourceState({ sourceState: 'error', sourceError: `${SOURCE_ERROR_PREFIX}http-error`, sourceFailingSince: '20261201000000' }, { ok: false, error: 'timeout' }, NOW);
     expect(r).toEqual({ patch: { sourceError: `${SOURCE_ERROR_PREFIX}timeout` }, notify: false });
+  });
+
+  it('writes nothing while already in error with the same code (no needless nightly write)', () => {
+    const r = nextSourceState({ sourceState: 'error', sourceError: `${SOURCE_ERROR_PREFIX}timeout`, sourceFailingSince: '20261201000000' }, { ok: false, error: 'timeout' }, NOW);
+    expect(r).toEqual({ patch: {}, notify: false });
   });
 });
 
@@ -130,7 +142,7 @@ const NOW = new Date('2026-12-24T02:15:00.000Z');
 function calendar(over: Partial<SyncCalendar> = {}): SyncCalendar {
   return {
     okey: 'cal1', tenants: ['scs'], isArchived: false, name: 'Regatten', owner: 'group.g1',
-    sourceUrl: 'https://feeds.example.org/private/token123/cal.ics', sourceState: 'ok', sourceFailingSince: '', ...over,
+    sourceUrl: 'https://feeds.example.org/private/token123/cal.ics', sourceState: 'ok', sourceError: '', sourceFailingSince: '', ...over,
   };
 }
 
@@ -194,6 +206,20 @@ describe('syncExternalCalendar', () => {
     expect(writes).toEqual([]);
     expect(loadStored).not.toHaveBeenCalled();
     expect(patches).toEqual([{ sourceFailingSince: '20261224031500' }]);
+  });
+
+  it('a write that throws is a failed sync (http-error) and logs the error code with the host only', async () => {
+    const { logger } = await import('firebase-functions/v2');
+    vi.mocked(logger.warn).mockClear();
+    const { deps, patches } = fakeDeps({ writeEvents: async () => { throw Object.assign(new Error('secret detail'), { code: 'resource-exhausted' }); } });
+    const r = await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(r).toMatchObject({ written: 0, archived: 0, error: 'http-error' });
+    expect(patches).toEqual([{ sourceFailingSince: '20261224031500' }]);
+    const warned = JSON.stringify(vi.mocked(logger.warn).mock.calls);
+    expect(warned).toContain('resource-exhausted');
+    expect(warned).toContain('feeds.example.org');
+    expect(warned).not.toContain('secret detail');
+    expect(warned).not.toContain('token123');
   });
 
   it('a feed that is not iCalendar is a not-a-calendar failure', async () => {
@@ -262,5 +288,56 @@ describe('runExternalCalendarSync', () => {
     const r = await runExternalCalendarSync(NOW, deps);
     expect(r).toEqual({ calendars: 2, failed: 0 });
     expect(readCalendar).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('orderSubscribedCalendars', () => {
+  const entry = (okey: string, over: Partial<SubscribedCalendarEntry> = {}): SubscribedCalendarEntry =>
+    ({ okey, tenants: ['scs'], isArchived: false, sourceSyncedAt: '', sourceFailingSince: '', ...over });
+
+  it('healthy calendars first by last sync, then failing ones by the start of their failure series; archived dropped', () => {
+    const order = orderSubscribedCalendars([
+      entry('fail-new', { sourceSyncedAt: '20200101000000', sourceFailingSince: '20261220000000' }),
+      entry('ok-late', { sourceSyncedAt: '20261223000000' }),
+      entry('fail-old', { sourceFailingSince: '20261201000000' }),
+      entry('ok-never'),
+      entry('ok-early', { sourceSyncedAt: '20261201000000' }),
+      entry('gone', { isArchived: true }),
+    ]);
+    expect(order).toEqual(['ok-never', 'ok-early', 'ok-late', 'fail-old', 'fail-new']);
+  });
+
+  it('takes at most 5 calendars per tenant per run, healthy ones first', () => {
+    const many = [
+      ...Array.from({ length: 4 }, (_, i) => entry(`f${i}`, { sourceFailingSince: `2026120${i}000000` })),
+      ...Array.from({ length: 4 }, (_, i) => entry(`h${i}`, { sourceSyncedAt: `2026120${i}000000` })),
+      entry('other', { tenants: ['p13'] }),
+    ];
+    expect(orderSubscribedCalendars(many)).toEqual(['other', 'h0', 'h1', 'h2', 'h3', 'f0']);
+  });
+});
+
+describe('chunkWrites', () => {
+  it('flushes at 400 operations', () => {
+    const chunks = chunkWrites(Array.from({ length: 401 }, () => 10), (n) => n);
+    expect(chunks.map((c) => c.length)).toEqual([400, 1]);
+  });
+
+  it('flushes before the batch would pass ~4 MiB', () => {
+    const big = Math.floor(MAX_BATCH_BYTES / 3);
+    const chunks = chunkWrites([big, big, big, big, 1], (n) => n);
+    expect(chunks.map((c) => c.length)).toEqual([3, 2]);
+  });
+
+  it('a single item above the limit still gets its own batch', () => {
+    expect(chunkWrites([MAX_BATCH_BYTES + 1, 1], (n) => n).map((c) => c.length)).toEqual([1, 1]);
+  });
+});
+
+describe('noticeBody', () => {
+  it('bounds the calendar name to NAME_LENGTH', () => {
+    const body = noticeBody('x'.repeat(NAME_LENGTH + 50));
+    expect(body).toContain('x'.repeat(NAME_LENGTH));
+    expect(body).not.toContain('x'.repeat(NAME_LENGTH + 1));
   });
 });

@@ -442,3 +442,22 @@ describe('externalOkey', () => {
     expect(externalOkey('cal1', 'uid', '20270115T170000Z')).not.toBe(k);
   });
 });
+
+describe('parseFeed size bounds (security S3)', () => {
+  it('skips a VEVENT whose UID is longer than 512 characters', () => {
+    const ics = feed([
+      vevent([`UID:${'u'.repeat(513)}`, 'DTSTART:20270115T180000']),
+      vevent([`UID:${'v'.repeat(512)}`, 'DTSTART:20270116T180000']),
+    ]);
+    const r = parseFeed(ics, WINDOW, CAL);
+    expect(r.drafts.map((d) => d.externalUid)).toEqual(['v'.repeat(512)]);
+    expect(r.skipped).toBe(1);
+  });
+
+  it('drops a URL longer than 2048 characters', () => {
+    const long = `https://example.org/${'a'.repeat(2049 - 'https://example.org/'.length)}`;
+    const ok = `https://example.org/${'a'.repeat(2048 - 'https://example.org/'.length)}`;
+    expect(single(['UID:l', 'DTSTART:20270115T180000', `URL:${long}`]).url).toBe('');
+    expect(single(['UID:k', 'DTSTART:20270115T180000', `URL:${ok}`]).url).toBe(ok);
+  });
+});
