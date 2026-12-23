@@ -13,7 +13,21 @@
       "label": "Testo",
       "placeholder": "Inserire il testo"
     },
-    "color": { "label": "Colore" },
-    "owner": { "label": "Responsabile" }
+    "color": {
+      "label": "Colore"
+    },
+    "owner": {
+      "label": "Responsabile"
+    }
+  },
+  "useRoles": {
+    "label": "Diritti propri per questa lavagna",
+    "helper": "Senza diritti propri, solo la persona che l'ha creata e i responsabili dei contenuti possono vederla e modificarla."
+  },
+  "roleNeeded": {
+    "label": "Chi può vedere la lavagna?"
+  },
+  "editRoleNeeded": {
+    "label": "Chi può modificare la lavagna?"
   }
 }

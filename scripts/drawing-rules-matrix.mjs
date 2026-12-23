@@ -208,9 +208,19 @@ async function runQuery(uid, body) {
   const t = await r.json();
   return r.ok ? `allow (${t.filter((x) => x.document).length} docs)` : `deny ${r.status}`;
 }
+// a member's board list (ruling R6): one provable query per boardSeen branch, as boardListQueries builds them
+const qb = (extra) => { const b = q('whiteboards'); b.structuredQuery.where.compositeFilter.filters.push(extra); return b; };
+const MEMBER_VALUES = ['registered', 'public', 'none', 'anonymous'];
 const cases = [
   ['drawing list, contentAdmin', 'uCA', q('drawings'), 'allow'],
   ['whiteboard list, privileged', 'uPriv', q('whiteboards'), 'allow'],
+  ['whiteboard list, member, tenant query (not provable)', 'uMember', q('whiteboards'), 'deny'],
+  ['whiteboard list, member, author.key == me', 'uAuthor', qb(f('author.key', 'EQUAL', 'pAuthor')), 'allow'],
+  ['whiteboard list, member, author.key == other', 'uMember', qb(f('author.key', 'EQUAL', 'pAuthor')), 'deny'],
+  ['whiteboard list, member, visibility in held', 'uMember', qb(f('visibility', 'IN', MEMBER_VALUES)), 'allow'],
+  ['whiteboard list, member, roleNeeded in held', 'uMember', qb(f('roleNeeded', 'IN', MEMBER_VALUES)), 'allow'],
+  ['whiteboard list, member, editRoleNeeded in held', 'uMember', qb(f('editRoleNeeded', 'IN', MEMBER_VALUES)), 'allow'],
+  ['whiteboard list, member, roleNeeded in not held', 'uMember', qb(f('roleNeeded', 'IN', ['registered', 'privileged'])), 'deny'],
 ];
 await reseed();
 let qfail = 0;

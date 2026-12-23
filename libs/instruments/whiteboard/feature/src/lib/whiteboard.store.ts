@@ -1,18 +1,23 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { Observable } from 'rxjs';
+import { catchError, combineLatest, map, Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { WhiteboardCollection, WhiteboardItem, WhiteboardItemKind, WhiteboardModel } from '@okr/shared-models';
-import { AlertService } from '@okr/shared-util-angular';
-import { debugItemLoaded, debugListLoaded, getSystemQuery, nameMatches } from '@okr/shared-util-core';
+import { DrawingModel, WhiteboardCollection, WhiteboardItem, WhiteboardItemKind, WhiteboardModel } from '@okr/shared-models';
+import { AlertService, AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
+import { debugItemLoaded, debugListLoaded, getAvatarInfoForCurrentUser, nameMatches } from '@okr/shared-util-core';
 
+import { DrawingService } from '@okr/instruments-vectordraw-data-access';
 import { WhiteboardService } from '@okr/instruments-whiteboard-data-access';
-import { createItem, createWhiteboard, getWhiteboardTemplate, WHITEBOARD_I18N_KEYS, WhiteboardTemplate } from '@okr/instruments-whiteboard-util';
+import {
+  boardDrawingInherit, boardListQueries, boardRoleOptions, canEditBoard, createItem, createWhiteboard, getWhiteboardTemplate,
+  isBoardContentManager, mergeBoards, WHITEBOARD_I18N_KEYS, WhiteboardDrawingView, whiteboardDrawingView, WhiteboardTemplate,
+} from '@okr/instruments-whiteboard-util';
 
 import { WhiteboardEditModal } from './whiteboard-edit.modal';
 import { WhiteboardItemEditModal } from './whiteboard-item-edit.modal';
@@ -35,18 +40,32 @@ export const WhiteboardStore = signalStore(
     modalController: inject(ModalController),
     alertService: inject(AlertService),
     whiteboardService: inject(WhiteboardService),
+    drawingService: inject(DrawingService),
     i18nService: inject(I18nService),
+    router: inject(Router),
+    appNavigationService: inject(AppNavigationService),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(WHITEBOARD_I18N_KEYS),
   })),
   withProps((store) => ({
+    /**
+     * The boards the user may see. Rules are not filters (ruling R6): a content manager lists the tenant, everybody
+     * else sends one provable query per branch of the board rule (`boardListQueries`), merged here.
+     */
     whiteboardsResource: rxResource({
       params: () => ({ currentUser: store.appStore.currentUser() }),
-      stream: ({ params }) =>
-        store.firestoreService.searchData<WhiteboardModel>(
-          WhiteboardCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc',
-        ).pipe(debugListLoaded<WhiteboardModel>('WhiteboardStore.whiteboards', params.currentUser)),
+      stream: ({ params }) => {
+        const user = params.currentUser;
+        const queries = boardListQueries(store.appStore.tenantId(), user?.personKey, user?.roles);
+        const list$: Observable<WhiteboardModel[]> = queries.length === 0
+          ? of([])
+          : isBoardContentManager(user?.roles)
+            ? store.firestoreService.searchData<WhiteboardModel>(WhiteboardCollection, queries[0], 'name', 'asc')
+            : combineLatest(queries.map(q => store.firestoreService.searchData<WhiteboardModel>(WhiteboardCollection, q, 'none')))
+                .pipe(map(lists => mergeBoards(lists)));
+        return list$.pipe(debugListLoaded<WhiteboardModel>('WhiteboardStore.whiteboards', user));
+      },
     }),
 
     whiteboardResource: rxResource({
@@ -71,6 +90,48 @@ export const WhiteboardStore = signalStore(
   })),
 
   withComputed((state) => ({
+    /** the user may change the open board (items, name, rights) — mirrors the board rule */
+    canEdit: computed(() => {
+      const board = state.whiteboard();
+      const user = state.currentUser();
+      return !!board && canEditBoard(board, user?.personKey, user?.roles);
+    }),
+    /** the drawing keys on the open board, joined: a stable resource param (arrays are not value-compared) */
+    drawingKeys: computed(() => [...new Set((state.whiteboard()?.items ?? [])
+      .filter(item => item.kind === 'drawing' && !!item.drawingKey).map(item => item.drawingKey as string))].sort().join('|')),
+  })),
+
+  withProps((store) => ({
+    /** the drawings on the open board by key; undefined value = absent or not readable (shows the «missing» note) */
+    drawingsResource: rxResource({
+      params: () => ({ keys: store.drawingKeys() }),
+      stream: ({ params }) => {
+        const keys = params.keys ? params.keys.split('|') : [];
+        if (keys.length === 0) return of({} as Record<string, DrawingModel | undefined>);
+        return combineLatest(keys.map(key => store.drawingService.read(key).pipe(
+          catchError(() => of(undefined)),
+          map(drawing => [key, drawing] as const),
+        ))).pipe(map(entries => Object.fromEntries(entries) as Record<string, DrawingModel | undefined>));
+      },
+    }),
+  })),
+
+  withComputed((state) => ({
+    /** what each drawing item shows (by drawingKey): SVG through imgix, the «missing» note, and whether it opens the editor */
+    drawingViews: computed<Record<string, WhiteboardDrawingView>>(() => {
+      const drawings = state.drawingsResource.value() ?? {};
+      const opts = {
+        boardEditable: state.canEdit(),
+        currentUser: state.currentUser(),
+        imgixBaseUrl: state.appStore.env.services.imgixBaseUrl,
+        tenantId: state.tenantId(),
+      };
+      const views: Record<string, WhiteboardDrawingView> = {};
+      for (const key of state.drawingKeys() ? state.drawingKeys().split('|') : []) {
+        views[key] = whiteboardDrawingView(drawings[key], key in drawings, opts);
+      }
+      return views;
+    }),
     filteredWhiteboards: computed(() =>
       state.whiteboards().filter(w => nameMatches(w.index, state.searchTerm())),
     ),
@@ -89,15 +150,25 @@ export const WhiteboardStore = signalStore(
 
     /*-------------------------- board CRUD --------------------------------*/
     async add(): Promise<void> {
-      if (!store.currentUser()) return;
+      const currentUser = store.currentUser();
+      if (!currentUser) return;
       const whiteboard = createWhiteboard(store.tenantId());
+      // the rule fixes the author on create: a non content manager may only create his own board
+      whiteboard.author = getAvatarInfoForCurrentUser(currentUser);
       await this.editMeta(whiteboard, false);
     },
 
     async editMeta(whiteboard: WhiteboardModel, readOnly = true): Promise<void> {
+      const roles = store.appStore.getCategory('roles');
+      const currentUser = store.currentUser();
       const modal = await store.modalController.create({
         component: WhiteboardEditModal,
-        componentProps: { whiteboard, currentUser: store.currentUser(), readOnly },
+        componentProps: {
+          whiteboard, currentUser, readOnly,
+          // R5: only roles the user holds, a public view role only for content managers; the board keeps showing its own
+          viewRoles: boardRoleOptions(roles, 'view', currentUser, whiteboard.roleNeeded),
+          editRoles: boardRoleOptions(roles, 'edit', currentUser, whiteboard.editRoleNeeded),
+        },
       });
       modal.present();
       const { data, role } = await modal.onDidDismiss();
@@ -121,12 +192,34 @@ export const WhiteboardStore = signalStore(
     },
 
     /*-------------------------- item operations (embedded array) --------------------------------*/
-    /** Persist a new sticker/label at (x, y) on the open board. */
+    /**
+     * Persist a new item at (x, y) on the open board. A drawing is picked or created first («Zeichnung einfügen»);
+     * a new one takes over the board's rights. The picker (and the drawing feature) is loaded only now.
+     */
     async addItem(kind: WhiteboardItemKind, x: number, y: number): Promise<void> {
-      const board = store.whiteboard();
+      let board = store.whiteboard();
       if (!board) return;
-      const item = createItem(kind, x, y);
+      let drawingKey = '';
+      if (kind === 'drawing') {
+        const { openDrawingPicker } = await import('@okr/instruments-vectordraw-feature');
+        const picked = await openDrawingPicker(store.modalController, boardDrawingInherit(board));
+        if (!picked) return;
+        drawingKey = picked.drawingKey;
+        board = store.whiteboard(); // re-read: may have changed while the picker was open
+        if (!board) return;
+      }
+      const item = createItem(kind, x, y, '', drawingKey);
       await store.whiteboardService.update({ ...board, items: [...board.items, item] }, store.currentUser());
+    },
+
+    /** Opens the drawing editor page for a drawing item; its back button returns to the board (navigation skill). */
+    async openDrawing(item: WhiteboardItem): Promise<void> {
+      const key = item.drawingKey;
+      if (!key || !store.drawingViews()[key]?.canEdit) return;
+      const url = `/drawing/${key}`;
+      store.appNavigationService.resetLinkHistory(store.router.url);
+      store.appNavigationService.pushLink(url);
+      await navigateByUrl(store.router, url);
     },
 
     /** Persist a moved item — a single write of its new position (D4: written on pointerup). */

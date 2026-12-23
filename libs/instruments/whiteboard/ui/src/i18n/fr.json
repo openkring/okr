@@ -13,7 +13,21 @@
       "label": "Texte",
       "placeholder": "Saisir le texte"
     },
-    "color": { "label": "Couleur" },
-    "owner": { "label": "Responsable" }
+    "color": {
+      "label": "Couleur"
+    },
+    "owner": {
+      "label": "Responsable"
+    }
+  },
+  "useRoles": {
+    "label": "Droits propres pour ce tableau blanc",
+    "helper": "Sans droits propres, seuls la personne qui l'a créé et les responsables du contenu peuvent le voir et le modifier."
+  },
+  "roleNeeded": {
+    "label": "Qui peut voir le tableau blanc ?"
+  },
+  "editRoleNeeded": {
+    "label": "Qui peut modifier le tableau blanc ?"
   }
 }

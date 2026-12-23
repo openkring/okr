@@ -23,10 +23,13 @@ import { WhiteboardI18n, whiteboardItemValidations } from '@okr/instruments-whit
   styles: [`.kind { margin: 8px; }`],
   template: `
     <ion-chip class="kind" color="medium">
-      <ion-label>{{ item().kind === 'label' ? 'Label' : 'Sticker' }}</ion-label>
+      <ion-label>{{ item().kind === 'drawing' ? i18n().drawing() : item().kind === 'label' ? 'Label' : 'Sticker' }}</ion-label>
     </ion-chip>
 
-    <okr-textarea-input variant="card" [i18n]="textI18n()" [value]="text()" (valueChange)="onTextChange($event)" [maxLength]="descriptionLength" [readOnly]="isReadOnly()" [errors]="textErrors()" />
+    <!-- a drawing item shows its drawing, no text: here it can only be deleted (the drawing itself opens in its editor) -->
+    @if (item().kind !== 'drawing') {
+      <okr-textarea-input variant="card" [i18n]="textI18n()" [value]="text()" (valueChange)="onTextChange($event)" [maxLength]="descriptionLength" [readOnly]="isReadOnly()" [errors]="textErrors()" />
+    }
 
     @if (item().kind === 'sticker') {
       <okr-color [label]="i18n().itemColor_label()" [hexColor]="colorHex()" (hexColorChange)="onColorChange($event)" [readOnly]="isReadOnly()" />

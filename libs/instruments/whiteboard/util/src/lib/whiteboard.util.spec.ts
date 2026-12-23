@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
+import { CategoryListModel, DrawingModel, RoleName, Roles, UserModel, WhiteboardModel } from '@okr/shared-models';
+import { drawingSvgPath } from '@okr/instruments-vectordraw-util';
+
 import {
+  boardDrawingInherit,
+  boardListQueries,
+  boardRoleOptions,
+  boardRoleValues,
+  canEditBoard,
+  canSeeBoard,
   clampToCanvas,
+  DEFAULT_DRAWING_HEIGHT,
+  DEFAULT_DRAWING_WIDTH,
+  itemFootprint,
+  mergeBoards,
+  whiteboardDrawingView,
   createItem,
   createLabel,
   createSticker,
   createWhiteboard,
   DEFAULT_LABEL_HEIGHT,
+  DEFAULT_LABEL_WIDTH,
   DEFAULT_STICKER_WIDTH,
   getWhiteboardIndex,
   getWhiteboardIndexInfo,
@@ -132,5 +147,237 @@ describe('getWhiteboardIndexInfo', () => {
   it('describes the index segments', () => {
     expect(getWhiteboardIndexInfo()).toContain('n:name');
     expect(getWhiteboardIndexInfo()).toContain('it:itemTexts');
+  });
+});
+
+/*-------------------------- board rights (spec 1.239 §4.3, mirrors firestore.rules whiteboards) --------------------------------*/
+
+const member: Roles = { registered: true };
+const contentAdmin: Roles = { registered: true, contentAdmin: true };
+const privileged: Roles = { registered: true, privileged: true };
+const admin: Roles = { admin: true };
+
+function boardBy(authorKey: string, extra: Partial<WhiteboardModel> = {}): WhiteboardModel {
+  const wb = createWhiteboard(TENANT, 'Brett');
+  wb.author = { key: authorKey, name1: 'A', name2: 'B', modelType: 'person', type: '', subType: '', label: '' };
+  return Object.assign(wb, extra);
+}
+
+describe('canSeeBoard / canEditBoard', () => {
+  it('legacy board without new fields: author and privileged edit, member does not', () => {
+    const wb = boardBy('pAuthor');
+    expect(canEditBoard(wb, 'pAuthor', member)).toBe(true);
+    expect(canEditBoard(wb, 'pPriv', privileged)).toBe(true);
+    expect(canEditBoard(wb, 'pMember', member)).toBe(false);
+    expect(canSeeBoard(wb, 'pAuthor', member)).toBe(true);
+    expect(canSeeBoard(wb, 'pPriv', privileged)).toBe(true);
+    expect(canSeeBoard(wb, 'pMember', member)).toBe(false);
+  });
+
+  it("cleared roles ('') behave like a legacy board", () => {
+    const wb = boardBy('pAuthor', { roleNeeded: '' as RoleName, editRoleNeeded: '' as RoleName });
+    expect(canEditBoard(wb, 'pAuthor', member)).toBe(true);
+    expect(canEditBoard(wb, 'pMember', member)).toBe(false);
+    expect(canSeeBoard(wb, 'pMember', member)).toBe(false);
+  });
+
+  it('roleNeeded widens visibility: registered member sees a board with empty visibility', () => {
+    const wb = boardBy('pAuthor', { visibility: '', roleNeeded: 'registered' });
+    expect(canSeeBoard(wb, 'pMember', member)).toBe(true);
+    expect(canEditBoard(wb, 'pMember', member)).toBe(false);
+  });
+
+  it('editRoleNeeded set: contentAdmin edits, author without the role does not', () => {
+    const wb = boardBy('pAuthor', { editRoleNeeded: 'contentAdmin' });
+    expect(canEditBoard(wb, 'pCA', contentAdmin)).toBe(true);
+    expect(canEditBoard(wb, 'pAuthor', member)).toBe(false);
+    // the author still sees it (boardOwn), the edit role holder too
+    expect(canSeeBoard(wb, 'pAuthor', member)).toBe(true);
+  });
+
+  it('content manager set is contentAdmin or privileged (admin covers both), as in the rule', () => {
+    const wb = boardBy('pAuthor');
+    expect(canEditBoard(wb, 'pCA', contentAdmin)).toBe(true);
+    expect(canEditBoard(wb, 'pAdmin', admin)).toBe(true);
+    expect(canSeeBoard(wb, 'pCA', contentAdmin)).toBe(true);
+  });
+
+  it('editRoleNeeded narrows even for content managers', () => {
+    const wb = boardBy('pAuthor', { editRoleNeeded: 'admin' });
+    expect(canEditBoard(wb, 'pCA', contentAdmin)).toBe(false);
+    expect(canEditBoard(wb, 'pAdmin', admin)).toBe(true);
+  });
+
+  it('visibility is a role; empty visibility opens nothing, a public role means every signed-in user', () => {
+    expect(canSeeBoard(boardBy('pAuthor', { visibility: 'registered' }), 'pMember', member)).toBe(true);
+    expect(canSeeBoard(boardBy('pAuthor', { visibility: 'privileged' }), 'pMember', member)).toBe(false);
+    expect(canSeeBoard(boardBy('pAuthor', { roleNeeded: 'public' }), 'pMember', member)).toBe(true);
+    expect(canSeeBoard(boardBy('pAuthor', { roleNeeded: 'anonymous' }), 'pMember', member)).toBe(true);
+  });
+
+  it('an edit role holder sees the board, as the rule lets him read it', () => {
+    expect(canSeeBoard(boardBy('pAuthor', { editRoleNeeded: 'registered' }), 'pMember', member)).toBe(true);
+  });
+
+  it('nobody signed in sees or edits nothing; an empty personKey never matches the author', () => {
+    const wb = boardBy('');
+    expect(canSeeBoard(wb, undefined, undefined)).toBe(false);
+    expect(canEditBoard(wb, '', member)).toBe(false);
+    expect(canSeeBoard(wb, '', member)).toBe(false);
+  });
+});
+
+describe('boardRoleValues', () => {
+  it('a member passes registered and the public spellings', () => {
+    expect(boardRoleValues(member).sort()).toEqual(['anonymous', 'none', 'public', 'registered']);
+  });
+
+  it('a treasurer passes treasurer and registered (registeredCovered)', () => {
+    expect(boardRoleValues({ treasurer: true })).toEqual(expect.arrayContaining(['treasurer', 'registered', 'public']));
+  });
+
+  it('a tripAdmin passes kiosk too; nobody passes uhuModerator (not in the rule list)', () => {
+    expect(boardRoleValues({ tripAdmin: true })).toEqual(expect.arrayContaining(['tripAdmin', 'kiosk', 'registered']));
+    expect(boardRoleValues({ uhuModerator: true })).toEqual([]);
+  });
+
+  it('no roles: nothing', () => {
+    expect(boardRoleValues(undefined)).toEqual([]);
+    expect(boardRoleValues({})).toEqual([]);
+  });
+});
+
+describe('boardListQueries', () => {
+  const sys = [
+    { key: 'isArchived', operator: '==', value: false },
+    { key: 'tenants', operator: 'array-contains-any', value: [TENANT, 'system'] },
+  ];
+
+  it('content managers keep the single tenant query', () => {
+    expect(boardListQueries(TENANT, 'pCA', contentAdmin)).toEqual([sys]);
+    expect(boardListQueries(TENANT, 'pPriv', privileged)).toEqual([sys]);
+    expect(boardListQueries(TENANT, 'pAdmin', admin)).toEqual([sys]);
+  });
+
+  it('members get one provable query per rule branch: author, visibility, roleNeeded, editRoleNeeded', () => {
+    const values = boardRoleValues(member);
+    expect(boardListQueries(TENANT, 'pMember', member)).toEqual([
+      [...sys, { key: 'author.key', operator: '==', value: 'pMember' }],
+      [...sys, { key: 'visibility', operator: 'in', value: values }],
+      [...sys, { key: 'roleNeeded', operator: 'in', value: values }],
+      [...sys, { key: 'editRoleNeeded', operator: 'in', value: values }],
+    ]);
+  });
+
+  it('no personKey: no author query; no roles at all: no role queries', () => {
+    expect(boardListQueries(TENANT, '', member).some(q => q.some(c => c.key === 'author.key'))).toBe(false);
+    expect(boardListQueries(TENANT, 'pX', {})).toEqual([[...sys, { key: 'author.key', operator: '==', value: 'pX' }]]);
+  });
+
+  it('signed out: no query at all', () => {
+    expect(boardListQueries(TENANT, undefined, undefined)).toEqual([]);
+  });
+
+  it('every in-list stays within the 30-disjunction limit together with the two tenants', () => {
+    const many: Roles = { registered: true, resourceAdmin: true, eventAdmin: true, memberAdmin: true, treasurer: true,
+      groupAdmin: true, kiosk: true, tripAdmin: true, auditor: true };
+    for (const q of boardListQueries(TENANT, 'p', many)) {
+      const inList = q.find(c => c.operator === 'in');
+      if (inList) expect((inList.value as string[]).length * 2).toBeLessThanOrEqual(30);
+    }
+  });
+});
+
+describe('mergeBoards', () => {
+  it('drops duplicates by okey and sorts by name', () => {
+    const a = Object.assign(boardBy('p'), { okey: 'a', name: 'Zeta' });
+    const b = Object.assign(boardBy('p'), { okey: 'b', name: 'alpha' });
+    expect(mergeBoards([[a, b], [b], [a]]).map(w => w.okey)).toEqual(['b', 'a']);
+  });
+});
+
+describe('boardRoleOptions', () => {
+  const roles = { items: ['public', 'anonymous', 'registered', 'privileged', 'contentAdmin', 'admin'].map(name => ({ name, icon: '' })) } as unknown as CategoryListModel;
+  const user = (r: Roles) => ({ roles: r } as UserModel);
+  const names = (c: CategoryListModel | undefined) => c?.items.map(i => i.name);
+
+  it('view: a member gets only the roles he holds, no public one', () => {
+    expect(names(boardRoleOptions(roles, 'view', user(member)))).toEqual(['registered']);
+  });
+
+  it('view: a content manager also gets the public roles', () => {
+    expect(names(boardRoleOptions(roles, 'view', user(contentAdmin)))).toEqual(['public', 'anonymous', 'registered', 'contentAdmin']);
+  });
+
+  it('edit: never a public role, only held ones; keep stays', () => {
+    expect(names(boardRoleOptions(roles, 'edit', user(contentAdmin)))).toEqual(['registered', 'contentAdmin']);
+    expect(names(boardRoleOptions(roles, 'edit', user(member), 'admin'))).toEqual(['registered', 'admin']);
+  });
+
+  it('undefined stays undefined', () => {
+    expect(boardRoleOptions(undefined, 'view', user(member))).toBeUndefined();
+  });
+});
+
+describe('boardDrawingInherit', () => {
+  it('a new drawing takes the board roles; absent = the drawing defaults', () => {
+    expect(boardDrawingInherit(boardBy('p'))).toEqual({ roleNeeded: 'registered', editRoleNeeded: 'contentAdmin' });
+    expect(boardDrawingInherit(boardBy('p', { roleNeeded: 'privileged', editRoleNeeded: 'registered' })))
+      .toEqual({ roleNeeded: 'privileged', editRoleNeeded: 'registered' });
+    expect(boardDrawingInherit(boardBy('p', { roleNeeded: '' as RoleName, editRoleNeeded: '' as RoleName })))
+      .toEqual({ roleNeeded: 'registered', editRoleNeeded: 'contentAdmin' });
+  });
+});
+
+describe('createItem drawing', () => {
+  it('creates a drawing item with its key and the drawing footprint', () => {
+    const item = createItem('drawing', 5, 6, '', 'd1');
+    expect(item.kind).toBe('drawing');
+    expect(item.drawingKey).toBe('d1');
+    expect(item.w).toBe(DEFAULT_DRAWING_WIDTH);
+    expect(item.h).toBe(DEFAULT_DRAWING_HEIGHT);
+    expect(itemFootprint('drawing')).toEqual({ w: DEFAULT_DRAWING_WIDTH, h: DEFAULT_DRAWING_HEIGHT });
+    expect(itemFootprint('label').w).toBe(DEFAULT_LABEL_WIDTH);
+  });
+
+  it('sticker and label carry no drawingKey', () => {
+    expect('drawingKey' in createSticker(0, 0)).toBe(false);
+  });
+});
+
+describe('whiteboardDrawingView', () => {
+  const base = { imgixBaseUrl: 'https://img.test', tenantId: TENANT };
+  const drawing = (o: Partial<DrawingModel> = {}) => Object.assign(new DrawingModel(TENANT), {
+    okey: 'd1', documentKey: 'v1', updatedAt: '2026-12-22T10:00:00Z', ...o,
+  });
+  const user = (r: Roles) => ({ roles: r, personKey: 'p' } as UserModel);
+
+  it('loading until the read answered', () => {
+    expect(whiteboardDrawingView(undefined, false, { ...base, boardEditable: true, currentUser: user(member) }).state).toBe('loading');
+  });
+
+  it('missing when absent, archived or not visible — without any name', () => {
+    const opts = { ...base, boardEditable: true, currentUser: user(member) };
+    expect(whiteboardDrawingView(undefined, true, opts)).toEqual({ state: 'missing', svgUrl: '', canEdit: false });
+    expect(whiteboardDrawingView(drawing({ isArchived: true }), true, opts).state).toBe('missing');
+    expect(whiteboardDrawingView(drawing({ roleNeeded: 'privileged' }), true, opts).state).toBe('missing');
+  });
+
+  it('ready: svg path derived from updatedAt (no docs read)', () => {
+    const view = whiteboardDrawingView(drawing(), true, { ...base, boardEditable: false, currentUser: user(member) });
+    expect(view.state).toBe('ready');
+    expect(view.svgUrl).toBe(`https://img.test/${drawingSvgPath(TENANT, 'd1', '2026-12-22T10:00:00Z')}`);
+    expect(view.canEdit).toBe(false);
+  });
+
+  it('empty before the first version', () => {
+    expect(whiteboardDrawingView(drawing({ documentKey: '' }), true, { ...base, boardEditable: true, currentUser: user(contentAdmin) }).state).toBe('empty');
+  });
+
+  it('editable only with the board edit right AND the drawing edit role', () => {
+    const d = drawing({ editRoleNeeded: 'contentAdmin' });
+    expect(whiteboardDrawingView(d, true, { ...base, boardEditable: true, currentUser: user(member) }).canEdit).toBe(false);
+    expect(whiteboardDrawingView(d, true, { ...base, boardEditable: false, currentUser: user(contentAdmin) }).canEdit).toBe(false);
+    expect(whiteboardDrawingView(d, true, { ...base, boardEditable: true, currentUser: user(contentAdmin) }).canEdit).toBe(true);
   });
 });

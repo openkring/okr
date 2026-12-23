@@ -7,6 +7,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AlertService, createActionSheetButton, createActionSheetOptions, keepDefaultTrue } from '@okr/shared-util-angular';
 import { hasRole, contextMenuId, publicAppOrigin } from '@okr/shared-util-core';
+import { canEditBoard } from '@okr/instruments-whiteboard-util';
 import { I18nService } from '@okr/shared-i18n';
 import { QR_CODE_I18N_KEYS } from '@okr/instruments-qr-code-util';
 
@@ -123,7 +124,9 @@ export class WhiteboardList {
     const options = createActionSheetOptions(this.store.i18n.as_title());
     options.buttons.push(createActionSheetButton('whiteboard.open', this.store.i18n.as_open(), this.imgixBaseUrl, 'eye-on'));
     options.buttons.push(createActionSheetButton('whiteboard.qrCode', this.qrI18n.link_action(), this.imgixBaseUrl, 'qrcode'));
-    if (!this.readOnly()) {
+    const user = this.currentUser();
+    const mayEdit = canEditBoard(whiteboard, user?.personKey, user?.roles);
+    if (mayEdit) {
       options.buttons.push(createActionSheetButton('whiteboard.edit', this.store.i18n.as_edit(), this.imgixBaseUrl, 'edit'));
     }
     if (hasRole('admin', this.currentUser())) {
@@ -139,7 +142,7 @@ export class WhiteboardList {
     if (!data) return;
     switch (data.action) {
       case 'whiteboard.open': await this.open(whiteboard); break;
-      case 'whiteboard.edit': await this.store.editMeta(whiteboard, this.readOnly()); break;
+      case 'whiteboard.edit': await this.store.editMeta(whiteboard, !mayEdit); break;
       case 'whiteboard.delete': await this.store.delete(whiteboard); break;
       case 'whiteboard.qrCode': await this.showQrCode(whiteboard); break;
     }

@@ -5,10 +5,18 @@
   "empty": "No whiteboards yet.",
   "done": "Done",
   "operation": {
-    "create": { "label": "Create whiteboard" },
-    "edit": { "label": "Edit whiteboard" },
-    "view": { "label": "View whiteboard" },
-    "delete": { "confirm": "Do you really want to delete the whiteboard ?" }
+    "create": {
+      "label": "Create whiteboard"
+    },
+    "edit": {
+      "label": "Edit whiteboard"
+    },
+    "view": {
+      "label": "View whiteboard"
+    },
+    "delete": {
+      "confirm": "Do you really want to delete the whiteboard ?"
+    }
   },
   "changeConfirmation": {
     "ok": "OK",
@@ -28,6 +36,12 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "zoomReset": "Reset view",
-    "emptyCanvas": "Tap «+» to add a sticker."
+    "emptyCanvas": "Tap «+» to add a sticker.",
+    "addDrawing": "Insert drawing",
+    "openDrawing": "Edit drawing",
+    "itemOptions": "Edit item",
+    "drawing": "Drawing",
+    "drawingMissing": "This drawing is no longer available.",
+    "drawingEmpty": "This drawing is still empty."
   }
 }

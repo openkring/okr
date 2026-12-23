@@ -3,7 +3,8 @@ import { IonButton, IonIcon } from '@ionic/angular';
 
 import { WhiteboardItem, WhiteboardItemKind } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { clampToCanvas, DEFAULT_LABEL_HEIGHT, DEFAULT_LABEL_WIDTH, DEFAULT_STICKER_HEIGHT, DEFAULT_STICKER_WIDTH, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
+import { DrawingUiI18n, DrawingViewer } from '@okr/instruments-vectordraw-ui';
+import { clampToCanvas, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
 
 /** A single item's new position after a drag (spec: written on pointerup, last-write-wins). */
 export interface WhiteboardItemMove {
@@ -25,11 +26,14 @@ interface PanState { startClientX: number; startClientY: number; origPanX: numbe
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 3;
 const DRAG_THRESHOLD = 3; // px of pointer travel before a press counts as a drag (vs a tap)
+const DOUBLE_TAP_MS = 350; // two taps on the same item within this time = double-tap (dblclick is unreliable on touch)
+const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: false };
 
 /**
  * The free-canvas whiteboard renderer — a **dumb** component (spec's hand-rolled DOM + CSS-transform
  * approach, deliberately no canvas library). A `transform: translate(pan) scale(zoom)` on a viewport
- * wrapper holds absolutely-positioned sticker/label `div`s; native pointer events drive drag & pan.
+ * wrapper holds absolutely-positioned sticker/label/drawing `div`s (a drawing shows its SVG through the Fabric-free
+ * `DrawingViewer`, an `<img>`); native pointer events drive drag & pan.
  * This buys native text rendering, a11y, CSS theming and `@for` rendering from a signal store for free.
  *
  * It owns only view state (pan / zoom / in-flight drag). During a drag ONLY local state changes; on
@@ -41,7 +45,7 @@ const DRAG_THRESHOLD = 3; // px of pointer travel before a press counts as a dra
   selector: 'okr-whiteboard-canvas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SvgIconPipe, IonButton, IonIcon],
+  imports: [SvgIconPipe, DrawingViewer, IonButton, IonIcon],
   styles: [`
     :host { display: block; width: 100%; height: 100%; }
     .surface {
@@ -62,6 +66,13 @@ const DRAG_THRESHOLD = 3; // px of pointer travel before a press counts as a dra
     .item.selected { outline: 2px solid var(--ion-color-primary); outline-offset: 1px; }
     .item.dragging { opacity: .85; box-shadow: 0 6px 14px rgba(0,0,0,.28); }
     .item.read-only { cursor: default; }
+    .item.drawing { padding: 0; background: var(--ion-background-color, #fff); border: 1px solid var(--ion-color-step-200, #ccc); white-space: normal; }
+    .item.drawing okr-drawing-viewer { width: 100%; height: 100%; pointer-events: none; user-select: none; }
+    .drawing-note { padding: 8px; color: var(--ion-color-medium); font-style: italic; }
+    .item-actions { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; }
+    .item-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; border: 0;
+      border-radius: 18px; cursor: pointer; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+    .item-actions ion-icon { font-size: 18px; }
     .placeholder { color: var(--ion-color-medium); font-style: italic; }
     .controls { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
     .controls ion-button { --padding-start: 6px; --padding-end: 6px; margin: 0; }
@@ -97,6 +108,7 @@ const DRAG_THRESHOLD = 3; // px of pointer travel before a press counts as a dra
           <div class="item"
                [class.sticker]="item.kind === 'sticker'"
                [class.label]="item.kind === 'label'"
+               [class.drawing]="item.kind === 'drawing'"
                [class.selected]="item.key === selectedKey()"
                [class.dragging]="item.key === drag.dragging?.key"
                [class.read-only]="readOnly()"
@@ -105,7 +117,33 @@ const DRAG_THRESHOLD = 3; // px of pointer travel before a press counts as a dra
                [style.--sticker]="item.color || defaultTint(item.kind)"
                (pointerdown)="onItemPointerDown($event, item)"
                (click)="onItemClick($event, item)">
-            @if (item.text) { {{ item.text }} } @else { <span class="placeholder">…</span> }
+            @if (item.kind === 'drawing') {
+              @let view = drawingView(item);
+              @switch (view.state) {
+                @case ('ready') { <okr-drawing-viewer [svgUrl]="view.svgUrl" [canEdit]="false" [i18n]="drawingI18n()" /> }
+                <!-- also for a drawing the user may not see: the same note, so its name never shows -->
+                @case ('missing') { <div class="drawing-note">{{ i18n().drawingMissing() }}</div> }
+                @case ('empty') { <div class="drawing-note">{{ i18n().drawingEmpty() }}</div> }
+              }
+              @if (item.key === selectedKey()) {
+                <div class="item-actions">
+                  @if (view.canEdit) {
+                    <button type="button" [title]="i18n().openDrawing()" [attr.aria-label]="i18n().openDrawing()"
+                      (pointerdown)="$event.stopPropagation()" (click)="onOpenDrawing($event, item)">
+                      <ion-icon src="{{ 'edit' | svgIcon }}" aria-hidden="true" />
+                    </button>
+                  }
+                  @if (!readOnly()) {
+                    <button type="button" [title]="i18n().itemOptions()" [attr.aria-label]="i18n().itemOptions()"
+                      (pointerdown)="$event.stopPropagation()" (click)="onItemOptions($event, item)">
+                      <ion-icon src="{{ 'ellipsis-vertical' | svgIcon }}" aria-hidden="true" />
+                    </button>
+                  }
+                </div>
+              }
+            } @else {
+              @if (item.text) { {{ item.text }} } @else { <span class="placeholder">…</span> }
+            }
           </div>
         }
       </div>
@@ -121,6 +159,9 @@ const DRAG_THRESHOLD = 3; // px of pointer travel before a press counts as a dra
           </ion-button>
           <ion-button size="small" fill="outline" (click)="addItem('label')" [title]="i18n().addLabel()">
             <ion-icon slot="icon-only" src="{{ 'text' | svgIcon }}" />
+          </ion-button>
+          <ion-button size="small" fill="outline" (click)="addItem('drawing')" [title]="i18n().addDrawing()">
+            <ion-icon slot="icon-only" src="{{ 'color' | svgIcon }}" />
           </ion-button>
         </div>
       }
@@ -146,10 +187,15 @@ export class WhiteboardCanvas {
   /** Resolved zone labels keyed by zone id (store-driven i18n); missing keys fall back to labelKey. */
   public readonly zoneLabels = input<Record<string, string>>({});
   public readonly readOnly = input(false);
+  /** what each drawing item shows, by drawingKey (the parent derives it: `whiteboardDrawingView`) */
+  public readonly drawingViews = input<Record<string, WhiteboardDrawingView>>({});
+  public readonly drawingI18n = input.required<DrawingUiI18n>();
 
   public readonly itemMoved = output<WhiteboardItemMove>();
   public readonly itemSelected = output<WhiteboardItem>();
   public readonly itemAdded = output<WhiteboardItemAdd>();
+  /** double-tap (or the edit button) on a drawing item the user may edit: the parent opens the drawing editor */
+  public readonly drawingOpened = output<WhiteboardItem>();
 
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
 
@@ -177,6 +223,10 @@ export class WhiteboardCanvas {
     return this.zoneLabels()[zone.id] ?? zone.labelKey;
   }
 
+  protected drawingView(item: WhiteboardItem): WhiteboardDrawingView {
+    return this.drawingViews()[item.drawingKey ?? ''] ?? NO_VIEW;
+  }
+
   protected defaultTint(kind: WhiteboardItemKind): string {
     return kind === 'sticker' ? '#fff4b8' : 'var(--ion-text-color)';
   }
@@ -193,12 +243,31 @@ export class WhiteboardCanvas {
   protected onItemClick(event: MouseEvent, item: WhiteboardItem): void {
     // A click that concluded a real drag must not also open the editor.
     if (this.suppressNextClick) { this.suppressNextClick = false; return; }
-    if (this.readOnly()) { this.selectedKey.set(item.key); return; }
     this.selectedKey.set(item.key);
+    if (item.kind === 'drawing') {
+      // a tap selects (its buttons appear), a double-tap opens the drawing editor; the item modal is behind «…»
+      const now = Date.now();
+      const isDoubleTap = this.lastTap.key === item.key && now - this.lastTap.at <= DOUBLE_TAP_MS;
+      this.lastTap = isDoubleTap ? { key: '', at: 0 } : { key: item.key, at: now };
+      if (isDoubleTap && this.drawingView(item).canEdit) this.drawingOpened.emit(item);
+      return;
+    }
+    if (this.readOnly()) return;
     this.itemSelected.emit(item);
   }
 
+  protected onOpenDrawing(event: MouseEvent, item: WhiteboardItem): void {
+    event.stopPropagation();
+    if (this.drawingView(item).canEdit) this.drawingOpened.emit(item);
+  }
+
+  protected onItemOptions(event: MouseEvent, item: WhiteboardItem): void {
+    event.stopPropagation();
+    if (!this.readOnly()) this.itemSelected.emit(item);
+  }
+
   private suppressNextClick = false;
+  private lastTap = { key: '', at: 0 };
 
   /*-------------------------- surface pan --------------------------------*/
 
@@ -277,8 +346,7 @@ export class WhiteboardCanvas {
     // canvas coords of the surface centre, offset so the new item is centred there
     const cx = (rect.width / 2 - this.panX()) / this.zoom();
     const cy = (rect.height / 2 - this.panY()) / this.zoom();
-    const w = kind === 'label' ? DEFAULT_LABEL_WIDTH : DEFAULT_STICKER_WIDTH;
-    const h = kind === 'label' ? DEFAULT_LABEL_HEIGHT : DEFAULT_STICKER_HEIGHT;
+    const { w, h } = itemFootprint(kind);
     const spot = clampToCanvas(this.template(), { x: cx - w / 2, y: cy - h / 2, w, h } as WhiteboardItem);
     this.itemAdded.emit({ kind, x: spot.x, y: spot.y });
   }

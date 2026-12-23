@@ -13,7 +13,21 @@
       "label": "Texto",
       "placeholder": "Introducir texto"
     },
-    "color": { "label": "Color" },
-    "owner": { "label": "Responsable" }
+    "color": {
+      "label": "Color"
+    },
+    "owner": {
+      "label": "Responsable"
+    }
+  },
+  "useRoles": {
+    "label": "Derechos propios para esta pizarra",
+    "helper": "Sin derechos propios, solo la persona que la creó y los responsables de contenido pueden verla y modificarla."
+  },
+  "roleNeeded": {
+    "label": "¿Quién puede ver la pizarra?"
+  },
+  "editRoleNeeded": {
+    "label": "¿Quién puede editar la pizarra?"
   }
 }

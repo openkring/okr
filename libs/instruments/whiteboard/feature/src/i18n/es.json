@@ -5,10 +5,18 @@
   "empty": "Todavía no hay pizarras.",
   "done": "Hecho",
   "operation": {
-    "create": { "label": "Crear pizarra" },
-    "edit": { "label": "Editar pizarra" },
-    "view": { "label": "Ver pizarra" },
-    "delete": { "confirm": "¿Desea realmente eliminar la pizarra ?" }
+    "create": {
+      "label": "Crear pizarra"
+    },
+    "edit": {
+      "label": "Editar pizarra"
+    },
+    "view": {
+      "label": "Ver pizarra"
+    },
+    "delete": {
+      "confirm": "¿Desea realmente eliminar la pizarra ?"
+    }
   },
   "changeConfirmation": {
     "ok": "OK",
@@ -28,6 +36,12 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "zoomReset": "Restablecer la vista",
-    "emptyCanvas": "Pulsar «+» para añadir un adhesivo."
+    "emptyCanvas": "Pulsar «+» para añadir un adhesivo.",
+    "addDrawing": "Insertar dibujo",
+    "openDrawing": "Editar dibujo",
+    "itemOptions": "Editar elemento",
+    "drawing": "Dibujo",
+    "drawingMissing": "Este dibujo ya no está disponible.",
+    "drawingEmpty": "Este dibujo todavía está vacío."
   }
 }

@@ -33,6 +33,12 @@ export const WHITEBOARD_I18N_KEYS = {
   zoomOut:                   F + 'editor.zoomOut',
   zoomReset:                 F + 'editor.zoomReset',
   emptyCanvas:               F + 'editor.emptyCanvas',
+  addDrawing:                F + 'editor.addDrawing',
+  openDrawing:               F + 'editor.openDrawing',
+  itemOptions:               F + 'editor.itemOptions',
+  drawing:                   F + 'editor.drawing',
+  drawingMissing:            F + 'editor.drawingMissing',
+  drawingEmpty:              F + 'editor.drawingEmpty',
 
   cancel:                    '@cancel',
   save:                      '@save.label',
@@ -45,6 +51,10 @@ export const WHITEBOARD_I18N_KEYS = {
   name_helper:               U + 'name.helper',
   description_label:         U + 'description.label',
   description_placeholder:   U + 'description.placeholder',
+  useRoles_label:            U + 'useRoles.label',
+  useRoles_helper:           U + 'useRoles.helper',
+  roleNeeded_label:          U + 'roleNeeded.label',
+  editRoleNeeded_label:      U + 'editRoleNeeded.label',
 
   // item (sticker/label) editor fields (ui)
   itemText_label:            U + 'item.text.label',

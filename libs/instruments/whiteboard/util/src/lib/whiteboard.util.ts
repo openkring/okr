@@ -1,5 +1,8 @@
-import { WhiteboardItem, WhiteboardItemKind, WhiteboardModel } from '@okr/shared-models';
-import { addIndexElement, isType } from '@okr/shared-util-core';
+import {
+  CategoryListModel, DbQuery, DrawingModel, effectiveEditRole, RoleName, Roles, UserModel, WhiteboardItem, WhiteboardItemKind, WhiteboardModel,
+} from '@okr/shared-models';
+import { addIndexElement, getSystemQuery, hasRole, isType } from '@okr/shared-util-core';
+import { canEditDrawing, drawingSvgPath, isPublicDrawingRole } from '@okr/instruments-vectordraw-util';
 
 import { WhiteboardTemplate } from './whiteboard-template.model';
 import { getWhiteboardTemplate } from './whiteboard-templates';
@@ -12,6 +15,18 @@ export const DEFAULT_STICKER_HEIGHT = 120;
 /** Default label footprint — a wide, short text line. */
 export const DEFAULT_LABEL_WIDTH = 220;
 export const DEFAULT_LABEL_HEIGHT = 44;
+/** Default drawing footprint — 16:9 like a new drawing (1600 × 900). */
+export const DEFAULT_DRAWING_WIDTH = 320;
+export const DEFAULT_DRAWING_HEIGHT = 180;
+
+/** The default size of a new item of this kind. */
+export function itemFootprint(kind: WhiteboardItemKind): { w: number; h: number } {
+  switch (kind) {
+    case 'label': return { w: DEFAULT_LABEL_WIDTH, h: DEFAULT_LABEL_HEIGHT };
+    case 'drawing': return { w: DEFAULT_DRAWING_WIDTH, h: DEFAULT_DRAWING_HEIGHT };
+    default: return { w: DEFAULT_STICKER_WIDTH, h: DEFAULT_STICKER_HEIGHT };
+  }
+}
 
 /*-------------------------- type guard --------------------------------*/
 
@@ -34,20 +49,15 @@ export function createWhiteboard(tenantId: string, name = '', templateKey = ''):
   return whiteboard;
 }
 
-/** A new canvas item of the given kind at (x, y), sized to the kind's default footprint. */
-export function createItem(kind: WhiteboardItemKind, x: number, y: number, text = ''): WhiteboardItem {
-  const isLabel = kind === 'label';
-  return {
-    key: crypto.randomUUID(),
-    kind,
-    text,
-    x,
-    y,
-    w: isLabel ? DEFAULT_LABEL_WIDTH : DEFAULT_STICKER_WIDTH,
-    h: isLabel ? DEFAULT_LABEL_HEIGHT : DEFAULT_STICKER_HEIGHT,
-    color: '',
-    ownerKey: '',
-  };
+/**
+ * A new canvas item of the given kind at (x, y), sized to the kind's default footprint.
+ * @param drawingKey the drawing a `drawing` item shows; ignored for the other kinds
+ */
+export function createItem(kind: WhiteboardItemKind, x: number, y: number, text = '', drawingKey = ''): WhiteboardItem {
+  const { w, h } = itemFootprint(kind);
+  const item: WhiteboardItem = { key: crypto.randomUUID(), kind, text, x, y, w, h, color: '', ownerKey: '' };
+  if (kind === 'drawing') item.drawingKey = drawingKey;
+  return item;
 }
 
 /** A new sticker at (x, y). */
@@ -112,4 +122,150 @@ export function getWhiteboardIndex(whiteboard: WhiteboardModel): string {
 /** Human-readable explanation of the index structure (for GUI info boxes). */
 export function getWhiteboardIndexInfo(): string {
   return 'n:name, it:itemTexts';
+}
+
+/*-------------------------- board rights (spec 1.239 §4.3) --------------------------------*/
+// Mirrors `match /whiteboards/{id}` in firestore.rules exactly (roleCovered, pubRole, roleOk, cm, boardOwn,
+// boardEdit, boardSeen). The rules decide; these helpers only keep the UI from offering what they deny.
+
+/** The roles `roleCovered` in the rules knows; any other name (e.g. uhuModerator) never passes. */
+const RULE_ROLES: readonly RoleName[] = ['registered', 'privileged', 'memberAdmin', 'contentAdmin', 'resourceAdmin', 'eventAdmin',
+  'treasurer', 'admin', 'groupAdmin', 'kiosk', 'tripAdmin', 'auditor', 'tester'];
+/** Roles that make `registered` pass (`registeredCovered`). */
+const REGISTERED_COVERING: readonly (keyof Roles)[] = ['privileged', 'contentAdmin', 'resourceAdmin', 'eventAdmin', 'memberAdmin',
+  'treasurer', 'kiosk', 'tripAdmin'];
+/** The public spellings (`pubRole`): on a board they mean «every signed-in user» (a board is never open to visitors). */
+const PUBLIC_ROLES: readonly string[] = ['public', 'none', 'anonymous'];
+
+/** `roleCovered(roles, role)` of the rules. */
+function roleCovered(roles: Roles | undefined, role: string): boolean {
+  if (!roles || !RULE_ROLES.includes(role as RoleName)) return false;
+  const r = roles as Record<string, boolean | undefined>;
+  return r[role] === true || roles.admin === true
+    || (role === 'registered' && REGISTERED_COVERING.some(c => roles[c] === true))
+    || (role === 'kiosk' && roles.tripAdmin === true);
+}
+
+/** `roleOk(roles, r)` of the rules: a public role needs a signed-in user, '' never passes. */
+function boardRoleOk(roles: Roles | undefined, role: string | undefined): boolean {
+  if (!role) return false;
+  return roleCovered(roles, PUBLIC_ROLES.includes(role) ? 'registered' : role);
+}
+
+/** `cm(roles)` of the rules: contentAdmin or privileged (admin covers both). */
+export function isBoardContentManager(roles: Roles | undefined): boolean {
+  return roleCovered(roles, 'contentAdmin') || roleCovered(roles, 'privileged');
+}
+
+/** `boardOwn` of the rules: a content manager, or the author (an empty personKey never matches). */
+function boardOwn(board: WhiteboardModel, personKey: string | undefined, roles: Roles | undefined): boolean {
+  return isBoardContentManager(roles) || (!!personKey && board.author?.key === personKey);
+}
+
+/**
+ * Whether the user may change the board (items, name, rights): its `editRoleNeeded` when set — then for content
+ * managers too —, else the author or a content manager (`boardEdit`). Absent fields = the behaviour before 1.239.
+ */
+export function canEditBoard(board: WhiteboardModel, personKey: string | undefined, roles: Roles | undefined): boolean {
+  return board.editRoleNeeded ? boardRoleOk(roles, board.editRoleNeeded) : boardOwn(board, personKey, roles);
+}
+
+/**
+ * Whether the user may see the board (`boardSeen`): author, content manager or edit right, or its `visibility`
+ * or `roleNeeded` (either one widens; a public value means every signed-in user, '' opens nothing).
+ */
+export function canSeeBoard(board: WhiteboardModel, personKey: string | undefined, roles: Roles | undefined): boolean {
+  return boardOwn(board, personKey, roles) || canEditBoard(board, personKey, roles)
+    || boardRoleOk(roles, board.visibility) || boardRoleOk(roles, board.roleNeeded);
+}
+
+/** Every value of `visibility` / `roleNeeded` / `editRoleNeeded` the user passes (`roleOk`); [] signed out. */
+export function boardRoleValues(roles: Roles | undefined): string[] {
+  const values: string[] = RULE_ROLES.filter(role => roleCovered(roles, role));
+  if (values.includes('registered')) values.push(...PUBLIC_ROLES);
+  return values;
+}
+
+/**
+ * The queries that list the boards the user may see. Firestore rules are not filters: one query the rule cannot
+ * prove for every document is denied as a whole. A content manager may read every board of the tenant, so he keeps
+ * the tenant query. Everybody else gets one query per branch of `boardSeen` (author, visibility, roleNeeded,
+ * editRoleNeeded), each provable on its own; `mergeBoards` joins the answers. At most 4 + 3 role values × 2 tenants
+ * stay below Firestore's 30 disjunctions (a non-content-manager passes at most 13 values).
+ */
+export function boardListQueries(tenantId: string, personKey: string | undefined, roles: Roles | undefined): DbQuery[][] {
+  const base = getSystemQuery(tenantId);
+  if (isBoardContentManager(roles)) return [base];
+  const queries: DbQuery[][] = [];
+  if (personKey) queries.push([...base, { key: 'author.key', operator: '==', value: personKey }]);
+  const values = boardRoleValues(roles);
+  if (values.length > 0) {
+    for (const field of ['visibility', 'roleNeeded', 'editRoleNeeded']) {
+      queries.push([...base, { key: field, operator: 'in', value: values }]);
+    }
+  }
+  return queries;
+}
+
+/** The answers of `boardListQueries` as one list: each board once (by okey), sorted by name. */
+export function mergeBoards(lists: readonly WhiteboardModel[][]): WhiteboardModel[] {
+  const byKey = new Map<string, WhiteboardModel>();
+  for (const list of lists) for (const board of list) byKey.set(board.okey, board);
+  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The `roles` category reduced to what the user may give a board (spec 1.239 R5): only roles he holds; a public
+ * one only for a content manager and only as `view` (editing needs a login). `keep` (the board's value now) always
+ * stays, so an existing board still shows its role. Returns a copy; undefined stays undefined.
+ */
+export function boardRoleOptions(
+  roles: CategoryListModel | undefined, kind: 'view' | 'edit', currentUser: UserModel | undefined, keep?: string,
+): CategoryListModel | undefined {
+  if (!roles) return undefined;
+  const mayAssign = (name: string): boolean => {
+    if (!currentUser) return false;
+    if (PUBLIC_ROLES.includes(name)) return kind === 'view' && isBoardContentManager(currentUser.roles);
+    return roleCovered(currentUser.roles, name);
+  };
+  return { ...roles, items: roles.items.filter(item => item.name === keep || mayAssign(item.name)) };
+}
+
+/** The rights a drawing created on this board takes over (spec 1.239 §8.2); absent = the drawing defaults. */
+export function boardDrawingInherit(board: WhiteboardModel): { roleNeeded: RoleName; editRoleNeeded: RoleName } {
+  // '' is absent too (the board form clears a role with '')
+  return { roleNeeded: board.roleNeeded || 'registered', editRoleNeeded: board.editRoleNeeded || effectiveEditRole({}) };
+}
+
+/*-------------------------- drawing items --------------------------------*/
+
+/** What a drawing item shows: nothing yet, the «not available» note (also for a drawing the user may not see, so its name never shows), an empty drawing, or its SVG. */
+export type WhiteboardDrawingState = 'loading' | 'missing' | 'empty' | 'ready';
+
+export interface WhiteboardDrawingView {
+  state: WhiteboardDrawingState;
+  svgUrl: string;     // imgix URL of the current version's SVG; '' unless ready
+  canEdit: boolean;   // the drawing editor may be opened: board edit right AND the drawing's own edit role
+}
+
+/**
+ * The view of one drawing item.
+ * @param drawing the drawing doc; undefined when absent or the read was denied
+ * @param loaded the read answered (else 'loading')
+ * The SVG path follows from the drawing alone (`drawingSvgPath`, `updatedAt` = save time of the current version):
+ * no version record (docs/) is read, which members may not be allowed to.
+ */
+export function whiteboardDrawingView(
+  drawing: DrawingModel | undefined, loaded: boolean,
+  opts: { boardEditable: boolean; currentUser: UserModel | undefined; imgixBaseUrl: string; tenantId: string },
+): WhiteboardDrawingView {
+  if (!loaded) return { state: 'loading', svgUrl: '', canEdit: false };
+  const role = drawing?.roleNeeded || 'registered';
+  const canView = !!drawing && !drawing.isArchived
+    && (isPublicDrawingRole(role) || hasRole(role, opts.currentUser) || isBoardContentManager(opts.currentUser?.roles));
+  if (!drawing || !canView) return { state: 'missing', svgUrl: '', canEdit: false };
+  const canEdit = opts.boardEditable && canEditDrawing(drawing, opts.currentUser);
+  if (!drawing.documentKey || !drawing.updatedAt) return { state: 'empty', svgUrl: '', canEdit };
+  const svgUrl = `${opts.imgixBaseUrl}/${drawingSvgPath(opts.tenantId, drawing.okey, drawing.updatedAt)}`;
+  return { state: 'ready', svgUrl, canEdit };
 }

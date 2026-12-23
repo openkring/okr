@@ -20,6 +20,9 @@
     "@okr/instruments-whiteboard-ui": "*",
     "@okr/instruments-whiteboard-util": "*",
     "@okr/instruments-qr-code-feature": "*",
-    "@okr/instruments-qr-code-util": "*"
+    "@okr/instruments-qr-code-util": "*",
+    "@okr/instruments-vectordraw-data-access": "*",
+    "@okr/instruments-vectordraw-ui": "*",
+    "@okr/instruments-vectordraw-feature": "*"
   }
 }

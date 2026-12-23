@@ -3,7 +3,7 @@ import { IonContent, ModalController } from '@ionic/angular';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UserModel, WhiteboardModel } from '@okr/shared-models';
+import { CategoryListModel, UserModel, WhiteboardModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
@@ -12,7 +12,7 @@ import { WHITEBOARD_I18N_KEYS, WhiteboardI18n, WHITEBOARD_TEMPLATES } from '@okr
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 /**
- * Create / rename modal for a whiteboard's metadata (name, description, template, tags). The canvas
+ * Create / rename modal for a whiteboard's metadata (name, description, template, rights, tags). The canvas
  * itself is edited on the editor page. Clones the input into a `linkedSignal` and returns it via
  * `dismiss(formData, 'confirm')`; the parent store persists (change-confirmation drives saving).
  */
@@ -33,6 +33,8 @@ import { dismissOverlay } from '@okr/shared-util-angular';
           [currentUser]="currentUser()"
           [allTags]="allTags()"
           [templateOptions]="templateOptions()"
+          [viewRoles]="viewRoles()"
+          [editRoles]="editRoles()"
           [showForm]="showForm()"
           [readOnly]="isReadOnly()"
           [i18n]="i18n"
@@ -54,6 +56,9 @@ export class WhiteboardEditModal {
   public readonly whiteboard = input.required<WhiteboardModel>();
   public readonly currentUser = input<UserModel | undefined>();
   public readonly readOnly = input(true);
+  /** the roles the user may give as `roleNeeded` / `editRoleNeeded` (`boardRoleOptions`, spec 1.239 R5) */
+  public readonly viewRoles = input<CategoryListModel | undefined>();
+  public readonly editRoles = input<CategoryListModel | undefined>();
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   protected formDirty = signal(false);

@@ -5,10 +5,18 @@
   "empty": "Noch keine Whiteboards vorhanden.",
   "done": "Fertig",
   "operation": {
-    "create": { "label": "Whiteboard erstellen" },
-    "edit": { "label": "Whiteboard ändern" },
-    "view": { "label": "Whiteboard anzeigen" },
-    "delete": { "confirm": "Soll das Whiteboard wirklich gelöscht werden ?" }
+    "create": {
+      "label": "Whiteboard erstellen"
+    },
+    "edit": {
+      "label": "Whiteboard ändern"
+    },
+    "view": {
+      "label": "Whiteboard anzeigen"
+    },
+    "delete": {
+      "confirm": "Soll das Whiteboard wirklich gelöscht werden ?"
+    }
   },
   "changeConfirmation": {
     "ok": "OK",
@@ -28,6 +36,12 @@
     "zoomIn": "Vergrössern",
     "zoomOut": "Verkleinern",
     "zoomReset": "Ansicht zurücksetzen",
-    "emptyCanvas": "Tippe auf «+», um einen Sticker hinzuzufügen."
+    "emptyCanvas": "Tippe auf «+», um einen Sticker hinzuzufügen.",
+    "addDrawing": "Zeichnung einfügen",
+    "openDrawing": "Zeichnung bearbeiten",
+    "itemOptions": "Element bearbeiten",
+    "drawing": "Zeichnung",
+    "drawingMissing": "Diese Zeichnung ist nicht mehr verfügbar.",
+    "drawingEmpty": "Diese Zeichnung ist noch leer."
   }
 }

@@ -4,8 +4,8 @@ import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, I
 
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { hasRole } from '@okr/shared-util-core';
 
+import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import { WhiteboardCanvas, WhiteboardItemAdd, WhiteboardItemMove } from '@okr/instruments-whiteboard-ui';
 import { WHITEBOARD_TEMPLATES } from '@okr/instruments-whiteboard-util';
 import type { WhiteboardItem } from '@okr/shared-models';
@@ -16,7 +16,8 @@ import { WhiteboardStore } from './whiteboard.store';
  * Full-page canvas editor for one whiteboard. Reads `:whiteboardKey` from the route, streams the
  * board live from the store and hosts the dumb `WhiteboardCanvas`, translating its intents into
  * store writes: a move → `moveItem` (single position write on pointerup), a tap → `editItem`
- * (per-item modal), the add buttons → `addItem`. Store is component-provided (DI contract).
+ * (per-item modal), the add buttons → `addItem` («Zeichnung einfügen» opens the drawing picker), a double-tap on a
+ * drawing → `openDrawing` (drawing editor page). Store is component-provided (DI contract).
  */
 @Component({
   selector: 'okr-whiteboard-editor-page',
@@ -56,9 +57,12 @@ import { WhiteboardStore } from './whiteboard.store';
             [i18n]="store.i18n"
             [zoneLabels]="zoneLabels()"
             [readOnly]="readOnly()"
+            [drawingViews]="store.drawingViews()"
+            [drawingI18n]="drawingI18n"
             (itemMoved)="onItemMoved($event)"
             (itemAdded)="onItemAdded($event)"
             (itemSelected)="onItemSelected($event)"
+            (drawingOpened)="onDrawingOpened($event)"
           />
         }
       </div>
@@ -72,9 +76,11 @@ export class WhiteboardEditorPage {
     Object.fromEntries(WHITEBOARD_TEMPLATES.flatMap(t => t.zones.map(z => [z.id, z.labelKey]))),
   );
 
+  protected readonly drawingI18n = inject(I18nService).translateAll(DRAWING_UI_I18N_KEYS) as DrawingUiI18n;
+
   protected readonly board = computed(() => this.store.whiteboard());
-  protected readonly readOnly = computed(() =>
-    !hasRole('contentAdmin', this.store.currentUser()) && !hasRole('privileged', this.store.currentUser()));
+  /** the board rule decides (spec 1.239 §4.3): editRoleNeeded when set, else author or content manager */
+  protected readonly readOnly = computed(() => !this.store.canEdit());
 
   /** Resolved zone labels for the open board's template, keyed by zone id (store-driven i18n). */
   protected readonly zoneLabels = computed<Record<string, string>>(() => {
@@ -102,5 +108,10 @@ export class WhiteboardEditorPage {
 
   protected onItemSelected(item: WhiteboardItem): void {
     void this.store.editItem(item, this.readOnly());
+  }
+
+  /** double-tap on a drawing: the drawing editor (only with the board's and the drawing's edit right) */
+  protected onDrawingOpened(item: WhiteboardItem): void {
+    void this.store.openDrawing(item);
   }
 }

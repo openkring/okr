@@ -13,7 +13,21 @@
       "label": "Text",
       "placeholder": "Enter text"
     },
-    "color": { "label": "Colour" },
-    "owner": { "label": "Responsible" }
+    "color": {
+      "label": "Colour"
+    },
+    "owner": {
+      "label": "Responsible"
+    }
+  },
+  "useRoles": {
+    "label": "Own rights for this whiteboard",
+    "helper": "Without own rights, only the person who created it and the content managers can see and change it."
+  },
+  "roleNeeded": {
+    "label": "Who may view the whiteboard?"
+  },
+  "editRoleNeeded": {
+    "label": "Who may edit the whiteboard?"
   }
 }

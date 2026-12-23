@@ -14,6 +14,7 @@
     "@okr/shared-ui": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
-    "@okr/instruments-whiteboard-util": "*"
+    "@okr/instruments-whiteboard-util": "*",
+    "@okr/instruments-vectordraw-ui": "*"
   }
 }

@@ -5,10 +5,18 @@
   "empty": "Aucun tableau blanc pour le moment.",
   "done": "Terminé",
   "operation": {
-    "create": { "label": "Créer un tableau blanc" },
-    "edit": { "label": "Modifier le tableau blanc" },
-    "view": { "label": "Afficher le tableau blanc" },
-    "delete": { "confirm": "Voulez-vous vraiment supprimer le tableau blanc ?" }
+    "create": {
+      "label": "Créer un tableau blanc"
+    },
+    "edit": {
+      "label": "Modifier le tableau blanc"
+    },
+    "view": {
+      "label": "Afficher le tableau blanc"
+    },
+    "delete": {
+      "confirm": "Voulez-vous vraiment supprimer le tableau blanc ?"
+    }
   },
   "changeConfirmation": {
     "ok": "OK",
@@ -28,6 +36,12 @@
     "zoomIn": "Agrandir",
     "zoomOut": "Réduire",
     "zoomReset": "Réinitialiser la vue",
-    "emptyCanvas": "Appuyer sur «+» pour ajouter un autocollant."
+    "emptyCanvas": "Appuyer sur «+» pour ajouter un autocollant.",
+    "addDrawing": "Insérer un dessin",
+    "openDrawing": "Modifier le dessin",
+    "itemOptions": "Modifier l'élément",
+    "drawing": "Dessin",
+    "drawingMissing": "Ce dessin n'est plus disponible.",
+    "drawingEmpty": "Ce dessin est encore vide."
   }
 }
