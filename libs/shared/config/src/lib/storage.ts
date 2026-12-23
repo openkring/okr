@@ -1,6 +1,5 @@
-import { activeFirebaseApp } from './firebase-app';
-import { Inject, InjectionToken } from "@angular/core";
-import { OkrEnvironment, ENV } from "./env";
+import { activeFirebaseApp, activeFirebaseUsesEmulators } from './firebase-app';
+import { InjectionToken } from "@angular/core";
 import { getAuth } from "firebase/auth";
 // Type-only: `firebase/storage` registers itself on import (a module side effect), so ANY value
 // import of it on the boot path keeps the whole SDK (~11 KB gzip) in the dashboard closure. The SDK
@@ -60,17 +59,20 @@ function currentAuthUid(): string | undefined {
 // you need to grant access to the bucket for the app you are using with gsutil tool
 // gsutil -m acl ch -r -u service-<project number>@gcp-sa-firebasestorage.iam.gserviceaccount.com gs://bkaiser-org.appspot.com
 // see: https://firebase.google.com/docs/storage/web/start?_gl=1*1mibu5l*_up*MQ..*_ga*OTYxNzQxOTMxLjE3MjU1MjMzNTQ.*_ga_CW55HF8NVT*MTcyNTUyMzM1NC4xLjAuMTcyNTUyMzM1NC4wLjAuMA..
+/** Storage instances already pointed at the emulator: connect each only once (one per app and bucket). */
+const emulatorConnected = new WeakSet<FirebaseStorage>();
+
 export async function getBkStorage(bucket: StorageBucket = 'default'): Promise<FirebaseStorage> {
   try {
     const { connectStorageEmulator, getStorage } = await import('firebase/storage');
     const _firebaseApp = activeFirebaseApp();
     const _storage = getStorage(_firebaseApp, BUCKET_URLS[bucket]);
-  
-    const _env = Inject(ENV) as OkrEnvironment;
-    if (_env.useEmulators) {
+    // not inject(ENV): getBkStorage also runs outside an injection context (services, after an await)
+    if (activeFirebaseUsesEmulators() && !emulatorConnected.has(_storage)) {
       connectStorageEmulator(_storage, 'localhost', STORAGE_EMULATOR_PORT);
+      emulatorConnected.add(_storage);
     }
-    return _storage;  
+    return _storage;
   }
   catch(ex) {
     console.error(`shared/util/storage.getBkStorage(): ERROR: ${JSON.stringify(ex)}`);

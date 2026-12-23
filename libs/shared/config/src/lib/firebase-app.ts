@@ -16,6 +16,8 @@ import { OkrEnvironment, TenantMode } from './env';
  */
 const DEFAULT_APP_NAME = '[DEFAULT]';
 let activeName: string | null = null;
+/** `env.useEmulators` of this start: read by code that runs outside an injection context (getBkStorage). */
+let emulators = false;
 
 /**
  * Fixed mode: the default app. Runtime mode: the tenant of this start, resolved exactly as `ENV` is
@@ -33,12 +35,18 @@ export function initOkrFirebaseApp(env: OkrEnvironment, mode: TenantMode = 'fixe
   const existing = getApps().find((a) => a.name === name);
   const app = existing ?? initializeApp(env.firebase, name);
   activeName = name;
+  emulators = env.useEmulators === true;
   return app;
 }
 
 /** The app of this start; before `initOkrFirebaseApp` the default app (tenant apps, unit tests). */
 export function activeFirebaseApp(): FirebaseApp {
   return activeName === null ? getApp() : getApp(activeName);
+}
+
+/** Whether this start talks to the local Firebase emulators (`env.useEmulators`); false before init. */
+export function activeFirebaseUsesEmulators(): boolean {
+  return emulators;
 }
 
 /** The active app's name; the default name before init (session keys of tenant apps). */
@@ -49,4 +57,5 @@ export function activeFirebaseAppName(): string {
 /** Tests only: forget the active app (the test deletes the Firebase apps itself). */
 export function resetActiveFirebaseAppForTests(): void {
   activeName = null;
+  emulators = false;
 }

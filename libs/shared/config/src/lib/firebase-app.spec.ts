@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { deleteApp, getApps } from 'firebase/app';
 import { OkrEnvironment } from './env';
-import { activeFirebaseApp, activeFirebaseAppName, firebaseAppName, initOkrFirebaseApp, resetActiveFirebaseAppForTests } from './firebase-app';
+import { activeFirebaseApp, activeFirebaseAppName, activeFirebaseUsesEmulators, firebaseAppName, initOkrFirebaseApp, resetActiveFirebaseAppForTests } from './firebase-app';
 import { firebaseSessionKey } from './stalled-restore';
 
 const env = (tenantId = 'kring') =>
@@ -62,5 +62,16 @@ describe('session key', () => {
   it('keeps the default key in fixed mode', () => {
     initOkrFirebaseApp(env());
     expect(firebaseSessionKey('k')).toBe('firebase:authUser:k:[DEFAULT]');
+  });
+});
+
+describe('activeFirebaseUsesEmulators', () => {
+  it('is false before init', () => expect(activeFirebaseUsesEmulators()).toBe(false));
+
+  it('follows env.useEmulators of the start', () => {
+    initOkrFirebaseApp({ ...env(), useEmulators: true } as OkrEnvironment);
+    expect(activeFirebaseUsesEmulators()).toBe(true);
+    resetActiveFirebaseAppForTests();
+    expect(activeFirebaseUsesEmulators()).toBe(false);
   });
 });
