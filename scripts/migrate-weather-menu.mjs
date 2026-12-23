@@ -17,6 +17,8 @@
  *      `travel-menu` that have the `weather` block on (else they would read «Missing: weather»), and the page's
  *      «…» menu `c-weather` (+ `weather-locations`, `weather-sections`) is created for every weather tenant, or
  *      extended by the missing ones. Weather tenants whose root lacks `travel-menu` get it on their next picker save.
+ *   5. A tenant that edited «Reisen» has its own fork of it (bkg: `travel-menu_bkg`): every live doc named
+ *      `travel-menu` that serves a weather tenant gets the row, not only the shared one.
  *
  * Then a functions deploy (FEATURE_BLOCKS is baked into applyFeatureSelection). Idempotent: a re-run plans nothing.
  *
@@ -57,12 +59,12 @@ const replaceName = (list, from, to) => list.map((n) => (n === from ? to : n));
 
 /**
  * Pure plan over the live, non-archived menu docs `[{ id, name, action, url, label, icon, roleNeeded, tenants,
- * menuItems }]` and the ids of the existing pages. Returns `{ renames, rows, pages, menus, parent, tenants }`:
+ * menuItems }]` and the ids of the existing pages. Returns `{ renames, rows, pages, menus, parents, tenants, contexts }`:
  *  - renames: `[{ id }]` — non-navigate docs named `weather`, to be renamed to `weather-divider`
  *  - rows:    `[{ id, patch }]` — hand-made navigate rows that take the catalogue values
  *  - pages:   `[{ from, to, tenant }]` — page copies to create
- *  - menus:   `[{ id, from, to }]` — main/sub docs whose `menuItems` change (parent excluded)
- *  - parent:  `{ id, tenants, menuItems }` for `travel-menu`, or null when nothing changes
+ *  - menus:   `[{ id, from, to }]` — main/sub docs whose `menuItems` change (parents excluded)
+ *  - parents: `[{ id, tenants, menuItems }]` — the `travel-menu` docs (shared one and tenant forks) that change
  *  - tenants: the tenants whose row moves (for the label check)
  *  - contexts: `[{ id, create, tenants, fields? }]` — context-menu docs to create (`fields`) or to extend (`tenants`)
  * `weatherTenants`: the tenants with the `weather` block on (app-config `enabledFeatures`).
@@ -104,29 +106,33 @@ export function planWeatherMenu(docs, pageIds, weatherTenants = []) {
   }
 
   // 3. off every other menu of those tenants, into «Reisen»
-  const parentDoc = docs.find((d) => d.name === PARENT);
-  if (tenants.length && !parentDoc) throw new Error(`no live ${PARENT} doc — run migrate-travel-menu.mjs first`);
+  const parentDocs = docs.filter((d) => d.name === PARENT);
+  const sharedParent = parentDocs.find((d) => d.id === PARENT) ?? parentDocs[0];
+  if (tenants.length && !sharedParent) throw new Error(`no live ${PARENT} doc — run migrate-travel-menu.mjs first`);
   for (const t of tenants) {
     const root = docs.find((d) => d.action === 'main' && d.id === `main_${t}`);
-    for (const m of docs.filter((d) => isMenu(d) && d !== parentDoc && (d.tenants ?? []).includes(t))) {
+    for (const m of docs.filter((d) => isMenu(d) && d.name !== PARENT && (d.tenants ?? []).includes(t))) {
       const cur = itemsOf(m);
       if (!cur.includes(KEY)) continue;
       const needsParent = m === root && !cur.includes(PARENT);
       setItems(m, needsParent ? replaceName(cur, KEY, PARENT) : cur.filter((n) => n !== KEY));
     }
   }
-  let parent = null;
-  if (parentDoc && tenants.length) {
-    const nextTenants = [...(parentDoc.tenants ?? []), ...tenants.filter((t) => !(parentDoc.tenants ?? []).includes(t))];
-    const items = parentDoc.menuItems ?? [];
+  // a tenant is served by its own fork of «Reisen» when it has one, else it joins the shared doc
+  const parents = [];
+  const homeless = tenants.filter((t) => !parentDocs.some((d) => (d.tenants ?? []).includes(t)));
+  const parentTenants = [...new Set([...parentDocs.flatMap((d) => d.tenants ?? []), ...homeless])];
+  for (const d of tenants.length ? parentDocs : []) {
+    const nextTenants = d === sharedParent ? [...(d.tenants ?? []), ...homeless] : d.tenants ?? [];
+    if (!nextTenants.some((t) => tenants.includes(t) || weatherTenants.includes(t))) continue;
+    const items = d.menuItems ?? [];
     const nextItems = items.includes(KEY) ? items : [...items, KEY];
-    if (JSON.stringify(nextTenants) !== JSON.stringify(parentDoc.tenants ?? []) || nextItems !== items) {
-      parent = { id: parentDoc.id, tenants: nextTenants, menuItems: nextItems };
+    if (nextTenants.length !== (d.tenants ?? []).length || nextItems !== items) {
+      parents.push({ id: d.id, tenants: nextTenants, menuItems: nextItems });
     }
   }
 
   // 4. the row reaches every weather tenant of «Reisen»; the page's context menu every weather tenant
-  const parentTenants = parent?.tenants ?? parentDoc?.tenants ?? [];
   for (const d of navs) {
     const extra = weatherTenants.filter((t) => parentTenants.includes(t) && !(d.tenants ?? []).includes(t));
     if (!extra.length) continue;
@@ -148,7 +154,7 @@ export function planWeatherMenu(docs, pageIds, weatherTenants = []) {
   }
 
   const menus = [...changed.entries()].map(([id, c]) => ({ id, ...c }));
-  return { renames, rows, pages, menus, parent, tenants, contexts };
+  return { renames, rows, pages, menus, parents, tenants, contexts };
 }
 
 async function main() {
@@ -173,7 +179,7 @@ async function main() {
 
   const weatherTenants = (await db.collection('app-config').get()).docs
     .filter((d) => (d.get('enabledFeatures') ?? []).includes(KEY)).map((d) => d.id).sort();
-  const { renames, rows, pages, menus, parent, tenants, contexts } = planWeatherMenu(docs, pageIds, weatherTenants);
+  const { renames, rows, pages, menus, parents, tenants, contexts } = planWeatherMenu(docs, pageIds, weatherTenants);
   const { assertMenuLabelsLive } = await import('./lib/menu-labels.mjs');
   await assertMenuLabelsLive(LABELS, [...new Set([...tenants, ...weatherTenants])], { apply });
 
@@ -192,10 +198,11 @@ async function main() {
     if (apply) await db.collection('menuItems').doc(id).update(patch);
     say('update', `menuItems/${id} ${JSON.stringify(patch)}`);
   }
-  if (parent) {
+  for (const parent of parents) {
     if (apply) await db.collection('menuItems').doc(parent.id).update({ tenants: parent.tenants, menuItems: parent.menuItems });
     say('update', `menuItems/${parent.id} tenants ${JSON.stringify(parent.tenants)} [${parent.menuItems.join(', ')}]`);
-  } else console.log(`  ok             menuItems/${PARENT}`);
+  }
+  if (!parents.length) console.log(`  ok             ${PARENT}`);
   for (const { id, from, to } of menus) {
     if (apply) {
       await db.runTransaction(async (tx) => {
@@ -215,7 +222,7 @@ async function main() {
     }
     say(create ? 'create' : 'update', `menuItems/${id} tenants ${JSON.stringify(ts)}`);
   }
-  if (!renames.length && !rows.length && !pages.length && !menus.length && !parent && !contexts.length) console.log('  nothing to do');
+  if (!renames.length && !rows.length && !pages.length && !menus.length && !parents.length && !contexts.length) console.log('  nothing to do');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

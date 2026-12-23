@@ -22,6 +22,7 @@ export const TOP_LEVEL_EFFECTS = {
   [INIT]: 'always',
   'apps/functions/src/publicApi/index.ts': 'own',
   'libs/shared/util-core/src/lib/country.util.ts': 'own',
+  'libs/shared/util-core/src/lib/mime-types.ts': 'own',
   'apps/functions/src/pingen/credit-binding.ts': { port: 'apps/functions/src/pingen/credit-port.ts' },
 };
 

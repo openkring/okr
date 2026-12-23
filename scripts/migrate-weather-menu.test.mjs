@@ -30,7 +30,7 @@ test('live data: bka row moves into Reisen with its page, scs divider steps asid
   assert.equal(plan.rows[0].patch.url, ROW.url);
   assert.equal(plan.rows[0].patch.label, '@item.weather');
   assert.equal(plan.rows[0].patch.icon, undefined); // already sunny
-  assert.deepEqual(plan.parent, { id: 'travel-menu', tenants: ['bka', 'bkg'], menuItems: ['diary', 'journal', 'trip-tracker', 'flighttracker', 'weather'] });
+  assert.deepEqual(plan.parents, [{ id: 'travel-menu', tenants: ['bka', 'bkg'], menuItems: ['diary', 'journal', 'trip-tracker', 'flighttracker', 'weather'] }]);
   const byId = Object.fromEntries(plan.menus.map((m) => [m.id, m.to]));
   assert.deepEqual(byId['main_bka'], ['dashboard', 'album', 'travel-menu', 'tools-menu', 'version']);
   assert.deepEqual(byId['sport-menu'], ['logbuch', 'trip-tracker', DIVIDER_NAME, 'srv-license']);
@@ -50,7 +50,7 @@ test('a root without travel-menu gets it where weather was', () => {
   ];
   const plan = planWeatherMenu(docs, []);
   assert.deepEqual(plan.menus, [{ id: 'main_x', from: ['home', 'weather', 'version'], to: ['home', 'travel-menu', 'version'] }]);
-  assert.deepEqual(plan.parent, { id: 'travel-menu', tenants: ['bka', 'x'], menuItems: ['diary', 'weather'] });
+  assert.deepEqual(plan.parents, [{ id: 'travel-menu', tenants: ['bka', 'x'], menuItems: ['diary', 'weather'] }]);
   assert.deepEqual(plan.rows, []);
 });
 
@@ -59,13 +59,14 @@ test('idempotent: the migrated state plans nothing', () => {
   const after = LIVE.map((d) => {
     const m = plan.menus.find((x) => x.id === d.id);
     if (m) return { ...d, menuItems: m.to };
-    if (plan.parent && d.id === plan.parent.id) return { ...d, tenants: plan.parent.tenants, menuItems: plan.parent.menuItems };
+    const parent = plan.parents.find((x) => x.id === d.id);
+    if (parent) return { ...d, ...parent };
     if (plan.renames.some((r) => r.id === d.id)) return { ...d, name: DIVIDER_NAME };
     const row = plan.rows.find((r) => r.id === d.id);
     return row ? { ...d, ...row.patch } : d;
   });
   const again = planWeatherMenu(after, ['zwi4', 'weather_bka']);
-  assert.deepEqual([again.renames, again.rows, again.pages, again.menus, again.parent], [[], [], [], [], null]);
+  assert.deepEqual([again.renames, again.rows, again.pages, again.menus, again.parents], [[], [], [], [], []]);
 });
 
 test('weather page: the row reaches the weather tenants of Reisen, the context menu every weather tenant', () => {
@@ -91,11 +92,28 @@ test('weather page: the migrated state plans nothing, context menus included', (
   const after = LIVE.map((d) => {
     const m = plan.menus.find((x) => x.id === d.id);
     if (m) return { ...d, menuItems: m.to };
-    if (plan.parent && d.id === plan.parent.id) return { ...d, tenants: plan.parent.tenants, menuItems: plan.parent.menuItems };
+    const parent = plan.parents.find((x) => x.id === d.id);
+    if (parent) return { ...d, ...parent };
     if (plan.renames.some((r) => r.id === d.id)) return { ...d, name: DIVIDER_NAME };
     const row = plan.rows.find((r) => r.id === d.id);
     return row ? { ...d, ...row.patch } : d;
   }).concat(plan.contexts.map((c) => ({ id: c.id, ...c.fields, tenants: c.tenants })));
   const again = planWeatherMenu(after, ['zwi4', 'weather_bka'], ['bka', 'bkg']);
-  assert.deepEqual([again.renames, again.rows, again.pages, again.menus, again.parent, again.contexts], [[], [], [], [], null, []]);
+  assert.deepEqual([again.renames, again.rows, again.pages, again.menus, again.parents, again.contexts], [[], [], [], [], [], []]);
+});
+
+test('a tenant fork of Reisen gets the row too, a fork without weather tenants does not', () => {
+  // Live shape on 2026-12-23: bkg edited «Reisen» and has its own doc.
+  const docs = [
+    ...LIVE.filter((d) => d.id !== 'travel-menu'),
+    doc('travel-menu_bkg', 'travel-menu', 'sub', ['bkg'], ['diary']),
+    doc('travel-menu_okr', 'travel-menu', 'sub', ['okr'], ['diary']),
+    doc('travel-menu', 'travel-menu', 'sub', ['bka'], ['journal']),
+  ];
+  const plan = planWeatherMenu(docs, ['zwi4'], ['bka', 'bkg']);
+  assert.deepEqual(plan.parents, [
+    { id: 'travel-menu_bkg', tenants: ['bkg'], menuItems: ['diary', 'weather'] },
+    { id: 'travel-menu', tenants: ['bka'], menuItems: ['journal', 'weather'] },
+  ]);
+  assert.deepEqual(plan.rows[0].patch.tenants, ['bka', 'bkg']);
 });
