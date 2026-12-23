@@ -354,7 +354,7 @@ describe('DrawingFileService.saveVersion', () => {
     seedDrawing(w, drawing('d1', 'v2'), 2);
     const service = w.newService();
 
-    const restored = await service.loadVersion('v1');
+    const restored = await service.loadVersion('d1', 'v1');
     const key = await service.saveVersion(drawing('d1', 'v2'), restored, SVG, PNG, EDITOR, { restoredFrom: 'v1' });
 
     expect(key).not.toBe('v1');
@@ -564,14 +564,26 @@ describe('DrawingFileService.loadVersion / listVersions', () => {
   it('loads and migrates the native file of a version', async () => {
     const w = makeWorld();
     seedVersion(w, 'v1', content([{ type: 'rect' }]));
-    const doc = await w.newService().loadVersion('v1');
+    const doc = await w.newService().loadVersion('d1', 'v1');
     expect(doc.format).toBe('okr-drawing');
     expect(doc.fabric.objects).toEqual([{ type: 'rect' }]);
   });
 
   it('rejects an unknown version', async () => {
     const w = makeWorld();
-    await expect(w.newService().loadVersion('nope')).rejects.toThrow();
+    await expect(w.newService().loadVersion('d1', 'nope')).rejects.toThrow();
+  });
+
+  it('rejects a record that is not a version of this drawing, before fetching anything', async () => {
+    const w = makeWorld();
+    seedVersion(w, 'v1', content());
+    seedVersion(w, 'vType', content(), { type: 'other' });
+    seedVersion(w, 'vElse', content(), { fullPath: 'tenant/scs/document/d2-vElse.okrdraw.json' });
+    const service = w.newService();
+    await expect(service.loadVersion('d2', 'v1')).rejects.toThrow(/not a version of drawing d2/);
+    await expect(service.loadVersion('d1', 'vType')).rejects.toThrow(/not a version/);
+    await expect(service.loadVersion('d1', 'vElse')).rejects.toThrow(/not a version/);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('walks priorVersionKey from the current version, newest first, and stops at a cycle', async () => {

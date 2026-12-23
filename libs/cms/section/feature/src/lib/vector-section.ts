@@ -4,9 +4,7 @@ import { Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonIcon } from '@ionic/angular';
 import { catchError, map, of, switchMap } from 'rxjs';
 
-import {
-  canViewDrawing, heldRoles, vectorSectionCanEdit, vectorViewState,
-} from '@okr/cms-section-util';
+import { heldRoles, vectorSectionCanEdit, vectorViewState } from '@okr/cms-section-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DrawingModel, SectionModel, VectorSection } from '@okr/shared-models';
@@ -16,6 +14,7 @@ import { AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
 
 import { DrawingService, drawingSvgPath } from '@okr/instruments-vectordraw-data-access';
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n, DrawingViewer } from '@okr/instruments-vectordraw-ui';
+import { canViewDrawing } from '@okr/instruments-vectordraw-util';
 
 import { SectionStore } from './section.store';
 
@@ -108,7 +107,7 @@ export class VectorSectionComponent {
   /** the rules hide a drawing without its roleNeeded; the client check (same rule) covers a cached copy after a role change */
   private readonly canView = computed(() => {
     const drawing = this.drawing();
-    return !!drawing && canViewDrawing(drawing.roleNeeded, this.currentUser());
+    return canViewDrawing(drawing, this.currentUser());
   });
   protected readonly viewState = computed(() => vectorViewState(this.drawing(), this.canView()));
 

@@ -55,22 +55,6 @@ export function roleMismatchWarning(sectionRole: string | undefined, drawingRole
   return probes.some((user) => hasRole(sectionNeeds, user) && !hasRole(drawingNeeds, user));
 }
 
-/** Roles the drawings rule treats as open to everyone (`pubRole` in firestore.rules). */
-const DRAWING_PUBLIC_ROLES: ReadonlySet<string> = new Set(['public', 'none', 'anonymous']);
-/** Roles that may read any drawing of their tenant (`isContentManager()` in firestore.rules). */
-const DRAWING_CONTENT_MANAGERS: readonly RoleName[] = ['contentAdmin', 'privileged', 'admin'];
-
-/**
- * Whether the user may see a drawing of `roleNeeded` (absent = 'registered'), as the drawings read rule decides:
- * a public role (incl. 'anonymous') is open to everyone, a content manager sees every drawing, else the role itself.
- */
-export function canViewDrawing(roleNeeded: string | undefined, currentUser: UserModel | undefined): boolean {
-  const role = roleNeeded || 'registered';
-  if (DRAWING_PUBLIC_ROLES.has(role)) return true;
-  if (!currentUser) return false;
-  return hasRole(role as RoleName, currentUser) || DRAWING_CONTENT_MANAGERS.some((r) => hasRole(r, currentUser));
-}
-
 /**
  * What a vector section shows for its drawing. `missing` for an absent or archived drawing, and for a viewer
  * without the drawing's `roleNeeded` (`canView` false) — the same placeholder, so the name of a drawing the viewer

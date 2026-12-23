@@ -3868,9 +3868,11 @@ service cloud.firestore {
     function pubRole(r) { return r in ['public', 'none', 'anonymous']; }
     function roleOk(roles, r) { return roleCovered(roles, pubRole(r) ? 'registered' : r); }
     function cm(r) { return roleCovered(r, 'contentAdmin') || roleCovered(r, 'privileged'); }
+    // tw: adds no foreign tenant (own; on update + stored ones)
+    function tw(a, b) { return canWriteTenant(a) && a.tenants.hasOnly(b == null ? callerTenants() : b.tenants.concat(callerTenants())); }
     function drawingWrite(a, b) {
       let roles = userData().roles;
-      return canWriteTenant(a) && roleOk(roles, a.editRoleNeeded)
+      return tw(a, b) && roleOk(roles, a.editRoleNeeded)
         && (cm(roles) || !pubRole(a.roleNeeded) || (b != null && a.roleNeeded == b.roleNeeded))
         && (b == null || (canWriteTenant(b) && roleOk(roles, b.editRoleNeeded)));
     }
@@ -3895,7 +3897,7 @@ service cloud.firestore {
     }
     function boardWrite(a, b) {
       let u = userData();
-      return canWriteTenant(a) && boardEdit(a, u) && (cm(u.roles)
+      return tw(a, b) && boardEdit(a, u) && (cm(u.roles)
         || a.get(['author', 'key'], '') == (b == null ? u.get('personKey', '') : b.get(['author', 'key'], '')))
         && (b == null || (canWriteTenant(b) && boardEdit(b, u)));
     }

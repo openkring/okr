@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CategoryListModel, DrawingModel, UserModel } from '@okr/shared-models';
 
-import { canViewDrawing, heldRoles, roleMismatchWarning, sectionEditRoleOptions, vectorSectionCanEdit, vectorViewState } from './vector-section.util';
+import { heldRoles, roleMismatchWarning, sectionEditRoleOptions, vectorSectionCanEdit, vectorViewState } from './vector-section.util';
 
 const user = (roles: Record<string, boolean>): UserModel => ({ roles } as unknown as UserModel);
 
@@ -29,17 +29,6 @@ describe('vector section (spec 1.239 §8.1)', () => {
     expect(roleMismatchWarning(undefined, undefined)).toBe(false);
     expect(roleMismatchWarning(undefined, 'contentAdmin')).toBe(true);
     expect(roleMismatchWarning('', 'registered')).toBe(true);
-  });
-
-  it('canViewDrawing follows the drawings rule: public roles incl. anonymous, content managers, else the role', () => {
-    expect(canViewDrawing('anonymous', undefined)).toBe(true);
-    expect(canViewDrawing('public', undefined)).toBe(true);
-    expect(canViewDrawing('anonymous', user({ registered: true }))).toBe(true);
-    expect(canViewDrawing(undefined, undefined)).toBe(false);
-    expect(canViewDrawing(undefined, user({ registered: true }))).toBe(true);
-    expect(canViewDrawing('treasurer', user({ registered: true }))).toBe(false);
-    expect(canViewDrawing('treasurer', user({ registered: true, contentAdmin: true }))).toBe(true);
-    expect(canViewDrawing('treasurer', user({ registered: true, privileged: true }))).toBe(true);
   });
 
   it('roleMismatchWarning compares who sees what, not a rank', () => {

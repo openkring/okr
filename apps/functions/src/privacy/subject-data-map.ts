@@ -1690,6 +1690,22 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
+    // drawings (spec 1.239): a club drawing — name, size, roles and the current version's key. The only person link
+    // is `updatedBy`, the personKey of the last editor (written by DrawingFileService.saveVersion). Attribution only:
+    // the drawing belongs to the club, and its versions are ordinary `docs` (authorKey, own row above), so erasure
+    // and exit blank the key and the drawing stays.
+    collection: 'drawings',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('drawings').where('updatedBy', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'none',             // the club's drawing, not the member's record; his versions are exported via `docs`
+    onErasure: 'anonymize',
+    anonymizeFields: ['updatedBy'],
+    retention: CLUB_RECORD,
+  },
+  {
     collection: 'instruments',
     dataClass: 'content',
     tier: 'T4',
@@ -2705,9 +2721,6 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 // gap: marketplace-placement — the private/placement sub-document of a listing (phase C, `takerName`) has no row
 //   yet; phase A writes none. Add one (anonymise `takerName`) with phase C.
 // not personal data: marketplace-boards — a board's name, kinds and settings (1.183); no author or subject field.
-// gap: drawings — a club drawing (spec 1.239): name, size, roles and the current version's key, plus `updatedBy`, the
-//   personKey of the last editor. No subject row yet: neither erasure nor exit clears `updatedBy`. The versions are
-//   ordinary `documents` (authorKey) and are covered by their own row.
 // not personal data: news-channels — a club-curated feed/stream channel (NewsCenter): title, segment, feedUrl,
 //   order, viaRelay. Curated by admins, no natural person's data.
 // not personal data: formStats — response counters per form / form×section (1.125 B), no answers

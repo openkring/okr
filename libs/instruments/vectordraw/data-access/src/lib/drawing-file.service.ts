@@ -266,7 +266,7 @@ export class DrawingFileService {
       throw new Error(`DrawingFileService.saveVersion: drawing ${drawing.okey} does not exist.`);
     }
     const currentKey = stored?.documentKey ?? drawing.documentKey;
-    if (currentKey && await this.payloadOf(currentKey) === payload) return currentKey;
+    if (currentKey && await this.payloadOf(drawing.okey, currentKey) === payload) return currentKey;
     // R24, early: nothing is uploaded for a save that would replace a version the editor never loaded
     if (stored && isStaleDrawingBase(stored.documentKey, opts.baseKey)) throw new Error(DRAWING_STALE_BASE);
 
@@ -408,11 +408,11 @@ export class DrawingFileService {
   }
 
   /** Payload of a stored version; undefined when it cannot be read (then the save goes ahead). */
-  private async payloadOf(documentKey: string): Promise<string | undefined> {
+  private async payloadOf(drawingKey: string, documentKey: string): Promise<string | undefined> {
     const known = this.payloads.get(documentKey);
     if (known !== undefined) return known;
     try {
-      return drawingPayload(await this.loadVersion(documentKey));
+      return drawingPayload(await this.loadVersion(drawingKey, documentKey));
     } catch {
       return undefined;
     }
@@ -435,10 +435,17 @@ export class DrawingFileService {
   }
 
   /*-------------------------- LOAD --------------------------------*/
-  /** Reads the native file of a version and migrates it to the current format. Rejects when it cannot. */
-  public async loadVersion(documentKey: string): Promise<DrawingDocument> {
+  /**
+   * Reads the native file of a version of this drawing and migrates it to the current format. Rejects when it cannot,
+   * and when the record is not a version of this drawing (drawing type, file under this drawing's version prefix — the
+   * check of the store's `versionFile`): the drawings folder is open to members, so a record could point anywhere (R14).
+   */
+  public async loadVersion(drawingKey: string, documentKey: string): Promise<DrawingDocument> {
     const version = await this.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, documentKey);
     if (!version?.url) throw new Error(`DrawingFileService.loadVersion: version ${documentKey} not found.`);
+    if (!this.isVersionOf(version, this.env.tenantId, drawingKey)) {
+      throw new Error(`DrawingFileService.loadVersion: ${documentKey} is not a version of drawing ${drawingKey}.`);
+    }
     const response = await fetch(version.url);
     if (!response.ok) throw new Error(`DrawingFileService.loadVersion(${documentKey}): HTTP ${response.status}`);
     const content = migrateDrawingDocument(await response.json());

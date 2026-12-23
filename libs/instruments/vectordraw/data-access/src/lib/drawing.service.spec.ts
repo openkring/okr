@@ -9,13 +9,19 @@ vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
 vi.mock('@okr/shared-i18n', () => ({ I18nService: class {} }));
 
 import { inject } from '@angular/core';
-import { of } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { DrawingModel } from '@okr/shared-models';
+import { DrawingModel, RoleName, UserModel } from '@okr/shared-models';
 
 import { DrawingService } from './drawing.service';
+
+function member(roles: Partial<Record<RoleName, boolean>>): UserModel {
+  const u = new UserModel('scs');
+  u.roles = { registered: true, ...roles } as UserModel['roles'];
+  return u;
+}
 
 function makeService() {
   const fs = {
@@ -62,10 +68,22 @@ describe('DrawingService', () => {
 
   it('list is tenant-scoped and leaves archived drawings out', () => {
     const { service, fs } = makeService();
-    service.list();
-    const [coll, query] = fs.searchData.mock.calls[0] as unknown as [string, { key: string; operator: string; value: unknown }[]];
+    service.list(member({ contentAdmin: true }));
+    const [coll, query, orderBy] = fs.searchData.mock.calls[0] as unknown as [string, { key: string; operator: string; value: unknown }[], string];
     expect(coll).toBe('drawings');
     expect(query).toContainEqual({ key: 'isArchived', operator: '==', value: false });
     expect(query.some((q) => q.key === 'tenants')).toBe(true);
+    expect(query.some((q) => q.key === 'roleNeeded')).toBe(false);   // a content manager reads every drawing
+    expect(orderBy).toBe('name');
+  });
+
+  it('lists a member\'s drawings with a provable roleNeeded query, sorted by name here', async () => {
+    const { service, fs } = makeService();
+    fs.searchData.mockReturnValue(of([{ name: 'Zelt' }, { name: 'Boot' }]) as never);
+    const names = await firstValueFrom(service.list(member({})));
+    const [, query, orderBy] = fs.searchData.mock.calls[0] as unknown as [string, { key: string; operator: string; value: unknown }[], string];
+    expect(query).toContainEqual({ key: 'roleNeeded', operator: 'in', value: ['registered', 'public', 'none', 'anonymous'] });
+    expect(orderBy).toBe('none');
+    expect(names.map((d) => d.name)).toEqual(['Boot', 'Zelt']);
   });
 });

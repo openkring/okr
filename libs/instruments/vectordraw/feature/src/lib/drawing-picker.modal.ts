@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonSearchbar, IonToolbar, ModalController } from '@ionic/angular';
 
 import { AppStore } from '@okr/shared-feature';
@@ -74,8 +74,12 @@ export class DrawingPickerModal {
   public readonly inherit = input<DrawingInherit>({ roleNeeded: 'registered', editRoleNeeded: 'contentAdmin' });
 
   protected readonly searchTerm = signal('');
-  private readonly drawings = toSignal(this.drawingService.list(), { initialValue: [] as DrawingModel[] });
-  protected readonly filtered = computed(() => this.drawings()
+  /** the drawings the user may read: a member sends the provable roleNeeded query (a tenant query would be denied) */
+  private readonly drawingsResource = rxResource({
+    params: () => ({ currentUser: this.appStore.currentUser() }),
+    stream: ({ params }) => this.drawingService.list(params.currentUser),
+  });
+  protected readonly filtered = computed(() => (this.drawingsResource.value() ?? [] as DrawingModel[])
     .filter((d) => canViewDrawing(d, this.appStore.currentUser()))
     .filter((d) => nameMatches(d.index, this.searchTerm())));
   protected readonly mayCreate = computed(() => mayCreateDrawing(this.inherit(), this.appStore.currentUser()));

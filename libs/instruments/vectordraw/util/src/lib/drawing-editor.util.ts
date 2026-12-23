@@ -1,5 +1,5 @@
-import { CategoryListModel, DrawingModel, effectiveEditRole, RoleName, UserModel } from '@okr/shared-models';
-import { hasRole } from '@okr/shared-util-core';
+import { CategoryListModel, DbQuery, DrawingModel, effectiveEditRole, RoleName, UserModel } from '@okr/shared-models';
+import { getSystemQuery, hasRole } from '@okr/shared-util-core';
 
 import { DrawingDocument, drawingPayload } from './drawing-document';
 
@@ -23,10 +23,62 @@ export function drawingDraftKey(drawingKey: string, userKey: string): string {
   return `${drawingKey}|${userKey}`;
 }
 
-/** Who may see a drawing: its `roleNeeded` (absent on a legacy doc = 'registered'). Hides, it does not protect. */
-export function canViewDrawing(drawing: DrawingModel | undefined, currentUser: UserModel | undefined): boolean {
-  if (!drawing || !currentUser) return false;
-  return hasRole(drawing.roleNeeded ?? 'registered', currentUser);
+/*-------------------------- the drawings read rule (firestore.rules `match /drawings`) --------------------------*/
+// The ONE client/server mirror of the read rule (store, picker, editor, whiteboard, vector section and the PDF
+// function use it). The rules decide; this only keeps the UI from offering what they deny. Tenant membership is not
+// checked here: the lists are tenant queries, and the PDF function checks the tenant itself.
+
+/** The public spellings of the rule (`pubRole`): open to everyone, signed in or not ('none' is the legacy 'public'). */
+export const DRAWING_PUBLIC_ROLES: readonly string[] = ['public', 'none', 'anonymous'];
+
+/** The roles `roleCovered` in the rules knows; any other name (e.g. uhuModerator) never passes. */
+const DRAWING_RULE_ROLES: readonly RoleName[] = ['registered', 'privileged', 'memberAdmin', 'contentAdmin', 'resourceAdmin',
+  'eventAdmin', 'treasurer', 'admin', 'groupAdmin', 'kiosk', 'tripAdmin', 'auditor', 'tester'];
+
+/**
+ * `roleCovered(roles, role)` of the rules: the role itself or admin; the staff roles, kiosk and tripAdmin count as
+ * registered, tripAdmin as kiosk. For these 13 roles that is exactly `hasRole`; any other role never passes.
+ */
+export function drawingRoleCovered(currentUser: UserModel | undefined, role: string): boolean {
+  return !!currentUser?.roles && DRAWING_RULE_ROLES.includes(role as RoleName) && hasRole(role as RoleName, currentUser);
+}
+
+/** `isContentManager()` / `cm(roles)` of the rules: contentAdmin or privileged (admin covers both) — reads every drawing. */
+export function isDrawingContentManager(currentUser: UserModel | undefined): boolean {
+  return drawingRoleCovered(currentUser, 'contentAdmin') || drawingRoleCovered(currentUser, 'privileged');
+}
+
+/**
+ * Whether the user could read a drawing with this `roleNeeded`, as the drawings read rule decides: a public spelling
+ * is open to everyone (signed out too, 'anonymous' included); else a content manager, or a user the role covers.
+ * '' and absent count as 'registered' (the model default; the form never stores '').
+ */
+export function mayViewDrawingRole(role: string | undefined, currentUser: UserModel | undefined): boolean {
+  const needed = role || 'registered';
+  if (DRAWING_PUBLIC_ROLES.includes(needed)) return true;
+  return isDrawingContentManager(currentUser) || drawingRoleCovered(currentUser, needed);
+}
+
+/** Who may see a drawing (`mayViewDrawingRole` of its `roleNeeded`). Hides, it does not protect. */
+export function canViewDrawing(drawing: Pick<DrawingModel, 'roleNeeded'> | undefined, currentUser: UserModel | undefined): boolean {
+  return !!drawing && mayViewDrawingRole(drawing.roleNeeded, currentUser);
+}
+
+/** Every `roleNeeded` value the user reads without content-manager rights: the roles he holds plus the public spellings. */
+export function drawingRoleValues(currentUser: UserModel | undefined): string[] {
+  return [...DRAWING_RULE_ROLES.filter((role) => drawingRoleCovered(currentUser, role)), ...DRAWING_PUBLIC_ROLES];
+}
+
+/**
+ * The query that lists the drawings the user may see. Firestore rules are not filters (ruling R6): a query the rule
+ * cannot prove for every document is denied as a whole, and `searchData` turns that into an empty list. A content
+ * manager reads every drawing of the tenant and keeps the tenant query; everybody else asks for `roleNeeded in` the
+ * values he passes (at most 10 held roles + 3 public spellings, × 2 tenants: below Firestore's 30 disjunctions).
+ */
+export function drawingListQuery(tenantId: string, currentUser: UserModel | undefined): DbQuery[] {
+  const base = getSystemQuery(tenantId);
+  if (isDrawingContentManager(currentUser)) return base;
+  return [...base, { key: 'roleNeeded', operator: 'in', value: drawingRoleValues(currentUser) }];
 }
 
 /** Who may change a drawing: its `editRoleNeeded` (absent = 'contentAdmin', see `effectiveEditRole`). */
@@ -35,10 +87,10 @@ export function canEditDrawing(drawing: DrawingModel | undefined, currentUser: U
   return hasRole(effectiveEditRole(drawing), currentUser);
 }
 
-/** Roles that open a drawing to everyone, logged in or not ('none' is the legacy spelling of 'public'). */
-const PUBLIC_DRAWING_ROLES: ReadonlySet<string> = new Set(['', 'none', 'public', 'anonymous']);
+/** For ASSIGNING a role (R5): the public spellings, and '' (it restricts nothing) — never offered to a non-content-manager. */
+const PUBLIC_DRAWING_ROLES: ReadonlySet<string> = new Set(['', ...DRAWING_PUBLIC_ROLES]);
 
-/** Whether a role opens a drawing to everyone (absent counts as open: nothing restricts it). */
+/** Whether assigning this role would open a drawing (or its editing) to everyone; for reading see `mayViewDrawingRole`. */
 export function isPublicDrawingRole(role: string | undefined): boolean {
   return PUBLIC_DRAWING_ROLES.has(role ?? '');
 }
@@ -64,16 +116,6 @@ export function drawingRoleOptions(
   if (!roles) return undefined;
   const items = roles.items.filter((item) => item.name === keep || mayAssignDrawingRole(item.name, kind, currentUser));
   return { ...roles, items };
-}
-
-/**
- * Whether the user could read a drawing with this `roleNeeded` — mirrors the `drawings` read rule:
- * a public role, the role itself, or content manager rights (contentAdmin / privileged).
- */
-export function mayViewDrawingRole(role: string | undefined, currentUser: UserModel | undefined): boolean {
-  if (isPublicDrawingRole(role)) return true;
-  if (!currentUser) return false;
-  return hasRole(role as RoleName, currentUser) || hasRole('contentAdmin', currentUser) || hasRole('privileged', currentUser);
 }
 
 /**

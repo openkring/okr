@@ -14,10 +14,9 @@ import { getStorage } from 'firebase-admin/storage';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import { DrawingCollection, DrawingModel, RoleName, UserModel } from '@okr/shared-models';
-import { hasRole } from '@okr/shared-util-core';
 import {
   bytesToBase64, drawingFileName, DrawingImageSources, DrawingInlineBudget, drawingSvgPath, findDrawingImageRefs,
-  replaceSvgHrefs,
+  isDrawingContentManager, mayViewDrawingRole, replaceSvgHrefs,
 } from '@okr/instruments-vectordraw-util';
 
 import type { GenerateDocumentRequest } from './render-document';
@@ -118,11 +117,6 @@ function bucketImageReader(): DrawingImageReader {
   return (path, maxBytes) => readBoundedObject(path, maxBytes);
 }
 
-/** Roles the drawings rule treats as open to everyone (`pubRole` in firestore.rules). */
-const DRAWING_PUBLIC_ROLES: ReadonlySet<string> = new Set(['public', 'none', 'anonymous']);
-/** Roles that read any drawing of their tenant (`isContentManager()` in firestore.rules). */
-const DRAWING_CONTENT_MANAGERS: readonly RoleName[] = ['contentAdmin', 'privileged', 'admin'];
-
 /** Page margin of a drawing PDF and the A4 content height per orientation (mm), so the drawing fills one page. */
 const PAGE_MARGIN_MM = 10;
 const CONTENT_HEIGHT_MM: Record<'portrait' | 'landscape', number> = {
@@ -133,10 +127,6 @@ const CONTENT_HEIGHT_MM: Record<'portrait' | 'landscape', number> = {
 /** The caller as `hasRole` needs it: only the roles held (`true`) count. */
 function userWithRoles(roles: Record<string, unknown> | undefined): UserModel {
   return { roles: Object.fromEntries(Object.entries(roles ?? {}).filter(([, held]) => held === true)) } as unknown as UserModel;
-}
-
-function isContentManager(user: UserModel): boolean {
-  return DRAWING_CONTENT_MANAGERS.some((r) => hasRole(r, user));
 }
 
 /** One drawing PDF per user and minute (R21), in its own bucket — receipts and reports keep their allowance. */
@@ -186,7 +176,7 @@ export async function withDrawingPdfRateLimit<T>(
 ): Promise<T> {
   let phase: DrawingPdfPhase = 'prepare';
   const onPhase = (next: DrawingPdfPhase): void => { phase = next; };
-  if (isAdmin || isContentManager(userWithRoles(roles))) return work(onPhase);
+  if (isAdmin || isDrawingContentManager(userWithRoles(roles))) return work(onPhase);
   const release = await reserve(userId, DRAWING_PDF_RATE_SCOPE, DRAWING_PDF_MIN_INTERVAL_MS);
   try {
     return await work(onPhase);
@@ -216,9 +206,9 @@ export function assertDocumentRequestMode(req: Pick<GenerateDocumentRequest, 'te
 }
 
 /**
- * Whether the caller may read the drawing — the drawings read rule (firestore.rules) and the client's `canViewDrawing`:
- * a public role ('public', 'none', 'anonymous') is open to everyone, a content manager (contentAdmin, privileged, admin)
- * reads every drawing, else the caller needs `roleNeeded` (absent = 'registered'). Stricter than the rule in one point:
+ * Whether the caller may read the drawing — `mayViewDrawingRole`, the one mirror of the drawings read rule that the
+ * clients use too: a public role ('public', 'none', 'anonymous') is open to everyone, a content manager (contentAdmin,
+ * privileged, admin) reads every drawing, else the caller needs `roleNeeded` (absent = 'registered'). Stricter than the rule in one point:
  * the drawing must belong to the caller's tenant even when public (the PDF is printed for that tenant).
  * Throws `permission-denied`.
  */
@@ -230,10 +220,7 @@ export function assertDrawingReadable(
   if (!tenantId || !(drawing.tenants ?? []).includes(tenantId)) {
     throw new HttpsError('permission-denied', 'Drawing belongs to another tenant');
   }
-  const role = drawing.roleNeeded || 'registered';
-  if (DRAWING_PUBLIC_ROLES.has(role)) return;
-  const user = userWithRoles(roles);
-  if (hasRole(role as RoleName, user) || isContentManager(user)) return;
+  if (mayViewDrawingRole(drawing.roleNeeded, roles ? userWithRoles(roles) : undefined)) return;
   throw new HttpsError('permission-denied', 'Missing the role this drawing needs');
 }
 

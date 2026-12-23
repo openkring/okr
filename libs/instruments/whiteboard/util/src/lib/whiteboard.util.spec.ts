@@ -399,6 +399,14 @@ describe('whiteboardDrawingView', () => {
     expect(whiteboardDrawingView(drawing({ roleNeeded: 'privileged' }), true, opts).state).toBe('missing');
   });
 
+  it('visible as the drawings read rule decides (one shared mirror): content manager, public spellings', () => {
+    const priv = drawing({ roleNeeded: 'privileged' });
+    expect(whiteboardDrawingView(priv, true, { ...base, boardEditable: false, currentUser: user(contentAdmin) }).state).toBe('ready');
+    expect(whiteboardDrawingView(drawing({ roleNeeded: 'anonymous' }), true, { ...base, boardEditable: false, currentUser: user(member) }).state).toBe('ready');
+    expect(whiteboardDrawingView(drawing({ roleNeeded: '' as never }), true, { ...base, boardEditable: false, currentUser: user(member) }).state).toBe('ready');
+    expect(whiteboardDrawingView(drawing({ roleNeeded: 'uhuModerator' }), true, { ...base, boardEditable: false, currentUser: user({ uhuModerator: true } as Roles) }).state).toBe('missing');
+  });
+
   it('ready: svg path derived from updatedAt (no docs read)', () => {
     const view = whiteboardDrawingView(drawing(), true, { ...base, boardEditable: false, currentUser: user(member) });
     expect(view.state).toBe('ready');

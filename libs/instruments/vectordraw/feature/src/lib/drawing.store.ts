@@ -154,7 +154,7 @@ export const DrawingStore = signalStore(
   withProps((store) => ({
     drawingsResource: rxResource({
       params: () => store.listId() ? { listId: store.listId(), currentUser: store.appStore.currentUser() } : undefined,
-      stream: ({ params }) => params ? store.drawingService.list() : of([] as DrawingModel[]),
+      stream: ({ params }) => params ? store.drawingService.list(params.currentUser) : of([] as DrawingModel[]),
     }),
     drawingResource: rxResource({
       params: () => store.drawingKey() ? { key: store.drawingKey() } : undefined,
@@ -190,10 +190,14 @@ export const DrawingStore = signalStore(
       const drawing = store.drawing();
       return drawing?.documentKey && drawing.updatedAt ? drawingSvgPath(store.appStore.tenantId(), drawing.okey, drawing.updatedAt) : '';
     }),
-    /** the SVG rendition of the current version, for the read-only view */
+    /**
+     * The SVG rendition of the current version, for the read-only view: from the derived path (as `svgPath`), never
+     * from a path recorded on the version document — the drawings folder is open to members (R14).
+     */
     svgUrl: computed(() => {
-      const svg = store.currentVersion()?.renderings?.find((r) => r.format === 'svg');
-      return svg ? `${store.imgixBaseUrl()}/${svg.fullPath}` : '';
+      const drawing = store.drawing();
+      if (!drawing?.documentKey || !drawing.updatedAt) return '';
+      return `${store.imgixBaseUrl()}/${drawingSvgPath(store.tenantId(), drawing.okey, drawing.updatedAt)}`;
     }),
   })),
 
@@ -518,7 +522,7 @@ export const DrawingStore = signalStore(
       try {
         if (key) {
           currentVersion = await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, key);
-          content = await store.drawingFileService.loadVersion(key);
+          content = await store.drawingFileService.loadVersion(drawing.okey, key);
         } else {
           content = createEmptyDrawingDocument(drawing.width ?? 1600, drawing.height ?? 900);
         }
@@ -861,6 +865,9 @@ export const DrawingStore = signalStore(
       /******************************** editor ******************************************* */
       setDrawingKey(drawingKey: string): void {
         if (drawingKey === store.drawingKey()) return;
+        // a stale save or a leave of the previous drawing must not reload or silence this one
+        store.session.staleBase = false;
+        store.session.leaving = false;
         patchState(store, { ...initialState, listId: store.listId(), drawingKey });
       },
 

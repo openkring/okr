@@ -86,6 +86,7 @@ const SEED = {
   'users/uPriv': { tenants: T, roles: { registered: true, privileged: true }, personKey: 'pPriv' },
   'users/uAdmin': { tenants: T, roles: { admin: true }, personKey: 'pAdmin' },
   'users/uForeign': { tenants: ['kring'], roles: { registered: true, contentAdmin: true }, personKey: 'pF' },
+  'users/uMulti': { tenants: ['scs', 'kring'], roles: { registered: true, contentAdmin: true }, personKey: 'pMulti' },
   'drawings/dReg': drawing({}),
   'drawings/dPub': drawing({ roleNeeded: 'public' }),
   'drawings/dNone': drawing({ roleNeeded: 'none' }),
@@ -93,6 +94,7 @@ const SEED = {
   'drawings/dAdminEdit': drawing({ editRoleNeeded: 'admin' }),
   'drawings/dRegEdit': drawing({ editRoleNeeded: 'registered' }),
   'drawings/dPubEdit': drawing({ roleNeeded: 'public', editRoleNeeded: 'registered' }),
+  'drawings/dShared': drawing({ tenants: ['scs', 'kring'], editRoleNeeded: 'registered' }),
   'whiteboards/wLegacy': board({}),
   'whiteboards/wVis': board({ visibility: 'registered' }),
   'whiteboards/wRole': board({ roleNeeded: 'registered' }),
@@ -147,6 +149,13 @@ const C = [
   ['D21', 'contentAdmin creates with roleNeeded public', 'allow', () => create('uCA', D + 'n1', drawing({ roleNeeded: 'public' }))],
   ['D22', 'contentAdmin updates roleNeeded registered→public', 'allow', () => set('uCA', D + 'dReg', { ...S(D + 'dReg'), roleNeeded: 'public' })],
   ['D23', 'member edits name of an already-public drawing', 'allow', () => set('uMember', D + 'dPubEdit', { ...S(D + 'dPubEdit'), name: 'Neu' })],
+  // drawings — no foreign tenant added (final review #1; pattern tenantUpdateNoForeignAdd)
+  ['D24', 'contentAdmin creates with an extra foreign tenant', 'deny', () => create('uCA', D + 'n1', drawing({ tenants: ['scs', 'kring'] }))],
+  ['D25', 'member creates registered-edit with an extra foreign tenant', 'deny', () => create('uMember', D + 'n1', drawing({ tenants: ['scs', 'kring'], editRoleNeeded: 'registered' }))],
+  ['D26', 'contentAdmin adds a foreign tenant on update', 'deny', () => set('uCA', D + 'dReg', { ...S(D + 'dReg'), tenants: ['scs', 'kring'] })],
+  ['D27', 'member adds a foreign tenant to a registered-edit drawing', 'deny', () => set('uMember', D + 'dRegEdit', { ...S(D + 'dRegEdit'), tenants: ['scs', 'kring'] })],
+  ['D28', 'user of both tenants creates for both (control)', 'allow', () => create('uMulti', D + 'n1', drawing({ tenants: ['scs', 'kring'] }))],
+  ['D29', 'member edits a drawing that already has a foreign tenant (control)', 'allow', () => set('uMember', D + 'dShared', { ...S(D + 'dShared'), name: 'Neu' })],
   // drawings — delete
   ['D18', 'member deletes', 'deny', () => del('uMember', D + 'dRegEdit')],
   ['D18c', 'contentAdmin deletes (control)', 'allow', () => del('uCA', D + 'dReg')],
@@ -184,6 +193,11 @@ const C = [
   ['W21', 'legacy author sets editRoleNeeded and hands author over in one write', 'deny', () => set('uAuthor', W + 'wLegacy', { ...S(W + 'wLegacy'), editRoleNeeded: 'registered', author: { ...S(W + 'wLegacy').author, key: 'pMember' } })],
   ['W22', 'content manager creates board for someone else', 'allow', () => create('uCA', W + 'n1', board({}))],
   ['W23', 'content manager reassigns author', 'allow', () => set('uPriv', W + 'wLegacy', { ...S(W + 'wLegacy'), author: { ...S(W + 'wLegacy').author, key: 'pMember' } })],
+  // whiteboards — no foreign tenant added (final review #1)
+  ['W24', 'member creates board as self with an extra foreign tenant', 'deny', () => create('uMember', W + 'n1', board({ tenants: ['scs', 'kring'], author: { ...S(W + 'wLegacy').author, key: 'pMember' } }))],
+  ['W25', 'author adds a foreign tenant to own board', 'deny', () => set('uAuthor', W + 'wLegacy', { ...S(W + 'wLegacy'), tenants: ['scs', 'kring'] })],
+  ['W26', 'content manager adds a foreign tenant to a board', 'deny', () => set('uPriv', W + 'wLegacy', { ...S(W + 'wLegacy'), tenants: ['scs', 'kring'] })],
+  ['W27', 'user of both tenants creates board for both (control)', 'allow', () => create('uMulti', W + 'n1', board({ tenants: ['scs', 'kring'] }))],
   ['W18', 'member deletes own board', 'deny', () => del('uAuthor', W + 'wLegacy')],
   ['W18c', 'privileged deletes board (control)', 'allow', () => del('uPriv', W + 'wLegacy')],
 ];
@@ -204,15 +218,20 @@ const sv = (v) => (typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(
 const f = (field, op, value) => ({ fieldFilter: { field: { fieldPath: field }, op, value: sv(value) } });
 const q = (coll) => ({ structuredQuery: { from: [{ collectionId: coll }], where: { compositeFilter: { op: 'AND', filters: [f('isArchived', 'EQUAL', false), f('tenants', 'ARRAY_CONTAINS_ANY', ['scs', 'system'])] } } } });
 async function runQuery(uid, body) {
-  const r = await fetch(`${BASE}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token(uid)}` }, body: JSON.stringify(body) });
+  const r = await fetch(`${BASE}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth(uid) }, body: JSON.stringify(body) });
   const t = await r.json();
   return r.ok ? `allow (${t.filter((x) => x.document).length} docs)` : `deny ${r.status}`;
 }
 // a member's board list (ruling R6): one provable query per boardSeen branch, as boardListQueries builds them
-const qb = (extra) => { const b = q('whiteboards'); b.structuredQuery.where.compositeFilter.filters.push(extra); return b; };
+const qb = (extra, coll = 'whiteboards') => { const b = q(coll); b.structuredQuery.where.compositeFilter.filters.push(extra); return b; };
 const MEMBER_VALUES = ['registered', 'public', 'none', 'anonymous'];
 const cases = [
   ['drawing list, contentAdmin', 'uCA', q('drawings'), 'allow'],
+  // a member's drawing list (final review #2): roleNeeded in the held roles + public spellings, as drawingListQueries builds it
+  ['drawing list, member, tenant query (not provable)', 'uMember', q('drawings'), 'deny'],
+  ['drawing list, member, roleNeeded in held', 'uMember', qb(f('roleNeeded', 'IN', MEMBER_VALUES), 'drawings'), 'allow'],
+  ['drawing list, member, roleNeeded in not held', 'uMember', qb(f('roleNeeded', 'IN', ['registered', 'privileged']), 'drawings'), 'deny'],
+  ['drawing list, signed-out, roleNeeded in public spellings', null, qb(f('roleNeeded', 'IN', MEMBER_VALUES.slice(1)), 'drawings'), 'allow'],
   ['whiteboard list, privileged', 'uPriv', q('whiteboards'), 'allow'],
   ['whiteboard list, member, tenant query (not provable)', 'uMember', q('whiteboards'), 'deny'],
   ['whiteboard list, member, author.key == me', 'uAuthor', qb(f('author.key', 'EQUAL', 'pAuthor')), 'allow'],

@@ -1,13 +1,12 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { DrawingCollection, DrawingModel, UserModel } from '@okr/shared-models';
-import { getSystemQuery } from '@okr/shared-util-core';
 
-import { getDrawingIndex } from '@okr/instruments-vectordraw-util';
+import { drawingListQuery, getDrawingIndex, isDrawingContentManager } from '@okr/instruments-vectordraw-util';
 import { PFX } from './scope';
 
 /**
@@ -58,7 +57,18 @@ export class DrawingService {
   }
 
   /*-------------------------- LIST / QUERY --------------------------------*/
-  public list(orderBy = 'name', sortOrder = 'asc'): Observable<DrawingModel[]> {
-    return this.firestoreService.searchData<DrawingModel>(DrawingCollection, getSystemQuery(this.tenantId), orderBy, sortOrder);
+  /**
+   * The drawings of the tenant the user may read, by name. Rules are not filters: a member's tenant query would be
+   * denied as a whole (and `searchData` would answer []), so he asks for `roleNeeded in` the values he passes
+   * (`drawingListQuery`), sorted here; a content manager keeps the ordered tenant query.
+   */
+  public list(currentUser: UserModel | undefined): Observable<DrawingModel[]> {
+    const query = drawingListQuery(this.tenantId, currentUser);
+    if (isDrawingContentManager(currentUser)) {
+      return this.firestoreService.searchData<DrawingModel>(DrawingCollection, query, 'name', 'asc');
+    }
+    return this.firestoreService.searchData<DrawingModel>(DrawingCollection, query, 'none').pipe(
+      map((drawings) => [...drawings].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
+    );
   }
 }

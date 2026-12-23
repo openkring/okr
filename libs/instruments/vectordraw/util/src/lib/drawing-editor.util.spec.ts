@@ -4,8 +4,9 @@ import { CategoryItemModel, CategoryListModel, DrawingModel, RoleName, UserModel
 
 import { createEmptyDrawingDocument, DrawingDocument, drawingPayload } from './drawing-document';
 import {
-  canEditDrawing, canViewDrawing, DrawingDraft, drawingDraftKey, drawingRoleOptions, isPublicDrawingRole, isVersionDue,
-  mayAssignDrawingRole, mayCreateDrawing, mayViewDrawingRole, draftOffer, shouldWriteVersion, VERSION_INTERVAL_MS,
+  canEditDrawing, canViewDrawing, DrawingDraft, drawingDraftKey, drawingListQuery, drawingRoleOptions, drawingRoleValues,
+  isDrawingContentManager, isPublicDrawingRole, isVersionDue, mayAssignDrawingRole, mayCreateDrawing, mayViewDrawingRole,
+  draftOffer, shouldWriteVersion, VERSION_INTERVAL_MS,
 } from './drawing-editor.util';
 
 function user(roles: Partial<Record<RoleName, boolean>>): UserModel {
@@ -67,6 +68,21 @@ describe('canViewDrawing', () => {
 
   it('is false without a drawing', () => {
     expect(canViewDrawing(undefined, user({ admin: true }))).toBe(false);
+  });
+
+  it('opens a public drawing to everyone, signed out too (the read rule\'s pubRole)', () => {
+    for (const role of ['public', 'none', 'anonymous'] as RoleName[]) {
+      expect(canViewDrawing(drawing({ roleNeeded: role }), undefined)).toBe(true);
+      expect(canViewDrawing(drawing({ roleNeeded: role }), user({}))).toBe(true);
+    }
+  });
+
+  it('lets a content manager see a drawing whose role he does not hold', () => {
+    const d = drawing({ roleNeeded: 'treasurer' });
+    expect(canViewDrawing(d, user({}))).toBe(false);
+    expect(canViewDrawing(d, user({ contentAdmin: true }))).toBe(true);
+    expect(canViewDrawing(d, user({ privileged: true }))).toBe(true);
+    expect(canViewDrawing(d, user({ admin: true }))).toBe(true);
   });
 });
 
@@ -226,11 +242,68 @@ describe('mayCreateDrawing', () => {
 describe('mayViewDrawingRole', () => {
   it('mirrors the read rule: public, the role itself, or content manager rights', () => {
     expect(mayViewDrawingRole('public', undefined)).toBe(true);
-    expect(mayViewDrawingRole('', undefined)).toBe(true);
+    expect(mayViewDrawingRole('anonymous', undefined)).toBe(true);
+    expect(mayViewDrawingRole('anonymous', user({}))).toBe(true);
     expect(mayViewDrawingRole('registered', undefined)).toBe(false);
     expect(mayViewDrawingRole('registered', user({}))).toBe(true);
     expect(mayViewDrawingRole('contentAdmin', user({}))).toBe(false);
     expect(mayViewDrawingRole('treasurer', user({ privileged: true }))).toBe(true);
     expect(mayViewDrawingRole('treasurer', user({ contentAdmin: true }))).toBe(true);
+  });
+
+  it("treats '' and absent as 'registered'", () => {
+    expect(mayViewDrawingRole('', undefined)).toBe(false);
+    expect(mayViewDrawingRole(undefined, undefined)).toBe(false);
+    expect(mayViewDrawingRole('', user({}))).toBe(true);
+    expect(mayViewDrawingRole(undefined, user({}))).toBe(true);
+  });
+
+  it('never passes a role the rules do not know (uhuModerator), except for a content manager', () => {
+    const moderator = new UserModel('scs');
+    moderator.roles = { uhuModerator: true } as UserModel['roles'];
+    expect(mayViewDrawingRole('uhuModerator', moderator)).toBe(false);
+    expect(mayViewDrawingRole('uhuModerator', user({ contentAdmin: true }))).toBe(true);
+  });
+});
+
+describe('isDrawingContentManager', () => {
+  it('is contentAdmin, privileged or admin', () => {
+    expect(isDrawingContentManager(user({}))).toBe(false);
+    expect(isDrawingContentManager(user({ treasurer: true }))).toBe(false);
+    expect(isDrawingContentManager(user({ contentAdmin: true }))).toBe(true);
+    expect(isDrawingContentManager(user({ privileged: true }))).toBe(true);
+    expect(isDrawingContentManager(user({ admin: true }))).toBe(true);
+    expect(isDrawingContentManager(undefined)).toBe(false);
+  });
+});
+
+describe('drawingRoleValues / drawingListQuery', () => {
+  const base = [
+    { key: 'isArchived', operator: '==', value: false },
+    { key: 'tenants', operator: 'array-contains-any', value: ['scs', 'system'] },
+  ];
+
+  it('gives a member the roles he holds plus the public spellings', () => {
+    expect(drawingRoleValues(user({}))).toEqual(['registered', 'public', 'none', 'anonymous']);
+    expect(drawingRoleValues(user({ treasurer: true }))).toEqual(['registered', 'treasurer', 'public', 'none', 'anonymous']);
+    expect(drawingRoleValues(user({ tripAdmin: true }))).toEqual(['registered', 'kiosk', 'tripAdmin', 'public', 'none', 'anonymous']);
+    expect(drawingRoleValues(undefined)).toEqual(['public', 'none', 'anonymous']);
+  });
+
+  it('queries roleNeeded in those values for a member (a tenant query would be denied as a whole)', () => {
+    expect(drawingListQuery('scs', user({}))).toEqual([
+      ...base, { key: 'roleNeeded', operator: 'in', value: ['registered', 'public', 'none', 'anonymous'] },
+    ]);
+  });
+
+  it('keeps the tenant query for a content manager', () => {
+    expect(drawingListQuery('scs', user({ contentAdmin: true }))).toEqual(base);
+    expect(drawingListQuery('scs', user({ privileged: true }))).toEqual(base);
+  });
+
+  it('stays below 30 disjunctions for every non-content-manager (values × 2 tenants)', () => {
+    const all = user({ memberAdmin: true, resourceAdmin: true, eventAdmin: true, treasurer: true, groupAdmin: true,
+      kiosk: true, tripAdmin: true, auditor: true, tester: true });
+    expect(drawingRoleValues(all).length * 2).toBeLessThanOrEqual(30);
   });
 });

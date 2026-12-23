@@ -62,6 +62,7 @@
     { "path": "../../../instruments/vectordraw/data-access/tsconfig.lib.json" },
     { "path": "../../../instruments/vectordraw/feature/tsconfig.lib.json" },
     { "path": "../../../instruments/vectordraw/ui/tsconfig.lib.json" },
+    { "path": "../../../instruments/vectordraw/util/tsconfig.lib.json" },
     { "path": "../../../mobility/transit/feature/tsconfig.lib.json" },
     { "path": "../../../project/task/data-access/tsconfig.lib.json" },
     { "path": "../../../project/task/feature/tsconfig.lib.json" },

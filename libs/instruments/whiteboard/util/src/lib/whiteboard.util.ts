@@ -1,8 +1,8 @@
 import {
   CategoryListModel, DbQuery, DrawingModel, effectiveEditRole, RoleName, Roles, UserModel, WhiteboardItem, WhiteboardItemKind, WhiteboardModel,
 } from '@okr/shared-models';
-import { addIndexElement, getSystemQuery, hasRole, isType } from '@okr/shared-util-core';
-import { canEditDrawing, drawingSvgPath, isPublicDrawingRole } from '@okr/instruments-vectordraw-util';
+import { addIndexElement, getSystemQuery, isType } from '@okr/shared-util-core';
+import { canEditDrawing, canViewDrawing, drawingSvgPath } from '@okr/instruments-vectordraw-util';
 
 import { WhiteboardTemplate } from './whiteboard-template.model';
 import { getWhiteboardTemplate } from './whiteboard-templates';
@@ -281,9 +281,7 @@ export function whiteboardDrawingView(
   opts: { boardEditable: boolean; currentUser: UserModel | undefined; imgixBaseUrl: string; tenantId: string },
 ): WhiteboardDrawingView {
   if (!loaded) return { state: 'loading', svgUrl: '', canEdit: false };
-  const role = drawing?.roleNeeded || 'registered';
-  const canView = !!drawing && !drawing.isArchived
-    && (isPublicDrawingRole(role) || hasRole(role, opts.currentUser) || isBoardContentManager(opts.currentUser?.roles));
+  const canView = !!drawing && !drawing.isArchived && canViewDrawing(drawing, opts.currentUser);
   if (!drawing || !canView) return { state: 'missing', svgUrl: '', canEdit: false };
   const canEdit = opts.boardEditable && canEditDrawing(drawing, opts.currentUser);
   if (!drawing.documentKey || !drawing.updatedAt) return { state: 'empty', svgUrl: '', canEdit };

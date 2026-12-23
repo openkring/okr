@@ -81,6 +81,7 @@
     "@okr/tenant-feature": "*",
     "@okr/instruments-vectordraw-ui": "*",
     "@okr/instruments-vectordraw-data-access": "*",
-    "@okr/instruments-vectordraw-feature": "*"
+    "@okr/instruments-vectordraw-feature": "*",
+    "@okr/instruments-vectordraw-util": "*"
   }
 }
