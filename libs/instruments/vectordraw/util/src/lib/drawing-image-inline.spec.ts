@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  bytesToBase64, drawingImagePath, drawingImagePathOf, findDrawingImageRefs, replaceSvgHrefs,
+  bytesToBase64, DRAWING_INLINE_MAX_PICTURES, DRAWING_INLINE_SVG_MAX_LENGTH, drawingImagePath, drawingImagePathOf,
+  DrawingInlineBudget, findDrawingImageRefs, replaceSvgHrefs,
 } from './drawing-image-inline';
 
 const IMGIX = 'https://bkaiser.imgix.net';
@@ -38,7 +39,7 @@ describe('findDrawingImageRefs / replaceSvgHrefs', () => {
     + `<metadata>{"src":"${IMGIX}/${PATH}"}</metadata></svg>`;
 
   it('finds each picture once, in href and xlink:href', () => {
-    expect(findDrawingImageRefs(svg, 'scs', SOURCES)).toEqual([{ url: `${IMGIX}/${PATH}`, path: PATH, mimeType: 'image/png' }]);
+    expect(findDrawingImageRefs(svg, 'scs', SOURCES)).toEqual([{ url: `${IMGIX}/${PATH}`, path: PATH, mimeType: 'image/png', count: 2 }]);
   });
 
   it('replaces only href values, never the metadata text or other links', () => {
@@ -56,5 +57,25 @@ describe('drawingImagePath / bytesToBase64', () => {
     expect(drawingImagePath('scs', 'h1', '.png')).toBe('tenant/scs/document/drawing-image-h1.png');
     expect(bytesToBase64(new TextEncoder().encode('png-bytes'))).toBe(btoa('png-bytes'));
     expect(bytesToBase64(new Uint8Array(100_000)).length).toBe(Math.ceil(100_000 / 3) * 4);
+  });
+});
+
+describe('DrawingInlineBudget', () => {
+  const ref = (count: number) => ({ url: `${IMGIX}/${PATH}`, path: PATH, mimeType: 'image/png', count });
+
+  it('counts the replacement at every occurrence: one small picture used N times can pass the length cap', () => {
+    const replacement = 'data:image/png;base64,' + 'A'.repeat(1024 * 1024);   // 1 MB, far below the byte cap
+    expect(new DrawingInlineBudget(1000).add(ref(1), 768 * 1024, replacement)).toBe(true);
+    const many = new DrawingInlineBudget(1000);
+    expect(many.add(ref(25), 768 * 1024, replacement)).toBe(false);
+    expect(many.projectedLength()).toBeGreaterThan(DRAWING_INLINE_SVG_MAX_LENGTH);
+  });
+
+  it('caps the picture bytes read and the number of distinct pictures', () => {
+    const budget = new DrawingInlineBudget(0);
+    expect(budget.add(ref(1), 16 * 1024 * 1024, 'x')).toBe(false);
+    expect(budget.remainingBytes()).toBe(0);
+    expect(DrawingInlineBudget.picturesFit(Array.from({ length: DRAWING_INLINE_MAX_PICTURES }, () => ref(1)))).toBe(true);
+    expect(DrawingInlineBudget.picturesFit(Array.from({ length: DRAWING_INLINE_MAX_PICTURES + 1 }, () => ref(1)))).toBe(false);
   });
 });

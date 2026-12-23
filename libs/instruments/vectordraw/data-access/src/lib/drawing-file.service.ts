@@ -13,8 +13,8 @@ import {
 import { addIndexElement, getDeletePatch, removeUndefinedFields, resolveMimeType } from '@okr/shared-util-core';
 
 import {
-  bytesToBase64, DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DRAWING_IMAGE_PREFIX, DRAWING_INLINE_IMAGES_MAX_BYTES,
-  DrawingDocument, drawingImagePath, drawingPayload, drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix,
+  bytesToBase64, DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DRAWING_IMAGE_PREFIX, DrawingDocument,
+  DrawingInlineBudget, drawingImagePath, drawingPayload, drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix,
   findDrawingImageRefs, migrateDrawingDocument, replaceDataUrls, replaceDataUrlsInSvg, replaceSvgHrefs, stripDataUrls,
   toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
@@ -39,7 +39,7 @@ const MAX_CHAIN = 5000;
 export const DRAWINGS_FOLDER_MISSING = PFX + 'folder.missing';
 /**
  * Message (an i18n key) when the pictures of a drawing are too large to carry inside its SVG
- * (`DRAWING_INLINE_IMAGES_MAX_BYTES`): the version is not written, the draft keeps the content.
+ * (`DrawingInlineBudget`: 15 MB of pictures, 20 MB of SVG, 200 pictures): the version is not written, the draft keeps the content.
  */
 export const DRAWING_IMAGES_TOO_LARGE = PFX + 'images.tooLarge';
 
@@ -194,29 +194,32 @@ export class DrawingFileService {
    * The SVG rendition made self-contained (R20): every picture of this tenant's drawings it references (imgix or Storage
    * URL) is put inline as a `data:` URL, because an SVG shown through `<img>` never loads an external picture. Bytes come
    * from `known` (pictures just uploaded) or from Storage (`getBytes`, never through imgix). Pictures of other sources
-   * stay as they are. Rejects with `DRAWING_IMAGES_TOO_LARGE` beyond `DRAWING_INLINE_IMAGES_MAX_BYTES` in total.
+   * stay as they are. Rejects with `DRAWING_IMAGES_TOO_LARGE` past a `DrawingInlineBudget` cap (pictures, bytes, length counted per occurrence).
    */
-  public async inlinePictures(svg: string, known: Record<string, string> = {}): Promise<string> {
+  public async inlinePictures(svg: string, pictures: Record<string, string> = {}): Promise<string> {
     const tenantId = this.env.tenantId;
     const bucket = activeFirebaseApp().options.storageBucket;
     const refs = findDrawingImageRefs(svg, tenantId, { bases: [this.env.services.imgixBaseUrl], buckets: bucket ? [bucket] : [] });
     if (refs.length === 0) return svg;
+    if (!DrawingInlineBudget.picturesFit(refs)) throw new Error(DRAWING_IMAGES_TOO_LARGE);
+    const budget = new DrawingInlineBudget(svg.length);
     const replacements: Record<string, string> = {};
-    let total = 0;
     for (const picture of refs) {
-      const dataUrl = known[picture.url] ?? known[picture.url.replace(/&amp;/g, '&')];
-      if (dataUrl) {
-        total += Math.floor((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
-        if (total > DRAWING_INLINE_IMAGES_MAX_BYTES) throw new Error(DRAWING_IMAGES_TOO_LARGE);
-        replacements[picture.url] = dataUrl;
-        continue;
+      const known = pictures[picture.url] ?? pictures[picture.url.replace(/&amp;/g, '&')];
+      let dataUrl: string;
+      let byteLength: number;
+      if (known) {
+        dataUrl = known;
+        byteLength = Math.floor((known.length - known.indexOf(',') - 1) * 3 / 4);
+      } else {
+        // at most one byte beyond the budget is read (the SDK cuts the download there): enough to know it is too much
+        const bytes = new Uint8Array(await getBytes(ref(getBkStorage(), picture.path), budget.remainingBytes() + 1));
+        dataUrl = `data:${picture.mimeType};base64,${bytesToBase64(bytes)}`;
+        byteLength = bytes.length;
       }
-      const remaining = DRAWING_INLINE_IMAGES_MAX_BYTES - total;
-      // at most one byte beyond the budget is read (the SDK cuts the download there): enough to know it is too much
-      const bytes = new Uint8Array(await getBytes(ref(getBkStorage(), picture.path), remaining + 1));
-      total += bytes.length;
-      if (total > DRAWING_INLINE_IMAGES_MAX_BYTES) throw new Error(DRAWING_IMAGES_TOO_LARGE);
-      replacements[picture.url] = `data:${picture.mimeType};base64,${bytesToBase64(bytes)}`;
+      // counted at every occurrence, before anything is replaced
+      if (!budget.add(picture, byteLength, dataUrl)) throw new Error(DRAWING_IMAGES_TOO_LARGE);
+      replacements[picture.url] = dataUrl;
     }
     return replaceSvgHrefs(svg, replacements);
   }

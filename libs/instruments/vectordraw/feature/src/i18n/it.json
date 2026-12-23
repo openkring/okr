@@ -51,7 +51,8 @@
     "native": "Scarica come file modificabile",
     "png": "Scarica come immagine (PNG)",
     "pdf": "Scarica come PDF",
-    "pdfTooSoon": "Puoi creare un PDF di un disegno una volta al minuto. Riprova tra un attimo."
+    "pdfTooSoon": "Puoi creare un PDF di un disegno una volta al minuto. Riprova tra un attimo.",
+    "pdfTooLarge": "Questo disegno è troppo grande per un PDF, soprattutto per le sue immagini. Rimuovi un'immagine o usane una più piccola, poi riprova."
   },
   "picker": {
     "title": "Scegli un disegno",

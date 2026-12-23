@@ -636,6 +636,29 @@ describe('DrawingFileService.saveVersion with embedded pictures (data: URLs)', (
     expect(w.fs.runTransactionWithRetry).not.toHaveBeenCalled();
   });
 
+  it('counts a picture at every place it is used: one small picture repeated many times writes nothing', async () => {
+    const w = makeWorld();
+    seedDrawing(w, drawing('d1'));
+    const own = 'https://okr.imgix.net/tenant/scs/document/drawing-image-small.png';
+    getBytes.mockImplementation(async () => new Uint8Array(1024 * 1024).buffer);   // 1 MB, far below the 15 MB byte cap
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg">${`<image href="${own}"/>`.repeat(30)}</svg>`;
+
+    await expect(w.newService().saveVersion(drawing('d1'), content([{ type: 'image', src: own }]), svg, PNG, EDITOR))
+      .rejects.toThrow(DRAWING_IMAGES_TOO_LARGE);
+    expect(getBytes).toHaveBeenCalledTimes(1);
+    expect(w.upload.uploadFilesQuietly).not.toHaveBeenCalled();
+
+    const once = `<svg xmlns="http://www.w3.org/2000/svg"><image href="${own}"/></svg>`;
+    await expect(w.newService().inlinePictures(once)).resolves.toContain('data:image/png;base64,');
+  });
+
+  it('refuses more distinct pictures than the cap before reading any', async () => {
+    const w = makeWorld();
+    const svg = Array.from({ length: 201 }, (_, i) => `<image href="https://okr.imgix.net/tenant/scs/document/drawing-image-p${i}.png"/>`).join('');
+    await expect(w.newService().inlinePictures(`<svg>${svg}</svg>`)).rejects.toThrow(DRAWING_IMAGES_TOO_LARGE);
+    expect(getBytes).not.toHaveBeenCalled();
+  });
+
   it('fails visibly and writes nothing when a picture cannot be uploaded', async () => {
     const w = makeWorld();
     seedDrawing(w, drawing('d1'));

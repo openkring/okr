@@ -51,7 +51,8 @@
     "native": "Télécharger en fichier modifiable",
     "png": "Télécharger en image (PNG)",
     "pdf": "Télécharger en PDF",
-    "pdfTooSoon": "Tu peux créer un PDF d'un dessin une fois par minute. Réessaie dans un instant."
+    "pdfTooSoon": "Tu peux créer un PDF d'un dessin une fois par minute. Réessaie dans un instant.",
+    "pdfTooLarge": "Ce dessin est trop lourd pour un PDF, surtout à cause de ses images. Retire une image ou utilise-en une plus petite, puis réessaie."
   },
   "picker": {
     "title": "Choisir un dessin",

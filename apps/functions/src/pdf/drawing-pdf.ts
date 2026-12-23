@@ -16,7 +16,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { DrawingCollection, DrawingModel, RoleName, UserModel } from '@okr/shared-models';
 import { hasRole } from '@okr/shared-util-core';
 import {
-  bytesToBase64, DRAWING_INLINE_IMAGES_MAX_BYTES, drawingFileName, DrawingImageSources, drawingSvgPath, findDrawingImageRefs,
+  bytesToBase64, drawingFileName, DrawingImageSources, DrawingInlineBudget, drawingSvgPath, findDrawingImageRefs,
   replaceSvgHrefs,
 } from '@okr/instruments-vectordraw-util';
 
@@ -38,30 +38,61 @@ const DRAWING_IMGIX_BASE = process.env['DRAWING_IMGIX_BASE'] || 'https://bkaiser
 /** Reads at most `maxBytes` of a Storage file; resolves undefined when it is larger (nothing is downloaded then). */
 export type DrawingImageReader = (path: string, maxBytes: number) => Promise<Uint8Array | undefined>;
 
+/** Longest time all picture reads of one PDF may take together. */
+export const DRAWING_INLINE_DEADLINE_MS = 30_000;
+
+function tooLarge(): HttpsError {
+  return new HttpsError('failed-precondition', 'The pictures of the drawing are too large to print', { reason: 'drawing-too-large' });
+}
+
+/** `promise`, or `undefined` once `ms` have passed (the read keeps running but is no longer waited for). */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), Math.max(0, ms)); });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Puts the drawing pictures of the caller's tenant inline (R20, defensive for versions saved before the SVG rendition
  * carried them): an `href` whose URL is exactly `tenant/<tid>/document/drawing-image-<hash>.<ext>` under the public imgix
  * source or this project's bucket becomes a `data:` URL read from Storage. Every other href stays as it is (and loads
- * nothing in the `<img>`). More than `DRAWING_INLINE_IMAGES_MAX_BYTES` picture bytes in total is refused; a picture that
- * cannot be read stays a URL.
+ * nothing in the `<img>`). A picture that cannot be read stays a URL.
+ * Refused with `failed-precondition` / `drawing-too-large` — before anything is replaced — past a `DrawingInlineBudget`
+ * cap (200 distinct pictures, unreadable ones included; 15 MB of picture bytes; 20 MB of SVG with every occurrence
+ * replaced) or when the reads take longer than `deadlineMs` together.
  */
-export async function inlineDrawingImages(svg: string, tenantId: string, sources: DrawingImageSources, read: DrawingImageReader): Promise<string> {
+export async function inlineDrawingImages(
+  svg: string,
+  tenantId: string,
+  sources: DrawingImageSources,
+  read: DrawingImageReader,
+  deadlineMs: number = DRAWING_INLINE_DEADLINE_MS,
+): Promise<string> {
   const refs = findDrawingImageRefs(svg, tenantId, sources);
   if (refs.length === 0) return svg;
+  if (!DrawingInlineBudget.picturesFit(refs)) throw tooLarge();
+  const budget = new DrawingInlineBudget(svg.length);
+  const deadline = Date.now() + deadlineMs;
   const replacements: Record<string, string> = {};
-  let total = 0;
   for (const picture of refs) {
-    let bytes: Uint8Array | undefined;
+    const left = deadline - Date.now();
+    if (left <= 0) throw tooLarge();
+    let result: { bytes: Uint8Array | undefined } | 'failed' | undefined;
     try {
-      bytes = await read(picture.path, DRAWING_INLINE_IMAGES_MAX_BYTES - total);
+      result = await within(read(picture.path, budget.remainingBytes()).then((bytes) => ({ bytes })), left);
     } catch {
-      continue;   // missing or unreadable: the picture is left out of the print, as in the <img> it was before
+      result = 'failed';   // missing or unreadable: the picture is left out of the print, as in the <img> it was before
     }
-    if (bytes === undefined || total + bytes.length > DRAWING_INLINE_IMAGES_MAX_BYTES) {
-      throw new HttpsError('failed-precondition', 'The pictures of the drawing are too large to print', { reason: 'drawing-too-large' });
-    }
-    total += bytes.length;
-    replacements[picture.url] = `data:${picture.mimeType};base64,${bytesToBase64(bytes)}`;
+    if (result === undefined) throw tooLarge();   // the deadline passed while reading
+    if (result === 'failed') continue;
+    if (result.bytes === undefined) throw tooLarge();
+    const dataUrl = `data:${picture.mimeType};base64,${bytesToBase64(result.bytes)}`;
+    if (!budget.add(picture, result.bytes.length, dataUrl)) throw tooLarge();
+    replacements[picture.url] = dataUrl;
   }
   return replaceSvgHrefs(svg, replacements);
 }
@@ -102,25 +133,41 @@ function isContentManager(user: UserModel): boolean {
 export const DRAWING_PDF_MIN_INTERVAL_MS = 60_000;
 const DRAWING_PDF_RATE_SCOPE = 'drawingPdf';
 
+/** HttpsError codes that mean the service failed, not the request: only these give the rate-limit slot back. */
+const INFRASTRUCTURE_ERROR_CODES: ReadonlySet<string> = new Set(['internal', 'unavailable', 'unknown', 'deadline-exceeded', 'aborted']);
+
 /**
- * Runs `render` under the drawing-PDF rate limit (R21): content managers (contentAdmin, privileged, admin — or the
- * admin claim) are not limited; everybody else gets one PDF per `DRAWING_PDF_MIN_INTERVAL_MS`. The slot only counts
- * when the render succeeds: a failed render gives it back, so a retry is possible at once.
+ * Whether a failure of the drawing PDF is the service's (browser launch, upload of the PDF, an unexpected error) and
+ * not caused by the drawing (too large, unreadable, …). Only the first gives the slot back: else a member could
+ * send heavy drawings that fail without limit.
+ */
+export function isInfrastructureFailure(err: unknown): boolean {
+  if (!(err instanceof HttpsError)) return true;
+  return INFRASTRUCTURE_ERROR_CODES.has(err.code);
+}
+
+/**
+ * Runs `work` (download, inline, render) under the drawing-PDF rate limit (R21). Call it right after the cheap checks
+ * and before any Storage download. Content managers (contentAdmin, privileged, admin — or the admin claim) are not
+ * limited; everybody else gets one PDF per `DRAWING_PDF_MIN_INTERVAL_MS`. A failure of the service gives the slot back
+ * (`isInfrastructureFailure`); a failure caused by the drawing keeps it.
  * @throws `resource-exhausted` (with `retryAfterSeconds`) when the caller's last PDF is less than a minute old
  */
 export async function withDrawingPdfRateLimit<T>(
   userId: string,
   roles: Record<string, unknown> | undefined,
   isAdmin: boolean,
-  render: () => Promise<T>,
+  work: () => Promise<T>,
   reserve: typeof reserveRateLimitSlot = reserveRateLimitSlot,
 ): Promise<T> {
-  if (isAdmin || isContentManager(userWithRoles(roles))) return render();
+  if (isAdmin || isContentManager(userWithRoles(roles))) return work();
   const release = await reserve(userId, DRAWING_PDF_RATE_SCOPE, DRAWING_PDF_MIN_INTERVAL_MS);
   try {
-    return await render();
+    return await work();
   } catch (err) {
-    await release().catch((releaseErr) => console.error('withDrawingPdfRateLimit: slot not given back', releaseErr));
+    if (isInfrastructureFailure(err)) {
+      await release().catch((releaseErr) => console.error('withDrawingPdfRateLimit: slot not given back', releaseErr));
+    }
     throw err;
   }
 }
@@ -221,33 +268,54 @@ export interface DrawingPdfJob {
   margin: { top: string; bottom: string; left: string; right: string };
 }
 
+/** What the cheap checks found: the readable drawing and its current version's SVG (it exists, size within bounds). */
+export interface CheckedDrawingPdf {
+  drawing: DrawingModel;
+  svgPath: string;
+}
+
 /**
- * Reads the drawing (Admin SDK), checks the caller, reads the current version's SVG from Storage and builds the page.
- * @param orientation the caller's choice; else from the drawing's aspect ratio
+ * The cheap part, before the rate-limit slot: reads the drawing (Admin SDK), checks the caller, and asks Storage for the
+ * current version's metadata only (it exists, not above `MAX_SVG_BYTES`). Nothing is downloaded here.
  */
-export async function prepareDrawingPdf(
+export async function checkDrawingPdf(
   drawingKey: string,
   roles: Record<string, unknown> | undefined,
   tenantId: string,
-  orientation?: 'portrait' | 'landscape',
-): Promise<DrawingPdfJob> {
+): Promise<CheckedDrawingPdf> {
   const snap = await getFirestore().collection(DrawingCollection).doc(drawingKey).get();
   if (!snap.exists) throw new HttpsError('not-found', 'Drawing not found');
   const drawing = { ...(snap.data() as DrawingModel), okey: drawingKey };
   assertDrawingReadable(drawing, roles, tenantId);
-  const path = drawingPdfSvgPath(drawing, tenantId);
+  const svgPath = drawingPdfSvgPath(drawing, tenantId);
+  let size: number;
+  try {
+    const [metadata] = await getStorage().bucket().file(svgPath).getMetadata();
+    size = Number(metadata.size ?? 0);
+  } catch {
+    throw new HttpsError('failed-precondition', 'The current version of the drawing cannot be read', { reason: 'drawing-version-missing' });
+  }
+  if (size > MAX_SVG_BYTES) {
+    throw new HttpsError('failed-precondition', 'The drawing is too large to print', { reason: 'drawing-too-large' });
+  }
+  return { drawing, svgPath };
+}
 
-  const file = getStorage().bucket().file(path);
+/**
+ * The heavy part, under the rate-limit slot: downloads the SVG, puts this tenant's pictures inline and builds the page.
+ * @param orientation the caller's choice; else from the drawing's aspect ratio
+ */
+export async function buildDrawingPdfJob(
+  checked: CheckedDrawingPdf,
+  tenantId: string,
+  orientation?: 'portrait' | 'landscape',
+): Promise<DrawingPdfJob> {
+  const { drawing, svgPath } = checked;
   let svg: Buffer;
   try {
-    const [metadata] = await file.getMetadata();
-    if (Number(metadata.size ?? 0) > MAX_SVG_BYTES) {
-      throw new HttpsError('failed-precondition', 'The drawing is too large to print', { reason: 'drawing-too-large' });
-    }
-    [svg] = await file.download();
-  } catch (err) {
-    if (err instanceof HttpsError) throw err;
-    throw new HttpsError('failed-precondition', 'The current version of the drawing cannot be read', { reason: 'drawing-version-missing' });
+    [svg] = await getStorage().bucket().file(svgPath).download();
+  } catch {
+    throw new HttpsError('unavailable', 'The current version of the drawing cannot be read just now');
   }
 
   const sources: DrawingImageSources = { bases: [DRAWING_IMGIX_BASE], buckets: [getStorage().bucket().name] };

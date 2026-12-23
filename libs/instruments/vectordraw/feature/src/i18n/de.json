@@ -51,7 +51,8 @@
     "native": "Als bearbeitbare Datei herunterladen",
     "png": "Als Bild (PNG) herunterladen",
     "pdf": "Als PDF herunterladen",
-    "pdfTooSoon": "Ein PDF einer Zeichnung kannst du einmal pro Minute erstellen. Versuche es bitte gleich nochmals."
+    "pdfTooSoon": "Ein PDF einer Zeichnung kannst du einmal pro Minute erstellen. Versuche es bitte gleich nochmals.",
+    "pdfTooLarge": "Diese Zeichnung ist zu gross für ein PDF, vor allem wegen ihrer Bilder. Entferne ein Bild oder verwende ein kleineres und versuche es dann nochmals."
   },
   "picker": {
     "title": "Zeichnung auswählen",

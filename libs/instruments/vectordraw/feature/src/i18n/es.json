@@ -51,7 +51,8 @@
     "native": "Descargar como archivo editable",
     "png": "Descargar como imagen (PNG)",
     "pdf": "Descargar como PDF",
-    "pdfTooSoon": "Puedes crear un PDF de un dibujo una vez por minuto. Vuelve a intentarlo en un momento."
+    "pdfTooSoon": "Puedes crear un PDF de un dibujo una vez por minuto. Vuelve a intentarlo en un momento.",
+    "pdfTooLarge": "Este dibujo es demasiado grande para un PDF, sobre todo por sus imágenes. Quita una imagen o usa una más pequeña y vuelve a intentarlo."
   },
   "picker": {
     "title": "Elegir un dibujo",

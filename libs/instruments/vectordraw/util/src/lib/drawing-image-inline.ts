@@ -16,6 +16,13 @@ export const DRAWING_IMAGE_PREFIX = 'drawing-image-';
  * 25 MB storage upload cap). A drawing with more fails visibly instead of producing a huge file.
  */
 export const DRAWING_INLINE_IMAGES_MAX_BYTES = 15 * 1024 * 1024;
+/**
+ * Longest SVG (in characters) once its pictures are inline: 20 MB. Counted per occurrence — one picture referenced
+ * N times is N copies in the file — so a small picture repeated many times cannot blow the file up.
+ */
+export const DRAWING_INLINE_SVG_MAX_LENGTH = 20 * 1024 * 1024;
+/** Most distinct pictures one drawing may carry inline (a picture that cannot be read counts too). */
+export const DRAWING_INLINE_MAX_PICTURES = 200;
 
 const IMAGE_MIME_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const HREF_ATTRIBUTE = /(\bhref\s*=\s*)(["'])([^"']*)\2/gi;
@@ -26,11 +33,12 @@ export interface DrawingImageSources {
   buckets?: string[];
 }
 
-/** A picture reference in SVG markup: the attribute value as written, its storage path and its type. */
+/** A picture reference in SVG markup: the attribute value as written, its storage path, its type and how often it occurs. */
 export interface DrawingImageRef {
   url: string;
   path: string;
   mimeType: string;
+  count: number;
 }
 
 /** Storage path of a picture placed in a drawing: content-addressed, so one file per picture and tenant. */
@@ -93,16 +101,62 @@ export function drawingImagePathOf(url: string, tenantId: string, sources: Drawi
   return undefined;
 }
 
-/** Every distinct drawing picture of `tenantId` that an `href` (also `xlink:href`) of the SVG references. */
+/**
+ * Every distinct drawing picture of `tenantId` that an `href` (also `xlink:href`) of the SVG references, with the number
+ * of `href`s that name it (what `replaceSvgHrefs` will replace).
+ */
 export function findDrawingImageRefs(svg: string, tenantId: string, sources: DrawingImageSources): DrawingImageRef[] {
   const refs = new Map<string, DrawingImageRef>();
+  const misses = new Set<string>();
   for (const match of (svg ?? '').matchAll(HREF_ATTRIBUTE)) {
     const url = match[3];
-    if (refs.has(url)) continue;
+    const known = refs.get(url);
+    if (known) {
+      known.count++;
+      continue;
+    }
+    if (misses.has(url)) continue;
     const found = drawingImagePathOf(url, tenantId, sources);
-    if (found) refs.set(url, { url, ...found });
+    if (found) refs.set(url, { url, ...found, count: 1 });
+    else misses.add(url);
   }
   return Array.from(refs.values());
+}
+
+/**
+ * Keeps track of what inlining pictures does to an SVG, before anything is replaced: distinct pictures
+ * (`DRAWING_INLINE_MAX_PICTURES`), picture bytes read (`DRAWING_INLINE_IMAGES_MAX_BYTES`) and the length of the result
+ * with every occurrence replaced (`DRAWING_INLINE_SVG_MAX_LENGTH`). Each `add*` returns false once a cap is passed.
+ */
+export class DrawingInlineBudget {
+  private bytes = 0;
+  private length: number;
+
+  constructor(svgLength: number) {
+    this.length = svgLength;
+  }
+
+  /** Whether this many distinct pictures may be inlined at all. */
+  public static picturesFit(refs: readonly DrawingImageRef[]): boolean {
+    return refs.length <= DRAWING_INLINE_MAX_PICTURES;
+  }
+
+  /** Picture bytes still allowed. */
+  public remainingBytes(): number {
+    return Math.max(0, DRAWING_INLINE_IMAGES_MAX_BYTES - this.bytes);
+  }
+
+  /** Counts one picture's bytes and its replacement at every occurrence; false when a cap is passed. */
+  public add(ref: DrawingImageRef, byteLength: number, replacement: string): boolean {
+    this.bytes += byteLength;
+    this.length += ref.count * (replacement.length - ref.url.length);
+    return this.bytes <= DRAWING_INLINE_IMAGES_MAX_BYTES && this.length <= DRAWING_INLINE_SVG_MAX_LENGTH;
+  }
+
+  /** Length of the SVG once the pictures counted so far are inline. */
+  public projectedLength(): number {
+    return this.length;
+  }
 }
 
 /** Replaces `href` values that are keys of `replacements` (exact match of the value as written); nothing else changes. */

@@ -10,7 +10,7 @@ import { checkRateLimit } from './rate-limiter';
 import { assertBooksShared } from './donor-receipt-auth';
 import { assertReceiptTemplateAllowed, assertValidTemplateId, hasAdminRole, receiptBooksOf, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
-import { assertDocumentRequestMode, prepareDrawingPdf, withDrawingPdfRateLimit } from './drawing-pdf';
+import { assertDocumentRequestMode, buildDrawingPdfJob, checkDrawingPdf, withDrawingPdfRateLimit } from './drawing-pdf';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
@@ -50,21 +50,25 @@ export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<Ge
 
     // Drawing mode (spec 1.239 §9.3) — before the raw-HTML admin check: the HTML is built here from the stored SVG,
     // never sent by the client. Always ephemeral, A4, PDF. Rate-limited in its own bucket (one per minute, content
-    // managers exempt — R21), only once the checks passed, and a failed render gives the slot back.
+    // managers exempt — R21): the slot is taken after the cheap checks and BEFORE any download, and only a failure of
+    // the service (not of the drawing) gives it back.
     if (mode === 'drawing') {
       const orientation = options.orientation === 'portrait' || options.orientation === 'landscape' ? options.orientation : undefined;
-      const job = await prepareDrawingPdf(drawingKey as string, roles, tenantId, orientation);
-      return withDrawingPdfRateLimit(userId, roles, isAdmin, () => renderDocument({
-        html: job.html,
-        options: {
-          outputFormat: 'pdf',
-          format: 'A4',
-          orientation: job.orientation,
-          margin: job.margin,
-          filename: job.filename,
-          storageMode: 'ephemeral',
-        },
-      }, userId, tenantId));
+      const checked = await checkDrawingPdf(drawingKey as string, roles, tenantId);
+      return withDrawingPdfRateLimit(userId, roles, isAdmin, async () => {
+        const job = await buildDrawingPdfJob(checked, tenantId, orientation);
+        return renderDocument({
+          html: job.html,
+          options: {
+            outputFormat: 'pdf',
+            format: 'A4',
+            orientation: job.orientation,
+            margin: job.margin,
+            filename: job.filename,
+            storageMode: 'ephemeral',
+          },
+        }, userId, tenantId);
+      });
     }
 
     // Receipt templates render caller-supplied amounts: forging one is possible for any signed-in

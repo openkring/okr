@@ -556,6 +556,8 @@ export const DrawingStore = signalStore(
           const { code = '', details } = (ex ?? {}) as { code?: string; details?: { reason?: string } };
           if (code.endsWith('resource-exhausted')) {
             await store.alertService.showToast(store.i18n.export_pdfTooSoon());
+          } else if (details?.reason === 'drawing-too-large') {
+            await store.alertService.showToast(store.i18n.export_pdfTooLarge());
           } else if (details?.reason === 'drawing-empty') {
             await store.alertService.showToast(store.i18n.export_noVersion());
           } else {

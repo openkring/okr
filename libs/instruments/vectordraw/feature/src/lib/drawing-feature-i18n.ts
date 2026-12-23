@@ -48,6 +48,7 @@ export const DRAWING_FEATURE_I18N_KEYS = {
   export_png: PFX + 'export.png',
   export_pdf: PFX + 'export.pdf',
   export_pdfTooSoon: PFX + 'export.pdfTooSoon',
+  export_pdfTooLarge: PFX + 'export.pdfTooLarge',
   import_file: PFX + 'import.file',
   import_asNew: PFX + 'import.asNew',
   import_replaceConfirm: PFX + 'import.replaceConfirm',

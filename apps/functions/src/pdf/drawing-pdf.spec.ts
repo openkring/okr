@@ -1,10 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
+import { HttpsError } from 'firebase-functions/v2/https';
 
-import { DRAWING_INLINE_IMAGES_MAX_BYTES } from '@okr/instruments-vectordraw-util';
+import { DRAWING_INLINE_IMAGES_MAX_BYTES, DRAWING_INLINE_MAX_PICTURES } from '@okr/instruments-vectordraw-util';
+
+const world = vi.hoisted(() => ({
+  drawing: undefined as Record<string, unknown> | undefined,
+  size: 1000,
+  download: vi.fn(async () => [Buffer.from('<svg/>')]),
+  getMetadata: vi.fn(async () => [{ size: 1000 } as { size: number }]),
+}));
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => ({
+    collection: () => ({ doc: () => ({ get: async () => ({ exists: !!world.drawing, data: () => world.drawing }) }) }),
+  }),
+}));
+vi.mock('firebase-admin/storage', () => ({
+  getStorage: () => ({ bucket: () => ({ name: 'okr-bucket', file: () => ({ getMetadata: world.getMetadata, download: world.download }) }) }),
+}));
 
 import {
-  assertDocumentRequestMode, assertDrawingReadable, buildDrawingPdfHtml, DRAWING_PDF_MIN_INTERVAL_MS, drawingPageOrientation,
-  drawingPdfSvgPath, inlineDrawingImages, withDrawingPdfRateLimit,
+  assertDocumentRequestMode, assertDrawingReadable, buildDrawingPdfHtml, checkDrawingPdf, DRAWING_PDF_MIN_INTERVAL_MS,
+  drawingPageOrientation, drawingPdfSvgPath, inlineDrawingImages, isInfrastructureFailure, withDrawingPdfRateLimit,
 } from './drawing-pdf';
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -151,6 +168,30 @@ describe('inlineDrawingImages (R20, versions saved before the SVG carried its pi
     expect(await inlineDrawingImages(missing, 'scs', SOURCES, read)).toBe(missing);
   });
 
+  it('counts a picture at every place it is used: one small picture repeated many times is refused', async () => {
+    const small = vi.fn(async () => new Uint8Array(1024 * 1024));   // 1 MB, far below the byte cap
+    const once = `<svg><image href="${IMGIX}/${OWN}"/></svg>`;
+    expect(await inlineDrawingImages(once, 'scs', SOURCES, small)).toContain('data:image/png;base64,');
+    const repeated = `<svg>${`<image href="${IMGIX}/${OWN}"/>`.repeat(30)}</svg>`;
+    small.mockClear();
+    await expect(inlineDrawingImages(repeated, 'scs', SOURCES, small)).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(small).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses more distinct pictures than the cap before reading any, unreadable ones included', async () => {
+    const failing = vi.fn(async () => { throw new Error('404'); });
+    const many = Array.from({ length: DRAWING_INLINE_MAX_PICTURES + 1 },
+      (_, i) => `<image href="${IMGIX}/tenant/scs/document/drawing-image-p${i}.png"/>`).join('');
+    await expect(inlineDrawingImages(`<svg>${many}</svg>`, 'scs', SOURCES, failing)).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(failing).not.toHaveBeenCalled();
+  });
+
+  it('gives up once the reads take longer than the deadline', async () => {
+    const hanging = vi.fn(() => new Promise<Uint8Array | undefined>(() => undefined));
+    const svg = `<svg><image href="${IMGIX}/${OWN}"/></svg>`;
+    await expect(inlineDrawingImages(svg, 'scs', SOURCES, hanging, 10)).rejects.toMatchObject({ code: 'failed-precondition' });
+  });
+
   it('refuses more picture bytes than the cap', async () => {
     const big = vi.fn(async (_path: string, max: number) => (max >= DRAWING_INLINE_IMAGES_MAX_BYTES ? new Uint8Array(10) : undefined));
     const svg = `<svg><image href="${IMGIX}/${OWN}"/></svg>`;
@@ -175,11 +216,26 @@ describe('withDrawingPdfRateLimit (R21)', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
-  it('gives the slot back when the render fails', async () => {
-    const { reserve, release } = reserveMock();
-    await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, async () => { throw new Error('boom'); }, reserve))
-      .rejects.toThrow('boom');
-    expect(release).toHaveBeenCalledTimes(1);
+  it('gives the slot back when the service fails (unexpected error, browser or upload: internal)', async () => {
+    for (const failure of [new Error('browser launch'), new HttpsError('internal', 'upload failed'), new HttpsError('unavailable', 'x')]) {
+      const { reserve, release } = reserveMock();
+      await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, async () => { throw failure; }, reserve)).rejects.toBe(failure);
+      expect(release).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('keeps the slot when the drawing caused the failure (too large, unreadable, invalid)', async () => {
+    for (const failure of [
+      new HttpsError('failed-precondition', 'too large', { reason: 'drawing-too-large' }),
+      new HttpsError('invalid-argument', 'bad'),
+      new HttpsError('not-found', 'gone'),
+    ]) {
+      const { reserve, release } = reserveMock();
+      await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, async () => { throw failure; }, reserve)).rejects.toBe(failure);
+      expect(release).not.toHaveBeenCalled();
+    }
+    expect(isInfrastructureFailure(new HttpsError('failed-precondition', 'x'))).toBe(false);
+    expect(isInfrastructureFailure(new TypeError('x'))).toBe(true);
   });
 
   it('does not render when the slot is taken', async () => {
@@ -200,5 +256,30 @@ describe('withDrawingPdfRateLimit (R21)', () => {
     expect(reserve).not.toHaveBeenCalled();
     await withDrawingPdfRateLimit('u1', { contentAdmin: false, registered: true }, false, async () => 'pdf', reserve);
     expect(reserve).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('checkDrawingPdf (the cheap checks before the rate-limit slot)', () => {
+  const readable = { tenants: ['scs'], roleNeeded: 'registered', documentKey: 'v1', updatedAt: '2026-12-23T10:00:00.000Z', name: 'Plan' };
+
+  it('checks drawing, caller and version metadata without downloading anything', async () => {
+    world.drawing = readable;
+    world.download.mockClear();
+    const checked = await checkDrawingPdf('d1', { registered: true }, 'scs');
+    expect(checked.svgPath).toContain('tenant/scs/document/d1-');
+    expect(world.getMetadata).toHaveBeenCalled();
+    expect(world.download).not.toHaveBeenCalled();
+  });
+
+  it('refuses before any download: unreadable drawing, missing or oversized version', async () => {
+    world.download.mockClear();
+    world.drawing = { ...readable, roleNeeded: 'admin' };
+    await expect(checkDrawingPdf('d1', { registered: true }, 'scs')).rejects.toMatchObject({ code: 'permission-denied' });
+    world.drawing = readable;
+    world.getMetadata.mockRejectedValueOnce(new Error('404'));
+    await expect(checkDrawingPdf('d1', { registered: true }, 'scs')).rejects.toMatchObject({ details: { reason: 'drawing-version-missing' } });
+    world.getMetadata.mockResolvedValueOnce([{ size: 26 * 1024 * 1024 }]);
+    await expect(checkDrawingPdf('d1', { registered: true }, 'scs')).rejects.toMatchObject({ details: { reason: 'drawing-too-large' } });
+    expect(world.download).not.toHaveBeenCalled();
   });
 });
