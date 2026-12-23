@@ -65,12 +65,6 @@ const MENTION_AVATAR_SIZE = 36;
       gap: 8px;
     }
 
-    .message-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
     .message-row {
       display: flex;
       gap: 8px;
@@ -194,13 +188,6 @@ const MENTION_AVATAR_SIZE = 36;
     }
     .emergency-take-over {
       margin: 8px 0 0;
-    }
-
-    .message-image {
-      max-width: 100%;
-      max-height: 300px;
-      border-radius: 8px;
-      cursor: pointer;
     }
 
     .image-batch-grid {
@@ -442,12 +429,6 @@ const MENTION_AVATAR_SIZE = 36;
     }
     button.message-timestamp ion-icon { font-size: 0.85rem; }
     .own-message .timestamp-row { display: flex; justify-content: flex-end; }
-
-    .message-actions {
-      display: flex;
-      gap: 4px;
-      margin-top: 4px;
-    }
 
     .message-reactions {
       display: flex;
