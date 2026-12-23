@@ -9,6 +9,7 @@ export * from './lib/group-select.modal';
 export * from './lib/multi-select.modal';
 export * from './lib/org-select.modal';
 export * from './lib/person-select.modal';
+export * from './lib/select-modal.loaders';
 export * from './lib/resource-select.modal';
 export * from './lib/responsibility-select.modal';
 export * from './lib/model-select.service';

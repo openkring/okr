@@ -4,7 +4,6 @@ import { ModalController } from "@ionic/angular";
 import { Dimensions, ImageConfig, ImageStyle, UserModel } from "@okr/shared-models";
 import { DateFormat, debugMessage, getTodayStr, warn } from "@okr/shared-util-core";
 
-import { DateSelectModal } from "./date-select.modal";
 import { ImageChoices, ImageViewModal } from "./image-view.modal";
 import { ImageSliderModal } from "./image-slider.modal";
 import { VideoViewModal } from "./video-view.modal";
@@ -128,7 +127,7 @@ export async function browse(url?: string): Promise<void> {
  */
 export async function selectDate(modalController: ModalController, isoDate?: string, headerTitle?: string, intro?: string): Promise<string | undefined> {
   const modal = await modalController.create({
-    component: DateSelectModal,
+    component: (await import('./date-select.modal')).DateSelectModal,   // lazy: IonDatetime pulls in @angular/forms
     cssClass: 'modal-fit',
     componentProps: {
       isoDate,

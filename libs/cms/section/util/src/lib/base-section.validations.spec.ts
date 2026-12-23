@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 import { MAP_SECTION_SHAPE, SectionModel } from '@okr/shared-models';
 
-import { baseSectionValidations, SECTION_SUBTITLE_LENGTH } from './base-section.validations';
+import { baseSectionValidations } from './base-section.validations';
+import { SECTION_SUBTITLE_LENGTH } from './section-limits';
 
 describe('baseSectionValidations', () => {
   it('does not flag a valid name', () => {

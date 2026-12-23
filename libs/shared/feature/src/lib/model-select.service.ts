@@ -2,20 +2,15 @@ import { inject, Injectable, Provider } from "@angular/core";
 import { ModalController } from "@ionic/angular";
 
 import { AppStore } from './app.store';
-import { GroupSelectModal } from './group-select.modal';
-import { OrgSelectModal } from './org-select.modal';
-import { PersonSelectModal } from './person-select.modal';
-import { ResourceSelectModal } from './resource-select.modal';
-import { ResponsibilitySelectModal } from './responsibility-select.modal';
 import { isLocation, isOrg, isPerson, isResource } from "@okr/shared-util-core";
 import { AvatarInfo, GroupModel, LocationModel, OrgModel, PersonModel, ResourceModel, ResponsibilityModel } from "@okr/shared-models";
 import { DEFAULT_LABEL, DEFAULT_TAGS } from "@okr/shared-constants";
 import { MODEL_SELECTOR, ModelSelector, PersonSelectOptions, TAG_EDITOR, UPLOAD_PRESENTER } from "@okr/shared-util-angular";
 import { UploadPresenterService } from "@okr/shared-ui";
 
-import { LocationSelectModal, LocationSelectResult } from "./location-select.modal";
-import { PersonSelectResult } from "./person-select.modal";
-import { ResourceSelectResult } from "./resource-select.modal";
+import type { LocationSelectResult } from "./location-select.modal";
+import type { PersonSelectResult } from "./person-select.modal";
+import type { ResourceSelectResult } from "./resource-select.modal";
 import { normalizeWhitespace } from "./location-select.store";
 import { TagEditService } from "./tag-edit.service";
 
@@ -33,7 +28,7 @@ export class ModelSelectService implements ModelSelector {
    */
   private async openPersonSelect(selectedTag = DEFAULT_TAGS, allowCustom = false, membersFirst = false, options: PersonSelectOptions = {}, multiple = false): Promise<PersonSelectResult | undefined> {
     const modal = await this.modalController.create({
-      component: PersonSelectModal,
+      component: (await import('./person-select.modal')).PersonSelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-narrow', 'modal-fixed-height'],
       componentProps: {
         selectedTag,
@@ -119,7 +114,7 @@ export class ModelSelectService implements ModelSelector {
 /***************************  org  *************************** */
   public async selectOrg(selectedTag = DEFAULT_TAGS): Promise<OrgModel | undefined> {
     const modal = await this.modalController.create({
-      component: OrgSelectModal,
+      component: (await import('./org-select.modal')).OrgSelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-narrow', 'modal-fixed-height'],
       componentProps: {
         selectedTag,
@@ -160,7 +155,7 @@ export class ModelSelectService implements ModelSelector {
    */
   private async openResourceSelect(selectedTag: string, title: string | undefined, allowCustom: boolean): Promise<ResourceModel | ResourceSelectResult | undefined> {
     const modal = await this.modalController.create({
-      component: ResourceSelectModal,
+      component: (await import('./resource-select.modal')).ResourceSelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-narrow', 'modal-fixed-height'],
       componentProps: {
         selectedTag,
@@ -216,7 +211,7 @@ export class ModelSelectService implements ModelSelector {
   /***************************  location  *************************** */
   public async selectLocation(type = '', showMap = true, allowCustom = true, allowCurrent = false): Promise<LocationSelectResult | undefined> {
     const modal = await this.modalController.create({
-      component: LocationSelectModal,
+      component: (await import('./location-select.modal')).LocationSelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-wide', 'modal-fixed-height'],
       componentProps: {
         type,
@@ -237,7 +232,7 @@ export class ModelSelectService implements ModelSelector {
   /***************************  group  *************************** */
   public async selectGroup(selectedTag = DEFAULT_TAGS): Promise<GroupModel | undefined> {
     const modal = await this.modalController.create({
-      component: GroupSelectModal,
+      component: (await import('./group-select.modal')).GroupSelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-narrow', 'modal-fixed-height'],
       componentProps: {
         selectedTag,
@@ -257,7 +252,7 @@ export class ModelSelectService implements ModelSelector {
     const currentUser = this.appStore.currentUser();
     if (!currentUser) return undefined;
     const modal = await this.modalController.create({
-      component: ResponsibilitySelectModal,
+      component: (await import('./responsibility-select.modal')).ResponsibilitySelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-narrow', 'modal-fixed-height'],
       componentProps: { currentUser },
     });

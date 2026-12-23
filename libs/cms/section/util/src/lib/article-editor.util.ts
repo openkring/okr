@@ -4,7 +4,7 @@ import {
 } from '@okr/shared-models';
 
 import { COLUMN_BLOCK_TYPES, hasVisibleText, isObject } from './article-block.util';
-import { ARTICLE_BLOCKS_MAX } from './article-blocks.validations';
+import { ARTICLE_BLOCKS_MAX } from './section-limits';
 import { ARTICLE_PROFILE, type EditorProfile } from './editor-profile';
 
 /**

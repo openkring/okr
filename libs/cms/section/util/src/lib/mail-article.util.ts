@@ -6,7 +6,7 @@ import { belongsToTenant, hasRole, isImageRef, isMailPictureSource, shortenText 
 
 import { hasImageUrl, isObject, type Loose } from './article-block.util';
 import { findBlock, type NewId } from './article-editor.util';
-import { ARTICLE_BLOCKS_MAX } from './article-blocks.validations';
+import { ARTICLE_BLOCKS_MAX } from './section-limits';
 import { escapeHtml, germanHtml, headerHtml, linkedImage, mailBlockOf, objectOf, showsSomething, str, textBlock } from './mail-block-parts';
 
 /**

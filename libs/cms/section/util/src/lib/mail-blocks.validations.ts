@@ -6,7 +6,7 @@ import {
 } from '@okr/shared-util-core';
 
 import { BLOCK_ALIGNS, CALLOUT_TONES, COLUMN_BLOCK_TYPES, SPACE_SIZES, hasImageUrl, isObject, type Loose } from './article-block.util';
-import { ARTICLE_BLOCKS_MAX } from './article-blocks.validations';
+import { ARTICLE_BLOCKS_MAX } from './section-limits';
 import { areColumns, check, checkImage, checkImageStyle, checkOneOf, columnLists, haveOwnIds } from './block-checks';
 import { isMailTarget, textPictures } from './mail-block-parts';
 

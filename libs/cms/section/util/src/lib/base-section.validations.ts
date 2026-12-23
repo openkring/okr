@@ -2,13 +2,9 @@ import { enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { COMMENT_LENGTH, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 import { ColorIonic, SECTION_INTRO_POSITIONS, SectionModel } from '@okr/shared-models';
+import { SECTION_SUBTITLE_LENGTH } from './section-limits';
 import { booleanValidations, categoryValidations, stringValidations } from '@okr/shared-util-core';
 
-/**
- * The subtitle is a lead sentence, often two or three lines (the seeded bkaiser.com sections run to 320
- * characters, spec 1.214); section-configuration renders it as a textarea bound to this constant.
- */
-export const SECTION_SUBTITLE_LENGTH = COMMENT_LENGTH;
 
 export const baseSectionValidations = staticSuite((model: SectionModel) => {
   stringValidations('okey', model.okey);

@@ -13,6 +13,7 @@ export * from './lib/timeline-config.util';
 export * from './lib/tiles-config.util';
 export * from './lib/section-cta.util';
 export * from './lib/base-section.validations';
+export * from './lib/section-limits';
 export * from './lib/tiles-section.validations';
 export * from './lib/testimonial-section.validations';
 export * from './lib/imagemap-section.validations';

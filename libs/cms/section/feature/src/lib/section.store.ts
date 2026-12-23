@@ -7,7 +7,7 @@ import { Geolocation, Position } from '@capacitor/geolocation';
 
 import { catchError, firstValueFrom, of } from 'rxjs';
 
-import { AppStore, PersonSelectModal, type PersonSelectResult, withErrorState } from '@okr/shared-feature';
+import { AppStore, loadPersonSelectModal, type PersonSelectResult, withErrorState } from '@okr/shared-feature';
 import { ArticleSection, ButtonAction, ButtonSection, CategoryItemModel, CategoryListModel, IMAGE_CONFIG_SHAPE, ImageActionType, ListSection, PeopleSection, SectionModel, TimelineSection, PageCollection, PageModel, WebsiteCollection, WebsiteModel, articleBlocksOf } from '@okr/shared-models';
 import { getSystemQuery, chipMatches, generateRandomString, debugData, debugItemLoaded, debugMessage, fill, nameMatches, sanitizeFileName, chatBlockedAlertMessage, isChatBlockedError, EMERGENCY_GROUP_KEY } from '@okr/shared-util-core';
 import { DEFAULT_MIMETYPES, IMAGE_MIMETYPES } from '@okr/shared-constants';
@@ -545,7 +545,7 @@ export const _SectionStore = signalStore(
         const currentUser = store.appStore.currentUser();
         if (!currentUser) return;
         const picker = await store.modalController.create({
-          component: PersonSelectModal,
+          component: await loadPersonSelectModal(),
           componentProps: { selectedTag: '', currentUser, multiple: true },
           cssClass: 'modal-fixed-height',
         });

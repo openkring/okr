@@ -4,13 +4,12 @@ import { ARTICLE_BLOCK_TYPES, ArticleConfig, BEFORE_AFTER_ORIENTATIONS, SECTION_
 
 import { BLOCK_ALIGNS, CALLOUT_TONES, COLUMN_BLOCK_TYPES, SPACE_SIZES, hasImageUrl, hasVisibleText, isObject } from './article-block.util';
 import { BEFORE_AFTER_LABEL_LENGTH } from './before-after.util';
+import { ARTICLE_BLOCKS_MAX } from './section-limits';
 import { areColumns, check, checkImage, checkImageStyle, checkOneOf, columnLists, haveOwnIds } from './block-checks';
 import { isImageLayoutId } from './image-layout.util';
 import { isSectionCtaUrl } from './section-cta.util';
 import { SLIDESHOW_DURATION_MAX, SLIDESHOW_DURATION_MIN, SLIDESHOW_INTERVAL_MAX, SLIDESHOW_INTERVAL_MIN } from './slideshow.util';
 
-/** At most this many top-level blocks per article (spec 1.173 §10). */
-export const ARTICLE_BLOCKS_MAX = 50;
 
 function checkSlideshow(field: string, slideshow: unknown): void {
   if (slideshow === undefined) return;

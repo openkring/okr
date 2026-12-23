@@ -7,8 +7,6 @@ import { COMMENT_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, URL_LENGTH, WORD_LENGTH 
 
 import { baseSectionValidations } from './base-section.validations';
 
-/** icon size in px when a button's icon carries none */
-export const DEFAULT_BUTTON_ICON_SIZE = 20;
 
 export const buttonSectionValidations = staticSuite((model: ButtonSection) => {
     baseSectionValidations(model);

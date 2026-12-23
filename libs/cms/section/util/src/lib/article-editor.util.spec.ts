@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ARTICLE_BLOCK_TYPES, ArticleBlock, SHARED_BLOCK_TYPES, IMAGE_CONFIG_SHAPE, MailBlock } from '@okr/shared-models';
 
-import { ARTICLE_BLOCKS_MAX } from './article-blocks.validations';
+import { ARTICLE_BLOCKS_MAX } from './section-limits';
 import {
   COLUMN_PRESETS, allowedTypesAt, blocksInOrder, canAddBlock, createBlock, duplicateBlock, findBlock, insertBlock, joinWithAbove,
   moveBlock, moveBlockBy, removeBlock, replaceBlock, setColumnCount, setColumnSizes,
