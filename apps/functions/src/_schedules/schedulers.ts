@@ -45,6 +45,7 @@ import { runPostReconcile } from '../pingen/reconcile';
 import { runContactsDavRebuild } from '../contacts-dav/book';
 import { runResidenceSwitch } from '../address/residence-switch';
 import { isSundayInZurich, runLedgerBalanceWeekly } from '../ledger/ledger-books';
+import { runDrawingVersionsWeekly } from '../drawing/drawing-versions.job';
 import { runMailAliasSweep } from '../infomaniak/alias-sweep';
 import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
@@ -87,6 +88,9 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'contactsDavRebuild', run: runContactsDavRebuild },
   // spec 1.177: Sundays, a full rebuild of every set of books with ledger balances (about 34,000 reads for scs)
   { name: 'ledgerBalanceWeekly', run: (now) => runLedgerBalanceWeekly(now), when: isSundayInZurich },
+  // spec 1.239 §10: Sundays, thins the version chains of at most 500 drawings saved in the last 60 days; stops starting
+  // new drawings after 90 s (DRAWING_CLEANUP_BUDGET_MS), the rest wait a week
+  { name: 'drawingVersionsWeekly', run: (now) => runDrawingVersionsWeekly(now), when: isSundayInZurich },
   // spec 1.186: delegate windows start overnight, after residenceSwitch updated the favourites; sequential, 120 s budget
   { name: 'mailAliasSweep', run: (now) => runMailAliasSweep(now) },
   // spec 1.196 §9.1: vault handover windows end, delegate/office access follows the validity dates, recovery requests expire
