@@ -518,6 +518,34 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Beim Öffnen des Video-Tabs im NewsCenter wurde deine IP-Adresse beim Laden der Vorschaubilder an YouTube übermittelt, beim Öffnen eines Videos zusätzlich Wiedergabedaten.',
   },
   {
+    key: 'adsblol',
+    name: 'adsb.lol (Karte des Flugverkehrs)',
+    // Angaben von https://www.adsb.lol/docs/privacy-license, geprüft am 2026-12-23. Der Dienst nennt keine Firma und keine Adresse.
+    legalEntity: 'adsb.lol, betrieben von einer Privatperson (@iakat)',
+    // Der Dienst handelt nicht in unserem Auftrag; `jointController` ist die nächste Rolle im Modell, wie bei Google Maps.
+    role: 'jointController',
+    category: 'externalParty',
+    country: 'DE',
+    transferMechanism: 'adequacyDecision',
+    purposes: ['Anzeigen des aktuellen Flugverkehrs auf einer eingebetteten Karte'],
+    // Client-Einbettung, keine Cloud Function dazwischen: Das Gerät lädt die Karte direkt, sobald die Seite geöffnet wird.
+    dataClasses: ['log'],
+    retentionText: 'Gemäss Anbieter werden Protokolle weniger als 30 Tage aufbewahrt; Daten fallen an, sobald die Seite mit dem Flugverkehr geöffnet wird',
+    securityMeasures: [
+      'Verschlüsselte Übertragung',
+      'Karte ohne Referrer und in einem abgeschotteten Rahmen geladen',
+      'Hinweis: Die Server stehen gemäss Anbieter in Deutschland, davor ist Cloudflare geschaltet; Daten können auch in den USA bearbeitet werden',
+    ],
+    // Ein Auftragsverarbeitungsvertrag ist nicht veröffentlicht. Bewusst leer.
+    dpaUrl: '',
+    privacyUrl: 'https://www.adsb.lol/docs/privacy-license',
+    contact: 'info@adsb.lol',
+    enabledWhen: byFeatureBlock('mobility'),
+    cloudFunctions: [],
+    memberNoticeDe:
+      'Beim Öffnen der Karte mit dem Flugverkehr wurden deine IP-Adresse und der angezeigte Kartenausschnitt direkt an adsb.lol übermittelt. Die Protokolle werden dort nach weniger als 30 Tagen gelöscht.',
+  },
+  {
     key: 'googlemaps',
     name: 'Google Maps (Karten, 3D-Ansicht und Adressen auf der Karte)',
     legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',

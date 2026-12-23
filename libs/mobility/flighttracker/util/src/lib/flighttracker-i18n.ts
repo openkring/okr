@@ -5,6 +5,8 @@ const DPFX = PFX + 'detail.';
 
 export const FLIGHTTRACKER_I18N_KEYS = {
   title:        PFX + 'title',
+  traffic:      PFX + 'segment.traffic',
+  tracking:     PFX + 'segment.tracking',
   placeholder:  PFX + 'search.placeholder',
   button:       PFX + 'search.button',
   prompt:       PFX + 'search.prompt',

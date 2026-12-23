@@ -108,6 +108,14 @@ describe('PROCESSOR_CATALOGUE', () => {
     expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('googlemaps');
   });
 
+  it('records adsb.lol for the embedded air traffic map, active with the mobility block', () => {
+    const adsb = PROCESSOR_CATALOGUE.find((p) => p.key === 'adsblol');
+    expect(adsb).toMatchObject({ role: 'jointController', dpaUrl: '', dataClasses: ['log'], cloudFunctions: [] });
+    expect(adsb?.memberNoticeDe).toContain('IP-Adresse');
+    expect(activeProcessors(config({ enabledFeatures: ['mobility'] })).map((p) => p.key)).toContain('adsblol');
+    expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('adsblol');
+  });
+
   it('records Infomaniak as a Swiss processor of mail forwarding, active with the relationship block, with no invented links (1.186)', () => {
     const infomaniak = PROCESSOR_CATALOGUE.find((p) => p.key === 'infomaniak');
     expect(infomaniak).toMatchObject({ legalEntity: expect.stringContaining('Infomaniak Network SA'), country: 'CH', role: 'processor', dpaUrl: '', privacyUrl: '' });
@@ -134,8 +142,8 @@ describe('PROCESSOR_CATALOGUE', () => {
   it('offers a switch for every entry that only its key of `integrations` turns on', () => {
     const keys = INTEGRATION_SWITCHES.map((s) => s.key);
     expect(keys).toEqual(expect.arrayContaining(['bexio', 'deepsign', 'matrix', 'regasoft']));
-    // always on, or switched by a feature block (youtube, googlemaps, pingen, swisstopo, openmeteo, infomaniak) or a flag of its own (searchch)
-    for (const key of ['firebase', 'stripe', 'youtube', 'googlemaps', 'pingen', 'swisstopo', 'openmeteo', 'infomaniak', 'searchch']) expect(keys).not.toContain(key);
+    // always on, or switched by a feature block (youtube, adsblol, googlemaps, pingen, swisstopo, openmeteo, infomaniak) or a flag of its own (searchch)
+    for (const key of ['firebase', 'stripe', 'youtube', 'adsblol', 'googlemaps', 'pingen', 'swisstopo', 'openmeteo', 'infomaniak', 'searchch']) expect(keys).not.toContain(key);
     for (const { key, name } of INTEGRATION_SWITCHES) {
       expect(name).toBe(PROCESSOR_CATALOGUE.find((p) => p.key === key)?.name);
       expect(activeProcessors(config({ integrations: { [key]: true }, enabledFeatures: [] })).map((p) => p.key)).toContain(key);

@@ -1,5 +1,9 @@
 {
   "title": "Flugradar",
+  "segment": {
+    "traffic": "Flugverkehr",
+    "tracking": "Flugverfolgung"
+  },
   "search": {
     "placeholder": "Flugnummer (z.B. LX1234)",
     "button": "Suchen",

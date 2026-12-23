@@ -1,5 +1,9 @@
 {
   "title": "Flight radar",
+  "segment": {
+    "traffic": "Air traffic",
+    "tracking": "Flight tracking"
+  },
   "search": {
     "placeholder": "Flight number (e.g. LX1234)",
     "button": "Search",

@@ -1,5 +1,9 @@
 {
   "title": "Radar de vuelos",
+  "segment": {
+    "traffic": "Tráfico aéreo",
+    "tracking": "Seguimiento de vuelo"
+  },
   "search": {
     "placeholder": "Número de vuelo (p. ej. LX1234)",
     "button": "Buscar",
