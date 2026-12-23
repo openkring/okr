@@ -187,6 +187,9 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  *
  * Grouped by the role the menu doc declares.
  *
+ * REMOVED 2026-12-23: `org-all`, `task-all` (2.109) — org: `isPrivilegedGuard` on the whole route;
+ * task: `isEventAdminGuard` (= the rules' taskStaff) on `task/all` only.
+ *
  * REMOVED 2026-12-23: `icon-all`, `responsibility-all`, `flighttracker` (2.109) — `isContentAdminGuard()`.
  *
  * REMOVED 2026-12-23: `invitation-all` (2.109) — `invitation/all` behind the new `isEventAdminGuard`.
@@ -229,7 +232,7 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // `yearlyevent-all`: R-8 (2026-09-07) took the role guard off `yearlyevents/:listId/
   // :contextMenuName` — p13's fork says `registered` and dead-ended on `isPrivilegedGuard`.
   // The screen gates its own actions; `calevents` is readable by every member anyway.
-  'org-all', 'task-all', 'yearlyevent-all',
+  'yearlyevent-all',
   // memberAdmin — `membership-all` BY DESIGN (2.109, 2026-12-23): `/membership/:listId/:orgId/:contextMenuName`
   // also carries the member-facing lists (scs `active`, `entries`, `exits`, roleNeeded registered), the
   // `memberships` rules are tenant-readable, and an unknown listId falls back to the full list — a guard on

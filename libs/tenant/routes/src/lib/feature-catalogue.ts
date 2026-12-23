@@ -651,7 +651,8 @@ const subject: BlockRoutes = {
     {
       path: 'org',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/subject-org-feature').then(m => m.OrgList) }],
+      // 2.109: the staff's list of all orgs (menu row `org-all`, privileged); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isPrivilegedGuard], loadComponent: () => import('@okr/subject-org-feature').then(m => m.OrgList) }],
     },
     {
       path: 'group-view',
@@ -1417,7 +1418,14 @@ const task: BlockRoutes = {
   routes: (): Route[] => [{
     path: 'task',
     canActivate: [isAuthenticatedGuard],
-    children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/project-task-feature').then(m => m.TaskList), data: { color: 'secondary' } }],
+    children: [
+      // 2.109: every task of the tenant is the staff's overview (menu row `task-all`, privileged; also the tenant
+      // settings' «task_archive» link). `my` and the group / project lists (listId = their key) stay open.
+      // isEventAdminGuard (privileged or eventAdmin) is exactly `taskStaff()` in the `tasks` read rule — the people
+      // the rules let read every task; isPrivilegedGuard would lock out the event admins.
+      { path: 'all/:contextMenuName', canActivate: [isEventAdminGuard], loadComponent: () => import('@okr/project-task-feature').then(m => m.TaskList), data: { color: 'secondary', listId: 'all' } },
+      { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/project-task-feature').then(m => m.TaskList), data: { color: 'secondary' } },
+    ],
   }, {
     // spec 3.14 — projects group tasks; staff only (R2: the `projects` rule writes for privileged).
     // Navigation hiding is not privacy: the collection itself is tenant-readable.
