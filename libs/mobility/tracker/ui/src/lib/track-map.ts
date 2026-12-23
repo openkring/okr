@@ -1,6 +1,7 @@
 import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, input, output, untracked, ViewEncapsulation } from '@angular/core';
 import type * as L from 'leaflet';
 import type { TransportMode } from '@okr/shared-models';
+import { loadLeaflet } from '@okr/shared-ui';
 import { fanOutOffsets, isTransitMode, TRACK_MODE_COLOR, type TrackPoint } from '@okr/mobility-tracker-util';
 
 /** `route`: the line from the timetable (spec 1.129 §4.2), drawn instead of the recorded points when it has two or more */
@@ -192,7 +193,7 @@ export class TrackMap {
   private async init(): Promise<void> {
     if (!this.leaflet) {
       // leaflet is CJS: the production chunk exposes it only as `default`, dev serve as named exports
-      const mod = await import('leaflet');
+      const mod = await loadLeaflet();
       this.leaflet = (mod as { default?: typeof L }).default ?? mod;
     }
     const container = this.el.nativeElement.querySelector('.okr-track-map-canvas') as HTMLElement | null;

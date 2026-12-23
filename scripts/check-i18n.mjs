@@ -17,7 +17,8 @@
  *                   That includes a Vest message: okr-error-note sends '@key' to the main bundle,
  *                   not to `validation.key` — a bare message is the one that lands there.
  *   3. validation — a bare Vest message (`test('field', 'msg', …)` with no `@`) is looked up by
- *                   okr-error-note as `validation.msg` in the main bundle, so it must exist there.
+ *                   okr-error-note as `@shared/util-core.validation.msg` (the shared validation
+ *                   texts, a lazy scope since 2026-12), so it must exist there.
  *                   Prefer scoped messages ('@<scope>.validation.msg') for lib-specific text.
  *
  * Keys built from runtime data (`${var}` keys, labels typed into live menuItems docs) are out of
@@ -179,10 +180,10 @@ for (const file of sources) {
   }
 
   // ---------------------------------------------------------------- 3. validation
-  if (file.endsWith('.validations.ts') && mainBundles.length > 0) {
+  if (file.endsWith('.validations.ts')) {
     for (const m of src.matchAll(/\btest\(\s*['"`][\w.]+['"`]\s*,\s*(['"`])([^'"`@]+)\1/g)) {
       const where = `${file}:${lineOf(src, m.index)}`;
-      if (/^[\w.]+$/.test(m[2])) checkKey(where, `@validation.${m[2]}`);
+      if (/^[\w.]+$/.test(m[2])) checkKey(where, `@shared/util-core.validation.${m[2]}`);
       else report(where, `validation: message "${m[2]}" is prose — okr-error-note looks it up as a key; use '@<scope>.validation.<key>'`);
     }
   }

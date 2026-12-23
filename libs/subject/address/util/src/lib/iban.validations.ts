@@ -10,7 +10,7 @@ export function ibanValidations(fieldName: string, iban: unknown) {
   stringValidations(fieldName, iban, IBAN_INPUT_LENGTH);
 
   omitWhen(iban === '', () => {
-    test(fieldName, '@validation.validIban', () => {
+    test(fieldName, '@shared/util-core.validation.validIban', () => {
       enforce(checkIban(iban as string)).isTruthy();
     });
   });

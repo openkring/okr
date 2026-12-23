@@ -3,6 +3,7 @@ import { enforce, omitWhen, test } from 'vest';
 import { checkDate, DateFormat, isValidPartialStoreDate } from './date.util';
 import { isArrayOfStrings, isAvatarInfo, isMoney } from './type.util';
 import { isImageRef } from './image-ref.util';
+
 import { AddressableModel, AvatarInfo, DeliveryChannel, OkrModel, isAddressableModel, isBaseModel, isNamedModel, isPersistedModel, isSearchableModel, isTaggedModel, MoneyModel, NamedModel, PersistedModel, SearchableModel, TaggedModel } from '@okr/shared-models';
 
 /** @param nameLength the cap on `name` for a NamedModel; a suite whose form allows longer names passes its own */
@@ -145,7 +146,7 @@ export function stringsValidations(fieldName: string, value: unknown, validValue
   test(fieldName, 'notUndefined', () => {
     enforce(value).isNotUndefined();
   });
-  test(fieldName, '@validation.notString', () => {
+  test(fieldName, '@shared/util-core.validation.notString', () => {
     enforce(value).isString();
   });
   test(fieldName, 'invalidValue', () => {
@@ -165,7 +166,7 @@ export function stringArrayValidations(fieldName: string, values: unknown, valid
   });
   omitWhen(!Array.isArray(values), () => {
     (values as unknown[]).forEach(values => {
-      test(fieldName, '@validation.notString', () => {
+      test(fieldName, '@shared/util-core.validation.notString', () => {
         enforce(values).isString();
       });
     });
@@ -195,7 +196,7 @@ export function stringArrayContainsValidation(
 
   omitWhen(!Array.isArray(values), () => {
     (values as unknown[]).forEach(values => {
-      test(fieldName, '@validation.notString', () => {
+      test(fieldName, '@shared/util-core.validation.notString', () => {
         enforce(values).isString();
       });
     });
@@ -317,7 +318,7 @@ export function stringValidations(fieldName: string, value: unknown, maxLength?:
   test(fieldName, 'notUndefined', () => {
     enforce(value).isNotUndefined();
   });
-  test(fieldName, '@validation.notString', () => {
+  test(fieldName, '@shared/util-core.validation.notString', () => {
     enforce(value).isString();
   });
   omitWhen(isMandatory === false, () => {

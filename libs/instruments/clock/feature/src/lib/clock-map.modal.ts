@@ -3,7 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { IonContent, IonNote } from '@ionic/angular';
 import type * as L from 'leaflet';
 
-import { Header } from '@okr/shared-ui';
+import { Header, loadLeaflet } from '@okr/shared-ui';
 import {
   bandOfOffset, deviceTimeZone, formatUtcOffset, formatZoneTime, isDayBand, utcBands, zoneOffsetMinutes,
 } from '@okr/instruments-clock-util';
@@ -70,7 +70,7 @@ export class ClockMapModal {
 
   private async init(el: HTMLElement): Promise<void> {
     // leaflet is CJS: the production chunk exposes it only as `default` (see okr-leaflet-map)
-    const mod = await import('leaflet');
+    const mod = await loadLeaflet();
     this.leaflet = (mod as { default?: typeof import('leaflet') }).default ?? mod;
     if (this.destroyed || this.map) return;
     const map = this.leaflet.map(el, { worldCopyJump: false, minZoom: 1, maxBounds: [[-85, -200], [85, 200]] });

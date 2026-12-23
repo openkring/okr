@@ -3,7 +3,7 @@ import { IonAvatar, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, Io
 import type * as L from 'leaflet';
 import { firstValueFrom } from 'rxjs';
 
-import { EmptyList, Header, ImgDirective, Spinner } from '@okr/shared-ui';
+import { EmptyList, Header, ImgDirective, loadLeaflet, Spinner } from '@okr/shared-ui';
 import { LocationModel, UserModel } from '@okr/shared-models';
 import { copyToClipboardWithConfirmation, dismissOverlay, getCurrentPosition, showToast } from '@okr/shared-util-angular';
 
@@ -238,7 +238,7 @@ export class LocationSelectModal implements OnDestroy {
     if (!this.leafletModule) {
       // leaflet is CJS: the production (esbuild) chunk exposes it only as `default`,
       // while dev serve (vite prebundling) exposes named exports — unwrap to support both.
-      const mod = await import('leaflet');
+      const mod = await loadLeaflet();
       this.leafletModule = (mod as { default?: typeof import('leaflet') }).default ?? mod;
     }
     return this.leafletModule;

@@ -13,7 +13,7 @@ export function ssnValidations(fieldName: string, ssn: unknown ) {
   // as an invalid number kept the form invalid and hid the change-confirmation bar — i.e. an
   // AHV number could be entered but never removed again.
   omitWhen(isBlankAhv(ssn as string), () => {
-    test(fieldName, '@validation.validSSN', () => {
+    test(fieldName, '@shared/util-core.validation.validSSN', () => {
       enforce(checkAhv(ssn as string)).isTruthy();
     });
   });

@@ -12,6 +12,7 @@
     "@okr/mobility-tracker-util": "*",
     "@okr/shared-models": "*",
     "@okr/shared-pipes": "*",
+    "@okr/shared-ui": "*",
     "leaflet": "*"
   }
 }

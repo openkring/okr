@@ -952,6 +952,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/shared/util-core/src/i18n",
+            "output": "./assets/i18n/shared/util-core"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/social/marketplace/util/src/i18n",
             "output": "./assets/i18n/social/marketplace/util"
           },
@@ -1086,7 +1091,11 @@
         "styles": [
           "apps/<%= tenantId %>-app/src/styles.scss",
           "apps/<%= tenantId %>-app/src/theme/variables.scss",
-          "node_modules/leaflet/dist/leaflet.css",
+          {
+            "input": "node_modules/leaflet/dist/leaflet.css",
+            "bundleName": "leaflet",
+            "inject": false
+          },
           "libs/shared/ui/src/styles/zoom-guard.css",
           "libs/shared/ui/src/styles/modals.scss",
           "libs/shared/ui/src/styles/action-sheet-groups.css"

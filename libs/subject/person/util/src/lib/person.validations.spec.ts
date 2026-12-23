@@ -55,7 +55,7 @@ describe('personValidations: ssnId', () => {
   // checkAhv test never ran and a wrong number produced no error note at all.
   it('reports an incomplete or wrong ahv number', () => {
     const result = personValidations(formModel({ ssnId: '756292318310' }), tenantId, tags);
-    expect(result.getErrors('ssnId')).toContain('@validation.validSSN');
+    expect(result.getErrors('ssnId')).toContain('@shared/util-core.validation.validSSN');
     expect(result.isValid()).toBe(false);
   });
 

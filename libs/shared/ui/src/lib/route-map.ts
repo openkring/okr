@@ -1,6 +1,7 @@
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, model, output, untracked, ViewEncapsulation } from '@angular/core';
 import { ActionSheetController, IonIcon } from '@ionic/angular';
 import type * as L from 'leaflet';
+import { loadLeaflet } from './leaflet-loader';
 import type * as ProtomapsLeaflet from 'protomaps-leaflet';
 
 import { ENV, googleMapsHeaders, googleTileImage, usesIosMapsKey } from '@okr/shared-config';
@@ -284,7 +285,7 @@ export class RouteMap {
   private async init(): Promise<void> {
     if (!this.leaflet) {
       // leaflet is CJS: the production chunk exposes it only as `default`, dev serve as named exports
-      const mod = await import('leaflet');
+      const mod = await loadLeaflet();
       this.leaflet = (mod as { default?: typeof L }).default ?? mod;
     }
     const container = (this.el.nativeElement as HTMLElement).querySelector('.okr-route-map-canvas') as HTMLElement | null;

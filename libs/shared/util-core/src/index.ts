@@ -58,6 +58,7 @@ export * from './lib/url.util';
 export * from './lib/upload-error.util';
 export * from './lib/video.util';
 export * from './lib/validate.util';
+export * from './lib/validation-scope';
 export * from './lib/vest.util';
 
 export * from './lib/list-filter.util';

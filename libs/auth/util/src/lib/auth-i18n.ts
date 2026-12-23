@@ -61,8 +61,8 @@ export const AUTH_I18N_KEYS = {
 
   cancel:                   '@cancel',
   ok:                       '@ok',
-  validation_emailRequired: '@validation.emailRequired',
-  validation_passwordRequired: '@validation.passwordRequired',
+  validation_emailRequired: '@shared/util-core.validation.emailRequired',
+  validation_passwordRequired: '@shared/util-core.validation.passwordRequired',
 
   background_alt:           PFX + 'background.alt',
   password_changed:         PFX + 'password.changed',

@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, PLATFORM_ID, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { IonIcon } from '@ionic/angular';
 import type * as L from 'leaflet';
+import { loadLeaflet } from './leaflet-loader';
 
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -211,7 +212,7 @@ export class LeafletMap {
     if (!this.leaflet) {
       // leaflet is CJS: the production (esbuild) chunk exposes it only as `default`,
       // while dev serve (vite prebundling) exposes named exports — unwrap to support both.
-      const mod = await import('leaflet');
+      const mod = await loadLeaflet();
       this.leaflet = (mod as { default?: typeof import('leaflet') }).default ?? mod;
     }
     if (this.destroyed || this.map()) return;

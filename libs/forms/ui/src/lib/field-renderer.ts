@@ -11,7 +11,7 @@ import { categoryChoices, choicePriceSuffix, isKnownFieldType } from '@okr/forms
 import { CategoryListModel, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
 import { AhvFormat, FORM_OTHER_TEXT_MAX, type FileSource, ModelSelectChoice, PublicCourseOption, choiceByName, fill, formatAhv, formatCourseRange, getItemLabel, isModelSelect, matchModelChoices } from '@okr/shared-util-core';
 
-/** Angular validator error → `validation.*` key of the main i18n bundle (resolved by okr-error-note). */
+/** Validator error → shared validation text (`@shared/util-core.validation.*`, resolved by okr-error-note). */
 const ERROR_KEYS: [string, string][] = [
   ['required', 'required'],
   ['email', 'validEmailFormat'],

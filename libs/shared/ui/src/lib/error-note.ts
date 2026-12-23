@@ -1,13 +1,12 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { IonItem, IonNote } from '@ionic/angular';
-import { TranslocoService } from '@jsverse/transloco';
 import { Observable, of } from 'rxjs';
 
 import { ColorsIonic } from '@okr/shared-categories';
 import { ColorIonic } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
-import { coerceBoolean, fill } from '@okr/shared-util-core';
+import { coerceBoolean, fill, SHARED_VALIDATION_PFX } from '@okr/shared-util-core';
 
 @Component({
   selector: 'okr-error-note',
@@ -29,7 +28,6 @@ import { coerceBoolean, fill } from '@okr/shared-util-core';
   `
 })
 export class ErrorNote {
-  private readonly translocoService = inject(TranslocoService);
   private readonly i18nService = inject(I18nService);
 
   // inputs
@@ -58,12 +56,9 @@ export class ErrorNote {
   private translate(keys: string[]): Observable<string> {
     if (!keys || keys.length === 0) return of('');
     const key = keys[0];
-    if (key.startsWith('@')) {
-      // Delegate to I18nService so lazy-loaded scoped keys (e.g. '@finance/expense/feature.validation.x')
-      // are resolved correctly — it loads the scope first, which plain selectTranslate does not.
-      return this.i18nService.translate(key);
-    } else {
-      return this.translocoService.selectTranslate(`validation.${key}`);
-    }
+    // I18nService loads a lazy scope before it resolves the key, which plain selectTranslate does not.
+    // A scoped key ('@finance/expense/feature.validation.x') is used as it is; a bare one ('required')
+    // is a shared validation text, kept in its own scope so it stays out of the startup bundle.
+    return this.i18nService.translate(key.startsWith('@') ? key : `${SHARED_VALIDATION_PFX}${key}`);
   }
 }
