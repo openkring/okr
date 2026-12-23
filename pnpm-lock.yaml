@@ -401,6 +401,9 @@ importers:
       ibantools:
         specifier: ^4.5.4
         version: 4.5.4
+      ical.js:
+        specifier: ^2.2.1
+        version: 2.2.1
       jszip:
         specifier: ^3.10.2
         version: 3.10.2
@@ -764,6 +767,9 @@ importers:
       i18n-iso-countries:
         specifier: 7.14.0
         version: 7.14.0
+      ical.js:
+        specifier: ^2.2.1
+        version: 2.2.1
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4
@@ -8184,6 +8190,9 @@ packages:
 
   ibantools@4.5.4:
     resolution: {integrity: sha512-6jX1gh4aH6XH+o0ey+wtkMTzkcvsEta7DakIOZSng9voZYpMw3U+gK1+tZChk3aRcPcloEt0NOzksjaRZiqXbw==}
+
+  ical.js@2.2.1:
+    resolution: {integrity: sha512-yK/UlPbEs316igb/tjRgbFA8ZV75rCsBJp/hWOatpyaPNlgw0dGDmU+FoicOcwX4xXkeXOkYiOmCqNPFpNPkQg==}
 
   iconv-lite@0.4.24:
     resolution: {integrity: sha512-v3MXnZAcvnywkTUEZomIActle7RXXeedOR31wwl7VlyoXO4Qi9arvSenNQWne1TcRwhCL1HwLI21bEqdpj8/rA==}
@@ -21095,6 +21104,8 @@ snapshots:
       diacritics: 1.3.0
 
   ibantools@4.5.4: {}
+
+  ical.js@2.2.1: {}
 
   iconv-lite@0.4.24:
     dependencies:

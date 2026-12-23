@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+
+import { DESCRIPTION_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
+
+import { ExternalDraft, externalOkey, MAX_EXTERNAL_DRAFTS, parseFeed } from './external-feed.logic';
+
+const WINDOW = { from: '20270101', to: '20281231' };
+const CAL = 'cal1';
+
+const VTIMEZONE_ZURICH = [
+  'BEGIN:VTIMEZONE',
+  'TZID:Europe/Zurich',
+  'BEGIN:DAYLIGHT',
+  'TZOFFSETFROM:+0100',
+  'TZOFFSETTO:+0200',
+  'TZNAME:CEST',
+  'DTSTART:19700329T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+  'END:DAYLIGHT',
+  'BEGIN:STANDARD',
+  'TZOFFSETFROM:+0200',
+  'TZOFFSETTO:+0100',
+  'TZNAME:CET',
+  'DTSTART:19701025T030000',
+  'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+  'END:STANDARD',
+  'END:VTIMEZONE',
+].join('\r\n');
+
+function vevent(lines: string[]): string {
+  return ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n');
+}
+
+function feed(events: string[], withTimezone = true): string {
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//test//EN', ...(withTimezone ? [VTIMEZONE_ZURICH] : []), ...events, 'END:VCALENDAR'].join('\r\n');
+}
+
+function single(lines: string[], window = WINDOW): ExternalDraft {
+  const result = parseFeed(feed([vevent(lines)]), window, CAL);
+  expect(result.drafts).toHaveLength(1);
+  return result.drafts[0];
+}
+
+describe('parseFeed — times', () => {
+  it('converts a TZID=Europe/Zurich event and takes the duration from DTEND', () => {
+    const d = single(['UID:a', 'SUMMARY:Training', 'DTSTART;TZID=Europe/Zurich:20270115T180000', 'DTEND;TZID=Europe/Zurich:20270115T193000']);
+    expect(d.startDate).toBe('20270115');
+    expect(d.startTime).toBe('18:00');
+    expect(d.durationMinutes).toBe(90);
+    expect(d.fullDay).toBe(false);
+    expect(d.endDate).toBe('');
+    expect(d.externalUid).toBe('a');
+  });
+
+  it('takes the duration from DURATION', () => {
+    const d = single(['UID:a', 'DTSTART;TZID=Europe/Zurich:20270115T180000', 'DURATION:PT45M']);
+    expect(d.durationMinutes).toBe(45);
+  });
+
+  it('treats a TZID without VTIMEZONE in the feed as Zurich wall clock', () => {
+    const result = parseFeed(feed([vevent(['UID:a', 'DTSTART;TZID=Europe/Zurich:20270715T180000', 'DTEND;TZID=Europe/Zurich:20270715T190000'])], false), WINDOW, CAL);
+    expect(result.drafts[0].startTime).toBe('18:00');
+    expect(result.drafts[0].durationMinutes).toBe(60);
+  });
+
+  it('treats an unknown TZID as Zurich wall clock and keeps the event', () => {
+    const d = single(['UID:a', 'DTSTART;TZID=Mars/Olympus:20270115T180000']);
+    expect(d.startTime).toBe('18:00');
+  });
+
+  it('converts UTC times to Zurich summer and winter time', () => {
+    expect(single(['UID:a', 'DTSTART:20270715T170000Z']).startTime).toBe('19:00');
+    expect(single(['UID:a', 'DTSTART:20270115T170000Z']).startTime).toBe('18:00');
+  });
+
+  it('moves a UTC time across midnight to the next Zurich day', () => {
+    const d = single(['UID:a', 'DTSTART:20270715T230000Z']);
+    expect(d.startDate).toBe('20270716');
+    expect(d.startTime).toBe('01:00');
+  });
+
+  it('reads a floating time as Zurich wall clock', () => {
+    expect(single(['UID:a', 'DTSTART:20270115T180000']).startTime).toBe('18:00');
+  });
+
+  it('maps a one-day VALUE=DATE event to fullDay without endDate', () => {
+    const d = single(['UID:a', 'DTSTART;VALUE=DATE:20270115', 'DTEND;VALUE=DATE:20270116']);
+    expect(d.fullDay).toBe(true);
+    expect(d.startDate).toBe('20270115');
+    expect(d.startTime).toBe('');
+    expect(d.endDate).toBe('');
+    expect(d.durationMinutes).toBe(1440);
+  });
+
+  it('maps a multi-day VALUE=DATE event to an inclusive endDate', () => {
+    const d = single(['UID:a', 'DTSTART;VALUE=DATE:20270710', 'DTEND;VALUE=DATE:20270717']);
+    expect(d.fullDay).toBe(true);
+    expect(d.startDate).toBe('20270710');
+    expect(d.endDate).toBe('20270716');
+  });
+});
+
+describe('parseFeed — recurrence', () => {
+  const series = [
+    vevent([
+      'UID:series',
+      'SUMMARY:Rudern',
+      'DTSTART;TZID=Europe/Zurich:20271014T180000',
+      'DTEND;TZID=Europe/Zurich:20271014T193000',
+      'RRULE:FREQ=WEEKLY;COUNT=4',
+      'EXDATE;TZID=Europe/Zurich:20271021T180000',
+    ]),
+    vevent(['UID:series', 'SUMMARY:Rudern (später)', 'RECURRENCE-ID;TZID=Europe/Zurich:20271028T180000', 'DTSTART;TZID=Europe/Zurich:20271028T190000', 'DTEND;TZID=Europe/Zurich:20271028T203000']),
+  ];
+
+  it('expands RRULE with EXDATE and a moved occurrence across the DST switch', () => {
+    const { drafts, skipped } = parseFeed(feed(series), WINDOW, CAL);
+    expect(skipped).toBe(0);
+    const byDate = Object.fromEntries(drafts.map(d => [d.startDate, d]));
+    expect(Object.keys(byDate).sort()).toEqual(['20271014', '20271028', '20271104']);
+    expect(byDate['20271014'].startTime).toBe('18:00');
+    expect(byDate['20271028'].startTime).toBe('19:00');
+    expect(byDate['20271028'].name).toBe('Rudern (später)');
+    // 2027-10-31 is the switch to winter time; the wall clock stays 18:00
+    expect(byDate['20271104'].startTime).toBe('18:00');
+    expect(byDate['20271104'].durationMinutes).toBe(90);
+    expect(new Set(drafts.map(d => d.okey)).size).toBe(3);
+    expect(new Set(drafts.map(d => d.externalUid)).size).toBe(3);
+    for (const d of drafts) expect(d.externalUid.startsWith('series#')).toBe(true);
+  });
+
+  it('gives an occurrence the same okey whether or not it is overridden', () => {
+    const withOverride = parseFeed(feed(series), WINDOW, CAL).drafts.find(d => d.startDate === '20271028');
+    const withoutOverride = parseFeed(feed([series[0]]), WINDOW, CAL).drafts.find(d => d.startDate === '20271028');
+    expect(withOverride?.okey).toBe(withoutOverride?.okey);
+    expect(withOverride?.contentHash).not.toBe(withoutOverride?.contentHash);
+  });
+
+  it('keeps only occurrences inside the window for an open-ended RRULE', () => {
+    const { drafts } = parseFeed(feed([vevent(['UID:daily', 'DTSTART;TZID=Europe/Zurich:20200101T080000', 'RRULE:FREQ=DAILY'])]), { from: '20270110', to: '20270115' }, CAL);
+    expect(drafts.map(d => d.startDate)).toEqual(['20270110', '20270111', '20270112', '20270113', '20270114', '20270115']);
+  });
+
+  it('drops a single event outside the window', () => {
+    const { drafts } = parseFeed(feed([vevent(['UID:old', 'DTSTART:20200115T180000'])]), WINDOW, CAL);
+    expect(drafts).toHaveLength(0);
+  });
+
+  it('keeps a multi-day event that started before the window but reaches into it', () => {
+    const { drafts } = parseFeed(feed([vevent(['UID:camp', 'DTSTART;VALUE=DATE:20261228', 'DTEND;VALUE=DATE:20270104'])]), WINDOW, CAL);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].endDate).toBe('20270103');
+  });
+
+  it('imports two overrides of the same UID without a master as two events', () => {
+    const { drafts } = parseFeed(
+      feed([
+        vevent(['UID:x', 'RECURRENCE-ID;TZID=Europe/Zurich:20270115T180000', 'DTSTART;TZID=Europe/Zurich:20270115T180000']),
+        vevent(['UID:x', 'RECURRENCE-ID;TZID=Europe/Zurich:20270122T180000', 'DTSTART;TZID=Europe/Zurich:20270122T190000']),
+      ]),
+      WINDOW,
+      CAL,
+    );
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0].okey).not.toBe(drafts[1].okey);
+  });
+});
+
+describe('parseFeed — invalid entries and limits', () => {
+  it('skips an event without UID', () => {
+    const result = parseFeed(feed([vevent(['DTSTART:20270115T180000']), vevent(['UID:ok', 'DTSTART:20270115T180000'])]), WINDOW, CAL);
+    expect(result.skipped).toBe(1);
+    expect(result.drafts).toHaveLength(1);
+  });
+
+  it('skips an event without DTSTART', () => {
+    const result = parseFeed(feed([vevent(['UID:nostart', 'SUMMARY:x'])]), WINDOW, CAL);
+    expect(result.skipped).toBe(1);
+    expect(result.drafts).toHaveLength(0);
+  });
+
+  it('caps the drafts and reports the truncation', () => {
+    const events = Array.from({ length: MAX_EXTERNAL_DRAFTS + 1 }, (_, i) => vevent([`UID:e${i}`, 'DTSTART:20270115T180000']));
+    const result = parseFeed(feed(events), WINDOW, CAL);
+    expect(MAX_EXTERNAL_DRAFTS).toBe(2000);
+    expect(result.drafts).toHaveLength(2000);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('is not truncated below the cap', () => {
+    expect(parseFeed(feed([vevent(['UID:a', 'DTSTART:20270115T180000'])]), WINDOW, CAL).truncated).toBe(false);
+  });
+});
+
+describe('parseFeed — fields', () => {
+  it('maps STATUS:CANCELLED and leaves attendees and organizer out', () => {
+    const d = single(['UID:a', 'DTSTART:20270115T180000', 'STATUS:CANCELLED', 'ORGANIZER;CN=Boss:mailto:boss@example.com', 'ATTENDEE;CN=Anna:mailto:anna@example.com']);
+    expect(d.state).toBe('cancelled');
+    expect(JSON.stringify(d)).not.toContain('anna@example.com');
+    expect(JSON.stringify(d)).not.toContain('boss@example.com');
+  });
+
+  it('defaults the state to definitive', () => {
+    expect(single(['UID:a', 'DTSTART:20270115T180000', 'STATUS:CONFIRMED']).state).toBe('definitive');
+  });
+
+  it('turns an HTML description into plain text', () => {
+    const d = single(['UID:a', 'DTSTART:20270115T180000', 'DESCRIPTION:<p>Hallo <b>Welt</b></p>']);
+    expect(d.description).toBe('Hallo Welt');
+  });
+
+  it('keeps a plain description with its line breaks', () => {
+    const d = single(['UID:a', 'DTSTART:20270115T180000', 'DESCRIPTION:Zeile 1\\nZeile 2 & mehr']);
+    expect(d.description).toBe('Zeile 1\nZeile 2 & mehr');
+  });
+
+  it('maps LOCATION to a free-text location', () => {
+    const d = single(['UID:a', 'DTSTART:20270115T180000', 'LOCATION:Bootshaus\\, Seestrasse 1']);
+    expect(d.locations).toHaveLength(1);
+    expect(d.locations[0].key).toBe('');
+    expect(d.locations[0].name1).toBe('Bootshaus, Seestrasse 1');
+    expect(d.locations[0].label).toBe('Bootshaus, Seestrasse 1');
+    expect(d.locations[0].modelType).toBe('location');
+  });
+
+  it('has no location without LOCATION', () => {
+    expect(single(['UID:a', 'DTSTART:20270115T180000']).locations).toEqual([]);
+  });
+
+  it('keeps only https URLs', () => {
+    expect(single(['UID:a', 'DTSTART:20270115T180000', 'URL:http://example.com/x']).url).toBe('');
+    expect(single(['UID:a', 'DTSTART:20270115T180000', 'URL:https://example.com/x']).url).toBe('https://example.com/x');
+  });
+
+  it('truncates name and description to the calevent form limits', () => {
+    const d = single(['UID:a', 'DTSTART:20270115T180000', `SUMMARY:${'n'.repeat(NAME_LENGTH + 30)}`, `DESCRIPTION:${'d'.repeat(DESCRIPTION_LENGTH + 10)}`]);
+    expect(d.name).toHaveLength(NAME_LENGTH);
+    expect(d.description).toHaveLength(DESCRIPTION_LENGTH);
+  });
+
+  it('is deterministic: same input, same okey and contentHash', () => {
+    const ics = feed([vevent(['UID:a', 'SUMMARY:x', 'DTSTART:20270115T180000'])]);
+    const a = parseFeed(ics, WINDOW, CAL).drafts[0];
+    const b = parseFeed(ics, WINDOW, CAL).drafts[0];
+    expect(a.okey).toBe(b.okey);
+    expect(a.contentHash).toBe(b.contentHash);
+    expect(a.okey).toBe(externalOkey(CAL, 'a', ''));
+  });
+
+  it('changes contentHash when a field changes', () => {
+    const a = single(['UID:a', 'SUMMARY:x', 'DTSTART:20270115T180000']);
+    const b = single(['UID:a', 'SUMMARY:y', 'DTSTART:20270115T180000']);
+    expect(a.okey).toBe(b.okey);
+    expect(a.contentHash).not.toBe(b.contentHash);
+  });
+});
+
+describe('externalOkey', () => {
+  it('is 20 base62 characters and depends on every part', () => {
+    const k = externalOkey('cal1', 'uid', '');
+    expect(k).toMatch(/^[0-9A-Za-z]{20}$/);
+    expect(externalOkey('cal2', 'uid', '')).not.toBe(k);
+    expect(externalOkey('cal1', 'uid2', '')).not.toBe(k);
+    expect(externalOkey('cal1', 'uid', '20270115T170000Z')).not.toBe(k);
+  });
+});

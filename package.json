@@ -141,6 +141,7 @@
     "hash-wasm": "^4.13.0",
     "i18n-iso-countries": "^7.14.0",
     "ibantools": "^4.5.4",
+    "ical.js": "^2.2.1",
     "jszip": "^3.10.2",
     "leaflet": "1.9.4",
     "libphonenumber-js": "^1.13.15",

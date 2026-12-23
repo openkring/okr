@@ -31,6 +31,7 @@
     "html-to-docx": "1.8.0",
     "htmlparser2": "10.1.0",
     "i18n-iso-countries": "7.14.0",
+    "ical.js": "^2.2.1",
     "jpeg-js": "0.4.4",
     "jsqr": "1.4.0",
     "jszip": "^3.10.2",
