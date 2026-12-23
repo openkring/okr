@@ -1,7 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Filesystem } from '@capacitor/filesystem';
 import { arrayUnion, collection, deleteField, doc, getDoc, getDocFromServer, getDocs, query, runTransaction, updateDoc, where } from 'firebase/firestore';
-import { deleteObject, getBlob, ref, uploadBytes } from 'firebase/storage';
 import { Observable } from 'rxjs';
 
 import { ENV, getBkStorage } from '@okr/shared-config';
@@ -438,7 +437,8 @@ export class TrackService {
     } else {
       blob = data;
     }
-    await uploadBytes(ref(getBkStorage('private'), path), blob, { contentType: 'image/jpeg' });
+    const { ref, uploadBytes } = await import('firebase/storage');
+    await uploadBytes(ref(await getBkStorage('private'), path), blob, { contentType: 'image/jpeg' });
     this.thumbCache.delete(path);
     return path;
   }
@@ -457,7 +457,10 @@ export class TrackService {
   public readThumb(thumbPath: string): Promise<string> {
     const cached = this.thumbCache.get(thumbPath);
     if (cached) return cached;
-    const pending = getBlob(ref(getBkStorage('private'), thumbPath)).then(
+    const pending = (async () => {
+      const { getBlob, ref } = await import('firebase/storage');
+      return getBlob(ref(await getBkStorage('private'), thumbPath));
+    })().then(
       (blob) =>
         new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
@@ -495,7 +498,8 @@ export class TrackService {
   public async deleteThumb(thumbPath: string): Promise<void> {
     this.thumbCache.delete(thumbPath);
     try {
-      await deleteObject(ref(getBkStorage('private'), thumbPath));
+      const { deleteObject, ref } = await import('firebase/storage');
+      await deleteObject(ref(await getBkStorage('private'), thumbPath));
     } catch (error) {
       if ((error as { code?: string }).code === 'storage/object-not-found') return;
       throw error;

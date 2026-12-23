@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { FirebaseStorage, getDownloadURL, ref } from 'firebase/storage';
+import type { FirebaseStorage } from 'firebase/storage';
 import { of } from 'rxjs';
 
 import { OfflineFolderService } from '@okr/content-document-data-access';
@@ -116,7 +116,7 @@ export const DrawingStore = signalStore(
     drawingFileService: inject(DrawingFileService),
     draftService: inject(DrawingDraftService),
     firestoreService: inject(FirestoreService),
-    storage: inject(STORAGE) as FirebaseStorage,
+    storage: inject(STORAGE),
     appStore: inject(AppStore),
     modalController: inject(ModalController),
     alertService: inject(AlertService),
@@ -204,7 +204,9 @@ export const DrawingStore = signalStore(
   withMethods((store) => {
     /** A fetchable URL of a stored file (the rules check the caller's tenant). */
     async function storageUrl(fullPath: string): Promise<string> {
-      return await getDownloadURL(ref(store.storage, fullPath));
+      const { getDownloadURL, ref } = await import('firebase/storage');
+      const storage = await store.storage();
+      return await getDownloadURL(ref(storage, fullPath));
     }
 
     /**

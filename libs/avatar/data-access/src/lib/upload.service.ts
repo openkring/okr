@@ -3,7 +3,6 @@ import { inject, Injectable } from "@angular/core";
 import { Capacitor } from "@capacitor/core";
 import { FilePicker, PickedFile } from "@capawesome/capacitor-file-picker";
 import { firstValueFrom } from "rxjs";
-import { deleteObject, getDownloadURL, getMetadata, ref } from "firebase/storage";
 
 import { attestAppCheck, ENV, getBkStorage, isAttested, StorageBucket, uploadToFirebaseStorage } from "@okr/shared-config";
 import { DocumentModel, DocumentModelName, IMAGE_STYLE_SHAPE, UserModel } from "@okr/shared-models";
@@ -86,8 +85,10 @@ export class UploadService {
     await this.attestBeforeUpload();
     // allSettled, not all: reject only once EVERY upload has finished, so a caller's cleanup cannot run
     // while another file is still being written (and would be left behind)
+    const { getDownloadURL } = await import('firebase/storage');
     const results = await Promise.allSettled(uploads.map(async (u) => {
-      const snapshot = await uploadToFirebaseStorage(u.fullPath, withResolvedMimeType(u.file));
+      const { task } = await uploadToFirebaseStorage(u.fullPath, withResolvedMimeType(u.file));
+      const snapshot = await task;
       return getDownloadURL(snapshot.ref);
     }));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -101,7 +102,8 @@ export class UploadService {
    */
   public async fileExistsQuietly(fullPath: string): Promise<boolean> {
     try {
-      await getMetadata(ref(getBkStorage(), fullPath));
+      const { getMetadata, ref } = await import('firebase/storage');
+      await getMetadata(ref(await getBkStorage(), fullPath));
       return true;
     } catch (ex) {
       if ((ex as { code?: string })?.code !== 'storage/object-not-found') {
@@ -116,9 +118,20 @@ export class UploadService {
    * missing or cannot be deleted is skipped with a warning; never rejects.
    */
   public async deleteFilesQuietly(fullPaths: string[]): Promise<void> {
+    let sdk: typeof import('firebase/storage');
+    let storage: Awaited<ReturnType<typeof getBkStorage>>;
+    try {
+      // loaded once, before the parallel deletes (the SDK is not in the boot bundle)
+      sdk = await import('firebase/storage');
+      storage = await getBkStorage();
+    } catch (ex) {
+      warn(`UploadService.deleteFilesQuietly -> could not load Storage, ${fullPaths.length} file(s) left: ${ex}`);
+      return;
+    }
+    const { deleteObject, ref } = sdk;
     await Promise.all(fullPaths.map(async (path) => {
       try {
-        await deleteObject(ref(getBkStorage(), path));
+        await deleteObject(ref(storage, path));
       } catch (ex) {
         warn(`UploadService.deleteFilesQuietly -> could not delete ${path}: ${ex}`);
       }

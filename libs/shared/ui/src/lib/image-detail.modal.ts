@@ -1,6 +1,5 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { IonCol, IonContent, IonGrid, IonRow, IonSpinner, ModalController } from '@ionic/angular';
-import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 
 import { firstValueFrom } from 'rxjs';
 
@@ -160,11 +159,12 @@ export class ImageDetailModal implements OnInit {
     const storagePath = toStoragePath(fullPath, this.imgixBaseUrl);
 
     // storage metadata + download URL. Everything that can throw — ref() included, which rejects
-    // a non-storage URL synchronously — stays inside the try, so a failure ends the loading state.
+    // a non-storage URL synchronously — stays inside the try (the lazy Storage SDK load too), so a failure ends the loading state.
     let url: string | undefined;
     try {
       if (!storagePath) throw new Error(`ImageDetailModal: not a storage path: ${fullPath}`);
-      const sref = ref(this.storage, storagePath);
+      const { getDownloadURL, getMetadata, ref } = await import('firebase/storage');
+      const sref = ref(await this.storage(), storagePath);
       const [metadata, downloadUrl] = await Promise.all([getMetadata(sref), getDownloadURL(sref)]);
       const uploader = await this.readUploader(metadata.customMetadata?.[UPLOADED_BY_METADATA_KEY]);
       url = downloadUrl;

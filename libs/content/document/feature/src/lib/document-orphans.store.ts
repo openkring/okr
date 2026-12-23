@@ -1,5 +1,4 @@
 import { computed, inject } from '@angular/core';
-import { deleteObject, getDownloadURL, ref } from 'firebase/storage';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { AlertController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
@@ -131,6 +130,8 @@ export const DocumentOrphansStore = signalStore(
       patchState(store, { isChecking: true, missingDocs: [] });
 
       try {
+        const { getDownloadURL, ref } = await import('firebase/storage');
+        const storage = await store.storage();
         // Load all existing Firestore document fullPaths
         const allDocs = await store.documentService.listOnce();
         const existingPaths = new Set(allDocs.map(d => d.fullPath).filter(Boolean));
@@ -146,7 +147,7 @@ export const DocumentOrphansStore = signalStore(
             .filter(file => !existingPaths.has(file.fullPath))
             .map(async file => {
               try {
-                const downloadUrl = await getDownloadURL(ref(store.storage, file.fullPath));
+                const downloadUrl = await getDownloadURL(ref(storage, file.fullPath));
                 missing.push({ ...file, downloadUrl });
               } catch {
                 // skip files that are inaccessible
@@ -172,9 +173,11 @@ export const DocumentOrphansStore = signalStore(
     },
 
     async deleteDocument(file: StorageFileInfo): Promise<void> {
+      const { deleteObject, ref } = await import('firebase/storage');
+      const storage = await store.storage();
       const ok = await confirm(store.alertController, store.i18n.orphans_delete_confirm(), store.i18n.ok(), store.i18n.cancel(), true);
       if (!ok) return;
-      await deleteObject(ref(store.storage, file.fullPath));
+      await deleteObject(ref(storage, file.fullPath));
       patchState(store, {
         missingDocs: store.missingDocs().filter(d => d.fullPath !== file.fullPath),
       });

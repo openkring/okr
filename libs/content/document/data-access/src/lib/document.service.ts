@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { FullMetadata, deleteObject, getDownloadURL, getMetadata, listAll, ref } from "firebase/storage";
+import type { FullMetadata } from 'firebase/storage';
 import { Observable, firstValueFrom, of } from 'rxjs';
 
 import { ENV, STORAGE, activeFirebaseApp } from '@okr/shared-config';
@@ -124,7 +124,9 @@ export class DocumentService {
    * @param document the DocumentModel to be permanently deleted.
    */
   public async hardDelete(document: DocumentModel): Promise<void> {
-    await deleteObject(ref(this.storage, document.fullPath));
+    const { deleteObject, ref } = await import('firebase/storage');
+    const storage = await this.storage();
+    await deleteObject(ref(storage, document.fullPath));
     await this.deleteRenderings(document);
     await this.firestoreService.deleteObject(DocumentCollection, document.okey, PFX + 'remove.conf');
   }
@@ -138,7 +140,9 @@ export class DocumentService {
   private async deleteRenderings(document: DocumentModel): Promise<void> {
     await Promise.all((document.renderings ?? []).map(async (rendering) => {
       try {
-        await deleteObject(ref(this.storage, rendering.fullPath));
+        const { deleteObject, ref } = await import('firebase/storage');
+        const storage = await this.storage();
+        await deleteObject(ref(storage, rendering.fullPath));
       } catch (ex) {
         error(undefined, `DocumentService.deleteRenderings: could not delete ${rendering.fullPath}: ${JSON.stringify(ex)}`);
       }
@@ -191,9 +195,11 @@ export class DocumentService {
   }
 
   public async listDocumentsFromStorageDirectory(modelType: string, key: string): Promise<DocumentModel[]> {
+    const { getMetadata, listAll, ref } = await import('firebase/storage');
+    const storage = await this.storage();
     const docs: DocumentModel[] = [];
     const path = getDocumentStoragePath(this.tenantId, modelType, key);
-    const _ref = ref(this.storage, path);
+    const _ref = ref(storage, path);
     try {
       const items = await listAll(_ref);
       await Promise.all(items.items.map(async (_item) => {
@@ -219,13 +225,15 @@ export class DocumentService {
    * @returns the DocumentModel
    */
   public async getDocumentFromFile(file: File, fullPath: string, options?: { skipDownloadUrl?: boolean }): Promise<DocumentModel> {
+    const { getDownloadURL, ref } = await import('firebase/storage');
+    const storage = await this.storage();
     const doc = new DocumentModel(this.tenantId);
     doc.fullPath = fullPath;
     doc.description = DEFAULT_NOTES;
     doc.type = DEFAULT_DOCUMENT_TYPE;
     doc.source = DEFAULT_DOCUMENT_SOURCE;
 
-    doc.url = options?.skipDownloadUrl ? '' : await getDownloadURL(ref(this.storage, fullPath));
+    doc.url = options?.skipDownloadUrl ? '' : await getDownloadURL(ref(storage, fullPath));
     doc.dateOfDocCreation = getTodayStr();
     doc.dateOfDocLastUpdate = getTodayStr();
     doc.mimeType = resolveMimeType(file.name, file.type);
@@ -237,12 +245,14 @@ export class DocumentService {
   }
 
   private async convertStorageMetadataToDocumentModel(metadata: FullMetadata): Promise<DocumentModel> {
+    const { getDownloadURL, ref } = await import('firebase/storage');
+    const storage = await this.storage();
     const doc = new DocumentModel(this.tenantId);
     doc.fullPath = metadata.fullPath;
     doc.description = DEFAULT_NOTES;
     doc.type = DEFAULT_DOCUMENT_TYPE;
     doc.source = DEFAULT_DOCUMENT_SOURCE;
-    doc.url = await getDownloadURL(ref(this.storage, metadata.fullPath));
+    doc.url = await getDownloadURL(ref(storage, metadata.fullPath));
     // doc.url = getImgixUrl(metadata.fullPath, undefined);
     doc.dateOfDocCreation = convertDateFormatToString(metadata.timeCreated.substring(0, 10), DateFormat.IsoDate, DateFormat.StoreDate);
     doc.dateOfDocLastUpdate = convertDateFormatToString(metadata.updated.substring(0, 10), DateFormat.IsoDate, DateFormat.StoreDate);
@@ -264,7 +274,9 @@ export class DocumentService {
    */
   public async doesDocumentExistInStorage(fullPath: string, isStrict = true): Promise<boolean> {
     try {
-      await getDownloadURL(ref(this.storage, fullPath));
+      const { getDownloadURL, ref } = await import('firebase/storage');
+      const storage = await this.storage();
+      await getDownloadURL(ref(storage, fullPath));
       return true;
     }
     catch {
@@ -281,7 +293,9 @@ export class DocumentService {
    * @returns the size of the document in bytes or undefined if the document does not exist
    */
   public async getSize(path: string): Promise<number | undefined>{
-    const _ref = ref(this.storage, path);
+    const { getMetadata, ref } = await import('firebase/storage');
+    const storage = await this.storage();
+    const _ref = ref(storage, path);
     try {
       const metadata = await getMetadata(_ref);
       console.log('DocumentService.getSize: metadata: ' + JSON.stringify(metadata));
@@ -300,7 +314,9 @@ export class DocumentService {
    * @param isRecursive 
    */
   public async calculateStorageConsumption(path: string, isRecursive = false): Promise<void> {
-    const _ref = ref(this.storage, path);
+    const { getMetadata, listAll, ref } = await import('firebase/storage');
+    const storage = await this.storage();
+    const _ref = ref(storage, path);
     let totalSize = 0;
     console.log('Calculating storage consumption for ' + path);
     try {
@@ -327,7 +343,9 @@ export class DocumentService {
    * @param path the full path of the document in the storage
    */
   public async getRefInfo(path: string): Promise<void> {
-    const _ref = ref(this.storage, path);
+    const { getMetadata, ref } = await import('firebase/storage');
+    const storage = await this.storage();
+    const _ref = ref(storage, path);
     console.log(_ref.fullPath + ': ');
     try {
       const metadata = await getMetadata(_ref);

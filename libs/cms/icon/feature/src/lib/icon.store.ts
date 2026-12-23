@@ -3,7 +3,6 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { ModalController } from '@ionic/angular';
 import { I18nService } from '@okr/shared-i18n';
-import { getMetadata, listAll, ref } from 'firebase/storage';
 
 import { FILE_SOURCE_PICKER, STORAGE } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
@@ -162,6 +161,8 @@ export const IconStore = signalStore(
       },
 
       async sync(): Promise<void> {
+        const { getMetadata, listAll, ref } = await import('firebase/storage');
+        const storage = await store.storage();
         const currentUser = store.currentUser();
 
         // Build a set of already-known icons to avoid duplicates
@@ -171,7 +172,7 @@ export const IconStore = signalStore(
 
         let created = 0;
         for (const iconSet of ICON_SETS) {
-          const dirRef = ref(store.storage, `logo/${iconSet}`);
+          const dirRef = ref(storage, `logo/${iconSet}`);
           const result = await listAll(dirRef);
           const svgItems = result.items.filter((item) => item.name.endsWith('.svg'));
 

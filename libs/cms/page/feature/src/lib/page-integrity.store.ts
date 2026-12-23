@@ -4,7 +4,7 @@ import { AlertController, ModalController, ToastController } from '@ionic/angula
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { Observable, firstValueFrom, forkJoin, from, of } from 'rxjs';
 import { Router } from '@angular/router';
-import { StorageReference, deleteObject, getDownloadURL, getMetadata, listAll, ref } from 'firebase/storage';
+import type { StorageReference } from 'firebase/storage';
 
 import { STORAGE } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
@@ -74,6 +74,7 @@ export const initialState: PageIntegrityState = {
 /** List all (non-recursive) file refs directly under a storage directory; [] if the dir does not exist. */
 async function listStorageImages(storage: import('firebase/storage').FirebaseStorage, dir: string): Promise<StorageReference[]> {
   try {
+    const { listAll, ref } = await import('firebase/storage');
     return (await listAll(ref(storage, dir))).items;
   } catch {
     return [];
@@ -437,6 +438,8 @@ export const PageIntegrityStore = signalStore(
       // For each section, list its uploaded images in storage (tenant/<tid>/section/<key>)
       // and report those for which no docs Firestore entry exists.
       async findSectionImagesWithMissingDoc(): Promise<void> {
+        const { getDownloadURL, getMetadata } = await import('firebase/storage');
+        const storage = await store.storage();
         const tenantId = store.appStore.env.tenantId;
         const [allDocs, sections] = await Promise.all([
           store.documentService.listOnce(),
@@ -448,7 +451,7 @@ export const PageIntegrityStore = signalStore(
         await Promise.all(sections.map(async (section) => {
           if (!section.okey) return;
           const dir = `tenant/${tenantId}/section/${section.okey}`;
-          const items = await listStorageImages(store.storage, dir);
+          const items = await listStorageImages(storage, dir);
           await Promise.all(items
             .filter(item => !existingPaths.has(item.fullPath))
             .map(async (item) => {
@@ -497,9 +500,11 @@ export const PageIntegrityStore = signalStore(
       },
 
       async deleteImage(image: SectionImageRef): Promise<void> {
+        const { deleteObject, ref } = await import('firebase/storage');
+        const storage = await store.storage();
         const ok = await confirm(store.alertController, store.i18n.content_image_delete_confirm(), store.i18n.ok(), store.i18n.cancel(), true);
         if (!ok) return;
-        await deleteObject(ref(store.storage, image.fullPath));
+        await deleteObject(ref(storage, image.fullPath));
         patchState(store, { sectionImagesMissingDoc: store.sectionImagesMissingDoc().filter(r => r.fullPath !== image.fullPath) });
       },
 

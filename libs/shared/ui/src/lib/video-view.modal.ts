@@ -1,6 +1,5 @@
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonIcon, IonSpinner, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
-import { getDownloadURL, ref } from 'firebase/storage';
 import { captureException } from '@sentry/angular';
 
 import { STORAGE } from '@okr/shared-config';
@@ -109,7 +108,9 @@ export class VideoViewModal implements OnInit {
   public async ngOnInit(): Promise<void> {
     if (this.playUrlInput()) { this.playUrl.set(this.playUrlInput()); return; }
     try {
-      this.playUrl.set(await getDownloadURL(ref(this.storage, this.storagePath())));
+      const { getDownloadURL, ref } = await import('firebase/storage');
+      const storage = await this.storage();
+      this.playUrl.set(await getDownloadURL(ref(storage, this.storagePath())));
     } catch (ex) {
       this.loadError.set(true);
       captureException(ex, {

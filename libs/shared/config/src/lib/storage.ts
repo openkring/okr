@@ -2,15 +2,24 @@ import { activeFirebaseApp } from './firebase-app';
 import { Inject, InjectionToken } from "@angular/core";
 import { OkrEnvironment, ENV } from "./env";
 import { getAuth } from "firebase/auth";
-import { connectStorageEmulator, FirebaseStorage, getStorage, ref, uploadBytesResumable, UploadTask } from "firebase/storage";
+// Type-only: `firebase/storage` registers itself on import (a module side effect), so ANY value
+// import of it on the boot path keeps the whole SDK (~11 KB gzip) in the dashboard closure. The SDK
+// is loaded on first use instead, through getBkStorage() / uploadToFirebaseStorage() below.
+import type { FirebaseStorage, UploadTask } from "firebase/storage";
 
 export const STORAGE_EMULATOR_PORT = 9199;
 
-export const STORAGE = new InjectionToken('Firebase storage', {
+/** Resolves the FirebaseStorage instance of a bucket, loading the Storage SDK on first use. */
+export type StorageLoader = (bucket?: StorageBucket) => Promise<FirebaseStorage>;
+
+/**
+ * Lazy Firebase Storage: inject it and call it — `ref(await this.storage(), path)`.
+ * The value functions (ref, getDownloadURL, …) come from `await import('firebase/storage')` in
+ * modules that load at boot; a module that is lazy-loaded itself may import them statically.
+ */
+export const STORAGE = new InjectionToken<StorageLoader>('Firebase storage', {
   providedIn: 'root',
-  factory: () => {
-      return getBkStorage();
-  } 
+  factory: () => getBkStorage,
 });
 
 export type StorageBucket = 'default' | 'private';
@@ -21,13 +30,19 @@ const BUCKET_URLS: Record<StorageBucket, string> = {
 };
 export const PRIVATE_BUCKET_URL = BUCKET_URLS.private;
 
-export function uploadToFirebaseStorage(path: string, file: File, bucket: StorageBucket = 'default'): UploadTask {
-  const _storage = getBkStorage(bucket);
+/**
+ * Start an upload. Returns the task wrapped in an object: an UploadTask is a thenable, so an async
+ * function returning it bare would make `await` wait for the whole upload instead of handing out the
+ * task (progress, cancel). `const { task } = await uploadToFirebaseStorage(…)`; `await task` for the snapshot.
+ */
+export async function uploadToFirebaseStorage(path: string, file: File, bucket: StorageBucket = 'default'): Promise<{ task: UploadTask }> {
+  const { ref, uploadBytesResumable } = await import('firebase/storage');
+  const _storage = await getBkStorage(bucket);
   const _ref = ref(_storage, path);
   const uploadedBy = currentAuthUid();
   // who uploaded the file (Firebase Auth uid = users/{uid}), shown in the image detail view;
   // the content type is still taken from the file when the metadata does not name one
-  return uploadBytesResumable(_ref, file, uploadedBy ? { customMetadata: { [UPLOADED_BY_METADATA_KEY]: uploadedBy } } : undefined);
+  return { task: uploadBytesResumable(_ref, file, uploadedBy ? { customMetadata: { [UPLOADED_BY_METADATA_KEY]: uploadedBy } } : undefined) };
 }
 
 /** Storage custom metadata key holding the Firebase Auth uid of the uploader (set since 2026-11-27). */
@@ -45,8 +60,9 @@ function currentAuthUid(): string | undefined {
 // you need to grant access to the bucket for the app you are using with gsutil tool
 // gsutil -m acl ch -r -u service-<project number>@gcp-sa-firebasestorage.iam.gserviceaccount.com gs://bkaiser-org.appspot.com
 // see: https://firebase.google.com/docs/storage/web/start?_gl=1*1mibu5l*_up*MQ..*_ga*OTYxNzQxOTMxLjE3MjU1MjMzNTQ.*_ga_CW55HF8NVT*MTcyNTUyMzM1NC4xLjAuMTcyNTUyMzM1NC4wLjAuMA..
-export function getBkStorage(bucket: StorageBucket = 'default'): FirebaseStorage {
+export async function getBkStorage(bucket: StorageBucket = 'default'): Promise<FirebaseStorage> {
   try {
+    const { connectStorageEmulator, getStorage } = await import('firebase/storage');
     const _firebaseApp = activeFirebaseApp();
     const _storage = getStorage(_firebaseApp, BUCKET_URLS[bucket]);
   

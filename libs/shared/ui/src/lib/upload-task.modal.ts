@@ -3,7 +3,7 @@ import { Component, ElementRef, OnInit, afterNextRender, computed, inject, input
 import {
   IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonProgressBar, ModalController
 } from '@ionic/angular';
-import { UploadTask, getDownloadURL } from 'firebase/storage';
+import type { UploadTask } from 'firebase/storage';
 
 import { captureMessage } from '@sentry/angular';
 
@@ -200,7 +200,20 @@ export class UploadTaskModal implements OnInit {
 
   private startUpload(entry: UploadEntry, index: number, attempt: number): void {
     if (this.dismissed) return; // closed while a retry was re-attesting
-    const task = uploadToFirebaseStorage(entry.fullPath, entry.file, entry.bucket);
+    // the Storage SDK loads on the first upload (it is not in the boot bundle)
+    uploadToFirebaseStorage(entry.fullPath, entry.file, entry.bucket).then(
+      ({ task }) => this.watchUpload(task, entry, index, attempt),
+      (ex: unknown) => {
+        if (this.dismissed) return;
+        this.report('upload', entry, ex, attempt, false);
+        this.setState(index, { state: 'error', reason: uploadErrorReason(describeUploadError(ex).code) });
+        this.markCompleted();
+      },
+    );
+  }
+
+  private watchUpload(task: UploadTask, entry: UploadEntry, index: number, attempt: number): void {
+    if (this.dismissed) { task.cancel(); return; }
     this.setState(index, { task, state: 'running', percentage: 0, bytesTransferred: 0, reason: undefined });
 
     task.on(
@@ -232,7 +245,7 @@ export class UploadTaskModal implements OnInit {
         // No client read on the private bucket — the path is the success signal (spec 1.82 §4).
         const urlPromise: Promise<string> = entry.bucket === 'private'
           ? Promise.resolve(entry.fullPath)
-          : getDownloadURL(task.snapshot.ref);
+          : import('firebase/storage').then(({ getDownloadURL }) => getDownloadURL(task.snapshot.ref));
         urlPromise
           .then((url) => {
             this.downloadUrls[index] = url;

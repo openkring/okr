@@ -26,7 +26,7 @@ function setup(opts: { result?: FileSourceResult; multiple: boolean; journal?: S
   const actionSheetController = { create: vi.fn(async (_options: { buttons: { data?: { action?: string } }[] }) => sheet) };
   const providers: unknown[] = [
     { provide: ENV, useValue: { tenantId: 't', services: { imgixBaseUrl: 'https://imgix' } } },
-    { provide: STORAGE, useValue: {} },
+    { provide: STORAGE, useValue: async () => ({}) },
     { provide: IMAGE_REF_RESOLVER, useValue: opts.resolve ? { resolve: opts.resolve } : null },
     { provide: UploadService, useValue: uploadService },
     { provide: ModalController, useValue: modalController },

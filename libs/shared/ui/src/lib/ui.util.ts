@@ -1,6 +1,5 @@
 import { Browser } from "@capacitor/browser";
 import { ModalController } from "@ionic/angular";
-import { getDownloadURL, getMetadata, getStorage, ref, updateMetadata } from "firebase/storage";
 
 import { Dimensions, ImageConfig, ImageStyle, UserModel } from "@okr/shared-models";
 import { DateFormat, debugMessage, getTodayStr, warn } from "@okr/shared-util-core";
@@ -157,6 +156,7 @@ export async function selectDate(modalController: ModalController, isoDate?: str
  * @param currentUser the current user (used for logging)
  */
 export async function updateImageDimensions(path: string, currentUser?: UserModel): Promise<Dimensions | undefined> {
+  const { getDownloadURL, getStorage, ref } = await import('firebase/storage');
   const imageRef = ref(getStorage(activeFirebaseApp()), path);
   const url = await getDownloadURL(imageRef);
   const dimensions = await calculateDimensions(url, currentUser);
@@ -176,6 +176,7 @@ export async function updateImageDimensionsMetadata(path: string, dimensions?: D
     return;
   }
   try {
+    const { getStorage, ref, updateMetadata } = await import('firebase/storage');
     const imageRef = ref(getStorage(activeFirebaseApp()), path);
     await updateMetadata(imageRef, {
       customMetadata: {
@@ -219,6 +220,7 @@ export async function calculateDimensions(url: string, currentUser?: UserModel):
  * @returns the dimensions of the image (width, height in pixels)
  */
 export async function getImageDimensionsFromMetadata(path: string): Promise<Dimensions | undefined> {
+  const { getMetadata, getStorage, ref } = await import('firebase/storage');
   let dimensions: Dimensions | undefined = undefined;
   const imageRef = ref(getStorage(activeFirebaseApp()), path);
   const metadata = await getMetadata(imageRef);

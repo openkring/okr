@@ -7,7 +7,6 @@ import {
   ItemReorderEventDetail, ModalController, ToastController
 } from '@ionic/angular';
 
-import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 
 import { ENV, FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, resolveImageUrl, STORAGE } from '@okr/shared-config';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
@@ -218,7 +217,10 @@ export class ImagesConfiguration {
       const path = toStoragePath(this.images()[0]?.url ?? '', this.imgixBaseUrl);
       return path ? { path } : undefined;
     },
-    loader: async ({ params }) => getMetadata(ref(this.storage, params.path)),
+    loader: async ({ params }) => {
+      const { getMetadata, ref } = await import('firebase/storage');
+      return getMetadata(ref(await this.storage(), params.path));
+    },
   });
   protected readonly fileInfo = computed(() => {
     // a person, logo or icon has no file of its own: its name stands there
@@ -467,9 +469,11 @@ export class ImagesConfiguration {
   }
 
   protected async downloadImage(img: ImageConfig): Promise<void> {
+    const { getDownloadURL, ref } = await import('firebase/storage');
+    const storage = await this.storage();
     if (!this.isStored(img)) return;
     // img.url is normally a relative storage path; resolve it to a download URL.
-    const url = img.url.startsWith('http') ? img.url : await getDownloadURL(ref(this.storage, img.url));
+    const url = img.url.startsWith('http') ? img.url : await getDownloadURL(ref(storage, img.url));
     await downloadToBrowser(this.toastController, url);
   }
 

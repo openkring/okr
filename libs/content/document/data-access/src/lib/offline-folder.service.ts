@@ -1,7 +1,6 @@
 import { Injectable, Signal, computed, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { Auth, User } from 'firebase/auth';
-import { getDownloadURL, ref } from 'firebase/storage';
 import { authState } from 'rxfire/auth';
 import { Observable } from 'rxjs';
 
@@ -481,8 +480,9 @@ export class OfflineFolderService {
   }
 
   /** Always the Storage URL of the target path: `doc.url` is editor-written and may point at any host. */
-  private downloadUrl(path: string): Promise<string> {
-    return getDownloadURL(ref(this.storage, path));
+  private async downloadUrl(path: string): Promise<string> {
+    const { getDownloadURL, ref } = await import('firebase/storage');
+    return getDownloadURL(ref(await this.storage(), path));
   }
 
   private async fileExists(area: string, file: string): Promise<boolean> {

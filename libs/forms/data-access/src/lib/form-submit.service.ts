@@ -198,7 +198,7 @@ export class FormSubmitService {
       if (opts.encryptFileUpload && def.encryptionSalt && password) {
         const encrypted = await encryptFile(file, password, def.encryptionSalt);
         const encBlob = new File([encrypted.ciphertext], file.name + '.enc', { type: 'application/octet-stream' });
-        const url = await this.upload(uploadToFirebaseStorage(path + '.enc', encBlob), getDownloadURL);
+        const url = await this.upload((await uploadToFirebaseStorage(path + '.enc', encBlob)).task, getDownloadURL);
         return {
           encryptedName: btoa(file.name),
           ivBase64: btoa(String.fromCharCode(...encrypted.iv)),
@@ -208,7 +208,7 @@ export class FormSubmitService {
           storageUrl: url,
         };
       }
-      const url = await this.upload(uploadToFirebaseStorage(path, file), getDownloadURL);
+      const url = await this.upload((await uploadToFirebaseStorage(path, file)).task, getDownloadURL);
       return { name: file.name, mimeType: file.type, sizeBytes: file.size, storageUrl: url };
     };
 

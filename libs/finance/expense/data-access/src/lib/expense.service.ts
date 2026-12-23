@@ -1,7 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { getDownloadURL, getMetadata, listAll, ref } from 'firebase/storage';
 
 import { ENV, STORAGE, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
@@ -144,7 +143,9 @@ export class ExpenseService {
     if (!expenseKey) return [];
     const dir = `tenant/${this.env.tenantId}/ocr/expense/${expenseKey}`;
     try {
-      const listing = await listAll(ref(this.storage, dir));
+      const { getDownloadURL, getMetadata, listAll, ref } = await import('firebase/storage');
+      const storage = await this.storage();
+      const listing = await listAll(ref(storage, dir));
       return await Promise.all(
         listing.items.map(async item => {
           const [url, metadata] = await Promise.all([getDownloadURL(item), getMetadata(item)]);

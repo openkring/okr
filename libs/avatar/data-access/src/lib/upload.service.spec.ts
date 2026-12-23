@@ -13,7 +13,7 @@ vi.mock('@okr/shared-config', () => ({
   ENV: 'ENV',
   attestAppCheck,
   isAttested: () => true,
-  getBkStorage: () => 'storage',
+  getBkStorage: async () => 'storage',
   uploadToFirebaseStorage,
 }));
 vi.mock('firebase/storage', () => ({
@@ -32,7 +32,7 @@ import { UploadService } from './upload.service';
 
 describe('UploadService quiet paths', () => {
   it('uploadFilesQuietly attests, uploads each file and returns the download URLs in order', async () => {
-    uploadToFirebaseStorage.mockImplementation(async (path: string) => ({ ref: path }));
+    uploadToFirebaseStorage.mockImplementation(async (path: string) => ({ task: Promise.resolve({ ref: path }) }));
     const service = new UploadService();
     const file = (n: string) => new File(['x'], n, { type: 'text/plain' });
     const urls = await service.uploadFilesQuietly([{ file: file('a.txt'), fullPath: 'p/a.txt' }, { file: file('b.txt'), fullPath: 'p/b.txt' }]);
@@ -44,7 +44,7 @@ describe('UploadService quiet paths', () => {
   it('uploadFilesQuietly rejects when one upload fails', async () => {
     uploadToFirebaseStorage.mockImplementation(async (path: string) => {
       if (path === 'p/b.txt') throw new Error('storage/unauthorized');
-      return { ref: path };
+      return { task: Promise.resolve({ ref: path }) };
     });
     const service = new UploadService();
     const file = new File(['x'], 'a.txt');
@@ -57,7 +57,7 @@ describe('UploadService quiet paths', () => {
       if (path === 'p/fast-fail') throw new Error('storage/unauthorized');
       await new Promise((r) => setTimeout(r, 20));
       slowDone = true;
-      return { ref: path };
+      return { task: Promise.resolve({ ref: path }) };
     });
     const service = new UploadService();
     const file = new File(['x'], 'a.txt');

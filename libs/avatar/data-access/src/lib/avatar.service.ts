@@ -1,7 +1,6 @@
 import { computed, effect, inject, Injectable, Injector, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { map, Observable, of, switchMap, take } from 'rxjs';
-import { listAll, ref } from 'firebase/storage';
 
 import { ENV, STORAGE } from '@okr/shared-config';
 import { THUMBNAIL_SIZE } from '@okr/shared-constants';
@@ -205,7 +204,8 @@ export class AvatarService {
   public async listAvatarChoices(key: string): Promise<string[]> {
     let paths: string[] = [];
     try {
-      const result = await listAll(ref(this.storage, avatarStorageDir(this.env.tenantId, key)));
+      const { listAll, ref } = await import('firebase/storage');
+      const result = await listAll(ref(await this.storage(), avatarStorageDir(this.env.tenantId, key)));
       paths = result.items.map(item => item.fullPath);
     } catch (ex) {
       warn(`AvatarService.listAvatarChoices -> cannot list the pictures of ${key}: ${ex}`);

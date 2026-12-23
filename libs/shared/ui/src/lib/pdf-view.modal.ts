@@ -2,7 +2,6 @@ import { Component, effect, inject, input, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Browser } from '@capacitor/browser';
 import { IonButton, IonContent, IonIcon, IonNote, IonSpinner, ModalController, ToastController } from '@ionic/angular';
-import { getMetadata, ref } from 'firebase/storage';
 import type { SafeResourceUrl } from '@angular/platform-browser';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -88,7 +87,9 @@ export class PdfViewModal {
     let isPdf = false;
     if (isOwnStorageUrl(url, this.bucket)) {
       try {
-        const meta = await getMetadata(ref(this.storage, url));
+        const { getMetadata, ref } = await import('firebase/storage');
+        const storage = await this.storage();
+        const meta = await getMetadata(ref(storage, url));
         isPdf = (meta.contentType ?? '').split(';')[0].trim().toLowerCase() === 'application/pdf';
       } catch {
         isPdf = false; // unreadable metadata: never frame

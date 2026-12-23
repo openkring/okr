@@ -1,5 +1,4 @@
 import { inject, Injectable } from '@angular/core';
-import { getDownloadURL, ref } from 'firebase/storage';
 
 import { STORAGE } from '@okr/shared-config';
 import { PlaceCredit, wikimediaQid } from '@okr/location-util';
@@ -27,7 +26,8 @@ export class PlaceCreditsService {
   private load(): Promise<Record<string, PlaceCredit>> {
     this.credits ??= (async () => {
       try {
-        const url = await getDownloadURL(ref(this.storage, CREDITS_PATH));
+        const { getDownloadURL, ref } = await import('firebase/storage');
+        const url = await getDownloadURL(ref(await this.storage(), CREDITS_PATH));
         const response = await fetch(url);
         if (!response.ok) return {};
         const json: unknown = await response.json();

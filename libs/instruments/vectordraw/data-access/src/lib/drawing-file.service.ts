@@ -1,6 +1,5 @@
 import { Injectable, inject } from '@angular/core';
 import { doc } from 'firebase/firestore';
-import { getBytes, ref } from 'firebase/storage';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { buildDocumentModel, getDocumentIndex } from '@okr/content-document-util';
@@ -209,6 +208,7 @@ export class DrawingFileService {
    * stay as they are. Rejects with `DRAWING_IMAGES_TOO_LARGE` past a `DrawingInlineBudget` cap (pictures, bytes, length counted per occurrence).
    */
   public async inlinePictures(svg: string, pictures: Record<string, string> = {}): Promise<string> {
+    const { getBytes, ref } = await import('firebase/storage');
     const tenantId = this.env.tenantId;
     const bucket = activeFirebaseApp().options.storageBucket;
     const refs = findDrawingImageRefs(svg, tenantId, { bases: [this.env.services.imgixBaseUrl], buckets: bucket ? [bucket] : [] });
@@ -225,7 +225,7 @@ export class DrawingFileService {
         byteLength = Math.floor((known.length - known.indexOf(',') - 1) * 3 / 4);
       } else {
         // at most one byte beyond the budget is read (the SDK cuts the download there): enough to know it is too much
-        const bytes = new Uint8Array(await getBytes(ref(getBkStorage(), picture.path), budget.remainingBytes() + 1));
+        const bytes = new Uint8Array(await getBytes(ref(await getBkStorage(), picture.path), budget.remainingBytes() + 1));
         dataUrl = `data:${picture.mimeType};base64,${bytesToBase64(bytes)}`;
         byteLength = bytes.length;
       }

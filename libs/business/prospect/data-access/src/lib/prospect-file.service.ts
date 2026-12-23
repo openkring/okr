@@ -1,7 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { getAuth } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
-import { deleteObject, getBlob, ref } from 'firebase/storage';
 
 import { activeFirebaseApp, ENV, getBkStorage, uploadToFirebaseStorage } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
@@ -35,6 +34,7 @@ export class ProspectFileService {
 
   /** Uploads the bytes to the private bucket, then writes the metadata. A failed metadata write removes the bytes again. */
   public async upload(prospect: ProspectModel, file: File, tag = ''): Promise<ProspectFileModel> {
+    const { deleteObject, ref } = await import('firebase/storage');
     const key = crypto.randomUUID();
     // the app tenant, not tenants[0]: the storage rules check the caller as an admin of THIS tenant
     const tenantId = this.env.tenantId;
@@ -42,7 +42,7 @@ export class ProspectFileService {
       throw new Error(`ProspectFileService.upload: tenant ${tenantId} is not a tenant of prospect ${prospect.okey}`);
     }
     const storagePath = prospectFilePath(tenantId, prospect.okey, key, file.name);
-    await uploadToFirebaseStorage(storagePath, file, 'private');
+    await (await uploadToFirebaseStorage(storagePath, file, 'private')).task;
 
     const model = new ProspectFileModel(tenantId);
     model.tenants = [...prospect.tenants];
@@ -58,7 +58,7 @@ export class ProspectFileService {
     try {
       await setDoc(doc(this.firestoreService.firestore, this.filesPath(prospect.okey), key), data);
     } catch (e) {
-      await deleteObject(ref(getBkStorage('private'), storagePath)).catch(() => undefined);
+      await deleteObject(ref(await getBkStorage('private'), storagePath)).catch(() => undefined);
       throw e;
     }
     return { ...model, okey: key };
@@ -68,11 +68,12 @@ export class ProspectFileService {
    * The object of a file — only when `storagePath` is where this file must be (the document is not trusted:
    * a forged path would make a delete or read hit another object).
    */
-  private objectRef(prospect: ProspectModel, file: ProspectFileModel) {
+  private async objectRef(prospect: ProspectModel, file: ProspectFileModel) {
     if (!isProspectFilePath(file.storagePath, prospect.tenants, prospect.okey, file.okey)) {
       throw new Error(`ProspectFileService: storagePath of file ${file.okey} is not under prospect ${prospect.okey}`);
     }
-    return ref(getBkStorage('private'), file.storagePath);
+    const { ref } = await import('firebase/storage');
+    return ref(await getBkStorage('private'), file.storagePath);
   }
 
   /**
@@ -80,7 +81,8 @@ export class ProspectFileService {
    * storage rules for good, a blob read is checked by the rules every time.
    */
   public async download(prospect: ProspectModel, file: ProspectFileModel): Promise<void> {
-    const blob = await getBlob(this.objectRef(prospect, file));
+    const { getBlob } = await import('firebase/storage');
+    const blob = await getBlob(await this.objectRef(prospect, file));
     const url = URL.createObjectURL(blob);
     try {
       await downloadFile(url, file.name);
@@ -91,7 +93,8 @@ export class ProspectFileService {
 
   /** Removes the bytes and the metadata. A missing object is not an error (the metadata still goes). */
   public async delete(prospect: ProspectModel, file: ProspectFileModel): Promise<void> {
-    await deleteObject(this.objectRef(prospect, file)).catch((e: { code?: string }) => {
+    const { deleteObject } = await import('firebase/storage');
+    await deleteObject(await this.objectRef(prospect, file)).catch((e: { code?: string }) => {
       if (e?.code !== 'storage/object-not-found') throw e;
     });
     await deleteDoc(doc(this.firestoreService.firestore, this.filesPath(prospect.okey), file.okey));

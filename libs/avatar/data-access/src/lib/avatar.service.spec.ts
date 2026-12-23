@@ -48,7 +48,7 @@ describe('AvatarService writes (1.212)', () => {
         { provide: FirestoreService, useValue: firestore },
         { provide: UploadService, useValue: {} },
         { provide: ENV, useValue: { get tenantId() { return tenantId; }, services: { imgixBaseUrl: 'https://img.test' } } },
-        { provide: STORAGE, useValue: {} },
+        { provide: STORAGE, useValue: async () => ({}) },
         { provide: APP_STORE_MIN, useValue: {} },
       ],
     });

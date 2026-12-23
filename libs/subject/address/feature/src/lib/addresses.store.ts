@@ -5,7 +5,6 @@ import { ModalController, Platform, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { map, of } from 'rxjs';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { getDownloadURL, ref } from 'firebase/storage';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { FILE_SOURCE_PICKER, STORAGE, activeFirebaseApp } from '@okr/shared-config';
@@ -423,6 +422,8 @@ export const AddressStore = signalStore(
        * Debtor = defaultOrg when parent != defaultOrg, else currentPerson.
        */
       async generateQrEzs(address: AddressModel): Promise<void> {
+        const { getDownloadURL, ref } = await import('firebase/storage');
+        const storage = await store.storage();
         const tenantId = store.tenantId();
         const [parentModelType, parentKey] = getModelAndKey(address.parentKey);
 
@@ -498,7 +499,7 @@ export const AddressStore = signalStore(
         const { storagePath } = result.data;
 
         // Get download URL via client SDK
-        const url = await getDownloadURL(ref(store.storage, storagePath));
+        const url = await getDownloadURL(ref(storage, storagePath));
 
         // Ensure 'ezs' folder exists, then link document to it
         const ezsKey = 'ezs';

@@ -6,7 +6,7 @@ import { Share } from '@capacitor/share';
 import { ToastController } from '@ionic/angular/lazy';
 import { captureException } from '@sentry/angular';
 import { saveAs } from 'file-saver';
-import { FirebaseStorage, deleteObject, getDownloadURL, ref } from "firebase/storage";
+import type { FirebaseStorage } from 'firebase/storage';
 
 import { auditExport, DateFormat, type ExportAudit, getTodayStr, toStoragePath } from '@okr/shared-util-core';
 
@@ -369,6 +369,7 @@ export function downloadFileAndStore(file: File) {
  */
   export async function downloadFileFromStorage(toastController: ToastController, storage: FirebaseStorage, path: string, imgixBaseUrl?: string): Promise<string> {
     try {
+      const { getDownloadURL, ref } = await import('firebase/storage');
       const storagePath = toStoragePath(path, imgixBaseUrl);
       if (!storagePath) throw new Error('not a storage path');
       return await getDownloadURL(ref(storage, storagePath));
@@ -384,6 +385,7 @@ export function downloadFileAndStore(file: File) {
    */
   export async function deleteFileFromStorage(toastController: ToastController, storage: FirebaseStorage, path: string, imgixBaseUrl?: string): Promise<void> {
     try {
+      const { deleteObject, ref } = await import('firebase/storage');
       const storagePath = toStoragePath(path, imgixBaseUrl);
       if (!storagePath) throw new Error('not a storage path');
       await deleteObject(ref(storage, storagePath));

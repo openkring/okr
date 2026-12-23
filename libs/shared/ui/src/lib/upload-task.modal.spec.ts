@@ -32,7 +32,7 @@ vi.mock('@okr/shared-config', () => ({
       succeed: () => done(),
     };
     tasks.push(task);
-    return task;
+    return Promise.resolve({ task });
   }),
 }));
 vi.mock('@sentry/angular', () => ({ captureMessage: vi.fn() }));
@@ -46,7 +46,7 @@ const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const file = (name: string, size: number) => ({ name, size, type: 'image/jpeg' }) as File;
 
-function setup(count: number) {
+async function setup(count: number) {
   tasks.length = 0;
   const dismiss = vi.fn(async () => true);
   TestBed.configureTestingModule({
@@ -69,6 +69,7 @@ function setup(count: number) {
   }) as UploadEntry);
   Object.assign(cmp, { uploads: signal(uploads), title: signal('Upload') });
   cmp.ngOnInit();
+  await flush(); // the Storage SDK and each upload task arrive asynchronously
   const api = cmp as unknown as {
     overall(): number; failed(): number[]; showOverall(): boolean;
     reasonLabel(index: number): string;
@@ -80,7 +81,7 @@ describe('UploadTaskModal', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
   it('dismisses once with all urls when every file succeeds', async () => {
-    const { dismiss } = setup(3);
+    const { dismiss } = await setup(3);
     tasks.forEach((t) => t.succeed());
     await flush();
     expect(dismiss).toHaveBeenCalledTimes(1);
@@ -88,7 +89,7 @@ describe('UploadTaskModal', () => {
   });
 
   it('stays open on a failure, shows the reason, and continueWithout hands back the rest', async () => {
-    const { cmp, api, dismiss } = setup(3);
+    const { cmp, api, dismiss } = await setup(3);
     tasks[0].succeed();
     tasks[1].fail('storage/quota-exceeded'); // not retryable: fails at once
     tasks[2].succeed();
@@ -103,7 +104,7 @@ describe('UploadTaskModal', () => {
   });
 
   it('retryOne restarts only the failed file and dismisses after its success', async () => {
-    const { cmp, dismiss } = setup(3);
+    const { cmp, dismiss } = await setup(3);
     tasks[0].succeed();
     tasks[1].fail('storage/quota-exceeded');
     tasks[2].succeed();
@@ -120,7 +121,7 @@ describe('UploadTaskModal', () => {
   });
 
   it('cancel stops the running task, keeps finished files and ignores a late error', async () => {
-    const { cmp, dismiss } = setup(3);
+    const { cmp, dismiss } = await setup(3);
     tasks[0].succeed();
     tasks[1].succeed();
     tasks[2].progress(50, 300);
@@ -140,7 +141,7 @@ describe('UploadTaskModal', () => {
   });
 
   it('a backdrop / Escape / back dismissal runs the cancel path and closes once with the finished urls', async () => {
-    const { cmp, dismiss } = setup(2);
+    const { cmp, dismiss } = await setup(2);
     tasks[0].succeed();
     tasks[1].progress(10, 200);
     await flush();
@@ -156,8 +157,8 @@ describe('UploadTaskModal', () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
-  it('overall is the byte sum ratio and is hidden for a single file', () => {
-    const many = setup(3);
+  it('overall is the byte sum ratio and is hidden for a single file', async () => {
+    const many = await setup(3);
     tasks[0].progress(100, 100);
     tasks[1].progress(50, 200);
     tasks[2].progress(0, 300);
@@ -165,7 +166,7 @@ describe('UploadTaskModal', () => {
     expect(many.api.showOverall()).toBe(true);
 
     TestBed.resetTestingModule();
-    const one = setup(1);
+    const one = await setup(1);
     tasks[0].progress(10, 100);
     expect(one.api.overall()).toBeCloseTo(0.1);
     expect(one.api.showOverall()).toBe(false);

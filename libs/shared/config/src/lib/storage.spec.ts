@@ -37,7 +37,7 @@ describe('uploadToFirebaseStorage', () => {
     const { uploadToFirebaseStorage } = await import('./storage');
     const path = 'test/path';
     const file = new File(['test'], 'test.txt');
-    uploadToFirebaseStorage(path, file);
+    await uploadToFirebaseStorage(path, file);
 
     // Get mocks from the mocked module
     const storageModule = await import('firebase/storage');

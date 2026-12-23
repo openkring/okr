@@ -151,7 +151,7 @@ describe('OfflineFolderService', () => {
     const injector = Injector.create({
       providers: [
         { provide: ENV, useValue: { tenantId: 'scs' } },
-        { provide: STORAGE, useValue: {} },
+        { provide: STORAGE, useValue: async () => ({}) },
         { provide: AUTH, useValue: {} },
         { provide: FirestoreService, useValue: firestore },
         { provide: OFFLINE_FILE_STORE, useValue: fake },
