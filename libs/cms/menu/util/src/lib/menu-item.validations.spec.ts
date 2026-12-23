@@ -6,13 +6,12 @@ import { MenuItemModel } from '@okr/shared-models';
 import { menuItemValidations as suite } from './menu-item.validations';
 
 /**
- * The main bundle is the authority for validation messages: `okr-error-note` resolves a
- * Vest message as `validation.<message>` (and only an '@'-prefixed one as a top-level key,
- * which is why '@menuDataProperty' & co. used to render nothing). Since spec 1.179 every
- * app ships the one shared main bundle from `libs/shared/i18n/src/root`.
+ * The shared validation scope is the authority for validation messages: `okr-error-note` resolves
+ * a bare Vest message as `@shared/util-core.validation.<message>` (SHARED_VALIDATION_PFX). The
+ * texts left the main bundle for that lazy scope, `libs/shared/util-core/src/i18n`.
  */
 const validation = JSON.parse(
-  readFileSync('libs/shared/i18n/src/root/de.json', 'utf8'),
+  readFileSync('libs/shared/util-core/src/i18n/de.json', 'utf8'),
 ).validation as Record<string, string>;
 
 function menuItem(overrides: Partial<MenuItemModel> = {}): MenuItemModel {
@@ -30,7 +29,7 @@ function menuItemValidations(model: MenuItemModel, childActions: Record<string, 
 }
 
 describe('menuItemValidations messages', () => {
-  it('resolves every failure message against validation.* in the main bundle', () => {
+  it('resolves every failure message against the shared validation scope', () => {
     // A `sub` item without menuItems fails 'menuSubMenuItemsMissing'; a non-array
     // menuItems fails 'menuItemsType'; a navigate item with entries fails
     // 'menuItemsEmptySubMenu'; data holding a non-BaseType (a string/number/boolean IS
@@ -61,7 +60,7 @@ describe('menuItemValidations messages', () => {
     expect(messages.length).toBeGreaterThan(0);
     for (const message of messages) {
       expect(message.startsWith('@'), `'${message}' must not be '@'-prefixed`).toBe(false);
-      expect(validation[message], `validation.${message} is missing from the main bundle`).toBeTypeOf('string');
+      expect(validation[message], `validation.${message} is missing from the shared validation scope`).toBeTypeOf('string');
     }
   });
 });
