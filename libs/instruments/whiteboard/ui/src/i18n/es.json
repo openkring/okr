@@ -22,7 +22,7 @@
   },
   "useRoles": {
     "label": "Derechos propios para esta pizarra",
-    "helper": "Sin derechos propios, solo la persona que la creó y los responsables de contenido pueden verla y modificarla."
+    "helper": "Sin derechos propios, solo la persona que la creó y los responsables de contenido pueden verla y modificarla. El ajuste de visibilidad puede mostrarla además a otras personas."
   },
   "roleNeeded": {
     "label": "¿Quién puede ver la pizarra?"

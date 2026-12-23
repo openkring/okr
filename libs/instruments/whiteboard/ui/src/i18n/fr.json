@@ -22,7 +22,7 @@
   },
   "useRoles": {
     "label": "Droits propres pour ce tableau blanc",
-    "helper": "Sans droits propres, seuls la personne qui l'a créé et les responsables du contenu peuvent le voir et le modifier."
+    "helper": "Sans droits propres, seuls la personne qui l'a créé et les responsables du contenu peuvent le voir et le modifier. Le réglage de visibilité peut en plus le montrer à d'autres personnes."
   },
   "roleNeeded": {
     "label": "Qui peut voir le tableau blanc ?"

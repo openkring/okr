@@ -22,7 +22,7 @@
   },
   "useRoles": {
     "label": "Eigene Rechte für dieses Whiteboard",
-    "helper": "Ohne eigene Rechte sehen und ändern es nur die Person, die es erstellt hat, und die Verantwortlichen für Inhalte."
+    "helper": "Ohne eigene Rechte sehen und ändern es nur die Person, die es erstellt hat, und die Verantwortlichen für Inhalte. Die Einstellung zur Sichtbarkeit kann es zusätzlich weiteren Personen zeigen."
   },
   "roleNeeded": {
     "label": "Wer darf das Whiteboard ansehen?"

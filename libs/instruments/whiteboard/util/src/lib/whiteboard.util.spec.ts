@@ -20,6 +20,7 @@ import {
   createLabel,
   createSticker,
   createWhiteboard,
+  defaultBoardEditRole,
   DEFAULT_LABEL_HEIGHT,
   DEFAULT_LABEL_WIDTH,
   DEFAULT_STICKER_WIDTH,
@@ -320,12 +321,47 @@ describe('boardRoleOptions', () => {
 });
 
 describe('boardDrawingInherit', () => {
-  it('a new drawing takes the board roles; absent = the drawing defaults', () => {
-    expect(boardDrawingInherit(boardBy('p'))).toEqual({ roleNeeded: 'registered', editRoleNeeded: 'contentAdmin' });
-    expect(boardDrawingInherit(boardBy('p', { roleNeeded: 'privileged', editRoleNeeded: 'registered' })))
-      .toEqual({ roleNeeded: 'privileged', editRoleNeeded: 'registered' });
-    expect(boardDrawingInherit(boardBy('p', { roleNeeded: '' as RoleName, editRoleNeeded: '' as RoleName })))
-      .toEqual({ roleNeeded: 'registered', editRoleNeeded: 'contentAdmin' });
+  const inherit = (extra: Partial<WhiteboardModel>) => boardDrawingInherit(boardBy('p', extra));
+
+  it('a narrow board roleNeeded is kept', () => {
+    expect(inherit({ roleNeeded: 'privileged' }).roleNeeded).toBe('privileged');
+  });
+
+  it('a public board roleNeeded (public, none, anonymous) becomes registered — never a public drawing', () => {
+    for (const role of ['public', 'none', 'anonymous']) {
+      expect(inherit({ roleNeeded: role as RoleName }).roleNeeded).toBe('registered');
+    }
+  });
+
+  it('no roleNeeded: the visibility role when it is a non-public role', () => {
+    expect(inherit({ visibility: 'privileged' }).roleNeeded).toBe('privileged');
+    expect(inherit({ visibility: 'registered' }).roleNeeded).toBe('registered');
+  });
+
+  it('no roleNeeded and no (or a public) visibility: contentAdmin, not every member', () => {
+    expect(inherit({}).roleNeeded).toBe('contentAdmin');
+    expect(inherit({ visibility: '' }).roleNeeded).toBe('contentAdmin');
+    expect(inherit({ visibility: 'public' }).roleNeeded).toBe('contentAdmin');
+    expect(inherit({ roleNeeded: '' as RoleName }).roleNeeded).toBe('contentAdmin');
+  });
+
+  it('editRoleNeeded: the board one, else the drawing default', () => {
+    expect(inherit({ editRoleNeeded: 'registered' }).editRoleNeeded).toBe('registered');
+    expect(inherit({}).editRoleNeeded).toBe('contentAdmin');
+    expect(inherit({ editRoleNeeded: '' as RoleName }).editRoleNeeded).toBe('contentAdmin');
+  });
+});
+
+describe('defaultBoardEditRole', () => {
+  const cat = (...names: string[]) => ({ items: names.map(name => ({ name, icon: '' })) } as unknown as CategoryListModel);
+
+  it('contentAdmin when offered', () => {
+    expect(defaultBoardEditRole(cat('registered', 'contentAdmin'))).toBe('contentAdmin');
+  });
+
+  it("else '' (author and content managers) — never the first offered role", () => {
+    expect(defaultBoardEditRole(cat('registered'))).toBe('');
+    expect(defaultBoardEditRole(undefined)).toBe('');
   });
 });
 

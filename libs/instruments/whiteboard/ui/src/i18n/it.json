@@ -22,7 +22,7 @@
   },
   "useRoles": {
     "label": "Diritti propri per questa lavagna",
-    "helper": "Senza diritti propri, solo la persona che l'ha creata e i responsabili dei contenuti possono vederla e modificarla."
+    "helper": "Senza diritti propri, solo la persona che l'ha creata e i responsabili dei contenuti possono vederla e modificarla. L'impostazione di visibilità può mostrarla anche ad altre persone."
   },
   "roleNeeded": {
     "label": "Chi può vedere la lavagna?"

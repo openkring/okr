@@ -8,7 +8,7 @@ import { CategorySelect, Checkbox, CheckboxI18n, Chips, ErrorNote, TextareaInput
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, defaultItemName, hasRole } from '@okr/shared-util-core';
 
-import { WhiteboardI18n, whiteboardValidations } from '@okr/instruments-whiteboard-util';
+import { defaultBoardEditRole, WhiteboardI18n, whiteboardValidations } from '@okr/instruments-whiteboard-util';
 
 /** A template option resolved by the store (key + already-translated label) for the select. */
 export interface WhiteboardTemplateOption { key: string; label: string; }
@@ -155,7 +155,7 @@ export class WhiteboardForm {
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue } as WhiteboardModel));
   }
 
-  /** On: both roles get a value the user may give (view 'registered', edit 'contentAdmin' if offered); off: both '' (absent). */
+  /** On: both roles get a value the user may give (view 'registered' if offered; edit 'contentAdmin' if offered, else ''); off: both '' (absent). */
   protected onUseRolesChange(useRoles: boolean): void {
     if (useRoles === this.useRoles()) return;
     this.dirty.emit(true);
@@ -163,7 +163,8 @@ export class WhiteboardForm {
       const next = { ...vm } as WhiteboardModel;
       if (useRoles) {
         next.roleNeeded = defaultItemName(this.viewRoles(), 'registered') as RoleName;
-        next.editRoleNeeded = defaultItemName(this.editRoles(), 'contentAdmin') as RoleName;
+        // never the first offered role (often 'registered' = every member edits): a wider choice is explicit (R22)
+        next.editRoleNeeded = defaultBoardEditRole(this.editRoles());
       } else {
         // '' and not delete: the update merges, a dropped field would stay in the database; the rule reads '' as absent
         next.roleNeeded = '' as RoleName;

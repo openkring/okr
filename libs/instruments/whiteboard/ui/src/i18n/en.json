@@ -22,7 +22,7 @@
   },
   "useRoles": {
     "label": "Own rights for this whiteboard",
-    "helper": "Without own rights, only the person who created it and the content managers can see and change it."
+    "helper": "Without own rights, only the person who created it and the content managers can see and change it. The visibility setting can additionally show it to more people."
   },
   "roleNeeded": {
     "label": "Who may view the whiteboard?"

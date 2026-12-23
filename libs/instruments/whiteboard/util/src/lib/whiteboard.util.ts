@@ -231,10 +231,29 @@ export function boardRoleOptions(
   return { ...roles, items: roles.items.filter(item => item.name === keep || mayAssign(item.name)) };
 }
 
-/** The rights a drawing created on this board takes over (spec 1.239 §8.2); absent = the drawing defaults. */
+/**
+ * The rights a drawing created on this board takes over (spec 1.239 §8.2, ruling R22). The view role never widens
+ * what the board allows: the board's `roleNeeded` when set and not public; a public one becomes 'registered' (making
+ * a drawing public stays an explicit content-manager act, R5); without `roleNeeded` the board's `visibility` when it
+ * is a non-public role, else 'contentAdmin' (the board is then only for its author and the content managers).
+ * The edit role is the board's `editRoleNeeded`, else the drawing default. '' counts as absent.
+ */
 export function boardDrawingInherit(board: WhiteboardModel): { roleNeeded: RoleName; editRoleNeeded: RoleName } {
-  // '' is absent too (the board form clears a role with '')
-  return { roleNeeded: board.roleNeeded || 'registered', editRoleNeeded: board.editRoleNeeded || effectiveEditRole({}) };
+  const editRoleNeeded = board.editRoleNeeded || effectiveEditRole({});
+  if (board.roleNeeded) {
+    return { roleNeeded: PUBLIC_ROLES.includes(board.roleNeeded) ? 'registered' : board.roleNeeded, editRoleNeeded };
+  }
+  const visibility = board.visibility ?? '';
+  const roleNeeded = visibility && !PUBLIC_ROLES.includes(visibility) ? visibility as RoleName : 'contentAdmin';
+  return { roleNeeded, editRoleNeeded };
+}
+
+/**
+ * The edit role a board gets when its own rights are turned on (ruling R22): 'contentAdmin' when the user may give
+ * it, else '' — the board stays with its author and the content managers. A wider role is always an explicit choice.
+ */
+export function defaultBoardEditRole(editRoles: CategoryListModel | undefined): RoleName {
+  return (editRoles?.items.some(item => item.name === 'contentAdmin') ? 'contentAdmin' : '') as RoleName;
 }
 
 /*-------------------------- drawing items --------------------------------*/
