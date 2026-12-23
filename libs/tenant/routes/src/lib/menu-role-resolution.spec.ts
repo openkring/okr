@@ -187,6 +187,23 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  *
  * Grouped by the role the menu doc declares.
  *
+ * REMOVED 2026-12-23: `org-all`, `task-all` (2.109) — org: `isPrivilegedGuard` on the whole route;
+ * task: `isEventAdminGuard` (= the rules' taskStaff) on `task/all` only.
+ *
+ * REMOVED 2026-12-23: `icon-all`, `responsibility-all`, `flighttracker` (2.109) — `isContentAdminGuard()`.
+ *
+ * REMOVED 2026-12-23: `invitation-all` (2.109) — `invitation/all` behind the new `isEventAdminGuard`.
+ *
+ * REMOVED 2026-12-23: the resourceAdmin rows `reservation-all`, `transfer-all`, `resource-all`, `rboat-all`,
+ * `lockers-all`, `keys-all`, `boats-private`, `ownerships-all` (2.109) — `isResourceStaffGuard`; `reservation/<filter>`
+ * and `ownership/scsBoats` stay open.
+ *
+ * REMOVED 2026-12-23: `group-all`, `personal-rel-all`, `workrel-all` (2.109) — `isMemberAdminGuard` on every
+ * listId but the member's own `group/my`.
+ *
+ * REMOVED 2026-12-23: `expenses-all` (2.109) — by the first route: `expense/all/:contextMenuName` now carries
+ * `isTreasurerGuard`, matching its menu row. The rules already refused the query below treasurer/admin.
+ *
  * REMOVED 2026-09-02: `person-contacts`. It is the one entry so far to leave this list by the
  * OTHER route — not by adding a guard, but by the menu doc dropping the claim it could not
  * back. `elab` and `p13` had independently forked that row from `privileged` to `registered`,
@@ -196,8 +213,8 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  * overclaiming, and the second is the cheaper one whenever the strictness was never intended.
  */
 const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
-  // contentAdmin — the four that surfaced alongside the R-5/R-6 work
-  'icon-all', 'ownerships-all', 'responsibility-all', 'flighttracker',
+  // contentAdmin — `icon-all`, `responsibility-all`, `flighttracker` (the R-5/R-6 four, with `ownerships-all`)
+  // left 2026-12-23 behind `isContentAdminGuard()` (2.109).
   // contentAdmin, covered by ruling R-7 (2026-08-25), which took the role guard off
   // `document/:listId/:contextMenuName`: `:listId` is `root`, `all` or `f:<folderKey>`, and menu docs
   // legitimately differ per listId (scs `stuerbord`, elab's `document-all` fork, both `registered`).
@@ -215,16 +232,18 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // `yearlyevent-all`: R-8 (2026-09-07) took the role guard off `yearlyevents/:listId/
   // :contextMenuName` — p13's fork says `registered` and dead-ended on `isPrivilegedGuard`.
   // The screen gates its own actions; `calevents` is readable by every member anyway.
-  'org-all', 'task-all', 'yearlyevent-all',
-  // memberAdmin
-  'group-all', 'membership-all', 'personal-rel-all', 'workrel-all',
-  // resourceAdmin
-  'reservation-all', 'transfer-all', 'resource-all', 'rboat-all',
-  'lockers-all', 'keys-all', 'boats-private',
-  // eventAdmin
-  'calevent-all', 'invitation-all',
-  // treasurer
-  'expenses-all',
+  'yearlyevent-all',
+  // memberAdmin — `membership-all` BY DESIGN (2.109, 2026-12-23): `/membership/:listId/:orgId/:contextMenuName`
+  // also carries the member-facing lists (scs `active`, `entries`, `exits`, roleNeeded registered), the
+  // `memberships` rules are tenant-readable, and an unknown listId falls back to the full list — a guard on
+  // `memberships` alone would hide one view and protect nothing. `group-all`, `personal-rel-all` and
+  // `workrel-all` left 2026-12-23 behind `isMemberAdminGuard`.
+  'membership-all',
+  // eventAdmin — `calevent-all` BY DESIGN (2.109, 2026-12-23), the R-8 reasoning: the calevent route is every
+  // member's event list (calendar name as listId), `calevents` are tenant-readable, and p13's live fork of this
+  // row is `registered` — members there open «Alle Termine» on purpose. The role only keeps the row out of the
+  // other tenants' member menus. (`invitation-all` left 2026-12-23 behind `isEventAdminGuard`.)
+  'calevent-all',
   // `courses-all`: the treasurer's overview of every course (`/course/all/all/c-courses`, spec 1.132, controller
   // ruling of fix round 1). The route is the member-reachable course list on purpose — courses are
   // `allow read: if tenantRead()` — so `roleNeeded: treasurer` only decides who SEES the menu row. The yearly

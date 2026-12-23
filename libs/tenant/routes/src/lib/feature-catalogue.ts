@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import type { Route } from '@angular/router';
-import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadHandoffPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
+import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isEventAdminGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadHandoffPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
 import { loadVideoCallLinkPage } from '@okr/video-feature';
 import { loadMenuList } from '@okr/cms-menu-feature';
 import { loadAlbumPage, loadPageDispatcher, loadPageIntegrity, loadPageList, loadPublicAlbumPage, loadVideoPage } from '@okr/cms-page-feature';
@@ -444,7 +444,8 @@ const cms: BlockRoutes = {
     {
       path: 'icon',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/cms-icon-feature').then(m => m.IconList) }],
+      // 2.109: the content admin's icon repository (menu row `icon-all`); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/cms-icon-feature').then(m => m.IconList) }],
     },
   ],
 };
@@ -650,7 +651,8 @@ const subject: BlockRoutes = {
     {
       path: 'org',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/subject-org-feature').then(m => m.OrgList) }],
+      // 2.109: the staff's list of all orgs (menu row `org-all`, privileged); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isPrivilegedGuard], loadComponent: () => import('@okr/subject-org-feature').then(m => m.OrgList) }],
     },
     {
       path: 'group-view',
@@ -665,7 +667,10 @@ const subject: BlockRoutes = {
         // old links (tasks, mails) are redirected. Before `:listId/:contextMenuName`, which would swallow
         // `<groupKey>/subscribers`.
         { path: ':groupKey/subscribers', redirectTo: '/newsletter/:groupKey' },
-        { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupList) },
+        // 2.109: a member's own groups stay open; every other listId (`all`, and any unknown one, which
+        // GroupList renders as all groups) is the member admin's overview, guarded like its menu row `group-all`.
+        { path: 'my/:contextMenuName', data: { listId: 'my' }, loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupList) },
+        { path: ':listId/:contextMenuName', canActivate: [isMemberAdminGuard], loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupList) },
         { path: ':groupKey', loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupViewPage) },
       ],
     },
@@ -730,7 +735,12 @@ const relationship: BlockRoutes = {
     {
       path: 'invitation',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-invitation-feature').then(m => m.InvitationList) }],
+      children: [
+        // 2.109: all invitations are the event admin's (menu row `invitation-all`); `my` and the per-event lists
+        // (listId = calevent key; an unknown one matches no event) stay open.
+        { path: 'all/:contextMenuName', canActivate: [isEventAdminGuard], data: { listId: 'all' }, loadComponent: () => import('@okr/relationship-invitation-feature').then(m => m.InvitationList) },
+        { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-invitation-feature').then(m => m.InvitationList) },
+      ],
     },
     {
       path: 'ownership',
@@ -741,7 +751,12 @@ const relationship: BlockRoutes = {
         { provide: RESOURCE_EDIT_MODAL, useValue: () => import('@okr/resource-feature').then(m => m.ResourceEditModal) },
         { provide: BOAT_DAMAGE_REPORTER, useValue: () => import('@okr/trip-feature').then(m => m.reportBoatDamage) },
       ],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-ownership-feature').then(m => m.OwnershipList) }],
+      // 2.109: the club boats are every member's list; all other listIds (all, lockers, keys, privateBoats, and
+      // any unknown one, which OwnershipList renders as all ownerships) are the resource admin's.
+      children: [
+        { path: 'scsBoats/:contextMenuName', data: { listId: 'scsBoats' }, loadComponent: () => import('@okr/relationship-ownership-feature').then(m => m.OwnershipList) },
+        { path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/relationship-ownership-feature').then(m => m.OwnershipList) },
+      ],
     },
     {
       path: 'reservation',
@@ -749,28 +764,36 @@ const relationship: BlockRoutes = {
       children: [
         // Schadensliste (damages and locks of the rowing boats) — before ':listId', which would swallow it
         { path: 'damages/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/relationship-reservation-feature').then(m => m.DamageList) },
+        // 2.109: all reservations are the resource admin's (menu row `reservation-all`); the filtered lists
+        // (r_resource, p_person, t_type, o_org, my) stay open — an unknown listId shows nothing (ReservationStore).
+        { path: 'all/:contextMenuName', canActivate: [isResourceStaffGuard], data: { listId: 'all' }, loadComponent: () => import('@okr/relationship-reservation-feature').then(m => m.ReservationList) },
         { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-reservation-feature').then(m => m.ReservationList) },
       ],
     },
     {
       path: 'personalrel',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-personal-rel-feature').then(m => m.PersonalRelList) }],
+      // 2.109: only the member admin's list exists (menu row memberAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isMemberAdminGuard], loadComponent: () => import('@okr/relationship-personal-rel-feature').then(m => m.PersonalRelList) }],
     },
     {
       path: 'workrel',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-workrel-feature').then(m => m.WorkrelList) }],
+      // 2.109: only the member admin's list exists (menu row memberAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isMemberAdminGuard], loadComponent: () => import('@okr/relationship-workrel-feature').then(m => m.WorkrelList) }],
     },
     {
       path: 'transfer',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-transfer-feature').then(m => m.TransferList) }],
+      // 2.109: the resource admin's list (menu row roleNeeded resourceAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/relationship-transfer-feature').then(m => m.TransferList) }],
     },
     {
       path: 'responsibility',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-responsibility-feature').then(m => m.ResponsibilityList) }],
+      // 2.109: the content admin's list (menu row `responsibility-all`); every listId (all, k_, r_, unknown) is a
+      // view of the same list and nothing links a member here.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/relationship-responsibility-feature').then(m => m.ResponsibilityList) }],
     },
   ],
 };
@@ -794,7 +817,8 @@ const resource: BlockRoutes = {
       path: 'resource',
       canActivate: [isAuthenticatedGuard],
       children: [
-        { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/resource-feature').then(m => m.ResourceList) },
+        // 2.109: the resource admin's list (menu row roleNeeded resourceAdmin); the list ignores listId.
+        { path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/resource-feature').then(m => m.ResourceList) },
       ],
     },
     {
@@ -802,7 +826,8 @@ const resource: BlockRoutes = {
       canActivate: [isAuthenticatedGuard],
       // «Schaden melden» in the boat ActionSheet is the Logbuch's report flow (trip-feature), loaded on demand
       providers: [{ provide: BOAT_DAMAGE_REPORTER, useValue: () => import('@okr/trip-feature').then(m => m.reportBoatDamage) }],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/resource-feature').then(m => m.RowingBoatList) }],
+      // 2.109: the resource admin's list (menu row roleNeeded resourceAdmin); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isResourceStaffGuard], loadComponent: () => import('@okr/resource-feature').then(m => m.RowingBoatList) }],
     },
     {
       path: 'rboat-allocation',
@@ -826,7 +851,8 @@ const mobility: BlockRoutes = {
   id: 'mobility',
   routes: (): Route[] => [{
     path: 'flighttracker',
-    canActivate: [isAuthenticatedGuard],
+    // 2.109: the content admin's tool (menu row `flighttracker`). The callable `getFlightInfo` checks only the login.
+    canActivate: [isAuthenticatedGuard, isContentAdminGuard()],
     loadComponent: () => import('@okr/mobility-flighttracker-feature').then(m => m.FlightTrackerSearch),
   }],
 };
@@ -1078,6 +1104,10 @@ const expense: BlockRoutes = {
       path: 'expense',
       canActivate: [isAuthenticatedGuard],
       children: [
+        // 2.109: the list of ALL expenses is the treasurer's (menu row `expenses-all`, roleNeeded treasurer);
+        // the rules refuse its query below treasurer/admin anyway. Listed before the generic route, which keeps
+        // `my` (and any other listId) open to every member.
+        { path: 'all/:contextMenuName', canActivate: [isTreasurerGuard], data: { listId: 'all' }, loadComponent: () => import('@okr/finance-expense-feature').then(m => m.ExpenseList) },
         { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/finance-expense-feature').then(m => m.ExpenseList) },
         // The deep-link target of a workflow task (spec 2026-09-02 §3.4): a task for an expense
         // carries `relatedKey: 'expense.<okey>'`, which RELATED_ROUTES maps to `/expense/<okey>`.
@@ -1388,7 +1418,14 @@ const task: BlockRoutes = {
   routes: (): Route[] => [{
     path: 'task',
     canActivate: [isAuthenticatedGuard],
-    children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/project-task-feature').then(m => m.TaskList), data: { color: 'secondary' } }],
+    children: [
+      // 2.109: every task of the tenant is the staff's overview (menu row `task-all`, privileged; also the tenant
+      // settings' «task_archive» link). `my` and the group / project lists (listId = their key) stay open.
+      // isEventAdminGuard (privileged or eventAdmin) is exactly `taskStaff()` in the `tasks` read rule — the people
+      // the rules let read every task; isPrivilegedGuard would lock out the event admins.
+      { path: 'all/:contextMenuName', canActivate: [isEventAdminGuard], loadComponent: () => import('@okr/project-task-feature').then(m => m.TaskList), data: { color: 'secondary', listId: 'all' } },
+      { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/project-task-feature').then(m => m.TaskList), data: { color: 'secondary' } },
+    ],
   }, {
     // spec 3.14 — projects group tasks; staff only (R2: the `projects` rule writes for privileged).
     // Navigation hiding is not privacy: the collection itself is tenant-readable.
@@ -1518,6 +1555,25 @@ const vectordraw: BlockRoutes = {
     children: [
       { path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/instruments-vectordraw-feature').then(m => m.DrawingList), data: { color: 'secondary' } },
       { path: ':drawingKey', loadComponent: () => import('@okr/instruments-vectordraw-feature').then(m => m.DrawingEditorPage) },
+    ],
+  }],
+};
+/**
+ * 2.175 Präsentation — zoomable canvas with a path. Editor and presenter view (speaker notes) need
+ * `isContentAdminGuard()`; print and player are open to any authenticated member. Order matters: the fixed
+ * `edit/`, `presenter/`, `print/` prefixes come before the two-segment list route.
+ */
+const presentation: BlockRoutes = {
+  id: 'presentation',
+  routes: (): Route[] => [{
+    path: 'presentation',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: 'edit/:presentationKey', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationEditorPage) },
+      { path: 'presenter/:presentationKey', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationPresenterPage) },
+      { path: 'print/:presentationKey', loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationPrintPage) },
+      { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationList), data: { color: 'secondary' } },
+      { path: ':presentationKey', loadComponent: () => import('@okr/instruments-presentation-feature').then(m => m.PresentationPlayerPage) },
     ],
   }],
 };
@@ -2258,7 +2314,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

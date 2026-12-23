@@ -1,0 +1,79 @@
+{
+  "presentation": "Presentación",
+  "plural": "Presentaciones",
+  "desc": "Contenidos en una superficie libre que recorres con zoom y movimiento.",
+  "empty": "Todavía no hay presentaciones.",
+  "draft": "Borrador",
+  "delete": "Eliminar",
+  "done": "Listo",
+  "operation": {
+    "create": {
+      "label": "Crear presentación"
+    },
+    "edit": {
+      "label": "Editar presentación"
+    },
+    "settings": {
+      "label": "Ajustes"
+    },
+    "delete": {
+      "confirm": "¿De verdad quieres eliminar esta presentación?"
+    }
+  },
+  "changeConfirmation": {
+    "ok": "Guardar",
+    "cancel": "Cancelar",
+    "confirmation": "¿Quieres guardar tus cambios?"
+  },
+  "actionsheet": {
+    "choose": "Elige una acción",
+    "present": "Presentar",
+    "edit": "Editar",
+    "settings": "Ajustes",
+    "delete": "Eliminar"
+  },
+  "editor": {
+    "addContent": "Añadir contenido",
+    "addStopItem": "Parada: este elemento",
+    "addStopViewport": "Parada: vista actual",
+    "addStopOverview": "Parada: vista general",
+    "present": "Presentar",
+    "pdf": "PDF",
+    "stops": "Paradas",
+    "noStops": "Todavía no hay paradas. Elige un elemento o una vista y añade una parada.",
+    "emptyCanvas": "La superficie todavía está vacía. Añade tu primer contenido con «Añadir contenido».",
+    "editOnLargerScreen": "Puedes editar la presentación en una tableta o un ordenador. Aquí puedes presentarla.",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reducir",
+    "zoomReset": "Mostrar todo",
+    "contentUnavailable": "Este contenido no está disponible.",
+    "pickNotStored": "Este archivo todavía no está en el almacenamiento. Súbelo primero y luego elígelo aquí.",
+    "pickEmpty": "No se ha añadido ningún archivo.",
+    "pickNoVideo": "Este archivo no es un vídeo. Elige un archivo MP4 o MOV.",
+    "deleteItem": "¿Quieres quitar este elemento y sus paradas?",
+    "deleteStop": "¿Quieres quitar esta parada?"
+  },
+  "player": {
+    "next": "Siguiente",
+    "prev": "Atrás",
+    "first": "Al inicio",
+    "autoOn": "Avanzar automáticamente",
+    "autoOff": "Avanzar a mano",
+    "exit": "Salir",
+    "presenterView": "Vista del presentador",
+    "start": "Iniciar la presentación",
+    "unavailable": "Esta presentación no está disponible. Quizá todavía no se ha publicado."
+  },
+  "presenter": {
+    "currentStop": "Actual",
+    "nextStop": "A continuación",
+    "notes": "Notas",
+    "elapsed": "Tiempo transcurrido",
+    "stopOf": "Parada {current} de {total}",
+    "noNotes": "Esta parada no tiene notas."
+  },
+  "print": {
+    "print": "Imprimir / Guardar como PDF",
+    "notes": "Mostrar las notas"
+  }
+}

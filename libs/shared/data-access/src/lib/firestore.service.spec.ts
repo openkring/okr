@@ -253,6 +253,20 @@ describe('FirestoreService.searchData', () => {
     vi.mocked(console.error).mockRestore();
   });
 
+  // KRING-S/T/V: a failed AsyncQueue hits every listener first; the global recovery handler
+  // reports it once and reloads, so the listener must stay quiet.
+  it('leaves a failed Firestore queue to the global recovery handler', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    collectionDataMock.mockReturnValue(throwError(() => new Error(
+      'FIRESTORE (12.16.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: b815) CONTEXT: {"el":"Attempt to iterate a cursor that doesn\'t exist"}')));
+    const svc = makeService();
+    const rows = await firstValueFrom(svc.searchData('memberships', QUERY, 'name', 'asc'));
+    expect(rows).toEqual([]);
+    expect(captureMessageMock).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   it('does not send self-healing stream errors to Sentry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     collectionDataMock.mockReturnValue(throwError(() => Object.assign(new Error('backend unavailable'), { code: 'unavailable' })));

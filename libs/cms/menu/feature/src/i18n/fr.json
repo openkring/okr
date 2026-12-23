@@ -841,6 +841,7 @@
     "diary-export-archive": "Exporter l’archive vers Drive",
     "maint-divider-member": "Maintenance",
     "membership-old-juniors": "Juniors à réaffecter",
+    "membership-no-team": "Membres sans équipe",
     "membership-category-changes": "Changements de catégorie de membre",
     "membership-srv": "Comparaison avec la fédération (SRV)",
     "person-bexio-contacts": "Contacts Bexio",
@@ -881,7 +882,9 @@
     "whiteboard": "Tableau blanc",
     "whiteboard-add": "Ajouter un tableau blanc",
     "drawing": "Dessins",
-    "drawing-add": "Ajouter un dessin"
+    "drawing-add": "Ajouter un dessin",
+    "presentation": "Présentations",
+    "presentation-add": "Ajouter une présentation"
   },
   "ownership": {
     "fork_confirm": "« {name} » appartient au catalogue de fonctionnalités ({blocks}).\n\nL'enregistrement crée une copie propre au locataire « {forkKey} » et détache ce locataire de l'original partagé. Les corrections futures du catalogue (URL, action, rôle) n'atteindront plus cette entrée.\n\nEnregistrer quand même ?",

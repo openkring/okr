@@ -370,6 +370,7 @@ export class MembershipList {
       case 'sendEmailToList':
       case 'commCenter': await this.store.openCommCenter(this.listId()); break;
       case 'oldJuniors': await this.store.oldJuniors(this.orgId()); break;
+      case 'noTeam': await this.store.noTeam(this.orgId()); break;
       case 'categoryChanges': await this.store.categoryChanges(this.orgId()); break;
       default: error(undefined, `MembershipList.onPopoverDismiss: unknown method ${selectedMethod}`);
     }

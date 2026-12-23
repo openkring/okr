@@ -1,0 +1,73 @@
+{
+  "name": {
+    "label": "Nombre",
+    "placeholder": "Nombre de la presentación",
+    "helper": "Con este nombre encuentras la presentación en la lista."
+  },
+  "description": {
+    "label": "Descripción",
+    "placeholder": "¿De qué trata esta presentación?"
+  },
+  "isPublished": {
+    "label": "Publicada",
+    "helper": "Si está activado, todos los miembros conectados ven la presentación. Si no, solo quienes la editan."
+  },
+  "autoAdvance": {
+    "label": "Avanzar automáticamente",
+    "helper": "La presentación empieza pasando sola a la siguiente parada."
+  },
+  "defaultDwellMs": {
+    "label": "Tiempo por parada (milisegundos)",
+    "helper": "Tiempo que se queda cada parada en modo automático si no tiene un tiempo propio. 1000 equivale a un segundo."
+  },
+  "loop": {
+    "label": "Repetir en bucle",
+    "helper": "En modo automático, la presentación vuelve a empezar tras la última parada."
+  },
+  "background": {
+    "label": "Color de fondo"
+  },
+  "item": {
+    "text": {
+      "label": "Texto",
+      "placeholder": "Texto, título o pie de foto"
+    },
+    "color": {
+      "label": "Color"
+    },
+    "rotation": {
+      "label": "Rotación (grados)"
+    },
+    "position": {
+      "label": "Posición"
+    },
+    "size": {
+      "label": "Tamaño"
+    }
+  },
+  "stop": {
+    "transition": {
+      "label": "Transición"
+    },
+    "durationMs": {
+      "label": "Duración de la transición (milisegundos)",
+      "helper": "Lo que dura el movimiento hasta esta parada. 1000 equivale a un segundo."
+    },
+    "easing": {
+      "label": "Movimiento"
+    },
+    "viaOverview": {
+      "label": "Pasando por la vista general",
+      "helper": "De camino a esta parada, la vista se aleja un momento y muestra todo."
+    },
+    "dwellMs": {
+      "label": "Tiempo en pantalla (milisegundos)",
+      "helper": "Tiempo de esta parada en modo automático. 0 usa el tiempo de la presentación."
+    },
+    "notes": {
+      "label": "Tus notas",
+      "placeholder": "¿Qué quieres decir en esta parada?",
+      "helper": "Los miembros pueden ver las notas de una presentación publicada."
+    }
+  }
+}

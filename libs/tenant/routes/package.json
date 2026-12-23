@@ -78,6 +78,7 @@
     "@okr/instruments-lupe-feature": "*",
     "@okr/instruments-qr-code-feature": "*",
     "@okr/instruments-translator-feature": "*",
+    "@okr/instruments-presentation-feature": "*",
     "@okr/instruments-whiteboard-feature": "*",
     "@okr/instruments-vectordraw-feature": "*",
     "@okr/games-hearing-quiz-feature": "*",

@@ -325,7 +325,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
           @default {
           <ion-card>
               <ion-card-header>
-                <ion-card-title>{{ i18n().other_form_title() }}</ion-card-title>
+                <ion-card-title>{{ resourceType() === 'facility' ? i18n().facility_form_title() : i18n().other_form_title() }}</ion-card-title>
               </ion-card-header>
               <ion-card-content class="ion-no-padding">
                 <ion-grid>

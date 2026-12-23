@@ -1,0 +1,73 @@
+{
+  "name": {
+    "label": "Nome",
+    "placeholder": "Nome della presentazione",
+    "helper": "Con questo nome trovi la presentazione nella lista."
+  },
+  "description": {
+    "label": "Descrizione",
+    "placeholder": "Di cosa parla questa presentazione?"
+  },
+  "isPublished": {
+    "label": "Pubblicata",
+    "helper": "Se attivato, tutti i membri connessi vedono la presentazione. Altrimenti solo chi la modifica."
+  },
+  "autoAdvance": {
+    "label": "Avanzare automaticamente",
+    "helper": "La presentazione parte passando da sola alla tappa successiva."
+  },
+  "defaultDwellMs": {
+    "label": "Durata per tappa (millisecondi)",
+    "helper": "Quanto resta ogni tappa in modalità automatica se non ha una durata propria. 1000 corrisponde a un secondo."
+  },
+  "loop": {
+    "label": "Ripetere in loop",
+    "helper": "In modalità automatica, la presentazione ricomincia dopo l’ultima tappa."
+  },
+  "background": {
+    "label": "Colore di sfondo"
+  },
+  "item": {
+    "text": {
+      "label": "Testo",
+      "placeholder": "Testo, titolo o didascalia"
+    },
+    "color": {
+      "label": "Colore"
+    },
+    "rotation": {
+      "label": "Rotazione (gradi)"
+    },
+    "position": {
+      "label": "Posizione"
+    },
+    "size": {
+      "label": "Dimensione"
+    }
+  },
+  "stop": {
+    "transition": {
+      "label": "Transizione"
+    },
+    "durationMs": {
+      "label": "Durata della transizione (millisecondi)",
+      "helper": "Quanto dura il movimento verso questa tappa. 1000 corrisponde a un secondo."
+    },
+    "easing": {
+      "label": "Movimento"
+    },
+    "viaOverview": {
+      "label": "Passando per la panoramica",
+      "helper": "Andando verso questa tappa, la vista si allontana un attimo e mostra tutto."
+    },
+    "dwellMs": {
+      "label": "Durata a schermo (millisecondi)",
+      "helper": "Durata di questa tappa in modalità automatica. 0 usa la durata della presentazione."
+    },
+    "notes": {
+      "label": "Le tue note",
+      "placeholder": "Cosa vuoi dire in questa tappa?",
+      "helper": "I membri possono vedere le note di una presentazione pubblicata."
+    }
+  }
+}

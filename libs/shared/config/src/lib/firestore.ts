@@ -42,12 +42,27 @@ export function isFirefox(): boolean {
 // WebChannel auto-detect path and hung (menuItems read never resolved -> "Missing: main_<tenant>";
 // session create stalled -> "Could not create model sessions/...").
 export function isIos(): boolean {
+  // The native iOS app counts wherever it runs. On an Apple Silicon Mac ("Designed for iPad")
+  // its WKWebView reports a desktop 'Macintosh' UA with no touch points, so the UA test below
+  // misses it — and the app then took the desktop-Chrome path: WebChannel auto-detect instead
+  // of long polling, the browser cache choice instead of the native-portal one, and IndexedDB
+  // in the auth persistence list (KRING-W). It is the same WebKit engine as on the iPhone.
+  if (isNativeIosShell()) return true;
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent;
   // Classic iPhone/iPod/iPad UA, plus iPadOS 13+ which masquerades as desktop 'Macintosh'
   // (distinguished from a real Mac by having touch points).
   return /iP(hone|od|ad)/i.test(ua)
     || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+/**
+ * Whether this is the native iOS app (Capacitor's iOS bridge) — on an iPhone, an iPad, or an
+ * Apple Silicon Mac. Reads Capacitor's global so this dependency-free lib needs no @capacitor/core.
+ */
+export function isNativeIosShell(): boolean {
+  const cap = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
+  return cap?.isNativePlatform?.() === true && cap.getPlatform?.() === 'ios';
 }
 
 /**

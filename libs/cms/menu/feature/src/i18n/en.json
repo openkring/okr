@@ -841,6 +841,7 @@
     "diary-export-archive": "Export archive to Drive",
     "maint-divider-member": "Maintenance",
     "membership-old-juniors": "Juniors to be reassigned",
+    "membership-no-team": "Members without a team",
     "membership-category-changes": "Member category changes",
     "membership-srv": "Federation reconciliation (SRV)",
     "person-bexio-contacts": "Bexio contacts",
@@ -881,7 +882,9 @@
     "whiteboard": "Whiteboard",
     "whiteboard-add": "Add whiteboard",
     "drawing": "Drawings",
-    "drawing-add": "Add drawing"
+    "drawing-add": "Add drawing",
+    "presentation": "Presentations",
+    "presentation-add": "Add presentation"
   },
   "ownership": {
     "fork_confirm": "«{name}» belongs to the feature catalogue ({blocks}).\n\nSaving creates a tenant-private copy «{forkKey}» and detaches this tenant from the shared original. Future catalogue corrections (url, action, role) will no longer reach this entry.\n\nSave anyway?",

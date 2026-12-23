@@ -23,7 +23,7 @@ import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data
 import { isActiveSubscription } from '@okr/relationship-newsletter-util';
 import { FeatureStore } from '@okr/tenant-feature';
 import { MembershipService } from '@okr/relationship-membership-data-access';
-import { newsletterQuestionFor, type MembershipNewsletterEvent, convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, matchCategoryItem, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
+import { newsletterQuestionFor, type MembershipNewsletterEvent, convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, matchCategoryItem, noTeamFindings, teamGroupKeys, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
 import { AddressService } from '@okr/subject-address-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
 import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
@@ -585,6 +585,30 @@ export const _MembershipStore = signalStore(
             detail: store.i18n.old_juniors_detail(),
             nodob: store.i18n.old_juniors_nodob(),
           }),
+          ranAt: new Date(),
+        });
+      },
+
+      /**
+       * Report «Mitglieder ohne Team» of the given org (2.133): active members without a current membership in a
+       * group tagged `team`. Reads every membership of the tenant, because the team memberships sit on the groups.
+       */
+      async noTeam(orgId: string): Promise<void> {
+        if (!hasRole('memberAdmin', store.currentUser())) return;
+        let memberships: MembershipModel[];
+        try {
+          memberships = await store.firestoreService.getDataOnceStrict<MembershipModel>(MembershipCollection,
+            getSystemQuery(store.tenantId()), 'none');
+        } catch {
+          await showToast(store.toastController, store.i18n.report_read_error());
+          return;
+        }
+        const teamKeys = teamGroupKeys(store.appStore.allGroups());
+        await openReport(store.modalController, {
+          title: store.i18n.no_team_title(),
+          kind: 'report',
+          explanation: teamKeys.size > 0 ? store.i18n.no_team_explanation() : store.i18n.no_team_none(),
+          findings: noTeamFindings(memberships, orgId, teamKeys, getTodayStr(), { detail: store.i18n.no_team_detail() }),
           ranAt: new Date(),
         });
       },

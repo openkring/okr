@@ -647,6 +647,13 @@ service cloud.firestore {
         && d.get('lastPublishedAt', '') in ['', null] && d.get('lastPublishedBy', '') in ['', null] && d.get('lastPublishedVersion', '') in ['', null];
     }
     match /websites/{id} { allow read: if tenantRead(); allow create: if (isContentAdminOrAdmin() && tenantCreateOrDetach() && id in request.resource.data.tenants && websiteServerFieldsUnset(request.resource.data)) && writesOpen(); allow update: if (isContentAdminOrAdmin() && tenantCreateOrDetach() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostingSite', 'domain', 'templateVersion', 'lastPublishedAt', 'lastPublishedBy', 'lastPublishedVersion'])) && writesOpen(); allow delete: if false; }
+    // presentations (spec 2.175): members read published only; contentAdmin/admin read and write all. Public read is postponed.
+    match /presentations/{id} {
+      allow read: if tenantRead() && (resource == null || resource.data.isPublished == true || isContentAdminOrAdmin());
+      allow create: if (isContentAdminOrAdmin() && tenantCreateOwnOnly()) && writesOpen();
+      allow update: if (isContentAdminOrAdmin() && tenantUpdateNoForeignAdd()) && writesOpen();
+      allow delete: if (isContentAdminOrAdmin() && canWriteTenant(resource.data)) && writesOpen();
+    }
     // Publish log + lock (spec 1.153 §7.2), written only by publishWebsite/rollbackWebsite (Admin SDK).
     // Read: contentAdmin/admin of a tenant of the PARENT site (the log docs' own tenants[] is a copy).
     match /websites/{id}/publishes/{p} { allow read: if isContentAdminOrAdmin() && belongsToTenant(get(/databases/$(database)/documents/websites/$(id)).data); allow write: if false; }
@@ -2610,10 +2617,6 @@ service cloud.firestore {
       allow delete: if (tenantDelete() && !(resource.data.get('reason', '') in ['maintenance', 'blocked', 'damage'])) && writesOpen();
     }
     match /member-fees/{id}        { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
-    // Pre-rename home of the member-fee rows; the retired migrateMemberFees migration copied
-    // them id-for-id and left the originals in place, so they stay readable/erasable until the
-    // owner drops the collection.
-    match /scs-memberfees/{id}     { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
     // tasks (spec 1.72 §2, §3.1, §4): readable/writable by author, assignee and staff
     // (privileged/eventAdmin); shared tasks (shareKey = group key or 'meeting.<okey>') are
     // tenant-readable. Archiving (isArchived -> true, or a self-detach) is author/privileged only.
@@ -3863,12 +3866,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // drawings (1.239 §11.2): seen by roleNeeded (public roles signed-out too) or a content manager (cm, list);
-    // written by editRoleNeeded of new AND old doc; only a cm makes roleNeeded public (R5).
+    // drawings 1.239 §11.2/§18: view by roleNeeded or cm; edit by editRoleNeeded (old+new); public only by cm
     function pubRole(r) { return r in ['public', 'none', 'anonymous']; }
     function roleOk(roles, r) { return roleCovered(roles, pubRole(r) ? 'registered' : r); }
     function cm(r) { return roleCovered(r, 'contentAdmin') || roleCovered(r, 'privileged'); }
-    // tw: adds no foreign tenant (own; on update + stored ones)
+    // tw: no foreign tenant
     function tw(a, b) { return canWriteTenant(a) && a.tenants.hasOnly(b == null ? callerTenants() : b.tenants.concat(callerTenants())); }
     function drawingWrite(a, b) {
       let roles = userData().roles;
@@ -3883,8 +3885,7 @@ service cloud.firestore {
       allow update: if drawingWrite(request.resource.data, resource.data) && writesOpen();
       allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
     }
-    // whiteboards (1.239 §17.1): seen by author, content manager, visibility OR roleNeeded; edited by
-    // editRoleNeeded when set (old AND new doc), else by author + cm. Non-cm: author is self on create, fixed after.
+    // whiteboards 1.239 §17.1/§18: edit by editRoleNeeded (old+new), else author/cm; author fixed
     function boardOwn(d, u) {
       return cm(u.roles) || (u.get('personKey', '') != '' && d.get(['author', 'key'], '') == u.personKey);
     }
@@ -3916,9 +3917,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    //  Default deny — no catch-all grant. Any collection not matched above is
-    //  denied. (C-1: the previous `match /{document=**} { allow read, write:
-    //  if request.auth != null }` is removed entirely.)
+    // Default deny: no catch-all grant (C-1 removed the signed-in catch-all).
 
     match /{document=**} {
       allow read, write: if false;

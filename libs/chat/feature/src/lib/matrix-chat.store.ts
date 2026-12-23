@@ -1528,13 +1528,16 @@ export const _MatrixChatStore = signalStore(
         }
       },
 
-      /** Vor jedem Aushang: «{count} Mitglieder werden … benachrichtigt». true = senden. */
+      /** Vor jedem Aushang: «{count} Mitglieder werden … benachrichtigt» (bei 1 die Einzahl). true = senden. */
       async confirmPinboardBroadcast(): Promise<boolean> {
         const roomId = store.currentRoomId();
         if (!roomId || !store.currentPinboard()) return true;
         const count = pinboardBroadcastCount(
           store.matrixService.getRoomMemberPersonKeys(roomId), store.appStore.currentUser()?.personKey ?? '', knownPersonKeys());
-        return store.alertService.confirm(fill(store.i18n.pinboard_broadcast_confirm(), { count }), true);
+        const message = count === 1
+          ? store.i18n.pinboard_broadcast_confirm_one()
+          : fill(store.i18n.pinboard_broadcast_confirm(), { count });
+        return store.alertService.confirm(message, true);
       },
 
       /**

@@ -284,6 +284,9 @@
     },
     "vectordraw": {
       "label": "Vector drawing"
+    },
+    "presentation": {
+      "label": "Presentation"
     }
   },
   "picker": {

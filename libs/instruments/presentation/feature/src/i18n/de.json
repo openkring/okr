@@ -1,0 +1,79 @@
+{
+  "presentation": "Präsentation",
+  "plural": "Präsentationen",
+  "desc": "Inhalte auf einer freien Fläche, durch die du mit Zoom und Bewegung führst.",
+  "empty": "Noch keine Präsentationen vorhanden.",
+  "draft": "Entwurf",
+  "delete": "Löschen",
+  "done": "Fertig",
+  "operation": {
+    "create": {
+      "label": "Präsentation erstellen"
+    },
+    "edit": {
+      "label": "Präsentation bearbeiten"
+    },
+    "settings": {
+      "label": "Einstellungen"
+    },
+    "delete": {
+      "confirm": "Möchtest du diese Präsentation wirklich löschen?"
+    }
+  },
+  "changeConfirmation": {
+    "ok": "Speichern",
+    "cancel": "Abbrechen",
+    "confirmation": "Möchtest du deine Änderungen speichern?"
+  },
+  "actionsheet": {
+    "choose": "Wähle eine Aktion",
+    "present": "Präsentieren",
+    "edit": "Bearbeiten",
+    "settings": "Einstellungen",
+    "delete": "Löschen"
+  },
+  "editor": {
+    "addContent": "Inhalt hinzufügen",
+    "addStopItem": "Haltepunkt: dieses Element",
+    "addStopViewport": "Haltepunkt: aktueller Ausschnitt",
+    "addStopOverview": "Haltepunkt: Gesamtansicht",
+    "present": "Präsentieren",
+    "pdf": "PDF",
+    "stops": "Haltepunkte",
+    "noStops": "Noch keine Haltepunkte. Wähle ein Element oder einen Ausschnitt und füge einen Haltepunkt hinzu.",
+    "emptyCanvas": "Die Fläche ist noch leer. Füge mit «Inhalt hinzufügen» deinen ersten Inhalt ein.",
+    "editOnLargerScreen": "Bearbeiten kannst du die Präsentation auf einem Tablet oder Computer. Hier kannst du sie präsentieren.",
+    "zoomIn": "Vergrössern",
+    "zoomOut": "Verkleinern",
+    "zoomReset": "Alles zeigen",
+    "contentUnavailable": "Dieser Inhalt ist nicht verfügbar.",
+    "pickNotStored": "Diese Datei ist noch nicht in der Ablage. Lade sie zuerst hoch und wähle sie dann hier aus.",
+    "pickEmpty": "Es wurde keine Datei übernommen.",
+    "pickNoVideo": "Diese Datei ist kein Video. Wähle eine MP4- oder MOV-Datei aus.",
+    "deleteItem": "Möchtest du dieses Element und seine Haltepunkte entfernen?",
+    "deleteStop": "Möchtest du diesen Haltepunkt entfernen?"
+  },
+  "player": {
+    "next": "Weiter",
+    "prev": "Zurück",
+    "first": "Zum Anfang",
+    "autoOn": "Automatisch weiterschalten",
+    "autoOff": "Von Hand weiterschalten",
+    "exit": "Beenden",
+    "presenterView": "Referentenansicht",
+    "start": "Präsentation starten",
+    "unavailable": "Diese Präsentation ist nicht verfügbar. Vielleicht wurde sie noch nicht veröffentlicht."
+  },
+  "presenter": {
+    "currentStop": "Aktuell",
+    "nextStop": "Als Nächstes",
+    "notes": "Notizen",
+    "elapsed": "Verstrichene Zeit",
+    "stopOf": "Haltepunkt {current} von {total}",
+    "noNotes": "Zu diesem Haltepunkt gibt es keine Notizen."
+  },
+  "print": {
+    "print": "Drucken / Als PDF sichern",
+    "notes": "Notizen anzeigen"
+  }
+}

@@ -14,7 +14,7 @@ import { logger } from 'firebase-functions/v2';
 import {
   AddressCollection, ApplicationCollection, AssetCollection, BillCollection, BookingCollection, CompetitionLevelCollection,
   ContractCollection, ContractDocumentCollection, CourseCollection, GroupCollection, HouseholdCollection, InvoiceCollection,
-  InvoicePositionCollection, LegacyMemberFeeCollection, MemberFeeCollection, MembershipCollection,
+  InvoicePositionCollection, MemberFeeCollection, MembershipCollection,
   NewsletterSubscriptionCollection, OwnershipCollection, PersonalRelCollection, PersonCollection, ReservationCollection,
   ResponsibilityCollection, SectionCollection, TrainerAgreementCollection, TrainerInvoiceCollection,
   TrainerProfileCollection, TransferCollection, UserCollection, WorkEntryCollection, WorkrelCollection,
@@ -57,7 +57,7 @@ const byPerson = (collection: string, avatar: string): TenantLinkSource =>
  * - `tasks`, `comments`, `invitations`, `calevents`, `trips`, `trips/tracker`, `stats_members`, `meetings`,
  *   `approvals`, `projects`: activity around a person, not a relationship with the tenant (the subscriber
  *   tasks of this feature are tasks too).
- * - `docs`, `whiteboards`, `instruments`, `folders`, `websites`, `websites/publishes`, `file-transfers`,
+ * - `docs`, `whiteboards`, `presentations`, `instruments`, `folders`, `websites`, `websites/publishes`, `file-transfers`,
  *   `file-transfer-events`, `ratings`: content a member wrote or sent in the app — the author has a login,
  *   which `users` already counts.
  * - uid-keyed rows (`users/fcmTokens`, `seen`, `badge`, `passkeys`, `expenses`, `diaries`, `diaryAlbums`,
@@ -101,7 +101,6 @@ export const TENANT_LINK_SOURCES: readonly TenantLinkSource[] = [
   byField(InvoicePositionCollection, 'personKey'),
   byPerson(BookingCollection, 'counterparty'),
   byPerson(MemberFeeCollection, 'member'),
-  byPerson(LegacyMemberFeeCollection, 'member'),
   byPerson(BillCollection, 'vendor'),
   byField(ContractCollection, 'partyPersonKeys', { op: 'array-contains' }),
   byPerson(ContractCollection, 'responsible'),

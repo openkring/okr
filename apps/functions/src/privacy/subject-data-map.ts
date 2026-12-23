@@ -1,7 +1,7 @@
 import { FieldPath, Filter, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ADDRESS_REGISTER_TENANT } from '@okr/shared-constants';
-import { CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, LegacyMemberFeeCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
+import { CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
 import type { AvatarInfo } from '@okr/shared-models';
 import { getContractIndex } from '@okr/business-contract-util';
 import { getCourseIndex } from '@okr/calendar-course-util';
@@ -1008,29 +1008,6 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     // (paymentDate, synced from Bexio).
   },
   {
-    // The pre-rename home of the member-fee rows. The `migrateMemberFees` migration (ran,
-    // retired 2026-10-24, spec 1.118 D3) copied them id-for-id into `member-fees` and
-    // deliberately left the originals behind, so until the owner drops this collection the
-    // personal data in it is live and must stay inside erasure and the export.
-    // Same classification, finder and anonymize field list as the `member-fees` row above —
-    // the document shape is identical apart from the fee columns, which carry no name.
-    collection: LegacyMemberFeeCollection,
-    dataClass: 'financial',
-    tier: 'T3',
-    onTenantExit: 'anonymize',
-    find: (c: SubjectCtx) => db().collection(LegacyMemberFeeCollection)
-      .where('member.key', '==', c.personKey)
-      .where('member.modelType', '==', 'person'),
-    tenantScope: 'tenantsArray',
-    onExport: 'full',
-    onErasure: 'anonymize',
-    anonymizeFields: [
-      'member.key', 'member.name1', 'member.name2',
-      'memberBexioId', 'invoiceBexioId', 'memberBirthYear',
-    ],
-    retention: RETAIN_10Y,
-  },
-  {
     collection: 'bills',
     dataClass: 'financial',
     tier: 'T3',
@@ -1703,6 +1680,18 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onExport: 'none',             // the club's drawing, not the member's record; his versions are exported via `docs`
     onErasure: 'anonymize',
     anonymizeFields: ['updatedBy'],
+    retention: CLUB_RECORD,
+  },
+  {
+    collection: 'presentations',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('presentations').where('author.key', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',             // authored content falls squarely under the right of access
+    onErasure: 'anonymize',
+    anonymizeFields: ['author.key', 'author.name1', 'author.name2'],
     retention: CLUB_RECORD,
   },
   {

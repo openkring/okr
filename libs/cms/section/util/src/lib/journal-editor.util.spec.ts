@@ -22,13 +22,17 @@ const deepFreeze = <T>(value: T): T => {
 };
 
 describe('JOURNAL_GRAPHICAL_EDITORS', () => {
-  it('is committed empty', () => expect(JOURNAL_GRAPHICAL_EDITORS).toEqual([]));
+  it('names the four canvas types', () => expect([...JOURNAL_GRAPHICAL_EDITORS].sort()).toEqual(['article', 'hero', 'map', 'video']));
 });
 
 describe('opensJournalCanvas', () => {
   it('is closed for every type while the list is empty', () =>
     expect(['hero', 'article', 'album', 'video', 'map', 'track'].some((t) => opensJournalCanvas(t as SectionType, []))).toBe(false));
-  it('is closed by default', () => expect(opensJournalCanvas('hero')).toBe(false));
+  it('is open by default for the canvas types, never for album or track', () => {
+    expect(['hero', 'article', 'video', 'map'].every((t) => opensJournalCanvas(t as SectionType))).toBe(true);
+    expect(opensJournalCanvas('album')).toBe(false);
+    expect(opensJournalCanvas('track')).toBe(false);
+  });
   it('never opens album or track', () => {
     expect(opensJournalCanvas('album', ['album', 'track'])).toBe(false);
     expect(opensJournalCanvas('track', ['album', 'track'])).toBe(false);

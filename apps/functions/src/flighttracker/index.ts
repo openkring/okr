@@ -5,6 +5,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import axios from 'axios';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { requireRole } from '../matrix-simple/shared';
 const aviationApiKey = defineSecret('AVIATIONSTACK_APIKEY');
 const AVIATION_BASE = 'https://api.aviationstack.com/v1';
 
@@ -131,9 +132,9 @@ export const getFlightInfo = onSecureCall('getFlightInfo',
     secrets: [aviationApiKey],
   },
   async (request: CallableRequest<FlightInfoRequest>): Promise<FlightInfoResponse> => {
-    if (!request.auth) {
-      throw new HttpsError('unauthenticated', 'User must be authenticated');
-    }
+    // 2.109: the flight tracker is the content admin's tool (route + menu row); the paid aviation API is not open
+    // to every member. Roles come from users/{uid}.roles — no role claims are minted.
+    await requireRole(request, 'getFlightInfo', ['contentAdmin', 'admin']);
     const { flightNumber, date } = request.data;
     if (!flightNumber?.trim() || !date?.trim()) {
       throw new HttpsError('invalid-argument', 'flightNumber and date are required');

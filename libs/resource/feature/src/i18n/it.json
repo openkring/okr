@@ -173,6 +173,9 @@
     },
     "legaldoc": {
       "label": "Documento"
+    },
+    "facility": {
+      "label": "Impianto"
     }
   },
   "type": {
@@ -430,6 +433,31 @@
       },
       "view": {
         "label": "Mostrare l'immobile"
+      }
+    },
+    "facility": {
+      "label": "Impianto",
+      "plural": "Impianti",
+      "formTitle": "Dati dell’impianto",
+      "description": "Campo, palestra, locale o spogliatoio che il club utilizza o affitta. Indichi la parte al momento della prenotazione.",
+      "create": {
+        "label": "Aggiungi impianto",
+        "conf": "Il nuovo impianto è stato salvato.",
+        "error": "Non è stato possibile salvare l’impianto."
+      },
+      "update": {
+        "label": "Modifica impianto",
+        "conf": "Le modifiche sono state salvate.",
+        "error": "Non è stato possibile salvare le modifiche."
+      },
+      "delete": {
+        "label": "Elimina impianto",
+        "conf": "L’impianto è stato eliminato.",
+        "error": "Non è stato possibile eliminare l’impianto.",
+        "askConfirmation": "Vuoi davvero eliminare l’impianto?"
+      },
+      "view": {
+        "label": "Mostra impianto"
       }
     }
   },

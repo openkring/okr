@@ -1,0 +1,79 @@
+{
+  "presentation": "Presentation",
+  "plural": "Presentations",
+  "desc": "Content on an open canvas that you guide through with zoom and motion.",
+  "empty": "No presentations yet.",
+  "draft": "Draft",
+  "delete": "Delete",
+  "done": "Done",
+  "operation": {
+    "create": {
+      "label": "Create presentation"
+    },
+    "edit": {
+      "label": "Edit presentation"
+    },
+    "settings": {
+      "label": "Settings"
+    },
+    "delete": {
+      "confirm": "Do you really want to delete this presentation?"
+    }
+  },
+  "changeConfirmation": {
+    "ok": "Save",
+    "cancel": "Cancel",
+    "confirmation": "Do you want to save your changes?"
+  },
+  "actionsheet": {
+    "choose": "Choose an action",
+    "present": "Present",
+    "edit": "Edit",
+    "settings": "Settings",
+    "delete": "Delete"
+  },
+  "editor": {
+    "addContent": "Add content",
+    "addStopItem": "Stop: this element",
+    "addStopViewport": "Stop: current view",
+    "addStopOverview": "Stop: overview",
+    "present": "Present",
+    "pdf": "PDF",
+    "stops": "Stops",
+    "noStops": "No stops yet. Select an element or a view and add a stop.",
+    "emptyCanvas": "The canvas is still empty. Use «Add content» to place your first content.",
+    "editOnLargerScreen": "You can edit the presentation on a tablet or computer. Here you can present it.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Show everything",
+    "contentUnavailable": "This content is not available.",
+    "pickNotStored": "This file is not in the storage yet. Upload it first, then choose it here.",
+    "pickEmpty": "No file was added.",
+    "pickNoVideo": "This file is not a video. Choose an MP4 or MOV file.",
+    "deleteItem": "Do you want to remove this element and its stops?",
+    "deleteStop": "Do you want to remove this stop?"
+  },
+  "player": {
+    "next": "Next",
+    "prev": "Back",
+    "first": "To the start",
+    "autoOn": "Advance automatically",
+    "autoOff": "Advance by hand",
+    "exit": "Exit",
+    "presenterView": "Presenter view",
+    "start": "Start presentation",
+    "unavailable": "This presentation is not available. Maybe it has not been published yet."
+  },
+  "presenter": {
+    "currentStop": "Current",
+    "nextStop": "Next up",
+    "notes": "Notes",
+    "elapsed": "Elapsed time",
+    "stopOf": "Stop {current} of {total}",
+    "noNotes": "There are no notes for this stop."
+  },
+  "print": {
+    "print": "Print / Save as PDF",
+    "notes": "Show notes"
+  }
+}

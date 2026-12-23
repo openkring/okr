@@ -5,6 +5,7 @@ export * from './lib/isAuthenticated.guard';
 export * from './lib/isContentAdmin.guard';
 export * from './lib/isTripAdmin.guard';
 export * from './lib/isContractReader.guard';
+export * from './lib/isEventAdmin.guard';
 export * from './lib/isMemberAdmin.guard';
 export * from './lib/isPrivileged.guard';
 export * from './lib/isResourceStaff.guard';

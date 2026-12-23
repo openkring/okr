@@ -22,6 +22,7 @@ export const ALIAS_TARGET_ROUTES: Readonly<Record<string, string>> = {
   group: 'group',
   user: 'user',
   whiteboard: 'whiteboard',
+  presentation: 'presentation',
 };
 
 /** `'person.abc'` → `{ modelType: 'person', okey: 'abc' }`; alles andere → undefined. */

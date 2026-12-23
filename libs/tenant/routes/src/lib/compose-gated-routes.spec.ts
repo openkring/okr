@@ -236,6 +236,20 @@ describe('composeGatedFeatureRoutes', () => {
     expect(fragmentOf('whiteboard', 'whiteboard').children?.[0].canActivate).toEqual([isPrivilegedGuard]);
   });
 
+  /**
+   * The `presentation` block: the editor and the presenter view (speaker notes are an editor tool)
+   * carry `isContentAdminGuard()`; print and player stay on the fragment's `isAuthenticatedGuard`.
+   * The factory mints a fresh closure per call, so only the guard count is comparable.
+   */
+  it('presentation: edit and presenter children carry a content-admin guard, print and player none', () => {
+    const children = fragmentOf('presentation', 'presentation').children ?? [];
+    const byPath = (p: string) => children.find(c => c.path === p);
+    expect(byPath('edit/:presentationKey')?.canActivate).toHaveLength(1);
+    expect(byPath('presenter/:presentationKey')?.canActivate).toHaveLength(1);
+    expect(byPath('print/:presentationKey')?.canActivate).toBeUndefined();
+    expect(byPath(':presentationKey')?.canActivate).toBeUndefined();
+  });
+
   /** Nothing is dropped: one composed fragment per fragment the catalogue declares. */
   it('composes every block\'s fragments and no others', () => {
     const declared = FEATURE_ROUTES.reduce((n, b) => n + b.routes().length, 0);

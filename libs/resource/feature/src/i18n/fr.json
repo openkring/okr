@@ -173,6 +173,9 @@
     },
     "legaldoc": {
       "label": "Document"
+    },
+    "facility": {
+      "label": "Installation"
     }
   },
   "type": {
@@ -430,6 +433,31 @@
       },
       "view": {
         "label": "Afficher le bien immobilier"
+      }
+    },
+    "facility": {
+      "label": "Installation",
+      "plural": "Installations",
+      "formTitle": "Détails de l’installation",
+      "description": "Terrain, salle, local ou vestiaire que le club occupe ou loue. Tu indiques la partie utilisée lors de la réservation.",
+      "create": {
+        "label": "Ajouter une installation",
+        "conf": "La nouvelle installation a été enregistrée.",
+        "error": "L’installation n’a pas pu être enregistrée."
+      },
+      "update": {
+        "label": "Modifier l’installation",
+        "conf": "Les modifications ont été enregistrées.",
+        "error": "Les modifications n’ont pas pu être enregistrées."
+      },
+      "delete": {
+        "label": "Supprimer l’installation",
+        "conf": "L’installation a été supprimée.",
+        "error": "L’installation n’a pas pu être supprimée.",
+        "askConfirmation": "Veux-tu vraiment supprimer l’installation ?"
+      },
+      "view": {
+        "label": "Afficher l’installation"
       }
     }
   },

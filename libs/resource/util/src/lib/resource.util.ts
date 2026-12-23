@@ -103,6 +103,8 @@ export function isReservable(resourceType: string): boolean {
       return false;
     case 'realestate':
       return true;
+    case 'facility': // «Anlage» (2.33): pitch, hall, room; parts of it via ReservationModel.area
+      return true;
     case 'other':
       return true;
     default:

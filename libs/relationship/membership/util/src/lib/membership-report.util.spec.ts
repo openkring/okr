@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { MembershipModel } from '@okr/shared-models';
 import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
 
-import { categoryChangeFindings, CategoryChangeTexts, exitYears, oldJuniorFindings, OldJuniorTexts } from './membership-report.util';
+import { categoryChangeFindings, CategoryChangeTexts, exitYears, noTeamFindings, oldJuniorFindings, OldJuniorTexts, teamGroupKeys } from './membership-report.util';
 
 // membership.util pulls @okr/shared-util-angular, whose barrel needs I18nService.
 vi.mock('@okr/shared-i18n', () => ({
@@ -111,5 +111,68 @@ describe('exitYears', () => {
 
   it('returns [] for no memberships', () => {
     expect(exitYears([], 'scs')).toEqual([]);
+  });
+});
+
+describe('teamGroupKeys', () => {
+  it('takes only groups whose tags contain exactly «team», ignoring case and spaces', () => {
+    const keys = teamGroupKeys([
+      { okey: 'g1', tags: 'team' },
+      { okey: 'g2', tags: 'junior, Team' },
+      { okey: 'g3', tags: 'teamlead' },
+      { okey: 'g4', tags: '' },
+      { okey: 'g5' },
+    ]);
+    expect([...keys]).toEqual(['g1', 'g2']);
+  });
+});
+
+describe('noTeamFindings', () => {
+  const texts = { detail: 'Jahrgang {birthYear}' };
+  const today = '20261222';
+  const active = (over: Partial<MembershipModel>) => membership({ state: 'active', category: 'active', ...over });
+  const inGroup = (memberKey: string, orgKey: string, over: Partial<MembershipModel> = {}) =>
+    membership({ okey: `gm-${memberKey}-${orgKey}`, memberKey, orgKey, orgModelType: 'group', state: 'active', ...over });
+
+  it('lists an active member without any team membership, with name, birth year and link', () => {
+    const result = noTeamFindings([active({})], 'scs', new Set(['t1']), today, texts);
+    expect(result).toEqual([{ id: 'ms-1', title: 'Anna Muster', detail: 'Jahrgang 2006', url: '/person/p%2F1' }]);
+  });
+
+  it('drops a member who is in a team group', () => {
+    const result = noTeamFindings([active({}), inGroup('p/1', 't1')], 'scs', new Set(['t1']), today, texts);
+    expect(result).toEqual([]);
+  });
+
+  it('keeps a member whose only group is not a team', () => {
+    const result = noTeamFindings([active({}), inGroup('p/1', 'board')], 'scs', new Set(['t1']), today, texts);
+    expect(result).toHaveLength(1);
+  });
+
+  it('keeps a member whose team membership has ended, drops one ending today or later', () => {
+    const ended = noTeamFindings([active({}), inGroup('p/1', 't1', { dateOfExit: '20261221' })], 'scs', new Set(['t1']), today, texts);
+    expect(ended).toHaveLength(1);
+    const endsToday = noTeamFindings([active({}), inGroup('p/1', 't1', { dateOfExit: today })], 'scs', new Set(['t1']), today, texts);
+    expect(endsToday).toEqual([]);
+  });
+
+  it('ignores passive members, orgs as members, older memberships and other orgs', () => {
+    const result = noTeamFindings([
+      active({ okey: 'a', memberKey: 'p/a', state: 'passive' }),
+      active({ okey: 'b', memberKey: 'p/b', memberModelType: 'org' }),
+      active({ okey: 'c', memberKey: 'p/c', relIsLast: false }),
+      active({ okey: 'd', memberKey: 'p/d', orgKey: 'other' }),
+    ], 'scs', new Set(['t1']), today, texts);
+    expect(result).toEqual([]);
+  });
+
+  it('lists everyone active when the tenant has no team group yet', () => {
+    const result = noTeamFindings([active({}), active({ okey: 'ms-2', memberKey: 'p/2', memberName1: 'Beat', memberName2: 'Aebi' })], 'scs', new Set(), today, texts);
+    expect(result.map(f => f.title)).toEqual(['Beat Aebi', 'Anna Muster']);
+  });
+
+  it('omits the detail without a birth year', () => {
+    const result = noTeamFindings([active({ memberBirthYear: '' })], 'scs', new Set(), today, texts);
+    expect(result[0].detail).toBeUndefined();
   });
 });

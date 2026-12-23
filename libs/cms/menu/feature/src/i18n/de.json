@@ -841,6 +841,7 @@
     "diary-export-archive": "Archiv nach Drive exportieren",
     "maint-divider-member": "Wartung",
     "membership-old-juniors": "Umzuteilende Jugendliche",
+    "membership-no-team": "Mitglieder ohne Team",
     "membership-category-changes": "Wechsel der Mitgliederkategorie",
     "membership-srv": "Verbandsabgleich (SRV)",
     "person-bexio-contacts": "Bexio-Kontakte",
@@ -881,7 +882,9 @@
     "whiteboard": "Whiteboard",
     "whiteboard-add": "Whiteboard hinzufügen",
     "drawing": "Zeichnungen",
-    "drawing-add": "Zeichnung hinzufügen"
+    "drawing-add": "Zeichnung hinzufügen",
+    "presentation": "Präsentationen",
+    "presentation-add": "Präsentation hinzufügen"
   },
   "ownership": {
     "fork_confirm": "«{name}» gehört zum Feature-Katalog ({blocks}).\n\nBeim Speichern wird eine eigene Kopie «{forkKey}» für diesen Mandanten angelegt und der Mandant vom gemeinsamen Original abgehängt. Künftige Katalog-Korrekturen (URL, Aktion, Berechtigung) erreichen diesen Eintrag dann nicht mehr.\n\nTrotzdem speichern?",

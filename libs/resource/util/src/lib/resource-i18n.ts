@@ -167,6 +167,7 @@ export const RESOURCE_I18N_KEYS = {
 
   realEstate_form_title:    PFX + 'type.realestate.formTitle',
   other_form_title:         PFX + 'type.other.formTitle',
+  facility_form_title:      PFX + 'type.facility.formTitle',
 
   // CSV export (context menu → exportRaw): toasts + column headers
   export_empty:             PFX + 'export.empty',
