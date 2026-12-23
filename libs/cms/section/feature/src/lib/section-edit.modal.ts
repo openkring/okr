@@ -288,8 +288,8 @@ export class SectionEditModal {
   /** a download button's file, uploaded from the button editor (through the CMS store, which records it as a document) */
   protected readonly uploadButtonFile = (sectionKey: string | undefined) => this.store()?.uploadButtonFile(sectionKey) ?? Promise.resolve(undefined);
   private journalI18n: SectionI18n | undefined;
-  /** the section texts: the store's in the CMS, resolved here (same keys) in journal mode */
-  protected readonly i18n = computed<SectionI18n>(() => this.store()?.i18n ?? this.getJournalI18n());
+  /** the section texts: resolved here, as the store only carries its own small subset (SECTION_STORE_I18N_KEYS) */
+  protected readonly i18n = computed<SectionI18n>(() => this.getJournalI18n());
 
   /**
    * Locations offered by the weather configuration. Subscribed for every CMS section rather

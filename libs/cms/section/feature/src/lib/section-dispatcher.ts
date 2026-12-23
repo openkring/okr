@@ -91,11 +91,19 @@ import { SectionStore } from './section.store';
     @if (section(); as section) {
       @if (hasRole(roleNeeded())) {
         @switch (section.type) {
-          @case('accordion') { 
-            <okr-accordion-section [section]="section" />
+          @case('accordion') {
+            @defer (on viewport) {
+              <okr-accordion-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
-          @case('album') { 
-            <okr-album-section [section]="section" [editMode]="editMode()" />
+          @case('album') {
+            @defer (on viewport) {
+              <okr-album-section #albumSection [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('article') {
             <okr-article-section [section]="section" [editMode]="editMode()" />
@@ -122,28 +130,56 @@ import { SectionStore } from './section.store';
             }
           }
           @case('course') {
-            <okr-course-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-course-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('events') {
-            <okr-events-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-events-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('hero') {
             <okr-hero-section [section]="section" />
           }
-          @case('iframe') { 
-            <okr-iframe-section [section]="section" />
+          @case('iframe') {
+            @defer (on viewport) {
+              <okr-iframe-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('invitations') {
-            <okr-invitations-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-invitations-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('map') {
-            <okr-map-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-map-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('messages') {
-            <okr-messages-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-messages-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('news') {
-            <okr-news-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-news-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('files') {
             @defer (on viewport) {
@@ -173,7 +209,11 @@ import { SectionStore } from './section.store';
             }
           }
           @case('notices') {
-            <okr-notices-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-notices-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('orgchart') {
             @defer (on viewport) {
@@ -185,10 +225,18 @@ import { SectionStore } from './section.store';
             }
           }
           @case('people') {
-            <okr-people-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-people-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('responsibility') {
-            <okr-responsibility-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-responsibility-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('context') {
             @defer (on viewport) {
@@ -200,46 +248,102 @@ import { SectionStore } from './section.store';
             }
           }
           @case('rag') {
-            <okr-rag-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-rag-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('table') {
-            <okr-table-section [section]="section" />
+            @defer (on viewport) {
+              <okr-table-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('tasks') {
-            <okr-tasks-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-tasks-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('activities') {
-            <okr-activities-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-activities-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('tracker') {
-            <okr-tracker-section [section]="section" [editMode]="editMode()" [buttonCopyI18n]="buttonCopyI18n()" />
+            @defer (on viewport) {
+              <okr-tracker-section [section]="section" [editMode]="editMode()" [buttonCopyI18n]="buttonCopyI18n()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('video') {
-            <okr-video-section [section]="section" />
+            @defer (on viewport) {
+              <okr-video-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('weather') {
-            <okr-weather-section [section]="section" [pageLocationKey]="pageLocationKey()" />
+            @defer (on viewport) {
+              <okr-weather-section [section]="section" [pageLocationKey]="pageLocationKey()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('contact') {
-            <okr-contact-section [section]="section" />
+            @defer (on viewport) {
+              <okr-contact-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('list') {
-            <okr-list-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-list-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('counter') {
-            <okr-counter-section [section]="section" />
+            @defer (on viewport) {
+              <okr-counter-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('footer') {
-            <okr-footer-section [section]="section" />
+            @defer (on viewport) {
+              <okr-footer-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('energy') {
-            <okr-energy-section [section]="section" />
+            @defer (on viewport) {
+              <okr-energy-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('connections') {
-            <okr-transit-section-host kind="connections" [section]="section" [pageLocationKey]="pageLocationKey()" />
+            @defer (on viewport) {
+              <okr-transit-section-host kind="connections" [section]="section" [pageLocationKey]="pageLocationKey()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('departures') {
-            <okr-transit-section-host kind="departures" [section]="section" [pageLocationKey]="pageLocationKey()" />
+            @defer (on viewport) {
+              <okr-transit-section-host kind="departures" [section]="section" [pageLocationKey]="pageLocationKey()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('member-age') {
             @defer (on viewport) {
@@ -287,29 +391,57 @@ import { SectionStore } from './section.store';
             }
           }
           @case('testimonial') {
-            <okr-testimonial-section [section]="section" />
+            @defer (on viewport) {
+              <okr-testimonial-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('imagemap') {
-            <okr-imagemap-section [section]="section" />
+            @defer (on viewport) {
+              <okr-imagemap-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('vector') {
             <!-- the drawing libs load on demand (spec 1.239 §12): never a static import here -->
             <okr-vector-section-host [section]="section" />
           }
           @case('tiles') {
-            <okr-tiles-section [section]="section" />
+            @defer (on viewport) {
+              <okr-tiles-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('timeline') {
-            <okr-timeline-section [section]="section" />
+            @defer (on viewport) {
+              <okr-timeline-section [section]="section" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('advent') {
-            <okr-advent-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-advent-section #adventSection [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('toc') {
-            <okr-toc-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-toc-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @case('form') {
-            <okr-form-section [section]="section" [editMode]="editMode()" />
+            @defer (on viewport) {
+              <okr-form-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            }
           }
           @default {
             <okr-missing-section [section]="section" />
@@ -343,9 +475,9 @@ export class SectionDispatcher {
    * The rendered album section, if this dispatcher renders one. Exposed so the hosting page can
    * route its context-menu 'addFiles' action to the album (which owns the current folder).
    */
-  public readonly albumSection = viewChild(AlbumSectionComponent);
+  public readonly albumSection = viewChild<AlbumSectionComponent>('albumSection');
   /** The rendered advent section, if any — the hosting page toggles its preview from the context menu. */
-  public readonly adventSection = viewChild(AdventSectionComponent);
+  public readonly adventSection = viewChild<AdventSectionComponent>('adventSection');
 
   // derived
   protected readonly buttonCopyI18n = computed(() => ({ copy_conf: this.store.i18n.copy_conf() } as ButtonCopyI18n));

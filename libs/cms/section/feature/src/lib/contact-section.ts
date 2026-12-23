@@ -7,10 +7,11 @@ import { OptionalCardHeader } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import {
   CONTACT_FORM_MODEL_SHAPE, ContactFormModel, getContactMailtoLink, getContactMapEmbedUrl, getTelLink,
-  isContactElementVisible, normalizeContactConfig, SectionI18n
+  isContactElementVisible, normalizeContactConfig, SectionI18n, SECTION_I18N_KEYS
 } from '@okr/cms-section-util';
 import { ContactMessageForm } from '@okr/cms-section-ui';
 
+import { I18nService } from '@okr/shared-i18n';
 import { SectionStore } from './section.store';
 import { ContactDetailsService } from './contact-details.service';
 
@@ -126,7 +127,9 @@ export class ContactSectionComponent {
 
   public section = input<ContactSection>();
 
-  protected readonly i18n = computed<SectionI18n>(() => this.store.i18n);
+  // the full section map (the store only carries its own subset); this section loads on demand
+  protected readonly i18n = computed<SectionI18n>(() => this.fullI18n);
+  private readonly fullI18n: SectionI18n = inject(I18nService).translateAll(SECTION_I18N_KEYS);
   protected readonly config = computed(() => normalizeContactConfig(this.section()?.properties));
   protected readonly details = computed(() => this.contactDetailsService.resolve(this.config().orgKey, this.config().personKey));
 

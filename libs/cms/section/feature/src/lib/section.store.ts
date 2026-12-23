@@ -17,7 +17,7 @@ import { I18nService } from '@okr/shared-i18n';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService, TimelineEditorGate } from '@okr/cms-section-data-access';
-import { createPickedSection, offeredSectionTypes, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor, usesTimelineEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
+import { createPickedSection, offeredSectionTypes, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_STORE_I18N_KEYS, usesArticleEditor, usesPeopleEditor, usesTimelineEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
 import { FILE_SOURCE_PICKER, IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
 import { allowedSectionTypesForPage } from '@okr/cms-website-render';
 import { FeatureStore } from '@okr/tenant-feature';
@@ -92,7 +92,7 @@ export const _SectionStore = signalStore(
     filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
   })),
   withProps((store) => ({
-    i18n: store.i18nService.translateAll(SECTION_I18N_KEYS),
+    i18n: store.i18nService.translateAll(SECTION_STORE_I18N_KEYS),
   })),
   withProps((store) => ({
     sectionsResource: rxResource({

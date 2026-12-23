@@ -64,6 +64,7 @@ export * from './lib/video-editor-i18n';
 export * from './lib/preview-editor-i18n';
 export * from './lib/testimonial-editor-i18n';
 export * from './lib/section-i18n';
+export * from './lib/section-store-i18n';
 export * from './lib/image-slots';
 export * from './lib/image.validations';
 export * from './lib/image-style-presets.util';

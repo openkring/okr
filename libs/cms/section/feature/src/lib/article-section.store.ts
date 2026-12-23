@@ -8,7 +8,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { ARTICLE_CONFIG_SHAPE, ArticleConfig, ImageConfig } from '@okr/shared-models';
 
-import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
+import { SECTION_STORE_I18N_KEYS } from '@okr/cms-section-util';
 import { resolveImageStyle } from '@okr/shared-util-core';
 
 export interface ArticleState {
@@ -26,7 +26,8 @@ export const ArticleStore = signalStore(
     appStore: inject(AppStore),
     modalController: inject(ModalController),
     httpClient: inject(HttpClient),
-    i18n: inject(I18nService).translateAll(SECTION_I18N_KEYS),
+    // only the zoom title: the full SECTION_I18N_KEYS map would land in the boot bundle (article is eager)
+    i18n: inject(I18nService).translateAll({ article_zoomed: SECTION_STORE_I18N_KEYS.article_zoomed }),
   })),
 
   withComputed((store) => {
