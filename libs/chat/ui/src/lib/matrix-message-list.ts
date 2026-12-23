@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, viewChild, ElementRef, Signal } from '@angular/core';
 
 import { IonIcon, IonChip, IonAvatar, IonSpinner, IonButton } from '@ionic/angular';
@@ -32,6 +33,7 @@ const MENTION_AVATAR_SIZE = 36;
   selector: 'okr-matrix-message-list',
   standalone: true,
   imports: [
+    NgTemplateOutlet,
     IonIcon,
     IonChip,
     IonAvatar,
@@ -352,6 +354,31 @@ const MENTION_AVATAR_SIZE = 36;
       border-radius: 8px;
       display: block;
       background: #000;
+      pointer-events: none; /* the surrounding button takes the tap */
+    }
+
+    .message-video-tile {
+      position: relative;
+      display: block;
+      max-width: 100%;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    /* Same marker as on the album video card (okr-video-card). */
+    .message-video-tile .play-marker {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 0.5rem;
+      font-size: 2.5rem;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.45);
+      border-radius: 50%;
+      pointer-events: none;
     }
 
     .message-location-map {
@@ -585,6 +612,24 @@ const MENTION_AVATAR_SIZE = 36;
     }
   `],
   template: `
+    <!-- An attached video: its poster (or first frame) with a play marker; a tap opens the full-screen
+         viewer. A real video element, so that a format the browser cannot play is noticed here. -->
+    <ng-template #videoTile let-video>
+      <button type="button" class="message-video-tile" [attr.aria-label]="i18n().video_card_title() + ': ' + video.body"
+              (click)="mediaClicked.emit(video); $event.stopPropagation()">
+        <video
+          preload="metadata"
+          playsinline
+          [muted]="true"
+          tabindex="-1"
+          class="message-video"
+          [src]="previewSrc(video)"
+          [poster]="video.posterUrl ?? null"
+          (error)="onVideoError(video.eventId)"
+        ></video>
+        <ion-icon class="play-marker" src="{{ 'play' | svgIcon }}" />
+      </button>
+    </ng-template>
     <div class="messages-container" #messagesContainer role="log" [attr.aria-label]="i18n().messages_label()" (scroll)="onContainerScroll()">
       @if (loadingOlder()) {
         <div class="load-older-spinner">
@@ -761,16 +806,7 @@ const MENTION_AVATAR_SIZE = 36;
                           }
                           @case ('m.video') {
                             @if (showVideoPlayer(item)) {
-                              <video
-                                controls
-                                preload="metadata"
-                                playsinline
-                                class="message-video"
-                                [src]="item.mediaUrl"
-                                [poster]="item.posterUrl ?? null"
-                                (error)="onVideoError(item.eventId)"
-                                (click)="$event.stopPropagation()"
-                              ></video>
+                              <ng-container [ngTemplateOutlet]="videoTile" [ngTemplateOutletContext]="{ $implicit: item }" />
                             } @else {
                               <div class="message-file">
                                 <ion-icon src="{{'video' | svgIcon}}"></ion-icon>
@@ -784,16 +820,7 @@ const MENTION_AVATAR_SIZE = 36;
                                  m.file with a video mimetype. Route them to the same player
                                  rather than leaving them as document cards forever. -->
                             @if (showVideoPlayer(item)) {
-                              <video
-                                controls
-                                preload="metadata"
-                                playsinline
-                                class="message-video"
-                                [src]="item.mediaUrl"
-                                [poster]="item.posterUrl ?? null"
-                                (error)="onVideoError(item.eventId)"
-                                (click)="$event.stopPropagation()"
-                              ></video>
+                              <ng-container [ngTemplateOutlet]="videoTile" [ngTemplateOutletContext]="{ $implicit: item }" />
                             } @else if (isAudioFile(item) && item.mediaUrl) {
                               <audio controls class="message-audio" [src]="item.mediaUrl" (click)="$event.stopPropagation()"></audio>
                             } @else {
@@ -961,7 +988,7 @@ export class MatrixMessageList {
    * person list) instead of the tap doing nothing.
    */
   personSelected = output<{ localpart: string; message: MatrixMessage }>();
-  /** An image or an album video was tapped: open it in the full-screen viewer. */
+  /** An image or a video was tapped: open it in the full-screen viewer. */
   public readonly mediaClicked = output<MatrixMessage>();
   /** A tap on a failed image tile: download it again. */
   mediaRetry = output<string>();
@@ -1392,6 +1419,12 @@ export class MatrixMessageList {
     return isVideoMessage(message)
       && !!message.mediaUrl
       && !this.unplayableVideos().has(message.eventId);
+  }
+
+  /** Without a poster the tile shows the first frame; iOS only draws it when the url names a time. */
+  protected previewSrc(message: MatrixMessage): string {
+    const url = message.mediaUrl ?? '';
+    return message.posterUrl ? url : `${url}#t=0.001`;
   }
 
   /** Mark a video as unplayable — the bubble falls back to the file card with share/download. */
