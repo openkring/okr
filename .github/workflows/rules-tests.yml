@@ -39,11 +39,11 @@ jobs:
         with:
           node-version: 22
 
-      # The emulator suite runs on the JVM.
+      # The emulator suite runs on the JVM; firebase-tools refuses a Java below 25.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
 
       # The test scripts use only the Python standard library.
       - uses: actions/setup-python@v5

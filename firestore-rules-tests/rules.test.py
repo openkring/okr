@@ -1445,7 +1445,7 @@ single_cases = [
     ("1.195 userG2(t2) GET liOpen (t1) -> DENY", False, GET, "listItems/liOpen", jwt("uidG2"), None, None),
     ("1.195 member A(t1) GET liT2 -> DENY", False, GET, "listItems/liT2", A, None, None),
     ("1.195 anon GET liOpen -> DENY", False, GET, "listItems/liOpen", None, None, None),
-    # group memberships (memberKeys source): plain members may not join or edit; org memberships unchanged
+    # group memberships (memberKeys source): plain members may not join or edit; org memberships need memberAdmin / privileged (spec 2.120)
     ("1.195 member A CREATE own membership in gList -> DENY", False, POST, "memberships?documentId=mgNewA", A,
      body(group_membership("pA")), None),
     ("1.195 userL(no role) CREATE own membership in gList -> DENY", False, POST, "memberships?documentId=mgNewL",
@@ -1458,7 +1458,9 @@ single_cases = [
      body(group_membership("pL")), None),
     ("1.195 privileged P CREATE membership pL in gList -> ALLOW", True, POST, "memberships?documentId=mgNewP", P,
      body(group_membership("pL")), None),
-    ("1.195 member A CREATE org membership -> ALLOW (unchanged)", True, POST, "memberships?documentId=moNewA", A,
+    ("2.120 member A CREATE org membership -> DENY", False, POST, "memberships?documentId=moNewA", A,
+     body(group_membership("pA", org="o1", org_type="org")), None),
+    ("2.120 memberAdmin M CREATE org membership -> ALLOW (control)", True, POST, "memberships?documentId=moNewM", M,
      body(group_membership("pA", org="o1", org_type="org")), None),
     ("1.195 member A PATCH mgA memberName2 -> DENY", False, PATCH, "memberships/mgA", A,
      body({"memberName2": "y"}), ["memberName2"]),
@@ -2556,7 +2558,7 @@ TAKEOVER_COLLECTIONS = [
     "pages", "sections", "categories", "tags", "resources", "accounting-configs", "accounts",
     "cost-centers", "boat-targets", "calendars", "calevents", "comments", "hearingQuizNodes",
     "crosswordTopics", "i18nTenantOverride", "icons", "invitations", "locations", "memberships",
-    "ownerships", "personal-rels", "meetings", "reservations", "member-fees", "scs-memberfees",
+    "ownerships", "personal-rels", "meetings", "reservations", "member-fees",
     "projects", "transfers", "workrels", "ocr-rules", "bank-profiles",
     "bank-rules", "assets", "asset-categories", "competition-levels", "formDefinitions", "periods",
     "responsibilities", "vat-codes", "workflow-rules", "aliasSpaces", "activities",
@@ -4109,7 +4111,8 @@ UMP = jwt("uidUMP")
 LIB_REVIEW = [("tenants", "ARRAY_CONTAINS", "uhu"), ("state", "EQUAL", "review")]
 
 # M1 (Review Focus 1): no client adds, changes or removes roles.uhuModerator — not the user, not a tenant admin,
-# not on create; other role edits by a tenant admin stay allowed (also next to a stored uhuModerator).
+# not on create; edits of the unlocked roles by a tenant admin stay allowed (also next to a stored uhuModerator).
+# `privileged` is a locked role too since spec 1.228: the callable op setUserRoles writes it.
 def test_uhu_m1_moderator_role_function_only():
     return (not _roles("users/uidUB3", {"uhuModerator": True}, UB)                          # tenant admin grants
             and not _roles("users/uidUB3", {"uhuModerator": False}, UB)                     # adds the key
@@ -4121,9 +4124,10 @@ def test_uhu_m1_moderator_role_function_only():
             and not _ok(req(POST, "users?documentId=uidUBNew", token=UB,
                             data=body({"tenants": ["ub"], "roles": {"uhuModerator": True}, "firstName": "N"})), POST)
             and _ok(req(POST, "users?documentId=uidUBNew2", token=UB,
-                        data=body({"tenants": ["ub"], "roles": {"privileged": True}, "firstName": "N"})), POST)  # control
-            and _roles("users/uidUB3", {"privileged": True}, UB)                            # other roles: still fine
-            and _roles("users/uidUBMod", {"uhuModerator": True, "privileged": True}, UB))   # keeps the stored flag
+                        data=body({"tenants": ["ub"], "roles": {"contentAdmin": True}, "firstName": "N"})), POST)  # control
+            and not _roles("users/uidUB3", {"privileged": True}, UB)                        # locked since 1.228
+            and _roles("users/uidUB3", {"contentAdmin": True}, UB)                          # unlocked roles: still fine
+            and _roles("users/uidUBMod", {"uhuModerator": True, "contentAdmin": True}, UB)) # keeps the stored flag
 # M2 (Review Focus 2): an author never publishes — not on create, not review → published, not draft → published
 def test_uhu_m2_author_never_publishes():
     return (not _uhu_create("uhu-library", "eM2a", uhu_entry(state="published", publishedAt=LIB_STAMP), UA)

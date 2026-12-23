@@ -41,7 +41,7 @@ comments, no indentation, same line numbers (Firebase refuses a source above
 `firebase emulators:*` yourself, run `pnpm rules:build` before it, or you test
 an old copy. `firebase deploy` builds it in the `predeploy` hook.
 
-Requirements: the Firebase CLI (`npx firebase`), a JDK (for the emulator), and
+Requirements: the Firebase CLI (`npx firebase`), a JDK 25 or newer (for the emulator), and
 `python3` (standard library only — no extra packages).
 
 ## How it works
