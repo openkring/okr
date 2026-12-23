@@ -16,7 +16,7 @@ import {
   bytesToBase64, DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DRAWING_IMAGE_PREFIX, DrawingDocument,
   DrawingInlineBudget, drawingImagePath, drawingPayload, drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix,
   findDrawingImageRefs, migrateDrawingDocument, replaceDataUrls, replaceDataUrlsInSvg, replaceSvgHrefs, stripDataUrls,
-  toSvgWithMetadata,
+  isStaleDrawingBase, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 import { PFX } from './scope';
 
@@ -43,9 +43,21 @@ export const DRAWINGS_FOLDER_MISSING = PFX + 'folder.missing';
  */
 export const DRAWING_IMAGES_TOO_LARGE = PFX + 'images.tooLarge';
 
+/**
+ * Message (an i18n key) of the error `saveVersion` rejects with when the drawing points at another version than the
+ * one the editor's content is based on (R24): nothing was written; the caller keeps the edits as a draft and reloads.
+ */
+export const DRAWING_STALE_BASE = PFX + 'version.staleBase';
+
 export interface SaveVersionOptions {
   /** okey of the version this save restores; recorded as `notes: 'restoredFrom:<key>'`. */
   restoredFrom?: string;
+  /**
+   * R24: the version the content is based on ('' = the drawing had none). When set, the save writes only while the
+   * drawing (read from the server, and again inside the transaction) still points at it; else it rejects with
+   * {@link DRAWING_STALE_BASE}. Unset = no check (the versions then chain one after the other).
+   */
+  baseKey?: string;
 }
 
 /** A raster `data:…;base64` URL as a file; throws for anything else (the sanitiser lets only these through). */
@@ -255,6 +267,8 @@ export class DrawingFileService {
     }
     const currentKey = stored?.documentKey ?? drawing.documentKey;
     if (currentKey && await this.payloadOf(currentKey) === payload) return currentKey;
+    // R24, early: nothing is uploaded for a save that would replace a version the editor never loaded
+    if (stored && isStaleDrawingBase(stored.documentKey, opts.baseKey)) throw new Error(DRAWING_STALE_BASE);
 
     const folderKey = await this.ensureDrawingsFolder(tenantId);
     const savedAt = new Date().toISOString();
@@ -294,12 +308,13 @@ export class DrawingFileService {
       version.index = getDocumentIndex(version);
 
       committing = version;
-      const newKey = await this.commitVersion(drawing.okey, version, savedAt, currentUser.personKey ?? '');
+      const newKey = await this.commitVersion(drawing.okey, version, savedAt, currentUser.personKey ?? '', opts.baseKey);
       this.payloads.set(newKey, payload);
       return newKey;
     } catch (ex) {
-      if (!committing) {
-        // nothing was sent to Firestore: no document can point at these files (also after a partial upload)
+      if (!committing || (ex instanceof Error && ex.message === DRAWING_STALE_BASE)) {
+        // nothing was sent to Firestore (also after a partial upload), or a stale base (R24) aborted the transaction
+        // before any write: no document can point at these files
         await this.uploadService.deleteFilesQuietly(files);
         throw ex;
       }
@@ -334,7 +349,7 @@ export class DrawingFileService {
    * (linked to that current one), move the pointer and archive the previous version. Retried by
    * Firestore when another save changed the drawing in between.
    */
-  private async commitVersion(drawingKey: string, version: DocumentModel, savedAt: string, personKey: string): Promise<string> {
+  private async commitVersion(drawingKey: string, version: DocumentModel, savedAt: string, personKey: string, baseKey?: string): Promise<string> {
     const tenantId = this.env.tenantId;
     const db = this.firestoreService.firestore;
     const newKey = version.okey;
@@ -346,6 +361,8 @@ export class DrawingFileService {
       if (!drawingSnap.exists()) throw new Error(`DrawingFileService.saveVersion: drawing ${drawingKey} does not exist.`);
       const current = drawingSnap.data() as Partial<DrawingModel>;
       const pointedKey = current.documentKey ?? '';
+      // R24: the authoritative check — another save may have landed since the pre-read
+      if (isStaleDrawingBase(pointedKey, baseKey)) throw new Error(DRAWING_STALE_BASE);
       // the okey is the hash of a file that carries this drawing's key and the save time: never taken
       if ((await tx.get(newRef)).exists()) throw new Error(`DrawingFileService.saveVersion: version ${newKey} exists already.`);
       const pointedRef = pointedKey ? doc(db, `${DocumentCollection}/${pointedKey}`) : undefined;

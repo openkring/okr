@@ -40,16 +40,27 @@ export function isOwnVersionCopy(copy: DrawingCopyFiles, tenantId: string, drawi
 export type DrawingReconnectStep = 'stay' | 'enable' | 'reload';
 
 /**
- * What the editor does with content loaded from the offline copy once it is online again:
- * - nothing unsaved: `reload` from the server (the copy may be older than the current version);
- * - unsaved changes and the server still points at the copy's version: `enable` editing on it;
- * - unsaved changes and the server moved on: `reload` — the changes stay in the local draft and the
- *   load offers it as for any draft (`shouldOfferDraft`), so a save never silently replaces a newer version;
+ * What the editor does with content loaded from the offline copy once it is online again — always decided on the
+ * pointer the SERVER has (never the cached drawing stream):
+ * - the server still points at the copy's version: `enable` editing (a version key is its content hash, so the copy
+ *   IS that version);
+ * - the server moved on (or has no version): `reload` that server version — unsaved changes go to the local draft
+ *   first and the load offers it as for any draft (`shouldOfferDraft`);
  * - the server could not be asked (`serverDocumentKey` undefined): `stay` read-only.
  * @param serverDocumentKey the drawing's `documentKey` as the server has it ('' = no version yet)
  */
-export function reconnectStep(o: { hasUnsaved: boolean; copyKey: string; serverDocumentKey: string | undefined }): DrawingReconnectStep {
-  if (!o.hasUnsaved) return 'reload';
+export function reconnectStep(o: { copyKey: string; serverDocumentKey: string | undefined }): DrawingReconnectStep {
   if (o.serverDocumentKey === undefined) return 'stay';
   return o.serverDocumentKey === o.copyKey ? 'enable' : 'reload';
+}
+
+/**
+ * R24: whether a save would replace a version the editor never loaded. `baseKey` is the version the editor's content
+ * is based on ('' = the drawing had none); undefined = no check (callers outside the editor). A save only ever
+ * follows the version it was based on — anything else (an offline copy, a cached snapshot, another device saving in
+ * between) writes nothing and the edits go to the draft.
+ * @param serverDocumentKey the drawing's `documentKey` read from the server (inside the save transaction)
+ */
+export function isStaleDrawingBase(serverDocumentKey: string | undefined, baseKey: string | undefined): boolean {
+  return baseKey !== undefined && (serverDocumentKey ?? '') !== baseKey;
 }

@@ -16,5 +16,8 @@
   },
   "images": {
     "tooLarge": "Die Bilder in dieser Zeichnung sind zusammen zu gross (höchstens 15 MB). Entferne ein Bild oder verwende ein kleineres, dann kannst du speichern."
+  },
+  "version": {
+    "staleBase": "In der Zwischenzeit wurde eine neuere Version gespeichert. Deine Änderungen sind als Entwurf erhalten."
   }
 }

@@ -16,5 +16,8 @@
   },
   "images": {
     "tooLarge": "The pictures in this drawing are too large together (at most 15 MB). Remove a picture or use a smaller one, then you can save."
+  },
+  "version": {
+    "staleBase": "A newer version was saved in the meantime. Your changes are kept as a draft."
   }
 }

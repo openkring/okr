@@ -114,8 +114,8 @@ export class DrawingEditorPage implements ViewWillLeave {
 
   // online state: offline the editor opens read-only (§12); an editor already open stays open read-only and keeps a draft
   protected readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
-  /** changes may be made and written: online, and the content is not an unreconciled offline copy */
-  protected readonly canWrite = computed(() => this.online() && !this.store.loadedFromCopy());
+  /** changes may be made and written: online, not an unreconciled offline copy, not reloading after a stale save (R24) */
+  protected readonly canWrite = computed(() => this.online() && this.store.writable());
   private readonly editingStarted = signal(false);
   protected readonly isEditing = computed(() => this.canView() && this.store.canEdit() && (this.online() || this.editingStarted()));
   protected readonly hint = computed(() => {
@@ -155,7 +155,7 @@ export class DrawingEditorPage implements ViewWillLeave {
     const onForeground = (): void => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const now = typeof navigator === 'undefined' ? true : navigator.onLine;
-      if (now && (!this.online() || this.store.loadedFromCopy() || this.store.loadError())) onOnline();
+      if (now && (!this.online() || !this.store.writable() || this.store.loadError())) onOnline();
       else if (!now && this.online()) onOffline();
     };
     const onPageHide = (): void => { this.canvas()?.flush(); };   // emits the pending change → draft

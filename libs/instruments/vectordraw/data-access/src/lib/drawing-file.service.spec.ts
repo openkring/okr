@@ -60,7 +60,7 @@ import { UploadService } from '@okr/avatar-data-access';
 import { DocumentModel, DrawingModel, FolderModel, UserModel } from '@okr/shared-models';
 import { createEmptyDrawingDocument, DRAWING_INLINE_IMAGES_MAX_BYTES, DrawingDocument } from '@okr/instruments-vectordraw-util';
 
-import { DRAWING_IMAGES_TOO_LARGE, DRAWINGS_FOLDER_MISSING, DrawingFileService, drawingSvgPath } from './drawing-file.service';
+import { DRAWING_IMAGES_TOO_LARGE, DRAWING_STALE_BASE, DRAWINGS_FOLDER_MISSING, DrawingFileService, drawingSvgPath } from './drawing-file.service';
 
 type Data = Record<string, unknown>;
 
@@ -460,6 +460,62 @@ describe('DrawingFileService.saveVersion', () => {
     expect(w.db[`docs/${key}`]['priorVersionKey']).toBe('v2');
     expect(w.db['docs/v2']['isArchived']).toBe(true);
     expect(w.db['docs/v1']['isArchived']).toBe(false);
+  });
+
+  describe('R24: base key', () => {
+    it('writes on the version the editor loaded', async () => {
+      seedVersion(w, 'v1', content());
+      seedDrawing(w, drawing('d1', 'v1'));
+      const key = await w.newService().saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR, { baseKey: 'v1' });
+      expect(w.db['drawings/d1']['documentKey']).toBe(key);
+    });
+
+    it('writes and uploads nothing when the server already points at another version', async () => {
+      seedVersion(w, 'v1', content());
+      seedVersion(w, 'v2', content([{ type: 'circle' }]), { priorVersionKey: 'v1' });
+      seedDrawing(w, drawing('d1', 'v2'));
+      const before = JSON.stringify(w.db);
+
+      // the editor still believes v1 is current (offline copy / cached snapshot)
+      await expect(w.newService().saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR, { baseKey: 'v1' }))
+        .rejects.toThrow(DRAWING_STALE_BASE);
+      expect(JSON.stringify(w.db)).toBe(before);
+      expect(w.events.filter((e) => !e.startsWith('create folders/'))).toEqual([]);
+    });
+
+    it('writes nothing and removes its files when another version lands during the upload (transaction check)', async () => {
+      seedVersion(w, 'v1', content());
+      seedVersion(w, 'v2', content([{ type: 'circle' }]), { priorVersionKey: 'v1' });
+      seedDrawing(w, drawing('d1', 'v1'));
+      w.hooks.onUpload = () => { w.db['drawings/d1'] = { ...w.db['drawings/d1'], documentKey: 'v2' }; };
+      const docsBefore = Object.keys(w.db).filter((k) => k.startsWith('docs/')).sort();
+
+      await expect(w.newService().saveVersion(drawing('d1', 'v1'), content([{ type: 'rect' }]), SVG, PNG, EDITOR, { baseKey: 'v1' }))
+        .rejects.toThrow(DRAWING_STALE_BASE);
+      expect(Object.keys(w.db).filter((k) => k.startsWith('docs/')).sort()).toEqual(docsBefore);
+      expect(w.db['drawings/d1']['documentKey']).toBe('v2');
+      expect(w.db['docs/v2']['isArchived']).toBe(false);
+      expect(w.events.some((e) => e.startsWith('set ') || e.startsWith('update '))).toBe(false);
+      expect(w.deleted).toHaveLength(3);
+      // no «did it commit?» read of the version document: it cannot have
+      expect(w.fs.readObjectStrict.mock.calls.filter(([path]) => path.startsWith('docs/'))).toEqual([]);
+    });
+
+    it('a first save (base \'\') is stale once another device saved the first version', async () => {
+      seedVersion(w, 'v1', content([{ type: 'circle' }]));
+      seedDrawing(w, drawing('d1', 'v1'));
+      await expect(w.newService().saveVersion(drawing('d1', ''), content([{ type: 'rect' }]), SVG, PNG, EDITOR, { baseKey: '' }))
+        .rejects.toThrow(DRAWING_STALE_BASE);
+    });
+
+    it('content equal to the newer server version writes nothing and returns that version', async () => {
+      seedVersion(w, 'v1', content());
+      seedVersion(w, 'v2', content([{ type: 'circle' }]), { priorVersionKey: 'v1' });
+      seedDrawing(w, drawing('d1', 'v2'));
+      const key = await w.newService().saveVersion(drawing('d1', 'v1'), content([{ type: 'circle' }]), SVG, PNG, EDITOR, { baseKey: 'v1' });
+      expect(key).toBe('v2');
+      expect(w.events).toEqual([]);
+    });
   });
 
   it.each([

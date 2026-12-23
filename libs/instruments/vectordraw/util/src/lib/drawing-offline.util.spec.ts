@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawingVersionBasePath } from './drawing-paths';
-import { isConnectivityFailure, isOwnVersionCopy, reconnectStep } from './drawing-offline.util';
+import { isConnectivityFailure, isOwnVersionCopy, isStaleDrawingBase, reconnectStep } from './drawing-offline.util';
 
 describe('isConnectivityFailure', () => {
   it('is any failure while the browser is offline', () => {
@@ -44,20 +44,34 @@ describe('isOwnVersionCopy', () => {
 });
 
 describe('reconnectStep', () => {
-  it('reloads from the server when nothing is unsaved', () => {
-    expect(reconnectStep({ hasUnsaved: false, copyKey: 'v1', serverDocumentKey: undefined })).toBe('reload');
-  });
-
   it('enables editing on the copy when the server still points at it', () => {
-    expect(reconnectStep({ hasUnsaved: true, copyKey: 'v1', serverDocumentKey: 'v1' })).toBe('enable');
+    expect(reconnectStep({ copyKey: 'v1', serverDocumentKey: 'v1' })).toBe('enable');
   });
 
-  it('reloads (draft kept) when the server moved on', () => {
-    expect(reconnectStep({ hasUnsaved: true, copyKey: 'v1', serverDocumentKey: 'v2' })).toBe('reload');
-    expect(reconnectStep({ hasUnsaved: true, copyKey: 'v1', serverDocumentKey: '' })).toBe('reload');
+  it('reloads the server version when the server moved on or has none', () => {
+    expect(reconnectStep({ copyKey: 'v1', serverDocumentKey: 'v2' })).toBe('reload');
+    expect(reconnectStep({ copyKey: 'v1', serverDocumentKey: '' })).toBe('reload');
   });
 
   it('stays read-only while the server cannot be asked', () => {
-    expect(reconnectStep({ hasUnsaved: true, copyKey: 'v1', serverDocumentKey: undefined })).toBe('stay');
+    expect(reconnectStep({ copyKey: 'v1', serverDocumentKey: undefined })).toBe('stay');
+  });
+});
+
+describe('isStaleDrawingBase (R24)', () => {
+  it('is not stale when the server still points at the base', () => {
+    expect(isStaleDrawingBase('v1', 'v1')).toBe(false);
+    expect(isStaleDrawingBase('', '')).toBe(false);
+    expect(isStaleDrawingBase(undefined, '')).toBe(false);   // a drawing without a version yet
+  });
+
+  it('is stale when another version became current, or the base vanished', () => {
+    expect(isStaleDrawingBase('v2', 'v1')).toBe(true);
+    expect(isStaleDrawingBase('v1', '')).toBe(true);
+    expect(isStaleDrawingBase('', 'v1')).toBe(true);
+  });
+
+  it('never checks without a base', () => {
+    expect(isStaleDrawingBase('v2', undefined)).toBe(false);
   });
 });

@@ -16,5 +16,8 @@
   },
   "images": {
     "tooLarge": "Le immagini di questo disegno sono troppo grandi insieme (al massimo 15 MB). Rimuovi un'immagine o usane una più piccola, poi potrai salvare."
+  },
+  "version": {
+    "staleBase": "Nel frattempo è stata salvata una versione più recente. Le tue modifiche sono conservate come bozza."
   }
 }

@@ -16,5 +16,8 @@
   },
   "images": {
     "tooLarge": "Les images de ce dessin sont trop lourdes ensemble (15 Mo au maximum). Retire une image ou utilise-en une plus petite, puis tu pourras enregistrer."
+  },
+  "version": {
+    "staleBase": "Une version plus récente a été enregistrée entre-temps. Tes modifications sont conservées comme brouillon."
   }
 }

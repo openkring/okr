@@ -17,7 +17,7 @@ import { AlertService, AppNavigationService, downloadFile, navigateByUrl } from 
 import { chipMatches, fill, nameMatches } from '@okr/shared-util-core';
 
 import {
-  DRAWING_DOCUMENT_TYPE, DRAWING_IMAGES_TOO_LARGE, DRAWINGS_FOLDER_MISSING, DrawingFileService, DrawingService, drawingVersionPathPrefix, SaveVersionOptions,
+  DRAWING_DOCUMENT_TYPE, DRAWING_IMAGES_TOO_LARGE, DRAWING_STALE_BASE, DRAWINGS_FOLDER_MISSING, DrawingFileService, DrawingService, drawingVersionPathPrefix, SaveVersionOptions,
 } from '@okr/instruments-vectordraw-data-access';
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import {
@@ -51,6 +51,8 @@ interface VersionSnapshot {
   doc: DrawingDocument;
   svg: string;
   png: Promise<Blob>;
+  /** the load the content belongs to (`session.epoch`): a snapshot of an earlier load is never written */
+  epoch: number;
 }
 
 /** Scale of the PNG thumbnail written with every version (lists, chat, mail, public view). */
@@ -75,6 +77,10 @@ export type DrawingState = {
   loadError: boolean;
   /** the version key whose content came from the offline copy ('' = from the server): read-only until reconciled */
   loadedFromCopy: string;
+  /** the version the editor's content is based on ('' = none): a save writes only while the drawing points at it (R24) */
+  baseKey: string;
+  /** the editor reloads from the server (after a reconnect or a stale save): read-only, no save */
+  reloading: boolean;
   saving: boolean;
   restoring: boolean;                    // a restore runs (confirm → pre-save → load → write)
   versions: DocumentModel[];
@@ -92,6 +98,8 @@ export const initialState: DrawingState = {
   loadedKey: '',
   loadError: false,
   loadedFromCopy: '',
+  baseKey: '',
+  reloading: false,
   saving: false,
   restoring: false,
   versions: [],
@@ -121,13 +129,25 @@ export const DrawingStore = signalStore(
     /** the pinned offline folders (spec 1.237): native apps only */
     offlineFolders: Capacitor.isNativePlatform() ? inject(OfflineFolderService) : undefined,
     /** the editor's canvas, the save queue and its length — not state: never rendered, never compared */
-    session: { canvas: undefined as DrawingCanvasPort | undefined, queue: Promise.resolve(true), pending: 0 },
+    session: {
+      canvas: undefined as DrawingCanvasPort | undefined, queue: Promise.resolve(true), pending: 0,
+      /** counts the loads: a snapshot taken before the latest load is never written */
+      epoch: 0,
+      /** the running load, the running reconnect (one at a time), and whether another was asked for meanwhile */
+      loading: undefined as Promise<void> | undefined,
+      reconnecting: undefined as Promise<void> | undefined,
+      reconnectAgain: false,
+      /** a save found the drawing on another version (R24): the next reconnect reloads from the server */
+      staleBase: false,
+    },
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(DRAWING_FEATURE_I18N_KEYS) as DrawingFeatureI18n,
     formI18n: store.i18nService.translateAll(DRAWING_I18N_KEYS) as DrawingI18n,
     uiI18n: store.i18nService.translateAll(DRAWING_UI_I18N_KEYS) as DrawingUiI18n,
-    fileI18n: store.i18nService.translateAll({ folderMissing: DRAWINGS_FOLDER_MISSING, imagesTooLarge: DRAWING_IMAGES_TOO_LARGE }),
+    fileI18n: store.i18nService.translateAll({
+      folderMissing: DRAWINGS_FOLDER_MISSING, imagesTooLarge: DRAWING_IMAGES_TOO_LARGE, staleBase: DRAWING_STALE_BASE,
+    }),
   })),
   withProps((store) => ({
     drawingsResource: rxResource({
@@ -157,6 +177,8 @@ export const DrawingStore = signalStore(
     canView: computed(() => canViewDrawing(store.drawing(), store.currentUser())),
     canEdit: computed(() => canEditDrawing(store.drawing(), store.currentUser())),
     isDirty: computed(() => store.unsavedSince() !== undefined),
+    /** changes may be written: the content is neither an unreconciled offline copy nor being reloaded */
+    writable: computed(() => !store.loadedFromCopy() && !store.reloading()),
     /** a version is being written or restored: no second restore */
     busy: computed(() => store.saving() || store.restoring()),
     /** origins a drawing may load images from (the app itself and imgix), as the canvas allows them */
@@ -408,7 +430,7 @@ export const DrawingStore = signalStore(
       try {
         const png = canvas.exportPng(THUMBNAIL_SCALE);
         png.catch(() => undefined);   // awaited in writeVersion; never an unhandled rejection
-        return { drawing, currentUser, canvas, doc, svg: canvas.exportSvg(), png };
+        return { drawing, currentUser, canvas, doc, svg: canvas.exportSvg(), png, epoch: store.session.epoch };
       } catch (ex) {
         console.error('DrawingStore.save: export failed:', ex);
         return undefined;
@@ -420,6 +442,8 @@ export const DrawingStore = signalStore(
       if (snapshot === 'unchanged') return true;
       if (!snapshot) return false;
       const { drawing, currentUser } = snapshot;
+      // content of an earlier load, or of a copy / reload not reconciled yet: the draft keeps it
+      if (snapshot.epoch !== store.session.epoch || !store.writable()) return false;
       // a save queued before this one may have written the same content already
       if (!shouldWriteVersion(snapshot.doc, store.savedPayload())) return true;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
@@ -428,9 +452,11 @@ export const DrawingStore = signalStore(
       patchState(store, { saving: true });
       try {
         const png = await snapshot.png;
-        const key = await store.drawingFileService.saveVersion(drawing, snapshot.doc, snapshot.svg, png, currentUser, options);
+        // R24: written only while the drawing still points at the version this content is based on
+        const key = await store.drawingFileService.saveVersion(drawing, snapshot.doc, snapshot.svg, png, currentUser, { ...options, baseKey: store.baseKey() });
         const pending = drawingPayload(store.current() ?? snapshot.doc) !== payload;   // edits made while saving
         patchState(store, {
+          baseKey: key,
           savedPayload: payload,
           unsavedSince: pending ? Date.now() : undefined,
           currentVersion: await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, key) ?? store.currentVersion(),
@@ -442,6 +468,16 @@ export const DrawingStore = signalStore(
         if (store.versions().length > 0) patchState(store, { versions: await store.drawingFileService.listVersions({ ...drawing, documentKey: key }) });
         return true;
       } catch (ex) {
+        if (ex instanceof Error && ex.message === DRAWING_STALE_BASE) {
+          // another version became current meanwhile: nothing was written; keep the edits as a draft, reload the
+          // server version (the load offers the draft) — read-only until then
+          patchState(store, { reloading: true });
+          store.session.staleBase = true;
+          await saveDraft(store.current() ?? snapshot.doc);
+          await store.alertService.showToast(store.fileI18n.staleBase());
+          void reconnect();
+          return false;
+        }
         console.error('DrawingStore.save: version not written:', ex);
         await store.alertService.showToast(errorMessage(ex, store.i18n.editor_saveError()));
         return false;
@@ -457,6 +493,139 @@ export const DrawingStore = signalStore(
       const next = store.session.queue.then(run, run).finally(() => store.session.pending--);
       store.session.queue = next;
       return next;
+    }
+
+    /**
+     * Loads a version into the editor (see `loadCurrent`). The content stays read-only (`loadedFromCopy` /
+     * `reloading`) until the final patch, so no save runs on a half-switched editor.
+     */
+    async function loadDrawing(documentKey?: string): Promise<void> {
+      const drawing = store.drawing();
+      if (!drawing || store.loadedKey() === drawing.okey) return;
+      const key = documentKey ?? drawing.documentKey ?? '';
+      store.session.epoch++;   // snapshots of the previous content are never written
+      patchState(store, { loadedKey: drawing.okey, loadError: false });
+      let content: DrawingDocument;
+      let currentVersion: DocumentModel | undefined;
+      let fromCopy = '';
+      try {
+        if (key) {
+          currentVersion = await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, key);
+          content = await store.drawingFileService.loadVersion(key);
+        } else {
+          content = createEmptyDrawingDocument(drawing.width ?? 1600, drawing.height ?? 900);
+        }
+      } catch (ex) {
+        // no connection: the copy of a pinned drawings folder, if there is one (§12) — never for a denial or a
+        // missing/invalid version, which must show as such
+        const online = typeof navigator === 'undefined' || navigator.onLine;
+        const copy = key && isConnectivityFailure(ex, online) ? await loadOfflineCopy(drawing, key) : undefined;
+        if (!copy) {
+          console.error(`DrawingStore.loadCurrent(${drawing.okey}):`, ex);
+          patchState(store, { loadError: true, current: undefined, currentVersion, loadedFromCopy: '' });
+          return;
+        }
+        content = copy.content;
+        currentVersion = currentVersion ?? copy.version;
+        fromCopy = key;
+      }
+      const payload = drawingPayload(content);
+      patchState(store, {
+        current: content, currentVersion, savedPayload: payload, unsavedSince: undefined, loadedFromCopy: fromCopy, baseKey: key,
+      });
+
+      if (!personKey() || !canEditDrawing(drawing, store.currentUser())) return;
+      const draft = await store.draftService.load(drawing.okey, personKey());
+      if (!draft) return;
+      if (shouldOfferDraft(draft, drawing, payload) && await store.alertService.confirm(store.i18n.editor_draftRestore(), true)) {
+        patchState(store, { current: draft.content, unsavedSince: Date.now() });
+      } else {
+        await clearDraft(drawing.okey);
+      }
+    }
+
+    /** A load other code can wait for (a reconnect decides only after the running load). */
+    function trackedLoad(documentKey?: string): Promise<void> {
+      const run = loadDrawing(documentKey);
+      store.session.loading = run;
+      return run.finally(() => {
+        if (store.session.loading === run) store.session.loading = undefined;
+      });
+    }
+
+    /** The drawing's version pointer as the SERVER has it; undefined when it cannot be read (or the drawing is gone). */
+    async function serverDocumentKey(drawingKey: string): Promise<string | undefined> {
+      try {
+        const stored = await store.firestoreService.readObjectStrict<DrawingModel>(`${DrawingCollection}/${drawingKey}`);
+        return stored ? (stored.documentKey ?? '') : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+
+    /** Reloads the server version; unsaved edits go to the draft first, and the load offers it. Read-only meanwhile. */
+    async function reloadFromServer(documentKey: string): Promise<void> {
+      patchState(store, { reloading: true });
+      try {
+        const current = store.current();
+        if (store.unsavedSince() !== undefined && current) await saveDraft(current);
+        patchState(store, { loadedKey: '', unsavedSince: undefined });   // the draft holds the edits: nothing to save
+        await trackedLoad(documentKey);
+      } finally {
+        patchState(store, { reloading: false });
+      }
+    }
+
+    /** One reconcile pass (see `reconnect`). */
+    async function reconcileOnce(): Promise<void> {
+      if (store.session.loading) await store.session.loading;   // an event during a load: decide on its outcome
+      const drawing = store.drawing();
+      if (!drawing) return;
+      const stale = store.session.staleBase;
+      const failed = store.loadError();
+      const copyKey = store.loadedFromCopy();
+      if (!stale && !failed && !copyKey) return;
+      const serverKey = await serverDocumentKey(drawing.okey);
+      // the last await: from here on the state is the one decided on
+      if (store.drawing()?.okey !== drawing.okey || store.session.loading) return;
+      if (stale) {
+        if (serverKey === undefined) {
+          patchState(store, { reloading: false });   // the next save checks again (R24)
+          return;
+        }
+        store.session.staleBase = false;
+        await reloadFromServer(serverKey);
+        return;
+      }
+      if (failed) {
+        if (!store.loadError()) return;
+        patchState(store, { loadedKey: '', loadError: false });
+        await trackedLoad(serverKey);
+        return;
+      }
+      if (store.loadedFromCopy() !== copyKey) return;
+      switch (reconnectStep({ copyKey, serverDocumentKey: serverKey })) {
+        case 'stay': return;
+        case 'enable': patchState(store, { loadedFromCopy: '' }); return;   // baseKey is already copyKey
+        case 'reload': if (serverKey !== undefined) await reloadFromServer(serverKey);
+      }
+    }
+
+    function reconnect(): Promise<void> {
+      if (store.session.reconnecting) {
+        store.session.reconnectAgain = true;
+        return store.session.reconnecting;
+      }
+      const run = (async () => {
+        do {
+          store.session.reconnectAgain = false;
+          await reconcileOnce();
+        } while (store.session.reconnectAgain && (typeof navigator === 'undefined' || navigator.onLine));
+      })().finally(() => {
+        store.session.reconnecting = undefined;
+      });
+      store.session.reconnecting = run;
+      return run;
     }
 
     return {
@@ -684,85 +853,19 @@ export const DrawingStore = signalStore(
       /**
        * Loads the current version of the open drawing (once per drawing) and offers a newer local draft.
        * A failed load leaves `current` empty, so no canvas opens that could overwrite the drawing.
+       * @param documentKey the version to load, as read from the server (a reconnect); default: the drawing's pointer
        */
-      async loadCurrent(): Promise<void> {
-        const drawing = store.drawing();
-        if (!drawing || store.loadedKey() === drawing.okey) return;
-        patchState(store, { loadedKey: drawing.okey, loadError: false, loadedFromCopy: '' });
-        let content: DrawingDocument;
-        let currentVersion: DocumentModel | undefined;
-        let fromCopy = '';
-        try {
-          if (drawing.documentKey) {
-            currentVersion = await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, drawing.documentKey);
-            content = await store.drawingFileService.loadVersion(drawing.documentKey);
-          } else {
-            content = createEmptyDrawingDocument(drawing.width ?? 1600, drawing.height ?? 900);
-          }
-        } catch (ex) {
-          // no connection: the copy of a pinned drawings folder, if there is one (§12) — never for a denial or a
-          // missing/invalid version, which must show as such
-          const online = typeof navigator === 'undefined' || navigator.onLine;
-          const copy = drawing.documentKey && isConnectivityFailure(ex, online)
-            ? await loadOfflineCopy(drawing, drawing.documentKey) : undefined;
-          if (!copy || !drawing.documentKey) {
-            console.error(`DrawingStore.loadCurrent(${drawing.okey}):`, ex);
-            patchState(store, { loadError: true, currentVersion });
-            return;
-          }
-          content = copy.content;
-          currentVersion = currentVersion ?? copy.version;
-          fromCopy = drawing.documentKey;
-        }
-        const payload = drawingPayload(content);
-        patchState(store, { current: content, currentVersion, savedPayload: payload, unsavedSince: undefined, loadedFromCopy: fromCopy });
-
-        if (!personKey() || !canEditDrawing(drawing, store.currentUser())) return;
-        const draft = await store.draftService.load(drawing.okey, personKey());
-        if (!draft) return;
-        if (shouldOfferDraft(draft, drawing, payload) && await store.alertService.confirm(store.i18n.editor_draftRestore(), true)) {
-          patchState(store, { current: draft.content, unsavedSince: Date.now() });
-        } else {
-          await clearDraft(drawing.okey);
-        }
+      loadCurrent(documentKey?: string): Promise<void> {
+        return trackedLoad(documentKey);
       },
 
       /**
-       * Back online (or the app came to the foreground online): load again what failed, and reconcile content that
-       * came from the offline copy before it can be edited (`reconnectStep`) — so a save never replaces a newer version.
+       * Back online, back in the foreground, or a save found a newer version (R24): load again what failed, reconcile
+       * content from the offline copy and reload after a stale save — always on the pointer the server has. One at a
+       * time: a call while one runs is folded into it (and runs it once more when it asked for that).
        */
-      async reconnect(): Promise<void> {
-        const drawing = store.drawing();
-        if (!drawing) return;
-        if (store.loadError()) {
-          patchState(store, { loadedKey: '', loadError: false });
-          await this.loadCurrent();
-          return;
-        }
-        const copyKey = store.loadedFromCopy();
-        if (!copyKey) return;
-        const hasUnsaved = store.unsavedSince() !== undefined;
-        let serverDocumentKey: string | undefined;
-        if (hasUnsaved) {
-          try {
-            const stored = await store.firestoreService.readObjectStrict<DrawingModel>(`${DrawingCollection}/${drawing.okey}`);
-            serverDocumentKey = stored?.documentKey ?? '';
-          } catch {
-            serverDocumentKey = undefined;   // still no server: stay read-only, the next reconnect asks again
-          }
-        }
-        if (store.loadedFromCopy() !== copyKey) return;   // another reconnect got here first
-        switch (reconnectStep({ hasUnsaved, copyKey, serverDocumentKey })) {
-          case 'stay': return;
-          case 'enable': patchState(store, { loadedFromCopy: '' }); return;
-          case 'reload': {
-            // the unsaved changes go to the local draft first; the load offers it like any draft
-            const current = store.current();
-            if (hasUnsaved && current) await saveDraft(current);
-            patchState(store, { loadedKey: '', loadedFromCopy: '' });
-            await this.loadCurrent();
-          }
-        }
+      reconnect(): Promise<void> {
+        return reconnect();
       },
 
       /** A (debounced) change from the canvas: keep it, autosave the draft, write a version when due. */
@@ -785,8 +888,8 @@ export const DrawingStore = signalStore(
        * Saves run one after another. Resolves false when the content could not be written (the draft keeps it).
        */
       save(): Promise<boolean> {
-        // content from the offline copy is never written before `reconnect` reconciled it with the server
-        if (store.loadedFromCopy()) return Promise.resolve(false);
+        // content from the offline copy or a reload in progress is never written (the draft keeps the edits)
+        if (!store.writable()) return Promise.resolve(false);
         return enqueue(takeSnapshot());
       },
 
