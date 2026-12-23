@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { signal } from '@angular/core';
+import { Directive, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 const holder = vi.hoisted(() => ({ native: false }));
@@ -10,6 +10,7 @@ vi.mock('@okr/content-document-data-access', () => ({ OfflineFolderService: clas
 
 import { OfflineFolderService } from '@okr/content-document-data-access';
 import { ENV } from '@okr/shared-config';
+import { ImgDirective } from '@okr/shared-ui';
 
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from './drawing-ui-i18n';
 import { DrawingViewer } from './drawing-viewer';
@@ -28,7 +29,17 @@ const offlineFolders = {
   localUri: async (docKey: string, format?: string) => (format === 'svg' ? `file:///lib/offline/files/${docKey}.svg` : undefined),
 };
 
+/**
+ * Stands in for ImgDirective: Vitest runs without the Angular compiler transform, so the directive's signal inputs are
+ * not registered and `[fallback]` would be an unknown property (NG0303). Records the bound fallback for assertions.
+ */
+@Directive({ selector: 'img[okrImg]' })
+class ImgStub {
+  @Input() public fallback: string | undefined;
+}
+
 function setup(canEdit: boolean, documentKey?: string, svgPath = SVG_PATH) {
+  TestBed.overrideComponent(DrawingViewer, { remove: { imports: [ImgDirective] }, add: { imports: [ImgStub] } });
   TestBed.configureTestingModule({
     imports: [DrawingViewer],
     providers: [
@@ -93,6 +104,7 @@ describe('DrawingViewer', () => {
     await settle(fixture);
     const img = el.querySelector('img');
     expect(img?.getAttribute('src')).toBe('capacitor://localhost/_capacitor_file_/lib/offline/files/v1.svg');
+    expect(fixture.debugElement.query((d) => d.name === 'img').injector.get(ImgStub).fallback).toBe('https://img.example.com/tenant/scs/document/a.svg');
   });
 
   it('shows the online SVG for a version without offline copy, and on the web', async () => {

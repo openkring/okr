@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sanitizeDrawingDocument, createEmptyDrawingDocument } from '@okr/instruments-vectordraw-util';
 
@@ -7,6 +7,11 @@ import { sanitizeDrawingDocument, createEmptyDrawingDocument } from '@okr/instru
  * everything this editor creates must survive the sanitiser unchanged, or every load would lose data.
  */
 describe('fabric output vs sanitizeDrawingDocument', () => {
+  // jsdom has no 2D context (no `canvas` package): answer null quietly instead of logging «Not implemented». The test
+  // only serialises (toObject), which needs no context; rendering is switched off below.
+  beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it('keeps every property Fabric serialises for the shapes the editor creates', async () => {
     const f = await import('fabric');
     const origin = 'https://img.example.com';
@@ -23,10 +28,12 @@ describe('fabric output vs sanitizeDrawingDocument', () => {
       new f.Group([new f.Rect({ width: 5, height: 5 }), new f.Circle({ radius: 3 })]),
       new f.FabricImage(img, { crossOrigin: 'anonymous' }),
     ];
-    const canvas = new f.StaticCanvas(undefined, { width: 100, height: 100 });
+    // no render on add: a scheduled render would hit the missing context after the test (uncaught clearRect on null)
+    const canvas = new f.StaticCanvas(undefined, { width: 100, height: 100, renderOnAddRemove: false });
     canvas.add(...objects);
     const doc = { ...createEmptyDrawingDocument(), fabric: { version: f.version, objects: canvas.toObject().objects as unknown[] } };
     const { doc: clean, dropped } = sanitizeDrawingDocument(JSON.parse(JSON.stringify(doc)), [origin]);
+    expect(doc.fabric.objects).toHaveLength(objects.length);   // serialised without a 2D context
     expect(dropped).toEqual([]);
     expect(clean.fabric.objects).toEqual(JSON.parse(JSON.stringify(doc.fabric.objects)));
   });
