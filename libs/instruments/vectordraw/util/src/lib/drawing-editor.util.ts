@@ -66,9 +66,24 @@ export function drawingRoleOptions(
   return { ...roles, items };
 }
 
-/** Whether the user may create a drawing that takes over these rights (the picker's «Neue Zeichnung»). */
+/**
+ * Whether the user could read a drawing with this `roleNeeded` — mirrors the `drawings` read rule:
+ * a public role, the role itself, or content manager rights (contentAdmin / privileged).
+ */
+export function mayViewDrawingRole(role: string | undefined, currentUser: UserModel | undefined): boolean {
+  if (isPublicDrawingRole(role)) return true;
+  if (!currentUser) return false;
+  return hasRole(role as RoleName, currentUser) || hasRole('contentAdmin', currentUser) || hasRole('privileged', currentUser);
+}
+
+/**
+ * Whether the user may create a drawing that takes over these rights (the picker's «Neue Zeichnung»): may assign
+ * both roles, and could read the new drawing afterwards (R23 — never create a drawing the author cannot open).
+ */
 export function mayCreateDrawing(inherit: { roleNeeded: string; editRoleNeeded: string }, currentUser: UserModel | undefined): boolean {
-  return mayAssignDrawingRole(inherit.roleNeeded, 'view', currentUser) && mayAssignDrawingRole(inherit.editRoleNeeded, 'edit', currentUser);
+  return mayAssignDrawingRole(inherit.roleNeeded, 'view', currentUser)
+    && mayAssignDrawingRole(inherit.editRoleNeeded, 'edit', currentUser)
+    && mayViewDrawingRole(inherit.roleNeeded, currentUser);
 }
 
 /**

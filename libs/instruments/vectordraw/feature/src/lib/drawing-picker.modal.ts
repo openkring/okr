@@ -28,7 +28,8 @@ export type DrawingPickerResult = { drawingKey: string } | undefined;
  * Picks an existing drawing or creates a new one (spec 1.239 §8.1/§8.2). A picker, not an edit dialog: it changes
  * no record except creating the new drawing, which takes the consumer's rights (`inherit`). «Neue Zeichnung»
  * appears only when the user may give those rights (`mayCreateDrawing`): the inherited `editRoleNeeded` held, and
- * content manager rights for a public `roleNeeded` (spec 1.239 R5; the rules deny the rest).
+ * content manager rights for a public `roleNeeded` (spec 1.239 R5; the rules deny the rest), and the inherited
+ * `roleNeeded` readable by the user — no drawing its author cannot open (R23).
  * Open it with `openDrawingPicker`.
  */
 @Component({

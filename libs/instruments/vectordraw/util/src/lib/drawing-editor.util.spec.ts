@@ -5,7 +5,7 @@ import { CategoryItemModel, CategoryListModel, DrawingModel, RoleName, UserModel
 import { createEmptyDrawingDocument, DrawingDocument, drawingPayload } from './drawing-document';
 import {
   canEditDrawing, canViewDrawing, DrawingDraft, drawingDraftKey, drawingRoleOptions, isPublicDrawingRole, isVersionDue,
-  mayAssignDrawingRole, mayCreateDrawing, shouldOfferDraft, shouldWriteVersion, VERSION_INTERVAL_MS,
+  mayAssignDrawingRole, mayCreateDrawing, mayViewDrawingRole, shouldOfferDraft, shouldWriteVersion, VERSION_INTERVAL_MS,
 } from './drawing-editor.util';
 
 function user(roles: Partial<Record<RoleName, boolean>>): UserModel {
@@ -214,5 +214,25 @@ describe('mayCreateDrawing', () => {
     expect(mayCreateDrawing({ roleNeeded: 'public', editRoleNeeded: 'registered' }, member)).toBe(false);
     expect(mayCreateDrawing({ roleNeeded: 'registered', editRoleNeeded: 'contentAdmin' }, member)).toBe(false);
     expect(mayCreateDrawing({ roleNeeded: 'public', editRoleNeeded: 'contentAdmin' }, user({ contentAdmin: true }))).toBe(true);
+  });
+
+  it('is refused when the user could not read the new drawing (R23)', () => {
+    const member = user({});
+    expect(mayCreateDrawing({ roleNeeded: 'contentAdmin', editRoleNeeded: 'registered' }, member)).toBe(false);
+    expect(mayCreateDrawing({ roleNeeded: 'privileged', editRoleNeeded: 'registered' }, member)).toBe(false);
+    expect(mayCreateDrawing({ roleNeeded: 'contentAdmin', editRoleNeeded: 'contentAdmin' }, user({ contentAdmin: true }))).toBe(true);
+    expect(mayCreateDrawing({ roleNeeded: 'privileged', editRoleNeeded: 'contentAdmin' }, user({ contentAdmin: true }))).toBe(true);
+  });
+});
+
+describe('mayViewDrawingRole', () => {
+  it('mirrors the read rule: public, the role itself, or content manager rights', () => {
+    expect(mayViewDrawingRole('public', undefined)).toBe(true);
+    expect(mayViewDrawingRole('', undefined)).toBe(true);
+    expect(mayViewDrawingRole('registered', undefined)).toBe(false);
+    expect(mayViewDrawingRole('registered', user({}))).toBe(true);
+    expect(mayViewDrawingRole('contentAdmin', user({}))).toBe(false);
+    expect(mayViewDrawingRole('treasurer', user({ privileged: true }))).toBe(true);
+    expect(mayViewDrawingRole('treasurer', user({ contentAdmin: true }))).toBe(true);
   });
 });
