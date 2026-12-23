@@ -9,7 +9,7 @@
 //
 // Emulator only (demo project, nothing is written anywhere else). Run from the repo root:
 //
-//   firebase emulators:exec --only firestore --project demo-avatars "node scripts/check-avatar-rules.mjs"
+//   pnpm rules:build && firebase emulators:exec --only firestore --project demo-avatars "node scripts/check-avatar-rules.mjs"
 //
 // VERBOSE=1 prints the rules error of every denied case.
 import { createRequire } from 'node:module';

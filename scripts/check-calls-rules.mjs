@@ -4,7 +4,7 @@
  * No dependencies: talks to the Firestore emulator over REST with unsigned emulator tokens.
  *
  * Run from the repo root (loads firestore.rules from firebase.json):
- *   firebase emulators:exec --only firestore --project demo-okr-calls "node scripts/check-calls-rules.mjs"
+ *   pnpm rules:build && firebase emulators:exec --only firestore --project demo-okr-calls "node scripts/check-calls-rules.mjs"
  *
  * Exits non-zero when any expectation fails.
  */

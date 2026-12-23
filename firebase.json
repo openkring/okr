@@ -2309,7 +2309,8 @@
   ],
   "firestore": {
     "database": "(default)",
-    "rules": "firestore.rules",
+    "predeploy": "node scripts/build-rules.mjs",
+    "rules": "dist/rules/firestore.rules",
     "indexes": "firestore.indexes.json"
   },
   "storage": [

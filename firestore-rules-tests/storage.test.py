@@ -8,7 +8,7 @@ across the three storage prefixes (tenant/, tenants/, bare {tenantId}/.../docume
 the public logo/ assets, function-owned generated-docs/, and default-deny.
 
 Run via firestore-rules-tests/run.sh, or directly:
-    firebase emulators:exec --only firestore,storage --project bkaiser-org \
+    node scripts/build-rules.mjs && firebase emulators:exec --only firestore,storage --project bkaiser-org \
         "python3 firestore-rules-tests/storage.test.py"
 
 Note: content-type allowlisting is intentionally not enforced by the rules

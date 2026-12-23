@@ -12,7 +12,8 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { applyLock, checkLock, countAllows, EXEMPT, MAX_SOURCE_BYTES, RULES_FILES } from './rules-lock-codemod.logic.mjs';
+import { RULES_SOURCE, stripRules } from './build-rules.logic.mjs';
+import { applyLock, checkLock, countAllows, EXEMPT, MAX_SOURCE_BYTES, RULES_FILES, WARN_SOURCE_BYTES } from './rules-lock-codemod.logic.mjs';
 
 const isCheck = process.argv.includes('--check');
 let failed = false;
@@ -28,11 +29,12 @@ for (const file of RULES_FILES) {
   }
   const findings = checkLock(src, exempt);
   for (const f of findings) console.error(`${file}:${f.line}  ${f.message}`);
-  const bytes = Buffer.byteLength(src);
-  if (bytes > MAX_SOURCE_BYTES) console.error(`${file}  ${bytes} bytes: Firebase refuses a ruleset above ${MAX_SOURCE_BYTES} bytes, shorten comments`);
+  const bytes = Buffer.byteLength(file === RULES_SOURCE ? stripRules(src) : src); // what is deployed (build-rules.mjs)
+  if (bytes > MAX_SOURCE_BYTES) console.error(`${file}  ${bytes} bytes: Firebase refuses a ruleset above ${MAX_SOURCE_BYTES} bytes, simplify or merge rules`);
+  else if (bytes > WARN_SOURCE_BYTES) console.warn(`${file}  ${bytes} bytes: above 80 % of the ${MAX_SOURCE_BYTES} bytes Firebase accepts`);
   if (findings.length > 0 || bytes > MAX_SOURCE_BYTES) failed = true;
   const n = countAllows(src, exempt);
-  console.log(`${file}: ${n.locked} write allows with the lock, ${n.exempt} exempt, ${n.denied} always denied, ${bytes} of ${MAX_SOURCE_BYTES} bytes`);
+  console.log(`${file}: ${n.locked} write allows with the lock, ${n.exempt} exempt, ${n.denied} always denied, ${bytes} of ${MAX_SOURCE_BYTES} bytes deployed`);
 }
 
 if (failed) {

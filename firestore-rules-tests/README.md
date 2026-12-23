@@ -34,6 +34,13 @@ and one per storage bucket. Exit code is non-zero if any case fails.
 ruleset to every bucket. `run.sh` therefore writes a temporary copy of
 `firebase.json` with storage collapsed to one rules file per pass.
 
+The emulators load `dist/rules/firestore.rules`, the stripped form of
+[`firestore.rules`](../firestore.rules) that is also what gets deployed: no
+comments, no indentation, same line numbers (Firebase refuses a source above
+256 KB). `run.sh` and the `pnpm rules:*` scripts build it first. When you call
+`firebase emulators:*` yourself, run `pnpm rules:build` before it, or you test
+an old copy. `firebase deploy` builds it in the `predeploy` hook.
+
 Requirements: the Firebase CLI (`npx firebase`), a JDK (for the emulator), and
 `python3` (standard library only — no extra packages).
 

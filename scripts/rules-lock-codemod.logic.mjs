@@ -10,8 +10,9 @@ const LOCK_BODY = {
 const READS = new Set(['read', 'get', 'list']);
 const WRITES = new Set(['write', 'create', 'update', 'delete']);
 
-/** Firebase refuses a ruleset source above 256 KB. */
+/** Firebase refuses a ruleset source above 256 KB. The check warns from WARN_SOURCE_BYTES on. */
 export const MAX_SOURCE_BYTES = 256 * 1024;
+export const WARN_SOURCE_BYTES = Math.floor(MAX_SOURCE_BYTES * 0.8);
 
 export const RULES_FILES = ['firestore.rules', 'storage.rules', 'storage-private.rules'];
 

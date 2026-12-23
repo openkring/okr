@@ -10,7 +10,7 @@ are simulated with unsigned tokens.
 Run:
     ./firestore-rules-tests/run.sh
   or:
-    firebase emulators:exec --only firestore --project bkaiser-org \
+    node scripts/build-rules.mjs && firebase emulators:exec --only firestore --project bkaiser-org \
         "python3 firestore-rules-tests/rules.test.py"
 
 Exits non-zero if any case fails. See firestore-rules-tests/README.md.

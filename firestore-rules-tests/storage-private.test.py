@@ -12,7 +12,7 @@ gates; the thumbnail and prospect-file carve-outs; and default-deny elsewhere.
 
 The Storage emulator applies one ruleset to every bucket, so run.sh runs this file in
 its own emulator pass with storage-private.rules. Directly:
-    firebase emulators:exec --only firestore,storage --project bkaiser-org \
+    node scripts/build-rules.mjs && firebase emulators:exec --only firestore,storage --project bkaiser-org \
         --config <firebase.json copy with "storage": {"rules": "storage-private.rules"}> \
         "python3 firestore-rules-tests/storage-private.test.py"
 
