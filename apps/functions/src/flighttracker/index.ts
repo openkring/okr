@@ -5,7 +5,8 @@ import { getFirestore } from 'firebase-admin/firestore';
 import axios from 'axios';
 
 import { onSecureCall } from '../_shared/secure-call';
-import { requireRole } from '../matrix-simple/shared';
+import { canUseFlightTracker } from '@okr/tenant-util';
+import type { UserModel } from '@okr/shared-models';
 const aviationApiKey = defineSecret('AVIATIONSTACK_APIKEY');
 const AVIATION_BASE = 'https://api.aviationstack.com/v1';
 
@@ -132,9 +133,16 @@ export const getFlightInfo = onSecureCall('getFlightInfo',
     secrets: [aviationApiKey],
   },
   async (request: CallableRequest<FlightInfoRequest>): Promise<FlightInfoResponse> => {
-    // 2.109: the flight tracker is the content admin's tool (route + menu row); the paid aviation API is not open
-    // to every member. Roles come from users/{uid}.roles — no role claims are minted.
-    await requireRole(request, 'getFlightInfo', ['contentAdmin', 'admin']);
+    // 2.109: the paid aviation API is not open to every member: content admins, plus the registered users of the
+    // tenants in FLIGHTTRACKER_MEMBER_TENANTS. Same rule as the route guard. Roles and tenants come from
+    // users/{uid} — no role claims are minted.
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'User must be authenticated');
+    const user = (await getFirestore().collection('users').doc(uid).get()).data() as UserModel | undefined;
+    if (!canUseFlightTracker(user)) {
+      logger.warn('getFlightInfo: refused', { uid });
+      throw new HttpsError('permission-denied', 'No access to the flight tracker.');
+    }
     const { flightNumber, date } = request.data;
     if (!flightNumber?.trim() || !date?.trim()) {
       throw new HttpsError('invalid-argument', 'flightNumber and date are required');

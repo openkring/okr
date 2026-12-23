@@ -190,7 +190,8 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  * REMOVED 2026-12-23: `org-all`, `task-all` (2.109) — org: `isPrivilegedGuard` on the whole route;
  * task: `isEventAdminGuard` (= the rules' taskStaff) on `task/all` only.
  *
- * REMOVED 2026-12-23: `icon-all`, `responsibility-all`, `flighttracker` (2.109) — `isContentAdminGuard()`.
+ * REMOVED 2026-12-23: `icon-all`, `responsibility-all`, `flighttracker` (2.109) — `isContentAdminGuard()`
+ * (`flighttracker`: `canUseFlightTracker` since the same day, which also admits registered users of bkg).
  *
  * REMOVED 2026-12-23: `invitation-all` (2.109) — `invitation/all` behind the new `isEventAdminGuard`.
  *

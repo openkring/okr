@@ -5,6 +5,7 @@ import { loadVideoCallLinkPage } from '@okr/video-feature';
 import { loadMenuList } from '@okr/cms-menu-feature';
 import { loadAlbumPage, loadPageDispatcher, loadPageIntegrity, loadPageList, loadPublicAlbumPage, loadVideoPage } from '@okr/cms-page-feature';
 import { AppStore } from '@okr/shared-feature';
+import { canUseFlightTracker } from '@okr/tenant-util';
 import { memberFeesRedirectGuard } from './member-fees-redirect';
 import { userEditRedirect } from './user-edit-redirect';
 import { BOAT_DAMAGE_REPORTER, RESOURCE_EDIT_MODAL } from '@okr/resource-ui';
@@ -851,8 +852,9 @@ const mobility: BlockRoutes = {
   id: 'mobility',
   routes: (): Route[] => [{
     path: 'flighttracker',
-    // 2.109: the content admin's tool (menu row `flighttracker`). The callable `getFlightInfo` checks only the login.
-    canActivate: [isAuthenticatedGuard, isContentAdminGuard()],
+    // 2.109: the content admin's tool; on bkg open to every registered user (its fork of the menu row says so).
+    // The callable `getFlightInfo` applies the same rule, `canUseFlightTracker`.
+    canActivate: [isAuthenticatedGuard, () => canUseFlightTracker(inject(AppStore).currentUser())],
     loadComponent: () => import('@okr/mobility-flighttracker-feature').then(m => m.FlightTrackerSearch),
   }],
 };
