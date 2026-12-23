@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { MaskitoDirective } from '@maskito/angular';
@@ -26,7 +25,7 @@ export interface PhoneInputI18n {
   standalone: true,
   imports: [
     SkipClearTab,
-    FormsModule, MaskitoDirective,
+    MaskitoDirective,
     IonItem, IonInput, IonNote,
     ButtonCopy
   ],
@@ -36,8 +35,8 @@ export interface PhoneInputI18n {
     <ion-input
       type="tel"
       [name]="i18n().name"
-      [ngModel]="value()"
-      (ngModelChange)="value.set($event)"
+      [value]="value()"
+      (ionInput)="value.set($event.detail.value ?? '')"
       labelPlacement="floating"
       [label]="i18n().label"
       [placeholder]="i18n().placeholder"

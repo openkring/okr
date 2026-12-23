@@ -4,7 +4,6 @@ import {
   untracked, viewChild, ViewContainerRef,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
 import { form } from '@angular/forms/signals';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Router } from '@angular/router';
@@ -126,7 +125,6 @@ interface AddressField {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FormsModule,
     SvgIconPipe,
     Header, Spinner, RichTextInput, ChangeConfirmation, Checkbox, EmailInput, ErrorNote, TextInput,
     VersandDeliveryTable, PostversandStep, MailLayoutFrame,
@@ -263,7 +261,7 @@ interface AddressField {
         </ion-card>
       }
       <div class="segment">
-        <ion-segment [(ngModel)]="activeSegment">
+        <ion-segment [value]="activeSegment()" (ionChange)="activeSegment.set($any($event.detail.value))">
           <ion-segment-button value="editor"><ion-label>{{ i18n.segment_editor() }}</ion-label></ion-segment-button>
           <!-- the mail as the server renders it: the editor shows the text as typed, the preview the html the recipient gets -->
           <ion-segment-button value="preview"><ion-label>{{ i18n.segment_preview() }}</ion-label></ion-segment-button>

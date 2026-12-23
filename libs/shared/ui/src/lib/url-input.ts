@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonIcon, IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { URL_LENGTH } from '@okr/shared-constants';
@@ -24,7 +23,6 @@ export interface UrlInputI18n {
   standalone: true,
   imports: [
     SkipClearTab, SvgIconPipe,
-    FormsModule,
     IonItem, IonInput, IonNote, IonIcon,
     ButtonCopy
   ],
@@ -37,8 +35,8 @@ export interface UrlInputI18n {
       <ion-input
           type="url"
           [name]="i18n().name"
-          [ngModel]="value()"
-          (ngModelChange)="value.set($event)"
+          [value]="value()"
+          (ionInput)="value.set($event.detail.value ?? '')"
           labelPlacement="floating"
           [label]="i18n().label"
           [placeholder]="i18n().placeholder"

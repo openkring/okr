@@ -1,5 +1,4 @@
 import { Component, computed, input, linkedSignal, model, Signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonCol, IonGrid, IonRow } from '@ionic/angular';
 
 import { ButtonStyle, ColorIonic } from '@okr/shared-models';
@@ -27,7 +26,6 @@ interface ButtonStyleI18n {
   selector: 'okr-button-style',
   standalone: true,
   imports: [
-    FormsModule,
     TextInput, CategoryOld,
     StringSelect,
     IonGrid, IonRow, IonCol,

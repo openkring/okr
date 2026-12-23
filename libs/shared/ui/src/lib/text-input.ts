@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, model, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { MaskitoDirective } from '@maskito/angular';
@@ -27,7 +26,7 @@ export interface TextInputI18n {
   imports: [
     SkipClearTab,
     ButtonCopy,
-    FormsModule, MaskitoDirective,
+    MaskitoDirective,
     IonItem, IonNote, IonInput
   ],
   styles: [`ion-item.helper { --min-height: 0; }`],
@@ -36,7 +35,7 @@ export interface TextInputI18n {
       <ion-input #textInput
         type="text"
         [name]="i18n().name"
-        [ngModel]="value()" (ngModelChange)="onChange($event)"
+        [value]="value()" (ionInput)="onChange($event.detail.value ?? '')"
         labelPlacement="floating"
         label="{{i18n().label }}"
         placeholder="{{i18n().placeholder }}"

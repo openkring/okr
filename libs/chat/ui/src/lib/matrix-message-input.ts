@@ -1,6 +1,5 @@
 import { Component, DestroyRef, InjectionToken, afterNextRender, computed, effect, inject, input, output, signal, viewChild, ElementRef, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 
-import { FormsModule } from '@angular/forms';
 import {  IonTextarea, IonButton, IonIcon, ActionSheetController, ActionSheetOptions, ModalController } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -28,7 +27,6 @@ export const CHAT_LOCATION_PICKER = new InjectionToken<() => Promise<string | un
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   imports: [
     SvgIconPipe,
-    FormsModule,
     ButtonCopy,
     IonTextarea,
     IonButton,
@@ -289,7 +287,8 @@ export const CHAT_LOCATION_PICKER = new InjectionToken<() => Promise<string | un
         <div class="input-field">
           <ion-textarea
             #textInput
-            [(ngModel)]="messageText"
+            [value]="messageText()"
+            (ionInput)="messageText.set($event.detail.value ?? '')"
             placeholder="{{ i18n().thread_reply_placeholder() }}"
             [rows]="1"
             [autoGrow]="true"

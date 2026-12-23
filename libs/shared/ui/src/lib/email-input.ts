@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, model, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { EMAIL_LENGTH } from '@okr/shared-constants';
@@ -22,7 +21,6 @@ export interface EmailInputI18n {
   standalone: true,
   imports: [
     SkipClearTab,
-    FormsModule,
     IonItem, IonNote, IonInput,
     ButtonCopy
   ],
@@ -32,8 +30,8 @@ export interface EmailInputI18n {
     <ion-input #emailInput
       [type]="type()"
       [name]="i18n().name"
-      [ngModel]="value()"
-      (ngModelChange)="onValueChange($event)"
+      [value]="value()"
+      (ionInput)="onValueChange($event.detail.value)"
       labelPlacement="floating"
       [label]="i18n().label"
       [placeholder]="i18n().placeholder"
@@ -96,7 +94,7 @@ export class EmailInput {
   /**
    * Pasted 'Name <name@email.com>' or 'mailto:name@email.com' is reduced to the bare address.
    * The field is rewritten directly: if the bare address equals the current value, the signal
-   * does not change and ngModel would leave the pasted text on screen.
+   * does not change and the [value] binding would leave the pasted text on screen.
    */
   protected onValueChange(raw: string | null | undefined): void {
     const email = normalizeEmail(raw);

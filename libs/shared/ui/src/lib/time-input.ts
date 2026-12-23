@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonIcon, IonInput, IonItem, IonNote, ModalController } from '@ionic/angular';
 
 import { MaskitoElementPredicate } from '@maskito/core';
@@ -27,8 +26,7 @@ export interface TimeInputI18n {
   imports: [
     SkipClearTab,
     SvgIconPipe,
-    MaskitoDirective, FormsModule,
-    IonItem, IonIcon, IonInput, IonNote
+    MaskitoDirective, IonItem, IonIcon, IonInput, IonNote
   ],
   styles: [`ion-item.helper { --min-height: 0; }`],
   template: `
@@ -37,9 +35,8 @@ export interface TimeInputI18n {
         <ion-input
           type="text"
           [name]="i18n().name"
-          [ngModel]="value()"
-          (ngModelChange)="value.set($event)"
           [value]="value()"
+          (ionInput)="value.set($event.detail.value ?? '')"
           labelPlacement="floating"
           [label]="i18n().label"
           [placeholder]="i18n().placeholder"

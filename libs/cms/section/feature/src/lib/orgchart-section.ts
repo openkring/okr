@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActionSheetController, IonCard, IonCardContent, IonLabel, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
@@ -36,8 +35,7 @@ type ViewMode = 'accordion' | 'chart';
   ],
   imports: [
     OrgchartNodeComponent, Spinner, OptionalCardHeader,
-    NgxEchartsDirective, FormsModule,
-    IonCard, IonCardContent, IonSegment, IonSegmentButton, IonLabel,
+    NgxEchartsDirective, IonCard, IonCardContent, IonSegment, IonSegmentButton, IonLabel,
   ],
   styles: [`
     ion-card { padding: 0; margin: 0; border: 0; box-shadow: none !important; }
@@ -52,7 +50,7 @@ type ViewMode = 'accordion' | 'chart';
       <ion-card>
         <okr-optional-card-header [intro]="section()?.intro" [introPosition]="section()?.introPosition" [title]="title()" [subTitle]="subTitle()" />
         <ion-card-content>
-          <ion-segment [(ngModel)]="viewMode">
+          <ion-segment [value]="viewMode()" (ionChange)="viewMode.set($any($event.detail.value))">
             <ion-segment-button value="accordion">
               <ion-label>{{ store.i18n.orgchart_accordion() }}</ion-label>
             </ion-segment-button>

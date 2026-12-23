@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, model, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, IonInputPasswordToggle, IonItem, IonNote } from '@ionic/angular';
 
 import { MaskitoDirective } from '@maskito/angular';
@@ -26,7 +25,6 @@ export interface PasswordInputI18n {
   standalone: true,
   imports: [
     SkipClearTab,
-    FormsModule,
     ButtonCopy,
     MaskitoDirective,
     IonItem, IonNote, IonInput, IonInputPasswordToggle
@@ -38,8 +36,8 @@ export interface PasswordInputI18n {
         <ion-input #passwordInput
           type="password"
           [name]="i18n().name"
-          [ngModel]="value()"
-          (ngModelChange)="value.set($event)"
+          [value]="value()"
+          (ionInput)="value.set($event.detail.value ?? '')"
           labelPlacement="floating"
           [label]="i18n().label"
           [placeholder]="i18n().placeholder"

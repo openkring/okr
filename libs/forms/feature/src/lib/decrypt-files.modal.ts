@@ -1,5 +1,4 @@
 import { Component, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { IonButton, IonContent, IonInput, IonItem, IonLabel, IonList, IonNote, ModalController } from '@ionic/angular';
 import { inject } from '@angular/core';
@@ -14,7 +13,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
   selector: 'okr-decrypt-files-modal',
   standalone: true,
   imports: [
-    FormsModule, Header, DecimalPipe,
+    Header, DecimalPipe,
     IonContent, IonList, IonItem, IonLabel, IonInput, IonNote, IonButton,
   ],
   template: `
@@ -29,7 +28,8 @@ import { dismissOverlay } from '@okr/shared-util-angular';
         <ion-label position="stacked">{{ i18n.decrypt_password() }}</ion-label>
         <ion-input
           type="password"
-          [(ngModel)]="password"
+          [value]="password()"
+          (ionInput)="password.set($event.detail.value ?? '')"
           [placeholder]="i18n.decrypt_password_ph()"
           (keyup.enter)="decryptAll()"
         />
@@ -42,7 +42,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
       <ion-button
         expand="block"
         style="margin-top:16px;"
-        [disabled]="!password || decrypting()"
+        [disabled]="!password() || decrypting()"
         (click)="decryptAll()"
       >
         {{ decrypting() ? i18n.decrypt_running() : i18n.decrypt_action() }}
@@ -75,12 +75,12 @@ export class DecryptFilesModal {
   protected readonly i18n = inject(I18nService).translateAll(FORM_I18N_KEYS) as FormI18n;
 
 
-  protected password = '';
+  protected readonly password = signal('');
   protected readonly decrypting = signal(false);
   protected readonly errorMsg = signal('');
 
   protected async decryptAll(): Promise<void> {
-    if (!this.password) return;
+    if (!this.password()) return;
     this.decrypting.set(true);
     this.errorMsg.set('');
     try {
@@ -89,7 +89,7 @@ export class DecryptFilesModal {
           file.storageUrl,
           file.ivBase64,
           file.saltBase64,
-          this.password,
+          this.password(),
         );
         const blob = new Blob([plaintext], { type: file.mimeType });
         const url = URL.createObjectURL(blob);

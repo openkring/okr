@@ -1,5 +1,4 @@
 import { Component, computed, input, linkedSignal, model, signal, Signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid, IonItem, IonNote, IonRow, IonTextarea, IonToggle } from '@ionic/angular';
 
 import { TestimonialConfig } from '@okr/shared-models';
@@ -22,7 +21,6 @@ interface TestimonialConfigI18n {
   selector: 'okr-testimonial-config',
   standalone: true,
   imports: [
-    FormsModule,
     NumberInput,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonCardSubtitle, IonGrid, IonRow, IonCol, IonItem, IonTextarea, IonNote, IonToggle
   ],
@@ -54,8 +52,8 @@ interface TestimonialConfigI18n {
                   [rows]="12"
                   [autoGrow]="true"
                   [readonly]="readOnly()"
-                  [ngModel]="draft()"
-                  (ngModelChange)="draft.set($event)"
+                  [value]="draft()"
+                  (ionInput)="draft.set($event.detail.value ?? '')"
                   (ionBlur)="commitEntries()"
                 />
               </ion-item>

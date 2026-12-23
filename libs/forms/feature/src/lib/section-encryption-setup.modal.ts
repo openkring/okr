@@ -1,5 +1,4 @@
 import { Component, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonButton, IonCheckbox, IonContent, IonIcon, IonInput, IonItem, IonLabel, IonNote, ModalController } from '@ionic/angular';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header } from '@okr/shared-ui';
@@ -14,7 +13,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
   selector: 'okr-section-encryption-setup-modal',
   standalone: true,
   imports: [
-    FormsModule, Header, SvgIconPipe,
+    Header, SvgIconPipe,
     IonContent, IonItem, IonLabel, IonNote, IonIcon,
     IonInput, IonCheckbox, IonButton,
   ],
@@ -39,7 +38,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
       }
 
       <ion-item style="margin-top: 16px;">
-        <ion-checkbox [(ngModel)]="confirmed" labelPlacement="end" justify="start">
+        <ion-checkbox [checked]="confirmed()" (ionChange)="confirmed.set($event.detail.checked)" labelPlacement="end" justify="start">
           <span class="ion-text-wrap">{{ i18n.enc_confirm() }}</span>
         </ion-checkbox>
       </ion-item>
@@ -47,7 +46,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
       <ion-button
         expand="block"
         style="margin-top:24px;"
-        [disabled]="!confirmed || saving()"
+        [disabled]="!confirmed() || saving()"
         (click)="save()"
       >
         {{ saving() ? i18n.enc_saving() : i18n.enc_activate() }}
@@ -74,7 +73,7 @@ export class SectionEncryptionSetupModal {
   protected readonly password = signal(generateEncryptionPassword());
   protected readonly copied = signal(false);
   protected readonly saving = signal(false);
-  protected confirmed = false;
+  protected readonly confirmed = signal(false);
 
   protected copyPassword(): void {
     navigator.clipboard.writeText(this.password()).then(() => {
@@ -84,7 +83,7 @@ export class SectionEncryptionSetupModal {
   }
 
   protected async save(): Promise<void> {
-    if (!this.confirmed) return;
+    if (!this.confirmed()) return;
     this.saving.set(true);
     try {
       const salt = generateSalt();

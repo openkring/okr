@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
 import { IonButton, IonCard, IonCardContent, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSpinner, IonText } from '@ionic/angular';
 
@@ -66,7 +65,6 @@ import { RagStore } from './rag-section.store';
         .error-text { font-size: 0.85rem; padding: 4px 0; }
     `],
     imports: [
-        FormsModule,
         OptionalCardHeader, Spinner,
         IonCard, IonCardContent, IonInput, IonButton, IonIcon,
         IonItem, IonLabel, IonList, IonNote, IonSpinner, IonText,
@@ -81,7 +79,8 @@ import { RagStore } from './rag-section.store';
                     <div class="toolbar">
                         <!-- Search input -->
                         <ion-input
-                            [(ngModel)]="searchTerm"
+                            [value]="searchTerm()"
+                            (ionInput)="searchTerm.set($event.detail.value ?? '')"
                             [placeholder]="placeholder()"
                             [disabled]="store.isLoading()"
                             (keyup.enter)="submit()"

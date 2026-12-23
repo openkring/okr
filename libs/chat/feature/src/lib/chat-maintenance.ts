@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ActionSheetController, ActionSheetOptions, IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonTextarea, IonThumbnail } from '@ionic/angular';
 
@@ -18,7 +17,6 @@ import { ChatMaintenanceStore, AdminRoom, RoomMemberInfo, RoomAssignmentEntry } 
   selector: 'okr-chat-maintenance',
   standalone: true,
   imports: [
-    FormsModule, 
     SvgIconPipe,
     Header, AvatarSelect,
     IonContent, IonIcon, IonList, IonItem, IonLabel, IonNote, IonBadge, IonThumbnail, IonSpinner, IonSearchbar, IonSelect, IonSelectOption, IonButton, IonTextarea,
@@ -620,7 +618,7 @@ export class ChatMaintenance {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly modelSelectService = inject(ModelSelectService);
 
-  // bound to ion-input via ngModel
+  // bound to ion-input via [value] + (ionInput)
   protected personKeyInput = signal('');
   protected avatar = signal<AvatarInfo | undefined>(undefined);
 

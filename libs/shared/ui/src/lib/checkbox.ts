@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonCheckbox, IonIcon, IonItem, IonLabel, IonNote, IonToggle } from '@ionic/angular';
 
 import { ColorsIonic, getCategoryStringField } from '@okr/shared-categories';
@@ -21,8 +20,6 @@ export interface CheckboxI18n {
   selector: 'okr-checkbox',
   standalone: true,
   imports: [
-    
-    FormsModule,
     IonItem, IonCheckbox, IonNote, IonIcon, IonLabel, IonToggle
   ],
   template: `

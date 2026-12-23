@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { AutoComplete, InputMode, INT_LENGTH } from '@okr/shared-constants';
@@ -22,7 +21,6 @@ export interface NumberInputI18n {
   standalone: true,
   imports: [
     SkipClearTab,
-    FormsModule,
     IonItem, IonInput, IonNote,
     ButtonCopy
   ],
@@ -37,8 +35,8 @@ export interface NumberInputI18n {
       [max]="max()"
       [name]="i18n().name"
       [step]="step()"
-      [ngModel]="value()"
-      (ngModelChange)="onValueChange($event)"
+      [value]="value()"
+      (ionInput)="onValueChange(toNumber($event.detail.value))"
       (keydown)="onKeyDown($event)"
       labelPlacement="floating"
       label="{{i18n().label}}"
@@ -101,8 +99,14 @@ export class NumberInput {
   // an integer field asks for the digits-only keypad on mobile, where '.' is not even offered
   protected effectiveInputMode = computed<InputMode>(() => this.isInteger() ? 'numeric' : this.inputMode());
 
-  protected onValueChange(value: number): void {
-    this.value.set(this.isInteger() && value != null ? Math.trunc(value) : value);
+  /** as the number value accessor of ngModel did: an empty field is null, anything else parseFloat */
+  protected toNumber(raw: string | null | undefined): number | null {
+    return raw === '' || raw == null ? null : parseFloat(raw);
+  }
+
+  protected onValueChange(value: number | null): void {
+    // an emptied field yields null, as it always did under ngModel (the model type says number)
+    this.value.set((this.isInteger() && value != null ? Math.trunc(value) : value) as number);
   }
 
   /** Blocks the keys that would turn the value into a fraction or an exponent notation. */

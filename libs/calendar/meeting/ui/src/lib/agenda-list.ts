@@ -1,5 +1,4 @@
 import { Component, computed, input, model, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonReorder, IonReorderGroup, IonSelect, IonSelectOption, IonTextarea, ItemReorderEventDetail } from '@ionic/angular';
 
 import { AgendaItem, AgendaItemKind } from '@okr/shared-models';
@@ -20,8 +19,7 @@ import { MeetingI18n, newAgendaItem } from '@okr/calendar-meeting-util';
   selector: 'okr-agenda-list',
   standalone: true,
   imports: [
-    SvgIconPipe, FormsModule,
-    IonCard, IonCardHeader, IonCardTitle, IonCardContent,
+    SvgIconPipe, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
     IonList, IonItem, IonLabel, IonInput, IonButton, IonIcon, IonNote,
     IonReorderGroup, IonReorder, IonSelect, IonSelectOption, IonTextarea,
   ],
@@ -35,8 +33,8 @@ import { MeetingI18n, newAgendaItem } from '@okr/calendar-meeting-util';
           <ion-item lines="none">
             <ion-input
               name="agendaItemTitle"
-              [ngModel]="newTitle()"
-              (ngModelChange)="newTitle.set($event)"
+              [value]="newTitle()"
+              (ionInput)="newTitle.set($event.detail.value ?? '')"
               [label]="i18n().agenda_add()"
               labelPlacement="floating"
               inputMode="text"
@@ -88,9 +86,9 @@ import { MeetingI18n, newAgendaItem } from '@okr/calendar-meeting-util';
                         [autoGrow]="true"
                         [readonly]="isReadOnly()"
                         [placeholder]="i18n().agenda_minutes_placeholder()"
-                        [ngModel]="item.minutes"
+                        [value]="item.minutes"
                         [name]="'minutes-' + item.key"
-                        (ngModelChange)="setText(item.key, 'minutes', $event)" />
+                        (ionInput)="setText(item.key, 'minutes', $event.detail.value ?? '')" />
                     </ion-item>
                     @if (item.kind === 'decision') {
                       <ion-item lines="none">
@@ -100,9 +98,9 @@ import { MeetingI18n, newAgendaItem } from '@okr/calendar-meeting-util';
                           [autoGrow]="true"
                           [readonly]="isReadOnly()"
                           [placeholder]="i18n().agenda_decision_placeholder()"
-                          [ngModel]="item.decision"
+                          [value]="item.decision"
                           [name]="'decision-' + item.key"
-                          (ngModelChange)="setText(item.key, 'decision', $event)" />
+                          (ionInput)="setText(item.key, 'decision', $event.detail.value ?? '')" />
                       </ion-item>
                     }
                     @if (!isReadOnly()) {

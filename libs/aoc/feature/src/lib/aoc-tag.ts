@@ -1,6 +1,5 @@
 import { AsyncPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActionSheetController, ActionSheetOptions, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonContent, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, IonSearchbar, IonToolbar } from '@ionic/angular';
 
 import { TranslatePipe } from '@okr/shared-i18n';
@@ -14,8 +13,7 @@ import { AocTagStore, TagItem } from './aoc-tag.store';
   selector: 'okr-aoc-tag',
   standalone: true,
   imports: [
-    TranslatePipe, AsyncPipe, SvgIconPipe, FormsModule,
-    Header, ListCopy,
+    TranslatePipe, AsyncPipe, SvgIconPipe, Header, ListCopy,
     IonContent, IonToolbar, IonSearchbar, IonButtons, IonButton, IonIcon,
     IonGrid, IonRow, IonCol, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
     IonList, IonItem, IonLabel, IonNote, IonBadge,

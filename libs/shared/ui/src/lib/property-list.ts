@@ -17,7 +17,6 @@ export interface PropertyKeyOption {
   label: string;
 }
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonReorder, IonReorderGroup, IonSelect, IonSelectOption, ItemReorderEventDetail } from '@ionic/angular';
-import { FormsModule } from '@angular/forms';
 
 import { MaskitoDirective } from '@maskito/angular';
 import { MaskitoElementPredicate } from '@maskito/core';
@@ -32,8 +31,7 @@ import { getIndexOfKey } from '@okr/shared-util-core';
   standalone: true,
   imports: [
     SvgIconPipe,
-    MaskitoDirective, FormsModule,
-    IonList, IonItem, IonButton,
+    MaskitoDirective, IonList, IonItem, IonButton,
     IonLabel, IonInput, IonIcon,
     IonReorderGroup, IonReorder, IonNote,
     IonSelect, IonSelectOption,
@@ -62,8 +60,8 @@ import { getIndexOfKey } from '@okr/shared-util-core';
             } @else {
               <ion-input
                 name="key"
-                [ngModel]="newKey()"
-                (ngModelChange)="newKey.set($event ?? '')"
+                [value]="newKey()"
+                (ionInput)="newKey.set($event.detail.value ?? '')"
                 [label]="keyLabel()"
                 labelPlacement="floating"
                 inputMode="text"
@@ -76,8 +74,8 @@ import { getIndexOfKey } from '@okr/shared-util-core';
             }
             <ion-input
               name="value"
-              [ngModel]="newValue()"
-              (ngModelChange)="newValue.set($event ?? '')"
+              [value]="newValue()"
+              (ionInput)="newValue.set($event.detail.value ?? '')"
               [label]="valueLabel()"
               labelPlacement="floating"
               inputMode="text"

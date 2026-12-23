@@ -1,5 +1,4 @@
 import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, inject, input, model } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 import { AlertController, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonItem, IonNote, IonTextarea } from '@ionic/angular';
 
@@ -43,7 +42,6 @@ const ENCRYPTED_PREFIX = '**';
   standalone: true,
   imports: [
     SvgIconPipe, NgTemplateOutlet,
-    FormsModule,
     IonIcon, IonTextarea, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonItem, IonNote,
     ButtonCopy, ErrorNote
   ],
@@ -126,8 +124,8 @@ const ENCRYPTED_PREFIX = '**';
       <ion-item lines="none" [button]="false">
         <ion-textarea
           [name]="i18n().name"
-          [ngModel]="value()"
-          (ngModelChange)="value.set($event)"
+          [value]="value()"
+          (ionInput)="value.set($event.detail.value ?? '')"
           placeholder="{{ i18n().placeholder }}"
           aria-label="{{ i18n().label }}"
           [label]="isCard() ? undefined : i18n().label"

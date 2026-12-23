@@ -1,5 +1,4 @@
 import { Component, computed, input, linkedSignal, model, signal, Signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid, IonItem, IonNote, IonRow, IonTextarea } from '@ionic/angular';
 
 import { SpiderAxis, SpiderConfig, SpiderSeries } from '@okr/shared-models';
@@ -24,7 +23,6 @@ interface SpiderConfigI18n {
   selector: 'okr-spider-config',
   standalone: true,
   imports: [
-    FormsModule,
     NumberInput, Checkbox,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonCardSubtitle, IonGrid, IonRow, IonCol, IonItem, IonTextarea, IonNote
   ],
@@ -56,8 +54,8 @@ interface SpiderConfigI18n {
                   [rows]="8"
                   [autoGrow]="true"
                   [readonly]="readOnly()"
-                  [ngModel]="axesDraft()"
-                  (ngModelChange)="axesDraft.set($event)"
+                  [value]="axesDraft()"
+                  (ionInput)="axesDraft.set($event.detail.value ?? '')"
                   (ionBlur)="commitAxes()"
                 />
               </ion-item>
@@ -78,8 +76,8 @@ interface SpiderConfigI18n {
                   [rows]="8"
                   [autoGrow]="true"
                   [readonly]="readOnly()"
-                  [ngModel]="seriesDraft()"
-                  (ngModelChange)="seriesDraft.set($event)"
+                  [value]="seriesDraft()"
+                  (ionInput)="seriesDraft.set($event.detail.value ?? '')"
                   (ionBlur)="commitSeries()"
                 />
               </ion-item>

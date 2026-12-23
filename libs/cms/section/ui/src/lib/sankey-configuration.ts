@@ -1,5 +1,4 @@
 import { Component, computed, input, linkedSignal, model, signal, Signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid, IonItem, IonNote, IonRow, IonTextarea } from '@ionic/angular';
 
 import { SankeyConfig } from '@okr/shared-models';
@@ -23,7 +22,6 @@ interface SankeyConfigI18n {
   selector: 'okr-sankey-config',
   standalone: true,
   imports: [
-    FormsModule,
     NumberInput,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonCardSubtitle, IonGrid, IonRow, IonCol, IonItem, IonTextarea, IonNote
   ],
@@ -55,8 +53,8 @@ interface SankeyConfigI18n {
                   [rows]="10"
                   [autoGrow]="true"
                   [readonly]="readOnly()"
-                  [ngModel]="draft()"
-                  (ngModelChange)="draft.set($event)"
+                  [value]="draft()"
+                  (ionInput)="draft.set($event.detail.value ?? '')"
                   (ionBlur)="commitFlows()"
                 />
               </ion-item>

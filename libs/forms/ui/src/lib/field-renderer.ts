@@ -1,7 +1,7 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { combineLatest, of, switchMap } from 'rxjs';
-import { FormControl } from '@angular/forms';
+import { FieldTree } from '@angular/forms/signals';
 import { IonItem, IonLabel, IonList } from '@ionic/angular';
 import { CountrySelect, CountrySelectI18n, Checkbox, CheckboxGroup, CheckboxGroupI18n, CheckboxI18n, FileInput, FileInputI18n, RadioGroup, RadioGroupI18n, DateInput, DateInputI18n, EmailInput, EmailInputI18n, ErrorNote, IbanInput, IbanInputI18n, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, PasswordInput, PasswordInputI18n, PhoneInput, PhoneInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n, TimeInput, TimeInputI18n } from '@okr/shared-ui';
 import { ChSsnMask } from '@okr/shared-config';
@@ -140,7 +140,7 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
         <okr-password-input [i18n]="passwordI18n()" [value]="strValue()" (valueChange)="setValue($event)" [copyable]="false" />
       }
       @case ('number') {
-        <okr-number-input [i18n]="numberI18n()" [value]="$any(control().value)" (valueChange)="setValue($event)" [readOnly]="readOnly()"
+        <okr-number-input [i18n]="numberI18n()" [value]="$any(value())" (valueChange)="setValue($event)" [readOnly]="readOnly()"
           [min]="$any(field()).min" [max]="$any(field()).max" [integer]="$any(field()).integer ?? false" />
       }
       @case ('date') {
@@ -220,7 +220,7 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
     }
     <!-- «Andere …» picked: its own required text, stored under <key>Other (spec §9) -->
     @if (otherSelected()) {
-      @if (otherControl(); as other) {
+      @if (otherAnswer(); as other) {
         <okr-text-input [i18n]="otherTextI18n()" [value]="otherValue()" (valueChange)="setOtherValue($event)"
           [maxLength]="otherTextMax" [readOnly]="readOnly()" />
         <okr-error-note [errors]="errorKeysOf(other)" />
@@ -236,13 +236,14 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
 })
 export class FieldRenderer {
   public readonly field = input.required<Field>();
-  public readonly control = input.required<FormControl>();
+  /** the answer of this field in the parent's signal form */
+  public readonly answer = input.required<FieldTree<unknown>>();
   /** the category list of a 'category' field (looked up by the parent from field.categoryName) */
   public readonly category = input<CategoryListModel | undefined>();
   /** shown but not changeable — a field a link pre-filled with `lockWhenPrefilled` (spec §8); its value still submits */
   public readonly readOnly = input(false);
-  /** the `<key>Other` control of a field with `allowOther`; absent otherwise */
-  public readonly otherControl = input<FormControl | undefined>();
+  /** the `<key>Other` answer of a field with `allowOther`; absent otherwise */
+  public readonly otherAnswer = input<FieldTree<unknown> | undefined>();
   public readonly otherI18n = input<FieldOtherI18n>(DEFAULT_FIELD_OTHER_I18N);
   /** the courses offered to the applicant (already filtered by type) — a 'course' field only */
   public readonly courses = input<PublicCourseOption[]>([]);
@@ -251,14 +252,26 @@ export class FieldRenderer {
   public readonly courseI18n = input<FieldCourseI18n>(DEFAULT_FIELD_COURSE_I18N);
   /** the list of a person / org / resource picker; empty = the name is typed */
   public readonly choices = input<ModelSelectChoice[]>([]);
-  /** the `<key>Key` control of a picker — holds the okey of the picked record; absent when a real field owns that key */
-  public readonly keyControl = input<FormControl | undefined>();
+  /** the `<key>Key` answer of a picker — holds the okey of the picked record; absent when a real field owns that key */
+  public readonly keyAnswer = input<FieldTree<unknown> | undefined>();
   public readonly pickI18n = input<FieldPickI18n>(DEFAULT_FIELD_PICK_I18N);
 
-  /** mirror of the control's value (the course key, a picker's name): the parent may change it from outside an event */
-  protected readonly courseValue = signal('');
-  /** the okey of the record picked in a picker; '' while the name is typed */
-  private readonly pickedKey = signal('');
+  /** the answer's value; the parent may change it from outside an event (a course unticked, a hidden field reset) */
+  protected readonly value = computed(() => this.answer()().value());
+  /** the answer as text (the course key, a picker's name) */
+  protected readonly courseValue = computed(() => {
+    const value = this.value();
+    return typeof value === 'string' ? value : '';
+  });
+  /** the okey picked while no `<key>Key` answer holds it (a real field owns that key) */
+  private readonly localPickedKey = signal('');
+  /** the okey of the record picked in a picker; '' while the name is typed — the parent resets it when the field is hidden */
+  private readonly pickedKey = computed(() => {
+    const keyAnswer = this.keyAnswer();
+    if (!keyAnswer) return this.localPickedKey();
+    const value = keyAnswer().value();
+    return typeof value === 'string' ? value : '';
+  });
 
   protected readonly isPicker = computed(() => isModelSelect(this.field()));
   /** the matches of the typed name, while nothing is picked */
@@ -271,28 +284,6 @@ export class FieldRenderer {
     return isModelSelect(f) && f.allowCustom !== true && this.choices().length > 0
       && this.pickedKey() === '' && this.courseValue().trim() !== '';
   });
-
-  constructor() {
-    effect((onCleanup) => {
-      const control = this.control();
-      untracked(() => {
-        this.courseValue.set(typeof control.value === 'string' ? control.value : '');
-        const sub = control.valueChanges.subscribe(v => this.courseValue.set(typeof v === 'string' ? v : ''));
-        onCleanup(() => sub.unsubscribe());
-      });
-    });
-
-    // a picker's `<key>Key`: the parent resets it when the field is hidden and shown again
-    effect((onCleanup) => {
-      const control = this.keyControl();
-      untracked(() => {
-        if (!control) { this.pickedKey.set(''); return; }
-        this.pickedKey.set(typeof control.value === 'string' ? control.value : '');
-        const sub = control.valueChanges.subscribe(v => this.pickedKey.set(typeof v === 'string' ? v : ''));
-        onCleanup(() => sub.unsubscribe());
-      });
-    });
-  }
 
   // required marker appended to the primitive's own label
   protected readonly fieldLabel = computed(() => this.field().label + (this.field().required ? ' *' : ''));
@@ -357,9 +348,9 @@ export class FieldRenderer {
   });
   /** an absent `display` means a select */
   protected readonly categoryDisplay = computed(() => this.categoryField()?.display ?? 'select');
-  /** «Andere …» is offered by a category field: `allowOther`, a list with items, and a text control from the parent */
+  /** «Andere …» is offered by a category field: `allowOther`, a list with items, and a text answer from the parent */
   private readonly categoryHasOther = computed(() =>
-    this.categoryField()?.allowOther === true && (this.category()?.items.length ?? 0) > 0 && !this.category()?.items.some(i => i.name === OTHER_OPTION_VALUE) && !!this.otherControl()
+    this.categoryField()?.allowOther === true && (this.category()?.items.length ?? 0) > 0 && !this.category()?.items.some(i => i.name === OTHER_OPTION_VALUE) && !!this.otherAnswer()
   );
   private readonly categoryOptions = computed(() => {
     const f = this.categoryField();
@@ -398,7 +389,7 @@ export class FieldRenderer {
     const f = this.field();
     return f.type === 'file' || f.type === 'images' ? f.maxCount ?? 1 : 1;
   });
-  /** «Andere …» is offered: a category field with `allowOther`, and the parent gave it a text control */
+  /** «Andere …» is offered: a category field with `allowOther`, and the parent gave it a text answer */
   private readonly hasOther = computed(() => this.field().type === 'category' && this.categoryHasOther());
   protected readonly otherTextI18n = computed<TextInputI18n>(() => ({
     name: this.field().key + 'Other', label: this.otherI18n().option + ' *', placeholder: this.otherI18n().placeholder, helper: '',
@@ -406,16 +397,17 @@ export class FieldRenderer {
   /** the same cap the server enforces on an «Andere» text */
   protected readonly otherTextMax = FORM_OTHER_TEXT_MAX;
 
-  // bridge: primitives emit (value/checked)Change → write back into the FormControl
-  protected strValue(): string { return (this.control().value ?? '') as string; }
+  // bridge: primitives emit (value/checked)Change → write back into the answer of the signal form
+  protected strValue(): string { return (this.value() ?? '') as string; }
   /** a complete number shows as 756.1234.5678.97; a half-typed one is handed back unchanged (formatAhv) */
   protected ssnValue(): string { return formatAhv(this.strValue(), AhvFormat.Friendly); }
-  protected boolValue(): boolean { return !!this.control().value; }
-  protected arrValue(): string[] { return Array.isArray(this.control().value) ? this.control().value as string[] : []; }
+  protected boolValue(): boolean { return !!this.value(); }
+  protected arrValue(): string[] { const value = this.value(); return Array.isArray(value) ? value as string[] : []; }
   protected setValue(value: string | string[] | boolean | number | File | File[] | null): void {
-    this.control().setValue(value);
-    this.control().markAsDirty();
-    this.control().markAsTouched();
+    const state = this.answer()();
+    state.value.set(value);
+    state.markAsDirty();
+    state.markAsTouched();
   }
 
   /** «Name · 12.03.–30.04.2027», with «noch 3 Plätze» / «ausgebucht» when the course is limited */
@@ -443,9 +435,9 @@ export class FieldRenderer {
   }
 
   private setPickedKey(key: string): void {
-    this.pickedKey.set(key);
-    const control = this.keyControl();
-    if (control && control.value !== key) control.setValue(key);
+    const keyAnswer = this.keyAnswer();
+    if (!keyAnswer) this.localPickedKey.set(key);
+    else if (keyAnswer().value() !== key) keyAnswer().value.set(key);
   }
 
   /** single choice in checkbox look: ticking sets the key (the others untick), unticking empties it */
@@ -457,27 +449,29 @@ export class FieldRenderer {
   /** whether the answer is «Andere …» (the reserved value, or a list holding it) */
   protected otherSelected(): boolean {
     if (!this.hasOther()) return false;
-    const value = this.control().value;
+    const value = this.value();
     return Array.isArray(value) ? value.includes(OTHER_OPTION_VALUE) : value === OTHER_OPTION_VALUE;
   }
-  protected otherValue(): string { return (this.otherControl()?.value ?? '') as string; }
+  protected otherValue(): string { return (this.otherAnswer()?.().value() ?? '') as string; }
   protected setOtherValue(value: string): void {
-    const other = this.otherControl();
+    const other = this.otherAnswer();
     if (!other) return;
-    other.setValue(value);
-    other.markAsDirty();
-    other.markAsTouched();
+    const state = other();
+    state.value.set(value);
+    state.markAsDirty();
+    state.markAsTouched();
   }
 
   /** The first validation error as a `validation.*` key; empty until the user has touched the field. */
   protected errorKeys(): string[] {
-    return this.errorKeysOf(this.control());
+    return this.errorKeysOf(this.answer());
   }
 
-  protected errorKeysOf(control: FormControl): string[] {
-    if (!control.invalid || !control.touched || !control.errors) return [];
-    const errors = control.errors;
-    const match = ERROR_KEYS.find(([error]) => errors[error]);
+  protected errorKeysOf(answer: FieldTree<unknown>): string[] {
+    const state = answer();
+    if (!state.invalid() || !state.touched()) return [];
+    const errors = state.errors();
+    const match = ERROR_KEYS.find(([error]) => errors.some(e => e.kind === error));
     return [match ? match[1] : 'invalidValue'];
   }
 

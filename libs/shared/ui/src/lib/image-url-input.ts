@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model, output } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { URL_LENGTH } from '@okr/shared-constants';
@@ -22,7 +21,6 @@ export interface ImageUrlInputI18n {
   standalone: true,
   imports: [
     SkipClearTab,
-    FormsModule,
     IonItem, IonInput, IonNote,
     ButtonCopy
   ],
@@ -32,7 +30,7 @@ export interface ImageUrlInputI18n {
       <ion-input (ionInput)="onChange($event)"
         type="url"
         [name]="i18n().name"
-        [ngModel]="value()"
+        [value]="value()"
         labelPlacement="floating"
         [label]="i18n().label"
         [placeholder]="i18n().placeholder"
@@ -79,7 +77,7 @@ export class ImageUrlInput {
   public changed = output<string>();
 
   public onChange(event: CustomEvent): void {
-    this.value.set(event.detail.value);
+    this.value.set(event.detail.value ?? '');
     this.changed.emit(this.value());
   }
 }

@@ -1,10 +1,9 @@
-import { Component, computed, DestroyRef, effect, inject, input, OnInit, output, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { Component, computed, effect, input, OnInit, output, signal, untracked } from '@angular/core';
+import { applyEach, disabled, FieldTree, form, validate, ValidationError } from '@angular/forms/signals';
 import { IonButton } from '@ionic/angular';
 import { BaseType, CategoryListModel, DerivedValue, Field, FormDefinitionModel, OTHER_OPTION_VALUE, isKnownFieldType } from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, computeDerivedValues, coursesForAudience, getTodayStr, isModelSelect, resolveCoursePreselect, modelSelectKeyOf, shouldClearCourseChoice, getVisibleFieldIds, pickCategoryList, resolveFixedValues, resolveImplicitValues } from '@okr/shared-util-core';
-import { validatorsFor, defaultFor, isInputField } from '@okr/forms-util';
+import { FieldErrors, FieldValidator, fieldErrors, validatorsFor, defaultFor, isInputField } from '@okr/forms-util';
 import { DEFAULT_FIELD_COURSE_I18N, DEFAULT_FIELD_OTHER_I18N, DEFAULT_FIELD_PICK_I18N, FieldCourseI18n, FieldOtherI18n, FieldPickI18n, FieldRenderer } from './field-renderer';
 
 /** The key of the «Andere» text of a field (spec §9). */
@@ -13,9 +12,34 @@ function otherKeyOf(field: Field): string {
 }
 
 /** Required, and blank (spaces only) counts as empty — the server drops a blank «Andere» text. */
-function requiredText(control: AbstractControl): ValidationErrors | null {
-  return typeof control.value === 'string' && control.value.trim() !== '' ? null : { required: true };
+function requiredText(value: unknown): FieldErrors | null {
+  return typeof value === 'string' && value.trim() !== '' ? null : { required: true };
 }
+
+/** an «Andere» text: at most the length the server takes */
+function otherTextMax(value: unknown): FieldErrors | null {
+  return typeof value === 'string' && value.length > FORM_OTHER_TEXT_MAX
+    ? { maxlength: { requiredLength: FORM_OTHER_TEXT_MAX, actualLength: value.length } } : null;
+}
+
+/** an answer's error keys as Signal Forms errors (`kind` = the key the error note maps to a text) */
+function toValidationErrors(errors: FieldErrors | null): ValidationError[] {
+  return errors ? Object.keys(errors).map(kind => ({ kind })) : [];
+}
+
+/** sets an answer back to a value; true when that changed it */
+function resetAnswer(answers: Answers, key: string, value: unknown): boolean {
+  if (answers[key] === value) return false;
+  answers[key] = value;
+  return true;
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every(key => b.has(key));
+}
+
+/** the answers by key: every field's value (hidden ones included), the «Andere» texts, picker keys, honeypot and token */
+type Answers = Record<string, unknown>;
 
 /** «Andere …» picked: the reserved value, or a list holding it (checkbox group). */
 function isOtherValue(value: unknown): boolean {
@@ -25,7 +49,7 @@ function isOtherValue(value: unknown): boolean {
 @Component({
   selector: 'okr-form-renderer',
   standalone: true,
-  imports: [ReactiveFormsModule, IonButton, FieldRenderer],
+  imports: [IonButton, FieldRenderer],
   styles: [`
     .hp-field { position: absolute; left: -9999px; aria-hidden: true; }
     /* consecutive half/third fields share a line; a field that does not fit wraps to the next */
@@ -39,7 +63,7 @@ function isOtherValue(value: unknown): boolean {
     }
   `],
   template: `
-    <form [formGroup]="form()" (ngSubmit)="onSubmit()">
+    <form novalidate (submit)="onSubmit($event)">
 
       <!-- §10.1 HTML honeypot — must stay invisible to real users -->
       <div class="hp-field" aria-hidden="true">
@@ -48,23 +72,24 @@ function isOtherValue(value: unknown): boolean {
           type="text"
           [name]="honeypotKey()"
           [id]="honeypotKey()"
-          [formControlName]="honeypotKey()"
+          [value]="honeypotValue()"
+          (input)="setAnswer(honeypotKey(), $any($event.target).value)"
           tabindex="-1"
           autocomplete="off"
         />
       </div>
 
       <!-- §10.3 JS token — populated by parent after fetch -->
-      <input type="hidden" name="_jsToken" [formControlName]="'_jsToken'" />
+      <input type="hidden" name="_jsToken" [value]="jsTokenValue()" />
 
       <div class="fields">
         @for (field of sortedFields(); track field.id) {
-          <!-- an implicit field, and one the page fixed, only hold a control: never mounted, so no label, help text or error note -->
+          <!-- an implicit field, and one the page fixed, only hold an answer: never mounted, so no label, help text or error note -->
           @if (field.type !== 'implicit' && !isFixed(field) && visibleIds().has(field.id)) {
-            <okr-field-renderer [class]="'width-' + field.width" [field]="field" [control]="getControl(field)"
-              [category]="categoryOf(field)" [readOnly]="isLocked(field)" [otherControl]="otherControlOf(field)"
+            <okr-field-renderer [class]="'width-' + field.width" [field]="field" [answer]="answerOf(field.key)!"
+              [category]="categoryOf(field)" [readOnly]="isLocked(field)" [otherAnswer]="otherAnswerOf(field)"
               [otherI18n]="otherI18n()"
-              [choices]="choicesOf(field)" [keyControl]="keyControlOf(field)" [pickI18n]="pickI18n()"
+              [choices]="choicesOf(field)" [keyAnswer]="keyAnswerOf(field)" [pickI18n]="pickI18n()"
               [courses]="courseList()" [audienceKnown]="courseAudienceValue() !== undefined" [courseI18n]="courseI18n()" />
           }
         }
@@ -73,7 +98,7 @@ function isOtherValue(value: unknown): boolean {
         <ion-button
           type="submit"
           expand="block"
-          [disabled]="form().invalid || submitting()"
+          [disabled]="answerForm().invalid() || submitting()"
           style="margin: 16px;"
         >
           {{ submitLabel() }}
@@ -110,7 +135,7 @@ export class FormRenderer implements OnInit {
   public readonly choices = input<Record<string, ModelSelectChoice[]>>({});
   public readonly pickI18n = input<FieldPickI18n>(DEFAULT_FIELD_PICK_I18N);
   public readonly submitted = output<Record<string, unknown>>();
-  /** every answer, hidden ones included (`getRawValue()`), after each change — for the builder preview */
+  /** every answer, hidden ones included, after each change — for the builder preview */
   public readonly valueChange = output<Record<string, unknown>>();
 
   /** a course another section asked to tick (spec 1.166 §8); '' = none */
@@ -126,10 +151,33 @@ export class FormRenderer implements OnInit {
     this.definition().honeypotKey || 'website'
   );
 
-  private readonly destroyRef = inject(DestroyRef);
+  /** every answer, hidden ones included — the model of the signal form, and what the derived applicant type is computed from */
+  protected readonly answers = signal<Answers>({});
+  /**
+   * The answers that do not count right now: a hidden field, an «Andere» text whose «Andere» is not
+   * picked, the key of a hidden picker. Disabled in the signal form, so they are neither validated
+   * nor submitted (hidden means absent).
+   */
+  private readonly disabledKeys = signal<ReadonlySet<string>>(new Set());
+  /** the rules of each answer, by key — built once with the answers */
+  private readonly validators = signal<Record<string, FieldValidator[]>>({});
 
-  /** every answer, hidden ones included, as a signal — what the derived applicant type is computed from */
-  private readonly answers = signal<Record<string, unknown>>({});
+  /** the signal form over the answers: one child per key, with its rules and its disabled state */
+  protected readonly answerForm = form(this.answers, (root) => {
+    applyEach(root, (answer) => {
+      disabled(answer, ({ key }) => this.disabledKeys().has(key()));
+      validate(answer, ({ key, value }) => toValidationErrors(fieldErrors(this.validators()[key()] ?? [], value())));
+    });
+  });
+
+  protected readonly honeypotValue = computed(() => {
+    const value = this.answers()[this.honeypotKey()];
+    return typeof value === 'string' ? value : '';
+  });
+  protected readonly jsTokenValue = computed(() => {
+    const value = this.answers()['_jsToken'];
+    return typeof value === 'string' ? value : '';
+  });
 
   private readonly courseField = computed(() => this.definition().fields.find(f => f.type === 'course'));
 
@@ -145,10 +193,6 @@ export class FormRenderer implements OnInit {
   /** the courses that suit the applicant type, sorted by start date */
   protected readonly courseList = computed(() => coursesForAudience(this.courses(), this.courseAudienceValue()));
 
-  private _form: FormGroup = new FormGroup({});
-
-  protected form = computed(() => this._form);
-
   /** ids of the fields (and dividers) a visibility rule currently shows; recomputed on every answer */
   protected readonly visibleIds = signal<ReadonlySet<string>>(new Set());
 
@@ -156,55 +200,29 @@ export class FormRenderer implements OnInit {
   private initialValues: Record<string, unknown> = {};
   /** keys shown read-only: pre-filled by the link AND flagged `lockWhenPrefilled` */
   private lockedKeySet: ReadonlySet<string> = new Set();
-  /** the `<key>Other` controls, by the owning field's key */
-  private otherControls: Record<string, FormControl> = {};
-  /** the `<key>Key` controls of the pickers (the okey of the picked record), by the owning field's key */
-  private keyControls: Record<string, FormControl> = {};
-  /** keys the page fixed (`fixedValues`): held, never shown — read once, when the controls are built */
+  /** the `<key>Other` answer keys, by the owning field's key */
+  private otherKeys: Record<string, string> = {};
+  /** the `<key>Key` answer keys of the pickers (the okey of the picked record), by the owning field's key */
+  private keyKeys: Record<string, string> = {};
+  /** keys the page fixed (`fixedValues`): held, never shown — read once, when the answers are built */
   private fixedKeySet: ReadonlySet<string> = new Set();
+  /** the answers as built in ngOnInit — not reported as a change */
+  private initialAnswers: Answers | undefined;
 
   public constructor() {
-    // Hidden means absent: a hidden input is emptied and disabled, so it drops out of form.value
-    // and form.invalid. All writes use emitEvent:false, so this cannot feed back into valueChanges.
+    // Every change of the answers: work out which fields show, empty and disable what does not count
+    // (hidden means absent), then report the settled answers to the builder preview.
     effect(() => {
-      const visible = this.visibleIds();
+      const answers = this.answers();
       const fields = this.definition().fields;
       untracked(() => {
-        let restored = false;
-        for (const field of fields) {
-          if (!isInputField(field)) continue;
-          const control = this._form.get(field.key);
-          if (!control) continue;
-          if (visible.has(field.id)) {
-            if (control.disabled) {
-              // a shown field starts from its initial value again: the link's, the implicit one, or the default
-              const initial = this.initialValues[field.key] ?? defaultFor(field);
-              control.setValue(Array.isArray(initial) ? [...initial] : initial, { emitEvent: false });
-              control.enable({ emitEvent: false });
-              restored = true;
-            }
-          } else if (control.enabled) {
-            control.reset(defaultFor(field), { emitEvent: false });
-            control.disable({ emitEvent: false });
-          }
-        }
-        this.syncOtherControls();
-        this.syncKeyControls();
-        // a restored value may itself show or hide a later field (converges: set only on change)
-        if (restored) this.updateVisibility();
+        if (!this.initialAnswers) return; // not built yet
+        // a write here changes the answers again: the effect runs once more and reports the settled state
+        if (this.reconcile(fields)) return;
+        if (answers !== this.initialAnswers) this.valueChange.emit(answers);
       });
     });
   }
-
-  /** a picker's list may arrive after the controls were built: check its answer against it again */
-  private readonly revalidatePickers = effect(() => {
-    this.choices();
-    untracked(() => {
-      for (const field of this.definition().fields) {
-        if (isModelSelect(field)) this._form.get(field.key)?.updateValueAndValidity({ emitEvent: false });
-      }
-    });
-  });
 
   /** a ticked course that left the list (the applicant type changed, or it filled up) is unticked */
   private readonly clearCourse = effect(() => {
@@ -212,9 +230,9 @@ export class FormRenderer implements OnInit {
     const field = this.courseField();
     if (!field) return;
     untracked(() => {
-      const control = this._form.get(field.key);
-      const value = control?.value;
-      if (control && typeof value === 'string' && shouldClearCourseChoice(value, list)) control.setValue('');
+      const answers = this.answers();
+      const value = answers[field.key];
+      if (field.key in answers && typeof value === 'string' && shouldClearCourseChoice(value, list)) this.setAnswer(field.key, '');
     });
   });
 
@@ -227,7 +245,7 @@ export class FormRenderer implements OnInit {
     untracked(() => {
       const outcome = resolveCoursePreselect(requested, list);
       if (outcome === 'wait') return;
-      if (outcome === 'tick') this._form.get(field.key)?.setValue(requested);
+      if (outcome === 'tick' && field.key in this.answers()) this.setAnswer(field.key, requested);
       this.coursePreselected.emit();
     });
   });
@@ -241,20 +259,22 @@ export class FormRenderer implements OnInit {
     const inputKeys = new Set(fields.filter(f => isInputField(f)).map(f => f.key));
     // the page's fixed answers win over the link's: the topic of a contact form on «Junioren» is 'junior'
     const fixed = resolveFixedValues(fields, this.fixedValues());
-    const controls: Record<string, FormControl> = {};
+    const answers: Answers = {};
+    const validators: Record<string, FieldValidator[]> = {};
+    const disabledKeys = new Set<string>();
     const locked = new Set<string>();
     this.initialValues = {};
-    this.otherControls = {};
-    this.keyControls = {};
+    this.otherKeys = {};
+    this.keyKeys = {};
     this.fixedKeySet = new Set(Object.keys(fixed));
     for (const field of fields) {
-      // Display-only elements (label, divider) hold no value — no control, not submitted.
+      // Display-only elements (label, divider) hold no value — no answer, not submitted.
       if (!isInputField(field)) continue;
       if (field.type === 'implicit') {
         // never rendered, never required: a plain holder of the resolved value
         const value = Object.prototype.hasOwnProperty.call(implicit, field.key) ? implicit[field.key] : defaultFor(field);
         this.initialValues[field.key] = value;
-        controls[field.key] = new FormControl(value);
+        answers[field.key] = value;
         continue;
       }
       const value = Object.prototype.hasOwnProperty.call(fixed, field.key) ? fixed[field.key]
@@ -263,39 +283,103 @@ export class FormRenderer implements OnInit {
       if (field.lockWhenPrefilled === true && prefilled.has(field.key) && Object.prototype.hasOwnProperty.call(prefill, field.key)) {
         locked.add(field.key);
       }
-      controls[field.key] = new FormControl(value, [...validatorsFor(field), ...this.pickerValidators(field)]);
+      answers[field.key] = value;
+      validators[field.key] = [...validatorsFor(field), ...this.pickerValidators(field)];
       // a picker: the okey of the picked record travels as `<key>Key`; never over a real field's key
       if (isModelSelect(field) && !inputKeys.has(modelSelectKeyOf(field))) {
-        const keyControl = new FormControl('');
-        this.keyControls[field.key] = keyControl;
-        controls[modelSelectKeyOf(field)] = keyControl;
+        this.keyKeys[field.key] = modelSelectKeyOf(field);
+        answers[modelSelectKeyOf(field)] = '';
       }
-      // «Andere …»: its text control, enabled only while «Andere» is picked; never over a real field's key
+      // «Andere …»: its text, counted only while «Andere» is picked; never over a real field's key
       if (this.allowsOther(field) && !inputKeys.has(otherKeyOf(field))) {
-        const other = new FormControl('', [requiredText, Validators.maxLength(FORM_OTHER_TEXT_MAX)]);
-        other.disable({ emitEvent: false });
-        this.otherControls[field.key] = other;
-        controls[otherKeyOf(field)] = other;
+        const otherKey = otherKeyOf(field);
+        this.otherKeys[field.key] = otherKey;
+        answers[otherKey] = '';
+        validators[otherKey] = [requiredText, otherTextMax];
+        disabledKeys.add(otherKey);
       }
     }
     this.lockedKeySet = locked;
     // Honeypot — always empty, no validators
-    controls[this.honeypotKey()] = new FormControl('');
+    answers[this.honeypotKey()] = '';
     // JS token — populated reactively by effect in parent
-    controls['_jsToken'] = new FormControl(this.jsToken());
-    this._form = new FormGroup(controls);
+    answers['_jsToken'] = this.jsToken();
 
-    this.updateVisibility();
-    this.syncOtherControls();
-    this.syncKeyControls();
-    this.answers.set(this._form.getRawValue() as Record<string, unknown>);
-    this._form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.updateVisibility();
-      this.syncOtherControls();
-      this.syncKeyControls();
-      this.answers.set(this._form.getRawValue() as Record<string, unknown>);
-      this.valueChange.emit(this._form.getRawValue() as Record<string, unknown>);
-    });
+    this.reconcileAnswers(fields, answers, disabledKeys);
+    this.validators.set(validators);
+    this.disabledKeys.set(disabledKeys);
+    this.initialAnswers = answers;
+    this.answers.set(answers);
+  }
+
+  /** writes one answer (a new record: the signal form and the effects see the change) */
+  protected setAnswer(key: string, value: unknown): void {
+    this.answers.update(answers => ({ ...answers, [key]: value }));
+  }
+
+  /** the field tree of one answer, for its renderer; undefined for a key without an answer */
+  protected answerOf(key: string | undefined): FieldTree<unknown> | undefined {
+    if (key === undefined || !(key in this.answers())) return undefined;
+    return (this.answerForm as unknown as Record<string, FieldTree<unknown>>)[key];
+  }
+
+  /**
+   * Brings visibility and the disabled answers in line with the current answers; true when it had to
+   * change an answer (the effect then runs again on the new answers).
+   */
+  private reconcile(fields: Field[]): boolean {
+    const answers = { ...this.answers() };
+    const disabledKeys = new Set(this.disabledKeys());
+    const changed = this.reconcileAnswers(fields, answers, disabledKeys);
+    if (!sameSet(disabledKeys, this.disabledKeys())) this.disabledKeys.set(disabledKeys);
+    if (changed) this.answers.set(answers);
+    return changed;
+  }
+
+  /**
+   * Hidden means absent: a hidden field is emptied (back to its default) and disabled, so it is neither
+   * validated nor submitted; shown again, it starts from its initial value. An «Andere» text counts only
+   * while its field is shown and «Andere» is picked, a picker's `<key>Key` only while its field is shown.
+   * Works on the given copies; true when an answer changed.
+   */
+  private reconcileAnswers(fields: Field[], answers: Answers, disabledKeys: Set<string>): boolean {
+    let changed = false;
+    // a restored value may itself show or hide a later field: repeat until nothing is restored (converges)
+    for (let pass = 0; pass <= fields.length; pass++) {
+      const visible = this.updateVisibility(fields, answers);
+      let restored = false;
+      for (const field of fields) {
+        if (!isInputField(field) || !(field.key in answers)) continue;
+        if (visible.has(field.id)) {
+          if (disabledKeys.has(field.key)) {
+            // a shown field starts from its initial value again: the link's, the implicit one, or the default
+            const initial = this.initialValues[field.key] ?? defaultFor(field);
+            answers[field.key] = Array.isArray(initial) ? [...initial] : initial;
+            disabledKeys.delete(field.key);
+            changed = restored = true;
+          }
+        } else if (!disabledKeys.has(field.key)) {
+          changed = resetAnswer(answers, field.key, defaultFor(field)) || changed;
+          disabledKeys.add(field.key);
+        }
+      }
+      for (const [ownerKey, otherKey] of Object.entries(this.otherKeys)) {
+        if (!disabledKeys.has(ownerKey) && isOtherValue(answers[ownerKey])) disabledKeys.delete(otherKey);
+        else if (!disabledKeys.has(otherKey)) {
+          changed = resetAnswer(answers, otherKey, '') || changed;
+          disabledKeys.add(otherKey);
+        }
+      }
+      for (const [ownerKey, keyKey] of Object.entries(this.keyKeys)) {
+        if (!disabledKeys.has(ownerKey)) disabledKeys.delete(keyKey);
+        else if (!disabledKeys.has(keyKey)) {
+          changed = resetAnswer(answers, keyKey, '') || changed;
+          disabledKeys.add(keyKey);
+        }
+      }
+      if (!restored) break;
+    }
+    return changed;
   }
 
   private allowsOther(field: Field): boolean {
@@ -303,66 +387,31 @@ export class FormRenderer implements OnInit {
   }
 
   /**
-   * An «Andere» text counts only while its field is shown and «Andere» is picked: then it is enabled
-   * (and required); otherwise it is emptied and disabled, so it drops out of form.value and
-   * form.invalid — the same «hidden means absent» as a hidden field. emitEvent:false, no feedback.
-   */
-  private syncOtherControls(): void {
-    for (const field of this.definition().fields) {
-      const other = this.otherControls[field.key];
-      if (!other) continue;
-      const owner = this._form.get(field.key);
-      const active = !!owner && owner.enabled && isOtherValue(owner.value);
-      if (active) {
-        if (other.disabled) other.enable({ emitEvent: false });
-      } else if (other.enabled) {
-        other.reset('', { emitEvent: false });
-        other.disable({ emitEvent: false });
-      }
-    }
-  }
-
-  /** A picker's `<key>Key` counts only while its field is shown: otherwise emptied and disabled (hidden means absent). */
-  private syncKeyControls(): void {
-    for (const [key, keyControl] of Object.entries(this.keyControls)) {
-      const owner = this._form.get(key);
-      if (owner?.enabled) {
-        if (keyControl.disabled) keyControl.enable({ emitEvent: false });
-      } else if (keyControl.enabled) {
-        keyControl.reset('', { emitEvent: false });
-        keyControl.disable({ emitEvent: false });
-      }
-    }
-  }
-
-  /**
    * A picker without free text takes only a listed name (the server checks the same). The list is read when the
    * control validates, so a list that arrives later counts; without a list any name is taken (an anonymous person).
    */
-  private pickerValidators(field: Field): ((control: AbstractControl) => ValidationErrors | null)[] {
+  private pickerValidators(field: Field): FieldValidator[] {
     if (!isModelSelect(field) || field.allowCustom === true) return [];
-    return [(control: AbstractControl) => {
+    return [(value: unknown) => {
       const list = this.choices()[field.key] ?? [];
-      const value = control.value;
       if (list.length === 0 || typeof value !== 'string' || value.trim() === '') return null;
       return choiceByName(list, value) ? null : { invalidChoice: true };
     }];
   }
 
-  private updateVisibility(): void {
-    // getRawValue(): disabled (hidden) controls still contribute their reset value
-    const next = getVisibleFieldIds(
-      this.definition().fields,
-      this._form.getRawValue() as Record<string, unknown>,
-      getTodayStr()
-    );
+  /** the fields a visibility rule shows for these answers (hidden ones count with their reset value) */
+  private updateVisibility(fields: Field[], answers: Answers): ReadonlySet<string> {
+    const next = getVisibleFieldIds(fields, answers, getTodayStr());
     const current = this.visibleIds();
-    if (next.size === current.size && [...next].every(id => current.has(id))) return;
+    if (next.size === current.size && [...next].every(id => current.has(id))) return current;
     this.visibleIds.set(next);
+    return next;
   }
 
   public updateJsToken(token: string): void {
-    this._form.get('_jsToken')?.setValue(token, { emitEvent: false });
+    // not a change of the answers the builder preview cares about: no valueChange
+    if (this.initialAnswers) this.initialAnswers = { ...this.initialAnswers, _jsToken: token };
+    this.answers.update(answers => ({ ...answers, _jsToken: token }));
   }
 
   protected categoryOf(field: Field): CategoryListModel | undefined {
@@ -377,27 +426,27 @@ export class FormRenderer implements OnInit {
     return isModelSelect(field) ? this.choices()[field.key] ?? [] : [];
   }
 
-  protected keyControlOf(field: Field): FormControl | undefined {
-    return this.keyControls[field.key];
+  protected keyAnswerOf(field: Field): FieldTree<unknown> | undefined {
+    return this.answerOf(this.keyKeys[field.key]);
   }
 
   protected isLocked(field: Field): boolean {
     return this.lockedKeySet.has(field.key);
   }
 
-  protected otherControlOf(field: Field): FormControl | undefined {
-    return this.otherControls[field.key];
+  protected otherAnswerOf(field: Field): FieldTree<unknown> | undefined {
+    return this.answerOf(this.otherKeys[field.key]);
   }
 
-  protected getControl(field: Field): FormControl {
-    return (this._form.get(field.key) as FormControl) ?? new FormControl('');
-  }
-
-  protected onSubmit(): void {
-    if (this._form.invalid) {
-      this._form.markAllAsTouched();
+  protected onSubmit(event: Event): void {
+    // no page load: the answers go to the owner
+    event.preventDefault();
+    if (this.answerForm().invalid()) {
+      this.answerForm().markAsTouched();
       return;
     }
-    this.submitted.emit(this._form.value as Record<string, unknown>);
+    // hidden means absent: the disabled answers are not submitted
+    const disabledKeys = this.disabledKeys();
+    this.submitted.emit(Object.fromEntries(Object.entries(this.answers()).filter(([key]) => !disabledKeys.has(key))));
   }
 }

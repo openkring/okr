@@ -3,7 +3,6 @@ import {
   ChangeDetectionStrategy, Component, computed, effect, inject,
   linkedSignal, OnDestroy, signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
@@ -32,7 +31,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [TemplateStore],
   imports: [
-    FormsModule, SvgIconPipe, ChangeConfirmation,
+    SvgIconPipe, ChangeConfirmation,
     IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon,
     IonContent, IonSegment, IonSegmentButton, IonLabel, IonItem,
     IonInput, IonSelect, IonSelectOption, IonTextarea, IonSpinner,
@@ -100,7 +99,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
           (saveClicked)="save()" (cancelClicked)="cancel()" />
       }
 
-      <ion-segment [ngModel]="activeTab()" (ngModelChange)="onTabChange($any($event))">
+      <ion-segment [value]="activeTab()" (ionChange)="onTabChange($any($event.detail.value))">
         <ion-segment-button value="metadata"><ion-label>{{ store.i18n.tab_metadata() }}</ion-label></ion-segment-button>
         <ion-segment-button value="html"><ion-label>{{ store.i18n.tab_html() }}</ion-label></ion-segment-button>
         @if(isEmail()) {
@@ -115,16 +114,16 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
         @if(template(); as tmpl) {
           <ion-item>
             <ion-label position="stacked">{{ store.i18n.name() }}</ion-label>
-            <ion-input [ngModel]="tmpl.name" (ngModelChange)="onTemplateFieldChange('name', $event)" [disabled]="readOnly()" />
+            <ion-input [value]="tmpl.name" (ionInput)="onTemplateFieldChange('name', $event.detail.value ?? '')" [disabled]="readOnly()" />
           </ion-item>
           <ion-item>
             <ion-label position="stacked">{{ store.i18n.description() }}</ion-label>
-            <ion-input [ngModel]="tmpl.description" (ngModelChange)="onTemplateFieldChange('description', $event)" [disabled]="readOnly()" />
+            <ion-input [value]="tmpl.description" (ionInput)="onTemplateFieldChange('description', $event.detail.value ?? '')" [disabled]="readOnly()" />
           </ion-item>
           @if(!isEmail()) {
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.category() }}</ion-label>
-              <ion-select [ngModel]="tmpl.category" (ngModelChange)="onTemplateFieldChange('category', $event)" [disabled]="readOnly()">
+              <ion-select [value]="tmpl.category" (ionChange)="onTemplateFieldChange('category', $event.detail.value)" [disabled]="readOnly()">
                 <ion-select-option value="invoice">{{ store.i18n.cat_invoice() }}</ion-select-option>
                 <ion-select-option value="expense">{{ store.i18n.cat_expense() }}</ion-select-option>
                 <ion-select-option value="report">{{ store.i18n.cat_report() }}</ion-select-option>
@@ -138,12 +137,12 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
           @if(isEmailText()) {
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.subject_label() }}</ion-label>
-              <ion-input [ngModel]="editorVersion().subject" (ngModelChange)="onVersionChange('subject', $event ?? '')" [disabled]="readOnly()" />
+              <ion-input [value]="editorVersion().subject" (ionInput)="onVersionChange('subject', $event.detail.value ?? '')" [disabled]="readOnly()" />
             </ion-item>
           }
           <ion-item>
             <ion-label position="stacked">{{ store.i18n.language() }}</ion-label>
-            <ion-select [ngModel]="tmpl.language" (ngModelChange)="onTemplateFieldChange('language', $event)" [disabled]="readOnly()">
+            <ion-select [value]="tmpl.language" (ionChange)="onTemplateFieldChange('language', $event.detail.value)" [disabled]="readOnly()">
               <ion-select-option value="de">Deutsch</ion-select-option>
               <ion-select-option value="fr">Français</ion-select-option>
               <ion-select-option value="it">Italiano</ion-select-option>
@@ -153,7 +152,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
           @if(!isEmail()) {
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.output_format() }}</ion-label>
-              <ion-select [ngModel]="tmpl.defaultOutputFormat" (ngModelChange)="onTemplateFieldChange('defaultOutputFormat', $event)" [disabled]="readOnly()">
+              <ion-select [value]="tmpl.defaultOutputFormat" (ionChange)="onTemplateFieldChange('defaultOutputFormat', $event.detail.value)" [disabled]="readOnly()">
                 <ion-select-option value="pdf">PDF</ion-select-option>
                 <ion-select-option value="docx">DOCX</ion-select-option>
                 <ion-select-option value="html">HTML</ion-select-option>
@@ -164,8 +163,8 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.sample_data() }}</ion-label>
               <ion-textarea
-                [ngModel]="tmpl.sampleData"
-                (ngModelChange)="onTemplateFieldChange('sampleData', $event)"
+                [value]="tmpl.sampleData"
+                (ionInput)="onTemplateFieldChange('sampleData', $event.detail.value ?? '')"
                 class="editor-area"
                 [rows]="14"
                 autoGrow="false"
@@ -203,11 +202,11 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
             </ion-item>
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.payee_org() }}</ion-label>
-              <ion-input [ngModel]="tmpl.payeeOrgId" (ngModelChange)="onTemplateFieldChange('payeeOrgId', $event)" [disabled]="readOnly()" />
+              <ion-input [value]="tmpl.payeeOrgId" (ionInput)="onTemplateFieldChange('payeeOrgId', $event.detail.value ?? '')" [disabled]="readOnly()" />
             </ion-item>
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.address_window() }}</ion-label>
-              <ion-select [ngModel]="addressWindow()" (ngModelChange)="onTemplateFieldChange('addressWindow', $event)" [disabled]="readOnly()">
+              <ion-select [value]="addressWindow()" (ionChange)="onTemplateFieldChange('addressWindow', $event.detail.value)" [disabled]="readOnly()">
                 <ion-select-option value="none">{{ store.i18n.address_window_none() }}</ion-select-option>
                 <ion-select-option value="left">{{ store.i18n.address_window_left() }}</ion-select-option>
                 <ion-select-option value="right">{{ store.i18n.address_window_right() }}</ion-select-option>

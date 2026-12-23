@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { MaskitoDirective } from '@maskito/angular';
@@ -26,8 +25,7 @@ export interface IbanInputI18n {
   standalone: true,
   imports: [
     SkipClearTab,
-    MaskitoDirective, FormsModule,
-    IonItem, IonNote, IonInput,
+    MaskitoDirective, IonItem, IonNote, IonInput,
     ButtonCopy
   ],
   styles: [`ion-item.helper { --min-height: 0; }`],
@@ -36,8 +34,8 @@ export interface IbanInputI18n {
       <ion-input
         type="text"
         [name]="i18n().name"
-        [ngModel]="value()"
-        (ngModelChange)="value.set($event)"
+        [value]="value()"
+        (ionInput)="value.set($event.detail.value ?? '')"
         labelPlacement="floating"
         [label]="i18n().label"
         [placeholder]="i18n().placeholder"

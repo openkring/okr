@@ -1,6 +1,5 @@
 import { SlicePipe } from '@angular/common';
 import { Component, inject } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import {
   ActionSheetController, ActionSheetOptions, ModalController,
   IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader,
@@ -20,7 +19,7 @@ import { I18nOverrideEditModal } from '@okr/i18n-ui';
   selector: 'okr-i18n-override-list',
   standalone: true,
   imports: [
-    SlicePipe, FormsModule, SvgIconPipe,
+    SlicePipe, SvgIconPipe,
     Header,
     IonContent, IonToolbar, IonSearchbar, IonButtons, IonButton, IonIcon,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent,

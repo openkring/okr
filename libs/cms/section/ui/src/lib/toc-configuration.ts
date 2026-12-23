@@ -1,5 +1,4 @@
 import { Component, computed, input, linkedSignal, model, Signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid, IonItem, IonNote, IonRow, IonTextarea, IonToggle } from '@ionic/angular';
 
 import { TocConfig } from '@okr/shared-models';
@@ -18,7 +17,6 @@ interface TocConfigI18n {
   selector: 'okr-toc-config',
   standalone: true,
   imports: [
-    FormsModule,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonCardSubtitle, IonGrid, IonRow, IonCol, IonItem, IonTextarea, IonNote, IonToggle
   ],
   styles: [`
@@ -43,8 +41,8 @@ interface TocConfigI18n {
                   [rows]="5"
                   [autoGrow]="true"
                   [readonly]="readOnly()"
-                  [ngModel]="draft()"
-                  (ngModelChange)="draft.set($event)"
+                  [value]="draft()"
+                  (ionInput)="draft.set($event.detail.value ?? '')"
                   (ionBlur)="commitKeys()"
                 />
               </ion-item>

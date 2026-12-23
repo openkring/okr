@@ -1,5 +1,4 @@
 import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, input, linkedSignal, model, signal, Signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid, IonItem, IonNote, IonRow, IonTextarea } from '@ionic/angular';
 
 import { StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
@@ -21,7 +20,6 @@ interface ChartConfigI18n {
   selector: 'okr-chart-config',
   standalone: true,
   imports: [
-    FormsModule,
     TextInput, StringSelect,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonCardSubtitle, IonGrid, IonRow, IonCol, IonItem, IonTextarea, IonNote
   ],
@@ -60,8 +58,8 @@ interface ChartConfigI18n {
                   [rows]="12"
                   [autoGrow]="true"
                   [readonly]="readOnly()"
-                  [ngModel]="draft()"
-                  (ngModelChange)="draft.set($event)"
+                  [value]="draft()"
+                  (ionInput)="draft.set($event.detail.value ?? '')"
                   (ionBlur)="commitJson()"
                 />
               </ion-item>

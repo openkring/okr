@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, model } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonInput, ModalController } from '@ionic/angular';
 
 import { MaskitoDirective } from '@maskito/angular';
@@ -26,14 +25,15 @@ export interface ViewDateInputI18n {
   standalone: true,
   imports: [
     SkipClearTab,
-    FormsModule, MaskitoDirective,
+    MaskitoDirective,
     IonInput
   ],
   template: `
     <ion-input
       type="text"
       [name]="i18n().name"
-      [(ngModel)]="viewDate"
+      [value]="viewDate()"
+      (ionInput)="viewDate.set($event.detail.value ?? '')"
       labelPlacement="floating"
       [label]="i18n().label"
       [placeholder]="i18n().placeholder"

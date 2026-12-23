@@ -1,5 +1,4 @@
 import { Component, computed, effect, inject, input, linkedSignal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonAvatar, IonContent, IonItem, IonLabel, IonList, IonSegment, IonSegmentButton, ModalController } from '@ionic/angular';
 
 import { GroupModelName, OrgModelName, PersonModelName, UserModel } from '@okr/shared-models';
@@ -19,8 +18,7 @@ export type MultiSelectSegment = 'org' | 'group' | 'person';
   selector: 'okr-multi-select-modal',
   standalone: true,
   imports: [
-    ImgDirective, FormsModule,
-    Header, Spinner, FullNamePipe, AvatarPipe, EmptyList,
+    ImgDirective, Header, Spinner, FullNamePipe, AvatarPipe, EmptyList,
     IonContent, IonItem, IonLabel, IonAvatar, IonList,
     IonSegment, IonSegmentButton,
   ],
@@ -42,7 +40,7 @@ export type MultiSelectSegment = 'org' | 'group' | 'person';
     />
     <ion-content>
       @if(segments().length > 1) {
-        <ion-segment [(ngModel)]="activeSegment">
+        <ion-segment [value]="activeSegment()" (ionChange)="activeSegment.set($any($event.detail.value))">
           @for(segment of segments(); track segment) {
             <ion-segment-button [value]="segment">
               <ion-label>{{ segmentLabel(segment) }}</ion-label>

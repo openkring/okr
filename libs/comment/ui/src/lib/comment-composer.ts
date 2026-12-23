@@ -1,5 +1,4 @@
 import { Component, CUSTOM_ELEMENTS_SCHEMA, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { IonButton, IonIcon, IonTextarea } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -21,8 +20,7 @@ import { CommentListI18n, isImageFile } from '@okr/comment-util';
   standalone: true,
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   imports: [
-    SvgIconPipe, FormsModule,
-    ButtonCopy,
+    SvgIconPipe, ButtonCopy,
     IonTextarea, IonButton, IonIcon
   ],
   styles: [`
@@ -194,7 +192,8 @@ import { CommentListI18n, isImageFile } from '@okr/comment-util';
         <div class="input-field">
           <ion-textarea
             #textInput
-            [(ngModel)]="text"
+            [value]="text()"
+            (ionInput)="text.set($event.detail.value ?? '')"
             placeholder="{{ i18n().input_placeholder() }}"
             [rows]="1"
             [autoGrow]="true"

@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FormControl } from '@angular/forms';
-import { CategoryField, CheckboxField, Field, SsnField, TextField } from '@okr/shared-models';
-import { defaultFor, validatorsFor } from './field-validators';
+import { CategoryField, CheckboxField, EmailField, Field, NumberField, SsnField, TextField } from '@okr/shared-models';
+import { defaultFor, fieldErrors, validatorsFor } from './field-validators';
 
 const base = { id: '1', key: 'consent', label: 'Einwilligung', required: true, width: 'full' as const, order: 1 };
 
 function validate(field: Field, value: unknown): boolean {
-  const control = new FormControl(value, validatorsFor(field));
-  return control.valid;
+  return fieldErrors(validatorsFor(field), value) === null;
 }
 
 describe('validatorsFor — required checkbox', () => {
@@ -95,5 +93,52 @@ describe('validatorsFor — category and country (spec 1.204)', () => {
     expect(defaultFor(country)).toBe('');
     expect(validate(country, '')).toBe(false);
     expect(validate(country, 'CH')).toBe(true);
+  });
+});
+
+// The renderer left reactive forms (2026-12): the built-in rules are now our own pure functions and
+// must keep the keys and edge cases of Angular's `Validators`, which the error notes map to texts.
+describe('validatorsFor — built-in rules keep the reactive Validators semantics', () => {
+  const text: TextField = { ...base, key: 'name', label: 'Name', type: 'text', required: false };
+
+  it('required: null, empty string and empty list are missing; false and 0 are answers', () => {
+    const required = validatorsFor({ ...text, required: true });
+    expect(fieldErrors(required, '')).toEqual({ required: true });
+    expect(fieldErrors(required, null)).toEqual({ required: true });
+    expect(fieldErrors(required, [])).toEqual({ required: true });
+    expect(fieldErrors(required, 'x')).toBeNull();
+    const number: NumberField = { ...base, key: 'n', label: 'N', type: 'number' };
+    expect(fieldErrors(validatorsFor(number), 0)).toBeNull();
+  });
+
+  it('min/max length skip an empty value and report the lengths', () => {
+    const v = validatorsFor({ ...text, minLength: 3, maxLength: 5 });
+    expect(fieldErrors(v, '')).toBeNull();
+    expect(fieldErrors(v, 'ab')).toEqual({ minlength: { requiredLength: 3, actualLength: 2 } });
+    expect(fieldErrors(v, 'abcdef')).toEqual({ maxlength: { requiredLength: 5, actualLength: 6 } });
+    expect(fieldErrors(v, 'abcd')).toBeNull();
+  });
+
+  it('a pattern must match the whole value', () => {
+    const v = validatorsFor({ ...text, pattern: '[0-9]+' });
+    expect(fieldErrors(v, '123')).toBeNull();
+    expect(fieldErrors(v, '12a')).toEqual({ pattern: { requiredPattern: '^[0-9]+$', actualValue: '12a' } });
+    expect(fieldErrors(v, '')).toBeNull();
+  });
+
+  it('email: empty passes, a malformed address does not', () => {
+    const mail: EmailField = { ...base, key: 'email', label: 'E-Mail', type: 'email', required: false };
+    expect(fieldErrors(validatorsFor(mail), '')).toBeNull();
+    expect(fieldErrors(validatorsFor(mail), 'a@b.ch')).toBeNull();
+    expect(fieldErrors(validatorsFor(mail), 'a@')).toEqual({ email: true });
+  });
+
+  it('min/max compare numbers and leave null alone', () => {
+    const number: NumberField = { ...base, key: 'n', label: 'N', type: 'number', required: false, min: 1, max: 10 };
+    const v = validatorsFor(number);
+    expect(fieldErrors(v, null)).toBeNull();
+    expect(fieldErrors(v, 0)).toEqual({ min: { min: 1, actual: 0 } });
+    expect(fieldErrors(v, 11)).toEqual({ max: { max: 10, actual: 11 } });
+    expect(fieldErrors(v, 5)).toBeNull();
   });
 });

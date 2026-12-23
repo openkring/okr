@@ -1,5 +1,4 @@
-import { Component, computed, effect, input, model, output } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, input, model, output, signal } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonIcon, IonItem, IonNote, IonRow, IonTextarea } from '@ionic/angular';
 
@@ -32,7 +31,6 @@ const CROSSWORD_LANGUAGES = ['de', 'en', 'es', 'fr', 'it'];
   standalone: true,
   imports: [
     SvgIconPipe,
-    FormsModule,
     TextInput, TextareaInput, StringSelect, ErrorNote,
     IonGrid, IonRow, IonCol, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonButton, IonIcon, IonItem, IonNote, IonTextarea,
   ],
@@ -114,9 +112,9 @@ const CROSSWORD_LANGUAGES = ['de', 'en', 'es', 'fr', 'it'];
             <ion-card-content class="ion-no-padding">
               <ion-item lines="none"><ion-note>{{ i18n().paste_hint() }}</ion-note></ion-item>
               <ion-item lines="none">
-                <ion-textarea class="cw-paste-area" [autoGrow]="true" [(ngModel)]="pasteText" name="cwPaste" />
+                <ion-textarea class="cw-paste-area" [autoGrow]="true" [value]="pasteText()" (ionInput)="pasteText.set($event.detail.value ?? '')" name="cwPaste" />
               </ion-item>
-              <ion-button fill="outline" [disabled]="pasteText.trim() === ''" (click)="applyPaste()">
+              <ion-button fill="outline" [disabled]="pasteText().trim() === ''" (click)="applyPaste()">
                 {{ i18n().paste_apply() }}
               </ion-button>
             </ion-card-content>
@@ -146,7 +144,7 @@ export class CrosswordTopicForm {
   public readonly valid = output<boolean>();
 
   // the plain-text paste buffer — never part of the model, cleared once its rows are appended
-  protected pasteText = '';
+  protected readonly pasteText = signal('');
 
   protected readonly topicForm = form(this.formData, (path) =>
     validateVestTree(path, crosswordTopicSuite as any));
@@ -236,7 +234,7 @@ export class CrosswordTopicForm {
    * hand); only a line that is blank before the first `;` (no answer at all) is dropped.
    */
   protected applyPaste(): void {
-    const rows: CrosswordEntry[] = this.pasteText
+    const rows: CrosswordEntry[] = this.pasteText()
       .split('\n')
       .map(line => line.trim())
       .filter(line => line.length > 0)
@@ -249,6 +247,6 @@ export class CrosswordTopicForm {
 
     this.dirty.emit(true);
     this.formData.update(vm => ({ ...vm, entries: [...vm.entries, ...rows], gridStale: true }));
-    this.pasteText = '';
+    this.pasteText.set('');
   }
 }

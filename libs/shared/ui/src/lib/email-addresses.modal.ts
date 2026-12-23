@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ActionSheetController, ActionSheetOptions, IonContent, IonItem, IonLabel, IonList, IonNote, IonSegment, IonSegmentButton, ModalController, ToastController } from '@ionic/angular';
 import { signalStore, withProps } from '@ngrx/signals';
 
@@ -38,7 +37,6 @@ const EmailAddressStore = signalStore(
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [EmailAddressStore],
   imports: [
-    FormsModule,
     Header, ChangeConfirmation,
     IonContent,
     IonSegment, IonSegmentButton, IonLabel,
@@ -50,7 +48,7 @@ const EmailAddressStore = signalStore(
       <okr-change-confirmation [i18n]="copyI18n()" [showCancel]="false" (saveClicked)="copy()" />
     }
     <ion-content>
-      <ion-segment [(ngModel)]="activeSegment">
+      <ion-segment [value]="activeSegment()" (ionChange)="activeSegment.set($any($event.detail.value))">
         <ion-segment-button value="main">
           <ion-label>{{ store.i18n.membership_email_address_main() }}</ion-label>
         </ion-segment-button>

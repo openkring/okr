@@ -1,5 +1,4 @@
 import { Component, computed, input, linkedSignal, model, Signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import {
   IonCol, IonGrid, IonNote, IonRow, IonSelect, IonSelectOption,
 } from '@ionic/angular';
@@ -30,7 +29,6 @@ export interface ContractOption { okey: string; name: string; }
   selector: 'okr-button-action',
   standalone: true,
   imports: [
-    FormsModule,
     TextInput, CategoryOld,
     IonGrid, IonRow, IonCol, IonSelect, IonSelectOption, IonNote,
     ErrorNote
