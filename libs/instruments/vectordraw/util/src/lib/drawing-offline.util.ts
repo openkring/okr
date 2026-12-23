@@ -45,7 +45,7 @@ export type DrawingReconnectStep = 'stay' | 'enable' | 'reload';
  * - the server still points at the copy's version: `enable` editing (a version key is its content hash, so the copy
  *   IS that version);
  * - the server moved on (or has no version): `reload` that server version — unsaved changes go to the local draft
- *   first and the load offers it as for any draft (`shouldOfferDraft`);
+ *   first and the load offers it as for any draft (`draftOffer`);
  * - the server could not be asked (`serverDocumentKey` undefined): `stay` read-only.
  * @param serverDocumentKey the drawing's `documentKey` as the server has it ('' = no version yet)
  */

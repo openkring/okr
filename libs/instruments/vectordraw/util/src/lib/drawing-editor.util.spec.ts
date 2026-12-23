@@ -5,7 +5,7 @@ import { CategoryItemModel, CategoryListModel, DrawingModel, RoleName, UserModel
 import { createEmptyDrawingDocument, DrawingDocument, drawingPayload } from './drawing-document';
 import {
   canEditDrawing, canViewDrawing, DrawingDraft, drawingDraftKey, drawingRoleOptions, isPublicDrawingRole, isVersionDue,
-  mayAssignDrawingRole, mayCreateDrawing, mayViewDrawingRole, shouldOfferDraft, shouldWriteVersion, VERSION_INTERVAL_MS,
+  mayAssignDrawingRole, mayCreateDrawing, mayViewDrawingRole, draftOffer, shouldWriteVersion, VERSION_INTERVAL_MS,
 } from './drawing-editor.util';
 
 function user(roles: Partial<Record<RoleName, boolean>>): UserModel {
@@ -112,37 +112,35 @@ describe('isVersionDue', () => {
   });
 });
 
-describe('shouldOfferDraft', () => {
+describe('draftOffer', () => {
   const empty = createEmptyDrawingDocument(1600, 900);
-  const current = drawingPayload(empty);
+  const loaded = drawingPayload(empty);
+  const withBase = (base: string, savedAt: string, doc = withLine(empty)) => ({ ...draft(doc, savedAt), baseDocumentKey: base });
 
-  it('is false without a draft', () => {
-    expect(shouldOfferDraft(undefined, drawing({ updatedAt: '2026-12-22T09:00:00.000Z' }), current)).toBe(false);
+  it('is none without a draft, for another drawing, or for the loaded content', () => {
+    expect(draftOffer(undefined, 'd1', 'v1', loaded)).toBe('none');
+    expect(draftOffer({ ...withBase('v1', '2026-12-22T10:00:00.000Z'), drawingKey: 'other' }, 'd1', 'v1', loaded)).toBe('none');
+    expect(draftOffer(withBase('v0', '2026-12-22T10:00:00.000Z', { ...empty }), 'd1', 'v1', loaded)).toBe('none');
   });
 
-  it('is true for a draft newer than the current version with other content', () => {
-    const d = draft(withLine(empty), '2026-12-22T10:00:00.000Z');
-    expect(shouldOfferDraft(d, drawing({ updatedAt: '2026-12-22T09:00:00.000Z' }), current)).toBe(true);
+  it('offers edits on the loaded version', () => {
+    expect(draftOffer(withBase('v1', '2026-12-22T10:00:00.000Z'), 'd1', 'v1', loaded)).toBe('same-base');
   });
 
-  it('is false for a draft older than the current version (someone saved since)', () => {
-    const d = draft(withLine(empty), '2026-12-22T08:00:00.000Z');
-    expect(shouldOfferDraft(d, drawing({ updatedAt: '2026-12-22T09:00:00.000Z' }), current)).toBe(false);
+  it('offers edits on another version, marked as such', () => {
+    expect(draftOffer(withBase('v0', '2026-12-22T10:00:00.000Z'), 'd1', 'v1', loaded)).toBe('other-base');
   });
 
-  it('is false for a draft with the same content as the current version', () => {
-    const d = draft({ ...empty }, '2026-12-22T10:00:00.000Z');
-    expect(shouldOfferDraft(d, drawing({ updatedAt: '2026-12-22T09:00:00.000Z' }), current)).toBe(false);
+  it('never decides by the clock: a draft «older» than the drawing (clock skew) is still offered', () => {
+    // this device's clock runs behind: the draft's savedAt lies before the other device's updatedAt
+    expect(draftOffer(withBase('v1', '2020-01-01T00:00:00.000Z'), 'd1', 'v1', loaded)).toBe('same-base');
+    expect(draftOffer(withBase('v0', '2020-01-01T00:00:00.000Z'), 'd1', 'v1', loaded)).toBe('other-base');
+    // and a clock running ahead changes nothing either
+    expect(draftOffer(withBase('v1', '2099-01-01T00:00:00.000Z', { ...empty }), 'd1', 'v1', loaded)).toBe('none');
   });
 
   it('offers a draft of a drawing that has never been saved', () => {
-    const d = draft(withLine(empty), '2026-12-22T10:00:00.000Z');
-    expect(shouldOfferDraft(d, drawing({ updatedAt: '' }), current)).toBe(true);
-  });
-
-  it('is false for a draft of another drawing', () => {
-    const d = { ...draft(withLine(empty), '2026-12-22T10:00:00.000Z'), drawingKey: 'other' };
-    expect(shouldOfferDraft(d, drawing({ updatedAt: '' }), current)).toBe(false);
+    expect(draftOffer(withBase('', '2026-12-22T10:00:00.000Z'), 'd1', '', loaded)).toBe('same-base');
   });
 });
 

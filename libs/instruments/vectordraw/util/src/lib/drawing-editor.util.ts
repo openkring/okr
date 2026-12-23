@@ -105,13 +105,22 @@ export function isVersionDue(unsavedSince: number | undefined, now: number, inte
   return now - unsavedSince >= interval;
 }
 
+/** What to do with a local draft when the editor has loaded a version. */
+export type DraftOffer = 'none' | 'same-base' | 'other-base';
+
 /**
- * Whether to offer restoring a local draft when the editor opens: it belongs to this drawing, it is newer than
- * the last saved version (nobody saved since) and its content differs from that version.
- * @param currentPayload `drawingPayload` of the version the editor opened
+ * Whether to offer restoring a local draft when the editor opens — decided by keys and content, never by clocks
+ * (the draft's time is this device's clock, the drawing's another device's):
+ * - `none`: no draft, a draft of another drawing, or one whose content equals the loaded version (nothing to lose);
+ * - `same-base`: edits on the very version that was loaded;
+ * - `other-base`: edits on another version (an offline copy, a stale save, another device saved since) — offered
+ *   too, with a hint that taking them replaces the newer version (which stays in the history).
+ * A draft with content is never dropped without the user choosing.
+ * @param loadedKey the version the editor loaded ('' = the drawing has none)
+ * @param loadedPayload `drawingPayload` of that version
  */
-export function shouldOfferDraft(draft: DrawingDraft | undefined, drawing: DrawingModel, currentPayload: string): boolean {
-  if (!draft || draft.drawingKey !== drawing.okey) return false;
-  if ((drawing.updatedAt ?? '') !== '' && draft.savedAt <= drawing.updatedAt) return false;
-  return drawingPayload(draft.content) !== currentPayload;
+export function draftOffer(draft: DrawingDraft | undefined, drawingKey: string, loadedKey: string, loadedPayload: string): DraftOffer {
+  if (!draft || draft.drawingKey !== drawingKey) return 'none';
+  if (drawingPayload(draft.content) === loadedPayload) return 'none';
+  return (draft.baseDocumentKey ?? '') === loadedKey ? 'same-base' : 'other-base';
 }

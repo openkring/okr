@@ -24,7 +24,7 @@ import {
   canEditDrawing, canViewDrawing, classifyImport, drawingSvgPath, isConnectivityFailure, isOwnVersionCopy, reconnectStep, createEmptyDrawingDocument, DRAWING_FILE_MIMETYPE, DRAWING_I18N_KEYS,
   DRAWING_IMPORT_MIMETYPES, DrawingDocument, DrawingExportFormat, drawingFileName, drawingPayload, DrawingI18n, drawingRoleOptions,
   DroppedFeature, droppedFeatures, importTooLarge, isVersionDue, MAX_IMPORT_BYTES, migrateDrawingDocument, RASTER_IMPORT_MIMETYPES,
-  readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport, shouldOfferDraft, shouldWriteVersion, stripDataUrls,
+  readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport, draftOffer, shouldWriteVersion, stripDataUrls,
   SVG_DROPPED_INVALID, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 
@@ -139,6 +139,8 @@ export const DrawingStore = signalStore(
       reconnectAgain: false,
       /** a save found the drawing on another version (R24): the next reconnect reloads from the server */
       staleBase: false,
+      /** the editor page is leaving: a late stale save keeps its draft only (no dialog, no reload) */
+      leaving: false,
     },
   })),
   withProps((store) => ({
@@ -398,7 +400,7 @@ export const DrawingStore = signalStore(
         drawingKey: drawing.okey,
         userKey: personKey(),
         savedAt: new Date().toISOString(),
-        baseDocumentKey: drawing.documentKey ?? '',
+        baseDocumentKey: store.baseKey(),   // the version the edits are based on, not the cached pointer
         content: doc,
       });
     }
@@ -471,8 +473,13 @@ export const DrawingStore = signalStore(
         if (ex instanceof Error && ex.message === DRAWING_STALE_BASE) {
           // another version became current meanwhile: nothing was written; keep the edits as a draft, reload the
           // server version (the load offers the draft) — read-only until then
-          patchState(store, { reloading: true });
           store.session.staleBase = true;
+          if (store.session.leaving) {
+            // the page is gone (or going): only the draft — offered at the next open, or on return (`enterEditor`)
+            await saveDraft(store.current() ?? snapshot.doc);
+            return false;
+          }
+          patchState(store, { reloading: true });
           await saveDraft(store.current() ?? snapshot.doc);
           await store.alertService.showToast(store.fileI18n.staleBase());
           void reconnect();
@@ -537,15 +544,26 @@ export const DrawingStore = signalStore(
       if (!personKey() || !canEditDrawing(drawing, store.currentUser())) return;
       const draft = await store.draftService.load(drawing.okey, personKey());
       if (!draft) return;
-      if (shouldOfferDraft(draft, drawing, payload) && await store.alertService.confirm(store.i18n.editor_draftRestore(), true)) {
+      const offer = draftOffer(draft, drawing.okey, key, payload);
+      if (offer === 'none') {
+        await clearDraft(drawing.okey);   // nothing in it that the loaded version lacks
+        return;
+      }
+      const question = offer === 'same-base' ? store.i18n.editor_draftRestore() : store.i18n.editor_draftRestoreOther();
+      if (await store.alertService.confirm(question, true)) {
         patchState(store, { current: draft.content, unsavedSince: Date.now() });
       } else {
-        await clearDraft(drawing.okey);
+        await clearDraft(drawing.okey);   // the user chose to drop it
       }
     }
 
-    /** A load other code can wait for (a reconnect decides only after the running load). */
+    /**
+     * A load other code can wait for (a reconnect decides only after the running load). Only a load that actually
+     * starts is tracked: a call for the content already loaded (or loading) returns the running load, if any.
+     */
     function trackedLoad(documentKey?: string): Promise<void> {
+      const drawing = store.drawing();
+      if (!drawing || store.loadedKey() === drawing.okey) return store.session.loading ?? Promise.resolve();
       const run = loadDrawing(documentKey);
       store.session.loading = run;
       return run.finally(() => {
@@ -848,6 +866,20 @@ export const DrawingStore = signalStore(
 
       attachCanvas(canvas: DrawingCanvasPort | undefined): void {
         store.session.canvas = canvas;
+      },
+
+      /** The editor page is (again) in front: a stale save noticed while it was away reloads now. */
+      enterEditor(): void {
+        store.session.leaving = false;
+        if (store.session.staleBase) {
+          patchState(store, { reloading: true });
+          void reconnect();
+        }
+      },
+
+      /** The editor page is leaving: what a late stale save finds goes to the draft only. */
+      leaveEditor(): void {
+        store.session.leaving = true;
       },
 
       /**

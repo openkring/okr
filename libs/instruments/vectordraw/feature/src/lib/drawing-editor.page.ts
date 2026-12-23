@@ -176,12 +176,18 @@ export class DrawingEditorPage implements ViewWillLeave {
         window.removeEventListener('pageshow', onForeground);
         document.removeEventListener('visibilitychange', onForeground);
       }
+      this.store.leaveEditor();
       this.store.attachCanvas(undefined);
     });
   }
 
+  public ionViewWillEnter(): void {
+    this.store.enterEditor();
+  }
+
   /** Leaving the editor writes a version (flush first, inside save) while the canvas still exists. */
   public ionViewWillLeave(): void {
+    this.store.leaveEditor();
     void this.store.save();
   }
 

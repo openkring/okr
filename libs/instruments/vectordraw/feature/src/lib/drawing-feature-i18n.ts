@@ -31,6 +31,7 @@ export const DRAWING_FEATURE_I18N_KEYS = {
   editor_restoreError: PFX + 'editor.restoreError',
   editor_saveError: PFX + 'editor.saveError',
   editor_draftRestore: PFX + 'editor.draftRestore',
+  editor_draftRestoreOther: PFX + 'editor.draftRestoreOther',
   editor_offline: PFX + 'editor.offline',
   editor_readOnly: PFX + 'editor.readOnly',
   editor_noAccess: PFX + 'editor.noAccess',

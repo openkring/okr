@@ -33,6 +33,7 @@
     "restoreError": "No se pudo restaurar la versión.",
     "saveError": "No se pudo guardar el dibujo. Tus cambios se quedan en este dispositivo.",
     "draftRestore": "Este dispositivo tiene cambios sin guardar de este dibujo. ¿Quieres usarlos?",
+    "draftRestoreOther": "Este dispositivo tiene cambios sin guardar de una versión anterior de este dibujo. Si los usas, sustituyen la versión más reciente, que se conserva en el historial. ¿Quieres usarlos?",
     "offline": "Sin conexión solo puedes ver el dibujo.",
     "readOnly": "Puedes ver este dibujo, pero no cambiarlo.",
     "noAccess": "No tienes permiso para ver este dibujo.",
