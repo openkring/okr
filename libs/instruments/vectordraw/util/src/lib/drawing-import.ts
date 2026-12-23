@@ -135,8 +135,8 @@ export function droppedFeatures(dropped: readonly string[]): DroppedFeature[] {
   return DROPPED_FEATURES.filter((f) => groups.has(f));
 }
 
-export type DrawingExportFormat = 'svg' | 'native' | 'png';
-const FILE_EXTENSION: Record<DrawingExportFormat, string> = { svg: '.svg', native: DRAWING_FILE_EXTENSION, png: '.png' };
+export type DrawingExportFormat = 'svg' | 'native' | 'png' | 'pdf';
+const FILE_EXTENSION: Record<DrawingExportFormat, string> = { svg: '.svg', native: DRAWING_FILE_EXTENSION, png: '.png', pdf: '.pdf' };
 // eslint-disable-next-line no-control-regex -- control characters are exactly what a file name must not contain
 const UNSAFE_FILE_CHARS = /[\\/:*?"<>|\u0000-\u001f]/g;
 

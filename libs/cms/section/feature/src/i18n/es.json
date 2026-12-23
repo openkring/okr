@@ -3660,6 +3660,7 @@
     "missing": "Este dibujo ya no está disponible",
     "empty": "Este dibujo todavía está vacío.",
     "download": "Descargar",
+    "downloadPdf": "Descargar como PDF",
     "config": {
       "title": "Dibujo",
       "subtitle": "Qué dibujo muestra esta sección y cómo.",

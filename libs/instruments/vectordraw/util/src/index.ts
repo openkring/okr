@@ -9,3 +9,4 @@ export * from './lib/drawing-editor.util';
 export * from './lib/drawing-svg-sanitize';
 export * from './lib/drawing-document-sanitize';
 export * from './lib/drawing-import';
+export * from './lib/drawing-paths';

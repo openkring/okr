@@ -10,6 +10,7 @@ import { checkRateLimit } from './rate-limiter';
 import { assertBooksShared } from './donor-receipt-auth';
 import { assertReceiptTemplateAllowed, assertValidTemplateId, hasAdminRole, receiptBooksOf, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
+import { assertDocumentRequestMode, prepareDrawingPdf } from './drawing-pdf';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
@@ -31,14 +32,10 @@ export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<Ge
       throw new HttpsError('unauthenticated', 'Authentication required');
     }
 
-    const { templateId, html: rawHtml, options = {} } = request.data;
+    const { templateId, html: rawHtml, drawingKey, options = {} } = request.data ?? {};
 
-    if (!templateId && !rawHtml) {
-      throw new HttpsError('invalid-argument', 'Provide either templateId or html');
-    }
-    if (templateId && rawHtml) {
-      throw new HttpsError('invalid-argument', 'Provide either templateId or html, not both');
-    }
+    // exactly one of templateId, html, drawingKey (a client html with a drawingKey stays rejected)
+    const mode = assertDocumentRequestMode(request.data ?? {});
     // Before any check that compares the id: Firestore would normalise 'x/' or '/x' to 'x'.
     assertValidTemplateId(templateId);
 
@@ -50,6 +47,26 @@ export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<Ge
     // One read of users/{uid}.roles serves both the admin check and the receipt gate.
     const roles = await resolveRoles(userId);
     const isAdmin: boolean = hasAdminRole(claims, roles);
+
+    // Drawing mode (spec 1.239 §9.3) — before the raw-HTML admin check: the HTML is built here from the stored SVG,
+    // never sent by the client. Always ephemeral, A4, PDF. Rate-limited like every other non-preview call, in its own
+    // bucket (a drawing PDF must not use up the allowance of receipts or reports), and only once the checks passed.
+    if (mode === 'drawing') {
+      const orientation = options.orientation === 'portrait' || options.orientation === 'landscape' ? options.orientation : undefined;
+      const job = await prepareDrawingPdf(drawingKey as string, roles, tenantId, orientation);
+      await checkRateLimit(userId, isAdmin, { scope: 'drawingPdf' });
+      return renderDocument({
+        html: job.html,
+        options: {
+          outputFormat: 'pdf',
+          format: 'A4',
+          orientation: job.orientation,
+          margin: job.margin,
+          filename: job.filename,
+          storageMode: 'ephemeral',
+        },
+      }, userId, tenantId);
+    }
 
     // Receipt templates render caller-supplied amounts: forging one is possible for any signed-in
     // user, so they are reserved for ledger readers. Members use getDonorReceipt instead.

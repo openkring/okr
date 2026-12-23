@@ -49,7 +49,9 @@
     "error": "The drawing could not be downloaded.",
     "svg": "Download as SVG file",
     "native": "Download as editable file",
-    "png": "Download as picture (PNG)"
+    "png": "Download as picture (PNG)",
+    "pdf": "Download as PDF",
+    "pdfTooSoon": "You can only create a PDF every few minutes. Please try again a little later."
   },
   "picker": {
     "title": "Choose a drawing",

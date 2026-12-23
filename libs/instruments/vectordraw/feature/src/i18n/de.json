@@ -49,7 +49,9 @@
     "error": "Die Zeichnung konnte nicht heruntergeladen werden.",
     "svg": "Als SVG-Datei herunterladen",
     "native": "Als bearbeitbare Datei herunterladen",
-    "png": "Als Bild (PNG) herunterladen"
+    "png": "Als Bild (PNG) herunterladen",
+    "pdf": "Als PDF herunterladen",
+    "pdfTooSoon": "Ein PDF kannst du nur alle paar Minuten erstellen. Versuche es bitte etwas später nochmals."
   },
   "picker": {
     "title": "Zeichnung auswählen",

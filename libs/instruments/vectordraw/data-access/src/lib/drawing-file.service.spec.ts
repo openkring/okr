@@ -5,7 +5,13 @@ vi.mock('@angular/core', async (importOriginal) => {
   return { ...actual, inject: vi.fn() };
 });
 vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, path: string) => path }));
-vi.mock('@okr/shared-config', () => ({ ENV: 'ENV' }));
+vi.mock('@okr/shared-config', () => ({ ENV: 'ENV', activeFirebaseApp: () => 'app' }));
+const callable = vi.fn();
+const httpsCallable = vi.fn<(fns: unknown, name: string) => typeof callable>(() => callable);
+vi.mock('firebase/functions', () => ({
+  getFunctions: (app: unknown, region: string) => ({ app, region }),
+  httpsCallable: (fns: unknown, name: string) => httpsCallable(fns, name),
+}));
 vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
 vi.mock('@okr/shared-i18n', () => ({ I18nService: class {} }));
 vi.mock('@okr/avatar-data-access', () => ({ UploadService: class {} }));
@@ -457,6 +463,29 @@ describe('DrawingFileService.saveVersion', () => {
     expect(w.db['drawings/d1']['documentKey']).toBe(key);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('DrawingFileService.exportPdf', () => {
+  beforeEach(() => {
+    callable.mockReset();
+    httpsCallable.mockClear();
+  });
+
+  it('sends only the drawing key to generateDocument (europe-west6) and returns the PDF url', async () => {
+    const w = makeWorld();
+    callable.mockResolvedValue({ data: { url: 'https://signed/pdf' } });
+    await expect(w.newService().exportPdf('d1')).resolves.toBe('https://signed/pdf');
+    expect(httpsCallable).toHaveBeenCalledWith({ app: 'app', region: 'europe-west6' }, 'generateDocument');
+    expect(callable).toHaveBeenCalledWith({ drawingKey: 'd1', options: { storageMode: 'ephemeral' } });
+  });
+
+  it('rejects when the function answers without a url, and passes a function error on', async () => {
+    const w = makeWorld();
+    callable.mockResolvedValueOnce({ data: {} });
+    await expect(w.newService().exportPdf('d1')).rejects.toThrow(/no url/);
+    callable.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'functions/permission-denied' }));
+    await expect(w.newService().exportPdf('d1')).rejects.toThrow('denied');
   });
 });
 

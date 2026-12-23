@@ -26,7 +26,7 @@ const CONTAIN_MAX_HEIGHT_VH = 80;
  * A drawing on a page (spec 1.239 §8.1). Shows the current version's SVG rendition through `DrawingViewer` (an `<img>`,
  * never inline markup, never Fabric). «Bearbeiten» opens the drawing editor page for users with the section's **and**
  * the drawing's `editRoleNeeded`; the editor owns drafts, versions and the leave save. With `allowDownload` viewers may
- * download the drawing as SVG — through the drawing store, which cleans the stored file first (never the stored URL).
+ * download the drawing as SVG or PDF — through the drawing store, which cleans the stored file first (never the stored URL).
  *
  * Loaded on demand by `VectorSectionHost`: never import this file statically from eager code (lazy-loading skill).
  */
@@ -62,9 +62,13 @@ const CONTAIN_MAX_HEIGHT_VH = 80;
             <!-- signed-in only: the download reads the version record and the stored file, both closed to visitors -->
             @if (section.properties?.allowDownload && currentUser()) {
               <div class="actions">
-                <ion-button fill="clear" [disabled]="downloading()" (click)="download()">
+                <ion-button fill="clear" [disabled]="downloading()" (click)="download('svg')">
                   <ion-icon slot="start" src="{{ 'download' | svgIcon }}" />
                   {{ store.i18n.vector_download() }}
+                </ion-button>
+                <ion-button fill="clear" [disabled]="downloading()" (click)="download('pdf')">
+                  <ion-icon slot="start" src="{{ 'download' | svgIcon }}" />
+                  {{ store.i18n.vector_downloadPdf() }}
                 </ion-button>
               </div>
             }
@@ -144,10 +148,11 @@ export class VectorSectionComponent {
   }
 
   /**
-   * Downloads the drawing as SVG through `DrawingStore.exportSvg` (version check, cleaned like an import — S10).
+   * Downloads the drawing through the drawing store: as SVG (version check, cleaned like an import — S10) or as PDF
+   * (printed by `generateDocument`, which checks the rights itself — spec 1.239 §9.3).
    * The drawing feature is loaded only now: it has no business in the page's chunk.
    */
-  protected async download(): Promise<void> {
+  protected async download(format: 'svg' | 'pdf'): Promise<void> {
     const drawing = this.drawing();
     if (!drawing || !this.currentUser() || this.downloading()) return;
     this.downloading.set(true);
@@ -155,7 +160,7 @@ export class VectorSectionComponent {
       const { DrawingStore } = await import('@okr/instruments-vectordraw-feature');
       const injector = Injector.create({ providers: [DrawingStore], parent: this.injector });
       try {
-        await injector.get(DrawingStore).exportSvg(drawing);
+        await injector.get(DrawingStore).exportDrawing(drawing, format);
       } finally {
         injector.destroy();
       }

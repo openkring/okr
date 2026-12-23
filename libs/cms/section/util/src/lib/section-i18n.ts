@@ -963,6 +963,7 @@ export const SECTION_I18N_KEYS = {
   vector_missing:                           PFX + 'vector.missing',
   vector_empty:                             PFX + 'vector.empty',
   vector_download:                          PFX + 'vector.download',
+  vector_downloadPdf:                       PFX + 'vector.downloadPdf',
   vector_config_title:                      PFX + 'vector.config.title',
   vector_config_subtitle:                   PFX + 'vector.config.subtitle',
   vector_config_pick:                       PFX + 'vector.config.pick',

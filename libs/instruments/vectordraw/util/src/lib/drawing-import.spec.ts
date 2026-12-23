@@ -128,6 +128,7 @@ describe('drawingFileName', () => {
     expect(drawingFileName('Plan Bootshaus', 'svg')).toBe('Plan Bootshaus.svg');
     expect(drawingFileName('Plan Bootshaus', 'native')).toBe('Plan Bootshaus.okrdraw.json');
     expect(drawingFileName('Plan Bootshaus', 'png')).toBe('Plan Bootshaus.png');
+    expect(drawingFileName('Plan Bootshaus', 'pdf')).toBe('Plan Bootshaus.pdf');
   });
 
   it('removes characters a file system rejects and falls back to a default', () => {

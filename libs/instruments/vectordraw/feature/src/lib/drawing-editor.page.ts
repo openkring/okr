@@ -162,7 +162,7 @@ export class DrawingEditorPage implements ViewWillLeave {
     void this.store.save();
   }
 
-  /** The header menu: versions, import (while editing) and the downloads (PNG only from the open canvas). */
+  /** The header menu: versions, import (while editing) and the downloads (PNG only from the open canvas; PDF from the function). */
   protected async showActions(): Promise<void> {
     const drawing = this.drawing();
     if (!drawing) return;
@@ -180,6 +180,7 @@ export class DrawingEditorPage implements ViewWillLeave {
     if (editing || this.hasContent()) {
       options.buttons.push(createActionSheetButton('export.svg', i18n.export_svg(), imgix, 'download'));
       options.buttons.push(createActionSheetButton('export.native', i18n.export_native(), imgix, 'download'));
+      options.buttons.push(createActionSheetButton('export.pdf', i18n.export_pdf(), imgix, 'download'));
     }
     if (editing) options.buttons.push(createActionSheetButton('export.png', i18n.export_png(), imgix, 'download'));
     options.buttons.push(createActionSheetButton('cancel', i18n.cancel(), imgix, 'cancel'));
@@ -194,6 +195,7 @@ export class DrawingEditorPage implements ViewWillLeave {
       case 'export.svg': await this.store.exportDrawing(drawing, 'svg'); break;
       case 'export.native': await this.store.exportDrawing(drawing, 'native'); break;
       case 'export.png': await this.store.exportDrawing(drawing, 'png'); break;
+      case 'export.pdf': await this.store.exportDrawing(drawing, 'pdf'); break;
     }
   }
 

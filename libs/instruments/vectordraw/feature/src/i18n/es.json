@@ -49,7 +49,9 @@
     "error": "No se pudo descargar el dibujo.",
     "svg": "Descargar como archivo SVG",
     "native": "Descargar como archivo editable",
-    "png": "Descargar como imagen (PNG)"
+    "png": "Descargar como imagen (PNG)",
+    "pdf": "Descargar como PDF",
+    "pdfTooSoon": "Solo puedes crear un PDF cada pocos minutos. Vuelve a intentarlo un poco más tarde."
   },
   "picker": {
     "title": "Elegir un dibujo",

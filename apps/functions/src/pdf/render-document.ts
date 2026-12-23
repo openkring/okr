@@ -54,6 +54,11 @@ export interface GenerateDocumentRequest {
   templateVersion?: number;
   payload?: Record<string, unknown>;
   html?: string;
+  /**
+   * Drawing mode (spec 1.239 §9.3): print the current version of this drawing. Exclusive with `templateId` and `html`;
+   * the callable reads the drawing and its SVG itself and renders a fixed page (see drawing-pdf.ts) — never client HTML.
+   */
+  drawingKey?: string;
   options?: {
     outputFormat?: 'pdf' | 'docx' | 'html';
     format?: 'A4' | 'A5' | 'Letter';

@@ -3660,6 +3660,7 @@
     "missing": "This drawing is no longer available",
     "empty": "This drawing is still empty.",
     "download": "Download",
+    "downloadPdf": "Download as PDF",
     "config": {
       "title": "Drawing",
       "subtitle": "Which drawing this section shows, and how.",

@@ -49,7 +49,9 @@
     "error": "Le dessin n'a pas pu être téléchargé.",
     "svg": "Télécharger en fichier SVG",
     "native": "Télécharger en fichier modifiable",
-    "png": "Télécharger en image (PNG)"
+    "png": "Télécharger en image (PNG)",
+    "pdf": "Télécharger en PDF",
+    "pdfTooSoon": "Tu ne peux créer un PDF que toutes les quelques minutes. Réessaie un peu plus tard."
   },
   "picker": {
     "title": "Choisir un dessin",

@@ -505,6 +505,10 @@ export const DrawingStore = signalStore(
        * bytes are never handed out as they are, S10). PNG needs the open editor.
        */
       async exportDrawing(drawing: DrawingModel, format: DrawingExportFormat): Promise<void> {
+        if (format === 'pdf') {
+          await this.exportPdf(drawing);
+          return;
+        }
         const open = store.drawingKey() === drawing.okey ? store.session.canvas : undefined;
         const canvas = open?.flush() ? open : undefined;   // undefined while a document loads
         if (!canvas && (!drawing.documentKey || format === 'png')) {
@@ -526,6 +530,41 @@ export const DrawingStore = signalStore(
         } catch (ex) {
           console.error(ex);
           await store.alertService.showToast(store.i18n.export_error());
+        }
+      },
+
+      /**
+       * «Als PDF herunterladen»: the current saved version as an A4 PDF, printed by `generateDocument` (spec 1.239 §9.3) —
+       * the function reads the drawing and checks the rights itself. In the open editor, unsaved changes are saved first,
+       * so the PDF shows what is on screen. The PDF is fetched into a download; should that fail, it opens in a new tab.
+       */
+      async exportPdf(drawing: DrawingModel): Promise<void> {
+        if (store.drawingKey() === drawing.okey && store.session.canvas) {
+          await this.save();   // the function reads the drawing itself: a version written now is the one it prints
+        } else if (!drawing.documentKey) {
+          await store.alertService.showToast(store.i18n.export_noVersion());
+          return;
+        }
+        const fileName = drawingFileName(drawing.name, 'pdf');
+        let url: string;
+        try {
+          url = await store.drawingFileService.exportPdf(drawing.okey);
+        } catch (ex) {
+          const { code = '', details } = (ex ?? {}) as { code?: string; details?: { reason?: string } };
+          if (code.endsWith('resource-exhausted')) {
+            await store.alertService.showToast(store.i18n.export_pdfTooSoon());
+          } else if (details?.reason === 'drawing-empty') {
+            await store.alertService.showToast(store.i18n.export_noVersion());
+          } else {
+            console.error(ex);
+            await store.alertService.showToast(store.i18n.export_error());
+          }
+          return;
+        }
+        try {
+          await downloadFile(url, fileName);
+        } catch {
+          window.open(url, '_blank');
         }
       },
 

@@ -3,7 +3,7 @@ import { doc } from 'firebase/firestore';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { buildDocumentModel, getDocumentIndex } from '@okr/content-document-util';
-import { ENV } from '@okr/shared-config';
+import { activeFirebaseApp, ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import {
   DocumentCollection, DocumentModel, DocumentModelName, DocumentRendering, DrawingCollection, DrawingModel,
@@ -12,10 +12,13 @@ import {
 import { addIndexElement, getDeletePatch, removeUndefinedFields, resolveMimeType } from '@okr/shared-util-core';
 
 import {
-  DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DrawingDocument, drawingPayload, migrateDrawingDocument, replaceDataUrls,
-  replaceDataUrlsInSvg, stripDataUrls, toSvgWithMetadata,
+  DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DrawingDocument, drawingPayload, drawingSvgPath, drawingVersionBasePath,
+  drawingVersionPathPrefix, migrateDrawingDocument, replaceDataUrls, replaceDataUrlsInSvg, stripDataUrls, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 import { PFX } from './scope';
+
+// the path rule lives in util (shared with the PDF mode of generateDocument); re-exported for existing callers
+export { drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix };
 
 /** Name of the one folder per tenant that holds every drawing version (spec 1.239 §6). */
 export const DRAWINGS_FOLDER_NAME = 'drawings';
@@ -53,16 +56,6 @@ export function drawingsFolderKey(tenantId: string): string {
   return `${tenantId}-${DRAWINGS_FOLDER_NAME}`;
 }
 
-/** Storage path prefix of every version file of one drawing (`<prefix><ISO>.okrdraw.json|.svg|.png`). */
-export function drawingVersionPathPrefix(tenantId: string, drawingKey: string): string {
-  return `tenant/${tenantId}/${DocumentModelName}/${drawingKey}-`;
-}
-
-/** Storage path of one version's files without extension: the prefix plus the save time, `:` and `.` made `-`. */
-export function drawingVersionBasePath(tenantId: string, drawingKey: string, savedAt: string): string {
-  return drawingVersionPathPrefix(tenantId, drawingKey) + savedAt.replace(/[:.]/g, '-');
-}
-
 /** File name prefix of a picture placed in a drawing (`tenant/<tid>/document/drawing-image-<hash>.<ext>`). */
 export const DRAWING_IMAGE_PREFIX = 'drawing-image-';
 /** Pictures a drawing can hold and their file extension (what the canvas can draw; no HEIC/TIFF). */
@@ -72,15 +65,6 @@ const RASTER_DATA_URL = /^\s*data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-
 /** Storage path of a picture placed in a drawing: content-addressed, so one file per picture and tenant. */
 export function drawingImagePath(tenantId: string, hash: string, ext: string): string {
   return `tenant/${tenantId}/${DocumentModelName}/${DRAWING_IMAGE_PREFIX}${hash}${ext}`;
-}
-
-/**
- * Storage path of the SVG rendition of the version saved at `savedAt`. A drawing's `updatedAt` is that time of its
- * current version (`commitVersion` writes both in one transaction), so `drawingSvgPath(tid, d.okey, d.updatedAt)` finds
- * the current SVG without reading the version record — which a visitor without an account may not read (spec 1.239 §11.3).
- */
-export function drawingSvgPath(tenantId: string, drawingKey: string, savedAt: string): string {
-  return drawingVersionBasePath(tenantId, drawingKey, savedAt) + '.svg';
 }
 
 /**
@@ -372,6 +356,22 @@ export class DrawingFileService {
     } catch {
       return undefined;
     }
+  }
+
+  /*-------------------------- PDF --------------------------------*/
+  /**
+   * Prints the current version of a drawing as PDF (A4, orientation from its aspect ratio) through the drawing mode of
+   * `generateDocument` (spec 1.239 §9.3). Only the key is sent: the function reads the drawing, checks the caller's
+   * rights and reads the stored SVG itself. `firebase/functions` is loaded only here.
+   * @returns the short-lived URL of the PDF (an ephemeral file, valid for an hour)
+   */
+  public async exportPdf(drawingKey: string): Promise<string> {
+    const { getFunctions, httpsCallable } = await import('firebase/functions');
+    const callable = httpsCallable<{ drawingKey: string; options: { storageMode: 'ephemeral' } }, { url: string }>(
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'generateDocument');
+    const { data } = await callable({ drawingKey, options: { storageMode: 'ephemeral' } });
+    if (!data?.url) throw new Error(`DrawingFileService.exportPdf(${drawingKey}): no url returned.`);
+    return data.url;
   }
 
   /*-------------------------- LOAD --------------------------------*/

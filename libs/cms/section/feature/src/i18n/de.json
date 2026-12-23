@@ -3660,6 +3660,7 @@
     "missing": "Diese Zeichnung ist nicht mehr verfügbar",
     "empty": "Diese Zeichnung ist noch leer.",
     "download": "Herunterladen",
+    "downloadPdf": "Als PDF herunterladen",
     "config": {
       "title": "Zeichnung",
       "subtitle": "Welche Zeichnung diese Sektion zeigt und wie.",

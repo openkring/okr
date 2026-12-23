@@ -49,7 +49,9 @@
     "error": "Non è stato possibile scaricare il disegno.",
     "svg": "Scarica come file SVG",
     "native": "Scarica come file modificabile",
-    "png": "Scarica come immagine (PNG)"
+    "png": "Scarica come immagine (PNG)",
+    "pdf": "Scarica come PDF",
+    "pdfTooSoon": "Puoi creare un PDF solo ogni pochi minuti. Riprova un po' più tardi."
   },
   "picker": {
     "title": "Scegli un disegno",
