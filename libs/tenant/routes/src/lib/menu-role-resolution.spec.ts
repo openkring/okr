@@ -191,7 +191,7 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  * task: `isEventAdminGuard` (= the rules' taskStaff) on `task/all` only.
  *
  * REMOVED 2026-12-23: `icon-all`, `responsibility-all`, `flighttracker` (2.109) — `isContentAdminGuard()`
- * (`flighttracker`: `canUseFlightTracker` since the same day, which also admits registered users of bkg).
+ * (`flighttracker`: `canUseFlightTracker` since the same day; route and menu row are both `registered`).
  *
  * REMOVED 2026-12-23: `invitation-all` (2.109) — `invitation/all` behind the new `isEventAdminGuard`.
  *

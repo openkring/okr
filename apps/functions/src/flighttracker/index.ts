@@ -133,9 +133,8 @@ export const getFlightInfo = onSecureCall('getFlightInfo',
     secrets: [aviationApiKey],
   },
   async (request: CallableRequest<FlightInfoRequest>): Promise<FlightInfoResponse> => {
-    // 2.109: the paid aviation API is not open to every member: content admins, plus the registered users of the
-    // tenants in FLIGHTTRACKER_MEMBER_TENANTS. Same rule as the route guard. Roles and tenants come from
-    // users/{uid} — no role claims are minted.
+    // 2.109: open to every registered user, same rule as the route guard. The roles come from users/{uid} — no
+    // role claims are minted — so a login without a role (account not yet approved) cannot spend the paid API.
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'User must be authenticated');
     const user = (await getFirestore().collection('users').doc(uid).get()).data() as UserModel | undefined;

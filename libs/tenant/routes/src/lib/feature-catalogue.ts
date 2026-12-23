@@ -852,8 +852,7 @@ const mobility: BlockRoutes = {
   id: 'mobility',
   routes: (): Route[] => [{
     path: 'flighttracker',
-    // 2.109: the content admin's tool; on bkg open to every registered user (its fork of the menu row says so).
-    // The callable `getFlightInfo` applies the same rule, `canUseFlightTracker`.
+    // 2.109: open to every registered user, like its menu row. The callable `getFlightInfo` applies the same rule, `canUseFlightTracker`.
     canActivate: [isAuthenticatedGuard, () => canUseFlightTracker(inject(AppStore).currentUser())],
     loadComponent: () => import('@okr/mobility-flighttracker-feature').then(m => m.FlightTrackerSearch),
   }],

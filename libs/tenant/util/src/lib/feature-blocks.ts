@@ -1559,7 +1559,7 @@ const mobility: FeatureBlock = {
   // No longer a child of `aoc-menu` (spec 1.101 phase 1); since 2026-12-18 under «Reisen» (`travelMenuParent`).
   menu: [
     travelMenuParent([
-      { key: 'flighttracker', name: 'flighttracker', url: '/flighttracker', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'airplane', label: '@item.flighttracker' },
+      { key: 'flighttracker', name: 'flighttracker', url: '/flighttracker', action: 'navigate', roleNeeded: 'registered', icon: 'airplane', label: '@item.flighttracker' },
     ]),
   ],
 };
