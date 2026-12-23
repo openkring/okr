@@ -1601,7 +1601,8 @@ export const _MatrixChatStore = signalStore(
       /**
        * Block the sender of a message (App Store 1.2): their messages disappear at once, and the
        * support channel is told. The notice is best effort — blocking never depends on it — and is
-       * not sent to a channel the blocked person can read.
+       * only sent where the blocked person cannot read it, now or later: a `shared` support room is
+       * open to every user of the tenant, so no notice goes there.
        */
       async blockSender(message: MatrixMessage): Promise<void> {
         const name = message.senderName || store.matrixService.getUserName(message.sender);
@@ -1619,7 +1620,8 @@ export const _MatrixChatStore = signalStore(
         const notice = fill(store.i18n.msg_block_notice(), { blocker: user ? `${user.firstName} ${user.lastName}` : '', name });
         try {
           const roomId = await this.findOrJoinSupportRoom();
-          if (roomId && !await store.matrixService.isJoinedMember(roomId, message.sender)) await store.matrixService.sendMessage(roomId, `🚫 ${notice}\nhttps://matrix.to/#/${message.roomId}/${message.eventId}`);
+          const support = store.appStore.allGroupsAndChats().find(g => g.okey === `${store.appStore.tenantId()}_support`);
+          if (roomId && support && support.chatMode !== 'shared' && !await store.matrixService.isJoinedMember(roomId, message.sender)) await store.matrixService.sendMessage(roomId, `🚫 ${notice}\nhttps://matrix.to/#/${message.roomId}/${message.eventId}`);
         } catch (error) {
           console.warn('MatrixChatStore.blockSender: support notice not sent:', error);
         }
