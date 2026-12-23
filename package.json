@@ -185,7 +185,6 @@
     "@angular/language-service": "22.2.2",
     "@capacitor/cli": "^8.5.3",
     "@eslint/js": "^9.39.2",
-    "@ngx-translate/core": "17.0.0",
     "@nx/angular": "23.3.0",
     "@nx/cypress": "23.3.0",
     "@nx/devkit": "23.3.0",

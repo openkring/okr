@@ -1,5 +1,5 @@
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
-import { APP_BOOTSTRAP_LISTENER, ApplicationConfig, effect, ErrorHandler, importProvidersFrom, inject, Injector, isDevMode, PLATFORM_ID, provideZonelessChangeDetection, runInInjectionContext } from '@angular/core';
+import { APP_BOOTSTRAP_LISTENER, ApplicationConfig, effect, ErrorHandler, inject, Injector, isDevMode, PLATFORM_ID, provideZonelessChangeDetection, runInInjectionContext } from '@angular/core';
 import { provideRouter, RouteReuseStrategy, withComponentInputBinding } from '@angular/router';
 import { IonicRouteStrategy, provideIonicAngular } from '@ionic/angular';
 import { provideServiceWorker } from '@angular/service-worker';
@@ -27,7 +27,6 @@ import { appRoutes } from './app.routes';
 import { APP_STORE_MIN, I18nOverrideService } from '@okr/shared-data-access';
 import { I18nService, SentryMissingHandler, TranslocoHttpLoader } from '@okr/shared-i18n';
 import { provideTransloco, provideTranslocoMissingHandler } from '@jsverse/transloco';
-import { TranslateModule } from '@ngx-translate/core';
 
 // Initialize Firebase. This is safe to run on the server.
 try {
@@ -75,7 +74,6 @@ export const appConfig: ApplicationConfig = {
       scope: '/',
     }),
 
-    importProvidersFrom(TranslateModule.forRoot()),
     provideHttpClient(withXhr(), withInterceptors([httpBreadcrumbInterceptor])),
 
     // Sentry: route uncaught Angular errors through Sentry's ErrorHandler, wrapped so a
