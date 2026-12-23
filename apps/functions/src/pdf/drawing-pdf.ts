@@ -97,15 +97,25 @@ export async function inlineDrawingImages(
   return replaceSvgHrefs(svg, replacements);
 }
 
-/** `DrawingImageReader` on the default bucket: the size is checked from the metadata before anything is downloaded. */
+/**
+ * Reads at most `maxBytes` of a Storage object, exactly as stored: refused (`undefined`) when its metadata says it is
+ * larger or stored compressed (`contentEncoding` — `download()` would inflate it past any size check). The download is
+ * pinned to the generation the metadata named (a replaced object fails instead of being read unchecked), is not
+ * decompressed, asks for at most `maxBytes + 1` bytes and is checked again after it arrived.
+ * Storage failures throw as they are.
+ */
+export async function readBoundedObject(path: string, maxBytes: number): Promise<Buffer | undefined> {
+  const [metadata] = await getStorage().bucket().file(path).getMetadata();
+  if (metadata.contentEncoding) return undefined;
+  if (Number(metadata.size ?? 0) > maxBytes) return undefined;
+  const pinned = getStorage().bucket().file(path, metadata.generation !== undefined ? { generation: metadata.generation } : {});
+  const [bytes] = await pinned.download({ decompress: false, start: 0, end: maxBytes });
+  return bytes.length > maxBytes ? undefined : bytes;
+}
+
+/** `DrawingImageReader` on the default bucket (`readBoundedObject`). */
 function bucketImageReader(): DrawingImageReader {
-  return async (path, maxBytes) => {
-    const file = getStorage().bucket().file(path);
-    const [metadata] = await file.getMetadata();
-    if (Number(metadata.size ?? 0) > maxBytes) return undefined;
-    const [bytes] = await file.download();
-    return bytes;
-  };
+  return (path, maxBytes) => readBoundedObject(path, maxBytes);
 }
 
 /** Roles the drawings rule treats as open to everyone (`pubRole` in firestore.rules). */
@@ -133,39 +143,55 @@ function isContentManager(user: UserModel): boolean {
 export const DRAWING_PDF_MIN_INTERVAL_MS = 60_000;
 const DRAWING_PDF_RATE_SCOPE = 'drawingPdf';
 
-/** HttpsError codes that mean the service failed, not the request: only these give the rate-limit slot back. */
-const INFRASTRUCTURE_ERROR_CODES: ReadonlySet<string> = new Set(['internal', 'unavailable', 'unknown', 'deadline-exceeded', 'aborted']);
+/** Short render timeout of a drawing PDF (every Puppeteer step): a drawing that cannot be drawn in this time fails. */
+export const DRAWING_PDF_RENDER_TIMEOUT_MS = 20_000;
 
 /**
- * Whether a failure of the drawing PDF is the service's (browser launch, upload of the PDF, an unexpected error) and
- * not caused by the drawing (too large, unreadable, …). Only the first gives the slot back: else a member could
- * send heavy drawings that fail without limit.
+ * Where a drawing PDF is: `prepare` (SVG download, pictures inline, page HTML), then the phases `renderDocument` reports:
+ * `launch` (browser and page start), `render` (the content in Puppeteer: setContent, pdf), `upload` (PDF stored, URL signed).
  */
-export function isInfrastructureFailure(err: unknown): boolean {
-  if (!(err instanceof HttpsError)) return true;
-  return INFRASTRUCTURE_ERROR_CODES.has(err.code);
+export type DrawingPdfPhase = 'prepare' | 'launch' | 'render' | 'upload';
+
+/** Reason of the one `prepare` failure that is the service's: Storage could not deliver the SVG it listed. */
+export const DRAWING_STORAGE_UNAVAILABLE = 'drawing-storage-unavailable';
+
+/**
+ * Whether a failed drawing PDF gives the rate-limit slot back: only for failures that cannot come from the drawing —
+ * the browser start (`launch`), storing the finished PDF (`upload`), and Storage failing to deliver the SVG
+ * (`DRAWING_STORAGE_UNAVAILABLE`). Anything else keeps the slot, unknown errors included, and above all every failure
+ * while the content is in Puppeteer (timeouts, crashed or closed page): an SVG that is expensive to draw must not get
+ * the browser again and again.
+ */
+export function refundsDrawingPdfSlot(phase: DrawingPdfPhase, err: unknown): boolean {
+  if (phase === 'launch' || phase === 'upload') return true;
+  if (phase === 'prepare') {
+    return err instanceof HttpsError && (err.details as { reason?: string } | undefined)?.reason === DRAWING_STORAGE_UNAVAILABLE;
+  }
+  return false;
 }
 
 /**
  * Runs `work` (download, inline, render) under the drawing-PDF rate limit (R21). Call it right after the cheap checks
  * and before any Storage download. Content managers (contentAdmin, privileged, admin — or the admin claim) are not
- * limited; everybody else gets one PDF per `DRAWING_PDF_MIN_INTERVAL_MS`. A failure of the service gives the slot back
- * (`isInfrastructureFailure`); a failure caused by the drawing keeps it.
+ * limited; everybody else gets one PDF per `DRAWING_PDF_MIN_INTERVAL_MS`. `work` passes `onPhase` to `renderDocument`
+ * (`RenderOverrides.onPhase`); a failure gives the slot back only when `refundsDrawingPdfSlot` says so.
  * @throws `resource-exhausted` (with `retryAfterSeconds`) when the caller's last PDF is less than a minute old
  */
 export async function withDrawingPdfRateLimit<T>(
   userId: string,
   roles: Record<string, unknown> | undefined,
   isAdmin: boolean,
-  work: () => Promise<T>,
+  work: (onPhase: (phase: DrawingPdfPhase) => void) => Promise<T>,
   reserve: typeof reserveRateLimitSlot = reserveRateLimitSlot,
 ): Promise<T> {
-  if (isAdmin || isContentManager(userWithRoles(roles))) return work();
+  let phase: DrawingPdfPhase = 'prepare';
+  const onPhase = (next: DrawingPdfPhase): void => { phase = next; };
+  if (isAdmin || isContentManager(userWithRoles(roles))) return work(onPhase);
   const release = await reserve(userId, DRAWING_PDF_RATE_SCOPE, DRAWING_PDF_MIN_INTERVAL_MS);
   try {
-    return await work();
+    return await work(onPhase);
   } catch (err) {
-    if (isInfrastructureFailure(err)) {
+    if (refundsDrawingPdfSlot(phase, err)) {
       await release().catch((releaseErr) => console.error('withDrawingPdfRateLimit: slot not given back', releaseErr));
     }
     throw err;
@@ -288,14 +314,16 @@ export async function checkDrawingPdf(
   const drawing = { ...(snap.data() as DrawingModel), okey: drawingKey };
   assertDrawingReadable(drawing, roles, tenantId);
   const svgPath = drawingPdfSvgPath(drawing, tenantId);
-  let size: number;
+  let metadata: { size?: string | number; contentEncoding?: string };
   try {
-    const [metadata] = await getStorage().bucket().file(svgPath).getMetadata();
-    size = Number(metadata.size ?? 0);
+    [metadata] = await getStorage().bucket().file(svgPath).getMetadata();
   } catch {
     throw new HttpsError('failed-precondition', 'The current version of the drawing cannot be read', { reason: 'drawing-version-missing' });
   }
-  if (size > MAX_SVG_BYTES) {
+  if (metadata.contentEncoding) {
+    throw new HttpsError('failed-precondition', 'The current version of the drawing is stored compressed', { reason: 'drawing-version-invalid' });
+  }
+  if (Number(metadata.size ?? 0) > MAX_SVG_BYTES) {
     throw new HttpsError('failed-precondition', 'The drawing is too large to print', { reason: 'drawing-too-large' });
   }
   return { drawing, svgPath };
@@ -311,11 +339,20 @@ export async function buildDrawingPdfJob(
   orientation?: 'portrait' | 'landscape',
 ): Promise<DrawingPdfJob> {
   const { drawing, svgPath } = checked;
-  let svg: Buffer;
+  let svg: Buffer | undefined;
   try {
-    [svg] = await getStorage().bucket().file(svgPath).download();
-  } catch {
-    throw new HttpsError('unavailable', 'The current version of the drawing cannot be read just now');
+    svg = await readBoundedObject(svgPath, MAX_SVG_BYTES);
+  } catch (err) {
+    // gone or replaced since the check (404 / 412 on the pinned generation): the drawing's doing, the slot is kept
+    const code = (err as { code?: number }).code;
+    if (code === 404 || code === 412) {
+      throw new HttpsError('failed-precondition', 'The current version of the drawing cannot be read', { reason: 'drawing-version-missing' });
+    }
+    throw new HttpsError('unavailable', 'The current version of the drawing cannot be read just now', { reason: DRAWING_STORAGE_UNAVAILABLE });
+  }
+  // compressed, replaced since the check or larger than it said: the drawing's doing, not the service's
+  if (svg === undefined) {
+    throw new HttpsError('failed-precondition', 'The drawing is too large to print', { reason: 'drawing-too-large' });
   }
 
   const sources: DrawingImageSources = { bases: [DRAWING_IMGIX_BASE], buckets: [getStorage().bucket().name] };

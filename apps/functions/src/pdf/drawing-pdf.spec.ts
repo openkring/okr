@@ -5,9 +5,9 @@ import { DRAWING_INLINE_IMAGES_MAX_BYTES, DRAWING_INLINE_MAX_PICTURES } from '@o
 
 const world = vi.hoisted(() => ({
   drawing: undefined as Record<string, unknown> | undefined,
-  size: 1000,
-  download: vi.fn(async () => [Buffer.from('<svg/>')]),
-  getMetadata: vi.fn(async () => [{ size: 1000 } as { size: number }]),
+  download: vi.fn<(opts?: unknown) => Promise<Buffer[]>>(async () => [Buffer.from('<svg/>')]),
+  getMetadata: vi.fn(async () => [{ size: 1000, generation: '7' } as { size: number; generation?: string; contentEncoding?: string }]),
+  fileOptions: [] as unknown[],
 }));
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
@@ -16,12 +16,19 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   }),
 }));
 vi.mock('firebase-admin/storage', () => ({
-  getStorage: () => ({ bucket: () => ({ name: 'okr-bucket', file: () => ({ getMetadata: world.getMetadata, download: world.download }) }) }),
+  getStorage: () => ({ bucket: () => ({
+    name: 'okr-bucket',
+    file: (_path: string, options?: unknown) => {
+      world.fileOptions.push(options);
+      return { getMetadata: world.getMetadata, download: world.download };
+    },
+  }) }),
 }));
 
 import {
-  assertDocumentRequestMode, assertDrawingReadable, buildDrawingPdfHtml, checkDrawingPdf, DRAWING_PDF_MIN_INTERVAL_MS,
-  drawingPageOrientation, drawingPdfSvgPath, inlineDrawingImages, isInfrastructureFailure, withDrawingPdfRateLimit,
+  assertDocumentRequestMode, assertDrawingReadable, buildDrawingPdfHtml, buildDrawingPdfJob, checkDrawingPdf,
+  DRAWING_PDF_MIN_INTERVAL_MS, DRAWING_STORAGE_UNAVAILABLE, DrawingPdfPhase, drawingPageOrientation, drawingPdfSvgPath,
+  inlineDrawingImages, readBoundedObject, refundsDrawingPdfSlot, withDrawingPdfRateLimit,
 } from './drawing-pdf';
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -216,26 +223,45 @@ describe('withDrawingPdfRateLimit (R21)', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
-  it('gives the slot back when the service fails (unexpected error, browser or upload: internal)', async () => {
-    for (const failure of [new Error('browser launch'), new HttpsError('internal', 'upload failed'), new HttpsError('unavailable', 'x')]) {
+  /** A `work` that reaches `phase` and then fails with `failure`. */
+  const failingIn = (phase: DrawingPdfPhase | undefined, failure: unknown) => async (onPhase: (p: DrawingPdfPhase) => void) => {
+    if (phase) onPhase(phase);
+    throw failure;
+  };
+
+  it('keeps the slot for any failure while the content is in Puppeteer (timeout, crash), whatever its code', async () => {
+    for (const failure of [new HttpsError('internal', 'Navigation timeout of 20000 ms exceeded'), new HttpsError('internal', 'Target closed'), new Error('x')]) {
       const { reserve, release } = reserveMock();
-      await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, async () => { throw failure; }, reserve)).rejects.toBe(failure);
+      await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, failingIn('render', failure), reserve)).rejects.toBe(failure);
+      expect(release).not.toHaveBeenCalled();
+    }
+  });
+
+  it('gives the slot back for failures before rendering that cannot come from the drawing: browser launch, SVG download', async () => {
+    const cases: [DrawingPdfPhase | undefined, unknown][] = [
+      ['launch', new HttpsError('internal', 'Failed to launch the browser process')],
+      [undefined, new HttpsError('unavailable', 'x', { reason: DRAWING_STORAGE_UNAVAILABLE })],
+      ['upload', new HttpsError('internal', 'upload failed')],
+    ];
+    for (const [phase, failure] of cases) {
+      const { reserve, release } = reserveMock();
+      await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, failingIn(phase, failure), reserve)).rejects.toBe(failure);
       expect(release).toHaveBeenCalledTimes(1);
     }
   });
 
-  it('keeps the slot when the drawing caused the failure (too large, unreadable, invalid)', async () => {
+  it('keeps the slot when the drawing caused the failure or the error is unknown', async () => {
     for (const failure of [
       new HttpsError('failed-precondition', 'too large', { reason: 'drawing-too-large' }),
-      new HttpsError('invalid-argument', 'bad'),
-      new HttpsError('not-found', 'gone'),
+      new HttpsError('internal', 'sanitize failed'),
+      new TypeError('unknown'),
     ]) {
       const { reserve, release } = reserveMock();
-      await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, async () => { throw failure; }, reserve)).rejects.toBe(failure);
+      await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, failingIn(undefined, failure), reserve)).rejects.toBe(failure);
       expect(release).not.toHaveBeenCalled();
     }
-    expect(isInfrastructureFailure(new HttpsError('failed-precondition', 'x'))).toBe(false);
-    expect(isInfrastructureFailure(new TypeError('x'))).toBe(true);
+    expect(refundsDrawingPdfSlot('prepare', new HttpsError('unavailable', 'x'))).toBe(false);
+    expect(refundsDrawingPdfSlot('render', new HttpsError('unavailable', 'x', { reason: DRAWING_STORAGE_UNAVAILABLE }))).toBe(false);
   });
 
   it('does not render when the slot is taken', async () => {
@@ -280,6 +306,41 @@ describe('checkDrawingPdf (the cheap checks before the rate-limit slot)', () => 
     await expect(checkDrawingPdf('d1', { registered: true }, 'scs')).rejects.toMatchObject({ details: { reason: 'drawing-version-missing' } });
     world.getMetadata.mockResolvedValueOnce([{ size: 26 * 1024 * 1024 }]);
     await expect(checkDrawingPdf('d1', { registered: true }, 'scs')).rejects.toMatchObject({ details: { reason: 'drawing-too-large' } });
+    world.getMetadata.mockResolvedValueOnce([{ size: 100, contentEncoding: 'gzip' }]);
+    await expect(checkDrawingPdf('d1', { registered: true }, 'scs')).rejects.toMatchObject({ details: { reason: 'drawing-version-invalid' } });
     expect(world.download).not.toHaveBeenCalled();
+  });
+});
+
+describe('readBoundedObject / buildDrawingPdfJob (bounded Storage reads)', () => {
+  const checked = { drawing: { name: 'Plan', width: 100, height: 50 } as never, svgPath: 'tenant/scs/document/d1-x.svg' };
+
+  it('reads the generation the metadata named, undecompressed, at most max + 1 bytes', async () => {
+    world.fileOptions = [];
+    world.download.mockClear();
+    expect((await readBoundedObject('p', 2000))?.toString()).toBe('<svg/>');
+    expect(world.fileOptions).toContainEqual({ generation: '7' });
+    expect(world.download).toHaveBeenCalledWith({ decompress: false, start: 0, end: 2000 });
+    expect(await readBoundedObject('p', 999)).toBeUndefined();   // the metadata already says too large
+  });
+
+  it('refuses a compressed object and one that arrives larger than allowed', async () => {
+    world.download.mockClear();
+    world.getMetadata.mockResolvedValueOnce([{ size: 10, contentEncoding: 'gzip' }]);
+    expect(await readBoundedObject('p', 2000)).toBeUndefined();
+    expect(world.download).not.toHaveBeenCalled();
+    world.download.mockResolvedValueOnce([Buffer.alloc(2001)]);   // the metadata said 1000
+    expect(await readBoundedObject('p', 2000)).toBeUndefined();
+    expect(world.download).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns an oversized download into drawing-too-large and a Storage failure into the refundable reason', async () => {
+    world.download.mockResolvedValueOnce([Buffer.alloc(26 * 1024 * 1024)]);
+    await expect(buildDrawingPdfJob(checked, 'scs')).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'drawing-too-large' } });
+    world.download.mockRejectedValueOnce(Object.assign(new Error('socket hang up'), { code: 503 }));
+    await expect(buildDrawingPdfJob(checked, 'scs')).rejects.toMatchObject({ code: 'unavailable', details: { reason: DRAWING_STORAGE_UNAVAILABLE } });
+    world.download.mockRejectedValueOnce(Object.assign(new Error('No such object'), { code: 404 }));
+    await expect(buildDrawingPdfJob(checked, 'scs')).rejects.toMatchObject({ details: { reason: 'drawing-version-missing' } });
+    expect((await buildDrawingPdfJob(checked, 'scs')).orientation).toBe('landscape');
   });
 });

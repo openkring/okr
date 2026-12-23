@@ -102,6 +102,14 @@ export interface RenderSink {
 export interface RenderOverrides {
   payee?: QrPayee;
   attachQrSlip?: boolean;
+  /**
+   * Told when rendering moves on: `launch` once the HTML is built and the renderer is started (browser, page),
+   * `render` right before the content is handed to it (`setContent`, DOCX conversion, HTML write), `upload` once the
+   * file is written. Lets a caller tell failures of the service from failures of the content. Changes nothing itself.
+   */
+  onPhase?: (phase: 'launch' | 'render' | 'upload') => void;
+  /** Timeout of every Puppeteer step of this render (setContent, pdf); default: Puppeteer's 30 s. */
+  renderTimeoutMs?: number;
 }
 
 /**
@@ -218,10 +226,12 @@ export async function renderDocument(
   const tempPath = path.join(os.tmpdir(), `${generationId}.${ext}`);
 
   try {
+    overrides?.onPhase?.('launch');
     if (outputFormat === 'pdf') {
       const browser = await getBrowser();
       const page = await browser.newPage();
       try {
+        if (overrides?.renderTimeoutMs) page.setDefaultTimeout(overrides.renderTimeoutMs);
         if (!templateId) {
           // Raw-HTML mode renders untrusted admin HTML. Block ALL external network
           // so any url() in CSS / <img> / <style> cannot exfiltrate data or SSRF
@@ -233,6 +243,7 @@ export async function renderDocument(
             else req.abort();
           });
         }
+        overrides?.onPhase?.('render');
         await page.setContent(htmlToRender, { waitUntil: 'networkidle0' });
         await page.pdf({
           path: tempPath,
@@ -252,6 +263,7 @@ export async function renderDocument(
     } else if (outputFormat === 'docx') {
       // @ts-expect-error html-to-docx lacks type declarations
       const { default: HtmlToDocx } = await import('html-to-docx');
+      overrides?.onPhase?.('render');
       const docxBuffer = await HtmlToDocx(htmlToRender, undefined, {
         table: { row: { cantSplit: true } },
         footer: true,
@@ -259,9 +271,11 @@ export async function renderDocument(
       });
       fs.writeFileSync(tempPath, docxBuffer);
     } else {
+      overrides?.onPhase?.('render');
       fs.writeFileSync(tempPath, htmlToRender, 'utf8');
     }
 
+    overrides?.onPhase?.('upload');
     const sizeBytes = fs.statSync(tempPath).size;
     const storagePath = sink?.path ?? (storageMode === 'persist'
       ? `generated-docs/${tenantId}/${userId}/${generationId}.${ext}`

@@ -10,7 +10,9 @@ import { checkRateLimit } from './rate-limiter';
 import { assertBooksShared } from './donor-receipt-auth';
 import { assertReceiptTemplateAllowed, assertValidTemplateId, hasAdminRole, receiptBooksOf, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
-import { assertDocumentRequestMode, buildDrawingPdfJob, checkDrawingPdf, withDrawingPdfRateLimit } from './drawing-pdf';
+import {
+  assertDocumentRequestMode, buildDrawingPdfJob, checkDrawingPdf, DRAWING_PDF_RENDER_TIMEOUT_MS, withDrawingPdfRateLimit,
+} from './drawing-pdf';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
@@ -50,12 +52,12 @@ export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<Ge
 
     // Drawing mode (spec 1.239 §9.3) — before the raw-HTML admin check: the HTML is built here from the stored SVG,
     // never sent by the client. Always ephemeral, A4, PDF. Rate-limited in its own bucket (one per minute, content
-    // managers exempt — R21): the slot is taken after the cheap checks and BEFORE any download, and only a failure of
-    // the service (not of the drawing) gives it back.
+    // managers exempt — R21): the slot is taken after the cheap checks and BEFORE any download. Only a failure that
+    // cannot come from the drawing gives it back (see refundsDrawingPdfSlot); rendering has a short timeout.
     if (mode === 'drawing') {
       const orientation = options.orientation === 'portrait' || options.orientation === 'landscape' ? options.orientation : undefined;
       const checked = await checkDrawingPdf(drawingKey as string, roles, tenantId);
-      return withDrawingPdfRateLimit(userId, roles, isAdmin, async () => {
+      return withDrawingPdfRateLimit(userId, roles, isAdmin, async (onPhase) => {
         const job = await buildDrawingPdfJob(checked, tenantId, orientation);
         return renderDocument({
           html: job.html,
@@ -67,7 +69,7 @@ export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<Ge
             filename: job.filename,
             storageMode: 'ephemeral',
           },
-        }, userId, tenantId);
+        }, userId, tenantId, undefined, undefined, { onPhase, renderTimeoutMs: DRAWING_PDF_RENDER_TIMEOUT_MS });
       });
     }
 
