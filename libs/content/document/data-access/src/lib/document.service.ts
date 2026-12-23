@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import type { FullMetadata } from 'firebase/storage';
 import { Observable, firstValueFrom, of } from 'rxjs';
@@ -12,7 +12,6 @@ import { DateFormat, convertDateFormatToString, fileSizeUnit, getSystemQuery, ge
 
 import { getDocumentIndex, getDocumentStoragePath } from '@okr/content-document-util';
 import { DEFAULT_DOCUMENT_SOURCE, DEFAULT_DOCUMENT_TYPE, DEFAULT_KEY, DEFAULT_NOTES } from '@okr/shared-constants';
-import { GroupContentService } from '@okr/subject-group-data-access';
 import { PFX } from './scope';
 
 @Injectable({
@@ -21,7 +20,7 @@ import { PFX } from './scope';
 export class DocumentService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
-  private readonly groupContentService = inject(GroupContentService);
+  private readonly injector = inject(Injector);
   private readonly storage = inject(STORAGE);
   private readonly i18nService = inject(I18nService);
   private readonly i18n = this.i18nService.translateAll({
@@ -112,7 +111,9 @@ export class DocumentService {
    * @param groupKey the group whose files segment the document belongs to
    */
   public async deleteAsGroupAdmin(document: DocumentModel, groupKey: string): Promise<void> {
-    await this.groupContentService.deleteAsGroupAdmin(
+    // Resolved on demand: this service is in every app's start bundle, and only a group admin's delete needs it.
+    const { GroupContentService } = await import('@okr/subject-group-data-access');
+    await this.injector.get(GroupContentService).deleteAsGroupAdmin(
       'document', groupKey, document.okey, this.i18n.delete_conf(), this.i18n.delete_error());
   }
 
