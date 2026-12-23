@@ -10,7 +10,7 @@ import { checkRateLimit } from './rate-limiter';
 import { assertBooksShared } from './donor-receipt-auth';
 import { assertReceiptTemplateAllowed, assertValidTemplateId, hasAdminRole, receiptBooksOf, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
-import { assertDocumentRequestMode, prepareDrawingPdf } from './drawing-pdf';
+import { assertDocumentRequestMode, prepareDrawingPdf, withDrawingPdfRateLimit } from './drawing-pdf';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
@@ -49,13 +49,12 @@ export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<Ge
     const isAdmin: boolean = hasAdminRole(claims, roles);
 
     // Drawing mode (spec 1.239 §9.3) — before the raw-HTML admin check: the HTML is built here from the stored SVG,
-    // never sent by the client. Always ephemeral, A4, PDF. Rate-limited like every other non-preview call, in its own
-    // bucket (a drawing PDF must not use up the allowance of receipts or reports), and only once the checks passed.
+    // never sent by the client. Always ephemeral, A4, PDF. Rate-limited in its own bucket (one per minute, content
+    // managers exempt — R21), only once the checks passed, and a failed render gives the slot back.
     if (mode === 'drawing') {
       const orientation = options.orientation === 'portrait' || options.orientation === 'landscape' ? options.orientation : undefined;
       const job = await prepareDrawingPdf(drawingKey as string, roles, tenantId, orientation);
-      await checkRateLimit(userId, isAdmin, { scope: 'drawingPdf' });
-      return renderDocument({
+      return withDrawingPdfRateLimit(userId, roles, isAdmin, () => renderDocument({
         html: job.html,
         options: {
           outputFormat: 'pdf',
@@ -65,7 +64,7 @@ export const generateDocument = onSecureCall<GenerateDocumentRequest, Promise<Ge
           filename: job.filename,
           storageMode: 'ephemeral',
         },
-      }, userId, tenantId);
+      }, userId, tenantId));
     }
 
     // Receipt templates render caller-supplied amounts: forging one is possible for any signed-in

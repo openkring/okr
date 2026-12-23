@@ -10,3 +10,4 @@ export * from './lib/drawing-svg-sanitize';
 export * from './lib/drawing-document-sanitize';
 export * from './lib/drawing-import';
 export * from './lib/drawing-paths';
+export * from './lib/drawing-image-inline';

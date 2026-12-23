@@ -13,5 +13,8 @@
   },
   "folder": {
     "missing": "La cartella dei disegni non esiste ancora. Chiedi a chi gestisce i contenuti di crearla, poi potrai salvare."
+  },
+  "images": {
+    "tooLarge": "Le immagini di questo disegno sono troppo grandi insieme (al massimo 15 MB). Rimuovi un'immagine o usane una più piccola, poi potrai salvare."
   }
 }

@@ -13,5 +13,8 @@
   },
   "folder": {
     "missing": "Der Zeichnungsordner fehlt noch. Bitte jemanden aus der Inhaltsverwaltung, ihn anzulegen. Danach kannst du speichern."
+  },
+  "images": {
+    "tooLarge": "Die Bilder in dieser Zeichnung sind zusammen zu gross (höchstens 15 MB). Entferne ein Bild oder verwende ein kleineres, dann kannst du speichern."
   }
 }

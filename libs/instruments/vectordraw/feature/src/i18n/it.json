@@ -51,7 +51,7 @@
     "native": "Scarica come file modificabile",
     "png": "Scarica come immagine (PNG)",
     "pdf": "Scarica come PDF",
-    "pdfTooSoon": "Puoi creare un PDF solo ogni pochi minuti. Riprova un po' più tardi."
+    "pdfTooSoon": "Puoi creare un PDF di un disegno una volta al minuto. Riprova tra un attimo."
   },
   "picker": {
     "title": "Scegli un disegno",

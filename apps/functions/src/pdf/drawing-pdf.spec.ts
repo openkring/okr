@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { DRAWING_INLINE_IMAGES_MAX_BYTES } from '@okr/instruments-vectordraw-util';
 
 import {
-  assertDocumentRequestMode, assertDrawingReadable, buildDrawingPdfHtml, drawingPageOrientation, drawingPdfSvgPath,
+  assertDocumentRequestMode, assertDrawingReadable, buildDrawingPdfHtml, DRAWING_PDF_MIN_INTERVAL_MS, drawingPageOrientation,
+  drawingPdfSvgPath, inlineDrawingImages, withDrawingPdfRateLimit,
 } from './drawing-pdf';
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -108,5 +111,94 @@ describe('buildDrawingPdfHtml', () => {
     expect(html).not.toContain('<svg');
     expect(html).not.toContain('<script');
     expect(html).toContain(`<img src="data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}"`);
+  });
+});
+
+describe('inlineDrawingImages (R20, versions saved before the SVG carried its pictures)', () => {
+  const IMGIX = 'https://bkaiser.imgix.net';
+  const SOURCES = { bases: [IMGIX], buckets: ['okr-bucket'] };
+  const OWN = 'tenant/scs/document/drawing-image-abc.png';
+  const store: Record<string, string> = {
+    [OWN]: 'own-png',
+    'tenant/other/document/drawing-image-abc.png': 'other-png',
+    'tenant/scs/private/drawing-image-abc.png': 'private-png',
+  };
+  const read = vi.fn(async (path: string) => (path in store ? new TextEncoder().encode(store[path]) : Promise.reject(new Error('404'))));
+
+  it('replaces only exact drawing-picture URLs of the caller\'s tenant, imgix and storage forms', async () => {
+    const storageUrl = `https://firebasestorage.googleapis.com/v0/b/okr-bucket/o/${encodeURIComponent(OWN)}?alt=media&amp;token=t`;
+    const svg = `<svg><image href="${IMGIX}/${OWN}"/><image xlink:href="${storageUrl}"/>`
+      + `<image href="${IMGIX}/tenant/other/document/drawing-image-abc.png"/>`
+      + `<image href="${IMGIX}/tenant/scs/private/drawing-image-abc.png"/>`
+      + `<image href="https://bkaiser-private.imgix.net/${OWN}"/>`
+      + `<image href="https://evil.example/${OWN}"/></svg>`;
+    read.mockClear();
+
+    const out = await inlineDrawingImages(svg, 'scs', SOURCES, read);
+
+    const data = `data:image/png;base64,${btoa('own-png')}`;
+    expect(out).toContain(`<image href="${data}"/><image xlink:href="${data}"/>`);
+    expect(out).toContain(`${IMGIX}/tenant/other/document/drawing-image-abc.png`);
+    expect(out).toContain(`${IMGIX}/tenant/scs/private/drawing-image-abc.png`);
+    expect(out).toContain(`https://bkaiser-private.imgix.net/${OWN}`);
+    expect(out).toContain(`https://evil.example/${OWN}`);
+    expect(read.mock.calls.map(([path]) => path)).toEqual([OWN, OWN]);
+  });
+
+  it('leaves an SVG without such pictures as it is, and a picture that cannot be read as a URL', async () => {
+    expect(await inlineDrawingImages('<svg/>', 'scs', SOURCES, read)).toBe('<svg/>');
+    const missing = `<svg><image href="${IMGIX}/tenant/scs/document/drawing-image-gone.png"/></svg>`;
+    expect(await inlineDrawingImages(missing, 'scs', SOURCES, read)).toBe(missing);
+  });
+
+  it('refuses more picture bytes than the cap', async () => {
+    const big = vi.fn(async (_path: string, max: number) => (max >= DRAWING_INLINE_IMAGES_MAX_BYTES ? new Uint8Array(10) : undefined));
+    const svg = `<svg><image href="${IMGIX}/${OWN}"/></svg>`;
+    await expect(inlineDrawingImages(svg, 'scs', SOURCES, async () => undefined)).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(await inlineDrawingImages(svg, 'scs', SOURCES, big)).toContain('data:image/png;base64,');
+    expect(big).toHaveBeenCalledWith(OWN, DRAWING_INLINE_IMAGES_MAX_BYTES);
+  });
+});
+
+describe('withDrawingPdfRateLimit (R21)', () => {
+  function reserveMock() {
+    const release = vi.fn(async () => undefined);
+    const reserve = vi.fn(async () => release);
+    return { reserve, release };
+  }
+
+  it('takes a one-minute slot in the drawingPdf bucket for a member and keeps it after a successful render', async () => {
+    const { reserve, release } = reserveMock();
+    expect(await withDrawingPdfRateLimit('u1', { registered: true }, false, async () => 'pdf', reserve)).toBe('pdf');
+    expect(reserve).toHaveBeenCalledWith('u1', 'drawingPdf', DRAWING_PDF_MIN_INTERVAL_MS);
+    expect(DRAWING_PDF_MIN_INTERVAL_MS).toBe(60_000);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it('gives the slot back when the render fails', async () => {
+    const { reserve, release } = reserveMock();
+    await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, async () => { throw new Error('boom'); }, reserve))
+      .rejects.toThrow('boom');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render when the slot is taken', async () => {
+    const reserve = vi.fn(async () => { throw Object.assign(new Error('Rate limit exceeded'), { code: 'resource-exhausted' }); });
+    const render = vi.fn(async () => 'pdf');
+    await expect(withDrawingPdfRateLimit('u1', { registered: true }, false, render, reserve)).rejects.toMatchObject({ code: 'resource-exhausted' });
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it('exempts content managers (contentAdmin, privileged, admin) and the admin claim', async () => {
+    for (const roles of [{ contentAdmin: true }, { privileged: true }, { admin: true }]) {
+      const { reserve } = reserveMock();
+      expect(await withDrawingPdfRateLimit('u1', roles, false, async () => 'pdf', reserve)).toBe('pdf');
+      expect(reserve).not.toHaveBeenCalled();
+    }
+    const { reserve } = reserveMock();
+    await withDrawingPdfRateLimit('u1', {}, true, async () => 'pdf', reserve);
+    expect(reserve).not.toHaveBeenCalled();
+    await withDrawingPdfRateLimit('u1', { contentAdmin: false, registered: true }, false, async () => 'pdf', reserve);
+    expect(reserve).toHaveBeenCalledTimes(1);
   });
 });

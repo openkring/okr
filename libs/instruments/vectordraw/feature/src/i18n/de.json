@@ -51,7 +51,7 @@
     "native": "Als bearbeitbare Datei herunterladen",
     "png": "Als Bild (PNG) herunterladen",
     "pdf": "Als PDF herunterladen",
-    "pdfTooSoon": "Ein PDF kannst du nur alle paar Minuten erstellen. Versuche es bitte etwas später nochmals."
+    "pdfTooSoon": "Ein PDF einer Zeichnung kannst du einmal pro Minute erstellen. Versuche es bitte gleich nochmals."
   },
   "picker": {
     "title": "Zeichnung auswählen",

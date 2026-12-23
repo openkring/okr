@@ -42,3 +42,42 @@ export async function checkRateLimit(
     tx.set(ref, { lastAt: Timestamp.now(), userId });
   });
 }
+
+/** Seconds until `limitMs` have passed since `lastAtMs`; 0 when the slot is free (never used, or long enough ago). */
+export function retryAfterSeconds(lastAtMs: number | undefined, nowMs: number, limitMs: number): number {
+  if (lastAtMs === undefined) return 0;
+  const elapsed = nowMs - lastAtMs;
+  return elapsed < limitMs ? Math.max(1, Math.round((limitMs - elapsed) / 1000)) : 0;
+}
+
+/**
+ * Takes the caller's slot in `scope` (one call per `minIntervalMs`), or throws `resource-exhausted`. Unlike
+ * `checkRateLimit`, the slot can be given back: the returned `release` restores the previous state — call it when the
+ * work the slot was taken for failed, so only a successful call counts. Taking and releasing are transactions; a
+ * release after another call took the slot meanwhile changes nothing.
+ */
+export async function reserveRateLimitSlot(userId: string, scope: string, minIntervalMs: number): Promise<() => Promise<void>> {
+  const db = getFirestore();
+  const ref = db.collection('_rateLimits').doc(`${scope}_${userId}`);
+  const taken = Timestamp.now();
+  const previous = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.exists ? snap.data() : undefined;
+    const lastAt = data?.['lastAt'] as Timestamp | undefined;
+    const retryAfter = retryAfterSeconds(lastAt?.toMillis(), taken.toMillis(), minIntervalMs);
+    if (retryAfter > 0) {
+      throw new HttpsError('resource-exhausted', `Rate limit exceeded. Retry after ${retryAfter} seconds.`, { retryAfterSeconds: retryAfter });
+    }
+    tx.set(ref, { lastAt: taken, userId });
+    return data;
+  });
+  return async () => {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const lastAt = snap.data()?.['lastAt'] as Timestamp | undefined;
+      if (!lastAt || lastAt.toMillis() !== taken.toMillis()) return;   // another call took the slot since
+      if (previous) tx.set(ref, previous);
+      else tx.delete(ref);
+    });
+  };
+}

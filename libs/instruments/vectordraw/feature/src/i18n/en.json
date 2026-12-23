@@ -51,7 +51,7 @@
     "native": "Download as editable file",
     "png": "Download as picture (PNG)",
     "pdf": "Download as PDF",
-    "pdfTooSoon": "You can only create a PDF every few minutes. Please try again a little later."
+    "pdfTooSoon": "You can create a PDF of a drawing once a minute. Please try again in a moment."
   },
   "picker": {
     "title": "Choose a drawing",

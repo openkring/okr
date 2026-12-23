@@ -15,7 +15,7 @@ import { AlertService, AppNavigationService, downloadFile, navigateByUrl } from 
 import { chipMatches, fill, nameMatches } from '@okr/shared-util-core';
 
 import {
-  DRAWING_DOCUMENT_TYPE, DRAWINGS_FOLDER_MISSING, DrawingFileService, DrawingService, drawingVersionPathPrefix, SaveVersionOptions,
+  DRAWING_DOCUMENT_TYPE, DRAWING_IMAGES_TOO_LARGE, DRAWINGS_FOLDER_MISSING, DrawingFileService, DrawingService, drawingVersionPathPrefix, SaveVersionOptions,
 } from '@okr/instruments-vectordraw-data-access';
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import {
@@ -120,7 +120,7 @@ export const DrawingStore = signalStore(
     i18n: store.i18nService.translateAll(DRAWING_FEATURE_I18N_KEYS) as DrawingFeatureI18n,
     formI18n: store.i18nService.translateAll(DRAWING_I18N_KEYS) as DrawingI18n,
     uiI18n: store.i18nService.translateAll(DRAWING_UI_I18N_KEYS) as DrawingUiI18n,
-    fileI18n: store.i18nService.translateAll({ folderMissing: DRAWINGS_FOLDER_MISSING }),
+    fileI18n: store.i18nService.translateAll({ folderMissing: DRAWINGS_FOLDER_MISSING, imagesTooLarge: DRAWING_IMAGES_TOO_LARGE }),
   })),
   withProps((store) => ({
     drawingsResource: rxResource({
@@ -347,7 +347,10 @@ export const DrawingStore = signalStore(
     }
 
     function errorMessage(ex: unknown, fallback: string): string {
-      return ex instanceof Error && ex.message === DRAWINGS_FOLDER_MISSING ? store.fileI18n.folderMissing() : fallback;
+      if (!(ex instanceof Error)) return fallback;
+      if (ex.message === DRAWINGS_FOLDER_MISSING) return store.fileI18n.folderMissing();
+      if (ex.message === DRAWING_IMAGES_TOO_LARGE) return store.fileI18n.imagesTooLarge();
+      return fallback;
     }
 
     /**

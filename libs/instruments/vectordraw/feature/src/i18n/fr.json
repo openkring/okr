@@ -51,7 +51,7 @@
     "native": "Télécharger en fichier modifiable",
     "png": "Télécharger en image (PNG)",
     "pdf": "Télécharger en PDF",
-    "pdfTooSoon": "Tu ne peux créer un PDF que toutes les quelques minutes. Réessaie un peu plus tard."
+    "pdfTooSoon": "Tu peux créer un PDF d'un dessin une fois par minute. Réessaie dans un instant."
   },
   "picker": {
     "title": "Choisir un dessin",

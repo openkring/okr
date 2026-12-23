@@ -5,7 +5,15 @@ vi.mock('@angular/core', async (importOriginal) => {
   return { ...actual, inject: vi.fn() };
 });
 vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, path: string) => path }));
-vi.mock('@okr/shared-config', () => ({ ENV: 'ENV', activeFirebaseApp: () => 'app' }));
+vi.mock('@okr/shared-config', () => ({
+  ENV: 'ENV', activeFirebaseApp: () => ({ options: { storageBucket: 'okr-bucket' } }), getBkStorage: () => 'storage',
+}));
+/** Storage reads of the SDK (`getBytes`): set per world from its files. */
+const getBytes = vi.fn<(path: string, max?: number) => Promise<ArrayBuffer>>();
+vi.mock('firebase/storage', () => ({
+  ref: (_storage: unknown, path: string) => path,
+  getBytes: (path: string, max?: number) => getBytes(path, max),
+}));
 const callable = vi.fn();
 const httpsCallable = vi.fn<(fns: unknown, name: string) => typeof callable>(() => callable);
 vi.mock('firebase/functions', () => ({
@@ -50,9 +58,9 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { UploadService } from '@okr/avatar-data-access';
 import { DocumentModel, DrawingModel, FolderModel, UserModel } from '@okr/shared-models';
-import { createEmptyDrawingDocument, DrawingDocument } from '@okr/instruments-vectordraw-util';
+import { createEmptyDrawingDocument, DRAWING_INLINE_IMAGES_MAX_BYTES, DrawingDocument } from '@okr/instruments-vectordraw-util';
 
-import { DRAWINGS_FOLDER_MISSING, DrawingFileService, drawingSvgPath } from './drawing-file.service';
+import { DRAWING_IMAGES_TOO_LARGE, DRAWINGS_FOLDER_MISSING, DrawingFileService, drawingSvgPath } from './drawing-file.service';
 
 type Data = Record<string, unknown>;
 
@@ -118,6 +126,13 @@ function makeWorld() {
     (inject as ReturnType<typeof vi.fn>).mockImplementation((token: unknown) => deps.get(token));
     return new DrawingFileService();
   };
+  getBytes.mockReset();
+  getBytes.mockImplementation(async (path: string, max?: number) => {
+    const text = files[`https://storage/${path}`];
+    if (text === undefined) throw Object.assign(new Error('not found'), { code: 'storage/object-not-found' });
+    const bytes = new TextEncoder().encode(text);
+    return (max === undefined ? bytes : bytes.slice(0, max)).buffer as ArrayBuffer;
+  });
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (
     url in files ? { ok: true, json: async () => JSON.parse(files[url]) } : { ok: false, status: 404, json: async () => ({}) }
   )));
@@ -476,7 +491,7 @@ describe('DrawingFileService.exportPdf', () => {
     const w = makeWorld();
     callable.mockResolvedValue({ data: { url: 'https://signed/pdf' } });
     await expect(w.newService().exportPdf('d1')).resolves.toBe('https://signed/pdf');
-    expect(httpsCallable).toHaveBeenCalledWith({ app: 'app', region: 'europe-west6' }, 'generateDocument');
+    expect(httpsCallable).toHaveBeenCalledWith({ app: { options: { storageBucket: 'okr-bucket' } }, region: 'europe-west6' }, 'generateDocument');
     expect(callable).toHaveBeenCalledWith({ drawingKey: 'd1', options: { storageMode: 'ephemeral' } });
   });
 
@@ -562,9 +577,13 @@ describe('DrawingFileService.uploadImage', () => {
 });
 
 describe('DrawingFileService.saveVersion with embedded pictures (data: URLs)', () => {
+  /** The stored version file of drawing d1 whose name ends with `suffix` ('' when none). */
+  function storedFile(w: ReturnType<typeof makeWorld>, suffix: string): string {
+    return Object.entries(w.files).find(([u]) => u.includes('/d1-') && u.endsWith(suffix))?.[1] ?? '';
+  }
   const DATA = 'data:image/png;base64,' + btoa('png-bytes');
 
-  it('uploads each picture once first and stores only URLs, in the file and in the SVG', async () => {
+  it('uploads each picture once first; the native file keeps the URLs, the SVG carries the picture inline (R20)', async () => {
     const w = makeWorld();
     seedDrawing(w, drawing('d1'));
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><image href="${DATA}"/></svg>`;
@@ -574,13 +593,47 @@ describe('DrawingFileService.saveVersion with embedded pictures (data: URLs)', (
     );
 
     expect(w.events.filter((e) => e.startsWith('upload'))).toEqual(['upload png', 'upload okrdraw.json+svg+png']);
-    const stored = Object.entries(w.files).filter(([u]) => u.includes('/d1-')).map(([, text]) => text);
-    expect(stored.length).toBe(3);
-    for (const text of stored.slice(0, 2)) {
-      expect(text).not.toContain('data:');
-      expect(text).toContain('https://okr.imgix.net/tenant/scs/document/drawing-image-');
-    }
+    expect(Object.keys(w.files).filter((u) => u.includes('/d1-')).length).toBe(3);
+    const json = storedFile(w, '.okrdraw.json');
+    const storedSvg = storedFile(w, '.svg');
+    expect(json).not.toContain('data:');
+    expect(json).toContain('https://okr.imgix.net/tenant/scs/document/drawing-image-');
+    expect(storedSvg).toContain(`<image href="${DATA}"/>`);
+    expect(storedSvg).not.toContain('href="https://');
+    expect(getBytes).not.toHaveBeenCalled();   // the bytes of a fresh upload are at hand
     expect(w.db[`docs/${key}`]['type']).toBe('drawing');
+  });
+
+  it('reads a picture placed earlier from Storage (not imgix) and puts it inline; foreign pictures stay', async () => {
+    const w = makeWorld();
+    seedDrawing(w, drawing('d1'));
+    const picturePath = 'tenant/scs/document/drawing-image-old1.png';
+    w.files[`https://storage/${picturePath}`] = 'old-png';
+    const own = `https://okr.imgix.net/${picturePath}`;
+    const other = 'https://okr.imgix.net/tenant/other/document/drawing-image-x.png';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><image href="${own}"/><image href="${other}"/></svg>`;
+
+    await w.newService().saveVersion(drawing('d1'), content([{ type: 'image', src: own }, { type: 'image', src: other }]), svg, PNG, EDITOR);
+
+    const storedSvg = storedFile(w, '.svg');
+    expect(storedSvg).toContain(`<image href="data:image/png;base64,${btoa('old-png')}"/>`);
+    expect(storedSvg).toContain(`<image href="${other}"/>`);
+    expect(getBytes).toHaveBeenCalledWith(picturePath, expect.any(Number));
+    const json = storedFile(w, '.okrdraw.json');
+    expect(json).toContain(own);
+  });
+
+  it('writes nothing when the pictures are too large to carry inline', async () => {
+    const w = makeWorld();
+    seedDrawing(w, drawing('d1'));
+    const own = 'https://okr.imgix.net/tenant/scs/document/drawing-image-big.png';
+    getBytes.mockImplementation(async (_path: string, max?: number) => new Uint8Array(max ?? 0).buffer);
+
+    await expect(w.newService().saveVersion(drawing('d1'), content([{ type: 'image', src: own }]),
+      `<svg xmlns="http://www.w3.org/2000/svg"><image href="${own}"/></svg>`, PNG, EDITOR)).rejects.toThrow(DRAWING_IMAGES_TOO_LARGE);
+    expect(getBytes).toHaveBeenCalledWith('tenant/scs/document/drawing-image-big.png', DRAWING_INLINE_IMAGES_MAX_BYTES + 1);
+    expect(w.upload.uploadFilesQuietly).not.toHaveBeenCalled();
+    expect(w.fs.runTransactionWithRetry).not.toHaveBeenCalled();
   });
 
   it('fails visibly and writes nothing when a picture cannot be uploaded', async () => {

@@ -8,15 +8,20 @@
 // The stored SVG is NOT trusted (version files are member-writable and not re-sanitised): it is embedded as an
 // `<img src="data:image/svg+xml;base64,…">` — an SVG in an <img> runs no script and loads nothing — and never inlined.
 // The page is rendered with all network blocked (raw-HTML path of renderDocument), so not even a data: image can reach out.
+// Pictures therefore travel inside the SVG as data: URLs; older versions get this tenant's drawing pictures put inline here.
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import { DrawingCollection, DrawingModel, RoleName, UserModel } from '@okr/shared-models';
 import { hasRole } from '@okr/shared-util-core';
-import { drawingFileName, drawingSvgPath } from '@okr/instruments-vectordraw-util';
+import {
+  bytesToBase64, DRAWING_INLINE_IMAGES_MAX_BYTES, drawingFileName, DrawingImageSources, drawingSvgPath, findDrawingImageRefs,
+  replaceSvgHrefs,
+} from '@okr/instruments-vectordraw-util';
 
 import type { GenerateDocumentRequest } from './render-document';
+import { reserveRateLimitSlot } from './rate-limiter';
 
 /** Which input mode a `generateDocument` request uses. */
 export type DocumentRequestMode = 'template' | 'html' | 'drawing';
@@ -27,6 +32,50 @@ const DRAWING_KEY_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const SAVE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
 /** Largest stored SVG the function prints (a drawing references its pictures by URL; 25 MB is far beyond any real one). */
 const MAX_SVG_BYTES = 25 * 1024 * 1024;
+/** Public imgix source of the default bucket (as calendar/ocr/matrix use it); the private source is never matched. */
+const DRAWING_IMGIX_BASE = process.env['DRAWING_IMGIX_BASE'] || 'https://bkaiser.imgix.net';
+
+/** Reads at most `maxBytes` of a Storage file; resolves undefined when it is larger (nothing is downloaded then). */
+export type DrawingImageReader = (path: string, maxBytes: number) => Promise<Uint8Array | undefined>;
+
+/**
+ * Puts the drawing pictures of the caller's tenant inline (R20, defensive for versions saved before the SVG rendition
+ * carried them): an `href` whose URL is exactly `tenant/<tid>/document/drawing-image-<hash>.<ext>` under the public imgix
+ * source or this project's bucket becomes a `data:` URL read from Storage. Every other href stays as it is (and loads
+ * nothing in the `<img>`). More than `DRAWING_INLINE_IMAGES_MAX_BYTES` picture bytes in total is refused; a picture that
+ * cannot be read stays a URL.
+ */
+export async function inlineDrawingImages(svg: string, tenantId: string, sources: DrawingImageSources, read: DrawingImageReader): Promise<string> {
+  const refs = findDrawingImageRefs(svg, tenantId, sources);
+  if (refs.length === 0) return svg;
+  const replacements: Record<string, string> = {};
+  let total = 0;
+  for (const picture of refs) {
+    let bytes: Uint8Array | undefined;
+    try {
+      bytes = await read(picture.path, DRAWING_INLINE_IMAGES_MAX_BYTES - total);
+    } catch {
+      continue;   // missing or unreadable: the picture is left out of the print, as in the <img> it was before
+    }
+    if (bytes === undefined || total + bytes.length > DRAWING_INLINE_IMAGES_MAX_BYTES) {
+      throw new HttpsError('failed-precondition', 'The pictures of the drawing are too large to print', { reason: 'drawing-too-large' });
+    }
+    total += bytes.length;
+    replacements[picture.url] = `data:${picture.mimeType};base64,${bytesToBase64(bytes)}`;
+  }
+  return replaceSvgHrefs(svg, replacements);
+}
+
+/** `DrawingImageReader` on the default bucket: the size is checked from the metadata before anything is downloaded. */
+function bucketImageReader(): DrawingImageReader {
+  return async (path, maxBytes) => {
+    const file = getStorage().bucket().file(path);
+    const [metadata] = await file.getMetadata();
+    if (Number(metadata.size ?? 0) > maxBytes) return undefined;
+    const [bytes] = await file.download();
+    return bytes;
+  };
+}
 
 /** Roles the drawings rule treats as open to everyone (`pubRole` in firestore.rules). */
 const DRAWING_PUBLIC_ROLES: ReadonlySet<string> = new Set(['public', 'none', 'anonymous']);
@@ -39,6 +88,42 @@ const CONTENT_HEIGHT_MM: Record<'portrait' | 'landscape', number> = {
   portrait: 297 - 2 * PAGE_MARGIN_MM - 2,
   landscape: 210 - 2 * PAGE_MARGIN_MM - 2,
 };
+
+/** The caller as `hasRole` needs it: only the roles held (`true`) count. */
+function userWithRoles(roles: Record<string, unknown> | undefined): UserModel {
+  return { roles: Object.fromEntries(Object.entries(roles ?? {}).filter(([, held]) => held === true)) } as unknown as UserModel;
+}
+
+function isContentManager(user: UserModel): boolean {
+  return DRAWING_CONTENT_MANAGERS.some((r) => hasRole(r, user));
+}
+
+/** One drawing PDF per user and minute (R21), in its own bucket — receipts and reports keep their allowance. */
+export const DRAWING_PDF_MIN_INTERVAL_MS = 60_000;
+const DRAWING_PDF_RATE_SCOPE = 'drawingPdf';
+
+/**
+ * Runs `render` under the drawing-PDF rate limit (R21): content managers (contentAdmin, privileged, admin — or the
+ * admin claim) are not limited; everybody else gets one PDF per `DRAWING_PDF_MIN_INTERVAL_MS`. The slot only counts
+ * when the render succeeds: a failed render gives it back, so a retry is possible at once.
+ * @throws `resource-exhausted` (with `retryAfterSeconds`) when the caller's last PDF is less than a minute old
+ */
+export async function withDrawingPdfRateLimit<T>(
+  userId: string,
+  roles: Record<string, unknown> | undefined,
+  isAdmin: boolean,
+  render: () => Promise<T>,
+  reserve: typeof reserveRateLimitSlot = reserveRateLimitSlot,
+): Promise<T> {
+  if (isAdmin || isContentManager(userWithRoles(roles))) return render();
+  const release = await reserve(userId, DRAWING_PDF_RATE_SCOPE, DRAWING_PDF_MIN_INTERVAL_MS);
+  try {
+    return await render();
+  } catch (err) {
+    await release().catch((releaseErr) => console.error('withDrawingPdfRateLimit: slot not given back', releaseErr));
+    throw err;
+  }
+}
 
 /**
  * The input mode of a request: exactly one of `templateId`, `html`, `drawingKey`. A drawing key must be a plain
@@ -74,8 +159,8 @@ export function assertDrawingReadable(
   }
   const role = drawing.roleNeeded || 'registered';
   if (DRAWING_PUBLIC_ROLES.has(role)) return;
-  const user = { roles: Object.fromEntries(Object.entries(roles ?? {}).filter(([, held]) => held === true)) } as unknown as UserModel;
-  if (hasRole(role as RoleName, user) || DRAWING_CONTENT_MANAGERS.some((r) => hasRole(r, user))) return;
+  const user = userWithRoles(roles);
+  if (hasRole(role as RoleName, user) || isContentManager(user)) return;
   throw new HttpsError('permission-denied', 'Missing the role this drawing needs');
 }
 
@@ -165,10 +250,13 @@ export async function prepareDrawingPdf(
     throw new HttpsError('failed-precondition', 'The current version of the drawing cannot be read', { reason: 'drawing-version-missing' });
   }
 
+  const sources: DrawingImageSources = { bases: [DRAWING_IMGIX_BASE], buckets: [getStorage().bucket().name] };
+  const selfContained = await inlineDrawingImages(svg.toString('utf8'), tenantId, sources, bucketImageReader());
+
   const pageOrientation = orientation ?? drawingPageOrientation(drawing.width, drawing.height);
   const margin = `${PAGE_MARGIN_MM}mm`;
   return {
-    html: buildDrawingPdfHtml(svg.toString('utf8'), drawing.name ?? '', pageOrientation),
+    html: buildDrawingPdfHtml(selfContained, drawing.name ?? '', pageOrientation),
     orientation: pageOrientation,
     filename: drawingFileName(drawing.name ?? '', 'pdf'),
     margin: { top: margin, bottom: margin, left: margin, right: margin },

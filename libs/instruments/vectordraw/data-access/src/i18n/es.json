@@ -13,5 +13,8 @@
   },
   "folder": {
     "missing": "La carpeta de dibujos todavía no existe. Pide a una persona que gestione los contenidos que la cree y después podrás guardar."
+  },
+  "images": {
+    "tooLarge": "Las imágenes de este dibujo son demasiado grandes en conjunto (15 MB como máximo). Quita una imagen o usa una más pequeña y luego podrás guardar."
   }
 }

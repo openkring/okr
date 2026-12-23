@@ -1,24 +1,27 @@
 import { Injectable, inject } from '@angular/core';
 import { doc } from 'firebase/firestore';
+import { getBytes, ref } from 'firebase/storage';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { buildDocumentModel, getDocumentIndex } from '@okr/content-document-util';
-import { activeFirebaseApp, ENV } from '@okr/shared-config';
+import { activeFirebaseApp, ENV, getBkStorage } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import {
-  DocumentCollection, DocumentModel, DocumentModelName, DocumentRendering, DrawingCollection, DrawingModel,
+  DocumentCollection, DocumentModel, DocumentRendering, DrawingCollection, DrawingModel,
   FolderCollection, FolderModel, UserModel,
 } from '@okr/shared-models';
 import { addIndexElement, getDeletePatch, removeUndefinedFields, resolveMimeType } from '@okr/shared-util-core';
 
 import {
-  DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DrawingDocument, drawingPayload, drawingSvgPath, drawingVersionBasePath,
-  drawingVersionPathPrefix, migrateDrawingDocument, replaceDataUrls, replaceDataUrlsInSvg, stripDataUrls, toSvgWithMetadata,
+  bytesToBase64, DRAWING_FILE_EXTENSION, DRAWING_FILE_MIMETYPE, DRAWING_IMAGE_PREFIX, DRAWING_INLINE_IMAGES_MAX_BYTES,
+  DrawingDocument, drawingImagePath, drawingPayload, drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix,
+  findDrawingImageRefs, migrateDrawingDocument, replaceDataUrls, replaceDataUrlsInSvg, replaceSvgHrefs, stripDataUrls,
+  toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 import { PFX } from './scope';
 
 // the path rule lives in util (shared with the PDF mode of generateDocument); re-exported for existing callers
-export { drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix };
+export { DRAWING_IMAGE_PREFIX, drawingImagePath, drawingSvgPath, drawingVersionBasePath, drawingVersionPathPrefix };
 
 /** Name of the one folder per tenant that holds every drawing version (spec 1.239 §6). */
 export const DRAWINGS_FOLDER_NAME = 'drawings';
@@ -34,6 +37,11 @@ const MAX_CHAIN = 5000;
  * create it: only a content manager can (folders rule); the seed script creates it for every tenant.
  */
 export const DRAWINGS_FOLDER_MISSING = PFX + 'folder.missing';
+/**
+ * Message (an i18n key) when the pictures of a drawing are too large to carry inside its SVG
+ * (`DRAWING_INLINE_IMAGES_MAX_BYTES`): the version is not written, the draft keeps the content.
+ */
+export const DRAWING_IMAGES_TOO_LARGE = PFX + 'images.tooLarge';
 
 export interface SaveVersionOptions {
   /** okey of the version this save restores; recorded as `notes: 'restoredFrom:<key>'`. */
@@ -56,16 +64,9 @@ export function drawingsFolderKey(tenantId: string): string {
   return `${tenantId}-${DRAWINGS_FOLDER_NAME}`;
 }
 
-/** File name prefix of a picture placed in a drawing (`tenant/<tid>/document/drawing-image-<hash>.<ext>`). */
-export const DRAWING_IMAGE_PREFIX = 'drawing-image-';
 /** Pictures a drawing can hold and their file extension (what the canvas can draw; no HEIC/TIFF). */
 const DRAWING_IMAGE_EXTENSIONS: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
 const RASTER_DATA_URL = /^\s*data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]*)$/i;
-
-/** Storage path of a picture placed in a drawing: content-addressed, so one file per picture and tenant. */
-export function drawingImagePath(tenantId: string, hash: string, ext: string): string {
-  return `tenant/${tenantId}/${DocumentModelName}/${DRAWING_IMAGE_PREFIX}${hash}${ext}`;
-}
 
 /**
  * Versions of a drawing (spec 1.239 §6): one immutable `DocumentModel` per save, chained by
@@ -173,15 +174,51 @@ export class DrawingFileService {
   /**
    * Uploads every `data:` picture of a document (each once) and puts its URL in the document AND the SVG (spec 1.239
    * review focus 2). Rejects when one cannot be uploaded: a version with base64 pictures is never written.
+   * `pictures` maps each new URL back to the data URL it came from (the bytes are at hand: `inlinePictures` uses them).
    */
-  public async uploadDataUrls(content: DrawingDocument, svg: string, currentUser: UserModel): Promise<{ content: DrawingDocument; svg: string }> {
+  public async uploadDataUrls(
+    content: DrawingDocument, svg: string, currentUser: UserModel,
+  ): Promise<{ content: DrawingDocument; svg: string; pictures: Record<string, string> }> {
     const { dataUrls } = stripDataUrls(content);
-    if (dataUrls.length === 0) return { content, svg };
+    if (dataUrls.length === 0) return { content, svg, pictures: {} };
     const uploaded: Record<string, string> = {};
+    const pictures: Record<string, string> = {};
     for (const dataUrl of dataUrls) {
       uploaded[dataUrl] = await this.uploadImage(dataUrlToFile(dataUrl), currentUser);
+      pictures[uploaded[dataUrl]] = dataUrl.trim();
     }
-    return { content: replaceDataUrls(content, uploaded), svg: replaceDataUrlsInSvg(svg, uploaded) };
+    return { content: replaceDataUrls(content, uploaded), svg: replaceDataUrlsInSvg(svg, uploaded), pictures };
+  }
+
+  /**
+   * The SVG rendition made self-contained (R20): every picture of this tenant's drawings it references (imgix or Storage
+   * URL) is put inline as a `data:` URL, because an SVG shown through `<img>` never loads an external picture. Bytes come
+   * from `known` (pictures just uploaded) or from Storage (`getBytes`, never through imgix). Pictures of other sources
+   * stay as they are. Rejects with `DRAWING_IMAGES_TOO_LARGE` beyond `DRAWING_INLINE_IMAGES_MAX_BYTES` in total.
+   */
+  public async inlinePictures(svg: string, known: Record<string, string> = {}): Promise<string> {
+    const tenantId = this.env.tenantId;
+    const bucket = activeFirebaseApp().options.storageBucket;
+    const refs = findDrawingImageRefs(svg, tenantId, { bases: [this.env.services.imgixBaseUrl], buckets: bucket ? [bucket] : [] });
+    if (refs.length === 0) return svg;
+    const replacements: Record<string, string> = {};
+    let total = 0;
+    for (const picture of refs) {
+      const dataUrl = known[picture.url] ?? known[picture.url.replace(/&amp;/g, '&')];
+      if (dataUrl) {
+        total += Math.floor((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
+        if (total > DRAWING_INLINE_IMAGES_MAX_BYTES) throw new Error(DRAWING_IMAGES_TOO_LARGE);
+        replacements[picture.url] = dataUrl;
+        continue;
+      }
+      const remaining = DRAWING_INLINE_IMAGES_MAX_BYTES - total;
+      // at most one byte beyond the budget is read (the SDK cuts the download there): enough to know it is too much
+      const bytes = new Uint8Array(await getBytes(ref(getBkStorage(), picture.path), remaining + 1));
+      total += bytes.length;
+      if (total > DRAWING_INLINE_IMAGES_MAX_BYTES) throw new Error(DRAWING_IMAGES_TOO_LARGE);
+      replacements[picture.url] = `data:${picture.mimeType};base64,${bytesToBase64(bytes)}`;
+    }
+    return replaceSvgHrefs(svg, replacements);
   }
 
   /*-------------------------- SAVE --------------------------------*/
@@ -194,6 +231,7 @@ export class DrawingFileService {
    * Unchanged content (same payload as the current version, `meta` ignored) writes nothing.
    * Files are uploaded without the upload modal; when anything after the upload fails, they are removed again.
    * Embedded `data:` pictures are uploaded first and replaced by their URLs; when that fails, nothing is written.
+   * The SVG rendition gets every picture inline again (`inlinePictures`, R20); too many picture bytes write nothing.
    * @param svg the plain SVG of the canvas; the native document is embedded here
    * @param currentUser the editor — required: the rules demand `authorKey` == the caller's personKey on a
    *        member's document, and it is `updatedBy` on the drawing
@@ -203,7 +241,7 @@ export class DrawingFileService {
     drawing: DrawingModel, original: DrawingDocument, originalSvg: string, png: Blob, currentUser: UserModel, opts: SaveVersionOptions = {},
   ): Promise<string> {
     const tenantId = this.env.tenantId;
-    const { content, svg } = await this.uploadDataUrls(original, originalSvg, currentUser);
+    const { content, svg, pictures } = await this.uploadDataUrls(original, originalSvg, currentUser);
     const payload = drawingPayload(content);
 
     // a server read (readModelOnce), not firstValueFrom(readModel()) — that replays a cached snapshot
@@ -224,7 +262,9 @@ export class DrawingFileService {
     const pngPath = basePath + '.png';
     const baseName = basePath.substring(basePath.lastIndexOf('/') + 1);
     const jsonFile = new File([JSON.stringify(fileContent)], baseName + DRAWING_FILE_EXTENSION, { type: DRAWING_FILE_MIMETYPE });
-    const svgFile = new File([toSvgWithMetadata(svg, this.withoutMeta(content))], baseName + '.svg', { type: 'image/svg+xml' });
+    // the SVG rendition carries its pictures inline (R20); the native file keeps the URLs
+    const selfContained = await this.inlinePictures(svg, pictures);
+    const svgFile = new File([toSvgWithMetadata(selfContained, this.withoutMeta(content))], baseName + '.svg', { type: 'image/svg+xml' });
     const pngFile = new File([png], baseName + '.png', { type: 'image/png' });
 
     const files = [jsonPath, svgPath, pngPath];

@@ -13,5 +13,8 @@
   },
   "folder": {
     "missing": "The drawings folder does not exist yet. Please ask a content manager to create it, then you can save."
+  },
+  "images": {
+    "tooLarge": "The pictures in this drawing are too large together (at most 15 MB). Remove a picture or use a smaller one, then you can save."
   }
 }
