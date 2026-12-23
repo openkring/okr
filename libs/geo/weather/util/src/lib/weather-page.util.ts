@@ -41,8 +41,13 @@ export function addedWeatherPlaces(before: readonly string[], after: readonly st
   return after.filter((k) => !before.includes(k));
 }
 
-/** What the page shows while its CMS page has no weather section yet (the seeded page starts empty). */
-export const DEFAULT_WEATHER_PAGE_VARIANTS: readonly WeatherVariant[] = ['day-horizontal', 'forecast_overview', 'forecast_detail'];
+/**
+ * What the page shows while its CMS page has no weather section yet (the seeded page starts empty).
+ * `hourly_detail` and `forecast_table` are the two that carry the sea state (waves, swell).
+ */
+export const DEFAULT_WEATHER_PAGE_VARIANTS: readonly WeatherVariant[] = [
+  'hourly_detail', 'day-horizontal', 'forecast_overview', 'forecast_table', 'forecast_detail',
+];
 
 /** In-memory weather sections for a page without its own; never stored. */
 export function defaultWeatherSections(): WeatherSection[] {

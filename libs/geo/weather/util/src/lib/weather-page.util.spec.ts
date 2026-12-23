@@ -63,4 +63,8 @@ describe('defaultWeatherSections', () => {
     expect(sections.every((s) => s.type === 'weather' && s.properties.locationKey === '')).toBe(true);
     expect(new Set(sections.map((s) => s.okey)).size).toBe(sections.length);
   });
+  it('includes the two widgets that show waves and swell', () => {
+    expect(DEFAULT_WEATHER_PAGE_VARIANTS).toContain('hourly_detail');
+    expect(DEFAULT_WEATHER_PAGE_VARIANTS).toContain('forecast_table');
+  });
 });
