@@ -120,7 +120,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
             @if (item.kind === 'drawing') {
               @let view = drawingView(item);
               @switch (view.state) {
-                @case ('ready') { <okr-drawing-viewer [svgUrl]="view.svgUrl" [documentKey]="view.documentKey" [canEdit]="false" [i18n]="drawingI18n()" /> }
+                @case ('ready') { <okr-drawing-viewer [svgUrl]="view.svgUrl" [documentKey]="view.documentKey" [svgPath]="view.svgPath" [canEdit]="false" [i18n]="drawingI18n()" /> }
                 <!-- also for a drawing the user may not see: the same note, so its name never shows -->
                 @case ('missing') { <div class="drawing-note">{{ i18n().drawingMissing() }}</div> }
                 @case ('empty') { <div class="drawing-note">{{ i18n().drawingEmpty() }}</div> }

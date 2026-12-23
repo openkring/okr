@@ -10,13 +10,16 @@ export type OfflineFormat = '' | 'pdf' | 'svg';
 /** A further file stored with a document, next to its main file (a drawing's native file, spec 1.239 §12). */
 export interface OfflineExtraFile {
   format: OfflineFormat;
-  file: string;               // file name within the offline area
+  file: string;               // file name within the offline area: `files/<docKey>.<format|orig>.<ext|bin>`
+  path?: string;              // the storage path it was downloaded from
 }
 
 export interface OfflineDocumentEntry {
   model: OfflineDocumentModel;
   storedFormat: OfflineFormat; // what `file` holds: '' = the original file, 'pdf' / 'svg' = that rendering
   file: string;               // file name within the offline area
+  /** the storage path `file` was downloaded from (absent in older indexes): what a consumer checks before trusting it */
+  path?: string;
   /** further files of the document (absent for most documents and in older indexes) */
   extraFiles?: OfflineExtraFile[];
   bytes: number;

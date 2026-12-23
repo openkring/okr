@@ -21,6 +21,11 @@ export const OFFLINE_INDEX_VERSION = 1;
 /** The only shape a stored file name may have: `files/<docKey>[.<ext>]`. */
 export const OFFLINE_FILE_PATTERN = /^files\/[A-Za-z0-9_-]+(\.[a-z0-9]{1,10})?$/;
 /**
+ * The only shape an extra file name may have: `files/<docKey>.<format|orig>.<ext|bin>`. The dot never occurs in a
+ * docKey, so an extra file can never take the name of another document's file (main or extra).
+ */
+export const OFFLINE_EXTRA_FILE_PATTERN = /^files\/[A-Za-z0-9_-]+\.[a-z0-9]{1,10}\.[a-z0-9]{1,10}$/;
+/**
  * `DocumentModel.type` of a drawing version (spec 1.239). Kept equal to `DRAWING_DOCUMENT_TYPE` in
  * `@okr/instruments-vectordraw-data-access`, which this util lib must not import.
  */
@@ -81,6 +86,11 @@ export function offlineTargetBytes(target: OfflineTarget): number {
   return target.bytes + (target.extra ?? []).reduce((sum, e) => sum + e.bytes, 0);
 }
 
+/** File name of an extra file of a document (see {@link OFFLINE_EXTRA_FILE_PATTERN}). */
+export function offlineExtraFileName(docKey: string, format: OfflineFormat, ext: string): string {
+  return `files/${docKey}.${format || 'orig'}.${ext || 'bin'}`;
+}
+
 /** Every file name an index entry stores (main file first). */
 export function offlineEntryFiles(entry: OfflineDocumentEntry): string[] {
   return [entry.file, ...(entry.extraFiles ?? []).map(e => e.file)];
@@ -125,21 +135,23 @@ export function parseOfflineIndex(json: string | undefined): OfflineIndex {
       allowMobileData: raw.allowMobileData === true,
       folders: raw.folders ?? {},
       documents: Object.fromEntries(Object.entries(raw.documents ?? {})
-        .filter(([, e]) => typeof e?.file === 'string' && OFFLINE_FILE_PATTERN.test(e.file))
-        .map(([k, e]) => [k, withSafeExtraFiles(e)])),
+        .filter(([k, e]) => typeof e?.file === 'string' && OFFLINE_FILE_PATTERN.test(e.file) && hasSafeExtraFiles(k, e))),
     };
   } catch {
     return emptyOfflineIndex();
   }
 }
 
-/** Drops extra files whose name does not have the stored-file shape (a hand-edited or corrupt index). */
-function withSafeExtraFiles(entry: OfflineDocumentEntry): OfflineDocumentEntry {
-  if (entry.extraFiles === undefined) return entry;
-  const extraFiles: OfflineExtraFile[] = Array.isArray(entry.extraFiles)
-    ? entry.extraFiles.filter(e => typeof e?.file === 'string' && OFFLINE_FILE_PATTERN.test(e.file))
-    : [];
-  return { ...entry, extraFiles };
+/**
+ * Whether every extra file of an entry has the extra-file shape and belongs to this document. An entry with one
+ * bad name (a hand-edited or corrupt index, or an older naming) is dropped as a whole: the next sync downloads the
+ * document again and sweeps the unreferenced files — keeping it without the file would never fetch it again.
+ */
+function hasSafeExtraFiles(docKey: string, entry: OfflineDocumentEntry): boolean {
+  if (entry.extraFiles === undefined) return true;
+  if (!Array.isArray(entry.extraFiles)) return false;
+  return entry.extraFiles.every((e: OfflineExtraFile) => typeof e?.file === 'string' && OFFLINE_EXTRA_FILE_PATTERN.test(e.file)
+    && e.file.startsWith(`files/${docKey}.${e.format || 'orig'}.`));
 }
 
 export function serializeOfflineIndex(index: OfflineIndex): string {

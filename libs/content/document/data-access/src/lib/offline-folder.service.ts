@@ -13,7 +13,7 @@ import { getSystemQuery, offlineAreaPath } from '@okr/shared-util-core';
 import {
   OfflineDocumentEntry, OfflineDocumentModel, OfflineExtraFile, OfflineFolderEntry, OfflineFormat, OfflineIndex, OfflineQuotaVerdict,
   OfflineSubfolder, OfflineSyncPlan, OfflineTarget, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp,
-  offlineEntryFile, offlineEntryFiles, offlineTargetBytes, parseOfflineIndex, planOfflineSync, removeOfflineFolder,
+  offlineEntryFile, offlineEntryFiles, offlineExtraFileName, offlineTargetBytes, parseOfflineIndex, planOfflineSync, removeOfflineFolder,
   serializeOfflineIndex, unstoredDocuments,
 } from '@okr/content-document-util';
 import { descendantFolderKeys } from '@okr/content-folder-util';
@@ -55,11 +55,6 @@ function offlineFileName(target: OfflineTarget): string {
   return `${FILES_DIR}/${target.docKey}` + (target.ext ? `.${target.ext}` : '');
 }
 
-/** File name of an extra file of a document: `files/<docKey>-<format|orig>[.<ext>]`, never the main file's name. */
-function offlineExtraFileName(docKey: string, extra: { format: OfflineFormat; ext: string }): string {
-  return `${FILES_DIR}/${docKey}-${extra.format || 'orig'}` + (extra.ext ? `.${extra.ext}` : '');
-}
-
 /** One file to download for a target: its storage path and its file name within the offline area. */
 interface OfflineDownload {
   format: OfflineFormat;
@@ -71,7 +66,7 @@ interface OfflineDownload {
 function targetDownloads(target: OfflineTarget): OfflineDownload[] {
   return [
     { format: target.format, path: target.path, file: offlineFileName(target) },
-    ...(target.extra ?? []).map(e => ({ format: e.format, path: e.path, file: offlineExtraFileName(target.docKey, e) })),
+    ...(target.extra ?? []).map(e => ({ format: e.format, path: e.path, file: offlineExtraFileName(target.docKey, e.format, e.ext) })),
   ];
 }
 
@@ -196,7 +191,7 @@ export class OfflineFolderService {
     });
     this._index.set(index);
     await this.writeIndex();
-    for (const file of files) await this.fileStore.remove(area, file);
+    await this.removeUnreferenced(area, files);
   }
 
   public async unpinAll(): Promise<void> {
@@ -353,7 +348,7 @@ export class OfflineFolderService {
     await this.writeIndex();
     for (const file of removedFiles) {
       if (gen !== this.generation) return;
-      await this.fileStore.remove(area, file);
+      if (!this.referencedFiles().has(file)) await this.fileStore.remove(area, file);
     }
     if (fromServer && gen === this.generation) await this.sweepStrayFiles(area);
 
@@ -425,23 +420,18 @@ export class OfflineFolderService {
         }
         if (stale) {
           // keep a file only while an index entry still points at it; the next server sync cleans that up
-          const current = this._index().documents[target.docKey];
-          const kept = new Set(current ? offlineEntryFiles(current) : []);
-          for (const f of stored) if (!kept.has(f)) await this.fileStore.remove(area, f);
+          await this.removeUnreferenced(area, stored);
           done++;
           continue;
         }
-        const extraFiles: OfflineExtraFile[] = files.slice(1).map(f => ({ format: f.format, file: f.file }));
+        const extraFiles: OfflineExtraFile[] = files.slice(1).map(f => ({ format: f.format, file: f.file, path: f.path }));
         const entry: OfflineDocumentEntry = {
-          model, storedFormat: target.format, file, bytes, hash: target.hash, storedAt: new Date().toISOString(),
+          model, storedFormat: target.format, file, path: files[0].path, bytes, hash: target.hash, storedAt: new Date().toISOString(),
           ...(extraFiles.length ? { extraFiles } : {}),
         };
         this._index.update(i => ({ ...i, documents: { ...i.documents, [target.docKey]: entry } }));
         await this.writeIndex();
-        if (previous) {
-          const now = new Set(offlineEntryFiles(entry));
-          for (const old of offlineEntryFiles(previous)) if (!now.has(old)) await this.fileStore.remove(area, old);
-        }
+        if (previous) await this.removeUnreferenced(area, offlineEntryFiles(previous));
       } catch {
         // Not stored, left pending until the next sync trigger. The previous copy stays: download()
         // removes the old final file only once the .part is complete, so it is normally intact and its
@@ -460,6 +450,17 @@ export class OfflineFolderService {
       done++;
     }
     if (gen === this.generation) this._progress.set(undefined);
+  }
+
+  /** Every file an entry of the current index stores. */
+  private referencedFiles(): Set<string> {
+    return new Set(Object.values(this._index().documents).flatMap(offlineEntryFiles));
+  }
+
+  /** Deletes those of `files` that no entry of the current index stores (two entries may share a file). */
+  private async removeUnreferenced(area: string, files: string[]): Promise<void> {
+    const referenced = this.referencedFiles();
+    for (const file of files) if (!referenced.has(file)) await this.fileStore.remove(area, file);
   }
 
   /** Whether a pinned folder of the current index lists the document. */

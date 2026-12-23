@@ -4,7 +4,7 @@ import { DocumentModel, DocumentRendering } from '@okr/shared-models';
 
 import {
   OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, formatOfflineSyncedAt, isOfflineFolderApp, offlineChildFolders, offlineFolderDocuments,
-  offlineEntryFile, offlineEntryFiles, offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel, unstoredDocuments,
+  offlineEntryFile, offlineEntryFiles, offlineExtraFileName, offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel, unstoredDocuments,
 } from './offline-folder.util';
 
 const MB = 1024 * 1024;
@@ -192,18 +192,30 @@ describe('drawings (spec 1.239 §12)', () => {
   });
 
   it('finds the files of an entry by format', () => {
-    const entry = { model: {}, storedFormat: 'svg' as const, file: 'files/d1.svg', extraFiles: [{ format: '' as const, file: 'files/d1-orig.json' }], bytes: 1, hash: 'h', storedAt: '' };
-    expect(offlineEntryFiles(entry as never)).toEqual(['files/d1.svg', 'files/d1-orig.json']);
-    expect(offlineEntryFile(entry as never, '')).toBe('files/d1-orig.json');
+    const entry = { model: {}, storedFormat: 'svg' as const, file: 'files/d1.svg', extraFiles: [{ format: '' as const, file: 'files/d1.orig.json' }], bytes: 1, hash: 'h', storedAt: '' };
+    expect(offlineEntryFiles(entry as never)).toEqual(['files/d1.svg', 'files/d1.orig.json']);
+    expect(offlineEntryFile(entry as never, '')).toBe('files/d1.orig.json');
     expect(offlineEntryFile(entry as never, 'svg')).toBe('files/d1.svg');
     expect(offlineEntryFile(entry as never, 'pdf')).toBeUndefined();
   });
 
-  it('drops extra file names of the wrong shape when parsing', () => {
+  it('names extra files with a separator no docKey contains', () => {
+    expect(offlineExtraFileName('d1', '', 'json')).toBe('files/d1.orig.json');
+    expect(offlineExtraFileName('d1', 'svg', '')).toBe('files/d1.svg.bin');
+    // the old `<docKey>-orig.json` collided with the main file of a JSON document keyed `<docKey>-orig`
+    expect(offlineExtraFileName('a', '', 'json')).not.toBe('files/a-orig.json');
+  });
+
+  it('drops an entry with an extra file of the wrong shape or of another document when parsing', () => {
+    const entry = (file: string) => ({ model: {}, storedFormat: 'svg', file: 'files/d1.svg', bytes: 1, hash: 'h', storedAt: '',
+      extraFiles: [{ format: '', file }] });
     const raw = { version: 1, allowMobileData: false, folders: {}, documents: {
-      d1: { model: {}, storedFormat: 'svg', file: 'files/d1.svg', bytes: 1, hash: 'h', storedAt: '',
-        extraFiles: [{ format: '', file: '../../etc/passwd' }, { format: '', file: 'files/d1-orig.json' }] },
+      ok: { ...entry('files/ok.orig.json'), file: 'files/ok.svg' },
+      traversal: entry('../../etc/passwd'),
+      legacy: entry('files/legacy-orig.json'),
+      foreign: entry('files/ok.orig.json'),
+      notArray: { ...entry(''), extraFiles: 'files/x.orig.json' },
     } };
-    expect(parseOfflineIndex(JSON.stringify(raw)).documents['d1'].extraFiles).toEqual([{ format: '', file: 'files/d1-orig.json' }]);
+    expect(Object.keys(parseOfflineIndex(JSON.stringify(raw)).documents)).toEqual(['ok']);
   });
 });

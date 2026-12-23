@@ -63,7 +63,7 @@ const DUE_CHECK_MS = 30 * 1000;
                   </ion-label>
                   @if (first) {
                     <ion-chip slot="end" color="primary">{{ store.i18n.editor_current() }}</ion-chip>
-                  } @else if (isEditing() && online()) {
+                  } @else if (isEditing() && canWrite()) {
                     <ion-button slot="end" fill="clear" [disabled]="store.busy()" (click)="store.restore(version.okey)">
                       <ion-icon slot="start" src="{{ 'reload' | svgIcon }}" />
                       {{ store.i18n.editor_restore() }}
@@ -80,13 +80,13 @@ const DUE_CHECK_MS = 30 * 1000;
           }
           @if (isEditing()) {
             @if (store.current(); as current) {
-              <okr-drawing-canvas [drawing]="current" [mode]="online() ? 'edit' : 'view'" [i18n]="store.uiI18n" (drawingChange)="store.onDrawingChange($event)"
+              <okr-drawing-canvas [drawing]="current" [mode]="canWrite() ? 'edit' : 'view'" [i18n]="store.uiI18n" (drawingChange)="store.onDrawingChange($event)"
                 (imageRequest)="store.pickImage()" (filesImport)="store.importFiles($event)" (loaded)="store.importPending()" />
             } @else {
               <okr-spinner />
             }
           } @else if (store.svgUrl()) {
-            <div class="viewer"><okr-drawing-viewer [svgUrl]="store.svgUrl()" [documentKey]="drawing()?.documentKey" [canEdit]="false" [i18n]="store.uiI18n" /></div>
+            <div class="viewer"><okr-drawing-viewer [svgUrl]="store.svgUrl()" [documentKey]="drawing()?.documentKey" [svgPath]="store.svgPath()" [canEdit]="false" [i18n]="store.uiI18n" /></div>
           } @else if (store.loadedKey()) {
             <okr-empty-list [message]="store.i18n.editor_emptyDrawing()" />
           } @else {
@@ -114,12 +114,14 @@ export class DrawingEditorPage implements ViewWillLeave {
 
   // online state: offline the editor opens read-only (§12); an editor already open stays open read-only and keeps a draft
   protected readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
+  /** changes may be made and written: online, and the content is not an unreconciled offline copy */
+  protected readonly canWrite = computed(() => this.online() && !this.store.loadedFromCopy());
   private readonly editingStarted = signal(false);
   protected readonly isEditing = computed(() => this.canView() && this.store.canEdit() && (this.online() || this.editingStarted()));
   protected readonly hint = computed(() => {
     if (!this.drawing() || !this.canView()) return '';
     if (!this.store.canEdit()) return this.store.i18n.editor_readOnly();
-    if (!this.online()) return this.store.i18n.editor_offline();
+    if (!this.canWrite()) return this.store.i18n.editor_offline();
     return '';
   });
 
@@ -141,12 +143,20 @@ export class DrawingEditorPage implements ViewWillLeave {
 
     const onOnline = (): void => {
       this.online.set(true);
-      void this.store.retryLoad();   // opened offline without a stored copy: load it now
-      void this.store.save();        // write what the draft kept
+      // load what failed offline and reconcile an offline copy with the server, then write what the draft kept
+      void this.store.reconnect().then(() => this.store.save());
     };
     const onOffline = (): void => {
       this.canvas()?.flush();        // the pending change goes to the draft before the canvas turns read-only
       this.online.set(false);
+    };
+    // a wake from sleep can deliver 'offline' but never the matching 'online' (OfflineNoticeService): re-check on
+    // return to the foreground, and reconcile a copy loaded during a short outage while online
+    const onForeground = (): void => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (now && (!this.online() || this.store.loadedFromCopy() || this.store.loadError())) onOnline();
+      else if (!now && this.online()) onOffline();
     };
     const onPageHide = (): void => { this.canvas()?.flush(); };   // emits the pending change → draft
     const dueTimer = setInterval(() => void this.store.saveIfDue(), DUE_CHECK_MS);
@@ -154,6 +164,8 @@ export class DrawingEditorPage implements ViewWillLeave {
       window.addEventListener('online', onOnline);
       window.addEventListener('offline', onOffline);
       window.addEventListener('pagehide', onPageHide);
+      window.addEventListener('pageshow', onForeground);
+      document.addEventListener('visibilitychange', onForeground);
     }
     inject(DestroyRef).onDestroy(() => {
       clearInterval(dueTimer);
@@ -161,6 +173,8 @@ export class DrawingEditorPage implements ViewWillLeave {
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
         window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onForeground);
+        document.removeEventListener('visibilitychange', onForeground);
       }
       this.store.attachCanvas(undefined);
     });
@@ -178,13 +192,13 @@ export class DrawingEditorPage implements ViewWillLeave {
     const i18n = this.store.i18n;
     const imgix = this.store.imgixBaseUrl();
     const editing = this.isEditing() && !!this.canvas();
-    const online = this.online();
+    const writable = this.canWrite();
     const options = createActionSheetOptions(i18n.editor_menu());
     if (this.hasContent()) {
       options.buttons.push(createActionSheetButton('versions', this.showVersions() ? i18n.editor_hideVersions() : i18n.editor_showVersions(), imgix, 'list'));
     }
-    if (editing && online && this.store.filePicker) options.buttons.push(createActionSheetButton('import', i18n.import_file(), imgix, 'upload'));
-    if (online && this.store.filePicker && hasRole('contentAdmin', this.store.currentUser())) {
+    if (editing && writable && this.store.filePicker) options.buttons.push(createActionSheetButton('import', i18n.import_file(), imgix, 'upload'));
+    if (writable && this.store.filePicker && hasRole('contentAdmin', this.store.currentUser())) {
       options.buttons.push(createActionSheetButton('importNew', i18n.import_asNew(), imgix, 'upload'));
     }
     if (editing || this.hasContent()) {

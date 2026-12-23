@@ -12,7 +12,7 @@ import { FILE_SOURCE_PICKER, STORAGE } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { DocumentCollection, DocumentModel, DrawingModel, effectiveEditRole, UserModel } from '@okr/shared-models';
+import { DocumentCollection, DocumentModel, DrawingCollection, DrawingModel, effectiveEditRole, UserModel } from '@okr/shared-models';
 import { AlertService, AppNavigationService, downloadFile, navigateByUrl } from '@okr/shared-util-angular';
 import { chipMatches, fill, nameMatches } from '@okr/shared-util-core';
 
@@ -21,7 +21,7 @@ import {
 } from '@okr/instruments-vectordraw-data-access';
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import {
-  canEditDrawing, canViewDrawing, classifyImport, createEmptyDrawingDocument, DRAWING_FILE_MIMETYPE, DRAWING_I18N_KEYS,
+  canEditDrawing, canViewDrawing, classifyImport, drawingSvgPath, isConnectivityFailure, isOwnVersionCopy, reconnectStep, createEmptyDrawingDocument, DRAWING_FILE_MIMETYPE, DRAWING_I18N_KEYS,
   DRAWING_IMPORT_MIMETYPES, DrawingDocument, DrawingExportFormat, drawingFileName, drawingPayload, DrawingI18n, drawingRoleOptions,
   DroppedFeature, droppedFeatures, importTooLarge, isVersionDue, MAX_IMPORT_BYTES, migrateDrawingDocument, RASTER_IMPORT_MIMETYPES,
   readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport, shouldOfferDraft, shouldWriteVersion, stripDataUrls,
@@ -73,6 +73,8 @@ export type DrawingState = {
   unsavedSince: number | undefined;      // epoch ms of the first change after that version
   loadedKey: string;                     // the drawing whose content is loaded ('' = none yet)
   loadError: boolean;
+  /** the version key whose content came from the offline copy ('' = from the server): read-only until reconciled */
+  loadedFromCopy: string;
   saving: boolean;
   restoring: boolean;                    // a restore runs (confirm → pre-save → load → write)
   versions: DocumentModel[];
@@ -89,6 +91,7 @@ export const initialState: DrawingState = {
   unsavedSince: undefined,
   loadedKey: '',
   loadError: false,
+  loadedFromCopy: '',
   saving: false,
   restoring: false,
   versions: [],
@@ -158,6 +161,11 @@ export const DrawingStore = signalStore(
     busy: computed(() => store.saving() || store.restoring()),
     /** origins a drawing may load images from (the app itself and imgix), as the canvas allows them */
     imageOrigins: computed(() => imageOriginsOf(store.appStore.env.services.imgixBaseUrl)),
+    /** storage path of the current version's SVG, derived from the drawing alone: what the viewer's offline copy must match (S22) */
+    svgPath: computed(() => {
+      const drawing = store.drawing();
+      return drawing?.documentKey && drawing.updatedAt ? drawingSvgPath(store.appStore.tenantId(), drawing.okey, drawing.updatedAt) : '';
+    }),
     /** the SVG rendition of the current version, for the read-only view */
     svgUrl: computed(() => {
       const svg = store.currentVersion()?.renderings?.find((r) => r.format === 'svg');
@@ -173,15 +181,22 @@ export const DrawingStore = signalStore(
 
     /**
      * A version from a folder pinned offline (spec 1.239 §12, native apps only): its stored document fields and its
-     * native file. undefined when it is not stored (or not readable).
+     * native file. undefined when it is not stored, not readable, or not a version of this drawing (S24: the drawing
+     * type and both recorded storage paths under this drawing's version prefix — the checks of `versionFile`).
      */
-    async function loadOfflineCopy(documentKey: string): Promise<{ content: DrawingDocument; version: DocumentModel } | undefined> {
+    async function loadOfflineCopy(drawing: DrawingModel, documentKey: string): Promise<{ content: DrawingDocument; version: DocumentModel } | undefined> {
       const offlineFolders = store.offlineFolders;
       if (!offlineFolders?.enabled()) return undefined;
       try {
         const entry = offlineFolders.entry(documentKey);
-        const uri = entry ? await offlineFolders.localUri(documentKey, '') : undefined;
-        if (!entry || !uri) return undefined;
+        if (!entry || entry.storedFormat !== 'svg') return undefined;
+        const nativePath = entry.extraFiles?.find((e) => e.format === '')?.path;
+        if (!isOwnVersionCopy({ type: entry.model.type, svgPath: entry.path, nativePath }, store.tenantId(), drawing.okey)) {
+          console.warn(`DrawingStore: offline copy ${documentKey} is not a version of drawing ${drawing.okey}.`);
+          return undefined;
+        }
+        const uri = await offlineFolders.localUri(documentKey, '');
+        if (!uri) return undefined;
         const response = await fetch(Capacitor.convertFileSrc(uri));
         if (!response.ok) return undefined;
         return { content: migrateDrawingDocument(await response.json()), version: entry.model as DocumentModel };
@@ -673,9 +688,10 @@ export const DrawingStore = signalStore(
       async loadCurrent(): Promise<void> {
         const drawing = store.drawing();
         if (!drawing || store.loadedKey() === drawing.okey) return;
-        patchState(store, { loadedKey: drawing.okey, loadError: false });
+        patchState(store, { loadedKey: drawing.okey, loadError: false, loadedFromCopy: '' });
         let content: DrawingDocument;
         let currentVersion: DocumentModel | undefined;
+        let fromCopy = '';
         try {
           if (drawing.documentKey) {
             currentVersion = await store.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, drawing.documentKey);
@@ -684,18 +700,22 @@ export const DrawingStore = signalStore(
             content = createEmptyDrawingDocument(drawing.width ?? 1600, drawing.height ?? 900);
           }
         } catch (ex) {
-          // offline: the copy of a pinned drawings folder, if there is one (§12)
-          const copy = drawing.documentKey ? await loadOfflineCopy(drawing.documentKey) : undefined;
-          if (!copy) {
+          // no connection: the copy of a pinned drawings folder, if there is one (§12) — never for a denial or a
+          // missing/invalid version, which must show as such
+          const online = typeof navigator === 'undefined' || navigator.onLine;
+          const copy = drawing.documentKey && isConnectivityFailure(ex, online)
+            ? await loadOfflineCopy(drawing, drawing.documentKey) : undefined;
+          if (!copy || !drawing.documentKey) {
             console.error(`DrawingStore.loadCurrent(${drawing.okey}):`, ex);
             patchState(store, { loadError: true, currentVersion });
             return;
           }
           content = copy.content;
           currentVersion = currentVersion ?? copy.version;
+          fromCopy = drawing.documentKey;
         }
         const payload = drawingPayload(content);
-        patchState(store, { current: content, currentVersion, savedPayload: payload, unsavedSince: undefined });
+        patchState(store, { current: content, currentVersion, savedPayload: payload, unsavedSince: undefined, loadedFromCopy: fromCopy });
 
         if (!personKey() || !canEditDrawing(drawing, store.currentUser())) return;
         const draft = await store.draftService.load(drawing.okey, personKey());
@@ -707,11 +727,42 @@ export const DrawingStore = signalStore(
         }
       },
 
-      /** Loads the current version again after a failed load (e.g. opened offline without a stored copy, now online). */
-      async retryLoad(): Promise<void> {
-        if (!store.loadError()) return;
-        patchState(store, { loadedKey: '', loadError: false });
-        await this.loadCurrent();
+      /**
+       * Back online (or the app came to the foreground online): load again what failed, and reconcile content that
+       * came from the offline copy before it can be edited (`reconnectStep`) — so a save never replaces a newer version.
+       */
+      async reconnect(): Promise<void> {
+        const drawing = store.drawing();
+        if (!drawing) return;
+        if (store.loadError()) {
+          patchState(store, { loadedKey: '', loadError: false });
+          await this.loadCurrent();
+          return;
+        }
+        const copyKey = store.loadedFromCopy();
+        if (!copyKey) return;
+        const hasUnsaved = store.unsavedSince() !== undefined;
+        let serverDocumentKey: string | undefined;
+        if (hasUnsaved) {
+          try {
+            const stored = await store.firestoreService.readObjectStrict<DrawingModel>(`${DrawingCollection}/${drawing.okey}`);
+            serverDocumentKey = stored?.documentKey ?? '';
+          } catch {
+            serverDocumentKey = undefined;   // still no server: stay read-only, the next reconnect asks again
+          }
+        }
+        if (store.loadedFromCopy() !== copyKey) return;   // another reconnect got here first
+        switch (reconnectStep({ hasUnsaved, copyKey, serverDocumentKey })) {
+          case 'stay': return;
+          case 'enable': patchState(store, { loadedFromCopy: '' }); return;
+          case 'reload': {
+            // the unsaved changes go to the local draft first; the load offers it like any draft
+            const current = store.current();
+            if (hasUnsaved && current) await saveDraft(current);
+            patchState(store, { loadedKey: '', loadedFromCopy: '' });
+            await this.loadCurrent();
+          }
+        }
       },
 
       /** A (debounced) change from the canvas: keep it, autosave the draft, write a version when due. */
@@ -734,6 +785,8 @@ export const DrawingStore = signalStore(
        * Saves run one after another. Resolves false when the content could not be written (the draft keeps it).
        */
       save(): Promise<boolean> {
+        // content from the offline copy is never written before `reconnect` reconciled it with the server
+        if (store.loadedFromCopy()) return Promise.resolve(false);
         return enqueue(takeSnapshot());
       },
 

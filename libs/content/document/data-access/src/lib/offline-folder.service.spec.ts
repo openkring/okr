@@ -521,6 +521,29 @@ describe('OfflineFolderService', () => {
       expect(fake.urls).toEqual(['https://storage/tenant/scs/document/a.pdf']);
     });
 
+    it('never deletes a file another index entry still stores', async () => {
+      const shared = (key: string) => ({
+        model: { okey: key, folderKeys: ['f'] }, storedFormat: '', file: 'files/shared.pdf', bytes: 1, hash: `h-${key}#orig`, storedAt: '',
+      });
+      await svc.unpinAll();
+      fake.files.set('offline/scs/u1/files/shared.pdf', 'bytes');
+      fake.files.set('offline/scs/u1/index.json', JSON.stringify({
+        version: 1, allowMobileData: false,
+        folders: { f: { name: 'F', parents: [], pinnedAt: '', syncedAt: '', subfolders: [], documents: ['x', 'y'] } },
+        documents: { x: shared('x'), y: shared('y') },
+      }));
+      // the server lists only y: x goes, the file y still stores stays (synced when u1's index is read again)
+      firestore.answer({ items: [doc('y', ['f'])], fromCache: false }, { items: [folder('f')], fromCache: false });
+      auth.next({ uid: 'u2' });
+      await flush();
+      auth.next({ uid: 'u1' });
+      await flush();
+      await svc.syncAll();
+      expect(svc.entry('x')).toBeUndefined();
+      expect(svc.entry('y')?.file).toBe('files/shared.pdf');
+      expect(fake.files.has('offline/scs/u1/files/shared.pdf')).toBe(true);
+    });
+
     describe('drawings (spec 1.239 §12)', () => {
       const base = 'tenant/scs/document/dr1-2026-12-22T10-00-00-000Z';
       const drawing = (okey: string): DocumentModel => doc(okey, ['f'], {
@@ -543,10 +566,10 @@ describe('OfflineFolderService', () => {
         await svc.pin('f');
         expect(fake.urls.sort()).toEqual([`https://storage/${base}.okrdraw.json`, `https://storage/${base}.svg`]);
         expect(fake.files.has('offline/scs/u1/files/v1.svg')).toBe(true);
-        expect(fake.files.has('offline/scs/u1/files/v1-orig.json')).toBe(true);
+        expect(fake.files.has('offline/scs/u1/files/v1.orig.json')).toBe(true);
         expect(svc.entry('v1')?.storedFormat).toBe('svg');
         expect(await svc.localUri('v1', 'svg')).toBe('file:///offline/scs/u1/files/v1.svg');
-        expect(await svc.localUri('v1', '')).toBe('file:///offline/scs/u1/files/v1-orig.json');
+        expect(await svc.localUri('v1', '')).toBe('file:///offline/scs/u1/files/v1.orig.json');
         expect(await svc.localUri('v1', 'pdf')).toBeUndefined();
       });
 
@@ -558,7 +581,7 @@ describe('OfflineFolderService', () => {
         await svc.pin('f');
         await svc.unpin('f');
         expect(fake.files.has('offline/scs/u1/files/v1.svg')).toBe(false);
-        expect(fake.files.has('offline/scs/u1/files/v1-orig.json')).toBe(false);
+        expect(fake.files.has('offline/scs/u1/files/v1.orig.json')).toBe(false);
       });
 
       it('replaces the copy when a new version takes the old one\'s place, and keeps the files on the next sync', async () => {
@@ -567,13 +590,29 @@ describe('OfflineFolderService', () => {
         await svc.syncAll();
         expect(svc.entry('v1')).toBeUndefined();
         expect(fake.files.has('offline/scs/u1/files/v1.svg')).toBe(false);
-        expect(fake.files.has('offline/scs/u1/files/v1-orig.json')).toBe(false);
+        expect(fake.files.has('offline/scs/u1/files/v1.orig.json')).toBe(false);
         expect(fake.files.has('offline/scs/u1/files/v2.svg')).toBe(true);
-        expect(fake.files.has('offline/scs/u1/files/v2-orig.json')).toBe(true);
+        expect(fake.files.has('offline/scs/u1/files/v2.orig.json')).toBe(true);
         const downloads = fake.downloads;
         await svc.syncAll();
         expect(fake.downloads).toBe(downloads);
-        expect(fake.files.has('offline/scs/u1/files/v2-orig.json')).toBe(true);
+        expect(fake.files.has('offline/scs/u1/files/v2.orig.json')).toBe(true);
+      });
+
+      it('records the storage path of each stored file', async () => {
+        await svc.pin('f');
+        expect(svc.entry('v1')?.path).toBe(`${base}.svg`);
+        expect(svc.entry('v1')?.extraFiles).toEqual([{ format: '', file: 'files/v1.orig.json', path: `${base}.okrdraw.json` }]);
+      });
+
+      it('never names a drawing\'s native file like another document\'s file (key «v1-orig», JSON)', async () => {
+        const other = doc('v1-orig', ['f'], { fullPath: 'tenant/scs/document/other.json', mimeType: 'application/json' });
+        firestore.answer({ items: [drawing('v1'), other], fromCache: false }, { items: [folder('f')], fromCache: false });
+        await svc.pin('f');
+        expect(fake.files.get('offline/scs/u1/files/v1.orig.json')).toBe(`https://storage/${base}.okrdraw.json`);
+        expect(fake.files.get('offline/scs/u1/files/v1-orig.json')).toBe('https://storage/tenant/scs/document/other.json');
+        await svc.unpin('f');
+        expect([...fake.files.keys()].filter(k => k.includes('/files/'))).toEqual([]);
       });
 
       it('stores nothing when one of the two files fails', async () => {

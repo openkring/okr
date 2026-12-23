@@ -57,7 +57,7 @@ const CONTAIN_MAX_HEIGHT_VH = 80;
           }
           @case ('ready') {
             <div class="frame" [style.max-width]="frameMaxWidth()">
-              <okr-drawing-viewer [svgUrl]="svgUrl()" [documentKey]="drawing()?.documentKey" [canEdit]="canEdit()" [i18n]="uiI18n" (edit)="edit()" />
+              <okr-drawing-viewer [svgUrl]="svgUrl()" [documentKey]="drawing()?.documentKey" [svgPath]="svgPath()" [canEdit]="canEdit()" [i18n]="uiI18n" (edit)="edit()" />
             </div>
             <!-- signed-in only: the download reads the version record and the stored file, both closed to visitors -->
             @if (section.properties?.allowDownload && currentUser()) {
@@ -117,11 +117,12 @@ export class VectorSectionComponent {
    * the current version, `drawingSvgPath`), so a visitor without an account — who may not read the version record —
    * sees it on a public page too (spec 1.239 §11.3). Built from this drawing's own key: never a path from elsewhere (R14).
    */
-  protected readonly svgUrl = computed(() => {
+  protected readonly svgPath = computed(() => {
     const drawing = this.drawing();
     if (!drawing?.documentKey || !drawing.updatedAt) return '';
-    return `${this.appStore.env.services.imgixBaseUrl}/${drawingSvgPath(this.appStore.tenantId(), drawing.okey, drawing.updatedAt)}`;
+    return drawingSvgPath(this.appStore.tenantId(), drawing.okey, drawing.updatedAt);
   });
+  protected readonly svgUrl = computed(() => this.svgPath() ? `${this.appStore.env.services.imgixBaseUrl}/${this.svgPath()}` : '');
 
   /** `contain`: as wide as fits CONTAIN_MAX_HEIGHT_VH of the screen height at the drawing's aspect ratio; `width`: no limit */
   protected readonly frameMaxWidth = computed(() => {

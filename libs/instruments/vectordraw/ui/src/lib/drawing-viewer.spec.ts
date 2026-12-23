@@ -16,14 +16,19 @@ import { DrawingViewer } from './drawing-viewer';
 
 const i18n = Object.fromEntries(Object.keys(DRAWING_UI_I18N_KEYS).map((k) => [k, signal(k)])) as unknown as DrawingUiI18n;
 
-/** A pinned folder holds the version `v1` (spec 1.239 §12). */
+const SVG_PATH = 'tenant/scs/document/dr1-2026-12-23T10-00-00-000Z.svg';
+
+/** A pinned folder holds the version `v1` (spec 1.239 §12), downloaded from SVG_PATH; `x1` is another document's file. */
 const offlineFolders = {
   enabled: signal(true),
-  entry: (docKey: string) => (docKey === 'v1' ? { storedAt: '2026-12-23' } : undefined),
-  localUri: async (docKey: string, format?: string) => (docKey === 'v1' && format === 'svg' ? 'file:///lib/offline/files/v1.svg' : undefined),
+  entry: (docKey: string) => ({
+    v1: { storedAt: '2026-12-23', storedFormat: 'svg', path: SVG_PATH, model: { type: 'drawing' } },
+    x1: { storedAt: '2026-12-23', storedFormat: 'svg', path: 'tenant/scs/document/other.svg', model: { type: 'drawing' } },
+  } as Record<string, unknown>)[docKey],
+  localUri: async (docKey: string, format?: string) => (format === 'svg' ? `file:///lib/offline/files/${docKey}.svg` : undefined),
 };
 
-function setup(canEdit: boolean, documentKey?: string) {
+function setup(canEdit: boolean, documentKey?: string, svgPath = SVG_PATH) {
   TestBed.configureTestingModule({
     imports: [DrawingViewer],
     providers: [
@@ -36,6 +41,7 @@ function setup(canEdit: boolean, documentKey?: string) {
   Object.assign(fixture.componentInstance, {
     svgUrl: signal('https://img.example.com/tenant/scs/document/a.svg'),
     documentKey: signal(documentKey),
+    svgPath: signal(svgPath),
     canEdit: signal(canEdit),
     i18n: signal(i18n),
   });
@@ -100,5 +106,22 @@ describe('DrawingViewer', () => {
     const web = setup(false, 'v1');
     await settle(web.fixture);
     expect(web.el.querySelector('img')?.getAttribute('src')).toBe('https://img.example.com/tenant/scs/document/a.svg');
+  });
+
+  it('shows the online SVG when the stored copy was not downloaded from this drawing\'s SVG path (S22)', async () => {
+    holder.native = true;
+    const foreign = setup(false, 'x1');
+    await settle(foreign.fixture);
+    expect(foreign.el.querySelector('img')?.getAttribute('src')).toBe('https://img.example.com/tenant/scs/document/a.svg');
+
+    TestBed.resetTestingModule();
+    const otherPath = setup(false, 'v1', 'tenant/scs/document/dr2-2026-12-23T10-00-00-000Z.svg');
+    await settle(otherPath.fixture);
+    expect(otherPath.el.querySelector('img')?.getAttribute('src')).toBe('https://img.example.com/tenant/scs/document/a.svg');
+
+    TestBed.resetTestingModule();
+    const noPath = setup(false, 'v1', '');
+    await settle(noPath.fixture);
+    expect(noPath.el.querySelector('img')?.getAttribute('src')).toBe('https://img.example.com/tenant/scs/document/a.svg');
   });
 });

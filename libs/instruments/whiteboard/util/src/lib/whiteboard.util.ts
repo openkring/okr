@@ -265,6 +265,7 @@ export interface WhiteboardDrawingView {
   state: WhiteboardDrawingState;
   svgUrl: string;     // imgix URL of the current version's SVG; '' unless ready
   documentKey?: string;   // the current version's document (ready only): the viewer shows its offline copy when stored
+  svgPath?: string;       // storage path of that version's SVG (ready only): the offline copy must come from it
   canEdit: boolean;   // the drawing editor may be opened: board edit right AND the drawing's own edit role
 }
 
@@ -286,6 +287,6 @@ export function whiteboardDrawingView(
   if (!drawing || !canView) return { state: 'missing', svgUrl: '', canEdit: false };
   const canEdit = opts.boardEditable && canEditDrawing(drawing, opts.currentUser);
   if (!drawing.documentKey || !drawing.updatedAt) return { state: 'empty', svgUrl: '', canEdit };
-  const svgUrl = `${opts.imgixBaseUrl}/${drawingSvgPath(opts.tenantId, drawing.okey, drawing.updatedAt)}`;
-  return { state: 'ready', svgUrl, documentKey: drawing.documentKey, canEdit };
+  const svgPath = drawingSvgPath(opts.tenantId, drawing.okey, drawing.updatedAt);
+  return { state: 'ready', svgUrl: `${opts.imgixBaseUrl}/${svgPath}`, documentKey: drawing.documentKey, svgPath, canEdit };
 }

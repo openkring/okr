@@ -6,16 +6,20 @@ import { OfflineFolderService } from '@okr/content-document-data-access';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ImgDirective } from '@okr/shared-ui';
+import { resourceParams } from '@okr/shared-util-angular';
 
 import { DrawingUiI18n } from './drawing-ui-i18n';
+
+/** `DocumentModel.type` of a drawing version (`DRAWING_DOCUMENT_TYPE` in the data-access lib). */
+const DRAWING_TYPE = 'drawing';
 
 /**
  * Read-only rendition of a drawing (spec 1.239 §7.3): shows the stored SVG as an image and never loads
  * Fabric — keep it that way, this is what public pages and boards with many drawings render.
  * With `canEdit` an edit button appears; a tap emits `edit` and the consumer swaps in the editor.
- * Given the current version's `documentKey`, it shows the device copy of a folder pinned offline (§12) when one is
- * stored — a version's document key is its content hash, so a stored copy is always that very version — and falls
- * back to `svgUrl` if the copy cannot be read.
+ * Given the current version's `documentKey` and the storage path of its SVG (`svgPath`, derived by the consumer from
+ * the drawing itself), it shows the device copy of a folder pinned offline (§12) — only when the copy is a drawing
+ * SVG downloaded from exactly that path (S22) — and falls back to `svgUrl` if the copy cannot be read.
  */
 @Component({
   selector: 'okr-drawing-viewer',
@@ -43,8 +47,10 @@ import { DrawingUiI18n } from './drawing-ui-i18n';
 })
 export class DrawingViewer {
   public readonly svgUrl = input.required<string>();
-  /** key of the current version's document; enables the offline copy */
+  /** key of the current version's document; with `svgPath` it enables the offline copy */
   public readonly documentKey = input<string>();
+  /** storage path of the current version's SVG: the offline copy is used only when it was downloaded from it */
+  public readonly svgPath = input<string>();
   public readonly canEdit = input(false);
   public readonly i18n = input.required<DrawingUiI18n>();
 
@@ -53,15 +59,18 @@ export class DrawingViewer {
   /** The offline folders exist only in the native apps (spec 1.237); the web never asks for the service. */
   private readonly offlineFolders = Capacitor.isNativePlatform() ? inject(OfflineFolderService) : undefined;
   private readonly offlineCopy = resource({
-    params: () => {
+    // primitives, value-compared: an index write about other documents does not reload the image
+    params: resourceParams(() => {
       const docKey = this.documentKey();
+      const svgPath = this.svgPath();
       const service = this.offlineFolders;
-      if (!docKey || !service?.enabled()) return undefined;
+      if (!docKey || !svgPath || !service?.enabled()) return undefined;
       const entry = service.entry(docKey);
-      return entry ? { docKey, service, storedAt: entry.storedAt } : undefined;
-    },
+      const bound = !!entry && entry.model.type === DRAWING_TYPE && entry.storedFormat === 'svg' && entry.path === svgPath;
+      return bound ? { docKey, storedAt: entry.storedAt } : undefined;
+    }),
     loader: async ({ params }) => {
-      const uri = await params.service.localUri(params.docKey, 'svg');
+      const uri = await this.offlineFolders?.localUri(params.docKey, 'svg');
       return uri ? Capacitor.convertFileSrc(uri) : undefined;
     },
   });
