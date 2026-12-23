@@ -54,6 +54,7 @@ import { runGcpCostSync, gcpBillingAccounts } from '../subscription-cost';
 import { realSyncDeps, runExternalDocSync } from '../external-doc/external-doc-sync';
 import { EXTDOC_SECRETS } from '../external-doc/secrets';
 import { runCaleventOrganiserReminders } from '../calendar/organiser';
+import { runExternalCalendarSync } from '../calendar/external-feed.sync';
 import { refreshGeoDatabases, maxmindAccountId, maxmindLicenseKey } from '../security/geo-refresh';
 import { runSecurityRetention } from '../security/retention';
 import { runSecurityWatchdog } from '../security/watchdog';
@@ -104,6 +105,9 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   // geminiIndexQueue before it keeps to 120 s as well (one entry is cut after 60 s), so the jobs above, both budgets
   // and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over 240 s together (540 - 180 for the queue - 120)
   { name: 'postVersandReconcile', run: runPostReconcile },
+  // spec 1.240 E1/E8: subscribed ICS calendars, one after the other with a 1 s pause; after the reconcile so it
+  // can never cut it off. Starts no new calendar after NIGHTLY_SYNC_BUDGET_MS (120 s), longest unsynced first.
+  { name: 'externalCalendarSync', run: (now) => runExternalCalendarSync(now) },
   // spec 1.239 §10, after everything else (Sundays only): housekeeping must never delay the reconcile or the security
   // jobs above. Thins the version chains of at most 500 drawings saved in the last 60 days within a 60 s budget
   // (DRAWING_CLEANUP_BUDGET_MS); the relink is written before any delete, so a slot timeout mid-drawing leaves at most
