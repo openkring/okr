@@ -187,6 +187,8 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  *
  * Grouped by the role the menu doc declares.
  *
+ * REMOVED 2026-12-23: `invitation-all` (2.109) — `invitation/all` behind the new `isEventAdminGuard`.
+ *
  * REMOVED 2026-12-23: the resourceAdmin rows `reservation-all`, `transfer-all`, `resource-all`, `rboat-all`,
  * `lockers-all`, `keys-all`, `boats-private`, `ownerships-all` (2.109) — `isResourceStaffGuard`; `reservation/<filter>`
  * and `ownership/scsBoats` stay open.
@@ -232,8 +234,11 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // `memberships` alone would hide one view and protect nothing. `group-all`, `personal-rel-all` and
   // `workrel-all` left 2026-12-23 behind `isMemberAdminGuard`.
   'membership-all',
-  // eventAdmin
-  'calevent-all', 'invitation-all',
+  // eventAdmin — `calevent-all` BY DESIGN (2.109, 2026-12-23), the R-8 reasoning: the calevent route is every
+  // member's event list (calendar name as listId), `calevents` are tenant-readable, and p13's live fork of this
+  // row is `registered` — members there open «Alle Termine» on purpose. The role only keeps the row out of the
+  // other tenants' member menus. (`invitation-all` left 2026-12-23 behind `isEventAdminGuard`.)
+  'calevent-all',
   // `courses-all`: the treasurer's overview of every course (`/course/all/all/c-courses`, spec 1.132, controller
   // ruling of fix round 1). The route is the member-reachable course list on purpose — courses are
   // `allow read: if tenantRead()` — so `roleNeeded: treasurer` only decides who SEES the menu row. The yearly

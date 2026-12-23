@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import type { Route } from '@angular/router';
-import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadHandoffPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
+import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isEventAdminGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadHandoffPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
 import { loadVideoCallLinkPage } from '@okr/video-feature';
 import { loadMenuList } from '@okr/cms-menu-feature';
 import { loadAlbumPage, loadPageDispatcher, loadPageIntegrity, loadPageList, loadPublicAlbumPage, loadVideoPage } from '@okr/cms-page-feature';
@@ -733,7 +733,12 @@ const relationship: BlockRoutes = {
     {
       path: 'invitation',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-invitation-feature').then(m => m.InvitationList) }],
+      children: [
+        // 2.109: all invitations are the event admin's (menu row `invitation-all`); `my` and the per-event lists
+        // (listId = calevent key; an unknown one matches no event) stay open.
+        { path: 'all/:contextMenuName', canActivate: [isEventAdminGuard], data: { listId: 'all' }, loadComponent: () => import('@okr/relationship-invitation-feature').then(m => m.InvitationList) },
+        { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-invitation-feature').then(m => m.InvitationList) },
+      ],
     },
     {
       path: 'ownership',

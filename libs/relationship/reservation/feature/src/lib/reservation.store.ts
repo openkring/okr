@@ -10,7 +10,7 @@ import { AppStore, PersonSelectModal, PersonSelectResult, ResourceSelectModal } 
 import { confirm, exportCsv, getExportFileName, lazyService, navigateByUrl, showToast, notify } from '@okr/shared-util-angular';
 import { CalEventCollection, CalEventModel, CategoryListModel, OrgModel, PersonModel, PersonModelName, ReservationModel, ResourceCollection, ResourceModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { selectDate } from '@okr/shared-ui';
-import { buildExportTable, chipMatches, convertDateFormatToString, DateFormat, debugItemLoaded, debugListLoaded, findByKey, getAvatarInfo, getCategoryIcon, getSystemQuery, getYear, isPerson, isResource, isValidAt, nameMatches, chatBlockedAlertMessage, isChatBlockedError } from '@okr/shared-util-core';
+import { buildExportTable, chipMatches, convertDateFormatToString, DateFormat, debugItemLoaded, debugListLoaded, findByKey, getAvatarInfo, getCategoryIcon, getSystemQuery, getYear, hasRole, isPerson, isResource, isValidAt, nameMatches, chatBlockedAlertMessage, isChatBlockedError } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { ReservationService } from '@okr/relationship-reservation-data-access';
@@ -160,6 +160,10 @@ export const ReservationStore = signalStore(
           // Apply listId filter first
           let filtered = allReservations;
           const listId = state.listId();
+          // 2.109: the unfiltered list is the resource staff's (route `reservation/all` is guarded); refuse it here
+          // too, so no other path (the initial listId, `my` without a person) falls back to every reservation.
+          const user = state.appStore.currentUser();
+          if ((!listId || listId === 'all') && !(hasRole('privileged', user) || hasRole('resourceAdmin', user))) return [];
           
           if (listId && listId !== 'all') {
             const prefix = listId.substring(0,2);
@@ -213,6 +217,8 @@ export const ReservationStore = signalStore(
           if (currentUser && currentUser.personKey) {
             const id = 'p_' + currentUser.personKey;
             patchState(store, { listId: id });
+          } else {
+            patchState(store, { listId: 'p_' }); // no person: an empty reserver key matches no reservation (2.109)
           }
         } else {
           patchState(store, { listId });
