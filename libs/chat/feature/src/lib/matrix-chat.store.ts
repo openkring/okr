@@ -2,7 +2,7 @@ import { computed, effect, inject, Injectable, Injector, signal, untracked } fro
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { catchError, filter, firstValueFrom, from, map, of, startWith, switchMap, take, timeout, timer } from 'rxjs';
+import { combineLatest, catchError, filter, firstValueFrom, from, map, of, startWith, switchMap, take, timeout, timer } from 'rxjs';
 import { Visibility, type MatrixCall } from 'matrix-js-sdk';
 import { captureMessage } from '@sentry/angular';
 import { ActionSheetController, AlertController, ModalController, ToastController } from '@ionic/angular';
@@ -17,7 +17,7 @@ import { ActivityService } from '@okr/activity-data-access';
 import { GroupService } from '@okr/subject-group-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { ChatReminderService, isServiceAccount, MatrixChatService, MatrixPinsService, MatrixRoomPrefsService, MatrixJumpResult, MatrixPollData } from '@okr/chat-data-access';
-import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, withoutBlocked, withoutBlockedPreviews, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, chatSettingsPatch, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
+import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, serverNameOf, withoutBlocked, withoutBlockedPreviews, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, chatSettingsPatch, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
 
 import { ChatFileTransferCard, ChatSettingsModal, EmojiPickerModal, MessageEditModal } from '@okr/chat-ui';
 // Quick file transfer (spec 1.115 §4.5): the callable client and the pure open helper are light and
@@ -210,7 +210,10 @@ export const _MatrixChatStore = signalStore(
         const { currentRoomId, isMatrixInitialized } = params;
         if (!currentRoomId || !isMatrixInitialized) return of([]);
         console.log(`MatrixChatStore: Switching to messages for room ${currentRoomId}`);
-        return store.matrixService.getMessagesForRoom(currentRoomId);
+        // Filtered at the source, so threads, counts, pins and the banner never see a blocked sender.
+        return combineLatest([store.matrixService.getMessagesForRoom(currentRoomId), store.matrixService.blockedUserIds]).pipe(
+          map(([messages, blocked]) => messages && withoutBlocked(messages, blocked)),
+        );
       },
     }),
   })),
@@ -246,7 +249,7 @@ export const _MatrixChatStore = signalStore(
       // Matrix server_name used in user IDs (e.g. @user:bkchat.etke.host).
       homeServer: computed(() => serverNameOf(state.appStore.env.services.matrixHomeserver)),
       messages: computed(() =>
-        withoutBlocked(state.messagesResource.value() ?? [], state.blockedResource.value()).filter(
+        (state.messagesResource.value() ?? []).filter(
           m => m.relatesTo?.relationType !== 'm.thread'
         )
       ),
@@ -297,7 +300,7 @@ export const _MatrixChatStore = signalStore(
       threadMessages: computed(() => {
         const threadId = state.selectedThreadId();
         if (!threadId) return [];
-        return withoutBlocked(state.messagesResource.value() ?? [], state.blockedResource.value()).filter(m =>
+        return (state.messagesResource.value() ?? []).filter(m =>
           m.relatesTo?.relationType === 'm.thread' && m.relatesTo.eventId === threadId
         );
       }),
@@ -487,7 +490,7 @@ export const _MatrixChatStore = signalStore(
   withProps((store) => ({
     /** Sender and snippet of the banner pin when it is not in the loaded timeline. */
     pinPreviewResource: rxResource({
-      params: resourceParams(() => ({ roomId: store.currentRoomId() ?? '', eventId: store.currentPins()[0]?.eventId ?? '' })),
+      params: resourceParams(() => ({ roomId: store.currentRoomId() ?? '', eventId: store.currentPins()[0]?.eventId ?? '', blocked: store.blockedUserIds().size })),
       stream: ({ params }) => params.roomId && params.eventId
         ? from(store.matrixService.getEventPreview(params.roomId, params.eventId))
         : of(undefined),
@@ -1578,24 +1581,27 @@ export const _MatrixChatStore = signalStore(
       },
 
       /**
-       * The tenant's support room, asking for access when the user is not in it.
-       * C-7: identified by the immutable canonical alias, not the display name (see findSupportRoom);
-       * store.rooms(), not the raw account-wide list, so nothing lands in another tenant's room.
-       * A support group in `chatMode: 'ask'` gives the user their own room, resolved by the CF.
+       * The tenant's support room, joining it when needed. Always resolved by the server from the
+       * group key: a room found by its name could be anybody's, and reports are confidential.
+       * A support group in `chatMode: 'ask'` gives the user their own room.
        * Undefined for a tenant without a support group.
        */
       async findOrJoinSupportRoom(): Promise<string | undefined> {
-        const tenantId = store.appStore.tenantId();
-        const roomId = findSupportRoom(store.rooms(), tenantId)?.roomId;
-        if (roomId) return roomId;
-        return await this.requestGroupRoomAccess(`${tenantId}_support`)
-          .then(r => r.roomId)
-          .catch(() => undefined);
+        const groupId = `${store.appStore.tenantId()}_support`;
+        try {
+          const { roomId } = await store.matrixService.requestGroupRoomAccess(groupId);
+          if (!store.rooms().some(r => r.roomId === roomId)) store.matrixService.registerPendingRoom(roomId, groupId);
+          return roomId;
+        } catch (error) {
+          console.warn('MatrixChatStore.findOrJoinSupportRoom: no support room:', error);
+          return undefined;
+        }
       },
 
       /**
        * Block the sender of a message (App Store 1.2): their messages disappear at once, and the
-       * support channel is told. The notice is best effort — blocking never depends on it.
+       * support channel is told. The notice is best effort — blocking never depends on it — and is
+       * not sent to a channel the blocked person can read.
        */
       async blockSender(message: MatrixMessage): Promise<void> {
         const name = message.senderName || store.matrixService.getUserName(message.sender);
@@ -1613,7 +1619,7 @@ export const _MatrixChatStore = signalStore(
         const notice = fill(store.i18n.msg_block_notice(), { blocker: user ? `${user.firstName} ${user.lastName}` : '', name });
         try {
           const roomId = await this.findOrJoinSupportRoom();
-          if (roomId) await store.matrixService.sendMessage(roomId, `🚫 ${notice}\nhttps://matrix.to/#/${message.roomId}/${message.eventId}`);
+          if (roomId && !await store.matrixService.isJoinedMember(roomId, message.sender)) await store.matrixService.sendMessage(roomId, `🚫 ${notice}\nhttps://matrix.to/#/${message.roomId}/${message.eventId}`);
         } catch (error) {
           console.warn('MatrixChatStore.blockSender: support notice not sent:', error);
         }

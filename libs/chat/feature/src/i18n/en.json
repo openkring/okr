@@ -221,7 +221,7 @@
     },
     "block": {
       "header": "Block person",
-      "confirm": "Block {name}? You will no longer see their messages, and your administration is informed. You can unblock them in the chat details.",
+      "confirm": "Block {name}? You will no longer see their messages. You can unblock them in the chat details.",
       "conf": "The person is blocked.",
       "error": "That did not work. Please try again.",
       "notice": "{blocker} blocked {name}."

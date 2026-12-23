@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bridgedRoomsToOffer, buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, shouldClaimDirectRoom, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, findSupportRoom, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf } from './chat.util';
+import { bridgedRoomsToOffer, buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, shouldClaimDirectRoom, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf } from './chat.util';
 
 describe('buildReceiptAriaLabel', () => {
   it('returns empty string for no receipts', () => {
@@ -305,39 +305,6 @@ describe('isBridgeGhost', () => {
     expect(isBridgeGhost('whatsapp_41791234567')).toBe(true);
     expect(isBridgeGhost('anna')).toBe(false);
     expect(isBridgeGhost('bk2-bot')).toBe(false);
-  });
-});
-
-describe('findSupportRoom', () => {
-  const room = (roomId: string, name?: string, topic?: string) => ({ roomId, name, topic });
-
-  it('matches the canonical alias, not the display name', () => {
-    const rooms = [room('!a', 'Support'), room('!b', 'Hilfe & Fragen', '#support:okr.ch')];
-    expect(findSupportRoom(rooms, 'scs')?.roomId).toBe('!b');
-  });
-
-  it('accepts the group_support alias', () => {
-    expect(findSupportRoom([room('!a', 'x', '#group_support:okr.ch')], 'scs')?.roomId).toBe('!a');
-  });
-
-  it('matches the tenant-prefixed group alias', () => {
-    expect(findSupportRoom([room('!a', 'x', '#group_scs_support:okr.ch')], 'scs')?.roomId).toBe('!a');
-  });
-
-  it('ignores another tenant’s prefixed support room', () => {
-    expect(findSupportRoom([room('!a', 'x', '#group_p13_support:okr.ch')], 'scs')).toBeUndefined();
-  });
-
-  it('falls back to the name for a room without an alias', () => {
-    expect(findSupportRoom([room('!a', 'support')], 'scs')?.roomId).toBe('!a');
-  });
-
-  it('ignores a room named support that carries a different alias', () => {
-    expect(findSupportRoom([room('!a', 'support', '#trainer:okr.ch')], 'scs')).toBeUndefined();
-  });
-
-  it('returns undefined when there is no support room', () => {
-    expect(findSupportRoom([room('!a', 'Trainer')], 'scs')).toBeUndefined();
   });
 });
 

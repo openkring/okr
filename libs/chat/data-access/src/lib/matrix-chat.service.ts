@@ -617,6 +617,7 @@ export class MatrixChatService {
     }
     this.calls.setClient(null);  // resets call state
     this.roomList.clearTyping();
+    this.blocked$.next(new Set()); // the next account must not inherit this one's block list
     this.messages.clearTransient();
     if (this.client) {
       this.client.stopClient();
@@ -874,6 +875,12 @@ export class MatrixChatService {
     this.blocked$.next(ids);
   }
 
+  /** Asked from the server, so it also holds for a room that has not arrived via sync yet. */
+  public async isJoinedMember(roomId: string, userId: string): Promise<boolean> {
+    if (!this.client) throw new Error('Matrix client not initialized');
+    return userId in (await this.client.getJoinedRoomMembers(roomId)).joined;
+  }
+
   /** Name of any known user (also one who is no member of the open room). */
   public getUserName(userId: string): string {
     return resolveMatrixDisplayName(this.client?.getUser(userId)?.displayName, userId);
@@ -931,11 +938,11 @@ export class MatrixChatService {
     try {
       const local = client.getRoom(roomId)?.findEventById(eventId);
       if (local) {
-        if (local.isRedacted()) return undefined;
+        if (local.isRedacted() || this.blocked$.value.has(local.getSender() ?? '')) return undefined;
         return pinPreviewOf(local.getType(), local.getContent(), this.getMemberDisplayName(roomId, local.getSender() ?? ''));
       }
       const raw = await client.fetchRoomEvent(roomId, eventId);
-      if (raw.unsigned?.redacted_because) return undefined;
+      if (raw.unsigned?.redacted_because || this.blocked$.value.has(raw.sender ?? '')) return undefined;
       return pinPreviewOf(raw.type ?? '', raw.content as Record<string, unknown> | undefined, this.getMemberDisplayName(roomId, raw.sender ?? ''));
     } catch (error) {
       console.warn('MatrixChatService.getEventPreview: event not available:', error);

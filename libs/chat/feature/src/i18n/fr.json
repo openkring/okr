@@ -221,7 +221,7 @@
     },
     "block": {
       "header": "Bloquer la personne",
-      "confirm": "Bloquer {name} ? Tu ne verras plus ses messages, et ton administration est informée. Tu peux débloquer cette personne dans les détails du chat.",
+      "confirm": "Bloquer {name} ? Tu ne verras plus ses messages. Tu peux débloquer cette personne dans les détails du chat.",
       "conf": "La personne est bloquée.",
       "error": "Cela n’a pas fonctionné. Réessaie.",
       "notice": "{blocker} a bloqué {name}."
