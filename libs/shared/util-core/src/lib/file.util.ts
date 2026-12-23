@@ -1,4 +1,4 @@
-import mime from 'mime';
+import { extensionToMimeType, mimeTypeToExtension } from './mime-types';
 import { die } from './log.util';
 
 /*------------------------ file pathes -----------------------*/
@@ -182,7 +182,7 @@ export function fileSizeUnit(bytes = 0, precision = 2): string {
 }
 
 export function getMimeType(pathOrExtension: string): string {
-  return mime.getType(pathOrExtension) ?? '';
+  return extensionToMimeType(pathOrExtension) ?? '';
 }
 
 /**
@@ -240,7 +240,7 @@ export async function readFileIntoMemory(file: File): Promise<File> {
 }
 
 export function getExtensionFromMimeType(mimeType: string): string {
-  return mime.getExtension(mimeType) ?? '';
+  return mimeTypeToExtension(mimeType) ?? '';
 }
 
 export function isMimeTypeAccepted(mimeType: string, imagesOnly = false): boolean {
