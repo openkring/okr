@@ -255,6 +255,114 @@ describe('parseFeed — fields', () => {
   });
 });
 
+const VTIMEZONE_NEW_YORK = [
+  'BEGIN:VTIMEZONE',
+  'TZID:America/New_York',
+  'BEGIN:DAYLIGHT',
+  'TZOFFSETFROM:-0500',
+  'TZOFFSETTO:-0400',
+  'TZNAME:EDT',
+  'DTSTART:19700308T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
+  'END:DAYLIGHT',
+  'BEGIN:STANDARD',
+  'TZOFFSETFROM:-0400',
+  'TZOFFSETTO:-0500',
+  'TZNAME:EST',
+  'DTSTART:19701101T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
+  'END:STANDARD',
+  'END:VTIMEZONE',
+].join('\r\n');
+
+describe('parseFeed — real time zone conversion (fix round 1)', () => {
+  it('converts a New York time with its VTIMEZONE to Zurich wall clock', () => {
+    const ics = feed([VTIMEZONE_NEW_YORK, vevent(['UID:ny', 'DTSTART;TZID=America/New_York:20270115T120000', 'DTEND;TZID=America/New_York:20270115T130000'])]);
+    const { drafts } = parseFeed(ics, WINDOW, CAL);
+    expect(drafts[0].startTime).toBe('18:00');
+    expect(drafts[0].durationMinutes).toBe(60);
+  });
+
+  it('keeps UTC series occurrences as instants across the Zurich DST switch', () => {
+    const { drafts } = parseFeed(feed([vevent(['UID:utc', 'DTSTART:20271028T160000Z', 'RRULE:FREQ=WEEKLY;COUNT=2'])]), WINDOW, CAL);
+    expect(drafts.map(d => [d.startDate, d.startTime])).toEqual([
+      ['20271028', '18:00'],
+      ['20271104', '17:00'],
+    ]);
+  });
+});
+
+describe('parseFeed — expansion limits (fix round 1)', () => {
+  it('skips a rule no date can satisfy instead of hanging', () => {
+    const started = Date.now();
+    const result = parseFeed(feed([vevent(['UID:never', 'DTSTART:20270101T080000', 'RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30']), vevent(['UID:ok', 'DTSTART:20270115T180000'])]), WINDOW, CAL);
+    expect(result.skipped).toBe(1);
+    expect(result.drafts.map(d => d.externalUid)).toEqual(['ok']);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('skips a rule whose negative month day fits no month of BYMONTH', () => {
+    expect(parseFeed(feed([vevent(['UID:never', 'DTSTART:20270101T080000', 'RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=-31'])]), WINDOW, CAL).skipped).toBe(1);
+  });
+
+  it('still imports a leap-day rule', () => {
+    const { drafts, skipped } = parseFeed(feed([vevent(['UID:leap', 'DTSTART:20240229T080000', 'RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29'])]), WINDOW, CAL);
+    expect(skipped).toBe(0);
+    expect(drafts.map(d => d.startDate)).toEqual(['20280229']);
+  });
+
+  it.each(['SECONDLY', 'MINUTELY', 'HOURLY'])('skips FREQ=%s', freq => {
+    const started = Date.now();
+    const result = parseFeed(feed([vevent(['UID:fast', 'DTSTART:20270101T080000', `RRULE:FREQ=${freq}`])]), WINDOW, CAL);
+    expect(result.skipped).toBe(1);
+    expect(result.drafts).toHaveLength(0);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('imports a daily rule that started in 1970 with the default budget', () => {
+    const { drafts, truncated } = parseFeed(feed([vevent(['UID:old', 'DTSTART:19700101T080000', 'RRULE:FREQ=DAILY'])]), { from: '20270110', to: '20270112' }, CAL);
+    expect(truncated).toBe(false);
+    expect(drafts.map(d => d.startDate)).toEqual(['20270110', '20270111', '20270112']);
+  });
+
+  it('reports an exhausted iteration budget as truncated and stops all expansion', () => {
+    const ics = feed([
+      vevent(['UID:old', 'DTSTART:19700101T080000', 'RRULE:FREQ=DAILY']),
+      vevent(['UID:later', 'DTSTART:20270111T080000', 'RRULE:FREQ=DAILY;COUNT=2']),
+    ]);
+    const result = parseFeed(ics, { from: '20270110', to: '20270112' }, CAL, { maxIterations: 100 });
+    expect(result.truncated).toBe(true);
+    expect(result.drafts.some(d => d.externalUid.startsWith('old#'))).toBe(false);
+  });
+
+  it('reports an exceeded time budget as truncated', () => {
+    let clock = 0;
+    const now = (): number => (clock += 1000);
+    const result = parseFeed(feed([vevent(['UID:old', 'DTSTART:19700101T080000', 'RRULE:FREQ=DAILY'])]), { from: '20270110', to: '20270112' }, CAL, { maxMillis: 5000, now });
+    expect(result.truncated).toBe(true);
+  });
+
+  it('bounds a huge HTML description before converting it', () => {
+    const huge = '<p>' + 'x'.repeat(DESCRIPTION_LENGTH * 50) + '</p>';
+    const started = Date.now();
+    const d = single(['UID:a', 'DTSTART:20270115T180000', `DESCRIPTION:${huge}`]);
+    expect(d.description).toHaveLength(DESCRIPTION_LENGTH);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('converts HTML with entities, breaks and lists, and drops scripts', () => {
+    const d = single(['UID:a', 'DTSTART:20270115T180000', 'DESCRIPTION:<p>A &amp; B<br>C</p><ul><li>eins</li></ul><script>alert(1)</script>']);
+    expect(d.description).toBe('A & B\nC\n\n- eins');
+  });
+
+  it('does not degrade on long runs of blanks in HTML', () => {
+    const started = Date.now();
+    const d = single(['UID:a', 'DTSTART:20270115T180000', `DESCRIPTION:<p>a${' '.repeat(DESCRIPTION_LENGTH * 4)}b</p>`]);
+    expect(d.description.startsWith('a')).toBe(true);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
 describe('externalOkey', () => {
   it('is 20 base62 characters and depends on every part', () => {
     const k = externalOkey('cal1', 'uid', '');
