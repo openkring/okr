@@ -8,10 +8,10 @@ import type { FirebaseStorage } from 'firebase/storage';
  * Angular's error handler, so no ticket would ever be filed. The path is attached on purpose — it is
  * a derived rendering under the album prefix, not member content, and identifies the failed video.
  */
-export async function getStorageVideoUrl(getStorage: () => Promise<FirebaseStorage>, storagePath: string): Promise<string | undefined> {
+export async function getStorageVideoUrl(loadStorage: () => Promise<FirebaseStorage>, storagePath: string): Promise<string | undefined> {
   try {
     const { getDownloadURL, ref } = await import('firebase/storage');
-    return await getDownloadURL(ref(await getStorage(), storagePath));
+    return await getDownloadURL(ref(await loadStorage(), storagePath));
   } catch (ex) {
     captureException(ex, {
       tags: { albumVideo: 'download-url-failed' },
