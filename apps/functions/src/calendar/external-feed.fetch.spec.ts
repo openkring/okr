@@ -35,11 +35,11 @@ async function codeOfAsync(p: Promise<unknown>): Promise<FeedError | string> {
 
 /** Fake deps: hosts → addresses; urls → response factories. Records every request. */
 function fakeDeps(dns: Record<string, string[]>, routes: Record<string, () => Response>) {
-  const calls: { url: string; address: string }[] = [];
+  const calls: { url: string; addresses: string[] }[] = [];
   const deps: FetchDeps = {
     lookup: async (host) => dns[host] ?? [],
-    request: async (url, address) => {
-      calls.push({ url, address });
+    request: async (url, addresses) => {
+      calls.push({ url, addresses });
       const route = routes[url];
       if (!route) throw new Error('no route');
       return route();
@@ -144,13 +144,33 @@ describe('isPublicAddress', () => {
 
 describe('pinnedLookup', () => {
   it('always answers with the validated address, in both callback forms', () => {
-    const lookup = pinnedLookup('8.8.8.8');
+    const lookup = pinnedLookup(['8.8.8.8']);
     const single = vi.fn();
     lookup('evil.example', {}, single);
     expect(single).toHaveBeenCalledWith(null, '8.8.8.8', 4);
     const all = vi.fn();
     lookup('evil.example', { all: true }, all);
     expect(all).toHaveBeenCalledWith(null, [{ address: '8.8.8.8', family: 4 }]);
+  });
+
+  it('keeps every validated address for Happy Eyeballs and prefers IPv4 in the single form', () => {
+    const lookup = pinnedLookup(['2a00:1450::1', '8.8.8.8', '2a00:1450::2']);
+    const all = vi.fn();
+    lookup('feed.example', { all: true }, all);
+    expect(all).toHaveBeenCalledWith(null, [
+      { address: '2a00:1450::1', family: 6 },
+      { address: '8.8.8.8', family: 4 },
+      { address: '2a00:1450::2', family: 6 },
+    ]);
+    const single = vi.fn();
+    lookup('feed.example', {}, single);
+    expect(single).toHaveBeenCalledWith(null, '8.8.8.8', 4);
+  });
+
+  it('answers the single form with the first address when there is no IPv4', () => {
+    const single = vi.fn();
+    pinnedLookup(['2a00:1450::1', '2a00:1450::2'])('feed.example', {}, single);
+    expect(single).toHaveBeenCalledWith(null, '2a00:1450::1', 6);
   });
 });
 
@@ -169,7 +189,19 @@ describe('fetchFeed', () => {
   it('returns the body and connects to the validated address', async () => {
     const { deps, calls } = fakeDeps({ 'a.ch': ['8.8.8.8'] }, { 'https://a.ch/x.ics': () => new Response(ICS) });
     await expect(fetchFeed('webcal://a.ch/x.ics', deps)).resolves.toBe(ICS);
-    expect(calls).toEqual([{ url: 'https://a.ch/x.ics', address: '8.8.8.8' }]);
+    expect(calls).toEqual([{ url: 'https://a.ch/x.ics', addresses: ['8.8.8.8'] }]);
+  });
+
+  it('hands every validated address of a dual-stack host to the transport', async () => {
+    const { deps, calls } = fakeDeps({ 'a.ch': ['2a00:1450::1', '8.8.8.8'] }, { 'https://a.ch/x.ics': () => new Response(ICS) });
+    await expect(fetchFeed('https://a.ch/x.ics', deps)).resolves.toBe(ICS);
+    expect(calls).toEqual([{ url: 'https://a.ch/x.ics', addresses: ['2a00:1450::1', '8.8.8.8'] }]);
+  });
+
+  it('passes a public literal ip host as the only address', async () => {
+    const { deps, calls } = fakeDeps({}, { 'https://8.8.8.8/x.ics': () => new Response(ICS) });
+    await expect(fetchFeed('https://8.8.8.8/x.ics', deps)).resolves.toBe(ICS);
+    expect(calls).toEqual([{ url: 'https://8.8.8.8/x.ics', addresses: ['8.8.8.8'] }]);
   });
 
   it('rejects a private DNS answer as blocked-address without requesting', async () => {
@@ -306,7 +338,7 @@ describe('fetchFeed', () => {
     let signal: AbortSignal | undefined;
     const deps: FetchDeps = {
       lookup: async () => ['8.8.8.8'],
-      request: (_url, _address, s) => {
+      request: (_url, _addresses, s) => {
         signal = s;
         return new Promise<Response>(() => undefined);
       },

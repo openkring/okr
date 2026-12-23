@@ -4,7 +4,7 @@
  * The address comes from a user, so this is an SSRF surface:
  * - only `https://` on port 443 (`webcal://` is rewritten), no credentials in the URL;
  * - every DNS answer of the host must be a public address, and the TLS connection goes to exactly the address
- *   that was checked (`pinnedLookup`) — a second resolution by the HTTP client could otherwise be answered
+ *   that were checked (`pinnedLookup`) — a second resolution by the HTTP client could otherwise be answered
  *   differently (DNS rebinding);
  * - redirects are followed by hand (max 3), each hop re-normalised and re-checked;
  * - the body is counted while streaming and the request aborted above 5 MB; one 20 s budget covers DNS,
@@ -47,10 +47,11 @@ export interface FetchDeps {
   /** All addresses the host resolves to (v4 and v6). */
   lookup(host: string): Promise<string[]>;
   /**
-   * GET `url`, connecting to `address` (already checked) while keeping the URL's hostname for SNI and Host.
-   * Must not follow redirects and must stop when `signal` aborts. The body is the decoded (decompressed) body.
+   * GET `url`, connecting only to one of `addresses` (all already checked; the full list so Happy Eyeballs can
+   * fall back from IPv6 to IPv4) while keeping the URL's hostname for SNI and Host. Must not follow redirects
+   * and must stop when `signal` aborts. The body is the decoded (decompressed) body.
    */
-  request(url: string, address: string, signal: AbortSignal): Promise<Response>;
+  request(url: string, addresses: string[], signal: AbortSignal): Promise<Response>;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -179,12 +180,18 @@ export function isPublicAddress(ip: string): boolean {
 // Default transport (node:https, connection pinned to the checked address)
 // ---------------------------------------------------------------------------------------------------------
 
-/** A `lookup` for `https.request` that answers every resolution with the already-checked address. */
-export function pinnedLookup(address: string): LookupFunction {
-  const family = isIP(address);
+/**
+ * A `lookup` for `https.request` that answers every resolution with the already-checked addresses only.
+ * The `all: true` form (Node's autoSelectFamily / Happy Eyeballs) gets the whole list, so a host whose first
+ * answer is IPv6 still connects over IPv4 where the egress has no IPv6 route; the single form gets the first
+ * IPv4 address, else the first address.
+ */
+export function pinnedLookup(addresses: readonly string[]): LookupFunction {
+  const entries = addresses.map((address) => ({ address, family: isIP(address) }));
+  const preferred = entries.find((e) => e.family === 4) ?? entries[0];
   return ((_host: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
-    if (options?.all) callback(null, [{ address, family }]);
-    else callback(null, address, family);
+    if (options?.all) callback(null, entries.map((e) => ({ ...e })));
+    else callback(null, preferred.address, preferred.family);
   }) as unknown as LookupFunction;
 }
 
@@ -204,14 +211,14 @@ function decodedBody(res: IncomingMessage): { stream: Readable; encoded: boolean
   return { stream: pipeline(res, decoder, () => undefined), encoded: true };
 }
 
-function nodeRequest(url: string, address: string, signal: AbortSignal): Promise<Response> {
+function nodeRequest(url: string, addresses: string[], signal: AbortSignal): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     const req = httpsRequest(
       url,
       {
         method: 'GET',
         headers: { ...FEED_REQUEST_HEADERS },
-        lookup: pinnedLookup(address),
+        lookup: pinnedLookup(addresses),
         agent: false, // no pooled socket from an earlier resolution
         signal,
       },
@@ -273,14 +280,14 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** The one address to connect to; every answer must be public. */
-async function resolvePublic(url: string, deps: FetchDeps, signal: AbortSignal): Promise<string> {
+/** The addresses the connection may use; every answer must be public. */
+async function resolvePublic(url: string, deps: FetchDeps, signal: AbortSignal): Promise<string[]> {
   const host = hostAddress(new URL(url).hostname);
-  if (isIP(host)) return host; // literal, already checked by normalizeFeedUrl
+  if (isIP(host)) return [host]; // literal, already checked by normalizeFeedUrl
   const addresses = await raceAbort(deps.lookup(host), signal);
   if (addresses.length === 0) throw new FeedFetchError('http-error');
   if (!addresses.every(isPublicAddress)) throw new FeedFetchError('blocked-address');
-  return addresses[0];
+  return addresses;
 }
 
 function cancelBody(res: Response): void {
@@ -328,8 +335,8 @@ export async function fetchFeed(url: string, deps: FetchDeps = DEFAULT_DEPS): Pr
   try {
     let current = normalizeFeedUrl(url);
     for (let hop = 0; ; hop++) {
-      const address = await resolvePublic(current, deps, signal);
-      const res = await raceAbort(deps.request(current, address, signal), signal);
+      const addresses = await resolvePublic(current, deps, signal);
+      const res = await raceAbort(deps.request(current, addresses, signal), signal);
       if (isRedirect(res.status)) {
         cancelBody(res);
         const location = res.headers.get('location');
