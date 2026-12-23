@@ -1,8 +1,11 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { initializeAuth, ensureAppCheckFor } = vi.hoisted(() => ({ initializeAuth: vi.fn(), ensureAppCheckFor: vi.fn() }));
+const { initializeAuth, ensureAppCheckFor, captureMessage } = vi.hoisted(() => ({
+  initializeAuth: vi.fn(), ensureAppCheckFor: vi.fn(), captureMessage: vi.fn(),
+}));
 
+vi.mock('@sentry/angular', () => ({ captureMessage }));
 vi.mock('firebase/app', () => ({ getApps: () => [], initializeApp: (_: unknown, name: string) => ({ name }) }));
 vi.mock('firebase/auth', () => ({ initializeAuth, getAuth: vi.fn(), signOut: vi.fn() }));
 vi.mock('firebase/functions', () => ({ getFunctions: vi.fn(), httpsCallable: vi.fn() }));
@@ -25,6 +28,21 @@ describe('PortalDeviceService: opening the login of another tenant', () => {
   beforeEach(() => {
     initializeAuth.mockReset().mockReturnValue(signedInAuth);
     ensureAppCheckFor.mockReset().mockResolvedValue(undefined);
+    captureMessage.mockReset();
+  });
+
+  it('reports which logins are stored and whether the other one was restored', async () => {
+    vi.stubGlobal('localStorage', {
+      length: 2, key: (i: number) => ['firebase:authUser:k:sc7', 'okr.other'][i] ?? null, getItem: () => null,
+    });
+
+    await createService().hasSession('sc7');
+    await Promise.resolve();
+
+    expect(captureMessage).toHaveBeenCalledWith('portal saved login', expect.objectContaining({
+      extra: expect.objectContaining({ tenantId: 'sc7', check: 'ok', signedIn: true, storedBefore: ['sc7'] }),
+    }));
+    vi.unstubAllGlobals();
   });
 
   it('attests the tenant app with App Check before Auth restores the login', async () => {

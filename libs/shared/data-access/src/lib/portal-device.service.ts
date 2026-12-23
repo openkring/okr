@@ -1,4 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { captureMessage } from '@sentry/angular';
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth, initializeAuth, signOut } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -25,6 +26,23 @@ function deviceStorage(): Storage | undefined {
     return globalThis.localStorage ?? undefined;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The tenants with a stored login on this device: the app names in Auth's localStorage keys
+ * (`firebase:authUser:<apiKey>:<appName>`). Names only, never a value. Never throws.
+ */
+function storedLoginApps(): string[] {
+  try {
+    const storage = deviceStorage();
+    if (!storage) return [];
+    return Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? '')
+      .filter((key) => key.startsWith('firebase:authUser:'))
+      .map((key) => key.slice(key.lastIndexOf(':') + 1))
+      .sort();
+  } catch {
+    return [];
   }
 }
 
@@ -161,12 +179,40 @@ export class PortalDeviceService {
 
   private async openAuth(tenantId: string): Promise<Auth> {
     const app: FirebaseApp = getApps().find((a) => a.name === tenantId) ?? initializeApp(this.env.firebase, tenantId);
-    await ensureAppCheckFor(app, this.env);
+    const storedBefore = storedLoginApps();
+    const started = Date.now();
     try {
-      return initializeAuth(app, { persistence: authPersistence() });
-    } catch {
-      return getAuth(app); // already initialised in this start
+      await ensureAppCheckFor(app, this.env);
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? (err as Error)?.message ?? 'unknown';
+      this.report(tenantId, { check: String(code), storedBefore, ms: Date.now() - started });
+      throw err;
     }
+    let auth: Auth;
+    try {
+      auth = initializeAuth(app, { persistence: authPersistence() });
+    } catch {
+      auth = getAuth(app); // already initialised in this start
+    }
+    void auth.authStateReady()
+      .then(() => this.report(tenantId, {
+        check: 'ok', signedIn: !!auth.currentUser, storedBefore, storedAfter: storedLoginApps(), ms: Date.now() - started,
+      }))
+      .catch(() => undefined);
+    return auth;
+  }
+
+  /**
+   * TEMPORARY (1.179 device test, 2026-12-23): the saved login of another tenant is not found on the
+   * device although build 11 attests it first. One report per opened tenant tells whether App Check
+   * fails, the login is not stored, or Auth drops it. Remove once the cause is known.
+   * Keys avoid «auth» and «token»: Sentry filters such extras.
+   */
+  private report(tenantId: string, extra: Record<string, unknown>): void {
+    captureMessage('portal saved login', {
+      level: 'info',
+      extra: { tenantId, openTenant: this.env.tenantId, localOnly: authPersistence().length === 1, ...extra },
+    });
   }
 
   private async idTokenOf(auth: Auth): Promise<string | undefined> {
