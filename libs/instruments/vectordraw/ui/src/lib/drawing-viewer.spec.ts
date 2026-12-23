@@ -1,7 +1,14 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+const holder = vi.hoisted(() => ({ native: false }));
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => holder.native, convertFileSrc: (uri: string) => `capacitor://localhost/_capacitor_file_${uri.slice(7)}` },
+}));
+vi.mock('@okr/content-document-data-access', () => ({ OfflineFolderService: class OfflineFolderService {} }));
+
+import { OfflineFolderService } from '@okr/content-document-data-access';
 import { ENV } from '@okr/shared-config';
 
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from './drawing-ui-i18n';
@@ -9,15 +16,26 @@ import { DrawingViewer } from './drawing-viewer';
 
 const i18n = Object.fromEntries(Object.keys(DRAWING_UI_I18N_KEYS).map((k) => [k, signal(k)])) as unknown as DrawingUiI18n;
 
-function setup(canEdit: boolean) {
+/** A pinned folder holds the version `v1` (spec 1.239 §12). */
+const offlineFolders = {
+  enabled: signal(true),
+  entry: (docKey: string) => (docKey === 'v1' ? { storedAt: '2026-12-23' } : undefined),
+  localUri: async (docKey: string, format?: string) => (docKey === 'v1' && format === 'svg' ? 'file:///lib/offline/files/v1.svg' : undefined),
+};
+
+function setup(canEdit: boolean, documentKey?: string) {
   TestBed.configureTestingModule({
     imports: [DrawingViewer],
-    providers: [{ provide: ENV, useValue: { services: { imgixBaseUrl: 'https://img.example.com' } } }],
+    providers: [
+      { provide: ENV, useValue: { services: { imgixBaseUrl: 'https://img.example.com' } } },
+      { provide: OfflineFolderService, useValue: offlineFolders },
+    ],
   });
   const fixture = TestBed.createComponent(DrawingViewer);
   // Vitest runs without the Angular compiler transform, so signal inputs are not registered: replace them before the first render
   Object.assign(fixture.componentInstance, {
     svgUrl: signal('https://img.example.com/tenant/scs/document/a.svg'),
+    documentKey: signal(documentKey),
     canEdit: signal(canEdit),
     i18n: signal(i18n),
   });
@@ -27,8 +45,19 @@ function setup(canEdit: boolean) {
   return { fixture, el: fixture.nativeElement as HTMLElement, edits: () => edits };
 }
 
+async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await new Promise(r => setTimeout(r, 0));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+}
+
 describe('DrawingViewer', () => {
-  beforeEach(() => TestBed.resetTestingModule());
+  beforeEach(() => {
+    holder.native = false;
+    TestBed.resetTestingModule();
+  });
 
   it('renders the SVG rendition as an image', () => {
     const { el } = setup(false);
@@ -50,5 +79,26 @@ describe('DrawingViewer', () => {
     expect(button).not.toBeNull();
     button?.click();
     expect(edits()).toBe(1);
+  });
+
+  it('shows the offline copy of a pinned version in the native app, the online SVG as its fallback', async () => {
+    holder.native = true;
+    const { el, fixture } = setup(false, 'v1');
+    await settle(fixture);
+    const img = el.querySelector('img');
+    expect(img?.getAttribute('src')).toBe('capacitor://localhost/_capacitor_file_/lib/offline/files/v1.svg');
+  });
+
+  it('shows the online SVG for a version without offline copy, and on the web', async () => {
+    holder.native = true;
+    const native = setup(false, 'v2');
+    await settle(native.fixture);
+    expect(native.el.querySelector('img')?.getAttribute('src')).toBe('https://img.example.com/tenant/scs/document/a.svg');
+
+    TestBed.resetTestingModule();
+    holder.native = false;
+    const web = setup(false, 'v1');
+    await settle(web.fixture);
+    expect(web.el.querySelector('img')?.getAttribute('src')).toBe('https://img.example.com/tenant/scs/document/a.svg');
   });
 });

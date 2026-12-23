@@ -18,6 +18,8 @@
     "@angular/core": "*",
     "@ionic/angular": "*",
     "fabric": "7.4.0",
-    "@okr/shared-config": "*"
+    "@okr/shared-config": "*",
+    "@okr/content-document-data-access": "*",
+    "@capacitor/core": "*"
   }
 }

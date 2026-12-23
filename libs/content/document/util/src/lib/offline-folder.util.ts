@@ -1,7 +1,7 @@
 import { DocumentModel } from '@okr/shared-models';
 
 import {
-  OfflineDocumentModel, OfflineIndex, OfflineQuotaVerdict, OfflineTarget,
+  OfflineDocumentEntry, OfflineDocumentModel, OfflineExtraFile, OfflineFormat, OfflineIndex, OfflineQuotaVerdict, OfflineTarget,
 } from './offline-folder.model';
 import { hasRendering, resolveRendering } from './rendering.util';
 
@@ -20,6 +20,11 @@ export const OFFLINE_MIN_FREE_BYTES = 1024 * 1024 * 1024;
 export const OFFLINE_INDEX_VERSION = 1;
 /** The only shape a stored file name may have: `files/<docKey>[.<ext>]`. */
 export const OFFLINE_FILE_PATTERN = /^files\/[A-Za-z0-9_-]+(\.[a-z0-9]{1,10})?$/;
+/**
+ * `DocumentModel.type` of a drawing version (spec 1.239). Kept equal to `DRAWING_DOCUMENT_TYPE` in
+ * `@okr/instruments-vectordraw-data-access`, which this util lib must not import.
+ */
+export const OFFLINE_DRAWING_TYPE = 'drawing';
 
 /** Whether the offline feature is offered: native build of one of the three apps. */
 export function isOfflineFolderApp(isNative: boolean, appId: string | undefined): boolean {
@@ -34,26 +39,57 @@ function extensionOf(path: string): string {
 
 /**
  * What to store for a document: the original for pdf and images, else the pdf rendering, else the
- * original. undefined = not stored (no file, or a video).
+ * original. A drawing (spec 1.239 §12) stores its SVG rendering — what a viewer shows, its pictures
+ * inline — plus its native file as an extra file. undefined = not stored (no file, or a video).
  */
 export function offlineTarget(doc: DocumentModel): OfflineTarget | undefined {
   const mime = doc.mimeType ?? '';
   if (!doc.fullPath || mime.startsWith('video/')) return undefined;
+  const drawingSvg = doc.type === OFFLINE_DRAWING_TYPE
+    ? (doc.renderings ?? []).find(r => r.format === 'svg' && r.mimeType === 'image/svg+xml' && !!r.fullPath)
+    : undefined;
+  const base = (path: string): string => doc.hash || `${path}|${doc.dateOfDocLastUpdate}`;
+  if (drawingSvg) {
+    return {
+      docKey: doc.okey,
+      format: 'svg',
+      path: drawingSvg.fullPath,
+      ext: extensionOf(drawingSvg.fullPath),
+      bytes: drawingSvg.size ?? 0,
+      hash: `${base(drawingSvg.fullPath)}#svg+orig`,
+      extra: [{ format: '', path: doc.fullPath, ext: extensionOf(doc.fullPath), bytes: doc.size ?? 0 }],
+    };
+  }
   const original = mime === 'application/pdf' || mime.startsWith('image/');
   const format: '' | 'pdf' = !original && hasRendering(doc, 'pdf') ? 'pdf' : '';
   const path = resolveRendering(doc, format);
   const bytes = format
     ? (doc.renderings ?? []).find(r => r.format === format)?.size ?? 0
     : doc.size ?? 0;
-  const base = doc.hash || `${path}|${doc.dateOfDocLastUpdate}`;
   return {
     docKey: doc.okey,
     format,
     path,
     ext: extensionOf(path),
     bytes,
-    hash: `${base}#${format || 'orig'}`,
+    hash: `${base(path)}#${format || 'orig'}`,
   };
+}
+
+/** The bytes of all files of a target (main file plus extra files). */
+export function offlineTargetBytes(target: OfflineTarget): number {
+  return target.bytes + (target.extra ?? []).reduce((sum, e) => sum + e.bytes, 0);
+}
+
+/** Every file name an index entry stores (main file first). */
+export function offlineEntryFiles(entry: OfflineDocumentEntry): string[] {
+  return [entry.file, ...(entry.extraFiles ?? []).map(e => e.file)];
+}
+
+/** The stored file of a document in the given format (main or extra file); undefined = not stored in it. */
+export function offlineEntryFile(entry: OfflineDocumentEntry, format: OfflineFormat): string | undefined {
+  if (entry.storedFormat === format) return entry.file;
+  return (entry.extraFiles ?? []).find(e => e.format === format)?.file;
 }
 
 export function estimateOfflineSize(docs: DocumentModel[]): { files: number; bytes: number; skipped: number } {
@@ -64,7 +100,7 @@ export function estimateOfflineSize(docs: DocumentModel[]): { files: number; byt
     const t = offlineTarget(d);
     if (!t) { skipped++; continue; }
     files++;
-    bytes += t.bytes;
+    bytes += offlineTargetBytes(t);
   }
   return { files, bytes, skipped };
 }
@@ -89,11 +125,21 @@ export function parseOfflineIndex(json: string | undefined): OfflineIndex {
       allowMobileData: raw.allowMobileData === true,
       folders: raw.folders ?? {},
       documents: Object.fromEntries(Object.entries(raw.documents ?? {})
-        .filter(([, e]) => typeof e?.file === 'string' && OFFLINE_FILE_PATTERN.test(e.file))),
+        .filter(([, e]) => typeof e?.file === 'string' && OFFLINE_FILE_PATTERN.test(e.file))
+        .map(([k, e]) => [k, withSafeExtraFiles(e)])),
     };
   } catch {
     return emptyOfflineIndex();
   }
+}
+
+/** Drops extra files whose name does not have the stored-file shape (a hand-edited or corrupt index). */
+function withSafeExtraFiles(entry: OfflineDocumentEntry): OfflineDocumentEntry {
+  if (entry.extraFiles === undefined) return entry;
+  const extraFiles: OfflineExtraFile[] = Array.isArray(entry.extraFiles)
+    ? entry.extraFiles.filter(e => typeof e?.file === 'string' && OFFLINE_FILE_PATTERN.test(e.file))
+    : [];
+  return { ...entry, extraFiles };
 }
 
 export function serializeOfflineIndex(index: OfflineIndex): string {

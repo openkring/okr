@@ -520,5 +520,67 @@ describe('OfflineFolderService', () => {
       await svc.pin('f');
       expect(fake.urls).toEqual(['https://storage/tenant/scs/document/a.pdf']);
     });
+
+    describe('drawings (spec 1.239 §12)', () => {
+      const base = 'tenant/scs/document/dr1-2026-12-22T10-00-00-000Z';
+      const drawing = (okey: string): DocumentModel => doc(okey, ['f'], {
+        type: 'drawing',
+        fullPath: `${base}.okrdraw.json`,
+        url: `https://files/${okey}.json`,
+        mimeType: 'application/json',
+        size: 300,
+        renderings: [
+          { format: 'svg', fullPath: `${base}.svg`, mimeType: 'image/svg+xml', size: 500, generator: 'okr-drawing' },
+          { format: 'png', fullPath: `${base}.png`, mimeType: 'image/png', size: 900, generator: 'okr-drawing' },
+        ],
+      });
+
+      beforeEach(() => {
+        firestore.answer({ items: [drawing('v1')], fromCache: false }, { items: [folder('f')], fromCache: false });
+      });
+
+      it('pinning a folder with a drawing document caches its image/svg+xml rendering and its JSON', async () => {
+        await svc.pin('f');
+        expect(fake.urls.sort()).toEqual([`https://storage/${base}.okrdraw.json`, `https://storage/${base}.svg`]);
+        expect(fake.files.has('offline/scs/u1/files/v1.svg')).toBe(true);
+        expect(fake.files.has('offline/scs/u1/files/v1-orig.json')).toBe(true);
+        expect(svc.entry('v1')?.storedFormat).toBe('svg');
+        expect(await svc.localUri('v1', 'svg')).toBe('file:///offline/scs/u1/files/v1.svg');
+        expect(await svc.localUri('v1', '')).toBe('file:///offline/scs/u1/files/v1-orig.json');
+        expect(await svc.localUri('v1', 'pdf')).toBeUndefined();
+      });
+
+      it('counts both files in the size estimate', async () => {
+        expect((await svc.estimate('f')).bytes).toBe(800);
+      });
+
+      it('removes both files on unpin', async () => {
+        await svc.pin('f');
+        await svc.unpin('f');
+        expect(fake.files.has('offline/scs/u1/files/v1.svg')).toBe(false);
+        expect(fake.files.has('offline/scs/u1/files/v1-orig.json')).toBe(false);
+      });
+
+      it('replaces the copy when a new version takes the old one\'s place, and keeps the files on the next sync', async () => {
+        await svc.pin('f');
+        firestore.answer({ items: [drawing('v2')], fromCache: false }, { items: [folder('f')], fromCache: false });
+        await svc.syncAll();
+        expect(svc.entry('v1')).toBeUndefined();
+        expect(fake.files.has('offline/scs/u1/files/v1.svg')).toBe(false);
+        expect(fake.files.has('offline/scs/u1/files/v1-orig.json')).toBe(false);
+        expect(fake.files.has('offline/scs/u1/files/v2.svg')).toBe(true);
+        expect(fake.files.has('offline/scs/u1/files/v2-orig.json')).toBe(true);
+        const downloads = fake.downloads;
+        await svc.syncAll();
+        expect(fake.downloads).toBe(downloads);
+        expect(fake.files.has('offline/scs/u1/files/v2-orig.json')).toBe(true);
+      });
+
+      it('stores nothing when one of the two files fails', async () => {
+        fake.failDownloadOf = 'dr1-2026-12-22T10-00-00-000Z.okrdraw';
+        await svc.pin('f');
+        expect(svc.entry('v1')).toBeUndefined();
+      });
+    });
   });
 });

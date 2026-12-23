@@ -1,11 +1,13 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { FirebaseStorage, getDownloadURL, ref } from 'firebase/storage';
 import { of } from 'rxjs';
 
+import { OfflineFolderService } from '@okr/content-document-data-access';
 import { FILE_SOURCE_PICKER, STORAGE } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
@@ -113,6 +115,8 @@ export const DrawingStore = signalStore(
     /** the one way to pick a file (images skill); optional: an app without it offers no import */
     filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
     importHandoff: inject(DrawingImportHandoff),
+    /** the pinned offline folders (spec 1.237): native apps only */
+    offlineFolders: Capacitor.isNativePlatform() ? inject(OfflineFolderService) : undefined,
     /** the editor's canvas, the save queue and its length — not state: never rendered, never compared */
     session: { canvas: undefined as DrawingCanvasPort | undefined, queue: Promise.resolve(true), pending: 0 },
   })),
@@ -165,6 +169,26 @@ export const DrawingStore = signalStore(
     /** A fetchable URL of a stored file (the rules check the caller's tenant). */
     async function storageUrl(fullPath: string): Promise<string> {
       return await getDownloadURL(ref(store.storage, fullPath));
+    }
+
+    /**
+     * A version from a folder pinned offline (spec 1.239 §12, native apps only): its stored document fields and its
+     * native file. undefined when it is not stored (or not readable).
+     */
+    async function loadOfflineCopy(documentKey: string): Promise<{ content: DrawingDocument; version: DocumentModel } | undefined> {
+      const offlineFolders = store.offlineFolders;
+      if (!offlineFolders?.enabled()) return undefined;
+      try {
+        const entry = offlineFolders.entry(documentKey);
+        const uri = entry ? await offlineFolders.localUri(documentKey, '') : undefined;
+        if (!entry || !uri) return undefined;
+        const response = await fetch(Capacitor.convertFileSrc(uri));
+        if (!response.ok) return undefined;
+        return { content: migrateDrawingDocument(await response.json()), version: entry.model as DocumentModel };
+      } catch (ex) {
+        console.warn(`DrawingStore: offline copy of ${documentKey} not readable:`, ex);
+        return undefined;
+      }
     }
 
     /**
@@ -660,9 +684,15 @@ export const DrawingStore = signalStore(
             content = createEmptyDrawingDocument(drawing.width ?? 1600, drawing.height ?? 900);
           }
         } catch (ex) {
-          console.error(`DrawingStore.loadCurrent(${drawing.okey}):`, ex);
-          patchState(store, { loadError: true, currentVersion });
-          return;
+          // offline: the copy of a pinned drawings folder, if there is one (§12)
+          const copy = drawing.documentKey ? await loadOfflineCopy(drawing.documentKey) : undefined;
+          if (!copy) {
+            console.error(`DrawingStore.loadCurrent(${drawing.okey}):`, ex);
+            patchState(store, { loadError: true, currentVersion });
+            return;
+          }
+          content = copy.content;
+          currentVersion = currentVersion ?? copy.version;
         }
         const payload = drawingPayload(content);
         patchState(store, { current: content, currentVersion, savedPayload: payload, unsavedSince: undefined });
@@ -675,6 +705,13 @@ export const DrawingStore = signalStore(
         } else {
           await clearDraft(drawing.okey);
         }
+      },
+
+      /** Loads the current version again after a failed load (e.g. opened offline without a stored copy, now online). */
+      async retryLoad(): Promise<void> {
+        if (!store.loadError()) return;
+        patchState(store, { loadedKey: '', loadError: false });
+        await this.loadCurrent();
       },
 
       /** A (debounced) change from the canvas: keep it, autosave the draft, write a version when due. */

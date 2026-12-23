@@ -403,6 +403,7 @@ describe('whiteboardDrawingView', () => {
     const view = whiteboardDrawingView(drawing(), true, { ...base, boardEditable: false, currentUser: user(member) });
     expect(view.state).toBe('ready');
     expect(view.svgUrl).toBe(`https://img.test/${drawingSvgPath(TENANT, 'd1', '2026-12-22T10:00:00Z')}`);
+    expect(view.documentKey).toBe(drawing().documentKey);
     expect(view.canEdit).toBe(false);
   });
 

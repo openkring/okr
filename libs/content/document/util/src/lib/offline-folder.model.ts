@@ -4,10 +4,21 @@ import { DocumentModel } from '@okr/shared-models';
 export type OfflineDocumentModel = Pick<DocumentModel, 'okey' | 'title' | 'description' | 'fullPath' | 'url'
   | 'mimeType' | 'size' | 'folderKeys' | 'renderings' | 'dateOfDocLastUpdate' | 'hash' | 'type' | 'tags' | 'source' | 'index'>;
 
+/** Which file of a document is stored: '' = the original, else the rendering of that format. */
+export type OfflineFormat = '' | 'pdf' | 'svg';
+
+/** A further file stored with a document, next to its main file (a drawing's native file, spec 1.239 §12). */
+export interface OfflineExtraFile {
+  format: OfflineFormat;
+  file: string;               // file name within the offline area
+}
+
 export interface OfflineDocumentEntry {
   model: OfflineDocumentModel;
-  storedFormat: '' | 'pdf';   // '' = the original file, 'pdf' = its pdf rendering
+  storedFormat: OfflineFormat; // what `file` holds: '' = the original file, 'pdf' / 'svg' = that rendering
   file: string;               // file name within the offline area
+  /** further files of the document (absent for most documents and in older indexes) */
+  extraFiles?: OfflineExtraFile[];
   bytes: number;
   hash: string;
   storedAt: string;
@@ -36,14 +47,24 @@ export interface OfflineIndex {
   documents: Record<string, OfflineDocumentEntry>;
 }
 
-/** What to download for one document. */
-export interface OfflineTarget {
-  docKey: string;
-  format: '' | 'pdf';
+/** One further file to download with a document (see {@link OfflineExtraFile}). */
+export interface OfflineExtraTarget {
+  format: OfflineFormat;
   path: string;   // storage path
   ext: string;
   bytes: number;
+}
+
+/** What to download for one document. */
+export interface OfflineTarget {
+  docKey: string;
+  format: OfflineFormat;
+  path: string;   // storage path
+  ext: string;
+  bytes: number;  // of the main file; extra files carry their own
   hash: string;
+  /** further files stored with the main file; the document counts as stored only once all of them are */
+  extra?: OfflineExtraTarget[];
 }
 
 export type OfflineQuotaVerdict = 'ok' | 'confirm' | 'refuse';

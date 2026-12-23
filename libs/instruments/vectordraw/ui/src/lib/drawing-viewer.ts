@@ -1,5 +1,8 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, resource } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { IonIcon } from '@ionic/angular';
+
+import { OfflineFolderService } from '@okr/content-document-data-access';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ImgDirective } from '@okr/shared-ui';
@@ -10,6 +13,9 @@ import { DrawingUiI18n } from './drawing-ui-i18n';
  * Read-only rendition of a drawing (spec 1.239 §7.3): shows the stored SVG as an image and never loads
  * Fabric — keep it that way, this is what public pages and boards with many drawings render.
  * With `canEdit` an edit button appears; a tap emits `edit` and the consumer swaps in the editor.
+ * Given the current version's `documentKey`, it shows the device copy of a folder pinned offline (§12) when one is
+ * stored — a version's document key is its content hash, so a stored copy is always that very version — and falls
+ * back to `svgUrl` if the copy cannot be read.
  */
 @Component({
   selector: 'okr-drawing-viewer',
@@ -24,8 +30,8 @@ import { DrawingUiI18n } from './drawing-ui-i18n';
     ion-icon { font-size: 20px; }
   `],
   template: `
-    @if (svgUrl()) {
-      <img okrImg [src]="svgUrl()" [alt]="i18n().viewer_alt()" />
+    @if (src()) {
+      <img okrImg [src]="src()" [fallback]="fallback()" [alt]="i18n().viewer_alt()" />
     }
     @if (canEdit()) {
       <button type="button" [attr.aria-label]="i18n().viewer_edit()" (click)="onEdit()">
@@ -37,10 +43,31 @@ import { DrawingUiI18n } from './drawing-ui-i18n';
 })
 export class DrawingViewer {
   public readonly svgUrl = input.required<string>();
+  /** key of the current version's document; enables the offline copy */
+  public readonly documentKey = input<string>();
   public readonly canEdit = input(false);
   public readonly i18n = input.required<DrawingUiI18n>();
 
   public readonly edit = output<void>();
+
+  /** The offline folders exist only in the native apps (spec 1.237); the web never asks for the service. */
+  private readonly offlineFolders = Capacitor.isNativePlatform() ? inject(OfflineFolderService) : undefined;
+  private readonly offlineCopy = resource({
+    params: () => {
+      const docKey = this.documentKey();
+      const service = this.offlineFolders;
+      if (!docKey || !service?.enabled()) return undefined;
+      const entry = service.entry(docKey);
+      return entry ? { docKey, service, storedAt: entry.storedAt } : undefined;
+    },
+    loader: async ({ params }) => {
+      const uri = await params.service.localUri(params.docKey, 'svg');
+      return uri ? Capacitor.convertFileSrc(uri) : undefined;
+    },
+  });
+  private readonly localSrc = computed(() => (this.offlineCopy.hasValue() ? this.offlineCopy.value() : undefined));
+  protected readonly src = computed(() => this.localSrc() || this.svgUrl());
+  protected readonly fallback = computed(() => (this.localSrc() ? this.svgUrl() || undefined : undefined));
 
   protected onEdit(): void {
     if (this.canEdit()) this.edit.emit();

@@ -33,7 +33,7 @@
     "restoreError": "Die Version konnte nicht wiederhergestellt werden.",
     "saveError": "Die Zeichnung konnte nicht gespeichert werden. Deine Änderungen bleiben auf diesem Gerät erhalten.",
     "draftRestore": "Auf diesem Gerät gibt es ungespeicherte Änderungen an dieser Zeichnung. Willst du sie übernehmen?",
-    "offline": "Du bist offline. Du kannst die Zeichnung ansehen und wieder bearbeiten, sobald du verbunden bist.",
+    "offline": "Ohne Verbindung kannst du die Zeichnung nur ansehen.",
     "readOnly": "Du kannst diese Zeichnung ansehen, aber nicht ändern.",
     "noAccess": "Du darfst diese Zeichnung nicht ansehen.",
     "notFound": "Diese Zeichnung gibt es nicht (mehr).",

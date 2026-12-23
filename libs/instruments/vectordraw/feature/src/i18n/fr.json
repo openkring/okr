@@ -33,7 +33,7 @@
     "restoreError": "La version n'a pas pu être restaurée.",
     "saveError": "Le dessin n'a pas pu être enregistré. Tes modifications restent sur cet appareil.",
     "draftRestore": "Cet appareil contient des modifications non enregistrées de ce dessin. Veux-tu les reprendre ?",
-    "offline": "Tu es hors ligne. Tu peux voir le dessin et le modifier à nouveau dès que tu es connecté.",
+    "offline": "Sans connexion, tu peux seulement regarder le dessin.",
     "readOnly": "Tu peux voir ce dessin, mais pas le modifier.",
     "noAccess": "Tu n'as pas le droit de voir ce dessin.",
     "notFound": "Ce dessin n'existe pas (ou plus).",

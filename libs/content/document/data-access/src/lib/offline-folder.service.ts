@@ -11,9 +11,10 @@ import { DocumentCollection, DocumentModel, FolderCollection, FolderModel } from
 import { getSystemQuery, offlineAreaPath } from '@okr/shared-util-core';
 
 import {
-  OfflineDocumentEntry, OfflineDocumentModel, OfflineFolderEntry, OfflineIndex, OfflineQuotaVerdict, OfflineSubfolder,
-  OfflineSyncPlan, OfflineTarget, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp,
-  parseOfflineIndex, planOfflineSync, removeOfflineFolder, serializeOfflineIndex, unstoredDocuments,
+  OfflineDocumentEntry, OfflineDocumentModel, OfflineExtraFile, OfflineFolderEntry, OfflineFormat, OfflineIndex, OfflineQuotaVerdict,
+  OfflineSubfolder, OfflineSyncPlan, OfflineTarget, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, isOfflineFolderApp,
+  offlineEntryFile, offlineEntryFiles, offlineTargetBytes, parseOfflineIndex, planOfflineSync, removeOfflineFolder,
+  serializeOfflineIndex, unstoredDocuments,
 } from '@okr/content-document-util';
 import { descendantFolderKeys } from '@okr/content-folder-util';
 
@@ -39,9 +40,9 @@ interface ReadAnswer<T> {
 const SAFE_DOC_KEY = /^[A-Za-z0-9_-]+$/;
 const SAFE_EXT = /^[a-z0-9]{1,10}$/;
 
-/** Whether a target's docKey and extension make a safe file name (no path traversal). */
+/** Whether a target's docKey and extensions make safe file names (no path traversal). */
 function isSafeTarget(target: OfflineTarget): boolean {
-  return SAFE_DOC_KEY.test(target.docKey) && (!target.ext || SAFE_EXT.test(target.ext));
+  return SAFE_DOC_KEY.test(target.docKey) && [target, ...(target.extra ?? [])].every(t => !t.ext || SAFE_EXT.test(t.ext));
 }
 
 export interface OfflineLostFolder {
@@ -52,6 +53,26 @@ export interface OfflineLostFolder {
 /** File name of a stored document within the offline area. */
 function offlineFileName(target: OfflineTarget): string {
   return `${FILES_DIR}/${target.docKey}` + (target.ext ? `.${target.ext}` : '');
+}
+
+/** File name of an extra file of a document: `files/<docKey>-<format|orig>[.<ext>]`, never the main file's name. */
+function offlineExtraFileName(docKey: string, extra: { format: OfflineFormat; ext: string }): string {
+  return `${FILES_DIR}/${docKey}-${extra.format || 'orig'}` + (extra.ext ? `.${extra.ext}` : '');
+}
+
+/** One file to download for a target: its storage path and its file name within the offline area. */
+interface OfflineDownload {
+  format: OfflineFormat;
+  path: string;
+  file: string;
+}
+
+/** The files of a target, main file first. */
+function targetDownloads(target: OfflineTarget): OfflineDownload[] {
+  return [
+    { format: target.format, path: target.path, file: offlineFileName(target) },
+    ...(target.extra ?? []).map(e => ({ format: e.format, path: e.path, file: offlineExtraFileName(target.docKey, e) })),
+  ];
 }
 
 /**
@@ -169,7 +190,10 @@ export class OfflineFolderService {
     if (!area) return;
     this.pinRequests.delete(folderKey);
     const { index, remove } = removeOfflineFolder(this._index(), folderKey);
-    const files = remove.map(k => this._index().documents[k]?.file).filter((f): f is string => !!f);
+    const files = remove.flatMap(k => {
+      const entry = this._index().documents[k];
+      return entry ? offlineEntryFiles(entry) : [];
+    });
     this._index.set(index);
     await this.writeIndex();
     for (const file of files) await this.fileStore.remove(area, file);
@@ -179,7 +203,7 @@ export class OfflineFolderService {
     const area = this.area;
     if (!area) return;
     this.pinRequests.clear();
-    const files = Object.values(this._index().documents).map(e => e.file);
+    const files = Object.values(this._index().documents).flatMap(offlineEntryFiles);
     this._index.update(i => ({ ...emptyOfflineIndex(), allowMobileData: i.allowMobileData }));
     this._progress.set(undefined);
     await this.writeIndex();
@@ -203,11 +227,16 @@ export class OfflineFolderService {
     return this._index().documents[docKey];
   }
 
-  public async localUri(docKey: string): Promise<string | undefined> {
+  /**
+   * The device URI of a stored document: its main file, or with `format` the file in that format ('' = the original,
+   * e.g. a drawing's native file next to its SVG). undefined = not stored (in that format).
+   */
+  public async localUri(docKey: string, format?: OfflineFormat): Promise<string | undefined> {
     const area = this.area;
     const entry = this.entry(docKey);
     if (!area || !entry) return undefined;
-    return this.fileStore.uri(area, entry.file);
+    const file = format === undefined ? entry.file : offlineEntryFile(entry, format);
+    return file ? this.fileStore.uri(area, file) : undefined;
   }
 
   /*-------------------------- sync --------------------------------*/
@@ -311,7 +340,7 @@ export class OfflineFolderService {
       const referenced = new Set(Object.values(nextFolders).flatMap(f => f.documents));
       for (const docKey of Object.keys(nextDocuments)) {
         if (referenced.has(docKey)) continue;
-        removedFiles.push(nextDocuments[docKey].file);
+        removedFiles.push(...offlineEntryFiles(nextDocuments[docKey]));
         delete nextDocuments[docKey];
       }
       for (const docKey of [...downloads.keys()]) if (!referenced.has(docKey)) downloads.delete(docKey);
@@ -328,12 +357,12 @@ export class OfflineFolderService {
     }
     if (fromServer && gen === this.generation) await this.sweepStrayFiles(area);
 
-    await this.download([...downloads.values()].sort((a, b) => a.bytes - b.bytes), models, area, gen);
+    await this.download([...downloads.values()].sort((a, b) => offlineTargetBytes(a) - offlineTargetBytes(b)), models, area, gen);
   }
 
   /** Deletes files no index entry references, e.g. `*.part` left by a crash. Only after a server-answered sync. */
   private async sweepStrayFiles(area: string): Promise<void> {
-    const used = new Set(Object.values(this._index().documents).map(e => e.file));
+    const used = new Set(Object.values(this._index().documents).flatMap(offlineEntryFiles));
     for (const name of await this.fileStore.list(area, FILES_DIR)) {
       const file = `${FILES_DIR}/${name}`;
       if (!used.has(file)) await this.fileStore.remove(area, file);
@@ -370,30 +399,49 @@ export class OfflineFolderService {
         done++;
         continue;
       }
-      const file = offlineFileName(target);
+      const files = targetDownloads(target);
+      const file = files[0].file;
       const previous = this._index().documents[target.docKey];
       const model = models[target.docKey];
       try {
-        const url = await this.downloadUrl(target);
-        const bytes = await this.fileStore.download(url, area, file);
-        // The user changed (logout wipe, uid switch) or the folder was unpinned («Entfernen», «Alle
-        // entfernen») while the file was loading: do not store it (spec §8).
+        // every file of the document, main file first; one failure leaves the whole document unstored
+        let bytes = 0;
+        const stored: string[] = [];
+        let stale = false;
+        for (const f of files) {
+          const url = await this.downloadUrl(f.path);
+          bytes += await this.fileStore.download(url, area, f.file);
+          stored.push(f.file);
+          // The user changed (logout wipe, uid switch) or the folder was unpinned («Entfernen», «Alle
+          // entfernen») while the file was loading: do not store it (spec §8).
+          if (gen !== this.generation || !this.isListed(target.docKey)) {
+            stale = true;
+            break;
+          }
+        }
         if (gen !== this.generation) {
-          await this.discardStale(area, file, previous);
+          for (const f of stored) await this.discardStale(area, f, previous);
           return;
         }
-        if (!this.isListed(target.docKey)) {
-          // keep it only while an index entry still points at this file; the next server sync cleans that up
-          if (this._index().documents[target.docKey]?.file !== file) await this.fileStore.remove(area, file);
+        if (stale) {
+          // keep a file only while an index entry still points at it; the next server sync cleans that up
+          const current = this._index().documents[target.docKey];
+          const kept = new Set(current ? offlineEntryFiles(current) : []);
+          for (const f of stored) if (!kept.has(f)) await this.fileStore.remove(area, f);
           done++;
           continue;
         }
+        const extraFiles: OfflineExtraFile[] = files.slice(1).map(f => ({ format: f.format, file: f.file }));
         const entry: OfflineDocumentEntry = {
           model, storedFormat: target.format, file, bytes, hash: target.hash, storedAt: new Date().toISOString(),
+          ...(extraFiles.length ? { extraFiles } : {}),
         };
         this._index.update(i => ({ ...i, documents: { ...i.documents, [target.docKey]: entry } }));
         await this.writeIndex();
-        if (previous && previous.file !== file) await this.fileStore.remove(area, previous.file);
+        if (previous) {
+          const now = new Set(offlineEntryFiles(entry));
+          for (const old of offlineEntryFiles(previous)) if (!now.has(old)) await this.fileStore.remove(area, old);
+        }
       } catch {
         // Not stored, left pending until the next sync trigger. The previous copy stays: download()
         // removes the old final file only once the .part is complete, so it is normally intact and its
@@ -426,14 +474,14 @@ export class OfflineFolderService {
    */
   private async discardStale(area: string, file: string, previous: OfflineDocumentEntry | undefined): Promise<void> {
     // after a logout (no user now) the area is being wiped: never keep, even while its index is still there
-    const keep = this.uid !== undefined && previous?.file === file
+    const keep = this.uid !== undefined && !!previous && offlineEntryFiles(previous).includes(file)
       && (await this.fileStore.readText(area, INDEX_FILE)) !== undefined;
     if (!keep) await this.fileStore.remove(area, file);
   }
 
   /** Always the Storage URL of the target path: `doc.url` is editor-written and may point at any host. */
-  private downloadUrl(target: OfflineTarget): Promise<string> {
-    return getDownloadURL(ref(this.storage, target.path));
+  private downloadUrl(path: string): Promise<string> {
+    return getDownloadURL(ref(this.storage, path));
   }
 
   private async fileExists(area: string, file: string): Promise<boolean> {

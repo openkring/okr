@@ -33,7 +33,7 @@
     "restoreError": "Non è stato possibile ripristinare la versione.",
     "saveError": "Non è stato possibile salvare il disegno. Le tue modifiche restano su questo dispositivo.",
     "draftRestore": "Su questo dispositivo ci sono modifiche non salvate a questo disegno. Vuoi riprenderle?",
-    "offline": "Sei offline. Puoi vedere il disegno e modificarlo di nuovo appena sei connesso.",
+    "offline": "Senza connessione puoi solo guardare il disegno.",
     "readOnly": "Puoi vedere questo disegno, ma non modificarlo.",
     "noAccess": "Non puoi vedere questo disegno.",
     "notFound": "Questo disegno non esiste (più).",

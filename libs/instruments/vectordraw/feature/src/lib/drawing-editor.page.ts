@@ -19,8 +19,10 @@ const DUE_CHECK_MS = 30 * 1000;
 /**
  * Full-screen editor of one drawing (route `drawing/:drawingKey`, spec 1.239 §6/§7/§12). Checks the drawing's
  * rights itself: without `roleNeeded` nothing is shown; without `editRoleNeeded`, or offline, the current version
- * is shown read-only. While editing, the content is autosaved as a local draft; a version is written on leave
- * and after 5 minutes of active editing. The version list restores an older version as a new current one.
+ * is shown read-only (offline from the copy of a pinned drawings folder, §12). An editor that loses its connection
+ * stays open read-only — its unsaved strokes are kept in the local draft — and is editable again once online.
+ * While editing, the content is autosaved as a local draft; a version is written on leave and after 5 minutes of
+ * active editing. The version list restores an older version as a new current one.
  */
 @Component({
   selector: 'okr-drawing-editor-page',
@@ -61,7 +63,7 @@ const DUE_CHECK_MS = 30 * 1000;
                   </ion-label>
                   @if (first) {
                     <ion-chip slot="end" color="primary">{{ store.i18n.editor_current() }}</ion-chip>
-                  } @else if (isEditing()) {
+                  } @else if (isEditing() && online()) {
                     <ion-button slot="end" fill="clear" [disabled]="store.busy()" (click)="store.restore(version.okey)">
                       <ion-icon slot="start" src="{{ 'reload' | svgIcon }}" />
                       {{ store.i18n.editor_restore() }}
@@ -78,13 +80,13 @@ const DUE_CHECK_MS = 30 * 1000;
           }
           @if (isEditing()) {
             @if (store.current(); as current) {
-              <okr-drawing-canvas [drawing]="current" mode="edit" [i18n]="store.uiI18n" (drawingChange)="store.onDrawingChange($event)"
+              <okr-drawing-canvas [drawing]="current" [mode]="online() ? 'edit' : 'view'" [i18n]="store.uiI18n" (drawingChange)="store.onDrawingChange($event)"
                 (imageRequest)="store.pickImage()" (filesImport)="store.importFiles($event)" (loaded)="store.importPending()" />
             } @else {
               <okr-spinner />
             }
           } @else if (store.svgUrl()) {
-            <div class="viewer"><okr-drawing-viewer [svgUrl]="store.svgUrl()" [canEdit]="false" [i18n]="store.uiI18n" /></div>
+            <div class="viewer"><okr-drawing-viewer [svgUrl]="store.svgUrl()" [documentKey]="drawing()?.documentKey" [canEdit]="false" [i18n]="store.uiI18n" /></div>
           } @else if (store.loadedKey()) {
             <okr-empty-list [message]="store.i18n.editor_emptyDrawing()" />
           } @else {
@@ -110,8 +112,8 @@ export class DrawingEditorPage implements ViewWillLeave {
   protected readonly hasContent = computed(() => !!this.drawing()?.documentKey);
   protected readonly showVersions = signal(false);
 
-  // online state: offline the editor opens read-only (§12); an editor already open stays open and keeps a draft
-  private readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
+  // online state: offline the editor opens read-only (§12); an editor already open stays open read-only and keeps a draft
+  protected readonly online = signal(typeof navigator === 'undefined' ? true : navigator.onLine);
   private readonly editingStarted = signal(false);
   protected readonly isEditing = computed(() => this.canView() && this.store.canEdit() && (this.online() || this.editingStarted()));
   protected readonly hint = computed(() => {
@@ -137,8 +139,15 @@ export class DrawingEditorPage implements ViewWillLeave {
       if (canvas) untracked(() => this.editingStarted.set(true));
     });
 
-    const onOnline = (): void => { this.online.set(true); void this.store.save(); };   // write what the draft kept
-    const onOffline = (): void => this.online.set(false);
+    const onOnline = (): void => {
+      this.online.set(true);
+      void this.store.retryLoad();   // opened offline without a stored copy: load it now
+      void this.store.save();        // write what the draft kept
+    };
+    const onOffline = (): void => {
+      this.canvas()?.flush();        // the pending change goes to the draft before the canvas turns read-only
+      this.online.set(false);
+    };
     const onPageHide = (): void => { this.canvas()?.flush(); };   // emits the pending change → draft
     const dueTimer = setInterval(() => void this.store.saveIfDue(), DUE_CHECK_MS);
     if (typeof window !== 'undefined') {
@@ -169,12 +178,13 @@ export class DrawingEditorPage implements ViewWillLeave {
     const i18n = this.store.i18n;
     const imgix = this.store.imgixBaseUrl();
     const editing = this.isEditing() && !!this.canvas();
+    const online = this.online();
     const options = createActionSheetOptions(i18n.editor_menu());
     if (this.hasContent()) {
       options.buttons.push(createActionSheetButton('versions', this.showVersions() ? i18n.editor_hideVersions() : i18n.editor_showVersions(), imgix, 'list'));
     }
-    if (editing && this.store.filePicker) options.buttons.push(createActionSheetButton('import', i18n.import_file(), imgix, 'upload'));
-    if (this.store.filePicker && hasRole('contentAdmin', this.store.currentUser())) {
+    if (editing && online && this.store.filePicker) options.buttons.push(createActionSheetButton('import', i18n.import_file(), imgix, 'upload'));
+    if (online && this.store.filePicker && hasRole('contentAdmin', this.store.currentUser())) {
       options.buttons.push(createActionSheetButton('importNew', i18n.import_asNew(), imgix, 'upload'));
     }
     if (editing || this.hasContent()) {

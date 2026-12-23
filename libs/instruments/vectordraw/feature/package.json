@@ -26,6 +26,8 @@
     "@ionic/angular": "*",
     "@ngrx/signals": "*",
     "firebase": "*",
-    "rxjs": "*"
+    "rxjs": "*",
+    "@okr/content-document-data-access": "*",
+    "@capacitor/core": "*"
   }
 }

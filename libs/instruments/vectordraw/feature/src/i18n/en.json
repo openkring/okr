@@ -33,7 +33,7 @@
     "restoreError": "The version could not be restored.",
     "saveError": "The drawing could not be saved. Your changes are kept on this device.",
     "draftRestore": "This device has unsaved changes to this drawing. Do you want to use them?",
-    "offline": "You are offline. You can view the drawing and edit it again once you are connected.",
+    "offline": "Without a connection you can only view the drawing.",
     "readOnly": "You can view this drawing, but not change it.",
     "noAccess": "You may not view this drawing.",
     "notFound": "This drawing does not exist (any more).",

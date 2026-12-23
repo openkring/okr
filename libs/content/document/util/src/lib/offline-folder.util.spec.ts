@@ -4,7 +4,7 @@ import { DocumentModel, DocumentRendering } from '@okr/shared-models';
 
 import {
   OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, formatOfflineSyncedAt, isOfflineFolderApp, offlineChildFolders, offlineFolderDocuments,
-  offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel, unstoredDocuments,
+  offlineEntryFile, offlineEntryFiles, offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel, unstoredDocuments,
 } from './offline-folder.util';
 
 const MB = 1024 * 1024;
@@ -170,5 +170,40 @@ describe('unstoredDocuments', () => {
     const other = doc({ okey: 'd2', mimeType: 'application/pdf', fullPath: 'c.pdf', size: 3 });
     expect(unstoredDocuments(SAMPLE_INDEX, [current, other]).map(d => d.okey)).toEqual(['d2']);
     expect(unstoredDocuments(SAMPLE_INDEX, [changed]).map(d => d.okey)).toEqual(['d1']);
+  });
+});
+
+describe('drawings (spec 1.239 §12)', () => {
+  const svg: DocumentRendering = { format: 'svg', fullPath: 'd/v1.svg', mimeType: 'image/svg+xml', size: 50, generator: 'okr-drawing' };
+  const png: DocumentRendering = { format: 'png', fullPath: 'd/v1.png', mimeType: 'image/png', size: 90, generator: 'okr-drawing' };
+  const drawing = doc({ type: 'drawing', mimeType: 'application/json', fullPath: 'd/v1.okrdraw.json', size: 30, hash: 'h', renderings: [svg, png] });
+
+  it('stores the SVG rendering with the native file as an extra file', () => {
+    expect(offlineTarget(drawing)).toEqual({
+      docKey: 'd1', format: 'svg', path: 'd/v1.svg', ext: 'svg', bytes: 50, hash: 'h#svg+orig',
+      extra: [{ format: '', path: 'd/v1.okrdraw.json', ext: 'json', bytes: 30 }],
+    });
+    expect(estimateOfflineSize([drawing]).bytes).toBe(80);
+  });
+
+  it('stores only the original of a drawing without SVG rendering, and of a JSON file that is no drawing', () => {
+    expect(offlineTarget({ ...drawing, renderings: [png] } as DocumentModel)?.extra).toBeUndefined();
+    expect(offlineTarget({ ...drawing, type: 'other' } as DocumentModel)?.format).toBe('');
+  });
+
+  it('finds the files of an entry by format', () => {
+    const entry = { model: {}, storedFormat: 'svg' as const, file: 'files/d1.svg', extraFiles: [{ format: '' as const, file: 'files/d1-orig.json' }], bytes: 1, hash: 'h', storedAt: '' };
+    expect(offlineEntryFiles(entry as never)).toEqual(['files/d1.svg', 'files/d1-orig.json']);
+    expect(offlineEntryFile(entry as never, '')).toBe('files/d1-orig.json');
+    expect(offlineEntryFile(entry as never, 'svg')).toBe('files/d1.svg');
+    expect(offlineEntryFile(entry as never, 'pdf')).toBeUndefined();
+  });
+
+  it('drops extra file names of the wrong shape when parsing', () => {
+    const raw = { version: 1, allowMobileData: false, folders: {}, documents: {
+      d1: { model: {}, storedFormat: 'svg', file: 'files/d1.svg', bytes: 1, hash: 'h', storedAt: '',
+        extraFiles: [{ format: '', file: '../../etc/passwd' }, { format: '', file: 'files/d1-orig.json' }] },
+    } };
+    expect(parseOfflineIndex(JSON.stringify(raw)).documents['d1'].extraFiles).toEqual([{ format: '', file: 'files/d1-orig.json' }]);
   });
 });

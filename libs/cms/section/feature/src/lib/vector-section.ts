@@ -57,7 +57,7 @@ const CONTAIN_MAX_HEIGHT_VH = 80;
           }
           @case ('ready') {
             <div class="frame" [style.max-width]="frameMaxWidth()">
-              <okr-drawing-viewer [svgUrl]="svgUrl()" [canEdit]="canEdit()" [i18n]="uiI18n" (edit)="edit()" />
+              <okr-drawing-viewer [svgUrl]="svgUrl()" [documentKey]="drawing()?.documentKey" [canEdit]="canEdit()" [i18n]="uiI18n" (edit)="edit()" />
             </div>
             <!-- signed-in only: the download reads the version record and the stored file, both closed to visitors -->
             @if (section.properties?.allowDownload && currentUser()) {
@@ -103,7 +103,7 @@ export class VectorSectionComponent {
   ));
   /** the first answer arrived: the «nicht mehr verfügbar» text never flashes while the drawing loads */
   protected readonly loaded = computed(() => this.drawingState() !== undefined);
-  private readonly drawing = computed<DrawingModel | undefined>(() => this.drawingState()?.drawing);
+  protected readonly drawing = computed<DrawingModel | undefined>(() => this.drawingState()?.drawing);
 
   /** the rules hide a drawing without its roleNeeded; the client check (same rule) covers a cached copy after a role change */
   private readonly canView = computed(() => {
