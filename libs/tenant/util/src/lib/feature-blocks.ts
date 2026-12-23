@@ -1547,13 +1547,16 @@ const resource: FeatureBlock = {
  * `libs/mobility/flighttracker` — a live-flight-status lookup (`FlightTrackerService` calls
  * the `getFlightInfo` Cloud Function). Owns no Firestore collection — no persisted state,
  * purely a callable proxy; verified by reading `flighttracker.service.ts` in full.
+ *
+ * `defaultAvailability: 'beta'` (owner ruling 2026-12-23): off by default, on only for the tenants in
+ * `feature-rollout/mobility` `allowTenants` (bkg). Every flight search spends the paid aviation API.
  */
 const mobility: FeatureBlock = {
   id: 'mobility',
   bundle: 'events',
   label: '@tenant/util.feature.mobility.label',
   icon: 'airplane',
-  defaultAvailability: 'ga',
+  defaultAvailability: 'beta',
   dependsOn: [],
   collections: [],
   // No longer a child of `aoc-menu` (spec 1.101 phase 1); since 2026-12-18 under «Reisen» (`travelMenuParent`).

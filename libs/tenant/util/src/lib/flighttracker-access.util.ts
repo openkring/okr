@@ -3,7 +3,8 @@ import { hasRole } from '@okr/shared-util-core';
 
 /**
  * One rule for both sides: the route guard of `/flighttracker` and the callable `getFlightInfo`.
- * Every registered user of every tenant (owner ruling 2026-12-23; before that content admins, plus bkg).
+ * Every registered user (owner ruling 2026-12-23). Which tenants have the feature at all is the `mobility`
+ * block's rollout (bkg only), which gates the route and the menu row.
  * Every flight search spends the paid aviation API that all tenants share.
  */
 export function canUseFlightTracker(user: Pick<UserModel, 'roles' | 'tenants'> | undefined): boolean {
