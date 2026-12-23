@@ -1,6 +1,7 @@
 import type { Signal } from '@angular/core';
 
 import type { PlanConsequence, PlanEntry } from './apply-preview.types';
+import { HIDDEN_GROUP_NAME_I18N_KEYS } from './hidden-group-i18n';
 
 /**
  * Mirrors the lib's full physical path (`libs/tenant/util/src/i18n` → `assets/i18n/tenant/util`,
@@ -23,6 +24,7 @@ const PFX = '@tenant/util.';
  * directly rather than hand-listing keys here.
  */
 export const FEATURE_PICKER_I18N_KEYS = {
+  ...HIDDEN_GROUP_NAME_I18N_KEYS,
   title: PFX + 'picker.title',
   // Generic confirm/cancel button labels, shared by `BlockEnableModal`'s change-confirmation.
   save: PFX + 'picker.save',
@@ -193,10 +195,8 @@ export const FEATURE_PICKER_I18N_KEYS = {
   hidden_groups_title: PFX + 'picker.hidden_groups_title',
   hidden_all_label: PFX + 'picker.hidden_all_label',
   hidden_all_hint: PFX + 'picker.hidden_all_hint',
-  hidden_all_name: PFX + 'picker.hidden_all_name',
   hidden_support_label: PFX + 'picker.hidden_support_label',
   hidden_support_hint: PFX + 'picker.hidden_support_hint',
-  hidden_support_name: PFX + 'picker.hidden_support_name',
   /** What a Baustein is, versus a Menüzeile. */
   help_blocks_vs_rows: PFX + 'picker.help_blocks_vs_rows',
   /** The three actions plus the test that tells «Fixieren» and «Katalog anpassen» apart:

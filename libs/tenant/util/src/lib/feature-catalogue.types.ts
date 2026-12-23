@@ -22,6 +22,25 @@ export type BundleId =
  * `key` and `name` different values and the item silently misclassifies as tenant-authored
  * and always renders, even when its owning block is off.
  */
+/** The part of a menu spec that runtime code needs to find a key's owning blocks. */
+export interface MenuKeyNode {
+  key: string;
+  children?: MenuKeyNode[];
+}
+
+/**
+ * What runtime code (routes, menu, dashboard, FeatureStore) reads of a block. `FeatureBlock`
+ * satisfies it, and so does the generated `FEATURE_INDEX`, which the app loads at startup instead
+ * of the full `FEATURE_BLOCKS` (labels, seed data, menu row definitions).
+ */
+export interface FeatureBlockSummary {
+  id: string;
+  core?: boolean;
+  defaultAvailability: Availability;
+  dependsOn: readonly string[];
+  menu: readonly MenuKeyNode[];
+}
+
 export interface MenuSpec {
   key: string;
   name: string;

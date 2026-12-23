@@ -1,6 +1,6 @@
 import type { MenuItemModel } from '@okr/shared-models';
-import type { FeatureBlock } from './feature-catalogue.types';
-import { FEATURE_BLOCKS } from './feature-blocks';
+import type { FeatureBlockSummary } from './feature-catalogue.types';
+import { FEATURE_INDEX } from './feature-index.generated';
 import { blockOwnersOfMenuKey } from './feature-routes.util';
 
 /**
@@ -58,14 +58,14 @@ export function forkTargetKey(menuItem: MenuItemModel, tenantId: string): string
 }
 
 /** Does any block in the catalogue declare this menu key (at any nesting depth)? */
-export function isCatalogueOwned(key: string, catalogue: FeatureBlock[] = FEATURE_BLOCKS): boolean {
+export function isCatalogueOwned(key: string, catalogue: readonly FeatureBlockSummary[] = FEATURE_INDEX): boolean {
   return blockOwnersOfMenuKey(catalogue, key).length > 0;
 }
 
 export function classifyMenuOwnership(
   menuItem: MenuItemModel,
   tenantId: string,
-  catalogue: FeatureBlock[] = FEATURE_BLOCKS,
+  catalogue: readonly FeatureBlockSummary[] = FEATURE_INDEX,
 ): MenuOwnership {
   const owners = blockOwnersOfMenuKey(catalogue, menuItem.name);
   const forkedFrom = (menuItem.forkedFrom ?? '').length > 0 ? menuItem.forkedFrom : undefined;

@@ -1,4 +1,4 @@
-import type { Availability, FeatureBlock, FeatureRollout } from './feature-catalogue.types';
+import type { Availability, FeatureBlockSummary, FeatureRollout } from './feature-catalogue.types';
 import { resolveWithDeps } from './feature-deps.util';
 
 export interface AvailabilityVerdict {
@@ -9,7 +9,7 @@ export interface AvailabilityVerdict {
 }
 
 export interface EffectiveFeaturesInput {
-  catalogue: FeatureBlock[];
+  catalogue: readonly FeatureBlockSummary[];
   rollouts: FeatureRollout[];
   /** `undefined` = legacy app-config doc with no field yet (D-BB-10). */
   enabled: string[] | undefined;
@@ -22,7 +22,7 @@ export interface EffectiveFeaturesInput {
  * then the allow-list for the staged tiers.
  */
 export function resolveAvailability(
-  block: FeatureBlock,
+  block: Pick<FeatureBlockSummary, 'defaultAvailability'>,
   rollout: FeatureRollout | undefined,
   tenantId: string,
 ): AvailabilityVerdict {

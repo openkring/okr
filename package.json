@@ -38,6 +38,8 @@
     "sync-i18n-assets": "node scripts/sync-i18n-assets.mjs",
     "check-live-labels": "node scripts/check-live-labels.mjs",
     "check-skill-contents": "node scripts/check-skill-contents.mjs",
+    "feature-index": "node scripts/gen-feature-index.mjs",
+    "feature-index:write": "node scripts/gen-feature-index.mjs --write",
     "lib-refs": "node scripts/gen-lib-references.mjs",
     "lib-refs:write": "node scripts/gen-lib-references.mjs --write",
     "logo:gen": "node scripts/gen-logo-assets.mjs",

@@ -1,5 +1,5 @@
 import type { Route } from '@angular/router';
-import type { FeatureBlock, MenuSpec } from './feature-catalogue.types';
+import type { FeatureBlock, FeatureBlockSummary, MenuKeyNode, MenuSpec } from './feature-catalogue.types';
 
 /**
  * Anything that owns a lazy Angular route fragment for one block. Deliberately NOT
@@ -34,8 +34,8 @@ export function composeFeatureRoutes(sources: RouteSource[]): Route[] {
  * Returns `[]` for a tenant-authored menu entry (not declared by any block), which is
  * never filtered.
  */
-export function blockOwnersOfMenuKey(catalogue: FeatureBlock[], key: string): string[] {
-  const hit = (specs: MenuSpec[]): boolean =>
+export function blockOwnersOfMenuKey(catalogue: readonly Pick<FeatureBlockSummary, 'id' | 'menu'>[], key: string): string[] {
+  const hit = (specs: readonly MenuKeyNode[]): boolean =>
     specs.some(s => s.key === key || hit(s.children ?? []));
   return catalogue.filter(block => hit(block.menu)).map(b => b.id);
 }
@@ -48,7 +48,7 @@ export function blockOwnersOfMenuKey(catalogue: FeatureBlock[], key: string): st
  * its doc comment for why checking only the first owner is a real bug for a shared-parent
  * key. Kept for callers that only need a single representative id (e.g. reporting).
  */
-export function blockOfMenuKey(catalogue: FeatureBlock[], key: string): string | undefined {
+export function blockOfMenuKey(catalogue: readonly Pick<FeatureBlockSummary, 'id' | 'menu'>[], key: string): string | undefined {
   return blockOwnersOfMenuKey(catalogue, key)[0];
 }
 

@@ -1,11 +1,11 @@
-import type { FeatureBlock } from './feature-catalogue.types';
+import type { FeatureBlockSummary } from './feature-catalogue.types';
 
 /**
  * Expand a selection of block ids to include every transitive dependency.
  * Unknown ids are dropped (a stale `enabledFeatures` entry must not break the app).
  * Cycles terminate: a block already in the accumulator is never re-visited.
  */
-export function resolveWithDeps(catalogue: FeatureBlock[], ids: string[]): string[] {
+export function resolveWithDeps(catalogue: readonly Pick<FeatureBlockSummary, 'id' | 'dependsOn'>[], ids: string[]): string[] {
   const byId = new Map(catalogue.map(b => [b.id, b]));
   const out = new Set<string>();
 
@@ -39,7 +39,7 @@ export function resolveWithDeps(catalogue: FeatureBlock[], ids: string[]): strin
  * (A → B → `blockId`) counts — it holds the block on just as firmly as a direct one.
  */
 export function holdersOf(
-  catalogue: FeatureBlock[], blockId: string, active: Iterable<string>,
+  catalogue: readonly Pick<FeatureBlockSummary, 'id' | 'dependsOn'>[], blockId: string, active: Iterable<string>,
 ): string[] {
   const out: string[] = [];
   for (const id of active) {

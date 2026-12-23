@@ -26,7 +26,7 @@ import { MenuService } from '@okr/cms-menu-data-access';
 import { getTarget, isMenuItem, menuInfoKey, normalizeMenuInfo, planMenuMove, planMenuReorder } from '@okr/cms-menu-util';
 
 import { FeatureStore } from '@okr/tenant-feature';
-import { blockOwnersOfMenuKey, classifyMenuOwnership, FEATURE_BLOCKS } from '@okr/tenant-util';
+import { blockOwnersOfMenuKey, classifyMenuOwnership, FEATURE_INDEX } from '@okr/tenant-util';
 
 
 export type MenuState = {
@@ -55,7 +55,7 @@ function rowGate(store: {
   return (k, item) => {
     if (hiddenKeys.has(k)) return false;
     if (item && lacksTokenValue(item.url ?? '', tokenCtx)) return false;
-    const owners = blockOwnersOfMenuKey(FEATURE_BLOCKS, k);
+    const owners = blockOwnersOfMenuKey(FEATURE_INDEX, k);
     return owners.length === 0 || owners.some(id => effective.has(id));
   };
 }
@@ -394,7 +394,7 @@ export const _MenuStore = signalStore(
        */
       async setDisabled(item: MenuItemModel, disabled: boolean): Promise<boolean> {
         if (!canSwitchMenuItem(item, store.env.tenantId)) return false;
-        const ownership = classifyMenuOwnership(item, store.env.tenantId, FEATURE_BLOCKS);
+        const ownership = classifyMenuOwnership(item, store.env.tenantId, FEATURE_INDEX);
         if (ownership.willFork) {
           const message = fill(store.i18n.disable_fork_confirm(), {
             name: item.name,
@@ -424,7 +424,7 @@ export const _MenuStore = signalStore(
         const forkKeys: string[] = [];
         let catalogue = false;
         for (const model of [item, ...parents]) {
-          const ownership = classifyMenuOwnership(model, store.env.tenantId, FEATURE_BLOCKS);
+          const ownership = classifyMenuOwnership(model, store.env.tenantId, FEATURE_INDEX);
           if (ownership.kind !== 'tenant-owned') catalogue = true;
           if (model !== item && ownership.willFork) forkKeys.push(ownership.forkTargetKey ?? model.name);
         }
@@ -454,7 +454,7 @@ export const _MenuStore = signalStore(
        * @returns true when the save may proceed (no fork, or the admin accepted it).
        */
       async confirmFork(data: MenuItemModel): Promise<boolean> {
-        const ownership = classifyMenuOwnership(data, store.env.tenantId, FEATURE_BLOCKS);
+        const ownership = classifyMenuOwnership(data, store.env.tenantId, FEATURE_INDEX);
         if (!ownership.willFork) return true;
 
         const message = fill(store.i18n.fork_confirm(), {

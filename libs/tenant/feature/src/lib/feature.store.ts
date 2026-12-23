@@ -8,7 +8,7 @@ import { hiddenGroupKey, type HiddenGroupKind } from '@okr/shared-util-core';
 import { FirestoreService } from '@okr/shared-data-access';
 import { GroupCollection, type FeatureRolloutModel, type GroupModel } from '@okr/shared-models';
 import { FeatureRolloutService } from '@okr/tenant-data-access';
-import { FEATURE_BLOCKS, FEATURE_PICKER_I18N_KEYS, effectiveFeatures, hiddenKeySet } from '@okr/tenant-util';
+import { FEATURE_INDEX, HIDDEN_GROUP_NAME_I18N_KEYS, effectiveFeatures, hiddenKeySet } from '@okr/tenant-util';
 import { newHiddenGroup } from './feature-picker.util';
 
 interface RolloutRead { uid: string; rollouts: FeatureRolloutModel[]; }
@@ -74,7 +74,7 @@ export const FeatureStore = signalStore(
   })),
   withComputed(store => ({
     effective: computed(() => effectiveFeatures({
-      catalogue: FEATURE_BLOCKS,
+      catalogue: FEATURE_INDEX,   // the slim generated index: FEATURE_BLOCKS stays out of the boot bundle
       // Before the first emission this is the same `[]` it always was — the pre-settle
       // verdict is unchanged, `settled` is what stops anyone acting on it.
       rollouts: store._rollouts() ?? [],
@@ -174,7 +174,7 @@ export const FeatureStore = signalStore(
         if (existing.isArchived === !enabled && existing.chatMode === chatMode) return;
         await groupService.update({ ...existing, chatMode, isArchived: !enabled }, user);
       } else if (enabled) {
-        const name = await store._injector.get(I18nService).translateOnce(FEATURE_PICKER_I18N_KEYS[`hidden_${kind}_name`]);
+        const name = await store._injector.get(I18nService).translateOnce(HIDDEN_GROUP_NAME_I18N_KEYS[`hidden_${kind}_name`]);
         await groupService.create(newHiddenGroup(tenantId, kind, name), user);
       }
     },
