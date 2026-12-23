@@ -3,7 +3,7 @@ import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth, initializeAuth, signOut } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { activeFirebaseApp, authPersistence, ENV, readSavedTenantIds } from '@okr/shared-config';
+import { activeFirebaseApp, authPersistence, ENV, ensureAppCheckFor, readSavedTenantIds } from '@okr/shared-config';
 import { portalIconBadge, type PushTokenPlatform } from '@okr/shared-util-core';
 
 /** A saved tenant's count as the server reported it; `null` while its app never wrote the ledger. */
@@ -55,7 +55,7 @@ export class PortalDeviceService {
   private platform: PushTokenPlatform | undefined;
   private lastSyncAt = 0;
   private inFlight: Promise<void> | undefined;
-  private readonly auths = new Map<string, Auth>();
+  private readonly auths = new Map<string, Promise<Auth | undefined>>();
 
   /** The open tenant's count for `tenantId`: `own` for itself, else the last synced value. */
   public countFor(tenantId: string): number | null | undefined {
@@ -83,7 +83,7 @@ export class PortalDeviceService {
    */
   public async signOutTenant(tenantId: string): Promise<boolean> {
     if (!this.isPortal || tenantId === this.env.tenantId) return false;
-    const auth = this.authOf(tenantId);
+    const auth = await this.authOf(tenantId);
     if (!auth) return false;
     const idToken = await this.idTokenOf(auth);
     if (!idToken) return false;
@@ -103,7 +103,7 @@ export class PortalDeviceService {
   public async hasSession(tenantId: string): Promise<boolean> {
     if (!this.isPortal) return false;
     if (tenantId === this.env.tenantId) return true;
-    const auth = this.authOf(tenantId);
+    const auth = await this.authOf(tenantId);
     if (!auth) return false;
     await auth.authStateReady();
     return !!auth.currentUser;
@@ -114,9 +114,9 @@ export class PortalDeviceService {
     const run = (async () => {
       try {
         const others = readSavedTenantIds(deviceStorage()).filter((id) => id !== this.env.tenantId);
-        const idTokens = (await Promise.all(others.map((id) => {
-          const auth = this.authOf(id);
-          return auth ? this.idTokenOf(auth) : Promise.resolve(undefined);
+        const idTokens = (await Promise.all(others.map(async (id) => {
+          const auth = await this.authOf(id);
+          return auth ? this.idTokenOf(auth) : undefined;
         }))).filter((t): t is string => !!t);
         const badges = await this.call({
           ...(this.token ? { token: this.token } : {}),
@@ -141,23 +141,31 @@ export class PortalDeviceService {
     return (await fn(request)).data.badges ?? [];
   }
 
-  /** The Auth of a saved tenant's Firebase app (named after the tenant, as its own start names it). */
-  private authOf(tenantId: string): Auth | undefined {
-    const cached = this.auths.get(tenantId);
-    if (cached) return cached;
+  /**
+   * The Auth of a saved tenant's Firebase app (named after the tenant, as its own start names it).
+   * App Check comes first (see `ensureAppCheckFor`): without it the server refuses the login and
+   * Auth deletes it. Undefined when it cannot be opened now; the next call tries again.
+   */
+  private authOf(tenantId: string): Promise<Auth | undefined> {
+    let opening = this.auths.get(tenantId);
+    if (!opening) {
+      opening = this.openAuth(tenantId).catch((err) => {
+        console.warn('PortalDeviceService: opening a saved session failed:', err);
+        this.auths.delete(tenantId);
+        return undefined;
+      });
+      this.auths.set(tenantId, opening);
+    }
+    return opening;
+  }
+
+  private async openAuth(tenantId: string): Promise<Auth> {
+    const app: FirebaseApp = getApps().find((a) => a.name === tenantId) ?? initializeApp(this.env.firebase, tenantId);
+    await ensureAppCheckFor(app, this.env);
     try {
-      const app: FirebaseApp = getApps().find((a) => a.name === tenantId) ?? initializeApp(this.env.firebase, tenantId);
-      let auth: Auth;
-      try {
-        auth = initializeAuth(app, { persistence: authPersistence() });
-      } catch {
-        auth = getAuth(app); // already initialised in this start
-      }
-      this.auths.set(tenantId, auth);
-      return auth;
-    } catch (err) {
-      console.warn('PortalDeviceService: opening a saved session failed:', err);
-      return undefined;
+      return initializeAuth(app, { persistence: authPersistence() });
+    } catch {
+      return getAuth(app); // already initialised in this start
     }
   }
 

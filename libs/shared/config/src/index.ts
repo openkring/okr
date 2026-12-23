@@ -1,5 +1,6 @@
 export * from './lib/app-check';
 export * from './lib/app-check-provider';
+export * from './lib/app-check-secondary';
 export * from './lib/auth';
 export * from './lib/boot-tenant';
 export * from './lib/env';
