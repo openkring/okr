@@ -1,4 +1,5 @@
 export * from './lib/aoc-i18n';
+export * from './lib/portal-i18n';
 export * from './lib/tenant-switcher.util';
 export * from './lib/tenant-allocation.util';
 export * from './lib/tag-string.validations';
