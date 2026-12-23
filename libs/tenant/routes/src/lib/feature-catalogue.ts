@@ -444,7 +444,8 @@ const cms: BlockRoutes = {
     {
       path: 'icon',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/cms-icon-feature').then(m => m.IconList) }],
+      // 2.109: the content admin's icon repository (menu row `icon-all`); the list ignores listId.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/cms-icon-feature').then(m => m.IconList) }],
     },
   ],
 };
@@ -789,7 +790,9 @@ const relationship: BlockRoutes = {
     {
       path: 'responsibility',
       canActivate: [isAuthenticatedGuard],
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-responsibility-feature').then(m => m.ResponsibilityList) }],
+      // 2.109: the content admin's list (menu row `responsibility-all`); every listId (all, k_, r_, unknown) is a
+      // view of the same list and nothing links a member here.
+      children: [{ path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/relationship-responsibility-feature').then(m => m.ResponsibilityList) }],
     },
   ],
 };
@@ -847,7 +850,8 @@ const mobility: BlockRoutes = {
   id: 'mobility',
   routes: (): Route[] => [{
     path: 'flighttracker',
-    canActivate: [isAuthenticatedGuard],
+    // 2.109: the content admin's tool (menu row `flighttracker`). The callable `getFlightInfo` checks only the login.
+    canActivate: [isAuthenticatedGuard, isContentAdminGuard()],
     loadComponent: () => import('@okr/mobility-flighttracker-feature').then(m => m.FlightTrackerSearch),
   }],
 };

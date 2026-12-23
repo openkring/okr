@@ -6,7 +6,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AvatarInfo, CalEventModel, CategoryListModel, InvitationCollection, InvitationModel } from '@okr/shared-models';
-import { chipMatches, DateFormat, extractSecondPartOfOptionalTupel, getTodayStr, isPastDate, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, DateFormat, extractSecondPartOfOptionalTupel, getTodayStr, hasRole, isPastDate, nameMatches } from '@okr/shared-util-core';
 import { confirm, notify, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -133,7 +133,11 @@ export const InvitationStore = signalStore(
       },
 
       setScope(scope: 'all' | { caleventKey: string } | { inviteeKey: string }, showOnlyCurrent = true) {
-        patchState(store, { caleventKey: '', inviteeKey: '', all: scope === 'all', ...(scope === 'all' ? {} : scope), showOnlyCurrent });
+        // 2.109: every invitation of the tenant is the event admin's (route `invitation/all` is guarded); refused here
+        // too, so the store never loads the whole list for anyone else — an empty scope loads nothing.
+        const user = store.appStore.currentUser();
+        const mayListAll = hasRole('privileged', user) || hasRole('eventAdmin', user);
+        patchState(store, { caleventKey: '', inviteeKey: '', all: scope === 'all' && mayListAll, ...(scope === 'all' ? {} : scope), showOnlyCurrent });
       },
 
       // filters

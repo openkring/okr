@@ -187,6 +187,8 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  *
  * Grouped by the role the menu doc declares.
  *
+ * REMOVED 2026-12-23: `icon-all`, `responsibility-all`, `flighttracker` (2.109) — `isContentAdminGuard()`.
+ *
  * REMOVED 2026-12-23: `invitation-all` (2.109) — `invitation/all` behind the new `isEventAdminGuard`.
  *
  * REMOVED 2026-12-23: the resourceAdmin rows `reservation-all`, `transfer-all`, `resource-all`, `rboat-all`,
@@ -208,8 +210,8 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
  * overclaiming, and the second is the cheaper one whenever the strictness was never intended.
  */
 const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
-  // contentAdmin — the four that surfaced alongside the R-5/R-6 work
-  'icon-all', 'responsibility-all', 'flighttracker',
+  // contentAdmin — `icon-all`, `responsibility-all`, `flighttracker` (the R-5/R-6 four, with `ownerships-all`)
+  // left 2026-12-23 behind `isContentAdminGuard()` (2.109).
   // contentAdmin, covered by ruling R-7 (2026-08-25), which took the role guard off
   // `document/:listId/:contextMenuName`: `:listId` is `root`, `all` or `f:<folderKey>`, and menu docs
   // legitimately differ per listId (scs `stuerbord`, elab's `document-all` fork, both `registered`).
