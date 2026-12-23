@@ -17,7 +17,7 @@ import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } fr
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offeredDocumentTypes, offlineChildFolders, offlineFolderDocuments, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offeredDocumentTypes, offlineChildFolders, offlineFolderDocuments, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, toVideoInfo, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
 
 import { VideoUrlService } from '@okr/content-document-data-access';
@@ -924,11 +924,12 @@ export class DocumentList {
       return {
         playUrl: signed.playback.url,
         downloadUrl: signed.downloadUrl ?? '',
-        shareUrl: videoLink(this.store.appStore.appOrigin(), document.okey)
+        shareUrl: videoLink(this.store.appStore.appOrigin(), document.okey),
+        info: toVideoInfo(document)
       };
     }
     if (!hasRendering(document, 'mp4')) return { error: this.store.i18n.viewer_video_pending() };
-    return { storagePath: resolveRendering(document, 'mp4'), downloadUrl: document.url };
+    return { storagePath: resolveRendering(document, 'mp4'), downloadUrl: document.url, info: toVideoInfo(document) };
   }
 
   /** Every image and video of the current (filtered) list, in display order — the viewer's prev/next range. */

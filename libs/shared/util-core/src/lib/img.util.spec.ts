@@ -1013,3 +1013,13 @@ describe('toImgixImageUrl (1.200)', () => {
     expect(toImgixImageUrl(undefined, base, 'w=100')).toBe('');
   });
 });
+
+describe('normalizeAlbumStyle', () => {
+  it('replaces the removed list and defaults to the grid', async () => {
+    const { normalizeAlbumStyle } = await import('./img.util');
+    expect(normalizeAlbumStyle('list')).toBe('avatar');
+    expect(normalizeAlbumStyle('pinterest')).toBe('pinterest');
+    expect(normalizeAlbumStyle('')).toBe('grid');
+    expect(normalizeAlbumStyle(undefined)).toBe('grid');
+  });
+});

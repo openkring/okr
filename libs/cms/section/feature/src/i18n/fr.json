@@ -84,10 +84,8 @@
       "empty": "Il n’y a rien à télécharger dans ce dossier."
     },
     "cover": {
-      "header": "Choisir l’image de couverture",
-      "auto": "Automatique (première image)",
-      "apply": "Appliquer",
-      "empty": "Il n’y a aucune image dans ce dossier qui puisse servir de couverture."
+      "select": "Choisir comme image du dossier",
+      "selected": "C’est l’image du dossier"
     },
     "csv": {
       "name": "Nom du fichier",
@@ -126,6 +124,10 @@
         "one": "«{file}» ne peut pas être ajouté à cet album.",
         "many": "{count} fichiers ne peuvent pas être ajoutés à cet album : {files}."
       }
+    },
+    "folders": {
+      "show": "Afficher les sous-dossiers",
+      "hide": "Masquer les sous-dossiers"
     }
   },
   "article": {

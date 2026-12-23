@@ -15,7 +15,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { FormDefinitionService } from '@okr/forms-data-access';
 import { ResponsibilityService } from '@okr/relationship-responsibility-data-access';
 import { FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
-import { isPreviewEditorType, journalSectionResult, opensJournalCanvas, SECTION_I18N_KEYS, SECTION_ICON_PICKER, SectionI18n, withImageStyleDefaults, withLegacyEmergency } from '@okr/cms-section-util';
+import { isPreviewEditorType, journalSectionResult, opensJournalCanvas, SECTION_I18N_KEYS, SECTION_ICON_PICKER, SectionI18n, selectableAlbumStyles, withImageStyleDefaults, withLegacyEmergency } from '@okr/cms-section-util';
 
 
 import { ButtonEditor } from './button-editor';
@@ -277,7 +277,7 @@ export class SectionEditModal {
   /** warns that the section is also shown on other pages (spec 1.203 §5.7); '' = no note */
   public readonly linkedNote = input('');
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
-  protected albumStyles = computed(() => this.appStore.getCategory('album_style'));
+  protected albumStyles = computed(() => selectableAlbumStyles(this.appStore.getCategory('album_style')));
 
   /**
    * The CMS store, created on first use and never in journal mode, which must not touch

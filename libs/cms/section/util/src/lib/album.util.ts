@@ -1,6 +1,6 @@
-import { AlbumConfig, DocumentModel, ImageConfig, ImageType } from "@okr/shared-models";
+import { AlbumConfig, CategoryListModel, DocumentModel, ImageConfig, ImageType } from "@okr/shared-models";
 import { hasRendering, resolveRendering } from "@okr/content-document-util";
-import { generateRandomString, resolveMimeType, sanitizeFileName } from "@okr/shared-util-core";
+import { generateRandomString, normalizeAlbumStyle, resolveMimeType, sanitizeFileName } from "@okr/shared-util-core";
 // getBackgroundStyle moved to @okr/shared-util-core so shared-ui's image grid can use it too;
 // re-exported here because callers (and their imports) still name it as an album helper.
 export { getBackgroundStyle } from "@okr/shared-util-core";
@@ -120,4 +120,16 @@ export function isVisibleInAlbum(doc: DocumentModel, config: AlbumConfig): boole
     case ImageType.Doc: return config.showDocs;
     default: return false;
   }
+}
+
+/** The 'album_style' category without the styles that are no longer offered (see normalizeAlbumStyle). */
+export function selectableAlbumStyles(category: CategoryListModel): CategoryListModel {
+  return { ...category, items: category.items.filter((item) => normalizeAlbumStyle(item.name) === item.name) };
+}
+
+/** The style after `current`, starting over at the end; an unknown `current` gives the first one. */
+export function nextAlbumStyle(category: CategoryListModel, current: string): string {
+  const names = selectableAlbumStyles(category).items.map((item) => item.name);
+  if (names.length === 0) return normalizeAlbumStyle(current);
+  return names[(names.indexOf(normalizeAlbumStyle(current)) + 1) % names.length];
 }

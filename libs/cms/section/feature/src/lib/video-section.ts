@@ -1,14 +1,15 @@
 import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { AppStore } from '@okr/shared-feature';
 import { DomSanitizer } from '@angular/platform-browser';
+import { firstValueFrom } from 'rxjs';
 import { IonCard, IonCardContent, ModalController } from '@ionic/angular';
 
 import { VideoSection } from '@okr/shared-models';
 import { OptionalCardHeader, showVideoView, Spinner, VideoCard } from '@okr/shared-ui';
 import { getSafeEmbedUrl, warn } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
-import { videoAspectRatioCss, videoLink, YOUTUBE_EMBED_BASE } from '@okr/content-document-util';
-import { VideoUrlService } from '@okr/content-document-data-access';
+import { toVideoInfo, videoAspectRatioCss, videoLink, YOUTUBE_EMBED_BASE } from '@okr/content-document-util';
+import { DocumentService, VideoUrlService } from '@okr/content-document-data-access';
 import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 
 /**
@@ -58,6 +59,7 @@ export class VideoSectionComponent {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly modalController = inject(ModalController);
   private readonly videoUrls = inject(VideoUrlService);
+  private readonly documentService = inject(DocumentService);
   private readonly appStore = inject(AppStore);
   protected readonly i18n = inject(I18nService).translateAll(SECTION_I18N_KEYS);
 
@@ -96,6 +98,8 @@ export class VideoSectionComponent {
       warn(`VideoSection: signing video for playback failed: ${ex}`);
     }
     if (!signed) return;
+    // only for the (i) button: a reader who may not read the document plays the video without it
+    const doc = await firstValueFrom(this.documentService.read(key)).catch(() => undefined);
     const labels = {
       title: this.title() || this.i18n.album_video_title(),
       download: this.i18n.album_video_download(),
@@ -104,7 +108,7 @@ export class VideoSectionComponent {
       linkCopied: this.i18n.album_video_link_copied()
     };
     await showVideoView(this.modalController, { playUrl: signed.playback.url }, signed.downloadUrl ?? '', labels,
-      videoLink(this.appStore.appOrigin(), key));
+      videoLink(this.appStore.appOrigin(), key), doc ? toVideoInfo(doc) : undefined);
   }
     // autoplay=1 starts the video automatically
   protected readonly title = computed(() => this.section()?.title);

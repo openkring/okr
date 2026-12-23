@@ -727,8 +727,9 @@ const cms: FeatureBlock = {
     // Context menu of the ALBUM page (`/album/<folderKey>/c-album`), which renders a storage
     // folder rather than a page document. Wrapper is `registered` for the same reason
     // `c-contentpage` is: a member must reach the upload, the bulk download, the print, the
-    // slideshow, the view switch and the share link. The four rows that CHANGE something —
-    // the CSV export, the new subfolder and the cover picker — carry `contentAdmin` themselves.
+    // slideshow and the share link. The CSV export and the new subfolder carry `contentAdmin` themselves.
+    // The view switch and the subfolder toggle are toolbar buttons of the page, the folder image is
+    // chosen in the (i) dialog of an image (2026-12); `AlbumPage` hides their old rows in stored menus.
     //
     // `files-add` and `print` are the SHARED documents `c-contentpage` already declares (same
     // fields, on purpose). `files-add` in particular must keep that exact name: its Safari
@@ -737,14 +738,9 @@ const cms: FeatureBlock = {
       { key: 'files-add', name: 'files-add', url: 'addFiles', action: 'call', roleNeeded: 'registered', icon: 'upload', label: '@item.files-add' },
       { key: 'album-download-all', name: 'album-download-all', url: 'downloadAll', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.album-download-all' },
       { key: 'album-slideshow', name: 'album-slideshow', url: 'slideshow', action: 'call', roleNeeded: 'registered', icon: 'play', label: '@item.album-slideshow' },
-      { key: 'album-style', name: 'album-style', url: 'selectStyle', action: 'call', roleNeeded: 'registered', icon: 'grid', label: '@item.album-style' },
-      // A toggle without iconAlt/labelAlt renders identically in both states — spell the
-      // 'folders are hidden' side out so the row says what selecting it will do.
-      { key: 'album-folders-toggle', name: 'album-folders-toggle', url: 'toggleFolders', action: 'toggle', roleNeeded: 'registered', icon: 'eye-on', label: '@item.album-folders-toggle', iconAlt: 'eye-off', labelAlt: '@item.album-folders-toggle_alt' },
       { key: 'album-copy-link', name: 'album-copy-link', url: 'copyLink', action: 'call', roleNeeded: 'registered', icon: 'copy', label: '@item.album-copy-link' },
       { key: 'print', name: 'print', url: 'print', action: 'call', roleNeeded: 'registered', icon: 'print', label: '@item.print' },
       { key: 'album-add-folder', name: 'album-add-folder', url: 'addFolder', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.album-add-folder' },
-      { key: 'album-cover', name: 'album-cover', url: 'selectCover', action: 'call', roleNeeded: 'contentAdmin', icon: 'image', label: '@item.album-cover' },
       // url is 'exportAlbumCsv', NOT 'exportRaw': 'exportRaw' is the value every LIST and the
       // content page already use for their own raw export. Naming this one distinctly means the
       // row can be hung under another context menu later without silently exporting the host's

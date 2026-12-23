@@ -1,11 +1,15 @@
-import { Component, HostListener, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { IonButton, IonContent, IonIcon, ModalController } from '@ionic/angular';
 
 import { ImageConfig, ImageStyle } from '@okr/shared-models';
 import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { buildOverlayText, getImgixUrl, toAbsoluteImageUrl } from '@okr/shared-util-core';
 import { dismissOverlay } from '@okr/shared-util-angular';
+
+import { listenForGalleryKeys } from './gallery-key.util';
+import { VIEWER_I18N_KEYS } from './viewer-i18n';
 
 /**
  * Full-screen, edge-to-edge image slider overlay (ImageActionType.OpenSlider).
@@ -13,7 +17,8 @@ import { dismissOverlay } from '@okr/shared-util-angular';
  * Unlike the framed {@link ImageViewModal} zoom, this is an immersive dark overlay with minimal
  * chrome: a floating close button, prev/next chevrons and a counter. The image is shown with its
  * original proportions (`object-fit: contain`) — the whole image is always visible, letterboxed
- * against black. Navigation: prev/next buttons, ArrowLeft/ArrowRight keys; Escape closes.
+ * against black. Navigation: prev/next buttons, ArrowLeft/ArrowRight and < / > keys; Escape closes.
+ * With `autoplaySeconds` it is a slideshow: it starts by itself; a button and Space pause and resume it.
  */
 @Component({
   selector: 'okr-image-slider-modal',
@@ -42,7 +47,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
       height: auto;
       object-fit: contain;
     }
-    .close-button {
+    .close-button, .play-button {
       position: absolute;
       top: 0.75rem;
       right: 0.75rem;
@@ -52,6 +57,12 @@ import { dismissOverlay } from '@okr/shared-util-angular';
       --padding-end: 0;
       width: 44px;
       height: 44px;
+    }
+    .play-button { right: calc(1.25rem + 44px); }
+    /* Ionic's own hover tint is nearly invisible on a white button */
+    @media (hover: hover) {
+      ion-button { border-radius: 50%; transition: box-shadow 0.15s ease; }
+      ion-button:hover { box-shadow: 0 0 0 4px var(--ion-color-primary); }
     }
     .nav-button {
       position: absolute;
@@ -95,20 +106,25 @@ import { dismissOverlay } from '@okr/shared-util-angular';
   template: `
       <ion-content [fullscreen]="true">
         <div class="slider-container">
-          <ion-button class="close-button" fill="solid" color="light" (click)="close()" aria-label="Close">
+          <ion-button class="close-button" fill="solid" color="light" (click)="close()" [title]="i18n.close()" [attr.aria-label]="i18n.close()">
             <ion-icon slot="icon-only" src="{{ 'cancel' | svgIcon }}" />
           </ion-button>
+          @if (isSlideshow()) {
+            <ion-button class="play-button" fill="solid" color="light" (click)="togglePlay()" [title]="playLabel()" [attr.aria-label]="playLabel()">
+              <ion-icon slot="icon-only" src="{{ (playing() ? 'stop' : 'play') | svgIcon }}" />
+            </ion-button>
+          }
           @if (hasMultiple()) {
-            <ion-button class="nav-button prev" fill="solid" color="light" (click)="prev()" aria-label="Previous image">
+            <ion-button class="nav-button prev" fill="solid" color="light" (click)="prev()" [title]="i18n.previous()" [attr.aria-label]="i18n.previous()">
               <ion-icon slot="icon-only" src="{{ 'chevron-back' | svgIcon }}" />
             </ion-button>
           }
-          <img [src]="imgixUrl()" [alt]="currentAltText()" />
+          <img [src]="imgixUrl()" [alt]="currentAltText()" (load)="settledUrl.set(imgixUrl())" (error)="settledUrl.set(imgixUrl())" />
           @if (caption(); as caption) {
             <div class="caption">{{ caption }}</div>
           }
           @if (hasMultiple()) {
-            <ion-button class="nav-button next" fill="solid" color="light" (click)="next()" aria-label="Next image">
+            <ion-button class="nav-button next" fill="solid" color="light" (click)="next()" [title]="i18n.next()" [attr.aria-label]="i18n.next()">
               <ion-icon slot="icon-only" src="{{ 'chevron-forward' | svgIcon }}" />
             </ion-button>
             <div class="counter">{{ currentIndex() + 1 }} / {{ images().length }}</div>
@@ -128,10 +144,21 @@ export class ImageSliderModal {
   // the viewer always shows the image's own Untertitel / Quelle (buildOverlayText), whatever the position
   public style = input.required<ImageStyle>();
 
+  /** > 0: advance by itself, this long per image; 0 = only by hand */
+  public autoplaySeconds = input(0);
+
+  protected readonly i18n = inject(I18nService).translateAll(VIEWER_I18N_KEYS);
+
   // passing constants to the template
   protected imgixBaseUrl = this.env.services.imgixBaseUrl;
 
   protected hasMultiple = computed(() => this.images().length > 1);
+
+  protected readonly isSlideshow = computed(() => this.autoplaySeconds() > 0 && this.hasMultiple());
+  protected readonly playing = signal(true);
+  protected readonly playLabel = computed(() => this.playing() ? this.i18n.pause() : this.i18n.play());
+  /** the url that has loaded (or failed): the time per image starts when the image is on screen */
+  protected readonly settledUrl = signal('');
 
   // Writable, seeded once from startIndex (a static input); user navigation writes it directly.
   protected currentIndex = linkedSignal(() => this.startIndex());
@@ -156,6 +183,26 @@ export class ImageSliderModal {
     return toAbsoluteImageUrl(url, this.imgixBaseUrl);
   });
 
+  constructor() {
+    listenForGalleryKeys({
+      isVideo: this.isSlideshow,
+      hasMultiple: this.hasMultiple,
+      next: () => this.next(),
+      prev: () => this.prev(),
+      togglePlayback: () => this.togglePlay(),
+    });
+    effect((onCleanup) => {
+      this.currentIndex();   // paging by hand restarts the time, also between two equal urls
+      if (!this.isSlideshow() || !this.playing() || this.settledUrl() !== this.imgixUrl()) return;
+      const timer = setTimeout(() => this.next(), this.autoplaySeconds() * 1000);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
+
+  protected togglePlay(): void {
+    this.playing.update((playing) => !playing);
+  }
+
   protected next(): void {
     const count = this.images().length;
     this.currentIndex.set((this.currentIndex() + 1) % count);
@@ -172,18 +219,8 @@ export class ImageSliderModal {
 
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      this.close();
-      event.preventDefault();
-      return;
-    }
-    if (!this.hasMultiple()) return;
-    if (event.key === 'ArrowRight') {
-      this.next();
-      event.preventDefault();
-    } else if (event.key === 'ArrowLeft') {
-      this.prev();
-      event.preventDefault();
-    }
+    if (event.key !== 'Escape') return;
+    this.close();
+    event.preventDefault();
   }
 }

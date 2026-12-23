@@ -10,6 +10,7 @@ export * from './lib/document.validations';
 export * from './lib/rendering.util';
 export * from './lib/storage-document.util';
 export * from './lib/video-url.util';
+export * from './lib/video-info.util';
 export * from './lib/video-link.util';
 export * from './lib/video-source.util';
 export * from './lib/offline-folder.util';

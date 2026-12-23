@@ -635,3 +635,11 @@ export function compactImageStyle(style: Partial<ImageStyle> | undefined): Parti
   }
   return Object.keys(compact).length > 0 ? compact as Partial<ImageStyle> : undefined;
 }
+
+/**
+ * The album style to show for a stored one: the text-only list is gone (2026-12), an album or a link that
+ * still names it gets the list with thumbnails. Empty = grid.
+ */
+export function normalizeAlbumStyle(albumStyle: string | undefined): string {
+  return albumStyle === 'list' ? 'avatar' : albumStyle || 'grid';
+}

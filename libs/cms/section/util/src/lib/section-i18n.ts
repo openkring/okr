@@ -41,7 +41,7 @@ export const SECTION_I18N_KEYS = {
   album_label:                              PFX + 'album.label',
   album_empty:                              PFX + 'album.empty',
 
-  // album context menu (c-album): bulk download, CSV export, subfolder, cover picker
+  // album context menu (c-album): bulk download, CSV export, subfolder; the toolbar buttons and the folder image
   album_download_header:                    PFX + 'album.download.header',
   album_download_confirm:                   PFX + 'album.download.confirm',
   album_download_start:                     PFX + 'album.download.start',
@@ -51,10 +51,10 @@ export const SECTION_I18N_KEYS = {
   album_newfolder_header:                   PFX + 'album.newFolder.header',
   album_newfolder_save:                     PFX + 'album.newFolder.save',
   album_newfolder_placeholder:              PFX + 'album.newFolder.placeholder',
-  album_cover_header:                       PFX + 'album.cover.header',
-  album_cover_auto:                         PFX + 'album.cover.auto',
-  album_cover_apply:                        PFX + 'album.cover.apply',
-  album_cover_empty:                        PFX + 'album.cover.empty',
+  album_cover_select:                       PFX + 'album.cover.select',
+  album_cover_selected:                     PFX + 'album.cover.selected',
+  album_folders_show:                       PFX + 'album.folders.show',
+  album_folders_hide:                       PFX + 'album.folders.hide',
   album_style_header:                       PFX + 'album.style.header',
   album_csv_name:                           PFX + 'album.csv.name',
   album_csv_title:                          PFX + 'album.csv.title',

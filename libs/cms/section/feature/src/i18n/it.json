@@ -84,10 +84,8 @@
       "empty": "In questa cartella non c’è nulla da scaricare."
     },
     "cover": {
-      "header": "Scegli l’immagine di copertina",
-      "auto": "Automatico (prima immagine)",
-      "apply": "Applica",
-      "empty": "In questa cartella non c’è un’immagine che possa fare da copertina."
+      "select": "Scegli come immagine della cartella",
+      "selected": "È l’immagine della cartella"
     },
     "csv": {
       "name": "Nome file",
@@ -126,6 +124,10 @@
         "one": "«{file}» non può essere aggiunto a questo album.",
         "many": "{count} file non possono essere aggiunti a questo album: {files}."
       }
+    },
+    "folders": {
+      "show": "Mostra sottocartelle",
+      "hide": "Nascondi sottocartelle"
     }
   },
   "article": {

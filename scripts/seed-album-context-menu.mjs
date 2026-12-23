@@ -72,12 +72,9 @@ const DOCS = [
       'files-add',
       'album-download-all',
       'album-slideshow',
-      'album-style',
-      'album-folders-toggle',
       'album-copy-link',
       'print',
       'album-add-folder',
-      'album-cover',
       'album-exportraw',
     ],
   }),
@@ -85,18 +82,10 @@ const DOCS = [
   // registered — a member may take things out of the album, but not change it
   menuItem('album-download-all', 'call', 'downloadAll', 'registered', 'download', '@item.album-download-all'),
   menuItem('album-slideshow', 'call', 'slideshow', 'registered', 'play', '@item.album-slideshow'),
-  menuItem('album-style', 'call', 'selectStyle', 'registered', 'grid', '@item.album-style'),
-  // iconAlt/labelAlt are what make a toggle look different in its two states; the base pair is
-  // the INACTIVE state (folders hidden → offer to show them).
-  menuItem('album-folders-toggle', 'toggle', 'toggleFolders', 'registered', 'eye-on', '@item.album-folders-toggle', {
-    iconAlt: 'eye-off',
-    labelAlt: '@item.album-folders-toggle_alt',
-  }),
   menuItem('album-copy-link', 'call', 'copyLink', 'registered', 'copy', '@item.album-copy-link'),
 
-  // contentAdmin — these three change the album or export its content
+  // contentAdmin — these two change the album or export its content
   menuItem('album-add-folder', 'call', 'addFolder', 'contentAdmin', 'add-circle', '@item.album-add-folder'),
-  menuItem('album-cover', 'call', 'selectCover', 'contentAdmin', 'image', '@item.album-cover'),
   menuItem('album-exportraw', 'call', 'exportAlbumCsv', 'contentAdmin', 'download', '@item.album-exportraw'),
 ];
 

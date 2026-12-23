@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ALBUM_CONFIG_SHAPE, AlbumConfig, DocumentModel, DocumentRendering, ImageType } from '@okr/shared-models';
+import { ALBUM_CONFIG_SHAPE, AlbumConfig, CategoryListModel, DocumentModel, DocumentRendering, ImageType } from '@okr/shared-models';
 
-import { buildAlbumUploadPath, compareByFileName, getAlbumFileName, getDocumentImageType, isPrivateVideo, isVideoFileName, isVisibleInAlbum, toImageConfig } from './album.util';
+import { buildAlbumUploadPath, compareByFileName, getAlbumFileName, getDocumentImageType, isPrivateVideo, isVideoFileName, isVisibleInAlbum, nextAlbumStyle, selectableAlbumStyles, toImageConfig } from './album.util';
 
 function doc(overrides: Partial<DocumentModel> = {}): DocumentModel {
   return { ...new DocumentModel('p13'), okey: 'd1', fullPath: 'tenant/p13/document/img.jpg', mimeType: 'image/jpeg', ...overrides };
@@ -222,4 +222,28 @@ describe('isVideoFileName', () => {
   it('detects a .mov with an empty browser type', () => { expect(isVideoFileName('IMG_0042.MOV', '')).toBe(true); });
   it('detects by declared type', () => { expect(isVideoFileName('clip', 'video/mp4')).toBe(true); });
   it('rejects a photo', () => { expect(isVideoFileName('IMG_0042.HEIC', '')).toBe(false); });
+});
+
+describe('album styles', () => {
+  const category = { items: ['grid', 'pinterest', 'list', 'avatar'].map((name) => ({ name })) } as unknown as CategoryListModel;
+
+  it('no longer offers the plain list', () => {
+    expect(selectableAlbumStyles(category).items.map((item) => item.name)).toEqual(['grid', 'pinterest', 'avatar']);
+    expect(category.items).toHaveLength(4);
+  });
+
+  it('steps through the styles and starts over', () => {
+    expect(nextAlbumStyle(category, 'grid')).toBe('pinterest');
+    expect(nextAlbumStyle(category, 'pinterest')).toBe('avatar');
+    expect(nextAlbumStyle(category, 'avatar')).toBe('grid');
+  });
+
+  it('treats a stored list as the list with thumbnails, and an unknown style as before the first', () => {
+    expect(nextAlbumStyle(category, 'list')).toBe('grid');
+    expect(nextAlbumStyle(category, 'collage')).toBe('grid');
+  });
+
+  it('keeps the current style while the category has not loaded', () => {
+    expect(nextAlbumStyle({ items: [] } as unknown as CategoryListModel, 'pinterest')).toBe('pinterest');
+  });
 });

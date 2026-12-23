@@ -5,7 +5,7 @@ import { IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonRow, IonThumbn
 import { BackgroundStyle, ImageConfig, ImageStyle, ImageType } from '@okr/shared-models';
 import { JpgUrlPipe, PdfUrlPipe, SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
-import { collageTiles, getBackgroundStyle, getPosterStyle, isDirectImageUrl } from '@okr/shared-util-core';
+import { collageTiles, getBackgroundStyle, getPosterStyle, isDirectImageUrl, normalizeAlbumStyle } from '@okr/shared-util-core';
 
 import { badgeFor, ImageBadge } from './image-badge';
 import { Video } from './video';
@@ -48,7 +48,7 @@ import { Video } from './video';
     .collage-album img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; cursor: pointer; display: block; }
   `],
   template: `
-    @switch (albumStyle()) {
+    @switch (shownStyle()) {
       @case('collage') {
         <div class="collage-album">
           @for (tile of collage(); track tile.index) {
@@ -94,16 +94,6 @@ import { Video } from './video';
             </div>
           }
         </div>
-      }
-      @case('list') {
-        <ion-list>
-          @for(image of images(); track $index) {
-            <ion-item button (click)="imageClicked.emit(image)">
-              <ion-label>{{ image.label }}</ion-label>
-              @if (badgeOf(image); as badge) { <okr-image-badge slot="end" [inline]="true" [text]="badge" /> }
-            </ion-item>
-          }
-        </ion-list>
       }
       @case('avatar') {
         <ion-list>
@@ -175,6 +165,7 @@ export class ImageGrid {
 
   // outputs
   public imageClicked = output<ImageConfig>();
+  protected readonly shownStyle = computed(() => normalizeAlbumStyle(this.albumStyle()));
   protected readonly collage = computed(() => collageTiles(this.images().length));
   protected readonly isDirectImageUrl = isDirectImageUrl;
   private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });

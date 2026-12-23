@@ -1,17 +1,16 @@
 import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { AlertController, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { AlbumSection, DocumentModel, ImageConfig, ImageType } from '@okr/shared-models';
 import { SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { browse, CategorySelect, ImageGrid, Label, GalleryVideo, openImageGallery, Spinner } from '@okr/shared-ui';
-import { I18nService } from '@okr/shared-i18n';
-import { isSafeLinkTarget, warn } from '@okr/shared-util-core';
+import { browse, CategorySelect, ImageGrid, Label, GalleryVideo, ImageDetailAction, openImageGallery, Spinner } from '@okr/shared-ui';
+import { hasRole, isSafeLinkTarget, warn } from '@okr/shared-util-core';
 import { downloadToBrowser } from '@okr/shared-util-angular';
 
 import { FolderBreadcrumb } from '@okr/content-folder-ui';
 import { canUploadIntoFolder } from '@okr/content-folder-util';
-import { hasRendering, resolveRendering, videoLink } from '@okr/content-document-util';
+import { hasRendering, resolveRendering, toVideoInfo, videoLink } from '@okr/content-document-util';
 import { VideoUrlService } from '@okr/content-document-data-access';
-import { isPrivateVideo } from '@okr/cms-section-util';
+import { isPrivateVideo, nextAlbumStyle, selectableAlbumStyles } from '@okr/cms-section-util';
 
 
 import { AlbumStore } from './album-section.store';
@@ -22,7 +21,7 @@ import { AlbumStore } from './album-section.store';
  * section name — and lets the user browse into its subfolders.
  * A folder is rendered with the first image it contains as background, overlaid with the folder
  * icon and its name. Clicking an image opens the full-screen viewer (prev/next/download/info).
- * The album style (grid | pinterest | imgix | list | avatar) comes from the 'album_style' category.
+ * The album style (grid | pinterest | imgix | avatar) comes from the 'album_style' category.
  */
 @Component({
   selector: 'okr-album-section',
@@ -135,8 +134,6 @@ import { AlbumStore } from './album-section.store';
 })
 export class AlbumSectionComponent {
   private readonly modalController = inject(ModalController);
-  private readonly alertController = inject(AlertController);
-  private readonly i18nService = inject(I18nService);
   protected readonly videoUrls = inject(VideoUrlService);
   protected store = inject(AlbumStore);
 
@@ -172,7 +169,7 @@ export class AlbumSectionComponent {
   protected imgixBaseUrl = computed(() => this.store.imgixBaseUrl());
   protected imageStyle = computed(() => this.store.imageStyle());
   protected albumStyle = computed(() => this.store.albumStyle());
-  protected albumStyles = computed(() => this.store.appStore.getCategory('album_style'));
+  protected albumStyles = computed(() => selectableAlbumStyles(this.store.appStore.getCategory('album_style')));
   protected images = computed(() => this.store.images());
   protected folders = computed(() => this.store.folders());
   protected isLoading = computed(() => this.store.isLoading());
@@ -183,7 +180,7 @@ export class AlbumSectionComponent {
    * Whether the subfolder tiles are shown. Purely a view preference of this visit — nothing is
    * persisted, so a shared link always opens with the folders visible.
    */
-  protected readonly foldersVisible = signal(true);
+  public readonly foldersVisible = signal(true);
 
   constructor() {
     // explicit images first: setConfig then knows the album is in explicit mode and never opens
@@ -249,7 +246,7 @@ export class AlbumSectionComponent {
         linkCopied: this.store.i18n.album_video_link_copied(),
         error: this.store.i18n.album_video_error()
       }
-    });
+    }, (shown) => this.coverAction(shown));
   }
 
   /** How the viewer plays an album video: a private one from a signed URL, a legacy one from its mp4 rendering. */
@@ -268,12 +265,13 @@ export class AlbumSectionComponent {
       return {
         playUrl: signed.playback.url,
         downloadUrl: signed.downloadUrl ?? '',
-        shareUrl: videoLink(this.store.appStore.appOrigin(), doc.okey)
+        shareUrl: videoLink(this.store.appStore.appOrigin(), doc.okey),
+        info: toVideoInfo(doc)
       };
     }
     // legacy (spec 1.58): mp4 rendering in the public bucket — removed after the back-fill
     if (!hasRendering(doc, 'mp4')) return { error: this.store.i18n.album_video_pending() };
-    return { storagePath: resolveRendering(doc, 'mp4'), downloadUrl: video.actionUrl };
+    return { storagePath: resolveRendering(doc, 'mp4'), downloadUrl: video.actionUrl, info: toVideoInfo(doc) };
   }
 
   protected onAlbumStyleChange(albumStyle: string): void {
@@ -292,7 +290,7 @@ export class AlbumSectionComponent {
     this.folderChanged.emit(this.currentFolderKey());
   }
 
-  /* ---------------- operations of the album context menu (c-album) ----------------
+  /* ---------------- operations of the album page's toolbar and context menu (c-album) ----------------
      Public because the hosting page owns the menu: the album owns the folder currently
      browsed, so every one of these has to be answered here rather than by the page. */
 
@@ -317,11 +315,6 @@ export class AlbumSectionComponent {
     this.folderChanged.emit(this.currentFolderKey());
   }
 
-  /** Choose which image represents this folder as a tile in its parent album. */
-  public async selectCover(): Promise<void> {
-    await this.store.selectCover();
-  }
-
   /**
    * Whether the current folder shows any FILE at all — a folder holding only subfolders (the
    * root of an album, typically) shows none. Note this counts what the album actually renders,
@@ -341,48 +334,37 @@ export class AlbumSectionComponent {
 
   /**
    * Whether any of those files is an IMAGE. Narrower than `hasVisibleFiles` on purpose: a
-   * slideshow and a cover picker need pictures, while a download or a CSV listing is happy with
+   * slideshow needs pictures, while a download or a CSV listing is happy with
    * a folder of PDFs.
    */
   public readonly hasImages = computed(() => this.images().some((image) => image.type === ImageType.Image));
 
-  /** Show/hide the subfolder tiles; returns the new state so the caller can reflect it. */
-  public toggleFolders(): boolean {
+  /** Whether the current folder has subfolders to show or hide. */
+  public readonly hasFolders = computed(() => this.folders().length > 0);
+
+  /** Show/hide the subfolder tiles. */
+  public toggleFolders(): void {
     this.foldersVisible.update((visible) => !visible);
-    return this.foldersVisible();
   }
 
-  /**
-   * Switch the album layout (grid | pinterest | imgix | list | avatar) from the context menu.
-   * The style names are category items, so their labels are runtime keys — resolved through
-   * `createLabelResolver` rather than the store's static i18n map.
-   */
-  public async selectStyle(): Promise<void> {
-    const category = this.albumStyles();
-    const items = category?.items ?? [];
-    if (items.length === 0) return;
+  /** Switch to the next album layout; like the style picker, for this visit only. */
+  public nextStyle(): void {
+    this.store.setAlbumStyle(nextAlbumStyle(this.albumStyles(), this.albumStyle()));
+  }
 
-    const label = await this.i18nService.createLabelResolver(category);
-    const current = this.albumStyle();
-    const alert = await this.alertController.create({
-      header: this.store.i18n.album_style_header(),
-      inputs: items.map((item) => ({
-        name: 'albumStyle',
-        type: 'radio' as const,
-        label: label(item.name),
-        value: item.name,
-        checked: item.name === current
-      })),
-      buttons: [
-        { text: this.store.i18n.cancel(), role: 'cancel' },
-        { text: this.store.i18n.album_cover_apply(), role: 'confirm' }
-      ]
-    });
-    await alert.present();
-    const { data, role } = await alert.onDidDismiss();
-    if (role !== 'confirm') return;
-    const albumStyle = (data as { values?: string } | undefined)?.values ?? '';
-    if (albumStyle) this.store.setAlbumStyle(albumStyle);
+  /** «Als Ordnerbild wählen» in the (i) dialog of an image, for content admins inside a folder. */
+  private coverAction(image: ImageConfig): ImageDetailAction | undefined {
+    const documentKey = image.documentKey;
+    const folder = this.store.currentFolder();
+    if (!documentKey || !folder || image.type !== ImageType.Image || this.explicitImages() !== undefined) return undefined;
+    if (!hasRole('contentAdmin', this.store.currentUser())) return undefined;
+    return {
+      label: this.store.i18n.album_cover_select(),
+      doneLabel: this.store.i18n.album_cover_selected(),
+      icon: 'image',
+      done: folder.coverDocumentKey === documentKey,
+      run: () => this.store.setCover(documentKey)
+    };
   }
 }
 

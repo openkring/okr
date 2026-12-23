@@ -84,10 +84,8 @@
       "empty": "In diesem Ordner gibt es nichts zum Herunterladen."
     },
     "cover": {
-      "header": "Titelbild wählen",
-      "auto": "Automatisch (erstes Bild)",
-      "apply": "Übernehmen",
-      "empty": "In diesem Ordner gibt es kein Bild, das als Titelbild dienen könnte."
+      "select": "Als Ordnerbild wählen",
+      "selected": "Ist das Ordnerbild"
     },
     "csv": {
       "name": "Dateiname",
@@ -126,6 +124,10 @@
         "one": "«{file}» kann diesem Album nicht hinzugefügt werden.",
         "many": "{count} Dateien können diesem Album nicht hinzugefügt werden: {files}."
       }
+    },
+    "folders": {
+      "show": "Unterordner einblenden",
+      "hide": "Unterordner ausblenden"
     }
   },
   "article": {

@@ -1,10 +1,11 @@
-import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, viewChild } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonMenuButton, IonPopover, IonTitle, IonToolbar, ToastController } from '@ionic/angular';
 import { of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
+import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header, Spinner } from '@okr/shared-ui';
 import { coerceBoolean, extractFirstPartOfOptionalTupel, contextMenuId } from '@okr/shared-util-core';
@@ -12,12 +13,18 @@ import { copyToClipboardWithConfirmation, error, keepDefaultTrue } from '@okr/sh
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { AlbumSectionComponent } from '@okr/cms-section-feature';
-import { createSection } from '@okr/cms-section-util';
+import { createSection, SECTION_I18N_KEYS } from '@okr/cms-section-util';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { ALBUM_CONFIG_SHAPE, AlbumSection, FolderModel } from '@okr/shared-models';
 
 import { FolderService } from '@okr/content-folder-data-access';
+
+/**
+ * Rows of `c-album` that became buttons: view and subfolders in the toolbar, the folder image in the
+ * (i) dialog of an image.
+ */
+const RETIRED_ROWS = ['album-style', 'album-folders-toggle', 'album-cover'];
 
 /**
  * A full page rendering one album, rooted at a storage folder.
@@ -28,7 +35,7 @@ import { FolderService } from '@okr/content-folder-data-access';
  *  - `PageDispatcher`'s `@case ('album')` for a PageModel of `type: 'album'`.
  *
  * Query parameters override the synthesized config, so one route serves every variation:
- *   ?style=grid|pinterest|imgix|list|avatar   album layout
+ *   ?style=grid|pinterest|imgix|avatar   album layout
  *   ?pdfs / ?docs / ?videos / ?streaming      which file classes are shown (booleans)
  *   ?folder=<subfolderKey>                    open (and stay linkable) in a subfolder
  *   ?styleSelect=true                         re-show the album-style picker
@@ -75,6 +82,20 @@ import { FolderService } from '@okr/content-folder-data-access';
               <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
               <ion-title>{{ headerTitle() }}</ion-title>
               <ion-buttons slot="end">
+                @if (albumSection(); as album) {
+                  @if (album.hasVisibleFiles()) {
+                    <ion-button (click)="album.nextStyle()" [title]="i18n.style()" [attr.aria-label]="i18n.style()">
+                      <ion-icon slot="icon-only" src="{{ 'layout' | svgIcon }}" />
+                    </ion-button>
+                  }
+                  @if (album.hasFolders()) {
+                    <!-- icon and label say what the click will do -->
+                    @let foldersLabel = album.foldersVisible() ? i18n.foldersHide() : i18n.foldersShow();
+                    <ion-button (click)="album.toggleFolders()" [title]="foldersLabel" [attr.aria-label]="foldersLabel">
+                      <ion-icon slot="icon-only" src="{{ (album.foldersVisible() ? 'eye-off' : 'eye-on') | svgIcon }}" />
+                    </ion-button>
+                  }
+                }
                 @if (menuItemsStore.canOpen(menuName)) {
                   <ion-button id="{{ popupId }}">
                     <ion-icon slot="icon-only" src="{{'ellipsis-vertical' | svgIcon }}" />
@@ -82,7 +103,7 @@ import { FolderService } from '@okr/content-folder-data-access';
                   <ion-popover trigger="{{ popupId }}" triggerAction="click" [showBackdrop]="true" [dismissOnSelect]="true" (ionPopoverDidDismiss)="onPopoverDismiss($event)">
                     <ng-template>
                       <ion-content>
-                        <okr-menu [menuName]="menuName" [excludeNames]="hiddenMenuItems()" [toggleStates]="{ toggleFolders: foldersVisible() }" />
+                        <okr-menu [menuName]="menuName" [excludeNames]="hiddenMenuItems()" />
                       </ion-content>
                     </ng-template>
                   </ion-popover>
@@ -121,9 +142,14 @@ export class AlbumPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toastController = inject(ToastController);
+  protected readonly i18n = inject(I18nService).translateAll({
+    style: SECTION_I18N_KEYS.album_style_header,
+    foldersShow: SECTION_I18N_KEYS.album_folders_show,
+    foldersHide: SECTION_I18N_KEYS.album_folders_hide,
+  });
 
   /** The rendered album — it owns the folder currently browsed, so every menu action goes there. */
-  private readonly albumSection = viewChild(AlbumSectionComponent);
+  protected readonly albumSection = viewChild(AlbumSectionComponent);
 
   // inputs
   public contextMenuName = input<string>();
@@ -191,25 +217,22 @@ export class AlbumPage {
    * steps out of a subfolder. replaceUrl at the root: returning to the start of the album is not
    * a history entry of its own.
    */
-  /** Reflected into the menu so the 'toggleFolders' row shows the state it will switch to. */
-  protected readonly foldersVisible = signal(true);
-
   /**
    * Context-menu rows that have nothing to act on in the folder currently open, so they are not
    * offered at all rather than opening an empty dialog or a toast.
    *
    * Two tiers, because the operations need different things:
-   *  - no FILE at all (an album's root folder typically holds only subfolders): the download,
-   *    the view switch and the CSV listing have no subject.
-   *  - no IMAGE (a folder of PDFs, say): the slideshow and the cover picker have no subject
-   *    even though the other three do.
-   * The first case implies the second, so an empty folder hides all five.
+   *  - no FILE at all (an album's root folder typically holds only subfolders): the download
+   *    and the CSV listing have no subject.
+   *  - no IMAGE (a folder of PDFs, say): the slideshow has no subject even though the others do.
+   * The first case implies the second, so an empty folder hides all three.
+   * RETIRED_ROWS never show: buttons replaced them, but the stored menus still list them.
    */
   protected readonly hiddenMenuItems = computed(() => {
     const album = this.albumSection();
-    const hidden: string[] = [];
-    if (!album?.hasVisibleFiles()) hidden.push('album-download-all', 'album-style', 'album-exportraw');
-    if (!album?.hasImages()) hidden.push('album-slideshow', 'album-cover');
+    const hidden = [...RETIRED_ROWS];
+    if (!album?.hasVisibleFiles()) hidden.push('album-download-all', 'album-exportraw');
+    if (!album?.hasImages()) hidden.push('album-slideshow');
     // The upload is role- AND folder-gated (firestore.rules `docs` create): offering it where
     // the write would be denied is what produced the "insufficient permissions" reports.
     if (!album?.canUpload()) hidden.push('files-add');
@@ -245,7 +268,7 @@ export class AlbumPage {
   }
 
   /**
-   * Dispatch a context-menu selection. Every row of `c-album` is a `call`/`toggle`, so the value
+   * Dispatch a context-menu selection. Every row of `c-album` is a `call`, so the value
    * arrives here as the menu item's `url`.
    */
   protected async onPopoverDismiss($event: CustomEvent): Promise<void> {
@@ -258,10 +281,7 @@ export class AlbumPage {
       case 'exportAlbumCsv': await album?.exportCsv(); break;
       case 'slideshow': await album?.startSlideshow(); break;
       case 'copyLink': await this.copyLink(); break;
-      case 'selectStyle': await album?.selectStyle(); break;
-      case 'toggleFolders': this.foldersVisible.set(album?.toggleFolders() ?? true); break;
       case 'addFolder': await album?.addFolder(); break;
-      case 'selectCover': await album?.selectCover(); break;
       case 'print': window.print(); break;
       default: error(undefined, `AlbumPage.onPopoverDismiss: unknown method ${selectedMethod}`);
     }

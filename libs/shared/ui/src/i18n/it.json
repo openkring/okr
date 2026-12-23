@@ -145,7 +145,10 @@
     "noExif": "Nessun dato EXIF disponibile.",
     "exifError": "Non è stato possibile leggere i dati EXIF.",
     "loadError": "Non è stato possibile caricare l'immagine.",
-    "resolution": "Risoluzione"
+    "resolution": "Risoluzione",
+    "videoTitle": "Dettagli video",
+    "duration": "Durata",
+    "author": "Autore/trice"
   },
   "close": "Chiudere",
   "withTime": "con orario",
@@ -177,5 +180,13 @@
     "reason_denied": "Nessuna autorizzazione",
     "reason_cancelled": "Annullato",
     "reason_unknown": "Non ha funzionato"
+  },
+  "viewer": {
+    "previous": "Precedente",
+    "next": "Successivo",
+    "info": "Dettagli",
+    "download": "Scarica",
+    "play": "Riprendi presentazione",
+    "pause": "Metti in pausa la presentazione"
   }
 }

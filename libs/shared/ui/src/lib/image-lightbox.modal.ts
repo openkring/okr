@@ -5,10 +5,12 @@ import {
 } from '@ionic/angular';
 import { copyToClipboardWithConfirmation, dismissOverlay, downloadFile, downloadToBrowser } from '@okr/shared-util-angular';
 import { isSafeLinkTarget, warn } from '@okr/shared-util-core';
+import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 
-import { listenForGalleryKeys } from './gallery-key.util';
+import { listenForGalleryKeys, toggleVideoPlayback } from './gallery-key.util';
 import type { GalleryVideo, GalleryVideos } from './image-view.modal';
+import { VIEWER_I18N_KEYS } from './viewer-i18n';
 
 export interface LightboxImage {
   /** What to show right away — may be a scaled preview when `resolveFull` is given. */
@@ -55,18 +57,19 @@ export interface LightboxImage {
     .lightbox-video video { width: 100%; height: 100%; object-fit: contain; background: #000; }
     .lightbox-video p { max-width: 32rem; padding: 1rem; color: #fff; text-align: center; }
     ion-title { color: #fff; font-size: 0.9rem; }
+    ion-button { --background-hover: #fff; --background-hover-opacity: 0.25; }
   `],
   template: `
     <ion-header>
       <ion-toolbar color="dark">
         <ion-buttons slot="start">
           @if (images().length > 1) {
-            <ion-button (click)="prev()">
+            <ion-button [title]="i18n.previous()" [attr.aria-label]="i18n.previous()" (click)="prev()">
               <ion-icon slot="icon-only" src="{{'chevron-back' | svgIcon }}" />
             </ion-button>
           }
           @if (video.value()?.shareUrl) {
-            <ion-button [attr.aria-label]="videoLabels()?.copyLink" (click)="copyVideoLink()">
+            <ion-button [title]="videoLabels()?.copyLink ?? ''" [attr.aria-label]="videoLabels()?.copyLink" (click)="copyVideoLink()">
               <ion-icon slot="icon-only" src="{{'link' | svgIcon }}" />
             </ion-button>
           }
@@ -77,20 +80,20 @@ export interface LightboxImage {
         </ion-title>
         <ion-buttons slot="end">
           @if (images().length > 1) {
-            <ion-button (click)="next()">
+            <ion-button [title]="i18n.next()" [attr.aria-label]="i18n.next()" (click)="next()">
               <ion-icon slot="icon-only" src="{{'chevron-forward' | svgIcon }}" />
             </ion-button>
           }
           <!-- disabled, not hidden, while a video resolves: the buttons must not move while paging -->
-          <ion-button [disabled]="isVideo() && !video.value()?.downloadUrl" [attr.aria-label]="isVideo() ? videoLabels()?.download : null" (click)="download()">
+          <ion-button [disabled]="isVideo() && !video.value()?.downloadUrl" [title]="downloadLabel()" [attr.aria-label]="downloadLabel()" (click)="download()">
             <ion-icon slot="icon-only" src="{{'download' | svgIcon }}" />
           </ion-button>
           @if (actionsLabel()) {
-            <ion-button [attr.aria-label]="actionsLabel()" (click)="actions()">
+            <ion-button [title]="actionsLabel()" [attr.aria-label]="actionsLabel()" (click)="actions()">
               <ion-icon slot="icon-only" src="{{'ellipsis-vertical' | svgIcon }}" />
             </ion-button>
           }
-          <ion-button (click)="close()">
+          <ion-button [title]="i18n.close()" [attr.aria-label]="i18n.close()" (click)="close()">
             <ion-icon slot="icon-only" src="{{'cancel' | svgIcon }}" />
           </ion-button>
         </ion-buttons>
@@ -118,6 +121,7 @@ export interface LightboxImage {
 export class ImageLightboxModal {
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
+  protected readonly i18n = inject(I18nService).translateAll(VIEWER_I18N_KEYS);
 
   images = input.required<LightboxImage[]>();
   initialIndex = input.required<number>();
@@ -138,6 +142,7 @@ export class ImageLightboxModal {
   protected displayUrl = computed(() => this.fullUrls().get(this.currentIndex()) || this.currentImage().mediaUrl);
 
   protected readonly isVideo = computed(() => !!this.currentImage().resolveVideo);
+  protected readonly downloadLabel = computed(() => (this.isVideo() && this.videoLabels()?.download) || this.i18n.download());
   private readonly player = viewChild<ElementRef<HTMLVideoElement>>('player');
   /** The browser could not play the shown video (codec, network); reset when another one is shown. */
   protected readonly playbackFailed = linkedSignal({ source: () => this.currentIndex(), computation: () => false });
@@ -153,7 +158,7 @@ export class ImageLightboxModal {
       hasMultiple: () => this.images().length > 1,
       next: () => this.next(),
       prev: () => this.prev(),
-      player: () => this.player()?.nativeElement,
+      togglePlayback: () => toggleVideoPlayback(this.player()?.nativeElement),
     });
     effect(() => { void this.loadFull(this.currentIndex()); });
   }

@@ -59,7 +59,7 @@ export interface HeaderI18n {
               </ion-button>
             }
             @if(shouldShowCloseButton()) {
-              <ion-button (click)="back()">
+              <ion-button (click)="back()" [attr.title]="closeTitle() || null" [attr.aria-label]="closeTitle() || null">
                 <ion-icon slot="icon-only" src="{{'cancel' | svgIcon }}" />
               </ion-button>
             }
@@ -76,6 +76,8 @@ export interface HeaderI18n {
   styles: [`
     .back-button-text { display: none; }
     .title-short { display: none; }
+    /* Ionic's own tint is nearly invisible on the coloured toolbar */
+    ion-button[title] { --background-hover: currentColor; --background-hover-opacity: 0.25; }
     /* iOS centres the title absolutely and reserves 90px on BOTH sides for buttons — in a narrow
        modal that cut 'Person wählen' to 'Person wä…'. Reserve only what the buttons need. */
     :host-context(.ios) ion-title {
@@ -101,6 +103,7 @@ export class Header {
   /** searchable only: the search accepts letters and spaces only (see Searchbar.lettersOnly) */
   public lettersOnly = input(false);
   public showCloseButton = input(true);
+  public closeTitle = input('');        // tooltip and aria-label of the close button
   public actionIcon = input('');        // '' hides the action button
   public actionTitle = input('');       // tooltip of the action button
   public infoTitle = input('');         // '' hides the (i) button; else its tooltip and aria-label

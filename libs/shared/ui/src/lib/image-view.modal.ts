@@ -1,19 +1,21 @@
 import { provideImgixLoader } from '@angular/common';
-import { Component, ElementRef, HostListener, computed, inject, input, linkedSignal, resource, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, inject, input, linkedSignal, resource, signal, viewChild } from '@angular/core';
 import { IonButton, IonContent, IonFooter, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
 import { IMAGE_CONFIG_SHAPE, ImageConfig, ImageStyle, ImageType } from '@okr/shared-models';
 import { ENV, IMAGE_REF_RESOLVER, STORAGE, resolveImageUrl } from '@okr/shared-config';
+import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { addImgixParams, buildOverlayText, getImgixUrl, isSafeLinkTarget, toAbsoluteImageUrl, warn } from '@okr/shared-util-core';
 import { copyToClipboardWithConfirmation, downloadToBrowser } from '@okr/shared-util-angular';
 
-import { listenForGalleryKeys } from './gallery-key.util';
+import { listenForGalleryKeys, toggleVideoPlayback } from './gallery-key.util';
 import { Header } from './header';
 import { ImgDirective } from './img.directive';
 import { PinchZoom } from './pinch-zoom';
-import { ImageDetailModal } from './image-detail.modal';
+import { ImageDetailAction, ImageDetailModal, VideoInfo } from './image-detail.modal';
 import { getStorageVideoUrl } from './storage-video-url';
+import { VIEWER_I18N_KEYS } from './viewer-i18n';
 
 /** A strip of pictures under the zoomed image; tapping one offers it to `select`. */
 export interface ImageChoices {
@@ -30,6 +32,7 @@ export interface GalleryVideo {
   storagePath?: string;  // legacy: storage path of the mp4 rendering, used when there is no playUrl
   downloadUrl?: string;  // the original; empty = no download button
   shareUrl?: string;     // canonical link to copy; empty = no copy button
+  info?: VideoInfo;      // the facts behind the (i) button; none = no button
   error?: string;        // why the video cannot be played, shown in its place
 }
 
@@ -93,6 +96,11 @@ export interface GalleryVideos {
     }
     .video-surface video { width: 100%; max-width: 1200px; height: 100%; object-fit: contain; background: #000; }
     .video-error { max-width: 32rem; padding: 1rem 4rem; color: #fff; text-align: center; }
+    /* Ionic's own hover tint is nearly invisible on a white button */
+    @media (hover: hover) {
+      ion-button { border-radius: 50%; transition: box-shadow 0.15s ease; }
+      ion-button:hover { box-shadow: 0 0 0 4px var(--ion-color-primary); }
+    }
     .nav-button {
       position: absolute;
       top: 50%;
@@ -118,6 +126,7 @@ export interface GalleryVideos {
     }
     .download-button { right: 0.5rem; }
     .info-button, .link-button { left: 0.5rem; }
+    .info-button + .link-button { left: calc(1rem + 44px); }
     .caption {
       position: absolute;
       left: 0; right: 0; bottom: 0;
@@ -167,11 +176,11 @@ export interface GalleryVideos {
     }
   `],
   template: `
-      <okr-header [i18n]="{ title: currentTitle() }" [isModal]="true" />
+      <okr-header [i18n]="{ title: currentTitle() }" [isModal]="true" [closeTitle]="i18n.close()" />
       <ion-content>
           <div class="image-container">
             @if (hasMultiple()) {
-              <ion-button class="nav-button prev" fill="solid" color="light" (click)="prev()" aria-label="Previous image">
+              <ion-button class="nav-button prev" fill="solid" color="light" (click)="prev()" [title]="i18n.previous()" [attr.aria-label]="i18n.previous()">
                 <ion-icon slot="icon-only" src="{{ 'chevron-back' | svgIcon }}" />
               </ion-button>
             }
@@ -187,13 +196,18 @@ export interface GalleryVideos {
                   <ion-spinner name="dots" color="light" />
                 }
               </div>
+              @if (video.value()?.info && video.value()?.playUrl) {
+                <ion-button class="info-button" fill="solid" color="light" (click)="showInfo()" [title]="i18n.info()" [attr.aria-label]="i18n.info()">
+                  <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+                </ion-button>
+              }
               @if (video.value()?.shareUrl) {
-                <ion-button class="link-button" fill="solid" color="light" (click)="copyVideoLink()" [attr.aria-label]="videos()?.labels?.copyLink">
+                <ion-button class="link-button" fill="solid" color="light" (click)="copyVideoLink()" [title]="videos()?.labels?.copyLink ?? ''" [attr.aria-label]="videos()?.labels?.copyLink">
                   <ion-icon slot="icon-only" src="{{ 'link' | svgIcon }}" />
                 </ion-button>
               }
               @if (video.value()?.downloadUrl) {
-                <ion-button class="download-button" fill="solid" color="light" (click)="downloadVideo()" [attr.aria-label]="videos()?.labels?.download">
+                <ion-button class="download-button" fill="solid" color="light" (click)="downloadVideo()" [title]="videos()?.labels?.download ?? ''" [attr.aria-label]="videos()?.labels?.download">
                   <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
                 </ion-button>
               }
@@ -205,16 +219,16 @@ export interface GalleryVideos {
                 <div class="caption">{{ caption }}</div>
               }
               @if (hasInfo()) {
-                <ion-button class="info-button" fill="solid" color="light" (click)="showInfo()" aria-label="Info">
+                <ion-button class="info-button" fill="solid" color="light" (click)="showInfo()" [title]="i18n.info()" [attr.aria-label]="i18n.info()">
                   <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
                 </ion-button>
               }
-              <ion-button class="download-button" fill="solid" color="light" (click)="download()" aria-label="Download">
+              <ion-button class="download-button" fill="solid" color="light" (click)="download()" [title]="i18n.download()" [attr.aria-label]="i18n.download()">
                 <ion-icon slot="icon-only" src="{{ 'download' | svgIcon }}" />
               </ion-button>
             }
             @if (hasMultiple()) {
-              <ion-button class="nav-button next" fill="solid" color="light" (click)="next()" aria-label="Next image">
+              <ion-button class="nav-button next" fill="solid" color="light" (click)="next()" [title]="i18n.next()" [attr.aria-label]="i18n.next()">
                 <ion-icon slot="icon-only" src="{{ 'chevron-forward' | svgIcon }}" />
               </ion-button>
               <div class="counter">{{ currentIndex() + 1 }} / {{ gallery().length }}</div>
@@ -244,6 +258,10 @@ export class ImageViewModal {
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
 
+  protected readonly i18n = inject(I18nService).translateAll(VIEWER_I18N_KEYS);
+  /** the (i) dialog is open: the keyboard belongs to it */
+  private readonly infoOpen = signal(false);
+
   // inputs
   // Single-image entry point (kept for callers that zoom one image).
   public url = input('');
@@ -256,6 +274,8 @@ export class ImageViewModal {
   public startIndex = input(0);
   /** Required when `images` contains videos: they play in place, Space pauses and resumes. */
   public videos = input<GalleryVideos | undefined>();
+  /** Optional command of the (i) dialog, asked for the shown image (e.g. «Als Ordnerbild wählen»). */
+  public detailAction = input<((image: ImageConfig) => ImageDetailAction | undefined) | undefined>();
   // Picker entry point (single image only): a strip of pictures the shown one can be replaced with.
   public choices = input<ImageChoices | undefined>();
 
@@ -309,7 +329,8 @@ export class ImageViewModal {
       hasMultiple: this.hasMultiple,
       next: () => this.next(),
       prev: () => this.prev(),
-      player: () => this.player()?.nativeElement,
+      togglePlayback: () => toggleVideoPlayback(this.player()?.nativeElement),
+      enabled: () => !this.infoOpen(),
     });
   }
 
@@ -342,17 +363,32 @@ export class ImageViewModal {
     await downloadToBrowser(this.toastController, this.imgixUrl());
   }
 
-  /** The read-only info modal reads storage metadata + EXIF, so it only works for storage paths. */
+  /**
+   * For an image the info modal reads storage metadata + EXIF, so it only works for storage paths;
+   * for a video it shows what `videos.resolve` gave.
+   */
   protected async showInfo(): Promise<void> {
-    const modal = await this.modalController.create({
-      component: ImageDetailModal,
-      componentProps: {
-        fullPath: this.currentUrl(),
-        title: this.currentAltText() || (this.currentUrl().split('/').pop() ?? ''),
-      },
-    });
-    await modal.present();
-    await modal.onWillDismiss();
+    if (this.infoOpen()) return;
+    this.infoOpen.set(true);
+    try {
+      const image = this.current();
+      const video = this.isVideo() ? this.video.value() : undefined;
+      this.player()?.nativeElement.pause();
+      const modal = await this.modalController.create({
+        component: ImageDetailModal,
+        componentProps: video?.info
+          ? { fullPath: video.info.path, title: this.currentTitle(), video: { playUrl: video.playUrl ?? '', info: video.info } }
+          : {
+            fullPath: this.currentUrl(),
+            title: this.currentAltText() || (this.currentUrl().split('/').pop() ?? ''),
+            action: this.detailAction()?.(image),
+          },
+      });
+      await modal.present();
+      await modal.onWillDismiss();
+    } finally {
+      this.infoOpen.set(false);
+    }
   }
 
   protected thumbnailUrl(path: string): string {

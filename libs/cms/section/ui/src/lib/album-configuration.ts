@@ -4,6 +4,7 @@ import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, 
 import { AlbumConfig, CategoryListModel } from '@okr/shared-models';
 import { CategoryOld, CategoryOldI18n, CategorySelect, Checkbox, CheckboxI18n, ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { GalleryEffects } from '@okr/shared-categories';
+import { normalizeAlbumStyle } from '@okr/shared-util-core';
 
 import { getFieldErrors, SectionErrors, SectionI18n } from '@okr/cms-section-util';
 
@@ -93,7 +94,7 @@ export class AlbumConfiguration {
 
   // linked signals (fields)
   protected folder = linkedSignal(() => this.formData().folder);
-  protected albumStyle = linkedSignal(() => this.formData().albumStyle);
+  protected albumStyle = linkedSignal(() => normalizeAlbumStyle(this.formData().albumStyle));
   protected imageStyle = linkedSignal(() => this.formData().imageStyle);
   protected showVideos = linkedSignal(() => this.formData().showVideos);
   protected showStreamingVideos = linkedSignal(() => this.formData().showStreamingVideos);

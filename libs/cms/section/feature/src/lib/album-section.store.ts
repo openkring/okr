@@ -8,7 +8,7 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { ALBUM_CONFIG_SHAPE, AlbumConfig, DocumentCollection, DocumentModel, FolderModel, FolderModelName, ImageConfig, ImageType, SectionModelName } from '@okr/shared-models';
-import { checkVideoLimits, debugMessage, fileSizeUnit, fill, formatDuration, getSystemQuery, warn } from '@okr/shared-util-core';
+import { checkVideoLimits, debugMessage, fileSizeUnit, fill, formatDuration, getSystemQuery, normalizeAlbumStyle, warn } from '@okr/shared-util-core';
 import { showImageSlider } from '@okr/shared-ui';
 import { downloadFilesAsZip, exportCsv, getExportFileName, showToast, ZipEntry } from '@okr/shared-util-angular';
 
@@ -19,6 +19,9 @@ import { planDocumentLinks, resignDelay, SignedVideo, uploadSkipMessage } from '
 import { inheritMembersMayUpload, newFolderModel } from '@okr/content-folder-util';
 
 import { buildAlbumUploadPath, compareByFileName, isPrivateVideo, isVideoFileName, isVisibleInAlbum, SECTION_I18N_KEYS, toImageConfig } from '@okr/cms-section-util';
+
+/** how long the slideshow shows each image */
+const SLIDESHOW_SECONDS = 5;
 
 export interface AlbumState {
   config: AlbumConfig;
@@ -60,7 +63,7 @@ export const AlbumStore = signalStore(
     imgixBaseUrl: computed(() => state.appStore.services.imgixBaseUrl()),
     currentUser: computed(() => state.appStore.currentUser()),
     imageStyle: computed(() => state.config().imageStyle),
-    albumStyle: computed(() => state.config().albumStyle || 'grid'),
+    albumStyle: computed(() => normalizeAlbumStyle(state.config().albumStyle)),
     isTopFolder: computed(() => state.currentFolderKey() === state.rootFolderKey()),
   })),
 
@@ -322,16 +325,11 @@ export const AlbumStore = signalStore(
       this.setFolder(store.parentFolderKey());
     },
 
-    async openGallery(images: ImageConfig[], initialSlide = 0): Promise<void> {
-      const startIndex = Math.max(0, Math.min(initialSlide, images.length - 1));
-      await showImageSlider(store.modalController, images, store.imageStyle(), startIndex);
-    },
-
-    /** Full-screen slideshow over the images of the current folder, starting at the first one. */
+    /** Full-screen slideshow over the images of the current folder, starting at the first one and advancing by itself. */
     async startSlideshow(): Promise<void> {
       const gallery = store.images().filter((image) => image.type === ImageType.Image);
       if (gallery.length === 0) return;
-      await this.openGallery(gallery, 0);
+      await showImageSlider(store.modalController, gallery, store.imageStyle(), 0, SLIDESHOW_SECONDS);
     },
 
     /**
@@ -433,48 +431,18 @@ export const AlbumStore = signalStore(
     },
 
     /**
-     * Choose which image of the current folder is shown as its tile in the PARENT album.
-     * A radio alert rather than a modal: the choice is one of a handful of names, and an album
-     * with no images offers nothing to choose.
+     * Show this image as the current folder's tile in the PARENT album. Reports a failed write itself.
+     * @returns true when the write succeeded
      */
-    async selectCover(): Promise<void> {
+    async setCover(documentKey: string): Promise<boolean> {
       const currentUser = store.currentUser();
       const folder = store.currentFolder();
-      if (!currentUser || !folder) return;
-
-      const candidates = store.visibleDocuments().filter((doc) => doc.mimeType.startsWith('image/'));
-      if (candidates.length === 0) {
-        await showToast(store.toastController, store.i18n.album_cover_empty());
-        return;
-      }
-
-      const alert = await store.alertController.create({
-        header: store.i18n.album_cover_header(),
-        inputs: [
-          // The empty value restores the default (first image found), so a wrong pick is undoable.
-          { name: 'cover', type: 'radio', label: store.i18n.album_cover_auto(), value: '', checked: !folder.coverDocumentKey },
-          ...candidates.map((doc) => ({
-            name: 'cover',
-            type: 'radio' as const,
-            label: doc.title || doc.fullPath.split('/').pop() || doc.okey,
-            value: doc.okey,
-            checked: doc.okey === folder.coverDocumentKey
-          }))
-        ],
-        buttons: [
-          { text: store.i18n.cancel(), role: 'cancel' },
-          { text: store.i18n.album_cover_apply(), role: 'confirm' }
-        ]
-      });
-      await alert.present();
-      const { data, role } = await alert.onDidDismiss();
-      if (role !== 'confirm') return;
-
-      const coverDocumentKey: string = data?.values ?? '';
-      if (coverDocumentKey === (folder.coverDocumentKey ?? '')) return;
-      await store.folderService.update({ ...folder, coverDocumentKey }, currentUser);
+      if (!currentUser || !folder || !documentKey) return false;
+      const key = await store.folderService.update({ ...folder, coverDocumentKey: documentKey }, currentUser);
+      if (!key) return false;
       store.foldersResource.reload();
       store.currentFolderResource.reload();
+      return true;
     }
   })),
 

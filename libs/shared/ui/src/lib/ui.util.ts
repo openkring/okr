@@ -6,6 +6,7 @@ import { DateFormat, debugMessage, getTodayStr, warn } from "@okr/shared-util-co
 
 import { GalleryVideos, ImageChoices, ImageViewModal } from "./image-view.modal";
 import { ImageSliderModal } from "./image-slider.modal";
+import type { ImageDetailAction, VideoInfo } from "./image-detail.modal";
 import { activeFirebaseApp } from '@okr/shared-config';
 
 export interface ValidationInfo {
@@ -43,19 +44,21 @@ export function findImageIndex(images: ImageConfig[], current: ImageConfig): num
  * findIndex, and each repetition was free to match on a different field.
  * `gallery` may be empty — the viewer then shows `current` alone.
  * `videos` is required when the gallery contains videos (ImageType.Video).
+ * `detailAction` adds a command to the (i) dialog of an image.
  */
 export async function openImageGallery(modalController: ModalController, gallery: ImageConfig[],
-    current: ImageConfig, style: ImageStyle, cssClass = 'modal-fullscreen', videos?: GalleryVideos): Promise<void> {
+    current: ImageConfig, style: ImageStyle, cssClass = 'modal-fullscreen', videos?: GalleryVideos,
+    detailAction?: (image: ImageConfig) => ImageDetailAction | undefined): Promise<void> {
   const images = gallery.length > 0 ? gallery : [current];
   await showZoomedImage(modalController, current.url, current.label, style, current.altText,
-    cssClass, images, findImageIndex(images, current), undefined, videos);
+    cssClass, images, findImageIndex(images, current), undefined, videos, detailAction);
 }
 
 // show a zoomed version of the image in a modal.
 // When `gallery` holds more than one image, the modal shows prev/next buttons (and ArrowLeft/ArrowRight
 // keyboard support) to page through the list, starting at `startIndex`.
 // `choices` adds a strip of pictures the shown one can be replaced with (single image only).
-export async function showZoomedImage(modalController: ModalController, url: string, title: string, style: ImageStyle, altText = '', cssClass = 'modal-fixed-height', gallery: ImageConfig[] = [], startIndex = 0, choices?: ImageChoices, videos?: GalleryVideos): Promise<void> {
+export async function showZoomedImage(modalController: ModalController, url: string, title: string, style: ImageStyle, altText = '', cssClass = 'modal-fixed-height', gallery: ImageConfig[] = [], startIndex = 0, choices?: ImageChoices, videos?: GalleryVideos, detailAction?: (image: ImageConfig) => ImageDetailAction | undefined): Promise<void> {
   const modal = await modalController.create({
     component: ImageViewModal,
     cssClass,
@@ -67,7 +70,8 @@ export async function showZoomedImage(modalController: ModalController, url: str
       images: gallery,
       startIndex,
       choices,
-      videos
+      videos,
+      detailAction
     }
   });
   modal.present();
@@ -77,14 +81,16 @@ export async function showZoomedImage(modalController: ModalController, url: str
 // Open the full-screen image slider overlay (edge-to-edge, dark) starting at `startIndex`.
 // The caption is each image's own Untertitel / Quelle (buildOverlayText).
 // Prev/next buttons and ArrowLeft/ArrowRight/Escape keys page through / close the gallery.
-export async function showImageSlider(modalController: ModalController, images: ImageConfig[], style: ImageStyle, startIndex = 0): Promise<void> {
+// `autoplaySeconds` > 0 makes it a slideshow that starts by itself.
+export async function showImageSlider(modalController: ModalController, images: ImageConfig[], style: ImageStyle, startIndex = 0, autoplaySeconds = 0): Promise<void> {
   const modal = await modalController.create({
     component: ImageSliderModal,
     cssClass: 'modal-fullscreen',
     componentProps: {
       images,
       startIndex,
-      style
+      style,
+      autoplaySeconds
     }
   });
   modal.present();
@@ -99,11 +105,12 @@ export async function showVideoView(
   source: { storagePath?: string; playUrl?: string },
   actionUrl: string,
   labels: { title: string; download: string; error: string; copyLink?: string; linkCopied?: string },
-  shareUrl?: string
+  shareUrl?: string,
+  info?: VideoInfo
 ): Promise<void> {
   const video: ImageConfig = { ...IMAGE_CONFIG_SHAPE, type: ImageType.Video, label: labels.title };
   await openImageGallery(modalController, [], video, IMAGE_STYLE_SHAPE, undefined, {
-    resolve: async () => ({ ...source, downloadUrl: actionUrl, shareUrl }),
+    resolve: async () => ({ ...source, downloadUrl: actionUrl, shareUrl, info }),
     labels: {
       download: labels.download, error: labels.error,
       copyLink: labels.copyLink ?? '', linkCopied: labels.linkCopied ?? ''

@@ -84,10 +84,8 @@
       "empty": "There is nothing to download in this folder."
     },
     "cover": {
-      "header": "Choose cover image",
-      "auto": "Automatic (first image)",
-      "apply": "Apply",
-      "empty": "There is no image in this folder that could serve as a cover."
+      "select": "Use as folder image",
+      "selected": "This is the folder image"
     },
     "csv": {
       "name": "File name",
@@ -126,6 +124,10 @@
         "one": "«{file}» can't be added to this album.",
         "many": "{count} files can't be added to this album: {files}."
       }
+    },
+    "folders": {
+      "show": "Show subfolders",
+      "hide": "Hide subfolders"
     }
   },
   "article": {

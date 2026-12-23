@@ -3,7 +3,8 @@ import { DOCUMENT, DestroyRef, inject } from '@angular/core';
 export type GalleryKeyAction = 'next' | 'prev' | 'togglePlayback';
 
 /**
- * What a key does in the full-screen viewer: ← / → and < / > page, Space pauses and resumes a video.
+ * What a key does in the full-screen viewer: ← / → and < / > page, Space pauses and resumes a video
+ * (or a slideshow: `isVideo` = there is something to pause).
  * `<` and `>` are matched as characters, so they work on every keyboard layout. A key combined with
  * Ctrl, Cmd or Alt belongs to the browser.
  */
@@ -18,7 +19,7 @@ export function getGalleryKeyAction(event: Pick<KeyboardEvent, 'key' | 'ctrlKey'
 }
 
 /** Pause a playing video, resume a paused one. */
-function toggleVideoPlayback(player: HTMLVideoElement | undefined): void {
+export function toggleVideoPlayback(player: HTMLVideoElement | undefined): void {
   if (!player) return;
   // play() rejects when it is interrupted (e.g. by paging on); there is nothing to handle then
   if (player.paused) player.play().catch(() => undefined);
@@ -36,17 +37,20 @@ export function listenForGalleryKeys(viewer: {
   hasMultiple: () => boolean;
   next: () => void;
   prev: () => void;
-  player: () => HTMLVideoElement | undefined;
+  togglePlayback: () => void;
+  /** false while a dialog on top of the viewer owns the keyboard; default: always enabled */
+  enabled?: () => boolean;
 }): void {
   const document = inject(DOCUMENT);
   const onKey = (event: KeyboardEvent): void => {
+    if (viewer.enabled?.() === false) return;
     const action = getGalleryKeyAction(event, viewer.isVideo(), viewer.hasMultiple());
     if (!action || (event.type === 'keyup' && action !== 'togglePlayback')) return;
     event.preventDefault();
     if (event.type === 'keyup') return;
     if (action === 'next') viewer.next();
     else if (action === 'prev') viewer.prev();
-    else if (!event.repeat) toggleVideoPlayback(viewer.player());
+    else if (!event.repeat) viewer.togglePlayback();
   };
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('keyup', onKey, true);

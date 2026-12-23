@@ -145,7 +145,10 @@
     "noExif": "No EXIF data available.",
     "exifError": "EXIF data could not be read.",
     "loadError": "The image could not be loaded.",
-    "resolution": "Resolution"
+    "resolution": "Resolution",
+    "videoTitle": "Video details",
+    "duration": "Duration",
+    "author": "Author"
   },
   "close": "Close",
   "withTime": "with time",
@@ -177,5 +180,13 @@
     "reason_denied": "No permission",
     "reason_cancelled": "Cancelled",
     "reason_unknown": "That did not work"
+  },
+  "viewer": {
+    "previous": "Previous",
+    "next": "Next",
+    "info": "Details",
+    "download": "Download",
+    "play": "Resume slideshow",
+    "pause": "Pause slideshow"
   }
 }
