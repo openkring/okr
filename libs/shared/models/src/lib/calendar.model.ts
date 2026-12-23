@@ -1,4 +1,4 @@
-import { DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DEFAULT_TENANTS } from '@okr/shared-constants';
+import { DEFAULT_DATETIME, DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DEFAULT_TENANTS } from '@okr/shared-constants';
 import { OkrModel, NamedModel, SearchableModel, TaggedModel } from './base.model';
 
 export class CalendarModel implements OkrModel, NamedModel, SearchableModel, TaggedModel {
@@ -22,6 +22,16 @@ export class CalendarModel implements OkrModel, NamedModel, SearchableModel, Tag
    * `isCalendarPublic` from `@okr/shared-util-core`.
    */
   public isPublic = true;
+  /** Quelle eines abonnierten Kalenders; '' = gewöhnlicher Kring-Kalender. */
+  public sourceUrl = '';
+  /** StoreDateTime des letzten erfolgreichen Abrufs. */
+  public sourceSyncedAt = DEFAULT_DATETIME;
+  /** 'ok' | 'error' | '' (noch nie abgerufen). */
+  public sourceState: '' | 'ok' | 'error' = '';
+  /** Verständliche Fehlermeldung des letzten Abrufs (i18n-Key), '' bei Erfolg. */
+  public sourceError = '';
+  /** StoreDateTime des ersten Fehlers einer ununterbrochenen Fehlerserie, für die 7-Tage-Regel. */
+  public sourceFailingSince = DEFAULT_DATETIME;
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

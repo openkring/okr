@@ -64,3 +64,19 @@ export function isCalendarPublic(calendar: { isPublic?: boolean; defaultIsOpen?:
   if (!calendar) return false;
   return calendar.isPublic ?? calendar.defaultIsOpen ?? true;
 }
+
+/**
+ * Whether a calendar is subscribed from an external ICS feed (spec 1.240 §5.1). Legacy documents
+ * read `sourceUrl` back as undefined.
+ */
+export function isExternalCalendar(cal: { sourceUrl?: string } | undefined): boolean {
+  return (cal?.sourceUrl ?? '') !== '';
+}
+
+/**
+ * Whether a calevent was imported from an external feed and is therefore read-only
+ * (spec 1.240 §5.2). Legacy documents read `externalUid` back as undefined.
+ */
+export function isExternalCalevent(ev: { externalUid?: string } | undefined): boolean {
+  return (ev?.externalUid ?? '') !== '';
+}

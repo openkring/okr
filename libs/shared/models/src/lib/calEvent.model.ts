@@ -139,6 +139,8 @@ export class CalEventModel implements OkrModel, NamedModel, SearchableModel, Tag
   public cancelMessage = DEFAULT_NOTES; // why the event was cancelled; shown as a red banner, only set when state === 'cancelled'
   public isLocked = false; // frozen by an organiser/eventAdmin: no invitation response or attendance change is possible while true
   public columnLabel = DEFAULT_LABEL; // schedule-poll text column: the header text instead of a date; such events never show in a calendar
+  /** ICS-UID (+ RECURRENCE-ID) des Quelltermins; '' = Kring-Termin. Nur von der Function gesetzt. */
+  public externalUid = '';
   /**
    * Schedule poll, two roles over the poll's lifetime:
    * - while `state === 'proposed'`: the organizer may confirm SEVERAL columns, not just one.

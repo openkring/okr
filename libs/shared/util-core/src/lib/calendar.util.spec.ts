@@ -1,7 +1,7 @@
 import { CalendarModel, Roles, UserModel } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
 
-import { canPostTripToCalendar, canWriteCalendar, isCalendarPublic, isOrgCalendar } from './calendar.util';
+import { canPostTripToCalendar, canWriteCalendar, isCalendarPublic, isExternalCalendar, isExternalCalevent, isOrgCalendar } from './calendar.util';
 
 const calendar = (owner: string): CalendarModel => ({ ...new CalendarModel('scs'), okey: 'x', owner });
 const user = (roles: Partial<Roles>): UserModel => ({ ...new UserModel('scs'), roles: roles as Roles });
@@ -82,5 +82,23 @@ describe('isCalendarPublic', () => {
 
   it('treats a missing calendar as not public', () => {
     expect(isCalendarPublic(undefined)).toBe(false);
+  });
+});
+
+describe('isExternalCalendar', () => {
+  it('is true only for a calendar with a source url', () => {
+    expect(isExternalCalendar(undefined)).toBe(false);
+    expect(isExternalCalendar({})).toBe(false);
+    expect(isExternalCalendar({ sourceUrl: '' })).toBe(false);
+    expect(isExternalCalendar({ sourceUrl: 'https://x/a.ics' })).toBe(true);
+  });
+});
+
+describe('isExternalCalevent', () => {
+  it('is true only for an event with an external uid', () => {
+    expect(isExternalCalevent(undefined)).toBe(false);
+    expect(isExternalCalevent({})).toBe(false);
+    expect(isExternalCalevent({ externalUid: '' })).toBe(false);
+    expect(isExternalCalevent({ externalUid: 'uid@x' })).toBe(true);
   });
 });
