@@ -97,6 +97,14 @@ export function getConfigImageUrl(imgixBaseUrl: string, path: string | undefined
   return url === '' ? '' : `${imgixBaseUrl}/${url}`;
 }
 
+/**
+ * The logo to show before `app-config` has loaded (the boot splash). `logoUrl` names the tenant's master freely, so
+ * its path cannot be guessed; `pnpm logo:gen` writes this raster under the same path for every tenant app.
+ */
+export function getBootLogoPath(tenantId: string): string {
+  return `tenant/${tenantId}/logo/logo-master.png`;
+}
+
 export type UrlType = 'https' | 'http' | 'assets' | 'storage' | 'imgix' | 'key';
 
 // imgix: an absolute, external imgix URL

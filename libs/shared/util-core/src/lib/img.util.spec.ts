@@ -23,6 +23,7 @@ import {
     getPosterStyle,
     getImgixUrlWithAutoParams,
     getConfigImageUrl,
+    getBootLogoPath,
     getSizedImgixParamsByExtension,
     toPixelNumber,
     getThumbnailUrl,
@@ -1021,5 +1022,15 @@ describe('normalizeAlbumStyle', () => {
     expect(normalizeAlbumStyle('pinterest')).toBe('pinterest');
     expect(normalizeAlbumStyle('')).toBe('grid');
     expect(normalizeAlbumStyle(undefined)).toBe('grid');
+  });
+});
+
+describe('getBootLogoPath', () => {
+  it('names the raster that logo:gen writes for every tenant app', () => {
+    expect(getBootLogoPath('kwa')).toBe('tenant/kwa/logo/logo-master.png');
+  });
+
+  it('is a path imgix can serve', () => {
+    expect(getConfigImageUrl('https://x.imgix.net', getBootLogoPath('kwa'))).toMatch(/^https:\/\/x\.imgix\.net\/tenant\/kwa\/logo\/logo-master\.png\?/);
   });
 });
