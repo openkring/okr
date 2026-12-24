@@ -568,6 +568,10 @@
       "label": "Trabajo",
       "description": "p. ej. limpieza, reparaciones, mantenimiento"
     },
+    "external": {
+      "label": "Calendario externo",
+      "description": "Cita de un calendario externo suscrito"
+    },
     "other": {
       "label": "Otro",
       "description": "El evento no puede asignarse a ninguno de los otros tipos."
@@ -803,5 +807,70 @@
       "unreachable": "{name} no tiene cuenta en esta app y no se le pudo avisar.",
       "error": "No se pudo enviar el mensaje."
     }
+  },
+  "external": {
+    "title": "Suscribirse a un calendario externo",
+    "url": {
+      "label": "Dirección del calendario",
+      "placeholder": "https://… o webcal://…",
+      "helper": "Encontrarás la dirección de suscripción en tu aplicación de calendario, normalmente en «Compartir» o «Suscribirse al calendario»."
+    },
+    "privacyHint": "La dirección solo se usa para obtener el calendario y no es visible para los miembros. El título, el lugar y la descripción de las citas se copian tal como aparecen en el calendario; asegúrate de que no contengan nombres que no deban estar en la app.",
+    "name": {
+      "label": "Nombre",
+      "placeholder": "Nombre del calendario",
+      "helper": "El calendario aparece en la app con este nombre."
+    },
+    "owner": {
+      "label": "Pertenece a",
+      "helper": "Quién puede gestionar el calendario.",
+      "tenant": "Toda la organización"
+    },
+    "isPublic": {
+      "label": "Visible para todos",
+      "helper": "También los miembros de fuera del grupo ven las citas."
+    },
+    "save": "Suscribirse",
+    "cancel": "Restablecer",
+    "loading": "Cargando el calendario …",
+    "subscribed": "{count} citas importadas",
+    "noOwner": "Solo los admins o los admins de un grupo pueden suscribirse a un calendario externo.",
+    "banner": {
+      "title": "Calendario suscrito",
+      "source": "Fuente: {host}",
+      "synced": "Última consulta: {date}",
+      "never": "Aún no consultado",
+      "ok": "Las citas están al día.",
+      "error": "La última consulta no ha funcionado."
+    },
+    "refresh": {
+      "label": "Actualizar ahora",
+      "done": "{count} citas actualizadas"
+    },
+    "unsubscribe": {
+      "label": "Terminar la suscripción",
+      "confirm": "La suscripción termina y el calendario se archiva con todas las citas importadas. ¿Quieres continuar?",
+      "done": "La suscripción ha terminado."
+    },
+    "from": "Del calendario externo {name}",
+    "validation": {
+      "urlScheme": "La dirección debe empezar por https:// o webcal://."
+    },
+    "error": {
+      "invalid-url": "Esta dirección no es válida. Debe empezar por https:// o webcal://.",
+      "blocked-address": "No se puede consultar esta dirección.",
+      "too-large": "Este calendario es demasiado grande para importarlo.",
+      "timeout": "El calendario ha tardado demasiado en responder. Vuelve a intentarlo más tarde.",
+      "not-a-calendar": "No se ha encontrado ningún calendario en esta dirección.",
+      "http-error": "No se ha podido obtener el calendario. Comprueba la dirección o vuelve a intentarlo más tarde.",
+      "invalid-input": "Comprueba tus datos.",
+      "not-external": "Este calendario no es un calendario suscrito.",
+      "too-soon": "Espera unos minutos antes de volver a intentarlo.",
+      "too-many-subscriptions": "Ya hay demasiados calendarios externos suscritos. Termina primero otra suscripción.",
+      "not-allowed": "Lo siento, no tienes permiso para hacer esto.",
+      "not-found": "Este calendario ya no existe.",
+      "unknown": "Lo siento, no ha funcionado. Vuelve a intentarlo más tarde."
+    },
+    "subscribedWithoutEvents": "El calendario se ha creado, pero sus citas aún no se han podido importar. Se volverán a consultar esta noche."
   }
 }

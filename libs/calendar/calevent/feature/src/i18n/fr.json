@@ -568,6 +568,10 @@
       "label": "Travail",
       "description": "p. ex. nettoyage, réparations, entretien"
     },
+    "external": {
+      "label": "Calendrier externe",
+      "description": "Rendez-vous d’un calendrier externe abonné"
+    },
     "other": {
       "label": "Autre",
       "description": "L'événement ne peut être attribué à aucun des autres types."
@@ -803,5 +807,70 @@
       "unreachable": "{name} n'a pas de compte dans cette app et n'a pas pu être informé·e.",
       "error": "Le message n'a pas pu être envoyé."
     }
+  },
+  "external": {
+    "title": "S’abonner à un calendrier externe",
+    "url": {
+      "label": "Adresse du calendrier",
+      "placeholder": "https://… ou webcal://…",
+      "helper": "Tu trouves l’adresse d’abonnement dans ton application de calendrier, généralement sous « Partager » ou « S’abonner au calendrier »."
+    },
+    "privacyHint": "L’adresse sert uniquement à récupérer le calendrier et n’est pas visible pour les membres. Le titre, le lieu et la description des rendez-vous sont repris tels qu’ils figurent dans le calendrier – veille à ce qu’ils ne contiennent pas de noms qui n’ont pas leur place dans l’app.",
+    "name": {
+      "label": "Nom",
+      "placeholder": "Nom du calendrier",
+      "helper": "Le calendrier apparaît sous ce nom dans l’app."
+    },
+    "owner": {
+      "label": "Appartient à",
+      "helper": "Qui peut gérer le calendrier.",
+      "tenant": "Toute l’organisation"
+    },
+    "isPublic": {
+      "label": "Visible par tous",
+      "helper": "Les membres extérieurs au groupe voient aussi les rendez-vous."
+    },
+    "save": "S’abonner",
+    "cancel": "Réinitialiser",
+    "loading": "Chargement du calendrier …",
+    "subscribed": "{count} rendez-vous repris",
+    "noOwner": "Seuls les admins ou les admins d’un groupe peuvent s’abonner à un calendrier externe.",
+    "banner": {
+      "title": "Calendrier abonné",
+      "source": "Source : {host}",
+      "synced": "Dernière récupération : {date}",
+      "never": "Pas encore récupéré",
+      "ok": "Les rendez-vous sont à jour.",
+      "error": "La dernière récupération n’a pas fonctionné."
+    },
+    "refresh": {
+      "label": "Actualiser maintenant",
+      "done": "{count} rendez-vous actualisés"
+    },
+    "unsubscribe": {
+      "label": "Mettre fin à l’abonnement",
+      "confirm": "L’abonnement prend fin et le calendrier est archivé avec tous les rendez-vous repris. Veux-tu continuer ?",
+      "done": "L’abonnement est terminé."
+    },
+    "from": "Du calendrier externe {name}",
+    "validation": {
+      "urlScheme": "L’adresse doit commencer par https:// ou webcal://."
+    },
+    "error": {
+      "invalid-url": "Cette adresse n’est pas valide. Elle doit commencer par https:// ou webcal://.",
+      "blocked-address": "Cette adresse ne peut pas être récupérée.",
+      "too-large": "Ce calendrier est trop volumineux pour être repris.",
+      "timeout": "Le calendrier a mis trop de temps à répondre. Réessaie plus tard.",
+      "not-a-calendar": "Aucun calendrier n’a été trouvé à cette adresse.",
+      "http-error": "Le calendrier n’a pas pu être récupéré. Vérifie l’adresse ou réessaie plus tard.",
+      "invalid-input": "Vérifie tes indications.",
+      "not-external": "Ce calendrier n’est pas un calendrier abonné.",
+      "too-soon": "Attends quelques minutes avant de réessayer.",
+      "too-many-subscriptions": "Trop de calendriers externes sont déjà abonnés. Mets d’abord fin à un autre abonnement.",
+      "not-allowed": "Tu n’as malheureusement pas le droit de faire cela.",
+      "not-found": "Ce calendrier n’existe plus.",
+      "unknown": "Cela n’a malheureusement pas fonctionné. Réessaie plus tard."
+    },
+    "subscribedWithoutEvents": "Le calendrier est créé, mais ses rendez-vous n’ont pas encore pu être repris. Ils seront récupérés à nouveau cette nuit."
   }
 }

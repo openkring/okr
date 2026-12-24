@@ -346,6 +346,9 @@ const calevent: FeatureBlock = {
       { key: 'calevent-export-raw', name: 'calevent-export-raw', url: 'exportRaw', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.calevent-export-raw' },
       { key: 'calevent-exportics', name: 'calevent-exportics', url: 'exportIcs', action: 'call', roleNeeded: 'registered', icon: 'calendar', label: '@item.calevent-exportics' },
       { key: 'calevent-sync', name: 'calevent-sync', url: 'sync', action: 'call', roleNeeded: 'registered', icon: 'calendar-number', label: '@item.calevent-sync' },
+      // Spec 1.240: subscribe to an external ICS feed (the callable checks E6 itself). Icon `sync`: the icon set has
+      // no `cloud-download` (checked live 2026-12-24).
+      { key: 'calevent-subscribe-external', name: 'calevent-subscribe-external', url: 'subscribeExternal', action: 'call', roleNeeded: 'privileged', icon: 'sync', label: '@item.calevent-subscribe-external' },
       { key: 'calevent-schedule', name: 'calevent-schedule', url: 'schedule', action: 'call', roleNeeded: 'privileged', icon: 'calendar-number', label: '@main.schedule' },
       // Live-data quirk: TWO `menuItems` docs share `name: 'filter-toggle'` — an
       // `isArchived: true` one (`action: call`, `url: toggleFilter`, `roleNeeded:

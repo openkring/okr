@@ -568,6 +568,10 @@
       "label": "Work",
       "description": "e.g. cleaning, repairs, maintenance"
     },
+    "external": {
+      "label": "External calendar",
+      "description": "Event from a subscribed external calendar"
+    },
     "other": {
       "label": "Other",
       "description": "The event cannot be assigned to any of the other types."
@@ -803,5 +807,70 @@
       "unreachable": "{name} has no account in this app and could not be notified.",
       "error": "The message could not be sent."
     }
+  },
+  "external": {
+    "title": "Subscribe to an external calendar",
+    "url": {
+      "label": "Calendar address",
+      "placeholder": "https://… or webcal://…",
+      "helper": "You will find the subscription address in your calendar app, usually under «Share» or «Subscribe to calendar»."
+    },
+    "privacyHint": "The address is only used to fetch the calendar and is not visible to members. The title, location and description of the events are copied as they appear in the calendar – make sure they contain no names that do not belong in the app.",
+    "name": {
+      "label": "Name",
+      "placeholder": "Name of the calendar",
+      "helper": "The calendar appears in the app under this name."
+    },
+    "owner": {
+      "label": "Belongs to",
+      "helper": "Who may manage the calendar.",
+      "tenant": "Whole organisation"
+    },
+    "isPublic": {
+      "label": "Visible to everyone",
+      "helper": "Members outside the group see the events too."
+    },
+    "save": "Subscribe",
+    "cancel": "Reset",
+    "loading": "Loading the calendar …",
+    "subscribed": "{count} events imported",
+    "noOwner": "Only admins or the admins of a group can subscribe to an external calendar.",
+    "banner": {
+      "title": "Subscribed calendar",
+      "source": "Source: {host}",
+      "synced": "Last fetched: {date}",
+      "never": "Not fetched yet",
+      "ok": "The events are up to date.",
+      "error": "The last fetch did not work."
+    },
+    "refresh": {
+      "label": "Update now",
+      "done": "{count} events updated"
+    },
+    "unsubscribe": {
+      "label": "End subscription",
+      "confirm": "The subscription ends and the calendar is archived with all imported events. Do you want to continue?",
+      "done": "The subscription has ended."
+    },
+    "from": "From external calendar {name}",
+    "validation": {
+      "urlScheme": "The address must start with https:// or webcal://."
+    },
+    "error": {
+      "invalid-url": "This address is not valid. It must start with https:// or webcal://.",
+      "blocked-address": "This address cannot be fetched.",
+      "too-large": "This calendar is too large to import.",
+      "timeout": "The calendar took too long to respond. Please try again later.",
+      "not-a-calendar": "No calendar was found at this address.",
+      "http-error": "The calendar could not be fetched. Check the address or try again later.",
+      "invalid-input": "Please check your entries.",
+      "not-external": "This calendar is not a subscribed calendar.",
+      "too-soon": "Please wait a few minutes before you try again.",
+      "too-many-subscriptions": "Too many external calendars are already subscribed. End another subscription first.",
+      "not-allowed": "Sorry, you are not allowed to do that.",
+      "not-found": "This calendar no longer exists.",
+      "unknown": "Sorry, that did not work. Please try again later."
+    },
+    "subscribedWithoutEvents": "The calendar has been created, but its events could not be imported yet. They will be fetched again tonight."
   }
 }

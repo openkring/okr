@@ -568,6 +568,10 @@
       "label": "Arbeit",
       "description": "zB. Putzen, Reparaturen, Wartung"
     },
+    "external": {
+      "label": "Externer Kalender",
+      "description": "Termin aus einem abonnierten externen Kalender"
+    },
     "other": {
       "label": "Andere",
       "description": "Der Termin kann keiner der anderen Arten zugeordnet werden."

@@ -568,6 +568,10 @@
       "label": "Lavoro",
       "description": "ad es. pulizia, riparazioni, manutenzione"
     },
+    "external": {
+      "label": "Calendario esterno",
+      "description": "Appuntamento da un calendario esterno in abbonamento"
+    },
     "other": {
       "label": "Altro",
       "description": "L'evento non può essere assegnato a nessuno degli altri tipi."
@@ -803,5 +807,70 @@
       "unreachable": "{name} non ha un account in questa app e non è stato possibile avvisarlo.",
       "error": "Non è stato possibile inviare il messaggio."
     }
+  },
+  "external": {
+    "title": "Abbonarsi a un calendario esterno",
+    "url": {
+      "label": "Indirizzo del calendario",
+      "placeholder": "https://… o webcal://…",
+      "helper": "Trovi l’indirizzo di abbonamento nella tua app di calendario, di solito sotto «Condividi» o «Abbonati al calendario»."
+    },
+    "privacyHint": "L’indirizzo serve solo a recuperare il calendario e non è visibile ai membri. Titolo, luogo e descrizione degli appuntamenti vengono ripresi così come sono nel calendario – assicurati che non contengano nomi che non devono finire nell’app.",
+    "name": {
+      "label": "Nome",
+      "placeholder": "Nome del calendario",
+      "helper": "Il calendario appare nell’app con questo nome."
+    },
+    "owner": {
+      "label": "Appartiene a",
+      "helper": "Chi può gestire il calendario.",
+      "tenant": "Tutta l’organizzazione"
+    },
+    "isPublic": {
+      "label": "Visibile a tutti",
+      "helper": "Anche i membri esterni al gruppo vedono gli appuntamenti."
+    },
+    "save": "Abbonati",
+    "cancel": "Reimposta",
+    "loading": "Caricamento del calendario …",
+    "subscribed": "{count} appuntamenti ripresi",
+    "noOwner": "Solo gli admin o gli admin di un gruppo possono abbonarsi a un calendario esterno.",
+    "banner": {
+      "title": "Calendario in abbonamento",
+      "source": "Fonte: {host}",
+      "synced": "Ultimo recupero: {date}",
+      "never": "Non ancora recuperato",
+      "ok": "Gli appuntamenti sono aggiornati.",
+      "error": "L’ultimo recupero non è riuscito."
+    },
+    "refresh": {
+      "label": "Aggiorna ora",
+      "done": "{count} appuntamenti aggiornati"
+    },
+    "unsubscribe": {
+      "label": "Termina l’abbonamento",
+      "confirm": "L’abbonamento termina e il calendario viene archiviato con tutti gli appuntamenti ripresi. Vuoi continuare?",
+      "done": "L’abbonamento è terminato."
+    },
+    "from": "Dal calendario esterno {name}",
+    "validation": {
+      "urlScheme": "L’indirizzo deve iniziare con https:// o webcal://."
+    },
+    "error": {
+      "invalid-url": "Questo indirizzo non è valido. Deve iniziare con https:// o webcal://.",
+      "blocked-address": "Questo indirizzo non può essere recuperato.",
+      "too-large": "Questo calendario è troppo grande per essere ripreso.",
+      "timeout": "Il calendario ha impiegato troppo tempo a rispondere. Riprova più tardi.",
+      "not-a-calendar": "A questo indirizzo non è stato trovato alcun calendario.",
+      "http-error": "Non è stato possibile recuperare il calendario. Controlla l’indirizzo o riprova più tardi.",
+      "invalid-input": "Controlla i tuoi dati.",
+      "not-external": "Questo calendario non è un calendario in abbonamento.",
+      "too-soon": "Aspetta qualche minuto prima di riprovare.",
+      "too-many-subscriptions": "Ci sono già troppi calendari esterni in abbonamento. Termina prima un altro abbonamento.",
+      "not-allowed": "Purtroppo non puoi farlo.",
+      "not-found": "Questo calendario non esiste più.",
+      "unknown": "Purtroppo non ha funzionato. Riprova più tardi."
+    },
+    "subscribedWithoutEvents": "Il calendario è stato creato, ma i suoi appuntamenti non hanno ancora potuto essere ripresi. Verranno recuperati di nuovo stanotte."
   }
 }
