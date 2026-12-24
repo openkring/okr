@@ -108,7 +108,7 @@ const START_URL = '/';
               <ion-grid>
                 <ion-row>
                   <ion-col>
-                    <ion-button #loginButton [disabled]="!formIsValid()" (click)="login()">{{ store.i18n.title() }}</ion-button>
+                    <ion-button #loginButton [disabled]="!formIsValid() || loginRunning()" (click)="login()">{{ store.i18n.title() }}</ion-button>
                   </ion-col>
                 </ion-row>
                 <ion-row>
@@ -164,6 +164,8 @@ export class LoginPage implements ViewDidEnter, ViewWillLeave {
   /** Read once: device support does not change while the page is open (async: native asks the plugin). */
   protected readonly passkeyAvailable = signal(false);
   protected readonly passkeyRunning = signal(false);
+  /** A password sign-in is under way: a second tap must not start another one (KRING-14). */
+  protected readonly loginRunning = signal(false);
 
   /** Autofill (spec 1.120 phase 3): whether this browser offers passkeys in the login field. */
   private autofillSupported: Promise<boolean> | undefined;
@@ -239,14 +241,20 @@ export class LoginPage implements ViewDidEnter, ViewWillLeave {
    * Login a returning user with already existing credentials.
    */
   public async login(): Promise<void> {
+    if (this.loginRunning()) return;
     const returnUrl = getSafeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
     // On success resume where the user was headed; on failure come back to a login
     // page that still remembers it, so a mistyped password does not cost the deep link.
-    await this.authService.login(
-      this.currentCredentials(),
-      returnUrl ?? START_URL,
-      this.retryUrl(returnUrl),
-    );
+    this.loginRunning.set(true);
+    try {
+      await this.authService.login(
+        this.currentCredentials(),
+        returnUrl ?? START_URL,
+        this.retryUrl(returnUrl),
+      );
+    } finally {
+      this.loginRunning.set(false);
+    }
   }
 
   /**
