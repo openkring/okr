@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ALBUM_CONFIG_SHAPE, AlbumConfig, CategoryListModel, DocumentModel, DocumentRendering, ImageType } from '@okr/shared-models';
+import { ALBUM_CONFIG_SHAPE, AlbumConfig, CategoryListModel, DocumentModel, DocumentRendering, IMAGE_CONFIG_SHAPE, ImageType } from '@okr/shared-models';
 
-import { buildAlbumUploadPath, compareByFileName, getAlbumFileName, getDocumentImageType, isPrivateVideo, isVideoFileName, isVisibleInAlbum, nextAlbumStyle, selectableAlbumStyles, toImageConfig } from './album.util';
+import { albumDetailUrl, buildAlbumUploadPath, compareByFileName, getAlbumFileName, getDocumentImageType, isPrivateVideo, isVideoFileName, isVisibleInAlbum, nextAlbumStyle, selectableAlbumStyles, toImageConfig } from './album.util';
 
 function doc(overrides: Partial<DocumentModel> = {}): DocumentModel {
   return { ...new DocumentModel('p13'), okey: 'd1', fullPath: 'tenant/p13/document/img.jpg', mimeType: 'image/jpeg', ...overrides };
@@ -27,6 +27,23 @@ describe('isVisibleInAlbum', () => {
   it('honours the per-type flags', () => {
     expect(isVisibleInAlbum(doc({ mimeType: 'application/pdf' }), config)).toBe(false);
     expect(isVisibleInAlbum(doc({ mimeType: 'application/msword' }), config)).toBe(true);
+  });
+});
+
+describe('albumDetailUrl', () => {
+  const url = (actionUrl: string) => albumDetailUrl({ ...IMAGE_CONFIG_SHAPE, actionUrl });
+
+  it('gives the page inside the app', () => {
+    expect(url('/private/orca/c-contentpage')).toBe('/private/orca/c-contentpage');
+    expect(url(' /private/orca ')).toBe('/private/orca');
+  });
+
+  it('gives nothing without a link or for one that leaves the app', () => {
+    expect(url('')).toBeUndefined();
+    expect(url('https://example.com/orca.jpg')).toBeUndefined();
+    expect(url('//example.com')).toBeUndefined();
+    expect(url('orca.html')).toBeUndefined();
+    expect(albumDetailUrl({ ...IMAGE_CONFIG_SHAPE, actionUrl: undefined as unknown as string })).toBeUndefined();
   });
 });
 

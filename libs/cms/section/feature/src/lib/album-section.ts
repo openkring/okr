@@ -1,17 +1,18 @@
 import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
+import { Router } from '@angular/router';
+import { ActionSheetController, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { AlbumSection, DocumentModel, ImageConfig, ImageType } from '@okr/shared-models';
 import { SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { browse, CategorySelect, ImageGrid, Label, GalleryVideo, ImageDetailAction, openImageGallery, Spinner } from '@okr/shared-ui';
+import { browse, CategorySelect, ImageGrid, Label, GalleryVideo, ImageDetailAction, NamedImageGrid, openImageGallery, Spinner } from '@okr/shared-ui';
 import { hasRole, isSafeLinkTarget, warn } from '@okr/shared-util-core';
-import { downloadToBrowser } from '@okr/shared-util-angular';
+import { AppNavigationService, createActionSheetButton, createActionSheetOptions, downloadToBrowser, navigateByUrl } from '@okr/shared-util-angular';
 
 import { FolderBreadcrumb } from '@okr/content-folder-ui';
 import { canUploadIntoFolder } from '@okr/content-folder-util';
 import { hasRendering, resolveRendering, toVideoInfo, videoLink } from '@okr/content-document-util';
 import { VideoUrlService } from '@okr/content-document-data-access';
 import { ContentReportService } from '@okr/comment-feature';
-import { isPrivateVideo, nextAlbumStyle, selectableAlbumStyles } from '@okr/cms-section-util';
+import { albumDetailUrl, isPrivateVideo, nextAlbumStyle, selectableAlbumStyles } from '@okr/cms-section-util';
 
 
 import { AlbumStore } from './album-section.store';
@@ -22,6 +23,8 @@ import { AlbumStore } from './album-section.store';
  * section name — and lets the user browse into its subfolders.
  * A folder is rendered with the first image it contains as background, overlaid with the folder
  * icon and its name. Clicking an image opens the full-screen viewer (prev/next/download/info).
+ * A section with its own image list (AlbumConfig.images) shows that list instead of a folder. When its images
+ * link to a page of the app, the tiles carry their names and a click asks: full screen or that page.
  * The album style (grid | pinterest | imgix | avatar) comes from the 'album_style' category.
  */
 @Component({
@@ -29,7 +32,7 @@ import { AlbumStore } from './album-section.store';
   standalone: true,
   imports: [
     SvgIconPipe, ThumbnailUrlPipe,
-    Spinner, Label, CategorySelect, ImageGrid, FolderBreadcrumb,
+    Spinner, Label, CategorySelect, ImageGrid, NamedImageGrid, FolderBreadcrumb,
     IonCard, IonCardContent,
     IonGrid, IonRow, IonCol, IonItem, IonToolbar, IonTitle, IonIcon
   ],
@@ -70,8 +73,8 @@ import { AlbumStore } from './album-section.store';
     @if(isLoading()) {
       <okr-spinner />
     } @else {
-      <!-- the folder toolbar means nothing for an explicit image list (travel journal) -->
-      @if (explicitImages() === undefined) {
+      <!-- the folder toolbar means nothing for a fixed image list -->
+      @if (store.explicitImages() === undefined) {
       <ion-toolbar>
         <ion-grid>
           <ion-row>
@@ -122,7 +125,9 @@ import { AlbumStore } from './album-section.store';
             </ion-grid>
           }
 
-          @if(images().length > 0) {
+          @if(named()) {
+            <okr-named-image-grid [images]="images()" [imgixBaseUrl]="imgixBaseUrl()" (imageClicked)="onImageClicked($event)" />
+          } @else if(images().length > 0) {
             <okr-image-grid [images]="images()" [imageStyle]="imageStyle()" [imgixBaseUrl]="imgixBaseUrl()"
               [albumStyle]="albumStyle()" [imageBadges]="imageBadges()" [pendingLabel]="''" [unavailableLabel]="store.i18n.album_video_unavailable()" (imageClicked)="onImageClicked($event)" />
           } @else if(folders().length === 0 || !foldersVisible()) {
@@ -135,6 +140,9 @@ import { AlbumStore } from './album-section.store';
 })
 export class AlbumSectionComponent {
   private readonly modalController = inject(ModalController);
+  private readonly actionSheetController = inject(ActionSheetController);
+  private readonly appNavigationService = inject(AppNavigationService);
+  private readonly router = inject(Router);
   private readonly reportService = inject(ContentReportService);
   protected readonly videoUrls = inject(VideoUrlService);
   protected store = inject(AlbumStore);
@@ -173,6 +181,13 @@ export class AlbumSectionComponent {
   protected albumStyle = computed(() => this.store.albumStyle());
   protected albumStyles = computed(() => selectableAlbumStyles(this.store.appStore.getCategory('album_style')));
   protected images = computed(() => this.store.images());
+  /** the image list stored in the section itself; an empty one counts as none */
+  private readonly storedImages = computed(() => {
+    const images = this.section()?.properties?.images;
+    return images?.length ? images : undefined;
+  });
+  /** a stored list whose images link to a page of the app: tiles with names and an action sheet */
+  protected readonly named = computed(() => this.explicitImages() === undefined && !!this.storedImages()?.some((image) => albumDetailUrl(image)));
   protected folders = computed(() => this.store.folders());
   protected isLoading = computed(() => this.store.isLoading());
   protected title = computed(() => this.store.title());
@@ -188,7 +203,7 @@ export class AlbumSectionComponent {
     // explicit images first: setConfig then knows the album is in explicit mode and never opens
     // the tenant's documents stream for nothing
     effect(() => {
-      const explicitImages = this.explicitImages();
+      const explicitImages = this.explicitImages() ?? this.storedImages();
       untracked(() => this.store.setExplicitImages(explicitImages));
     });
     // a separate effect: a new explicitImages array (every journal store change) must not re-run setConfig,
@@ -233,6 +248,34 @@ export class AlbumSectionComponent {
       this.imageSelected.emit(image);
       return;
     }
+    const detailUrl = this.named() ? albumDetailUrl(image) : undefined;
+    if (detailUrl) {
+      await this.showImageActions(image, detailUrl);
+      return;
+    }
+    await this.openImage(image);
+  }
+
+  /** A named image: look at it in full screen, or open the page about it. */
+  private async showImageActions(image: ImageConfig, detailUrl: string): Promise<void> {
+    const imgixBaseUrl = this.imgixBaseUrl();
+    const options = createActionSheetOptions(image.label);
+    options.buttons.push(createActionSheetButton('album.fullscreen', this.store.i18n.album_open_fullscreen(), imgixBaseUrl, 'image'));
+    options.buttons.push(createActionSheetButton('album.detail', this.store.i18n.album_open_detail(), imgixBaseUrl, 'eye-on'));
+    options.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), imgixBaseUrl, 'cancel'));
+    const actionSheet = await this.actionSheetController.create(options);
+    await actionSheet.present();
+    const { data } = await actionSheet.onDidDismiss();
+    if (data?.action === 'album.fullscreen') await this.openImage(image);
+    if (data?.action === 'album.detail') {
+      // the back button of the page returns to the album
+      this.appNavigationService.resetLinkHistory(this.router.url);
+      this.appNavigationService.pushLink(detailUrl);
+      await navigateByUrl(this.router, detailUrl);
+    }
+  }
+
+  private async openImage(image: ImageConfig): Promise<void> {
     if (!isGalleryItem(image)) {
       if (image.actionUrl) {
         if (isSafeLinkTarget(image.actionUrl)) await downloadToBrowser(this.store.toastController, image.actionUrl);
@@ -371,7 +414,7 @@ export class AlbumSectionComponent {
   private coverAction(image: ImageConfig): ImageDetailAction | undefined {
     const documentKey = image.documentKey;
     const folder = this.store.currentFolder();
-    if (!documentKey || !folder || image.type !== ImageType.Image || this.explicitImages() !== undefined) return undefined;
+    if (!documentKey || !folder || image.type !== ImageType.Image || this.store.explicitImages() !== undefined) return undefined;
     if (!hasRole('contentAdmin', this.store.currentUser())) return undefined;
     return {
       label: this.store.i18n.album_cover_select(),

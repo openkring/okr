@@ -39,6 +39,10 @@
     "empty": "Keine Aktivitäten vorhanden."
   },
   "album": {
+    "open": {
+      "fullscreen": "Vollbild Anzeige öffnen",
+      "detail": "Detail-Ansicht öffnen"
+    },
     "title": "Album",
     "label": "Album",
     "empty": "Keine Bilder gefunden.",

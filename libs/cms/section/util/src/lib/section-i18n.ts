@@ -81,6 +81,8 @@ export const SECTION_I18N_KEYS = {
   album_link_refused_one:                   PFX + 'album.link.refused.one',
   album_link_refused_many:                  PFX + 'album.link.refused.many',
 
+  album_open_fullscreen:                    PFX + 'album.open.fullscreen',
+  album_open_detail:                        PFX + 'album.open.detail',
   album_zoom:                               PFX + 'album.zoom',
   album_zoomed:                             PFX + 'album.zoomed',
   album_edit:                               PFX + 'album.edit',

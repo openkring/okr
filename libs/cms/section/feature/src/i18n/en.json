@@ -39,6 +39,10 @@
     "empty": "No activities available."
   },
   "album": {
+    "open": {
+      "fullscreen": "Open full screen",
+      "detail": "Open details"
+    },
     "title": "Album",
     "label": "Album",
     "empty": "No images found.",

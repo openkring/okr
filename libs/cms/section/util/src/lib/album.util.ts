@@ -1,6 +1,7 @@
 import { AlbumConfig, CategoryListModel, DocumentModel, ImageConfig, ImageType } from "@okr/shared-models";
 import { hasRendering, resolveRendering } from "@okr/content-document-util";
 import { generateRandomString, normalizeAlbumStyle, resolveMimeType, sanitizeFileName } from "@okr/shared-util-core";
+import { isSectionCtaUrl } from './section-cta.util';
 // getBackgroundStyle moved to @okr/shared-util-core so shared-ui's image grid can use it too;
 // re-exported here because callers (and their imports) still name it as an album helper.
 export { getBackgroundStyle } from "@okr/shared-util-core";
@@ -108,6 +109,15 @@ export function getDocumentImageType(mimeType: string): ImageType {
   if (mimeType.startsWith('audio/')) return ImageType.Audio;
   if (mimeType === 'application/pdf') return ImageType.Pdf;
   return ImageType.Doc;
+}
+
+/**
+ * The page inside the app that tells more about an image of a fixed image list (AlbumConfig.images).
+ * undefined = none: no link, or one that leads out of the app (a file's own download url, a website).
+ */
+export function albumDetailUrl(image: ImageConfig): string | undefined {
+  const url = image.actionUrl?.trim() ?? '';
+  return url.startsWith('/') && isSectionCtaUrl(url) ? url : undefined;
 }
 
 /** Whether a document is shown in an album with the given config. Images are always shown. */

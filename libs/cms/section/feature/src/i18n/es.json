@@ -39,6 +39,10 @@
     "empty": "No hay actividades disponibles."
   },
   "album": {
+    "open": {
+      "fullscreen": "Abrir a pantalla completa",
+      "detail": "Abrir la vista detallada"
+    },
     "title": "Álbum",
     "label": "Álbum",
     "empty": "No se han encontrado imágenes.",
