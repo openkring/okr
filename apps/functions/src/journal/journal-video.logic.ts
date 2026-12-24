@@ -108,9 +108,12 @@ export function parseFfmpegInfo(stderr: string): FfmpegInfo {
   return info;
 }
 
-/** The poster frame: second 1, or the first frame of a clip shorter than that. */
+/**
+ * The poster frame: second 1, or the first frame of a clip that may not have one there. The last frame starts before
+ * the end of the clip, so a clip of exactly 1 s has nothing at second 1 and ffmpeg would write no poster.
+ */
 export function posterSecond(durationSec: number): number {
-  return durationSec >= 1 ? 1 : 0;
+  return durationSec >= 1.5 ? 1 : 0;
 }
 
 export function journalVideoName(name: unknown): name is string {

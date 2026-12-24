@@ -6,17 +6,27 @@ import * as path from 'node:path';
 /** Nothing this instance is legitimately working on can be older than one full invocation (540 s, the longest ffmpeg function). */
 const TMP_MAX_AGE_MS = 540 * 1000;
 
-/** Run ffmpeg once. Rejects with the tail of stderr, which is where ffmpeg says what went wrong. */
-export async function runFfmpeg(binary: string, args: string[]): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
+/** Run ffmpeg once. Rejects with the tail of stderr, which is where ffmpeg says what went wrong. Resolves with that same tail. */
+export async function runFfmpeg(binary: string, args: string[]): Promise<string> {
+  return await new Promise<string>((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000); });
     child.on('error', reject);
     child.on('close', (code) => code === 0
-      ? resolve()
+      ? resolve(stderr.slice(-1000))
       : reject(new Error(`ffmpeg exited ${code}: ${stderr.slice(-1000)}`)));
   });
+}
+
+/**
+ * Run ffmpeg once and insist that it wrote `output`. An exit code of 0 does not prove that: a seek past the end of a
+ * short clip ends with "Output file is empty, nothing was encoded", code 0 and no file at all.
+ */
+export async function runFfmpegToFile(binary: string, args: string[], output: string): Promise<void> {
+  const stderr = await runFfmpeg(binary, args);
+  const size = await stat(output).then((info) => info.size, () => 0);
+  if (size === 0) throw new Error(`ffmpeg exited 0 but wrote no output: ${stderr}`);
 }
 
 /**

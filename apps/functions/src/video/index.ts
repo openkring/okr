@@ -9,7 +9,7 @@ import * as path from 'node:path';
 
 import { DocumentRendering, renderingPath, upsertRendering } from '../vectorize/vectorize-path.util';
 import { reportToSentry } from '../srv/sentry';
-import { reapStaleTempFiles, runFfmpeg } from './ffmpeg';
+import { reapStaleTempFiles, runFfmpegToFile } from './ffmpeg';
 import {
   buildPosterArgs,
   buildTranscodeArgs,
@@ -162,7 +162,7 @@ export const onAlbumVideoFinalized = onObjectFinalized(
       const ffmpegModule = await import('ffmpeg-static');
       const ffmpeg = (ffmpegModule.default ?? ffmpegModule) as unknown as string;
 
-      await runFfmpeg(ffmpeg, buildTranscodeArgs(localInput, localVideo));
+      await runFfmpegToFile(ffmpeg, buildTranscodeArgs(localInput, localVideo), localVideo);
 
       // The mp4 goes up FIRST and stands on its own. The poster is a nicety; the mp4 is the
       // feature, and nothing about the poster may cost us the transcode we already paid for.
@@ -188,12 +188,13 @@ export const onAlbumVideoFinalized = onObjectFinalized(
         size: Number(videoMeta.size ?? 0), generator: 'ffmpeg',
       });
 
-      // A clip shorter than POSTER_SECOND makes ffmpeg seek past the end of the file and exit
-      // non-zero — and a 1.4-second clip is a perfectly legitimate upload. So: try the nice frame,
+      // A clip shorter than POSTER_SECOND makes ffmpeg seek past the end of the file and write no
+      // frame — with exit code 0, hence runFfmpegToFile — and a 1.4-second clip is a perfectly
+      // legitimate upload. So: try the nice frame,
       // fall back to the very first one, and if even that fails, ship the video without a poster.
       let posterTaken = false;
       try {
-        await runFfmpeg(ffmpeg, buildPosterArgs(localInput, localPoster, POSTER_SECOND));
+        await runFfmpegToFile(ffmpeg, buildPosterArgs(localInput, localPoster, POSTER_SECOND), localPoster);
         posterTaken = true;
       } catch (posterError) {
         logger.info(
@@ -201,7 +202,7 @@ export const onAlbumVideoFinalized = onObjectFinalized(
           posterError,
         );
         try {
-          await runFfmpeg(ffmpeg, buildPosterArgs(localInput, localPoster, 0));
+          await runFfmpegToFile(ffmpeg, buildPosterArgs(localInput, localPoster, 0), localPoster);
           posterTaken = true;
         } catch (firstFrameError) {
           logger.warn(

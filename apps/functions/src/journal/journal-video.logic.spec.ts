@@ -72,7 +72,8 @@ describe('parseFfmpegInfo', () => {
 describe('posterSecond / journalVideoName', () => {
   it('picks second 1, or the first frame of a shorter clip', () => {
     expect(posterSecond(0.6)).toBe(0);
-    expect(posterSecond(1)).toBe(1);
+    expect(posterSecond(1)).toBe(0); // no frame starts at the very end
+    expect(posterSecond(1.5)).toBe(1);
     expect(posterSecond(30)).toBe(1);
   });
   it('accepts safe names only', () => {
