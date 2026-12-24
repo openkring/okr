@@ -87,10 +87,10 @@ export class I18nService {
         // string instead; keep dev visibility via a warning.
         catchError((err) => {
           if (isDevMode()) console.warn(`I18nService.translate: failed to load i18n scope '${prefix}'`, err);
-          // Report to Sentry (deduped per key) — but not while the document is being torn down:
+          // Report to Sentry (one issue per file, not per key) — but not while the document is being torn down:
           // there the abort is the user leaving, not a broken scope, and the report would open a
-          // permanent issue per key that no fix can close.
-          if (!isPageUnloading()) reportI18nIssue(key, 'scope-load-failed');
+          // permanent issue that no fix can close.
+          if (!isPageUnloading()) reportI18nIssue(`${prefix}/${lang}`, 'scope-load-failed', key);
           return of('');
         })
       );

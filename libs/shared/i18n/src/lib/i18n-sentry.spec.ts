@@ -58,3 +58,34 @@ describe('reportMissingKey', () => {
     expect(captureMessage).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('reportI18nIssue', () => {
+  beforeEach(() => vi.mocked(captureMessage).mockClear());
+
+  it('opens one issue per translation file, however many of its keys fail', async () => {
+    const { reportI18nIssue } = await load();
+    expect(reportI18nIssue('chat/feature/de', 'scope-load-failed', '@chat/feature.a')).toBe(true);
+    expect(reportI18nIssue('chat/feature/de', 'scope-load-failed', '@chat/feature.b')).toBe(false);
+    expect(captureMessage).toHaveBeenCalledExactlyOnceWith('i18n scope-load-failed: chat/feature/de', {
+      level: 'warning',
+      tags: { 'i18n.reason': 'scope-load-failed', 'i18n.key': '@chat/feature.a' },
+      fingerprint: ['i18n', 'scope-load-failed', 'chat/feature/de'],
+    });
+  });
+
+  it('keeps different files apart', async () => {
+    const { reportI18nIssue } = await load();
+    reportI18nIssue('chat/feature/de', 'scope-load-failed', '@chat/feature.a');
+    reportI18nIssue('chat/feature/en', 'scope-load-failed', '@chat/feature.a');
+    expect(captureMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('still opens one issue per missing key', async () => {
+    const { reportI18nIssue } = await load();
+    reportI18nIssue('chat.a', 'missing-key');
+    expect(captureMessage).toHaveBeenCalledWith('i18n missing-key: chat.a', expect.objectContaining({
+      tags: { 'i18n.reason': 'missing-key', 'i18n.key': 'chat.a' },
+      fingerprint: ['i18n', 'missing-key', 'chat.a'],
+    }));
+  });
+});

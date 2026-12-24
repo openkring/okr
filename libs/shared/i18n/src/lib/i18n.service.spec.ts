@@ -172,7 +172,7 @@ describe('I18nService', () => {
 
       await vi.advanceTimersByTimeAsync(400);
       expect(results).toEqual(['']);
-      expect(sentry.reportI18nIssue).toHaveBeenCalledWith('@chat/feature.fields.reconnecting', 'scope-load-failed');
+      expect(sentry.reportI18nIssue).toHaveBeenCalledWith('chat/feature/de', 'scope-load-failed', '@chat/feature.fields.reconnecting');
     });
 
     it('should stay silent while the page is being torn down', async () => {

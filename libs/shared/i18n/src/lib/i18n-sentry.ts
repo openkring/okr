@@ -10,34 +10,38 @@ import type {
 export type I18nIssueReason = 'missing-key' | 'scope-load-failed';
 
 /**
- * Keys already reported this session. A missing key typically renders on every
- * instantiation of the offending component, so without dedup Sentry would be
- * flooded with identical events. We report each unique (reason, key) once.
+ * Subjects (a key, or a translation file) already reported this session. A missing key
+ * typically renders on every instantiation of the offending component, so without dedup
+ * Sentry would be flooded with identical events. We report each unique (reason, subject) once.
  * Bounded so a pathological run can never grow the set without limit.
  */
 const reported = new Set<string>();
 const MAX_TRACKED = 500;
 
 /**
- * Report a missing or unresolvable i18n key to Sentry — once per unique
- * (reason, key). A no-op when Sentry is not initialised (dev without a DSN):
+ * Report a missing i18n key or an unloadable translation file to Sentry — once per unique
+ * (reason, subject), which is also one Sentry issue. A no-op when Sentry is not initialised (dev without a DSN):
  * `captureMessage` simply drops, and `beforeSend()` drops any 'development'
  * event as a backstop, so this only surfaces on staging/production.
  *
+ * @param subject what is broken: the key for `missing-key`, the file (`<scope>/<lang>`) for
+ *   `scope-load-failed`. One unloadable file breaks every key in it, so reporting it per key
+ *   opened one issue per text for a single failed request (KRING-Y…13).
+ * @param key the key that surfaced the problem; for a file, the first one that needed it.
  * @returns true if this was a newly-reported issue, false if already seen.
  */
-export function reportI18nIssue(key: string, reason: I18nIssueReason): boolean {
-  const id = `${reason}:${key}`;
+export function reportI18nIssue(subject: string, reason: I18nIssueReason, key = subject): boolean {
+  const id = `${reason}:${subject}`;
   if (reported.has(id)) return false;
   if (reported.size >= MAX_TRACKED) reported.clear();
   reported.add(id);
 
-  captureMessage(`i18n ${reason}: ${key}`, {
+  captureMessage(`i18n ${reason}: ${subject}`, {
     level: 'warning',
     // Filterable/groupable in the Sentry dashboard.
     tags: { 'i18n.reason': reason, 'i18n.key': key },
-    // One issue per (reason, key), independent of the surrounding stack trace.
-    fingerprint: ['i18n', reason, key],
+    // One issue per (reason, subject), independent of the surrounding stack trace.
+    fingerprint: ['i18n', reason, subject],
   });
   return true;
 }
@@ -109,8 +113,8 @@ export class SentryMissingHandler implements TranslocoMissingHandler {
  *
  * Mobile Safari aborts every in-flight request at that moment, so an i18n scope whose
  * `<lang>.json` fetch fails in this window says nothing about the scope — the asset is
- * fine, the user simply left. Reporting it anyway opens one permanent Sentry issue per
- * key that no code change can close.
+ * fine, the user simply left. Reporting it anyway opens a permanent Sentry issue per
+ * file that no code change can close.
  *
  * Reset on `pageshow` so a bfcache restore does not silence a genuinely broken scope for
  * the rest of the session.
