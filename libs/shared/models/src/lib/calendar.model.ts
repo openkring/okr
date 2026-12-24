@@ -22,7 +22,11 @@ export class CalendarModel implements OkrModel, NamedModel, SearchableModel, Tag
    * `isCalendarPublic` from `@okr/shared-util-core`.
    */
   public isPublic = true;
-  /** Quelle eines abonnierten Kalenders; '' = gewöhnlicher Kring-Kalender. */
+  /**
+   * Quelle eines abonnierten Kalenders in Anzeigeform `https://<host>/…` (kein Geheimnis, nur Markierung);
+   * '' = gewöhnlicher Kring-Kalender. Die volle Adresse (kann ein Token tragen) liegt nur serverseitig in
+   * `_calendarSources/{calendarKey}` und ist in der App nicht lesbar (spec 1.240, Ruling 18).
+   */
   public sourceUrl = '';
   /** StoreDateTime des letzten erfolgreichen Abrufs. */
   public sourceSyncedAt = DEFAULT_DATETIME;
