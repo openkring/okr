@@ -8,10 +8,10 @@ import {
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { LUPE_I18N_KEYS, LupeI18n } from '@okr/instruments-lupe-util';
-import { copyToClipboard, showToast } from '@okr/shared-util-angular';
+import { copyToClipboard, showToast, Dictation } from '@okr/shared-util-angular';
 import { AUTO_DETECT, TRANSLATOR_I18N_KEYS, TRANSLATOR_MAX_TEXT, TranslatorLanguage } from '@okr/instruments-translator-util';
 
-import { Dictation, ReadAloud } from './translator-speech';
+import { ReadAloud } from './translator-speech';
 import { TranslatorStore } from './translator.store';
 
 /** Name of a code in the UI language, for a language list that has not arrived (yet). */

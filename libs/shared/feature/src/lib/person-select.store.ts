@@ -6,7 +6,7 @@ import { of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { MembershipCollection, MembershipModel, PersonModel, UserModel } from '@okr/shared-models';
-import { allTermsMatch, chipMatches, customEntryAllowed, DateFormat, getSystemQuery, getTodayStr, isActiveMembership, isAfterDate, isJournalGuestPerson, PersonCustomAs } from '@okr/shared-util-core';
+import { allTermsMatch, chipMatches, customEntryAllowed, DateFormat, getSystemQuery, getTodayStr, isActiveMembership, isAfterDate, isJournalGuestPerson, PersonCustomAs, spokenMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { AppStore } from './app.store';
@@ -19,6 +19,8 @@ export type PersonSelectState = {
   currentUser: UserModel | undefined;
   selectedTag: string;
   allowCustom: boolean;
+  /** Compare the term as a spoken one (spokenMatches): accents, hyphens and word breaks do not count. */
+  voice: boolean;
   membersFirst: boolean;
   /**
    * When set, a two-level lookup like membersFirst: persons who hold an app account IN THIS
@@ -46,6 +48,7 @@ export const personInitialState: PersonSelectState = {
   currentUser: undefined,
   selectedTag: '',
   allowCustom: false,
+  voice: false,
   membersFirst: false,
   accountsFirst: '',
   excludeKeys: [],
@@ -164,7 +167,7 @@ export const PersonSelectStore = signalStore(
 
   withComputed((store) => {
     const matches = (person: PersonModel) =>
-      allTermsMatch(person.index, store.searchTerm()) && chipMatches(person.tags, store.selectedTag());
+      (store.voice() ? spokenMatches : allTermsMatch)(person.index, store.searchTerm()) && chipMatches(person.tags, store.selectedTag());
     return {
       personsCount: computed(() => store.persons()?.length ?? 0),
       /** Level 1: current members, or account holders (see firstLevelKeys). */
@@ -226,6 +229,10 @@ export const PersonSelectStore = signalStore(
 
       setAllowCustom(allowCustom: boolean) {
         patchState(store, { allowCustom });
+      },
+
+      setVoice(voice: boolean) {
+        patchState(store, { voice });
       },
 
       setMembersFirst(membersFirst: boolean) {

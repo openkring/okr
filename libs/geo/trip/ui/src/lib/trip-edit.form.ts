@@ -1,11 +1,11 @@
-import { Component, computed, effect, input, model, output, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
 import { AvatarInfo, CategoryItemModel, CategoryListModel, LocationModel, ResourceModel, RoleName, TripModel, UserModel } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, DateInput, DateInputI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TimeInput, TimeInputI18n } from '@okr/shared-ui';
 import { boatHasCox, debugFormModel, getDurationLabel, hasRole } from '@okr/shared-util-core';
-import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
+import { validateVestTree, vestErrors, VoiceSearchService } from '@okr/shared-util-angular';
 import { DEFAULT_NOTES } from '@okr/shared-constants';
 import { SvgIconPipe } from '@okr/shared-pipes';
 
@@ -26,6 +26,8 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
     ion-avatar { width: 30px; height: 30px; }
     .title { font-size: 1.25rem; font-weight: 500; margin-left: 0; }
     .boat-alert { display: block; white-space: pre-line; } /* inner span: .ion-text-wrap forces white-space: normal !important on the label */
+    .mic-button { width: 44px; min-height: 44px; margin: 0; --padding-start: 0; --padding-end: 0; } /* a full finger-sized target */
+    .mic-button ion-icon { font-size: 22px; }
     .notes-button { text-transform: none; max-width: 100%; }
     .notes-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   `],
@@ -89,14 +91,14 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
               </ion-row>
             }
 
-            <!-- boat -->
+            <!-- boat; on a phone the control column is wider: the select button and its mic need the room -->
             <ion-row>
-              <ion-col size="6">
+              <ion-col size="4" size-sm="6">
                 <ion-item lines="none">
                   <ion-label>{{ i18n().boat() }}</ion-label>
                 </ion-item>
               </ion-col>
-              <ion-col size="6">
+              <ion-col size="8" size-sm="6">
                 <ion-item lines="none">
                   @if(formData().resource; as boat) {
                     <ion-icon slot="start" src="{{ getIcon(boat) | svgIcon }}" />
@@ -107,6 +109,11 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
                       <ion-icon slot="start" src="{{'boat' | svgIcon }}" />
                       {{ i18n().select_boat_add() }}
                     </ion-button>
+                    @if(voiceSupported) {
+                      <ion-button class="mic-button" fill="clear" [title]="i18n().voice_select()" [attr.aria-label]="i18n().voice_select()" (click)="boatVoiceClicked.emit()">
+                        <ion-icon slot="icon-only" src="{{ 'mic' | svgIcon }}" />
+                      </ion-button>
+                    }
                   }
                 </ion-item>
               </ion-col>
@@ -115,12 +122,12 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
             <!-- cox: only for an 8x with a cox seat (ResourceModel.hasCox); a stored cox stays visible so it can be removed -->
             @if(showCox()) {
               <ion-row>
-                <ion-col size="6">
+                <ion-col size="4" size-sm="6">
                   <ion-item lines="none">
                     <ion-label>{{ i18n().cox() }}</ion-label>
                   </ion-item>
                 </ion-col>
-                <ion-col size="6">
+                <ion-col size="8" size-sm="6">
                   <ion-item lines="none">
                     @if(formData().cox; as cox) {
                       <ion-label>{{ cox.name1 }} {{ cox.name2 }}</ion-label>
@@ -130,6 +137,11 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
                         <ion-icon slot="start" src="{{'person' | svgIcon }}" />
                         {{ i18n().select_cox_add() }}
                       </ion-button>
+                      @if(voiceSupported) {
+                        <ion-button class="mic-button" fill="clear" [title]="i18n().voice_select()" [attr.aria-label]="i18n().voice_select()" (click)="coxVoiceClicked.emit()">
+                          <ion-icon slot="icon-only" src="{{ 'mic' | svgIcon }}" />
+                        </ion-button>
+                      }
                     }
                   </ion-item>
                 </ion-col>
@@ -138,12 +150,12 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
 
             <!-- location -->
             <ion-row>
-              <ion-col size="6">
+              <ion-col size="4" size-sm="6">
                 <ion-item lines="none">
                   <ion-label>{{ i18n().location() }}</ion-label>
                 </ion-item>
               </ion-col>
-              <ion-col size="6">
+              <ion-col size="8" size-sm="6">
                 <ion-item lines="none">
                   @if(formData().locations.length > 0) {
                     <ion-label>{{ formData().locations[0]?.name2 }}</ion-label>
@@ -156,6 +168,11 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
                       <ion-icon slot="start" src="{{'location' | svgIcon }}" />
                       {{ i18n().select_location_add() }}
                     </ion-button>
+                    @if(voiceSupported) {
+                      <ion-button class="mic-button" fill="clear" [title]="i18n().voice_select()" [attr.aria-label]="i18n().voice_select()" (click)="locationVoiceClicked.emit()">
+                        <ion-icon slot="icon-only" src="{{ 'mic' | svgIcon }}" />
+                      </ion-button>
+                    }
                   }
                 </ion-item>
               </ion-col>
@@ -165,7 +182,7 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
             @if(formData().locations.length > 0 || formData().customLocationLabel) {
               <ion-row>
                 <!-- offset 6: the distance lines up under the boat/location controls, not under their labels -->
-                <ion-col size="6" offset="6">
+                <ion-col size="8" size-sm="6" offset="4" offset-sm="6">
                   <okr-number-input [i18n]="distanceI18n()" [value]="distance()" (valueChange)="onDistanceChange($event)"
                     [readOnly]="false" [min]="1" [max]="maxDistance" [integer]="true" />
                 </ion-col>
@@ -179,6 +196,7 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
       <!-- participants -->
       @if(currentUser(); as currentUser) {
         <okr-avatars (selectClicked)="personSelectClicked.emit()"
+          [voiceLabel]="voiceSupported ? i18n().voice_select() : ''" (voiceClicked)="personVoiceClicked.emit()"
           [avatars]="participants()"
           (avatarsChange)="onFieldChange('participants', $event)"
           [readOnly]="false"
@@ -238,6 +256,9 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
   `,
 })
 export class TripEditForm {
+  /** false: the browser has no speech recognition, so there are no mic buttons */
+  protected readonly voiceSupported = inject(VoiceSearchService).supported;
+
   // inputs
   public readonly i18n = input.required<TripI18n>();
   public readonly formData = model.required<TripModel>();
@@ -260,6 +281,11 @@ export class TripEditForm {
   public locationSelectClicked = output<void>();
   public trainingSelectClicked = output<void>();
   public coxSelectClicked = output<void>();
+  // the mic buttons: the same pickers, searched by voice
+  public personVoiceClicked = output<void>();
+  public boatVoiceClicked = output<void>();
+  public locationVoiceClicked = output<void>();
+  public coxVoiceClicked = output<void>();
   public notesClicked = output<void>();
 
   // signal form — wraps formData with Vest validation

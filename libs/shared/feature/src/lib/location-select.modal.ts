@@ -41,6 +41,7 @@ export type LocationSelectResult =
       [searchTerm]="searchTerm()"
       (searchTermChange)="onSearchTermChange($event)"
       [isSearchable]="true"
+      [voice]="voice()"
       [i18n]="{ title: store.i18n.location_select() }"
       [isModal]="true"
     />
@@ -129,6 +130,8 @@ export class LocationSelectModal implements OnDestroy {
   public type = input.required<string>();
   public currentUser = input.required<UserModel>();
   public allowCustom = input<boolean>(false);
+  /** The search term is spoken (Header.voice). */
+  public voice = input<boolean>(false);
   /** Offers the device's position as a fixed first row. Only for callers that can store a position. */
   public allowCurrent = input<boolean>(false);
   public showMap = input<boolean>(false);
@@ -150,6 +153,7 @@ export class LocationSelectModal implements OnDestroy {
   constructor() {
     effect(() => this.store.setType(this.type()));
     effect(() => this.store.setCurrentUser(this.currentUser()));
+    effect(() => this.store.setVoice(this.voice()));
     effect(() => this.store.setAllowCustom(this.allowCustom()));
     effect(() => this.store.setShowMap(this.showMap()));
     effect(() => this.store.setMapTag(this.mapTag()));
@@ -188,6 +192,7 @@ export class LocationSelectModal implements OnDestroy {
   }
 
   private refocusSearch(): void {
+    if (this.voice()) return; // no keyboard while the user speaks
     const host = this.el.nativeElement as HTMLElement;
     const active = document.activeElement;
     // focus lost = on the body or on the modal itself; a field the user chose keeps it

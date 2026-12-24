@@ -546,6 +546,64 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Beim Öffnen der Karte mit dem Flugverkehr wurden deine IP-Adresse und der angezeigte Kartenausschnitt direkt an adsb.lol übermittelt. Die Protokolle werden dort nach weniger als 30 Tagen gelöscht.',
   },
   {
+    key: 'applespeech',
+    name: 'Apple (Spracherkennung in Safari)',
+    // Verantwortliche für EWR, UK und Schweiz gemäss https://www.apple.com/legal/privacy/en-ww/, geprüft am 2026-12-24.
+    legalEntity: 'Apple Distribution International Limited, IE',
+    // Der Dienst gehört zum Browser und handelt nicht in unserem Auftrag; `jointController` ist die nächste Rolle im Modell.
+    role: 'jointController',
+    category: 'externalParty',
+    country: 'IE',
+    transferMechanism: 'adequacyDecision',
+    purposes: ['Umwandeln gesprochener Wörter in Text: Suche nach Boot, Ziel oder Person im Logbuch, Diktat im Übersetzer'],
+    // Client-Aufruf (Web Speech API), keine Cloud Function dazwischen: Der Browser sendet die Aufnahme direkt.
+    dataClasses: ['content', 'log'],
+    retentionText: 'Gemäss Anbieter werden Aufnahmen ohne Zustimmung zur Verbesserung nicht gespeichert; Angaben zur Anfrage bis zu zwei Jahre unter einer zufälligen Kennung',
+    securityMeasures: [
+      'Aufnahme erst nach Tippen auf das Mikrofon und nach Freigabe im Browser',
+      'Bei der Suche im Logbuch endet die Aufnahme nach dem ersten Satz oder nach einigen Sekunden Stille',
+      'Der Verein speichert weder die Aufnahme noch sendet er Mitgliederlisten mit',
+      'Hinweis: Je nach Gerät wird die Sprache direkt auf dem Gerät verarbeitet; Daten können auch in den USA bearbeitet werden',
+    ],
+    // Ein Auftragsverarbeitungsvertrag für diesen Dienst ist nicht bekannt. Bewusst leer.
+    dpaUrl: '',
+    privacyUrl: 'https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/',
+    contact: '',
+    enabledWhen: (config) => ['trip', 'instruments'].some((blockId) => byFeatureBlock(blockId)(config)),
+    cloudFunctions: [],
+    memberNoticeDe:
+      'Wenn du die Suche per Sprache oder das Diktat in Safari benutzt hast, wurde deine Aufnahme zur Umwandlung in Text an Apple übermittelt. Der Verein hat die Aufnahme nicht gespeichert.',
+  },
+  {
+    key: 'googlespeech',
+    name: 'Google (Spracherkennung in Chrome)',
+    // Was Chrome bei der Spracherkennung genau sendet und wie lange Google es aufbewahrt, ist nicht geprüft.
+    legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',
+    // Der Dienst gehört zum Browser und handelt nicht in unserem Auftrag; `jointController` ist die nächste Rolle im Modell.
+    role: 'jointController',
+    category: 'externalParty',
+    country: 'IE',
+    transferMechanism: 'adequacyDecision',
+    purposes: ['Umwandeln gesprochener Wörter in Text: Suche nach Boot, Ziel oder Person im Logbuch, Diktat im Übersetzer'],
+    // Client-Aufruf (Web Speech API), keine Cloud Function dazwischen: Der Browser sendet die Aufnahme direkt.
+    dataClasses: ['content', 'log'],
+    retentionText: 'Gemäss Aufbewahrung des Anbieters',
+    securityMeasures: [
+      'Aufnahme erst nach Tippen auf das Mikrofon und nach Freigabe im Browser',
+      'Bei der Suche im Logbuch endet die Aufnahme nach dem ersten Satz oder nach einigen Sekunden Stille',
+      'Der Verein speichert weder die Aufnahme noch sendet er Mitgliederlisten mit',
+      'Hinweis: Daten können auch in den USA bearbeitet werden',
+    ],
+    // Ein Auftragsverarbeitungsvertrag für diesen Dienst ist nicht bekannt. Bewusst leer.
+    dpaUrl: '',
+    privacyUrl: 'https://policies.google.com/privacy?hl=de',
+    contact: '',
+    enabledWhen: (config) => ['trip', 'instruments'].some((blockId) => byFeatureBlock(blockId)(config)),
+    cloudFunctions: [],
+    memberNoticeDe:
+      'Wenn du die Suche per Sprache oder das Diktat in Chrome benutzt hast, wurde deine Aufnahme zur Umwandlung in Text an Google übermittelt. Der Verein hat die Aufnahme nicht gespeichert.',
+  },
+  {
     key: 'googlemaps',
     name: 'Google Maps (Karten, 3D-Ansicht und Adressen auf der Karte)',
     legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',

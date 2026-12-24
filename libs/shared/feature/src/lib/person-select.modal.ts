@@ -47,6 +47,7 @@ const PAGE_SIZE = 50;
       (searchTermChange)="onSearchTermChange($event)"
       [isSearchable]="true"
       [lettersOnly]="lettersOnly()"
+      [voice]="voice()"
       [i18n]="{ title: multiple() ? store.i18n.person_select_multi() : store.i18n.person_select() }"
       [isModal]="true"
     />
@@ -163,6 +164,8 @@ export class PersonSelectModal {
   public multiple = input<boolean>(false);
   /** the search accepts letters and spaces only (PersonSelectOptions.lettersOnly) */
   public lettersOnly = input<boolean>(false);
+  /** The search term is spoken (Header.voice). */
+  public voice = input<boolean>(false);
   /**
    * Shows the group selector above the list. Unset: shown in multi-select or when a group is
    * preselected, hidden otherwise — so existing single-select callers look unchanged.
@@ -227,6 +230,9 @@ export class PersonSelectModal {
     });
     effect(() => {
       this.store.setAllowCustom(this.allowCustom());
+    });
+    effect(() => {
+      this.store.setVoice(this.voice());
     });
     effect(() => {
       this.store.setMembersFirst(this.membersFirst());

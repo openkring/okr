@@ -95,7 +95,8 @@
     },
     "cox": {
       "add": "Choisir le barreur"
-    }
+    },
+    "voice": "Rechercher par la voix"
   },
   "show": {
     "images": "Afficher les images",

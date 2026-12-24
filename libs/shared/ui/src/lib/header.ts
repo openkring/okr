@@ -1,12 +1,12 @@
-import { Component, computed, inject, input, model, output } from '@angular/core';
-import { IonButton, IonButtons, IonHeader, IonIcon, IonMenuButton, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
+import { Component, computed, DestroyRef, effect, inject, input, model, output, signal, untracked } from '@angular/core';
+import { IonButton, IonButtons, IonHeader, IonIcon, IonMenuButton, IonNote, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { AppNavigationService, dismissOverlay } from '@okr/shared-util-angular';
-import { coerceBoolean, toLettersOnly } from '@okr/shared-util-core';
+import { AppNavigationService, dismissOverlay, VoiceSearchService } from '@okr/shared-util-angular';
+import { coerceBoolean, toLettersOnly, toSpokenTerm } from '@okr/shared-util-core';
 
 import { Searchbar } from './searchbar';
-import { TranslatePipe } from '@okr/shared-i18n';
+import { I18nService, TranslatePipe } from '@okr/shared-i18n';
 import { AsyncPipe } from '@angular/common';
 
 export interface HeaderI18n {
@@ -21,7 +21,7 @@ export interface HeaderI18n {
   standalone: true,
   imports: [
     SvgIconPipe, TranslatePipe, AsyncPipe,
-    IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonIcon, IonButton,
+    IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonIcon, IonButton, IonNote,
     Searchbar
   ],
   template: `
@@ -68,14 +68,33 @@ export interface HeaderI18n {
       </ion-toolbar>
       @if(isSearchablePage()) {
         <ion-toolbar color="light">
-          <okr-searchbar [lettersOnly]="lettersOnly()" (ionInput)="onSearchTermChange($event)" placeholder="{{ i18n().placeholder ?? ('@search.placeholder' | translate | async) }}" />
+          <okr-searchbar [lettersOnly]="lettersOnly()" [autofocus]="!isVoiceSearch()" [searchTerm]="voiceTerm()" (ionInput)="onSearchTermChange($event)"
+            placeholder="{{ isListening() ? ('@shared/ui.search.listening' | translate | async) : (i18n().placeholder ?? ('@search.placeholder' | translate | async)) }}" />
+          @if(isVoiceSearch()) {
+            <ion-buttons slot="end">
+              <ion-button class="mic" [class.listening]="isListening()" [attr.aria-pressed]="isListening()"
+                [attr.aria-label]="(isListening() ? '@shared/ui.search.voiceStop' : '@shared/ui.search.voice') | translate | async"
+                (click)="toggleVoice()">
+                <ion-icon slot="icon-only" src="{{ 'mic' | svgIcon }}" />
+              </ion-button>
+            </ion-buttons>
+          }
         </ion-toolbar>
+        @if(voiceNote(); as note) {
+          <ion-toolbar color="light">
+            <ion-note class="voice-note" role="status">{{ note | translate | async }}</ion-note>
+          </ion-toolbar>
+        }
       }
     </ion-header>
   `,
   styles: [`
     .back-button-text { display: none; }
     .title-short { display: none; }
+    .voice-note { display: block; padding: 0 16px 8px; }
+    .mic.listening { --color: var(--ion-color-danger); animation: mic-pulse 1.2s ease-in-out infinite; }
+    @keyframes mic-pulse { 50% { opacity: 0.4; } }
+    @media (prefers-reduced-motion: reduce) { .mic.listening { animation: none; } }
     /* Ionic's own tint is nearly invisible on the coloured toolbar */
     ion-button[title] { --background-hover: currentColor; --background-hover-opacity: 0.25; }
     /* iOS centres the title absolutely and reserves 90px on BOTH sides for buttons — in a narrow
@@ -93,6 +112,8 @@ export interface HeaderI18n {
 export class Header {
   private readonly appNavigationService = inject(AppNavigationService);
   private readonly modalController = inject(ModalController, { optional: true });
+  private readonly voiceSearch = inject(VoiceSearchService);
+  private readonly i18nService = inject(I18nService);
 
   // inputs
   public searchTerm = model(''); // search term for the search bar
@@ -102,6 +123,11 @@ export class Header {
   public isSearchable = input(false);
   /** searchable only: the search accepts letters and spaces only (see Searchbar.lettersOnly) */
   public lettersOnly = input(false);
+  /**
+   * searchable only: the search term is spoken (VoiceSearchService). The opener starts listening in its own tap;
+   * the mic button here listens again. No autofocus, so the on-screen keyboard stays away. Typing still works.
+   */
+  public voice = input(false);
   public showCloseButton = input(true);
   public closeTitle = input('');        // tooltip and aria-label of the close button
   public actionIcon = input('');        // '' hides the action button
@@ -113,6 +139,19 @@ export class Header {
   protected isRootPage = computed(() => coerceBoolean(this.isRoot()));
   protected isSearchablePage = computed(() => coerceBoolean(this.isSearchable()));
   protected shouldShowCloseButton = computed(() => coerceBoolean(this.showCloseButton()));
+
+  protected isVoiceSearch = computed(() => coerceBoolean(this.voice()) && this.voiceSearch.supported);
+  protected isListening = computed(() => this.isVoiceSearch() && this.voiceSearch.state() === 'listening');
+  /** What the search field shows in voice mode, spoken or typed; '' otherwise (the field keeps its own value). */
+  protected voiceTerm = signal('');
+  protected voiceNote = computed(() => {
+    if (!this.isVoiceSearch()) return '';
+    switch (this.voiceSearch.state()) {
+      case 'denied': return '@shared/ui.search.voiceDenied';
+      case 'failed': return '@shared/ui.search.voiceFailed';
+      default: return '';
+    }
+  });
 
   /**
    * Room the centred iOS title must keep free on each side: the wider of the two button groups
@@ -128,6 +167,27 @@ export class Header {
   // outputs
   public actionClicked = output();
   public infoClicked = output();
+
+  constructor() {
+    effect(() => {
+      if (!this.isVoiceSearch()) return;
+      const spoken = toSpokenTerm(this.voiceSearch.text());
+      untracked(() => {
+        // a hyphen separates two words here: dropping it would glue 'Müller-Meier' together
+        const term = this.lettersOnly() ? toLettersOnly(spoken.replace(/-/g, ' ')) : spoken;
+        this.voiceTerm.set(term);
+        this.searchTerm.set(term);
+      });
+    });
+    inject(DestroyRef).onDestroy(() => {
+      if (this.isVoiceSearch()) this.voiceSearch.reset();
+    });
+  }
+
+  protected toggleVoice(): void {
+    if (this.isListening()) this.voiceSearch.stop();
+    else this.voiceSearch.listen(this.i18nService.getActiveLang());
+  }
 
   public back(): void {
     if (this.isModal()) {
@@ -146,6 +206,10 @@ export class Header {
       const cleaned = toLettersOnly(value);
       if (cleaned !== value) target.value = cleaned;
       value = cleaned;
+    }
+    if (this.isVoiceSearch()) {
+      this.voiceTerm.set(value);
+      if (this.isListening()) this.voiceSearch.cancel(); // the user types instead
     }
     this.searchTerm.set(value);
   }

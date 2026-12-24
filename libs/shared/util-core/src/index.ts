@@ -55,6 +55,7 @@ export * from './lib/sort.util';
 export * from './lib/text.util';
 export * from './lib/tokenize.util';
 export * from './lib/type.util';
+export * from './lib/voice.util';
 export * from './lib/url.util';
 export * from './lib/upload-error.util';
 export * from './lib/video.util';

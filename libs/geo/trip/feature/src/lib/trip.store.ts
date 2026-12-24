@@ -304,20 +304,20 @@ export const TripStore = signalStore(
       store.tripsResource.reload();
     },
 
-    async selectPersonAvatar(): Promise<AvatarInfo | undefined> {
+    async selectPersonAvatar(voice = false): Promise<AvatarInfo | undefined> {
       // logbuch: crew is normally current members, so offer those first (two-level lookup);
       // names only: digits/emoji on the kiosk keyboard can only be typos
-      return await store.modelSelectService.selectPersonAvatar(undefined, undefined, true, true, { lettersOnly: true });
+      return await store.modelSelectService.selectPersonAvatar(undefined, undefined, true, true, { lettersOnly: true, voice });
     },
 
-    async selectResourceAvatar(excludeTripKey = ''): Promise<AvatarInfo | undefined> {
+    async selectResourceAvatar(excludeTripKey = '', voice = false): Promise<AvatarInfo | undefined> {
       // Loops so a refused boat sends the user straight back to the picker: the booking
       // continues with another boat instead of being aborted (see the boat-reservation spec §3).
       for (;;) {
         // selectedTag is a raw tag name matched against resource.tags — never an i18n key
         // allowCustom: a boat that is not (yet) in the inventory must still be loggable, so the
         // picker offers the typed name as plain text (key '')
-        const boat = await store.modelSelectService.selectResourceAvatar('okBoat', undefined, store.i18n.select_boat_title(), true);
+        const boat = await store.modelSelectService.selectResourceAvatar('okBoat', undefined, store.i18n.select_boat_title(), true, voice);
         if (!boat) return undefined;
         // an ad-hoc boat is not a record: none of the inventory checks below can say anything about
         // it, and findOpenTripForBoat('') would match any other trip without a boat key
@@ -434,8 +434,8 @@ export const TripStore = signalStore(
       return data?.crew;
     },
 
-    async selectLocationForTrip(): Promise<LocationSelectResult | undefined> {
-      return await store.modelSelectService.selectLocation('logbuch', true, true);
+    async selectLocationForTrip(voice = false): Promise<LocationSelectResult | undefined> {
+      return await store.modelSelectService.selectLocation('logbuch', true, true, false, voice);
     },
 
     /******************************* security *************************************** */

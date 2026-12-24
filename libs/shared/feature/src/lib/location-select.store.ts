@@ -6,7 +6,7 @@ import { from } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { LocationModel, UserModel } from '@okr/shared-models';
-import { chipMatches, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, nameMatches, spokenMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { LocationService, PlaceIndexService } from '@okr/location-data-access';
@@ -38,6 +38,8 @@ export type LocationSelectState = {
   currentUser: UserModel | undefined;
   type: string;
   allowCustom: boolean;
+  /** Compare the term as a spoken one (spokenMatches): accents, hyphens and word breaks do not count. */
+  voice: boolean;
   showMap: boolean;
   mapTag: string | undefined;
   viewMode: 'list' | 'map';
@@ -48,6 +50,7 @@ export const locationInitialState: LocationSelectState = {
   currentUser: undefined,
   type: 'logbuch',
   allowCustom: false,
+  voice: false,
   showMap: false,
   mapTag: undefined,
   viewMode: 'list',
@@ -95,7 +98,7 @@ export const LocationSelectStore = signalStore(
     locationsCount: computed(() => store.locations()?.length ?? 0),
     filteredLocations: computed(() =>
       store.locations()?.filter((location: LocationModel) =>
-        nameMatches(location.index, store.searchTerm()) &&
+        (store.voice() ? spokenMatches : nameMatches)(location.index, store.searchTerm()) &&
         chipMatches(location.type, store.type()))
     ),
     customLabel: computed(() => normalizeWhitespace(store.searchTerm())),
@@ -133,6 +136,9 @@ export const LocationSelectStore = signalStore(
     },
     setAllowCustom(allowCustom: boolean) {
       patchState(store, { allowCustom });
+    },
+    setVoice(voice: boolean) {
+      patchState(store, { voice });
     },
     setShowMap(showMap: boolean) {
       patchState(store, { showMap });

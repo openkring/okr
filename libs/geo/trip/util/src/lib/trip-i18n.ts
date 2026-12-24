@@ -96,6 +96,7 @@ export const TRIP_I18N_KEYS = {
   rigging_cox_with:         PFX + 'rigging.cox_with',
   rigging_cox_without:      PFX + 'rigging.cox_without',
   rigging_cox_with_short:   PFX + 'rigging.cox_with_short',
+  voice_select:             PFX + 'select.voice',
   select_boat_add:          PFX + 'select.boat.add',
   select_cox_add:           PFX + 'select.cox.add',
   select_boat_in_use:       PFX + 'select.boat.in_use',

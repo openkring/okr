@@ -25,7 +25,12 @@
   "deleteContent": "Delete content",
   "search": {
     "placeholder": "Search...",
-    "byTag": "Day"
+    "byTag": "Day",
+    "listening": "Listening …",
+    "voice": "Search by voice",
+    "voiceStop": "Stop listening",
+    "voiceDenied": "The microphone is not allowed. You can type the name instead.",
+    "voiceFailed": "I did not catch that. Tap the microphone and say it again, or type the name."
   },
   "categoryItems": {
     "empty": "No elements have been defined in this category yet.",

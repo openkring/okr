@@ -25,7 +25,12 @@
   "deleteContent": "Elimina contenuto",
   "search": {
     "placeholder": "Cerca...",
-    "byTag": "Giorno"
+    "byTag": "Giorno",
+    "listening": "Ti ascolto …",
+    "voice": "Cerca con la voce",
+    "voiceStop": "Interrompi l'ascolto",
+    "voiceDenied": "Il microfono non è consentito. Puoi digitare il nome.",
+    "voiceFailed": "Non ho capito. Tocca il microfono e ripeti, oppure digita il nome."
   },
   "categoryItems": {
     "empty": "Non è ancora stato definito alcun elemento in questa categoria.",

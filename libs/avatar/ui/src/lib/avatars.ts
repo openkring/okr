@@ -32,6 +32,8 @@ import { AvatarPipe } from './avatar.pipe';
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
     .title { font-size: 1.25rem; font-weight: 500; margin-left: 0;}
+    .mic-button { width: 44px; min-height: 44px; margin: 0; --padding-start: 0; --padding-end: 0; } /* a full finger-sized target */
+    .mic-button ion-icon { font-size: 22px; }
     /* sectionStyle: the card heading reads like a form section ('WER'), not like a card title */
     .section-title { display: flex; align-items: center; gap: 8px; }
     .section-title .text {
@@ -52,21 +54,26 @@ import { AvatarPipe } from './avatar.pipe';
       <ion-card-header>
         <ion-card-title>
           @if(showsButton()) {
-            <!-- label left / control right, the same 6-6 split the sibling fields use -->
+            <!-- label left / control right, the same 6-6 split the sibling fields use (4-8 on a phone when the mic needs room) -->
             <ion-grid class="ion-no-padding">
               <ion-row>
-                <ion-col size="6">
+                <ion-col [size]="voiceLabel() ? '4' : '6'" size-sm="6">
                   <ion-item lines="none">
                     <ion-label>{{ label() }}</ion-label>
                   </ion-item>
                 </ion-col>
-                <ion-col size="6">
+                <ion-col [size]="voiceLabel() ? '8' : '6'" size-sm="6">
                   <ion-item lines="none">
                     @if(!isReadOnly()) {
                       <ion-button (click)="selectClicked.emit()">
                         <ion-icon slot="start" src="{{ selectIcon() | svgIcon }}" />
                         {{ cardTitle() }}
                       </ion-button>
+                      @if(voiceLabel().length > 0) {
+                        <ion-button class="mic-button" fill="clear" [title]="voiceLabel()" [attr.aria-label]="voiceLabel()" (click)="voiceClicked.emit()">
+                          <ion-icon slot="icon-only" src="{{ 'mic' | svgIcon }}" />
+                        </ion-button>
+                      }
                     }
                   </ion-item>
                 </ion-col>
@@ -169,6 +176,8 @@ export class Avatars {
   public showButton = input(false);
   /** Field label shown left of that button (showButton only). */
   public label = input('');
+  /** non-empty: a mic button with this label follows the select button (showButton only), see voiceClicked. */
+  public voiceLabel = input('');
   /** Icon of that select button. */
   public selectIcon = input('person');
   /** true: render the card heading as a small uppercase section label instead of a card title. */
@@ -197,6 +206,8 @@ export class Avatars {
 
   // outputs
   public selectClicked = output<void>();
+  /** The mic button: select by voice. */
+  public voiceClicked = output<void>();
 
   // computed labels
   protected cardTitle = computed(() => this.title() || this.avatarsI18n.title());

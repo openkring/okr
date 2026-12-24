@@ -25,7 +25,12 @@
   "deleteContent": "Inhalt löschen",
   "search": {
     "placeholder": "Suchen...",
-    "byTag": "Tag"
+    "byTag": "Tag",
+    "listening": "Ich höre zu …",
+    "voice": "Per Sprache suchen",
+    "voiceStop": "Zuhören beenden",
+    "voiceDenied": "Das Mikrofon ist nicht freigegeben. Du kannst den Namen eintippen.",
+    "voiceFailed": "Ich habe nichts verstanden. Tippe auf das Mikrofon und sprich noch einmal, oder tippe den Namen ein."
   },
   "categoryItems": {
     "empty": "Es sind noch keine Elemente in dieser Kategorie definiert.",

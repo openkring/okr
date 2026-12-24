@@ -40,6 +40,7 @@ export class ModelSelectService implements ModelSelector {
         groupKey: options.groupKey ?? '',
         showGroupSelect: options.showGroupSelect,
         lettersOnly: options.lettersOnly ?? false,
+        voice: options.voice ?? false,
         customAs: options.customAs ?? 'name',
         includeJournalGuests: options.includeJournalGuests ?? false,
         multiple,
@@ -153,7 +154,7 @@ export class ModelSelectService implements ModelSelector {
    * matches no resource; that answer comes back as { kind: 'custom' } instead of a model, so a
    * caller that does not ask for it keeps seeing resources only.
    */
-  private async openResourceSelect(selectedTag: string, title: string | undefined, allowCustom: boolean): Promise<ResourceModel | ResourceSelectResult | undefined> {
+  private async openResourceSelect(selectedTag: string, title: string | undefined, allowCustom: boolean, voice = false): Promise<ResourceModel | ResourceSelectResult | undefined> {
     const modal = await this.modalController.create({
       component: (await import('./resource-select.modal')).ResourceSelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-narrow', 'modal-fixed-height'],
@@ -161,6 +162,7 @@ export class ModelSelectService implements ModelSelector {
         selectedTag,
         title,
         allowCustom,
+        voice,
         currentUser: this.appStore.currentUser(),
       },
     });
@@ -183,8 +185,8 @@ export class ModelSelectService implements ModelSelector {
    * name that matches no resource, a custom avatar (key '') carrying that name is returned — the
    * Logbuch needs it for a boat that is not (yet) in the inventory.
    */
-  public async selectResourceAvatar(selectedTag = DEFAULT_TAGS, label = DEFAULT_LABEL, title?: string, allowCustom = false): Promise<AvatarInfo | undefined> {
-    const result = await this.openResourceSelect(selectedTag, title, allowCustom);
+  public async selectResourceAvatar(selectedTag = DEFAULT_TAGS, label = DEFAULT_LABEL, title?: string, allowCustom = false, voice = false): Promise<AvatarInfo | undefined> {
+    const result = await this.openResourceSelect(selectedTag, title, allowCustom, voice);
     if (!result) return undefined;
     if (!isResource(result, this.appStore.env.tenantId)) {
       return {
@@ -209,7 +211,7 @@ export class ModelSelectService implements ModelSelector {
   }
 
   /***************************  location  *************************** */
-  public async selectLocation(type = '', showMap = true, allowCustom = true, allowCurrent = false): Promise<LocationSelectResult | undefined> {
+  public async selectLocation(type = '', showMap = true, allowCustom = true, allowCurrent = false, voice = false): Promise<LocationSelectResult | undefined> {
     const modal = await this.modalController.create({
       component: (await import('./location-select.modal')).LocationSelectModal,   // lazy: keeps the modal and Ionic's form controls out of startup
       cssClass: ['modal-wide', 'modal-fixed-height'],
@@ -219,6 +221,7 @@ export class ModelSelectService implements ModelSelector {
         currentUser: this.appStore.currentUser(),
         allowCustom,
         allowCurrent,
+        voice,
       },
     });
     modal.present();

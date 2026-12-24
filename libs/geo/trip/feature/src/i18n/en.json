@@ -95,7 +95,8 @@
     },
     "cox": {
       "add": "Select cox"
-    }
+    },
+    "voice": "Search by voice"
   },
   "show": {
     "images": "Show images",

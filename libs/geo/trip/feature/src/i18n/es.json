@@ -95,7 +95,8 @@
     },
     "cox": {
       "add": "Elegir timonel"
-    }
+    },
+    "voice": "Buscar por voz"
   },
   "show": {
     "images": "Mostrar imágenes",
