@@ -41,6 +41,9 @@ const SPECS = [
   { name: ROW, action: 'call', url: 'subscribeExternal', roleNeeded: 'privileged', icon: 'sync', label: '@item.calevent-subscribe-external', menuItems: [] },
 ];
 
+/** The sorted tenants of a list of document snapshots. */
+const tenantsOf = (snaps) => [...new Set(snaps.flatMap(d => d.data().tenants ?? []))].sort();
+
 /** The shape `planMenuOps` creates (`libs/tenant/util/src/lib/menu-seed.util.ts`). */
 function newDoc(spec, tenants) {
   return {
@@ -69,19 +72,17 @@ function newItem(template) {
 
 const apply = process.argv.includes('--apply');
 
-async function seedMenu(db) {
+async function seedMenu(db, parents) {
   const menuItems = db.collection('menuItems');
   let writes = 0;
 
-  // 1. the tenants that have the calendar's context menu
-  const parents = (await menuItems.where('name', '==', PARENT).get()).docs.filter(d => d.data().isArchived !== true);
+  // 1. the tenants that have the calendar's context menu (the label guard ran in main())
   if (parents.length === 0) {
     console.log(`No active menuItems doc named '${PARENT}' — no menu writes.`);
     return 0;
   }
-  const tenants = [...new Set(parents.flatMap(d => d.data().tenants ?? []))].sort();
+  const tenants = tenantsOf(parents);
   console.log(`menu — tenants with '${PARENT}': ${tenants.join(', ')}\n`);
-  await assertMenuLabelsLive(menuLabelsOf(SPECS), tenants, { apply });
 
   // 2. the catalogue document: create, or extend (tenants, children, unarchive) only
   for (const spec of SPECS) {
@@ -129,9 +130,8 @@ async function seedMenu(db) {
   return writes;
 }
 
-async function seedCategory(db) {
+async function seedCategory(lists) {
   let writes = 0;
-  const lists = (await db.collection('categories').where('name', '==', CATEGORY).get()).docs.filter(d => d.data().isArchived !== true);
   console.log(`\ncategory — ${lists.length} active '${CATEGORY}' list(s)\n`);
   for (const snap of lists) {
     const data = snap.data();
@@ -159,7 +159,13 @@ async function main() {
   const db = getFirestore();
   console.log(`${apply ? 'APPLY' : 'DRY RUN'} — seed-external-calendar-1240\n`);
 
-  const writes = (await seedMenu(db)) + (await seedCategory(db));
+  // The release guard runs before BOTH steps, also when no tenant has a calendar context menu yet: the category
+  // item `external` ships its label with the same app release as the menu row.
+  const parents = (await db.collection('menuItems').where('name', '==', PARENT).get()).docs.filter(d => d.data().isArchived !== true);
+  const lists = (await db.collection('categories').where('name', '==', CATEGORY).get()).docs.filter(d => d.data().isArchived !== true);
+  await assertMenuLabelsLive(menuLabelsOf(SPECS), tenantsOf([...parents, ...lists]), { apply });
+
+  const writes = (await seedMenu(db, parents)) + (await seedCategory(lists));
 
   console.log(`\n${apply ? 'writes' : 'would write'}: ${writes}`);
   if (!apply) console.log('\nRe-run with --apply to write.');
