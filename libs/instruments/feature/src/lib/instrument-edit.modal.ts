@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { IonContent, ModalController } from '@ionic/angular';
 
-import { InstrumentModel, UserModel } from '@okr/shared-models';
+import { CategoryListModel, InstrumentModel, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
@@ -11,8 +11,8 @@ import { InstrumentForm } from '@okr/instruments-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 /**
- * The instrument-metadata editor (name + description). The board itself is the detail page; this
- * modal only creates/renames the instrument. Does not inject the store (no store-DI contract).
+ * The instrument-metadata editor (name, description, who may view it). The board itself is the detail page; this
+ * modal never touches the topics. Does not inject the store (no store-DI contract).
  */
 @Component({
   selector: 'okr-instrument-edit-modal',
@@ -28,6 +28,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
         <okr-instrument-form
           [i18n]="i18n"
           [formData]="data"
+          [viewRoles]="viewRoles()"
           (formDataChange)="onFormDataChange($event)"
           [showForm]="showForm()"
           [readOnly]="isReadOnly()"
@@ -45,6 +46,8 @@ export class InstrumentEditModal {
   public readonly instrument = input.required<InstrumentModel>();
   public readonly currentUser = input<UserModel | undefined>();
   public readonly tags = input('');
+  /** the roles the user may give as `visibility` (`boardRoleOptions`, spec 1.239 R5) */
+  public readonly viewRoles = input<CategoryListModel | undefined>();
   public readonly tenantId = input.required<string>();
   public readonly readOnly = input(true);
 

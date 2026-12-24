@@ -41,6 +41,11 @@
     "label": "Descrizione",
     "placeholder": "Descrizione facoltativa"
   },
+  "share": {
+    "label": "Condividi con altri",
+    "helper": "Senza condivisione, solo la persona che l'ha creato e i responsabili dei contenuti possono vederlo. La condivisione permette solo di vederlo, non di modificarlo."
+  },
+  "visibility": { "label": "Chi può vedere lo strumento?" },
   "topic": {
     "label": { "label": "Titolo", "placeholder": "Titolo breve", "helper": "Di cosa si tratta?" },
     "description": { "label": "Descrizione", "placeholder": "Nota facoltativa" },

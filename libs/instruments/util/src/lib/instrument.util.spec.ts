@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { InstrumentModel } from '@okr/shared-models';
-import { createInstrument, createTopic, getInstrumentIndex, getInstrumentIndexInfo, hasSource, isInstrument, topicSourceRef } from './instrument.util';
+import { CategoryListModel, InstrumentModel } from '@okr/shared-models';
+import { createInstrument, createTopic, getInstrumentIndex, getInstrumentIndexInfo, hasSource, isInstrument, isShared, shareInstrument, topicSourceRef } from './instrument.util';
 
 const TENANT = 'scs';
 
@@ -79,5 +79,39 @@ describe('hasSource / topicSourceRef (OQ-3)', () => {
     const t = { ...createTopic('threats', 'Regulation'), sourceType: 'risk', sourceKey: 'r-123' };
     expect(hasSource(t)).toBe(true);
     expect(topicSourceRef(t)).toEqual({ type: 'risk', key: 'r-123' });
+  });
+});
+
+describe('isShared / shareInstrument', () => {
+  const roles = (...names: string[]) => ({ items: names.map(name => ({ name })) } as unknown as CategoryListModel);
+
+  it('a new board is not shared; a legacy board without the field neither', () => {
+    const legacy = createInstrument(TENANT, 'swot');
+    delete (legacy as Partial<InstrumentModel>).visibility;
+    expect(isShared(createInstrument(TENANT, 'swot'))).toBe(false);
+    expect(isShared(legacy)).toBe(false);
+    expect(isShared(undefined)).toBe(false);
+  });
+
+  it('opens the board to all members by default and leaves the input untouched', () => {
+    const instrument = createInstrument(TENANT, 'swot', 'Plan');
+    const shared = shareInstrument(instrument, true, roles('public', 'registered'));
+    expect(shared.visibility).toBe('registered');
+    expect(shared.name).toBe('Plan');
+    expect(instrument.visibility).toBe('');
+  });
+
+  it('takes the first offered role when registered is not offered', () => {
+    expect(shareInstrument(createInstrument(TENANT, 'swot'), true, roles('treasurer')).visibility).toBe('treasurer');
+  });
+
+  it('closes with an empty value, so the merging update overwrites the stored role', () => {
+    const shared = { ...createInstrument(TENANT, 'swot'), visibility: 'treasurer' };
+    expect(shareInstrument(shared, false, undefined).visibility).toBe('');
+  });
+
+  it('keeps the chosen role when the state does not change', () => {
+    const shared = { ...createInstrument(TENANT, 'swot'), visibility: 'treasurer' };
+    expect(shareInstrument(shared, true, roles('registered')).visibility).toBe('treasurer');
   });
 });

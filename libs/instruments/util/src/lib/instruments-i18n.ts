@@ -44,6 +44,9 @@ export const INSTRUMENTS_I18N_KEYS = {
   name_helper:                PFX + 'name.helper',
   description_label:          PFX + 'description.label',
   description_placeholder:    PFX + 'description.placeholder',
+  share_label:                PFX + 'share.label',
+  share_helper:               PFX + 'share.helper',
+  visibility_label:           PFX + 'visibility.label',
 
   // topic (card) fields
   topicLabel_label:           PFX + 'topic.label.label',

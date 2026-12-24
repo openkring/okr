@@ -1,5 +1,5 @@
-import { InstrumentModel, InstrumentTopic, InstrumentType } from '@okr/shared-models';
-import { addIndexElement, isType } from '@okr/shared-util-core';
+import { CategoryListModel, InstrumentModel, InstrumentTopic, InstrumentType } from '@okr/shared-models';
+import { addIndexElement, defaultItemName, isType } from '@okr/shared-util-core';
 
 /*-------------------------- type guard --------------------------------*/
 
@@ -56,6 +56,23 @@ export function createTopic(cell: string, label = ''): InstrumentTopic {
     sourceType: '',
     sourceKey: '',
   };
+}
+
+/*-------------------------- visibility --------------------------------*/
+
+/** Whether the board is open to more people than its author and the content managers. */
+export function isShared(instrument: InstrumentModel | undefined): boolean {
+  return !!instrument?.visibility;
+}
+
+/**
+ * Open the board to a role, or close it again. Opening starts with 'registered' (every member) when the user may
+ * give it, else with the first offered role. Closing stores '' and does not drop the field: the update merges, so a
+ * dropped field would stay in the database. Returns a copy; an unchanged state keeps the chosen role.
+ */
+export function shareInstrument(instrument: InstrumentModel, share: boolean, viewRoles: CategoryListModel | undefined): InstrumentModel {
+  if (share === isShared(instrument)) return instrument;
+  return { ...instrument, visibility: share ? defaultItemName(viewRoles, 'registered') : '' };
 }
 
 /*-------------------------- search index --------------------------------*/

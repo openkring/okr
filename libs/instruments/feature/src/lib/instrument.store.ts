@@ -16,7 +16,7 @@ import {
   isInstrument, rankForInsertion, sortTopicsByRank,
 } from '@okr/instruments-util';
 import { InstrumentTopicMove } from '@okr/instruments-ui';
-import { boardListQueries, isBoardContentManager, mergeBoards } from '@okr/instruments-whiteboard-util';
+import { boardListQueries, boardRoleOptions, isBoardContentManager, mergeBoards } from '@okr/instruments-whiteboard-util';
 
 export type InstrumentFilterState = {
   type: InstrumentType;
@@ -145,9 +145,14 @@ export const InstrumentStore = signalStore(
 
     async edit(instrument: InstrumentModel, readOnly = true): Promise<void> {
       const { InstrumentEditModal } = await import('./instrument-edit.modal');
+      const currentUser = store.currentUser();
       const modal = await store.modalController.create({
         component: InstrumentEditModal,
-        componentProps: { instrument, currentUser: store.currentUser(), tags: store.tags(), tenantId: store.tenantId(), readOnly },
+        componentProps: {
+          instrument, currentUser, tags: store.tags(), tenantId: store.tenantId(), readOnly,
+          // only roles the user holds, public ones only for content managers; the board keeps showing its own
+          viewRoles: boardRoleOptions(store.appStore.getCategory('roles'), 'view', currentUser, instrument.visibility),
+        },
       });
       modal.present();
       const { data, role } = await modal.onDidDismiss();

@@ -229,6 +229,9 @@ const C = [
   ['I16', 'foreign content manager updates it', 'deny', () => set('uForeign', I + 'iOwn', { ...S(I + 'iOwn'), name: 'Neu' })],
   ['I17', 'author hard-deletes own instrument', 'deny', () => del('uAuthor', I + 'iOwn')],
   ['I17c', 'privileged hard-deletes it (control)', 'allow', () => del('uPriv', I + 'iOwn')],
+  ['I18', 'author shares own instrument with the members', 'allow', () => commit('uAuthor', [wPatch(I + 'iOwn', { visibility: 'registered' })])],
+  ['I18b', 'author stops sharing it', 'allow', () => commit('uAuthor', [wPatch(I + 'iOwn', { visibility: '' })])],
+  ['I18c', 'member changes the visibility of a visible instrument', 'deny', () => commit('uMember', [wPatch(I + 'iVis', { visibility: '' })])],
 ];
 
 let fail = 0;

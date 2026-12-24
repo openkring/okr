@@ -32,7 +32,7 @@ filtered by `type`; on the board page loads one instrument by key. Board methods
 
 - `InstrumentList` — per-type list; tap → board page; FAB to add.
 - `InstrumentPage` — the board detail (`okr-instrument-board` from `@okr/instruments-ui`).
-- `InstrumentEditModal` — instrument metadata (name/description).
+- `InstrumentEditModal` — instrument metadata (name/description, and `visibility`: who may view it besides the author and the content managers).
 - `TopicEditModal` — the card editor (label/description/score); can delete.
 
 ## Library path

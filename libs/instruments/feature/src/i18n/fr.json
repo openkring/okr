@@ -41,6 +41,11 @@
     "label": "Description",
     "placeholder": "Description facultative"
   },
+  "share": {
+    "label": "Partager avec d'autres",
+    "helper": "Sans partage, seuls la personne qui l'a créé et les responsables du contenu peuvent le voir. Le partage permet seulement de le voir, pas de le modifier."
+  },
+  "visibility": { "label": "Qui peut voir l'instrument ?" },
   "topic": {
     "label": { "label": "Titre", "placeholder": "Titre court", "helper": "De quoi s'agit-il ?" },
     "description": { "label": "Description", "placeholder": "Note facultative" },

@@ -41,6 +41,11 @@
     "label": "Description",
     "placeholder": "Optional description"
   },
+  "share": {
+    "label": "Share with others",
+    "helper": "Without sharing, only the person who created it and the content managers can see it. Sharing only allows viewing, not editing."
+  },
+  "visibility": { "label": "Who may view the instrument?" },
   "topic": {
     "label": { "label": "Title", "placeholder": "Short title", "helper": "What is it about?" },
     "description": { "label": "Description", "placeholder": "Optional note" },

@@ -41,6 +41,11 @@
     "label": "Descripción",
     "placeholder": "Descripción opcional"
   },
+  "share": {
+    "label": "Compartir con otros",
+    "helper": "Sin compartir, solo la persona que lo creó y los responsables de contenido pueden verlo. Compartir solo permite verlo, no editarlo."
+  },
+  "visibility": { "label": "¿Quién puede ver el instrumento?" },
   "topic": {
     "label": { "label": "Título", "placeholder": "Título breve", "helper": "¿De qué se trata?" },
     "description": { "label": "Descripción", "placeholder": "Nota opcional" },
