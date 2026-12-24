@@ -1,0 +1,42 @@
+{
+  "app": "bka-app",
+  "platform": "ios",
+  "code": 18,
+  "channel": "ios-production-18",
+  "webVersion": "7.73.1",
+  "gitSha": "ec83ec46f853684d7b9bd2a752cbb150b100d2b9",
+  "builtAt": "2026-12-24T09:16:09Z",
+  "fingerprint": {
+    "plugins": {
+      "@capacitor-community/sqlite": "8.1.1",
+      "@capacitor-firebase/app-check": "8.5.2",
+      "@capacitor/android": "8.5.3",
+      "@capacitor/app": "8.1.2",
+      "@capacitor/browser": "8.0.5",
+      "@capacitor/camera": "8.2.5",
+      "@capacitor/clipboard": "8.0.1",
+      "@capacitor/core": "8.5.3",
+      "@capacitor/device": "8.0.3",
+      "@capacitor/filesystem": "8.1.4",
+      "@capacitor/geolocation": "8.2.3",
+      "@capacitor/google-maps": "8.0.1",
+      "@capacitor/haptics": "8.0.2",
+      "@capacitor/ios": "8.5.3",
+      "@capacitor/keyboard": "8.0.6",
+      "@capacitor/local-notifications": "8.3.2",
+      "@capacitor/network": "8.0.1",
+      "@capacitor/push-notifications": "8.1.3",
+      "@capacitor/share": "8.0.3",
+      "@capacitor/status-bar": "8.0.4",
+      "@capawesome/capacitor-badge": "8.0.4",
+      "@capawesome/capacitor-file-picker": "8.1.0",
+      "@capawesome/capacitor-live-update": "8.10.0",
+      "@capgo/camera-preview": "8.14.2",
+      "@capgo/capacitor-passkey": "8.5.8",
+      "@capgo/nativegeocoder": "7.3.18"
+    },
+    "nativeTree": "d1173c2b9a5fa2657bac2f712267828420e73a63",
+    "capacitorConfig": "bdc32ffddc03ba9ded477784972aff2b88ad937e",
+    "liveUpdatePublicKey": null
+  }
+}

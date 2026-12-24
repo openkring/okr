@@ -1,0 +1,42 @@
+{
+  "app": "kring-app",
+  "platform": "ios",
+  "code": 12,
+  "channel": "ios-production-12",
+  "webVersion": "7.73.1",
+  "gitSha": "ec83ec46f853684d7b9bd2a752cbb150b100d2b9",
+  "builtAt": "2026-12-24T11:57:39Z",
+  "fingerprint": {
+    "plugins": {
+      "@capacitor-community/sqlite": "8.1.1",
+      "@capacitor-firebase/app-check": "8.5.2",
+      "@capacitor/android": "8.5.3",
+      "@capacitor/app": "8.1.2",
+      "@capacitor/browser": "8.0.5",
+      "@capacitor/camera": "8.2.5",
+      "@capacitor/clipboard": "8.0.1",
+      "@capacitor/core": "8.5.3",
+      "@capacitor/device": "8.0.3",
+      "@capacitor/filesystem": "8.1.4",
+      "@capacitor/geolocation": "8.2.3",
+      "@capacitor/google-maps": "8.0.1",
+      "@capacitor/haptics": "8.0.2",
+      "@capacitor/ios": "8.5.3",
+      "@capacitor/keyboard": "8.0.6",
+      "@capacitor/local-notifications": "8.3.2",
+      "@capacitor/network": "8.0.1",
+      "@capacitor/push-notifications": "8.1.3",
+      "@capacitor/share": "8.0.3",
+      "@capacitor/status-bar": "8.0.4",
+      "@capawesome/capacitor-badge": "8.0.4",
+      "@capawesome/capacitor-file-picker": "8.1.0",
+      "@capawesome/capacitor-live-update": "8.10.0",
+      "@capgo/camera-preview": "8.14.2",
+      "@capgo/capacitor-passkey": "8.5.8",
+      "@capgo/nativegeocoder": "7.3.18"
+    },
+    "nativeTree": "0a420d8e18d317de5d1e4ab2467693a8570a2a5e",
+    "capacitorConfig": "0863de19da4bc68aaf0b7f382ba08c2aa50aea6f",
+    "liveUpdatePublicKey": "417806b1ee1992d586795c1d583dacf9862604c051aa624f842501ba0d336fd6"
+  }
+}
