@@ -304,6 +304,25 @@ describe('syncExternalCalendar', () => {
     expect(writes[0].upserts.map((u) => u.data['tenants'])).toEqual([['scs', 'p13'], ['scs', 'p13']]);
   });
 
+  it('a tenant detached while the events were written: one pass rewrites the upserts with the re-read tenants (F6)', async () => {
+    let reads = 0;
+    const { deps, writes, patches } = fakeDeps({ readCalendar: async () => calendar({ tenants: reads++ > 1 ? ['scs'] : ['scs', 'p13'] }) });
+    const r = await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(reads).toBe(3);
+    expect(writes).toHaveLength(2);
+    expect(writes[0].upserts.map((u) => u.data['tenants'])).toEqual([['scs', 'p13'], ['scs', 'p13']]);
+    expect(writes[1].archives).toEqual([]);
+    expect(writes[1].upserts.map((u) => [u.okey, u.data['tenants']])).toEqual([['a', ['scs']], ['b', ['scs']]]);
+    expect(r).toMatchObject({ written: 2, archived: 1 });
+    expect(patches[0]).toMatchObject({ sourceState: 'ok' });
+  });
+
+  it('unchanged tenants after the write need no second pass (F6)', async () => {
+    const { deps, writes } = fakeDeps();
+    await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(writes).toHaveLength(1);
+  });
+
   it('rewrites a stored event whose tenants differ, even with the same content hash (F5e)', async () => {
     const { deps, writes } = fakeDeps({
       parse: async () => ({ drafts: [draft('a')], skipped: 0, truncated: false, timedOut: false }),

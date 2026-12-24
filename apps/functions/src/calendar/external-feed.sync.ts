@@ -315,6 +315,12 @@ async function syncWith(calendarKey: string, now: Date, deps: CalendarSyncDeps):
           logger.info('externalCalendarSync: calendar archived while writing, upserts archived again', { calendarKey, host });
           return { written: 0, archived: 0, skipped };
         }
+        // a tenant detached or added while the events were written (F6): one bounded pass rewrites the upserts with
+        // the tenants of this read — no loop; a later change is caught by the next sync (planFeedWrites, F5e)
+        if (after.tenants.join('\u0000') !== fresh.tenants.join('\u0000')) {
+          await deps.writeEvents(plan.upserts.map((d) => ({ okey: d.okey, data: buildExternalCalevent(d, calendarKey, after.tenants) })), []);
+          logger.info('externalCalendarSync: tenants changed while writing, upserts rewritten', { calendarKey, host });
+        }
       }
       written = plan.upserts.length;
       archived = plan.archives.length;
