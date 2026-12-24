@@ -161,6 +161,26 @@ async function countSubscriptions(db: Firestore, tenantId: string, tx?: Firebase
   return snap.docs.filter((d) => d.get('isArchived') !== true && typeof d.get('sourceUrl') === 'string' && d.get('sourceUrl') !== '').length;
 }
 
+/** A log-safe code of a thrown value: its `code` when it has one, else its class name — never the message (may hold the address). */
+export function errorCodeOf(err: unknown): string {
+  const code = (err as { code?: unknown } | null | undefined)?.code;
+  if (typeof code === 'string' || typeof code === 'number') return String(code);
+  return err instanceof Error ? err.name : 'unknown';
+}
+
+/**
+ * The first sync after the calendar was created (Ruling 23): a throw becomes `internal / http-error`, so the client
+ * shows its text instead of a raw error. The calendar stays; the nightly run retries it. Logs the host and code only.
+ */
+export async function runFirstSync<T>(host: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    logger.warn('subscribeExternalCalendar: first sync threw', { host, code: errorCodeOf(err) });
+    throw new HttpsError('internal', 'http-error');
+  }
+}
+
 /* ------------------------------------------------------------------------------------------------ callables */
 
 export const subscribeExternalCalendar = onSecureCall('subscribeExternalCalendar', OPTIONS,
@@ -222,11 +242,11 @@ export const subscribeExternalCalendar = onSecureCall('subscribeExternalCalendar
     });
 
     // the one write path of the sync, fed with the feed already loaded (no second fetch)
-    const result = await syncExternalCalendar(db, calendarRef.id, now, {
+    const result = await runFirstSync(host, () => syncExternalCalendar(db, calendarRef.id, now, {
       ...firestoreSyncDeps(db),
       fetchFeed: async () => ics,
       parse: async () => parsed,
-    });
+    }));
     logger.info('subscribeExternalCalendar', { tenant: caller.tenantId, calendarKey: calendarRef.id, host, written: result.written, skipped: result.skipped, error: result.error ?? '' });
     // the first write failed (M1): the calendar stays and the nightly run retries it
     if (result.error) throw new HttpsError('internal', result.error);

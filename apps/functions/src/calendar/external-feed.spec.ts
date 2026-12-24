@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { logger } from 'firebase-functions/v2';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import {
-  buildSubscribedCalendar, isLiveGroupOfTenant, mayManageExternalCalendar, refreshTooSoon, sourceDisplayUrl, validateCalendarKeyInput, validateSubscribeInput,
+  buildSubscribedCalendar, errorCodeOf, runFirstSync, isLiveGroupOfTenant, mayManageExternalCalendar, refreshTooSoon, sourceDisplayUrl, validateCalendarKeyInput, validateSubscribeInput,
 } from './external-feed';
 
 describe('mayManageExternalCalendar', () => {
@@ -107,5 +109,36 @@ describe('isLiveGroupOfTenant (M2)', () => {
     expect(isLiveGroupOfTenant({ tenants: ['scs'], isArchived: true }, 'scs')).toBe(false);
     expect(isLiveGroupOfTenant({ tenants: ['kring'] }, 'scs')).toBe(false);
     expect(isLiveGroupOfTenant(undefined, 'scs')).toBe(false);
+  });
+});
+
+describe('runFirstSync (X3, Ruling 23)', () => {
+  it('returns the sync result unchanged', async () => {
+    await expect(runFirstSync('example.org', async () => ({ written: 3 }))).resolves.toEqual({ written: 3 });
+  });
+
+  it('turns any throw into internal / http-error and logs only host and code', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const boom = Object.assign(new Error('secret https://user:pw@example.org/feed.ics'), { code: 'ECONNRESET' });
+    const err = await runFirstSync('example.org', async () => { throw boom; }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpsError);
+    expect((err as HttpsError).code).toBe('internal');
+    expect((err as HttpsError).message).toBe('http-error');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][1]).toEqual({ host: 'example.org', code: 'ECONNRESET' });
+    expect(JSON.stringify(warn.mock.calls[0])).not.toContain('secret');
+    warn.mockRestore();
+  });
+});
+
+describe('errorCodeOf', () => {
+  it('takes a string or numeric code', () => {
+    expect(errorCodeOf(Object.assign(new Error('x'), { code: 'ETIMEDOUT' }))).toBe('ETIMEDOUT');
+    expect(errorCodeOf({ code: 10 })).toBe('10');
+  });
+  it('falls back to the error name, never the message', () => {
+    expect(errorCodeOf(new TypeError('the url https://a.b/c'))).toBe('TypeError');
+    expect(errorCodeOf('a string')).toBe('unknown');
+    expect(errorCodeOf(undefined)).toBe('unknown');
   });
 });
