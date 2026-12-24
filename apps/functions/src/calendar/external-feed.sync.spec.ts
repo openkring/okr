@@ -17,12 +17,14 @@ import {
   SubscribedCalendarEntry,
   buildExternalCalevent,
   chunkWrites,
+  failureRecipients,
   nextSourceState,
   noticeBody,
   orderSubscribedCalendars,
   planFeedWrites,
   runExternalCalendarSync,
   syncExternalCalendar,
+  withoutGoneGroups,
 } from './external-feed.sync';
 
 const WINDOW = { from: '20251224', to: '20281224' };
@@ -35,7 +37,7 @@ function draft(okey: string, startDate = '20270101', contentHash = `h-${okey}`):
 }
 
 function stored(okey: string, opts: Partial<StoredExternal> = {}): StoredExternal {
-  return { okey, contentHash: `h-${okey}`, isArchived: false, startDate: '20270101', ...opts };
+  return { okey, contentHash: `h-${okey}`, isArchived: false, startDate: '20270101', tenants: ['scs'], ...opts };
 }
 
 describe('planFeedWrites', () => {
@@ -71,6 +73,12 @@ describe('planFeedWrites', () => {
 
   it('leaves an already archived, absent event untouched', () => {
     expect(planFeedWrites([stored('a', { isArchived: true })], [], WINDOW)).toEqual({ upserts: [], archives: [] });
+  });
+
+  it('rewrites an unchanged event whose stored tenants differ from the calendar (F5e)', () => {
+    expect(planFeedWrites([stored('a')], [draft('a')], WINDOW, { tenants: ['scs'] }).upserts).toEqual([]);
+    expect(planFeedWrites([stored('a')], [draft('a')], WINDOW, { tenants: ['scs', 'p13'] }).upserts).toEqual([draft('a')]);
+    expect(planFeedWrites([stored('a', { tenants: undefined })], [draft('a')], WINDOW, { tenants: ['scs'] }).upserts).toEqual([draft('a')]);
   });
 
   it('archives nothing when archiving is not allowed (incomplete parse), but still upserts', () => {
@@ -277,6 +285,34 @@ describe('syncExternalCalendar', () => {
     expect(patches).toEqual([]);
   });
 
+  it('a calendar archived while the events were written gets its upserts archived again and no state patch (F5a)', async () => {
+    let reads = 0;
+    const { deps, writes, patches } = fakeDeps({ readCalendar: async () => calendar({ isArchived: reads++ > 1 }) });
+    const r = await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(reads).toBe(3);
+    expect(writes).toHaveLength(2);
+    expect(writes[0].upserts.map((u) => u.okey)).toEqual(['a', 'b']);
+    expect(writes[1]).toEqual({ upserts: [], archives: ['a', 'b'] });
+    expect(patches).toEqual([]);
+    expect(r).toEqual({ written: 0, archived: 0, skipped: 1 });
+  });
+
+  it('builds the upserts with the tenants of the fresh re-read (F5e)', async () => {
+    let reads = 0;
+    const { deps, writes } = fakeDeps({ readCalendar: async () => calendar({ tenants: reads++ > 0 ? ['scs', 'p13'] : ['scs'] }) });
+    await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(writes[0].upserts.map((u) => u.data['tenants'])).toEqual([['scs', 'p13'], ['scs', 'p13']]);
+  });
+
+  it('rewrites a stored event whose tenants differ, even with the same content hash (F5e)', async () => {
+    const { deps, writes } = fakeDeps({
+      parse: async () => ({ drafts: [draft('a')], skipped: 0, truncated: false, timedOut: false }),
+      loadStored: async () => [stored('a', { tenants: ['scs', 'old'] })],
+    });
+    await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(writes[0].upserts.map((u) => [u.okey, u.data['tenants']])).toEqual([['a', ['scs']]]);
+  });
+
   it('never puts the feed address into a log', async () => {
     const { logger } = await import('firebase-functions/v2');
     const { deps } = fakeDeps({ fetchFeed: async () => { throw new FeedFetchError('timeout'); } });
@@ -305,8 +341,8 @@ describe('runExternalCalendarSync', () => {
     });
     const r = await runExternalCalendarSync(NOW, deps);
     expect(r).toEqual({ calendars: 3, failed: 2 }); // c1 ok; boom threw; c3 could not be fetched
-    // c1 is read twice: before the fetch and again before the write (M3)
-    expect(readCalendar.mock.calls.map((c) => c[0])).toEqual(['c1', 'c1', 'boom', 'c3']);
+    // c1 is read three times: before the fetch, before the write (M3) and after it (F5a)
+    expect(readCalendar.mock.calls.map((c) => c[0])).toEqual(['c1', 'c1', 'c1', 'boom', 'c3']);
     expect(sleep).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledWith(1000);
   });
@@ -406,5 +442,53 @@ describe('noticeBody', () => {
     const body = noticeBody('x'.repeat(NAME_LENGTH + 50));
     expect(body).toContain('x'.repeat(NAME_LENGTH));
     expect(body).not.toContain('x'.repeat(NAME_LENGTH + 1));
+  });
+});
+
+describe('withoutGoneGroups (F5d)', () => {
+  const entry = (okey: string, owner: string, tenants = ['scs']) =>
+    ({ okey, owner, tenants, isArchived: false, sourceSyncedAt: '', sourceFailingSince: '' });
+
+  it('drops a group-owned subscription whose group is archived, missing or of another tenant', () => {
+    const groups = new Map<string, Record<string, unknown> | undefined>([
+      ['live', { tenants: ['scs'] }],
+      ['archived', { tenants: ['scs'], isArchived: true }],
+      ['foreign', { tenants: ['p13'] }],
+      ['missing', undefined],
+    ]);
+    const kept = withoutGoneGroups([
+      entry('t', 'org.scs'), entry('l', 'group.live'), entry('a', 'group.archived'), entry('f', 'group.foreign'), entry('m', 'group.missing'),
+    ], groups);
+    expect(kept.map((e) => e.okey)).toEqual(['t', 'l']);
+  });
+});
+
+/** A minimal Firestore fake for failureRecipients: groups by key, users of a tenant. */
+function recipientsDb(groups: Record<string, Record<string, unknown>>, users: { roles: Record<string, boolean>; personKey: string }[]): Firestore {
+  return {
+    collection: (name: string) => ({
+      doc: (key: string) => ({ get: async () => ({ data: () => (name === 'groups' ? groups[key] : undefined) }) }),
+      where: () => ({
+        select: () => ({
+          get: async () => ({
+            docs: users.map((u) => ({ get: (field: string) => (field === 'roles.admin' ? u.roles['admin'] === true : field === 'personKey' ? u.personKey : undefined) })),
+          }),
+        }),
+      }),
+    }),
+  } as unknown as Firestore;
+}
+
+describe('failureRecipients (F5d)', () => {
+  const users = [{ roles: { admin: true }, personKey: 'tenant-admin' }, { roles: {}, personKey: 'member' }];
+
+  it('tells the admins of a live owning group', async () => {
+    const db = recipientsDb({ g1: { tenants: ['scs'], admins: [{ key: 'group-admin' }] } }, users);
+    expect(await failureRecipients(db, calendar(), 'scs')).toEqual(['group-admin']);
+  });
+
+  it('treats an archived group as missing: the tenant admins hear of it', async () => {
+    const db = recipientsDb({ g1: { tenants: ['scs'], isArchived: true, admins: [{ key: 'group-admin' }] } }, users);
+    expect(await failureRecipients(db, calendar(), 'scs')).toEqual(['tenant-admin']);
   });
 });

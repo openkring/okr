@@ -19,13 +19,19 @@ const CONTEXT = 'onCaleventWritten';
 /** The event fields `isCountableInvitation` reads. */
 const ANSWERABLE_FIELDS = ['state', 'isLocked', 'isArchived', 'startDate', 'endDate'] as const;
 
+/** An event write as the trigger sees it; `externalUid` marks an event imported from a subscribed feed (1.240). */
+type WrittenEvent = AnswerableEvent & { externalUid?: string };
+
 /**
  * Whether an event write can move its invitees' count: a delete, or a change of a field that decides
  * whether it still takes answers, or of its tenants. False on create — no invitation points at a new event yet.
+ * False when both sides are imported events (1.240): they take no invitations, and every sync may rewrite many of them
+ * at once, so the trigger would only cost a query each.
  */
-export function shouldRecomputeEventInvitees(before: AnswerableEvent | undefined, after: AnswerableEvent | undefined): boolean {
+export function shouldRecomputeEventInvitees(before: WrittenEvent | undefined, after: WrittenEvent | undefined): boolean {
   if (!before) return false;
   if (!after) return true;
+  if ((before.externalUid ?? '') !== '' && (after.externalUid ?? '') !== '') return false;
   if (ANSWERABLE_FIELDS.some((field) => before[field] !== after[field])) return true;
   return (before.tenants ?? []).join('\u0000') !== (after.tenants ?? []).join('\u0000');
 }
@@ -50,8 +56,8 @@ export const onCaleventWritten = onDocumentWritten(
   // explicit cap (europe-west6 CPU quota is full, see init.ts)
   { document: 'calevents/{caleventId}', region: REGION, maxInstances: 5 },
   async (trigger) => {
-    const before = trigger.data?.before?.exists ? (trigger.data.before.data() as AnswerableEvent) : undefined;
-    const after = trigger.data?.after?.exists ? (trigger.data.after.data() as AnswerableEvent) : undefined;
+    const before = trigger.data?.before?.exists ? (trigger.data.before.data() as WrittenEvent) : undefined;
+    const after = trigger.data?.after?.exists ? (trigger.data.after.data() as WrittenEvent) : undefined;
     if (!shouldRecomputeEventInvitees(before, after)) return;
     const caleventKey = trigger.params.caleventId;
     let pairs: Array<{ personKey: string; tenantId: string }>;

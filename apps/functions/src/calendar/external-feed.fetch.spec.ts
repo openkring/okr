@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  errorCodeOf,
   FEED_REQUEST_HEADERS,
   FeedError,
   FeedFetchError,
@@ -92,6 +93,7 @@ describe('normalizeFeedUrl', () => {
   });
 
   it('carries only the code, never the url', () => {
+    expect.assertions(2);
     try {
       normalizeFeedUrl('https://secret-token@a.ch/');
     } catch (e) {
@@ -237,6 +239,22 @@ describe('fetchFeed', () => {
     expect(await codeOfAsync(fetchFeed('https://a.ch/x.ics', odd.deps))).toBe('invalid-url');
   });
 
+  it('resolves a protocol-relative redirect against the current url and re-validates it', async () => {
+    const { deps, calls } = fakeDeps(
+      { 'a.ch': ['8.8.8.8'], 'evil.example': ['10.0.0.5'], 'ok.example': ['8.8.4.4'] },
+      {
+        'https://a.ch/x.ics': redirect('//evil.example/x'),
+        'https://evil.example/x': () => new Response(ICS),
+        'https://a.ch/y.ics': redirect('//ok.example/y'),
+        'https://ok.example/y': () => new Response(ICS),
+      },
+    );
+    expect(await codeOfAsync(fetchFeed('https://a.ch/x.ics', deps))).toBe('blocked-address');
+    expect(calls.map((c) => c.url)).toEqual(['https://a.ch/x.ics']);
+    expect(await fetchFeed('https://a.ch/y.ics', deps)).toBe(ICS);
+    expect(calls.map((c) => c.url)).toEqual(['https://a.ch/x.ics', 'https://a.ch/y.ics', 'https://ok.example/y']);
+  });
+
   it('rejects a redirect to a literal private ip', async () => {
     const { deps } = fakeDeps({ 'a.ch': ['8.8.8.8'] }, { 'https://a.ch/x.ics': redirect('https://2130706433/') });
     expect(await codeOfAsync(fetchFeed('https://a.ch/x.ics', deps))).toBe('blocked-address');
@@ -366,5 +384,18 @@ describe('fetchFeed', () => {
     const result = codeOfAsync(fetchFeed('https://a.ch/x', deps));
     await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS);
     expect(await result).toBe('timeout');
+  });
+});
+
+describe('errorCodeOf (one helper for the callables and the sync)', () => {
+  it('takes a string or numeric code', () => {
+    expect(errorCodeOf(Object.assign(new Error('x'), { code: 'ETIMEDOUT' }))).toBe('ETIMEDOUT');
+    expect(errorCodeOf({ code: 10 })).toBe('10');
+  });
+  it('falls back to the error name, never the message', () => {
+    expect(errorCodeOf(new TypeError('the url https://a.b/c'))).toBe('TypeError');
+    expect(errorCodeOf('a string')).toBe('unknown');
+    expect(errorCodeOf(undefined)).toBe('unknown');
+    expect(errorCodeOf(null)).toBe('unknown');
   });
 });

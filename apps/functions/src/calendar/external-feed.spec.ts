@@ -3,7 +3,7 @@ import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import {
-  buildSubscribedCalendar, errorCodeOf, runFirstSync, isLiveGroupOfTenant, mayManageExternalCalendar, refreshTooSoon, sourceDisplayUrl, validateCalendarKeyInput, validateSubscribeInput,
+  buildSubscribedCalendar, planUnsubscribeEvents, runFirstSync, isLiveGroupOfTenant, mayManageExternalCalendar, refreshTooSoon, sourceDisplayUrl, validateCalendarKeyInput, validateSubscribeInput,
 } from './external-feed';
 
 describe('mayManageExternalCalendar', () => {
@@ -131,14 +131,33 @@ describe('runFirstSync (X3, Ruling 23)', () => {
   });
 });
 
-describe('errorCodeOf', () => {
-  it('takes a string or numeric code', () => {
-    expect(errorCodeOf(Object.assign(new Error('x'), { code: 'ETIMEDOUT' }))).toBe('ETIMEDOUT');
-    expect(errorCodeOf({ code: 10 })).toBe('10');
+describe('planUnsubscribeEvents (F1)', () => {
+  const ev = (okey: string, over: Record<string, unknown> = {}) =>
+    ({ okey, externalUid: '', isArchived: false, tenants: ['scs'], calendars: ['cal1'], ...over });
+
+  it('archives the imported events of the tenant', () => {
+    const plan = planUnsubscribeEvents([ev('a', { externalUid: 'u1' })], 'cal1', 'scs');
+    expect(plan.archive).toEqual([{ okey: 'a', patch: { isArchived: true } }]);
+    expect(plan.detach).toEqual([]);
   });
-  it('falls back to the error name, never the message', () => {
-    expect(errorCodeOf(new TypeError('the url https://a.b/c'))).toBe('TypeError');
-    expect(errorCodeOf('a string')).toBe('unknown');
-    expect(errorCodeOf(undefined)).toBe('unknown');
+
+  it('detaches the calendar from a manual event that keeps another calendar', () => {
+    const plan = planUnsubscribeEvents([ev('m', { calendars: ['cal1', 'club'] })], 'cal1', 'scs');
+    expect(plan).toEqual({ archive: [], detach: ['m'], leftAlone: 0 });
+  });
+
+  it('never archives a manual event: one with only this calendar is left as is and counted', () => {
+    const plan = planUnsubscribeEvents([ev('m')], 'cal1', 'scs');
+    expect(plan).toEqual({ archive: [], detach: [], leftAlone: 1 });
+  });
+
+  it('ignores archived events and events of other tenants', () => {
+    const plan = planUnsubscribeEvents([
+      ev('a', { externalUid: 'u1', isArchived: true }),
+      ev('m', { isArchived: true, calendars: ['cal1', 'club'] }),
+      ev('x', { externalUid: 'u2', tenants: ['p13'] }),
+      ev('y', { tenants: ['p13'], calendars: ['cal1', 'club'] }),
+    ], 'cal1', 'scs');
+    expect(plan).toEqual({ archive: [], detach: [], leftAlone: 0 });
   });
 });

@@ -13,7 +13,7 @@
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
 
 import { NAME_LENGTH } from '@okr/shared-constants';
 import { CalendarCollection, CalendarModel, CalEventCollection, type UserModel } from '@okr/shared-models';
@@ -22,10 +22,10 @@ import { addIndexElement, getDeletePatch, hasRole, zurichStoreDate, zurichStoreD
 import { checkRateLimit as checkCallerRate } from '../matrix-simple/shared';
 import { checkRateLimit as checkDurableRate } from '../pdf/rate-limiter';
 import { onSecureCall } from '../_shared/secure-call';
-import { fetchFeed, FeedError, FeedFetchError, normalizeFeedUrl } from './external-feed.fetch';
+import { errorCodeOf, fetchFeed, FeedError, FeedFetchError, normalizeFeedUrl } from './external-feed.fetch';
 import { IsolatedParseResult, parseFeedIsolated } from './external-feed.isolated';
 import { MAX_URL_LENGTH } from './external-feed.logic';
-import { CALENDAR_SOURCES_COLLECTION, CalendarSourceDoc, chunkWrites, firestoreSyncDeps, syncExternalCalendar, WINDOW_MONTHS_BACK, WINDOW_MONTHS_FORWARD, WRITE_BATCH_SIZE } from './external-feed.sync';
+import { CALENDAR_SOURCES_COLLECTION, CalendarSourceDoc, chunkWrites, firestoreSyncDeps, isLiveGroupOfTenant, syncExternalCalendar, WINDOW_MONTHS_BACK, WINDOW_MONTHS_FORWARD, WRITE_BATCH_SIZE } from './external-feed.sync';
 import { computeWindow } from './feed.util';
 import { isGroupAdminInTenant, isCalendarGroupAdmin } from './invite-guest';
 
@@ -36,7 +36,8 @@ export const REFRESH_MIN_INTERVAL_MS = 5 * 60_000;
 /** Subscribe test-loads a foreign address: bound how often one user may make the function do that. */
 const SUBSCRIBE_MAX_PER_HOUR = 10;
 
-const OPTIONS = { cors: true, region: 'europe-west6', enforceAppCheck: true } as const;
+// a feed load takes up to ~20 s fetch + 15 s parse, then the writes of up to 2 000 events (F5b)
+const OPTIONS = { cors: true, region: 'europe-west6', enforceAppCheck: true, timeoutSeconds: 120, memory: '512MiB' } as const;
 
 export interface SubscribeInput { url: string; name: string; owner: string; isPublic: boolean }
 
@@ -84,10 +85,8 @@ export function sourceDisplayUrl(url: string): string {
   return `${new URL(url).origin}/…`;
 }
 
-/** An existing, not archived group of the tenant (M2). */
-export function isLiveGroupOfTenant(group: Record<string, unknown> | undefined, tenantId: string): boolean {
-  return !!group && group['isArchived'] !== true && Array.isArray(group['tenants']) && (group['tenants'] as string[]).includes(tenantId);
-}
+/** An existing, not archived group of the tenant (M2); shared with the nightly run (external-feed.sync.ts). */
+export { isLiveGroupOfTenant };
 
 /**
  * The calendar doc (without okey) and its functions-only source doc. The full address goes ONLY into `source`;
@@ -109,6 +108,35 @@ export function buildSubscribedCalendar(input: SubscribeInput, url: string, tena
   };
   delete calendar['okey'];
   return { calendar, source: { url, tenants: [tenantId] } };
+}
+
+/** A calevent that names the calendar being unsubscribed (the fields `planUnsubscribeEvents` reads). */
+export interface UnsubscribeEvent { okey: string; externalUid: string; isArchived: boolean; tenants: string[]; calendars: string[] }
+
+/**
+ * What an unsubscribe does to the caller tenant's events in the calendar (deleting-models, F1):
+ * - imported events (`externalUid`) are archived — or the tenant detached (`getDeletePatch`);
+ * - a manual event (from before the calendar became read-only) only loses the calendar (`detach`) when it keeps
+ *   another one; one with no other calendar is left as it is and only counted — a manual event is never archived.
+ * Archived events and events of other tenants are not touched.
+ */
+export function planUnsubscribeEvents(events: UnsubscribeEvent[], calendarKey: string, tenantId: string):
+  { archive: { okey: string; patch: Record<string, unknown> }[]; detach: string[]; leftAlone: number } {
+  const archive: { okey: string; patch: Record<string, unknown> }[] = [];
+  const detach: string[] = [];
+  let leftAlone = 0;
+  for (const ev of events) {
+    if (ev.isArchived || !ev.tenants.includes(tenantId)) continue;
+    if (ev.externalUid !== '') {
+      const patch = getDeletePatch(ev.tenants, tenantId);
+      if (Object.keys(patch).length > 0) archive.push({ okey: ev.okey, patch });
+    } else if (ev.calendars.some((c) => c !== calendarKey)) {
+      detach.push(ev.okey);
+    } else {
+      leftAlone += 1;
+    }
+  }
+  return { archive, detach, leftAlone };
 }
 
 /** Hostname of a feed address — the only part of it that may be logged. */
@@ -159,13 +187,6 @@ async function countSubscriptions(db: Firestore, tenantId: string, tx?: Firebase
   const q = db.collection(CalendarCollection).where('tenants', 'array-contains', tenantId).select('sourceUrl', 'isArchived');
   const snap = tx ? await tx.get(q) : await q.get();
   return snap.docs.filter((d) => d.get('isArchived') !== true && typeof d.get('sourceUrl') === 'string' && d.get('sourceUrl') !== '').length;
-}
-
-/** A log-safe code of a thrown value: its `code` when it has one, else its class name — never the message (may hold the address). */
-export function errorCodeOf(err: unknown): string {
-  const code = (err as { code?: unknown } | null | undefined)?.code;
-  if (typeof code === 'string' || typeof code === 'number') return String(code);
-  return err instanceof Error ? err.name : 'unknown';
 }
 
 /**
@@ -291,18 +312,28 @@ export const unsubscribeExternalCalendar = onSecureCall('unsubscribeExternalCale
     if (!cal.isArchived && Object.keys(patch).length > 0) await db.collection(CalendarCollection).doc(calendarKey).update(patch);
     if ('isArchived' in patch) await db.collection(CALENDAR_SOURCES_COLLECTION).doc(calendarKey).delete();
     const snap = await db.collection(CalEventCollection).where('calendars', 'array-contains', calendarKey)
-      .select('externalUid', 'isArchived', 'tenants').get();
-    const patches = snap.docs
-      .filter((d) => typeof d.get('externalUid') === 'string' && d.get('externalUid') !== '' && d.get('isArchived') !== true)
-      .filter((d) => (Array.isArray(d.get('tenants')) ? (d.get('tenants') as string[]) : []).includes(caller.tenantId))
-      .map((d) => ({ ref: d.ref, patch: getDeletePatch(d.get('tenants') as string[], caller.tenantId) }))
-      .filter((p) => Object.keys(p.patch).length > 0);
-    for (const chunk of chunkWrites(patches, () => 128, WRITE_BATCH_SIZE)) {
+      .select('externalUid', 'isArchived', 'tenants', 'calendars').get();
+    const plan = planUnsubscribeEvents(snap.docs.map((d) => ({
+      okey: d.id,
+      externalUid: typeof d.get('externalUid') === 'string' ? (d.get('externalUid') as string) : '',
+      isArchived: d.get('isArchived') === true,
+      tenants: Array.isArray(d.get('tenants')) ? (d.get('tenants') as string[]) : [],
+      calendars: Array.isArray(d.get('calendars')) ? (d.get('calendars') as string[]) : [],
+    })), calendarKey, caller.tenantId);
+    const events = db.collection(CalEventCollection);
+    const writes = [
+      ...plan.archive.map((p) => ({ ref: events.doc(p.okey), patch: p.patch })),
+      ...plan.detach.map((okey) => ({ ref: events.doc(okey), patch: { calendars: FieldValue.arrayRemove(calendarKey) } as Record<string, unknown> })),
+    ];
+    for (const chunk of chunkWrites(writes, () => 128, WRITE_BATCH_SIZE)) {
       const batch = db.batch();
-      for (const p of chunk) batch.update(p.ref, p.patch);
+      for (const w of chunk) batch.update(w.ref, w.patch);
       await batch.commit();
     }
-    logger.info('unsubscribeExternalCalendar', { tenant: caller.tenantId, calendarKey, host: hostOf(cal.sourceUrl), archived: patches.length });
-    return { archived: patches.length };
+    logger.info('unsubscribeExternalCalendar', {
+      tenant: caller.tenantId, calendarKey, host: hostOf(cal.sourceUrl),
+      archived: plan.archive.length, detached: plan.detach.length, manualLeftAlone: plan.leftAlone,
+    });
+    return { archived: plan.archive.length };
   },
 );

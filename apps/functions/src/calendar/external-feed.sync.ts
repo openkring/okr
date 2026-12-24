@@ -22,7 +22,7 @@ import { getCaleventIndex } from '@okr/calendar-calevent-util';
 import { brandOf, NO_TENANT_LINKS, notifyPersons, tenantLinks } from './deliver';
 import { escapeHtml, layout } from './mail';
 import { ExternalDraft } from './external-feed.logic';
-import { fetchFeed, FeedError, FeedFetchError } from './external-feed.fetch';
+import { errorCodeOf, fetchFeed, FeedError, FeedFetchError } from './external-feed.fetch';
 import { IsolatedParseResult, parseFeedIsolated } from './external-feed.isolated';
 import { computeWindow } from './feed.util';
 
@@ -60,12 +60,12 @@ const NOTICE_TITLE = 'Kalender-Abo funktioniert nicht mehr';
 export const noticeBody = (name: string): string =>
   `Der Kalender «${name.slice(0, NAME_LENGTH)}» konnte seit 7 Tagen nicht aktualisiert werden. Die bisherigen Termine bleiben stehen. Prüfe bitte die Adresse des Kalenders.`;
 
-export interface StoredExternal { okey: string; contentHash: string; isArchived: boolean; startDate: string }
+export interface StoredExternal { okey: string; contentHash: string; isArchived: boolean; startDate: string; tenants?: string[] }
 
 export type SyncCalendar = Pick<CalendarModel, 'okey' | 'tenants' | 'isArchived' | 'name' | 'owner' | 'sourceUrl' | 'sourceState' | 'sourceError' | 'sourceFailingSince'>;
 
-/** What the nightly run needs to order the subscribed calendars. */
-export type SubscribedCalendarEntry = Pick<CalendarModel, 'okey' | 'tenants' | 'isArchived' | 'sourceSyncedAt' | 'sourceFailingSince'>;
+/** What the nightly run needs to order the subscribed calendars (`owner` to drop the ones of a gone group). */
+export type SubscribedCalendarEntry = Pick<CalendarModel, 'okey' | 'tenants' | 'isArchived' | 'sourceSyncedAt' | 'sourceFailingSince'> & { owner?: string };
 
 export interface SyncResult { written: number; archived: number; skipped: number; error?: FeedError; truncated?: boolean }
 
@@ -90,7 +90,8 @@ export interface CalendarSyncDeps {
 /* ------------------------------------------------------------------------------------------------ pure */
 
 /**
- * What to write: drafts that are new, changed (content hash) or back after an archive; stored events in the
+ * What to write: drafts that are new, changed (content hash) or back after an archive, and — with `tenants` — those
+ * whose stored `tenants` differ from the calendar's (a tenant was added or detached); stored events in the
  * window that the feed no longer has. Events outside the window stay as they are (the past does not vanish).
  * `allowArchive: false` (incomplete parse) archives nothing.
  */
@@ -98,12 +99,14 @@ export function planFeedWrites(
   stored: StoredExternal[],
   drafts: ExternalDraft[],
   window: { from: string; to: string },
-  options: { allowArchive?: boolean } = {},
+  options: { allowArchive?: boolean; tenants?: string[] } = {},
 ): { upserts: ExternalDraft[]; archives: string[] } {
   const byKey = new Map(stored.map((s) => [s.okey, s]));
+  const tenantsKey = options.tenants ? options.tenants.join('\u0000') : undefined;
   const upserts = drafts.filter((d) => {
     const s = byKey.get(d.okey);
-    return !s || s.isArchived || s.contentHash !== d.contentHash;
+    if (!s || s.isArchived || s.contentHash !== d.contentHash) return true;
+    return tenantsKey !== undefined && (s.tenants ?? []).join('\u0000') !== tenantsKey;
   });
   if (options.allowArchive === false) return { upserts, archives: [] };
   const present = new Set(drafts.map((d) => d.okey));
@@ -197,6 +200,24 @@ export function orderSubscribedCalendars(entries: SubscribedCalendarEntry[], now
   return out;
 }
 
+/** An existing, not archived group of the tenant (M2). An archived group counts as gone (F5d). */
+export function isLiveGroupOfTenant(group: Record<string, unknown> | undefined, tenantId: string): group is Record<string, unknown> {
+  return !!group && group['isArchived'] !== true && Array.isArray(group['tenants']) && (group['tenants'] as string[]).includes(tenantId);
+}
+
+/**
+ * The subscriptions the nightly run syncs: a group-owned one only while its group is a live group of the owning
+ * tenant `tenants[0]` — the subscription of an archived, deleted or foreign group is not synced (F5d).
+ * `groups` maps a group key to its document (`undefined` = missing).
+ */
+export function withoutGoneGroups<T extends { owner?: string; tenants: string[] }>(entries: T[], groups: Map<string, Record<string, unknown> | undefined>): T[] {
+  return entries.filter((e) => {
+    const owner = e.owner ?? '';
+    if (!owner.startsWith('group.')) return true;
+    return isLiveGroupOfTenant(groups.get(owner.slice('group.'.length)), e.tenants[0] ?? '');
+  });
+}
+
 /** a0, b0, a1, b1, …, then the rest of the longer list. */
 function interleave<T>(a: T[], b: T[]): T[] {
   const out: T[] = [];
@@ -224,12 +245,6 @@ export function chunkWrites<T>(items: T[], sizeOf: (item: T) => number, maxOps =
   }
   if (current.length > 0) chunks.push(current);
   return chunks;
-}
-
-/** Firestore error code of a thrown error ('' when none) — never its message, which may carry data. */
-function errorCode(err: unknown): string {
-  const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === 'string' || typeof code === 'number' ? String(code) : err instanceof Error ? err.name : 'unknown';
 }
 
 /** Hostname of the feed address — the only part of it that may be logged. */
@@ -280,22 +295,33 @@ async function syncWith(calendarKey: string, now: Date, deps: CalendarSyncDeps):
   if (parsed && !parsed.timedOut) {
     try {
       const stored = await deps.loadStored(calendarKey);
-      const plan = planFeedWrites(stored, parsed.drafts, window, { allowArchive: !parsed.truncated });
       // unsubscribed while the feed loaded (M3): write nothing, not even the source state
       const fresh = await deps.readCalendar(calendarKey);
       if (!fresh || fresh.isArchived) {
         logger.info('externalCalendarSync: calendar archived during the sync, nothing written', { calendarKey, host });
         return { written: 0, archived: 0, skipped };
       }
+      // the tenants of the fresh read (F5e): a tenant added or detached meanwhile reaches every imported event
+      const plan = planFeedWrites(stored, parsed.drafts, window, { allowArchive: !parsed.truncated, tenants: fresh.tenants });
       if (plan.upserts.length + plan.archives.length > 0) {
-        await deps.writeEvents(plan.upserts.map((d) => ({ okey: d.okey, data: buildExternalCalevent(d, calendarKey, cal.tenants) })), plan.archives);
+        await deps.writeEvents(plan.upserts.map((d) => ({ okey: d.okey, data: buildExternalCalevent(d, calendarKey, fresh.tenants) })), plan.archives);
+      }
+      // unsubscribed while the events were written (F5a): the unsubscribe may have archived them before our
+      // upserts revived them — archive the upserts again and leave the source state alone
+      if (plan.upserts.length > 0) {
+        const after = await deps.readCalendar(calendarKey);
+        if (!after || after.isArchived) {
+          await deps.writeEvents([], plan.upserts.map((d) => d.okey));
+          logger.info('externalCalendarSync: calendar archived while writing, upserts archived again', { calendarKey, host });
+          return { written: 0, archived: 0, skipped };
+        }
       }
       written = plan.upserts.length;
       archived = plan.archives.length;
     } catch (err) {
       // a persistent write failure must reach the 7-day rule like a feed failure (security S1)
       error = 'http-error';
-      logger.warn('externalCalendarSync: writing the events failed', { calendarKey, host, code: errorCode(err) });
+      logger.warn('externalCalendarSync: writing the events failed', { calendarKey, host, code: errorCodeOf(err) });
     }
   }
 
@@ -327,7 +353,7 @@ export async function runExternalCalendarSync(now: Date, deps?: CalendarSyncDeps
       if (r.error) failed += 1;
     } catch (err) {
       failed += 1;
-      logger.warn('externalCalendarSync: calendar failed', { calendarKey: key, error: err instanceof Error ? err.name : 'unknown' });
+      logger.warn('externalCalendarSync: calendar failed', { calendarKey: key, error: errorCodeOf(err) });
     }
   }
   logger.info('externalCalendarSync: done', { calendars, failed });
@@ -363,7 +389,7 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
     loadStored: async (calendarKey) => {
       // array-contains only (no composite index); imported events are picked in memory
       const snap = await db.collection(CalEventCollection).where('calendars', 'array-contains', calendarKey)
-        .select('externalUid', 'contentHash', 'isArchived', 'startDate').get();
+        .select('externalUid', 'contentHash', 'isArchived', 'startDate', 'tenants').get();
       return snap.docs
         .filter((d) => typeof d.get('externalUid') === 'string' && d.get('externalUid') !== '')
         .map((d) => ({
@@ -371,6 +397,7 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
           contentHash: String(d.get('contentHash') ?? ''),
           isArchived: d.get('isArchived') === true,
           startDate: String(d.get('startDate') ?? ''),
+          tenants: Array.isArray(d.get('tenants')) ? (d.get('tenants') as string[]) : [],
         }));
     },
     writeEvents: async (upserts, archives) => {
@@ -398,14 +425,24 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
     listSubscribedCalendars: async (now) => {
       // single-field inequality: no composite index; archived ones are dropped in memory
       const snap = await db.collection('calendars').where('sourceUrl', '>', '')
-        .select('tenants', 'isArchived', 'sourceSyncedAt', 'sourceFailingSince').get();
-      return orderSubscribedCalendars(snap.docs.map((d) => ({
+        .select('tenants', 'isArchived', 'owner', 'sourceSyncedAt', 'sourceFailingSince').get();
+      const entries: SubscribedCalendarEntry[] = snap.docs.map((d) => ({
         okey: d.id,
         tenants: Array.isArray(d.get('tenants')) ? (d.get('tenants') as string[]) : [],
         isArchived: d.get('isArchived') === true,
+        owner: typeof d.get('owner') === 'string' ? (d.get('owner') as string) : '',
         sourceSyncedAt: String(d.get('sourceSyncedAt') ?? ''),
         sourceFailingSince: String(d.get('sourceFailingSince') ?? ''),
-      })), now);
+      }));
+      // the owning groups of the live group subscriptions, in one read (F5d)
+      const groupKeys = [...new Set(entries.filter((e) => !e.isArchived && (e.owner ?? '').startsWith('group.'))
+        .map((e) => (e.owner ?? '').slice('group.'.length)).filter((k) => k !== '' && !k.includes('/')))];
+      const groups = new Map<string, Record<string, unknown> | undefined>();
+      if (groupKeys.length > 0) {
+        const snaps = await db.getAll(...groupKeys.map((k) => db.collection('groups').doc(k)));
+        snaps.forEach((g) => groups.set(g.id, g.data()));
+      }
+      return orderSubscribedCalendars(withoutGoneGroups(entries, groups), now);
     },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
@@ -417,7 +454,8 @@ export async function failureRecipients(db: Firestore, cal: SyncCalendar, tenant
     const groupKey = cal.owner.slice('group.'.length);
     if (groupKey && !groupKey.includes('/')) {
       const group = (await db.collection('groups').doc(groupKey).get()).data();
-      if (group && ((group['tenants'] ?? []) as string[]).includes(tenantId)) {
+      // an archived group counts as missing (F5d): the tenant admins hear of it instead
+      if (isLiveGroupOfTenant(group, tenantId)) {
         const admins = ((group['admins'] ?? []) as { key?: string }[]).map((a) => a?.key ?? '').filter(Boolean);
         if (admins.length > 0) return admins;
       }
@@ -449,7 +487,7 @@ async function notifyCalendarFailure(db: Firestore, cal: SyncCalendar): Promise<
         context: 'externalCalendarSync',
       });
     } catch (err) {
-      logger.warn('externalCalendarSync: failure notice not sent', { calendarKey: cal.okey, error: err instanceof Error ? err.name : 'unknown' });
+      logger.warn('externalCalendarSync: failure notice not sent', { calendarKey: cal.okey, error: errorCodeOf(err) });
     }
   }
 }

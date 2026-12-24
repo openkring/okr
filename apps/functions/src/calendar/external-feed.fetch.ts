@@ -29,6 +29,16 @@ export class FeedFetchError extends Error {
   }
 }
 
+/**
+ * A log-safe code of a thrown value: its `code` when it has one, else its class name — never the message, which may
+ * hold the feed address. The one helper for the callables (`external-feed.ts`) and the sync (`external-feed.sync.ts`).
+ */
+export function errorCodeOf(err: unknown): string {
+  const code = (err as { code?: unknown } | null | undefined)?.code;
+  if (typeof code === 'string' || typeof code === 'number') return String(code);
+  return err instanceof Error ? err.name : 'unknown';
+}
+
 /** E8: feed at most 5 MB (decoded body bytes). */
 export const MAX_FEED_BYTES = 5 * 1024 * 1024;
 /** E8: one budget for the whole exchange. */
