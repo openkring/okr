@@ -28,7 +28,7 @@ describe('PROCESSOR_CATALOGUE', () => {
   });
 
   it('requires a transfer mechanism for every non-CH/EU processor', () => {
-    for (const p of PROCESSOR_CATALOGUE.filter((x) => !NO_MECHANISM_NEEDED.includes(x.country) && x.key !== 'calendarfeeds')) {
+    for (const p of PROCESSOR_CATALOGUE.filter((x) => !NO_MECHANISM_NEEDED.includes(x.country))) {
       expect(p.transferMechanism, `${p.key} in ${p.country} has no mechanism`).not.toBe('none');
     }
   });
@@ -88,11 +88,8 @@ describe('PROCESSOR_CATALOGUE', () => {
     expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('swisstopo');
   });
 
-  it('records the tenant-chosen calendar feeds without a personal data transfer, active with the calevent block (1.240)', () => {
-    const feeds = PROCESSOR_CATALOGUE.find((p) => p.key === 'calendarfeeds');
-    expect(feeds).toMatchObject({ country: '', transferMechanism: 'none', dpaUrl: '', privacyUrl: '', dataClasses: ['log'] });
-    expect(activeProcessors(config({ enabledFeatures: ['calevent'] })).map((p) => p.key)).toContain('calendarfeeds');
-    expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('calendarfeeds');
+  it('lists no entry for tenant-chosen calendar feeds: no processor, no personal data sent (1.240, Ruling 24)', () => {
+    expect(PROCESSOR_CATALOGUE.map((p) => p.key)).not.toContain('calendarfeeds');
   });
 
   it('records Open-Meteo for route points and diary weather, active with the blocks that send them', () => {

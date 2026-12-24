@@ -845,33 +845,6 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     memberNoticeDe:
       'Wenn du dein Google-Konto verbunden hast, speichert der Verein die E-Mail-Adresse deines Kontos und von dir gewählte Dokumente (Titel, Dateikennung) sowie PDF-Kopien davon. Mit «Trennen» löschen wir den gespeicherten Zugriff und bitten Google, ihn zu widerrufen; bereits abgelegte PDF-Kopien bleiben als Dokumente im Ordner.',
   },
-  {
-    key: 'calendarfeeds',
-    name: 'vom Tenant gewählte Kalender-Feeds (kein Personendatenversand)',
-    // Kein fester Anbieter und kein Auftragsbearbeiter (Spec 1.240 §9): Der Tenant bestimmt die Adresse. Land deshalb leer, und
-    // ohne Versand von Personendaten stellt sich keine Übermittlungsfrage. `jointController` ist die nächste Rolle im Modell.
-    legalEntity: 'Vom Tenant gewählte Anbieter, je abonniertem Kalender',
-    role: 'jointController',
-    category: 'externalParty',
-    country: '',
-    transferMechanism: 'none',
-    purposes: ['Abrufen der öffentlichen Termine eines abonnierten externen Kalenders'],
-    // Der Abruf ist eine reine Anfrage unseres Servers; beim Anbieter fällt nur dessen Zugriffsprotokoll an.
-    dataClasses: ['log'],
-    retentionText: 'Gemäss dem jeweiligen Anbieter; er erhält keine Personendaten',
-    securityMeasures: [
-      'Abruf durch unsere Cloud Functions, die IP-Adresse der Mitglieder erreicht den Anbieter nicht',
-      'Angaben zu Teilnehmenden und Organisatoren im Feed werden verworfen',
-    ],
-    // Kein Vertragsverhältnis mit dem Anbieter. Bewusst leer.
-    dpaUrl: '',
-    privacyUrl: '',
-    contact: '',
-    enabledWhen: byFeatureBlock('calevent'),
-    cloudFunctions: ['calendar/subscribeExternalCalendar', 'calendar/refreshExternalCalendar', 'maintenance/nightlyMaintenance'],
-    memberNoticeDe:
-      'Der Verein hat externe Kalender abonniert. Unser Server ruft deren Termine ab; dabei werden keine Angaben zu deiner Person an den Anbieter gesendet.',
-  },
 ] as const;
 
 /**
