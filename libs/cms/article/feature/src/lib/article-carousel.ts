@@ -152,6 +152,8 @@ export class ArticleCarousel {
 
   private carousel = viewChild<ElementRef<HTMLElement>>('carousel');
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** the slide the carousel rests on (1 = the first image); kept because a hidden carousel loses its scroll position */
+  private restingSlide = 1;
 
   /** scrolls the carousel one slide back (-1) or forward (1), endlessly in that direction */
   protected step(direction: -1 | 1): void {
@@ -174,12 +176,13 @@ export class ArticleCarousel {
 
   private settleLoop(): void {
     const el = this.carousel()?.nativeElement;
-    if (!el) return;
+    if (!el || el.clientWidth === 0) return;
     const count = el.children.length;
     if (count < 3) return;
     const current = this.currentSlide(el);
-    if (current === count - 1) this.jumpTo(el, 1);
-    else if (current === 0) this.jumpTo(el, count - 2);
+    if (current === count - 1) this.restingSlide = this.jumpTo(el, 1);
+    else if (current === 0) this.restingSlide = this.jumpTo(el, count - 2);
+    else this.restingSlide = current;
   }
 
   /** the slide whose left edge is nearest to the scroll position */
@@ -207,7 +210,23 @@ export class ArticleCarousel {
     // start on the real first image (slide 1), not on the copy of the last one before it
     afterRenderEffect(() => {
       const el = this.carousel()?.nativeElement;
-      if (el && this.loopSlides().length >= 3) this.jumpTo(el, 1);
+      if (!el || this.loopSlides().length < 3) return;
+      this.restingSlide = this.jumpTo(el, 1);
+    });
+    // Ionic renders a page while it is still hidden, and hides it again when another one opens: without a width the
+    // carousel cannot scroll and falls back to slide 0, the copy of the last image. So go back to the resting slide
+    // whenever the width changes (shown, shown again, rotated).
+    afterRenderEffect((onCleanup) => {
+      const el = this.carousel()?.nativeElement;
+      if (!el) return;
+      let width = el.clientWidth;
+      const observer = new ResizeObserver(() => {
+        if (el.clientWidth === width) return;   // only the height changed, e.g. a mobile toolbar during a swipe
+        width = el.clientWidth;
+        if (width > 0 && el.children.length >= 3) this.jumpTo(el, this.restingSlide);
+      });
+      observer.observe(el);
+      onCleanup(() => observer.disconnect());
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.settleTimer));
   }
