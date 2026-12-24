@@ -186,21 +186,27 @@ export function boardRoleValues(roles: Roles | undefined): string[] {
   return values;
 }
 
+/** The role fields of a whiteboard that open it, one list query each. */
+const BOARD_ROLE_FIELDS: readonly string[] = ['visibility', 'roleNeeded', 'editRoleNeeded'];
+
 /**
  * The queries that list the boards the user may see. Firestore rules are not filters: one query the rule cannot
  * prove for every document is denied as a whole. A content manager may read every board of the tenant, so he keeps
  * the tenant query. Everybody else gets one query per branch of `boardSeen` (author, visibility, roleNeeded,
  * editRoleNeeded), each provable on its own; `mergeBoards` joins the answers. At most 4 + 3 role values × 2 tenants
  * stay below Firestore's 30 disjunctions (a non-content-manager passes at most 13 values).
+ * @param roleFields the role fields the model has; `instruments` share the board rule but only have `visibility`
  */
-export function boardListQueries(tenantId: string, personKey: string | undefined, roles: Roles | undefined): DbQuery[][] {
+export function boardListQueries(
+  tenantId: string, personKey: string | undefined, roles: Roles | undefined, roleFields = BOARD_ROLE_FIELDS,
+): DbQuery[][] {
   const base = getSystemQuery(tenantId);
   if (isBoardContentManager(roles)) return [base];
   const queries: DbQuery[][] = [];
   if (personKey) queries.push([...base, { key: 'author.key', operator: '==', value: personKey }]);
   const values = boardRoleValues(roles);
   if (values.length > 0) {
-    for (const field of ['visibility', 'roleNeeded', 'editRoleNeeded']) {
+    for (const field of roleFields) {
       queries.push([...base, { key: field, operator: 'in', value: values }]);
     }
   }
@@ -208,8 +214,8 @@ export function boardListQueries(tenantId: string, personKey: string | undefined
 }
 
 /** The answers of `boardListQueries` as one list: each board once (by okey), sorted by name. */
-export function mergeBoards(lists: readonly WhiteboardModel[][]): WhiteboardModel[] {
-  const byKey = new Map<string, WhiteboardModel>();
+export function mergeBoards<T extends { okey: string; name: string }>(lists: readonly T[][]): T[] {
+  const byKey = new Map<string, T>();
   for (const list of lists) for (const board of list) byKey.set(board.okey, board);
   return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

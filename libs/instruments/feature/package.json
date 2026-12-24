@@ -18,6 +18,7 @@
     "@okr/shared-util-core": "*",
     "@okr/instruments-data-access": "*",
     "@okr/instruments-ui": "*",
-    "@okr/instruments-util": "*"
+    "@okr/instruments-util": "*",
+    "@okr/instruments-whiteboard-util": "*"
   }
 }

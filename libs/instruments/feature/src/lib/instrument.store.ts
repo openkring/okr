@@ -2,12 +2,13 @@ import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { ModalController } from '@ionic/angular';
+import { combineLatest, map, Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { InstrumentCollection, InstrumentModel, InstrumentTopic, InstrumentType } from '@okr/shared-models';
-import { chipMatches, debugItemLoaded, debugListLoaded, getAvatarInfo, getSystemQuery, hasRole, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, debugItemLoaded, debugListLoaded, getAvatarInfo, hasRole, nameMatches } from '@okr/shared-util-core';
 
 import { InstrumentService } from '@okr/instruments-data-access';
 import {
@@ -15,6 +16,7 @@ import {
   isInstrument, rankForInsertion, sortTopicsByRank,
 } from '@okr/instruments-util';
 import { InstrumentTopicMove } from '@okr/instruments-ui';
+import { boardListQueries, isBoardContentManager, mergeBoards } from '@okr/instruments-whiteboard-util';
 
 export type InstrumentFilterState = {
   type: InstrumentType;
@@ -42,12 +44,23 @@ export const InstrumentStore = signalStore(
   withProps((store) => ({
     i18n: store.i18nService.translateAll(INSTRUMENTS_I18N_KEYS),
     cellI18n: store.i18nService.translateAll(CELL_I18N_KEYS),
+    /**
+     * The instruments the user may see. They share the whiteboard rule, and rules are not filters: a content manager
+     * lists the tenant, everybody else sends one provable query per right (author, visibility), merged here.
+     */
     instrumentsResource: rxResource({
       params: () => ({ currentUser: store.appStore.currentUser() }),
-      stream: ({ params }) =>
-        store.firestoreService.searchData<InstrumentModel>(InstrumentCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc').pipe(
-          debugListLoaded<InstrumentModel>('InstrumentStore.instruments', params.currentUser),
-        ),
+      stream: ({ params }) => {
+        const user = params.currentUser;
+        const queries = boardListQueries(store.appStore.tenantId(), user?.personKey, user?.roles, ['visibility']);
+        const list$: Observable<InstrumentModel[]> = queries.length === 0
+          ? of([])
+          : isBoardContentManager(user?.roles)
+            ? store.firestoreService.searchData<InstrumentModel>(InstrumentCollection, queries[0], 'name', 'asc')
+            : combineLatest(queries.map(q => store.firestoreService.searchData<InstrumentModel>(InstrumentCollection, q, 'none')))
+                .pipe(map(lists => mergeBoards(lists)));
+        return list$.pipe(debugListLoaded<InstrumentModel>('InstrumentStore.instruments', user));
+      },
     }),
     instrumentResource: rxResource({
       params: () => ({ instrumentKey: store.instrumentKey(), currentUser: store.appStore.currentUser() }),

@@ -270,6 +270,14 @@ describe('boardListQueries', () => {
     ]);
   });
 
+  it('instruments (only visibility): author and visibility, content managers unchanged', () => {
+    expect(boardListQueries(TENANT, 'pMember', member, ['visibility'])).toEqual([
+      [...sys, { key: 'author.key', operator: '==', value: 'pMember' }],
+      [...sys, { key: 'visibility', operator: 'in', value: boardRoleValues(member) }],
+    ]);
+    expect(boardListQueries(TENANT, 'pPriv', privileged, ['visibility'])).toEqual([sys]);
+  });
+
   it('no personKey: no author query; no roles at all: no role queries', () => {
     expect(boardListQueries(TENANT, '', member).some(q => q.some(c => c.key === 'author.key'))).toBe(false);
     expect(boardListQueries(TENANT, 'pX', {})).toEqual([[...sys, { key: 'author.key', operator: '==', value: 'pX' }]]);
