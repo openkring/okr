@@ -6,10 +6,16 @@ import * as path from 'node:path';
 /** Nothing this instance is legitimately working on can be older than one full invocation (540 s, the longest ffmpeg function). */
 const TMP_MAX_AGE_MS = 540 * 1000;
 
+/**
+ * Warnings and errors only. By default ffmpeg prints the metadata of the file to stderr — for a phone video that includes
+ * the GPS position — and the tail of stderr ends up in Cloud Logging and Sentry.
+ */
+const QUIET = ['-hide_banner', '-loglevel', 'warning'];
+
 /** Run ffmpeg once. Rejects with the tail of stderr, which is where ffmpeg says what went wrong. Resolves with that same tail. */
 export async function runFfmpeg(binary: string, args: string[]): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
-    const child = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(binary, [...QUIET, ...args], { stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000); });
     child.on('error', reject);

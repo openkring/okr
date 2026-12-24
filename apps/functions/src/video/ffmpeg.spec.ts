@@ -1,11 +1,11 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runFfmpegToFile } from './ffmpeg';
 
-/** `sh` stands in for ffmpeg: only the exit code and the file left behind matter here. */
+/** A shell script stands in for ffmpeg: only its arguments, exit code and the file left behind matter here. */
 describe('runFfmpegToFile', () => {
   let dir: string;
   let output: string;
@@ -16,10 +16,19 @@ describe('runFfmpegToFile', () => {
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
-  const run = (script: string) => runFfmpegToFile('/bin/sh', ['-c', script, 'sh', output], output);
+  /** `$out` is the output file, `$*` the arguments the binary was called with. */
+  const run = async (script: string): Promise<void> => {
+    const binary = path.join(dir, 'ffmpeg.sh');
+    await writeFile(binary, `#!/bin/sh\nout='${output}'\n${script}\n`, { mode: 0o755 });
+    await runFfmpegToFile(binary, ['-i', 'in.mov', output], output);
+  };
+
+  it('keeps the metadata dump (GPS position of a phone video) out of stderr', async () => {
+    await expect(run('echo "args: $*" >&2')).rejects.toThrow(/args: -hide_banner -loglevel warning -i in\.mov/);
+  });
 
   it('resolves when the output was written', async () => {
-    await expect(run('printf x > "$1"')).resolves.toBeUndefined();
+    await expect(run('printf x > "$out"')).resolves.toBeUndefined();
   });
 
   it('rejects when ffmpeg exits 0 without writing a file (seek past the end, FUNCTIONS-5)', async () => {
@@ -27,10 +36,10 @@ describe('runFfmpegToFile', () => {
   });
 
   it('rejects when the output is empty', async () => {
-    await expect(run(': > "$1"')).rejects.toThrow(/no output/);
+    await expect(run(': > "$out"')).rejects.toThrow(/no output/);
   });
 
   it('rejects on a non-zero exit code', async () => {
-    await expect(run('printf x > "$1"; exit 3')).rejects.toThrow(/exited 3/);
+    await expect(run('printf x > "$out"; exit 3')).rejects.toThrow(/exited 3/);
   });
 });
