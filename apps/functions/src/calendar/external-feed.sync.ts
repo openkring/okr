@@ -45,7 +45,7 @@ export const CALENDAR_PAUSE_MS = 1000;
 /**
  * Budget of the nightly run in the shared 03:15 slot: no new calendar starts after it. One calendar takes at
  * most ~20 s fetch + 15 s parse + writes, so the job ends within ~3 min. Order: `orderSubscribedCalendars`
- * (healthy ones first, longest unsynced first), so what is left over is first in line the next night.
+ * (per tenant healthy and failing interleaved, tenants round-robin), so the budget cuts evenly.
  */
 export const NIGHTLY_SYNC_BUDGET_MS = 120_000;
 /** In-app page the failure notice opens. */
@@ -75,7 +75,7 @@ export interface CalendarSyncDeps {
   /** Push + mail to the people responsible; must not throw. */
   notifyFailure(cal: SyncCalendar): Promise<void>;
   /** Keys of the calendars to sync this run, in order (`orderSubscribedCalendars`). */
-  listSubscribedCalendars(): Promise<string[]>;
+  listSubscribedCalendars(now: Date): Promise<string[]>;
   sleep(ms: number): Promise<void>;
   nowMs?(): number;
 }
@@ -153,21 +153,45 @@ export function buildExternalCalevent(draft: ExternalDraft, calendarKey: string,
 }
 
 /**
- * Order of the nightly run (Ruling 14, no schema change): healthy calendars (no failure series) first, the
- * longest unsynced first; then failing ones by the start of their series. A few timing-out feeds can so never
- * starve the healthy ones. At most MAX_CALENDARS_PER_TENANT_RUN per tenant; archived ones are dropped.
+ * Order of the nightly run (Ruling 16, no schema change), per OWNING tenant `tenants[0]` — a padded tenant list
+ * charges no foreign tenant's quota (N2):
+ * - healthy calendars (empty `sourceFailingSince`), the longest unsynced first;
+ * - failing ones sorted by okey and rotated by the day, so each night retries the next ones: the start moves by the
+ *   number of failing slots per night, so all of them are retried within ceil(n / slots) nights;
+ * - the two lists interleaved (h, f, h, f, …, then the rest), capped at MAX_CALENDARS_PER_TENANT_RUN. Every tenant
+ *   with a failing calendar retries at least one each night; one transient failure can never park a calendar.
+ * Across tenants the lists are taken round-robin (tenants by id), so the global budget cuts evenly.
  */
-export function orderSubscribedCalendars(entries: SubscribedCalendarEntry[], perTenant = MAX_CALENDARS_PER_TENANT_RUN): string[] {
-  const live = entries.filter((e) => !e.isArchived);
-  const healthy = live.filter((e) => !e.sourceFailingSince).sort((a, b) => (a.sourceSyncedAt ?? '').localeCompare(b.sourceSyncedAt ?? ''));
-  const failing = live.filter((e) => !!e.sourceFailingSince).sort((a, b) => a.sourceFailingSince.localeCompare(b.sourceFailingSince));
-  const taken = new Map<string, number>();
+export function orderSubscribedCalendars(entries: SubscribedCalendarEntry[], now: Date, perTenant = MAX_CALENDARS_PER_TENANT_RUN): string[] {
+  const dayIndex = Math.floor(now.getTime() / 86_400_000);
+  const byTenant = new Map<string, SubscribedCalendarEntry[]>();
+  for (const e of entries) {
+    if (e.isArchived) continue;
+    const owner = e.tenants[0] ?? '';
+    byTenant.set(owner, [...(byTenant.get(owner) ?? []), e]);
+  }
+  const runLists = [...byTenant.keys()].sort().map((tenant) => {
+    const cals = byTenant.get(tenant) ?? [];
+    const healthy = cals.filter((e) => !e.sourceFailingSince).sort((a, b) => (a.sourceSyncedAt ?? '').localeCompare(b.sourceSyncedAt ?? ''));
+    const failing = cals.filter((e) => !!e.sourceFailingSince).sort((a, b) => a.okey.localeCompare(b.okey));
+    const slots = interleave(healthy.map(() => 'h'), failing.map(() => 'f')).slice(0, perTenant).filter((s) => s === 'f').length;
+    const start = failing.length > 0 ? (dayIndex * Math.max(slots, 1)) % failing.length : 0;
+    const rotated = [...failing.slice(start), ...failing.slice(0, start)];
+    return interleave(healthy, rotated).slice(0, perTenant).map((e) => e.okey);
+  });
   const out: string[] = [];
-  for (const e of [...healthy, ...failing]) {
-    const tenants = e.tenants.length > 0 ? e.tenants : [''];
-    if (tenants.some((t) => (taken.get(t) ?? 0) >= perTenant)) continue;
-    for (const t of tenants) taken.set(t, (taken.get(t) ?? 0) + 1);
-    out.push(e.okey);
+  for (let i = 0; runLists.some((l) => i < l.length); i++) {
+    for (const list of runLists) if (i < list.length) out.push(list[i]);
+  }
+  return out;
+}
+
+/** a0, b0, a1, b1, …, then the rest of the longer list. */
+function interleave<T>(a: T[], b: T[]): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (i < a.length) out.push(a[i]);
+    if (i < b.length) out.push(b[i]);
   }
   return out;
 }
@@ -265,7 +289,7 @@ export async function runExternalCalendarSync(now: Date, deps?: CalendarSyncDeps
   const d = deps ?? firestoreSyncDeps(getFirestore());
   const clock = d.nowMs ?? Date.now;
   const start = clock();
-  const keys = await d.listSubscribedCalendars();
+  const keys = await d.listSubscribedCalendars(now);
   let calendars = 0;
   let failed = 0;
   for (const key of keys) {
@@ -344,7 +368,7 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
       await db.collection('calendars').doc(calendarKey).update(patch as Record<string, unknown>);
     },
     notifyFailure: (cal) => notifyCalendarFailure(db, cal),
-    listSubscribedCalendars: async () => {
+    listSubscribedCalendars: async (now) => {
       // single-field inequality: no composite index; archived ones are dropped in memory
       const snap = await db.collection('calendars').where('sourceUrl', '>', '')
         .select('tenants', 'isArchived', 'sourceSyncedAt', 'sourceFailingSince').get();
@@ -354,7 +378,7 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
         isArchived: d.get('isArchived') === true,
         sourceSyncedAt: String(d.get('sourceSyncedAt') ?? ''),
         sourceFailingSince: String(d.get('sourceFailingSince') ?? ''),
-      })));
+      })), now);
     },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

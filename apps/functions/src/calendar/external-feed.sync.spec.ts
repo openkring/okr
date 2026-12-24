@@ -292,28 +292,57 @@ describe('runExternalCalendarSync', () => {
 });
 
 describe('orderSubscribedCalendars', () => {
+  const DAY = 86_400_000;
+  const day = (n: number) => new Date(n * DAY + 3 * 3600_000);
   const entry = (okey: string, over: Partial<SubscribedCalendarEntry> = {}): SubscribedCalendarEntry =>
     ({ okey, tenants: ['scs'], isArchived: false, sourceSyncedAt: '', sourceFailingSince: '', ...over });
+  const healthy = (n: number, tenant = 'scs') =>
+    Array.from({ length: n }, (_, i) => entry(`${tenant}-h${i}`, { tenants: [tenant], sourceSyncedAt: `2026120${i}000000` }));
+  const failing = (n: number, tenant = 'scs') =>
+    Array.from({ length: n }, (_, i) => entry(`${tenant}-f${i}`, { tenants: [tenant], sourceFailingSince: '20261201000000' }));
 
-  it('healthy calendars first by last sync, then failing ones by the start of their failure series; archived dropped', () => {
-    const order = orderSubscribedCalendars([
-      entry('fail-new', { sourceSyncedAt: '20200101000000', sourceFailingSince: '20261220000000' }),
-      entry('ok-late', { sourceSyncedAt: '20261223000000' }),
-      entry('fail-old', { sourceFailingSince: '20261201000000' }),
-      entry('ok-never'),
-      entry('ok-early', { sourceSyncedAt: '20261201000000' }),
-      entry('gone', { isArchived: true }),
-    ]);
-    expect(order).toEqual(['ok-never', 'ok-early', 'ok-late', 'fail-old', 'fail-new']);
+  it('interleaves healthy (by last sync) and failing calendars, caps at 5 per tenant, drops archived ones', () => {
+    const order = orderSubscribedCalendars([...failing(2), ...healthy(4).reverse(), entry('gone', { isArchived: true })], day(0));
+    expect(order).toEqual(['scs-h0', 'scs-f0', 'scs-h1', 'scs-f1', 'scs-h2']);
   });
 
-  it('takes at most 5 calendars per tenant per run, healthy ones first', () => {
-    const many = [
-      ...Array.from({ length: 4 }, (_, i) => entry(`f${i}`, { sourceFailingSince: `2026120${i}000000` })),
-      ...Array.from({ length: 4 }, (_, i) => entry(`h${i}`, { sourceSyncedAt: `2026120${i}000000` })),
-      entry('other', { tenants: ['p13'] }),
-    ];
-    expect(orderSubscribedCalendars(many)).toEqual(['other', 'h0', 'h1', 'h2', 'h3', 'f0']);
+  it('6 healthy + 2 failing: a failing one is retried every night, both within 2 nights', () => {
+    const cals = [...healthy(6), ...failing(2)];
+    const seen = new Set<string>();
+    for (const n of [100, 101]) {
+      const f = orderSubscribedCalendars(cals, day(n)).filter((k) => k.includes('-f'));
+      expect(f.length).toBeGreaterThanOrEqual(1);
+      f.forEach((k) => seen.add(k));
+    }
+    expect(seen).toEqual(new Set(['scs-f0', 'scs-f1']));
+  });
+
+  it('7 failing: rotates through all of them within 2 nights, whatever the day', () => {
+    const cals = failing(7);
+    for (const start of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      expect(orderSubscribedCalendars(cals, day(start))).toHaveLength(5);
+      const seen = new Set([...orderSubscribedCalendars(cals, day(start)), ...orderSubscribedCalendars(cals, day(start + 1))]);
+      expect(seen.size).toBe(7);
+    }
+  });
+
+  it('round-robins across tenants ordered by tenantId', () => {
+    const order = orderSubscribedCalendars([...healthy(3, 'scs'), ...healthy(2, 'p13')], day(0));
+    expect(order).toEqual(['p13-h0', 'scs-h0', 'p13-h1', 'scs-h1', 'scs-h2']);
+  });
+
+  it('healthy calendars still rotate by sourceSyncedAt', () => {
+    const cals = healthy(6);
+    expect(orderSubscribedCalendars(cals, day(0))).toEqual(['scs-h0', 'scs-h1', 'scs-h2', 'scs-h3', 'scs-h4']);
+    cals[0] = { ...cals[0], sourceSyncedAt: '20261224000000' }; // h0 synced last night
+    expect(orderSubscribedCalendars(cals, day(1))).toEqual(['scs-h1', 'scs-h2', 'scs-h3', 'scs-h4', 'scs-h5']);
+  });
+
+  it('charges a calendar only to its owning tenant tenants[0] (a padded tenant list eats no foreign quota)', () => {
+    const padded = Array.from({ length: 5 }, (_, i) => entry(`a-${i}`, { tenants: ['a', 'b'], sourceSyncedAt: `2026120${i}000000` }));
+    const order = orderSubscribedCalendars([...padded, ...healthy(5, 'b')], day(0));
+    expect(order.filter((k) => k.startsWith('a-'))).toHaveLength(5);
+    expect(order.filter((k) => k.startsWith('b-'))).toEqual(['b-h0', 'b-h1', 'b-h2', 'b-h3', 'b-h4']);
   });
 });
 

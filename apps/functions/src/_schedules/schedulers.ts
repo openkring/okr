@@ -106,7 +106,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   // and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over 240 s together (540 - 180 for the queue - 120)
   { name: 'postVersandReconcile', run: runPostReconcile },
   // spec 1.240 E1/E8: subscribed ICS calendars, one after the other with a 1 s pause; after the reconcile so it
-  // can never cut it off. Starts no new calendar after NIGHTLY_SYNC_BUDGET_MS (120 s); healthy calendars first, at most 5 per tenant.
+  // can never cut it off. Starts no new calendar after NIGHTLY_SYNC_BUDGET_MS (120 s); order per tenant: healthy and failing interleaved, at most 5, tenants round-robin.
   { name: 'externalCalendarSync', run: (now) => runExternalCalendarSync(now) },
   // spec 1.239 §10, after everything else (Sundays only): housekeeping must never delay the reconcile or the security
   // jobs above. Thins the version chains of at most 500 drawings saved in the last 60 days within a 60 s budget
