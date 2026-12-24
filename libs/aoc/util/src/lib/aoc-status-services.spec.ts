@@ -87,6 +87,10 @@ describe('AOC_STATUS_SERVICES', () => {
     expect(service('maxmind')).toMatchObject({ source: 'none', statusUrl: 'https://status.maxmind.com' });
   });
 
+  it('lists the tenant-chosen calendar feeds as a link-only row without a status page, shown with the calevent block (1.240)', () => {
+    expect(service('calendarFeeds')).toMatchObject({ source: 'none', statusUrl: '', featureBlocks: ['calevent'] });
+  });
+
   it('names at least one feature block per service', () => {
     for (const s of AOC_STATUS_SERVICES) expect(s.featureBlocks.length, s.id).toBeGreaterThan(0);
   });

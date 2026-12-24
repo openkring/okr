@@ -163,6 +163,8 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   linkOnly('googleSpeech', 'Google Spracherkennung (Chrome)', '', ['trip', 'instruments']),
   linkOnly('swisstopo', 'swisstopo', 'https://docs.geo.admin.ch/page/status-page.html', ['geo', 'subject']),
   linkOnly('openStreetMap', 'OpenStreetMap', '', ['geo']),
+  // Spec 1.240: the tenant chooses the feed address, so there is no provider status page. No personal data is sent.
+  linkOnly('calendarFeeds', 'vom Tenant gewählte Kalender-Feeds (kein Personendatenversand)', '', ['calevent']),
   linkOnly('what3words', 'what3words', '', ['geo']),
   linkOnly('searchCh', 'search.ch', '', ['subject']),
   linkOnly('zefix', 'Zefix', '', ['subject']),
