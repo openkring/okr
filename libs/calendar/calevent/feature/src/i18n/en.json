@@ -865,7 +865,7 @@
       "http-error": "The calendar could not be fetched. Check the address or try again later.",
       "invalid-input": "Please check your entries.",
       "not-external": "This calendar is not a subscribed calendar.",
-      "too-soon": "Please wait a few minutes before you try again.",
+      "too-soon": "That was a bit too often just now. Please try again later.",
       "too-many-subscriptions": "Too many external calendars are already subscribed. End another subscription first.",
       "not-allowed": "Sorry, you are not allowed to do that.",
       "not-found": "This calendar no longer exists.",

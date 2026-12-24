@@ -865,7 +865,7 @@
       "http-error": "No se ha podido obtener el calendario. Comprueba la dirección o vuelve a intentarlo más tarde.",
       "invalid-input": "Comprueba tus datos.",
       "not-external": "Este calendario no es un calendario suscrito.",
-      "too-soon": "Espera unos minutos antes de volver a intentarlo.",
+      "too-soon": "Lo has intentado demasiadas veces seguidas. Vuelve a intentarlo más tarde.",
       "too-many-subscriptions": "Ya hay demasiados calendarios externos suscritos. Termina primero otra suscripción.",
       "not-allowed": "Lo siento, no tienes permiso para hacer esto.",
       "not-found": "Este calendario ya no existe.",

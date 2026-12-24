@@ -865,7 +865,7 @@
       "http-error": "Le calendrier n’a pas pu être récupéré. Vérifie l’adresse ou réessaie plus tard.",
       "invalid-input": "Vérifie tes indications.",
       "not-external": "Ce calendrier n’est pas un calendrier abonné.",
-      "too-soon": "Attends quelques minutes avant de réessayer.",
+      "too-soon": "C’était un peu trop souvent. Réessaie plus tard.",
       "too-many-subscriptions": "Trop de calendriers externes sont déjà abonnés. Mets d’abord fin à un autre abonnement.",
       "not-allowed": "Tu n’as malheureusement pas le droit de faire cela.",
       "not-found": "Ce calendrier n’existe plus.",

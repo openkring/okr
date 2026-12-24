@@ -865,7 +865,7 @@
       "http-error": "Non è stato possibile recuperare il calendario. Controlla l’indirizzo o riprova più tardi.",
       "invalid-input": "Controlla i tuoi dati.",
       "not-external": "Questo calendario non è un calendario in abbonamento.",
-      "too-soon": "Aspetta qualche minuto prima di riprovare.",
+      "too-soon": "Hai provato un po’ troppe volte. Riprova più tardi.",
       "too-many-subscriptions": "Ci sono già troppi calendari esterni in abbonamento. Termina prima un altro abbonamento.",
       "not-allowed": "Purtroppo non puoi farlo.",
       "not-found": "Questo calendario non esiste più.",

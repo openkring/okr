@@ -865,7 +865,7 @@
       "http-error": "Der Kalender konnte nicht abgerufen werden. Prüfe die Adresse oder versuche es später noch einmal.",
       "invalid-input": "Bitte prüfe deine Angaben.",
       "not-external": "Dieser Kalender ist kein abonnierter Kalender.",
-      "too-soon": "Bitte warte ein paar Minuten, bevor du es noch einmal versuchst.",
+      "too-soon": "Das ging gerade etwas oft. Bitte versuch es später noch einmal.",
       "too-many-subscriptions": "Es sind schon zu viele externe Kalender abonniert. Beende zuerst ein anderes Abo.",
       "not-allowed": "Das darfst du leider nicht.",
       "not-found": "Diesen Kalender gibt es nicht mehr.",
