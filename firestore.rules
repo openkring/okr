@@ -1174,11 +1174,19 @@ service cloud.firestore {
     // adds sourceUrl: '' etc. and stays allowed). Name, description, isPublic stay editable as for every calendar.
     // Tenants: a create carries only the caller's own tenants, an update adds no foreign one (the nightly sync
     // charges tenants[0] and writes events into every listed tenant).
+    // On a subscribed calendar the client also keeps `owner` (it authorizes refresh/unsubscribe for group admins)
+    // and `isArchived`, and may not delete it: ending a subscription is unsubscribeExternalCalendar only, which
+    // archives the imported events too and frees the slot of the 20-per-tenant cap.
     match /calendars/{id} {
       allow read: if tenantRead();
       allow create: if (calendarSourceUnset(request.resource.data) && tenantCreateOwnOnly()) && writesOpen();
-      allow update: if (calendarSourceKept(request.resource.data, resource.data) && tenantUpdateNoForeignAdd()) && writesOpen();
-      allow delete: if (tenantDelete()) && writesOpen();
+      allow update: if (calendarSourceKept(request.resource.data, resource.data) && calendarSubscriptionKept(request.resource.data, resource.data)
+        && tenantUpdateNoForeignAdd()) && writesOpen();
+      allow delete: if (resource.data.get('sourceUrl', '') == '' && tenantDelete()) && writesOpen();
+    }
+    function calendarSubscriptionKept(n, o) {
+      return o.get('sourceUrl', '') == ''
+        || (n.get('owner', '') == o.get('owner', '') && n.get('isArchived', false) == o.get('isArchived', false));
     }
     function calendarSourceUnset(d) {
       return d.get('sourceUrl', '') == '' && d.get('sourceSyncedAt', '') == '' && d.get('sourceState', '') == ''
@@ -3549,6 +3557,11 @@ service cloud.firestore {
       allow write: if false;
     }
     match /_rateLimits/{docId} {
+      allow read, write: if false;
+    }
+    // Full feed address of a subscribed calendar (spec 1.240, Ruling 18): may carry a private token, so only the
+    // Cloud Functions read and write it; the calendar doc keeps the display form https://<host>/….
+    match /_calendarSources/{docId} {
       allow read, write: if false;
     }
     // Inbound webhook events (spec 1.142). Admin-SDK only.

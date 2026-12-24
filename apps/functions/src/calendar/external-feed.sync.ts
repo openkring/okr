@@ -8,7 +8,8 @@
  * - Data-loss guard: an incomplete parse (`truncated`, `timedOut`) upserts what it has and archives NOTHING —
  *   a feed cut at 2 000 occurrences or by the time limit must not empty the calendar.
  * - A fetch or parse failure never touches the events (E8: «Termine bleiben stehen»).
- * - The feed address may carry a private token: only its hostname is ever logged (§6.3).
+ * - The feed address may carry a private token: only its hostname is ever logged (§6.3). The full address lives in the
+ *   functions-only `_calendarSources/{calendarKey}` (Ruling 18); `calendar.sourceUrl` holds only `https://<host>/…`.
  */
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -32,6 +33,10 @@ export const WINDOW_MONTHS_BACK = 12;
 export const WINDOW_MONTHS_FORWARD = 24;
 /** E8: after this long of uninterrupted failures the calendar shows «Fehler» and the people responsible hear of it. */
 export const FAILING_NOTIFY_MS = 7 * 24 * 60 * 60 * 1000;
+/** Functions-only collection with the full feed address of a subscribed calendar (rules: no client access). */
+export const CALENDAR_SOURCES_COLLECTION = '_calendarSources';
+export interface CalendarSourceDoc { url: string; tenants: string[] }
+
 /** Firestore allows 500 writes per batch; stay well below. */
 export const WRITE_BATCH_SIZE = 400;
 /** Firestore caps a commit at 10 MiB; flush at ~4 MiB of approximate serialized size (security S3). */
@@ -66,6 +71,8 @@ export interface SyncResult { written: number; archived: number; skipped: number
 
 export interface CalendarSyncDeps {
   readCalendar(calendarKey: string): Promise<SyncCalendar | undefined>;
+  /** The full feed address from `_calendarSources/{calendarKey}`; `undefined` when there is none. */
+  readSourceUrl(calendarKey: string): Promise<string | undefined>;
   fetchFeed(url: string): Promise<string>;
   parse(ics: string, window: { from: string; to: string }, calendarKey: string): Promise<IsolatedParseResult>;
   /** Imported calevents of the calendar (`externalUid != ''`), archived ones included. */
@@ -249,15 +256,21 @@ async function syncWith(calendarKey: string, now: Date, deps: CalendarSyncDeps):
 
   let parsed: IsolatedParseResult | undefined;
   let error: FeedError | undefined;
-  try {
-    const ics = await deps.fetchFeed(cal.sourceUrl);
+  // never falls back to calendar.sourceUrl: that is only the display form
+  const sourceUrl = await deps.readSourceUrl(calendarKey);
+  if (!sourceUrl) {
+    error = 'invalid-url';
+  } else {
     try {
-      parsed = await deps.parse(ics, window, calendarKey);
-    } catch {
-      error = 'not-a-calendar';
+      const ics = await deps.fetchFeed(sourceUrl);
+      try {
+        parsed = await deps.parse(ics, window, calendarKey);
+      } catch {
+        error = 'not-a-calendar';
+      }
+    } catch (err) {
+      error = err instanceof FeedFetchError ? err.code : 'http-error';
     }
-  } catch (err) {
-    error = err instanceof FeedFetchError ? err.code : 'http-error';
   }
   if (parsed?.timedOut) error = 'timeout';
 
@@ -268,6 +281,12 @@ async function syncWith(calendarKey: string, now: Date, deps: CalendarSyncDeps):
     try {
       const stored = await deps.loadStored(calendarKey);
       const plan = planFeedWrites(stored, parsed.drafts, window, { allowArchive: !parsed.truncated });
+      // unsubscribed while the feed loaded (M3): write nothing, not even the source state
+      const fresh = await deps.readCalendar(calendarKey);
+      if (!fresh || fresh.isArchived) {
+        logger.info('externalCalendarSync: calendar archived during the sync, nothing written', { calendarKey, host });
+        return { written: 0, archived: 0, skipped };
+      }
       if (plan.upserts.length + plan.archives.length > 0) {
         await deps.writeEvents(plan.upserts.map((d) => ({ okey: d.okey, data: buildExternalCalevent(d, calendarKey, cal.tenants) })), plan.archives);
       }
@@ -334,6 +353,10 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
         sourceError: typeof d['sourceError'] === 'string' ? d['sourceError'] : '',
         sourceFailingSince: typeof d['sourceFailingSince'] === 'string' ? d['sourceFailingSince'] : '',
       };
+    },
+    readSourceUrl: async (calendarKey) => {
+      const url = (await db.collection(CALENDAR_SOURCES_COLLECTION).doc(calendarKey).get()).get('url');
+      return typeof url === 'string' && url !== '' ? url : undefined;
     },
     fetchFeed: (url) => fetchFeed(url),
     parse: (ics, window, calendarKey) => parseFeedIsolated(ics, window, calendarKey),

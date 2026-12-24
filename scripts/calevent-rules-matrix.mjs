@@ -97,6 +97,7 @@ const SEED = {
   // spec 1.240: a subscribed calendar and one of its imported events
   'calendars/calExt': { name: 'Regatten', owner: 'org.scs', tenants: T, isArchived: false, isPublic: true, sourceUrl: 'https://example.org/r.ics',
     sourceSyncedAt: '20261224031500', sourceState: 'ok', sourceError: '', sourceFailingSince: '' },
+  '_calendarSources/calExt': { url: 'https://example.org/private/token/r.ics', tenants: T },
   'calevents/eExt': ev({ calendars: ['calExt'], externalUid: 'u1', responsiblePersons: [] }),
   // a Kring event that carries the new field empty
   'calevents/eNorm': ev({ externalUid: '' }),
@@ -173,6 +174,16 @@ const C = [
     sourceUrl: '', sourceSyncedAt: '', sourceState: '', sourceError: '', sourceFailingSince: '' })],
   ['K4', 'admin adds a foreign tenant to a calendar', 'deny', () => merge('uAdmin', 'calendars/cal2', { tenants: ['scs', 'kring'] })],
   ['K5', 'admin creates a calendar with a sourceUrl', 'deny', () => create('uAdmin', 'calendars/calNew', { name: 'n', owner: 'org.scs', tenants: T, sourceUrl: 'https://example.org/x.ics' })],
+  // ── fix round 1 (Ruling 18, S2, S3) ──
+  ['K6', 'admin reads the full feed address', 'deny', () => get('uAdmin', '_calendarSources/calExt')],
+  ['K6b', 'admin overwrites the full feed address', 'deny', () => set('uAdmin', '_calendarSources/calExt', { url: 'https://evil.example/x.ics', tenants: T })],
+  ['K6c', 'admin creates a feed address doc', 'deny', () => create('uAdmin', '_calendarSources/calNew', { url: 'https://evil.example/x.ics', tenants: T })],
+  ['K7', 'admin changes the owner of a subscribed calendar', 'deny', () => merge('uAdmin', 'calendars/calExt', { owner: 'group.g1' })],
+  ['K7c', 'admin changes the owner of a Kring calendar', 'allow', () => merge('uAdmin', 'calendars/cal2', { owner: 'group.g1' })],
+  ['K8', 'admin archives a subscribed calendar', 'deny', () => merge('uAdmin', 'calendars/calExt', { isArchived: true })],
+  ['K8c', 'admin archives a Kring calendar', 'allow', () => merge('uAdmin', 'calendars/cal2', { isArchived: true })],
+  ['K9', 'admin deletes a subscribed calendar', 'deny', () => req('uAdmin', 'DELETE', 'calendars/calExt')],
+  ['K9c', 'admin deletes a Kring calendar', 'allow', () => req('uAdmin', 'DELETE', 'calendars/cal2')],
   ['K5b', 'admin creates a calendar with sourceState ok', 'deny', () => create('uAdmin', 'calendars/calNew', { name: 'n', owner: 'org.scs', tenants: T, sourceState: 'ok' })],
 ];
 

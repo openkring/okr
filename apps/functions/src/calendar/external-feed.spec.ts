@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { mayManageExternalCalendar, refreshTooSoon, validateCalendarKeyInput, validateSubscribeInput } from './external-feed';
+import {
+  buildSubscribedCalendar, isLiveGroupOfTenant, mayManageExternalCalendar, refreshTooSoon, sourceDisplayUrl, validateCalendarKeyInput, validateSubscribeInput,
+} from './external-feed';
 
 describe('mayManageExternalCalendar', () => {
   it('admin may manage any calendar', () => {
@@ -70,5 +72,40 @@ describe('refreshTooSoon', () => {
     expect(refreshTooSoon('20261224105400', now)).toBe(false);
     expect(refreshTooSoon('', now)).toBe(false);
     expect(refreshTooSoon(undefined, now)).toBe(false);
+  });
+});
+
+describe('sourceDisplayUrl (S1)', () => {
+  it('keeps only the origin, never path, query or fragment', () => {
+    expect(sourceDisplayUrl('https://feeds.example.org/private/token123/cal.ics?key=s3cret#x')).toBe('https://feeds.example.org/…');
+  });
+});
+
+describe('buildSubscribedCalendar (S1)', () => {
+  const url = 'https://feeds.example.org/private/token123/cal.ics?key=s3cret';
+  const input = { url, name: 'Regatten', owner: 'tenant', isPublic: false };
+
+  it('puts the full address only into the functions-only source doc', () => {
+    const { calendar, source } = buildSubscribedCalendar(input, url, 'scs', '');
+    expect(calendar['sourceUrl']).toBe('https://feeds.example.org/…');
+    expect(JSON.stringify(calendar)).not.toContain('token123');
+    expect(JSON.stringify(calendar)).not.toContain('s3cret');
+    expect(source).toEqual({ url, tenants: ['scs'] });
+  });
+
+  it('is a calendar of the caller tenant, owned by its org or the group', () => {
+    const t = buildSubscribedCalendar(input, url, 'scs', '').calendar;
+    expect(t).toMatchObject({ tenants: ['scs'], owner: 'org.scs', name: 'Regatten', title: 'Regatten', isPublic: false, isArchived: false, sourceState: '' });
+    expect(t['okey']).toBeUndefined();
+    expect(buildSubscribedCalendar(input, url, 'scs', 'g1').calendar['owner']).toBe('group.g1');
+  });
+});
+
+describe('isLiveGroupOfTenant (M2)', () => {
+  it('needs an existing, not archived group of the tenant', () => {
+    expect(isLiveGroupOfTenant({ tenants: ['scs'] }, 'scs')).toBe(true);
+    expect(isLiveGroupOfTenant({ tenants: ['scs'], isArchived: true }, 'scs')).toBe(false);
+    expect(isLiveGroupOfTenant({ tenants: ['kring'] }, 'scs')).toBe(false);
+    expect(isLiveGroupOfTenant(undefined, 'scs')).toBe(false);
   });
 });

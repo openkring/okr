@@ -142,7 +142,7 @@ const NOW = new Date('2026-12-24T02:15:00.000Z');
 function calendar(over: Partial<SyncCalendar> = {}): SyncCalendar {
   return {
     okey: 'cal1', tenants: ['scs'], isArchived: false, name: 'Regatten', owner: 'group.g1',
-    sourceUrl: 'https://feeds.example.org/private/token123/cal.ics', sourceState: 'ok', sourceError: '', sourceFailingSince: '', ...over,
+    sourceUrl: 'https://feeds.example.org/…', sourceState: 'ok', sourceError: '', sourceFailingSince: '', ...over,
   };
 }
 
@@ -152,6 +152,7 @@ function fakeDeps(over: Partial<CalendarSyncDeps> = {}) {
   const notified: string[] = [];
   const deps: CalendarSyncDeps = {
     readCalendar: async () => calendar(),
+    readSourceUrl: async () => 'https://feeds.example.org/private/token123/cal.ics',
     fetchFeed: async () => 'BEGIN:VCALENDAR',
     parse: async () => ({ drafts: [draft('a'), draft('b', '20270101', 'new')], skipped: 1, truncated: false, timedOut: false }),
     loadStored: async () => [stored('b'), stored('gone')],
@@ -249,6 +250,33 @@ describe('syncExternalCalendar', () => {
     }
   });
 
+  it('fetches the full address from the functions-only source doc, never from the calendar (S1)', async () => {
+    const fetchFeed = vi.fn(async () => 'BEGIN:VCALENDAR');
+    const { deps } = fakeDeps({ fetchFeed });
+    await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(fetchFeed).toHaveBeenCalledWith('https://feeds.example.org/private/token123/cal.ics');
+  });
+
+  it('a missing source doc is a failed sync (invalid-url): no fetch, no writes, error series starts (S1)', async () => {
+    const fetchFeed = vi.fn(async () => 'BEGIN:VCALENDAR');
+    const { deps, writes, patches } = fakeDeps({ fetchFeed, readSourceUrl: async () => undefined });
+    const r = await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(r).toEqual({ written: 0, archived: 0, skipped: 0, error: 'invalid-url' });
+    expect(fetchFeed).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+    expect(patches).toEqual([{ sourceFailingSince: '20261224031500' }]);
+  });
+
+  it('a calendar archived while the feed loaded gets no writes and no state patch (M3)', async () => {
+    let reads = 0;
+    const { deps, writes, patches } = fakeDeps({ readCalendar: async () => calendar({ isArchived: reads++ > 0 }) });
+    const r = await syncExternalCalendar(DB, 'cal1', NOW, deps);
+    expect(r).toEqual({ written: 0, archived: 0, skipped: 1 });
+    expect(reads).toBe(2);
+    expect(writes).toEqual([]);
+    expect(patches).toEqual([]);
+  });
+
   it('never puts the feed address into a log', async () => {
     const { logger } = await import('firebase-functions/v2');
     const { deps } = fakeDeps({ fetchFeed: async () => { throw new FeedFetchError('timeout'); } });
@@ -266,28 +294,30 @@ describe('runExternalCalendarSync', () => {
     const sleep = vi.fn(async () => undefined);
     const readCalendar = vi.fn(async (key: string) => {
       if (key === 'boom') throw new Error('firestore down');
-      return calendar({ okey: key, sourceUrl: `https://${key}.example.org/feed.ics` });
+      return calendar({ okey: key, sourceUrl: `https://${key}.example.org/…` });
     });
     const { deps } = fakeDeps({
       listSubscribedCalendars: async () => ['c1', 'boom', 'c3'],
       readCalendar,
+      readSourceUrl: async (key) => `https://${key}.example.org/feed.ics`,
       fetchFeed: async (url) => { if (url.includes('c3')) throw new FeedFetchError('http-error'); return 'BEGIN:VCALENDAR'; },
       sleep,
     });
     const r = await runExternalCalendarSync(NOW, deps);
     expect(r).toEqual({ calendars: 3, failed: 2 }); // c1 ok; boom threw; c3 could not be fetched
-    expect(readCalendar.mock.calls.map((c) => c[0])).toEqual(['c1', 'boom', 'c3']);
+    // c1 is read twice: before the fetch and again before the write (M3)
+    expect(readCalendar.mock.calls.map((c) => c[0])).toEqual(['c1', 'c1', 'boom', 'c3']);
     expect(sleep).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledWith(1000);
   });
 
   it('starts no new calendar once the nightly budget is used up', async () => {
     let t = 0;
-    const readCalendar = vi.fn(async (key: string) => { t += 70_000; return calendar({ okey: key }); });
-    const { deps } = fakeDeps({ listSubscribedCalendars: async () => ['c1', 'c2', 'c3'], readCalendar, nowMs: () => t });
+    const readSourceUrl = vi.fn(async () => { t += 70_000; return 'https://feeds.example.org/cal.ics'; });
+    const { deps } = fakeDeps({ listSubscribedCalendars: async () => ['c1', 'c2', 'c3'], readSourceUrl, nowMs: () => t });
     const r = await runExternalCalendarSync(NOW, deps);
     expect(r).toEqual({ calendars: 2, failed: 0 });
-    expect(readCalendar).toHaveBeenCalledTimes(2);
+    expect(readSourceUrl).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -8,7 +8,8 @@
  * - Refresh: at most once per 5 minutes per calendar (E1), counted from the last successful sync AND from the last
  *   attempt (a server-only `_rateLimits` marker), so a failing feed cannot be hammered either.
  * - Unsubscribe archives (deleting-models: `getDeletePatch`, never delete) the calendar and its imported events.
- * - The feed address may carry a private token: only its hostname is ever logged (§6.3).
+ * - The feed address may carry a private token: only its hostname is ever logged (§6.3), and only the functions read
+ *   it (Ruling 18): it lives in `_calendarSources/{calendarKey}`; the calendar shows `https://<host>/…`.
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
@@ -24,7 +25,7 @@ import { onSecureCall } from '../_shared/secure-call';
 import { fetchFeed, FeedError, FeedFetchError, normalizeFeedUrl } from './external-feed.fetch';
 import { IsolatedParseResult, parseFeedIsolated } from './external-feed.isolated';
 import { MAX_URL_LENGTH } from './external-feed.logic';
-import { chunkWrites, firestoreSyncDeps, syncExternalCalendar, WINDOW_MONTHS_BACK, WINDOW_MONTHS_FORWARD, WRITE_BATCH_SIZE } from './external-feed.sync';
+import { CALENDAR_SOURCES_COLLECTION, CalendarSourceDoc, chunkWrites, firestoreSyncDeps, syncExternalCalendar, WINDOW_MONTHS_BACK, WINDOW_MONTHS_FORWARD, WRITE_BATCH_SIZE } from './external-feed.sync';
 import { computeWindow } from './feed.util';
 import { isGroupAdminInTenant, isCalendarGroupAdmin } from './invite-guest';
 
@@ -76,6 +77,38 @@ export function validateCalendarKeyInput(data: unknown): string | undefined {
 export function refreshTooSoon(sourceSyncedAt: string | undefined, now: Date): boolean {
   if (!sourceSyncedAt) return false;
   return sourceSyncedAt > zurichStoreDateTime(new Date(now.getTime() - REFRESH_MIN_INTERVAL_MS));
+}
+
+/** The non-secret display form of a feed address kept on the calendar: origin + '/…' (Ruling 18). */
+export function sourceDisplayUrl(url: string): string {
+  return `${new URL(url).origin}/…`;
+}
+
+/** An existing, not archived group of the tenant (M2). */
+export function isLiveGroupOfTenant(group: Record<string, unknown> | undefined, tenantId: string): boolean {
+  return !!group && group['isArchived'] !== true && Array.isArray(group['tenants']) && (group['tenants'] as string[]).includes(tenantId);
+}
+
+/**
+ * The calendar doc (without okey) and its functions-only source doc. The full address goes ONLY into `source`;
+ * the calendar carries the display form. Owner: the tenant's own org (`org.<tenantId>`, like every existing tenant
+ * calendar) or `group.<groupKey>`.
+ */
+export function buildSubscribedCalendar(input: SubscribeInput, url: string, tenantId: string, groupKey: string):
+  { calendar: Record<string, unknown>; source: CalendarSourceDoc } {
+  const calendar: Record<string, unknown> = {
+    ...new CalendarModel(tenantId),
+    tenants: [tenantId],
+    isArchived: false,
+    name: input.name,
+    title: input.name,
+    index: addIndexElement('', 'n', input.name),
+    owner: groupKey ? `group.${groupKey}` : `org.${tenantId}`,
+    isPublic: input.isPublic,
+    sourceUrl: sourceDisplayUrl(url),
+  };
+  delete calendar['okey'];
+  return { calendar, source: { url, tenants: [tenantId] } };
 }
 
 /** Hostname of a feed address — the only part of it that may be logged. */
@@ -141,9 +174,9 @@ export const subscribeExternalCalendar = onSecureCall('subscribeExternalCalendar
     const isGroupAdmin = groupKey ? await isGroupAdminInTenant(db, groupKey, caller.personKey, caller.tenantId) : false;
     if (!mayManageExternalCalendar(caller.roles, input.owner, isGroupAdmin)) throw new HttpsError('permission-denied', 'not-allowed');
     if (groupKey) {
-      // admin / privileged pass without being group admin: the group must still exist in the tenant
+      // admin / privileged pass without being group admin: the group must still be a live group of the tenant (M2)
       const group = (await db.collection('groups').doc(groupKey).get()).data();
-      if (!group || !((group['tenants'] ?? []) as string[]).includes(caller.tenantId)) throw new HttpsError('invalid-argument', 'invalid-input');
+      if (!isLiveGroupOfTenant(group, caller.tenantId)) throw new HttpsError('invalid-argument', 'invalid-input');
     }
     checkCallerRate(caller.uid, 'subscribeExternalCalendar', SUBSCRIBE_MAX_PER_HOUR, 3_600_000);
 
@@ -180,24 +213,12 @@ export const subscribeExternalCalendar = onSecureCall('subscribeExternalCalendar
       throw new HttpsError('invalid-argument', 'timeout');
     }
 
-    const cal = new CalendarModel(caller.tenantId);
-    const doc: Record<string, unknown> = {
-      ...cal,
-      tenants: [caller.tenantId],
-      isArchived: false,
-      name: input.name,
-      title: input.name,
-      index: addIndexElement('', 'n', input.name),
-      // a tenant calendar belongs to the tenant's own org, like every existing one (`org.<tenantId>`)
-      owner: groupKey ? `group.${groupKey}` : `org.${caller.tenantId}`,
-      isPublic: input.isPublic,
-      sourceUrl: url,
-    };
-    delete doc['okey'];
+    const { calendar, source } = buildSubscribedCalendar(input, url, caller.tenantId, groupKey);
     await db.runTransaction(async (tx) => {
       // re-counted inside the transaction: two parallel subscribes cannot both take the 20th place
       if (await countSubscriptions(db, caller.tenantId, tx) >= MAX_SUBSCRIPTIONS_PER_TENANT) throw new HttpsError('resource-exhausted', 'too-many-subscriptions');
-      tx.create(calendarRef, doc);
+      tx.create(calendarRef, calendar);
+      tx.create(db.collection(CALENDAR_SOURCES_COLLECTION).doc(calendarRef.id), source);
     });
 
     // the one write path of the sync, fed with the feed already loaded (no second fetch)
@@ -207,6 +228,8 @@ export const subscribeExternalCalendar = onSecureCall('subscribeExternalCalendar
       parse: async () => parsed,
     });
     logger.info('subscribeExternalCalendar', { tenant: caller.tenantId, calendarKey: calendarRef.id, host, written: result.written, skipped: result.skipped, error: result.error ?? '' });
+    // the first write failed (M1): the calendar stays and the nightly run retries it
+    if (result.error) throw new HttpsError('internal', result.error);
     return { calendarKey: calendarRef.id, written: result.written, skipped: result.skipped };
   },
 );
@@ -242,10 +265,11 @@ export const unsubscribeExternalCalendar = onSecureCall('unsubscribeExternalCale
     const cal = await loadManagedCalendar(db, caller, calendarKey);
 
     // the calendar first, so the nightly run stops picking it up; then its imported events (deleting-models)
-    if (!cal.isArchived) {
-      const patch = getDeletePatch(cal.tenants, caller.tenantId);
-      if (Object.keys(patch).length > 0) await db.collection(CalendarCollection).doc(calendarKey).update(patch);
-    }
+    // the source doc (server-only, no user data) goes once the calendar is archived — not on a detach, where
+    // another tenant keeps the subscription
+    const patch = cal.isArchived ? { isArchived: true as const } : getDeletePatch(cal.tenants, caller.tenantId);
+    if (!cal.isArchived && Object.keys(patch).length > 0) await db.collection(CalendarCollection).doc(calendarKey).update(patch);
+    if ('isArchived' in patch) await db.collection(CALENDAR_SOURCES_COLLECTION).doc(calendarKey).delete();
     const snap = await db.collection(CalEventCollection).where('calendars', 'array-contains', calendarKey)
       .select('externalUid', 'isArchived', 'tenants').get();
     const patches = snap.docs
