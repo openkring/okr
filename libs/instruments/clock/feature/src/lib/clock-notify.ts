@@ -31,21 +31,26 @@ function pluginWeekday(iso: number): number {
 export class ClockNotifications {
   public readonly available = Capacitor.isNativePlatform();
   private readonly android = Capacitor.getPlatform() === 'android';
-  private plugin?: Promise<LocalNotificationsPlugin>;
+  private module?: Promise<typeof import('@capacitor/local-notifications')>;
   private channelReady = false;
   /** The channel's name in Android's settings; the store sets it from its i18n. */
   public channelName = 'Wecker';
 
-  private load(): Promise<LocalNotificationsPlugin> {
-    this.plugin ??= import('@capacitor/local-notifications').then((m) => m.LocalNotifications);
-    return this.plugin;
+  /**
+   * Resolves to the module, never to `LocalNotifications` itself: a Capacitor plugin is a proxy that answers
+   * every property, so a promise resolved with it calls its `then()` — a native method that does not exist —
+   * and stays pending forever (KRING-X).
+   */
+  private load(): Promise<typeof import('@capacitor/local-notifications')> {
+    this.module ??= import('@capacitor/local-notifications');
+    return this.module;
   }
 
   /** Reads the permission; with `request`, asks once if the member has not decided yet. */
   public async permission(request: boolean): Promise<NotifyPermission> {
     if (!this.available) return 'unavailable';
     try {
-      const ln = await this.load();
+      const { LocalNotifications: ln } = await this.load();
       let state = (await ln.checkPermissions()).display;
       if (request && state !== 'granted' && state !== 'denied') state = (await ln.requestPermissions()).display;
       return state === 'granted' ? 'granted' : 'denied';
@@ -59,7 +64,7 @@ export class ClockNotifications {
   public async exactAllowed(): Promise<boolean> {
     if (!this.available || !this.android) return true;
     try {
-      return (await (await this.load()).checkExactNotificationSetting()).exact_alarm === 'granted';
+      return (await (await this.load()).LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
     } catch {
       return true;   // older Android: no such setting
     }
@@ -68,7 +73,7 @@ export class ClockNotifications {
   public async openExactSettings(): Promise<void> {
     if (!this.available || !this.android) return;
     try {
-      await (await this.load()).changeExactNotificationSetting();
+      await (await this.load()).LocalNotifications.changeExactNotificationSetting();
     } catch (e) {
       console.warn('ClockNotifications.openExactSettings', e);
     }
@@ -78,7 +83,7 @@ export class ClockNotifications {
   public async syncAlarms(alarms: AlarmEntry[], text: (alarm: AlarmEntry) => NotifyText, now: number): Promise<void> {
     if (!this.available) return;
     try {
-      const ln = await this.load();
+      const { LocalNotifications: ln } = await this.load();
       if ((await ln.checkPermissions()).display !== 'granted') return;
       await this.ensureChannel(ln);
       const pending = (await ln.getPending()).notifications.filter((n) => n.id >= FIRST_ALARM_NOTIFICATION_ID);
@@ -110,7 +115,7 @@ export class ClockNotifications {
   public async scheduleTimer(endsAt: number, text: NotifyText): Promise<void> {
     if (!this.available) return;
     try {
-      const ln = await this.load();
+      const { LocalNotifications: ln } = await this.load();
       if ((await ln.checkPermissions()).display !== 'granted') return;
       await this.ensureChannel(ln);
       await ln.cancel({ notifications: [{ id: TIMER_NOTIFICATION_ID }] });
@@ -127,7 +132,7 @@ export class ClockNotifications {
   public async cancelTimer(): Promise<void> {
     if (!this.available) return;
     try {
-      const ln = await this.load();
+      const { LocalNotifications: ln } = await this.load();
       await ln.cancel({ notifications: [{ id: TIMER_NOTIFICATION_ID }] });
       await ln.removeDeliveredNotifications({ notifications: [{ id: TIMER_NOTIFICATION_ID, title: '', body: '' }] });
     } catch (e) {
@@ -139,7 +144,7 @@ export class ClockNotifications {
   public async onAlarmInForeground(handler: (alarmId: number) => void): Promise<() => void> {
     if (!this.available) return () => undefined;
     try {
-      const handle = await (await this.load()).addListener('localNotificationReceived', (n) => {
+      const handle = await (await this.load()).LocalNotifications.addListener('localNotificationReceived', (n) => {
         const extra = n.extra as { kind?: string; alarmId?: number } | undefined;
         if (extra?.kind === 'alarm' && typeof extra.alarmId === 'number') handler(extra.alarmId);
       });
