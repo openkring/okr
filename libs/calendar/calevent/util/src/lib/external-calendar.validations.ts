@@ -22,6 +22,14 @@ export const EXTERNAL_CALENDAR_URL_MAX = 2048;
 export const EXTERNAL_URL_SCHEME_ERROR = '@calendar/calevent/feature.external.validation.urlScheme';
 
 /**
+ * The visibility a subscription starts with (spec 1.240 §3.2): a tenant calendar is for the whole tenant, a group
+ * calendar for the group only until the user opens it up.
+ */
+export function defaultIsPublic(owner: string): boolean {
+  return owner === 'tenant';
+}
+
+/**
  * Client pre-check of the feed address: `https://` or `webcal://` (the server's `normalizeFeedUrl` turns
  * webcal into https and does the real checks — host, private addresses, size).
  */

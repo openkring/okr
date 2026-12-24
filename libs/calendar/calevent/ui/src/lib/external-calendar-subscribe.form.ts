@@ -6,7 +6,7 @@ import { Checkbox, CheckboxI18n, ErrorNote, StringSelect, StringSelectI18n, Text
 import { coerceBoolean } from '@okr/shared-util-core';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import {
-  CALENDAR_NAME_MAX, EXTERNAL_CALENDAR_URL_MAX, externalCalendarSuite,
+  CALENDAR_NAME_MAX, defaultIsPublic, EXTERNAL_CALENDAR_URL_MAX, externalCalendarSuite,
   type ExternalCalendarI18n, type ExternalCalendarOwner, type ExternalCalendarSubscribeData,
 } from '@okr/calendar-calevent-util';
 
@@ -45,17 +45,20 @@ import {
                   <okr-error-note [errors]="nameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
-                  <okr-string-select [i18n]="ownerI18n()" [selectedString]="owner()" (selectedStringChange)="onFieldChange('owner', $event)"
+                  <okr-string-select [i18n]="ownerI18n()" [selectedString]="owner()" (selectedStringChange)="onOwnerChange($event)"
                     [stringList]="ownerKeys()" [labels]="ownerLabels()" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="ownerErrors()" />
                 </ion-col>
               </ion-row>
+              <!-- a tenant calendar is for the whole tenant anyway: the choice only exists for a group calendar -->
+              @if (isGroupOwner()) {
               <ion-row>
                 <ion-col size="12">
                   <okr-checkbox [i18n]="isPublicI18n()" [checked]="isPublic()" (checkedChange)="onFieldChange('isPublic', $event)"
                     [toggle]="true" [showHelper]="true" [readOnly]="isReadOnly()" />
                 </ion-col>
               </ion-row>
+              }
             </ion-grid>
           </ion-card-content>
         </ion-card>
@@ -91,7 +94,8 @@ export class ExternalCalendarSubscribeForm {
   protected readonly url = computed(() => this.formData()?.url ?? '');
   protected readonly name = computed(() => this.formData()?.name ?? '');
   protected readonly owner = computed(() => this.formData()?.owner ?? '');
-  protected readonly isPublic = computed(() => this.formData()?.isPublic ?? true);
+  protected readonly isPublic = computed(() => this.formData()?.isPublic ?? false);
+  protected readonly isGroupOwner = computed(() => this.owner().startsWith('group.'));
   protected readonly ownerKeys = computed(() => this.owners().map((o) => o.key));
   protected readonly ownerLabels = computed(() => this.owners().map((o) => o.label));
 
@@ -111,6 +115,12 @@ export class ExternalCalendarSubscribeForm {
   protected readonly isPublicI18n = computed(() => ({
     name: 'isPublic', label: this.i18n().isPublic_label(), helper: this.i18n().isPublic_helper(),
   } as CheckboxI18n));
+
+  /** A new owner starts from its default visibility: tenant-wide for the tenant, the group only for a group. */
+  protected onOwnerChange(owner: string): void {
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, owner, isPublic: defaultIsPublic(owner) }));
+  }
 
   protected onFieldChange(fieldName: keyof ExternalCalendarSubscribeData, fieldValue: string | boolean): void {
     this.dirty.emit(true);

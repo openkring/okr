@@ -6,7 +6,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-
 import { dismissOverlay, showToast } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import {
-  EXTERNAL_CALENDAR_ERROR_KEYS, EXTERNAL_CALENDAR_I18N_KEYS, externalCalendarErrorCode,
+  defaultIsPublic, EXTERNAL_CALENDAR_ERROR_KEYS, EXTERNAL_CALENDAR_I18N_KEYS, externalCalendarErrorCode, isSubscribedWithoutEvents,
   type ExternalCalendarI18n, type ExternalCalendarOwner, type ExternalCalendarSubscribeData,
 } from '@okr/calendar-calevent-util';
 import { ExternalCalendarService } from '@okr/calendar-calevent-data-access';
@@ -72,6 +72,12 @@ export class ExternalCalendarSubscribeModal {
       await showToast(this.toastController, fill(this.i18n.subscribed(), { count: result.written }));
       await dismissOverlay(this.modalController, { calendarKey: result.calendarKey }, 'confirm');
     } catch (err) {
+      // the calendar exists already (the nightly run loads it): close, a second save would make a duplicate
+      if (isSubscribedWithoutEvents(err)) {
+        await showToast(this.toastController, this.i18n.subscribed_without_events());
+        await dismissOverlay(this.modalController, null, 'cancel');
+        return;
+      }
       await showToast(this.toastController, this.errorTexts[externalCalendarErrorCode(err)]());
     } finally {
       this.isSaving.set(false);
@@ -90,7 +96,8 @@ export class ExternalCalendarSubscribeModal {
   }
 
   private initialData(): ExternalCalendarSubscribeData {
-    return { url: '', name: '', owner: this.owners()[0]?.key ?? '', isPublic: true };
+    const owner = this.owners()[0]?.key ?? '';
+    return { url: '', name: '', owner, isPublic: defaultIsPublic(owner) };
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CALENDAR_NAME_MAX, EXTERNAL_URL_SCHEME_ERROR, externalCalendarSuite, ExternalCalendarSubscribeData } from './external-calendar.validations';
+import { CALENDAR_NAME_MAX, defaultIsPublic, EXTERNAL_URL_SCHEME_ERROR, externalCalendarSuite, ExternalCalendarSubscribeData } from './external-calendar.validations';
 
 function data(overrides: Partial<ExternalCalendarSubscribeData> = {}): ExternalCalendarSubscribeData {
   return { url: 'https://example.ch/cal.ics', name: 'Regatten', owner: 'tenant', isPublic: true, ...overrides };
@@ -37,5 +37,12 @@ describe('externalCalendarSuite', () => {
 
   it('demands an owner', () => {
     expect(externalCalendarSuite(data({ owner: '' })).getErrors('owner').length).toBeGreaterThan(0);
+  });
+});
+
+describe('defaultIsPublic', () => {
+  it('is tenant-wide for the tenant and group-only for a group', () => {
+    expect(defaultIsPublic('tenant')).toBe(true);
+    expect(defaultIsPublic('group.g1')).toBe(false);
   });
 });

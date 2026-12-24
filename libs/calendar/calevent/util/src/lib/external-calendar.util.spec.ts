@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import { EXTERNAL_CALENDAR_ERROR_KEYS } from './calevent-i18n';
-import { externalCalendarErrorCode, externalCalendarErrorCodeOfKey, externalCalendarHost, externalCalendarOwners } from './external-calendar.util';
+import { externalCalendarErrorCode, externalCalendarErrorCodeOfKey, isSubscribedWithoutEvents, externalCalendarHost, externalCalendarOwners } from './external-calendar.util';
 
 describe('externalCalendarErrorCode', () => {
   it('reads the code from the HttpsError message', () => {
     expect(externalCalendarErrorCode({ code: 'functions/invalid-argument', message: 'not-a-calendar' })).toBe('not-a-calendar');
     expect(externalCalendarErrorCode({ code: 'functions/resource-exhausted', message: 'too-soon' })).toBe('too-soon');
+  });
+
+  it('reads a rate limit without a known code as too-soon', () => {
+    // the durable limiter of a refresh retried after a failed attempt
+    expect(externalCalendarErrorCode({ code: 'functions/resource-exhausted', message: 'Rate limit exceeded. Try again later.' })).toBe('too-soon');
+    // the cap keeps its own text
+    expect(externalCalendarErrorCode({ code: 'functions/resource-exhausted', message: 'too-many-subscriptions' })).toBe('too-many-subscriptions');
   });
 
   it('falls back to unknown for anything else', () => {
@@ -47,5 +54,17 @@ describe('externalCalendarOwners', () => {
 
   it('is empty for a user who may not subscribe', () => {
     expect(externalCalendarOwners(false, 'Verein', [])).toEqual([]);
+  });
+});
+
+describe('isSubscribedWithoutEvents', () => {
+  it('is true for the internal error the subscribe callable throws after creating the calendar', () => {
+    expect(isSubscribedWithoutEvents({ code: 'functions/internal', message: 'http-error' })).toBe(true);
+  });
+
+  it('is false for a crash before anything was created, and for every other error', () => {
+    expect(isSubscribedWithoutEvents({ code: 'functions/internal', message: 'INTERNAL' })).toBe(false);
+    expect(isSubscribedWithoutEvents({ code: 'functions/invalid-argument', message: 'http-error' })).toBe(false);
+    expect(isSubscribedWithoutEvents(undefined)).toBe(false);
   });
 });

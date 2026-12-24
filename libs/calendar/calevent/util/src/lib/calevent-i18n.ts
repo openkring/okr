@@ -557,6 +557,8 @@ export const EXTERNAL_CALENDAR_I18N_KEYS = {
   loading:               PFX + 'external.loading',
   // '{count} Termine übernommen'
   subscribed:            PFX + 'external.subscribed',
+  // the calendar exists, its first load failed: the nightly run fetches it again
+  subscribed_without_events: PFX + 'external.subscribedWithoutEvents',
   no_owner:              PFX + 'external.noOwner',
   // banner above the list of a subscribed calendar
   banner_title:          PFX + 'external.banner.title',

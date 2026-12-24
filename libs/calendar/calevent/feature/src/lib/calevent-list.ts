@@ -579,7 +579,9 @@ export class CalEventList implements OnInit {
    * (e.g. /calevent/all).
    */
   public readonly excludedMenuNames = computed(() => {
-    const names = this.store.isGroupCalendar() ? [] : ['calevent-schedule', 'calevent-courses'];
+    const names = this.store.isGroupCalendar() && !this.isSubscribedCalendar() ? [] : ['calevent-schedule', 'calevent-courses'];
+    // spec 1.240: no «neuer Termin» in a subscribed calendar
+    if (this.isSubscribedCalendar()) names.push('calevent-add');
     // the maintenance rows are admin-only; a group admin (forceVisible) must not see them
     return this.hasRole('admin') ? names : [...names, 'maint-divider', 'calevent-check-duplicates'];
   });
@@ -1125,6 +1127,7 @@ export class CalEventList implements OnInit {
     if (!selectedMethod) return; // dismissed without choosing an item (backdrop/escape) — not an error
     switch(selectedMethod) {
       case 'add': {
+        if (this.isSubscribedCalendar()) break;   // the row is excluded too (excludedMenuNames)
         const isGrid = !this.isListView();
         const viewType = this.currentViewType();
         const created = await this.store.add(!this.canChange(), undefined, undefined, isGrid);
@@ -1151,7 +1154,7 @@ export class CalEventList implements OnInit {
       }
       case 'subscribeExternal': await this.subscribeExternalCalendar(); break;
       case 'schedule':
-        if (this.store.schedule()) await this.openSchedulePoll('');   // schedule() = the group-calendar guard
+        if (this.store.schedule() && !this.isSubscribedCalendar()) await this.openSchedulePoll('');   // schedule() = the group-calendar guard
         break;
       case 'courses': await this.openCourses(); break;   // the entry is hidden for every other calendar
       case 'checkDuplicates': await this.store.checkDuplicates(); break;
@@ -1191,7 +1194,7 @@ export class CalEventList implements OnInit {
   private addActionSheetButtons(actionSheetOptions: ActionSheetOptions, calevent: CalEventModel, work?: RecordWorkContext, invitations: InvitationModel[] = []): void {
     // spec 1.240: an imported event is read-only — its own short sheet, nothing that writes or signs up
     if (isExternalCalevent(calevent)) {
-      this.addExternalActionSheetButtons(actionSheetOptions, calevent);
+      this.addExternalActionSheetButtons(actionSheetOptions);
       return;
     }
     // attendance actions (subscribe/unsubscribe) make no sense for past or cancelled events, nor
@@ -1314,15 +1317,13 @@ export class CalEventList implements OnInit {
 
   /**
    * The sheet of an event imported from a subscribed calendar (spec 1.240 §3.3): view, add to the own calendar (ICS)
-   * and copy. No edit, delete, cancel, lock, sign-up, invitation, series, poll, work, organiser, chat or link action.
-   * The copy is a new, editable event of its own (`resetExternalOrigin`), offered to whoever may create one here.
+   * and «Link kopieren» (it opens the read-only view). «Bearbeiten, Kopieren, Löschen, An-/Abmelden und Einladen
+   * fehlen», and so do cancel, lock, invitation, series, poll, work, organiser and chat actions.
    */
-  private addExternalActionSheetButtons(actionSheetOptions: ActionSheetOptions, calevent: CalEventModel): void {
+  private addExternalActionSheetButtons(actionSheetOptions: ActionSheetOptions): void {
     actionSheetOptions.buttons.push(createActionSheetButton('calevent.view', this.store.i18n.view(), this.imgixBaseUrl, 'eye-on'));
     actionSheetOptions.buttons.push(createActionSheetButton('calevent.downloadIcs', this.store.i18n.download_ics(), this.imgixBaseUrl, 'calendar-number'));
-    if (this.canChange({ ...calevent, externalUid: '' })) {
-      actionSheetOptions.buttons.push(createActionSheetButton('calevent.copy', this.store.i18n.copy(), this.imgixBaseUrl, 'copy'));
-    }
+    actionSheetOptions.buttons.push(createActionSheetButton('calevent.copyLink', this.store.i18n.copy_link(), this.imgixBaseUrl, 'link'));
     actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
   }
 
@@ -1867,8 +1868,8 @@ export class CalEventList implements OnInit {
 
   /** A new series of the course, as the course table's «Serie hinzufügen» asks for it. */
   private async addCourseSeries(course: CourseModel | undefined): Promise<void> {
-    // a key that names no course of this group (stale link, other group): nothing to add to
-    if (!course) return;
+    // a key that names no course of this group (stale link, other group): nothing to add to; nor to a subscribed calendar
+    if (!course || this.isSubscribedCalendar()) return;
     if (course.isLocked) {
       await confirm(this.alertController, this.store.i18n.courses_locked_add(), this.store.i18n.ok(), '');
       return;
@@ -1898,6 +1899,9 @@ export class CalEventList implements OnInit {
    * @returns 
    */
   public canChange(calevent?: CalEventModel): boolean {
+    // spec 1.240 (Ruling 22): a subscribed calendar mirrors its feed — nobody creates events in it. This one gate hides
+    // quick entry and FullCalendar's select, stops onDateSelect and the drag of an event (both ask without an event).
+    if (!calevent && this.isSubscribedCalendar()) return false;
     // 0) personal calendar: any registered user may create an event there. Per-event rights still
     //    come from step 3 (responsiblePersons), so an invitee stays read-only on someone else's event.
     if (this.isPersonalCalendar() && !calevent) return true;
@@ -1950,6 +1954,7 @@ export class CalEventList implements OnInit {
     const cal = this.store.calendar();
     return cal && isExternalCalendar(cal) ? cal : undefined;
   });
+  private readonly isSubscribedCalendar = computed(() => !!this.externalCalendar());
   /** A refresh or unsubscribe callable is running. */
   protected readonly externalBusy = signal(false);
   private readonly externalErrorTexts = this.store.i18nService.translateAll(EXTERNAL_CALENDAR_ERROR_KEYS);
