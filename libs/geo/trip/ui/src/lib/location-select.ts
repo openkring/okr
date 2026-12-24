@@ -6,15 +6,6 @@ import { ensureNativeMapTransparency, isBrowser } from '@okr/shared-util-angular
 import { LocationModel } from '@okr/shared-models';
 import { TripI18n } from '@okr/trip-util';
 
-let GoogleMap: any;
-let MapType: any;
-if (typeof window !== 'undefined') {
-  import('@capacitor/google-maps').then(m => {
-    GoogleMap = m.GoogleMap;
-    MapType = m.MapType;
-  });
-}
-
 @Component({
   selector: 'okr-location-select',
   standalone: true,
@@ -97,7 +88,9 @@ export class LocationSelect implements OnDestroy {
   }
 
   private async loadMap(): Promise<void> {
-    if (!isBrowser(this.platformId) || !GoogleMap) return;
+    if (!isBrowser(this.platformId)) return;
+    // awaited here: the plugin chunk can arrive after the map view was opened (SCS-RN)
+    const { GoogleMap, MapType } = await import('@capacitor/google-maps');
     const mapEl = document.getElementById('location-select-map');
     if (!mapEl) return;
 

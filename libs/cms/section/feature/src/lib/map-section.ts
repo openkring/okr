@@ -15,12 +15,6 @@ import { ensureNativeMapTransparency, isBrowser, whenIonPageEntered } from '@okr
 import { FirestoreService } from '@okr/shared-data-access';
 import { OptionalCardHeader } from '@okr/shared-ui';
 
-// Dynamic imports for Capacitor plugins to avoid SSR issues
-let Geolocation: any;
-let GoogleMap: any;
-let MapType: any;
-let Capacitor: any;
-
 // Type alias for Position from @capacitor/geolocation
 type CapacitorPosition = {
   timestamp: number;
@@ -34,19 +28,6 @@ type CapacitorPosition = {
     heading: number | null;
   };
 };
-
-if (typeof window !== 'undefined') {
-  import('@capacitor/geolocation').then(module => {
-    Geolocation = module.Geolocation;
-  });
-  import('@capacitor/google-maps').then(module => {
-    GoogleMap = module.GoogleMap;
-    MapType = module.MapType;
-  });
-  import('@capacitor/core').then(module => {
-    Capacitor = module.Capacitor;
-  });
-}
 
 @Component({
   selector: 'okr-map-section',
@@ -121,7 +102,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
   private markerIds: string[] = [];
   private pinRun = 0;
 
-  private map: any; // GoogleMap instance - using any to avoid type issues with dynamic imports
+  private map: any; // GoogleMap instance - using any to avoid type issues with the dynamic import
   private resizeObserver: ResizeObserver | undefined;
   /** Set on destroy: a map whose create() resolves afterwards must be torn down, not used. */
   private destroyed = false;
@@ -216,6 +197,9 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
     const mapRef = document.getElementById(this.mapId);
     if (!mapRef) die('MapSectionComponent.loadMap: Map element not found');
 
+    // awaited here: the plugin chunk can arrive after the component on a slow connection (SCS-RN)
+    const { GoogleMap, MapType } = await import('@capacitor/google-maps');
+
     // create() on a page that is still entering ends in an unhandled "Map not found for provided id." (KRING-R)
     await whenIonPageEntered(mapRef);
     if (this.destroyed) return;
@@ -242,8 +226,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
         apiKey: googleMapsKey(this.appStore.env.services),
         config: {
           center: { lat: centerLatitude, lng: centerLongitude },
-          zoom,
-          mapType: MapType.Satellite
+          zoom
         }
       });
       if (this.destroyed) {
@@ -301,7 +284,9 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
    * @returns the current position of the user the default position
    */
   private async getCurrentPosition(): Promise<CapacitorPosition> {
+    const { Capacitor } = await import('@capacitor/core');
     if (Capacitor.isNativePlatform()) {
+      const { Geolocation } = await import('@capacitor/geolocation');
       const permissionStatus = await Geolocation.requestPermissions();
       if (permissionStatus.location !== 'granted') {
         throw new Error('Location permission denied');
