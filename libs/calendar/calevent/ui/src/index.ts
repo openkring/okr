@@ -6,3 +6,6 @@ export * from './lib/regression-selection.modal';
 export * from './lib/organiser-contact.modal';
 export * from './lib/calendar-sync.modal';
 export * from './lib/online-meeting-button';
+export * from './lib/external-calendar-subscribe.form';
+export * from './lib/external-calendar-subscribe.modal';
+export * from './lib/external-calendar-banner';

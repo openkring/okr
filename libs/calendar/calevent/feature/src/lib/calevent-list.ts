@@ -11,16 +11,16 @@ import { AvatarInfo, CalendarSmallScreenView, CalEventModel, CourseModel, Invita
 import { ModelSelectService } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
-import { AppNavigationService, confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, lazyService, navigateByUrl, okrPrompt, QuickEntryService, resourceParams } from '@okr/shared-util-angular';
-import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, formatPattern, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, prettyFormatDate, warn, isChatBlockedError, contextMenuId, isExternalCalevent } from '@okr/shared-util-core';
+import { AppNavigationService, confirm, createActionSheetButton, showToast, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, lazyService, navigateByUrl, okrPrompt, QuickEntryService, resourceParams } from '@okr/shared-util-angular';
+import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, formatPattern, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, prettyFormatDate, warn, isChatBlockedError, contextMenuId, isExternalCalevent, isExternalCalendar } from '@okr/shared-util-core';
 
 import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resetExternalOrigin, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, legacyYearToOpen, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage } from '@okr/calendar-calevent-util';
-import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
-import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resetExternalOrigin, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, legacyYearToOpen, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage, EXTERNAL_CALENDAR_ERROR_KEYS, externalCalendarErrorCode, externalCalendarOwners } from '@okr/calendar-calevent-util';
+import { ExternalCalendarBanner, OrganiserContactModal, showCalendarSync, showExternalCalendarSubscribe } from '@okr/calendar-calevent-ui';
+import { CalendarFeedService, ExternalCalendarService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
 import { browseUrl } from '@okr/subject-address-util';
 import { CalEventStore, RecordWorkContext } from './calevent.store';
@@ -51,7 +51,7 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
     standalone: true,
     imports: [
       CalEventDurationPipe, SvgIconPipe,
-      Spinner, EmptyList, AvatarDisplay, Menu, ListFilter,
+      Spinner, EmptyList, AvatarDisplay, Menu, ListFilter, ExternalCalendarBanner,
       IonHeader, IonToolbar, IonButtons, IonBadge, IonChip, IonButton, IonTitle, IonMenuButton, IonIcon, IonTextarea,
       IonGrid, IonRow, IonCol, IonLabel, IonContent, IonItem, IonList, IonPopover,
       IonInfiniteScroll, IonInfiniteScrollContent, IonModal, IonDatetime, IonProgressBar
@@ -294,6 +294,11 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
 
   <!-- list data -->
   <ion-content #content>
+    <!-- spec 1.240 §3.3: a subscribed calendar shows where its events come from; refresh / unsubscribe for its managers -->
+    @if(externalCalendar(); as cal) {
+      <okr-external-calendar-banner [calendar]="cal" [i18n]="store.externalI18n" [canManage]="canManageExternalCalendar()"
+        [busy]="externalBusy()" (refresh)="refreshExternalCalendar(cal.okey)" (unsubscribe)="unsubscribeExternalCalendar(cal.okey)" />
+    }
     <!-- «Kurse» (spec 1.132): visible to everybody who sees a group calendar whose group has courses. Lives in the
          body, not in the toolbar, because the group view suppresses the toolbar of this list. -->
     @if(courseEntryVisible()) {
@@ -393,6 +398,7 @@ export class CalEventList implements OnInit {
   private readonly modalController = inject(ModalController);
   private readonly quickEntryService = inject(QuickEntryService);
   private readonly calendarFeedService = inject(CalendarFeedService);
+  private readonly externalCalendarService = inject(ExternalCalendarService);
   private readonly modelSelectService = inject(ModelSelectService);
   private selectedQuickEntryPerson = signal<PersonModel | null>(null);
   private selectedQuickEntryLocation = signal<AvatarInfo | null>(null);
@@ -1143,6 +1149,7 @@ export class CalEventList implements OnInit {
         });
         break;
       }
+      case 'subscribeExternal': await this.subscribeExternalCalendar(); break;
       case 'schedule':
         if (this.store.schedule()) await this.openSchedulePoll('');   // schedule() = the group-calendar guard
         break;
@@ -1168,8 +1175,9 @@ export class CalEventList implements OnInit {
     // read goes on in the background so the next sheet has it.
     // The event's invitations (lock / unlock) are read per sheet too, for organisers only, under the same limit.
     const timeout = new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), RECORD_WORK_WAIT_MS));
+    const isExternal = isExternalCalevent(calEvent);
     const [work, invitations] = await Promise.all([
-      Promise.race([this.store.recordWorkContext(calEvent), timeout]),
+      isExternal ? undefined : Promise.race([this.store.recordWorkContext(calEvent), timeout]),
       this.canChange(calEvent) ? Promise.race([this.store.loadInvitationsOf(calEvent), timeout]) : undefined,
     ]);
     this.addActionSheetButtons(actionSheetOptions, calEvent, work, invitations);
@@ -1181,6 +1189,11 @@ export class CalEventList implements OnInit {
    * @param calEvent 
    */
   private addActionSheetButtons(actionSheetOptions: ActionSheetOptions, calevent: CalEventModel, work?: RecordWorkContext, invitations: InvitationModel[] = []): void {
+    // spec 1.240: an imported event is read-only — its own short sheet, nothing that writes or signs up
+    if (isExternalCalevent(calevent)) {
+      this.addExternalActionSheetButtons(actionSheetOptions, calevent);
+      return;
+    }
     // attendance actions (subscribe/unsubscribe) make no sense for past or cancelled events, nor
     // while the event itself is locked
     const showAttendance = !isAttendanceClosed(calevent);
@@ -1297,6 +1310,20 @@ export class CalEventList implements OnInit {
     if (actionSheetOptions.buttons.length === 1) { // only cancel button
       actionSheetOptions.buttons = [];
     }
+  }
+
+  /**
+   * The sheet of an event imported from a subscribed calendar (spec 1.240 §3.3): view, add to the own calendar (ICS)
+   * and copy. No edit, delete, cancel, lock, sign-up, invitation, series, poll, work, organiser, chat or link action.
+   * The copy is a new, editable event of its own (`resetExternalOrigin`), offered to whoever may create one here.
+   */
+  private addExternalActionSheetButtons(actionSheetOptions: ActionSheetOptions, calevent: CalEventModel): void {
+    actionSheetOptions.buttons.push(createActionSheetButton('calevent.view', this.store.i18n.view(), this.imgixBaseUrl, 'eye-on'));
+    actionSheetOptions.buttons.push(createActionSheetButton('calevent.downloadIcs', this.store.i18n.download_ics(), this.imgixBaseUrl, 'calendar-number'));
+    if (this.canChange({ ...calevent, externalUid: '' })) {
+      actionSheetOptions.buttons.push(createActionSheetButton('calevent.copy', this.store.i18n.copy(), this.imgixBaseUrl, 'copy'));
+    }
+    actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
   }
 
   /**
@@ -1713,7 +1740,8 @@ export class CalEventList implements OnInit {
     const eventKey = arg.event.extendedProps?.eventKey as string;
     if (!eventKey) { arg.revert(); return; }
     const calevent = this.filteredCalEvents().find(e => e.okey === eventKey);
-    if (!calevent) { arg.revert(); return; }
+    // per event too: an imported event (spec 1.240) or one of another organiser must not move
+    if (!calevent || !this.canChange(calevent)) { arg.revert(); return; }
     const start = arg.event.start as Date;
     const newStartDate = formatPattern(start, DateFormat.StoreDate);
     const updated: CalEventModel = { ...calevent, startDate: newStartDate, endDate: shiftCaleventEndDate(calevent, newStartDate), startTime: formatPattern(start, 'HH:mm') };
@@ -1907,9 +1935,82 @@ export class CalEventList implements OnInit {
    * and group-admin do not automatically get it.
    */
   private canLockCalevent(calevent: CalEventModel): boolean {
+    // an imported event is written only by the sync (spec 1.240): nothing to lock
+    if (isExternalCalevent(calevent)) return false;
     if (this.hasRole('eventAdmin')) return true;
     const personKey = this.currentUser()?.personKey;
     if (!personKey) return false;
     return calevent.responsiblePersons?.some(p => p.key === personKey) ?? false;
+  }
+
+  /* ---------------------------------------------------------------------------------- external calendar (spec 1.240) */
+
+  /** The subscribed calendar this list shows, if it is one. */
+  protected readonly externalCalendar = computed(() => {
+    const cal = this.store.calendar();
+    return cal && isExternalCalendar(cal) ? cal : undefined;
+  });
+  /** A refresh or unsubscribe callable is running. */
+  protected readonly externalBusy = signal(false);
+  private readonly externalErrorTexts = this.store.i18nService.translateAll(EXTERNAL_CALENDAR_ERROR_KEYS);
+
+  /**
+   * Mirrors the server's `mayManageExternalCalendar` (E6): admin / privileged for every subscribed calendar, the
+   * group's admin for a group-owned one.
+   */
+  protected readonly canManageExternalCalendar = computed(() => {
+    if (this.hasRole('admin') || this.hasRole('privileged')) return true;
+    const owner = this.externalCalendar()?.owner ?? '';
+    const personKey = this.currentUser()?.personKey;
+    return owner.startsWith('group.') && isAdminMember(this.store.appStore.getGroup(owner.substring(6)), personKey);
+  });
+
+  /**
+   * «Externen Kalender abonnieren»: the tenant for admin / privileged, plus every group the user administers. Without
+   * any owner the modal does not open — the callable would refuse every choice.
+   */
+  private async subscribeExternalCalendar(): Promise<void> {
+    const personKey = this.currentUser()?.personKey;
+    const adminGroups = personKey
+      ? this.store.appStore.allGroups().filter(g => isAdminMember(g, personKey)).map(g => ({ key: g.okey, name: g.name }))
+      : [];
+    const owners = externalCalendarOwners(this.hasRole('admin') || this.hasRole('privileged'), this.store.externalI18n.owner_tenant(), adminGroups);
+    if (owners.length === 0) {
+      await showToast(this.store.toastController, this.store.externalI18n.no_owner());
+      return;
+    }
+    const result = await showExternalCalendarSubscribe(this.modalController, { owners });
+    if (result) await navigateByUrl(this.router, `/calevent/${result.calendarKey}/c-calevents`);
+  }
+
+  /** «Jetzt aktualisieren»: only through the callable, never a client write of the calendar. */
+  protected async refreshExternalCalendar(calendarKey: string): Promise<void> {
+    if (this.externalBusy()) return;
+    this.externalBusy.set(true);
+    try {
+      const result = await this.externalCalendarService.refresh(calendarKey);
+      await showToast(this.store.toastController, fill(this.store.externalI18n.refresh_done(), { count: result.written }));
+    } catch (err) {
+      await showToast(this.store.toastController, this.externalErrorTexts[externalCalendarErrorCode(err)]());
+    } finally {
+      this.externalBusy.set(false);
+    }
+  }
+
+  /** «Abo beenden»: the callable archives the calendar and its imported events; the list then moves to all calendars. */
+  protected async unsubscribeExternalCalendar(calendarKey: string): Promise<void> {
+    if (this.externalBusy()) return;
+    const i18n = this.store.externalI18n;
+    if (!await confirm(this.alertController, i18n.unsubscribe_confirm(), i18n.unsubscribe(), this.store.i18n.cancel(), true)) return;
+    this.externalBusy.set(true);
+    try {
+      await this.externalCalendarService.unsubscribe(calendarKey);
+      await showToast(this.store.toastController, i18n.unsubscribe_done());
+      await navigateByUrl(this.router, '/calevent/all/c-calevents');
+    } catch (err) {
+      await showToast(this.store.toastController, this.externalErrorTexts[externalCalendarErrorCode(err)]());
+    } finally {
+      this.externalBusy.set(false);
+    }
   }
 }

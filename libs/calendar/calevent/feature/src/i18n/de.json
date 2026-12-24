@@ -803,5 +803,69 @@
       "unreachable": "{name} hat in dieser App kein Konto und konnte nicht benachrichtigt werden.",
       "error": "Die Nachricht konnte nicht gesendet werden."
     }
+  },
+  "external": {
+    "title": "Externen Kalender abonnieren",
+    "url": {
+      "label": "Adresse des Kalenders",
+      "placeholder": "https://… oder webcal://…",
+      "helper": "Die Abo-Adresse findest du in deinem Kalenderprogramm, meist unter «Teilen» oder «Kalender abonnieren»."
+    },
+    "privacyHint": "Die Adresse wird nur zum Abrufen verwendet und ist für Mitglieder nicht sichtbar. Titel, Ort und Beschreibung der Termine werden so übernommen, wie sie im Kalender stehen – achte darauf, dass dort keine Namen stehen, die nicht in die App gehören.",
+    "name": {
+      "label": "Name",
+      "placeholder": "Name des Kalenders",
+      "helper": "Unter diesem Namen erscheint der Kalender in der App."
+    },
+    "owner": {
+      "label": "Gehört zu",
+      "helper": "Wer den Kalender verwalten darf.",
+      "tenant": "Ganze Organisation"
+    },
+    "isPublic": {
+      "label": "Öffentlich",
+      "helper": "Für alle sichtbar, nicht nur für die Gruppe."
+    },
+    "save": "Abonnieren",
+    "cancel": "Zurücksetzen",
+    "loading": "Der Kalender wird geladen …",
+    "subscribed": "{count} Termine übernommen",
+    "noOwner": "Einen externen Kalender können nur Admins oder die Admins einer Gruppe abonnieren.",
+    "banner": {
+      "title": "Abonnierter Kalender",
+      "source": "Quelle: {host}",
+      "synced": "Zuletzt abgerufen: {date}",
+      "never": "Noch nicht abgerufen",
+      "ok": "Die Termine sind auf dem neuesten Stand.",
+      "error": "Der letzte Abruf hat nicht geklappt."
+    },
+    "refresh": {
+      "label": "Jetzt aktualisieren",
+      "done": "{count} Termine aktualisiert"
+    },
+    "unsubscribe": {
+      "label": "Abo beenden",
+      "confirm": "Das Abo endet, und der Kalender wird mit allen übernommenen Terminen archiviert. Möchtest du das?",
+      "done": "Das Abo ist beendet."
+    },
+    "from": "Aus externem Kalender {name}",
+    "validation": {
+      "urlScheme": "Die Adresse muss mit https:// oder webcal:// beginnen."
+    },
+    "error": {
+      "invalid-url": "Diese Adresse ist ungültig. Sie muss mit https:// oder webcal:// beginnen.",
+      "blocked-address": "Diese Adresse kann nicht abgerufen werden.",
+      "too-large": "Dieser Kalender ist zu gross, um ihn zu übernehmen.",
+      "timeout": "Der Kalender hat zu lange nicht geantwortet. Versuche es später noch einmal.",
+      "not-a-calendar": "Unter dieser Adresse wurde kein Kalender gefunden.",
+      "http-error": "Der Kalender konnte nicht abgerufen werden. Prüfe die Adresse oder versuche es später noch einmal.",
+      "invalid-input": "Bitte prüfe deine Angaben.",
+      "not-external": "Dieser Kalender ist kein abonnierter Kalender.",
+      "too-soon": "Der Kalender wurde eben erst aktualisiert. Versuche es in ein paar Minuten noch einmal.",
+      "too-many-subscriptions": "Es sind schon zu viele externe Kalender abonniert. Beende zuerst ein anderes Abo.",
+      "not-allowed": "Das darfst du leider nicht.",
+      "not-found": "Diesen Kalender gibt es nicht mehr.",
+      "unknown": "Das hat leider nicht geklappt. Versuche es später noch einmal."
+    }
   }
 }

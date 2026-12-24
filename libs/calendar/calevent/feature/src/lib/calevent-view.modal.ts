@@ -6,7 +6,7 @@ import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonIcon, IonIte
 import { CalEventModel, CalEventModelName, CategoryListModel, LocationModel } from '@okr/shared-models';
 import { Header } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { addTime, convertDateFormatToString, DateFormat, getTodayStr, getEventLocationKey, getEventLocationName, getWeekdayI18nKey, getSafeLinkUrl, hasRole, getCaleventLastDay } from '@okr/shared-util-core';
+import { addTime, convertDateFormatToString, DateFormat, getTodayStr, getEventLocationKey, getEventLocationName, getWeekdayI18nKey, getSafeLinkUrl, hasRole, getCaleventLastDay, fill, isExternalCalevent } from '@okr/shared-util-core';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -14,7 +14,7 @@ import { DocumentsAccordion } from '@okr/content-document-feature';
 import { CommentsAccordion } from '@okr/comment-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 
-import { CALEVENT_I18N_KEYS, CaleventI18n, getOfferedOnlineMeetingWindow, isTripCalevent } from '@okr/calendar-calevent-util';
+import { CALEVENT_I18N_KEYS, CaleventI18n, EXTERNAL_CALENDAR_I18N_KEYS, ExternalCalendarI18n, getOfferedOnlineMeetingWindow, isTripCalevent } from '@okr/calendar-calevent-util';
 import { OnlineMeetingButton } from '@okr/calendar-calevent-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
@@ -51,11 +51,23 @@ function storeToView(d: string): string {
     .lock-banner ion-card-content { display: flex; align-items: center; gap: 10px; }
     .lock-banner ion-icon { font-size: 20px; flex: 0 0 auto; }
     .lock-title { font-weight: 600; margin: 0; }
+    .external-hint { display: flex; align-items: center; gap: 10px; color: var(--ion-color-medium-shade); }
+    .external-hint ion-icon { font-size: 20px; flex: 0 0 auto; }
+    .external-hint p { margin: 0; }
   `],
   template: `
     <okr-header [i18n]="{ title: calevent().name }" [isModal]="true" />
 
     <ion-content class="ion-padding">
+      <!-- spec 1.240 §3.3: an imported event is read-only; it says where it comes from -->
+      @if(isExternal()) {
+        <ion-card>
+          <ion-card-content class="external-hint">
+            <ion-icon src="{{ 'sync' | svgIcon }}" />
+            <p>{{ externalHint() }}</p>
+          </ion-card-content>
+        </ion-card>
+      }
       @if(calevent().isLocked) {
         <ion-card class="lock-banner">
           <ion-card-content>
@@ -169,8 +181,8 @@ function storeToView(d: string): string {
         </ion-card>
       }
 
-      <!-- Accordions -->
-      @if(calevent().okey) {
+      <!-- Accordions: an imported event has no attendees, documents or comments (spec 1.240 §3.3) -->
+      @if(calevent().okey && !isExternal()) {
         <ion-card>
           <ion-card-content class="ion-no-padding">
             <!-- the attendees accordion is the one the user came for; documents stay collapsed.
@@ -213,6 +225,12 @@ export class CalEventViewModal {
   public showGroupChat = input(false);
   /** Set by the store (`canAttendCalevent` needs its calendars and invitations): offers the first answer. */
   public canAnswer = input(false);
+  /** Set by the store for an imported event (spec 1.240): the name of its subscribed calendar. */
+  public externalCalendarName = input('');
+
+  private readonly externalI18n = inject(I18nService).translateAll(EXTERNAL_CALENDAR_I18N_KEYS) as ExternalCalendarI18n;
+  protected readonly isExternal = computed(() => isExternalCalevent(this.calevent()));
+  protected readonly externalHint = computed(() => fill(this.externalI18n.from_calendar(), { name: this.externalCalendarName() }).trim());
 
   protected readonly parentKey = computed(() => `${CalEventModelName}.${this.calevent().okey}`);
 

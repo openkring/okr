@@ -6,6 +6,8 @@ export * from './lib/schedule-poll.model';
 export * from './lib/schedule-poll.util';
 export * from './lib/series-attendance.util';
 export * from './lib/schedule-poll.validations';
+export * from './lib/external-calendar.validations';
+export * from './lib/external-calendar.util';
 export * from './lib/calevent.validations';
 export * from './lib/calevent-activity.util';
 export * from './lib/calevent-export.util';

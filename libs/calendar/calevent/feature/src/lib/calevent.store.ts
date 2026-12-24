@@ -11,7 +11,7 @@ import { combineLatest, from, firstValueFrom, map, of } from 'rxjs';
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, Attendee, AvatarInfo, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, CategoryListModel, CourseModel, GroupModel, InvitationCollection, InvitationModel, InvitationState, TrainerAgreementModel, WorkEntryModel } from '@okr/shared-models';
-import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, formatPattern, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterOrEqualDate, nameMatches, pad, prettyFormatDate, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
+import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, formatPattern, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterOrEqualDate, nameMatches, pad, prettyFormatDate, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, chatBlockedAlertMessage, isChatBlockedError, hasRole, isExternalCalevent } from '@okr/shared-util-core';
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
 import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
@@ -26,7 +26,7 @@ import { mergeLocationLists, missingLocationKeys } from '@okr/location-util';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { AliasMintService } from '@okr/system-alias-data-access';
 import { SeenService } from '@okr/user-data-access';
-import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals, isOrganiserOnlyEdit, newOrganiserKeys, organiserChanged, organiserMessageDraft, withOrganiserReminder, ORGANISER_MESSAGE_MAX } from '@okr/calendar-calevent-util';
+import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, EXTERNAL_CALENDAR_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals, isOrganiserOnlyEdit, newOrganiserKeys, organiserChanged, organiserMessageDraft, withOrganiserReminder, ORGANISER_MESSAGE_MAX } from '@okr/calendar-calevent-util';
 import { RegressionSelectionModal, showCalEventInfo } from '@okr/calendar-calevent-ui';
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
@@ -131,6 +131,8 @@ export const CalEventStore = signalStore(
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(CALEVENT_I18N_KEYS),
+    /** spec 1.240: subscribe modal, banner of a subscribed calendar, hint on an imported event */
+    externalI18n: store.i18nService.translateAll(EXTERNAL_CALENDAR_I18N_KEYS),
 
     // returns a list of unigue organization keys for the current user
     // ie. all orgs that the current user is a member of
@@ -1075,6 +1077,10 @@ export const CalEventStore = signalStore(
             periodicities: this.getPeriodicities(),
             locale: this.getLocale(),
             showGroupChat: !!this.chatGroupOf(calevent),
+            // spec 1.240: «Aus externem Kalender <Name>» on an imported event
+            externalCalendarName: isExternalCalevent(calevent)
+              ? (store.calendarsResource.value() ?? []).find(cal => calevent.calendars.includes(cal.okey))?.name ?? ''
+              : '',
             canAnswer: canAttendCalevent(
               calevent,
               store.invitations().some(inv => inv.caleventKey === calevent.okey),

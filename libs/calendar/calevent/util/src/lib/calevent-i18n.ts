@@ -532,3 +532,64 @@ export const CALEVENT_I18N_KEYS = {
 } satisfies Record<string, string>;
 
 export type CaleventI18n = { [K in keyof typeof CALEVENT_I18N_KEYS]: Signal<string> };
+
+/**
+ * «Externen Kalender abonnieren» (spec 1.240): the subscribe modal, the banner of a subscribed calendar and the
+ * hint on an imported event. Same scope as CALEVENT_I18N_KEYS; single-brace params (`fill`).
+ */
+export const EXTERNAL_CALENDAR_I18N_KEYS = {
+  title:                 PFX + 'external.title',
+  url_label:             PFX + 'external.url.label',
+  url_placeholder:       PFX + 'external.url.placeholder',
+  url_helper:            PFX + 'external.url.helper',
+  // spec §9: what happens with the address and the imported texts
+  privacy_hint:          PFX + 'external.privacyHint',
+  name_label:            PFX + 'external.name.label',
+  name_placeholder:      PFX + 'external.name.placeholder',
+  name_helper:           PFX + 'external.name.helper',
+  owner_label:           PFX + 'external.owner.label',
+  owner_helper:          PFX + 'external.owner.helper',
+  owner_tenant:          PFX + 'external.owner.tenant',
+  isPublic_label:        PFX + 'external.isPublic.label',
+  isPublic_helper:       PFX + 'external.isPublic.helper',
+  save:                  PFX + 'external.save',
+  cancel:                PFX + 'external.cancel',
+  loading:               PFX + 'external.loading',
+  // '{count} Termine übernommen'
+  subscribed:            PFX + 'external.subscribed',
+  no_owner:              PFX + 'external.noOwner',
+  // banner above the list of a subscribed calendar
+  banner_title:          PFX + 'external.banner.title',
+  // 'Quelle: {host}'
+  banner_source:         PFX + 'external.banner.source',
+  // 'Zuletzt abgerufen: {date}'
+  banner_synced:         PFX + 'external.banner.synced',
+  banner_never:          PFX + 'external.banner.never',
+  banner_ok:             PFX + 'external.banner.ok',
+  banner_error:          PFX + 'external.banner.error',
+  refresh:               PFX + 'external.refresh.label',
+  // '{count} Termine aktualisiert'
+  refresh_done:          PFX + 'external.refresh.done',
+  unsubscribe:           PFX + 'external.unsubscribe.label',
+  unsubscribe_confirm:   PFX + 'external.unsubscribe.confirm',
+  unsubscribe_done:      PFX + 'external.unsubscribe.done',
+  // event view: 'Aus externem Kalender {name}'
+  from_calendar:         PFX + 'external.from',
+} satisfies Record<string, string>;
+
+export type ExternalCalendarI18n = { [K in keyof typeof EXTERNAL_CALENDAR_I18N_KEYS]: Signal<string> };
+
+/**
+ * Every error code the external-calendar callables (and the nightly sync, via `CalendarModel.sourceError`) report:
+ * the feed errors plus the callables' own. `unknown` covers anything else (offline, App Check, an internal error).
+ */
+export const EXTERNAL_CALENDAR_ERROR_CODES = [
+  'invalid-url', 'blocked-address', 'too-large', 'timeout', 'not-a-calendar', 'http-error',
+  'invalid-input', 'not-external', 'too-soon', 'too-many-subscriptions', 'not-allowed', 'not-found', 'unknown',
+] as const;
+export type ExternalCalendarErrorCode = typeof EXTERNAL_CALENDAR_ERROR_CODES[number];
+
+/** The scoped key of an error code: `@calendar/calevent/feature.external.error.<code>` (the server's SOURCE_ERROR_PREFIX). */
+export const EXTERNAL_CALENDAR_ERROR_KEYS = Object.fromEntries(
+  EXTERNAL_CALENDAR_ERROR_CODES.map((code) => [code, `${PFX}external.error.${code}`]),
+) as Record<ExternalCalendarErrorCode, string>;
