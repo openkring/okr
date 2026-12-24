@@ -15,8 +15,9 @@ import { activeFirebaseAppName } from './firebase-app';
  * as signed out and the login page appears. The cost is one sign-in, for a user who could not
  * get in at all.
  *
- * Only the expired case is touched: a still-valid session needs no network to restore, so a
- * stall there is something else, and dropping it would not be justified.
+ * Only the expired case is touched. A still-valid session needs the network too (the SDK always
+ * calls `accounts:lookup` before it emits), but dropping it would not be justified: that call is
+ * limited instead, and the user stays signed in (KRING-15, see startup-lookup-limit.ts).
  *
  * Chromium keeps the session in IndexedDB, which cannot be cleared synchronously before Auth
  * starts; that path is handled by `dropExpiredSessionIdb` (@okr/shared-util-angular).

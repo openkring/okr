@@ -10,7 +10,7 @@ import { Router } from '@angular/router';
 import { signOut } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped } from '@okr/shared-config';
+import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped, wasStartupLookupAborted } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
 import { AddressDirectoryCollection, AddressDirectoryModel, AppConfig, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, getBootLogoPath, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
@@ -869,7 +869,10 @@ export const AppStore = signalStore(
           markStartup(`session:idb:${state}`);
         });
       }
-      void store.auth.authStateReady().then(() => markStartup('session:ready'));
+      // `session:lookup-timeout`: the account check was cut off after 5 s and the restore went on with
+      // the stored login (KRING-15). The watchdog below sets it too, should the abort not end the hang.
+      const markLookupTimeout = () => { if (wasStartupLookupAborted()) markStartup('session:lookup-timeout'); };
+      void store.auth.authStateReady().then(() => { markLookupTimeout(); markStartup('session:ready'); });
 
       // the address directory belongs to the LOADED user (see personsResource); nothing is read here
       effect(() => {
@@ -1017,6 +1020,7 @@ export const AppStore = signalStore(
           // key or value contains it, which is how this mark arrived as null on SCS-AQ.
           () => {
             markStartup('restore-watchdog:fired');
+            markLookupTimeout();
             // Hung renewing an expired localStorage session: the next boot (the panel's "try
             // again") starts signed out instead of hanging the same way (SCS-AZ, BKA-8).
             if (storedSession === 'expired' && usesLocalStorageOnlySession()) noteStalledExpiredRestore();

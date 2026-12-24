@@ -11,7 +11,9 @@ import { activeFirebaseAppName } from '@okr/shared-config';
  *    is exactly what WebKit throttles under ITP;
  *  - a persisted session whose ID token had already expired — the SDK must round-trip the token
  *    endpoint before it emits, and that request has no client-side timeout;
- *  - a persisted, still-valid session — nothing to fetch, so a stall there is an SDK-internal hang.
+ *  - a persisted, still-valid session — no renewal, but the SDK still calls `accounts:lookup`
+ *    before it emits. That call is cut off after 5 s (KRING-15, limitStartupLookup in
+ *    @okr/shared-config), so a stall there means the hang is elsewhere, e.g. in App Check.
  *
  * One mark decides which. Deliberately no network call and no SDK internals beyond the stored
  * blob's shape, so it cannot itself slow the boot it measures.

@@ -4,6 +4,7 @@ import { browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence
 import { ENV } from "./env";
 import { isFirefox, isIos, isSafari } from "./firestore";
 import { dropExpiredSessionAfterStall } from "./stalled-restore";
+import { limitStartupLookup } from "./startup-lookup-limit";
 
 export const AUTH_EMULATOR_PORT = 9099;
 
@@ -64,7 +65,11 @@ export function authFactory() {
     droppedStalledSession = dropExpiredSessionAfterStall(activeFirebaseApp().options.apiKey ?? '');
   }
 
+  // Restoring any stored login includes an account check over the network, also with a valid token.
+  // Limit it to 5 s for the duration of the restore; on a timeout the user stays signed in (KRING-15).
+  const releaseLookupLimit = limitStartupLookup();
   const auth = initializeAuth(activeFirebaseApp(), { persistence });
+  void auth.authStateReady().finally(releaseLookupLimit);
   const _env = inject(ENV);
 
   if (_env.useEmulators) {

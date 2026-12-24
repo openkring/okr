@@ -12,6 +12,7 @@ export * from './lib/firestore-tab-recovery';
 export * from './lib/image-ref-resolver';
 export * from './lib/masks';
 export * from './lib/stalled-restore';
+export * from './lib/startup-lookup-limit';
 export * from './lib/storage';
 export * from './lib/tenant-theme';
 export * from './lib/file-source';
