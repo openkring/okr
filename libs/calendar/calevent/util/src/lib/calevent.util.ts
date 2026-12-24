@@ -3,7 +3,7 @@ import type { EventInput } from '@fullcalendar/core';
 import { DEFAULT_CALEVENT_TYPE, PERSONAL_CALENDAR_KEY, TRIP_CALEVENT_TYPE } from '@okr/shared-constants';
 import { Attendee, AvatarInfo, CalendarModel, CalEventModel, CategoryListModel, InvitationModel, InvitationState } from '@okr/shared-models';
 import { organiserChanged, organiserReminderDateOf } from './calevent-organiser.util';
-import { addTime, applyInvitationAnswer, defaultItemName, convertDateFormatToString, DateFormat, getAttendanceState, getAttendee, getEventLocationName, getIsoDateTime, getCaleventLastDay, isCaleventAttendanceClosed, isPastDate, isType, shiftCaleventEndDate, toAttendeeState } from '@okr/shared-util-core';
+import { addTime, applyInvitationAnswer, defaultItemName, convertDateFormatToString, DateFormat, getAttendanceState, getAttendee, getEventLocationName, getIsoDateTime, getCaleventLastDay, isCaleventAttendanceClosed, isExternalCalevent, isPastDate, isType, shiftCaleventEndDate, toAttendeeState } from '@okr/shared-util-core';
 
 export { applyInvitationAnswer, toAttendeeState };
 
@@ -80,7 +80,7 @@ export function isPersonalCalevent(calevent: CalEventModel): boolean {
  *                     reaches someone the calendar does not;
  * - a personal event — its organiser is neither of the two.
  *
- * Never for a past, locked or cancelled event ({@link isAttendanceClosed}).
+ * Never for a past, locked or cancelled event ({@link isAttendanceClosed}), nor for an imported one (spec 1.240).
  *
  * @param calevent
  * @param hasInvitation true if an invitation for the current user exists on this event
@@ -92,7 +92,7 @@ export function isPersonalCalevent(calevent: CalEventModel): boolean {
  *                      the list may always change their own answer while the event is answerable.
  */
 export function canAttendCalevent(calevent: CalEventModel, hasInvitation: boolean, canJoinOpen = true, isAttendee = false): boolean {
-  if (isAttendanceClosed(calevent)) return false;
+  if (isExternalCalevent(calevent) || isAttendanceClosed(calevent)) return false;
   return canJoinOpen || hasInvitation || isAttendee || isPersonalCalevent(calevent);
 }
 
@@ -311,6 +311,14 @@ export function resetAttendance(): Pick<CalEventModel, 'attendance' | 'attendanc
   // undefined, not absent: spread over a confirmed source it must overwrite the trainer's avatar; the
   // write paths strip undefined (updateModel removeUndefinedFields, Firestore ignoreUndefinedProperties)
   return { attendance: {}, attendanceConfirmedBy: undefined, attendanceConfirmedAt: '' };
+}
+
+/**
+ * A copy of an event imported from an external feed (spec 1.240) is the user's own, editable event: spread
+ * this into the copy, otherwise it stays read-only and claims the original's `UID`.
+ */
+export function resetExternalOrigin(): Pick<CalEventModel, 'externalUid'> {
+  return { externalUid: '' };
 }
 
 /** The occurrences whose attendance has been confirmed by a trainer. */

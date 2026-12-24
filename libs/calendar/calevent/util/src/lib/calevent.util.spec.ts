@@ -1,7 +1,7 @@
 import { AttendanceEntry, Attendee, AvatarInfo, CalEventModel, CategoryItemModel, CategoryListModel, InvitationState } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyAttendanceFor, ATTENDANCE_FIELDS, grantorAttendOptions, newCalEvent, stampActedBy, isTripCalevent, confirmedOccurrences, resetAttendance, withoutAttendance, withoutCourseFields, addInvitedAttendee, removeInvitedAttendee, bestScheduleColumn, buildCalEventLink, canAttendCalevent, isCaleventAttendee, buildSchedulePollLink, convertCalEventToFullCalendar, formatDurationLabel, formatScheduleCloseMessage, formatSchedulePollInviteMessage, getCalEventCssClass, getCaleventGroupKey, getCaleventIndex, getPublicCaleventIndex, getSeriesUpdateFields, isCaleventInView, isCalEvent, isFullDayEvent, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, isCaleventFull, groupAttendeesForEmail, isSchedulePoll, resolveCalendars, mayJoinOpenCalevent, mergeAttendee, nextInvitationState, planSeriesReconcile, splitAttendees, toInvitationState } from './calevent.util';
+import { applyAttendanceFor, ATTENDANCE_FIELDS, grantorAttendOptions, newCalEvent, stampActedBy, isTripCalevent, confirmedOccurrences, resetAttendance, withoutAttendance, withoutCourseFields, addInvitedAttendee, removeInvitedAttendee, bestScheduleColumn, buildCalEventLink, canAttendCalevent, isCaleventAttendee, buildSchedulePollLink, convertCalEventToFullCalendar, formatDurationLabel, formatScheduleCloseMessage, formatSchedulePollInviteMessage, getCalEventCssClass, getCaleventGroupKey, getCaleventIndex, getPublicCaleventIndex, getSeriesUpdateFields, isCaleventInView, isCalEvent, isFullDayEvent, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, isCaleventFull, groupAttendeesForEmail, isSchedulePoll, resolveCalendars, mayJoinOpenCalevent, mergeAttendee, nextInvitationState, planSeriesReconcile, splitAttendees, toInvitationState, resetExternalOrigin } from './calevent.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -283,7 +283,19 @@ describe('isAttendanceClosed', () => {
   });
 });
 
+describe('resetExternalOrigin', () => {
+  it('turns a copy of an imported event into an ordinary one', () => {
+    const copy = { ...({ externalUid: 'u' } as CalEventModel), ...resetExternalOrigin() };
+    expect(copy.externalUid).toBe('');
+  });
+});
+
 describe('canAttendCalevent', () => {
+  it('is false for an imported event, even with an invitation or an attendee entry', () => {
+    expect(canAttendCalevent({ externalUid: 'u' } as CalEventModel, true)).toBe(false);
+    expect(canAttendCalevent(event({ externalUid: 'u' }), true, true, true)).toBe(false);
+  });
+
   const event = (over: Partial<CalEventModel> = {}): CalEventModel =>
     ({ ...new CalEventModel('t1'), startDate: '20990101', calendars: ['scs'], ...over });
 

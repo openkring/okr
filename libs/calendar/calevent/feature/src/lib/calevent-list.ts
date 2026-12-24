@@ -12,13 +12,13 @@ import { ModelSelectService } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AppNavigationService, confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, lazyService, navigateByUrl, okrPrompt, QuickEntryService, resourceParams } from '@okr/shared-util-angular';
-import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, formatPattern, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, prettyFormatDate, warn, isChatBlockedError, contextMenuId } from '@okr/shared-util-core';
+import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, formatPattern, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, prettyFormatDate, warn, isChatBlockedError, contextMenuId, isExternalCalevent } from '@okr/shared-util-core';
 
 import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, legacyYearToOpen, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage } from '@okr/calendar-calevent-util';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resetExternalOrigin, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, legacyYearToOpen, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage } from '@okr/calendar-calevent-util';
 import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
@@ -1374,7 +1374,7 @@ export class CalEventList implements OnInit {
           // hinzufügen»). For everybody else it is a plain group event.
           const course = courseOfKey(calEvent.courseKey, this.coursesResource.value() ?? []);
           const courseKey = course && !course.isLocked && this.isCourseEditor(course) ? course.okey : '';
-          const copy: CalEventModel = { ...calEvent, okey: '', seriesId: '', attendees: [], periodicity: 'once', repeatUntilDate: DEFAULT_DATE, courseKey, ...resetActivity(), ...resetAttendance() };
+          const copy: CalEventModel = { ...calEvent, okey: '', seriesId: '', attendees: [], periodicity: 'once', repeatUntilDate: DEFAULT_DATE, courseKey, ...resetActivity(), ...resetAttendance(), ...resetExternalOrigin() };
           const created = await this.store.edit(copy, true, false, true, isGrid);
           if (isGrid && created) this.navigateCalendarTo(created.startDate, viewType);
           else await this.showSavedOutsideRange(created);
@@ -1897,6 +1897,7 @@ export class CalEventList implements OnInit {
       isCalendarGroupAdmin,
       isCourseTrainer,
       isResponsible,
+      isExternal: isExternalCalevent(calevent),
     });
   }
 

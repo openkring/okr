@@ -14,7 +14,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { CalEventCollection, PersonCollection, type UserModel } from '@okr/shared-models';
-import { getEventLocationName, hasRole, zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
+import { getEventLocationName, hasRole, isExternalCalevent, zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 import { mayChangeCalevent } from '@okr/calendar-calevent-util';
 
 import { checkRateLimit } from '../matrix-simple/shared';
@@ -63,6 +63,7 @@ export const notifyCaleventOrganiser = onSecureCall('notifyCaleventOrganiser',
         isCalendarGroupAdmin: await isCalendarGroupAdmin(db, (ev['calendars'] ?? []) as string[], personKey, tenantId),
         isCourseTrainer: await isCourseTrainer(db, ev['courseKey'] ?? '', personKey, tenantId),
         isResponsible: !!personKey && organiserKeysOf(ev).includes(personKey),
+        isExternal: isExternalCalevent(ev),
       });
       if (!allowed) return { ok: false, reason: 'not-allowed' };
       events.push({ okey: snap.id, ...ev });

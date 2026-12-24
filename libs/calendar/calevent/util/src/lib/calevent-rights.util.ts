@@ -12,9 +12,12 @@ export interface CaleventChangeFacts {
   isCalendarGroupAdmin: boolean;
   isCourseTrainer: boolean;
   isResponsible: boolean;
+  /** imported from an external ICS feed (`isExternalCalevent`, spec 1.240): nobody may change it */
+  isExternal: boolean;
 }
 
 export function mayChangeCalevent(f: CaleventChangeFacts): boolean {
+  if (f.isExternal) return false;
   return (
     f.isEventAdmin ||
     f.isPrivileged ||

@@ -11,7 +11,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { AddressCollection, CalEventCollection, InvitationCollection, PersonCollection, type Attendee, type UserModel } from '@okr/shared-models';
-import { generateRandomString, hasRole, zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
+import { generateRandomString, hasRole, isExternalCalevent, zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 import { addInvitedAttendee, mayChangeCalevent } from '@okr/calendar-calevent-util';
 
 import { checkRateLimit } from '../matrix-simple/shared';
@@ -105,6 +105,7 @@ export const inviteGuestByEmail = onSecureCall('inviteGuestByEmail',
       isCalendarGroupAdmin: await isCalendarGroupAdmin(db, (ev['calendars'] ?? []) as string[], personKey, tenantId),
       isCourseTrainer: await isCourseTrainer(db, ev['courseKey'] ?? '', personKey, tenantId),
       isResponsible: !!personKey && ((ev['responsiblePersons'] ?? []) as Doc[]).some((p) => p?.['key'] === personKey),
+      isExternal: isExternalCalevent(ev),
     });
     if (!allowed) return { ok: false, reason: 'not-allowed' };
 
