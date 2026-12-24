@@ -1,5 +1,5 @@
-// scripts/drawing-rules-matrix.mjs — rules matrix for `drawings` and the whiteboard rights (spec 1.239 §11.2,
-// §4.3, §17.1).
+// scripts/drawing-rules-matrix.mjs — rules matrix for `drawings`, the whiteboard rights (spec 1.239 §11.2,
+// §4.3, §17.1) and `instruments` (spec 2.24), which share the board functions.
 //
 //   pnpm rules:drawing     # starts a throwaway Firestore emulator with firestore.rules and runs this
 //
@@ -72,6 +72,11 @@ const board = (o) => ({
   author: { key: 'pAuthor', name1: 'A', name2: 'B', modelType: 'person', type: '', subType: '', label: '' },
   visibility: '', items: [], ...o,
 });
+const instrument = (o) => ({
+  name: 'SWOT', tenants: T, isArchived: false, index: '', tags: '', notes: '', type: 'swot', description: '',
+  author: { key: 'pAuthor', name1: 'A', name2: 'B', modelType: 'person', type: '', subType: '', label: '' },
+  visibility: '', topics: [], ...o,
+});
 const drawingsFolder = () => ({
   name: 'drawings', title: 'Zeichnungen', tenants: T, isArchived: false, index: '', ownerKey: '', membersMayUpload: true,
 });
@@ -100,6 +105,8 @@ const SEED = {
   'whiteboards/wRole': board({ roleNeeded: 'registered' }),
   'whiteboards/wRoleEdit': board({ roleNeeded: 'registered', editRoleNeeded: 'registered' }),
   'whiteboards/wAdminEdit': board({ editRoleNeeded: 'admin' }),
+  'instruments/iOwn': instrument({}),
+  'instruments/iVis': instrument({ visibility: 'registered' }),
   // the shared drawings folder (open folder, ruling R11) with the live version dRegEdit points at
   'folders/scs-drawings': drawingsFolder(),
   'docs/doc1': version({}),
@@ -115,6 +122,7 @@ async function reseed() {
 const S = (p) => SEED[p];
 const D = 'drawings/';
 const W = 'whiteboards/';
+const I = 'instruments/';
 
 // ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
 const C = [
@@ -200,6 +208,27 @@ const C = [
   ['W27', 'user of both tenants creates board for both (control)', 'allow', () => create('uMulti', W + 'n1', board({ tenants: ['scs', 'kring'] }))],
   ['W18', 'member deletes own board', 'deny', () => del('uAuthor', W + 'wLegacy')],
   ['W18c', 'privileged deletes board (control)', 'allow', () => del('uPriv', W + 'wLegacy')],
+  // instruments (2.24) — the board functions on a model with only author + visibility
+  ['I1', 'author reads own instrument', 'allow', () => get('uAuthor', I + 'iOwn')],
+  ['I2', 'plain member reads it', 'deny', () => get('uMember', I + 'iOwn')],
+  ['I3', 'privileged reads it', 'allow', () => get('uPriv', I + 'iOwn')],
+  ['I4', 'member reads instrument with visibility registered', 'allow', () => get('uMember', I + 'iVis')],
+  ['I5', 'foreign content manager reads it', 'deny', () => get('uForeign', I + 'iVis')],
+  ['I6', 'signed-out reads it', 'deny', () => get(null, I + 'iVis')],
+  ['I7', 'member reads missing instrument (clean not-found)', 'allow', () => get('uMember', I + 'gone').then((r) => ({ ...r, status: r.status === 404 ? 200 : r.status }))],
+  ['I8', 'admin creates instrument as self', 'allow', () => create('uAdmin', I + 'n1', instrument({ author: { ...S(I + 'iOwn').author, key: 'pAdmin' } }))],
+  ['I8b', 'admin creates instrument without author (no person found)', 'allow', () => { const d = instrument({}); delete d.author; return create('uAdmin', I + 'n1', d); }],
+  ['I9', 'member creates instrument as someone else', 'deny', () => create('uMember', I + 'n1', instrument({}))],
+  ['I9c', 'member creates instrument as self (control)', 'allow', () => create('uMember', I + 'n1', instrument({ author: { ...S(I + 'iOwn').author, key: 'pMember' } }))],
+  ['I10', 'admin creates in foreign tenant', 'deny', () => create('uAdmin', I + 'n1', instrument({ tenants: ['kring'] }))],
+  ['I11', 'author saves topics only (saveTopics)', 'allow', () => commit('uAuthor', [wPatch(I + 'iOwn', { topics: [{ key: 't1', cell: 's', rank: 'a' }], index: 'n:swot' })])],
+  ['I12', 'member saves topics on a visible instrument', 'deny', () => commit('uMember', [wPatch(I + 'iVis', { topics: [], index: '' })])],
+  ['I13', 'author archives own instrument (the app delete)', 'allow', () => commit('uAuthor', [wPatch(I + 'iOwn', { isArchived: true })])],
+  ['I14', 'author adds a foreign tenant', 'deny', () => set('uAuthor', I + 'iOwn', { ...S(I + 'iOwn'), tenants: ['scs', 'kring'] })],
+  ['I15', 'author hands the instrument over', 'deny', () => set('uAuthor', I + 'iOwn', { ...S(I + 'iOwn'), author: { ...S(I + 'iOwn').author, key: 'pMember' } })],
+  ['I16', 'foreign content manager updates it', 'deny', () => set('uForeign', I + 'iOwn', { ...S(I + 'iOwn'), name: 'Neu' })],
+  ['I17', 'author hard-deletes own instrument', 'deny', () => del('uAuthor', I + 'iOwn')],
+  ['I17c', 'privileged hard-deletes it (control)', 'allow', () => del('uPriv', I + 'iOwn')],
 ];
 
 let fail = 0;
@@ -239,6 +268,11 @@ const cases = [
   ['whiteboard list, member, visibility in held', 'uMember', qb(f('visibility', 'IN', MEMBER_VALUES)), 'allow'],
   ['whiteboard list, member, roleNeeded in held', 'uMember', qb(f('roleNeeded', 'IN', MEMBER_VALUES)), 'allow'],
   ['whiteboard list, member, editRoleNeeded in held', 'uMember', qb(f('editRoleNeeded', 'IN', MEMBER_VALUES)), 'allow'],
+  ['instrument list, privileged', 'uPriv', q('instruments'), 'allow'],
+  ['instrument list, admin', 'uAdmin', q('instruments'), 'allow'],
+  ['instrument list, member, tenant query (not provable)', 'uMember', q('instruments'), 'deny'],
+  ['instrument list, member, author.key == me', 'uAuthor', qb(f('author.key', 'EQUAL', 'pAuthor'), 'instruments'), 'allow'],
+  ['instrument list, member, visibility in held', 'uMember', qb(f('visibility', 'IN', MEMBER_VALUES), 'instruments'), 'allow'],
   ['whiteboard list, member, roleNeeded in not held', 'uMember', qb(f('roleNeeded', 'IN', ['registered', 'privileged'])), 'deny'],
 ];
 await reseed();

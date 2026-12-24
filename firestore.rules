@@ -3944,6 +3944,13 @@ service cloud.firestore {
       allow update: if boardWrite(request.resource.data, resource.data) && writesOpen();
       allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
     }
+    // instruments 2.24 (SWOT, PESTEL, BMC, Eisenhower): same rights as a whiteboard; the model has author + visibility
+    match /instruments/{id} {
+      allow read: if resource == null ? userExists() : (userExists() && boardSeen(resource.data, userData()));
+      allow create: if boardWrite(request.resource.data, null) && writesOpen();
+      allow update: if boardWrite(request.resource.data, resource.data) && writesOpen();
+      allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
+    }
 
     // external-docs: a linked provider file. Read by the person who linked it (ownerPersonKey ==
     // the caller's personKey, bound once, '' never matches) or a tenant admin.
