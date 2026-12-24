@@ -82,6 +82,7 @@
     "@okr/instruments-vectordraw-ui": "*",
     "@okr/instruments-vectordraw-data-access": "*",
     "@okr/instruments-vectordraw-feature": "*",
-    "@okr/instruments-vectordraw-util": "*"
+    "@okr/instruments-vectordraw-util": "*",
+    "@okr/comment-feature": "*"
   }
 }

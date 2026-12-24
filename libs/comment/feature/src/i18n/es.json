@@ -1,5 +1,18 @@
 {
   "comments": "Comentarios",
   "empty": "Aún no hay comentarios",
-  "readOnly": "Los comentarios están cerrados para esta entrada."
+  "readOnly": "Los comentarios están cerrados para esta entrada.",
+  "report": {
+    "action": "Denunciar",
+    "header": "Denunciar contenido",
+    "placeholder": "¿Qué te molesta?",
+    "from": "Denuncia de",
+    "reason": "Motivo",
+    "comment": "Comentario",
+    "picture": "Imagen",
+    "listing": "Anuncio",
+    "conf": "Gracias, tu denuncia se ha enviado.",
+    "noChannel": "No se ha podido entregar la denuncia. Contacta con tu administración.",
+    "error": "No se ha podido enviar la denuncia."
+  }
 }

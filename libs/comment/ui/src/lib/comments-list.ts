@@ -34,6 +34,8 @@ import { CommentBubble } from './comment-bubble';
             [comment]="comment"
             [attachments]="attachmentsOf(comment)"
             [currentPersonKey]="currentPersonKey()"
+            [reportLabel]="reportLabel()"
+            (reported)="reported.emit($event)"
             (attachmentOpened)="attachmentOpened.emit($event)" />
         }
       </div>
@@ -47,7 +49,10 @@ export class CommentsList {
   public attachments = input<Map<string, DocumentModel>>(new Map());
   public currentPersonKey = input<string>('');
 
+  public reportLabel = input<string>('');
+
   public attachmentOpened = output<DocumentModel>();
+  public reported = output<CommentModel>();
 
   /**
    * Comments written before `attachmentKeys` existed read back without the field — Firestore

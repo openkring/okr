@@ -10,6 +10,7 @@ import { FolderBreadcrumb } from '@okr/content-folder-ui';
 import { canUploadIntoFolder } from '@okr/content-folder-util';
 import { hasRendering, resolveRendering, toVideoInfo, videoLink } from '@okr/content-document-util';
 import { VideoUrlService } from '@okr/content-document-data-access';
+import { ContentReportService } from '@okr/comment-feature';
 import { isPrivateVideo, nextAlbumStyle, selectableAlbumStyles } from '@okr/cms-section-util';
 
 
@@ -134,6 +135,7 @@ import { AlbumStore } from './album-section.store';
 })
 export class AlbumSectionComponent {
   private readonly modalController = inject(ModalController);
+  private readonly reportService = inject(ContentReportService);
   protected readonly videoUrls = inject(VideoUrlService);
   protected store = inject(AlbumStore);
 
@@ -246,7 +248,7 @@ export class AlbumSectionComponent {
         linkCopied: this.store.i18n.album_video_link_copied(),
         error: this.store.i18n.album_video_error()
       }
-    }, (shown) => this.coverAction(shown));
+    }, (shown) => this.coverAction(shown) ?? this.reportAction(shown));
   }
 
   /** How the viewer plays an album video: a private one from a signed URL, a legacy one from its mp4 rendering. */
@@ -350,6 +352,19 @@ export class AlbumSectionComponent {
   /** Switch to the next album layout; like the style picker, for this visit only. */
   public nextStyle(): void {
     this.store.setAlbumStyle(nextAlbumStyle(this.albumStyles(), this.albumStyle()));
+  }
+
+  /** «Melden» in the (i) dialog, for everyone who is not offered the cover action (App Store 1.2). */
+  private reportAction(image: ImageConfig): ImageDetailAction | undefined {
+    if (!this.store.currentUser()) return undefined;
+    const label = this.reportService.i18n.action();
+    return {
+      label,
+      doneLabel: label,
+      icon: 'alert-circle',
+      done: false,
+      run: () => this.reportService.report({ kind: 'picture', text: image.label, reference: `document.${image.documentKey ?? ''}` })
+    };
   }
 
   /** «Als Ordnerbild wählen» in the (i) dialog of an image, for content admins inside a folder. */

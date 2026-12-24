@@ -57,6 +57,16 @@ import { CommentTextPipe } from './comment-text.pipe';
     }
     .author { font-size: 0.75rem; font-weight: 600; }
     .timestamp { font-size: 0.75rem; color: var(--ion-color-medium); }
+    .report {
+      margin-inline-start: auto;
+      padding: 2px 4px;
+      border: 0;
+      background: none;
+      font-size: 0.75rem;
+      color: var(--ion-color-medium);
+      text-decoration: underline;
+      cursor: pointer;
+    }
 
     .bubble {
       background: var(--ion-color-light);
@@ -127,6 +137,9 @@ import { CommentTextPipe } from './comment-text.pipe';
         <div class="author-line">
           <span class="author">{{ comment().authorName }}</span>
           <span class="timestamp">{{ comment().creationDateTime | prettyDateTime }}</span>
+          @if (reportLabel() && !isOwn()) {
+            <button type="button" class="report" (click)="reported.emit(comment())">{{ reportLabel() }}</button>
+          }
         </div>
 
         <div class="bubble" [class.own]="isOwn()">
@@ -164,7 +177,11 @@ export class CommentBubble {
   /** personKey of the logged-in user — tints their own comments */
   public readonly currentPersonKey = input<string>('');
 
+  /** «Melden» on other people's comments; empty = no such button */
+  public readonly reportLabel = input<string>('');
+
   public readonly attachmentOpened = output<DocumentModel>();
+  public readonly reported = output<CommentModel>();
 
   protected readonly text = computed(() => this.comment().description ?? '');
   protected readonly isOwn = computed(() =>

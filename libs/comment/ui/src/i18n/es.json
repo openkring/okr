@@ -6,7 +6,8 @@
     "emoji": "Insertar emoji",
     "clear": "Borrar el texto",
     "removeAttachment": "Quitar el adjunto",
-    "uploading": "Subiendo …"
+    "uploading": "Subiendo …",
+    "blocked": "Por favor, escríbelo sin insultos."
   },
   "legacy": {
     "created": "creado",

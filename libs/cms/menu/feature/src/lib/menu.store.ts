@@ -11,7 +11,7 @@ import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { AppStore, SelectedBooks, withErrorState } from '@okr/shared-feature';
 import { CategoryListModel, MenuItemModel } from '@okr/shared-models';
 import { die, fill, nameMatches, safeStructuredClone, warn } from '@okr/shared-util-core';
-import { AlertService, AppNavigationService, dismissOverlay, isInSplitPane, lazyService, navigateByUrl, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
+import { isIosApp, AlertService, AppNavigationService, dismissOverlay, isInSplitPane, lazyService, navigateByUrl, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 import { ChatStatusService } from '@okr/shared-data-access';
 
@@ -54,6 +54,7 @@ function rowGate(store: {
   };
   return (k, item) => {
     if (hiddenKeys.has(k)) return false;
+    if (item?.url === '/billing' && isIosApp()) return false;
     if (item && lacksTokenValue(item.url ?? '', tokenCtx)) return false;
     const owners = blockOwnersOfMenuKey(FEATURE_INDEX, k);
     return owners.length === 0 || owners.some(id => effective.has(id));

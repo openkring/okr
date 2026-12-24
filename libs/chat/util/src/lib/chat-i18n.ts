@@ -225,6 +225,7 @@ export const MATRIX_CHAT_I18N_KEYS = {
   msg_react_add:             PFX + 'message.react.add',
   msg_react_cancel:          PFX + 'message.react.cancel',
 
+  msg_filter_blocked:        PFX + 'message.filterBlocked',
   msg_report_header:         PFX + 'message.report.header',
   msg_report_placeholder:    PFX + 'message.report.placeholder',
   msg_report_noChannel:      PFX + 'message.report.noChannel',

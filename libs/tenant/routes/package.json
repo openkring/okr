@@ -108,6 +108,7 @@
     "@okr/social-uhu-feature": "*",
     "@okr/finance-collection-feature": "*",
     "@okr/relationship-newsletter-feature": "*",
-    "@okr/weather-page": "*"
+    "@okr/weather-page": "*",
+    "@okr/shared-util-angular": "*"
   }
 }

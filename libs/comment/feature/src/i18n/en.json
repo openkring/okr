@@ -1,5 +1,18 @@
 {
   "comments": "Comments",
   "empty": "No comments yet",
-  "readOnly": "Comments are closed for this entry."
+  "readOnly": "Comments are closed for this entry.",
+  "report": {
+    "action": "Report",
+    "header": "Report content",
+    "placeholder": "What is wrong with it?",
+    "from": "Report from",
+    "reason": "Reason",
+    "comment": "Comment",
+    "picture": "Picture",
+    "listing": "Listing",
+    "conf": "Thank you, your report has been sent.",
+    "noChannel": "The report could not be delivered. Please contact your administration.",
+    "error": "The report could not be sent."
+  }
 }

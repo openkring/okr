@@ -225,7 +225,8 @@
       "conf": "The person is blocked.",
       "error": "That did not work. Please try again.",
       "notice": "{blocker} blocked {name}."
-    }
+    },
+    "filterBlocked": "Please word this without insults."
   },
   "thread": {
     "open": "Open thread",

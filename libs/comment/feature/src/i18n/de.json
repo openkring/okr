@@ -1,5 +1,18 @@
 {
   "comments": "Kommentare",
   "empty": "Noch keine Kommentare",
-  "readOnly": "Für diesen Eintrag sind Kommentare geschlossen."
+  "readOnly": "Für diesen Eintrag sind Kommentare geschlossen.",
+  "report": {
+    "action": "Melden",
+    "header": "Inhalt melden",
+    "placeholder": "Was stört dich daran?",
+    "from": "Meldung von",
+    "reason": "Grund",
+    "comment": "Kommentar",
+    "picture": "Bild",
+    "listing": "Inserat",
+    "conf": "Danke, deine Meldung wurde verschickt.",
+    "noChannel": "Die Meldung konnte nicht zugestellt werden. Bitte wende dich an deine Administration.",
+    "error": "Die Meldung konnte nicht verschickt werden."
+  }
 }

@@ -4,6 +4,7 @@ import { IonButton, IonIcon, IonTextarea } from '@ionic/angular';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ButtonCopy, ButtonCopyI18n } from '@okr/shared-ui';
 import { isEnterToSendDevice } from '@okr/shared-util-angular';
+import { containsBlockedWord } from '@okr/shared-util-core';
 
 import { CommentListI18n, isImageFile } from '@okr/comment-util';
 
@@ -127,6 +128,11 @@ import { CommentListI18n, isImageFile } from '@okr/comment-util';
       gap: 2px;
     }
     .spacer { flex: 1; }
+    .blocked {
+      font-size: 0.75rem;
+      color: var(--ion-color-danger);
+      padding: 4px 12px 0;
+    }
     .hint {
       font-size: 0.75rem;
       color: var(--ion-color-medium);
@@ -193,7 +199,7 @@ import { CommentListI18n, isImageFile } from '@okr/comment-util';
           <ion-textarea
             #textInput
             [value]="text()"
-            (ionInput)="text.set($event.detail.value ?? '')"
+            (ionInput)="onInput($event.detail.value ?? '')"
             placeholder="{{ i18n().input_placeholder() }}"
             [rows]="1"
             [autoGrow]="true"
@@ -212,6 +218,10 @@ import { CommentListI18n, isImageFile } from '@okr/comment-util';
           </div>
         }
       </div>
+
+      @if (isBlocked()) {
+        <div class="blocked" role="alert">{{ i18n().blocked() }}</div>
+      }
 
       <div class="buttons-row">
         @if (canAttach()) {
@@ -272,6 +282,8 @@ export class CommentComposer {
   protected readonly isFocused = signal<boolean>(false);
   protected readonly showEmojiPicker = signal<boolean>(false);
   protected readonly failedThumbs = signal<Set<File>>(new Set());
+  /** set when «send» was refused by the word filter; typing clears it */
+  protected readonly isBlocked = signal(false);
   private readonly textInput = viewChild<IonTextarea>('textInput');
 
   /** ButtonCopy resolves its own generic confirmation when none is supplied. */
@@ -335,12 +347,23 @@ export class CommentComposer {
     this.send();
   }
 
+  protected onInput(value: string): void {
+    this.text.set(value);
+    this.isBlocked.set(false);
+  }
+
   protected clearText(): void {
     this.text.set('');
+    this.isBlocked.set(false);
   }
 
   protected send(): void {
     if (!this.canSend()) return;
+    // App Store 1.2: the text stays in the field, so it can be reworded
+    if (containsBlockedWord(this.text())) {
+      this.isBlocked.set(true);
+      return;
+    }
     this.sent.emit(this.text().trim());
     if (!this.keepTextOnSend()) this.text.set('');
     this.showEmojiPicker.set(false);

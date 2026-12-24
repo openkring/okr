@@ -9,7 +9,7 @@ import { ActionSheetController, AlertController, ModalController, ToastControlle
 
 import { AppStore } from '@okr/shared-feature';
 import { AvatarInfo, ChatReminderModel, GroupModel, MatrixMessage, MatrixReadReceipt, MatrixRoom, MatrixUser, PersonModel } from '@okr/shared-models';
-import { debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, isHiddenGroupKey, warn } from '@okr/shared-util-core';
+import { containsBlockedWord, debugMessage, fileSizeUnit, fill, formatDuration, getAvatarInfo, hasRole, isKioskOnly, isUserOfTenant, isHiddenGroupKey, warn } from '@okr/shared-util-core';
 import { AlertService, confirm, copyToClipboardWithConfirmation, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -17,7 +17,7 @@ import { ActivityService } from '@okr/activity-data-access';
 import { GroupService } from '@okr/subject-group-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { ChatReminderService, isServiceAccount, MatrixChatService, MatrixPinsService, MatrixRoomPrefsService, MatrixJumpResult, MatrixPollData } from '@okr/chat-data-access';
-import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, serverNameOf, withoutBlocked, withoutBlockedPreviews, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, chatSettingsPatch, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
+import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, serverNameOf, withoutBlocked, withoutBlockedPreviews, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, ChatSettingsFormModel, chatSettingsPatch, MentionRef, callableErrorCode, escapeHtml, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
 
 import { ChatFileTransferCard, ChatSettingsModal, EmojiPickerModal, MessageEditModal } from '@okr/chat-ui';
 // Quick file transfer (spec 1.115 §4.5): the callable client and the pure open helper are light and
@@ -1661,9 +1661,9 @@ export const _MatrixChatStore = signalStore(
           `RoomId: ${message.roomId}\n` +
           `MsgId: ${message.eventId}`;
         const reportHtml =
-          `🚨 <b>${from} ${senderLabel}</b><br>` +
-          `${msg}: „${message.body}"<br>` +
-          `${cmt}: ${comment.trim()}<br>` +
+          `🚨 <b>${from} ${escapeHtml(senderLabel)}</b><br>` +
+          `${msg}: „${escapeHtml(message.body)}"<br>` +
+          `${cmt}: ${escapeHtml(comment.trim())}<br>` +
           `<a href="${matrixLink}">${showMessage}</a>`;
         try {
           await store.matrixService.sendHtmlMessage(roomId, reportText, reportHtml);
@@ -1721,6 +1721,10 @@ export const _MatrixChatStore = signalStore(
         await modal.present();
         const { data: newText, role } = await modal.onDidDismiss<string>();
         if (role !== 'confirm' || !newText?.trim() || newText.trim() === message.body) return;
+        if (containsBlockedWord(newText)) {
+          await store.alertService.showToast(store.i18n.msg_filter_blocked());
+          return;
+        }
         try {
           await store.matrixService.editMessage(roomId, message.eventId, newText.trim());
           await store.alertService.showToast(store.i18n.msg_update_conf());

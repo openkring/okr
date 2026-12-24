@@ -5,7 +5,7 @@ import { SelectedBooks } from '@okr/shared-feature';
 import { MenuItemModel } from '@okr/shared-models';
 import { Spinner } from '@okr/shared-ui';
 import { debugData, hasRole } from '@okr/shared-util-core';
-import { dismissOverlay, VersionCheckService } from '@okr/shared-util-angular';
+import { isIosApp, dismissOverlay, VersionCheckService } from '@okr/shared-util-angular';
 import { DEFAULT_MENU_ACTION } from '@okr/shared-constants';
 
 import { MenuInfo, MultiAvatar } from '@okr/cms-menu-ui';
@@ -228,6 +228,7 @@ export class Menu {
     const name = this.menuItem()?.name ?? this.menuName();
     if (name && this.excludeNames().includes(name)) return false;
     if (isHiddenOnNarrowScreen(this.menuItem(), this.isWideScreen)) return false;
+    if (this.menuItem()?.url === '/billing' && isIosApp()) return false;
     return this.forceVisible() || this.forceVisibleSelf() || hasRole(this.roleNeeded(), this.currentUser());
   });
   /** 'main' at the top of the tree only (the sidebar): the search field, while the tenant enabled it. */

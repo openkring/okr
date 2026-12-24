@@ -15,6 +15,7 @@ export const COMMENT_LIST_I18N_KEYS = {
   clear:                PFX_UI + 'composer.clear',
   remove_attachment:    PFX_UI + 'composer.removeAttachment',
   uploading:            PFX_UI + 'composer.uploading',
+  blocked:              PFX_UI + 'composer.blocked',
 } satisfies Record<string, string>;
 
 export type CommentListI18n = { [K in keyof typeof COMMENT_LIST_I18N_KEYS]: Signal<string> };

@@ -1,6 +1,8 @@
-import type { Route } from '@angular/router';
+import { inject } from '@angular/core';
+import { Route, Router } from '@angular/router';
 import { isAdminGuard, isAuthenticatedGuard, isTreasurerGuard } from '@okr/auth-feature';
 import { loadFeaturePicker, loadTenantSettingsPage } from '@okr/tenant-feature';
+import { isIosApp } from '@okr/shared-util-angular';
 
 /**
  * Routes that belong to NO feature block and must therefore never pass through
@@ -40,9 +42,10 @@ export const UNGATED_ROUTES: Route[] = [
   },
   // Billing (spec 1.149): how this tenant pays the operator — control plane, never a block a tenant could switch off.
   // Stripe returns to both with `?stripe=done|cancel`; the urls are built by the callables, so keep the paths stable.
+  // Not in the iOS app: it shows the operator's subscription prices and pay buttons (App Store 3.1.1).
   {
     path: 'billing',
-    canActivate: [isAdminGuard()],
+    canActivate: [isAdminGuard(), () => !isIosApp() || inject(Router).parseUrl('/')],
     loadComponent: () => import('@okr/finance-collection-feature').then(m => m.BillingPage),
   },
   // The operator's billing board: the guard admits an admin or a treasurer (isTreasurerGuard = treasurer OR admin),

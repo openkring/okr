@@ -6,7 +6,8 @@
     "emoji": "Emoji einfügen",
     "clear": "Text löschen",
     "removeAttachment": "Anhang entfernen",
-    "uploading": "Wird hochgeladen …"
+    "uploading": "Wird hochgeladen …",
+    "blocked": "Bitte formuliere das ohne Beschimpfungen."
   },
   "legacy": {
     "created": "erstellt",

@@ -377,7 +377,7 @@ export class ImageViewModal {
       const modal = await this.modalController.create({
         component: ImageDetailModal,
         componentProps: video?.info
-          ? { fullPath: video.info.path, title: this.currentTitle(), video: { playUrl: video.playUrl ?? '', info: video.info } }
+          ? { fullPath: video.info.path, title: this.currentTitle(), video: { playUrl: video.playUrl ?? '', info: video.info }, action: this.detailAction()?.(image) }
           : {
             fullPath: this.currentUrl(),
             title: this.currentAltText() || (this.currentUrl().split('/').pop() ?? ''),

@@ -14,6 +14,7 @@ import { ProfileDataAccordion, ProfileDiaryRequestsAccordion, ProfileDiarySource
 import { profileIntroHtml } from '@okr/profile-util';
 import { ProfileStore } from './profile.store';
 import { EmailSignatureAccordion } from './email-signature.accordion';
+import { AccountDeletionAccordion } from './account-deletion.accordion';
 import { DataRightsAccordion } from './data-rights.accordion';
 import { PasskeysAccordion } from '@okr/auth-feature';
 import { MacConnectAccordion } from './mac-connect.accordion';
@@ -30,7 +31,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
   imports: [
     AvatarToolbar, Header, AddressesAccordion, ProfileDataAccordion,
     ChangeConfirmation, ProfileSettingsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
-    DataRightsAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
+    DataRightsAccordion, AccountDeletionAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
     IonContent, IonItem, IonAccordionGroup, IonLabel, IonCard, IonCardContent
   ],
   providers: [ProfileStore],
@@ -144,6 +145,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
             <okr-donor-receipt-accordion />
             <!-- privacy 1.19 Phase 5A/5B: policy acceptance, data export, data erasure -->
             <okr-data-rights-accordion [i18n]="store.i18n" />
+            <okr-account-deletion-accordion [i18n]="store.i18n" />
             <okr-email-signature-accordion [i18n]="store.i18n" />
             <!-- the Mac file sync is an admin tool for now (2026-12-02 design); the callable refuses others too -->
             @if (isAdmin()) {

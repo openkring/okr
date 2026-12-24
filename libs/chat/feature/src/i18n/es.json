@@ -225,7 +225,8 @@
       "conf": "La persona está bloqueada.",
       "error": "No ha funcionado. Inténtalo de nuevo.",
       "notice": "{blocker} ha bloqueado a {name}."
-    }
+    },
+    "filterBlocked": "Por favor, escríbelo sin insultos."
   },
   "thread": {
     "open": "Abrir hilo",

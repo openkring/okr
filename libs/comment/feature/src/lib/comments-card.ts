@@ -49,6 +49,8 @@ import { CommentListStore } from './comment-list.store';
           [empty]="store.i18n.empty()"
           [attachments]="store.attachments()"
           [currentPersonKey]="store.currentPersonKey()"
+          [reportLabel]="store.reportService.i18n.action()"
+          (reported)="store.report($event)"
           (attachmentOpened)="openAttachment($event)" />
 
         @if (!isReadOnly()) {

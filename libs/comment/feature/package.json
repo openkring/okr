@@ -19,6 +19,8 @@
     "@okr/shared-ui": "*",
     "@okr/comment-util": "*",
     "@okr/avatar-data-access": "*",
-    "@okr/content-document-data-access": "*"
+    "@okr/content-document-data-access": "*",
+    "@okr/shared-util-angular": "*",
+    "@okr/chat-data-access": "*"
   }
 }

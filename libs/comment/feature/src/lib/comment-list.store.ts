@@ -16,6 +16,8 @@ import { DocumentService } from '@okr/content-document-data-access';
 import { CommentService } from '@okr/comment-data-access';
 import { COMMENT_LIST_I18N_KEYS, isImageMimeType } from '@okr/comment-util';
 
+import { ContentReportService } from './content-report.service';
+
 export type CommentListState = {
   parentKey: string; // modelType.key of the parent model
   pendingFiles: File[]; // picked in the composer, uploaded on send
@@ -46,6 +48,7 @@ export const CommentListStore = signalStore(
       uploadService: inject(UploadService),
       filePicker: inject(FILE_SOURCE_PICKER, { optional: true }),
       appStore: inject(AppStore),
+      reportService: inject(ContentReportService),
       i18n: i18nService.translateAll(COMMENT_LIST_I18N_KEYS),
     };
   }),
@@ -144,6 +147,10 @@ export const CommentListStore = signalStore(
       },
 
       /******************************* actions *************************************** */
+      async report(comment: CommentModel): Promise<void> {
+        await store.reportService.report({ kind: 'comment', text: comment.description ?? '', reference: store.parentKey() });
+      },
+
       /**
        * Upload the pending files, then save the comment referencing them.
        *

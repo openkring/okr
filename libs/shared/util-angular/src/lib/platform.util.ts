@@ -11,6 +11,11 @@ export function isNativePlatform(): boolean {
   return Capacitor.isNativePlatform();
 }
 
+/** The native iOS app: no prices or pay buttons of the operator's own subscription there (App Store 3.1.1). */
+export function isIosApp(): boolean {
+  return Capacitor.getPlatform() === 'ios';
+}
+
 /**
  * The native app ships its web layer inside the binary, so the ngsw cache can only ever serve a
  * STALE copy after a store update (spec 1.10 §14 Phase 1). app.config disables registration on

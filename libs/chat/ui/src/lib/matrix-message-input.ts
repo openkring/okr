@@ -1,12 +1,12 @@
 import { Component, DestroyRef, InjectionToken, afterNextRender, computed, effect, inject, input, output, signal, viewChild, ElementRef, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 
-import {  IonTextarea, IonButton, IonIcon, ActionSheetController, ActionSheetOptions, ModalController } from '@ionic/angular';
+import {  IonTextarea, IonButton, IonIcon, ActionSheetController, ActionSheetOptions, ModalController, ToastController } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { createActionSheetButton, createActionSheetOptions, isEnterToSendDevice, QuickEntryService } from '@okr/shared-util-angular';
+import { createActionSheetButton, createActionSheetOptions, isEnterToSendDevice, QuickEntryService, showToast } from '@okr/shared-util-angular';
 import { APP_STORE_MIN } from '@okr/shared-data-access';
 import { ButtonCopy, DateTimeSelectModal } from '@okr/shared-ui';
-import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
+import { containsBlockedWord, convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 import { PersonModel } from '@okr/shared-models';
 
 import { isAlbumVideoFile, isFileReadable, isOversizeChatVideo, isSupportedImageFile, materializeFile,MatrixChatI18n, MessageDraft, MentionRef, findMentionQuery, filterActiveMentions } from '@okr/chat-util';
@@ -378,6 +378,7 @@ export class MatrixMessageInput {
   private actionSheetController = inject(ActionSheetController);
   private appStore = inject(APP_STORE_MIN);
   private modalController = inject(ModalController);
+  private readonly toastController = inject(ToastController);
   private quickEntryService = inject(QuickEntryService);
   private readonly pickLocationName = inject(CHAT_LOCATION_PICKER, { optional: true });
   private isSettingQuickEntryValue = false;
@@ -663,6 +664,11 @@ export class MatrixMessageInput {
 
   async sendMessage(): Promise<void> {
     if (this.confirming()) return;
+    // App Store 1.2: refused text stays in the field, so it can be reworded
+    if (containsBlockedWord(this.messageText())) {
+      await showToast(this.toastController, this.i18n().msg_filter_blocked());
+      return;
+    }
     // Ask BEFORE anything is emitted or cleared, so cancelling keeps the text and the images.
     if (this.messageText().trim() || this.pendingImages().length > 0) {
       const confirmSend = this.confirmSend();

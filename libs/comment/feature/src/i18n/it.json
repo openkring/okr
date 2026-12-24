@@ -1,5 +1,18 @@
 {
   "comments": "Commenti",
   "empty": "Ancora nessun commento",
-  "readOnly": "I commenti sono chiusi per questa voce."
+  "readOnly": "I commenti sono chiusi per questa voce.",
+  "report": {
+    "action": "Segnala",
+    "header": "Segnala contenuto",
+    "placeholder": "Cosa non va?",
+    "from": "Segnalazione di",
+    "reason": "Motivo",
+    "comment": "Commento",
+    "picture": "Immagine",
+    "listing": "Annuncio",
+    "conf": "Grazie, la tua segnalazione è stata inviata.",
+    "noChannel": "Non è stato possibile recapitare la segnalazione. Rivolgiti alla tua amministrazione.",
+    "error": "Non è stato possibile inviare la segnalazione."
+  }
 }

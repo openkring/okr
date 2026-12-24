@@ -79,6 +79,7 @@ export const ListingStore = signalStore(
           name2: person ? person.lastName : '',
         };
       }),
+      currentUser: computed(() => store.appStore.currentUser()),
       canContact: computed(() => store.actions.canContact(listing())),
       canEmail: computed(() => store.actions.canContact(listing()) && !!board()?.allowEmailContact),
       hasActions: computed(() => {

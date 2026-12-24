@@ -1,5 +1,18 @@
 {
   "comments": "Commentaires",
   "empty": "Pas encore de commentaires",
-  "readOnly": "Les commentaires sont fermés pour cette entrée."
+  "readOnly": "Les commentaires sont fermés pour cette entrée.",
+  "report": {
+    "action": "Signaler",
+    "header": "Signaler un contenu",
+    "placeholder": "Qu’est-ce qui te dérange ?",
+    "from": "Signalement de",
+    "reason": "Motif",
+    "comment": "Commentaire",
+    "picture": "Image",
+    "listing": "Annonce",
+    "conf": "Merci, ton signalement a été envoyé.",
+    "noChannel": "Le signalement n’a pas pu être transmis. Adresse-toi à ton administration.",
+    "error": "Le signalement n’a pas pu être envoyé."
+  }
 }

@@ -7,7 +7,7 @@ import {
 
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { ArticleCarousel } from '@okr/cms-article-feature';
-import { CommentsAccordion } from '@okr/comment-feature';
+import { CommentsAccordion, ContentReportService } from '@okr/comment-feature';
 import { TranslatePipe } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageStyle, ListingModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -132,6 +132,17 @@ import { ListingStore } from './listing.store';
               </div>
             }
 
+            @if (store.currentUser(); as user) {
+              @if (listing.authorKey !== user.personKey) {
+                <div class="report">
+                  <ion-button fill="clear" color="medium" size="small" (click)="report(listing)">
+                    <ion-icon slot="start" src="{{ 'alert-circle' | svgIcon }}" />
+                    {{ reportService.i18n.action() }}
+                  </ion-button>
+                </div>
+              }
+            }
+
             @if (listing.state !== 'draft' && listing.state !== 'submitted') {
               <ion-accordion-group value="comments">
                 <okr-comments-accordion [parentKey]="'listing.' + listing.okey" [readOnly]="store.commentsReadOnly()" />
@@ -147,6 +158,7 @@ import { ListingStore } from './listing.store';
 })
 export class ListingPage {
   protected readonly store = inject(ListingStore);
+  protected readonly reportService = inject(ContentReportService);
 
   // route params (withComponentInputBinding); '' when unbound
   public readonly boardKey = input('');
@@ -160,6 +172,10 @@ export class ListingPage {
 
   constructor() {
     effect(() => this.store.setKeys(this.boardKey() ?? '', this.listingKey() ?? ''));
+  }
+
+  protected async report(listing: ListingModel): Promise<void> {
+    await this.reportService.report({ kind: 'listing', text: listing.title, reference: `listing.${listing.okey}` });
   }
 
   /** legacy documents may lack the field (Firestore reads skip model defaults) */

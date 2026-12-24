@@ -104,3 +104,4 @@ export * from './lib/activity-audit';
 export * from './lib/offline-area.util';
 export * from './lib/file-source.util';
 export * from './lib/hidden-group.util';
+export * from './lib/content-filter.util';
