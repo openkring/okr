@@ -14,12 +14,14 @@ export function isOrgCalendar(calendar: CalendarModel | undefined): boolean {
 
 /**
  * Whether the current user may write to (i.e. assign a calevent to) the given calendar.
+ * A subscribed external calendar (1.240) is read-only for everybody: only its feed writes to it.
  * Org-owned calendars are reserved for contentAdmin; every other calendar keeps the
  * permissions of the surrounding feature (CalEventList.canChange).
  * @param calendar
  * @param currentUser
  */
 export function canWriteCalendar(calendar: CalendarModel | undefined, currentUser: UserModel | undefined): boolean {
+  if (isExternalCalendar(calendar)) return false;
   if (!isOrgCalendar(calendar)) return true;
   return hasRole('contentAdmin', currentUser);
 }
@@ -27,7 +29,7 @@ export function canWriteCalendar(calendar: CalendarModel | undefined, currentUse
 /**
  * Whether the user may post a trip (a saved connection) into the given calendar: an org calendar
  * only as contentAdmin, a group calendar ('group.<key>') only as a member of that group.
- * Any other owner (person, empty) is never offered.
+ * Any other owner (person, empty) and a subscribed external calendar (1.240, read-only) are never offered.
  * @param calendar
  * @param currentUser
  * @param memberGroupKeys group keys (the part after 'group.') of the groups the user belongs to
@@ -38,7 +40,7 @@ export function canPostTripToCalendar(
   memberGroupKeys: readonly string[],
 ): boolean {
   const owner = calendar?.owner;
-  if (!owner) return false;
+  if (!owner || isExternalCalendar(calendar)) return false;
   if (owner.startsWith('org.')) return hasRole('contentAdmin', currentUser);
   if (owner.startsWith('group.')) return memberGroupKeys.includes(owner.slice('group.'.length));
   return false;

@@ -42,6 +42,26 @@ describe('calendar.util', () => {
   });
 });
 
+describe('subscribed external calendars are read-only (1.240)', () => {
+  const external = (owner: string): CalendarModel => ({ ...calendar(owner), sourceUrl: 'https://feeds.example.org/…' });
+
+  it('canWriteCalendar is false for every role and owner', () => {
+    expect(canWriteCalendar(external('org.scs'), user({ admin: true, contentAdmin: true }))).toBe(false);
+    expect(canWriteCalendar(external('group.vorstand'), user({ admin: true }))).toBe(false);
+    expect(canWriteCalendar(external('group.vorstand'), user({ registered: true }))).toBe(false);
+  });
+
+  it('canPostTripToCalendar is false, also for a member or contentAdmin', () => {
+    expect(canPostTripToCalendar(external('group.vorstand'), user({ registered: true }), ['vorstand'])).toBe(false);
+    expect(canPostTripToCalendar(external('org.scs'), user({ contentAdmin: true }), [])).toBe(false);
+  });
+
+  it('an empty sourceUrl keeps the normal rules', () => {
+    expect(canWriteCalendar({ ...calendar('group.vorstand'), sourceUrl: '' }, user({ registered: true }))).toBe(true);
+    expect(canPostTripToCalendar({ ...calendar('group.vorstand'), sourceUrl: '' }, user({ registered: true }), ['vorstand'])).toBe(true);
+  });
+});
+
 describe('canPostTripToCalendar', () => {
   it('allows a group calendar only for a member of that group', () => {
     expect(canPostTripToCalendar(calendar('group.vorstand'), user({ registered: true }), ['vorstand'])).toBe(true);
