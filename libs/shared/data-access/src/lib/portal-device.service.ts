@@ -4,7 +4,7 @@ import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth, initializeAuth, signOut } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { activeFirebaseApp, authPersistence, ENV, ensureAppCheckFor, readSavedTenantIds } from '@okr/shared-config';
+import { activeFirebaseApp, authPersistence, ENV, ensureAppCheckFor, firebaseSessionKey, readSavedTenantIds } from '@okr/shared-config';
 import { portalIconBadge, type PushTokenPlatform } from '@okr/shared-util-core';
 
 /** A saved tenant's count as the server reported it; `null` while its app never wrote the ledger. */
@@ -43,6 +43,15 @@ function storedLoginApps(): string[] {
       .sort();
   } catch {
     return [];
+  }
+}
+
+/** Whether a login of this tenant is stored under THIS build's API key, the only one Auth looks up. Never throws. */
+function isStoredForBuild(apiKey: string, tenantId: string): boolean {
+  try {
+    return !!deviceStorage()?.getItem(firebaseSessionKey(apiKey, tenantId));
+  } catch {
+    return false;
   }
 }
 
@@ -180,12 +189,13 @@ export class PortalDeviceService {
   private async openAuth(tenantId: string): Promise<Auth> {
     const app: FirebaseApp = getApps().find((a) => a.name === tenantId) ?? initializeApp(this.env.firebase, tenantId);
     const storedBefore = storedLoginApps();
+    const matchBefore = isStoredForBuild(this.env.firebase.apiKey, tenantId);
     const started = Date.now();
     try {
       await ensureAppCheckFor(app, this.env);
     } catch (err) {
       const code = (err as { code?: string })?.code ?? (err as Error)?.message ?? 'unknown';
-      this.report(tenantId, { check: String(code), storedBefore, ms: Date.now() - started });
+      this.report(tenantId, { check: String(code), storedBefore, matchBefore, ms: Date.now() - started });
       throw err;
     }
     let auth: Auth;
@@ -196,7 +206,8 @@ export class PortalDeviceService {
     }
     void auth.authStateReady()
       .then(() => this.report(tenantId, {
-        check: 'ok', signedIn: !!auth.currentUser, storedBefore, storedAfter: storedLoginApps(), ms: Date.now() - started,
+        check: 'ok', signedIn: !!auth.currentUser, storedBefore, storedAfter: storedLoginApps(),
+        matchBefore, matchAfter: isStoredForBuild(this.env.firebase.apiKey, tenantId), ms: Date.now() - started,
       }))
       .catch(() => undefined);
     return auth;
@@ -205,11 +216,16 @@ export class PortalDeviceService {
   /**
    * TEMPORARY (1.179 device test, 2026-12-23): the saved login of another tenant is not found on the
    * device although build 11 attests it first. One report per opened tenant tells whether App Check
-   * fails, the login is not stored, or Auth drops it. Remove once the cause is known.
-   * Keys avoid «auth» and «token»: Sentry filters such extras.
+   * fails, the login is not stored, or Auth drops it. Remove once a restore is confirmed.
+   * KRING-1A: the build's API key changed on 2026-12-23, so a login stored under the old key is in
+   * `storedBefore` but `matchBefore` is false.
+   * The message names the tenant because Sentry drops an event whose message equals the previous one
+   * (dedupe integration), which hid every tenant but the first; the fingerprint keeps one issue.
+   * Extras avoid «auth», «token» and «key» in their names: Sentry may filter them.
    */
   private report(tenantId: string, extra: Record<string, unknown>): void {
-    captureMessage('portal saved login', {
+    captureMessage(`portal saved login: ${tenantId}`, {
+      fingerprint: ['portal-saved-login'],
       level: 'info',
       extra: { tenantId, openTenant: this.env.tenantId, localOnly: authPersistence().length === 1, ...extra },
     });

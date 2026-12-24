@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { initializeAuth, ensureAppCheckFor, captureMessage } = vi.hoisted(() => ({
   initializeAuth: vi.fn(), ensureAppCheckFor: vi.fn(), captureMessage: vi.fn(),
@@ -11,11 +11,12 @@ vi.mock('firebase/auth', () => ({ initializeAuth, getAuth: vi.fn(), signOut: vi.
 vi.mock('firebase/functions', () => ({ getFunctions: vi.fn(), httpsCallable: vi.fn() }));
 vi.mock('@okr/shared-config', () => ({
   ENV: 'ENV', activeFirebaseApp: vi.fn(), authPersistence: () => [], readSavedTenantIds: () => [], ensureAppCheckFor,
+  firebaseSessionKey: (apiKey: string, name: string) => `firebase:authUser:${apiKey}:${name}`,
 }));
 
 const { PortalDeviceService } = await import('./portal-device.service');
 
-const ENVIRONMENT = { tenantMode: 'runtime', tenantId: 'scs', firebase: {} };
+const ENVIRONMENT = { tenantMode: 'runtime', tenantId: 'scs', firebase: { apiKey: 'k' } };
 
 function createService() {
   const injector = Injector.create({ providers: [{ provide: 'ENV', useValue: ENVIRONMENT }] });
@@ -31,18 +32,46 @@ describe('PortalDeviceService: opening the login of another tenant', () => {
     captureMessage.mockReset();
   });
 
-  it('reports which logins are stored and whether the other one was restored', async () => {
-    vi.stubGlobal('localStorage', {
-      length: 2, key: (i: number) => ['firebase:authUser:k:sc7', 'okr.other'][i] ?? null, getItem: () => null,
+  describe('the diagnostic report', () => {
+    const stubStoredLogins = (...keys: string[]) => vi.stubGlobal('localStorage', {
+      length: keys.length, key: (i: number) => keys[i] ?? null, getItem: (k: string) => (keys.includes(k) ? '{}' : null),
     });
 
-    await createService().hasSession('sc7');
-    await Promise.resolve();
+    afterEach(() => vi.unstubAllGlobals());
 
-    expect(captureMessage).toHaveBeenCalledWith('portal saved login', expect.objectContaining({
-      extra: expect.objectContaining({ tenantId: 'sc7', check: 'ok', signedIn: true, storedBefore: ['sc7'] }),
-    }));
-    vi.unstubAllGlobals();
+    it('says which logins are stored and whether the other one was restored', async () => {
+      stubStoredLogins('firebase:authUser:k:sc7', 'okr.other');
+
+      await createService().hasSession('sc7');
+
+      await vi.waitFor(() => expect(captureMessage).toHaveBeenCalledWith('portal saved login: sc7', expect.objectContaining({
+        extra: expect.objectContaining({
+          tenantId: 'sc7', check: 'ok', signedIn: true, storedBefore: ['sc7'], matchBefore: true, matchAfter: true,
+        }),
+      })));
+    });
+
+    it('tells a login stored under another API key from one this build can find', async () => {
+      stubStoredLogins('firebase:authUser:old:bka');
+      initializeAuth.mockReturnValue({ ...signedInAuth, currentUser: null });
+
+      await createService().hasSession('bka');
+
+      await vi.waitFor(() => expect(captureMessage).toHaveBeenCalledWith('portal saved login: bka', expect.objectContaining({
+        extra: expect.objectContaining({ signedIn: false, storedBefore: ['bka'], matchBefore: false, matchAfter: false }),
+      })));
+    });
+
+    // Sentry drops an event with the same message as the previous one; the fingerprint keeps one issue.
+    it('sends a distinct message per tenant, grouped in one issue', async () => {
+      const service = createService();
+
+      await Promise.all([service.hasSession('sc7'), service.hasSession('bka')]);
+
+      await vi.waitFor(() => expect(captureMessage).toHaveBeenCalledTimes(2));
+      expect(new Set(captureMessage.mock.calls.map(([message]) => message)).size).toBe(2);
+      for (const [, context] of captureMessage.mock.calls) expect(context.fingerprint).toEqual(['portal-saved-login']);
+    });
   });
 
   it('attests the tenant app with App Check before Auth restores the login', async () => {
