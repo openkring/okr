@@ -21,6 +21,9 @@ describe('shouldNotifyInvitation', () => {
   });
   // Mirrors isCountableInvitation / isCaleventAttendanceClosed (libs/shared/util-core): no push
   // for an invitation the badge and the card would not count (spec 1.127 2.4).
+  it('skips an event imported from an external calendar (spec 1.240)', () =>
+    expect(shouldNotifyInvitation(inv, { ...event, externalUid: 'uid-1@example.org' }, '20260930')).toBe(false));
+  it('notifies when externalUid is empty', () => expect(shouldNotifyInvitation(inv, { ...event, externalUid: '' }, '20260930')).toBe(true));
   it('skips a locked invitation', () => expect(shouldNotifyInvitation({ ...inv, isLocked: true }, event, '20260930')).toBe(false));
   it('skips a cancelled event', () => expect(shouldNotifyInvitation(inv, { ...event, state: 'cancelled' }, '20260930')).toBe(false));
   it('skips a locked event', () => expect(shouldNotifyInvitation(inv, { ...event, isLocked: true }, '20260930')).toBe(false));

@@ -102,6 +102,10 @@ describe('isCountableInvitation', () => {
     expect(isCountableInvitation(invitation(), ME, event({ startDate: PAST, endDate: '20200102' }))).toBe(false);
   });
 
+  it('does not count an invitation for an event imported from an external calendar (spec 1.240)', () => {
+    expect(isCountableInvitation(invitation(), ME, event({ externalUid: 'uid-1@example.org' }))).toBe(false);
+  });
+
   it('does not count an invitation for an archived event', () => {
     expect(isCountableInvitation(invitation(), ME, event({ isArchived: true }))).toBe(false);
   });

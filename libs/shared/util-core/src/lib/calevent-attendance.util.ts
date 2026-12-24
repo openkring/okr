@@ -1,11 +1,12 @@
 import { CalEventModel } from '@okr/shared-models';
 
+import { isExternalCalevent } from './calendar.util';
 import { addDuration, DateFormat, getDayDiff, getTodayStr, isPastDate } from './date.util';
 
 /**
  * Whether An-/Abmeldung is closed on this event, regardless of who asks: it is over (its last day,
  * `getCaleventLastDay`, lies before today), locked by the organiser, or called off
- * (state 'cancelled').
+ * (state 'cancelled'), or imported from an external calendar (`externalUid` set, spec 1.240: read-only).
  *
  * Lives here (not in `@okr/calendar-calevent-util`) so that the invitation rule in `invitation.util.ts` —
  * used by the app badge and the dashboard invitations card — can share it.
@@ -18,10 +19,11 @@ import { addDuration, DateFormat, getDayDiff, getTodayStr, isPastDate } from './
  * `today` (StoreDate) defaults to the local clock; the Cloud Functions pass their Europe/Zurich day.
  */
 export function isCaleventAttendanceClosed(
-  event: Pick<CalEventModel, 'startDate' | 'endDate' | 'isLocked' | 'state'>,
+  event: Pick<CalEventModel, 'startDate' | 'endDate' | 'isLocked' | 'state'> & { externalUid?: string },
   today: string = getTodayStr(DateFormat.StoreDate),
 ): boolean {
-  return isPastDate(getCaleventLastDay(event), DateFormat.StoreDate, today) || !!event.isLocked || event.state === 'cancelled';
+  return isPastDate(getCaleventLastDay(event), DateFormat.StoreDate, today) || !!event.isLocked || event.state === 'cancelled'
+    || isExternalCalevent(event);
 }
 
 /**

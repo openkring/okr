@@ -33,6 +33,14 @@ describe('decideAnswer', () => {
     expect(decideAnswer(inv, { ...event, endDate: '20261003' }, '20261004')).toBe('past'));
   it('refuses a cancelled event', () => expect(decideAnswer(inv, { ...event, state: 'cancelled' }, '20260930')).toBe('cancelled'));
   it('refuses a locked event', () => expect(decideAnswer(inv, { ...event, isLocked: true }, '20260930')).toBe('locked'));
+  // spec 1.240 (Ruling 21): an imported event is read-only, the Admin SDK path must refuse it too
+  it('refuses an event imported from an external calendar', () =>
+    expect(decideAnswer(inv, { ...event, externalUid: 'uid-1@example.org' }, '20260930')).toBe('imported'));
+  it('allows an event whose externalUid is empty or missing (legacy doc)', () => {
+    expect(decideAnswer(inv, { ...event, externalUid: '' }, '20260930')).toBeUndefined();
+    expect(decideAnswer(inv, { ...event, externalUid: undefined }, '20260930')).toBeUndefined();
+  });
+  it('has a page text for the imported refusal', () => expect(REFUSAL_TEXT.imported.message).toContain('abonnierten Kalender'));
 });
 
 describe('answerResultText', () => {

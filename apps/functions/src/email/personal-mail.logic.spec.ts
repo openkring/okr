@@ -82,6 +82,10 @@ describe('sendableEventRefusal', () => {
     expect(sendableEventRefusal({ ...ok, isLocked: true }, 't', '20261107')).toBe('locked');
   });
 
+  it('refuses an event imported from an external calendar (spec 1.240)', () => {
+    expect(sendableEventRefusal({ ...ok, externalUid: 'uid-1@example.org' }, 't', '20261107')).toBe('imported');
+  });
+
   it('accepts a fine event', () => {
     expect(sendableEventRefusal(ok, 't', '20261107')).toBeUndefined();
   });

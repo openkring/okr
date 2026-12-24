@@ -42,6 +42,15 @@ describe('isCaleventAttendanceClosed', () => {
     expect(isCaleventAttendanceClosed(event({ state: 'cancelled' }))).toBe(true);
   });
 
+  it('is closed for an event imported from an external calendar (spec 1.240)', () => {
+    expect(isCaleventAttendanceClosed(event({ externalUid: 'uid-1@example.org' }))).toBe(true);
+  });
+
+  it('is open when externalUid is empty or missing (legacy doc)', () => {
+    expect(isCaleventAttendanceClosed(event({ externalUid: '' }))).toBe(false);
+    expect(isCaleventAttendanceClosed({ startDate: FUTURE, endDate: '', isLocked: false, state: 'definitive' })).toBe(false);
+  });
+
   it('treats a legacy doc without isLocked/state as open', () => {
     const legacy = { startDate: FUTURE, endDate: '' } as unknown as CalEventModel;
     expect(isCaleventAttendanceClosed(legacy)).toBe(false);

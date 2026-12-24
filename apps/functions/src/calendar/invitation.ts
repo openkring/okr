@@ -17,7 +17,7 @@ import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/fire
 import { projectID } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AvatarInfo } from '@okr/shared-models';
-import { getEventLocationName, getCaleventLastDay } from '@okr/shared-util-core';
+import { getEventLocationName, getCaleventLastDay, isExternalCalevent } from '@okr/shared-util-core';
 import { isVideoEnabledIn } from '@okr/video-util';
 
 import { setBadgePartForPerson } from '../badge/person-part';
@@ -62,6 +62,8 @@ export interface AnswerableEvent {
   state?: string;
   responsiblePersons?: AvatarInfo[];
   notifyOnAnswer?: boolean;
+  /** set = imported from an external calendar (spec 1.240): read-only, never answerable */
+  externalUid?: string;
 }
 
 /**
@@ -94,6 +96,7 @@ export function shouldNotifyInvitation(inv: InvitationDoc, event: AnswerableEven
   if (inv.isArchived || inv.isLocked || inv.state !== 'pending') return false;
   if (!inv.tenants?.[0] || !inv.inviteeKey || !inv.caleventKey) return false;
   if (!event || event.isArchived || event.isLocked || event.state === 'cancelled') return false;
+  if (isExternalCalevent(event)) return false;   // spec 1.240: an imported event takes no answers
   return getCaleventLastDay({ startDate: event.startDate ?? '', endDate: event.endDate }) >= today;
 }
 
