@@ -18,6 +18,7 @@ import {
   buildExternalCalevent,
   chunkWrites,
   failureRecipients,
+  firestoreSyncDeps,
   nextSourceState,
   noticeBody,
   orderSubscribedCalendars,
@@ -158,6 +159,7 @@ function fakeDeps(over: Partial<CalendarSyncDeps> = {}) {
   const writes: { upserts: { okey: string; data: Record<string, unknown> }[]; archives: string[] }[] = [];
   const patches: Record<string, unknown>[] = [];
   const notified: string[] = [];
+  const tenantPatches: { keys: string[]; tenants: string[] }[] = [];
   const deps: CalendarSyncDeps = {
     readCalendar: async () => calendar(),
     readSourceUrl: async () => 'https://feeds.example.org/private/token123/cal.ics',
@@ -166,12 +168,13 @@ function fakeDeps(over: Partial<CalendarSyncDeps> = {}) {
     loadStored: async () => [stored('b'), stored('gone')],
     writeEvents: async (upserts, archives) => { writes.push({ upserts, archives }); },
     patchCalendar: async (_key, patch) => { patches.push(patch); },
+    patchEventTenants: async (keys, tenants) => { tenantPatches.push({ keys, tenants }); },
     notifyFailure: async (cal) => { notified.push(cal.okey); },
     listSubscribedCalendars: async () => [],
     sleep: async () => undefined,
     ...over,
   };
-  return { deps, writes, patches, notified };
+  return { deps, writes, patches, notified, tenantPatches };
 }
 
 describe('syncExternalCalendar', () => {
@@ -304,23 +307,23 @@ describe('syncExternalCalendar', () => {
     expect(writes[0].upserts.map((u) => u.data['tenants'])).toEqual([['scs', 'p13'], ['scs', 'p13']]);
   });
 
-  it('a tenant detached while the events were written: one pass rewrites the upserts with the re-read tenants (F6)', async () => {
+  it('a tenant detached while the events were written: one tenants-only update of the upserts, never a set (F6, F7)', async () => {
     let reads = 0;
-    const { deps, writes, patches } = fakeDeps({ readCalendar: async () => calendar({ tenants: reads++ > 1 ? ['scs'] : ['scs', 'p13'] }) });
+    const { deps, writes, patches, tenantPatches } = fakeDeps({ readCalendar: async () => calendar({ tenants: reads++ > 1 ? ['scs'] : ['scs', 'p13'] }) });
     const r = await syncExternalCalendar(DB, 'cal1', NOW, deps);
     expect(reads).toBe(3);
-    expect(writes).toHaveLength(2);
+    expect(writes).toHaveLength(1); // no second full write: a set could undo an archive landing in between
     expect(writes[0].upserts.map((u) => u.data['tenants'])).toEqual([['scs', 'p13'], ['scs', 'p13']]);
-    expect(writes[1].archives).toEqual([]);
-    expect(writes[1].upserts.map((u) => [u.okey, u.data['tenants']])).toEqual([['a', ['scs']], ['b', ['scs']]]);
+    expect(tenantPatches).toEqual([{ keys: ['a', 'b'], tenants: ['scs'] }]);
     expect(r).toMatchObject({ written: 2, archived: 1 });
     expect(patches[0]).toMatchObject({ sourceState: 'ok' });
   });
 
   it('unchanged tenants after the write need no second pass (F6)', async () => {
-    const { deps, writes } = fakeDeps();
+    const { deps, writes, tenantPatches } = fakeDeps();
     await syncExternalCalendar(DB, 'cal1', NOW, deps);
     expect(writes).toHaveLength(1);
+    expect(tenantPatches).toEqual([]);
   });
 
   it('rewrites a stored event whose tenants differ, even with the same content hash (F5e)', async () => {
@@ -509,5 +512,25 @@ describe('failureRecipients (F5d)', () => {
   it('treats an archived group as missing: the tenant admins hear of it', async () => {
     const db = recipientsDb({ g1: { tenants: ['scs'], isArchived: true, admins: [{ key: 'group-admin' }] } }, users);
     expect(await failureRecipients(db, calendar(), 'scs')).toEqual(['tenant-admin']);
+  });
+});
+
+describe('firestoreSyncDeps.patchEventTenants (F7)', () => {
+  it('updates only tenants on each key, batched — isArchived is never written', async () => {
+    const updates: { path: string; data: Record<string, unknown> }[] = [];
+    let commits = 0;
+    const db = {
+      collection: (name: string) => ({ doc: (key: string) => ({ path: `${name}/${key}` }) }),
+      batch: () => ({
+        update: (ref: { path: string }, data: Record<string, unknown>) => { updates.push({ path: ref.path, data }); },
+        commit: async () => { commits += 1; },
+      }),
+    } as unknown as Firestore;
+    const keys = Array.from({ length: 401 }, (_, i) => `k${i}`);
+    await firestoreSyncDeps(db).patchEventTenants(keys, ['scs']);
+    expect(commits).toBe(2);
+    expect(updates).toHaveLength(401);
+    expect(updates[0]).toEqual({ path: 'calevents/k0', data: { tenants: ['scs'] } });
+    expect(updates.every((u) => Object.keys(u.data).join() === 'tenants')).toBe(true);
   });
 });

@@ -79,6 +79,8 @@ export interface CalendarSyncDeps {
   loadStored(calendarKey: string): Promise<StoredExternal[]>;
   writeEvents(upserts: { okey: string; data: Record<string, unknown> }[], archives: string[]): Promise<void>;
   patchCalendar(calendarKey: string, patch: Partial<CalendarModel>): Promise<void>;
+  /** Sets only `tenants` on the given calevents (`update`, never a `set`: an archive in between must stay). */
+  patchEventTenants(keys: string[], tenants: string[]): Promise<void>;
   /** Push + mail to the people responsible; must not throw. */
   notifyFailure(cal: SyncCalendar): Promise<void>;
   /** Keys of the calendars to sync this run, in order (`orderSubscribedCalendars`). */
@@ -315,11 +317,12 @@ async function syncWith(calendarKey: string, now: Date, deps: CalendarSyncDeps):
           logger.info('externalCalendarSync: calendar archived while writing, upserts archived again', { calendarKey, host });
           return { written: 0, archived: 0, skipped };
         }
-        // a tenant detached or added while the events were written (F6): one bounded pass rewrites the upserts with
-        // the tenants of this read — no loop; a later change is caught by the next sync (planFeedWrites, F5e)
+        // a tenant detached or added while the events were written (F6): one bounded pass sets the tenants of this
+        // read on the upserts — a tenants-only update, never a set, so an archive landing in between stays (F7);
+        // no loop, a later change is caught by the next sync (planFeedWrites, F5e)
         if (after.tenants.join('\u0000') !== fresh.tenants.join('\u0000')) {
-          await deps.writeEvents(plan.upserts.map((d) => ({ okey: d.okey, data: buildExternalCalevent(d, calendarKey, after.tenants) })), []);
-          logger.info('externalCalendarSync: tenants changed while writing, upserts rewritten', { calendarKey, host });
+          await deps.patchEventTenants(plan.upserts.map((d) => d.okey), after.tenants);
+          logger.info('externalCalendarSync: tenants changed while writing, upserts corrected', { calendarKey, host });
         }
       }
       written = plan.upserts.length;
@@ -421,6 +424,13 @@ export function firestoreSyncDeps(db: Firestore): CalendarSyncDeps {
       for (const chunk of chunkWrites(ops, (op) => op.bytes)) {
         const batch = db.batch();
         for (const op of chunk) op.apply(batch);
+        await batch.commit();
+      }
+    },
+    patchEventTenants: async (keys, tenants) => {
+      for (const chunk of chunkWrites(keys, () => ARCHIVE_OP_BYTES)) {
+        const batch = db.batch();
+        for (const k of chunk) batch.update(db.collection(CalEventCollection).doc(k), { tenants: [...tenants] });
         await batch.commit();
       }
     },
