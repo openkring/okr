@@ -313,6 +313,24 @@ describe('SessionService with registerSession', () => {
     expect(updateModelMock).not.toHaveBeenCalled();
   });
 
+  // BKA-D (2026-12-22): the user doc re-emitted while the tab was hidden (no session), then the user
+  // signed out; the next, anonymous session took over that user and the rules refused its close-out
+  it('forgets a waiting login on sign-out, also without a session', async () => {
+    const svc = makeService();
+    await svc.startSession();
+    await svc.endSession(); // tab hidden
+    await svc.upgradeSession({ okey: 'u1', loginEmail: 'a@b.ch', tenants: ['elab'] } as never);
+    await svc.endSession(); // signed out
+    updateModelMock.mockClear();
+
+    await svc.startSession(); // tab visible again, anonymous
+    await svc.endSession();
+
+    const written = updateModelMock.mock.calls[0][1] as Record<string, unknown>;
+    expect(written).not.toHaveProperty('userKey');
+    expect(written).not.toHaveProperty('userEmail');
+  });
+
   it('falls back to the direct write when the callable fails, without touching country or asn', async () => {
     const svc = makeService();
     await svc.startSession();

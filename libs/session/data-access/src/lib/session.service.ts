@@ -107,6 +107,9 @@ export class SessionService {
   }
 
   public async endSession(): Promise<void> {
+    // also without a session: a login still waiting here would be put on the next, anonymous session
+    // after a sign-out, and the rules refuse that session's close-out (BKA-D)
+    this.pendingUser = null;
     if (!this.session) return;
     const session = this.session;
     this.session = null;
