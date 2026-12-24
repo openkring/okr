@@ -226,6 +226,9 @@ export const invitationAnswer = Calendar.invitationAnswer;
 export const getOnlineMeetingToken = Calendar.getOnlineMeetingToken;
 export const inviteGuestByEmail = Calendar.inviteGuestByEmail;
 export const notifyCaleventOrganiser = Calendar.notifyCaleventOrganiser;
+export const subscribeExternalCalendar = Calendar.subscribeExternalCalendar;     // spec 1.240
+export const refreshExternalCalendar = Calendar.refreshExternalCalendar;
+export const unsubscribeExternalCalendar = Calendar.unsubscribeExternalCalendar;
 
 // badge
 export { onBadgeCountsWritten } from './badge/on-badge-counts-written';

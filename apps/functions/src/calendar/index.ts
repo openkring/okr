@@ -14,6 +14,7 @@ export { invitationAnswer } from './answer';
 export { getOnlineMeetingToken } from './online-meeting';
 export { inviteGuestByEmail } from './invite-guest';
 export { notifyCaleventOrganiser } from './organiser';
+export { subscribeExternalCalendar, refreshExternalCalendar, unsubscribeExternalCalendar } from './external-feed';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types (inlined to avoid monorepo cross-bundle imports)

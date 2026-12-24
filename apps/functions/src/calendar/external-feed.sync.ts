@@ -160,7 +160,8 @@ export function buildExternalCalevent(draft: ExternalDraft, calendarKey: string,
  *   number of failing slots per night, so all of them are retried within ceil(n / slots) nights;
  * - the two lists interleaved (h, f, h, f, …, then the rest), capped at MAX_CALENDARS_PER_TENANT_RUN. Every tenant
  *   with a failing calendar retries at least one each night; one transient failure can never park a calendar.
- * Across tenants the lists are taken round-robin (tenants by id), so the global budget cuts evenly.
+ * Across tenants the lists are taken round-robin (tenants by id, the first one rotated by the day), so the global
+ * budget cuts evenly and no tenant is always last.
  */
 export function orderSubscribedCalendars(entries: SubscribedCalendarEntry[], now: Date, perTenant = MAX_CALENDARS_PER_TENANT_RUN): string[] {
   const dayIndex = Math.floor(now.getTime() / 86_400_000);
@@ -170,7 +171,10 @@ export function orderSubscribedCalendars(entries: SubscribedCalendarEntry[], now
     const owner = e.tenants[0] ?? '';
     byTenant.set(owner, [...(byTenant.get(owner) ?? []), e]);
   }
-  const runLists = [...byTenant.keys()].sort().map((tenant) => {
+  // the tenant that goes first rotates by the day (X1): one cut off by the budget tonight leads tomorrow
+  const tenants = [...byTenant.keys()].sort();
+  const lead = tenants.length > 0 ? dayIndex % tenants.length : 0;
+  const runLists = [...tenants.slice(lead), ...tenants.slice(0, lead)].map((tenant) => {
     const cals = byTenant.get(tenant) ?? [];
     const healthy = cals.filter((e) => !e.sourceFailingSince).sort((a, b) => (a.sourceSyncedAt ?? '').localeCompare(b.sourceSyncedAt ?? ''));
     const failing = cals.filter((e) => !!e.sourceFailingSince).sort((a, b) => a.okey.localeCompare(b.okey));

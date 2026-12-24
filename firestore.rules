@@ -1168,7 +1168,27 @@ service cloud.firestore {
     }
     // Bootseinteilung target counts — document id IS the tenantId (like app-config).
     match /boat-targets/{id}       { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
-    match /calendars/{id}          { allow read: if tenantRead(); allow create, update: if (tenantCreateOrDetach()) && writesOpen(); allow delete: if (tenantDelete()) && writesOpen(); }
+    // ── calendars (spec 1.240 §7) ──
+    // A subscribed calendar (sourceUrl != '') is made and synced only by the Cloud Functions: a client may neither
+    // create one nor change any source* field (compared by value, null-safe: a whole-model write of a legacy calendar
+    // adds sourceUrl: '' etc. and stays allowed). Name, description, isPublic stay editable as for every calendar.
+    // Tenants: a create carries only the caller's own tenants, an update adds no foreign one (the nightly sync
+    // charges tenants[0] and writes events into every listed tenant).
+    match /calendars/{id} {
+      allow read: if tenantRead();
+      allow create: if (calendarSourceUnset(request.resource.data) && tenantCreateOwnOnly()) && writesOpen();
+      allow update: if (calendarSourceKept(request.resource.data, resource.data) && tenantUpdateNoForeignAdd()) && writesOpen();
+      allow delete: if (tenantDelete()) && writesOpen();
+    }
+    function calendarSourceUnset(d) {
+      return d.get('sourceUrl', '') == '' && d.get('sourceSyncedAt', '') == '' && d.get('sourceState', '') == ''
+        && d.get('sourceError', '') == '' && d.get('sourceFailingSince', '') == '';
+    }
+    function calendarSourceKept(n, o) {
+      return n.get('sourceUrl', '') == o.get('sourceUrl', '') && n.get('sourceSyncedAt', '') == o.get('sourceSyncedAt', '')
+        && n.get('sourceState', '') == o.get('sourceState', '') && n.get('sourceError', '') == o.get('sourceError', '')
+        && n.get('sourceFailingSince', '') == o.get('sourceFailingSince', '');
+    }
     // ── training courses on calevents (spec 1.132 §6.1) ──
     // calevents stay tenant-wide (tenantCreateOrDetach) for everything but the course fields:
     // the attendance record (attendance, attendanceConfirmedBy, attendanceConfirmedAt) and the
@@ -1353,11 +1373,14 @@ service cloud.firestore {
     function caleventUpdateOkFor(ts, pk, ea) {
       return tenantUpdateFor(ts) && caleventCourseUpdateOk(ts, pk, ea) && caleventOrganiserUpdateOk(ts, pk, ea);
     }
+    // An imported event (externalUid != '', spec 1.240 §7) is written only by the Cloud Function: no client
+    // create, update or delete, whatever the role. Checked first (cheap, no get()); null-safe for legacy events.
     match /calevents/{id} {
       allow read: if tenantRead();
-      allow create: if (tenantCreate() && caleventCourseCreateOk()) && writesOpen();
-      allow update: if (caleventUpdateOk(userData())) && writesOpen();
-      allow delete: if (tenantDelete() && storedCourseEventWriteOk()) && writesOpen();
+      allow create: if (request.resource.data.get('externalUid', '') == '' && tenantCreate() && caleventCourseCreateOk()) && writesOpen();
+      allow update: if (resource.data.get('externalUid', '') == '' && request.resource.data.get('externalUid', '') == ''
+        && caleventUpdateOk(userData())) && writesOpen();
+      allow delete: if (resource.data.get('externalUid', '') == '' && tenantDelete() && storedCourseEventWriteOk()) && writesOpen();
     }
     // Comments on a marketplace listing (parentKey 'listing.<okey>', ruling F15) have their own branch: the
     // generic one-liner does not pin authorKey, and CommentService.create writes with a client-generated id, so

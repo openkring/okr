@@ -1,5 +1,6 @@
 // scripts/calevent-rules-matrix.mjs — who may change the organisers of a calevent (spec 1.226,
-// planning/specs/2026-12-13-calevent-organiser-design.md).
+// planning/specs/2026-12-13-calevent-organiser-design.md), and the read-only imported events and calendar source
+// fields of an external calendar subscription (spec 1.240 §7, rows X* and K*).
 //
 //   pnpm rules:calevent      # starts a throwaway Firestore emulator with firestore.rules and runs this
 //
@@ -61,6 +62,7 @@ const av = (key) => ({ key, name1: key, name2: '', modelType: 'person', type: ''
 const ev = (o) => ({ name: 'Dienst', tenants: T, calendars: ['cal1'], responsiblePersons: [av('pO')], attendees: [], courseKey: '', isArchived: false, state: 'definitive', ...o });
 const SEED = {
   'users/uEA': user('pEA', { registered: true, eventAdmin: true }),
+  'users/uAdmin': user('pAd', { registered: true, admin: true }),
   'users/uPriv': user('pPr', { registered: true, privileged: true }),
   'users/uOrg': user('pO'),
   'users/uGA': user('pGA'),
@@ -92,6 +94,12 @@ const SEED = {
   'calevents/eStamped': ev({ organiserChangedBy: 'pO' }),
   // a group key of another tenant as calendar entry
   'calevents/eForeign': ev({ calendars: ['gK'] }),
+  // spec 1.240: a subscribed calendar and one of its imported events
+  'calendars/calExt': { name: 'Regatten', owner: 'org.scs', tenants: T, isArchived: false, isPublic: true, sourceUrl: 'https://example.org/r.ics',
+    sourceSyncedAt: '20261224031500', sourceState: 'ok', sourceError: '', sourceFailingSince: '' },
+  'calevents/eExt': ev({ calendars: ['calExt'], externalUid: 'u1', responsiblePersons: [] }),
+  // a Kring event that carries the new field empty
+  'calevents/eNorm': ev({ externalUid: '' }),
 };
 async function reseed() {
   const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
@@ -139,6 +147,33 @@ const C = [
   ['O8b', 'legacy event: member adds themselves', 'deny', () => set('uMember', 'calevents/eLegacy', { ...S('calevents/eLegacy'), responsiblePersons: [av('pM')] })],
   ['O9', 'plain member changes the reminder days only', 'allow', () => merge('uMember', 'calevents/e1', { organiserReminderDays: 3, organiserReminderDate: '20261210' })],
   ['O10', 'plain member creates an event naming themselves', 'allow', () => create('uMember', 'calevents/eNew', ev({ responsiblePersons: [av('pM')] }))],
+  // ── spec 1.240: imported events are read-only for every client ──
+  ['X1', 'admin edits an imported event', 'deny', () => merge('uAdmin', 'calevents/eExt', { name: 'x' })],
+  ['X1b', 'eventAdmin edits an imported event (whole-model write)', 'deny', () => set('uEA', 'calevents/eExt', { ...S('calevents/eExt'), name: 'x' })],
+  ['X1c', 'admin edits a Kring event carrying externalUid \'\'', 'allow', () => merge('uAdmin', 'calevents/eNorm', { name: 'x' })],
+  ['X2', 'member creates an event with externalUid', 'deny', () => create('uMember', 'calevents/eNew', ev({ externalUid: 'u1' }))],
+  ['X2c', 'member creates an event with externalUid \'\'', 'allow', () => create('uMember', 'calevents/eNew', ev({ externalUid: '' }))],
+  ['X3', 'admin clears externalUid to take an imported event over', 'deny', () => merge('uAdmin', 'calevents/eExt', { externalUid: '' })],
+  ['X3b', 'admin stamps externalUid on a Kring event', 'deny', () => merge('uAdmin', 'calevents/eNorm', { externalUid: 'u1' })],
+  ['X4', 'normal event whole-model write unchanged (legacy, no externalUid)', 'allow', () => set('uMember', 'calevents/e1', { ...S('calevents/e1'), externalUid: '' })],
+  ['X5', 'admin deletes an imported event', 'deny', () => req('uAdmin', 'DELETE', 'calevents/eExt')],
+  ['X5c', 'admin deletes a Kring event', 'allow', () => req('uAdmin', 'DELETE', 'calevents/eNorm')],
+  // ── spec 1.240: calendar source fields are function-only; tenants only the caller's own ──
+  ['K1', 'privileged changes sourceUrl of a subscribed calendar', 'deny', () => merge('uPriv', 'calendars/calExt', { sourceUrl: 'https://evil.example/x.ics' })],
+  ['K1b', 'admin resets sourceState', 'deny', () => merge('uAdmin', 'calendars/calExt', { sourceState: '' })],
+  ['K1c', 'admin clears sourceUrl (turns it into a Kring calendar)', 'deny', () => merge('uAdmin', 'calendars/calExt', { sourceUrl: '' })],
+  ['K1d', 'admin sets sourceUrl on a Kring calendar', 'deny', () => merge('uAdmin', 'calendars/cal2', { sourceUrl: 'https://example.org/x.ics' })],
+  ['K2', 'privileged renames a subscribed calendar', 'allow', () => merge('uPriv', 'calendars/calExt', { name: 'Regatten 2027' })],
+  ['K2b', 'privileged whole-model write of a subscribed calendar, source unchanged', 'allow', () => set('uPriv', 'calendars/calExt', { ...S('calendars/calExt'), isPublic: false })],
+  ['K2c', 'whole-model write of a legacy calendar adds empty source fields', 'allow', () => set('uMember', 'calendars/cal2', { ...S('calendars/cal2'), name: 'x',
+    sourceUrl: '', sourceSyncedAt: '', sourceState: '', sourceError: '', sourceFailingSince: '' })],
+  ['K3', 'member creates a calendar with a foreign tenant', 'deny', () => create('uMember', 'calendars/calNew', { name: 'n', owner: 'org.scs', tenants: ['scs', 'kring'] })],
+  ['K3b', 'member creates a calendar of a foreign tenant only', 'deny', () => create('uMember', 'calendars/calNew', { name: 'n', owner: 'org.kring', tenants: K })],
+  ['K3c', 'member creates a calendar of the own tenant (today\'s behaviour)', 'allow', () => create('uMember', 'calendars/calNew', { name: 'n', owner: 'org.scs', tenants: T,
+    sourceUrl: '', sourceSyncedAt: '', sourceState: '', sourceError: '', sourceFailingSince: '' })],
+  ['K4', 'admin adds a foreign tenant to a calendar', 'deny', () => merge('uAdmin', 'calendars/cal2', { tenants: ['scs', 'kring'] })],
+  ['K5', 'admin creates a calendar with a sourceUrl', 'deny', () => create('uAdmin', 'calendars/calNew', { name: 'n', owner: 'org.scs', tenants: T, sourceUrl: 'https://example.org/x.ics' })],
+  ['K5b', 'admin creates a calendar with sourceState ok', 'deny', () => create('uAdmin', 'calendars/calNew', { name: 'n', owner: 'org.scs', tenants: T, sourceState: 'ok' })],
 ];
 
 let fail = 0;

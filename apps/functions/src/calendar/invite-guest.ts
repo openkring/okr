@@ -35,13 +35,17 @@ export async function isCalendarGroupAdmin(db: Firestore, calendarKeys: string[]
     const cal = (await db.collection('calendars').doc(calKey).get()).data();
     const owner: string = cal?.['owner'] ?? '';
     if (!owner.startsWith('group.') || !((cal?.['tenants'] ?? []) as string[]).includes(tenantId)) continue;
-    const groupKey = owner.slice('group.'.length);
-    if (!groupKey || groupKey.includes('/')) continue;
-    const group = (await db.collection('groups').doc(groupKey).get()).data();
-    if (!group || !((group['tenants'] ?? []) as string[]).includes(tenantId)) continue;
-    if (((group['admins'] ?? []) as Doc[]).some((a) => a?.['key'] === personKey)) return true;
+    if (await isGroupAdminInTenant(db, owner.slice('group.'.length), personKey, tenantId)) return true;
   }
   return false;
+}
+
+/** Admin (`groups/{k}.admins[].key`) of the group `groupKey`, which must belong to the tenant. */
+export async function isGroupAdminInTenant(db: Firestore, groupKey: string, personKey: string, tenantId: string): Promise<boolean> {
+  if (!personKey || !groupKey || groupKey.includes('/') || groupKey === '.' || groupKey === '..') return false;
+  const group = (await db.collection('groups').doc(groupKey).get()).data();
+  if (!group || !((group['tenants'] ?? []) as string[]).includes(tenantId)) return false;
+  return ((group['admins'] ?? []) as Doc[]).some((a) => a?.['key'] === personKey);
 }
 
 /** Trainer of the event's course (`courses/{courseKey}.trainerKeys`), in the tenant. */

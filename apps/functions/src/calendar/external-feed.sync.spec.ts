@@ -326,9 +326,17 @@ describe('orderSubscribedCalendars', () => {
     }
   });
 
-  it('round-robins across tenants ordered by tenantId', () => {
+  it('round-robins across tenants ordered by tenantId (day 0: no rotation)', () => {
     const order = orderSubscribedCalendars([...healthy(3, 'scs'), ...healthy(2, 'p13')], day(0));
     expect(order).toEqual(['p13-h0', 'scs-h0', 'p13-h1', 'scs-h1', 'scs-h2']);
+  });
+
+  it('rotates the tenant that goes first by the day, so a tenant cut off by the budget one night leads the next', () => {
+    const cals = [...healthy(2, 'a'), ...healthy(2, 'b'), ...healthy(2, 'c')];
+    expect(orderSubscribedCalendars(cals, day(0)).slice(0, 3)).toEqual(['a-h0', 'b-h0', 'c-h0']);
+    expect(orderSubscribedCalendars(cals, day(1)).slice(0, 3)).toEqual(['b-h0', 'c-h0', 'a-h0']);
+    expect(orderSubscribedCalendars(cals, day(2)).slice(0, 3)).toEqual(['c-h0', 'a-h0', 'b-h0']);
+    expect(orderSubscribedCalendars(cals, day(3)).slice(0, 3)).toEqual(['a-h0', 'b-h0', 'c-h0']);
   });
 
   it('healthy calendars still rotate by sourceSyncedAt', () => {
