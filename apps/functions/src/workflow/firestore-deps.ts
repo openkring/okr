@@ -12,7 +12,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 
 import { AddressModel, ApprovalCollection, ApprovalModel, ApprovalModelName, AvatarInfo, ContractCollection, ContractKindCollection, DeliveryChannel, EsignCollection, TaskModel, WorkflowRuleCollection } from '@okr/shared-models';
-import { DateFormat, getTodayStr, pickCurrentFavoritePostal, toDeliveryChannels, zurichStoreDate } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, pickCurrentFavoritePostal, zurichStoreDate } from '@okr/shared-util-core';
 import { getTaskIndex } from '@okr/project-task-util';
 
 import { fileSignedContract } from '../contract/file-contract';
@@ -22,6 +22,7 @@ import { shiftDaysBack } from '../auth/account-sync.decide';
 import { serverHostname } from '../matrix-simple/shared';
 import { renderDocument } from '../pdf';
 import { SYSTEM_AUTHOR, logWorkflowActivity } from './activity';
+import { channelsFrom } from './delivery-prefs';
 import { OutboxDoc, WorkflowOutboxCollection } from './outbox';
 import { ContractKindDoc, InvoiceDoc, InvoiceWithPositions, LetterPdfResult, NewTask, OwnershipDoc, ResponsibilityDoc, WorkflowDeps, WorkflowRuleDoc } from './types';
 
@@ -280,19 +281,24 @@ export function createFirestoreDeps(): WorkflowDeps {
       return `@${personKey.toLowerCase()}:${serverHostname()}`;
     },
 
-    async deliveryChannelsFor(personKey, tenantId, kind): Promise<DeliveryChannel[]> {
-      const field = kind === 'invoice' ? 'invoiceDelivery' : 'newsDelivery';
-      if (personKey) {
-        // No .limit(1): a person can hold an account in several tenants, and this reads the
-        // document's CONTENT — the wrong tenant's preference would decide the delivery here.
-        // Narrowed in memory (see the file header) so no composite index is needed.
-        const snap = await db.collection('users').where('personKey', '==', personKey).get();
-        const doc = snap.docs.find((d) => ((d.data()['tenants'] as string[]) ?? []).includes(tenantId));
-        if (doc) return toDeliveryChannels(doc.data()[field]);
+    async deliveryChannelsFor(personKey, tenantId, source): Promise<DeliveryChannel[]> {
+      try {
+        if (personKey) {
+          // No .limit(1): a person can hold an account in several tenants, and this reads the
+          // document's CONTENT — the wrong tenant's preference would decide the delivery here.
+          // Narrowed in memory (see the file header) so no composite index is needed.
+          const snap = await db.collection('users').where('personKey', '==', personKey).get();
+          const doc = snap.docs.find((d) => ((d.data()['tenants'] as string[]) ?? []).includes(tenantId));
+          if (doc) return channelsFrom(doc.data(), undefined, source);
+        }
+        // no account: the tenant's default
+        const config = await db.collection('app-config').doc(tenantId).get();
+        return channelsFrom(undefined, config.data(), source);
+      } catch (error) {
+        // better one notification too many than one lost (spec 1.241 §8)
+        logger.warn(`${CF_NAME}: could not read the delivery settings of ${personKey}, using the default`, error);
+        return channelsFrom(undefined, undefined, source);
       }
-      // no account: the tenant's default, which is itself possibly still a legacy number
-      const config = await db.collection('app-config').doc(tenantId).get();
-      return toDeliveryChannels(config.data()?.[field]);
     },
 
     async generateLetterPdf(req): Promise<LetterPdfResult> {

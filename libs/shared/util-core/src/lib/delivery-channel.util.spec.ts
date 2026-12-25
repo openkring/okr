@@ -65,25 +65,31 @@ describe('mailingChannels', () => {
   const base = { personKey: 'p', hasAccount: true, hasEmail: true, hasPostal: true };
 
   it('takes the profile choice of an account, in column order', () => {
-    expect(mailingChannels({ ...base, newsDelivery: ['email', 'chat'] }))
+    expect(mailingChannels({ ...base, settings: { newsDelivery: ['email', 'chat'] } }))
       .toEqual({ personKey: 'p', possible: ['chat', 'email', 'post'], initial: ['chat', 'email'] });
   });
 
   it('drops a profile choice that is not possible', () => {
-    expect(mailingChannels({ ...base, hasPostal: false, newsDelivery: ['post'] }).initial).toEqual([]);
+    expect(mailingChannels({ ...base, hasPostal: false, settings: { newsDelivery: ['post'] } }).initial).toEqual([]);
   });
 
   it('treats a retired signal choice like no choice: the profile default', () => {
-    expect(mailingChannels({ ...base, newsDelivery: ['signal'] }).initial).toEqual(['chat', 'email']);
+    expect(mailingChannels({ ...base, settings: { newsDelivery: ['signal'] } }).initial).toEqual(['chat', 'email']);
   });
 
   it('reads a legacy numeric profile value', () => {
-    expect(mailingChannels({ ...base, newsDelivery: 0 }).initial).toEqual(['post']);
+    expect(mailingChannels({ ...base, settings: { newsDelivery: 0 } }).initial).toEqual(['post']);
+  });
+
+  it('ticks nothing when news is switched off, but still offers every way (spec 1.241)', () => {
+    const off = mailingChannels({ ...base, settings: { notifications: { news: [] } } });
+    expect(off.initial).toEqual([]);
+    expect(off.possible).toEqual(['chat', 'email', 'post']);
   });
 
   it('defaults a person without account to email, else post, else nothing', () => {
     const none = { personKey: 'p', hasAccount: false, hasEmail: false, hasPostal: false };
-    expect(mailingChannels({ ...none, hasEmail: true, hasPostal: true, newsDelivery: ['chat'] }))
+    expect(mailingChannels({ ...none, hasEmail: true, hasPostal: true, settings: { newsDelivery: ['chat'] } }))
       .toEqual({ personKey: 'p', possible: ['email', 'post'], initial: ['email'] });
     expect(mailingChannels({ ...none, hasPostal: true }).initial).toEqual(['post']);
     expect(mailingChannels(none)).toEqual({ personKey: 'p', possible: [], initial: [] });

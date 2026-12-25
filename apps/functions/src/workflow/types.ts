@@ -6,7 +6,7 @@
 // Read-side document shapes are inlined subsets (same pattern as account-sync.decide.ts
 // and task/index.ts); the write side builds a real TaskModel in firestore-deps.ts.
 
-import { AvatarInfo, ContractSigner, DeliveryChannel, TaskLink } from '@okr/shared-models';
+import { AvatarInfo, ContractSigner, DeliveryChannel, NotificationSource, TaskLink } from '@okr/shared-models';
 
 import { PostalAddress } from '../contract/contract-request.util';
 
@@ -209,8 +209,11 @@ export interface WorkflowDeps {
   emailFor(personKey: string, tenantId: string): Promise<string>;
   /** '@localpart:server' of the person's Matrix account, '' when not provisioned */
   matrixIdFor(personKey: string): Promise<string>;
-  /** the recipient's chosen delivery channels; the tenant default when there is no user document */
-  deliveryChannelsFor(personKey: string, tenantId: string, kind: 'news' | 'invoice'): Promise<DeliveryChannel[]>;
+  /**
+   * the recipient's channels for this source; the tenant default when there is no user document.
+   * `[]` = switched off. A failed read gives the default channels instead of throwing.
+   */
+  deliveryChannelsFor(personKey: string, tenantId: string, source: NotificationSource): Promise<DeliveryChannel[]>;
   /** render a template to a persisted PDF and return its signed URL */
   generateLetterPdf(req: LetterPdfRequest): Promise<LetterPdfResult>;
   /** the invoice and its positions, for the deliverInvoice payload */

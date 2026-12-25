@@ -1,4 +1,4 @@
-import { DeliveryChannel } from '@okr/shared-models';
+import { defaultNotifications, DeliveryChannel } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
 import { decideAccountAction, MembershipDoc, relLogAbbrs, shiftDaysBack, userDefaultsFrom } from './account-sync.decide';
 
@@ -116,54 +116,74 @@ describe('shiftDaysBack', () => {
 });
 
 describe('userDefaultsFrom', () => {
+  /** what a config that presets nothing about notifications gives: the general default, old and new in step */
+  const general = {
+    notifications: defaultNotifications(),
+    newsDelivery: [DeliveryChannel.Email, DeliveryChannel.Chat],
+    invoiceDelivery: [DeliveryChannel.Email, DeliveryChannel.Chat],
+  };
+
   it('gives nothing for a missing config', () => {
     expect(userDefaultsFrom(undefined)).toEqual({});
-    expect(userDefaultsFrom({})).toEqual({});
+  });
+
+  it('gives the general notification default for an empty config', () => {
+    expect(userDefaultsFrom({})).toEqual(general);
   });
 
   it('keeps a number that is a value of its enum', () => {
-    expect(userDefaultsFrom({ avatarUsage: 0, nameDisplay: 3, personSortCriteria: 4 })).toEqual({ avatarUsage: 0, nameDisplay: 3, personSortCriteria: 4 });
+    expect(userDefaultsFrom({ avatarUsage: 0, nameDisplay: 3, personSortCriteria: 4 })).toEqual({ ...general, avatarUsage: 0, nameDisplay: 3, personSortCriteria: 4 });
   });
 
   it('drops a number outside the enum, a fraction, a string, null and NaN', () => {
-    expect(userDefaultsFrom({ avatarUsage: 4, nameDisplay: -1, personSortCriteria: 5 })).toEqual({});
-    expect(userDefaultsFrom({ avatarUsage: 1.5, nameDisplay: '1', personSortCriteria: null })).toEqual({});
-    expect(userDefaultsFrom({ avatarUsage: NaN, nameDisplay: Infinity })).toEqual({});
+    expect(userDefaultsFrom({ avatarUsage: 4, nameDisplay: -1, personSortCriteria: 5 })).toEqual(general);
+    expect(userDefaultsFrom({ avatarUsage: 1.5, nameDisplay: '1', personSortCriteria: null })).toEqual(general);
+    expect(userDefaultsFrom({ avatarUsage: NaN, nameDisplay: Infinity })).toEqual(general);
   });
 
   it('never offers «no name at all» as a default: the user settings do not either', () => {
-    expect(userDefaultsFrom({ nameDisplay: 4 })).toEqual({});
+    expect(userDefaultsFrom({ nameDisplay: 4 })).toEqual(general);
   });
 
-  it('keeps a list of known channels', () => {
-    expect(userDefaultsFrom({ newsDelivery: ['email'], invoiceDelivery: ['post', 'chat'] })).toEqual({ newsDelivery: ['email'], invoiceDelivery: ['post', 'chat'] });
+  it('keeps a source the tenant switched off (spec 1.241)', () => {
+    expect(userDefaultsFrom({ notifications: { invitation: [] } }).notifications?.invitation).toEqual([]);
   });
 
-  it('drops the legacy number of eight live tenants', () => {
-    expect(userDefaultsFrom({ newsDelivery: 2, invoiceDelivery: 1 })).toEqual({});
+  it('maps the old fields of a config that is not migrated yet', () => {
+    const result = userDefaultsFrom({ newsDelivery: ['email'], invoiceDelivery: ['post', 'chat'] });
+    expect(result.notifications?.news).toEqual(['email']);
+    expect(result.notifications?.invoice).toEqual(['post', 'chat']);
+    expect(result.newsDelivery).toEqual(['email']);
+    expect(result.invoiceDelivery).toEqual(['post', 'chat']);
   });
 
-  it('drops a list with an unknown channel, an empty list, and anything that is no list', () => {
-    expect(userDefaultsFrom({ newsDelivery: ['email', 'x'] })).toEqual({});
-    expect(userDefaultsFrom({ newsDelivery: [] })).toEqual({});
-    expect(userDefaultsFrom({ newsDelivery: [1], invoiceDelivery: 'email' })).toEqual({});
-    expect(userDefaultsFrom({ newsDelivery: null, invoiceDelivery: { 0: 'email' } })).toEqual({});
+  it('maps the legacy number of eight live tenants', () => {
+    const result = userDefaultsFrom({ newsDelivery: 0, invoiceDelivery: 1 });
+    expect(result.newsDelivery).toEqual(['post']);
+    expect(result.invoiceDelivery).toEqual(['email']);
   });
 
-  it('keeps one of each channel', () => {
-    expect(userDefaultsFrom({ newsDelivery: ['email', 'email', 'chat'] })).toEqual({ newsDelivery: ['email', 'chat'] });
+  it('writes the old fields from the new settings, so both agree', () => {
+    const result = userDefaultsFrom({ notifications: { news: ['chat'] }, newsDelivery: ['email'] });
+    expect(result.newsDelivery).toEqual(['chat']);
   });
 
-  it('copies the list: the config object is never shared', () => {
-    const config = { newsDelivery: ['email'] };
+  it('leaves the old newsDelivery to the class default when news is off: it cannot say «off»', () => {
+    const result = userDefaultsFrom({ notifications: { news: [] }, newsDelivery: ['email'] });
+    expect(result.notifications?.news).toEqual([]);
+    expect(result).not.toHaveProperty('newsDelivery');
+  });
+
+  it('copies the lists: neither the config nor the other field is shared', () => {
+    const config = { notifications: { news: ['email'] } };
     const result = userDefaultsFrom(config);
-    expect(result.newsDelivery).not.toBe(config.newsDelivery);
     result.newsDelivery?.push(DeliveryChannel.Chat);
-    expect(config.newsDelivery).toEqual(['email']);
+    expect(result.notifications?.news).toEqual(['email']);
+    expect(config.notifications.news).toEqual(['email']);
   });
 
   it('ignores every other property of the config, the privacy flags first', () => {
     const result = userDefaultsFrom({ usageEmail: 2, usageName: 2, roles: { admin: true }, avatarUsage: 2 });
-    expect(result).toEqual({ avatarUsage: 2 });
+    expect(result).toEqual({ ...general, avatarUsage: 2 });
   });
 });

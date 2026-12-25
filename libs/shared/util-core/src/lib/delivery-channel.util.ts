@@ -1,5 +1,7 @@
 import { DEFAULT_DELIVERY_CHANNELS, DeliveryChannel, HOUSEHOLD_RECIPIENT_PREFIX, HouseholdBundle } from '@okr/shared-models';
 
+import { notificationChannels, NotificationPrefs } from './notification-settings.util';
+
 /**
  * The legacy numeric `DeliveryType` values, in their original order.
  * `SmsNotification` (2) folds into email: there never was an SMS send path, and email is
@@ -101,8 +103,8 @@ export interface MailingRecipientFacts {
   personKey: string;
   /** an account in the sending tenant: only then is In-App possible and the profile read */
   hasAccount: boolean;
-  /** the account's `newsDelivery`, raw as stored; ignored without an account */
-  newsDelivery?: unknown;
+  /** the account's notification fields, raw as stored; ignored without an account */
+  settings?: NotificationPrefs;
   hasEmail: boolean;
   hasPostal: boolean;
 }
@@ -143,7 +145,8 @@ export function mailingChannels(facts: MailingRecipientFacts): MailingRecipientC
         : facts.hasPostal);
   let initial: DeliveryChannel[];
   if (facts.hasAccount) {
-    const profile = toDeliveryChannels(facts.newsDelivery);
+    // only the start ticks: the sender may still tick another possible way for this one mailing
+    const profile = notificationChannels(facts.settings ?? {}, 'news');
     initial = possible.filter((channel) => profile.includes(channel));
   } else {
     initial = facts.hasEmail ? [DeliveryChannel.Email] : facts.hasPostal ? [DeliveryChannel.Post] : [];

@@ -202,7 +202,7 @@ export const sendFileTransfer = onSecureCall<unknown, Promise<SendFileTransferRe
       const p = (await db.collection('persons').doc(key).get()).data();
       if (!p || p['isArchived'] === true || !((p['tenants'] as string[] | undefined) ?? []).includes(tenantId)) return undefined;
       const [channels, email, hasLogin] = await Promise.all([
-        deps.deliveryChannelsFor(key, tenantId, 'news'), deps.emailFor(key, tenantId), hasLoginIn(key, tenantId),
+        deps.deliveryChannelsFor(key, tenantId, 'fileTransfer'), deps.emailFor(key, tenantId), hasLoginIn(key, tenantId),
       ]);
       const name = [p['firstName'], p['lastName']].filter(Boolean).join(' ').trim();
       return { personKey: key, name, email, channels, hasLogin };

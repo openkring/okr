@@ -2,7 +2,7 @@
 //
 // The Zustellung table of a Versand (spec 1.144 §5): for each recipient, which delivery types are
 // possible and which the profile picks. The client cannot answer that itself — it may not read other
-// members' `users` docs (newsDelivery) nor their raw addresses — so this callable reads both with the
+// members' `users` docs (notification settings) nor their raw addresses — so this callable reads both with the
 // Admin SDK and hands back booleans and channel names only, never an address value (privacy-model).
 //
 // Who may ask: memberAdmin / privileged / admin of the tenant, or an admin of `groupKey`, who then
@@ -16,7 +16,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { HouseholdBundle, HouseholdCollection } from '@okr/shared-models';
 import {
   DateFormat, getTodayStr, isOrgRecipient, isProspectRecipient, readBundle, residenceStatus, MailingHousehold, MailingRecipientChannels, MailingRecipientFacts,
-  mailingChannels, recipientParentKey, zurichStoreDate,
+  mailingChannels, NotificationPrefs, recipientParentKey, zurichStoreDate,
 } from '@okr/shared-util-core';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 
@@ -70,7 +70,7 @@ export function admissibleKeys(requested: string[], members?: string[]): string[
  * caller's admin check is the caller's job).
  */
 async function readFacts(db: Firestore, tenantId: string, recipientKeys: string[], prospectsWithEmail: Set<string> = new Set()): Promise<MailingRecipientFacts[]> {
-  const accounts = new Map<string, { uid: string; tenants?: string[]; isArchived?: boolean; newsDelivery?: unknown }[]>();
+  const accounts = new Map<string, { uid: string; tenants?: string[]; isArchived?: boolean; notifications?: unknown; newsDelivery?: unknown }[]>();
   const postal = new Set<string>();      // parentKeys with a postal address in the tenant
   const today = zurichStoreDate();
   const memberKeys = recipientKeys.filter((key) => !isProspectRecipient(key));
@@ -108,11 +108,11 @@ async function readFacts(db: Firestore, tenantId: string, recipientKeys: string[
     if (isOrgRecipient(personKey)) {
       return { personKey, hasAccount: false, hasEmail: hasEmail.has(personKey), hasPostal: postal.has(personKey) };
     }
-    const [account] = selectUserDocs(accounts.get(personKey) ?? [], tenantId) as { newsDelivery?: unknown }[];
+    const [account] = selectUserDocs(accounts.get(personKey) ?? [], tenantId) as NotificationPrefs[];
     return {
       personKey,
       hasAccount: !!account,
-      newsDelivery: account?.newsDelivery,
+      settings: account && { notifications: account.notifications, newsDelivery: account.newsDelivery },
       hasEmail: hasEmail.has(personKey),
       hasPostal: postal.has(recipientParentKey(personKey)),
     };

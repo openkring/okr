@@ -80,9 +80,16 @@ describe('capMessages', () => {
 });
 
 describe('wantsEmail', () => {
-  it('reads newsDelivery', () => {
-    expect(wantsEmail(['email'])).toBe(true);
-    expect(wantsEmail(['chat'])).toBe(false);
+  it('reads the chat setting', () => {
+    expect(wantsEmail({ notifications: { chat: ['chat', 'email'] } })).toBe(true);
+    expect(wantsEmail({ notifications: { chat: ['chat'] } })).toBe(false);
+    expect(wantsEmail({ notifications: { chat: [] }, newsDelivery: ['email'] })).toBe(false);
+  });
+
+  it('follows the old newsDelivery while there are no settings', () => {
+    expect(wantsEmail({ newsDelivery: ['email'] })).toBe(true);
+    expect(wantsEmail({ newsDelivery: ['chat'] })).toBe(false);
+    expect(wantsEmail({})).toBe(true);
   });
 });
 

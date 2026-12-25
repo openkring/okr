@@ -48,7 +48,7 @@ interface Fake extends WorkflowDeps {
   letters: LetterPdfRequest[];
   signings: ContractSigningRequest[];
   /** every deliveryChannelsFor call, so the `kind` the engine asked for is testable */
-  channelAsks: { personKey: string; tenantId: string; kind: string }[];
+  channelAsks: { personKey: string; tenantId: string; source: string }[];
 }
 
 function fakeDeps(over: Partial<{
@@ -83,7 +83,7 @@ function fakeDeps(over: Partial<{
   const letters: LetterPdfRequest[] = [];
   const signings: ContractSigningRequest[] = [];
   const contracts: FileContractRequest[] = [];
-  const channelAsks: { personKey: string; tenantId: string; kind: string }[] = [];
+  const channelAsks: { personKey: string; tenantId: string; source: string }[] = [];
   return {
     signings,
     contracts,
@@ -106,8 +106,8 @@ function fakeDeps(over: Partial<{
     fileSignedContract: async (r) => { contracts.push(r); return 'c1'; },
     appBaseUrl: async () => 'https://app.seeclub.org',
     matrixIdFor: async () => over.matrixId ?? '',
-    deliveryChannelsFor: async (personKey, tenantId, kind): Promise<DeliveryChannel[]> => {
-      channelAsks.push({ personKey, tenantId, kind });
+    deliveryChannelsFor: async (personKey, tenantId, source): Promise<DeliveryChannel[]> => {
+      channelAsks.push({ personKey, tenantId, source });
       return over.channels ?? [DeliveryChannel.Email, DeliveryChannel.Chat];
     },
     generateLetterPdf: async (req): Promise<LetterPdfResult> => {
@@ -740,6 +740,15 @@ describe('deliverNotice / deliverInvoice', () => {
     expect(deps.activities.some((a) => a['skipped'] === 'no delivery channel')).toBe(true);
   });
 
+  it('sends nothing and logs once when the recipient switched news off (spec 1.241)', async () => {
+    const deps = fakeDeps({ ...responsible, channels: [], email: 'a@b.ch', matrixId: '@p1:m.test' });
+    await runAction(rule({ steps: [notice()] }), ctx(), deps);
+    expect(deps.letters).toHaveLength(0);
+    expect(deps.emails).toHaveLength(0);
+    expect(deps.messages).toHaveLength(0);
+    expect(deps.activities.filter((a) => a['skipped'] === 'no delivery channel')).toHaveLength(1);
+  });
+
   it('counts the daily send cap once per step, not once per channel', async () => {
     // deliberately BELOW the cap: every channel runs, so a regression that moved the check
     // into deliverOverChannels would consult sendCount three times instead of once
@@ -777,14 +786,14 @@ describe('deliverNotice / deliverInvoice', () => {
     expect(deps.activities.some((a) => a['channel'] === DeliveryChannel.Post && a['error'] === 'boom')).toBe(true);
   });
 
-  it('asks for the recipient channels of the right kind', async () => {
+  it('asks for the recipient channels of the right source', async () => {
     const deps = fakeDeps({ ...responsible, channels: [DeliveryChannel.Chat], matrixId: '@p1:m.test' });
     await runAction(rule({ steps: [notice()] }), ctx(), deps);
-    expect(deps.channelAsks).toEqual([{ personKey: 'p1', tenantId: TENANT, kind: 'news' }]);
+    expect(deps.channelAsks).toEqual([{ personKey: 'p1', tenantId: TENANT, source: 'news' }]);
 
     const invoiceDeps = fakeDeps({ ...responsible, channels: [DeliveryChannel.Chat], matrixId: '@p1:m.test', invoice: { invoice: {}, positions: [] } });
     await runAction(rule({ steps: [step({ action: 'deliverInvoice', actionArg: 'x' })] }), ctx({ relatedKey: 'invoice.i1' }), invoiceDeps);
-    expect(invoiceDeps.channelAsks).toEqual([{ personKey: 'p1', tenantId: TENANT, kind: 'invoice' }]);
+    expect(invoiceDeps.channelAsks).toEqual([{ personKey: 'p1', tenantId: TENANT, source: 'invoice' }]);
   });
 
   it('deliverInvoice refuses a relatedKey that is not an invoice', async () => {

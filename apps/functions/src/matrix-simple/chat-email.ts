@@ -7,7 +7,7 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { DateFormat, getTodayStr, isKioskOnly } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, isKioskOnly, NotificationPrefs } from '@okr/shared-util-core';
 
 import { chatDigestEmail } from '../calendar/mail';
 import { brandOf, tenantLinks } from '../calendar/deliver';
@@ -215,8 +215,8 @@ async function mailRoom(db: Firestore, roomId: string, room: ChatEmailRoomDoc, u
       const accounts = (await db.collection('users').where('personKey', '==', personKey).get()).docs.map((d) => ({ uid: d.id, ...d.data() }));
       const tenantId = tenants.find((t) => selectUserDocs(accounts, t).length > 0);
       if (!tenantId) continue;
-      const [account] = selectUserDocs(accounts, tenantId) as { newsDelivery?: unknown }[];
-      if (!wantsEmail(account.newsDelivery)) continue;
+      const [account] = selectUserDocs(accounts, tenantId) as NotificationPrefs[];
+      if (!wantsEmail(account)) continue;
       const mute = await getUserGlobalAccountData(member, OKR_MUTE_EVENT, token).catch(() => undefined);
       if (muteBlocksPush(mute, roomId, tenantId, now, false)) continue;
       const to = await deps.emailFor(personKey, tenantId);

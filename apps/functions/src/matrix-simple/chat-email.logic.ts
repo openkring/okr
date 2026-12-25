@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 
 import { DeliveryChannel } from '@okr/shared-models';
-import { toDeliveryChannels } from '@okr/shared-util-core';
+import { notificationChannels, NotificationPrefs } from '@okr/shared-util-core';
 
 import { mayPinForAll, PinRoomKind } from './shared';
 
@@ -119,8 +119,8 @@ export function capMessages(messages: DigestMessage[]): { shown: DigestMessage[]
 }
 
 /** The room's own switch is on; this asks the person (decision 2). */
-export function wantsEmail(newsDelivery: unknown): boolean {
-  return toDeliveryChannels(newsDelivery).includes(DeliveryChannel.Email);
+export function wantsEmail(account: NotificationPrefs): boolean {
+  return notificationChannels(account, 'chat').includes(DeliveryChannel.Email);
 }
 
 /** Same room, recipient and cursor = same id: a crashed run cannot mail the same digest twice. */
