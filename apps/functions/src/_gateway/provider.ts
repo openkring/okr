@@ -79,6 +79,13 @@ export interface ProviderAdapter<P, R, M> {
   /** Optional monthly cap on upstream calls; on breach → serve stale, then fail soft. */
   monthlyCap?: number;
   /**
+   * Optional HARD limit of upstream calls per UTC day, for a provider with a daily quota or an agreed
+   * maximum. Every call is reserved in a transaction before it is made; without a reservation (limit
+   * reached, or the counter cannot be read) → serve stale, then fail soft. An adapter with a daily cap must
+   * not retry (`maxRetries: 0`): a retry is a call of its own.
+   */
+  dailyCap?: number;
+  /**
    * Optional: reduce the client payload to the params the adapter really uses, before the cache
    * key is hashed — an ignored extra field would otherwise split a shared cache.
    */

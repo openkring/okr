@@ -16,6 +16,7 @@ vi.mock('./quota', () => ({
   checkWindowQuota: vi.fn(async () => undefined),
   getMonthlyCount: vi.fn(async () => 0),
   incrementMonthlyCount: vi.fn(async () => undefined),
+  reserveDailyCall: vi.fn(async () => true),
 }));
 
 import { ZEFIX_OPS, ZEFIX_OPTIONS, zefix } from './zefix-router';

@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
+import type { AirTraffic, AirTrafficCell } from '@okr/mobility-flighttracker-util';
 
 export interface FlightInfoRequest {
   flightNumber: string;
@@ -42,6 +43,12 @@ export interface FlightInfoResponse {
   live?: FlightLivePosition;
 }
 
+/** The gateway envelope of `getAirTraffic`. */
+export interface AirTrafficResponse {
+  data: AirTraffic;
+  sourceTimestamp: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class FlightTrackerService {
   public async getFlightInfo(flightNumber: string, date: string): Promise<FlightInfoResponse> {
@@ -51,5 +58,14 @@ export class FlightTrackerService {
     );
     const { data } = await fn({ flightNumber, date });
     return data;
+  }
+
+  /** The aircraft around a grid point (`airTrafficCell`), from adsb.lol through our own server. */
+  public async getAirTraffic(cell: AirTrafficCell): Promise<AirTrafficResponse> {
+    const fn = httpsCallable<AirTrafficCell, AirTrafficResponse>(
+      getFunctions(activeFirebaseApp(), 'europe-west6'),
+      'getAirTraffic'
+    );
+    return (await fn(cell)).data;
   }
 }

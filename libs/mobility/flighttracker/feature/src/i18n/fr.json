@@ -4,6 +4,12 @@
     "traffic": "Trafic aérien",
     "tracking": "Suivi de vol"
   },
+  "traffic": {
+    "updated": "Positions de",
+    "error": "Le trafic aérien ne peut pas être chargé pour le moment. Réessaie plus tard.",
+    "limit": "Plus de nouvelles positions disponibles aujourd'hui. Cela reprend demain.",
+    "onGround": "au sol"
+  },
   "search": {
     "placeholder": "Numéro de vol (p. ex. LX1234)",
     "button": "Rechercher",

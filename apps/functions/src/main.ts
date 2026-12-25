@@ -381,6 +381,8 @@ export const onLocationWritten = Location.onLocationWritten;
 
 // flight tracker
 export const getFlightInfo = Flighttracker.getFlightInfo;
+// air traffic map (adsb.lol through the gateway)
+export { getAirTraffic } from './flighttracker/air-traffic';
 
 // session analytics
 export const endSession = Session.endSession;

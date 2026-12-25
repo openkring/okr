@@ -13,6 +13,8 @@
     "@okr/shared-ui": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
-    "@okr/mobility-flighttracker-data-access": "*"
+    "@okr/mobility-flighttracker-data-access": "*",
+    "@okr/mobility-flighttracker-util": "*",
+    "leaflet": "1.9.4"
   }
 }

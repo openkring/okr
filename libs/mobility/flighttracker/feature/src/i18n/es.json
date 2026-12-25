@@ -4,6 +4,12 @@
     "traffic": "Tráfico aéreo",
     "tracking": "Seguimiento de vuelo"
   },
+  "traffic": {
+    "updated": "Posiciones de las",
+    "error": "El tráfico aéreo no se puede cargar en este momento. Inténtalo de nuevo más tarde.",
+    "limit": "Hoy ya no hay nuevas posiciones disponibles. Mañana continúa.",
+    "onGround": "en tierra"
+  },
   "search": {
     "placeholder": "Número de vuelo (p. ej. LX1234)",
     "button": "Buscar",

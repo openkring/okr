@@ -97,6 +97,39 @@ describe('runGateway', () => {
   });
 });
 
+describe('runGateway with a daily cap', () => {
+  const daily = () => ({ ...adapter, dailyCap: 3, fetch: vi.fn(async () => ({ payload: 'live', ts: 'now' })) });
+  const expired = { raw: { payload: 'stale', ts: 'old' }, sourceTimestamp: 'old', etag: null, storedAtMs: 1, expiresAtMs: 2 };
+
+  it('reserves the call before fetching', async () => {
+    const a = daily();
+    const reserveDailyCall = vi.fn(async () => true);
+    const res = await runGateway(a, { q: 'x' }, ctx, fakeDeps({ reserveDailyCall }));
+    expect(res.data).toEqual({ value: 'live' });
+    expect(reserveDailyCall).toHaveBeenCalledWith('fake', 3, 1_000_000);
+  });
+
+  it('does not reserve a call for a fresh cache hit', async () => {
+    const reserveDailyCall = vi.fn(async () => true);
+    await runGateway(daily(), { q: 'x' }, ctx, fakeDeps({ reserveDailyCall, readCache: vi.fn(async () => ({ ...expired, expiresAtMs: 2_000_000 })) as never }));
+    expect(reserveDailyCall).not.toHaveBeenCalled();
+  });
+
+  it('serves stale data, and never fetches, once the day is used up', async () => {
+    const a = daily();
+    const res = await runGateway(a, { q: 'x' }, ctx, fakeDeps({ reserveDailyCall: vi.fn(async () => false), readCache: vi.fn(async () => expired) as never }));
+    expect(res).toMatchObject({ data: { value: 'stale' }, stale: true });
+    expect(a.fetch).not.toHaveBeenCalled();
+  });
+
+  it('fails without a cache, and without a reservation function', async () => {
+    const a = daily();
+    await expect(runGateway(a, { q: 'x' }, ctx, fakeDeps({ reserveDailyCall: vi.fn(async () => false) }))).rejects.toThrow(/daily cap/i);
+    await expect(runGateway(a, { q: 'x' }, ctx, fakeDeps())).rejects.toThrow(/daily cap/i);
+    expect(a.fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('resolveTenantId', () => {
   const read = vi.fn(async () => 'p13');
 

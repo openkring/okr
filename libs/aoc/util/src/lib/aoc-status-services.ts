@@ -186,7 +186,7 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   linkOnly('openMeteo', 'Open-Meteo', 'https://status.open-meteo.com', ['weather']),
   linkOnly('rainViewer', 'RainViewer', 'https://status.rainviewer.com', ['weather']),
   live('opensky', 'OpenSky', 'https://status.opensky-network.org', 'gatus', 'https://status.opensky-network.org/api/v1/endpoints/statuses', ['mobility'], ['API']),
-  // adsb.lol (live air traffic map, embedded): publishes no status page link on its site (checked 2026-12-23).
+  // adsb.lol (air traffic map, through `getAirTraffic`): publishes no status page link on its site (checked 2026-12-23).
   linkOnly('adsblol', 'adsb.lol', '', ['mobility']),
   linkOnly('aviationstack', 'aviationstack', 'https://status.aviationstack.com', ['mobility']),
   linkOnly('openTransportData', 'Open Transport Data', 'https://status.opentransportdata.swiss', ['mobility', 'trip']),

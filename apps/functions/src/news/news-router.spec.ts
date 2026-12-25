@@ -13,6 +13,7 @@ vi.mock('../_gateway/quota', () => ({
   checkWindowQuota: vi.fn(async () => undefined),
   getMonthlyCount: vi.fn(async () => 0),
   incrementMonthlyCount: vi.fn(async () => undefined),
+  reserveDailyCall: vi.fn(async () => true),
 }));
 
 import { NEWS_OPS, NEWS_OPTIONS, newsCenter } from './news-router';

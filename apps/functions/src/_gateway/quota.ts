@@ -43,6 +43,33 @@ export async function checkWindowQuota(
   }
 }
 
+/** Pure: UTC day bucket for the daily counter. */
+export function dayKey(nowMs: number): string {
+  return `${monthKey(nowMs)}-${String(new Date(nowMs).getUTCDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Reserve one upstream call of the current UTC day; false once `cap` calls are taken. Unlike the monthly
+ * counter this is a hard limit: transactional, so parallel instances cannot overshoot it, and it fails
+ * CLOSED — no counter, no call.
+ */
+export async function reserveDailyCall(providerId: string, cap: number, nowMs: number): Promise<boolean> {
+  try {
+    const db = getFirestore();
+    const day = dayKey(nowMs);
+    const ref = db.collection('_apiQuota').doc(`${providerId}_${day}`);
+    return await db.runTransaction(async (tx) => {
+      const used = ((await tx.get(ref)).data()?.['count'] as number | undefined) ?? 0;
+      if (used >= cap) return false;
+      tx.set(ref, { providerId, day, count: used + 1, expiresAt: Timestamp.fromMillis(nowMs + 40 * 24 * 60 * 60 * 1000) });
+      return true;
+    });
+  } catch (err) {
+    logger.error('_apiQuota daily reservation failed', { providerId, error: (err as Error).message });
+    return false;
+  }
+}
+
 /** Read the current month's upstream-call count for a provider. */
 export async function getMonthlyCount(providerId: string, nowMs: number): Promise<number> {
   try {

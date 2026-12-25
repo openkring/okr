@@ -12,6 +12,8 @@
  * take the feature away from bkg. Idempotent. Further tenants: add them to `allowTenants` and enable
  * the block in their feature picker.
  *
+ * Before a further tenant gets it, contact adsb.lol (see `_gateway/adapters/air-traffic.ts`): it was told the feature is on for bkg only.
+ *
  * Usage:
  *   node scripts/restrict-flighttracker-to-bkg.mjs            # dry run, reads only
  *   node scripts/restrict-flighttracker-to-bkg.mjs --apply

@@ -4,6 +4,12 @@
     "traffic": "Flugverkehr",
     "tracking": "Flugverfolgung"
   },
+  "traffic": {
+    "updated": "Positionen von",
+    "error": "Der Flugverkehr lässt sich gerade nicht laden. Versuche es später noch einmal.",
+    "limit": "Für heute sind keine neuen Positionen mehr verfügbar. Morgen geht es weiter.",
+    "onGround": "am Boden"
+  },
   "search": {
     "placeholder": "Flugnummer (z.B. LX1234)",
     "button": "Suchen",

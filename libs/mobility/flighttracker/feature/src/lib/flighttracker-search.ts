@@ -1,30 +1,21 @@
 import { Component, inject, signal } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
 import {
   IonButtons, IonContent, IonHeader, IonLabel, IonMenuButton, IonSegment, IonSegmentButton, IonTitle, IonToolbar
 } from '@ionic/angular';
 
 import { FlightTrackerTracking } from './flighttracker-tracking';
+import { FlightTrackerTraffic } from './flighttracker-traffic';
 import { FlightTrackerStore } from './flighttracker.store';
 
 type FlightTrackerView = 'traffic' | 'tracking';
 
-/**
- * The live map of adsb.lol over Switzerland, without its side panel. The host must be in the app's `frame-src` (firebase.json).
- * OpenSky's own map cannot be framed (X-Frame-Options: DENY).
- */
-const TRAFFIC_MAP_URL = 'https://adsb.lol/?lat=46.8&lon=8.2&zoom=8&hideSidebar';
-
-/** The flight tracker page: all air traffic on an embedded map, or one flight followed by its number. */
+/** The flight tracker page: all air traffic on a map, or one flight followed by its number. */
 @Component({
   selector: 'okr-flighttracker-search',
   standalone: true,
   providers: [FlightTrackerStore],
-  styles: [`
-    iframe { display: block; width: 100%; height: 100%; border: none; }
-  `],
   imports: [
-    FlightTrackerTracking,
+    FlightTrackerTracking, FlightTrackerTraffic,
     IonHeader, IonToolbar, IonTitle, IonButtons, IonMenuButton, IonSegment, IonSegmentButton, IonLabel, IonContent
   ],
   template: `
@@ -43,13 +34,7 @@ const TRAFFIC_MAP_URL = 'https://adsb.lol/?lat=46.8&lon=8.2&zoom=8&hideSidebar';
 
     <ion-content [scrollY]="view() === 'tracking'">
       @if (view() === 'traffic') {
-        <iframe
-          [src]="trafficMapUrl"
-          [title]="store.i18n.traffic()"
-          sandbox="allow-scripts allow-same-origin allow-popups"
-          referrerpolicy="no-referrer"
-          allow="fullscreen">
-        </iframe>
+        <okr-flighttracker-traffic [active]="inFront()" />
       } @else {
         <okr-flighttracker-tracking />
       }
@@ -59,8 +44,16 @@ const TRAFFIC_MAP_URL = 'https://adsb.lol/?lat=46.8&lon=8.2&zoom=8&hideSidebar';
 export class FlightTrackerSearch {
   protected readonly store = inject(FlightTrackerStore);
   protected readonly view = signal<FlightTrackerView>('traffic');
-  /** a constant of this file, never user input */
-  protected readonly trafficMapUrl = inject(DomSanitizer).bypassSecurityTrustResourceUrl(TRAFFIC_MAP_URL);
+  /** false while another page covers this one: Ionic keeps it alive, and the map must not go on asking for positions */
+  protected readonly inFront = signal(true);
+
+  public ionViewWillEnter(): void {
+    this.inFront.set(true);
+  }
+
+  public ionViewWillLeave(): void {
+    this.inFront.set(false);
+  }
 
   protected onViewChange(event: CustomEvent): void {
     this.view.set(event.detail.value === 'tracking' ? 'tracking' : 'traffic');

@@ -14,7 +14,7 @@ import type { ProviderAdapter, GatewayContext, GatewayResult, CacheScope } from 
 import { onSecureCall } from '../_shared/secure-call';
 import { cacheKey } from './cache-key';
 import { readCache, writeCache, isExpired, CacheEntry } from './cache';
-import { checkWindowQuota, getMonthlyCount, incrementMonthlyCount } from './quota';
+import { checkWindowQuota, getMonthlyCount, incrementMonthlyCount, reserveDailyCall } from './quota';
 
 /** Injectable seams so the flow is unit-testable without Firestore/network. */
 export interface GatewayDeps {
@@ -23,6 +23,8 @@ export interface GatewayDeps {
   writeCache: <R>(key: string, providerId: string, scope: string, entry: CacheEntry<R>) => Promise<void>;
   getMonthlyCount: typeof getMonthlyCount;
   incrementMonthlyCount: typeof incrementMonthlyCount;
+  /** Only used by an adapter with a `dailyCap`; missing = no reservation, so no upstream call. */
+  reserveDailyCall?: typeof reserveDailyCall;
   now: () => number;
 }
 
@@ -32,6 +34,7 @@ const realDeps: GatewayDeps = {
   writeCache,
   getMonthlyCount,
   incrementMonthlyCount,
+  reserveDailyCall,
   now: () => Date.now(),
 };
 
@@ -74,6 +77,13 @@ export async function runGateway<P, R, M>(
         `Monthly cap reached for ${adapter.id}. Try again next month.`,
       );
     }
+  }
+
+  // 3b. Daily cap: reserve the call first, so the limit holds across instances.
+  if (adapter.dailyCap !== undefined && !(await deps.reserveDailyCall?.(adapter.id, adapter.dailyCap, nowMs))) {
+    logger.warn('gateway: no call left today', { provider: adapter.id, cap: adapter.dailyCap, stale: !!cached });
+    if (cached) return wrap(cached.raw, true, true);
+    throw new HttpsError('resource-exhausted', `Daily cap reached for ${adapter.id}. Try again tomorrow.`);
   }
 
   // 4. Live fetch (adapter.fetch throws on transport error; map to HttpsError).

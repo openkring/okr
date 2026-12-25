@@ -4,6 +4,12 @@
     "traffic": "Air traffic",
     "tracking": "Flight tracking"
   },
+  "traffic": {
+    "updated": "Positions as of",
+    "error": "Air traffic cannot be loaded right now. Please try again later.",
+    "limit": "No new positions are available for today. It continues tomorrow.",
+    "onGround": "on the ground"
+  },
   "search": {
     "placeholder": "Flight number (e.g. LX1234)",
     "button": "Search",
