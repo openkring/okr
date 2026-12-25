@@ -26,7 +26,7 @@ vi.mock('firebase-admin/firestore', () => {
   return {
     FieldPath,
     getFirestore: () => ({
-      doc: (path: string) => ({ path }),
+      doc: (path: string) => ({ path, get: async () => ({ data: () => fx.current }) }),
       runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
         fx.transactions += 1;
         if (fx.failTransaction) throw new Error('unavailable');
@@ -124,16 +124,27 @@ describe('onUserNotificationsWritten', () => {
   });
 
   it('chat off empties the chat part, chat on leaves it to the app', async () => {
-    await written(base, choose({ chat: [] }));
+    fx.current = choose({ chat: [] });
+    await written(base, fx.current);
     expect(fx.setBadgePart.mock.calls).toEqual([['u1', 'chat', 0]]);
     await written(choose({ chat: [] }), base);
     expect(fx.setBadgePart).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the chat part when chat is on again or the account is gone', async () => {
+    fx.current = base;
+    await written(base, choose({ chat: [] }));
+    fx.current = undefined;
+    await written(base, choose({ chat: [] }));
+    expect(fx.setBadgePart).not.toHaveBeenCalled();
+    expect(fx.warn).not.toHaveBeenCalled();
+  });
+
   it('one failing step does not stop the others', async () => {
     fx.failTransaction = true;
     fx.setBadgePartForPerson.mockRejectedValue(new Error('unavailable'));
-    await written(base, choose({ news: ['email'], task: [], invitation: [], chat: [] }));
+    fx.current = choose({ news: ['email'], task: [], invitation: [], chat: [] });
+    await written(base, fx.current);
     expect(fx.setBadgePartForPerson).toHaveBeenCalledTimes(2);
     expect(fx.setBadgePart).toHaveBeenCalledWith('u1', 'chat', 0);
     expect(fx.warn).toHaveBeenCalledTimes(3);

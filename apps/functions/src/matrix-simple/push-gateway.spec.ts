@@ -180,9 +180,9 @@ describe('matrixPushGateway: membership', () => {
   });
 
   it('logs no free text in place of a membership', async () => {
-    await notify({ ...invitation, membership: undefined, content: { membership: 'Anna\nVorstand' }, devices: [device('t1', 'u')] });
+    await notify({ ...invitation, membership: undefined, user_is_target: 'Anna', content: { membership: 'Anna\nVorstand' }, devices: [device('t1', 'u')] });
     const lines = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
-    expect(lines).toContain('matrixPushGateway: member event membership=none target=true contentMembership=other source=none');
+    expect(lines).toContain('matrixPushGateway: member event membership=none target=none contentMembership=other source=none');
   });
 });
 

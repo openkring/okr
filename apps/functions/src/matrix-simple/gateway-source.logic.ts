@@ -38,6 +38,11 @@ export function membershipLabel(membership: unknown): string {
   return MEMBERSHIPS.includes(membership) ? String(membership) : 'other';
 }
 
+/** `user_is_target` for the log: the request body is not validated, so anything but a boolean is `none`. */
+export function targetLabel(userIsTarget: unknown): string {
+  return typeof userIsTarget === 'boolean' ? String(userIsTarget) : 'none';
+}
+
 export function membershipBody(roomName: string): string {
   return roomName ? `Du wurdest zu «${roomName}» hinzugefügt` : 'Du wurdest zu einer Gruppe hinzugefügt';
 }

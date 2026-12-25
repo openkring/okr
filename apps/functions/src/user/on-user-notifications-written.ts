@@ -12,7 +12,7 @@
 import { logger } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { FieldPath, getFirestore } from 'firebase-admin/firestore';
-import type { NotificationPrefs } from '@okr/shared-util-core';
+import { isInAppOn, type NotificationPrefs } from '@okr/shared-util-core';
 
 import { setBadgePart } from '../badge/ledger';
 import { setBadgePartForPerson } from '../badge/person-part';
@@ -54,6 +54,12 @@ async function bridge(uid: string, before: NotificationPrefs, after: Notificatio
   });
 }
 
+/** Chat may be on again by now, and the open app has written its count: only the current doc decides. */
+async function clearChatBadge(uid: string): Promise<void> {
+  const current = (await getFirestore().doc(`users/${uid}`).get()).data();
+  if (current && !isInAppOn(prefsOf(current), 'chat')) await setBadgePart(uid, 'chat', 0);
+}
+
 /** One failed step must not cost the others; there is no retry. */
 async function attempt(step: string, run: () => Promise<void>): Promise<void> {
   try {
@@ -85,5 +91,5 @@ export const onUserNotificationsWritten = onDocumentWritten({ document: 'users/{
   if (switched.invitations) {
     await attempt('invitations badge', () => setBadgePartForPerson(personKey, tenantId, 'invitations', () => countOpenInvitations(personKey, tenantId), FN));
   }
-  if (switched.chatOff) await attempt('chat badge', () => setBadgePart(uid, 'chat', 0));
+  if (switched.chatOff) await attempt('chat badge', () => clearChatBadge(uid));
 });

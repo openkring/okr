@@ -37,7 +37,7 @@ import {
 } from './shared';
 import { decideAdmission, type RoomFacts } from './room-admission';
 import { isChatOffForTenant } from './chat-feature';
-import { gatewayData, gatewaySourceOf, membershipBody, membershipLabel, type GatewaySource } from './gateway-source.logic';
+import { gatewayData, gatewaySourceOf, membershipBody, membershipLabel, targetLabel, type GatewaySource } from './gateway-source.logic';
 import { fcmTokenDocId, isInAppOn, isOkrPusherAppId, type NotificationPrefs } from '@okr/shared-util-core';
 import { addChatBadge } from '../badge/ledger';
 import { readTargetBadges, type BadgeTarget } from '../badge/device-sum';
@@ -832,7 +832,7 @@ export const matrixPushGateway = onRequest(
         type: notification.type, membership: notification.membership, contentMembership, userIsTarget: notification.user_is_target,
       });
       if (notification.type === 'm.room.member') {
-        console.log(`matrixPushGateway: member event membership=${membershipLabel(notification.membership)} target=${notification.user_is_target} contentMembership=${membershipLabel(contentMembership)} source=${source ?? 'none'}`);
+        console.log(`matrixPushGateway: member event membership=${membershipLabel(notification.membership)} target=${targetLabel(notification.user_is_target)} contentMembership=${membershipLabel(contentMembership)} source=${source ?? 'none'}`);
       }
       if (!source) {
         res.status(200).json({ rejected: [] });

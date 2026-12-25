@@ -68,7 +68,7 @@ describe('bridgeNotifications', () => {
       expect(bridgeNotifications(chosen, now, copied)).toBeUndefined();
     });
     it('a late event copies the newest choice, not its own', () =>
-      expect(bridgeNotifications(N({ news: ['email'] }), { ...N({ news: ['chat'] }), newsDelivery: ['post'] }, N({ news: ['post'] })))
+      expect(bridgeNotifications(N({ news: ['email'] }), N({ news: ['chat'] }), N({ news: ['post'] })))
         .toEqual({ newsDelivery: ['chat'] }));
     it('two saves of an old app end the same in either order of their events', () => {
       const states = [N(), { ...N(), newsDelivery: ['email'] }, { ...N(), newsDelivery: ['chat'] }];
@@ -79,6 +79,36 @@ describe('bridgeNotifications', () => {
         expect(notificationSettingsOf(now)).toMatchObject({ news: ['chat'], invitation: ['chat'], fileTransfer: ['chat'], chat: ['chat'] });
       }
     });
+    describe('an old app chose email only, then', () => {
+      const after = { ...N(), newsDelivery: ['email'], invoiceDelivery: ['email'] };
+      const now = (over: object, base: { notifications: object } = after) => ({ ...base, notifications: { ...base.notifications, ...over } });
+      const done = applied(after, run(N(), after)) as { notifications: object };
+
+      it('news switched off or changed stays as chosen', () => {
+        for (const news of [[], ['chat']]) expect(bridgeNotifications(N(), now({ news }), after)?.notifications).not.toHaveProperty('news');
+      });
+      it('a changed invoice stays as chosen', () =>
+        expect(bridgeNotifications(N(), now({ invoice: ['post'] }), after)?.notifications).not.toHaveProperty('invoice'));
+      it('a repeated event leaves news off', () => expect(bridgeNotifications(N(), now({ news: [] }, done), after)).toBeUndefined());
+      it('a changed dependent stays as chosen, the others follow', () => {
+        const patch = bridgeNotifications(N(), now({ invitation: [] }), after);
+        expect(patch?.notifications).not.toHaveProperty('invitation');
+        expect(patch?.notifications).toMatchObject({ news: ['email'], event: ['email'] });
+      });
+      it('a dependent switched on after the event does not follow, though it looks as before', () => {
+        const off = { ...N({ invitation: [] }), newsDelivery: ['email'] };
+        expect(bridgeNotifications(N({ invitation: [] }), now({ invitation: ['email', 'chat'] }, off), off)?.notifications).not.toHaveProperty('invitation');
+      });
+      it('of chat only the email part counts as changed', () => {
+        const chatOnly = { ...after, newsDelivery: ['chat'] };
+        expect(bridgeNotifications(N(), now({ chat: ['email'] }, chatOnly), chatOnly)?.notifications?.chat).toEqual([]);
+        // chat had no email; the member switched it on after the old app dropped email for the news
+        const own = { ...N({ chat: ['chat'] }), newsDelivery: ['chat'] };
+        expect(bridgeNotifications(N({ chat: ['chat'] }), now({ chat: ['email', 'chat'] }, own), own)?.notifications).not.toHaveProperty('chat');
+      });
+    });
+    it('a late event of a new choice does not undo what an old app saved after it', () =>
+      expect(bridgeNotifications(N(), { ...N({ news: ['email'] }), newsDelivery: ['chat'] }, N({ news: ['email'] }))).toBeUndefined());
     it('writes nothing when a later event already did it', () =>
       expect(bridgeNotifications(N(), { ...N({ news: ['chat'] }), newsDelivery: ['chat'] }, N({ news: ['email'] }))).toBeUndefined());
   });
