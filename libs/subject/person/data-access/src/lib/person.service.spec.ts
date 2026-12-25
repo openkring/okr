@@ -63,7 +63,7 @@ describe('PersonService.saveSensitiveChannel', () => {
     await expect(service.saveSensitiveChannel('p1', 'ssn', '')).resolves.toBe(true);
     expect(firestore.createModel.mock.calls[0][1]).toMatchObject({ ssn: A, parentKey: 'person.p1' });
     expect(firestore.updateModel.mock.calls[0][1]).toMatchObject({ okey: 'a1', ssn: B });
-    expect(firestore.deleteObject).toHaveBeenCalledWith('addresses', 'a1');
+    expect(firestore.deleteObject).toHaveBeenCalledWith('addresses', 'a1', undefined, 'sensitive_error');
   });
 
   it('answers true without a write when the vault holds the value already', async () => {
@@ -141,7 +141,7 @@ describe('PersonService.update', () => {
     firestore.deleteObject.mockResolvedValue('a1');
     firestore.updateModel.mockResolvedValue('p1');
     await expect(makeService().update(person())).resolves.toBe('p1');
-    expect(firestore.deleteObject).toHaveBeenCalledWith('addresses', 'a1');
+    expect(firestore.deleteObject).toHaveBeenCalledWith('addresses', 'a1', undefined, 'sensitive_error');
     expect(personWrite()?.[3]).toBe('update_conf');
   });
 

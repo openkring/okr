@@ -1132,9 +1132,11 @@ export class FirestoreService {
    * Objects are directly and permanently deleted in the database.
   * @param collectionName the name of the Firestore collection to delete the model from
   * @param key the document id of the object in the database
+  * @param confirmMessage an optional toast text shown after the deletion
+  * @param errorMessage an optional toast text shown when the deletion failed (default: a technical message)
   * @returns a Promise that resolves to the key of the deleted object or undefined if the operation failed
   */
-  public async deleteObject(collectionName: string, key: string, confirmMessage?: string): Promise<string | undefined> {
+  public async deleteObject(collectionName: string, key: string, confirmMessage?: string, errorMessage?: string): Promise<string | undefined> {
     // ensure that the method is only called in the browser context; return undefined in SSR context
     if (!isBrowser(this.platformId)) {
       return this.okrError(undefined, 'FirestoreService.deleteObject: This method can only be called in the browser context.', true);
@@ -1155,7 +1157,7 @@ export class FirestoreService {
     }
     catch (ex) {
       console.error(`FirestoreService.deleteObject(${collectionName}/${key}) -> ERROR: `, ex);
-      return this.okrError(this.toastController, `Could not delete object ${collectionName}/${key}.`);
+      return this.okrError(this.toastController, errorMessage ? errorMessage : `Could not delete object ${collectionName}/${key}.`);
     }
   }
 
