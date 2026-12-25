@@ -176,6 +176,9 @@
     "moneyFormat": "The amount is invalid.",
     "notBoolean": "The value must be yes or no.",
     "notInteger": "The value must be a whole number.",
+    "notificationSettingsMissing": "The notification settings are missing.",
+    "notificationInvoiceRequired": "You need at least one way to receive invoices.",
+    "notificationInvoiceNeedsChat": "Invoices can only be in-app alone if chat is also switched on in-app. Choose another way for invoices as well, or switch chat on in-app.",
     "tooLarge": "The value is too large.",
     "bankRule": {
       "condition": {

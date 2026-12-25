@@ -193,5 +193,31 @@
     "download": "Scarica",
     "play": "Riprendi presentazione",
     "pause": "Metti in pausa la presentazione"
+  },
+  "notificationSettings": {
+    "title": "Notifiche",
+    "on": "Attivo",
+    "off": "Disattivo",
+    "channel": {
+      "chat": "In app",
+      "email": "E-mail",
+      "post": "Posta"
+    },
+    "source": {
+      "invoice": { "label": "Fatture", "explanation": "Le fatture del club per te" },
+      "news": { "label": "Novità", "explanation": "Comunicazioni e circolari" },
+      "invitation": { "label": "Inviti", "explanation": "Quando qualcuno ti invita a un appuntamento" },
+      "event": { "label": "Appuntamenti e corsi", "explanation": "Modifiche, commenti e risposte sugli appuntamenti" },
+      "journal": { "label": "Diario di viaggio", "explanation": "Nuovi commenti sui tuoi viaggi" },
+      "chat": { "label": "Chat", "explanation": "Nuovi messaggi nelle tue chat" },
+      "fileTransfer": { "label": "File", "explanation": "Quando qualcuno ti invia dei file" },
+      "task": { "label": "Attività", "explanation": "Attività nuove e in scadenza oggi" },
+      "call": { "label": "Videochiamate", "explanation": "Chiamate in arrivo e perse" },
+      "membership": { "label": "Gruppi", "explanation": "Quando qualcuno ti aggiunge a un gruppo" },
+      "trip": { "label": "Diario di bordo", "explanation": "Le uscite a cui partecipi" },
+      "marketplace": { "label": "Mercato", "explanation": "Risposte ai tuoi annunci" },
+      "uhu": { "label": "Uhu", "explanation": "Richieste e risposte dei membri" },
+      "address": { "label": "Cambi di indirizzo", "explanation": "Avvisi su indirizzi che ti riguardano" }
+    }
   }
 }

@@ -4,7 +4,7 @@ import { defaultNotifications, DeliveryChannel, NOTIFICATION_CHANNELS, NOTIFICAT
 
 import { toDeliveryChannels } from './delivery-channel.util';
 import {
-  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, storedChannels, visibleNotificationSources,
+  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, storedChannels, visibleNotificationSources, withNotificationChannel,
 } from './notification-settings.util';
 
 const [C, E, P] = [DeliveryChannel.Chat, DeliveryChannel.Email, DeliveryChannel.Post];
@@ -113,6 +113,24 @@ describe('notificationDiff', () => {
     expect(notificationDiff({ news: [E, C], task: [C] }, { news: [C, E], task: [] })).toEqual({ task: [] }));
   it('returns the new value in canonical order', () =>
     expect(notificationDiff({}, { news: [C, P] })).toEqual({ news: [P, C] }));
+});
+
+describe('withNotificationChannel', () => {
+  it('switches a channel on, in canonical order', () =>
+    expect(withNotificationChannel({ news: [C] }, 'news', P, true)).toEqual({ news: [P, C] }));
+  it('switching the last channel off leaves an empty list, also for invoice', () => {
+    expect(withNotificationChannel({ task: [C] }, 'task', C, false)).toEqual({ task: [] });
+    expect(withNotificationChannel({ invoice: [E] }, 'invoice', E, false)).toEqual({ invoice: [] });
+  });
+  it('keeps the other sources and never changes its input', () => {
+    const before = { news: [E, C], chat: [C] };
+    expect(withNotificationChannel(before, 'news', E, false)).toEqual({ news: [C], chat: [C] });
+    expect(before).toEqual({ news: [E, C], chat: [C] });
+  });
+  it('never adds a channel the source does not offer', () =>
+    expect(withNotificationChannel({ task: [C] }, 'task', E, true)).toEqual({ task: [C] }));
+  it('starts from nothing for a missing source', () =>
+    expect(withNotificationChannel({}, 'event', C, true)).toEqual({ event: [C] }));
 });
 
 describe('visibleNotificationSources', () => {

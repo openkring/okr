@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { create, staticSuite } from 'vest';
 
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
-import { DeliveryChannel } from '@okr/shared-models';
+import { DeliveryChannel, NOTIFICATION_SOURCES } from '@okr/shared-models';
 
-import { baseValidations, deliveryChannelsValidations, imageUrlValidations, partialDateValidations, stringValidations, tagValidations, urlValidations } from './vest.util';
+import { baseValidations, deliveryChannelsValidations, imageUrlValidations, notificationSettingsValidations, partialDateValidations, stringValidations, tagValidations, urlValidations } from './vest.util';
 
 /**
  * Tags are picked from chips, so only the string and its length are checked. A tag that is not (or
@@ -213,6 +213,45 @@ describe('deliveryChannelsValidations', () => {
   it('rejects an unknown channel and a duplicate', () => {
     expect(suite(['fax']).isValid()).toBe(false);
     expect(suite([DeliveryChannel.Email, DeliveryChannel.Email]).isValid()).toBe(false);
+  });
+});
+
+describe('notificationSettingsValidations', () => {
+  const suite = staticSuite((value: unknown) => {
+    notificationSettingsValidations('notifications', value);
+  });
+  const errors = (value: unknown) => suite(value).getErrors('notifications');
+
+  it('rejects invoices without any way', () => {
+    expect(errors({ invoice: [], chat: ['chat'] })).toEqual(['notificationInvoiceRequired']);
+  });
+
+  it('rejects invoices in-app alone while chat is not in-app', () => {
+    expect(errors({ invoice: ['chat'], chat: ['email'] })).toEqual(['notificationInvoiceNeedsChat']);
+    expect(errors({ invoice: ['chat'], chat: [] })).toEqual(['notificationInvoiceNeedsChat']);
+  });
+
+  it('accepts invoices in-app alone while chat is in-app', () => {
+    expect(errors({ invoice: ['chat'], chat: ['chat'] })).toEqual([]);
+  });
+
+  it('accepts invoices by email or post whatever the chat setting', () => {
+    expect(errors({ invoice: ['email'], chat: [] })).toEqual([]);
+    expect(errors({ invoice: ['post', 'chat'], chat: [] })).toEqual([]);
+  });
+
+  it('accepts every other source switched off', () => {
+    const off = Object.fromEntries(NOTIFICATION_SOURCES.map((source) => [source, []]));
+    expect(errors({ ...off, invoice: ['email'] })).toEqual([]);
+  });
+
+  it('accepts a map without invoice or chat: the reader falls back to a valid value', () => {
+    expect(errors({})).toEqual([]);
+    expect(errors({ invoice: ['chat'] })).toEqual([]);
+  });
+
+  it.each([[undefined], [null], [1], ['chat'], [['chat']]])('rejects %j, which is no map', (value) => {
+    expect(errors(value)).toEqual(['notificationSettingsMissing']);
   });
 });
 

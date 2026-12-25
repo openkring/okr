@@ -193,5 +193,31 @@
     "download": "Télécharger",
     "play": "Reprendre le diaporama",
     "pause": "Mettre le diaporama en pause"
+  },
+  "notificationSettings": {
+    "title": "Notifications",
+    "on": "Activé",
+    "off": "Désactivé",
+    "channel": {
+      "chat": "Dans l’app",
+      "email": "E-mail",
+      "post": "Courrier"
+    },
+    "source": {
+      "invoice": { "label": "Factures", "explanation": "Les factures que le club t’adresse" },
+      "news": { "label": "Nouvelles", "explanation": "Communications et circulaires" },
+      "invitation": { "label": "Invitations", "explanation": "Quand quelqu’un t’invite à un rendez-vous" },
+      "event": { "label": "Rendez-vous et cours", "explanation": "Changements, commentaires et réponses concernant les rendez-vous" },
+      "journal": { "label": "Carnet de voyage", "explanation": "Nouveaux commentaires sur tes voyages" },
+      "chat": { "label": "Chat", "explanation": "Nouveaux messages dans tes chats" },
+      "fileTransfer": { "label": "Fichiers", "explanation": "Quand quelqu’un t’envoie des fichiers" },
+      "task": { "label": "Tâches", "explanation": "Nouvelles tâches et tâches à faire aujourd’hui" },
+      "call": { "label": "Appels vidéo", "explanation": "Appels entrants et manqués" },
+      "membership": { "label": "Groupes", "explanation": "Quand quelqu’un t’ajoute à un groupe" },
+      "trip": { "label": "Journal de bord", "explanation": "Les sorties auxquelles tu participes" },
+      "marketplace": { "label": "Marché", "explanation": "Réponses à tes annonces" },
+      "uhu": { "label": "Uhu", "explanation": "Demandes et réponses des membres" },
+      "address": { "label": "Changements d’adresse", "explanation": "Informations sur les adresses qui te concernent" }
+    }
   }
 }

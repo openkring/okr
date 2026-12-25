@@ -78,6 +78,17 @@ export function notificationDiff(before: NotificationSettings, after: Notificati
   return diff;
 }
 
+/**
+ * A copy with one channel of one source switched. The list may end up empty (off), for `invoice` too:
+ * otherwise its only channel could never be swapped, and notificationSettingsValidations reports it.
+ */
+export function withNotificationChannel(
+  settings: NotificationSettings, source: NotificationSource, channel: DeliveryChannel, isOn: boolean,
+): NotificationSettings {
+  const others = (settings[source] ?? []).filter((entry) => entry !== channel);
+  return { ...settings, [source]: offered(source, isOn ? [...others, channel] : others) };
+}
+
 /** Block id per source; a source without an entry is always shown. */
 export const NOTIFICATION_SOURCE_BLOCKS: Partial<Record<NotificationSource, string>> = {
   journal: 'journal',

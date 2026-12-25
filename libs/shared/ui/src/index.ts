@@ -65,6 +65,8 @@ export * from './lib/map-view.modal';
 export * from './lib/meta-tag-list';
 export * from './lib/more-button';
 export * from './lib/amount-input';
+export * from './lib/notification-settings';
+export * from './lib/notification-settings-i18n';
 export * from './lib/number-input';
 export * from './lib/optional-card-header';
 export * from './lib/password-input';

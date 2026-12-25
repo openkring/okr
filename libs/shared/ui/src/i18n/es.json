@@ -193,5 +193,31 @@
     "download": "Descargar",
     "play": "Reanudar presentación",
     "pause": "Pausar presentación"
+  },
+  "notificationSettings": {
+    "title": "Notificaciones",
+    "on": "Activado",
+    "off": "Desactivado",
+    "channel": {
+      "chat": "En la app",
+      "email": "Correo",
+      "post": "Correo postal"
+    },
+    "source": {
+      "invoice": { "label": "Facturas", "explanation": "Las facturas que te envía el club" },
+      "news": { "label": "Novedades", "explanation": "Comunicados y circulares" },
+      "invitation": { "label": "Invitaciones", "explanation": "Cuando alguien te invita a una cita" },
+      "event": { "label": "Citas y cursos", "explanation": "Cambios, comentarios y respuestas sobre las citas" },
+      "journal": { "label": "Diario de viaje", "explanation": "Nuevos comentarios sobre tus viajes" },
+      "chat": { "label": "Chat", "explanation": "Nuevos mensajes en tus chats" },
+      "fileTransfer": { "label": "Archivos", "explanation": "Cuando alguien te envía archivos" },
+      "task": { "label": "Tareas", "explanation": "Tareas nuevas y las que vencen hoy" },
+      "call": { "label": "Videollamadas", "explanation": "Llamadas entrantes y perdidas" },
+      "membership": { "label": "Grupos", "explanation": "Cuando alguien te añade a un grupo" },
+      "trip": { "label": "Cuaderno de bitácora", "explanation": "Las salidas en las que participas" },
+      "marketplace": { "label": "Mercado", "explanation": "Respuestas a tus anuncios" },
+      "uhu": { "label": "Uhu", "explanation": "Consultas y respuestas de los miembros" },
+      "address": { "label": "Cambios de dirección", "explanation": "Avisos sobre direcciones que te afectan" }
+    }
   }
 }

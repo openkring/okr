@@ -176,6 +176,9 @@
     "moneyFormat": "Le montant n'est pas valide.",
     "notBoolean": "La valeur doit être oui ou non.",
     "notInteger": "La valeur doit être un nombre entier.",
+    "notificationSettingsMissing": "Les réglages des notifications manquent.",
+    "notificationInvoiceRequired": "Il te faut au moins un moyen de recevoir les factures.",
+    "notificationInvoiceNeedsChat": "Les factures ne peuvent arriver uniquement dans l’app que si le chat y est aussi activé. Choisis un autre moyen pour les factures ou active le chat dans l’app.",
     "tooLarge": "La valeur est trop grande.",
     "bankRule": {
       "condition": {

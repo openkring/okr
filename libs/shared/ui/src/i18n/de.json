@@ -193,5 +193,31 @@
     "download": "Herunterladen",
     "play": "Diashow fortsetzen",
     "pause": "Diashow anhalten"
+  },
+  "notificationSettings": {
+    "title": "Benachrichtigungen",
+    "on": "Ein",
+    "off": "Aus",
+    "channel": {
+      "chat": "In-App",
+      "email": "E-Mail",
+      "post": "Post"
+    },
+    "source": {
+      "invoice": { "label": "Rechnungen", "explanation": "Rechnungen des Vereins an dich" },
+      "news": { "label": "Neuigkeiten", "explanation": "Mitteilungen und Rundschreiben" },
+      "invitation": { "label": "Einladungen", "explanation": "Wenn dich jemand zu einem Termin einlädt" },
+      "event": { "label": "Termine und Kurse", "explanation": "Änderungen, Kommentare und Antworten zu Terminen" },
+      "journal": { "label": "Reisetagebuch", "explanation": "Neue Kommentare zu deinen Reisen" },
+      "chat": { "label": "Chat", "explanation": "Neue Nachrichten in deinen Chats" },
+      "fileTransfer": { "label": "Dateien", "explanation": "Wenn dir jemand Dateien schickt" },
+      "task": { "label": "Aufgaben", "explanation": "Neue und heute fällige Aufgaben" },
+      "call": { "label": "Videoanrufe", "explanation": "Eingehende und verpasste Anrufe" },
+      "membership": { "label": "Gruppen", "explanation": "Wenn du zu einer Gruppe hinzugefügt wirst" },
+      "trip": { "label": "Logbuch", "explanation": "Ausfahrten, bei denen du dabei bist" },
+      "marketplace": { "label": "Marktplatz", "explanation": "Antworten auf deine Inserate" },
+      "uhu": { "label": "Uhu", "explanation": "Anfragen und Antworten von Mitgliedern" },
+      "address": { "label": "Adressänderungen", "explanation": "Hinweise zu Adressen, die dich betreffen" }
+    }
   }
 }

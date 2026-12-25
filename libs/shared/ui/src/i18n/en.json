@@ -193,5 +193,31 @@
     "download": "Download",
     "play": "Resume slideshow",
     "pause": "Pause slideshow"
+  },
+  "notificationSettings": {
+    "title": "Notifications",
+    "on": "On",
+    "off": "Off",
+    "channel": {
+      "chat": "In-app",
+      "email": "Email",
+      "post": "Post"
+    },
+    "source": {
+      "invoice": { "label": "Invoices", "explanation": "Invoices from the club to you" },
+      "news": { "label": "News", "explanation": "Announcements and newsletters" },
+      "invitation": { "label": "Invitations", "explanation": "When someone invites you to an event" },
+      "event": { "label": "Events and courses", "explanation": "Changes, comments and replies about events" },
+      "journal": { "label": "Travel journal", "explanation": "New comments on your trips" },
+      "chat": { "label": "Chat", "explanation": "New messages in your chats" },
+      "fileTransfer": { "label": "Files", "explanation": "When someone sends you files" },
+      "task": { "label": "Tasks", "explanation": "New tasks and tasks due today" },
+      "call": { "label": "Video calls", "explanation": "Incoming and missed calls" },
+      "membership": { "label": "Groups", "explanation": "When you are added to a group" },
+      "trip": { "label": "Logbook", "explanation": "Outings you take part in" },
+      "marketplace": { "label": "Marketplace", "explanation": "Replies to your ads" },
+      "uhu": { "label": "Uhu", "explanation": "Requests and replies from members" },
+      "address": { "label": "Address changes", "explanation": "Notes about addresses that concern you" }
+    }
   }
 }

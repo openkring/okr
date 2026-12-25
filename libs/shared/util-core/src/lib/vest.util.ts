@@ -1,6 +1,7 @@
 import { END_FUTURE_DATE_STR, LONG_NAME_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH, STORE_DATE_LENGTH, STORE_DATETIME_LENGTH, TIME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
 import { enforce, omitWhen, test } from 'vest';
 import { checkDate, DateFormat, isValidPartialStoreDate } from './date.util';
+import { isInAppOn, NotificationPrefs, storedChannels } from './notification-settings.util';
 import { isArrayOfStrings, isAvatarInfo, isMoney } from './type.util';
 import { isImageRef } from './image-ref.util';
 
@@ -136,6 +137,29 @@ export function deliveryChannelsValidations(fieldName: string, value: unknown) {
   });
   test(fieldName, 'duplicate', () => {
     enforce(Array.isArray(value) && new Set(value).size === value.length).isTruthy();
+  });
+}
+
+/**
+ * The notification settings per source. An empty list is a valid choice (off), except for `invoice`:
+ * an invoice needs at least one way, and in-app alone gives a signal only while `chat` is in-app.
+ * A missing source is no error, the reader then falls back to a valid value.
+ */
+export function notificationSettingsValidations(fieldName: string, settings: unknown): void {
+  const isMap = typeof settings === 'object' && settings !== null && !Array.isArray(settings);
+  const prefs: NotificationPrefs = { notifications: isMap ? settings : {} };
+  // the stored value: `notificationChannels` would already repair what has to be reported here
+  const invoice = storedChannels(prefs, 'invoice');
+  const isInAppOnly = invoice?.length === 1 && invoice[0] === DeliveryChannel.Chat;
+
+  test(fieldName, 'notificationSettingsMissing', () => {
+    enforce(isMap).isTruthy();
+  });
+  test(fieldName, 'notificationInvoiceRequired', () => {
+    enforce(invoice?.length === 0).isFalsy();
+  });
+  test(fieldName, 'notificationInvoiceNeedsChat', () => {
+    enforce(isInAppOnly && !isInAppOn(prefs, 'chat')).isFalsy();
   });
 }
 
