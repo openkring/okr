@@ -132,6 +132,6 @@ export function digestOutboxId(roomId: string, personKey: string, cursor: number
 /** The bot notice of §3, posted at every change. */
 export function emailDeliveryNotice(enabled: boolean): string {
   return enabled
-    ? 'E-Mail-Zustellung ist eingeschaltet. Nachrichten dieses Chats gehen ab jetzt auch per E-Mail an alle Mitglieder, die Neuigkeiten per E-Mail erhalten möchten. E-Mails sind nicht Ende-zu-Ende-verschlüsselt und bleiben im Postfach, auch wenn eine Nachricht hier gelöscht wird.'
+    ? 'E-Mail-Zustellung ist eingeschaltet. Nachrichten dieses Chats gehen ab jetzt auch per E-Mail an alle Mitglieder, die E-Mails aus dem Chat erhalten möchten. E-Mails sind nicht Ende-zu-Ende-verschlüsselt und bleiben im Postfach, auch wenn eine Nachricht hier gelöscht wird.'
     : 'E-Mail-Zustellung ist ausgeschaltet. Nachrichten dieses Chats gehen nicht mehr per E-Mail hinaus.';
 }

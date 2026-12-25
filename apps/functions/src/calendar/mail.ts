@@ -186,7 +186,7 @@ export function chatDigestEmail(p: Brand & {
     `<p>Neue Nachrichten in <strong>${escapeHtml(p.chatName)}</strong>:</p>`
     + more + lines
     + `<p>${button(p.chatUrl, 'Im Chat öffnen', primaryStyle(p))}</p>`
-    + `<p style="color:#57606a;font-size:13px;">Antworten auf diese E-Mail kommen nicht im Chat an. Ob du Neuigkeiten per E-Mail erhältst, stellst du in deinem Profil ein.</p>`);
+    + `<p style="color:#57606a;font-size:13px;">Antworten auf diese E-Mail kommen nicht im Chat an. Ob du E-Mails aus dem Chat erhältst, stellst du in deinem Profil ein.</p>`);
   return { subject, html };
 }
 

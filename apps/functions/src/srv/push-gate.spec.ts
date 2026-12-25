@@ -31,6 +31,7 @@ vi.mock('firebase-admin/firestore', () => {
   return { getFirestore: () => db };
 });
 
+import { logger } from 'firebase-functions/v2';
 import { collectTokens, pushToPersons } from './push';
 
 const user = (personKey: string, fields: Record<string, unknown> = {}) => ({ personKey, tenants: ['scs'], ...fields });
@@ -38,6 +39,7 @@ const tokensOf = () => fx.sendEach.mock.calls.flatMap((c) => (c[0] as { token: s
 
 describe('pushToPersons gate', () => {
   beforeEach(() => {
+    vi.mocked(logger.warn).mockClear();
     fx.sendEach.mockReset().mockImplementation(async (messages: unknown[]) => ({
       successCount: messages.length, failureCount: 0, responses: messages.map(() => ({ success: true })),
     }));
@@ -65,6 +67,7 @@ describe('pushToPersons gate', () => {
     fx.users = { a: user('p1') };
     await pushToPersons(['unreadable', 'p1'], { source: 'task', type: 'task', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
     expect(tokensOf()).toEqual(['tok-a']);
+    expect(logger.warn).toHaveBeenCalled();
   });
 
   it('judges each account of one person by its own settings', async () => {
