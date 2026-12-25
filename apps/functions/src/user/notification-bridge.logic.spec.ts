@@ -70,14 +70,21 @@ describe('bridgeNotifications', () => {
     it('a late event copies the newest choice, not its own', () =>
       expect(bridgeNotifications(N({ news: ['email'] }), N({ news: ['chat'] }), N({ news: ['post'] })))
         .toEqual({ newsDelivery: ['chat'] }));
-    it('two saves of an old app end the same in either order of their events', () => {
+    describe('two saves of an old app', () => {
       const states = [N(), { ...N(), newsDelivery: ['email'] }, { ...N(), newsDelivery: ['chat'] }];
-      const events = [[states[0], states[1]], [states[1], states[2]]];
-      for (const order of [events, [...events].reverse()]) {
+      const [first, second] = [[states[0], states[1]], [states[1], states[2]]];
+      const deliver = (events: NotificationPrefs[][]) => {
         let now: NotificationPrefs = states[2];
-        for (const [before, after] of order) now = applied(now, bridgeNotifications(before, now, after));
-        expect(notificationSettingsOf(now)).toMatchObject({ news: ['chat'], invitation: ['chat'], fileTransfer: ['chat'], chat: ['chat'] });
-      }
+        for (const [before, after] of events) now = applied(now, bridgeNotifications(before, now, after));
+        return notificationSettingsOf(now);
+      };
+      it('in order, late or repeated: all follow the last one', () => {
+        for (const events of [[first, second], [first, first, second], [first, second, first, second]]) {
+          expect(deliver(events)).toMatchObject({ news: ['chat'], invitation: ['chat'], fileTransfer: ['chat'], chat: ['chat'] });
+        }
+      });
+      it('in reverse order: news has the last one, the others stay', () =>
+        expect(deliver([second, first])).toMatchObject({ news: ['chat'], invitation: ['email', 'chat'], fileTransfer: ['email', 'chat'], chat: ['chat'] }));
     });
     describe('an old app chose email only, then', () => {
       const after = { ...N(), newsDelivery: ['email'], invoiceDelivery: ['email'] };
@@ -106,6 +113,22 @@ describe('bridgeNotifications', () => {
         const own = { ...N({ chat: ['chat'] }), newsDelivery: ['chat'] };
         expect(bridgeNotifications(N({ chat: ['chat'] }), now({ chat: ['email', 'chat'] }, own), own)?.notifications).not.toHaveProperty('chat');
       });
+    });
+    it('chat chosen for the first time after the event stays as chosen', () => {
+      const before = { notifications: { task: [] }, newsDelivery: ['chat'] };
+      const after = { ...before, newsDelivery: ['email'] };
+      const now = { ...after, notifications: { task: [], chat: ['chat'] } };
+      expect(bridgeNotifications(before, now, after)?.notifications).not.toHaveProperty('chat');
+    });
+    it('a news choice copied to the old field never moves the others', () => {
+      const after = { ...N(), newsDelivery: ['email'] };
+      const chosen = { ...after, newsDelivery: ['chat'], notifications: { ...after.notifications, news: ['chat'] } };
+      // late: the others stay
+      expect(bridgeNotifications(N(), chosen, after)).toBeUndefined();
+      // repeated: the others keep what the old app saved
+      const done = applied(after, run(N(), after));
+      const later = { ...done, newsDelivery: ['chat'], notifications: { ...(done.notifications as object), news: ['chat'] } };
+      expect(bridgeNotifications(N(), later, after)).toBeUndefined();
     });
     it('a late event of a new choice does not undo what an old app saved after it', () =>
       expect(bridgeNotifications(N(), { ...N({ news: ['email'] }), newsDelivery: ['chat'] }, N({ news: ['email'] }))).toBeUndefined());

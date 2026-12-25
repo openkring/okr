@@ -43,8 +43,9 @@ function isPlainObject(value: unknown): boolean {
  * @param after   the doc right after the write, when it may have moved on since. It decides which side
  *                that write changed. Judged by `current` instead, the event of the bridge's own copy
  *                would take a choice made meanwhile for an old app's change and undo it. A value that
- *                differs between `after` and `current` was chosen later and is never overwritten: its
- *                own event takes care of it, and a repeated event changes nothing.
+ *                differs between `after` and `current` was written later and is left alone, its own
+ *                event takes care of it. A value set back meanwhile to exactly what it was in `after`
+ *                looks untouched, so a late or repeated event can still move it.
  */
 export function bridgeNotifications(before: NotificationPrefs, current: NotificationPrefs, after: NotificationPrefs = current): BridgePatch | undefined {
   // without the map the reader falls back to the old fields, there is nothing to keep in step
@@ -61,7 +62,11 @@ export function bridgeNotifications(before: NotificationPrefs, current: Notifica
 
     if (!same(toDeliveryChannels(before[field]), written)) {
       // only an old app version writes the old field alone
-      if (same(newValue, chosen) && !same(oldValue, newValue)) sources[source] = oldValue;
+      if (!same(newValue, chosen)) continue; // written since the event
+      if (!same(oldValue, newValue)) sources[source] = oldValue;
+      // Only while `news` has not moved: after that the current old field may be a copy of a newer choice
+      // for `news`, which says nothing about the dependents. The price: of two old-app saves handled in
+      // reverse order, the dependents may miss the last one and keep an earlier value.
       if (field === 'newsDelivery') Object.assign(sources, followingDependents(before, current, after));
     } else if (chosen?.length && !same(storedChannels(before, source), chosen) && newValue?.length && same(oldValue, written) && !same(newValue, oldValue)) {
       // an empty choice stays here only: the old form cannot save an empty list
@@ -73,11 +78,11 @@ export function bridgeNotifications(before: NotificationPrefs, current: Notifica
   return Object.keys(patch).length > 0 ? patch : undefined;
 }
 
-const hasEmail = (channels: DeliveryChannel[] | undefined): boolean => channels?.includes(DeliveryChannel.Email) === true;
+const hasEmail = (channels: DeliveryChannel[]): boolean => channels.includes(DeliveryChannel.Email);
 
 /**
- * The dependents still at what the previous `newsDelivery` gave, and not chosen anew since the event,
- * moved to what the current one gives.
+ * The dependents still at what the previous `newsDelivery` gave, and not changed since the event, moved
+ * to what the current one gives.
  */
 function followingDependents(before: NotificationPrefs, current: NotificationPrefs, after: NotificationPrefs): NotificationSettings {
   const previous = legacyNotifications(before);
@@ -87,6 +92,7 @@ function followingDependents(before: NotificationPrefs, current: NotificationPre
     const stored = storedChannels(current, source);
     if (!stored) continue; // the reader follows the old field by itself
     const atEvent = storedChannels(after, source);
+    if (!atEvent) continue; // chosen for the first time since the event
     let value = next[source];
     if (source === 'chat') {
       if (hasEmail(stored) !== hasEmail(previous.chat) || hasEmail(stored) !== hasEmail(atEvent)) continue;
