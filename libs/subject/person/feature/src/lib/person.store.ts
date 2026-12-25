@@ -17,8 +17,8 @@ import { Languages } from '@okr/shared-categories';
 import { I18nService } from '@okr/shared-i18n';
 
 import { AddressService, GeocodingService } from '@okr/subject-address-data-access';
-import { PersonService, SensitivePersonData } from '@okr/subject-person-data-access';
-import { convertFormToNewPerson, convertNewPersonFormToEmailAddress, convertNewPersonFormToMembership, convertNewPersonFormToPhoneAddress, convertNewPersonFormToPostalAddress, convertNewPersonFormToWebAddress, PersonNewFormModel, PERSON_I18N_KEYS, PersonI18n, PersonDuplicateCandidate, ReconcilableField, favMismatchFindings, findFavMismatches } from '@okr/subject-person-util';
+import { PersonService } from '@okr/subject-person-data-access';
+import { convertFormToNewPerson, convertNewPersonFormToEmailAddress, convertNewPersonFormToMembership, convertNewPersonFormToPhoneAddress, convertNewPersonFormToPostalAddress, convertNewPersonFormToWebAddress, PersonFormModel, PersonNewFormModel, PERSON_I18N_KEYS, PersonI18n, PersonDuplicateCandidate, ReconcilableField, SensitivePersonData, favMismatchFindings, findFavMismatches, saveChangedSensitive } from '@okr/subject-person-util';
 import { browseUrl, getDirectoryPostalAddress, readsAddressVault, stringifyPostalAddress } from '@okr/subject-address-util';
 
 import { AvatarService } from '@okr/avatar-data-access';
@@ -298,6 +298,23 @@ export const PersonStore = signalStore(
             membership.index = 'mn:' + membership.memberName1 + ' ' + membership.memberName2 + ' mk:' + membership.memberKey + ' ok:' + membership.orgKey;
             return await store.firestoreService.createModel<MembershipModel>(MembershipCollection, membership, 
                 store.i18n.add_membership_conf(), store.i18n.add_membership_error(), store.appStore.currentUser());
+        },
+
+        /**
+         * Writes the ssn/dob/dod values the user changed into the vault. Answers what the next save compares with
+         * and false when a value could not be saved (the error toast was shown).
+         * @param loaded the values the form started from
+         */
+        async saveSensitive(person: PersonFormModel, loaded: SensitivePersonData): Promise<{ isSaved: boolean; saved: SensitivePersonData }> {
+            return await saveChangedSensitive(person, loaded, async (channel, value) => {
+                try {
+                    return await store.personService.saveSensitiveChannel(person.okey, channel, value, store.currentUser());
+                } catch (e) {
+                    console.error('PersonStore.saveSensitive: the vault could not be read', e);
+                    await store.alertService.showToast(store.i18n.update_error());
+                    return false;
+                }
+            });
         },
 
         async save(person: PersonModel): Promise<void> {

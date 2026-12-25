@@ -19,7 +19,7 @@ import { WorkrelAccordion } from '@okr/relationship-workrel-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { PersonForm } from '@okr/subject-person-ui';
-import { PersonFormModel, withoutUnchangedExternalIds } from '@okr/subject-person-util';
+import { PersonFormModel, SensitivePersonData, withChangedSensitive, withoutUnchangedExternalIds } from '@okr/subject-person-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 import { PersonFinanceAccordions } from './person-finance-accordions';
@@ -136,6 +136,8 @@ export class PersonEditModal {
 
   /** the person key whose vault values were last requested — guards the async hydration below */
   private hydratedPersonKey = '';
+  /** the vault values the form started from; only differences to them are sent */
+  private savedSensitive: SensitivePersonData = {};
 
   constructor() {
     effect(() => {
@@ -156,6 +158,7 @@ export class PersonEditModal {
     const sensitive = await this.store.loadSensitive(personKey);
     // the modal may have been dismissed or the user may have started editing while the read was in flight
     if (this.hydratedPersonKey !== personKey || this.formDirty()) return;
+    this.savedSensitive = sensitive;
     this.formData.update((vm) => vm
       ? { ...vm, ssnId: sensitive.ssn ?? '', dateOfBirth: sensitive.dob ?? '', dateOfDeath: sensitive.dod ?? '' }
       : vm);
@@ -164,14 +167,16 @@ export class PersonEditModal {
   /******************************* actions *************************************** */
   public async save(): Promise<void> {
     // externalIds only when the user changed them: an id set meanwhile elsewhere (J+S number from the course table)
-    // must survive a dialog opened before it — the openers save with a merge, so an absent field stays as stored
+    // must survive a dialog opened before it — the openers save with a merge, so an absent field stays as stored.
+    // ssn/dob/dod likewise: '' erases the vault value, so one that was not loaded must not be sent as an empty one
     const data = this.formData();
-    await dismissOverlay(this.modalController, data ? withoutUnchangedExternalIds(data, this.person()) : data, 'confirm');
+    await dismissOverlay(this.modalController, data ? withChangedSensitive(withoutUnchangedExternalIds(data, this.person()), this.savedSensitive) : data, 'confirm');
   }
 
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
     this.formData.set(safeStructuredClone(this.person()));  // reset the form
+    this.savedSensitive = {};
     void this.hydrateSensitive(this.personKey());           // ...and re-read ssn/dob (not on the person document)
     this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»
     // re-mount the form so its field state (touched, error notes) starts fresh
@@ -186,6 +191,7 @@ export class PersonEditModal {
   }
 
   private applySubjectChange(change: SubjectChange): void {
+    if (change.dateOfBirth) this.savedSensitive = { ...this.savedSensitive, dob: change.dateOfBirth };   // already in the vault
     this.formData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 

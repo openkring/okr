@@ -19,20 +19,14 @@ import {
   PersonDuplicateCandidate,
   PersonFormModel,
   ReconcilableField,
+  SensitiveChannel,
+  SensitivePersonData,
 } from '@okr/subject-person-util';
 import { ActivityService } from '@okr/activity-data-access';
 import { getAddressIndex } from '@okr/subject-address-util';
 import { PFX } from './scope';
 
-/** The sensitive scalar address channels of a person (spec 1.19 Phase 4, D9). */
-export type SensitiveChannel = 'ssn' | 'dob' | 'dod';
-
-/** Vault-backed sensitive scalar values of a person (spec 1.19 Phase 4, D9). */
-export interface SensitivePersonData {
-  ssn?: string;
-  dob?: string;
-  dod?: string;
-}
+export type { SensitiveChannel, SensitivePersonData } from '@okr/subject-person-util';
 
 @Injectable({
   providedIn: 'root'

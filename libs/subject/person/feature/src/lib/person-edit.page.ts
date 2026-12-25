@@ -4,7 +4,7 @@ import { IonAccordionGroup, IonCard, IonCardContent, IonContent, ViewWillEnter }
 import { PersonModel, PersonModelName, RoleName } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { getFullName, hasRole, safeStructuredClone } from '@okr/shared-util-core';
-import { PersonFormModel } from '@okr/subject-person-util';
+import { PersonFormModel, SensitivePersonData, withChangedSensitive } from '@okr/subject-person-util';
 
 import { MembershipAccordion } from '@okr/relationship-membership-feature';
 import { OwnershipAccordion } from '@okr/relationship-ownership-feature';
@@ -113,6 +113,8 @@ export class PersonEditPage implements ViewWillEnter   {
   public formData = signal<PersonFormModel | undefined>(undefined);
   /** okey of the person formData was seeded from -> lets us re-seed when navigating to another person */
   private seededPersonKey: string | undefined;
+  /** the vault values the form started from, or what the last save wrote; only differences to them are saved */
+  private savedSensitive: SensitivePersonData = {};
   protected showForm = signal(true);
   private subjectChange: SubjectChange = {};
 
@@ -151,12 +153,13 @@ export class PersonEditPage implements ViewWillEnter   {
   /**
    * Seeds the form from the person document and then hydrates the vault-backed ssn/dob/dod
    * (spec 1.19 Phase 4, D9) — without them the fields render empty for every role, since
-   * the person document no longer carries ssnId/dateOfBirth/dateOfDeath. Saving is already
-   * vault-aware: PersonService.create/update strip the fields off the person write and sync the vault.
+   * the person document no longer carries ssnId/dateOfBirth/dateOfDeath. save() sends
+   * only the values that differ from what was loaded.
    */
   private seed(person: PersonModel): void {
     const formPerson = safeStructuredClone(person) as PersonFormModel;
     this.formData.set(formPerson);
+    this.savedSensitive = {};
     void this.hydrateSensitive(person.okey);
   }
 
@@ -164,6 +167,7 @@ export class PersonEditPage implements ViewWillEnter   {
     const sensitive = await this.store.loadSensitive(personKey);
     // the user may have navigated on or started editing while the vault read was in flight
     if (this.seededPersonKey !== personKey || this.formDirty()) return;
+    this.savedSensitive = sensitive;
     this.formData.update((vm) => vm
       ? { ...vm, ssnId: sensitive.ssn ?? '', dateOfBirth: sensitive.dob ?? '', dateOfDeath: sensitive.dod ?? '' }
       : vm);
@@ -180,7 +184,13 @@ export class PersonEditPage implements ViewWillEnter   {
   public async save(): Promise<void> {
     const person = this.formData();
     if (!person) return;
-    await this.store.save(person);
+    // the vault first: when it fails, no confirmation of the person write contradicts the error
+    const before = this.savedSensitive;
+    const { isSaved, saved } = await this.store.saveSensitive(person, before);
+    // unless cancel() or another person has replaced it meanwhile
+    if (this.savedSensitive === before) this.savedSensitive = saved;
+    if (!isSaved) return;
+    await this.store.save(withChangedSensitive(person, saved));   // nothing left to send to the vault
     this.subjectChange = {};
   }
 
@@ -205,6 +215,7 @@ export class PersonEditPage implements ViewWillEnter   {
   }
 
   private applySubjectChange(change: SubjectChange): void {
+    if (change.dateOfBirth) this.savedSensitive = { ...this.savedSensitive, dob: change.dateOfBirth };   // already in the vault
     this.formData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 
