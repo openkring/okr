@@ -36,6 +36,11 @@ export const MAX_ATTEMPTS = 3;
 /** gRPC status of an update whose `lastUpdateTime` precondition no longer holds. */
 const FAILED_PRECONDITION = 9;
 
+/** What the output says about an error. Never its message, which can hold a path or an address. */
+export function errorKey(err) {
+  return Number.isInteger(err?.code) ? `code ${err.code}` : (err?.name ?? 'unknown');
+}
+
 /** `toDeliveryChannels`: an old field as a non-empty channel list. */
 function toDeliveryChannels(raw) {
   if (ALL.includes(raw)) return [raw];

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { MAX_ATTEMPTS, migrateDoc, NOTIFICATION_CHANNELS, planNotifications, updateArgs } from './migrate-notification-settings.logic.mjs';
+import { errorKey, MAX_ATTEMPTS, migrateDoc, NOTIFICATION_CHANNELS, planNotifications, updateArgs } from './migrate-notification-settings.logic.mjs';
 
 const SOURCES = Object.keys(NOTIFICATION_CHANNELS);
 const DEFAULT = Object.fromEntries(SOURCES.map((source) => [source, NOTIFICATION_CHANNELS[source].filter((c) => c !== 'post')]));
@@ -142,4 +142,11 @@ test('another error is not retried', async () => {
   const store = fakeStore(Object.assign(new Error('denied'), { code: 7 }));
   await assert.rejects(migrateDoc(fakeSnapshot({}), store), { code: 7 });
   assert.equal(store.log.length, 2);
+});
+
+test('a failure is counted by its numeric code, else by its name, never by its message', () => {
+  assert.equal(errorKey(Object.assign(new Error('users/abc denied'), { code: 7 })), 'code 7');
+  assert.equal(errorKey(Object.assign(new TypeError('a@b.ch'), { code: 'a@b.ch' })), 'TypeError');
+  assert.equal(errorKey('a@b.ch'), 'unknown');
+  assert.equal(errorKey(undefined), 'unknown');
 });
