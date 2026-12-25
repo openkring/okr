@@ -593,18 +593,17 @@
     "local_pages": "Seiten nur auf diesem iPad",
     "skipped": "{count} Änderungen wurden nicht angenommen. Sie bleiben auf diesem iPad."
   },
-  "hour": {
-    "title": "Internet-Stunde",
-    "start": "Internet-Stunde starten",
-    "end": "Beenden",
-    "records": "Texte und Änderungen",
-    "small": "kleine Fotos",
-    "large": "grosse Fotos",
-    "videos": "Videos",
-    "row": "{count} · {mb} MB",
-    "estimate": "Etwa {minutes} Minuten bei der zuletzt gemessenen Geschwindigkeit",
-    "progress": "Noch {photos} Fotos und {videos} Videos, etwa {minutes} Minuten",
-    "offline": "Die Internet-Stunde kannst du starten, sobald das iPad mit dem Internet verbunden ist."
+  "usage": {
+    "title": "Internetnutzung",
+    "note": "Nur was das Reisetagebuch selbst überträgt, ungefähr. Karten, Anmeldung und andere Apps sind nicht dabei.",
+    "today": "Heute",
+    "connected": "Verbunden",
+    "up": "Hochgeladen",
+    "down": "Heruntergeladen",
+    "minutes": "{minutes} Min.",
+    "split": "Fotos {photos} · Texte {records}",
+    "day": "{minutes} Min. · hoch {up} · runter {down}",
+    "total": "Insgesamt seit {date}"
   },
   "plan": {
     "title": "Reiseplan",

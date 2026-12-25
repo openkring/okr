@@ -593,18 +593,17 @@
     "local_pages": "Pages uniquement sur cet iPad",
     "skipped": "{count} modifications n’ont pas été acceptées. Elles restent sur cet iPad."
   },
-  "hour": {
-    "title": "Heure Internet",
-    "start": "Démarrer l’heure Internet",
-    "end": "Arrêter",
-    "records": "Textes et modifications",
-    "small": "petites photos",
-    "large": "grandes photos",
-    "videos": "Vidéos",
-    "row": "{count} · {mb} Mo",
-    "estimate": "Environ {minutes} minutes à la dernière vitesse mesurée",
-    "progress": "Encore {photos} photos et {videos} vidéos, environ {minutes} minutes",
-    "offline": "Tu peux démarrer l’heure Internet dès que l’iPad est connecté à Internet."
+  "usage": {
+    "title": "Utilisation d’Internet",
+    "note": "Seulement ce que le carnet de voyage transfère lui-même, approximativement. Les cartes, la connexion et les autres apps ne sont pas comptées.",
+    "today": "Aujourd’hui",
+    "connected": "Connecté",
+    "up": "Envoyé",
+    "down": "Reçu",
+    "minutes": "{minutes} min",
+    "split": "Photos {photos} · Textes {records}",
+    "day": "{minutes} min · envoyé {up} · reçu {down}",
+    "total": "Total depuis le {date}"
   },
   "plan": {
     "title": "Plan du voyage",

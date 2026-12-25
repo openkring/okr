@@ -4,6 +4,7 @@ export * from './lib/journal-db';
 export * from './lib/offline-map-tiles.service';
 export * from './lib/journal-identity.service';
 export * from './lib/journal-sync.service';
+export * from './lib/journal-usage.service';
 export * from './lib/journal-peer.service';
 export * from './lib/journal-osm.source';
 export * from './lib/journal-guest.service';

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonItem, IonLabel, IonList, IonNote, IonRadio, IonRadioGroup,
   ModalController,
@@ -6,8 +6,8 @@ import {
 
 import { HeaderI18n, Header } from '@okr/shared-ui';
 import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
-import { JournalPeerStatus, JournalSyncStatus } from '@okr/travel-journal-data-access';
-import { hourEstimateMinutes, HourQueue, JOURNAL_PHOTO_MODES, JournalI18n, JournalPhotoMode, JournalSafety } from '@okr/travel-journal-util';
+import { JournalPeerStatus, JournalSyncStatus, JournalUsageService } from '@okr/travel-journal-data-access';
+import { DayUsage, JOURNAL_PHOTO_MODES, JournalI18n, JournalPhotoMode, JournalSafety, usageDay, usageDays, usageTotal } from '@okr/travel-journal-util';
 
 import { JournalStore } from './journal.store';
 
@@ -69,27 +69,27 @@ export function journalLineParts(i18n: JournalI18n, line: {
   return parts;
 }
 
-const mb = (bytes: number): string => (bytes / 1_000_000).toFixed(1);
+/** «840 kB» below a megabyte, else «12.4 MB». */
+export function sizeText(bytes: number): string {
+  return bytes < 1_000_000 ? `${Math.round(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
 
-/** The four rows of the Internet hour's queue: label, count and size. */
-export function hourQueueRows(i18n: JournalI18n, queue: HourQueue): { label: string; value: string }[] {
+const minutesOf = (d: DayUsage): number => Math.round(d.onlineMs / 60_000);
+const viewDay = (day: string): string => convertDateFormatToString(day, DateFormat.StoreDate, DateFormat.ViewDayMonth, false);
+
+/** Today's three rows of the usage card (spec 1.232 §5.3, revised 2026-12-25): connected minutes, up and down. */
+export function usageTodayRows(i18n: JournalI18n, d: DayUsage): { label: string; value: string; detail?: string }[] {
+  const split = (b: DayUsage['up']) => fill(i18n.usage_split(), { photos: sizeText(b.photos), records: sizeText(b.records) });
   return [
-    { label: i18n.hour_records(), value: String(queue.records) },
-    { label: i18n.hour_small(), value: fill(i18n.hour_row(), { count: queue.small.count, mb: mb(queue.small.bytes) }) },
-    { label: i18n.hour_large(), value: fill(i18n.hour_row(), { count: queue.large.count, mb: mb(queue.large.bytes) }) },
-    { label: i18n.hour_videos(), value: fill(i18n.hour_row(), { count: queue.videos.count, mb: mb(queue.videos.bytes) }) },
+    { label: i18n.usage_connected(), value: fill(i18n.usage_minutes(), { minutes: minutesOf(d) }) },
+    { label: i18n.usage_up(), value: sizeText(d.up.photos + d.up.records), detail: split(d.up) },
+    { label: i18n.usage_down(), value: sizeText(d.down.photos + d.down.records), detail: split(d.down) },
   ];
 }
 
-/**
- * «Noch 12 Fotos und 2 Videos, etwa 8 Minuten»: a photo is two files (small and large), so the larger count is the
- * photos left; the minutes are the estimate at the measured speed, else what is left of the hour.
- */
-export function hourProgressText(i18n: JournalI18n, queue: HourQueue | undefined, speed: number | undefined, minutesLeft: number | undefined): string {
-  if (!queue) return '';
-  const estimate = hourEstimateMinutes(queue, speed);
-  const minutes = estimate !== undefined && minutesLeft !== undefined ? Math.min(estimate, minutesLeft) : estimate ?? minutesLeft ?? 0;
-  return fill(i18n.hour_progress(), { photos: Math.max(queue.small.count, queue.large.count), videos: queue.videos.count, minutes });
+/** One line of an earlier day or of the total: «41 Min. · hoch 12.4 MB · runter 3.1 MB». */
+export function usageDayText(i18n: JournalI18n, d: DayUsage): string {
+  return fill(i18n.usage_day(), { minutes: minutesOf(d), up: sizeText(d.up.photos + d.up.records), down: sizeText(d.down.photos + d.down.records) });
 }
 
 /** Whether the other iPad is connected directly (P2P, plan 5); '' when there is nothing to say. */
@@ -111,7 +111,7 @@ export function peerStatusText(i18n: JournalI18n, peer: JournalPeerStatus | unde
 /**
  * «Fotos synchronisieren» (spec 1.126 §3): the three photo modes, each explained in one sentence, and the
  * current sync state. A mode applies on tap, as the old sheet did — there is nothing to confirm.
- * Spec 1.232 §5.1–5.3: the journal's state, the pages only on this iPad, the refused records and the Internet hour.
+ * Spec 1.232 §5.1–5.3: the journal's state, the pages only on this iPad, the refused records and the internet use per day.
  */
 @Component({
   selector: 'okr-journal-photo-sync-modal',
@@ -122,6 +122,7 @@ export function peerStatusText(i18n: JournalI18n, peer: JournalPeerStatus | unde
     .safety.local::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%;
       background: var(--ion-color-warning); }
     .safety.server { color: var(--ion-color-success); }
+    .usage-note { font-size: 0.8rem; color: var(--ion-color-medium); }
   `],
   template: `
     <okr-header [i18n]="headerI18n()" [isModal]="true" />
@@ -174,26 +175,24 @@ export function peerStatusText(i18n: JournalI18n, peer: JournalPeerStatus | unde
         </ion-card>
       }
       <ion-card>
-        <ion-card-header><ion-card-title>{{ i18n.hour_title() }}</ion-card-title></ion-card-header>
+        <ion-card-header><ion-card-title>{{ i18n.usage_title() }}</ion-card-title></ion-card-header>
         <ion-card-content>
-          @if (store.hour()) {
-            <p>{{ progressText() }}</p>
-            <ion-button expand="block" fill="outline" (click)="store.endHour()">{{ i18n.hour_end() }}</ion-button>
-          } @else {
-            @if (queueRows().length > 0) {
-              <ion-list lines="none">
-                @for (row of queueRows(); track row.label) {
-                  <ion-item><ion-label>{{ row.label }}</ion-label><ion-note slot="end">{{ row.value }}</ion-note></ion-item>
-                }
-              </ion-list>
+          <ion-list lines="none">
+            <ion-item><ion-label><strong>{{ i18n.usage_today() }}</strong></ion-label></ion-item>
+            @for (row of todayRows(); track row.label) {
+              <ion-item>
+                <ion-label>{{ row.label }} @if (row.detail) { <p>{{ row.detail }}</p> }</ion-label>
+                <ion-note slot="end">{{ row.value }}</ion-note>
+              </ion-item>
             }
-            @if (estimateText(); as estimateText) { <p>{{ estimateText }}</p> }
-            @if (store.online()) {
-              <ion-button expand="block" (click)="store.startHour()">{{ i18n.hour_start() }}</ion-button>
-            } @else {
-              <p>{{ i18n.hour_offline() }}</p>
+            @for (day of earlierDays(); track day.day) {
+              <ion-item><ion-label>{{ day.label }}</ion-label><ion-note slot="end">{{ day.text }}</ion-note></ion-item>
             }
-          }
+            @if (totalLine(); as total) {
+              <ion-item><ion-label><strong>{{ total.label }}</strong></ion-label><ion-note slot="end">{{ total.text }}</ion-note></ion-item>
+            }
+          </ion-list>
+          <p class="usage-note">{{ i18n.usage_note() }}</p>
         </ion-card-content>
       </ion-card>
     </ion-content>
@@ -219,25 +218,21 @@ export class JournalPhotoSyncModal {
   }).join(' · '));
   protected readonly skippedText = computed(() => fill(this.i18n.safety_skipped(), { count: this.store.syncStatus().skippedRecords }));
   protected readonly manyJournals = computed(() => new Set(this.store.localPages().map((p) => p.journalKey)).size > 1);
-  protected readonly queueRows = computed(() => {
-    const queue = this.store.hourQueue();
-    return queue ? hourQueueRows(this.i18n, queue) : [];
+  private readonly usage = inject(JournalUsageService);
+  // the day is read when the log changes; a dialog left open past midnight shows yesterday until the next count
+  protected readonly todayRows = computed(() => {
+    const today = usageDay(Date.now());
+    return usageTodayRows(this.i18n, this.usage.log()[today] ?? { day: today, up: { records: 0, photos: 0 }, down: { records: 0, photos: 0 }, onlineMs: 0 });
   });
-  protected readonly estimateText = computed(() => {
-    const queue = this.store.hourQueue();
-    const minutes = queue ? hourEstimateMinutes(queue, this.store.hourSpeed()) : undefined;
-    return minutes !== undefined ? fill(this.i18n.hour_estimate(), { minutes }) : '';
+  protected readonly earlierDays = computed(() =>
+    usageDays(this.usage.log(), usageDay(Date.now())).map((d) => ({ day: d.day, label: viewDay(d.day), text: usageDayText(this.i18n, d) })));
+  protected readonly totalLine = computed(() => {
+    const total = usageTotal(this.usage.log());
+    return total.day ? { label: fill(this.i18n.usage_total(), { date: viewDay(total.day) }), text: usageDayText(this.i18n, total) } : undefined;
   });
-  protected readonly progressText = computed(() =>
-    hourProgressText(this.i18n, this.store.hourQueue(), this.store.hourSpeed(), this.store.hourMinutesLeft()));
 
   public constructor() {
-    // the queue before the start: on open, after an hour ended, and when the network returns
-    effect(() => {
-      void this.store.online(); // a trigger only: the queue is read from this iPad, offline too
-      if (this.store.hour()) return;
-      untracked(() => void this.store.loadHourQueue().catch(() => undefined));
-    });
+    void this.usage.load();
   }
 
   protected label(mode: JournalPhotoMode): string {

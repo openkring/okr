@@ -16,7 +16,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { convertDateFormatToString, DateFormat, getTodayStr } from '@okr/shared-util-core';
 import { TrackService } from '@okr/mobility-tracker-data-access';
 import {
-  ChangeDraft, JournalBookService, JournalDb, JournalIcebergService, JournalIdentityService, JournalLockService, JournalPeerService, JournalPhotos, JournalSyncContext, JournalSyncService, JournalWebWriter, OsmExtract, PickedPhoto, PickedVideo, SkippedPhoto, VideoSkipReason,
+  ChangeDraft, JournalBookService, JournalDb, JournalIcebergService, JournalIdentityService, JournalLockService, JournalPeerService, JournalPhotos, JournalSyncContext, JournalSyncService, JournalUsageService, JournalWebWriter, OsmExtract, PickedPhoto, PickedVideo, SkippedPhoto, VideoSkipReason,
   importTrackPhotos as importTrackPhotoFiles, toBase64,
 } from '@okr/travel-journal-data-access';
 import {
@@ -26,7 +26,7 @@ import {
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
   layerTilesToFree, MapLayerKind, MapSource, migrateOfflineMap, NO_OFFLINE_LAYER, offlineAreaKey, OfflineLayerStatus, parseOfflineLayer, pickBaseLayer, recoveredLayer,
-  hourEndsAt, HourQueue, hourProgress, JOURNAL_HOUR_MS, footprintEntityKeys, footprintPhotoFiles, JournalSafety, JournalSafetyData, localHintDue, PhotoRows,
+  footprintEntityKeys, footprintPhotoFiles, JournalSafety, JournalSafetyData, localHintDue, PhotoRows,
   knownSafety, safetyOfKeys, waitingClip, journalAuthorKeys, isTrackOutdated, trackCopyOf, trackCorrection, TrackCopyInput, trackKeyOf, trackOf, trackPhotoPlan, trackRecordFields, tracksOf, TrackView,
 } from '@okr/travel-journal-util';
 import type { IcebergSnapshot } from '@okr/travel-journal-util';
@@ -39,10 +39,7 @@ import { JournalWebVideos } from './journal-web-videos.service';
 
 const SYNC_INTERVAL_MS = 2 * 60 * 1000;
 const META_PHOTO_MODE = 'photoMode';
-const META_HOUR_MINUTES = 'hourMinutes'; // rehearsal override of the Internet hour's length, in minutes
-const HOUR_RETRY_MS = 15_000; // pause after a round that did not end idle (offline, error)
-const HOUR_TICK_MS = 30_000;
-const HOUR_MAX_STALLED = 3; // rounds in a row without progress that end the hour
+const USAGE_TICK_MS = 60_000; // connected minutes for the usage card (spec 1.232 §5.3, revised 2026-12-25)
 const META_OFFLINE_MAP = 'offlineMap:'; // + journalKey: the phase 3 per-journal state, migrated once (phase 4 design §4)
 const BASE_LAYER_KEY = 'okr.journal.baseLayer'; // the chosen base layer, per device (phase 4 design §2)
 const STATS_CHUNK = 500; // tileStats / deleteTiles take at most 500 paths per call
@@ -53,9 +50,8 @@ const META_ACTIVE_JOURNAL = 'activeJournal'; // the journal last opened: the one
 const META_PHOTOS_PAUSED = 'photosPaused'; // before the three photo modes
 const META_WRITE_MIN_VERSION = 'writeMinVersion'; // app-version/app-version journalWriteMinVersion, cached for offline
 const META_LOCAL_SINCE = 'localSince:'; // + journalKey: when the journal turned «only on this iPad» ('' = it is not)
-const META_UPLOAD_SPEED = 'uploadBytesPerSecond'; // written by JournalSyncService after each upload
 const SAFETY_DEBOUNCE_MS = 1_500; // a burst of writes, a sync round's status changes: one reload of the safety inputs
-const SAFETY_MAX_WAIT_MS = 10_000; // ... but at the latest 10 s after the first trigger (an hour's rounds never starve it)
+const SAFETY_MAX_WAIT_MS = 10_000; // ... but at the latest 10 s after the first trigger (a busy sync never starves it)
 
 /**
  * The travel journal on this device (spec 1.113, plan 2). Reads and writes only SQLite through
@@ -72,12 +68,6 @@ interface JournalStoreState {
   error: string;
   changes: JournalChange[];
   photoMode: JournalPhotoMode;
-  /** The Internet hour running on this device (memory only: not restored after a restart). */
-  hour: { startedAt: number; endsAt: number } | undefined;
-  hourQueue: HourQueue | undefined;
-  hourMinutesLeft: number | undefined;
-  /** The last measured upload speed (bytes/s) for the hour's estimate; undefined before the first hour. */
-  hourSpeed: number | undefined;
   /** iPad: per journal what SQLite knows about its safety (spec 1.232 §5.1), reloaded after rounds, receipts, writes. */
   safety: Record<string, JournalSafetyData & { localSince?: number }>;
   safetyAt: number; // Date.now() of the last reload: the 24-hour hint's clock
@@ -145,7 +135,7 @@ const PRINT_CHUNK = 50; // prepareJournalPhotoUploads takes at most 50 files per
 const printFileOf = (imageKey: string): string => `${imageKey}-print.jpg`;
 
 const initialState: JournalStoreState = {
-  ready: false, native: Capacitor.isNativePlatform(), error: '', changes: [], photoMode: 'all', hour: undefined, hourQueue: undefined, hourMinutesLeft: undefined, hourSpeed: undefined, safety: {}, safetyAt: 0, activeJournalKey: '', offlineLayers: {}, online: !isOffline(), google: {}, baseLayerId: '', bookPrints: NO_BOOK_PRINTS,
+  ready: false, native: Capacitor.isNativePlatform(), error: '', changes: [], photoMode: 'all', safety: {}, safetyAt: 0, activeJournalKey: '', offlineLayers: {}, online: !isOffline(), google: {}, baseLayerId: '', bookPrints: NO_BOOK_PRINTS,
   webLoaded: false, bookExport: NO_BOOK_EXPORT, locks: {}, writeMinVersion: '', lockClock: 0, webUpload: undefined,
   videoPreparing: false, presentFiles: {}, icebergsOn: false, icebergs: undefined,
 };
@@ -163,6 +153,7 @@ export const JournalStore = signalStore(
     db: inject(JournalDb),
     identity: inject(JournalIdentityService),
     syncService: inject(JournalSyncService),
+    usageService: inject(JournalUsageService),
     peerService: inject(JournalPeerService),
     fileUrl: inject(JournalFileUrlService),
     appStore: inject(AppStore),
@@ -657,11 +648,6 @@ export const JournalStore = signalStore(
       return rows;
     }
 
-    async function loadHourSpeed(): Promise<void> {
-      const speed = Number(await store.db.getMeta(META_UPLOAD_SPEED).catch(() => undefined));
-      patchState(store, { hourSpeed: Number.isFinite(speed) && speed > 0 ? speed : undefined });
-    }
-
     function syncContext(photoMode: JournalPhotoMode): JournalSyncContext | undefined {
       const author = store.author();
       const tenantId = store.appStore.tenantId();
@@ -686,7 +672,6 @@ export const JournalStore = signalStore(
     }
 
     async function syncNow(): Promise<void> {
-      if (store.hour()) return; // the hour loop owns the rounds
       const ctx = syncContext(store.photoMode());
       if (!ctx) return;
       if (!(await Network.getStatus()).connected) return;
@@ -810,6 +795,24 @@ export const JournalStore = signalStore(
       void startPeers();
       setInterval(() => void syncNow(), SYNC_INTERVAL_MS);
       void syncNow();
+      startUsageClock();
+    }
+
+    /**
+     * Connected minutes for the usage card: every minute the app is in front, the network is up and the last round
+     * did not end offline (a ship Wi-Fi without paid internet stops counting once a round failed). A gap longer than a
+     * tick (the app was suspended) counts one tick at most.
+     */
+    function startUsageClock(): void {
+      void store.usageService.load();
+      let last = Date.now();
+      setInterval(() => {
+        const now = Date.now();
+        const elapsed = Math.min(now - last, USAGE_TICK_MS);
+        last = now;
+        const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+        if (visible && store.online() && store.syncService.status().state !== 'offline') void store.usageService.add({ onlineMs: elapsed }, now);
+      }, USAGE_TICK_MS);
     }
 
     function areasOf(journalKey: string): MapArea[] {
@@ -1570,75 +1573,6 @@ export const JournalStore = signalStore(
         store.lockClock();
         const me = store.author()?.personKey ?? '';
         return lockedBy(store.locks(), entityKey, me, Date.now());
-      },
-
-      /**
-       * The Internet hour (spec 1.232 §5.3): rounds back to back — records first, then small photos of all journals,
-       * large ones, videos; no photo downloads — until the hour ends, `endHour()` is called, or a round ends with
-       * nothing waiting. The measured upload speed is saved by the sync service for the next estimate.
-       */
-      async startHour(): Promise<void> {
-        if (store.hour()) return;
-        const first = syncContext('uploadOnly'); // the hour uploads even when photos are paused
-        if (!first) return;
-        const startedAt = Date.now();
-        // set before any await: a second tap during the meta read must not start a second hour
-        patchState(store, { hour: { startedAt, endsAt: startedAt + JOURNAL_HOUR_MS }, hourMinutesLeft: Math.ceil(JOURNAL_HOUR_MS / 60_000) });
-        const mine = () => store.hour()?.startedAt === startedAt;
-        let endsAt = startedAt + JOURNAL_HOUR_MS;
-        const left = () => Math.max(0, Math.ceil((endsAt - Date.now()) / 60_000));
-        const refresh = async (ctx: JournalSyncContext): Promise<HourQueue> => {
-          const queue = await store.syncService.queue(ctx);
-          if (mine()) patchState(store, { hourQueue: queue, hourMinutesLeft: left() });
-          return queue;
-        };
-        const tick = setInterval(() => {
-          if (mine()) patchState(store, { hourMinutesLeft: left() });
-        }, HOUR_TICK_MS);
-        try {
-          // inside the try: a failed meta read must not leave `hour` set (it would block syncNow until a restart)
-          endsAt = hourEndsAt(startedAt, await store.db.getMeta(META_HOUR_MINUTES).catch(() => undefined));
-          if (mine()) patchState(store, { hour: { startedAt, endsAt }, hourMinutesLeft: left() });
-          let before = await refresh(first);
-          let stalled = 0;
-          while (mine() && Date.now() < endsAt) {
-            // re-derived per round: a sign-out or person switch ends the hour
-            const ctx = syncContext('uploadOnly');
-            if (!ctx || ctx.personKey !== first.personKey || ctx.tenantId !== first.tenantId) break;
-            if (!(await Network.getStatus()).connected) {
-              await new Promise((resolve) => setTimeout(resolve, HOUR_RETRY_MS));
-              continue;
-            }
-            await store.syncService.sync(ctx, { download: false });
-            if (!mine()) break;
-            const queue = await refresh(ctx);
-            const idle = store.syncService.status().state === 'idle';
-            if (idle && queue.records + queue.small.count + queue.large.count + queue.videos.count === 0) break;
-            stalled = hourProgress(before, queue) ? 0 : stalled + 1;
-            before = queue;
-            if (stalled >= HOUR_MAX_STALLED) break; // nothing gets through: do not keep the device busy
-            if (!idle || stalled > 0) await new Promise((resolve) => setTimeout(resolve, HOUR_RETRY_MS));
-          }
-        } finally {
-          clearInterval(tick);
-          if (mine()) patchState(store, { hour: undefined, hourMinutesLeft: undefined });
-        }
-        void syncNow(); // back to normal rounds: the hour is over
-        void loadHourSpeed(); // the hour measured it: the next estimate uses it
-      },
-
-      /** What the Internet hour would upload now, and the last measured speed for its estimate (shown before the start). */
-      async loadHourQueue(): Promise<void> {
-        const ctx = syncContext('uploadOnly');
-        if (!ctx || store.hour()) return;
-        const queue = await store.syncService.queue(ctx);
-        if (!store.hour()) patchState(store, { hourQueue: queue });
-        await loadHourSpeed();
-      },
-
-      /** Stops the Internet hour; a round in flight finishes, no further one starts. */
-      endHour(): void {
-        patchState(store, { hour: undefined, hourMinutesLeft: undefined });
       },
 
       async setPhotoMode(mode: JournalPhotoMode): Promise<void> {

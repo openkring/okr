@@ -593,18 +593,17 @@
     "local_pages": "Pagine solo su questo iPad",
     "skipped": "{count} modifiche non sono state accettate. Restano su questo iPad."
   },
-  "hour": {
-    "title": "Ora di internet",
-    "start": "Avvia l’ora di internet",
-    "end": "Termina",
-    "records": "Testi e modifiche",
-    "small": "foto piccole",
-    "large": "foto grandi",
-    "videos": "Video",
-    "row": "{count} · {mb} MB",
-    "estimate": "Circa {minutes} minuti all’ultima velocità misurata",
-    "progress": "Ancora {photos} foto e {videos} video, circa {minutes} minuti",
-    "offline": "Puoi avviare l’ora di internet appena l’iPad è connesso a internet."
+  "usage": {
+    "title": "Uso di internet",
+    "note": "Solo ciò che il diario di viaggio trasferisce, circa. Mappe, accesso e altre app non sono inclusi.",
+    "today": "Oggi",
+    "connected": "Connesso",
+    "up": "Caricato",
+    "down": "Scaricato",
+    "minutes": "{minutes} min",
+    "split": "Foto {photos} · Testi {records}",
+    "day": "{minutes} min · su {up} · giù {down}",
+    "total": "Totale dal {date}"
   },
   "plan": {
     "title": "Piano di viaggio",
