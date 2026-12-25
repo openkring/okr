@@ -136,6 +136,12 @@ describe('ledgerTargetOf (1.127 B1, Review Focus 2)', () => {
 });
 
 describe('ledgerTargetOf uid alphabet (1.127 security)', () => {
+  it('accepts a legacy uid with an underscore or a hyphen', () => {
+    // Seeded owner accounts have ids like this; rejecting them dropped the badge silently.
+    expect(ledgerTargetOf({ data: { uid: 'owner_abc' } })).toBe('owner_abc');
+    expect(ledgerTargetOf({ data: { uid: 'owner-abc' } })).toBe('owner-abc');
+  });
+
   it('rejects a uid with a slash', () => {
     expect(ledgerTargetOf({ data: { uid: 'a/b' } })).toBeUndefined();
     expect(ledgerTargetOf({ data: { uid: '../x' } })).toBeUndefined();

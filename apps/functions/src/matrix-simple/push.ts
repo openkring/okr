@@ -613,9 +613,10 @@ interface MatrixPushPayload {
  */
 export function ledgerTargetOf(device: Pick<MatrixPushDevice, 'data'>): string | undefined {
   const uid: unknown = device.data?.['uid'];
-  // Firebase Auth uid alphabet. The pusher's data is client-registrable, so it is never trusted
-  // as a document path segment (no slash, no dots).
-  return typeof uid === 'string' && /^[A-Za-z0-9]{1,128}$/.test(uid) ? uid : undefined;
+  // Firebase Auth uid alphabet plus `_` and `-`: seeded accounts have ids like `owner_<tenant>`.
+  // The pusher's data is client-registrable, so it is never trusted as a document path segment
+  // (no slash, no dots).
+  return typeof uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(uid) ? uid : undefined;
 }
 
 /**
