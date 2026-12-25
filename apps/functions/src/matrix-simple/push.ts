@@ -717,6 +717,35 @@ export function withChatCollapseId<T extends { apns?: { headers?: Record<string,
   return { ...message, apns: { ...message.apns, headers: { ...(message.apns.headers ?? {}), 'apns-collapse-id': chatCollapseId(eventId) } } };
 }
 
+/** `<tenant> · <sender> in <room>`: the tenant first, as in every other push (`withAppName`). */
+export function chatTitle(appName: string, senderName: string, roomName: string): string {
+  return withAppName(appName, roomName ? `${senderName} in ${roomName}` : senderName).substring(0, 200);
+}
+
+/** A pusher of the iOS/Android portal: one app_id per tenant (`bkaiser.scs.chat.<tenant>`). */
+export function isPortalPusherAppId(appId: string | undefined): boolean {
+  return !!appId && appId !== PUSH_APP_ID && isOkrPusherAppId(appId);
+}
+
+/**
+ * The portal's notification service extension shows the tenant's logo as the sender's avatar
+ * (design 2026-12-25). It runs only with `mutable-content` and builds its own heading, so it gets
+ * the names one by one. FCM ignores the APNs part for Android tokens; other apps stay unchanged.
+ */
+export function withPortalChatExtras<T extends { data?: Record<string, string>; apns?: { payload?: { aps?: object } } }>(
+  message: T,
+  appId: string | undefined,
+  names: { senderName: string; roomName: string; tenantName: string },
+): T {
+  if (!isPortalPusherAppId(appId) || !message.apns) return message;
+  const extras = Object.fromEntries(Object.entries(names).filter(([, value]) => value).map(([key, value]) => [key, value.substring(0, 100)]));
+  return {
+    ...message,
+    data: { ...message.data, ...extras },
+    apns: { ...message.apns, payload: { ...message.apns.payload, aps: { ...message.apns.payload?.aps, mutableContent: true } } },
+  };
+}
+
 export const matrixPushGateway = onRequest(
   { cors: false, region: 'europe-west6', secrets: [pushGatewaySecret, matrixAdminToken] },
   async (req, res) => {
@@ -761,7 +790,6 @@ export const matrixPushGateway = onRequest(
 
       const senderName = notification.sender_display_name ?? notification.sender ?? 'Unbekannt';
       const roomName   = notification.room_name ?? notification.room_alias ?? '';
-      const title      = (roomName ? `${senderName} in ${roomName}` : senderName).substring(0, 200);
       // Cap the body so a malformed/abusive payload can't push an oversized notification.
       const msgBody    = ((notification.content?.['body'] as string | undefined) ?? 'Neue Nachricht').substring(0, 500);
       const roomId     = notification.room_id ?? '';
@@ -787,6 +815,17 @@ export const matrixPushGateway = onRequest(
       const chatUrl = roomId
         ? chatDeepLink(roomId, (aliasGroupKey && await hasGroupChatPage(aliasGroupKey)) ? aliasGroupKey : undefined)
         : '';
+      // The tenant's name for the title, read at most once per distinct pusher tenant.
+      const appNames = new Map<string, Promise<string>>();
+      const appNameOf = (tenant: string | undefined): Promise<string> => {
+        if (!tenant) return Promise.resolve('');
+        let name = appNames.get(tenant);
+        if (!name) {
+          name = appNameFor(tenant);
+          appNames.set(tenant, name);
+        }
+        return name;
+      };
       // Tenant scope, read at most once per distinct pusher tenant and notification.
       const scopes = new Map<string, Promise<CachedTenantScope | undefined>>();
       const scopeOf = (tenant: string, refreshIfOlderThan?: number) => {
@@ -857,6 +896,7 @@ export const matrixPushGateway = onRequest(
             token, uid: plan.countBadge && uid ? uid : '', docId: fcmTokenDocId(token),
             ...withPlatform(plan.platform),
           };
+          const tenantName = await appNameOf(pusherTenant);
           const data: Record<string, string> = {
             type: 'chat',
             // The pusher's own tenant: the tenant of the app that registered this FCM token
@@ -867,7 +907,7 @@ export const matrixPushGateway = onRequest(
             // worker and the tap handler know which app the push belongs to. Omitted for
             // pre-tenant pushers.
             ...(pusherTenant ? { tenantId: pusherTenant } : {}),
-            title,
+            title: chatTitle(tenantName, senderName, roomName),
             body: msgBody,
             roomId,
             // Spec 1.127 2.3: open the room, not just the app.
@@ -880,8 +920,10 @@ export const matrixPushGateway = onRequest(
           // A visible alert, intentionally NO 'content-available': combining a user-facing
           // `alert` with the background flag is undefined per Apple and on some iOS versions
           // delivers the push twice (OS banner + background wake) — the "notified twice" complaint.
-          await getMessaging().send(withChatCollapseId(
-            buildTokenMessage(entry, data, badge, { priority: 'high', tag: `chat.${roomId}` }), notification.event_id));
+          const message = withPortalChatExtras(
+            buildTokenMessage(entry, data, badge, { priority: 'high', tag: `chat.${roomId}` }),
+            device.app_id, { senderName, roomName, tenantName });
+          await getMessaging().send(withChatCollapseId(message, notification.event_id));
         } catch (err: unknown) {
           const code = (err as { code?: string })?.code ?? '';
           if (

@@ -189,6 +189,14 @@ platform :ios do
       get_provisioning_profile(app_identifier: bundle_id, api_key_path: ASC_API_KEY,
                                output_path: File.join(ROOT, "dist/ios/#{app}"))
       profile_name = lane_context[SharedValues::SIGH_NAME]
+      profiles = { bundle_id => profile_name }
+      # A notification service extension (kring-app) is signed with a profile of its own id.
+      if Dir.exist?(File.join(ios_dir, 'NotificationService'))
+        extension_id = "#{bundle_id}.NotificationService"
+        get_provisioning_profile(app_identifier: extension_id, api_key_path: ASC_API_KEY,
+                                 output_path: File.join(ROOT, "dist/ios/#{app}"))
+        profiles[extension_id] = lane_context[SharedValues::SIGH_NAME]
+      end
 
       ipa = build_app(
         workspace: File.join(ios_dir, 'App.xcworkspace'),
@@ -207,7 +215,7 @@ platform :ios do
           signingStyle: 'manual',
           signingCertificate: 'Apple Distribution',
           teamID: APPLE_TEAM_ID,
-          provisioningProfiles: { bundle_id => profile_name },
+          provisioningProfiles: profiles,
         },
       )
       gate_production!(ipa, 'ipa')
