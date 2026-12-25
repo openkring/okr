@@ -1,3 +1,5 @@
+import { isAlwaysNotifiedRoomAlias } from '@okr/shared-util-core';
+
 import { isProtectedRoomAlias, isRoomMuted, MuteContent } from './mute.util';
 import { aliasLocalpartOf } from './room-details.util';
 
@@ -22,7 +24,11 @@ export function mutedRoomIds(rooms: readonly Pick<MuteListRoom, 'roomId' | 'topi
   return new Set(rooms.filter((r) => isListRoomMuted(r, c, tenantId, now)).map((r) => r.roomId));
 }
 
-/** The chat unread total of the badges: muted rooms do not count (spec 1.109 §9). */
-export function countUnmutedUnread(rooms: readonly MuteListRoom[], c: MuteContent, tenantId: string, now: number): number {
-  return rooms.reduce((sum, r) => (r.unreadCount > 0 && !isListRoomMuted(r, c, tenantId, now) ? sum + r.unreadCount : sum), 0);
+/**
+ * The chat unread total of the badges: muted rooms do not count (spec 1.109 §9). While the member has
+ * chat switched off in-app, only support and Notfall rooms count (spec 1.241 §9), as in the push gateway.
+ */
+export function countUnmutedUnread(rooms: readonly MuteListRoom[], c: MuteContent, tenantId: string, now: number, isChatOn = true): number {
+  const counted = isChatOn ? rooms : rooms.filter((r) => isAlwaysNotifiedRoomAlias(aliasLocalpartOf(r.topic), tenantId));
+  return counted.reduce((sum, r) => (r.unreadCount > 0 && !isListRoomMuted(r, c, tenantId, now) ? sum + r.unreadCount : sum), 0);
 }

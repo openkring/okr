@@ -22,7 +22,7 @@ import { pickMuteDuration } from './mute-duration.util';
 /** What the mute computeds read from the store. */
 export interface RoomMuteComputedDeps {
   rooms: Signal<MatrixRoom[]>;
-  appStore: { tenantId: Signal<string>; currentUser: Signal<UserModel | undefined> };
+  appStore: { tenantId: Signal<string>; currentUser: Signal<UserModel | undefined>; isInAppOn(source: 'chat'): boolean };
   roomPrefs: MatrixRoomPrefsService;
   /** Coarse clock (ms): a mute that runs out ends without a reload. */
   pinClock: Signal<number>;
@@ -52,11 +52,15 @@ export function roomMuteComputeds(s: RoomMuteComputedDeps) {
   /** Kiosk devices get no bell (spec 1.109 §9). */
   const canMuteAll = computed((): boolean => !!s.appStore.currentUser() && !isKioskOnly(s.appStore.currentUser()));
 
-  /** The in-app / PWA-badge chat total: hidden and muted rooms do not count. */
+  /** The chat total shown in the chat itself: hidden and muted rooms do not count. */
   const totalUnreadCount = computed((): number =>
     countUnmutedUnread(visibleRooms(), s.roomPrefs.muteContent(), s.appStore.tenantId(), s.pinClock()));
 
-  return { visibleRooms, hiddenRooms, mutedRoomIds: mutedRoomIdSet, isAllRoomsMuted, canMuteAll, totalUnreadCount };
+  /** The chat part of the badge: with chat switched off in-app only support and Notfall rooms (spec 1.241 §9). */
+  const badgeUnreadCount = computed((): number =>
+    countUnmutedUnread(visibleRooms(), s.roomPrefs.muteContent(), s.appStore.tenantId(), s.pinClock(), s.appStore.isInAppOn('chat')));
+
+  return { visibleRooms, hiddenRooms, mutedRoomIds: mutedRoomIdSet, isAllRoomsMuted, canMuteAll, totalUnreadCount, badgeUnreadCount };
 }
 
 /** What the mute methods use from the store. */

@@ -130,20 +130,20 @@ describe('MenuStore', () => {
       expect(s.chatUnreadResource.value()).toBe(0);
     });
 
-    it('yields 0 without touching the chat service while the member has chat off, and counts again once it is on', async () => {
-      const unmutedUnreadCount$ = vi.fn(() => of(5));
+    it('counts only what always notifies while the member has chat off, and everything again once it is on', async () => {
+      // 2 of the 5 unread messages are in a support room
+      const unmutedUnreadCount$ = vi.fn((_tenant: string, isChatOn: boolean) => of(isChatOn ? 5 : 2));
       const s = makeStore(undefined, undefined, undefined, { currentUser: { ...user, notifications: { chat: [] } }, matrix: { unmutedUnreadCount$ } });
       const currentUser = TestBed.inject(AppStore).currentUser as unknown as WritableSignal<unknown>;
       s.setMenuName('dashboard');
       await TestBed.inject(ApplicationRef).whenStable();
-      expect(s.chatUnreadResource.value()).toBe(0);
-      expect(unmutedUnreadCount$).not.toHaveBeenCalled();
+      expect(s.chatUnreadResource.value()).toBe(2);
       currentUser.set({ ...user, notifications: { chat: ['chat'] } });
       await TestBed.inject(ApplicationRef).whenStable();
       expect(s.chatUnreadResource.value()).toBe(5);
       currentUser.set({ ...user, notifications: { chat: ['email'] } });
       await TestBed.inject(ApplicationRef).whenStable();
-      expect(s.chatUnreadResource.value()).toBe(0);
+      expect(s.chatUnreadResource.value()).toBe(2);
     });
   });
 

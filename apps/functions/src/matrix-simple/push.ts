@@ -38,7 +38,7 @@ import {
 import { decideAdmission, type RoomFacts } from './room-admission';
 import { isChatOffForTenant } from './chat-feature';
 import { gatewayData, gatewaySourceOf, membershipBody, membershipLabel, targetLabel, type GatewaySource } from './gateway-source.logic';
-import { fcmTokenDocId, isInAppOn, isOkrPusherAppId, type NotificationPrefs } from '@okr/shared-util-core';
+import { fcmTokenDocId, isAlwaysNotifiedRoomAlias, isInAppOn, isOkrPusherAppId, type NotificationPrefs } from '@okr/shared-util-core';
 import { addChatBadge } from '../badge/ledger';
 import { readTargetBadges, type BadgeTarget } from '../badge/device-sum';
 import {
@@ -551,6 +551,17 @@ function roomIsProtected(aliasLocalpart: string | undefined, tenantId: string | 
 }
 
 /**
+ * Whether this room notifies even an account that has chat switched off: support and Notfall (spec
+ * 1.241 §8), the shared room and the private room per person. An unknown alias (failed read) counts
+ * as one of them: a support message must never be lost, one message too many is no harm.
+ */
+function roomAlwaysNotifies(aliasLocalpart: string | undefined, tenantId: string | undefined, roomMarker: string[] | undefined): boolean {
+  if (aliasLocalpart === undefined) return true;
+  const tenants = tenantId ? [tenantId] : ['', ...(roomMarker ?? [])];
+  return tenants.some((t) => isAlwaysNotifiedRoomAlias(aliasLocalpart, t));
+}
+
+/**
  * Whether one pusher gets this room's message (spec 1.127 2.1): `decideAdmission` on the room's
  * marker, the facts with THIS pusher's DM counterpart, and the scope of THIS pusher's tenant. On a
  * DM-counterpart miss against a scope older than 60 s the scope is reloaded once and the decision
@@ -945,8 +956,10 @@ export const matrixPushGateway = onRequest(
         // serves every tenant app of a person, each app has its own uid, settings and ledger.
         const uid = ledgerTargetOf(device);
         // The member switched this source off (spec 1.241 §8): no push and no count. Never
-        // `rejected`. An older pusher without uid is delivered as before.
-        if (uid && !(await takesSource(uid))) {
+        // `rejected`. An older pusher without uid is delivered as before. Messages in support and
+        // Notfall rooms always arrive and count.
+        const alwaysNotifies = source === 'chat' && roomAlwaysNotifies(aliasLocalpart, pusherTenant, roomMarker);
+        if (uid && !alwaysNotifies && !(await takesSource(uid))) {
           skippedSource++;
           continue;
         }

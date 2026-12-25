@@ -8,6 +8,7 @@ const fx = vi.hoisted(() => ({
   userReads: [] as string[],
   platform: 'web',
   muted: false,
+  alias: '' as string | undefined, // undefined = the room facts could not be read
   send: vi.fn(),
   addChatBadge: vi.fn(),
   readTargetBadges: vi.fn(),
@@ -40,7 +41,7 @@ vi.mock('./shared', async (importOriginal) => ({
   matrixAdminToken: { value: () => 'admin' },
   pushGatewaySecret: { value: () => 's' },
   getRoomTenantMarker: async () => ['scs'],
-  loadRoomFacts: async () => ({ roomId: '!r', canonicalAlias: '', creator: '@bk2-bot:m.test' }),
+  loadRoomFacts: async () => (fx.alias === undefined ? undefined : { roomId: '!r', canonicalAlias: fx.alias, creator: '@bk2-bot:m.test' }),
   getUserGlobalAccountData: async () => (fx.muted ? { all: { scs: null }, rooms: {} } : undefined),
 }));
 vi.mock('./chat-feature', () => ({ isChatOffForTenant: async () => false }));
@@ -75,6 +76,7 @@ beforeEach(() => {
   fx.userReads.length = 0;
   fx.platform = 'web';
   fx.muted = false;
+  fx.alias = '';
   fx.send.mockReset().mockResolvedValue('id');
   fx.addChatBadge.mockReset().mockResolvedValue(3);
   fx.readTargetBadges.mockReset().mockResolvedValue(() => 7);
@@ -110,6 +112,31 @@ describe('matrixPushGateway: messages', () => {
     fx.users = { broken: 'fail' };
     await notify({ ...message, devices: [device('t1'), device('t2', 'missing'), device('t3', 'broken')] });
     expect(sent().map((m) => m.token)).toEqual(['t1', 't2', 't3']);
+  });
+
+  it.each(['#group_scs_support:m.test', '#ask_scs_support_p1:m.test', '#group_scs_notfall:m.test', '#ask_scs_notfall_p1:m.test'])(
+    'delivers and counts a message in %s also while chat is off', async (alias) => {
+      fx.alias = alias;
+      fx.users = { off: { notifications: { chat: [] } } };
+      await notify({ ...message, devices: [device('t1', 'off')] });
+      expect(sent().map((m) => m.token)).toEqual(['t1']);
+      expect(fx.addChatBadge.mock.calls).toEqual([['off', '$e']]);
+    });
+
+  it('keeps other groups and another tenant\'s support silent while chat is off', async () => {
+    fx.users = { off: { notifications: { chat: [] } } };
+    for (const alias of ['#group_scs_vorstand:m.test', '#ask_scs_vorstand_p1:m.test', '#group_kring_support:m.test']) {
+      fx.alias = alias;
+      await notify({ ...message, devices: [device('t1', 'off')] });
+    }
+    expect(fx.send).not.toHaveBeenCalled();
+  });
+
+  it('delivers while chat is off when the room cannot be identified', async () => {
+    fx.alias = undefined;
+    fx.users = { off: { notifications: { chat: [] } } };
+    await notify({ ...message, devices: [device('t1', 'off')] });
+    expect(fx.send).toHaveBeenCalledTimes(1);
   });
 
   it('asks for the settings only after the mute check', async () => {
@@ -162,6 +189,13 @@ describe('matrixPushGateway: membership', () => {
   it('follows its own setting', async () => {
     fx.users = { u: { notifications: { membership: [] } } };
     expect(await notify({ ...invitation, devices: [device('t1', 'u')] })).toEqual({ rejected: [] });
+    expect(fx.send).not.toHaveBeenCalled();
+  });
+
+  it('follows its own setting in a support room, too', async () => {
+    fx.alias = '#ask_scs_support_p1:m.test';
+    fx.users = { u: { notifications: { membership: [] } } };
+    await notify({ ...invitation, devices: [device('t1', 'u')] });
     expect(fx.send).not.toHaveBeenCalled();
   });
 

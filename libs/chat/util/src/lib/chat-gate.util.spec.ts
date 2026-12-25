@@ -26,25 +26,19 @@ describe('chatGateOf', () => {
 
 describe('chatBadgePartReady', () => {
   it('is never ready while pending', () => {
-    expect(chatBadgePartReady('pending', 'SYNCING', true)).toBe(false);
+    expect(chatBadgePartReady('pending', 'SYNCING')).toBe(false);
   });
 
   it('is ready for an open chat only after a live sync', () => {
-    expect(chatBadgePartReady('open', 'PREPARED', true)).toBe(false);
-    expect(chatBadgePartReady('open', null, true)).toBe(false);
-    expect(chatBadgePartReady('open', 'SYNCING', true)).toBe(true);
+    expect(chatBadgePartReady('open', 'PREPARED')).toBe(false);
+    expect(chatBadgePartReady('open', null)).toBe(false);
+    expect(chatBadgePartReady('open', 'SYNCING')).toBe(true);
   });
 
   it('is a true 0 when signed out, off or blocked', () => {
-    expect(chatBadgePartReady('none', null, true)).toBe(true);
-    expect(chatBadgePartReady('off', null, true)).toBe(true);
-    expect(chatBadgePartReady('blocked', null, true)).toBe(true);
-  });
-
-  it('is a true 0 for a member who switched chat off in-app, also before the chat has synced', () => {
-    expect(chatBadgePartReady('open', null, false)).toBe(true);
-    expect(chatBadgePartReady('open', 'SYNCING', false)).toBe(true);
-    expect(chatBadgePartReady('pending', null, false)).toBe(true);
+    expect(chatBadgePartReady('none', null)).toBe(true);
+    expect(chatBadgePartReady('off', null)).toBe(true);
+    expect(chatBadgePartReady('blocked', null)).toBe(true);
   });
 });
 

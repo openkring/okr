@@ -141,20 +141,20 @@ export const _MenuStore = signalStore(
         // «Alle stummschalten» is per tenant app (spec 1.109 §9).
         tenantId: store.appStore.tenantId(),
         // 1.107: while chat is blocked for this person the badge is 0 and the (lazy) chat
-        // service is never touched — no chunk load, no Matrix connection. The same while the
-        // member has chat switched off in-app (1.241 §9).
-        blocked: store.chatStatus.isEffectivelyBlocked(store.appStore.currentUser()?.personKey)
-          || !store.appStore.isInAppOn('chat'),
+        // service is never touched — no chunk load, no Matrix connection.
+        blocked: store.chatStatus.isEffectivelyBlocked(store.appStore.currentUser()?.personKey),
+        // With chat switched off in-app only support and Notfall rooms count (1.241 §9).
+        isChatOn: store.appStore.isInAppOn('chat'),
       })),
       stream: ({ params }): Observable<number> => {
-        const { name, personKey, tenantId, blocked } = params;
+        const { name, personKey, tenantId, blocked, isChatOn } = params;
         // Only activate a real subscription for the dashboard menu item.
         // All other menu instances return 0 immediately — no Matrix connection.
         if (name !== 'dashboard' || !personKey || blocked) return of(0);
 
         return from(store.matrixChatService()).pipe(
           // Muted rooms do not count towards the badge (spec 1.109 §9).
-          switchMap(svc => svc.unmutedUnreadCount$(tenantId))
+          switchMap(svc => svc.unmutedUnreadCount$(tenantId, isChatOn))
         );
       }
     }),

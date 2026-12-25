@@ -53,6 +53,12 @@ describe('countUnmutedUnread', () => {
     expect(countUnmutedUnread(rooms, { all: { scs: null }, rooms: {} }, 'scs', NOW)).toBe(2);
   });
 
+  it('keeps support and Notfall rooms while the member has chat off', () => {
+    const all = [...rooms, room('!q', 4, '#ask_scs_support_p1:bk.host'), room('!n', 1, '#ask_scs_notfall_p1:bk.host'), room('!v', 8, '#group_scs_vorstand:bk.host')];
+    expect(countUnmutedUnread(all, EMPTY, 'scs', NOW, false)).toBe(7);
+    expect(countUnmutedUnread(all, { all: {}, rooms: { '!q': { until: null } } }, 'scs', NOW, false)).toBe(3);
+  });
+
   it('counts a room again once its mute expired', () => {
     expect(countUnmutedUnread(rooms, { all: {}, rooms: { '!b': { until: NOW - 1 } } }, 'scs', NOW)).toBe(10);
   });

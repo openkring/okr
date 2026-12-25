@@ -54,7 +54,11 @@ async function bridge(uid: string, before: NotificationPrefs, after: Notificatio
   });
 }
 
-/** Chat may be on again by now, and the open app has written its count: only the current doc decides. */
+/**
+ * Chat may be on again by now, and the open app has written its count: only the current doc decides.
+ * Unread support and Notfall messages still count (§9), but only the app knows how many: it corrects
+ * the 0 at once when open, else on its next start. New ones are counted by the gateway.
+ */
 async function clearChatBadge(uid: string): Promise<void> {
   const current = (await getFirestore().doc(`users/${uid}`).get()).data();
   if (current && !isInAppOn(prefsOf(current), 'chat')) await setBadgePart(uid, 'chat', 0);

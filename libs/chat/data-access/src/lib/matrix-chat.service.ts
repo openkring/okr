@@ -186,18 +186,19 @@ export class MatrixChatService {
   }
 
   /**
-   * Chat unread total for the main-menu badge — the same number as MatrixChatStore.totalUnreadCount
+   * Chat unread total for the main-menu badge — the same number as MatrixChatStore.badgeUnreadCount
    * (the app-icon badge) and the rooms the dashboard's chat card lists: only this tenant's rooms
    * (`this.rooms` spans every tenant of the person's one Matrix account), without hidden rooms,
    * and muted rooms (own mute or «Alle stummschalten» of `tenantId`) do not count (spec 1.109 §9).
    * Re-evaluated every minute so a mute that runs out counts again without a reload.
+   * With `isChatOn` false (the member switched chat off) only support and Notfall rooms count.
    */
-  unmutedUnreadCount$(tenantId: string): Observable<number> {
+  unmutedUnreadCount$(tenantId: string, isChatOn = true): Observable<number> {
     return combineLatest([this.rooms, this.tenantRoomScope$, this.prefs.muteContent$, this.hiddenVersion$, timer(0, MUTE_CLOCK_MS)]).pipe(
       map(([rooms, scope, mute]) => {
         const ownRooms = filterRoomsOfTenant(rooms, scope.groups, scope.personKeys, tenantId, scope.serverName)
           .filter(r => !this.prefs.isHidden(r.roomId));
-        return countUnmutedUnread(ownRooms, mute, tenantId, Date.now());
+        return countUnmutedUnread(ownRooms, mute, tenantId, Date.now(), isChatOn);
       }),
       distinctUntilChanged(),
     );

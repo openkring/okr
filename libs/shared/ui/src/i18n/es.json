@@ -209,7 +209,7 @@
       "invitation": { "label": "Invitaciones", "explanation": "Cuando alguien te invita a una cita" },
       "event": { "label": "Citas y cursos", "explanation": "Cambios, comentarios y respuestas sobre las citas" },
       "journal": { "label": "Diario de viaje", "explanation": "Nuevos comentarios sobre tus viajes" },
-      "chat": { "label": "Chat", "explanation": "Nuevos mensajes en tus chats" },
+      "chat": { "label": "Chat", "explanation": "Nuevos mensajes en tus chats. Soporte y emergencias te avisan siempre" },
       "fileTransfer": { "label": "Archivos", "explanation": "Cuando alguien te envía archivos" },
       "task": { "label": "Tareas", "explanation": "Tareas nuevas y las que vencen hoy" },
       "call": { "label": "Videollamadas", "explanation": "Llamadas entrantes y perdidas" },
