@@ -12,10 +12,11 @@ export const albumSectionValidations = staticSuite((model: AlbumSection) => {
 
     stringValidations('folder', model.properties?.folder, LONG_NAME_LENGTH);
     stringValidations('albumStyle', model.properties?.albumStyle);
-    booleanValidations('showVideos', model.properties?.showVideos, false);
-    booleanValidations('showStreamingVideos', model.properties?.showStreamingVideos, false);
-    booleanValidations('showDocs', model.properties?.showDocs, false);
-    booleanValidations('showPdfs', model.properties?.showPdfs, false);
+    // the show* flags are settings either way (the defaults show videos and PDFs): only their type is checked
+    booleanValidations('showVideos', model.properties?.showVideos);
+    booleanValidations('showStreamingVideos', model.properties?.showStreamingVideos);
+    booleanValidations('showDocs', model.properties?.showDocs);
+    booleanValidations('showPdfs', model.properties?.showPdfs);
     categoryValidations('effect', model.properties?.effect, GalleryEffect);
   
     // ImageStyle — guard with ?. as older stored sections may lack imageStyle
