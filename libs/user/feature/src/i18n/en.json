@@ -183,7 +183,7 @@
   },
   "notification": {
     "title": "Notifications",
-    "description": "Settings for the delivery of messages and invoices."
+    "description": "Choose how this person is notified."
   },
   "privacy": {
     "title": "Privacy",
@@ -218,8 +218,6 @@
   "usageEmail": { "label": "E-mail" },
   "usagePhone": { "label": "Phone" },
   "usageName": { "label": "Name" },
-  "newsDelivery": { "label": "News delivery" },
-  "invoiceDelivery": { "label": "Invoice delivery" },
   "emailVerified": { "label": "E-mail verified", "helper": "Whether the user has confirmed the e-mail address." },
   "disabled": { "label": "Disabled", "helper": "The user account is disabled." },
   "showArchivedData": { "label": "Show archived data", "helper": "Archived data is also shown." },

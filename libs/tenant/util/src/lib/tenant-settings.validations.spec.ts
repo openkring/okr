@@ -1,5 +1,5 @@
 import { EMAIL_LENGTH } from '@okr/shared-constants';
-import { AvailableLanguages } from '@okr/shared-models';
+import { AvailableLanguages, defaultNotifications } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
 
 import type { TenantSettings } from './tenant-settings';
@@ -103,9 +103,14 @@ describe('privacy', () => {
 });
 
 describe('defaults', () => {
-  const ok = { ownerLocationId: 'l', defaultResourceId: 'r', avatarUsage: 3, nameDisplay: 0, personSortCriteria: 1, newsDelivery: ['email'], invoiceDelivery: ['post'] };
+  const ok = { ownerLocationId: 'l', defaultResourceId: 'r', avatarUsage: 3, nameDisplay: 0, personSortCriteria: 1, notifications: defaultNotifications() };
   it('accepts a normal set', () => expect(settingsValidations.defaults(loose(ok), CTX).isValid()).toBe(true));
-  it('refuses an empty delivery list', () => expect(settingsValidations.defaults(loose({ ...ok, newsDelivery: [] }), CTX).hasErrors('newsDelivery')).toBe(true));
+  it('accepts a source that is off, but not the invoice', () => {
+    const run = (patch: object) => settingsValidations.defaults(loose({ ...ok, notifications: { ...ok.notifications, ...patch } }), CTX).hasErrors('notifications');
+    expect(run({ news: [] })).toBe(false);
+    expect(run({ invoice: [] })).toBe(true);
+    expect(run({ invoice: ['chat'], chat: [] })).toBe(true);
+  });
 });
 
 describe('platform', () => {
@@ -172,7 +177,7 @@ describe('unchanged stored values', () => {
     { group: 'language', bad: { enabledLanguages: ['de', 'xx'] }, other: { locale: 'de-ch' }, badField: 'enabledLanguages', worse: ['yy'] },
     { group: 'operator', bad: { opWebUrl: 'http://x.ch', opCountryCode: 'Schweiz', opEmail: 'x' }, other: { opName: 'neu' }, badField: 'opWebUrl', worse: 'ftp://y.ch' },
     { group: 'privacy', bad: { showEmail: 'everybody', dpoEmail: 'x' }, other: { dpoName: 'neu' }, badField: 'showEmail', worse: 'nobody' },
-    { group: 'defaults', bad: { newsDelivery: ['email', 'email'], avatarUsage: -1 }, other: { nameDisplay: 1 }, badField: 'avatarUsage', worse: -2 },
+    { group: 'defaults', bad: { notifications: { invoice: [] }, avatarUsage: -1 }, other: { nameDisplay: 1 }, badField: 'avatarUsage', worse: -2 },
     { group: 'platform', bad: { appDomain: 'https://x.ch', weatherIntervalHours: 0 }, other: { emailDomain: 'k.ch' }, badField: 'appDomain', worse: 'http://y.ch' },
     { group: 'mail', bad: { mailFrom: 'x@old.ch' }, other: {}, badField: 'mailFrom', worse: 'y@old.ch' },
   ];
@@ -187,8 +192,8 @@ describe('unchanged stored values', () => {
   }
 
   it('compares lists by value', () => {
-    const before = loose({ newsDelivery: ['email', 'email'] });
-    expect(settingsValidations.defaults(loose({ newsDelivery: ['email', 'email'] }), { ...CTX, before }).hasErrors('newsDelivery')).toBe(false);
+    const before = loose({ notifications: { invoice: [] } });
+    expect(settingsValidations.defaults(loose({ notifications: { invoice: [] } }), { ...CTX, before }).hasErrors('notifications')).toBe(false);
   });
 });
 

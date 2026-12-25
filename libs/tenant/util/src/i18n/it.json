@@ -784,12 +784,8 @@
         "label": "Ordinamento delle persone",
         "helper": "Vale per i nuovi account. Gli account esistenti mantengono la loro scelta."
       },
-      "newsDelivery": {
-        "label": "Consegna delle novità",
-        "helper": "Vale per i nuovi account. Gli account esistenti mantengono la loro scelta."
-      },
-      "invoiceDelivery": {
-        "label": "Consegna delle fatture",
+      "notifications": {
+        "label": "Notifiche",
         "helper": "Vale per i nuovi account. Gli account esistenti mantengono la loro scelta."
       },
       "appDomain": {
@@ -897,6 +893,10 @@
       "accountDeletion": "Scegli una delle opzioni."
     },
     "fallback": "Predefinito",
+    "notifications": {
+      "standard": "Predefinito",
+      "off": "disattivato"
+    },
     "country_remove": "Rimuovi il paese",
     "image_upload": "Carica immagine",
     "image_replace": "Carica un'altra immagine",

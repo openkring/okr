@@ -1,5 +1,7 @@
 import type { Signal } from '@angular/core';
 
+import { NOTIFICATION_SOURCES } from '@okr/shared-models';
+
 import { SETTINGS_AUDIENCES, SETTINGS_GROUPS, type SettingsGroupId } from './tenant-settings';
 
 /** Same scope prefix as `customize-i18n.ts`: the lib's full path, `tenant/util.`. */
@@ -80,6 +82,8 @@ const STATIC_KEYS = {
   operator_page_none: PFX + 'operator_page.none',
   operator_page_archived: PFX + 'operator_page.archived',
   provider_test: PFX + 'provider_test',
+  notifications_standard: PFX + 'notifications.standard',
+  notifications_off: PFX + 'notifications.off',
   integrations_note: PFX + 'integrations_note',
   integration_unknown: PFX + 'integration_unknown',
   processors_note: PFX + 'processors_note',
@@ -105,9 +109,10 @@ const STATIC_KEYS = {
   personSortCriteria_2: '@shared/categories.sortCriteria.fullname.label',
   personSortCriteria_3: '@shared/categories.sortCriteria.dob.label',
   personSortCriteria_4: '@shared/categories.sortCriteria.key.label',
-  channel_post: '@shared/categories.delivery.post.label',
-  channel_email: '@shared/categories.delivery.email.label',
-  channel_chat: '@shared/categories.delivery.chat.label',
+  // the texts of okr-notification-settings, so that the card and the form say the same
+  channel_post: '@shared/ui.notificationSettings.channel.post',
+  channel_email: '@shared/ui.notificationSettings.channel.email',
+  channel_chat: '@shared/ui.notificationSettings.channel.chat',
 } as const;
 
 const dynamicKeys: Record<string, string> = {};
@@ -118,6 +123,7 @@ for (const group of SETTINGS_GROUP_IDS) {
     dynamicKeys[settingsHelperKey(field)] = `${PFX}field.${field}.helper`;
   }
 }
+for (const source of NOTIFICATION_SOURCES) dynamicKeys[`notifications_source_${source}`] = `@shared/ui.notificationSettings.source.${source}.label`;
 for (const audience of SETTINGS_AUDIENCES) dynamicKeys[settingsAudienceKey(audience)] = `${PFX}audience.${audience}`;
 for (const locale of SETTINGS_LOCALES) dynamicKeys[settingsLocaleKey(locale)] = `${PFX}locale.${locale.replace('-', '_')}`;
 

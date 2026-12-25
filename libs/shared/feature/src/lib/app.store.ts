@@ -12,10 +12,11 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped, wasStartupLookupAborted } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
-import { AddressDirectoryCollection, AddressDirectoryModel, AppConfig, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
-import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, getBootLogoPath, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
+import { AddressDirectoryCollection, AddressDirectoryModel, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
+import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
 import { AlertService, AppNavigationService, armStartupStallCheck, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
+import { appConfigFrom } from './app-config.util';
 import { authPhase, isDegradedBoot, openBootGate, type BootState } from './boot-readiness.util';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -433,12 +434,7 @@ export const AppStore = signalStore(
         return isBadgeSourceLoaded(state.openInvitationsResource.status(), state.openInvitationsResource.value())
           && isLoadedStatus(state.openInvitationEventsResource.status());
       }),
-      appConfig: computed(() => {
-        const loaded = state.appConfigResource.value();
-        // Until the config is here, the class default logo is a guessed file name that does not exist for most
-        // tenants: the boot splash showed an empty image. Only the generated raster has a fixed name.
-        return Object.assign(new AppConfig(state.tenantId()), loaded ?? { logoUrl: getBootLogoPath(state.tenantId()) });
-      }),
+      appConfig: computed(() => appConfigFrom(state.tenantId(), state.appConfigResource.value())),
     };
   }),
 

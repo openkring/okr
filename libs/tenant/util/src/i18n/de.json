@@ -784,12 +784,8 @@
         "label": "Sortierung der Personen",
         "helper": "Gilt für neue Konten. Bestehende Konten behalten ihre Wahl."
       },
-      "newsDelivery": {
-        "label": "Zustellung von Neuigkeiten",
-        "helper": "Gilt für neue Konten. Bestehende Konten behalten ihre Wahl."
-      },
-      "invoiceDelivery": {
-        "label": "Zustellung von Rechnungen",
+      "notifications": {
+        "label": "Benachrichtigungen",
         "helper": "Gilt für neue Konten. Bestehende Konten behalten ihre Wahl."
       },
       "appDomain": {
@@ -897,6 +893,10 @@
       "accountDeletion": "Bitte wähle eine der Möglichkeiten."
     },
     "fallback": "Standard",
+    "notifications": {
+      "standard": "Standard",
+      "off": "aus"
+    },
     "country_remove": "Land entfernen",
     "image_upload": "Bild hochladen",
     "image_replace": "Anderes Bild hochladen",

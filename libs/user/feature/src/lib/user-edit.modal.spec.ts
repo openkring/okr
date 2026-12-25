@@ -8,6 +8,7 @@ vi.mock('@okr/avatar-feature', () => ({ AvatarToolbar: class {} }));
 vi.mock('@okr/avatar-util', () => ({ newAvatarModel: vi.fn() }));
 vi.mock('@okr/comment-feature', () => ({ CommentsCard: class {} }));
 vi.mock('@okr/shared-feature', () => ({ AppStore: class AppStore {} }));
+vi.mock('@okr/tenant-feature', () => ({ FeatureStore: class FeatureStore {} }));
 vi.mock('@okr/shared-i18n', () => ({ I18nService: class I18nService {} }));
 vi.mock('@okr/shared-ui', () => ({ ChangeConfirmation: class {}, Chips: class {}, Header: class {} }));
 vi.mock('@okr/user-ui', () => ({
@@ -20,14 +21,16 @@ vi.mock('@okr/shared-util-angular', () => ({
 import { AvatarService, UploadService } from '@okr/avatar-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { PersonModel, PrivacyUsage, Roles, UserModel } from '@okr/shared-models';
+import { defaultNotifications, NotificationSettings, PersonModel, PrivacyUsage, Roles, UserModel } from '@okr/shared-models';
+import { FeatureStore } from '@okr/tenant-feature';
 import { UserEditModal } from './user-edit.modal';
 
 type Editor = {
   save: () => Promise<void>; cancel: () => Promise<void>; formDirty: () => boolean; showConfirmation: () => boolean; formValid: { set: (v: boolean) => void };
   onFormDataChange: (type: string, data: object) => void; userAuthVm: () => { roles: Roles }; userModelVm: () => { notes: string; tags: string };
   onTagsChanged: (tags: string) => void; tags: () => string; isReadOnly: () => boolean; isOtherTenant: () => boolean; headerTitle: () => string;
-  userPrivacyVm: () => { usageEmail: PrivacyUsage };
+  userPrivacyVm: () => { usageEmail: PrivacyUsage }; userNotificationVm: () => { notifications: NotificationSettings };
+  notificationValid: { set: (v: boolean) => void }; notificationSources: () => string[];
 };
 
 describe('user editor: save', () => {
@@ -46,6 +49,7 @@ describe('user editor: save', () => {
     TestBed.configureTestingModule({ providers: [
       { provide: ElementRef, useValue: { nativeElement: { closest: () => modal } } },
       { provide: AppStore, useValue: { tenantId: () => 'scs' } },
+      { provide: FeatureStore, useValue: { isEnabled: () => (block: string) => block !== 'trip' } },
       { provide: I18nService, useValue: { translateAll: () => new Proxy({}, { get: (_t, key) => () => String(key) }) } },
       ...[AvatarService, UploadService].map((provide) => ({ provide, useValue: {} })),
     ] });
@@ -165,6 +169,25 @@ describe('user editor: save', () => {
     expect(viewer.isReadOnly()).toBe(true);
     expect(viewer.showConfirmation()).toBe(false);
     expect(viewer.headerTitle()).toBe('view');
+  });
+
+  it('saves the edited notifications; «cancel» brings the stored ones back', async () => {
+    const notifications = { ...defaultNotifications(), event: [] };
+    editor.onFormDataChange('notification', { notifications });
+    saveUser.mockResolvedValueOnce(false);
+    await editor.save();
+    expect(saveUser.mock.calls[0][0]).toMatchObject({ notifications });
+    await editor.cancel();
+    expect(editor.userNotificationVm().notifications).toEqual(defaultNotifications());
+  });
+
+  it('hides the save bar while the notifications are invalid, and offers only the sources in use', () => {
+    editor.notificationValid.set(false);
+    expect(editor.showConfirmation()).toBe(false);
+    editor.notificationValid.set(true);
+    expect(editor.showConfirmation()).toBe(true);
+    expect(editor.notificationSources()).toContain('event');
+    expect(editor.notificationSources()).not.toContain('trip');
   });
 
   it('shows the bar again when the save throws', async () => {

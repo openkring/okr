@@ -784,12 +784,8 @@
         "label": "Tri des personnes",
         "helper": "Vaut pour les nouveaux comptes. Les comptes existants gardent leur choix."
       },
-      "newsDelivery": {
-        "label": "Envoi des nouvelles",
-        "helper": "Vaut pour les nouveaux comptes. Les comptes existants gardent leur choix."
-      },
-      "invoiceDelivery": {
-        "label": "Envoi des factures",
+      "notifications": {
+        "label": "Notifications",
         "helper": "Vaut pour les nouveaux comptes. Les comptes existants gardent leur choix."
       },
       "appDomain": {
@@ -897,6 +893,10 @@
       "accountDeletion": "Choisis une des options."
     },
     "fallback": "Par défaut",
+    "notifications": {
+      "standard": "Par défaut",
+      "off": "désactivé"
+    },
     "country_remove": "Supprimer le pays",
     "image_upload": "Téléverser une image",
     "image_replace": "Téléverser une autre image",

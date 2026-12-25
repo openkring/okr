@@ -183,7 +183,7 @@
   },
   "notification": {
     "title": "Notificaciones",
-    "description": "Ajustes para la entrega de mensajes y facturas."
+    "description": "Elige cómo se avisa a esta persona."
   },
   "privacy": {
     "title": "Protección de datos",
@@ -218,8 +218,6 @@
   "usageEmail": { "label": "Correo electrónico" },
   "usagePhone": { "label": "Teléfono" },
   "usageName": { "label": "Nombre" },
-  "newsDelivery": { "label": "Entrega de novedades" },
-  "invoiceDelivery": { "label": "Entrega de facturas" },
   "emailVerified": { "label": "Correo electrónico confirmado", "helper": "Si el usuario ha confirmado la dirección de correo electrónico." },
   "disabled": { "label": "Desactivado", "helper": "La cuenta de usuario está desactivada." },
   "showArchivedData": { "label": "Mostrar datos archivados", "helper": "Los datos archivados también se muestran." },

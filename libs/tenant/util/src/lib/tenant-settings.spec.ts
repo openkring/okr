@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { AppConfig, DEFAULT_DELIVERY_CHANNELS } from '@okr/shared-models';
+import { AppConfig, defaultNotifications, DeliveryChannel } from '@okr/shared-models';
+import { notificationSettingsOf } from '@okr/shared-util-core';
 import { describe, expect, it } from 'vitest';
 
 import { SETTINGS_I18N_KEYS } from './tenant-settings-i18n';
@@ -62,17 +63,20 @@ describe('settingsOf', () => {
     }
   });
 
-  it('turns the old numeric delivery enum into the class default', () => {
-    const out = settingsOf(configWith({ newsDelivery: 2, invoiceDelivery: 'post' }), 'defaults');
-    expect(out.newsDelivery).toEqual(DEFAULT_DELIVERY_CHANNELS);
-    expect(out.invoiceDelivery).toEqual(DEFAULT_DELIVERY_CHANNELS);
+  it('derives the notifications of a document that has only the old fields', () => {
+    const config = { newsDelivery: ['email'], invoiceDelivery: ['post'] } as unknown as AppConfig;
+    const out = settingsOf(config, 'defaults');
+    expect(out.notifications).toEqual(notificationSettingsOf(config));
+    expect(out.notifications?.invitation).toEqual([DeliveryChannel.Email]);
+    expect(out).not.toHaveProperty('newsDelivery');
+    expect(out).not.toHaveProperty('invoiceDelivery');
   });
 
-  it('keeps a stored list of known channels, as a copy', () => {
-    const config = configWith({ newsDelivery: ['post'] });
+  it('keeps a stored source that is off, as a copy', () => {
+    const config = configWith({ notifications: { ...defaultNotifications(), event: [] } });
     const out = settingsOf(config, 'defaults');
-    expect(out.newsDelivery).toEqual(['post']);
-    expect(out.newsDelivery).not.toBe(config.newsDelivery);
+    expect(out.notifications?.event).toEqual([]);
+    expect(out.notifications).not.toBe(config.notifications);
   });
 
   it('reads a null text as empty and a wrong type as the class default', () => {
@@ -119,6 +123,18 @@ describe('settingsDiff', () => {
   it('is empty when nothing changed', () => {
     const before = settingsOf(configWith({}), 'defaults');
     expect(settingsDiff(before, structuredClone(before))).toEqual({});
+  });
+
+  it('is empty for an untouched form over a document that has only the old fields', () => {
+    const before = settingsOf({ newsDelivery: ['chat', 'post'] } as unknown as AppConfig, 'defaults');
+    expect(settingsDiff(before, structuredClone(before))).toEqual({});
+  });
+
+  it('writes all sources when one changed, and nothing for the same channels in another order', () => {
+    const notifications = defaultNotifications();
+    const after = { ...notifications, event: [] };
+    expect(settingsDiff({ notifications }, { notifications: after })).toEqual({ notifications: after });
+    expect(settingsDiff({ notifications }, { notifications: { ...notifications, event: [...(notifications.event ?? [])].reverse() } })).toEqual({});
   });
 
   it('compares lists by value', () => {

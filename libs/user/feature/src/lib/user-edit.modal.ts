@@ -3,7 +3,7 @@ import { IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@io
 
 import { PersonModel, UserModel, UserModelName } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Chips, Header } from '@okr/shared-ui';
-import { getFullName } from '@okr/shared-util-core';
+import { getFullName, visibleNotificationSources } from '@okr/shared-util-core';
 import { mirrorPrivacyUsageToPerson, PRIVACY_USAGE_FIELDS } from '@okr/subject-person-util';
 
 import { AvatarService, UploadService } from '@okr/avatar-data-access';
@@ -12,6 +12,7 @@ import { newAvatarModel } from '@okr/avatar-util';
 import { CommentsCard } from '@okr/comment-feature';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
+import { FeatureStore } from '@okr/tenant-feature';
 
 import { UserAuthForm, UserDisplayForm, UserModelForm, UserNotificationForm, UserPrivacyForm } from '@okr/user-ui';
 import { convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm, convertUserToPrivacyForm, isUser, USER_I18N_KEYS, UserAuthFormModel, UserDisplayFormModel, UserI18n, UserModelFormModel, UserNotificationFormModel, UserPrivacyFormModel } from '@okr/user-util';
@@ -53,7 +54,7 @@ import type { EditorSave } from './user-roles.saver';
           @case ('settings') {
             <okr-user-display-form [i18n]="i18n" [formData]="userDisplayVm()" [readOnly]="isReadOnly()" (formDataChange)="onFormDataChange('display', $event)" />
             <okr-user-privacy-form [i18n]="i18n" [formData]="userPrivacyVm()" [readOnly]="isReadOnly()" [currentUser]="currentUser()" (formDataChange)="onFormDataChange('privacy', $event)" />
-            <okr-user-notification-form [i18n]="i18n" [formData]="userNotificationVm()" [readOnly]="isReadOnly()" (formDataChange)="onFormDataChange('notification', $event)" />
+            <okr-user-notification-form [i18n]="i18n" [formData]="userNotificationVm()" [sources]="notificationSources()" [readOnly]="isReadOnly()" (formDataChange)="onFormDataChange('notification', $event)" (valid)="notificationValid.set($event)" />
           }
           @default {
             <okr-user-model-form
@@ -76,6 +77,7 @@ export class UserEditModal {
   private readonly avatarService = inject(AvatarService);
   private readonly uploadService = inject(UploadService);
   private readonly appStore = inject(AppStore);
+  private readonly featureStore = inject(FeatureStore);
   protected readonly i18n = inject(I18nService).translateAll(USER_I18N_KEYS) as UserI18n;
 
   // inputs
@@ -97,6 +99,8 @@ export class UserEditModal {
   // signals
   protected formDirty = signal(false);
   protected formValid = signal(false);
+  /** kept while another segment is shown; true before the form has been opened, because stored settings are always valid */
+  protected notificationValid = signal(true);
   protected showForm = signal(true);
   protected segment = signal<'profile' | 'roles' | 'settings'>('profile');
 
@@ -120,8 +124,9 @@ export class UserEditModal {
   protected readonly allTags = computed(() => this.appStore.getTags('user'));
   protected readonly currentUser = computed(() => this.appStore.currentUser());
   protected readonly allRoles = computed(() => this.appStore.getCategory('roles'));
+  protected readonly notificationSources = computed(() => visibleNotificationSources(this.featureStore.isEnabled()));
   protected readonly tags = computed(() => this.userModelVm().tags ?? '');
-  protected showConfirmation = computed(() => this.formValid() && this.formDirty() && !this.isReadOnly());
+  protected showConfirmation = computed(() => this.formValid() && this.notificationValid() && this.formDirty() && !this.isReadOnly());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.i18n.cancel(), save: this.i18n.save() } as ChangeConfirmationI18n));
 
   /******************************* actions *************************************** */
@@ -142,6 +147,7 @@ export class UserEditModal {
     this.userModelVm.set(convertUserToModelForm(user));
     this.userDisplayVm.set(convertUserToDisplayForm(user));
     this.userNotificationVm.set(convertUserToNotificationForm(user));
+    this.notificationValid.set(true);
     this.userPrivacyVm.set(this.buildPrivacyVm(user));
     this.userAuthVm.set(convertUserToAuthForm(user));
   }

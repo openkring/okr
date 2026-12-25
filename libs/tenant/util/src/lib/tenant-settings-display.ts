@@ -1,5 +1,5 @@
-import { AvailableLanguages, FOOTPRINT_PAGE_TYPE, type PageModel } from '@okr/shared-models';
-import { forkKeyFor } from '@okr/shared-util-core';
+import { AvailableLanguages, defaultNotifications, FOOTPRINT_PAGE_TYPE, type NotificationSettings, type NotificationSource, type PageModel } from '@okr/shared-models';
+import { forkKeyFor, notificationDiff } from '@okr/shared-util-core';
 
 import { SETTINGS_GROUPS, type SettingsGroupId, type TenantSettings } from './tenant-settings';
 import { SETTINGS_GROUP_IDS, settingsAudienceKey, settingsFieldKey, settingsGroupKey, settingsLocaleKey } from './tenant-settings-i18n';
@@ -17,6 +17,8 @@ export interface SettingsDisplayContext {
   /** the label of a start page, by its url */
   startName: (url: string) => string;
   orgName: (key: string) => string;
+  /** the notification sources the app uses, so that the card names no row the form does not show; all of them when left out */
+  notificationSources?: readonly NotificationSource[];
 }
 
 /** One line of a settings card. `value` is '' when nothing is set; the card shows the text named `emptyText` then. */
@@ -49,6 +51,17 @@ function nameOr(key: string, name: (key: string) => string): string {
   return key === '' ? '' : name(key) || key;
 }
 
+/** «Standard», or only the sources that differ from it: «Einladungen: aus; News: E-Mail, In-App». */
+function notificationsText(settings: NotificationSettings, ctx: SettingsDisplayContext): string {
+  const parts = Object.entries(notificationDiff(defaultNotifications(), settings))
+    .filter(([source]) => !ctx.notificationSources || ctx.notificationSources.includes(source as NotificationSource))
+    .map(([source, channels]) => {
+      const text = channels.map((channel) => ctx.text(`channel_${channel}`) || channel).join(', ');
+      return `${ctx.text(`notifications_source_${source}`) || source}: ${text || ctx.text('notifications_off')}`;
+    });
+  return parts.join('; ') || ctx.text('notifications_standard');
+}
+
 /** A stored settings value as text; '' when nothing is set. Never 'undefined', 'null' or '[object Object]'. */
 export function settingsDisplayValue(field: string, value: unknown, ctx: SettingsDisplayContext): string {
   if (value === undefined || value === null) return '';
@@ -57,11 +70,11 @@ export function settingsDisplayValue(field: string, value: unknown, ctx: Setting
   if (Array.isArray(value)) {
     return value.map((item: unknown) => {
       if (field === 'enabledLanguages') return ctx.text(`language_${item}`) || String(item);
-      if (field === 'newsDelivery' || field === 'invoiceDelivery') return ctx.text(`channel_${item}`) || String(item);
       if (typeof item === 'object' && item !== null) return String((item as Record<string, unknown>)['name'] ?? '');
       return String(item);
     }).filter((s) => s !== '').join(', ');
   }
+  if (field === 'notifications') return notificationsText(value as NotificationSettings, ctx);
   if (typeof value === 'object') {
     // integrations: the names of those that are on
     return Object.entries(value).filter(([, on]) => on === true).map(([name]) => name).join(', ');

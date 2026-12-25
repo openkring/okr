@@ -1,9 +1,10 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonNote, IonRow } from '@ionic/angular';
 
-import { DeliveryChannel } from '@okr/shared-models';
-import { DeliveryChannelsControl, ErrorNote, StringSelect } from '@okr/shared-ui';
-import type { DeliveryChannelsI18n } from '@okr/shared-ui';
+import { NOTIFICATION_SOURCES } from '@okr/shared-models';
+import type { NotificationSource } from '@okr/shared-models';
+import { ErrorNote, NotificationSettingsTable, StringSelect } from '@okr/shared-ui';
+import { withChatForInvoice } from '@okr/shared-util-core';
 import { SETTINGS_DEFAULT_NUMBERS, withStored } from '@okr/tenant-util';
 import type { SettingsChoice } from '@okr/tenant-util';
 
@@ -12,19 +13,19 @@ import { SettingsPublicNote } from './settings-public-note';
 
 type PickerField = 'ownerLocationId' | 'defaultResourceId';
 type NumberField = keyof typeof SETTINGS_DEFAULT_NUMBERS;
-type ChannelField = 'newsDelivery' | 'invoiceDelivery';
 
 /**
  * Settings group «Vorgaben»: the location and the resource of the app, and what a new account starts with (picture,
- * names, sorting, how news and invoices reach the person). The two pickers belong to the parent (`onPickLocation`,
+ * names, sorting, how the person is notified). The two pickers belong to the parent (`onPickLocation`,
  * `onPickResource`), as the image upload does: this form only sets the id the parent answered; saving stays with the
- * change confirmation. The five account fields are copied onto a user when the account is opened: existing accounts keep
- * their own choice. An empty channel list is invalid (it cannot be saved), as in the user's own settings.
+ * change confirmation. The four account fields are copied onto a user when the account is opened: existing accounts keep
+ * their own choice. A notification source without a channel is off; only invoices always need one,
+ * as in the user's own settings.
  */
 @Component({
   selector: 'okr-settings-defaults-form',
   standalone: true,
-  imports: [DeliveryChannelsControl, ErrorNote, SettingsPublicNote, StringSelect, IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonNote, IonRow],
+  imports: [ErrorNote, NotificationSettingsTable, SettingsPublicNote, StringSelect, IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonNote, IonRow],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
     .none { margin: 8px 16px; font-style: italic; opacity: 0.7; }
@@ -71,15 +72,17 @@ type ChannelField = 'newsDelivery' | 'invoiceDelivery';
                     <okr-error-note [errors]="errors()[select.field]" />
                   </ion-col>
                 }
-                @for (channel of channelFields(); track channel.field) {
-                  <ion-col size="12" size-md="6">
-                    <div role="group" [attr.aria-label]="fields()[channel.field].label">
-                      <okr-delivery-channels [i18n]="channel.i18n" [value]="channel.value"
-                        (valueChange)="onFieldChange(channel.field, $event)" [readOnly]="isReadOnly()" />
-                    </div>
-                    <okr-error-note [errors]="errors()[channel.field]" />
-                  </ion-col>
-                }
+                <ion-col size="12">
+                  <div class="ion-padding-horizontal">{{ fields()['notifications'].label }}</div>
+                  @if (helperVisibility.showHelpers()) {
+                    <ion-item lines="none" [button]="false">
+                      <ion-note class="ion-text-wrap">{{ fields()['notifications'].helper }}</ion-note>
+                    </ion-item>
+                  }
+                  <okr-notification-settings [value]="notifications()" (valueChange)="onFieldChange('notifications', $event)"
+                    [sources]="shownSources()" [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="errors()['notifications']" />
+                </ion-col>
               </ion-row>
             </ion-grid>
           </ion-card-content>
@@ -95,6 +98,8 @@ export class SettingsDefaultsForm extends SettingsFormBase {
   public readonly onPickResource = input.required<() => Promise<SettingsChoice | undefined>>();
   /** The name of a stored id (field, id), '' when it cannot be told: the id then stays visible as it is. */
   public readonly nameOf = input<(field: string, id: string) => string>(() => '');
+  /** The notification sources the app uses (visibleNotificationSources). */
+  public readonly sources = input<readonly NotificationSource[]>(NOTIFICATION_SOURCES);
 
   protected readonly isBusy = computed(() => this.working() !== '' || this.isReadOnly());
 
@@ -118,17 +123,8 @@ export class SettingsDefaultsForm extends SettingsFormBase {
     };
   }));
 
-  protected readonly channelFields = computed(() => (['newsDelivery', 'invoiceDelivery'] as const).map((field: ChannelField) => {
-    const raw = (this.formData() as Record<string, unknown>)[field];
-    return {
-      field,
-      value: (Array.isArray(raw) ? raw : []) as DeliveryChannel[],
-      i18n: {
-        name: field, label: this.fields()[field].label, helper: this.fields()[field].helper,
-        channels: { post: this.text('channel_post'), email: this.text('channel_email'), chat: this.text('channel_chat') },
-      } as DeliveryChannelsI18n,
-    };
-  }));
+  protected readonly notifications = computed(() => this.formData().notifications ?? {});
+  protected readonly shownSources = computed(() => withChatForInvoice(this.sources(), this.notifications()));
 
   protected get group(): 'defaults' { return 'defaults'; }
 

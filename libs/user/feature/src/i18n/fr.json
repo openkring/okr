@@ -183,7 +183,7 @@
   },
   "notification": {
     "title": "Notifications",
-    "description": "Paramètres de distribution des messages et des factures."
+    "description": "Choisis comment cette personne est informée."
   },
   "privacy": {
     "title": "Protection des données",
@@ -218,8 +218,6 @@
   "usageEmail": { "label": "E-mail" },
   "usagePhone": { "label": "Téléphone" },
   "usageName": { "label": "Nom" },
-  "newsDelivery": { "label": "Distribution des actualités" },
-  "invoiceDelivery": { "label": "Distribution des factures" },
   "emailVerified": { "label": "E-mail confirmé", "helper": "Si l'utilisateur a confirmé l'adresse e-mail." },
   "disabled": { "label": "Désactivé", "helper": "Le compte utilisateur est désactivé." },
   "showArchivedData": { "label": "Afficher les données archivées", "helper": "Les données archivées sont également affichées." },

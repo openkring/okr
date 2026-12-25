@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AvailableLanguages, AvatarUsage, DeliveryChannel, NameDisplay, PersonSortCriteria } from '@okr/shared-models';
+import { AvailableLanguages, AvatarUsage, DeliveryChannel, NameDisplay, NOTIFICATION_SOURCES, PersonSortCriteria } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
 
 import { SETTINGS_AUDIENCES, SETTINGS_GROUPS } from './tenant-settings';
@@ -53,6 +53,7 @@ describe('SETTINGS_I18N_KEYS', () => {
       expect(SETTINGS_I18N_KEYS).toHaveProperty(`personSortCriteria_${id}`);
     }
     for (const channel of Object.values(DeliveryChannel)) expect(SETTINGS_I18N_KEYS).toHaveProperty(`channel_${channel}`);
+    for (const source of NOTIFICATION_SOURCES) expect(SETTINGS_I18N_KEYS).toHaveProperty(`notifications_source_${source}`);
   });
 
   it.each(LANGS)('has a non-empty text for every key in %s', (lang) => {

@@ -1,4 +1,4 @@
-import { AppConfig, AvatarUsage, DeliveryChannel, FOOTPRINT_PAGE_TYPE, PageModel } from '@okr/shared-models';
+import { AppConfig, AvatarUsage, defaultNotifications, DeliveryChannel, FOOTPRINT_PAGE_TYPE, PageModel } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
 
 import { settingsOf } from './tenant-settings';
@@ -25,14 +25,24 @@ describe('settingsDisplayValue', () => {
   it('shows nothing for a value that is not set', () => {
     for (const value of [undefined, null, '', '  ', [], {}]) expect(settingsDisplayValue('appTitle', value, CTX)).toBe('');
   });
-  it('labels audiences, locales, languages, channels, enum numbers and switches', () => {
+  it('labels audiences, locales, languages, enum numbers and switches', () => {
     expect(settingsDisplayValue('showEmail', 'registered', CTX)).toBe('t:audience_registered');
     expect(settingsDisplayValue('locale', 'de-ch', CTX)).toBe('t:locale_de-ch');
     expect(settingsDisplayValue('enabledLanguages', ['de', 'it'], CTX)).toBe('t:language_de, t:language_it');
-    expect(settingsDisplayValue('newsDelivery', [DeliveryChannel.Email, DeliveryChannel.Chat], CTX)).toBe('t:channel_email, t:channel_chat');
     expect(settingsDisplayValue('avatarUsage', AvatarUsage.None, CTX)).toBe('t:avatarUsage_0');
     expect(settingsDisplayValue('personLookupEnabled', false, CTX)).toBe('t:no');
     expect(settingsDisplayValue('showDebugInfo', true, CTX)).toBe('t:yes');
+  });
+  it('says that the notifications are the standard, or what differs from it', () => {
+    const show = (patch: object, ctx = CTX) => settingsDisplayValue('notifications', { ...defaultNotifications(), ...patch }, ctx);
+    expect(show({})).toBe('t:notifications_standard');
+    expect(show({ invitation: [] })).toBe('t:notifications_source_invitation: t:notifications_off');
+    expect(show({ news: [DeliveryChannel.Post, DeliveryChannel.Email], invitation: [] }))
+      .toBe('t:notifications_source_news: t:channel_post, t:channel_email; t:notifications_source_invitation: t:notifications_off');
+  });
+  it('leaves out a source this app does not use', () => {
+    const ctx = { ...CTX, notificationSources: ['news'] as const };
+    expect(settingsDisplayValue('notifications', { ...defaultNotifications(), invitation: [] }, ctx)).toBe('t:notifications_standard');
   });
   it('names countries, pages and places, and keeps an unknown key as it is', () => {
     expect(settingsDisplayValue('opCountryCode', 'CH', CTX)).toBe('Schweiz');

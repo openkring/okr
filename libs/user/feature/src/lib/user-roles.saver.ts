@@ -7,7 +7,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { PersonCollection, PersonModel, Roles, UserModel } from '@okr/shared-models';
 import { error } from '@okr/shared-util-angular';
-import { isUser } from '@okr/shared-util-core';
+import { isUser, savedNotificationsOf } from '@okr/shared-util-core';
 import { setUserRoles, UserService } from '@okr/user-data-access';
 import { rolesChange, USER_I18N_KEYS } from '@okr/user-util';
 
@@ -54,7 +54,8 @@ export class UserRolesSaver {
    * settings, only passed when they changed). Cancelled or refused roles stop it before anything is written. The person
    * comes last, so a person that can not be saved costs none of the user's fields; the message says what is missing.
    * It remembers the roles it saved, so a second press after a failed write neither asks nor sends them again.
-   * The write of the user leaves the roles out, so the stored ones stay.
+   * The write of the user leaves the roles out, so the stored ones stay. It leaves the notification settings out too: they
+   * are written right after it, only the sources that changed.
    * @param stored the user as it was when the editor opened
    */
   public editorSave(stored: UserModel, currentUser?: UserModel): EditorSave {
@@ -72,6 +73,12 @@ export class UserRolesSaver {
       const rest: Partial<UserModel> = { ...edited };
       delete rest.roles;
       if (!await this.userService.update(rest as UserModel, currentUser)) return false;
+      if (!await this.userService.saveNotifications(edited.okey, savedNotificationsOf(current), edited.notifications, currentUser)) {
+        // everything else is stored: the next press writes the notifications again, a cancel goes back to the stored ones
+        current = { ...edited, notifications: current.notifications };
+        onStored?.(current);
+        return false;
+      }
       current = { ...edited };
       onStored?.(current);
       if (person) {

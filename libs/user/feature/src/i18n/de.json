@@ -183,7 +183,7 @@
   },
   "notification": {
     "title": "Benachrichtigungen",
-    "description": "Einstellungen zur Zustellung von Nachrichten und Rechnungen."
+    "description": "Hier legst du fest, wie diese Person benachrichtigt wird."
   },
   "privacy": {
     "title": "Datenschutz",
@@ -218,8 +218,6 @@
   "usageEmail":         { "label": "E-Mail" },
   "usagePhone":         { "label": "Telefon" },
   "usageName":          { "label": "Name" },
-  "newsDelivery":       { "label": "News-Zustellung" },
-  "invoiceDelivery":    { "label": "Rechnung-Zustellung" },
   "emailVerified":      { "label": "E-Mail bestätigt", "helper": "Wenn der User die Email Adresse bestätigt hat." },
   "disabled":           { "label": "Deaktiviert", "helper": "Das User Konto ist deaktiviert." },
   "showArchivedData":   { "label": "Archivierte Daten anzeigen", "helper": "Archivierte Daten werden auch angezeigt." },

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { UserModel, NameDisplay, PersonSortCriteria, DeliveryChannel, AvatarUsage, PrivacyUsage, Roles, Language } from '@okr/shared-models';
+import { UserModel, NameDisplay, PersonSortCriteria, DeliveryChannel, AvatarUsage, defaultNotifications, PrivacyUsage, Roles, Language } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
 import {
   isPlausibleEmail,
@@ -116,8 +116,11 @@ describe('User Utils', () => {
     });
 
     it('convertUserToNotificationForm should convert user to notification form model', () => {
-      const form = convertUserToNotificationForm(user);
-      expect(form.newsDelivery).toEqual([DeliveryChannel.Email]);
+      // a document from before spec 1.241: only the old field, no `notifications`
+      const legacy = { ...user, newsDelivery: [DeliveryChannel.Email], notifications: undefined } as unknown as UserModel;
+      expect(convertUserToNotificationForm(legacy).notifications.invitation).toEqual([DeliveryChannel.Email]);
+      const chosen = { ...user, notifications: { ...defaultNotifications(), event: [] } } as UserModel;
+      expect(convertUserToNotificationForm(chosen).notifications.event).toEqual([]);
     });
 
     it('convertUserToPrivacyForm should convert user to privacy form model', () => {
@@ -170,10 +173,11 @@ describe('User Utils', () => {
     });
 
     it('convertNotificationFormToUser should update user from notification form model', () => {
-      const form: UserNotificationFormModel = { newsDelivery: [DeliveryChannel.Post], invoiceDelivery: [DeliveryChannel.Chat] };
+      const newsDelivery = [...user.newsDelivery];
+      const form: UserNotificationFormModel = { notifications: { ...defaultNotifications(), news: [], event: [DeliveryChannel.Email] } };
       const updatedUser = convertNotificationFormToUser(form, user);
-      expect(updatedUser.newsDelivery).toEqual([DeliveryChannel.Post]);
-      expect(updatedUser.invoiceDelivery).toEqual([DeliveryChannel.Chat]);
+      expect(updatedUser.notifications).toEqual(form.notifications);
+      expect(updatedUser.newsDelivery).toEqual(newsDelivery);
     });
 
     it('convertPrivacyFormToUser should update user from privacy form model', () => {
@@ -230,9 +234,10 @@ describe('User Utils', () => {
     const user = new UserModel('scs');
     (user as unknown as Record<string, unknown>)['newsDelivery'] = 0;    // legacy DeliveryType.Mail
     (user as unknown as Record<string, unknown>)['invoiceDelivery'] = 4; // legacy InAppNotification
-    const form = convertUserToNotificationForm(user);
-    expect(form.newsDelivery).toEqual([DeliveryChannel.Post]);
-    expect(form.invoiceDelivery).toEqual([DeliveryChannel.Chat]);
+    delete (user as Partial<UserModel>).notifications;
+    const { notifications } = convertUserToNotificationForm(user);
+    expect(notifications.news).toEqual([DeliveryChannel.Post]);
+    expect(notifications.invoice).toEqual([DeliveryChannel.Chat]);
   });
 });
 

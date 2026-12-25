@@ -784,12 +784,8 @@
         "label": "Sorting of people",
         "helper": "Applies to new accounts. Existing accounts keep their choice."
       },
-      "newsDelivery": {
-        "label": "Delivery of news",
-        "helper": "Applies to new accounts. Existing accounts keep their choice."
-      },
-      "invoiceDelivery": {
-        "label": "Delivery of invoices",
+      "notifications": {
+        "label": "Notifications",
         "helper": "Applies to new accounts. Existing accounts keep their choice."
       },
       "appDomain": {
@@ -897,6 +893,10 @@
       "accountDeletion": "Please choose one of the options."
     },
     "fallback": "Default",
+    "notifications": {
+      "standard": "Default",
+      "off": "off"
+    },
     "country_remove": "Remove country",
     "image_upload": "Upload image",
     "image_replace": "Upload another image",

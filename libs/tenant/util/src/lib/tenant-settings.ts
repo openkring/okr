@@ -1,4 +1,5 @@
-import { AppConfig, AvatarUsage, DEFAULT_DELIVERY_CHANNELS, DeliveryChannel, NameDisplay, PersonSortCriteria } from '@okr/shared-models';
+import { AppConfig, AvatarUsage, NameDisplay, type NotificationSettings, PersonSortCriteria } from '@okr/shared-models';
+import { notificationDiff, notificationSettingsOf } from '@okr/shared-util-core';
 
 export type SettingsGroupId = 'app' | 'images' | 'language' | 'start' | 'operator' | 'mail' | 'privacy' | 'defaults' | 'platform';
 
@@ -24,7 +25,7 @@ export const SETTINGS_GROUPS: Record<SettingsGroupId, readonly (keyof AppConfig)
     'showDateOfBirth', 'showDateOfDeath', 'showEmail', 'showPhone', 'showPostalAddress',
     'showIban', 'showTaxId', 'showGender', 'showBexioId', 'showTags',
   ],
-  defaults: ['ownerLocationId', 'defaultResourceId', 'avatarUsage', 'nameDisplay', 'personSortCriteria', 'newsDelivery', 'invoiceDelivery'],
+  defaults: ['ownerLocationId', 'defaultResourceId', 'avatarUsage', 'nameDisplay', 'personSortCriteria', 'notifications'],
   platform: [
     'appDomain', 'emailDomain', 'emailProvider', 'mailtrapPasswordResetTemplate',
     'mailHostingId', 'domainProviderId',
@@ -71,9 +72,6 @@ const TENANT_DERIVED: ReadonlySet<string> = new Set([
 ]);
 
 const AUDIENCE_FIELDS: ReadonlySet<string> = new Set(SETTINGS_GROUPS.privacy.filter((f) => f.startsWith('show')));
-const DELIVERY_FIELDS: ReadonlySet<string> = new Set(['newsDelivery', 'invoiceDelivery']);
-
-const KNOWN_CHANNELS = Object.values(DeliveryChannel) as string[];
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -87,11 +85,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function coalesce(field: string, stored: unknown, fallback: unknown): unknown {
   if (AUDIENCE_FIELDS.has(field)) {
     return typeof stored === 'string' && (SETTINGS_AUDIENCES as readonly string[]).includes(stored) ? stored : fallback;
-  }
-  if (DELIVERY_FIELDS.has(field)) {
-    // the old enum stored numbers: only a list of known channels is usable
-    const ok = Array.isArray(stored) && stored.length > 0 && stored.every((c) => typeof c === 'string' && KNOWN_CHANNELS.includes(c));
-    return ok ? clone(stored) : clone(fallback ?? DEFAULT_DELIVERY_CHANNELS);
   }
   if (field === 'enabledLanguages') {
     // empty means «all languages» in the store; the form shows that as all ticked
@@ -110,13 +103,18 @@ function coalesce(field: string, stored: unknown, fallback: unknown): unknown {
 
 /**
  * The values of one group, as a form wants them: a deep copy in which every field of the group is defined, whatever
- * the stored document holds (missing, null, a wrong type, an unknown audience, the old numeric delivery enum).
+ * the stored document holds (missing, null, a wrong type, an unknown audience). `notifications` is
+ * read from the whole document: one without it still has the old delivery fields (spec 1.241).
  */
 export function settingsOf(config: AppConfig, group: SettingsGroupId): TenantSettings {
   const defaults = new AppConfig('x') as unknown as Record<string, unknown>;
   const stored = (config ?? {}) as unknown as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const field of SETTINGS_GROUPS[group]) {
+    if (field === 'notifications') {
+      out[field] = notificationSettingsOf(stored);
+      continue;
+    }
     const fallback = TENANT_DERIVED.has(field) ? '' : defaults[field];
     out[field] = coalesce(field, stored[field], fallback);
   }
@@ -137,6 +135,14 @@ export function sameValue(a: unknown, b: unknown): boolean {
 
 const ALL_FIELDS: ReadonlySet<string> = new Set(Object.values(SETTINGS_GROUPS).flat() as string[]);
 
+function isUnchanged(field: string, before: unknown, after: unknown): boolean {
+  // an old delivery list may hold its channels in another order than the form writes them
+  if (field === 'notifications' && isPlainObject(before) && isPlainObject(after)) {
+    return Object.keys(notificationDiff(before as NotificationSettings, after as NotificationSettings)).length === 0;
+  }
+  return sameValue(before, after);
+}
+
 /** The fields that changed, by value; only fields of a settings group are ever returned. An emptied text is `''`. */
 export function settingsDiff(before: TenantSettings, after: TenantSettings): TenantSettings {
   const b = before as Record<string, unknown>;
@@ -144,7 +150,7 @@ export function settingsDiff(before: TenantSettings, after: TenantSettings): Ten
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(a)) {
     if (!ALL_FIELDS.has(key) || a[key] === undefined) continue;
-    if (!sameValue(b[key], a[key])) out[key] = clone(a[key]);
+    if (!isUnchanged(key, b[key], a[key])) out[key] = clone(a[key]);
   }
   return out as TenantSettings;
 }

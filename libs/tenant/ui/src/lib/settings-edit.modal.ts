@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Signal, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { IonContent, ModalController } from '@ionic/angular';
 
+import { NOTIFICATION_SOURCES } from '@okr/shared-models';
+import type { NotificationSource } from '@okr/shared-models';
 import { ChangeConfirmation, Header } from '@okr/shared-ui';
 import type { ChangeConfirmationI18n } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -68,7 +70,7 @@ import { SettingsStartForm } from './settings-start.form';
         @case ('defaults') {
           <okr-settings-defaults-form [formData]="formData()" (formDataChange)="formData.set($event)"
             [i18n]="i18n()" [context]="context()" [onPickLocation]="onPickLocation()" [onPickResource]="onPickResource()" [nameOf]="nameOf()"
-            [readOnly]="isSaving()" [showForm]="showForm()"
+            [sources]="notificationSources()()" [readOnly]="isSaving()" [showForm]="showForm()"
             (dirty)="formDirty.set($event)" (valid)="formValid.set($event)" (busy)="formBusy.set($event)" />
         }
         @case ('platform') {
@@ -109,6 +111,8 @@ export class SettingsEditModal {
   public readonly onPickResource = input<() => Promise<SettingsChoice | undefined>>(() => Promise.resolve(undefined));
   /** The name of a stored location or resource id, '' when unknown. */
   public readonly nameOf = input<(field: string, id: string) => string>(() => '');
+  /** The notification sources the app uses, for the defaults group. A signal, because the features may arrive later. */
+  public readonly notificationSources = input<Signal<readonly NotificationSource[]>>(signal(NOTIFICATION_SOURCES));
   /** The app domains of the other tenants, for the platform group. */
   public readonly takenAppDomains = input<readonly string[]>([]);
   /** The services the platform group can switch on. */

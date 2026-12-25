@@ -1,5 +1,5 @@
 import { AvatarUsage, DefaultLanguage, NameDisplay, PersonSortCriteria, Roles, UserModel } from '@okr/shared-models';
-import { die, isType, toDeliveryChannels } from '@okr/shared-util-core';
+import { die, isType, notificationSettingsOf } from '@okr/shared-util-core';
 
 import { UserAuthFormModel } from './user-auth-form.model';
 import { UserDisplayFormModel } from './user-display-form.model';
@@ -120,10 +120,8 @@ export function convertUserToModelForm(user: UserModel, firstName = '', lastName
 
 export function convertUserToNotificationForm(user: UserModel): UserNotificationFormModel {
   return {
-    // toDeliveryChannels, not `?? default`: a document written before the migration holds a
-    // NUMBER here, which is not null and would sail past the coalesce into the form.
-    newsDelivery: toDeliveryChannels(user.newsDelivery),
-    invoiceDelivery: toDeliveryChannels(user.invoiceDelivery),
+    // the reader, not `user.notifications`: a document from before spec 1.241 has only the old fields
+    notifications: notificationSettingsOf(user),
   };
 }
 export function convertUserToPrivacyForm(user: UserModel): UserPrivacyFormModel {
@@ -185,8 +183,7 @@ export function convertModelFormToUser(vm: UserModelFormModel, user?: UserModel)
 }
 export function convertNotificationFormToUser(vm: UserNotificationFormModel, user?: UserModel): UserModel {
   if (!user) die('user.util.convertNotificationFormToUser: User is mandatory.');
-  user.newsDelivery = toDeliveryChannels(vm.newsDelivery);
-  user.invoiceDelivery = toDeliveryChannels(vm.invoiceDelivery);
+  user.notifications = vm.notifications;
   return user;
 }
 export function convertPrivacyFormToUser(vm: UserPrivacyFormModel, user?: UserModel): UserModel {

@@ -15,7 +15,7 @@ import { StepUpRunner } from '@okr/auth-feature';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { PersonModel, UserModel } from '@okr/shared-models';
+import { defaultNotifications, DeliveryChannel, PersonModel, UserModel } from '@okr/shared-models';
 import { UserService } from '@okr/user-data-access';
 import { UserRolesSaver } from './user-roles.saver';
 
@@ -26,6 +26,7 @@ const person = Object.assign(new PersonModel('scs'), { okey: 'p2' });
 
 describe('UserRolesSaver', () => {
   const update = vi.fn();
+  const saveNotifications = vi.fn();
   const updatePerson = vi.fn();
   const reloadPersons = vi.fn();
   const run = vi.fn();
@@ -37,12 +38,13 @@ describe('UserRolesSaver', () => {
     h.error.mockReset();
     h.setUserRoles.mockReset().mockImplementation(async () => { h.log.push('roles'); return true; });
     update.mockReset().mockImplementation(async () => { h.log.push('rest'); return 'u2'; });
+    saveNotifications.mockReset().mockResolvedValue(true);
     updatePerson.mockReset().mockImplementation(async () => { h.log.push('person'); return 'p2'; });
     reloadPersons.mockReset();
     run.mockReset().mockImplementation((call: () => Promise<unknown>) => call());
     TestBed.configureTestingModule({ providers: [
       { provide: StepUpRunner, useValue: { run } },
-      { provide: UserService, useValue: { update } },
+      { provide: UserService, useValue: { update, saveNotifications } },
       { provide: FirestoreService, useValue: { updateModel: updatePerson } },
       { provide: AppStore, useValue: { tenantId: () => 'scs', reloadPersons } },
       { provide: ToastController, useValue: {} },
@@ -108,6 +110,38 @@ describe('UserRolesSaver', () => {
       const onStored = vi.fn();
       expect(await saver.editorSave(user({}))(user({ admin: true }, { notes: 'new' }), person, onStored)).toBe(false);
       expect(onStored.mock.lastCall?.[0]).toMatchObject({ okey: 'u2', roles, notes });
+    });
+
+    it('saves the notifications after the rest and before the person, against the stored choice', async () => {
+      saveNotifications.mockImplementation(async () => { h.log.push('notifications'); return true; });
+      const legacy = user({}, { notifications: undefined, newsDelivery: [DeliveryChannel.Email] });
+      const notifications = { ...defaultNotifications(), event: [] };
+      expect(await saver.editorSave(legacy)(user({}, { notifications }), person)).toBe(true);
+      expect(h.log).toEqual(['rest', 'notifications', 'person']);
+      const [key, before, after] = saveNotifications.mock.calls[0];
+      expect(key).toBe('u2');
+      expect(before.invitation).toEqual([DeliveryChannel.Email]);
+      expect(after).toEqual(notifications);
+    });
+
+    it('takes an invoice that had to be repaired out of the baseline, so that it is written', async () => {
+      const stored = user({}, { notifications: { ...defaultNotifications(), invoice: [] } });
+      await saver.editorSave(stored)(user({}));
+      expect(saveNotifications.mock.calls[0][1]).not.toHaveProperty('invoice');
+    });
+
+    it('stays open when the notifications fail, tells what is stored, and tries them again', async () => {
+      saveNotifications.mockResolvedValueOnce(false);
+      const onStored = vi.fn();
+      const edited = user({}, { notes: 'new', notifications: { ...defaultNotifications(), event: [] } });
+      const save = saver.editorSave(user({}));
+      expect(await save(edited, person, onStored)).toBe(false);
+      expect(updatePerson).not.toHaveBeenCalled();
+      expect(onStored.mock.lastCall?.[0]).toMatchObject({ notes: 'new', notifications: defaultNotifications() });
+      expect(await save(edited, person)).toBe(true);
+      expect(saveNotifications.mock.calls[1].slice(0, 3)).toEqual(saveNotifications.mock.calls[0].slice(0, 3));
+      expect(await save(edited, person)).toBe(true);
+      expect(saveNotifications.mock.calls[2][1].event).toEqual([]);
     });
 
     it('tells nothing as stored when the roles were cancelled', async () => {

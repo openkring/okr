@@ -33,8 +33,8 @@ Collection name: `users`
 | `gravatarEmail` | string | Email used for Gravatar lookup |
 | `nameDisplay` | NameDisplay | Display format for names (FirstLast, LastFirst, etc.) |
 | `personSortCriteria` | PersonSortCriteria | Sort order for person lists (Lastname, etc.) |
-| `newsDelivery` | DeliveryType | Preferred delivery method for newsletters |
-| `invoiceDelivery` | DeliveryType | Preferred delivery method for invoices |
+| `notifications` | NotificationSettings | How the user is notified, a list of channels per source; an empty list means off (spec 1.241). Read with `notificationSettingsOf`, saved with `UserService.saveNotifications` (only the changed sources) |
+| `newsDelivery`, `invoiceDelivery` | DeliveryChannel[] | Replaced by `notifications`: only read for a user without it, never written by the app |
 | `showArchivedData` | boolean | Setting: show archived records in lists |
 | `showDebugInfo` | boolean | Setting: show debug information in the UI |
 | `showHelpers` | boolean | Setting: show helper hints in forms |

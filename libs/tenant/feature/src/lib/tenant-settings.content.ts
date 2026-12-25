@@ -17,7 +17,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Spinner } from '@okr/shared-ui';
 import { AlertService, copyToClipboardWithConfirmation, resourceParams } from '@okr/shared-util-angular';
-import { DateFormat, getCountryName, getTodayStr, resolveMimeType } from '@okr/shared-util-core';
+import { DateFormat, getCountryName, getTodayStr, resolveMimeType, visibleNotificationSources } from '@okr/shared-util-core';
 import { AliasQr } from '@okr/system-alias-ui';
 import { SettingsCards, SettingsEditModal } from '@okr/tenant-ui';
 import {
@@ -167,6 +167,8 @@ export class TenantSettingsContent {
     switchMap((key) => (key ? this.locationService.read(key).pipe(catchError(() => of(undefined))) : of(undefined))),
   ));
 
+  private readonly notificationSources = computed(() => visibleNotificationSources(this.featureStore.isEnabled()));
+
   private readonly display = computed((): SettingsDisplayContext => {
     const pages = this.pages();
     const location = this.location();
@@ -179,6 +181,7 @@ export class TenantSettingsContent {
       resourceName: (key) => this.appStore.getResource(key)?.name ?? '',
       startName: (url) => starts.find((target) => target.url === url)?.label ?? '',
       orgName: (key) => this.appStore.getOrg(key)?.name ?? '',
+      notificationSources: this.notificationSources(),
     };
   });
 
@@ -232,6 +235,7 @@ export class TenantSettingsContent {
           onUpload: (field: string) => this.uploadImage(field),
           onPickLocation: () => this.pickLocation(),
           onPickResource: () => this.pickResource(),
+          notificationSources: this.notificationSources,
           nameOf: (field: string, id: string) => this.choiceName(field, id),
           onSave: (after: TenantSettings) => this.save(group, before, after),
         },

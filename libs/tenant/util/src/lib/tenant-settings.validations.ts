@@ -1,6 +1,6 @@
 import { CITY_LENGTH, COUNTRY_LENGTH, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH, STREET_LENGTH, URL_LENGTH } from '@okr/shared-constants';
 import { ACCOUNT_DELETION_MODES, AvailableLanguages } from '@okr/shared-models';
-import { bareHostname, booleanValidations, deliveryChannelsValidations, numberValidations, stringsValidations, stringValidations } from '@okr/shared-util-core';
+import { bareHostname, booleanValidations, notificationSettingsValidations, numberValidations, stringsValidations, stringValidations } from '@okr/shared-util-core';
 import { enforce, skip, staticSuite, test } from 'vest';
 
 import { sameValue, SETTINGS_AUDIENCES, SETTINGS_EMAIL_PROVIDERS, SETTINGS_GROUPS, type SettingsGroupId, type TenantSettings } from './tenant-settings';
@@ -167,8 +167,7 @@ const defaultsSuite = staticSuite((m: TenantSettings, context: SettingsContext) 
   numberValidations('avatarUsage', m.avatarUsage);
   numberValidations('nameDisplay', m.nameDisplay);
   numberValidations('personSortCriteria', m.personSortCriteria);
-  deliveryChannelsValidations('newsDelivery', m.newsDelivery);
-  deliveryChannelsValidations('invoiceDelivery', m.invoiceDelivery);
+  notificationSettingsValidations('notifications', m.notifications);
 });
 
 /** A bare host name exactly as the readers compare it: lower case, no port, no path, no dot at the end. */
