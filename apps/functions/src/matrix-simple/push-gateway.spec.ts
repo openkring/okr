@@ -100,6 +100,12 @@ describe('matrixPushGateway: messages', () => {
     expect(fx.userReads).toEqual(['off', 'on']);
   });
 
+  it('rejects only the dead token, not the device its owner switched off', async () => {
+    fx.users = { off: { notifications: { chat: [] } }, on: {} };
+    fx.send.mockRejectedValue(Object.assign(new Error('gone'), { code: 'messaging/registration-token-not-registered' }));
+    expect(await notify({ ...message, devices: [device('t1', 'off'), device('t2', 'on')] })).toEqual({ rejected: ['t2'] });
+  });
+
   it('delivers without a uid, without an account doc and after a failed read', async () => {
     fx.users = { broken: 'fail' };
     await notify({ ...message, devices: [device('t1'), device('t2', 'missing'), device('t3', 'broken')] });
@@ -171,6 +177,12 @@ describe('matrixPushGateway: membership', () => {
     await notify({ ...invitation, devices: [device('t1', 'u')] });
     const lines = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
     expect(lines).toContain('matrixPushGateway: member event membership=invite target=true contentMembership=invite source=membership');
+  });
+
+  it('logs no free text in place of a membership', async () => {
+    await notify({ ...invitation, membership: undefined, content: { membership: 'Anna\nVorstand' }, devices: [device('t1', 'u')] });
+    const lines = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
+    expect(lines).toContain('matrixPushGateway: member event membership=none target=true contentMembership=other source=none');
   });
 });
 

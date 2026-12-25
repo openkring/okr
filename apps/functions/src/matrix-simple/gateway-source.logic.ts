@@ -30,6 +30,14 @@ export function gatewaySourceOf(event: GatewayEvent): GatewaySource | undefined 
   return undefined;
 }
 
+const MEMBERSHIPS: readonly unknown[] = ['invite', 'join', 'leave', 'ban', 'knock'];
+
+/** A membership for the log: only the values Matrix defines, never other text from the event. */
+export function membershipLabel(membership: unknown): string {
+  if (membership === undefined || membership === null) return 'none';
+  return MEMBERSHIPS.includes(membership) ? String(membership) : 'other';
+}
+
 export function membershipBody(roomName: string): string {
   return roomName ? `Du wurdest zu «${roomName}» hinzugefügt` : 'Du wurdest zu einer Gruppe hinzugefügt';
 }

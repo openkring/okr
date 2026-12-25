@@ -5,6 +5,10 @@ const member = (membership: string, userIsTarget?: boolean) => gatewaySourceOf({
 
 describe('gatewaySourceOf', () => {
   it('a message is chat', () => expect(gatewaySourceOf({ type: 'm.room.message' })).toBe('chat'));
+  it('an encrypted message and a call are chat', () => {
+    expect(gatewaySourceOf({ type: 'm.room.encrypted' })).toBe('chat');
+    expect(gatewaySourceOf({ type: 'm.call.invite' })).toBe('chat');
+  });
   it('an event without a type is chat', () => expect(gatewaySourceOf({})).toBe('chat'));
   it('my invitation and my join are membership', () => {
     expect(member('invite', true)).toBe('membership');
