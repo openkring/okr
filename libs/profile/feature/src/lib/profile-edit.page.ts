@@ -193,6 +193,8 @@ export class ProfileEditPage {
   protected notificationsValid = signal(true);
   /** what the form started from, or what the last successful save wrote */
   private savedNotifications: NotificationSettings = {};
+  /** the AHV number the form started from, or the last one saved: only a changed number is written */
+  private savedAhv: string | undefined;
   // the diary's pull settings: its own doc, saved beside the user (spec 1.77 §12.3)
   protected sourcesFormData = signal<DiarySourceModel | undefined>(undefined);
   protected sourcesValid = signal(true);
@@ -281,6 +283,7 @@ export class ProfileEditPage {
 
   private seedFormData(person: PersonFormModel | undefined, user: UserModel | undefined): void {
     this.personFormData.set(safeStructuredClone(person));
+    this.savedAhv = person?.ssnId;
     this.userFormData.set(safeStructuredClone(user));
     // read once, never again while editing: the reader refills an empty `invoice`
     const notifications = user && notificationSettingsOf(user);
@@ -301,10 +304,11 @@ export class ProfileEditPage {
       }
       this.sourcesDirty = false;
     }
-    if (!await this.store.save(person, user) || !await this.saveNotifications(user, notifications)) {
+    if (!await this.store.save(person, user, this.savedAhv) || !await this.saveNotifications(user, notifications)) {
       this.formDirty.set(true);   // the banner stays, so the save can be repeated
       return;
     }
+    this.savedAhv = person?.ssnId;
     this.subjectChange = {};
   }
 

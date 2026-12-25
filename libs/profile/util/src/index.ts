@@ -6,3 +6,4 @@ export * from './lib/signature-client-adapter';
 export * from './lib/diary-sources.validations';
 export * from './lib/profile-notifications.validations';
 export * from './lib/data-protection-contact.util';
+export * from './lib/changed-ahv.util';

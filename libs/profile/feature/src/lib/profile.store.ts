@@ -6,7 +6,7 @@ import { from, of, take } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DiarySourceModel, NotificationSettings, PersonCollection, PersonModel, PersonModelName, UserCollection, UserModel, withoutServerFields } from '@okr/shared-models';
-import { AhvFormat, AlertService, AppNavigationService, formatAhv, isBlankAhv } from '@okr/shared-util-angular';
+import { AlertService, AppNavigationService } from '@okr/shared-util-angular';
 import { debugItemLoaded, EMERGENCY_GROUP_KEY, fill, isDepartureEmergencyAvailable, isStartPageAvailable, visibleNotificationSources } from '@okr/shared-util-core';
 import { StartPages } from '@okr/shared-categories';
 import { FeatureStore } from '@okr/tenant-feature';
@@ -16,7 +16,7 @@ import { AvatarService } from '@okr/avatar-data-access';
 
 import { PersonService, SensitivePersonData } from '@okr/subject-person-data-access';
 import { PersonFormModel } from '@okr/subject-person-util';
-import { PROFILE_I18N_KEYS, ProfileI18n } from '@okr/profile-util';
+import { changedAhv, PROFILE_I18N_KEYS, ProfileI18n } from '@okr/profile-util';
 import { DiaryLineService, DiaryPullColumn, DiaryRequest, DiarySourcesService } from '@okr/content-diary-data-access';
 import { UserService } from '@okr/user-data-access';
 
@@ -196,21 +196,19 @@ export const ProfileStore = signalStore(
      * Update the current user and the corresponding person with the changed profile data.
      * The method does two updates (person and user), saves two comments, and shows one confirmation toast.
      * Returns false when the user could not be saved (the error toast was shown).
+     * @param loadedAhv the AHV number the form started from; the number is only written when it differs
      */
-      async save(person?: PersonFormModel, user?: UserModel): Promise<boolean> {
+      async save(person?: PersonFormModel, user?: UserModel, loadedAhv?: string): Promise<boolean> {
         if (person) {
           const newPerson = structuredClone(person);
           // ssn/dob go ONLY into the addresses vault (spec 1.19 Phase 4): take them
           // off the person object before the write and sync them afterwards.
           //
-          // ssn: '' when the field was cleared (which erases the vault doc) — the mask
-          // scaffolding a cleared field leaves behind ('756.') is not a number and must not
-          // be stored. dob is deliberately NOT sent: the profile shows it read-only, so it
+          // ssn: only when the member changed it (changedAhv) — '' erases the vault doc, so a
+          // number that was never loaded must not be sent as an empty one. dob is deliberately NOT sent: the profile shows it read-only, so it
           // has nothing to write, and passing the displayed value back would erase the vault
           // dob whenever loadSensitive came up empty.
-          const sensitive: SensitivePersonData = {
-            ssn: isBlankAhv(newPerson.ssnId) ? '' : formatAhv(newPerson.ssnId, AhvFormat.Electronic),
-          };
+          const sensitive: SensitivePersonData = { ssn: changedAhv(newPerson.ssnId, loadedAhv) };
           delete newPerson.ssnId;
           delete newPerson.dateOfBirth;
           // The privacy preferences (usage*) are edited directly on the person in the privacy

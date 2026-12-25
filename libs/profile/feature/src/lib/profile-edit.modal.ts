@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLabel, ModalController } from '@ionic/angular';
 
 import { Languages } from '@okr/shared-categories';
-import { NotificationSettings, PersonModel, PersonModelName, UserModel } from '@okr/shared-models';
+import { NotificationSettings, PersonModelName, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { notificationSettingsOf, safeStructuredClone, savedNotificationsOf } from '@okr/shared-util-core';
 
@@ -10,6 +10,7 @@ import { AvatarToolbar } from '@okr/avatar-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { ProfileDataAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
+import { PersonFormModel } from '@okr/subject-person-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 import { profileIntroHtml } from '@okr/profile-util';
@@ -131,20 +132,23 @@ export class ProfileEditModal {
   // linkedSignals: currentPerson()/currentUser() are derived from live Firestore streams, so every
   // re-emission would hand back a new object reference (or transiently undefined while the resource
   // reloads) and silently discard whatever the user has edited so far.
-  protected personFormData = signal<PersonModel | undefined>(undefined);
+  protected personFormData = signal<PersonFormModel | undefined>(undefined);
   protected userFormData = signal<UserModel | undefined>(undefined);
   // spec 1.241: saved apart from the user, per source; its own valid signal, the accordions overwrite formValid
   protected notificationsFormData = signal<NotificationSettings | undefined>(undefined);
   protected notificationsValid = signal(true);
   /** what the form started from, or what the last successful save wrote */
   private savedNotifications: NotificationSettings = {};
+  /** the AHV number the form started from, or the last one saved: only a changed number is written */
+  private savedAhv: string | undefined;
   protected showForm = signal(true);
   private subjectChange: SubjectChange = {};
 
   // derived signals and fields
   protected headerTitle = computed(() => this.store.getTitleLabel(false, this.currentUser()?.okey));
   protected currentUser = computed(() => this.store.currentUser());
-  protected currentPerson = computed(() => this.store.person());
+  // person + vault ssn/dob (spec 1.19 Phase 4) — undefined until both are loaded
+  protected currentPerson = computed(() => this.store.personForm());
   protected personKey = computed(() => this.currentUser()?.personKey ?? '');
   /** fields this tenant hides in the person forms */
   protected readonly hiddenFields = computed(() => this.store.appStore.hiddenFields('person'));
@@ -157,7 +161,7 @@ export class ProfileEditModal {
     return loginId ? this.store.i18n.loginId_label() + ': ' + loginId : '';
   });
   protected parentKey = computed(() => `${PersonModelName}.${this.personKey()}`);
-  protected avatarTitle = computed(() => this.currentPerson()?.firstName + ' ' + this.currentPerson()?.lastName);
+  protected avatarTitle = computed(() => this.store.person()?.firstName + ' ' + this.store.person()?.lastName);
   protected introHtml = computed(() => profileIntroHtml(this.store.i18n.intro(), this.store.appStore.appConfig()));
   protected tags = computed(() => this.store.getTags());
   protected priv = computed(() => this.store.privacySettings());
@@ -182,8 +186,9 @@ export class ProfileEditModal {
     });
   }
 
-  private seedFormData(person: PersonModel | undefined, user: UserModel | undefined): void {
+  private seedFormData(person: PersonFormModel | undefined, user: UserModel | undefined): void {
     this.personFormData.set(safeStructuredClone(person));
+    this.savedAhv = person?.ssnId;
     this.userFormData.set(safeStructuredClone(user));
     // read once, never again while editing: the reader refills an empty `invoice`
     const notifications = user && notificationSettingsOf(user);
@@ -196,10 +201,11 @@ export class ProfileEditModal {
     this.formDirty.set(false);
     // what was validated and confirmed; an edit made while the writes run stays in the form and sets formDirty again
     const [person, user, notifications] = [this.personFormData(), this.userFormData(), this.notificationsFormData()];
-    if (!await this.store.save(person, user) || !await this.saveNotifications(user, notifications)) {
+    if (!await this.store.save(person, user, this.savedAhv) || !await this.saveNotifications(user, notifications)) {
       this.formDirty.set(true);   // stay open with the banner, so the save can be repeated
       return;
     }
+    this.savedAhv = person?.ssnId;
     if (this.formDirty()) return;   // edited while saving: stay open, or that edit would be lost
     await dismissOverlay(this.modalController, person, 'confirm');
   }
@@ -239,7 +245,7 @@ export class ProfileEditModal {
     this.personFormData.update((vm) => vm ? applySubjectChange(vm, change) : vm);
   }
 
-  protected onPersonChange(formData: PersonModel): void {
+  protected onPersonChange(formData: PersonFormModel): void {
     this.personFormData.set(formData);
   }
 
