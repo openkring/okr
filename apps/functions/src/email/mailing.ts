@@ -907,7 +907,7 @@ export const onMailing = onDocumentCreated(
         if (chatKeys.length > 0) {
           try {
             const pushed = await pushToPersons(chatKeys, {
-              type: 'notice', tenantId, title: mailing.subject, body: noticeExcerpt(notice.body),
+              source: 'news', type: 'notice', tenantId, title: mailing.subject, body: noticeExcerpt(notice.body),
               url: `/notice/${noticeRef.id}`, channelId: `notice-${noticeRef.id}`,
             }, CF_NAME);
             result.pushes = pushed.sent;

@@ -101,6 +101,7 @@ export async function handleSendUhuRequest(request: CallableRequest<Record<strin
 
   const helperTenant = await helperClub(helper);
   await bestEffort(FN, 'push', () => pushToPersons([helper.personKey], {
+    source: 'uhu',
     type: 'uhu',
     tenantId: helperTenant,
     title: `Neue Anfrage: ${title}`,

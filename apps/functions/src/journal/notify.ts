@@ -183,7 +183,7 @@ async function notifyAuthors(db: Firestore, journalKey: string, journal: Journal
     const body = total === 1 ? 'Ein Gast hat einen Kommentar geschrieben.' : `Gäste haben ${total} Kommentare geschrieben.`;
     await notifyPersons({
       personKeys: authorKeys, tenantId, ruleKey: `journal:${journalKey}`, context: 'notifyJournalGuests',
-      push: { type: 'journalComment', tenantId, title: title || 'Reisetagebuch', body, url: `/journal/${journalKey}`, channelId: `journal-${journalKey}` },
+      push: { source: 'journal', type: 'journalComment', tenantId, title: title || 'Reisetagebuch', body, url: `/journal/${journalKey}`, channelId: `journal-${journalKey}` },
       email: () => ({ subject: `Neue Kommentare im Reisetagebuch «${title}»`, html: `<p>${body}</p><p><a href="${appUrl}/journal/${journalKey}">Zum Reisetagebuch</a></p>` }),
     });
   }

@@ -74,7 +74,7 @@ describe('handleTaskWritten — badge ledger', () => {
     await handleTaskWritten(ev(undefined, { ...task, assignee: { key: 'B' } }));
     expect(h.order).toEqual(['ledger:uB1', 'ledger:uB2', 'push']);
     // the web data keeps the recipient-independent count, as before
-    expect(h.pushToPersons.mock.calls[0][1]).toMatchObject({ type: 'task', badgeTasks: 4 });
+    expect(h.pushToPersons.mock.calls[0][1]).toMatchObject({ source: 'task', type: 'task', badgeTasks: 4 });
   });
 
   it('recomputes on completion without a push', async () => {

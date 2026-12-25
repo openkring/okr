@@ -1,5 +1,4 @@
-// Security notices (R22): new keys and every recovery notice go out as security notices (email even when
-// turned off); the handover notice to the trustees keeps the person's own channels.
+// Security notices (R22, spec 1.241): every vault notice goes out by push and email, whatever the person chose.
 const h = vi.hoisted(() => ({ notify: vi.fn(async () => ({ pushed: 0, mailed: 0 })) }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => ({}) }));
 vi.mock('../calendar/deliver', () => ({
@@ -19,7 +18,7 @@ describe('vault notices', () => {
     for (const k of ['newKeys', 'recoveryRequested', 'recoveryDone', 'recoveryExpired', 'recoveryCancelled'] as const) {
       expect(NOTICE[k].security, k).toBe(true);
     }
-    expect((NOTICE.handoverExpired as { security?: boolean }).security).toBeUndefined();
+    expect(Object.values(NOTICE).every((n) => n.security)).toBe(true);
   });
 
   it('§15: the five new notices are security notices with fixed copy', () => {
@@ -32,13 +31,13 @@ describe('vault notices', () => {
     expect(NOTICE.backupKeyRenewed.body).toContain('Der Backup-Schlüssel wurde nach einer Wiederherstellung erneuert');
   });
 
-  it('sends a security notice with the email opt-out bypassed', async () => {
+  it('sends a security notice', async () => {
     await sendVaultNotice(['p1'], 'scs', NOTICE.newKeys, 'vaultKeys:p1', 'test');
     expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ personKeys: ['p1'], security: true }));
   });
 
-  it('sends an ordinary notice over the person\'s own channels', async () => {
+  it('sends the expired handover as a security notice too', async () => {
     await sendVaultNotice(['p1'], 'scs', NOTICE.handoverExpired, 'vault:v1', 'test');
-    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ security: false }));
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ security: true, push: expect.objectContaining({ source: 'security' }) }));
   });
 });

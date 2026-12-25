@@ -54,6 +54,7 @@ export async function handleReviewUhuEntry(request: CallableRequest<Record<strin
   if (authorPersonKey) {
     const authorTenant = await tenantOfPerson(authorPersonKey);
     await bestEffort(FN, 'push', () => pushToPersons([authorPersonKey], {
+      source: 'uhu',
       type: 'uhu',
       tenantId: authorTenant,
       title: action === 'approve' ? 'Dein Beitrag ist freigegeben' : 'Dein Beitrag wurde zurückgegeben',

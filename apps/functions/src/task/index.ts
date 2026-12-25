@@ -121,7 +121,7 @@ export const handleTaskWritten = async (event: TaskWrittenEvent): Promise<void> 
     // service worker adds the chat and invitation parts from its ledger — see `srv/push.ts`.
     const result = await pushToPersons(
       [assigneeKey],
-      { type: 'task', tenantId, title, body, url: TASK_LIST_URL, badgeTasks: badgeCount, channelId: `task.${event.params['taskId']}` },
+      { source: 'task', type: 'task', tenantId, title, body, url: TASK_LIST_URL, badgeTasks: badgeCount, channelId: `task.${event.params['taskId']}` },
       'onTaskWritten',
     );
 

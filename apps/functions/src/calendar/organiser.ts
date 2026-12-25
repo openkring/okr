@@ -3,7 +3,7 @@
  *
  * - Callable `notifyCaleventOrganiser`: after a save that made somebody organiser, the editor may send them a
  *   message. The client can neither email (server secrets) nor push to another person's devices, so this
- *   sends it — over the recipient's own `newsDelivery` channels (`notifyPersons`). Only someone who may change
+ *   sends it — over the recipient's own `event` channels (`notifyPersons`). Only someone who may change
  *   the events (or made their latest organiser change) may send, and only to their organisers: no general mail relay.
  * - `runCaleventOrganiserReminders` (MORNING_JOBS): the reminder on `organiserReminderDate`, once
  *   (`organiserReminderSentAt`).
@@ -94,7 +94,7 @@ export const notifyCaleventOrganiser = onSecureCall('notifyCaleventOrganiser',
       tenantId,
       ruleKey: `calevent:${first['okey']}`,
       context: CF_NAME,
-      push: { type: 'calevent', tenantId, title: first['name'] ?? '', body: text.slice(0, 180), url: caleventDeepLink(first['okey']), channelId: `calevent.${first['okey']}.organiser` },
+      push: { source: 'event', type: 'calevent', tenantId, title: first['name'] ?? '', body: text.slice(0, 180), url: caleventDeepLink(first['okey']), channelId: `calevent.${first['okey']}.organiser` },
       email: () => mail,
     });
     logger.info(CF_NAME, { tenant: tenantId, events: events.length, recipients: recipients.length });
@@ -132,7 +132,7 @@ export async function runCaleventOrganiserReminders(now: Date = new Date()): Pro
         tenantId,
         ruleKey: `calevent:${doc.id}`,
         context: 'caleventOrganiserReminders',
-        push: { type: 'calevent', tenantId, title: ev['name'] ?? '', body: text, url: caleventDeepLink(doc.id), channelId: `calevent.${doc.id}.reminder` },
+        push: { source: 'event', type: 'calevent', tenantId, title: ev['name'] ?? '', body: text, url: caleventDeepLink(doc.id), channelId: `calevent.${doc.id}.reminder` },
         email: () => mail,
       });
       // stamped even when nobody was reachable: the job must not retry the same event every morning

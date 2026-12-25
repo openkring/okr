@@ -44,6 +44,7 @@ export async function handleUhuLibraryWritten(event: { params: { id: string }; d
   const after = afterData?.['state'];
   if (after !== 'review' || before === 'review') return;
   await bestEffort(FN, 'push', () => pushToUhuModerators({
+    source: 'uhu',
     type: 'uhu',
     title: 'Neuer Beitrag zur Prüfung',
     body: 'Ein Beitrag in der Bibliothek wartet auf deine Prüfung.',

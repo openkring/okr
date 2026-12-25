@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { androidDisplay, appleDisplay, badgePartFor, buildPushData, classifySendResults, buildTokenMessage, nativeChannelFor, platformOf, selectUserDocs, withAppName } from './push';
+import type { NotificationPrefs } from '@okr/shared-util-core';
+
+import { accountTakesPush, androidDisplay, appleDisplay, badgePartFor, buildPushData, classifySendResults, buildTokenMessage, nativeChannelFor, platformOf, selectUserDocs, withAppName, type PushPayload, type UserAccount } from './push';
 
 describe('buildPushData', () => {
-  const base = { type: 'calevent', title: 'Training', body: 'Faellt aus', url: '/calevent/e1', tenantId: 'scs' };
+  const base = { type: 'calevent', title: 'Training', body: 'Faellt aus', url: '/calevent/e1', tenantId: 'scs', source: 'event' as const };
 
   it('carries the routing fields', () => {
     expect(buildPushData(base)).toEqual({
@@ -79,7 +81,7 @@ describe('withAppName', () => {
 
 describe('buildPushData tenant', () => {
   it('carries tenantId so the service worker can refuse a foreign tenant push', () => {
-    const data = buildPushData({ type: 'calevent', title: 't', body: 'b', url: '/x', tenantId: 'scs' });
+    const data = buildPushData({ type: 'calevent', title: 't', body: 'b', url: '/x', tenantId: 'scs', source: 'event' });
     expect(data['tenantId']).toBe('scs');
   });
 });
@@ -239,5 +241,23 @@ describe('classifySendResults', () => {
 
   it('returns nothing for an all-success send', () => {
     expect(classifySendResults([ok, ok])).toEqual({ codes: {}, prune: [] });
+  });
+});
+
+describe('accountTakesPush (1.241)', () => {
+  const account = (settings: NotificationPrefs, roles: Record<string, boolean> = {}): UserAccount => ({ uid: 'u', tenants: ['t'], roles, settings });
+
+  it('takes no push for a source that is off', () => expect(accountTakesPush(account({ notifications: { task: [] } }), 'task')).toBe(false));
+  it('email only is no push', () => expect(accountTakesPush(account({ notifications: { event: ['email'] } }), 'event')).toBe(false));
+  it('without settings the push goes out', () => expect(accountTakesPush({ uid: 'u' }, 'task')).toBe(true));
+  it('security always goes out', () => expect(accountTakesPush(account({ notifications: { news: [] }, newsDelivery: ['email'] }), 'security')).toBe(true));
+  it('a kiosk always rings', () => {
+    expect(accountTakesPush(account({ notifications: { call: [] } }, { kiosk: true }), 'call')).toBe(true);
+    expect(accountTakesPush(account({ notifications: { call: [] } }), 'call')).toBe(false);
+    expect(accountTakesPush(account({ notifications: { task: [] } }, { kiosk: true }), 'task')).toBe(false);
+  });
+  it('buildPushData does not send the source', () => {
+    const payload: PushPayload = { source: 'task', type: 'task', tenantId: 't', title: 'T', body: 'B', url: '/x' };
+    expect('source' in buildPushData(payload)).toBe(false);
   });
 });

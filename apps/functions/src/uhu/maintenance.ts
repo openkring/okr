@@ -107,6 +107,7 @@ export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; 
           result.closed += 1;
         } else if (action === 'remindExpiry') {
           await pushToPersons([request.helperPersonKey], {
+            source: 'uhu',
             type: 'uhu',
             tenantId: await helperTenantOf(request),
             title: 'Anfrage läuft bald ab',

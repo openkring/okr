@@ -59,7 +59,7 @@ export async function runUhuDigest(now: Date): Promise<{ followers: number; push
 
       const { title, body } = uhuDigestMessage(mine.map((e) => e.title));
       await bestEffort(CONTEXT, `push to ${follow.id}`, async () => {
-        await pushToPersons([follow.id], { type: 'uhu', tenantId, title, body, url: UHU_LIBRARY_PATH, channelId: 'uhu-digest' }, CONTEXT);
+        await pushToPersons([follow.id], { source: 'uhu', type: 'uhu', tenantId, title, body, url: UHU_LIBRARY_PATH, channelId: 'uhu-digest' }, CONTEXT);
         pushed += 1;
       });
     } catch (err) {

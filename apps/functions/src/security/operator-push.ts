@@ -278,7 +278,7 @@ export async function notifyOperators(event: SecurityEventModel): Promise<boolea
       const [personName, writerName] = await Promise.all([personNameOf(event), writerNameOf(event)]);
       const body = pushBodyOf(event, personName, writerName);
       const res = await pushToPersons(recipients, {
-        type: 'security', tenantId: OPERATOR_TENANT_ID, title: 'Sicherheitshinweis', body,
+        source: 'security', type: 'security', tenantId: OPERATOR_TENANT_ID, title: 'Sicherheitshinweis', body,
         url: `/operator/security/${event.okey}`, channelId: `security-${event.okey}`,
       }, 'notifyOperators');
       const sent = res?.sent ?? 0;

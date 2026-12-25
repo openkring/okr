@@ -36,14 +36,20 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging, type AndroidConfig, type ApnsConfig, type TokenMessage } from 'firebase-admin/messaging';
 import { NATIVE_PUSH_CHANNEL_ID, type NativePushChannelId } from '@okr/shared-constants';
-import type { PushTokenPlatform } from '@okr/shared-util-core';
+import type { NotificationSource } from '@okr/shared-models';
+import { isInAppOn, type NotificationPrefs, type PushTokenPlatform } from '@okr/shared-util-core';
 import { readBadgeSums } from '../badge/ledger';
 import { readTargetBadges } from '../badge/device-sum';
 import { addFailureCount, classifySendResults, failureCodesText } from './push-failures';
 
 export { classifySendResults, type SendResultLike } from './push-failures';
 
+/** What a push is about, for the recipient's settings; `security` cannot be switched off. */
+export type PushSource = NotificationSource | 'security';
+
 export interface PushPayload {
+  /** Whose setting decides whether this push goes out (`accountTakesPush`); not sent to the device. */
+  source: PushSource;
   /** Routing discriminator read by the service worker and the in-app handler. */
   type: string;
   /**
@@ -125,6 +131,8 @@ export interface UserAccount {
   tenants?: string[];
   isArchived?: boolean;
   roles?: Record<string, boolean>;
+  /** The raw notification fields, filled by `accountsInTenant`; read only through the shared reader. */
+  settings?: NotificationPrefs;
 }
 
 /**
@@ -211,6 +219,16 @@ export function selectUserDocs(accounts: UserAccount[], tenantId: string): UserA
 }
 
 /**
+ * Whether this account wants a push of this source on its devices. Security always goes out, and a
+ * kiosk is a device nobody has settings on that must ring.
+ */
+export function accountTakesPush(account: UserAccount, source: PushSource): boolean {
+  if (source === 'security') return true;
+  if (source === 'call' && account.roles?.['kiosk'] === true) return true;
+  return isInAppOn(account.settings ?? {}, source);
+}
+
+/**
  * `<app name> · <title>`, so the banner says which club it comes from before it is tapped.
  * Idempotent, so a sender that already prefixed does not get "SCS · SCS · …".
  */
@@ -245,6 +263,11 @@ export async function accountsInTenant(personKeys: string[], tenantId: string): 
       tenants: doc.data()['tenants'] as string[] | undefined,
       isArchived: doc.data()['isArchived'] as boolean | undefined,
       roles: doc.data()['roles'] as Record<string, boolean> | undefined,
+      settings: {
+        notifications: doc.data()['notifications'],
+        newsDelivery: doc.data()['newsDelivery'],
+        invoiceDelivery: doc.data()['invoiceDelivery'],
+      },
     })), tenantId);
   }));
   return perPerson.flat();
@@ -252,13 +275,14 @@ export async function accountsInTenant(personKeys: string[], tenantId: string): 
 
 /**
  * Every registered device of every given person's account IN THIS TENANT (see file head).
- * Persons without such an account drop out. Exported for `sendCallNotification`, which
+ * Persons without such an account drop out, as do accounts that switched `source` off
+ * (`accountTakesPush`, each account by its own settings). Exported for `sendCallNotification`, which
  * builds its own message but must pick accounts by the same rule.
  */
-export async function collectTokens(personKeys: string[], tenantId: string): Promise<TokenEntry[]> {
+export async function collectTokens(personKeys: string[], tenantId: string, source: PushSource): Promise<TokenEntry[]> {
   const db = getFirestore();
   const entries: TokenEntry[] = [];
-  const accounts = await accountsInTenant(personKeys, tenantId);
+  const accounts = (await accountsInTenant(personKeys, tenantId)).filter((account) => accountTakesPush(account, source));
 
   await Promise.all(accounts.map(async (account) => {
     const tokensSnap = await db.collection('users').doc(account.uid).collection('fcmTokens').get();
@@ -294,7 +318,8 @@ export async function readBadgeSumsOrNone(uids: string[], context: string): Prom
  * it. Returns the counts so the caller can log them in its own voice.
  *
  * @param personKeys the recipients — duplicates and empty keys are tolerated
- * @param payload    what to show (see PushPayload; mind the badge rule in the file head)
+ * @param payload    what to show (see PushPayload; mind the badge rule in the file head). Its `source`
+ *                   drops the accounts that switched it off — the one gate for every sender here
  * @param context    short label for the log line, e.g. 'notifyCalEventParticipants'
  */
 export async function pushToPersons(
@@ -302,7 +327,7 @@ export async function pushToPersons(
   payload: PushPayload,
   context: string,
 ): Promise<{ recipients: number; sent: number; failed: number }> {
-  const entries = await collectTokens(personKeys, payload.tenantId);
+  const entries = await collectTokens(personKeys, payload.tenantId, payload.source);
   if (entries.length === 0) return { recipients: 0, sent: 0, failed: 0 };
 
   const data = buildPushData({ ...payload, title: withAppName(await appNameFor(payload.tenantId), payload.title) });

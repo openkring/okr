@@ -63,7 +63,7 @@ describe('pushToPersons chunks', () => {
         responses: messages.map(() => ({ success: false, error: { code: 'messaging/registration-token-not-registered' } })),
       }));
 
-    const result = await pushToPersons(['p'], { type: 'calevent', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
+    const result = await pushToPersons(['p'], { source: 'event', type: 'calevent', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
 
     expect(fx.sendEach).toHaveBeenCalledTimes(2);
     expect(fx.sendEach.mock.calls[0][0]).toHaveLength(500);
@@ -79,7 +79,7 @@ describe('pushToPersons chunks', () => {
         successCount: messages.length, failureCount: 0, responses: messages.map(() => ({ success: true })),
       }));
 
-    const result = await pushToPersons(['p'], { type: 'calevent', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
+    const result = await pushToPersons(['p'], { source: 'event', type: 'calevent', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
 
     expect(fx.sendEach).toHaveBeenCalledTimes(2);
     expect(result).toEqual({ recipients: TOKENS, sent: 1, failed: 500 });
@@ -103,7 +103,7 @@ describe('pushToPersons chunks', () => {
         responses: messages.map(() => ({ success: false, error: { code: 'messaging/invalid-argument' } })),
       }));
 
-    const result = await pushToPersons(['p'], { type: 'calevent', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
+    const result = await pushToPersons(['p'], { source: 'event', type: 'calevent', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
 
     // Chunk 2 failed entirely on invalid-argument: may be the payload, so it is kept.
     expect(fx.deleted).toEqual(['u1/d3']);

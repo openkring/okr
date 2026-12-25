@@ -154,7 +154,7 @@ async function notifyResponsible(app: Doc, course: Doc, courseKey: string, tenan
     await notifyPersons({
       personKeys, tenantId,
       push: {
-        type: 'course', tenantId, title: courseName,
+        source: 'event', type: 'course', tenantId, title: courseName,
         body: courseAnswerPushBody(`${firstName} ${lastName}`.trim(), state),
         url: path,
         channelId: `course.${courseKey}.answer`,

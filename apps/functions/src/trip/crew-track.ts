@@ -390,7 +390,7 @@ export async function handleCrewTrack(before: TripModel | undefined, after: Trip
 
     if (actions.includes('requestPush') && trip.trackRequest?.personKey) {
       const p = crewPushTexts.request(trip);
-      const r = await pushToPersons([trip.trackRequest.personKey], { ...p, tenantId, channelId: `trackRequest_${tripId}` }, 'onTripWrite');
+      const r = await pushToPersons([trip.trackRequest.personKey], { ...p, source: 'trip', tenantId, channelId: `trackRequest_${tripId}` }, 'onTripWrite');
       logger.info(`onTripWrite: trackRequest sent=${r.sent} trip=${tripId}`);
     }
     if (!trip.trackKey || !actions.includes('stopPush')) return;
@@ -399,7 +399,7 @@ export async function handleCrewTrack(before: TripModel | undefined, after: Trip
     const recSnap = await db.collection(TripCollection).doc(trip.trackKey).get();
     if (!recSnap.exists && trip.trackRequest?.personKey) {
       const p = crewPushTexts.stop();
-      const r = await pushToPersons([trip.trackRequest.personKey], { ...p, tenantId, channelId: `trackStop_${tripId}` }, 'onTripWrite');
+      const r = await pushToPersons([trip.trackRequest.personKey], { ...p, source: 'trip', tenantId, channelId: `trackStop_${tripId}` }, 'onTripWrite');
       logger.info(`onTripWrite: trackStop sent=${r.sent} trip=${tripId}`);
     }
   } catch (error) {

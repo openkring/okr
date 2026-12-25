@@ -55,6 +55,7 @@ export async function handleThankUhuHelp(request: CallableRequest<Record<string,
   }
   const helperTenant = await helperTenantOf(thanked);
   await bestEffort(FN, 'push', () => pushToPersons([thanked.helperPersonKey], {
+    source: 'uhu',
     type: 'uhu',
     tenantId: helperTenant,
     title: 'Danke für deine Hilfe',

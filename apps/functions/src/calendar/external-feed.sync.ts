@@ -497,7 +497,7 @@ async function notifyCalendarFailure(db: Firestore, cal: SyncCalendar): Promise<
       await notifyPersons({
         personKeys,
         tenantId,
-        push: { type: 'calendar', tenantId, title: NOTICE_TITLE, body, url: CALENDAR_NOTICE_URL, channelId: `calendar-source:${cal.okey}` },
+        push: { source: 'event', type: 'calendar', tenantId, title: NOTICE_TITLE, body, url: CALENDAR_NOTICE_URL, channelId: `calendar-source:${cal.okey}` },
         email: () => ({ subject: NOTICE_TITLE, html }),
         ruleKey: `calendar-source:${cal.okey}`,
         context: 'externalCalendarSync',

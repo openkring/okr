@@ -114,6 +114,7 @@ export const sendCallNotification = onSecureCall('sendCallNotification',
     const tokenEntries = await collectTokens(
       calleeMatrixUserIds.map((matrixUserId) => matrixUserId.replace(/^@/, '').split(':')[0]),
       tenantId,
+      'call',
     );
 
     if (tokenEntries.length === 0) return { sent: 0 };

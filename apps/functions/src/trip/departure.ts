@@ -115,7 +115,7 @@ export async function handleDeparture(
         if (personKey) optedIn.push(personKey);
       }
       if (optedIn.length > 0) {
-        const r = await pushToPersons(optedIn, { ...departurePush(after), tenantId, channelId: `departure_${tripId}` }, 'onTripWrite');
+        const r = await pushToPersons(optedIn, { ...departurePush(after), source: 'trip', tenantId, channelId: `departure_${tripId}` }, 'onTripWrite');
         logger.info(`onTripWrite: departure push sent=${r.sent} persons=${optedIn.length} trip=${tripId}`);
       }
     }

@@ -376,6 +376,7 @@ async function notifyRecipients(
     try {
       const count = transfer.files.length;
       await pushToPersons(plan.pushKeys, {
+        source: 'fileTransfer',
         type: 'file-transfer',
         tenantId,
         title: transfer.senderName,

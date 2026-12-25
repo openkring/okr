@@ -58,7 +58,7 @@ describe('notifyOperators', () => {
     expect(pushMock.fn).toHaveBeenCalledTimes(1);
     const [keys, payload] = pushMock.fn.mock.calls[0];
     expect(keys).toEqual(['op-person']);
-    expect(payload).toMatchObject({ type: 'security', tenantId: 'bka', title: 'Sicherheitshinweis', channelId: 'security-e1', url: '/operator/security/e1' });
+    expect(payload).toMatchObject({ source: 'security', type: 'security', tenantId: 'bka', title: 'Sicherheitshinweis', channelId: 'security-e1', url: '/operator/security/e1' });
     expect(db.dump(EV)).toMatchObject({ lastPushAt: '2026-12-14T10:15:00.000Z' });
     const h = db.dump(`${EV}/history/000001`) as { kind: string; by: string; details: Record<string, string> };
     expect(h).toMatchObject({ kind: 'pushSent', by: 'system:notifyOperators', details: { recipients: '1', sent: '1' } });

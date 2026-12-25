@@ -171,6 +171,7 @@ async function notifyAnswer(inv: InvitationDoc, invitationKey: string, answer: I
     ruleKey: `calevent:${caleventKey}`,
     context: 'onInvitationWritten',
     push: {
+      source: 'event',
       type: 'calevent',
       tenantId,
       title: event.name ?? '',
@@ -227,6 +228,7 @@ export const onInvitationCreated = onDocumentCreated(
       // a guest without an app account answers through the signed links in the email
       emailWithoutAccount: true,
       push: {
+        source: 'invitation',
         type: 'calevent',
         tenantId,
         title: event.name ?? '',

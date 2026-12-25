@@ -1,7 +1,8 @@
 // apps/functions/src/vault/vault-notify.ts
 //
-// Vault notices (spec 1.196 §9.1 vaultNotify): push and email over the recipient's own channels
-// (calendar `notifyPersons`). Fixed copy only — never a vault name, an entry title or a secret.
+// Vault notices (spec 1.196 §9.1 vaultNotify): push and email (calendar `notifyPersons`). All of them are
+// security notices and cannot be switched off (spec 1.241). Fixed copy only — never a vault name, an entry
+// title or a secret.
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { VaultBackupKeyCollection } from '@okr/shared-models';
@@ -15,8 +16,8 @@ export const VAULT_URL = '/vault';
 export interface VaultNotice {
   title: string;
   body: string;
-  /** A security notice: mailed even when the person turned email off (R22); push stays their choice. */
-  security?: boolean;
+  /** Every vault notice is a security notice: push and email whatever the person chose (R22, spec 1.241). */
+  security: true;
 }
 
 export const NOTICE = {
@@ -46,7 +47,7 @@ export const NOTICE = {
     body: 'Eine beantragte Tresor-Wiederherstellung wurde zurückgezogen.',
   },
   // I4 (§6.4): the window opened — the outgoing holder confirms the successor, the successor waits for it.
-  // Security notices: access to the office's secrets changes hands (mailed even with email turned off).
+  // Security notices: access to the office's secrets changes hands.
   handoverOpened: {
     security: true,
     title: 'Tresor übergeben',
@@ -91,6 +92,7 @@ export const NOTICE = {
     body: 'Deine Bestätigung als Treuhänderin oder Treuhänder wurde nicht angenommen, weil die Angaben zur Person nicht übereinstimmten. Du kannst sie im Tresor noch einmal geben.',
   },
   handoverExpired: {
+    security: true,
     title: 'Tresor-Übergabe abgelaufen',
     body: 'Die Übergabe eines Tresors wurde nicht rechtzeitig bestätigt. Damit die neuen Verantwortlichen Zugang bekommen, braucht es eine Wiederherstellung durch die Treuhänder.',
   },
@@ -108,10 +110,10 @@ export async function sendVaultNotice(personKeys: string[], tenantId: string, no
     await notifyPersons({
       personKeys: keys,
       tenantId,
-      push: { type: 'vault', tenantId, title: notice.title, body: notice.body, url: VAULT_URL, channelId: ruleKey },
+      push: { source: 'security', type: 'vault', tenantId, title: notice.title, body: notice.body, url: VAULT_URL, channelId: ruleKey },
       email: () => ({ subject: notice.title, html }),
       ruleKey,
-      security: notice.security === true,
+      security: true,
       context,
     });
   } catch (err) {

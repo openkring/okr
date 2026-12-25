@@ -27,6 +27,7 @@ describe('missedPushPayload', () => {
   it('is a video-call-missed push on the call tag without a badge field', () => {
     const p = missedPushPayload({ tenantId: 'scs', callerName: 'Anna Alder', callId: 'abc' });
     expect(p).toEqual({
+      source: 'call',
       type: 'video-call-missed',
       tenantId: 'scs',
       title: 'Verpasster Video-Anruf von Anna Alder',

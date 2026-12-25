@@ -42,6 +42,7 @@ export function ringPushKind(callId: string): { priority: 'high'; tag: string } 
 /** The missed-call notice. `channelId` becomes the tag (same as the ring); no badge field. */
 export function missedPushPayload(input: { tenantId: string; callerName: string; callId: string }): PushPayload {
   return {
+    source: 'call',
     type: 'video-call-missed',
     tenantId: input.tenantId,
     title: `Verpasster Video-Anruf von ${input.callerName}`,
@@ -59,7 +60,7 @@ export function missedPushPayload(input: { tenantId: string; callerName: string;
 export async function sendRingPush(personKeys: string[], tenantId: string, callerName: string, callId: string): Promise<void> {
   if (personKeys.length === 0) return;
   try {
-    const entries = await collectTokens(personKeys, tenantId);
+    const entries = await collectTokens(personKeys, tenantId, 'call');
     if (entries.length === 0) return;
     const data = ringPushData({ tenantId, appName: await appNameFor(tenantId), callerName, callId });
     // The badge is the account's server ledger sum (unchanged by a call), left out while unknown.

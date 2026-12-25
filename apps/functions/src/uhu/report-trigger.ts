@@ -31,6 +31,7 @@ export async function handleUhuReportCreated(event: { params: { id: string }; da
   let targets: UhuModeratorTarget[] = [];
   await bestEffort(FN, 'push', async () => {
     const result = await pushToUhuModerators({
+      source: 'uhu',
       type: 'uhu',
       title: 'Neue Meldung bei «Nutzer helfen Nutzern»',
       body: `Es wurde ${what} gemeldet.`,

@@ -2,9 +2,10 @@
 //
 // Calendar notifications over the RECIPIENT'S chosen channels (spec 1.73 §2).
 //
-// `newsDelivery` holds 'email' and/or 'chat'. For calendar notifications 'chat' — labelled
-// «In-App-Benachrichtigung» — means an FCM push that opens the event; the workflow engine keeps
-// its bot DM for the same value, because a workflow message has no page to open.
+// The choice is made per source (spec 1.241, the push payload's `source`) and holds 'email' and/or
+// 'chat'. For calendar notifications 'chat' — labelled «In-App-Benachrichtigung» — means an FCM push
+// that opens the event; the workflow engine keeps its bot DM for the same value, because a workflow
+// message has no page to open.
 //
 // A person is not an account: only the account whose tenants[] holds the event's tenant counts.
 // No account there → nothing, the deep link would lead nowhere. The one exception is an
@@ -17,9 +18,9 @@
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { DeliveryChannel } from '@okr/shared-models';
-import { DateFormat, getTodayStr, toDeliveryChannels } from '@okr/shared-util-core';
+import { DateFormat, NotificationPrefs, getTodayStr, notificationChannels } from '@okr/shared-util-core';
 
-import { PushPayload, appNameFor, pushToPersons, selectUserDocs } from '../srv/push';
+import { PushPayload, PushSource, appNameFor, pushToPersons, selectUserDocs } from '../srv/push';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { MailAttachment, OutboxDoc, WorkflowOutboxCollection, attachmentPayload } from '../workflow/outbox';
 import { Brand } from './mail';
@@ -29,33 +30,39 @@ export type { MailAttachment };
 
 export interface ChannelChoice { push: boolean; email: boolean }
 
-export function pickChannels(raw: unknown): ChannelChoice {
-  const channels = toDeliveryChannels(raw);
+export function pickChannels(doc: NotificationPrefs, source: PushSource): ChannelChoice {
+  if (source === 'security') return { push: true, email: true };
+  const channels = notificationChannels(doc, source);
   return { push: channels.includes(DeliveryChannel.Chat), email: channels.includes(DeliveryChannel.Email) };
 }
 
-export interface AccountDoc { uid: string; tenants?: string[]; isArchived?: boolean; newsDelivery?: unknown }
+/** A raw `users` doc, so the notification fields sit at its top level. */
+export interface AccountDoc extends NotificationPrefs { uid: string; tenants?: string[]; isArchived?: boolean }
 
-export function accountChannels(accounts: AccountDoc[], tenantId: string): ChannelChoice | undefined {
-  const [account] = selectUserDocs(accounts, tenantId) as AccountDoc[];
-  return account ? pickChannels(account.newsDelivery) : undefined;
+/**
+ * Each account of the person in the tenant is judged by its own settings; a channel any of them wants
+ * is used (`pushToPersons` then drops the devices of the accounts that do not want it).
+ */
+export function accountChannels(accounts: AccountDoc[], tenantId: string, source: PushSource): ChannelChoice | undefined {
+  const choices = (selectUserDocs(accounts, tenantId) as AccountDoc[]).map((account) => pickChannels(account, source));
+  if (choices.length === 0) return undefined;
+  return { push: choices.some((c) => c.push), email: choices.some((c) => c.email) };
 }
 
 /**
  * The channels for one person. With an account in the tenant, the account's own choice. Without
  * one, email only — and only when the caller allows it (invitations, see the header).
  */
-export function recipientChannels(accounts: AccountDoc[], tenantId: string, emailWithoutAccount = false): ChannelChoice | undefined {
-  return accountChannels(accounts, tenantId) ?? (emailWithoutAccount ? { push: false, email: true } : undefined);
+export function recipientChannels(accounts: AccountDoc[], tenantId: string, source: PushSource, emailWithoutAccount = false): ChannelChoice | undefined {
+  return accountChannels(accounts, tenantId, source) ?? (emailWithoutAccount ? { push: false, email: true } : undefined);
 }
 
 /**
- * Security notices (spec 1.196: new vault keys, a recovery opened or closed) reach the person even when
- * they turned email off: email is forced on, push stays their own choice. Without an account in the
- * tenant there is still nobody to tell.
+ * Security notices (spec 1.196: new vault keys, a recovery opened or closed; spec 1.241) cannot be
+ * switched off: push and email, always. Without an account in the tenant there is still nobody to tell.
  */
 export function securityChannels(choice: ChannelChoice | undefined): ChannelChoice | undefined {
-  return choice ? { push: choice.push, email: true } : undefined;
+  return choice ? { push: true, email: true } : undefined;
 }
 
 export interface TenantLinks { appName: string; appUrl: string; brandColor: string; logoUrl: string }
@@ -109,7 +116,7 @@ export interface NotifyRequest {
   ruleKey: string;
   /** true: a person without an account in the tenant is still emailed (invitations only). */
   emailWithoutAccount?: boolean;
-  /** true: a security notice — email even when the person turned email off (`securityChannels`). */
+  /** true: a security notice — push and email whatever the person chose (`securityChannels`); `push.source` is then 'security'. */
   security?: boolean;
   context: string;
 }
@@ -124,7 +131,7 @@ export async function notifyPersons(req: NotifyRequest): Promise<{ pushed: numbe
   await Promise.all([...new Set(req.personKeys)].filter(Boolean).map(async (personKey) => {
     try {
       const snap = await db.collection('users').where('personKey', '==', personKey).get();
-      const chosen = recipientChannels(snap.docs.map((d) => ({ uid: d.id, ...d.data() })), req.tenantId, req.emailWithoutAccount);
+      const chosen = recipientChannels(snap.docs.map((d) => ({ uid: d.id, ...d.data() })), req.tenantId, req.push.source, req.emailWithoutAccount);
       const choice = req.security ? securityChannels(chosen) : chosen;
       if (!choice) return;
       if (choice.push) pushKeys.push(personKey);

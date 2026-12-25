@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { accountChannels, bannerLogoUrl, eventUrl, pickChannels, recipientChannels, securityChannels } from './deliver';
 
+const pick = (newsDelivery: unknown) => pickChannels({ newsDelivery }, 'event');
+
 describe('pickChannels', () => {
   it('reads the two electronic channels', () => {
-    expect(pickChannels(['email', 'chat'])).toEqual({ push: true, email: true });
-    expect(pickChannels(['email'])).toEqual({ push: false, email: true });
-    expect(pickChannels(['chat'])).toEqual({ push: true, email: false });
+    expect(pick(['email', 'chat'])).toEqual({ push: true, email: true });
+    expect(pick(['email'])).toEqual({ push: false, email: true });
+    expect(pick(['chat'])).toEqual({ push: true, email: false });
   });
-  it('ignores post', () => expect(pickChannels(['post'])).toEqual({ push: false, email: false }));
-  it('treats a missing value as the default (both)', () => expect(pickChannels(undefined)).toEqual({ push: true, email: true }));
-  it('maps the legacy number 4 (InAppNotification) to push', () => expect(pickChannels(4)).toEqual({ push: true, email: false }));
+  it('ignores post', () => expect(pick(['post'])).toEqual({ push: false, email: false }));
+  it('treats a missing value as the default (both)', () => expect(pick(undefined)).toEqual({ push: true, email: true }));
+  it('maps the legacy number 4 (InAppNotification) to push', () => expect(pick(4)).toEqual({ push: true, email: false }));
 });
 
 describe('accountChannels', () => {
@@ -18,35 +20,55 @@ describe('accountChannels', () => {
       { uid: 'k', tenants: ['kwa'], newsDelivery: ['email'] },
       { uid: 's', tenants: ['scs'], newsDelivery: ['chat'] },
     ];
-    expect(accountChannels(accounts, 'scs')).toEqual({ push: true, email: false });
+    expect(accountChannels(accounts, 'scs', 'event')).toEqual({ push: true, email: false });
   });
   it('is undefined without an account in the tenant', () => {
-    expect(accountChannels([{ uid: 'k', tenants: ['kwa'], newsDelivery: ['email'] }], 'scs')).toBeUndefined();
+    expect(accountChannels([{ uid: 'k', tenants: ['kwa'], newsDelivery: ['email'] }], 'scs', 'event')).toBeUndefined();
   });
   it('skips an archived account', () => {
-    expect(accountChannels([{ uid: 's', tenants: ['scs'], isArchived: true }], 'scs')).toBeUndefined();
+    expect(accountChannels([{ uid: 's', tenants: ['scs'], isArchived: true }], 'scs', 'event')).toBeUndefined();
   });
 });
 
 describe('recipientChannels', () => {
   const foreign = [{ uid: 'k', tenants: ['kwa'], newsDelivery: ['chat'] }];
   it('follows the account of the tenant when there is one', () => {
-    expect(recipientChannels([{ uid: 's', tenants: ['scs'], newsDelivery: ['chat'] }], 'scs', true)).toEqual({ push: true, email: false });
+    expect(recipientChannels([{ uid: 's', tenants: ['scs'], newsDelivery: ['chat'] }], 'scs', 'invitation', true)).toEqual({ push: true, email: false });
   });
   it('skips a person without an account by default', () => {
-    expect(recipientChannels(foreign, 'scs')).toBeUndefined();
-    expect(recipientChannels([], 'scs')).toBeUndefined();
+    expect(recipientChannels(foreign, 'scs', 'event')).toBeUndefined();
+    expect(recipientChannels([], 'scs', 'event')).toBeUndefined();
   });
   it('emails a person without an account when allowed', () => {
-    expect(recipientChannels(foreign, 'scs', true)).toEqual({ push: false, email: true });
-    expect(recipientChannels([], 'scs', true)).toEqual({ push: false, email: true });
+    expect(recipientChannels(foreign, 'scs', 'invitation', true)).toEqual({ push: false, email: true });
+    expect(recipientChannels([], 'scs', 'invitation', true)).toEqual({ push: false, email: true });
   });
 });
 
-describe('securityChannels (spec 1.196 R22)', () => {
-  it('forces email on for a person who turned it off, and keeps push as chosen', () => {
+describe('recipientChannels per source (1.241)', () => {
+  it('uses the source for push and email', () => {
+    const accounts = [{ uid: 'u', tenants: ['t'], notifications: { invitation: [], event: ['email'] } }];
+    expect(recipientChannels(accounts, 't', 'invitation')).toEqual({ push: false, email: false });
+    expect(recipientChannels(accounts, 't', 'event')).toEqual({ push: false, email: true });
+  });
+  it('judges each account of the tenant by its own settings', () => {
+    const accounts = [
+      { uid: 'a', tenants: ['t'], notifications: { event: [] } },
+      { uid: 'b', tenants: ['t'], notifications: { event: ['chat'] } },
+    ];
+    expect(recipientChannels(accounts, 't', 'event')).toEqual({ push: true, email: false });
+  });
+  it('no account, invitation: email as today', () => expect(recipientChannels([], 't', 'invitation', true)).toEqual({ push: false, email: true }));
+  it('security ignores the settings', () => {
+    const accounts = [{ uid: 'u', tenants: ['t'], newsDelivery: ['post'] }];
+    expect(recipientChannels(accounts, 't', 'security')).toEqual({ push: true, email: true });
+  });
+});
+
+describe('securityChannels (spec 1.196 R22, 1.241)', () => {
+  it('security gives push and email', () => {
+    expect(securityChannels({ push: false, email: false })).toEqual({ push: true, email: true });
     expect(securityChannels({ push: true, email: false })).toEqual({ push: true, email: true });
-    expect(securityChannels({ push: false, email: false })).toEqual({ push: false, email: true });
   });
   it('still tells nobody without an account in the tenant', () => {
     expect(securityChannels(undefined)).toBeUndefined();

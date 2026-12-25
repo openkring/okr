@@ -135,7 +135,7 @@ export async function sendMoveNotices(db: Firestore, n: MoveNotice): Promise<voi
 
     if (pushPerson) {
       const text = movePushText(n, recorderName);
-      await pushToPersons([pushPerson], { type: 'address', tenantId: n.recorder.tenantId, ...text, url: '/' }, 'sendMoveNotices');
+      await pushToPersons([pushPerson], { source: 'address', type: 'address', tenantId: n.recorder.tenantId, ...text, url: '/' }, 'sendMoveNotices');
     }
   } catch (err) {
     logger.error(`residence-notices: notices for ${n.parentKey} failed`, err);

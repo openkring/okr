@@ -68,6 +68,7 @@ export async function handleAcceptUhuRequest(request: CallableRequest<Record<str
     roomId, `UHU-Anfrage: ${current.title}\n${uhuRequestPath(key)}`, `uhu-accept-${key}`, adminToken,
   ));
   await bestEffort(FN, 'push', () => pushToPersons([current.requesterPersonKey], {
+    source: 'uhu',
     type: 'uhu',
     tenantId: requesterTenant,
     title: 'Anfrage angenommen',

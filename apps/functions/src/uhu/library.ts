@@ -74,6 +74,7 @@ export async function handleThankUhuEntry(request: CallableRequest<Record<string
 
   const authorTenant = await tenantOfPerson(entry.authorPersonKey);
   await bestEffort('thankUhuEntry', 'push', () => pushToPersons([entry.authorPersonKey], {
+    source: 'uhu',
     type: 'uhu',
     tenantId: authorTenant,
     title: 'Danke für deinen Beitrag',

@@ -60,6 +60,7 @@ export async function handleUhuRequestWritten(event: UhuRequestWrittenEvent): Pr
   switch (afterState) {
     case 'declined':
       await bestEffort(FN, 'push requester', async () => pushToPersons([request.requesterPersonKey], {
+        source: 'uhu',
         type: 'uhu',
         tenantId: await requesterTenantOf(request),
         title: 'Anfrage abgelehnt',
@@ -70,6 +71,7 @@ export async function handleUhuRequestWritten(event: UhuRequestWrittenEvent): Pr
       break;
     case 'expired':
       await bestEffort(FN, 'push requester', async () => pushToPersons([request.requesterPersonKey], {
+        source: 'uhu',
         type: 'uhu',
         tenantId: await requesterTenantOf(request),
         title: 'Anfrage abgelaufen',
@@ -80,6 +82,7 @@ export async function handleUhuRequestWritten(event: UhuRequestWrittenEvent): Pr
       break;
     case 'cancelled':
       await bestEffort(FN, 'push helper', async () => pushToPersons([request.helperPersonKey], {
+        source: 'uhu',
         type: 'uhu',
         tenantId: await helperTenantOf(request),
         title: 'Anfrage zurückgezogen',
@@ -93,7 +96,7 @@ export async function handleUhuRequestWritten(event: UhuRequestWrittenEvent): Pr
         logger.warn(`${FN}: actor of ${key} not resolved`, err);
         return 'unknown' as const;
       });
-      const base = { type: 'uhu', title: 'Hilfe erledigt', url: uhuRequestPath(key), channelId: `uhu-${key}` };
+      const base = { source: 'uhu' as const, type: 'uhu', title: 'Hilfe erledigt', url: uhuRequestPath(key), channelId: `uhu-${key}` };
       if (actor !== 'helper') {
         await bestEffort(FN, 'push helper', async () => pushToPersons([request.helperPersonKey], {
           ...base,

@@ -89,7 +89,7 @@ async function recordActivity(caleventKey: string, context: string): Promise<voi
  * Deliver one calendar-activity notification. Shared by both triggers.
  *
  * With no `email` builder (the document trigger), delivery stays push-only. With one (the
- * comment trigger), delivery follows each recipient's `newsDelivery` via `notifyPersons`.
+ * comment trigger), delivery follows each recipient's `event` setting via `notifyPersons`.
  */
 async function notifyAboutEvent(
   caleventKey: string,
@@ -128,7 +128,7 @@ async function notifyAboutEvent(
       tenantId,
       ruleKey: `calevent:${caleventKey}`,
       context,
-      push: { type: 'calevent', tenantId, title: event.name ?? '', body, url: caleventDeepLink(caleventKey), channelId: `calevent.${caleventKey}` },
+      push: { source: 'event', type: 'calevent', tenantId, title: event.name ?? '', body, url: caleventDeepLink(caleventKey), channelId: `calevent.${caleventKey}` },
       email: () => ({ subject: mail.subject, html }),
     });
     return;
@@ -137,6 +137,7 @@ async function notifyAboutEvent(
   await pushToPersons(
     personKeys,
     {
+      source: 'event',
       type: 'calevent',
       tenantId,
       title: event.name ?? '',
