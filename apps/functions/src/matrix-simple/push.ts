@@ -37,9 +37,10 @@ import {
 } from './shared';
 import { decideAdmission, type RoomFacts } from './room-admission';
 import { isChatOffForTenant } from './chat-feature';
-import { fcmTokenDocId, isOkrPusherAppId } from '@okr/shared-util-core';
+import { gatewayData, gatewaySourceOf, membershipBody, type GatewaySource } from './gateway-source.logic';
+import { fcmTokenDocId, isInAppOn, isOkrPusherAppId, type NotificationPrefs } from '@okr/shared-util-core';
 import { addChatBadge } from '../badge/ledger';
-import { readTargetBadges } from '../badge/device-sum';
+import { readTargetBadges, type BadgeTarget } from '../badge/device-sum';
 import {
   appNameFor, buildTokenMessage, collectTokens, platformOf, withAppName, type TokenEntry,
 } from '../srv/push';
@@ -595,6 +596,9 @@ interface MatrixPushPayload {
     event_id?: string;
     room_id?: string;
     type?: string;
+    /** Member events only; both fields are optional in the push gateway API. */
+    membership?: string;
+    user_is_target?: boolean;
     sender?: string;
     sender_display_name?: string;
     room_name?: string;
@@ -664,6 +668,37 @@ export async function chatBadgeWithin(
   }
 }
 
+async function readUserDoc(uid: string): Promise<NotificationPrefs | undefined> {
+  return (await getFirestore().collection('users').doc(uid).get()).data();
+}
+
+/**
+ * Whether the account wants this source in the app (spec 1.241 §8). A missing doc, a failed or a
+ * slow (2 s) read delivers: better one notification too many than one lost.
+ */
+export async function takesSourceWithin(
+  uid: string,
+  source: GatewaySource,
+  read: (uid: string) => Promise<NotificationPrefs | undefined> = readUserDoc,
+  timeoutMs = BADGE_LEDGER_TIMEOUT_MS,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      console.warn('matrixPushGateway: settings read timed out, delivering');
+      resolve(true);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([read(uid).then((user) => !user || isInAppOn(user, source)), timeout]);
+  } catch (err) {
+    console.warn('matrixPushGateway: settings read failed, delivering:', err);
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The token doc of this pusher's account; a failed read reads as missing (no badge, default channel). */
 async function tokenDocOf(uid: string, token: string): Promise<{ exists: boolean; platform?: unknown }> {
   try {
@@ -680,17 +715,18 @@ function withPlatform(platform: TokenEntry['platform']): Pick<TokenEntry, 'platf
 }
 
 /**
- * The device badge of an iOS token (design 2026-12-13 §3), within the ledger bound: a slow or
- * failed lookup returns the account's own sum, which is what the push carried before the portal.
+ * The badge of a token as the ledgers have it: the device sum on iOS (design 2026-12-13 §3), else
+ * the account's sum. Within the ledger bound: a slow or failed lookup returns `ownSum`, for a
+ * message the account's own sum, for a membership `undefined` (no badge, the icon stays).
  */
-export async function deviceBadgeWithin(
-  target: { token: string; uid: string; platform: 'ios' },
-  ownSum: number,
+export async function deviceBadgeWithin<T extends number | undefined>(
+  target: BadgeTarget,
+  ownSum: T,
   read: typeof readTargetBadges = readTargetBadges,
   timeoutMs = BADGE_LEDGER_TIMEOUT_MS,
-): Promise<number> {
+): Promise<number | T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<number>((resolve) => {
+  const timeout = new Promise<T>((resolve) => {
     timer = setTimeout(() => resolve(ownSum), timeoutMs);
   });
   try {
@@ -789,10 +825,27 @@ export const matrixPushGateway = onRequest(
         return;
       }
 
+      // Spec 1.241 §8: being added to a group is not a message, and what others do in the member
+      // list is no news at all.
+      const contentMembership = notification.content?.['membership'];
+      const source = gatewaySourceOf({
+        type: notification.type, membership: notification.membership, contentMembership, userIsTarget: notification.user_is_target,
+      });
+      if (notification.type === 'm.room.member') {
+        console.log(`matrixPushGateway: member event membership=${notification.membership} target=${notification.user_is_target} contentMembership=${contentMembership} source=${source ?? 'none'}`);
+      }
+      if (!source) {
+        res.status(200).json({ rejected: [] });
+        return;
+      }
+
       const senderName = notification.sender_display_name ?? notification.sender ?? 'Unbekannt';
       const roomName   = notification.room_name ?? notification.room_alias ?? '';
       // Cap the body so a malformed/abusive payload can't push an oversized notification.
-      const msgBody    = ((notification.content?.['body'] as string | undefined) ?? 'Neue Nachricht').substring(0, 500);
+      // A membership names the room only by its real name; an alias (`#group_…`) means nothing to a member.
+      const msgBody    = (source === 'membership'
+        ? membershipBody(notification.room_name ?? '')
+        : (notification.content?.['body'] as string | undefined) ?? 'Neue Nachricht').substring(0, 500);
       const roomId     = notification.room_id ?? '';
 
       const rejectedTokens: string[] = [];
@@ -841,6 +894,17 @@ export const matrixPushGateway = onRequest(
       let skippedForeign = 0;
       let skippedMuted = 0;
       let skippedChatOff = 0;
+      let skippedSource = 0;
+      // The settings, read at most once per distinct account and notification.
+      const choices = new Map<string, Promise<boolean>>();
+      const takesSource = (uid: string): Promise<boolean> => {
+        let choice = choices.get(uid);
+        if (!choice) {
+          choice = takesSourceWithin(uid, source);
+          choices.set(uid, choice);
+        }
+        return choice;
+      };
 
       for (const device of notification.devices) {
         const token = device.pushkey;
@@ -877,28 +941,42 @@ export const matrixPushGateway = onRequest(
           }
         }
 
+        // The ACCOUNT behind this pusher (`data.uid`), not the Matrix account — one Matrix account
+        // serves every tenant app of a person, each app has its own uid, settings and ledger.
+        const uid = ledgerTargetOf(device);
+        // The member switched this source off (spec 1.241 §8): no push and no count. Never
+        // `rejected`. An older pusher without uid is delivered as before.
+        if (uid && !(await takesSource(uid))) {
+          skippedSource++;
+          continue;
+        }
+
         try {
-          // The badge (spec 1.127 §3.7 B1): this message counted once in the ledger of the
-          // ACCOUNT behind this pusher (`data.uid`), not of the Matrix account — one Matrix
-          // account serves every tenant app of a person, each app has its own uid and ledger.
+          // The badge (spec 1.127 §3.7 B1): this message counted once in the account's ledger.
           // An older pusher without uid gets no ledger write and no badge (never a guess).
-          const uid = ledgerTargetOf(device);
           // Only when the pushkey is a token of that very account (a forged uid counts nothing).
           // The token doc is read first (a forged uid must count nothing), then the ledger write
           // is bounded to 2 s: a slow ledger costs the badge, never the push.
           const plan = chatLedgerPlan(uid, uid ? await tokenDocOf(uid, token) : { exists: false });
-          const ownBadge = uid && plan.countBadge ? await chatBadgeWithin(uid, notification.event_id) : undefined;
-          // iOS: the device sum over every account holding this token (the portal, design
-          // 2026-12-13 §3), bounded like the ledger write; a slow lookup keeps the account's sum.
-          const badge = uid && ownBadge !== undefined && plan.platform === 'ios'
-            ? await deviceBadgeWithin({ token, uid, platform: 'ios' }, ownBadge)
-            : ownBadge;
+          let badge: number | undefined;
+          if (uid && plan.countBadge && source === 'membership') {
+            // Nothing unread: the ledger stays, the push carries the sum it already has.
+            badge = await deviceBadgeWithin({ token, uid, ...withPlatform(plan.platform) }, undefined);
+          } else if (uid && plan.countBadge) {
+            const ownBadge = await chatBadgeWithin(uid, notification.event_id);
+            // iOS: the device sum over every account holding this token (the portal, design
+            // 2026-12-13 §3), bounded like the ledger write; a slow lookup keeps the account's sum.
+            badge = ownBadge !== undefined && plan.platform === 'ios'
+              ? await deviceBadgeWithin({ token, uid, platform: 'ios' }, ownBadge)
+              : ownBadge;
+          }
           const entry: TokenEntry = {
             token, uid: plan.countBadge && uid ? uid : '', docId: fcmTokenDocId(token),
             ...withPlatform(plan.platform),
           };
           const tenantName = await appNameOf(pusherTenant);
-          const data: Record<string, string> = {
+          const data = gatewayData(source, {
+            // Also for a membership: the workers and the tap handler treat it like a chat push.
             type: 'chat',
             // The pusher's own tenant: the tenant of the app that registered this FCM token
             // (registerMatrixPusher validates the client's value against the account). Pushers of
@@ -913,11 +991,7 @@ export const matrixPushGateway = onRequest(
             roomId,
             // Spec 1.127 2.3: open the room, not just the app.
             ...(chatUrl ? { url: chatUrl } : {}),
-            // One new chat message for the web device ledger (spec 1.93). Never Synapse's
-            // `counts.unread`: it spans every tenant's rooms and the badge's other parts are unknown.
-            badgeAdd: 'chat',
-            badgeId: notification.event_id,
-          };
+          }, notification.event_id);
           // A visible alert, intentionally NO 'content-available': combining a user-facing
           // `alert` with the background flag is undefined per Apple and on some iOS versions
           // delivers the push twice (OS banner + background wake) — the "notified twice" complaint.
@@ -938,7 +1012,7 @@ export const matrixPushGateway = onRequest(
         }
       }
 
-      console.log(`matrixPushGateway: room=${roomId} rejected=${rejectedTokens.length} skippedForeign=${skippedForeign} skippedMuted=${skippedMuted} skippedChatOff=${skippedChatOff}`);
+      console.log(`matrixPushGateway: room=${roomId} rejected=${rejectedTokens.length} skippedForeign=${skippedForeign} skippedMuted=${skippedMuted} skippedChatOff=${skippedChatOff} skippedSource=${skippedSource}`);
       res.status(200).json({ rejected: rejectedTokens });
     } catch (err) {
       console.error('matrixPushGateway: Unexpected error:', err);
