@@ -44,8 +44,9 @@ function isPlainObject(value: unknown): boolean {
  *                that write changed. Judged by `current` instead, the event of the bridge's own copy
  *                would take a choice made meanwhile for an old app's change and undo it. A value that
  *                differs between `after` and `current` was written later and is left alone, its own
- *                event takes care of it. A value set back meanwhile to exactly what it was in `after`
- *                looks untouched, so a late or repeated event can still move it.
+ *                event takes care of it; of `chat` only the email part is compared. A value set back
+ *                meanwhile to exactly what it was in `after` looks untouched, so a late or repeated
+ *                event can still move it.
  */
 export function bridgeNotifications(before: NotificationPrefs, current: NotificationPrefs, after: NotificationPrefs = current): BridgePatch | undefined {
   // without the map the reader falls back to the old fields, there is nothing to keep in step
