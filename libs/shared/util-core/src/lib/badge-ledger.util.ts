@@ -78,6 +78,25 @@ export function badgeCountOf(count: number, user: NotificationPrefs | undefined,
   return !user || isInAppOn(user, source) ? count : 0;
 }
 
+/** One part of the badge as the open app knows it. */
+export interface BadgePart {
+  count: number;
+  /** true once `count` is the real count, not a 0 that only means «not loaded yet» */
+  isReady: boolean;
+}
+
+/**
+ * The count of a source and whether it can be trusted, decided together so that both always look at
+ * the same source. A source that is off is a true 0, whatever has loaded. This also holds for a user
+ * document from the cache: while its source is still «off» there, the part counts as 0 until the
+ * live document arrives.
+ */
+export function badgePartOf(
+  count: number, isLoaded: boolean, user: NotificationPrefs | undefined, source: NotificationSource,
+): BadgePart {
+  return { count: badgeCountOf(count, user, source), isReady: isLoaded || (!!user && !isInAppOn(user, source)) };
+}
+
 /** A count from a push field: a non-negative integer, or undefined when absent or garbage. */
 function parseCount(raw: string | undefined): number | undefined {
   if (raw === undefined || raw === '') return undefined;

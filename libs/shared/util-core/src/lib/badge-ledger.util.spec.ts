@@ -4,6 +4,7 @@ import {
   applyBadgePush,
   BADGE_LEDGER_SEEN_MAX,
   badgeCountOf,
+  badgePartOf,
   BadgeLedger,
   badgeLedgerFromPage,
   badgeLedgerTotal,
@@ -109,5 +110,28 @@ describe('badgeCountOf', () => {
   it('keeps the real count without settings and without a user', () => {
     expect(badgeCountOf(3, {}, 'task')).toBe(3);
     expect(badgeCountOf(3, undefined, 'task')).toBe(3);
+  });
+});
+
+describe('badgePartOf', () => {
+  const off = { notifications: { task: [] } };
+  const on = { notifications: { task: ['chat'] } };
+
+  it('is a ready 0 for a source that is off, loaded or not', () => {
+    expect(badgePartOf(3, true, off, 'task')).toEqual({ count: 0, isReady: true });
+    expect(badgePartOf(0, false, off, 'task')).toEqual({ count: 0, isReady: true });
+  });
+
+  it('is the real count for a source that is on, ready only once loaded', () => {
+    expect(badgePartOf(3, true, on, 'task')).toEqual({ count: 3, isReady: true });
+    expect(badgePartOf(0, false, on, 'task')).toEqual({ count: 0, isReady: false });
+  });
+
+  it('looks at its own source only', () => {
+    expect(badgePartOf(3, false, off, 'invitation')).toEqual({ count: 3, isReady: false });
+  });
+
+  it('follows the data without a user', () => {
+    expect(badgePartOf(3, false, undefined, 'task')).toEqual({ count: 3, isReady: false });
   });
 });

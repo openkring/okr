@@ -335,9 +335,9 @@ export class MatrixInitializationService {
       return parts.chat + parts.tasks + parts.invitations;
     });
     // Which parts are the real count. Chat: off (tenant or member), blocked (or signed out) is a
-    // true 0; pending is not known yet; an open chat only after a live /sync — PREPARED also fires for the IndexedDB
-    // cache replay, whose unread counts predate what was read on another device meanwhile (see
-    // closeReadNotifications).
+    // true 0; pending is not known yet; an open chat only after a live /sync — PREPARED also fires
+    // for the IndexedDB cache replay, whose unread counts predate what was read on another device
+    // meanwhile (see closeReadNotifications).
     const partsReady = computed<BadgePartsReady>(() => ({
       chat: chatBadgePartReady(this.chatGate(), this.matrixChatStore.syncState(), isChatInAppOn()),
       tasks: this.appStore.openTaskCountLoaded(),
