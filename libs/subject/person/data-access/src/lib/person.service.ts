@@ -216,7 +216,7 @@ export class PersonService {
     if (!value) {
       const previous = maskSensitiveValue(channel, current[channel]);
       const key = await this.firestoreService.deleteObject(AddressCollection, current.okey, undefined, this.i18n.sensitive_error());
-      void this.activityService.log('address', 'delete', currentUser,
+      if (key) void this.activityService.log('address', 'delete', currentUser,
         `${current.okey}: ${channel} cleared for ${parentKey}${previous ? ` (was ${previous})` : ''}`);
       return !!key;
     }

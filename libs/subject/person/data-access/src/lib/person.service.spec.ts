@@ -26,6 +26,7 @@ const [A, B] = ['7569217076985', '7561234567897'];
 const firestore = {
   getDataOnce: vi.fn(), getDataFromServerStrict: vi.fn(), createModel: vi.fn(), updateModel: vi.fn(), deleteObject: vi.fn(),
 };
+const activity = { log: vi.fn(async (..._args: unknown[]) => undefined) };
 const alert = { showToast: vi.fn(async () => undefined) };
 const i18nService = {
   translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])),
@@ -35,7 +36,7 @@ function makeService(): PersonService {
   vi.mocked(inject).mockImplementation(((token: unknown) => {
     if (token === ENV) return { tenantId: 'scs', firebase: {} };
     if (token === FirestoreService) return firestore;
-    if (token === ActivityService) return { log: vi.fn(async () => undefined) };
+    if (token === ActivityService) return activity;
     if (token === AlertService) return alert;
     if (token === I18nService) return i18nService;
     throw new Error('unexpected inject');
@@ -72,6 +73,17 @@ describe('PersonService.saveSensitiveChannel', () => {
     await expect(service.saveSensitiveChannel('p1', 'ssn', A)).resolves.toBe(true);
     await expect(service.saveSensitiveChannel('p1', 'ssn', '')).resolves.toBe(true);
     for (const write of [firestore.createModel, firestore.updateModel, firestore.deleteObject]) expect(write).not.toHaveBeenCalled();
+  });
+
+  it('logs an erased value only when it was really deleted', async () => {
+    activity.log.mockClear();
+    const service = makeService();
+    firestore.getDataFromServerStrict.mockResolvedValue(stored(A));
+    firestore.deleteObject.mockResolvedValueOnce(undefined).mockResolvedValueOnce('a1');
+    await expect(service.saveSensitiveChannel('p1', 'ssn', '')).resolves.toBe(false);
+    expect(activity.log).not.toHaveBeenCalled();
+    await expect(service.saveSensitiveChannel('p1', 'ssn', '')).resolves.toBe(true);
+    expect(activity.log.mock.calls.map((c) => c.slice(0, 2))).toEqual([['address', 'delete']]);
   });
 
   it('answers false when a write failed', async () => {
