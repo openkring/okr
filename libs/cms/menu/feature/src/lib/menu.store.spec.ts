@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MenuController, ModalController, PopoverController } from '@ionic/angular';
 import { Router } from '@angular/router';
 import { EMPTY, of } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
-import { MenuItemModel } from '@okr/shared-models';
+import { MenuItemModel, NotificationSource } from '@okr/shared-models';
 import { AppStore, SelectedBooks } from '@okr/shared-feature';
+import { isInAppOn, NotificationPrefs } from '@okr/shared-util-core';
 import { mockCollection, mockError } from '@okr/shared-feature/testing';
 import { I18nService } from '@okr/shared-i18n';
 import { AlertService, AppNavigationService, VersionCheckService } from '@okr/shared-util-angular';
@@ -29,8 +30,10 @@ function chatStatusMock(blocked = false) {
 }
 
 function appStoreMock(currentUser: unknown = undefined) {
+  const user = signal(currentUser);
   return {
-    currentUser: signal(currentUser),
+    currentUser: user,
+    isInAppOn: (source: NotificationSource) => !user() || isInAppOn(user() as NotificationPrefs, source),
     tenantId: signal(tenantId),
     appConfig: signal({ defaultAccountingTenantId: undefined }),
     loginEmail: signal(undefined),
@@ -123,6 +126,22 @@ describe('MenuStore', () => {
       const matrix = { unmutedUnreadCount$: () => { throw new Error('chat service must not be touched while blocked'); } };
       const s = makeStore(undefined, undefined, undefined, { blocked: true, currentUser: user, matrix });
       s.setMenuName('dashboard');
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(s.chatUnreadResource.value()).toBe(0);
+    });
+
+    it('yields 0 without touching the chat service while the member has chat off, and counts again once it is on', async () => {
+      const unmutedUnreadCount$ = vi.fn(() => of(5));
+      const s = makeStore(undefined, undefined, undefined, { currentUser: { ...user, notifications: { chat: [] } }, matrix: { unmutedUnreadCount$ } });
+      const currentUser = TestBed.inject(AppStore).currentUser as unknown as WritableSignal<unknown>;
+      s.setMenuName('dashboard');
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(s.chatUnreadResource.value()).toBe(0);
+      expect(unmutedUnreadCount$).not.toHaveBeenCalled();
+      currentUser.set({ ...user, notifications: { chat: ['chat'] } });
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(s.chatUnreadResource.value()).toBe(5);
+      currentUser.set({ ...user, notifications: { chat: ['email'] } });
       await TestBed.inject(ApplicationRef).whenStable();
       expect(s.chatUnreadResource.value()).toBe(0);
     });

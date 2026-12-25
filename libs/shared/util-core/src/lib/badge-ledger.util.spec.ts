@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyBadgePush,
   BADGE_LEDGER_SEEN_MAX,
+  badgeCountOf,
   BadgeLedger,
   badgeLedgerFromPage,
   badgeLedgerTotal,
@@ -92,5 +93,21 @@ describe('applyBadgePush', () => {
   it('treats garbage counts as absent and clamps negatives', () => {
     expect(applyBadgePush(pageLedger(), { badgeTasks: 'abc' }, NOW).ledger).toBeUndefined();
     expect(applyBadgePush(pageLedger(), { badgeTasks: '-3' }, NOW).ledger?.tasks).toBe(0);
+  });
+});
+
+describe('badgeCountOf', () => {
+  it('counts nothing for a source that is off, whatever the other sources say', () => {
+    expect(badgeCountOf(3, { notifications: { task: [] } }, 'task')).toBe(0);
+    expect(badgeCountOf(3, { notifications: { task: [] } }, 'invitation')).toBe(3);
+  });
+
+  it('counts nothing for a source that comes by email only', () => {
+    expect(badgeCountOf(3, { notifications: { invitation: ['email'] } }, 'invitation')).toBe(0);
+  });
+
+  it('keeps the real count without settings and without a user', () => {
+    expect(badgeCountOf(3, {}, 'task')).toBe(3);
+    expect(badgeCountOf(3, undefined, 'task')).toBe(3);
   });
 });

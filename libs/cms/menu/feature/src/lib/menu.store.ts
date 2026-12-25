@@ -141,8 +141,10 @@ export const _MenuStore = signalStore(
         // «Alle stummschalten» is per tenant app (spec 1.109 §9).
         tenantId: store.appStore.tenantId(),
         // 1.107: while chat is blocked for this person the badge is 0 and the (lazy) chat
-        // service is never touched — no chunk load, no Matrix connection.
-        blocked: store.chatStatus.isEffectivelyBlocked(store.appStore.currentUser()?.personKey),
+        // service is never touched — no chunk load, no Matrix connection. The same while the
+        // member has chat switched off in-app (1.241 §9).
+        blocked: store.chatStatus.isEffectivelyBlocked(store.appStore.currentUser()?.personKey)
+          || !store.appStore.isInAppOn('chat'),
       })),
       stream: ({ params }): Observable<number> => {
         const { name, personKey, tenantId, blocked } = params;

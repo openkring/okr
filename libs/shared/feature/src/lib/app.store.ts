@@ -12,8 +12,8 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped, wasStartupLookupAborted } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
-import { AddressDirectoryCollection, AddressDirectoryModel, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
-import { appLinkOrigins, auditActivity, type AuditActivity, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
+import { AddressDirectoryCollection, AddressDirectoryModel, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, NotificationSource, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
+import { appLinkOrigins, auditActivity, type AuditActivity, badgeCountOf, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, isInAppOn, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
 import { AlertService, AppNavigationService, armStartupStallCheck, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
 import { appConfigFrom } from './app-config.util';
@@ -391,11 +391,16 @@ export const AppStore = signalStore(
       allResources: computed(() => state.resourcesResource.value() ?? []),
       allTags: computed(() => state.tagsResource.value() ?? []),
       allCategories: computed(() => state.categoriesResource.value() ?? []),
-      /** Number of open tasks assigned to the signed-in user — the task half of every badge. */
+      /**
+       * Number of open tasks assigned to the signed-in user — the task half of every badge, so 0
+       * while the member has tasks switched off in-app (spec 1.241 §9). Lists and cards use their
+       * own queries and keep showing the tasks.
+       */
       openTaskCount: computed(() => {
         // the dashboard cards need 'registered'; the badge must not count what they hide
-        if (!hasRole('registered', state.currentUserResource.value())) return 0;
-        return (state.openTasksResource.value()?.items ?? []).length;
+        const currentUser = state.currentUserResource.value();
+        if (!hasRole('registered', currentUser)) return 0;
+        return badgeCountOf((state.openTasksResource.value()?.items ?? []).length, currentUser, 'task');
       }),
       /**
        * Number of invitations the signed-in person can still answer — the invitation half of every
@@ -403,24 +408,27 @@ export const AppStore = signalStore(
        * invitation push gate). While the events load, the last resolved map is held
        * (openInvitationEvents); an invitation WITH a caleventKey that is not in it counts 0 until
        * its event is known: the badge may briefly show too few, never a transient too-high number.
+       * 0 while the member has invitations switched off in-app, like openTaskCount.
        */
       openInvitationCount: computed(() => {
         const currentUser = state.currentUserResource.value();
         if (!hasRole('registered', currentUser)) return 0;
         const personKey = currentUser?.personKey;
         if (!personKey) return 0;
-        return countableInvitationsOf(state.openInvitationsResource.value()?.items ?? [], personKey, state.openInvitationEvents()).length;
+        const count = countableInvitationsOf(state.openInvitationsResource.value()?.items ?? [], personKey, state.openInvitationEvents()).length;
+        return badgeCountOf(count, currentUser, 'invitation');
       }),
       /**
        * True once openTaskCount is the real count, not a 0 that only means «not loaded yet»
        * (spec 1.127 N1: the server ledger and the native badge take a part only once loaded).
-       * Explicit status, not `value !== undefined`. Without role 'registered' the count is 0 by
-       * design, so it counts as loaded. A failed listener (FirestoreService settles it on an empty
-       * result) and a from-cache-only snapshot (offline cold start) are NOT loaded
-       * (isBadgeSourceLoaded): never write a maybe-too-low part.
+       * Explicit status, not `value !== undefined`. Without role 'registered', or with the source
+       * switched off in-app, the count is 0 by design, so it counts as loaded. A failed listener
+       * (FirestoreService settles it on an empty result) and a from-cache-only snapshot (offline
+       * cold start) are NOT loaded (isBadgeSourceLoaded): never write a maybe-too-low part.
        */
       openTaskCountLoaded: computed(() => {
-        if (!hasRole('registered', state.currentUserResource.value())) return true;
+        const currentUser = state.currentUserResource.value();
+        if (!currentUser || !hasRole('registered', currentUser) || !isInAppOn(currentUser, 'task')) return true;
         return isBadgeSourceLoaded(state.openTasksResource.status(), state.openTasksResource.value());
       }),
       /**
@@ -430,7 +438,7 @@ export const AppStore = signalStore(
        */
       openInvitationCountLoaded: computed(() => {
         const currentUser = state.currentUserResource.value();
-        if (!hasRole('registered', currentUser) || !currentUser?.personKey) return true;
+        if (!hasRole('registered', currentUser) || !currentUser?.personKey || !isInAppOn(currentUser, 'invitation')) return true;
         return isBadgeSourceLoaded(state.openInvitationsResource.status(), state.openInvitationsResource.value())
           && isLoadedStatus(state.openInvitationEventsResource.status());
       }),
@@ -594,6 +602,16 @@ export const AppStore = signalStore(
 
   withMethods((store) => {
     return {
+      /**
+       * Whether the signed-in member wants signals of this source in the app: its push and its part
+       * of the badge (spec 1.241). True without a user, so that nothing is switched off while the
+       * user document loads.
+       */
+      isInAppOn(source: NotificationSource): boolean {
+        const currentUser = store.currentUser();
+        return !currentUser || isInAppOn(currentUser, source);
+      },
+
       getPerson(key: string): PersonModel | undefined {
         if (!key) return undefined;
         return store.personsMap().get(key);

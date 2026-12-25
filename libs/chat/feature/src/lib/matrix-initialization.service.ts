@@ -293,7 +293,8 @@ export class MatrixInitializationService {
    * Keep the app-icon badge and the server badge ledger in sync with the total notification
    * count while the app is open (the service worker / the push gateway handle the closed app).
    *
-   * The total is chat unread + open assigned tasks + unanswered invitations, matching the main-menu
+   * The total is chat unread + open assigned tasks + unanswered invitations, each 0 while the member
+   * has that source switched off in-app (1.241 §9), matching the main-menu
    * badge (MenuStore.notificationCount) exactly. setAppBadge / Badge.set write an ABSOLUTE value, so
    * a writer that knows only its own part silently destroys the others: this used to publish the
    * chat count alone, which meant opening the PWA cleared a task-driven badge while the tasks were
@@ -321,8 +322,11 @@ export class MatrixInitializationService {
   private startBadgeSync(): void {
     const isNative = Capacitor.isNativePlatform();
 
+    // Only the badge follows the member's switch (1.241 §9): Matrix stays connected, so the chat page
+    // keeps its unread marks and the real count is back at once when chat is switched on again.
+    const isChatInAppOn = computed(() => this.appStore.isInAppOn('chat'));
     const badgeParts = computed<BadgeParts>(() => ({
-      chat: this.chatGate() === 'open' ? this.matrixChatStore.totalUnreadCount() : 0,
+      chat: isChatInAppOn() && this.chatGate() === 'open' ? this.matrixChatStore.totalUnreadCount() : 0,
       tasks: this.appStore.openTaskCount(),
       invitations: this.appStore.openInvitationCount(),
     }), { equal: sameBadgeParts });
@@ -330,12 +334,12 @@ export class MatrixInitializationService {
       const parts = badgeParts();
       return parts.chat + parts.tasks + parts.invitations;
     });
-    // Which parts are the real count. Chat: off, blocked (or signed out) is a true 0; pending is
-    // not known yet; an open chat only after a live /sync — PREPARED also fires for the IndexedDB
+    // Which parts are the real count. Chat: off (tenant or member), blocked (or signed out) is a
+    // true 0; pending is not known yet; an open chat only after a live /sync — PREPARED also fires for the IndexedDB
     // cache replay, whose unread counts predate what was read on another device meanwhile (see
     // closeReadNotifications).
     const partsReady = computed<BadgePartsReady>(() => ({
-      chat: chatBadgePartReady(this.chatGate(), this.matrixChatStore.syncState()),
+      chat: chatBadgePartReady(this.chatGate(), this.matrixChatStore.syncState(), isChatInAppOn()),
       tasks: this.appStore.openTaskCountLoaded(),
       invitations: this.appStore.openInvitationCountLoaded(),
     }), { equal: (a, b) => a.chat === b.chat && a.tasks === b.tasks && a.invitations === b.invitations });

@@ -37,9 +37,11 @@ export function chatGateOf(input: ChatGateInput): ChatGate {
 /**
  * Whether the chat part of the badge is the real count. An open chat only after a live /sync
  * (PREPARED also fires for the IndexedDB cache replay); a pending gate never; every other gate
- * is a true 0.
+ * is a true 0. So is chat that the member switched off in-app (spec 1.241 §9), whatever the gate:
+ * chat itself keeps running then, only the badge does not count it.
  */
-export function chatBadgePartReady(gate: ChatGate, syncState: string | null | undefined): boolean {
+export function chatBadgePartReady(gate: ChatGate, syncState: string | null | undefined, isInAppOn: boolean): boolean {
+  if (!isInAppOn) return true;
   if (gate === 'pending') return false;
   if (gate === 'open') return syncState === 'SYNCING';
   return true;

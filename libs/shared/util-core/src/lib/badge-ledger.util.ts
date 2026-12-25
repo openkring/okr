@@ -10,6 +10,10 @@
  * carries a plain-JS twin of {@link applyBadgePush}. Change both together.
  */
 
+import type { NotificationSource } from '@okr/shared-models';
+
+import { isInAppOn, type NotificationPrefs } from './notification-settings.util';
+
 /** IndexedDB location shared by the page and the push service worker (same origin). */
 export const BADGE_LEDGER_DB = 'okr-badge';
 export const BADGE_LEDGER_STORE = 'ledger';
@@ -62,6 +66,16 @@ export function emptyBadgeLedger(now = 0): BadgeLedger {
 
 export function badgeLedgerTotal(ledger: BadgeLedger): number {
   return ledger.chat + ledger.tasks + ledger.invitations;
+}
+
+/**
+ * What `count` open items of a source add to the badge: nothing while the member has the source
+ * switched off in-app (spec 1.241 §9). The server's `badgePartFor` follows the same rule; if the
+ * two differed, the open app and the server would keep overwriting each other. Without a user the
+ * count stays as it is.
+ */
+export function badgeCountOf(count: number, user: NotificationPrefs | undefined, source: NotificationSource): number {
+  return !user || isInAppOn(user, source) ? count : 0;
 }
 
 /** A count from a push field: a non-negative integer, or undefined when absent or garbage. */
