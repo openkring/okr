@@ -126,7 +126,19 @@ describe('UserRolesSaver', () => {
 
     it('takes an invoice that had to be repaired out of the baseline, so that it is written', async () => {
       const stored = user({}, { notifications: { ...defaultNotifications(), invoice: [] } });
-      await saver.editorSave(stored)(user({}));
+      await saver.editorSave(stored)(user({}, { notifications: { ...defaultNotifications(), event: [] } }));
+      expect(saveNotifications.mock.calls[0][1]).not.toHaveProperty('invoice');
+    });
+
+    it('leaves a repaired invoice alone while only other fields change, and still writes it with a later change', async () => {
+      const stored = user({}, { notifications: { ...defaultNotifications(), invoice: [] } });
+      const save = saver.editorSave(stored);
+      const onStored = vi.fn();
+      expect(await save(user({}, { notes: 'new' }), undefined, onStored)).toBe(true);
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(saveNotifications).not.toHaveBeenCalled();
+      expect(onStored.mock.lastCall?.[0]).toMatchObject({ notes: 'new', notifications: { invoice: [] } });
+      await save(user({}, { notifications: { ...defaultNotifications(), event: [] } }));
       expect(saveNotifications.mock.calls[0][1]).not.toHaveProperty('invoice');
     });
 
@@ -140,7 +152,7 @@ describe('UserRolesSaver', () => {
       expect(onStored.mock.lastCall?.[0]).toMatchObject({ notes: 'new', notifications: defaultNotifications() });
       expect(await save(edited, person)).toBe(true);
       expect(saveNotifications.mock.calls[1].slice(0, 3)).toEqual(saveNotifications.mock.calls[0].slice(0, 3));
-      expect(await save(edited, person)).toBe(true);
+      expect(await save(user({}, { notifications: { ...edited.notifications, news: [] } }), person)).toBe(true);
       expect(saveNotifications.mock.calls[2][1].event).toEqual([]);
     });
 

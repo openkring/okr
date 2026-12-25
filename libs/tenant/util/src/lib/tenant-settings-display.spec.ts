@@ -44,6 +44,11 @@ describe('settingsDisplayValue', () => {
     const ctx = { ...CTX, notificationSources: ['news'] as const };
     expect(settingsDisplayValue('notifications', { ...defaultNotifications(), invitation: [] }, ctx)).toBe('t:notifications_standard');
   });
+  it('names chat in an app without it while invoices come in-app, as the form does', () => {
+    const ctx = { ...CTX, notificationSources: ['invoice', 'news'] as const };
+    expect(settingsDisplayValue('notifications', { ...defaultNotifications(), chat: [] }, ctx))
+      .toBe('t:notifications_source_chat: t:notifications_off');
+  });
   it('names countries, pages and places, and keeps an unknown key as it is', () => {
     expect(settingsDisplayValue('opCountryCode', 'CH', CTX)).toBe('Schweiz');
     expect(settingsDisplayValue('opCountryCode', 'Schweiz', CTX)).toBe('Schweiz');

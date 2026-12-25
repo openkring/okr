@@ -506,7 +506,7 @@ export const AppStore = signalStore(
     // and two copies drifting apart is the bug class this signal was introduced to fix.
     //
     // Why a status check and not a value check: `appConfig()` is NEVER nullish (it always
-    // returns `Object.assign(new AppConfig(tenantId), loaded ?? {})`), and an absent
+    // returns a complete config, see `appConfigFrom` in app-config.util.ts), and an absent
     // `enabledFeatures` reads as `undefined` both while loading AND on a legacy doc that
     // genuinely has no such field — where `undefined` means "every non-internal block"
     // (D-BB-10). Only the resource's own status separates the two. Consumers:

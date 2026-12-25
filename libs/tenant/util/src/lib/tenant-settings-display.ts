@@ -1,5 +1,5 @@
 import { AvailableLanguages, defaultNotifications, FOOTPRINT_PAGE_TYPE, type NotificationSettings, type NotificationSource, type PageModel } from '@okr/shared-models';
-import { forkKeyFor, notificationDiff } from '@okr/shared-util-core';
+import { forkKeyFor, notificationDiff, withChatForInvoice } from '@okr/shared-util-core';
 
 import { SETTINGS_GROUPS, type SettingsGroupId, type TenantSettings } from './tenant-settings';
 import { SETTINGS_GROUP_IDS, settingsAudienceKey, settingsFieldKey, settingsGroupKey, settingsLocaleKey } from './tenant-settings-i18n';
@@ -53,8 +53,10 @@ function nameOr(key: string, name: (key: string) => string): string {
 
 /** «Standard», or only the sources that differ from it: «Einladungen: aus; News: E-Mail, In-App». */
 function notificationsText(settings: NotificationSettings, ctx: SettingsDisplayContext): string {
+  // the rows of the form: chat too while invoices need it, or «Chat: aus» would be hidden here
+  const shown = ctx.notificationSources && withChatForInvoice(ctx.notificationSources, settings);
   const parts = Object.entries(notificationDiff(defaultNotifications(), settings))
-    .filter(([source]) => !ctx.notificationSources || ctx.notificationSources.includes(source as NotificationSource))
+    .filter(([source]) => !shown || shown.includes(source as NotificationSource))
     .map(([source, channels]) => {
       const text = channels.map((channel) => ctx.text(`channel_${channel}`) || channel).join(', ');
       return `${ctx.text(`notifications_source_${source}`) || source}: ${text || ctx.text('notifications_off')}`;
