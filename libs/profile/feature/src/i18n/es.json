@@ -26,6 +26,10 @@
     "title": "Ajustes de la aplicación",
     "description": "Aquí puede adaptar el comportamiento de la aplicación a sus necesidades. Los ajustes se aplican solo a usted y no a otros usuarios."
   },
+  "notifications": {
+    "title": "Notificaciones",
+    "description": "Esta elección solo vale para esta app."
+  },
   "addresses": {
     "title": "Direcciones",
     "description": "Aquí puede gestionar sus direcciones. Puede indicar diferentes direcciones para distintos fines, p. ej. privado, profesional, contacto de emergencia, etc. La visibilidad de estas direcciones puede configurarla abajo en los ajustes de privacidad. La información de cuenta bancaria (número IBAN) para reembolsos puede introducirla como direcciones de tipo cuenta bancaria. "
@@ -143,14 +147,6 @@
     }
   },
   "deliver": {
-    "news": {
-      "label": "Envío de mensajes",
-      "helper": "¿Cómo deben enviársele los mensajes ?"
-    },
-    "invoice": {
-      "label": "Envío de facturas",
-      "helper": "¿Cómo deben enviársele las facturas ?"
-    },
     "messages": {
       "label": "Notificaciones push",
       "state": {

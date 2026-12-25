@@ -2,15 +2,15 @@ import { Component, ComponentRef, computed, DestroyRef, effect, inject, signal, 
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLabel } from '@ionic/angular';
 
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
-import { hasRole, safeStructuredClone } from '@okr/shared-util-core';
-import { DiarySourceModel, PersonModelName, UserModel } from '@okr/shared-models';
+import { hasRole, notificationSettingsOf, safeStructuredClone } from '@okr/shared-util-core';
+import { DiarySourceModel, NotificationSettings, PersonModelName, UserModel } from '@okr/shared-models';
 import { Languages } from '@okr/shared-categories';
 
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { PersonFormModel } from '@okr/subject-person-util';
-import { ProfileDataAccordion, ProfileDiaryRequestsAccordion, ProfileDiarySourcesAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
+import { ProfileDataAccordion, ProfileDiaryRequestsAccordion, ProfileDiarySourcesAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
 import { profileIntroHtml } from '@okr/profile-util';
 import { ProfileStore } from './profile.store';
 import { EmailSignatureAccordion } from './email-signature.accordion';
@@ -30,7 +30,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
   standalone: true,
   imports: [
     AvatarToolbar, Header, AddressesAccordion, ProfileDataAccordion,
-    ChangeConfirmation, ProfileSettingsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
+    ChangeConfirmation, ProfileSettingsAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
     DataRightsAccordion, AccountDeletionAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
     IonContent, IonItem, IonAccordionGroup, IonLabel, IonCard, IonCardContent
   ],
@@ -93,6 +93,18 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
                 [showForm]="showForm()"
                 [i18n]="store.i18n"
                 (valid)="formValid.set($event)"
+                (dirty)="formDirty.set($event)"
+              />
+            }
+            @if(notificationsFormData(); as notificationsData) {
+              <okr-profile-notifications-accordion
+                [formData]="notificationsData"
+                (formDataChange)="notificationsFormData.set($event)"
+                [sources]="store.notificationSources()"
+                [showForm]="showForm()"
+                [readOnly]="false"
+                [i18n]="store.i18n"
+                (valid)="notificationsValid.set($event)"
                 (dirty)="formDirty.set($event)"
               />
             }
@@ -176,6 +188,11 @@ export class ProfileEditPage {
   // reloads) and silently discard whatever the user has edited so far.
   protected personFormData = signal<PersonFormModel | undefined>(undefined);
   protected userFormData = signal<UserModel | undefined>(undefined);
+  // spec 1.241: saved apart from the user, per source; its own valid signal, the accordions overwrite formValid
+  protected notificationsFormData = signal<NotificationSettings | undefined>(undefined);
+  protected notificationsValid = signal(true);
+  /** what the form started from, or what the last successful save wrote */
+  private savedNotifications: NotificationSettings = {};
   // the diary's pull settings: its own doc, saved beside the user (spec 1.77 §12.3)
   protected sourcesFormData = signal<DiarySourceModel | undefined>(undefined);
   protected sourcesValid = signal(true);
@@ -205,7 +222,7 @@ export class ProfileEditPage {
   protected introHtml = computed(() => profileIntroHtml(this.store.i18n.intro(), this.store.appStore.appConfig()));
   protected tags = computed(() => this.store.getTags());
   protected priv = computed(() => this.store.privacySettings());
-  protected showConfirmation = computed(() => this.formValid() && this.sourcesValid() && this.formDirty());
+  protected showConfirmation = computed(() => this.formValid() && this.notificationsValid() && this.sourcesValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.store.i18n.cancel(), save: this.store.i18n.save()} as ChangeConfirmationI18n));
 
   // «Tresor» panel, lazily created (lazy-loading skill, Pattern A) when the vault block is enabled
@@ -265,6 +282,10 @@ export class ProfileEditPage {
   private seedFormData(person: PersonFormModel | undefined, user: UserModel | undefined): void {
     this.personFormData.set(safeStructuredClone(person));
     this.userFormData.set(safeStructuredClone(user));
+    // read once, never again while editing: the reader refills an empty `invoice`
+    const notifications = user && notificationSettingsOf(user);
+    this.savedNotifications = notifications ?? {};
+    this.notificationsFormData.set(notifications);
   }
 
   /******************************* actions *************************************** */
@@ -278,8 +299,20 @@ export class ProfileEditPage {
       }
       this.sourcesDirty = false;
     }
-    await this.store.save(this.personFormData(), this.userFormData());
+    if (!await this.store.save(this.personFormData(), this.userFormData()) || !await this.saveNotifications()) {
+      this.formDirty.set(true);   // the banner stays, so the save can be repeated
+      return;
+    }
     this.subjectChange = {};
+  }
+
+  /** The new baseline is what was written, not the form: it may have been edited meanwhile. */
+  private async saveNotifications(): Promise<boolean> {
+    const edited = this.notificationsFormData();
+    if (!edited) return true;
+    if (!await this.store.saveNotifications(this.savedNotifications, edited)) return false;
+    this.savedNotifications = edited;
+    return true;
   }
 
   public async cancel(): Promise<void> {

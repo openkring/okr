@@ -26,6 +26,10 @@
     "title": "Impostazioni dell'applicazione",
     "description": "Qui puoi adattare il comportamento dell'app alle tue esigenze. Le impostazioni valgono solo per te e non per gli altri utenti."
   },
+  "notifications": {
+    "title": "Notifiche",
+    "description": "Questa scelta vale solo per questa app."
+  },
   "addresses": {
     "title": "Indirizzi",
     "description": "Qui puoi gestire i tuoi indirizzi. Puoi indicare diversi indirizzi per diversi scopi di utilizzo, ad es. privato, lavoro, contatto di emergenza, ecc. La visibilità di questi indirizzi puoi impostarla qui sotto nelle impostazioni sulla privacy. Le informazioni sul conto bancario (numero IBAN) per i rimborsi puoi inserirle come indirizzi di tipo conto bancario. "
@@ -143,14 +147,6 @@
     }
   },
   "deliver": {
-    "news": {
-      "label": "Invio dei messaggi",
-      "helper": "Come devono esserti inviati i messaggi ?"
-    },
-    "invoice": {
-      "label": "Invio delle fatture",
-      "helper": "Come devono esserti inviate le fatture ?"
-    },
     "messages": {
       "label": "Notifiche push",
       "state": {

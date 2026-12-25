@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FieldPath } from 'firebase/firestore';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, inject: vi.fn() };
+});
+
+import { inject } from '@angular/core';
+
+import { ActivityService } from '@okr/activity-data-access';
+import { ENV } from '@okr/shared-config';
+import { FirestoreService } from '@okr/shared-data-access';
+import { I18nService } from '@okr/shared-i18n';
+import { DeliveryChannel, UserCollection, UserModel } from '@okr/shared-models';
+
+import { UserService } from './user.service';
+
+const [C, E] = [DeliveryChannel.Chat, DeliveryChannel.Email];
+const firestore = { updateFieldPaths: vi.fn<FirestoreService['updateFieldPaths']>() };
+const activity = { log: vi.fn(async () => undefined) };
+const i18nService = {
+  translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])),
+};
+
+function makeService(): UserService {
+  vi.mocked(inject).mockImplementation(((token: unknown) => {
+    if (token === ENV) return { tenantId: 'scs' };
+    if (token === FirestoreService) return firestore;
+    if (token === ActivityService) return activity;
+    if (token === I18nService) return i18nService;
+    throw new Error('unexpected inject');
+  }) as typeof inject);
+  return new UserService();
+}
+
+describe('UserService.saveNotifications', () => {
+  const currentUser = Object.assign(new UserModel('scs'), { okey: 'admin1' });
+
+  beforeEach(() => {
+    firestore.updateFieldPaths.mockReset().mockResolvedValue('u1');
+    activity.log.mockClear();
+  });
+
+  it('writes only the path of the changed source, an empty list included', async () => {
+    const saved = await makeService().saveNotifications('u1', { news: [E, C], task: [C] }, { news: [C, E], task: [] }, currentUser);
+    expect(saved).toBe(true);
+    expect(firestore.updateFieldPaths).toHaveBeenCalledTimes(1);
+    const [collection, key, pairs, errorMessage] = firestore.updateFieldPaths.mock.calls[0];
+    expect([collection, key, errorMessage]).toEqual([UserCollection, 'u1', 'update_error']);
+    expect(pairs).toHaveLength(1);
+    expect((pairs[0][0] as FieldPath).isEqual(new FieldPath('notifications', 'task'))).toBe(true);
+    expect(pairs[0][1]).toEqual([]);
+    expect(activity.log).toHaveBeenCalledWith('user', 'update', currentUser, 'u1: notifications: task');
+  });
+
+  it('writes nothing without a difference', async () => {
+    await expect(makeService().saveNotifications('u1', { news: [E, C] }, { news: [C, E] })).resolves.toBe(true);
+    expect(firestore.updateFieldPaths).not.toHaveBeenCalled();
+    expect(activity.log).not.toHaveBeenCalled();
+  });
+
+  it('answers false when the write failed, and logs no activity', async () => {
+    firestore.updateFieldPaths.mockResolvedValue(undefined);
+    await expect(makeService().saveNotifications('u1', { task: [C] }, { task: [] })).resolves.toBe(false);
+    expect(activity.log).not.toHaveBeenCalled();
+  });
+});

@@ -4,7 +4,7 @@ import { defaultNotifications, DeliveryChannel, NOTIFICATION_CHANNELS, NOTIFICAT
 
 import { toDeliveryChannels } from './delivery-channel.util';
 import {
-  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, storedChannels, visibleNotificationSources, withNotificationChannel,
+  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, storedChannels, visibleNotificationSources, withChatForInvoice, withNotificationChannel,
 } from './notification-settings.util';
 
 const [C, E, P] = [DeliveryChannel.Chat, DeliveryChannel.Email, DeliveryChannel.Post];
@@ -141,4 +141,19 @@ describe('visibleNotificationSources', () => {
     expect(visible).not.toContain('membership');
     expect(visible).toContain('invoice');
   });
+});
+
+describe('withChatForInvoice', () => {
+  const sources = visibleNotificationSources((id) => id !== 'chat');
+
+  it('adds the hidden chat row in table order while invoices come in-app and chat does not', () => {
+    const shown = withChatForInvoice(sources, { invoice: [C], chat: [E] });
+    expect(shown).toEqual(NOTIFICATION_SOURCES.filter((source) => source !== 'membership'));
+  });
+  it('keeps the sources when chat is in-app, or invoices are not', () => {
+    expect(withChatForInvoice(sources, { invoice: [C], chat: [C] })).toEqual(sources);
+    expect(withChatForInvoice(sources, { invoice: [E], chat: [] })).toEqual(sources);
+  });
+  it('does not add chat twice', () =>
+    expect(withChatForInvoice(NOTIFICATION_SOURCES, { invoice: [C], chat: [] })).toEqual([...NOTIFICATION_SOURCES]));
 });

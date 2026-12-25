@@ -1,10 +1,11 @@
 import { inject, Injectable } from '@angular/core';
+import { FieldPath } from 'firebase/firestore';
 import { Observable } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { UserCollection, UserModel, withoutServerFields } from '@okr/shared-models';
-import { findAllByField, findByField, getFullName, getSystemQuery } from '@okr/shared-util-core';
+import { NotificationSettings, UserCollection, UserModel, withoutServerFields } from '@okr/shared-models';
+import { findAllByField, findByField, getFullName, getSystemQuery, notificationDiff } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { getUserIndex, getUserIndexInfo } from '@okr/user-util';
@@ -91,6 +92,25 @@ export class UserService  {
     const payload = `${key}: ${user.loginEmail}: ${getFullName(user.firstName, user.lastName)}`;
     void this.activityService.log('user', 'update', currentUser, payload);
     return key;
+  }
+
+  /**
+   * Save the notification settings of a user (spec 1.241). Writes only the changed `notifications.<source>` paths, so a
+   * change someone else makes to another source at the same time is kept.
+   * @param userKey the document id of the user
+   * @param before the settings the form was seeded with, or those of the last successful save
+   * @param after the edited settings
+   * @param currentUser the current user who performs the operation
+   * @returns true also when nothing changed; false when the write failed (the error toast was shown)
+   */
+  public async saveNotifications(userKey: string, before: NotificationSettings, after: NotificationSettings, currentUser?: UserModel): Promise<boolean> {
+    const changes = Object.entries(notificationDiff(before, after));
+    if (changes.length === 0) return true;
+    const pairs = changes.map(([source, channels]) => [new FieldPath('notifications', source), channels] as const);
+    const key = await this.firestoreService.updateFieldPaths(UserCollection, userKey, pairs, this.i18n.update_error());
+    if (!key) return false;
+    void this.activityService.log('user', 'update', currentUser, `${key}: notifications: ${changes.map(([source]) => source).join(', ')}`);
+    return true;
   }
 
   /**

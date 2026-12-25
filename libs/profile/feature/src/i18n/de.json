@@ -26,6 +26,10 @@
     "title": "Applikations-Einstellungen",
     "description": "Hier kannst du das Verhalten der App an deine Bedürfnisse anpassen. Die Einstellungen gelten nur für dich und nicht für andere Benutzer."
   },
+  "notifications": {
+    "title": "Benachrichtigungen",
+    "description": "Diese Auswahl gilt nur für diese App."
+  },
   "addresses": {
     "title": "Adressen",
     "description": "Hier kannst du deine Adressen verwalten. Du kannst verschiedene Adressen für unterschiedliche Verwendungszwecke angeben, z.B. Privat, Geschäft, Notfallkontakt, etc. Die Sichtbarkeit dieser Adressen kannst du unten bei den Datenschutz-Einstellungen einstellen. Bank-Konto Informationen (IBAN-Nummer) für Rückerstattungen kannst du als Adressen mit Typ Bank-Konto eingeben. "
@@ -143,14 +147,6 @@
     }
   },
   "deliver": {
-    "news": {
-      "label": "Nachrichtenversand",
-      "helper": "Wie sollen dir Nachrichten geschickt werden ?"
-    },
-    "invoice": {
-      "label": "Rechnungsversand",
-      "helper": "Wie sollen dir die Rechnungen geschickt werden ?"
-    },
     "messages": {
       "label": "Push-Benachrichtigungen",
       "state": {

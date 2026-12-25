@@ -2,7 +2,7 @@ import { staticSuite } from 'vest';
 
 import { EMAIL_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { AvatarUsage, CalendarSmallScreenView, Language, StartPage, NameDisplay, PersonSortCriteria, PrivacyUsage, UserModel } from '@okr/shared-models';
-import { baseValidations, booleanValidations, categoryValidations, deliveryChannelsValidations, stringValidations } from '@okr/shared-util-core';
+import { baseValidations, booleanValidations, categoryValidations, stringValidations } from '@okr/shared-util-core';
 
 export const userValidations = staticSuite((model: UserModel, tenants: string, tags: string) => {
   baseValidations(model, tenants, tags);
@@ -18,8 +18,6 @@ export const userValidations = staticSuite((model: UserModel, tenants: string, t
   // legacy docs lack the field (Firestore reads skip model defaults) — validate the effective default
   categoryValidations('smallScreenCalendarView', model.smallScreenCalendarView ?? CalendarSmallScreenView.List, CalendarSmallScreenView);
   categoryValidations('startPage', model.startPage ?? StartPage.Default, StartPage);
-  deliveryChannelsValidations('newsDelivery', model.newsDelivery);
-  deliveryChannelsValidations('invoiceDelivery', model.invoiceDelivery);
   booleanValidations('showArchivedData', model.showArchivedData);
   booleanValidations('showDebugInfo', model.showDebugInfo);
   booleanValidations('showHelpers', model.showHelpers);

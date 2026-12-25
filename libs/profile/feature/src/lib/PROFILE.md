@@ -38,7 +38,8 @@ NgRx Signal Store (`@ngrx/signals`). Provided at the `ProfileEditPage` level.
 | Method | Description |
 |---|---|
 | `setPersonKey(key)` | Sets the person key and triggers person resource reload |
-| `save(person, user)` | Saves both `PersonModel` and `UserModel`; formats AHV number to electronic format before saving person; shows a single confirmation toast |
+| `save(person, user)` | Saves both `PersonModel` and `UserModel`; formats AHV number to electronic format before saving person; shows a single confirmation toast; `false` = the user was not saved |
+| `saveNotifications(before, after)` | Writes only the changed `notifications.<source>` paths of the user (spec 1.241); `false` = failed |
 | `saveAvatar(photo)` | Uploads a Capacitor camera photo as the person's avatar |
 
 ## Component: `ProfileEditPage`
@@ -59,7 +60,8 @@ Both signals feed into a shared `formDirty` / `formValid` state to control the `
 | Avatar | `AvatarToolbar` | Shows person avatar + name/email; supports photo upload |
 | Personal data | `ProfileDataAccordion` | Edit `PersonModel` fields (name, gender, birthday, AHV, address snapshot) |
 | Addresses | `AddressesAccordion` | Manage the person's addresses (parentKey = `person.<personKey>`) |
-| Settings | `ProfileSettingsAccordion` | Edit `UserModel` app preferences (language, display, delivery) |
+| Settings | `ProfileSettingsAccordion` | Edit `UserModel` app preferences (language, display) |
+| Notifications | `ProfileNotificationsAccordion` | How the user is notified per source (`UserModel.notifications`, spec 1.241) |
 | Privacy | `ProfilePrivacyAccordion` | Edit `UserModel` privacy usage settings per data category |
 
 ### Save Behaviour
@@ -67,7 +69,8 @@ Both signals feed into a shared `formDirty` / `formValid` state to control the `
 On save, `ProfileEditStore.save(person, user)` is called with both the current `personFormData` and `userFormData`. The store updates them independently in Firestore:
 
 - `PersonModel` via `FirestoreService.updateModel<PersonModel>` (no toast, no comment)
-- `UserModel` via `FirestoreService.updateModel<UserModel>` (with `@profile.operation.update` toast)
+- `UserModel` via `FirestoreService.updateModel<UserModel>` (with `@profile.operation.update` toast), without the notification settings
+- then the notification settings, only the changed sources; if a write fails, the change confirmation stays and the save can be repeated
 
 ### Cancel Behaviour
 

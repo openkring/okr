@@ -77,14 +77,17 @@ export class UserModel implements OkrModel, TaggedModel, SearchableModel {
 /**
  * The user without the fields that are not written with the whole model: `diaryConsents` (`setDiaryConsent`,
  * spec 1.77 D-R10) and `activeTripKey` (the trips trigger, spec 1.158), which only Cloud Functions write and the rules
- * deny in a self-update, and `notifications` (spec 1.241), which is written per path. A form copy of any of them may
- * be stale. `updateModel` merges, so leaving them out keeps the stored values.
+ * deny in a self-update, and `notifications` (spec 1.241), which is written per path. The old `newsDelivery` and
+ * `invoiceDelivery` belong to old app versions: a stale copy would make the bridge undo a newer choice. A form copy of
+ * any of them may be stale. `updateModel` merges, so leaving them out keeps the stored values.
  */
 export function withoutServerFields(user: UserModel): UserModel {
   const copy = { ...user };
   delete (copy as Partial<UserModel>).diaryConsents;
   delete (copy as Partial<UserModel>).activeTripKey;
   delete (copy as Partial<UserModel>).notifications;
+  delete (copy as Partial<UserModel>).newsDelivery;
+  delete (copy as Partial<UserModel>).invoiceDelivery;
   return copy;
 }
 

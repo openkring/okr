@@ -8,6 +8,7 @@ const libraryConfig = defineConfig({
   cacheDir: '../../../node_modules/.vite/libs/profile/util',
   plugins: [nxViteTsPaths(), nxCopyAssetsPlugin(['*.md'])],
   test: {
+    setupFiles: ['./test-setup.ts'],
     coverage: {
       reportsDirectory: '../../../coverage/libs/profile/util',
       provider: 'v8' as const,

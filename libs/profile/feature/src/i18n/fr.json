@@ -26,6 +26,10 @@
     "title": "Paramètres de l'application",
     "description": "Ici, vous pouvez adapter le comportement de l'application à vos besoins. Les paramètres s'appliquent uniquement à vous et non aux autres utilisateurs."
   },
+  "notifications": {
+    "title": "Notifications",
+    "description": "Ce choix ne vaut que pour cette app."
+  },
   "addresses": {
     "title": "Adresses",
     "description": "Ici, vous pouvez gérer vos adresses. Vous pouvez indiquer différentes adresses pour différents usages, p. ex. privé, professionnel, contact d'urgence, etc. Vous pouvez régler la visibilité de ces adresses ci-dessous dans les paramètres de confidentialité. Les informations de compte bancaire (numéro IBAN) pour les remboursements peuvent être saisies comme adresses de type compte bancaire. "
@@ -143,14 +147,6 @@
     }
   },
   "deliver": {
-    "news": {
-      "label": "Envoi des messages",
-      "helper": "Comment les messages doivent-ils vous être envoyés ?"
-    },
-    "invoice": {
-      "label": "Envoi des factures",
-      "helper": "Comment les factures doivent-elles vous être envoyées ?"
-    },
     "messages": {
       "label": "Notifications push",
       "state": {

@@ -5,9 +5,9 @@ import { IonAccordion, IonButton, IonCol, IonGrid, IonItem, IonLabel, IonRow, Mo
 import { AvatarUsages, CalendarSmallScreenViews, LanguageCategory, Languages, NameDisplays, PersonSortCriterias, StartPageCategory, StartPages } from "@okr/shared-categories";
 import { AvatarUsage, CalendarSmallScreenView, DefaultLanguage, StartPage, NameDisplay, PersonSortCriteria, RoleName, UserModel } from "@okr/shared-models";
 import { FcmService } from "@okr/shared-data-access";
-import { CategoryOld, CategoryOldI18n, Checkbox, CheckboxI18n, DeliveryChannelsControl, DeliveryChannelsI18n, ErrorNote, TextInput, TextInputI18n } from "@okr/shared-ui";
+import { CategoryOld, CategoryOldI18n, Checkbox, CheckboxI18n, ErrorNote, TextInput, TextInputI18n } from "@okr/shared-ui";
 import { isAndroid, isIOS, isRunningInstalled, validateVestTree, vestErrors } from "@okr/shared-util-angular";
-import { coerceBoolean, hasRole, installGuideUrl, toEditableChannels } from "@okr/shared-util-core";
+import { coerceBoolean, hasRole, installGuideUrl } from "@okr/shared-util-core";
 
 import { userValidations } from "@okr/user-util";
 import { ProfileI18n } from "@okr/profile-util";
@@ -16,7 +16,7 @@ import { EMAIL_LENGTH } from '@okr/shared-constants';
 /** The user fields this accordion renders as editable — the ones its `valid` output may gate on. */
 const EDITED_FIELDS = [
   'userLanguage', 'showDebugInfo', 'showArchivedData', 'showHelpers',
-  'avatarUsage', 'gravatarEmail', 'nameDisplay', 'personSortCriteria', 'smallScreenCalendarView', 'startPage', 'emergencyOnDeparture', 'newsDelivery', 'invoiceDelivery',
+  'avatarUsage', 'gravatarEmail', 'nameDisplay', 'personSortCriteria', 'smallScreenCalendarView', 'startPage', 'emergencyOnDeparture',
 ];
 
 @Component({
@@ -24,7 +24,7 @@ const EDITED_FIELDS = [
   standalone: true,
   imports: [
     IonAccordion, IonButton, IonItem, IonLabel, IonGrid, IonRow, IonCol,
-    CategoryOld, Checkbox, TextInput, ErrorNote, DeliveryChannelsControl,
+    CategoryOld, Checkbox, TextInput, ErrorNote,
   ],
   styles: [`ion-icon { padding-right: 5px; }`],
   template: `
@@ -99,14 +99,6 @@ const EDITED_FIELDS = [
                   <okr-error-note [errors]="emergencyOnDepartureErrors()" />
                 </ion-col>
               }
-              <ion-col size="12" size-md="6">
-                <okr-delivery-channels [i18n]="newsDeliveryI18n()" [value]="newsDelivery()" (valueChange)="onFieldChange('newsDelivery', $event)" [readOnly]="isReadOnly()" />
-                <okr-error-note [errors]="newsDeliveryErrors()" />
-              </ion-col>
-              <ion-col size="12" size-md="6">
-                <okr-delivery-channels [i18n]="invoiceDeliveryI18n()" [value]="invoiceDelivery()" (valueChange)="onFieldChange('invoiceDelivery', $event)" [readOnly]="isReadOnly()" />
-                <okr-error-note [errors]="invoiceDeliveryErrors()" />
-              </ion-col>
             </ion-row>
             @if (fcmService.isSupported()) {
               <ion-row>
@@ -181,17 +173,6 @@ export class ProfileSettingsAccordion {
   protected emergencyOnDepartureI18n = computed(() => ({
     name: 'emergencyOnDeparture', label: this.i18n().emergency_on_departure_label(), helper: this.i18n().emergency_on_departure_helper(),
   } as CheckboxI18n));
-  protected channelLabels = computed(() => ({
-    post:  this.i18n().deliveryChannel_post(),
-    email: this.i18n().deliveryChannel_email(),
-    chat:  this.i18n().deliveryChannel_chat(),
-  }));
-  protected newsDeliveryI18n = computed(() => ({
-    name: 'newsDelivery', label: this.i18n().deliver_news_label(), helper: this.i18n().deliver_news_helper(), channels: this.channelLabels(),
-  } as DeliveryChannelsI18n));
-  protected invoiceDeliveryI18n = computed(() => ({
-    name: 'invoiceDelivery', label: this.i18n().deliver_invoice_label(), helper: this.i18n().deliver_invoice_helper(), channels: this.channelLabels(),
-  } as DeliveryChannelsI18n));
   protected showDebugInfoI18n     = computed(() => ({ name: 'showDebugInfo',    label: this.i18n().show_debug_label(),    helper: this.i18n().show_debug_helper()    } as CheckboxI18n));
   protected showArchivedDataI18n  = computed(() => ({ name: 'showArchivedData', label: this.i18n().show_archived_label(), helper: this.i18n().show_archived_helper() } as CheckboxI18n));
   protected showHelpersI18n       = computed(() => ({ name: 'showHelpers',      label: this.i18n().show_helpers_label(),  helper: this.i18n().show_helpers_helper()  } as CheckboxI18n));
@@ -228,14 +209,9 @@ export class ProfileSettingsAccordion {
   public valid = output<boolean>();
 
   // validation and errors
-  // The streamed UserModel can still hold a legacy NUMBER in the two delivery fields (Firestore
-  // reads skip model defaults, and the migration runs after the release). Validating the raw
-  // value would fail `notArray` for every un-migrated user and hide the save bar with nothing
-  // on screen to explain it — so validate a normalised copy.
-  // The form wraps formData and the closure applies the normalisation (plus tenantId/tags, which
-  // validateVestTree does not pass) before calling the suite.
+  // the closure adds tenantId/tags, which validateVestTree does not pass
   private readonly suiteWithContext = (model: UserModel) =>
-    userValidations(this.normalise(model), this.tenantId(), this.tags());
+    userValidations(model, this.tenantId(), this.tags());
   protected readonly settingsForm = form(this.formData, (path) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     validateVestTree(path, this.suiteWithContext as any));
@@ -251,8 +227,6 @@ export class ProfileSettingsAccordion {
   protected showDebugInfoErrors = computed(() => this.validationResult().getErrors('showDebugInfo'));
   protected showHelpersErrors = computed(() => this.validationResult().getErrors('showHelpers'));
   protected gravatarEmailErrors = computed(() => this.validationResult().getErrors('gravatarEmail'));
-  protected newsDeliveryErrors = computed(() => this.validationResult().getErrors('newsDelivery'));
-  protected invoiceDeliveryErrors = computed(() => this.validationResult().getErrors('invoiceDelivery'));
   protected smallScreenCalendarViewErrors = computed(() => this.validationResult().getErrors('smallScreenCalendarView'));
   protected startPageErrors = computed(() => this.validationResult().getErrors('startPage'));
   protected emergencyOnDepartureErrors = computed(() => this.validationResult().getErrors('emergencyOnDeparture'));
@@ -276,8 +250,6 @@ export class ProfileSettingsAccordion {
     return this.startPages().some(p => p.id === page) ? page : StartPage.Default;
   });
   protected readonly emergencyOnDeparture = computed(() => this.formData().emergencyOnDeparture ?? false);
-  protected readonly newsDelivery = computed(() => toEditableChannels(this.formData().newsDelivery));
-  protected readonly invoiceDelivery = computed(() => toEditableChannels(this.formData().invoiceDelivery));
 
   // passing constants to template
   protected avatarUsages = AvatarUsages;
@@ -303,28 +275,12 @@ export class ProfileSettingsAccordion {
   /******************************* actions *************************************** */
   protected onFieldChange(fieldName: string, value: string | string[] | number | boolean): void {
     this.dirty.emit(true);
-    // A legacy number must never be written back unchanged: normalise both delivery fields on
-    // every edit, then let the edited field win.
-    this.formData.update(vm => ({
-      ...vm,
-      newsDelivery: toEditableChannels(vm.newsDelivery),
-      invoiceDelivery: toEditableChannels(vm.invoiceDelivery),
-      [fieldName]: value,
-    }));
+    this.formData.update(vm => ({ ...vm, [fieldName]: value }));
     // Language is applied centrally: on save the user doc re-streams and AppStore's
     // language effect calls i18nService.setActiveLang() — no per-field call needed here.
   }
 
   /******************************* helpers *************************************** */
-  private normalise(user: UserModel): UserModel {
-    return {
-      ...user,
-      newsDelivery: toEditableChannels(user.newsDelivery),
-      invoiceDelivery: toEditableChannels(user.invoiceDelivery),
-    };
-  }
-
-
   protected hasRole(role: RoleName): boolean {
     return hasRole(role, this.currentUser());
   }

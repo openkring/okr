@@ -2,14 +2,14 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLabel, ModalController } from '@ionic/angular';
 
 import { Languages } from '@okr/shared-categories';
-import { PersonModel, PersonModelName, UserModel } from '@okr/shared-models';
+import { NotificationSettings, PersonModel, PersonModelName, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
-import { safeStructuredClone } from '@okr/shared-util-core';
+import { notificationSettingsOf, safeStructuredClone } from '@okr/shared-util-core';
 
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
-import { ProfileDataAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
+import { ProfileDataAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 import { profileIntroHtml } from '@okr/profile-util';
@@ -21,7 +21,7 @@ import { EmailSignatureAccordion } from './email-signature.accordion';
   standalone: true,
   imports: [
     Header, ChangeConfirmation, AvatarToolbar, AddressesAccordion,
-    ProfileDataAccordion, ProfileSettingsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
+    ProfileDataAccordion, ProfileSettingsAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
     IonContent, IonAccordionGroup, IonCard, IonCardContent, IonItem, IonLabel
   ],
   providers: [ProfileStore],
@@ -80,6 +80,18 @@ import { EmailSignatureAccordion } from './email-signature.accordion';
                 (dirty)="formDirty.set($event)"
               />
             }
+            @if(notificationsFormData(); as notificationsData) {
+              <okr-profile-notifications-accordion
+                [formData]="notificationsData"
+                (formDataChange)="notificationsFormData.set($event)"
+                [sources]="store.notificationSources()"
+                [showForm]="showForm()"
+                [readOnly]="false"
+                [i18n]="store.i18n"
+                (valid)="notificationsValid.set($event)"
+                (dirty)="formDirty.set($event)"
+              />
+            }
             @if(userFormData(); as userFormData) {
               @if(personFormData(); as personFormData) {
                 <okr-profile-privacy-accordion
@@ -121,6 +133,11 @@ export class ProfileEditModal {
   // reloads) and silently discard whatever the user has edited so far.
   protected personFormData = signal<PersonModel | undefined>(undefined);
   protected userFormData = signal<UserModel | undefined>(undefined);
+  // spec 1.241: saved apart from the user, per source; its own valid signal, the accordions overwrite formValid
+  protected notificationsFormData = signal<NotificationSettings | undefined>(undefined);
+  protected notificationsValid = signal(true);
+  /** what the form started from, or what the last successful save wrote */
+  private savedNotifications: NotificationSettings = {};
   protected showForm = signal(true);
   private subjectChange: SubjectChange = {};
 
@@ -144,7 +161,7 @@ export class ProfileEditModal {
   protected introHtml = computed(() => profileIntroHtml(this.store.i18n.intro(), this.store.appStore.appConfig()));
   protected tags = computed(() => this.store.getTags());
   protected priv = computed(() => this.store.privacySettings());
-  protected showConfirmation = computed(() => this.formValid() && this.formDirty());
+  protected showConfirmation = computed(() => this.formValid() && this.notificationsValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.store.i18n.cancel(), save: this.store.i18n.save()} as ChangeConfirmationI18n));
   protected readonly headerI18n = computed(() => ({
     title: this.store.getTitleLabel(false, this.currentUser()?.okey),
@@ -168,13 +185,29 @@ export class ProfileEditModal {
   private seedFormData(person: PersonModel | undefined, user: UserModel | undefined): void {
     this.personFormData.set(safeStructuredClone(person));
     this.userFormData.set(safeStructuredClone(user));
+    // read once, never again while editing: the reader refills an empty `invoice`
+    const notifications = user && notificationSettingsOf(user);
+    this.savedNotifications = notifications ?? {};
+    this.notificationsFormData.set(notifications);
   }
 
   /******************************* actions *************************************** */
   public async save(): Promise<void> {
     this.formDirty.set(false);
-    await this.store.save(this.personFormData(), this.userFormData());
+    if (!await this.store.save(this.personFormData(), this.userFormData()) || !await this.saveNotifications()) {
+      this.formDirty.set(true);   // stay open with the banner, so the save can be repeated
+      return;
+    }
     await dismissOverlay(this.modalController, this.personFormData(), 'confirm');
+  }
+
+  /** The new baseline is what was written, not the form: it may have been edited meanwhile. */
+  private async saveNotifications(): Promise<boolean> {
+    const edited = this.notificationsFormData();
+    if (!edited) return true;
+    if (!await this.store.saveNotifications(this.savedNotifications, edited)) return false;
+    this.savedNotifications = edited;
+    return true;
   }
 
   public async cancel(): Promise<void> {

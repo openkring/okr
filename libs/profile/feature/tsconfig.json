@@ -102,6 +102,9 @@
     },
     {
       "path": "../../security/vault/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../user/data-access/tsconfig.lib.json"
     }
   ]
 }

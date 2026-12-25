@@ -26,6 +26,7 @@
     "@okr/profile-data-access": "*",
     "@okr/profile-ui": "*",
     "@okr/user-util": "*",
+    "@okr/user-data-access": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-data-access": "*",
     "@okr/profile-util": "*",

@@ -5,9 +5,9 @@ import { from, of, take } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { DiarySourceModel, PersonCollection, PersonModel, PersonModelName, UserCollection, UserModel, withoutServerFields } from '@okr/shared-models';
+import { DiarySourceModel, NotificationSettings, PersonCollection, PersonModel, PersonModelName, UserCollection, UserModel, withoutServerFields } from '@okr/shared-models';
 import { AhvFormat, AlertService, AppNavigationService, formatAhv, isBlankAhv } from '@okr/shared-util-angular';
-import { debugItemLoaded, EMERGENCY_GROUP_KEY, fill, isDepartureEmergencyAvailable, isStartPageAvailable } from '@okr/shared-util-core';
+import { debugItemLoaded, EMERGENCY_GROUP_KEY, fill, isDepartureEmergencyAvailable, isStartPageAvailable, visibleNotificationSources } from '@okr/shared-util-core';
 import { StartPages } from '@okr/shared-categories';
 import { FeatureStore } from '@okr/tenant-feature';
 import { FirestoreService } from '@okr/shared-data-access';
@@ -18,6 +18,7 @@ import { PersonService, SensitivePersonData } from '@okr/subject-person-data-acc
 import { PersonFormModel } from '@okr/subject-person-util';
 import { PROFILE_I18N_KEYS, ProfileI18n } from '@okr/profile-util';
 import { DiaryLineService, DiaryPullColumn, DiaryRequest, DiarySourcesService } from '@okr/content-diary-data-access';
+import { UserService } from '@okr/user-data-access';
 
 /**
  * the personEditPage is setting the personKey.
@@ -55,6 +56,7 @@ export const ProfileStore = signalStore(
     diarySourcesService: inject(DiarySourcesService),
     alertService: inject(AlertService),
     featureStore: inject(FeatureStore),
+    userService: inject(UserService),
   })),
   withProps(store => ({
     i18n: store.i18nService.translateAll(PROFILE_I18N_KEYS) as ProfileI18n,
@@ -115,6 +117,8 @@ export const ProfileStore = signalStore(
         isEnabled: state.featureStore.isEnabled(),
         hasEmergencyGroup: state.appStore.groupsMap().has(EMERGENCY_GROUP_KEY),
       })),
+      /** Spec 1.241: the notification sources this tenant uses (their feature block is on). */
+      notificationSources: computed(() => visibleNotificationSources(state.featureStore.isEnabled())),
       isLoading: computed(() => state.personResource.isLoading()),
     };
   }),
@@ -191,8 +195,9 @@ export const ProfileStore = signalStore(
     /**
      * Update the current user and the corresponding person with the changed profile data.
      * The method does two updates (person and user), saves two comments, and shows one confirmation toast.
+     * Returns false when the user could not be saved (the error toast was shown).
      */
-      async save(person?: PersonFormModel, user?: UserModel): Promise<void> {
+      async save(person?: PersonFormModel, user?: UserModel): Promise<boolean> {
         if (person) {
           const newPerson = structuredClone(person);
           // ssn/dob go ONLY into the addresses vault (spec 1.19 Phase 4): take them
@@ -214,9 +219,15 @@ export const ProfileStore = signalStore(
           await store.personService.syncSensitiveChannels(newPerson.okey, sensitive, user);
           store.appStore.reloadPersons();
         }
-        if (user) {
-          await store.firestoreService.updateModel<UserModel>(UserCollection, withoutServerFields(user), false, store.i18n.update_conf(), store.i18n.update_error(), user);
-        }
+        if (!user) return true;
+        const key = await store.firestoreService.updateModel<UserModel>(UserCollection, withoutServerFields(user), false, store.i18n.update_conf(), store.i18n.update_error(), user);
+        return !!key;
+      },
+
+      /** Spec 1.241: writes only the sources that differ from `before`. Returns false when the write failed (the error toast was shown). */
+      async saveNotifications(before: NotificationSettings, after: NotificationSettings): Promise<boolean> {
+        const user = store.currentUser();
+        return user ? store.userService.saveNotifications(user.okey, before, after, user) : false;
       },
 
       async saveAvatar(photo: File): Promise<void> {

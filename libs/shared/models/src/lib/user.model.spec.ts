@@ -6,6 +6,10 @@ describe('withoutServerFields', () => {
   it('leaves the field out of the write', () => expect('diaryConsents' in withoutServerFields(user)).toBe(false));
   it('leaves activeTripKey out of the write', () => expect('activeTripKey' in withoutServerFields(user)).toBe(false));
   it('leaves notifications out of the write', () => expect('notifications' in withoutServerFields(user)).toBe(false));
+  it('leaves the two old delivery fields out of the write', () => {
+    expect('newsDelivery' in withoutServerFields(user)).toBe(false);
+    expect('invoiceDelivery' in withoutServerFields(user)).toBe(false);
+  });
   it('keeps everything else', () => expect(withoutServerFields(user).okey).toBe('u1'));
   it('leaves the given user alone', () => {
     withoutServerFields(user);

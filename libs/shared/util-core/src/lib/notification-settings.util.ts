@@ -109,3 +109,12 @@ export function visibleNotificationSources(isEnabled: (blockId: string) => boole
     return !block || isEnabled(block);
   });
 }
+
+/**
+ * The shown sources, plus `chat` while invoices come in-app and chat does not: the error
+ * `notificationInvoiceNeedsChat` points to that row, which a tenant without the chat block does not see.
+ */
+export function withChatForInvoice(sources: readonly NotificationSource[], settings: NotificationSettings): NotificationSource[] {
+  const needsChat = !!settings.invoice?.includes(DeliveryChannel.Chat) && !settings.chat?.includes(DeliveryChannel.Chat);
+  return NOTIFICATION_SOURCES.filter((source) => sources.includes(source) || (needsChat && source === 'chat'));
+}

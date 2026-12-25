@@ -26,6 +26,10 @@
     "title": "Application settings",
     "description": "Here you can adapt the behavior of the app to your needs. The settings apply only to you and not to other users."
   },
+  "notifications": {
+    "title": "Notifications",
+    "description": "This choice applies to this app only."
+  },
   "addresses": {
     "title": "Addresses",
     "description": "Here you can manage your addresses. You can enter different addresses for different purposes, e.g. private, business, emergency contact, etc. You can set the visibility of these addresses below in the privacy settings. Bank account information (IBAN number) for reimbursements can be entered as addresses with the type bank account. "
@@ -143,14 +147,6 @@
     }
   },
   "deliver": {
-    "news": {
-      "label": "News delivery",
-      "helper": "How should messages be sent to you ?"
-    },
-    "invoice": {
-      "label": "Invoice delivery",
-      "helper": "How should invoices be sent to you ?"
-    },
     "messages": {
       "label": "Push notifications",
       "state": {
