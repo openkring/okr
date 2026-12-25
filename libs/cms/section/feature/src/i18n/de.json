@@ -1169,6 +1169,29 @@
         "empty": "Noch keine Seite. Klicke hier und füge rechts den Link ein.",
         "blocked": "Diese Seite kann hier nicht angezeigt werden. Erlaubt sind OpenStreetMap, YouTube und Vimeo."
       }
+    },
+    "load": {
+      "loading": "{host} wird geladen …",
+      "timeout": {
+        "title": "Die Seite antwortet nicht",
+        "text": "{host} hat innert {seconds} Sekunden nicht geantwortet. Meistens ist die Website überlastet oder vorübergehend gestört. Die App selbst funktioniert. Falls die Seite doch noch antwortet, erscheint sie hier von selbst."
+      },
+      "offline": {
+        "title": "Keine Internetverbindung",
+        "text": "Dein Gerät ist gerade offline. Diese Seite kommt von einer anderen Website und braucht eine Verbindung. Prüfe dein WLAN oder Mobilnetz und versuche es dann erneut."
+      },
+      "refused": {
+        "title": "Die App darf diese Seite nicht anzeigen",
+        "text": "Die Sicherheitsregeln der App lassen {host} nicht zu. Oft läuft noch eine ältere Version der App: Schliesse sie ganz und öffne sie wieder. Hilft das nicht, melde dich bei deinem Administrator."
+      },
+      "blocked": {
+        "title": "Diese Seite kann hier nicht angezeigt werden",
+        "text": "Aus Sicherheitsgründen zeigt die App nur Seiten von freigegebenen Websites an. Diese gehört nicht dazu."
+      },
+      "website": "Website",
+      "since": "Aufgerufen",
+      "retry": "Erneut versuchen",
+      "open": "Seite direkt öffnen"
     }
   },
   "image": {

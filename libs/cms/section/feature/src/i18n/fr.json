@@ -1169,6 +1169,29 @@
         "empty": "Pas encore de page. Clique ici et colle son lien à droite.",
         "blocked": "Cette page ne peut pas être affichée ici. OpenStreetMap, YouTube et Vimeo sont autorisés."
       }
+    },
+    "load": {
+      "loading": "Chargement de {host} …",
+      "timeout": {
+        "title": "La page ne répond pas",
+        "text": "{host} n'a pas répondu en {seconds} secondes. Le plus souvent, le site est surchargé ou momentanément en panne. L'app elle-même fonctionne. Si la page finit par répondre, elle s'affichera ici d'elle-même."
+      },
+      "offline": {
+        "title": "Pas de connexion internet",
+        "text": "Ton appareil est hors ligne. Cette page vient d'un autre site et a besoin d'une connexion. Vérifie ton Wi-Fi ou ton réseau mobile, puis réessaie."
+      },
+      "refused": {
+        "title": "L'app n'est pas autorisée à afficher cette page",
+        "text": "Les règles de sécurité de l'app n'autorisent pas {host}. Souvent, une ancienne version de l'app est encore ouverte : ferme-la complètement et rouvre-la. Si cela n'aide pas, contacte ton administrateur."
+      },
+      "blocked": {
+        "title": "Cette page ne peut pas être affichée ici",
+        "text": "Pour des raisons de sécurité, l'app n'affiche que les pages de sites autorisés. Celui-ci n'en fait pas partie."
+      },
+      "website": "Site web",
+      "since": "Demandée le",
+      "retry": "Réessayer",
+      "open": "Ouvrir la page directement"
     }
   },
   "image": {
