@@ -141,6 +141,11 @@
     "empty": "Aquí aparecen tus apps. Abre el enlace que te envió tu club u organización.",
     "remove": "Quitar",
     "signOut": "Cerrar sesión",
+    "info": {
+      "title": "Cerrar sesión y quitar",
+      "signOut": "Cerrar sesión: desliza hacia la izquierda en la lista. Se cierra tu sesión de esta app en este dispositivo, no recibes más notificaciones suyas y deja de contar en el icono. Sigue en la lista para que puedas volver a entrar. En la app abierta, cierra la sesión desde su menú.",
+      "remove": "Quitar: la app desaparece de las usadas recientemente. Tu sesión sigue abierta y continúas recibiendo notificaciones. Si no quieres, cierra primero la sesión."
+    },
     "unknown": "Esta app no existe (o ya no existe). Elige otra o pide el enlace correcto.",
     "kiosk": "Esta cuenta es para la tableta del quiosco. Inicia sesión allí o usa tu propia cuenta.",
     "button": "Apps",

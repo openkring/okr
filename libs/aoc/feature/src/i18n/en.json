@@ -141,6 +141,11 @@
     "empty": "Your apps appear here. Open the link your club or organisation sent you.",
     "remove": "Remove",
     "signOut": "Sign out",
+    "info": {
+      "title": "Sign out and remove",
+      "signOut": "Sign out: swipe left in the list. You are signed out of this app on this device, you get no more notifications from it and it no longer counts on the app icon. It stays in the list so you can sign in again. For the app that is open, sign out in its menu.",
+      "remove": "Remove: the app disappears from “Recently used”. You stay signed in and keep getting notifications. If you do not want that, sign out first."
+    },
     "unknown": "This app does not exist (any more). Pick another one or ask for the right link.",
     "kiosk": "This account is for the kiosk tablet. Sign in there or use your own account.",
     "button": "Apps",

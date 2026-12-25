@@ -141,6 +141,11 @@
     "empty": "Tes apps apparaissent ici. Ouvre le lien que ton club ou ton organisation t'a envoyé.",
     "remove": "Retirer",
     "signOut": "Se déconnecter",
+    "info": {
+      "title": "Se déconnecter et retirer",
+      "signOut": "Se déconnecter: balaie la liste vers la gauche. Tu es déconnecté de cette application sur cet appareil, tu ne reçois plus ses notifications et elle ne compte plus sur l’icône. Elle reste dans la liste pour que tu puisses te reconnecter. Pour l’application ouverte, déconnecte-toi dans son menu.",
+      "remove": "Retirer: l’application disparaît de la liste des applications récentes. Tu restes connecté et tu continues de recevoir ses notifications. Si tu ne le veux pas, déconnecte-toi d’abord."
+    },
     "unknown": "Cette app n'existe pas (ou plus). Choisis-en une autre ou demande le bon lien.",
     "kiosk": "Ce compte est réservé à la tablette kiosque. Connecte-toi là-bas ou utilise ton propre compte.",
     "button": "Apps",

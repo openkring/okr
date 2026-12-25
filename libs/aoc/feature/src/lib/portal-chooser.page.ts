@@ -11,7 +11,7 @@ import { activeFirebaseApp } from '@okr/shared-config';
 import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { Header, ImgDirective, LegalLinks } from '@okr/shared-ui';
+import { Header, ImgDirective, LegalLinks, openRulesModal } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { getImgixUrlWithAutoParams } from '@okr/shared-util-core';
 import {
@@ -48,7 +48,8 @@ function deviceStorage(): Storage | undefined {
     .empty { display: block; padding: 16px; }
   `],
   template: `
-    <okr-header [i18n]="{ title: i18n.portal_title() }" [showCloseButton]="false" />
+    <okr-header [i18n]="{ title: i18n.portal_title() }" [showCloseButton]="false"
+      [infoTitle]="i18n.portal_info_title()" (infoClicked)="showInfo()" />
     <ion-content>
       @if (entries().length === 0) {
         <ion-note class="empty ion-text-wrap" color="medium">{{ i18n.portal_empty() }}</ion-note>
@@ -186,6 +187,12 @@ export class PortalChooserPage {
       appUrl: '/',
       onLinked: () => undefined,   // the app reloads into the tenant anyway
     });
+  }
+
+  /** (i): what the two swipe buttons of an entry do. */
+  protected showInfo(): void {
+    void openRulesModal(this.modalController, this.i18n.portal_info_title(),
+      [this.i18n.portal_info_sign_out(), this.i18n.portal_info_remove()]);
   }
 
   protected remove(entry: ChooserEntry): void {

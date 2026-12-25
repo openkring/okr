@@ -141,6 +141,11 @@
     "empty": "Qui compaiono le tue app. Apri il link che ti ha mandato il tuo club o la tua organizzazione.",
     "remove": "Rimuovi",
     "signOut": "Esci",
+    "info": {
+      "title": "Esci e rimuovi",
+      "signOut": "Esci: scorri verso sinistra nell’elenco. Vieni disconnesso da questa app su questo dispositivo, non ricevi più le sue notifiche e non conta più sull’icona. Resta nell’elenco, così puoi accedere di nuovo. Per l’app aperta, esci dal suo menu.",
+      "remove": "Rimuovi: l’app sparisce dalle app usate di recente. Resti connesso e continui a ricevere le notifiche. Se non lo vuoi, esci prima."
+    },
     "unknown": "Questa app non esiste (più). Scegline un'altra o chiedi il link giusto.",
     "kiosk": "Questo account è per il tablet del chiosco. Accedi lì o usa il tuo account.",
     "button": "App",
