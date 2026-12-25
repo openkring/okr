@@ -117,13 +117,13 @@ export class FileViewService {
    */
   public async edit(section: FilesSection, page?: PageModel): Promise<boolean> {
     const currentUser = this.appStore.currentUser();
-    const view = newFileViewFormModel(section.properties, page?.name || section.name);
+    const view = newFileViewFormModel(section.properties, page?.title || page?.name || section.name);
     const data = await this.openModal('edit', view);
     if (!data) return false;
     const saved = await this.sectionService.update({ ...section, properties: filesConfigOf(data, section.properties) }, currentUser);
     if (!saved) return false;
     const title = data.title.trim();
-    if (page && title && title !== page.name) {
+    if (page && title && title !== (page.title || page.name)) {
       await this.pageService.update({ ...page, name: title, title }, currentUser);
     }
     return true;
@@ -138,7 +138,7 @@ export class FileViewService {
     const tenantId = this.appStore.tenantId();
     const currentUser = this.appStore.currentUser();
     const section = createSection('files', tenantId) as FilesSection;
-    const data = await this.openModal('edit', newFileViewFormModel(section.properties, page.name));
+    const data = await this.openModal('edit', newFileViewFormModel(section.properties, page.title || page.name));
     if (!data) return false;
     section.name = data.title.trim() || page.name;
     section.state = 'published';

@@ -15,7 +15,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { PageService } from '@okr/cms-page-data-access';
 import { SectionSelectModal } from '@okr/cms-section-feature';
 import { SectionService } from '@okr/cms-section-data-access';
-import { isPage, newAppMenuEntry, newWebPageNode, PAGE_I18N_KEYS, PageEditResult, PageMenuPlacement, PageMenuTarget, PlacementParentOption } from '@okr/cms-page-util';
+import { getPageTitle, isPage, newAppMenuEntry, newWebPageNode, PAGE_I18N_KEYS, PageEditResult, PageMenuPlacement, PageMenuTarget, PlacementParentOption } from '@okr/cms-page-util';
 import { MenuService } from '@okr/cms-menu-data-access';
 import { MenuStore } from '@okr/cms-menu-feature';
 import { appParentOptions, resolveMenuLabelKey } from '@okr/cms-menu-util';
@@ -181,6 +181,8 @@ export const _PageStore = signalStore(
       matchesFilter: computed(() => matchesFilter),
       // page
       page: computed(() => state.pageResource.value()?.page ?? undefined),
+      /** the title in the page header; a page without a title shows its name */
+      pageTitle: computed(() => getPageTitle(state.pageResource.value()?.page)),
       meta: computed(() => state.pageResource.value()?.page?.meta),
       sections: computed(() => state.pageResource.value()?.page?.sections ?? []),
       pageSections: computed(() => state.pageResource.value()?.sections ?? []),
@@ -634,7 +636,7 @@ export const _PageStore = signalStore(
         const sourceUrl = typeof window !== 'undefined' ? window.location.href : '';
 
         const payload = store.pagePrintService.buildPayload(root, sections, {
-          pageTitle: page.title?.length ? page.title : page.name,
+          pageTitle: getPageTitle(page),
           pageSubtitle: '',
           orgName: appConfig.appName,
           logoUrl,

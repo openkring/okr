@@ -42,7 +42,7 @@ export type SitemapView = 'website' | 'system';
       <ion-header>
         <ion-toolbar color="secondary">
           <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-          <ion-title>{{ store.page()?.title }}</ion-title>
+          <ion-title>{{ store.pageTitle() }}</ion-title>
           @if(hasRole('contentAdmin')) {
             <ion-buttons slot="end">
               <ion-button id="help" (click)="showHelp()">

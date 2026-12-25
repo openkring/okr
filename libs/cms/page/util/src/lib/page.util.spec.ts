@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PageModel } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
-import { isPage } from './page.util';
+import { getPageTitle, isPage } from './page.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -33,6 +33,22 @@ describe('Page Utils', () => {
     page.state = 'published';
     page.notes = 'Some notes';
     page.sections = ['section-1', 'section-2'];
+  });
+
+  describe('getPageTitle', () => {
+    it('should return the title, not the name', () => {
+      expect(getPageTitle(page)).toBe('Welcome to the Home Page');
+    });
+
+    it('should fall back to the name when the title is empty, blank or missing', () => {
+      expect(getPageTitle({ name: 'Inhalt', title: '' })).toBe('Inhalt');
+      expect(getPageTitle({ name: 'Inhalt', title: '  ' })).toBe('Inhalt');
+      expect(getPageTitle({ name: 'Inhalt' } as PageModel)).toBe('Inhalt');
+    });
+
+    it('should return an empty string while no page is loaded', () => {
+      expect(getPageTitle(undefined)).toBe('');
+    });
   });
 
   describe('isPage', () => {

@@ -17,9 +17,9 @@ Collection name: `pages`
 | `okey` | string | Firestore document ID (stripped on write, re-attached on read) |
 | `tenants` | string[] | Multi-tenancy isolation; queries always filter by tenantId |
 | `isArchived` | boolean | Soft-delete flag |
-| `name` | string | Internal name of the page |
+| `name` | string | Internal name, shown in the CMS lists. Visitors see it only when `title` is empty |
 | `index` | string | Search index — format `n:<name> k:<okey>` |
-| `title` | string | Page title used for SEO (`<title>` tag) |
+| `title` | string | Page title: shown in the page header (`getPageTitle`), used for SEO (`<title>` tag) |
 | `subTitle` | string | Secondary title |
 | `abstract` | string | Short description shown on landing and error pages |
 | `logoUrl` | string | URL to the page logo image |

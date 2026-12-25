@@ -156,7 +156,7 @@ import { scrollToFragment } from './fragment-scroll';
       <ion-header>
         <ion-toolbar [color]="color()" id="bkheader">
           <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-          <ion-title>{{ store.page()?.name }}</ion-title>
+          <ion-title>{{ store.pageTitle() }}</ion-title>
           @if(canOpenContextMenu()) {
             <ion-buttons slot="end">
               @if(editMode()) {

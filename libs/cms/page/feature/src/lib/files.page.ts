@@ -43,7 +43,7 @@ import { PageStore } from './page.store';
         <ion-header>
           <ion-toolbar [color]="color()">
             <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-            <ion-title>{{ store.page()?.name }}</ion-title>
+            <ion-title>{{ store.pageTitle() }}</ion-title>
           </ion-toolbar>
         </ion-header>
       }

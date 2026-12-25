@@ -282,7 +282,7 @@ interface DashboardItem { section: SectionModel; order: number; hidden: boolean;
       <ion-header>
         <ion-toolbar [color]="color()" id="bkheader">
           <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-          <ion-title>{{ store.page()?.name }}</ion-title>
+          <ion-title>{{ store.pageTitle() }}</ion-title>
           @if(hasRole('contentAdmin')) {
             <ion-buttons slot="end">
               @if(editMode()) {
