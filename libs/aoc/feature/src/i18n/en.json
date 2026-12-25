@@ -126,10 +126,9 @@
     "link": {
       "title": "Connect with {app}",
       "message": "Enter the password of your {app} account once. After that you switch between the two apps without signing in again.",
-      "placeholder": "Password",
       "confirm": "Connect",
       "plain": "Sign in in the app",
-      "cancel": "Cancel",
+      "plainHint": "You can also open {app} without connecting and sign in there as usual, for example with a passkey. The two apps then stay separate.",
       "wrong": "The password is not correct.",
       "tooMany": "Too many attempts. Try again later or sign in directly in the app."
     }

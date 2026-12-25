@@ -3,13 +3,13 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { combineLatest, from, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { AlertController, IonButton, IonContent, IonIcon, IonPopover } from '@ionic/angular';
+import { IonButton, IonContent, IonIcon, IonPopover, ModalController } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
 import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
-import { AlertService, resourceParams } from '@okr/shared-util-angular';
+import { resourceParams } from '@okr/shared-util-angular';
 import {
   buildSwitcherEntries,
   TenantConfigMeta,
@@ -56,8 +56,7 @@ export class TenantSwitcher {
   private readonly appStore = inject(AppStore);
   private readonly appConfigService = inject(AppConfigService);
   private readonly portalDevice = inject(PortalDeviceService);
-  private readonly alertController = inject(AlertController);
-  private readonly alertService = inject(AlertService);
+  private readonly modalController = inject(ModalController);
   protected readonly i18n = inject(I18nService).translateAll(TENANT_SWITCHER_I18N_KEYS);
 
   private readonly currentTenantId = computed(() => this.appStore.env.tenantId);
@@ -124,14 +123,7 @@ export class TenantSwitcher {
     // for its password once. The portal reloads into the tenant; every other build opens the tenant's
     // own app in a new tab / `browse` (a raw window.open('_blank') after an await no-ops on native and in Safari).
     switchToTenant({
-      alertController: this.alertController,
-      toast: (message) => void this.alertService.showToast(message),
-      labels: {
-        title: this.i18n.switcher_link_title(), message: this.i18n.switcher_link_message(),
-        placeholder: this.i18n.switcher_link_placeholder(), link: this.i18n.switcher_link_confirm(),
-        plain: this.i18n.switcher_link_plain(), cancel: this.i18n.switcher_link_cancel(),
-        wrongPassword: this.i18n.switcher_link_wrong(), tooManyAttempts: this.i18n.switcher_link_tooMany(),
-      },
+      modalController: this.modalController,
       isPortal: this.portalDevice.isPortal,
       linked: this.linked().has(entry.tenantId),
       tenantId: entry.tenantId,

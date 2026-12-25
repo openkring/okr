@@ -32,6 +32,9 @@
   ],
   "references": [
     {
+      "path": "../../auth/ui/tsconfig.lib.json"
+    },
+    {
       "path": "../../shared/models/tsconfig.lib.json"
     },
     {

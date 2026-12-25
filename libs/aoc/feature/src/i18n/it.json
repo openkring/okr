@@ -126,10 +126,9 @@
     "link": {
       "title": "Collega con {app}",
       "message": "Inserisci una sola volta la password del tuo account {app}. Dopo passi da un’app all’altra senza accedere di nuovo.",
-      "placeholder": "Password",
       "confirm": "Collega",
       "plain": "Accedi nell’app",
-      "cancel": "Annulla",
+      "plainHint": "Puoi anche aprire {app} senza collegare le app e accedere lì come al solito, per esempio con una passkey. Le due app restano allora separate.",
       "wrong": "La password non è corretta.",
       "tooMany": "Troppi tentativi. Riprova più tardi o accedi direttamente nell’app."
     }

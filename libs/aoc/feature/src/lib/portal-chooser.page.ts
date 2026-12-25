@@ -4,7 +4,7 @@ import { combineLatest, from, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
-  AlertController, IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
+  IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote, ModalController,
 } from '@ionic/angular';
 
 import { activeFirebaseApp } from '@okr/shared-config';
@@ -12,11 +12,11 @@ import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { Header, ImgDirective, LegalLinks } from '@okr/shared-ui';
-import { AlertService, resourceParams } from '@okr/shared-util-angular';
+import { resourceParams } from '@okr/shared-util-angular';
 import { getImgixUrlWithAutoParams } from '@okr/shared-util-core';
 import {
   buildChooserEntries, ChooserEntry, ChooserSource, chooserBadgeFor, chooseTenant, PORTAL_I18N_KEYS, readSavedTenants,
-  removeSavedTenant, TENANT_SWITCHER_I18N_KEYS, TenantConfigMeta,
+  removeSavedTenant, TenantConfigMeta,
 } from '@okr/aoc-util';
 
 import { switchToTenant } from './tenant-handoff';
@@ -86,9 +86,7 @@ export class PortalChooserPage {
   private readonly appConfigService = inject(AppConfigService);
   private readonly portalDevice = inject(PortalDeviceService);
   protected readonly i18n = inject(I18nService).translateAll(PORTAL_I18N_KEYS);
-  private readonly switcherI18n = inject(I18nService).translateAll(TENANT_SWITCHER_I18N_KEYS);
-  private readonly alertController = inject(AlertController);
-  private readonly alertService = inject(AlertService);
+  private readonly modalController = inject(ModalController);
   private readonly imgixBaseUrl = computed(() => this.appStore.env.services.imgixBaseUrl);
 
   private readonly saved = signal(readSavedTenants(deviceStorage()));
@@ -180,14 +178,7 @@ export class PortalChooserPage {
       return;
     }
     switchToTenant({
-      alertController: this.alertController,
-      toast: (message) => void this.alertService.showToast(message),
-      labels: {
-        title: this.switcherI18n.switcher_link_title(), message: this.switcherI18n.switcher_link_message(),
-        placeholder: this.switcherI18n.switcher_link_placeholder(), link: this.switcherI18n.switcher_link_confirm(),
-        plain: this.switcherI18n.switcher_link_plain(), cancel: this.switcherI18n.switcher_link_cancel(),
-        wrongPassword: this.switcherI18n.switcher_link_wrong(), tooManyAttempts: this.switcherI18n.switcher_link_tooMany(),
-      },
+      modalController: this.modalController,
       isPortal: true,
       linked: loginTenants.linked.includes(entry.tenantId),
       tenantId: entry.tenantId,

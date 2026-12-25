@@ -126,10 +126,9 @@
     "link": {
       "title": "Mit {app} verbinden",
       "message": "Gib einmal das Passwort deines Kontos bei {app} ein. Danach wechselst du ohne erneute Anmeldung zwischen den beiden Apps.",
-      "placeholder": "Passwort",
       "confirm": "Verbinden",
       "plain": "In der App anmelden",
-      "cancel": "Abbrechen",
+      "plainHint": "Du kannst {app} auch ohne Verbindung öffnen und dich dort wie gewohnt anmelden, zum Beispiel mit einem Passkey. Die beiden Apps bleiben dann getrennt.",
       "wrong": "Das Passwort stimmt nicht.",
       "tooMany": "Zu viele Versuche. Versuche es später nochmals oder melde dich direkt in der App an."
     }

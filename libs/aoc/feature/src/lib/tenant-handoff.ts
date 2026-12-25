@@ -1,10 +1,9 @@
 import { Capacitor } from '@capacitor/core';
-import type { AlertController } from '@ionic/angular';
+import type { ModalController } from '@ionic/angular';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { activeFirebaseApp } from '@okr/shared-config';
 import { browse } from '@okr/shared-ui';
-import { fill } from '@okr/shared-util-core';
 import { HANDOFF_PATH, handoffUrl } from '@okr/auth-util';
 import { chooseTenant } from '@okr/aoc-util';
 
@@ -62,7 +61,7 @@ export async function switchPortalTenant(tenantId: string, handoff: boolean, pas
 
 /**
  * A tenant app of its own origin: open it, signed in when a code comes back. Call it synchronously
- * inside the tap (or the alert button's handler): on the web the tab is opened right away and pointed
+ * inside the tap (or the dialog button's click): on the web the tab is opened right away and pointed
  * at the target once the code is there — Safari blocks a window.open that follows an await.
  * `withCode: false` opens the app at its login, as before. A password problem closes the tab again.
  */
@@ -83,50 +82,25 @@ export async function openTenantApp(tenantId: string, appUrl: string, withCode =
   return result;
 }
 
-export interface LinkPromptLabels {
-  title: string;
-  message: string;
-  placeholder: string;
-  link: string;
-  plain: string;
-  cancel: string;
-}
-
 /**
- * The first switch to a login that is not linked yet: asks for its password. `onLink` / `onPlain` run
- * inside the button's click (so they may open a tab); «In der App anmelden» opens the app at its
- * login, for a login without password (passkey only) or a person who would rather sign in there.
+ * The first switch to a login that is not linked yet: asks for its password (TenantLinkModal, loaded on
+ * demand: the switcher sits in the menu toolbar). `onLink` / `onPlain` run inside the button's click, so
+ * they may open a tab.
  */
 export async function promptLink(
-  alertController: AlertController, labels: LinkPromptLabels, appName: string,
-  onLink: (password: string) => void, onPlain: () => void,
+  modalController: ModalController, appName: string,
+  onLink: (password: string) => Promise<HandoffResult | undefined>, onPlain: () => void,
 ): Promise<void> {
-  const alert = await alertController.create({
-    header: fill(labels.title, { app: appName }),
-    message: fill(labels.message, { app: appName }),
-    inputs: [{ name: 'password', type: 'password', placeholder: labels.placeholder, attributes: { autocomplete: 'current-password' } }],
-    buttons: [
-      { text: labels.cancel, role: 'cancel' },
-      { text: labels.plain, handler: () => { onPlain(); } },
-      {
-        text: labels.link,
-        role: 'confirm',
-        handler: (values: { password?: string }) => {
-          const password = values?.password ?? '';
-          if (!password) return false;   // keep the alert open until a password is typed
-          onLink(password);
-          return true;
-        },
-      },
-    ],
+  const { TenantLinkModal } = await import('./tenant-link.modal');
+  const modal = await modalController.create({
+    component: TenantLinkModal,
+    componentProps: { appName, onLink, onPlain },
   });
-  await alert.present();
+  await modal.present();
 }
 
 export interface SwitchRequest {
-  alertController: AlertController;
-  toast: (message: string) => void;
-  labels: LinkPromptLabels & { wrongPassword: string; tooManyAttempts: string };
+  modalController: ModalController;
   isPortal: boolean;
   /** whether the server already reported the login there as linked (listMyLoginTenants.linked) */
   linked: boolean;
@@ -148,14 +122,11 @@ export function switchToTenant(r: SwitchRequest): void {
     void open(true);
     return;
   }
-  void promptLink(r.alertController, r.labels, r.appName,
-    (password) => {
-      void open(true, password).then((result) => {
-        if (!result) return;
-        if ('code' in result) r.onLinked(r.tenantId);
-        else if (result.error === 'wrong-password') r.toast(r.labels.wrongPassword);
-        else if (result.error === 'too-many-attempts') r.toast(r.labels.tooManyAttempts);
-      });
+  void promptLink(r.modalController, r.appName,
+    async (password) => {
+      const result = await open(true, password);
+      if (result && 'code' in result) r.onLinked(r.tenantId);
+      return result;
     },
     () => { void open(false); });
 }
