@@ -44,6 +44,9 @@ import { AocNotificationsStore } from './aoc-notifications.store';
     <ion-content>
       @if (store.isLoading()) {
         <okr-spinner />
+      } @else if (store.rows().length === 0) {
+        <!-- a failed read arrives as an empty list; a loaded one holds at least the admin who is looking -->
+        <okr-empty-list [message]="store.i18n.load_failed()" />
       } @else if (rows().length === 0) {
         <okr-empty-list [message]="store.i18n.empty()" />
       } @else {

@@ -177,7 +177,7 @@
     "notBoolean": "Der Wert muss Ja oder Nein sein.",
     "notInteger": "Der Wert muss eine ganze Zahl sein.",
     "notificationSettingsMissing": "Die Einstellungen zu den Benachrichtigungen fehlen.",
-    "notificationInvoiceRequired": "Rechnungen brauchst du auf mindestens einem Weg.",
+    "notificationInvoiceRequired": "Rechnungen müssen auf mindestens einem Weg ankommen.",
     "notificationInvoiceNeedsChat": "Rechnungen nur In-App gehen nur, wenn auch der Chat In-App eingeschaltet ist. Wähle für Rechnungen noch einen anderen Weg oder schalte den Chat In-App ein.",
     "tooLarge": "Der Wert ist zu gross.",
     "bankRule": {

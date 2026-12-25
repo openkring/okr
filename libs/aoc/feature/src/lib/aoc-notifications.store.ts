@@ -8,7 +8,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DeliveryChannel, NOTIFICATION_SOURCES, NotificationSettings, NotificationSource } from '@okr/shared-models';
 import { NOTIFICATION_CHANNEL_I18N_KEYS, NOTIFICATION_SOURCE_I18N_KEYS } from '@okr/shared-ui';
-import { notificationDiff, notificationSettingsOf, savedNotificationsOf, visibleNotificationSources } from '@okr/shared-util-core';
+import { changedNotificationsBaseline, notificationSettingsOf, visibleNotificationSources } from '@okr/shared-util-core';
 import { FeatureStore } from '@okr/tenant-feature';
 import { UserService } from '@okr/user-data-access';
 
@@ -65,34 +65,47 @@ export const AocNotificationsStore = signalStore(
   withComputed((store) => ({
     filteredRows: computed(() => filterNotificationRows(store.rows(), store.searchTerm(), store.onlyDeviating(), store.source())),
   })),
-  withMethods((store) => ({
-    setSearchTerm(searchTerm: string): void {
-      patchState(store, { searchTerm });
-    },
-    setOnlyDeviating(onlyDeviating: boolean): void {
-      patchState(store, { onlyDeviating });
-    },
-    setSource(value: string): void {
-      patchState(store, { source: NOTIFICATION_SOURCES.find((source) => source === value) ?? 'all' });
-    },
+  withMethods((store) => {
+    let isEditing = false;
 
-    /** The modal works on the user as listed now; a later update of the list does not reach it. */
-    async edit({ user, name }: NotificationRow): Promise<void> {
-      const { AocNotificationsEditModal } = await import('./aoc-notifications-edit.modal');
-      const modal = await store.modalController.create({
-        component: AocNotificationsEditModal,
-        componentProps: {
-          user,
-          name: name || store.i18n.no_name(),
-          sources: store.sources(),
-          saveSettings: async (edited: NotificationSettings): Promise<boolean> => {
-            // switched there and back: write nothing, not even an invoice choice that the reader had to repair
-            if (Object.keys(notificationDiff(notificationSettingsOf(user), edited)).length === 0) return true;
-            return store.userService.saveNotifications(user.okey, savedNotificationsOf(user), edited, store.appStore.currentUser());
-          },
-        },
-      });
-      await modal.present();
-    },
-  })),
+    return {
+      setSearchTerm(searchTerm: string): void {
+        patchState(store, { searchTerm });
+      },
+      setOnlyDeviating(onlyDeviating: boolean): void {
+        patchState(store, { onlyDeviating });
+      },
+      setSource(value: string): void {
+        patchState(store, { source: NOTIFICATION_SOURCES.find((source) => source === value) ?? 'all' });
+      },
+
+      /**
+       * The modal works on the user as listed now; a later update of the list does not reach it.
+       * A second tap while a modal is opening or open does nothing.
+       */
+      async edit({ user, name }: NotificationRow): Promise<void> {
+        if (isEditing) return;
+        isEditing = true;
+        try {
+          const { AocNotificationsEditModal } = await import('./aoc-notifications-edit.modal');
+          const modal = await store.modalController.create({
+            component: AocNotificationsEditModal,
+            componentProps: {
+              user,
+              name: name || store.i18n.no_name(),
+              sources: store.sources(),
+              saveSettings: async (edited: NotificationSettings): Promise<boolean> => {
+                const baseline = changedNotificationsBaseline(user, edited);
+                return !baseline || store.userService.saveNotifications(user.okey, baseline, edited, store.appStore.currentUser());
+              },
+            },
+          });
+          await modal.present();
+          await modal.onDidDismiss();
+        } finally {
+          isEditing = false;
+        }
+      },
+    };
+  }),
 );

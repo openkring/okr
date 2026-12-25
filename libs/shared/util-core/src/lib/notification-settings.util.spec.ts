@@ -4,7 +4,7 @@ import { defaultNotifications, DeliveryChannel, NOTIFICATION_CHANNELS, NOTIFICAT
 
 import { toDeliveryChannels } from './delivery-channel.util';
 import {
-  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, savedNotificationsOf, storedChannels, visibleNotificationSources, withChatForInvoice, withNotificationChannel,
+  changedNotificationsBaseline, isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, savedNotificationsOf, storedChannels, visibleNotificationSources, withChatForInvoice, withNotificationChannel,
 } from './notification-settings.util';
 
 const [C, E, P] = [DeliveryChannel.Chat, DeliveryChannel.Email, DeliveryChannel.Post];
@@ -134,6 +134,27 @@ describe('savedNotificationsOf', () => {
     for (const doc of [{}, { newsDelivery: ['email'], invoiceDelivery: ['chat'] }, { invoiceDelivery: [] }]) {
       expect(savedNotificationsOf(doc)).toEqual(notificationSettingsOf(doc));
     }
+  });
+});
+
+describe('changedNotificationsBaseline', () => {
+  it('is undefined while the edit equals the shown settings, also with a repaired invoice', () => {
+    for (const doc of [{}, { newsDelivery: ['email'] }, { notifications: { invoice: [], chat: [C] } }]) {
+      expect(changedNotificationsBaseline(doc, notificationSettingsOf(doc))).toBeUndefined();
+    }
+  });
+  it('ignores the order of the channels', () =>
+    expect(changedNotificationsBaseline({ notifications: { event: [E, C] } }, { event: [C, E] })).toBeUndefined());
+  it('is the saved baseline for a change', () => {
+    const doc = { notifications: { event: [C] } };
+    expect(changedNotificationsBaseline(doc, { ...notificationSettingsOf(doc), event: [] })).toEqual(savedNotificationsOf(doc));
+  });
+  it('leaves a repaired invoice out, so that it is written with the change', () => {
+    const doc = { notifications: { invoice: [], chat: [C] } };
+    const edited = { ...notificationSettingsOf(doc), event: [] };
+    const baseline = changedNotificationsBaseline(doc, edited);
+    expect(baseline).not.toHaveProperty('invoice');
+    expect(notificationDiff(baseline ?? {}, edited)).toEqual({ event: [], invoice: [E, C] });
   });
 });
 

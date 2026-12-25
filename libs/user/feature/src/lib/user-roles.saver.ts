@@ -7,7 +7,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { PersonCollection, PersonModel, Roles, UserModel } from '@okr/shared-models';
 import { error } from '@okr/shared-util-angular';
-import { isUser, notificationDiff, notificationSettingsOf, savedNotificationsOf } from '@okr/shared-util-core';
+import { changedNotificationsBaseline, isUser } from '@okr/shared-util-core';
 import { setUserRoles, UserService } from '@okr/user-data-access';
 import { rolesChange, USER_I18N_KEYS } from '@okr/user-util';
 
@@ -74,15 +74,15 @@ export class UserRolesSaver {
       const rest: Partial<UserModel> = { ...edited };
       delete rest.roles;
       if (!await this.userService.update(rest as UserModel, currentUser)) return false;
-      const isNotificationChange = Object.keys(notificationDiff(notificationSettingsOf(current), edited.notifications)).length > 0;
-      if (isNotificationChange && !await this.userService.saveNotifications(edited.okey, savedNotificationsOf(current), edited.notifications, currentUser)) {
+      const baseline = changedNotificationsBaseline(current, edited.notifications);
+      if (baseline && !await this.userService.saveNotifications(edited.okey, baseline, edited.notifications, currentUser)) {
         // everything else is stored: the next press writes the notifications again, a cancel goes back to the stored ones
         current = { ...edited, notifications: current.notifications };
         onStored?.(current);
         return false;
       }
       // unchanged settings stay as they are stored, so that a repaired invoice is still written with a later change
-      current = isNotificationChange ? { ...edited } : { ...edited, notifications: current.notifications };
+      current = baseline ? { ...edited } : { ...edited, notifications: current.notifications };
       onStored?.(current);
       if (person) {
         if (!await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, undefined, this.i18n.privacy_error(), currentUser)) return false;

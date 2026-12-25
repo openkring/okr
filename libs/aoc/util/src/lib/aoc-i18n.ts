@@ -175,6 +175,7 @@ export const AOC_EMAIL_I18N_KEYS = {
 export const AOC_NOTIFICATIONS_I18N_KEYS = {
   title: PFX + 'notifications.title',
   empty: PFX + 'notifications.empty',
+  load_failed: PFX + 'notifications.loadFailed',
   source_label: PFX + 'notifications.source.label',
   source_all: PFX + 'notifications.source.all',
   only_deviating: PFX + 'notifications.onlyDeviating',

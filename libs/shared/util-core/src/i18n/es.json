@@ -177,7 +177,7 @@
     "notBoolean": "El valor debe ser sí o no.",
     "notInteger": "El valor debe ser un número entero.",
     "notificationSettingsMissing": "Faltan los ajustes de las notificaciones.",
-    "notificationInvoiceRequired": "Necesitas al menos una forma de recibir las facturas.",
+    "notificationInvoiceRequired": "Las facturas deben llegar al menos por una vía.",
     "notificationInvoiceNeedsChat": "Las facturas solo pueden llegar únicamente en la app si el chat también está activado en la app. Elige otra forma para las facturas o activa el chat en la app.",
     "tooLarge": "El valor es demasiado grande.",
     "bankRule": {

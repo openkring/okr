@@ -3,6 +3,7 @@
   "notifications": {
     "title": "Benachrichtigungen",
     "empty": "Keine passenden Personen gefunden",
+    "loadFailed": "Die Benutzer konnten nicht geladen werden. Bitte versuche es später noch einmal.",
     "source": {
       "label": "Abweichung bei",
       "all": "Alle"

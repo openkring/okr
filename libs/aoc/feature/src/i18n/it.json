@@ -3,6 +3,7 @@
   "notifications": {
     "title": "Notifiche",
     "empty": "Nessuna persona corrispondente",
+    "loadFailed": "Non è stato possibile caricare gli utenti. Riprova più tardi.",
     "source": {
       "label": "Differenza in",
       "all": "Tutto"

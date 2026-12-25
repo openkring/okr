@@ -3,6 +3,7 @@
   "notifications": {
     "title": "Notificaciones",
     "empty": "No se ha encontrado ninguna persona",
+    "loadFailed": "No se han podido cargar los usuarios. Inténtalo de nuevo más tarde.",
     "source": {
       "label": "Diferencia en",
       "all": "Todo"

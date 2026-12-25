@@ -3,6 +3,7 @@
   "notifications": {
     "title": "Notifications",
     "empty": "Aucune personne correspondante",
+    "loadFailed": "Les utilisateurs n’ont pas pu être chargés. Réessaie plus tard.",
     "source": {
       "label": "Différence pour",
       "all": "Tout"

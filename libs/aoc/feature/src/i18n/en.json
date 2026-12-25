@@ -3,6 +3,7 @@
   "notifications": {
     "title": "Notifications",
     "empty": "No matching people found",
+    "loadFailed": "The users could not be loaded. Please try again later.",
     "source": {
       "label": "Differs in",
       "all": "All"

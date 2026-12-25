@@ -91,6 +91,15 @@ export function notificationDiff(before: NotificationSettings, after: Notificati
 }
 
 /**
+ * The baseline for saving `edited`, undefined when it still equals what a form seeded from `doc` shows: then nothing
+ * may be written, not even an `invoice` that the reader had to repair (see savedNotificationsOf).
+ */
+export function changedNotificationsBaseline(doc: NotificationPrefs, edited: NotificationSettings): NotificationSettings | undefined {
+  const isChanged = Object.keys(notificationDiff(notificationSettingsOf(doc), edited)).length > 0;
+  return isChanged ? savedNotificationsOf(doc) : undefined;
+}
+
+/**
  * A copy with one channel of one source switched. The list may end up empty (off), for `invoice` too:
  * otherwise its only channel could never be swapped, and notificationSettingsValidations reports it.
  */
