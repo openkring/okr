@@ -14,5 +14,8 @@
     "error": "Non è stato possibile rimuovere la persona.",
     "conf": "La persona è stata rimossa.",
     "confirm": "Rimuovere davvero la persona ?"
+  },
+  "sensitive": {
+    "error": "Non è stato possibile salvare il numero AVS, la data di nascita o la data di decesso. Riprova."
   }
 }

@@ -14,5 +14,8 @@
     "error": "No se ha podido eliminar la persona.",
     "conf": "La persona se ha eliminado.",
     "confirm": "¿Desea realmente eliminar la persona ?"
+  },
+  "sensitive": {
+    "error": "No se han podido guardar el número AHV, la fecha de nacimiento o la fecha de fallecimiento. Inténtalo de nuevo."
   }
 }

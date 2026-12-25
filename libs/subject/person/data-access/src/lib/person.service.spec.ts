@@ -15,7 +15,8 @@ import { ActivityService } from '@okr/activity-data-access';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { AddressModel } from '@okr/shared-models';
+import { AddressModel, PersonModel } from '@okr/shared-models';
+import { AlertService } from '@okr/shared-util-angular';
 
 import { PersonService } from './person.service';
 
@@ -25,6 +26,7 @@ const [A, B] = ['7569217076985', '7561234567897'];
 const firestore = {
   getDataOnce: vi.fn(), getDataFromServerStrict: vi.fn(), createModel: vi.fn(), updateModel: vi.fn(), deleteObject: vi.fn(),
 };
+const alert = { showToast: vi.fn(async () => undefined) };
 const i18nService = {
   translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])),
 };
@@ -34,6 +36,7 @@ function makeService(): PersonService {
     if (token === ENV) return { tenantId: 'scs', firebase: {} };
     if (token === FirestoreService) return firestore;
     if (token === ActivityService) return { log: vi.fn(async () => undefined) };
+    if (token === AlertService) return alert;
     if (token === I18nService) return i18nService;
     throw new Error('unexpected inject');
   }) as typeof inject);
@@ -100,12 +103,53 @@ describe('PersonService.saveSensitiveChannel', () => {
 describe('PersonService.syncSensitiveChannels', () => {
   beforeEach(() => {
     for (const mock of Object.values(firestore)) mock.mockReset();
+    alert.showToast.mockClear();
   });
 
-  it('leaves undefined channels alone and never rejects on a failed write', async () => {
-    firestore.getDataOnce.mockResolvedValue([]);
-    await expect(makeService().syncSensitiveChannels('p1', { dob: '19700101' })).resolves.toBeUndefined();
-    expect(firestore.getDataOnce).toHaveBeenCalledTimes(1);
+  it('leaves undefined channels alone', async () => {
+    firestore.getDataFromServerStrict.mockResolvedValue([]);
+    firestore.createModel.mockResolvedValue('a1');
+    await expect(makeService().syncSensitiveChannels('p1', { dob: '19700101' })).resolves.toBe(true);
+    expect(firestore.getDataFromServerStrict).toHaveBeenCalledTimes(1);
     expect(firestore.createModel.mock.calls[0][1]).toMatchObject({ dob: '19700101' });
+  });
+
+  it('answers false and never rejects on a failed write', async () => {
+    firestore.getDataFromServerStrict.mockResolvedValue([]);
+    await expect(makeService().syncSensitiveChannels('p1', { dob: '19700101' })).resolves.toBe(false);
+  });
+
+  it('reports a vault it cannot read once, writes nothing there and tries the other channels', async () => {
+    firestore.getDataFromServerStrict.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]);
+    firestore.createModel.mockResolvedValue('a1');
+    await expect(makeService().syncSensitiveChannels('p1', { ssn: '', dob: '19700101', dod: '20200101' })).resolves.toBe(false);
+    expect(alert.showToast.mock.calls).toEqual([['sensitive_error']]);
+    expect(firestore.createModel).toHaveBeenCalledTimes(1);
+    expect(firestore.createModel.mock.calls[0][1]).toMatchObject({ dod: '20200101' });
+  });
+});
+
+describe('PersonService.update', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(firestore)) mock.mockReset();
+  });
+  const person = () => Object.assign(new PersonModel('scs'), { okey: 'p1', ssnId: '' });
+  const personWrite = () => firestore.updateModel.mock.calls.find((c) => c[0] === 'persons');
+
+  it('confirms when the vault was written', async () => {
+    firestore.getDataFromServerStrict.mockResolvedValue(stored(A));
+    firestore.deleteObject.mockResolvedValue('a1');
+    firestore.updateModel.mockResolvedValue('p1');
+    await expect(makeService().update(person())).resolves.toBe('p1');
+    expect(firestore.deleteObject).toHaveBeenCalledWith('addresses', 'a1');
+    expect(personWrite()?.[3]).toBe('update_conf');
+  });
+
+  it('still saves the person, without a confirmation, when the vault was not written', async () => {
+    firestore.getDataFromServerStrict.mockRejectedValue(new Error('offline'));
+    firestore.updateModel.mockResolvedValue('p1');
+    await expect(makeService().update(person())).resolves.toBe('p1');
+    expect(personWrite()?.[1]).not.toHaveProperty('ssnId');
+    expect(personWrite()?.[3]).toBeUndefined();
   });
 });

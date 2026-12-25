@@ -14,5 +14,8 @@
     "error": "Die Person konnte nicht entfernt werden.",
     "conf": "Die Person wurde entfernt.",
     "confirm": "Soll die Person wirklich gelöscht werden ?"
+  },
+  "sensitive": {
+    "error": "AHV-Nummer, Geburts- oder Todesdatum konnten nicht gespeichert werden. Bitte versuche es noch einmal."
   }
 }

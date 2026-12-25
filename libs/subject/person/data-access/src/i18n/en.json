@@ -14,5 +14,8 @@
     "error": "The person could not be removed.",
     "conf": "The person was removed.",
     "confirm": "Do you really want to delete the person ?"
+  },
+  "sensitive": {
+    "error": "The AHV number, date of birth or date of death could not be saved. Please try again."
   }
 }

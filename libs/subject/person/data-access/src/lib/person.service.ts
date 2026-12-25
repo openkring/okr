@@ -7,7 +7,7 @@ import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AddressCollection, AddressModel, PersonCollection, PersonModel, UserModel } from '@okr/shared-models';
 import { getFullName, getStoreDateYear, getSystemQuery, hasRole } from '@okr/shared-util-core';
-import { maskAhv } from '@okr/shared-util-angular';
+import { AlertService, maskAhv } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import {
@@ -35,6 +35,7 @@ export class PersonService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
   private readonly activityService = inject(ActivityService);
+  private readonly alertService = inject(AlertService);
   private i18nService = inject(I18nService);
   private readonly functions = getFunctions(activeFirebaseApp(), 'europe-west6');
 
@@ -45,7 +46,8 @@ export class PersonService {
     update_conf: PFX + 'update.conf',
     update_error: PFX + 'update.error',
     delete_conf: PFX + 'delete.conf',
-    delete_error: PFX + 'delete.error'
+    delete_error: PFX + 'delete.error',
+    sensitive_error: PFX + 'sensitive.error'
   });
 
   /*-------------------------- CRUD operations --------------------------------*/
@@ -99,13 +101,24 @@ export class PersonService {
    * already queries the addresses collection.
    * Public: the profile store writes the person doc itself (own toast handling)
    * and calls this afterwards so the profile edit path stays vault-synced.
+   * @returns false when a value could not be stored; the error toast was shown. Never rejects.
    */
-  public async syncSensitiveChannels(key: string, sensitive: SensitivePersonData, currentUser?: UserModel): Promise<void> {
-    const parentKey = `person.${key}`;
-    // pass the values through as-is: `?? ''` here would turn "not supplied" into "clear it".
-    await this.upsertScalarChannel(parentKey, 'ssn', sensitive.ssn, currentUser);
-    await this.upsertScalarChannel(parentKey, 'dob', sensitive.dob, currentUser);
-    await this.upsertScalarChannel(parentKey, 'dod', sensitive.dod, currentUser);
+  public async syncSensitiveChannels(key: string, sensitive: SensitivePersonData, currentUser?: UserModel): Promise<boolean> {
+    let isSaved = true;
+    let isUnreadable = false;
+    for (const channel of ['ssn', 'dob', 'dod'] as const) {
+      const value = sensitive[channel];
+      if (value === undefined) continue;               // channel not supplied — never touch the vault
+      try {
+        if (!await this.saveSensitiveChannel(key, channel, value, currentUser)) isSaved = false;
+      } catch (error) {
+        console.error('PersonService.syncSensitiveChannels: the vault could not be read', error);
+        isSaved = false;
+        isUnreadable = true;
+      }
+    }
+    if (isUnreadable) await this.alertService.showToast(this.i18n.sensitive_error());
+    return isSaved;
   }
 
   /**
@@ -158,27 +171,11 @@ export class PersonService {
   }
 
   /**
-   * Upsert a sensitive scalar-channel address (one doc per parent and channel,
-   * no favorite/label semantics). Unchanged value → no-op (idempotent).
+   * Stores one sensitive value of a person (one address per person and channel, an unchanged value is a no-op).
+   * It never takes a vault it cannot read for an empty one.
    *
-   * `undefined` vs `''` are deliberately different: `undefined` means the caller did not
-   * supply this channel (its form never loaded it) and the vault is left untouched, while
-   * `''` is an explicit clear and ERASES the doc. The erase is a hard delete, not the usual
-   * soft archive — an archived doc would still carry the AHV number in the vault, and
-   * removing your own sensitive data has to actually remove it.
-   */
-  private async upsertScalarChannel(parentKey: string, channel: SensitiveChannel, value: string | undefined, currentUser?: UserModel): Promise<void> {
-    if (value === undefined) return;                   // channel not supplied — never touch the vault
-    const query = getSystemQuery(this.env.tenantId);
-    query.push({ key: 'parentKey', operator: '==', value: parentKey });
-    query.push({ key: 'addressChannel', operator: '==', value: channel });
-    const existing = await this.firestoreService.getDataOnce<AddressModel>(AddressCollection, query, 'none');
-    await this.writeScalarChannel(parentKey, channel, existing[0], value, currentUser);
-  }
-
-  /**
-   * Stores one sensitive value of a person ('' erases it) for a caller that has to know the outcome.
-   * Unlike syncSensitiveChannels it never takes a vault it cannot read for an empty one.
+   * '' ERASES the address. That is a hard delete, not the usual soft archive — an archived doc would still carry
+   * the AHV number in the vault, and removing your own sensitive data has to actually remove it.
    * @returns true when the vault holds `value` now, false when the write failed (the error toast was shown)
    * @throws when the vault could not be read; nothing was written and no toast was shown
    */
@@ -214,7 +211,7 @@ export class PersonService {
       address.parentKey = parentKey;
       address.isFavorite = false;
       address.index = getAddressIndex(address);
-      return !!await this.firestoreService.createModel<AddressModel>(AddressCollection, address, undefined, undefined, currentUser);
+      return !!await this.firestoreService.createModel<AddressModel>(AddressCollection, address, undefined, this.i18n.sensitive_error(), currentUser);
     }
     if (!value) {
       const previous = maskSensitiveValue(channel, current[channel]);
@@ -226,7 +223,7 @@ export class PersonService {
     if (current[channel] !== value) {
       current[channel] = value;
       current.index = getAddressIndex(current);
-      return !!await this.firestoreService.updateModel<AddressModel>(AddressCollection, current, false, undefined, undefined, currentUser);
+      return !!await this.firestoreService.updateModel<AddressModel>(AddressCollection, current, false, undefined, this.i18n.sensitive_error(), currentUser);
     }
     return true;
   }
@@ -267,10 +264,12 @@ export class PersonService {
   public async update(person: PersonModel, currentUser?: UserModel, sensitive?: SensitivePersonData): Promise<string | undefined> {
     const sens = this.takeSensitive(person, sensitive);
     person.index = getPersonIndex(person);
-    const key = await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
+    // the vault first: a value that was not stored must not be followed by a confirmation. The person is saved anyway,
+    // the dialog has closed and its other changes would be lost.
+    const isVaultSaved = !person.okey || await this.syncSensitiveChannels(person.okey, sens, currentUser);
+    const key = await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, isVaultSaved ? this.i18n.update_conf() : undefined, this.i18n.update_error(), currentUser);
     const payload = `${key}: ${getFullName(person.firstName, person.lastName)}`;
     void this.activityService.log('person', 'update', currentUser, payload);
-    if (key) await this.syncSensitiveChannels(key, sens, currentUser);
     return key;
   }
 

@@ -14,5 +14,8 @@
     "error": "La personne n'a pas pu être supprimée.",
     "conf": "La personne a été supprimée.",
     "confirm": "Voulez-vous vraiment supprimer la personne ?"
+  },
+  "sensitive": {
+    "error": "Le numéro AVS, la date de naissance ou la date de décès n'ont pas pu être enregistrés. Essaie encore une fois."
   }
 }
