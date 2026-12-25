@@ -17,7 +17,10 @@ import { DeliveryChannel, UserCollection, UserModel } from '@okr/shared-models';
 import { UserService } from './user.service';
 
 const [C, E] = [DeliveryChannel.Chat, DeliveryChannel.Email];
-const firestore = { updateFieldPaths: vi.fn<FirestoreService['updateFieldPaths']>() };
+const firestore = {
+  updateFieldPaths: vi.fn<FirestoreService['updateFieldPaths']>(),
+  deleteModel: vi.fn<(collection: string, model: UserModel, ...rest: unknown[]) => Promise<string | undefined>>(),
+};
 const activity = { log: vi.fn(async () => undefined) };
 const i18nService = {
   translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])),
@@ -64,5 +67,27 @@ describe('UserService.saveNotifications', () => {
     firestore.updateFieldPaths.mockResolvedValue(undefined);
     await expect(makeService().saveNotifications('u1', { task: [C] }, { task: [] })).resolves.toBe(false);
     expect(activity.log).not.toHaveBeenCalled();
+  });
+});
+
+describe('UserService.delete', () => {
+  beforeEach(() => {
+    firestore.deleteModel.mockReset().mockResolvedValue('u1');
+    activity.log.mockClear();
+  });
+
+  it('archives without the notification settings, so a stale copy cannot undo a newer choice', async () => {
+    const currentUser = Object.assign(new UserModel('scs'), { okey: 'admin1' });
+    const user = Object.assign(new UserModel('scs'), {
+      okey: 'u1', loginEmail: 'a@b.ch', firstName: 'Anna', lastName: 'Alder', notifications: { news: [E] },
+    });
+    await expect(makeService().delete(user, currentUser)).resolves.toBeUndefined();
+    expect(firestore.deleteModel).toHaveBeenCalledTimes(1);
+    const [collection, model, ...rest] = firestore.deleteModel.mock.calls[0];
+    expect(collection).toBe(UserCollection);
+    expect(model).toMatchObject({ okey: 'u1', loginEmail: 'a@b.ch', tenants: ['scs'] });
+    for (const field of ['notifications', 'newsDelivery', 'invoiceDelivery']) expect(model).not.toHaveProperty(field);
+    expect(rest).toEqual(['delete_conf', 'delete_error', currentUser]);
+    expect(activity.log).toHaveBeenCalledWith('user', 'delete', currentUser, 'u1: a@b.ch: Anna Alder');
   });
 });

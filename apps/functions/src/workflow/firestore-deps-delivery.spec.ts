@@ -46,6 +46,17 @@ describe('deliveryChannelsFor', () => {
     expect(await createFirestoreDeps().deliveryChannelsFor('p1', 'scs', 'news')).toEqual(['post']);
   });
 
+  it('still delivers without an account when the tenant switched news off for new accounts', async () => {
+    fx.config = { notifications: { news: [] } };
+    expect(await createFirestoreDeps().deliveryChannelsFor('p1', 'scs', 'news')).toEqual(['email', 'chat']);
+  });
+
+  it('keeps news off for an account that switched it off', async () => {
+    fx.users = [{ tenants: ['scs'], notifications: { news: [] } }];
+    fx.config = { notifications: { news: ['post'] } };
+    expect(await createFirestoreDeps().deliveryChannelsFor('p1', 'scs', 'news')).toEqual([]);
+  });
+
   it('delivers over the default channels when the settings cannot be read', async () => {
     fx.fail = true;
     expect(await createFirestoreDeps().deliveryChannelsFor('p1', 'scs', 'news')).toEqual(['email', 'chat']);

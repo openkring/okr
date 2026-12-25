@@ -291,7 +291,7 @@ export function createFirestoreDeps(): WorkflowDeps {
           const doc = snap.docs.find((d) => ((d.data()['tenants'] as string[]) ?? []).includes(tenantId));
           if (doc) return channelsFrom(doc.data(), undefined, source);
         }
-        // no account: the tenant's default
+        // no account: the tenant's default, never «off» (channelsFrom)
         const config = await db.collection('app-config').doc(tenantId).get();
         return channelsFrom(undefined, config.data(), source);
       } catch (error) {

@@ -62,7 +62,7 @@ export async function pushToUhuModerators(payload: Omit<PushPayload, 'tenantId'>
   let failedTenants = 0;
   for (const [tenantId, personKeys] of byTenant) {
     try {
-      await pushToPersons(personKeys, { ...payload, tenantId } as PushPayload, context);
+      await pushToPersons(personKeys, { ...payload, tenantId }, context);
     } catch (err) {
       failedTenants++;
       logger.warn(`${context}: moderator push failed for tenant ${tenantId}`, err);

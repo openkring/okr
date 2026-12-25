@@ -20,6 +20,10 @@ describe('channelsFrom (spec 1.241 §8)', () => {
     expect(channelsFrom(undefined, { newsDelivery: 0, invoiceDelivery: ['email'] }, 'invoice')).toEqual([E]);
   });
 
+  it('gives the default without an account when the tenant default is off', () => {
+    expect(channelsFrom(undefined, { notifications: { news: [] } }, 'news')).toEqual([E, C]);
+  });
+
   it('gives the default when there is neither', () => {
     expect(channelsFrom(undefined, undefined, 'news')).toEqual([E, C]);
   });

@@ -121,7 +121,7 @@ export class UserService  {
    */
   public async delete(user: UserModel, currentUser?: UserModel): Promise<void> {
     const payload = `${user.okey}: ${user.loginEmail}: ${getFullName(user.firstName, user.lastName)}`;
-    await this.firestoreService.deleteModel<UserModel>(UserCollection, user, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    await this.firestoreService.deleteModel<UserModel>(UserCollection, withoutServerFields(user), this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
     void this.activityService.log('user', 'delete', currentUser, payload);
   }
 
