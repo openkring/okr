@@ -13,3 +13,16 @@ export function changedAhv(edited: string | undefined, loaded: string | undefine
   const next = normalizeAhv(edited);   // undefined for an incomplete number
   return next === normalizeAhv(loaded) ? undefined : next;
 }
+
+/**
+ * Writes the AHV number if the member changed it. The returned `savedAhv` is what the next save compares with: it moves
+ * exactly when the vault was written, whatever happens to the other writes of the same save.
+ * @param write stores the 13 digits, or erases the number for ''; answers false when the vault was not changed
+ */
+export async function saveAhv(
+  edited: string | undefined, savedAhv: string | undefined, write: (ssn: string) => Promise<boolean>,
+): Promise<{ isSaved: boolean; savedAhv: string | undefined }> {
+  const ssn = changedAhv(edited, savedAhv);
+  if (ssn === undefined) return { isSaved: true, savedAhv };
+  return await write(ssn) ? { isSaved: true, savedAhv: ssn } : { isSaved: false, savedAhv };
+}

@@ -179,26 +179,62 @@ export class PersonService {
     query.push({ key: 'parentKey', operator: '==', value: parentKey });
     query.push({ key: 'addressChannel', operator: '==', value: channel });
     const existing = await this.firestoreService.getDataOnce<AddressModel>(AddressCollection, query, 'none');
-    const current = existing[0];
+    await this.writeScalarChannel(parentKey, channel, existing[0], value, currentUser);
+  }
+
+  /**
+   * Stores one sensitive value of a person ('' erases it) for a caller that has to know the outcome.
+   * Unlike syncSensitiveChannels it never takes a vault it cannot read for an empty one.
+   * @returns true when the vault holds `value` now, false when the write failed (the error toast was shown)
+   * @throws when the vault could not be read; nothing was written and no toast was shown
+   */
+  public async saveSensitiveChannel(personKey: string, channel: SensitiveChannel, value: string, currentUser?: UserModel): Promise<boolean> {
+    const parentKey = `person.${personKey}`;
+    const current = await this.readScalarAddressStrict(parentKey, channel);
+    if (await this.writeScalarChannel(parentKey, channel, current, value, currentUser)) return true;
+    // FirestoreService also reports a failure when only the history comment after the write failed, so look
+    try {
+      const stored = await this.readScalarAddressStrict(parentKey, channel);
+      return (stored?.[channel] ?? '') === value;
+    } catch {
+      return false;
+    }
+  }
+
+  private async readScalarAddressStrict(parentKey: string, channel: SensitiveChannel): Promise<AddressModel | undefined> {
+    const query = getSystemQuery(this.env.tenantId);
+    query.push({ key: 'parentKey', operator: '==', value: parentKey });
+    query.push({ key: 'addressChannel', operator: '==', value: channel });
+    return (await this.firestoreService.getDataFromServerStrict<AddressModel>(AddressCollection, query))[0];
+  }
+
+  /** @returns false when FirestoreService reported a failed write */
+  private async writeScalarChannel(
+    parentKey: string, channel: SensitiveChannel, current: AddressModel | undefined, value: string, currentUser?: UserModel,
+  ): Promise<boolean> {
     if (!current) {
-      if (!value) return;                              // nothing to store
+      if (!value) return true;                         // nothing to store
       const address = new AddressModel(this.env.tenantId);
       address.addressChannel = channel;
       address[channel] = value;
       address.parentKey = parentKey;
       address.isFavorite = false;
       address.index = getAddressIndex(address);
-      await this.firestoreService.createModel<AddressModel>(AddressCollection, address, undefined, undefined, currentUser);
-    } else if (!value) {
+      return !!await this.firestoreService.createModel<AddressModel>(AddressCollection, address, undefined, undefined, currentUser);
+    }
+    if (!value) {
       const previous = maskSensitiveValue(channel, current[channel]);
-      await this.firestoreService.deleteObject(AddressCollection, current.okey);
+      const key = await this.firestoreService.deleteObject(AddressCollection, current.okey);
       void this.activityService.log('address', 'delete', currentUser,
         `${current.okey}: ${channel} cleared for ${parentKey}${previous ? ` (was ${previous})` : ''}`);
-    } else if (current[channel] !== value) {
+      return !!key;
+    }
+    if (current[channel] !== value) {
       current[channel] = value;
       current.index = getAddressIndex(current);
-      await this.firestoreService.updateModel<AddressModel>(AddressCollection, current, false, undefined, undefined, currentUser);
+      return !!await this.firestoreService.updateModel<AddressModel>(AddressCollection, current, false, undefined, undefined, currentUser);
     }
+    return true;
   }
   
   /**

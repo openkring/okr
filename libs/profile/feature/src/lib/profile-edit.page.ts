@@ -193,8 +193,6 @@ export class ProfileEditPage {
   protected notificationsValid = signal(true);
   /** what the form started from, or what the last successful save wrote */
   private savedNotifications: NotificationSettings = {};
-  /** the AHV number the form started from, or the last one saved: only a changed number is written */
-  private savedAhv: string | undefined;
   // the diary's pull settings: its own doc, saved beside the user (spec 1.77 §12.3)
   protected sourcesFormData = signal<DiarySourceModel | undefined>(undefined);
   protected sourcesValid = signal(true);
@@ -220,7 +218,7 @@ export class ProfileEditPage {
     return loginId ? this.store.i18n.loginId_label() + ': ' + loginId : '';
   });
   protected parentKey = computed(() => `${PersonModelName}.${this.personKey()}`);
-  protected avatarTitle = computed(() => this.currentPerson()?.firstName + ' ' + this.currentPerson()?.lastName);
+  protected avatarTitle = computed(() => this.store.person()?.firstName + ' ' + this.store.person()?.lastName);
   protected introHtml = computed(() => profileIntroHtml(this.store.i18n.intro(), this.store.appStore.appConfig()));
   protected tags = computed(() => this.store.getTags());
   protected priv = computed(() => this.store.privacySettings());
@@ -276,14 +274,21 @@ export class ProfileEditPage {
       const person = this.currentPerson();
       const user = this.currentUser();
       if (!person || !user) return;                                     // still loading -> wait
-      if (untracked(this.personFormData) || untracked(this.userFormData)) return;  // already seeded
-      this.seedFormData(person, user);
+      // each part once; cancel() finds no person while it is being read again after a save, it then follows here
+      if (!untracked(this.personFormData)) {
+        this.seedPerson(person);
+        this.applySubjectChange(this.subjectChange);
+      }
+      if (!untracked(this.userFormData)) this.seedUser(user);
     });
   }
 
-  private seedFormData(person: PersonFormModel | undefined, user: UserModel | undefined): void {
+  private seedPerson(person: PersonFormModel | undefined): void {
     this.personFormData.set(safeStructuredClone(person));
-    this.savedAhv = person?.ssnId;
+    this.store.setSavedAhv(person?.ssnId);
+  }
+
+  private seedUser(user: UserModel | undefined): void {
     this.userFormData.set(safeStructuredClone(user));
     // read once, never again while editing: the reader refills an empty `invoice`
     const notifications = user && notificationSettingsOf(user);
@@ -304,11 +309,10 @@ export class ProfileEditPage {
       }
       this.sourcesDirty = false;
     }
-    if (!await this.store.save(person, user, this.savedAhv) || !await this.saveNotifications(user, notifications)) {
+    if (!await this.store.save(person, user) || !await this.saveNotifications(user, notifications)) {
       this.formDirty.set(true);   // the banner stays, so the save can be repeated
       return;
     }
-    this.savedAhv = person?.ssnId;
     this.subjectChange = {};
   }
 
@@ -322,7 +326,8 @@ export class ProfileEditPage {
 
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
-    this.seedFormData(this.currentPerson(), this.currentUser());  // reset to the persisted values
+    this.seedPerson(this.currentPerson());  // reset to the persisted values
+    this.seedUser(this.currentUser());
     this.sourcesFormData.set(safeStructuredClone(this.store.diarySources()));
     this.sourcesDirty = false;
     this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»

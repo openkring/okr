@@ -139,8 +139,6 @@ export class ProfileEditModal {
   protected notificationsValid = signal(true);
   /** what the form started from, or what the last successful save wrote */
   private savedNotifications: NotificationSettings = {};
-  /** the AHV number the form started from, or the last one saved: only a changed number is written */
-  private savedAhv: string | undefined;
   protected showForm = signal(true);
   private subjectChange: SubjectChange = {};
 
@@ -181,14 +179,21 @@ export class ProfileEditModal {
       const person = this.currentPerson();
       const user = this.currentUser();
       if (!person || !user) return;                                     // still loading -> wait
-      if (untracked(this.personFormData) || untracked(this.userFormData)) return;  // already seeded
-      this.seedFormData(person, user);
+      // each part once; cancel() finds no person while it is being read again after a save, it then follows here
+      if (!untracked(this.personFormData)) {
+        this.seedPerson(person);
+        this.applySubjectChange(this.subjectChange);
+      }
+      if (!untracked(this.userFormData)) this.seedUser(user);
     });
   }
 
-  private seedFormData(person: PersonFormModel | undefined, user: UserModel | undefined): void {
+  private seedPerson(person: PersonFormModel | undefined): void {
     this.personFormData.set(safeStructuredClone(person));
-    this.savedAhv = person?.ssnId;
+    this.store.setSavedAhv(person?.ssnId);
+  }
+
+  private seedUser(user: UserModel | undefined): void {
     this.userFormData.set(safeStructuredClone(user));
     // read once, never again while editing: the reader refills an empty `invoice`
     const notifications = user && notificationSettingsOf(user);
@@ -201,11 +206,10 @@ export class ProfileEditModal {
     this.formDirty.set(false);
     // what was validated and confirmed; an edit made while the writes run stays in the form and sets formDirty again
     const [person, user, notifications] = [this.personFormData(), this.userFormData(), this.notificationsFormData()];
-    if (!await this.store.save(person, user, this.savedAhv) || !await this.saveNotifications(user, notifications)) {
+    if (!await this.store.save(person, user) || !await this.saveNotifications(user, notifications)) {
       this.formDirty.set(true);   // stay open with the banner, so the save can be repeated
       return;
     }
-    this.savedAhv = person?.ssnId;
     if (this.formDirty()) return;   // edited while saving: stay open, or that edit would be lost
     await dismissOverlay(this.modalController, person, 'confirm');
   }
@@ -220,7 +224,8 @@ export class ProfileEditModal {
 
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
-    this.seedFormData(this.currentPerson(), this.currentUser());  // reset to the persisted values
+    this.seedPerson(this.currentPerson());  // reset to the persisted values
+    this.seedUser(this.currentUser());
     this.applySubjectChange(this.subjectChange);  // the record this form was opened with may be older than «Daten extrahieren»
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);

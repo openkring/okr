@@ -14,9 +14,9 @@ import { FirestoreService } from '@okr/shared-data-access';
 
 import { AvatarService } from '@okr/avatar-data-access';
 
-import { PersonService, SensitivePersonData } from '@okr/subject-person-data-access';
+import { PersonService } from '@okr/subject-person-data-access';
 import { PersonFormModel } from '@okr/subject-person-util';
-import { changedAhv, PROFILE_I18N_KEYS, ProfileI18n } from '@okr/profile-util';
+import { PROFILE_I18N_KEYS, ProfileI18n, saveAhv } from '@okr/profile-util';
 import { DiaryLineService, DiaryPullColumn, DiaryRequest, DiarySourcesService } from '@okr/content-diary-data-access';
 import { UserService } from '@okr/user-data-access';
 
@@ -27,6 +27,10 @@ import { UserService } from '@okr/user-data-access';
  */
 export type ProfileState = {
   personKey: string | undefined;
+  /** the AHV number the open form started from, or the one the vault took last: only a changed number is written */
+  savedAhv: string | undefined;
+  /** raised after a vault write, so that personForm holds the new number */
+  vaultVersion: number;
   /** spec 1.77 §12.4 — in a diary app: the columns of «Tagebuch-Quellen» and the owner's doc */
   diaryPullColumns: DiaryPullColumn[];
   diarySources: DiarySourceModel | undefined;
@@ -37,6 +41,8 @@ export type ProfileState = {
 
 export const initialState: ProfileState = {
   personKey: undefined,
+  savedAhv: undefined,
+  vaultVersion: 0,
   diaryPullColumns: [],
   diarySources: undefined,
   diaryRequests: [],
@@ -78,8 +84,10 @@ export const ProfileStore = signalStore(
     }),
     // ssn/dob live only in the addresses vault (spec 1.19 Phase 4) — the profile is
     // the owner's self-service path, so this reads the own vault docs directly.
+    // Not reload(): it keeps the old number until the new one has been read.
     sensitiveResource: rxResource({
       params: () => ({
+        vaultVersion: store.vaultVersion(),
         personKey: store.personKey(),
         currentUser: store.appStore.currentUser()
       }),
@@ -132,6 +140,11 @@ export const ProfileStore = signalStore(
       /************************************ SETTERS ************************************* */
       setPersonKey(personKey: string): void {
         patchState(store, { personKey });
+      },
+
+      /** To be called whenever the form is filled from personForm. */
+      setSavedAhv(savedAhv: string | undefined): void {
+        patchState(store, { savedAhv });
       },
 
       /******************************** GETTERS ******************************************* */
@@ -195,27 +208,37 @@ export const ProfileStore = signalStore(
     /**
      * Update the current user and the corresponding person with the changed profile data.
      * The method does two updates (person and user), saves two comments, and shows one confirmation toast.
-     * Returns false when the user could not be saved (the error toast was shown).
-     * @param loadedAhv the AHV number the form started from; the number is only written when it differs
+     * Returns false when the AHV number or the user could not be saved (the error toast was shown). The AHV number comes
+     * first: when it fails, the user is not written, so no confirmation contradicts the error.
      */
-      async save(person?: PersonFormModel, user?: UserModel, loadedAhv?: string): Promise<boolean> {
+      async save(person?: PersonFormModel, user?: UserModel): Promise<boolean> {
         if (person) {
           const newPerson = structuredClone(person);
           // ssn/dob go ONLY into the addresses vault (spec 1.19 Phase 4): take them
           // off the person object before the write and sync them afterwards.
           //
-          // ssn: only when the member changed it (changedAhv) — '' erases the vault doc, so a
-          // number that was never loaded must not be sent as an empty one. dob is deliberately NOT sent: the profile shows it read-only, so it
-          // has nothing to write, and passing the displayed value back would erase the vault
-          // dob whenever loadSensitive came up empty.
-          const sensitive: SensitivePersonData = { ssn: changedAhv(newPerson.ssnId, loadedAhv) };
+          // ssn: only when the member changed it (saveAhv) — '' erases the vault doc, so a
+          // number that was never loaded must not be sent as an empty one. dob is deliberately
+          // NOT sent: the profile shows it read-only, so it has nothing to write, and passing the
+          // displayed value back would erase the vault dob whenever loadSensitive came up empty.
+          const ssnId = newPerson.ssnId;
           delete newPerson.ssnId;
           delete newPerson.dateOfBirth;
           // The privacy preferences (usage*) are edited directly on the person in the privacy
           // accordion — the person is the tenant-readable source for getPersonPrivacySettings.
           await store.firestoreService.updateModel<PersonModel>(PersonCollection, newPerson, false, undefined, undefined, user);
-          await store.personService.syncSensitiveChannels(newPerson.okey, sensitive, user);
           store.appStore.reloadPersons();
+          try {
+            const before = store.savedAhv();
+            const { isSaved, savedAhv } = await saveAhv(ssnId, before,
+              (ssn) => store.personService.saveSensitiveChannel(newPerson.okey, 'ssn', ssn, user));
+            if (!isSaved) return false;
+            if (savedAhv !== before) patchState(store, { savedAhv, vaultVersion: store.vaultVersion() + 1 });
+          } catch (e) {
+            console.error('ProfileStore.save: the vault could not be read', e);
+            await store.alertService.showToast(store.i18n.update_error());
+            return false;
+          }
         }
         if (!user) return true;
         const key = await store.firestoreService.updateModel<UserModel>(UserCollection, withoutServerFields(user), false, store.i18n.update_conf(), store.i18n.update_error(), user);
