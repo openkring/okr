@@ -85,6 +85,11 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
     .banner { margin: 8px; padding: 8px 12px; border-radius: 8px; background: var(--ion-color-warning-tint); display: flex; align-items: center; gap: 8px; }
     .banner p { margin: 0; flex: 1; }
     /* on the secondary toolbar: the toolbar's own contrast colour on a translucent tint, readable in both themes */
+    /* iOS centres the title over the whole toolbar, so a long one ran under the badge and the menu: keep it
+       between the buttons and let it take two lines, then «…» */
+    .story-title { position: static; padding-inline: 4px; }
+    .story-title span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+      white-space: normal; font-size: 0.95rem; line-height: 1.2; }
     .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 8px; color: var(--ion-color-secondary-contrast);
       background: rgba(var(--ion-color-secondary-contrast-rgb), 0.2); }
   `],
@@ -92,7 +97,7 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
     <ion-header>
       <ion-toolbar color="secondary">
         <ion-buttons slot="start"><ion-back-button [defaultHref]="'/journal/' + journalKey()" /></ion-buttons>
-        <ion-title>{{ footprint()?.title || store.i18n.untitled() }}</ion-title>
+        <ion-title class="story-title"><span>{{ footprint()?.title || store.i18n.untitled() }}</span></ion-title>
         <ion-buttons slot="end">
           <span class="badge">{{ footprint()?.publishState === 'published' ? store.i18n.story_published() : store.i18n.story_draft() }}</span>
           @if (menuItems().length > 0) {
