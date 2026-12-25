@@ -147,6 +147,7 @@ test('another error is not retried', async () => {
 test('a failure is counted by its numeric code, else by its name, never by its message', () => {
   assert.equal(errorKey(Object.assign(new Error('users/abc denied'), { code: 7 })), 'code 7');
   assert.equal(errorKey(Object.assign(new TypeError('a@b.ch'), { code: 'a@b.ch' })), 'TypeError');
+  assert.equal(errorKey(Object.assign(new Error('/Users/x/backup.json'), { code: 'ENOSPC' })), 'code ENOSPC');
   assert.equal(errorKey('a@b.ch'), 'unknown');
   assert.equal(errorKey(undefined), 'unknown');
 });

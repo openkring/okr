@@ -38,7 +38,10 @@ const FAILED_PRECONDITION = 9;
 
 /** What the output says about an error. Never its message, which can hold a path or an address. */
 export function errorKey(err) {
-  return Number.isInteger(err?.code) ? `code ${err.code}` : (err?.name ?? 'unknown');
+  const code = err?.code;
+  // a system code such as ENOSPC is safe to print, any other string is not
+  const isSafe = Number.isInteger(code) || (typeof code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(code));
+  return isSafe ? `code ${code}` : (err?.name ?? 'unknown');
 }
 
 /** `toDeliveryChannels`: an old field as a non-empty channel list. */

@@ -126,5 +126,5 @@ function printReport(summaries, failed, errors) {
 
 main().catch((err) => {
   console.error(`\nStopped before the end (${errorKey(err)}). Run it again.\n`);
-  process.exit(1);
+  process.exitCode = 1;
 });
