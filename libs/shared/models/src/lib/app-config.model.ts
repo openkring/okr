@@ -7,6 +7,7 @@
 import { DEFAULT_EMAIL, DEFAULT_NAME, DEFAULT_TITLE, DEFAULT_URL } from "@okr/shared-constants";
 import { DEFAULT_DELIVERY_CHANNELS, DeliveryChannel } from "./enums/delivery-type.enum";
 import { AvailableLanguages } from "./enums/language.enum";
+import { defaultNotifications, NotificationSettings } from "./notification-settings.model";
 import type { ProcessorEntry } from "./processor-entry.model";
 import type { FileTransferLimits } from "./file-transfer.model";
 import type { SecurityConfig } from "./security-event.model";
@@ -346,6 +347,8 @@ export class AppConfig {
   public minYear = 1850; // minimum year for date inputs
   public nameDisplay = 0; // name display format, e.g. 0 for full name, 1 for first name only
   public newsDelivery: DeliveryChannel[] = [...DEFAULT_DELIVERY_CHANNELS];
+  // spec 1.241 — the tenant default for new accounts; legacy docs lack it
+  public notifications: NotificationSettings = defaultNotifications();
   public personLookupEnabled = false; // enables the search.ch person address lookup in person-new (requires app-secrets/{tenantId}.searchChApiKey)
   /**
    * The tenant appears in the iOS portal's list «Weitere Apps» for people without its link (spec 1.179,

@@ -7,6 +7,7 @@ import { StartPage } from './enums/start-page.enum';
 import { DEFAULT_DELIVERY_CHANNELS, DeliveryChannel } from './enums/delivery-type.enum';
 import { DefaultLanguage } from './enums/language.enum';
 import { NameDisplay } from './enums/name-display.enum';
+import { defaultNotifications, NotificationSettings } from './notification-settings.model';
 import { PersonSortCriteria } from './enums/person-sort-criteria.enum';
 import { PrivacyUsage } from './enums/privacy-usage.enum';
 import { Roles } from './roles';
@@ -43,6 +44,8 @@ export class UserModel implements OkrModel, TaggedModel, SearchableModel {
   public weatherLocationKeys: string[] = [];
   public newsDelivery: DeliveryChannel[] = [...DEFAULT_DELIVERY_CHANNELS];
   public invoiceDelivery: DeliveryChannel[] = [...DEFAULT_DELIVERY_CHANNELS];
+  // spec 1.241 — the choice per source; [] = off. Read with `notificationChannels`: legacy docs lack it
+  public notifications: NotificationSettings = defaultNotifications();
   // spec 1.77 §12.3 — the diaries this user allowed to collect from this app; only `setDiaryConsent` writes it
   public diaryConsents: DiaryConsent[] = [];
   public showArchivedData = false;
@@ -72,14 +75,16 @@ export class UserModel implements OkrModel, TaggedModel, SearchableModel {
 }
 
 /**
- * The user without the fields only Cloud Functions write, for a client write: `diaryConsents` (`setDiaryConsent`,
- * spec 1.77 D-R10) and `activeTripKey` (the trips trigger, spec 1.158). The rules deny a self-update that changes
- * either, and a form copy may be stale. `updateModel` merges, so leaving them out keeps the stored values.
+ * The user without the fields that are not written with the whole model: `diaryConsents` (`setDiaryConsent`,
+ * spec 1.77 D-R10) and `activeTripKey` (the trips trigger, spec 1.158), which only Cloud Functions write and the rules
+ * deny in a self-update, and `notifications` (spec 1.241), which is written per path. A form copy of any of them may
+ * be stale. `updateModel` merges, so leaving them out keeps the stored values.
  */
 export function withoutServerFields(user: UserModel): UserModel {
   const copy = { ...user };
   delete (copy as Partial<UserModel>).diaryConsents;
   delete (copy as Partial<UserModel>).activeTripKey;
+  delete (copy as Partial<UserModel>).notifications;
   return copy;
 }
 
