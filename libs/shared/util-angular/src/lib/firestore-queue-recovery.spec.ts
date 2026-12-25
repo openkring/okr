@@ -1,11 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  FIRESTORE_QUEUE_RELOAD_KEY,
-  isFirestoreQueueFailure,
-  isFirestoreQueueRecoveryInFlight,
-  recoverFromFirestoreQueueFailure,
-  registerFirestoreQueueRecovery,
-} from './firestore-queue-recovery';
+import { FIRESTORE_QUEUE_RELOAD_KEY, isFirestoreQueueFailure } from './firestore-queue-recovery';
+
+type Recovery = typeof import('./firestore-queue-recovery');
+let recoverFromFirestoreQueueFailure: Recovery['recoverFromFirestoreQueueFailure'];
+let isFirestoreQueueRecoveryInFlight: Recovery['isFirestoreQueueRecoveryInFlight'];
+let registerFirestoreQueueRecovery: Recovery['registerFirestoreQueueRecovery'];
+
+/** Every test is a fresh page: the in-flight flag lives in the module. */
+async function loadPage(): Promise<void> {
+  vi.resetModules();
+  ({ recoverFromFirestoreQueueFailure, isFirestoreQueueRecoveryInFlight, registerFirestoreQueueRecovery } =
+    await import('./firestore-queue-recovery'));
+}
+
+const cacheMode = vi.fn();
+const requestMemory = vi.fn();
+vi.mock('@okr/shared-config', () => ({
+  firestoreCacheMode: () => cacheMode(),
+  requestFirestoreMemoryCache: () => requestMemory(),
+}));
 
 const captureMessage = vi.fn();
 const flush = vi.fn((_timeout?: number) => Promise.resolve(true));
@@ -45,7 +58,10 @@ describe('isFirestoreQueueFailure', () => {
 describe('recoverFromFirestoreQueueFailure', () => {
   const reload = vi.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await loadPage();
+    cacheMode.mockReset().mockReturnValue('persistent-multi-tab');
+    requestMemory.mockReset();
     sessionStorage.clear();
     reload.mockClear();
     captureMessage.mockClear();
@@ -87,17 +103,40 @@ describe('recoverFromFirestoreQueueFailure', () => {
     expect(captureMessage).not.toHaveBeenCalled();
   });
 
-  it('stays reportable when the queue fails again right after a reload', () => {
-    // A recent reload means reloading did not fix it — a genuinely broken state, not a
-    // recoverable one. Do not loop the page, and let the event reach Sentry.
-    sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now()));
+  it('keeps the persistent cache on a first failure', () => {
+    recoverFromFirestoreQueueFailure(new Error(B815));
+    recoverFromFirestoreQueueFailure(new Error(B815)); // the flood of the same page is no repeat
+    expect(requestMemory).not.toHaveBeenCalled();
+    expect(captureMessage.mock.calls[0][1].tags).toMatchObject({ firestoreCache: 'persistent-multi-tab', firestoreMemoryFallback: 'false' });
+  });
+
+  it('restarts on the memory cache when the reload did not help (KRING-W)', async () => {
+    sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now() - 12_000));
+    expect(recoverFromFirestoreQueueFailure(new Error(B815))).toBe(true);
+    expect(requestMemory).toHaveBeenCalledOnce();
+    expect(captureMessage.mock.calls[0][1].tags.firestoreMemoryFallback).toBe('true');
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  });
+
+  it('never loops: a repeat failure on the memory cache stays reportable', () => {
+    cacheMode.mockReturnValue('memory-fallback');
+    sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now() - 61_000));
+    expect(recoverFromFirestoreQueueFailure(new Error(B815))).toBe(false);
+    expect(isFirestoreQueueRecoveryInFlight()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('does not reload when the fallback cannot be stored', () => {
+    requestMemory.mockImplementation(() => { throw new Error('denied'); });
+    sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now() - 12_000));
     expect(recoverFromFirestoreQueueFailure(new Error(B815))).toBe(false);
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('reloads again once the guard window has passed', async () => {
-    sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now() - 61_000));
+  it('treats a failure after the repeat window as a new incident', async () => {
+    sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now() - 11 * 60_000));
     expect(recoverFromFirestoreQueueFailure(new Error(B815))).toBe(true);
+    expect(requestMemory).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   });
 });
@@ -105,7 +144,10 @@ describe('recoverFromFirestoreQueueFailure', () => {
 describe('registerFirestoreQueueRecovery', () => {
   const reload = vi.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await loadPage();
+    cacheMode.mockReset().mockReturnValue('persistent-multi-tab');
+    requestMemory.mockReset();
     sessionStorage.clear();
     reload.mockClear();
     Object.defineProperty(window, 'location', { value: { reload, href: 'https://app.seeclub.org/' }, writable: true, configurable: true });

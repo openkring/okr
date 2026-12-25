@@ -1,3 +1,4 @@
+import { firestoreCacheMode, requestFirestoreMemoryCache } from '@okr/shared-config';
 import { captureMessage, flush } from '@sentry/angular';
 
 /**
@@ -37,6 +38,10 @@ import { captureMessage, flush } from '@sentry/angular';
  *   suspension: WebKit had ended the IndexedDB transaction the SDK was still using, the SDK
  *   does not catch the UnknownError, and the queue fails. Not tab-manager related and not
  *   fixable from our side short of dropping the persistent cache; the reload recovered it.
+ * - WebKit IndexedDB, persistently: "Attempt to iterate a cursor that doesn't exist" (KRING-W, native
+ *   iOS app on /tracker). Every start failed again within 10–20 s, so the reload alone looped the app
+ *   once a minute for over an hour. A second failure inside REPEAT_WINDOW_MS therefore restarts on
+ *   the memory cache, which does not touch IndexedDB.
  *
  * All are SDK-internal and neither tab manager is safe, so recovery — not configuration —
  * is what actually protects the user. Matching the assertion itself covers whatever the
@@ -54,8 +59,11 @@ export const FIRESTORE_QUEUE_FAILURE_TAG = 'firestoreQueueFailure';
 /** sessionStorage key recording when we last auto-reloaded to recover a failed Firestore queue. */
 export const FIRESTORE_QUEUE_RELOAD_KEY = 'okr-firestore-queue-reload-at';
 
-/** Never auto-reload twice within this window — guards against a reload loop. */
-const RELOAD_MIN_INTERVAL_MS = 60 * 1000; // 1 minute
+/**
+ * A failure this soon after a recovery reload means the reload did not help. On the persistent cache
+ * we then reload once more, onto the memory cache; on the memory cache we do not reload at all.
+ */
+const REPEAT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 
 /** How long to wait for the report to leave the client before tearing the page down. */
 const FLUSH_TIMEOUT_MS = 2000;
@@ -87,27 +95,36 @@ export function isFirestoreQueueRecoveryInFlight(): boolean {
 }
 
 /**
- * Recover from a failed Firestore AsyncQueue by reloading once.
+ * Recover from a failed Firestore AsyncQueue by reloading — onto the memory cache when the previous
+ * recovery reload did not help.
  *
  * Reports the failure first (the raw events are suppressed from here on, and a silent
  * auto-reload would otherwise erase the only evidence that Firestore died), then reloads
  * so the user gets a working app instead of spinners that never clear.
  *
  * Returns true when `error` was a queue failure AND the reload was triggered — i.e. the
- * caller may treat the error as handled. Returns false for unrelated errors and for a repeat
- * failure suppressed by the loop guard: the queue failing AGAIN right after a reload means
- * reloading does not fix it, so that case stays reportable rather than looping the page.
+ * caller may treat the error as handled. Returns false for unrelated errors, while a recovery is
+ * already under way, and for a repeat failure on the memory cache: nothing is left to try there, so
+ * that case stays reportable rather than looping the page.
  */
 export function recoverFromFirestoreQueueFailure(error: unknown): boolean {
   if (!isFirestoreQueueFailure(error)) return false;
   if (typeof window === 'undefined') return false;
+  // The dying page keeps asserting; those must not count as a failure of the NEXT start.
+  if (recoveryInFlight) return false;
+  const cache = firestoreCacheMode();
+  let toMemory = false;
   try {
     // The `typeof` guard must live INSIDE the try, and so must every access: Chrome throws a
     // SecurityError on the mere `sessionStorage` property lookup when site data is blocked
     // for the origin — the same environment that already produced SCS-7N.
     if (typeof sessionStorage === 'undefined') return false;
     const lastReloadAt = Number(sessionStorage.getItem(FIRESTORE_QUEUE_RELOAD_KEY) ?? 0);
-    if (Date.now() - lastReloadAt < RELOAD_MIN_INTERVAL_MS) return false;
+    if (Date.now() - lastReloadAt < REPEAT_WINDOW_MS) {
+      if (cache !== 'persistent-multi-tab') return false;
+      requestFirestoreMemoryCache();
+      toMemory = true;
+    }
     sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now()));
   } catch { return false; }
 
@@ -117,7 +134,11 @@ export function recoverFromFirestoreQueueFailure(error: unknown): boolean {
   // the message verbatim rather than summarising it.
   captureMessage('Firestore AsyncQueue failed — auto-reloading', {
     level: 'error',
-    tags: { [FIRESTORE_QUEUE_FAILURE_TAG]: 'true' },
+    tags: {
+      [FIRESTORE_QUEUE_FAILURE_TAG]: 'true',
+      firestoreCache: cache ?? 'unknown',
+      firestoreMemoryFallback: String(toMemory),
+    },
     extra: { assertion: messageOf(error).slice(0, 2000), url: window.location?.href },
   });
   // The reload tears the page down; without a flush the report never leaves the client.

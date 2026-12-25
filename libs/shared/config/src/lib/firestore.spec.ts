@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { chooseCacheMode, FIRESTORE, FIRESTORE_EMULATOR_PORT, isIos, isNativeIosShell, isSafari, isWebStorageAvailable } from './firestore';
+import { chooseCacheMode, FIRESTORE, FIRESTORE_EMULATOR_PORT, FIRESTORE_MEMORY_CACHE_KEY, isFirestoreMemoryCacheRequested, isIos, isNativeIosShell, isSafari, isWebStorageAvailable, requestFirestoreMemoryCache } from './firestore';
 
 describe('isSafari', () => {
   const originalNavigator = global.navigator;
@@ -165,7 +165,7 @@ describe('FIRESTORE InjectionToken', () => {
 });
 
 describe('chooseCacheMode', () => {
-  const base = { safari: false, firefox: false, ios: false, webStorage: true, nativePortal: false };
+  const base = { safari: false, firefox: false, ios: false, webStorage: true, nativePortal: false, memoryRequested: false };
   it('Chromium uses the persistent cache', () => expect(chooseCacheMode(base)).toBe('persistent'));
   it('iOS browser keeps the memory cache', () =>
     expect(chooseCacheMode({ ...base, ios: true, safari: true })).toBe('memory'));
@@ -173,5 +173,19 @@ describe('chooseCacheMode', () => {
     expect(chooseCacheMode({ ...base, ios: true, nativePortal: true })).toBe('persistent'));
   it('blocked web storage always falls back to memory', () =>
     expect(chooseCacheMode({ ...base, ios: true, nativePortal: true, webStorage: false })).toBe('memory'));
+  it('a persistent cache that kept failing is replaced by memory, on the native portal too (KRING-W)', () => {
+    expect(chooseCacheMode({ ...base, memoryRequested: true })).toBe('memory');
+    expect(chooseCacheMode({ ...base, ios: true, nativePortal: true, memoryRequested: true })).toBe('memory');
+  });
   it('Firefox keeps the memory cache', () => expect(chooseCacheMode({ ...base, firefox: true })).toBe('memory'));
+});
+
+describe('requestFirestoreMemoryCache', () => {
+  afterEach(() => sessionStorage.removeItem(FIRESTORE_MEMORY_CACHE_KEY));
+
+  it('is remembered for the rest of the session', () => {
+    expect(isFirestoreMemoryCacheRequested()).toBe(false);
+    requestFirestoreMemoryCache();
+    expect(isFirestoreMemoryCacheRequested()).toBe(true);
+  });
 });

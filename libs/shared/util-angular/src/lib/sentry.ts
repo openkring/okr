@@ -176,6 +176,10 @@ export function beforeSend(event: ErrorEvent, _hint: EventHint): ErrorEvent | nu
   }
   scrubEventUrls(event);
 
+  // Whether the app was in the background: WebKit appears to cut IndexedDB off there (KRING-W).
+  const pageVisibility = globalThis.document?.visibilityState;
+  if (pageVisibility) event.tags = { ...event.tags, pageVisibility };
+
   if (event.message) event.message = redactSensitive(event.message);
   event.exception?.values?.forEach((v) => { v.value = redactSensitive(v.value); });
   event.breadcrumbs?.forEach((b) => { b.message = redactSensitive(b.message); });

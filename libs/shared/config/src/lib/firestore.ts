@@ -16,6 +16,35 @@ import { registerFirestoreTabRecovery } from "./firestore-tab-recovery";
 export const FIRESTORE_EMULATOR_PORT = 8080;
 let isFirestoreInitialized = false;
 
+export type FirestoreCacheMode = 'persistent-multi-tab' | 'memory-fallback';
+let activeCacheMode: FirestoreCacheMode | undefined;
+
+/** The cache this page's Firestore runs on; undefined until Firestore was created. */
+export function firestoreCacheMode(): FirestoreCacheMode | undefined {
+  return activeCacheMode;
+}
+
+/** sessionStorage flag: the persistent cache keeps failing, start on the memory cache instead. */
+export const FIRESTORE_MEMORY_CACHE_KEY = 'okr-firestore-memory-cache';
+
+/**
+ * Make every further start of this browser session use the memory cache (KRING-W). Called by the queue
+ * recovery when a reload onto the persistent cache failed again. sessionStorage on purpose: it survives
+ * the reload but not a full restart of the app, which gets the persistent cache (and any writes still
+ * waiting in it) back. Throws when storage is blocked — the caller must not reload then.
+ */
+export function requestFirestoreMemoryCache(): void {
+  sessionStorage.setItem(FIRESTORE_MEMORY_CACHE_KEY, '1');
+}
+
+export function isFirestoreMemoryCacheRequested(): boolean {
+  try {
+    return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(FIRESTORE_MEMORY_CACHE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 // Detects Safari (including iOS Safari). Excludes Chrome/Chromium/CriOS/Opera which also include 'safari' in their UA.
 // Cannot import from @okr/shared-util-angular — that lib already imports from @okr/shared-config (circular).
 export function isSafari(): boolean {
@@ -142,12 +171,14 @@ export function isWebStorageAvailable(): boolean {
  * (the IndexedDB open can hang under ITP/ETP, see above). The native iOS portal is the exception
  * (spec 1.179, Q5): its WKWebView is not a browser under ITP, and its Firebase app is named after
  * the tenant, so a persistent cache gives each tenant its own data across the reload of a switch.
- * Blocked web storage always means memory (SCS-7N).
+ * Blocked web storage always means memory (SCS-7N), and so does a persistent cache that already
+ * failed repeatedly in this session (KRING-W, see requestFirestoreMemoryCache).
  */
 export function chooseCacheMode(flags: {
   safari: boolean; firefox: boolean; ios: boolean; webStorage: boolean; nativePortal: boolean;
+  memoryRequested: boolean;
 }): 'persistent' | 'memory' {
-  if (!flags.webStorage) return 'memory';
+  if (!flags.webStorage || flags.memoryRequested) return 'memory';
   if (flags.nativePortal) return 'persistent';
   return flags.safari || flags.firefox || flags.ios ? 'memory' : 'persistent';
 }
@@ -188,7 +219,7 @@ export const FIRESTORE = new InjectionToken<Firestore>('Firebase Firestore', {
     };
 
     let firestore: Firestore;
-    let cacheMode: 'persistent-multi-tab' | 'memory-fallback';
+    let cacheMode: FirestoreCacheMode;
     // Safari and Firefox: skip the IndexedDB persistent cache outright. Its open is async, so a
     // hang under Safari ITP / Firefox ETP / private mode escapes the try/catch below (which only
     // catches a synchronous throw) and stalls the first snapshot forever (e.g. the side-menu
@@ -199,6 +230,7 @@ export const FIRESTORE = new InjectionToken<Firestore>('Firebase Firestore', {
     const nativePortal = isIosDevice && isNativeShell() && inject(ENV, { optional: true })?.tenantMode === 'runtime';
     const cache = chooseCacheMode({
       safari: isSafariBrowser, firefox: isFirefoxBrowser, ios: isIosDevice, webStorage: webStorageAvailable, nativePortal,
+      memoryRequested: isFirestoreMemoryCacheRequested(),
     });
     if (cache === 'memory') {
       firestore = initializeFirestore(app, {
@@ -224,6 +256,8 @@ export const FIRESTORE = new InjectionToken<Firestore>('Firebase Firestore', {
         cacheMode = 'memory-fallback';
       }
     }
+
+    activeCacheMode = cacheMode;
 
     const _env = inject(ENV);
     const mockUserToken: EmulatorMockTokenOptions | undefined = undefined;

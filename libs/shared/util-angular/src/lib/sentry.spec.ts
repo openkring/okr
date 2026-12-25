@@ -176,6 +176,12 @@ describe('beforeSend', () => {
     expect(freshBeforeSend(report, {})).not.toBeNull();
   });
 
+  it('tags whether the app was in the background (KRING-W)', () => {
+    vi.stubGlobal('location', new URL('capacitor://localhost/tracker'));
+    const event = { environment: 'production', message: 'boom', tags: { role: 'admin' } } as unknown as ErrorEvent;
+    expect(beforeSend(event, {})?.tags).toEqual({ role: 'admin', pageVisibility: document.visibilityState });
+  });
+
   it('keeps events from Capacitor native shells (localhost without an explicit port)', () => {
     vi.stubGlobal('location', new URL('https://localhost/home'));
     const event = { environment: 'production', message: 'boom' } as ErrorEvent;
