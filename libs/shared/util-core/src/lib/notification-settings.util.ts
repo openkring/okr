@@ -65,6 +65,18 @@ export function notificationSettingsOf(doc: NotificationPrefs): AllNotifications
   return settings;
 }
 
+/**
+ * The baseline for saving a form seeded with `notificationSettingsOf(doc)`: the same map, without an `invoice`
+ * that the reader had to repair. notificationDiff then writes the shown invoice with the next change. Otherwise
+ * switching on chat in-app would make the stored in-app-only invoice valid again, unlike what the form shows.
+ */
+export function savedNotificationsOf(doc: NotificationPrefs): NotificationSettings {
+  const settings: NotificationSettings = notificationSettingsOf(doc);
+  const unrepaired = storedChannels(doc, 'invoice') ?? legacyNotifications(doc).invoice;
+  if (unrepaired.join() !== settings.invoice?.join()) delete settings.invoice;
+  return settings;
+}
+
 /** Sources whose value differs, order-insensitive; the values are those of `after`. */
 export function notificationDiff(before: NotificationSettings, after: NotificationSettings): NotificationSettings {
   const diff: NotificationSettings = {};

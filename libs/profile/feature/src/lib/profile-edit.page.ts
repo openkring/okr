@@ -2,7 +2,7 @@ import { Component, ComponentRef, computed, DestroyRef, effect, inject, signal, 
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLabel } from '@ionic/angular';
 
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
-import { hasRole, notificationSettingsOf, safeStructuredClone } from '@okr/shared-util-core';
+import { hasRole, notificationSettingsOf, safeStructuredClone, savedNotificationsOf } from '@okr/shared-util-core';
 import { DiarySourceModel, NotificationSettings, PersonModelName, UserModel } from '@okr/shared-models';
 import { Languages } from '@okr/shared-categories';
 
@@ -284,13 +284,15 @@ export class ProfileEditPage {
     this.userFormData.set(safeStructuredClone(user));
     // read once, never again while editing: the reader refills an empty `invoice`
     const notifications = user && notificationSettingsOf(user);
-    this.savedNotifications = notifications ?? {};
+    this.savedNotifications = user ? savedNotificationsOf(user) : {};
     this.notificationsFormData.set(notifications);
   }
 
   /******************************* actions *************************************** */
   public async save(): Promise<void> {
     this.formDirty.set(false);
+    // what was validated and confirmed; an edit made while the writes run stays in the form and sets formDirty again
+    const [person, user, notifications] = [this.personFormData(), this.userFormData(), this.notificationsFormData()];
     const sources = this.sourcesFormData();
     if (sources && this.sourcesDirty) {
       if (!await this.store.saveDiarySources(sources)) {
@@ -299,7 +301,7 @@ export class ProfileEditPage {
       }
       this.sourcesDirty = false;
     }
-    if (!await this.store.save(this.personFormData(), this.userFormData()) || !await this.saveNotifications()) {
+    if (!await this.store.save(person, user) || !await this.saveNotifications(user, notifications)) {
       this.formDirty.set(true);   // the banner stays, so the save can be repeated
       return;
     }
@@ -307,10 +309,9 @@ export class ProfileEditPage {
   }
 
   /** The new baseline is what was written, not the form: it may have been edited meanwhile. */
-  private async saveNotifications(): Promise<boolean> {
-    const edited = this.notificationsFormData();
-    if (!edited) return true;
-    if (!await this.store.saveNotifications(this.savedNotifications, edited)) return false;
+  private async saveNotifications(user: UserModel | undefined, edited: NotificationSettings | undefined): Promise<boolean> {
+    if (!user || !edited) return true;
+    if (!await this.store.saveNotifications(user, this.savedNotifications, edited)) return false;
     this.savedNotifications = edited;
     return true;
   }

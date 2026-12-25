@@ -4,7 +4,7 @@ import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLab
 import { Languages } from '@okr/shared-categories';
 import { NotificationSettings, PersonModel, PersonModelName, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
-import { notificationSettingsOf, safeStructuredClone } from '@okr/shared-util-core';
+import { notificationSettingsOf, safeStructuredClone, savedNotificationsOf } from '@okr/shared-util-core';
 
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
@@ -187,25 +187,27 @@ export class ProfileEditModal {
     this.userFormData.set(safeStructuredClone(user));
     // read once, never again while editing: the reader refills an empty `invoice`
     const notifications = user && notificationSettingsOf(user);
-    this.savedNotifications = notifications ?? {};
+    this.savedNotifications = user ? savedNotificationsOf(user) : {};
     this.notificationsFormData.set(notifications);
   }
 
   /******************************* actions *************************************** */
   public async save(): Promise<void> {
     this.formDirty.set(false);
-    if (!await this.store.save(this.personFormData(), this.userFormData()) || !await this.saveNotifications()) {
+    // what was validated and confirmed; an edit made while the writes run stays in the form and sets formDirty again
+    const [person, user, notifications] = [this.personFormData(), this.userFormData(), this.notificationsFormData()];
+    if (!await this.store.save(person, user) || !await this.saveNotifications(user, notifications)) {
       this.formDirty.set(true);   // stay open with the banner, so the save can be repeated
       return;
     }
-    await dismissOverlay(this.modalController, this.personFormData(), 'confirm');
+    if (this.formDirty()) return;   // edited while saving: stay open, or that edit would be lost
+    await dismissOverlay(this.modalController, person, 'confirm');
   }
 
   /** The new baseline is what was written, not the form: it may have been edited meanwhile. */
-  private async saveNotifications(): Promise<boolean> {
-    const edited = this.notificationsFormData();
-    if (!edited) return true;
-    if (!await this.store.saveNotifications(this.savedNotifications, edited)) return false;
+  private async saveNotifications(user: UserModel | undefined, edited: NotificationSettings | undefined): Promise<boolean> {
+    if (!user || !edited) return true;
+    if (!await this.store.saveNotifications(user, this.savedNotifications, edited)) return false;
     this.savedNotifications = edited;
     return true;
   }

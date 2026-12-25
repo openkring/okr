@@ -56,11 +56,11 @@ const COLUMNS: readonly DeliveryChannel[] = [DeliveryChannel.Chat, DeliveryChann
         <tbody>
           @for (row of rows(); track row.source) {
             <tr>
-              <!-- described by the explanation instead of containing it, or a screen reader repeats it for every cell -->
-              <th scope="row" class="source" [attr.aria-describedby]="shouldShowHelper() ? row.explanationId : null">
-                {{ row.label }}
+              <!-- named by the label alone, or a screen reader repeats the explanation for every cell; it stays readable in the table -->
+              <th scope="row" class="source" [attr.aria-labelledby]="row.labelId">
+                <span [id]="row.labelId">{{ row.label }}</span>
                 @if (shouldShowHelper()) {
-                  <span class="explanation" [id]="row.explanationId" aria-hidden="true">{{ row.explanation }}</span>
+                  <span class="explanation">{{ row.explanation }}</span>
                 }
               </th>
               <!-- tracked by the aria-label too: ion-checkbox reads it only once, before the texts are loaded -->
@@ -91,7 +91,7 @@ const COLUMNS: readonly DeliveryChannel[] = [DeliveryChannel.Chat, DeliveryChann
 export class NotificationSettingsTable {
   private static instances = 0;
   /** unique per instance: Ionic keeps the page below a modal in the DOM */
-  private readonly idPrefix = `notification-explanation-${NotificationSettingsTable.instances++}`;
+  private readonly idPrefix = `notification-source-${NotificationSettingsTable.instances++}`;
 
   private readonly i18nService = inject(I18nService);
   private readonly helperVisibility = inject(HelperVisibility);
@@ -129,7 +129,7 @@ export class NotificationSettingsTable {
       source,
       label,
       explanation: this.explanations[source](),
-      explanationId: `${this.idPrefix}-${source}`,
+      labelId: `${this.idPrefix}-${source}`,
       cells: this.columns().map((channel) => ({
         channel,
         isOffered: NOTIFICATION_CHANNELS[source].includes(channel),

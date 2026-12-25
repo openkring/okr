@@ -4,7 +4,7 @@ import { defaultNotifications, DeliveryChannel, NOTIFICATION_CHANNELS, NOTIFICAT
 
 import { toDeliveryChannels } from './delivery-channel.util';
 import {
-  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, storedChannels, visibleNotificationSources, withChatForInvoice, withNotificationChannel,
+  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, savedNotificationsOf, storedChannels, visibleNotificationSources, withChatForInvoice, withNotificationChannel,
 } from './notification-settings.util';
 
 const [C, E, P] = [DeliveryChannel.Chat, DeliveryChannel.Email, DeliveryChannel.Post];
@@ -113,6 +113,28 @@ describe('notificationDiff', () => {
     expect(notificationDiff({ news: [E, C], task: [C] }, { news: [C, E], task: [] })).toEqual({ task: [] }));
   it('returns the new value in canonical order', () =>
     expect(notificationDiff({}, { news: [C, P] })).toEqual({ news: [P, C] }));
+});
+
+describe('savedNotificationsOf', () => {
+  const tickChat = (doc: Parameters<typeof notificationSettingsOf>[0]) => withNotificationChannel(notificationSettingsOf(doc), 'chat', C, true);
+
+  it('writes a repaired invoice together with the next change', () => {
+    const doc = { notifications: { invoice: [C], chat: [E] } };
+    expect(notificationDiff(savedNotificationsOf(doc), tickChat(doc))).toEqual({ chat: [E, C], invoice: [E, C] });
+  });
+  it('also when the invoice still comes from the old field', () => {
+    const doc = { notifications: { chat: [E] }, invoiceDelivery: ['chat'] };
+    expect(notificationDiff(savedNotificationsOf(doc), tickChat(doc))).toEqual({ chat: [E, C], invoice: [E, C] });
+  });
+  it('is the shown map for an ordinary document', () => {
+    const doc = { notifications: { invoice: [C, P], chat: [C], news: [] } };
+    expect(savedNotificationsOf(doc)).toEqual(notificationSettingsOf(doc));
+  });
+  it('is the shown map for a document without the new field', () => {
+    for (const doc of [{}, { newsDelivery: ['email'], invoiceDelivery: ['chat'] }, { invoiceDelivery: [] }]) {
+      expect(savedNotificationsOf(doc)).toEqual(notificationSettingsOf(doc));
+    }
+  });
 });
 
 describe('withNotificationChannel', () => {

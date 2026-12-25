@@ -224,10 +224,12 @@ export const ProfileStore = signalStore(
         return !!key;
       },
 
-      /** Spec 1.241: writes only the sources that differ from `before`. Returns false when the write failed (the error toast was shown). */
-      async saveNotifications(before: NotificationSettings, after: NotificationSettings): Promise<boolean> {
-        const user = store.currentUser();
-        return user ? store.userService.saveNotifications(user.okey, before, after, user) : false;
+      /**
+       * Spec 1.241: writes only the sources that differ from `before`. Returns false when the write failed (the error toast was shown).
+       * @param user the user the form was opened with; the signed-in account may have changed since
+       */
+      async saveNotifications(user: UserModel, before: NotificationSettings, after: NotificationSettings): Promise<boolean> {
+        return store.userService.saveNotifications(user.okey, before, after, user);
       },
 
       async saveAvatar(photo: File): Promise<void> {
