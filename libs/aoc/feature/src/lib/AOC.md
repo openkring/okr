@@ -32,6 +32,7 @@ writes each run to `activities` (`scope: 'aoc'`), and the card shows the last ru
 | Card | Target | What it does |
 |---|---|---|
 | Benutzer & Zugänge | `/user/all/c-users` | Logins, roles and account tools (`@okr/user-feature`) |
+| Benachrichtigungen | `/aoc/notifications` | How each user is notified, where it differs from the tenant default, and the change of it (`AocNotifications`, spec 1.241) |
 | Sessions | `/aoc/sessions` | Who was signed in, when, and on which device (`AocSession`) |
 | Bearbeitungsverzeichnis | `/security/register` | The processing register (`@okr/security-processing-feature`) |
 | Privacy Audit | `/security/privacy-audit` | Checks the privacy protection (`@okr/security-audit-feature`) |

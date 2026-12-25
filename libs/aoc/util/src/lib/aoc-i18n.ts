@@ -171,6 +171,18 @@ export const AOC_EMAIL_I18N_KEYS = {
   email_empty:              PFX + 'email.empty',
 };
 
+// ─── AocNotifications (spec 1.241 §10) ───────────────────────────────────────
+export const AOC_NOTIFICATIONS_I18N_KEYS = {
+  title: PFX + 'notifications.title',
+  empty: PFX + 'notifications.empty',
+  source_label: PFX + 'notifications.source.label',
+  source_all: PFX + 'notifications.source.all',
+  only_deviating: PFX + 'notifications.onlyDeviating',
+  off: PFX + 'notifications.off',
+  standard: PFX + 'notifications.standard',
+  no_name: PFX + 'notifications.noName',
+} satisfies Record<string, string>;
+
 // ─── AocGemini (spec 1.231 §7) ───────────────────────────────────────────────
 export const AOC_GEMINI_I18N_KEYS = {
   title: PFX + 'gemini.title',
@@ -330,6 +342,8 @@ export const AOC_HUB_I18N_KEYS = {
   area_data: PFX + 'hub.area.data',
   card_users_label: PFX + 'hub.card.users.label',
   card_users_effect: PFX + 'hub.card.users.effect',
+  card_notifications_label: PFX + 'hub.card.notifications.label',
+  card_notifications_effect: PFX + 'hub.card.notifications.effect',
   card_sessions_label: PFX + 'hub.card.sessions.label',
   card_sessions_effect: PFX + 'hub.card.sessions.effect',
   card_status_label: PFX + 'hub.card.status.label',

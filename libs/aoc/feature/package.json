@@ -49,6 +49,7 @@
     "@okr/subject-person-util": "*",
     "@okr/tenant-feature": "*",
     "@okr/user-data-access": "*",
+    "@okr/user-ui": "*",
     "@okr/user-util": "*",
     "tslib": "^2.8.1"
   }

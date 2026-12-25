@@ -4,6 +4,7 @@ export * from './lib/alert.util';
 export * from './lib/alert.service';
 export * from './lib/app-navigation.service';
 export * from './lib/copy.util';
+export * from './lib/editor-save';
 export * from './lib/email.util';
 export * from './lib/country-name.pipe';
 export * from './lib/device-support';

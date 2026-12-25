@@ -18,9 +18,9 @@ vi.mock('@okr/user-ui', () => ({ FbuserForm: class {} }));
 vi.mock('@okr/subject-address-data-access', () => ({ AddressService: class AddressService {} }));
 vi.mock('@okr/subject-address-util', () => ({ createFavoriteAddress: vi.fn() }));
 vi.mock('@okr/subject-person-data-access', () => ({ PersonService: class PersonService {} }));
-vi.mock('@okr/shared-util-angular', () => ({
+vi.mock('@okr/shared-util-angular', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@okr/shared-util-angular')>(),
   error: h.error, showToast: h.showToast,
-  dismissOverlay: (c: { dismiss: (d: unknown, r: string) => unknown }, d: unknown, r: string) => c.dismiss(d, r),
 }));
 vi.mock('./user.store', () => ({ UserStore: class UserStore {} }));
 vi.mock('./user-roles.saver', () => ({ UserRolesSaver: class UserRolesSaver {} }));

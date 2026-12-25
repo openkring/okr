@@ -1,6 +1,6 @@
 import { ElementRef, inject, signal } from '@angular/core';
 
-import { dismissOverlay } from '@okr/shared-util-angular';
+import { dismissOverlay } from './overlay.util';
 
 /** A write waits for the connection while offline; after this time the person may close the editor anyway. */
 const LOCK_MS = 15_000;

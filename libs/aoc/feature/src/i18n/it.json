@@ -1,5 +1,17 @@
 {
   "title": "AOC - Application Operation Center",
+  "notifications": {
+    "title": "Notifiche",
+    "empty": "Nessuna persona corrispondente",
+    "source": {
+      "label": "Differenza in",
+      "all": "Tutto"
+    },
+    "onlyDeviating": "Solo chi si discosta",
+    "off": "disattivato",
+    "standard": "Predefinito",
+    "noName": "Senza nome"
+  },
   "session": {
     "title": "Sessioni",
     "empty": "Nessuna sessione nel periodo selezionato",
@@ -293,6 +305,10 @@
       "users": {
         "label": "Utenti e accessi",
         "effect": "Vedi chi può accedere e gestisci gli accessi."
+      },
+      "notifications": {
+        "label": "Notifiche",
+        "effect": "Mostra come viene avvisata ogni persona. Puoi modificarlo per lei."
       },
       "sessions": {
         "label": "Sessioni",

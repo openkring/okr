@@ -3,6 +3,7 @@ import { IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@io
 
 import { PersonModel, UserModel, UserModelName } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Chips, Header } from '@okr/shared-ui';
+import { EditorSaveRun } from '@okr/shared-util-angular';
 import { getFullName, visibleNotificationSources } from '@okr/shared-util-core';
 import { mirrorPrivacyUsageToPerson, PRIVACY_USAGE_FIELDS } from '@okr/subject-person-util';
 
@@ -17,7 +18,6 @@ import { FeatureStore } from '@okr/tenant-feature';
 import { UserAuthForm, UserDisplayForm, UserModelForm, UserNotificationForm, UserPrivacyForm } from '@okr/user-ui';
 import { convertFormsToUser, convertUserToAuthForm, convertUserToDisplayForm, convertUserToModelForm, convertUserToNotificationForm, convertUserToPrivacyForm, isUser, USER_I18N_KEYS, UserAuthFormModel, UserDisplayFormModel, UserI18n, UserModelFormModel, UserNotificationFormModel, UserPrivacyFormModel } from '@okr/user-util';
 
-import { EditorSaveRun } from './editor-save';
 import type { EditorSave } from './user-roles.saver';
 
 @Component({

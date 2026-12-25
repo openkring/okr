@@ -14,9 +14,6 @@ vi.mock('@okr/shared-ui', () => ({ ChangeConfirmation: class {}, Chips: class {}
 vi.mock('@okr/user-ui', () => ({
   UserAuthForm: class {}, UserDisplayForm: class {}, UserModelForm: class {}, UserNotificationForm: class {}, UserPrivacyForm: class {},
 }));
-vi.mock('@okr/shared-util-angular', () => ({
-  dismissOverlay: (c: { dismiss: (d: unknown, r: string) => unknown }, d: unknown, r: string) => c.dismiss(d, r),
-}));
 
 import { AvatarService, UploadService } from '@okr/avatar-data-access';
 import { AppStore } from '@okr/shared-feature';

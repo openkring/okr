@@ -14,6 +14,7 @@ const ids = (area: AocArea, c: ReturnType<typeof ctx>) => visibleAocCards(AOC_AR
 /** Every route target, verified against feature-catalogue.ts / the app routes (2026-10-20). */
 const EXPECTED_ROUTES: Record<string, string> = {
   users: '/user/all/c-users',
+  notifications: '/aoc/notifications',
   aliasSpaces: '/alias/spaces',
   aliases: '/alias/all/alias-context',
   sessions: '/aoc/sessions',
@@ -98,7 +99,7 @@ describe('visibleAocCards', () => {
     expect(ids('config', ctx('scs'))).toEqual(['features', 'settings', 'aliasSpaces', 'workflow']);
     expect(ids('config', ctx('bka'))).toEqual(['features', 'settings', 'aliasSpaces', 'operatorSettings', 'operatorWebsites', 'workflow']);
     expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'aliases', 'emailEvents', 'gemini', 'chatMaintenance', 'uhuModeration', 'packageScan', 'reload', 'upgrade']);
-    expect(ids('access', ctx('bka'))).toEqual(['users', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban', 'allocation', 'security']);
+    expect(ids('access', ctx('bka'))).toEqual(['users', 'notifications', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban', 'allocation', 'security']);
     expect(ids('data', ctx('scs'))).toEqual(['validate', 'reindex']);
     expect(ids('data', ctx('bka'))).toEqual(['validate', 'reindex']);
   });
@@ -111,7 +112,7 @@ describe('visibleAocCards', () => {
   });
 
   it('shows all four areas on kring, like on every catalogue-composed app', () => {
-    expect(ids('access', ctx('kring'))).toEqual(['users', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban']);
+    expect(ids('access', ctx('kring'))).toEqual(['users', 'notifications', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban']);
     expect(ids('ops', ctx('kring'))).toEqual(['status', 'activity', 'aliases', 'reload', 'upgrade', 'escalations']);
     expect(ids('config', ctx('kring'))).toEqual(['features', 'settings', 'aliasSpaces', 'workflow']);
     expect(ids('data', ctx('kring'))).toEqual(['validate', 'reindex']);

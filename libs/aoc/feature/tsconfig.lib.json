@@ -59,6 +59,7 @@
     { "path": "../../subject/person/util/tsconfig.lib.json" },
     { "path": "../../tenant/feature/tsconfig.lib.json" },
     { "path": "../../user/data-access/tsconfig.lib.json" },
+    { "path": "../../user/ui/tsconfig.lib.json" },
     { "path": "../../user/util/tsconfig.lib.json" }
   ]
 }

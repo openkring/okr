@@ -203,6 +203,8 @@ const aoc: BlockRoutes = {
       { path: 'tag',        canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocTag) },
       { path: 'email',      canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocEmail) },
       { path: 'sessions',   canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocSession) },
+      // how each user is notified (spec 1.241 §10); reached through the «Benachrichtigungen» hub card
+      { path: 'notifications', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocNotifications) },
       { path: 'status',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocStatus) },
       // Gemini cost, budget and block (spec 1.231 §7); reached through the «Gemini-Kosten» hub card, operator only
       { path: 'gemini',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocGemini) },

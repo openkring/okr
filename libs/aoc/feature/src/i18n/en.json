@@ -1,5 +1,17 @@
 {
   "title": "AOC - Application Operation Center",
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No matching people found",
+    "source": {
+      "label": "Differs in",
+      "all": "All"
+    },
+    "onlyDeviating": "Only those that differ",
+    "off": "off",
+    "standard": "Default",
+    "noName": "No name"
+  },
   "session": {
     "title": "Sessions",
     "empty": "No sessions in the selected period",
@@ -293,6 +305,10 @@
       "users": {
         "label": "Users & access",
         "effect": "See who may sign in and manage their access."
+      },
+      "notifications": {
+        "label": "Notifications",
+        "effect": "Shows how each person is notified. You can change it for them."
       },
       "sessions": {
         "label": "Sessions",

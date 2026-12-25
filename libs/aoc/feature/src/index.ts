@@ -1,5 +1,6 @@
 export * from './lib/aoc-tag';
 export * from './lib/aoc-email';
+export * from './lib/aoc-notifications';
 export * from './lib/aoc-session';
 export * from './lib/aoc-session.store';
 export * from './lib/aoc-status';

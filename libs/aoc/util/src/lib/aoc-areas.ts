@@ -70,6 +70,8 @@ function card(
 /** Display order = array order. */
 export const AOC_AREAS: readonly AocCard[] = [
   card('users', 'access', 'operation', { route: '/user/all/c-users' }, 'user'),
+  // spec 1.241: how each member is notified, for an admin who changes it for somebody
+  card('notifications', 'access', 'operation', { route: '/aoc/notifications' }, 'aoc'),
   card('sessions', 'access', 'report', { route: '/aoc/sessions' }, 'aoc'),
   card('register', 'access', 'report', { route: '/security/register' }, 'security'),
   card('privacyAudit', 'access', 'check', { route: '/security/privacy-audit' }, 'security'),

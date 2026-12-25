@@ -3,13 +3,12 @@ import { IonContent } from "@ionic/angular";
 
 import { FirebaseUserModel, UserModel } from "@okr/shared-models";
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from "@okr/shared-ui";
+import { EditorSaveRun } from "@okr/shared-util-angular";
 import { hasRole, removeUndefinedFields } from "@okr/shared-util-core";
 
 import { FbuserForm } from "@okr/user-ui";
 import { I18nService } from "@okr/shared-i18n";
 import { USER_I18N_KEYS, UserI18n } from "@okr/user-util";
-
-import { EditorSaveRun } from "./editor-save";
 
 @Component({
   selector: 'okr-fbuser-edit-modal',
