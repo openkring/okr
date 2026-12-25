@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, Injector, input, signal, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
@@ -12,7 +12,7 @@ import { AppStore } from '@okr/shared-feature';
 import { TRANSPORT_MODES, TransportMode, TripModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { listCalibrationFiles, readCalibrationCsv, shareCalibration, TrackDb, TrackerLocation, TrackService } from '@okr/mobility-tracker-data-access';
-import { TrackerBanner, TrackMap, TrackMapSection } from '@okr/mobility-tracker-ui';
+import { TrackerBanner, TrackMap, TrackMapSection, TrackMapTileSource } from '@okr/mobility-tracker-ui';
 import {
   calibrationStartedAt, crewRouteItems, crewRoutesFromDate, parseCalibrationCsv, StrokeDetector, elapsedSeconds, figureTexts, formatKm, isShareCancel, LocalTrack, localStoreDate, logbuchTripLabel, mergeTrackLists, pickLogbuchPreset,
   TrackPoint,
@@ -57,7 +57,7 @@ type ModeChoice = TransportMode | typeof AUTO;
           [state]="active.state === 'recording' ? 'recording' : 'paused'" [proposal]="store.proposal()" [i18n]="i18n" [figure]="liveFigure()"
           (pauseTap)="store.pause()" (resumeTap)="store.resume()" (stop)="stop()" (modeChange)="store.changeMode($event)"
           (acceptProposal)="store.acceptProposal()" (dismissProposal)="store.dismissProposal()" />
-        <okr-track-map [sections]="liveSections()" [live]="true" />
+        <okr-track-map [sections]="liveSections()" [live]="true" [underlay]="offlineTiles()" />
       } @else if (store.resumable(); as resumable) {
         <ion-card>
           <ion-card-header><ion-card-title>{{ i18n.resume_title() }}</ion-card-title></ion-card-header>
@@ -189,6 +189,7 @@ export class TrackerPage {
   private readonly router = inject(Router);
   private readonly alertController = inject(AlertController);
   private readonly modalController = inject(ModalController);
+  private readonly injector = inject(Injector);
 
   protected readonly modes = TRANSPORT_MODES;
   protected readonly auto = AUTO;
@@ -234,6 +235,9 @@ export class TrackerPage {
     return (this.store.active()?.sections ?? []).map((s, i) => ({ mode: s.mode, points: points[i] ?? [] }));
   });
 
+  /** the maps downloaded on this device, beneath the live map */
+  protected readonly offlineTiles = signal<TrackMapTileSource[]>([]);
+
   // «Meine Strecken»
   private readonly localTracks = signal<LocalTrack[]>([]);
   private readonly personKey = computed(() => this.appStore.currentUser()?.personKey);
@@ -269,6 +273,7 @@ export class TrackerPage {
 
   public constructor() {
     void this.store.init();
+    void this.loadOfflineTiles();
     // no tick and no live reload behind a locked screen or another page; one refresh when the page shows again
     const tick = setInterval(() => {
       if (this.store.active() && this.isShown()) this.now.set(Date.now());
@@ -313,7 +318,20 @@ export class TrackerPage {
     this.entered = true;
     this.refreshNow();
     void this.reloadLocal();
+    void this.loadOfflineTiles();
     if (!this.store.active()) void this.loadPreset(this.personKey(), this.logbuch());
+  }
+
+  /** The downloaded maps, read again whenever the page opens (a download may have finished meanwhile). */
+  private async loadOfflineTiles(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      const { readOfflineTiles } = await import('./track-offline-tiles');
+      const tiles = await readOfflineTiles(this.injector);
+      if (JSON.stringify(tiles) !== JSON.stringify(this.offlineTiles())) this.offlineTiles.set(tiles);
+    } catch (error) {
+      console.warn('TrackerPage.loadOfflineTiles', error); // the live map still works
+    }
   }
 
   /** Ionic lifecycle: another page covers this one — the tick and the live map pause. */
@@ -402,7 +420,7 @@ export class TrackerPage {
   }
 
   protected async stop(): Promise<void> {
-    await this.store.stop();
+    this.showFinished(await this.store.stop());
     await this.reloadLocal();
   }
 
@@ -411,8 +429,13 @@ export class TrackerPage {
   }
 
   protected async finishResumable(): Promise<void> {
-    await this.store.finishResumable();
+    this.showFinished(await this.store.finishResumable());
     await this.reloadLocal();
+  }
+
+  /** The finished Strecke opens at once (it is on the device, also offline); nothing recorded = no key, the store says so. */
+  private showFinished(key: string | undefined): void {
+    if (key && this.isShown()) this.open(key);
   }
 
   protected async retry(event: Event, key: string): Promise<void> {

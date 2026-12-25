@@ -213,6 +213,9 @@
     },
     {
       "path": "../../../relationship/mandate/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../travel/journal/data-access/tsconfig.lib.json"
     }
   ]
 }

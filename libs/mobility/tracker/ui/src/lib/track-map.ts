@@ -1,7 +1,8 @@
 import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, input, output, untracked, ViewEncapsulation } from '@angular/core';
 import type * as L from 'leaflet';
+import type * as ProtomapsLeaflet from 'protomaps-leaflet';
 import type { TransportMode } from '@okr/shared-models';
-import { loadLeaflet } from '@okr/shared-ui';
+import { loadLeaflet, loadVectorTiles, TRANSPARENT_TILE, vectorTileLayer } from '@okr/shared-ui';
 import { fanOutOffsets, isTransitMode, TRACK_MODE_COLOR, type TrackPoint } from '@okr/mobility-tracker-util';
 
 /** `route`: the line from the timetable (spec 1.129 §4.2), drawn instead of the recorded points when it has two or more */
@@ -9,8 +10,8 @@ export interface TrackMapSection { mode: TransportMode; points: TrackPoint[]; ro
 /** A photo pin: `src` is a displayable URL (local file or data URL); without one a small camera dot is drawn. */
 export interface TrackMapPhoto { lat: number; lng: number; src?: string; hidden: boolean }
 /**
- * A raster tile source for the base map; structurally the shared-ui `TileSource` (a journal base layer's sources can be
- * passed as they are, without this lib depending on shared-ui). `kind: 'vector'` sources are not drawn here.
+ * A tile source for the map; structurally the shared-ui `TileSource` (a journal base layer's sources can be passed as
+ * they are). `kind: 'vector'` sources (OpenStreetMap) are drawn only as `underlay`.
  */
 export interface TrackMapTileSource {
   urlTemplate: string;
@@ -38,7 +39,7 @@ const SELECTED_MIN_ZOOM = 16;
 const PHOTO_FAN_THRESHOLD_PX = 24;
 /** a tap selects the nearest track point at most this far away (px); farther clears the selection */
 const PICK_RADIUS_PX = 40;
-/** dimmed base map, so the coloured track stands out (over a white background, also in dark mode) */
+/** dimmed base map, so the coloured track stands out (over a white background, also in dark mode); all layers as one */
 const TILE_OPACITY = 0.55;
 const MAX_ZOOM = 19;
 /** highest zoom the swisstopo layer is requested at (level 19 exists, checked 2026-10-27); above it Leaflet scales the tiles up */
@@ -67,7 +68,8 @@ type MapFit = { bounds: L.LatLngBounds } | { center: L.LatLngTuple };
  * `detailBoost` draws the tiles of the next finer zoom level at half size: the same area, finer detail and smaller
  * labels (for the small diary card).
  * `tiles` replaces the swisstopo base map (the journal passes its selected base layer, offline areas included); absent
- * = swisstopo as before. Photo pins at (nearly) the same place fan out on a small circle, recomputed per zoom level. With
+ * = swisstopo as before. `underlay` (the maps downloaded on the device) is drawn beneath it: offline, or where a live tile
+ * does not arrive, it is the map. Photo pins at (nearly) the same place fan out on a small circle, recomputed per zoom level. With
  * `photosClickable` a pin is a button and emits `photoClicked` (index into `photos`); `wheelZoom` false leaves the
  * mouse wheel to the page that scrolls around the map (zoom stays on the buttons, double-click and pinch).
  * With `pickable` (spec 1.129 §5.1) a tap on the map emits `pointPicked`: the nearest track point within 40 px, or
@@ -120,6 +122,9 @@ export class TrackMap {
   /** raster base map sources (several are stacked); undefined or no raster source = swisstopo. Follows changes. */
   public readonly tiles = input<TrackMapTileSource[] | undefined>(undefined);
 
+  /** downloaded tiles beneath the base map, raster and vector, in drawing order; empty = none. Follows changes. */
+  public readonly underlay = input<TrackMapTileSource[]>([]);
+
   /** a tapped photo pin, as index into `photos` (only with `photosClickable`) */
   public readonly photoClicked = output<number>();
   /** the track point nearest to a tap (only with `pickable`); undefined for a tap away from the line */
@@ -127,6 +132,8 @@ export class TrackMap {
 
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private leaflet?: typeof L;
+  private vectorLib?: typeof ProtomapsLeaflet;
+  private vectorLoading = false;
   private map?: L.Map;
   private overlay?: L.LayerGroup;
   private photoLayer?: L.LayerGroup;
@@ -155,7 +162,8 @@ export class TrackMap {
     });
     effect(() => {
       const tiles = this.tiles();
-      if (this.map) this.renderTiles(tiles);
+      const underlay = this.underlay();
+      if (this.map) this.renderTiles(tiles, underlay);
     });
     effect(() => {
       const photos = this.photos();
@@ -200,7 +208,9 @@ export class TrackMap {
     // the host may be gone (conditional block toggled) while Leaflet was loading
     if (this.destroyed || !container || !container.isConnected || this.map) return;
     this.map = this.leaflet.map(container, { zoomControl: true, attributionControl: true, scrollWheelZoom: this.wheelZoom() });
-    this.renderTiles(this.tiles());
+    const tilePane = this.map.getPane('tilePane');
+    if (tilePane) tilePane.style.opacity = String(TILE_OPACITY); // the pane, not each layer: a stack must not shine through itself
+    this.renderTiles(this.tiles(), this.underlay());
     for (const type of USER_MOVE_EVENTS) container.addEventListener(type, this.onUserMove, USER_MOVE_OPTIONS);
     this.overlay = this.leaflet.layerGroup().addTo(this.map);
     this.photoLayer = this.leaflet.layerGroup().addTo(this.map); // above the track
@@ -216,27 +226,59 @@ export class TrackMap {
     this.resizeObserver.observe(this.el.nativeElement);
   }
 
-  /** The base map: the given raster sources, else swisstopo; replaces the layers already drawn. */
-  private renderTiles(sources: TrackMapTileSource[] | undefined): void {
+  /**
+   * The underlay and above it the base map (the given raster sources, else swisstopo); replaces the layers already drawn.
+   * A tile that does not arrive is transparent, so the underlay shows through.
+   */
+  private renderTiles(sources: TrackMapTileSource[] | undefined, underlay: TrackMapTileSource[]): void {
     const Lf = this.leaflet;
     const map = this.map;
     if (!Lf || !map || this.destroyed) return;
     for (const layer of this.tileLayers) layer.remove();
+    if (underlay.some((t) => t.kind === 'vector') && !this.vectorLib) void this.loadVector(Lf); // renders again once loaded
+    const beneath = underlay.flatMap((t) => {
+      if (t.kind !== 'vector') return [this.rasterLayer(Lf, t).addTo(map)];
+      return this.vectorLib ? [vectorTileLayer(this.vectorLib, t, this.boundsOf(Lf, t)).addTo(map)] : [];
+    });
     const raster = (sources ?? []).filter((t) => t.kind !== 'vector');
     if (raster.length > 0) {
-      this.tileLayers = raster.map((t) => Lf.tileLayer(t.urlTemplate, {
-        maxNativeZoom: t.maxNativeZoom, maxZoom: Math.max(MAX_ZOOM, t.maxNativeZoom), opacity: TILE_OPACITY, attribution: t.attribution,
-        ...(t.minZoom !== undefined ? { minZoom: t.minZoom } : {}),
-        ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
-        ...(t.bounds ? { bounds: Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) } : {}),
-      }).addTo(map));
+      this.tileLayers = [...beneath, ...raster.map((t) => this.rasterLayer(Lf, t).addTo(map))];
       return;
     }
     // boosted: map zoom z requests tiles of z + 1, so the native cap is one level lower
     const options: L.TileLayerOptions = this.detailBoost()
       ? { tileSize: 128, zoomOffset: 1, maxNativeZoom: SWISSTOPO_MAX_NATIVE_ZOOM - 1 }
       : { maxNativeZoom: SWISSTOPO_MAX_NATIVE_ZOOM };
-    this.tileLayers = [Lf.tileLayer(TILE_URL, { ...options, maxZoom: MAX_ZOOM, opacity: TILE_OPACITY, attribution: '© swisstopo' }).addTo(map)];
+    const live = Lf.tileLayer(TILE_URL, { ...options, maxZoom: MAX_ZOOM, errorTileUrl: TRANSPARENT_TILE, attribution: '© swisstopo' });
+    this.tileLayers = [...beneath, live.addTo(map)];
+  }
+
+  private boundsOf(Lf: typeof L, t: TrackMapTileSource): L.LatLngBounds | undefined {
+    return t.bounds ? Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) : undefined;
+  }
+
+  /** `minZoom` never limits the map: a layer that starts at zoom 6 or 9 is just not drawn below it. */
+  private rasterLayer(Lf: typeof L, t: TrackMapTileSource): L.TileLayer {
+    const bounds = this.boundsOf(Lf, t);
+    return Lf.tileLayer(t.urlTemplate, {
+      maxNativeZoom: t.maxNativeZoom, maxZoom: Math.max(MAX_ZOOM, t.maxNativeZoom), errorTileUrl: TRANSPARENT_TILE, attribution: t.attribution,
+      ...(t.minZoom !== undefined ? { minZoom: t.minZoom } : {}),
+      ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
+      ...(bounds ? { bounds } : {}),
+    });
+  }
+
+  private async loadVector(Lf: typeof L): Promise<void> {
+    if (this.vectorLib || this.vectorLoading) return;
+    this.vectorLoading = true;
+    try {
+      this.vectorLib = await loadVectorTiles(Lf);
+      this.renderTiles(this.tiles(), this.underlay());
+    } catch (error) {
+      console.warn('TrackMap.loadVector', error); // the raster layers stay
+    } finally {
+      this.vectorLoading = false;
+    }
   }
 
   private render(sections: TrackMapSection[], live: boolean): void {

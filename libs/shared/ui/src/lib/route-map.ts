@@ -9,6 +9,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 
 import { googleMapsLogoUrl } from './google-maps-logo';
+import { loadVectorTiles, TRANSPARENT_TILE, vectorTileLayer } from './vector-tile-layer';
 import { landRings, loadWorldOutline } from './world-outline-loader';
 
 /**
@@ -86,8 +87,6 @@ const GOOGLE_MAX_ZOOM = 20;
 const GOOGLE_TILE_ERROR_MS = 60 * 1000;
 /** `keepCenter`: how long after an input its zoom may still come (Leaflet collects wheel steps for 40 ms). */
 const GESTURE_MS = 500;
-/** A missing or zero-byte raster tile (empty-tile marker, design §5) draws nothing instead of a broken image. */
-const TRANSPARENT_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -389,12 +388,12 @@ export class RouteMap {
         const make = (t: TileSource, google: typeof googleType): L.TileLayer => {
           const bounds = t.bounds ? Lf.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]) : undefined;
           if (t.kind === 'vector' && this.vectorLib) {
-            const vector = this.vectorLayer(this.vectorLib, t, bounds);
+            const vector = vectorTileLayer(this.vectorLib, t, bounds);
             if (minZoom !== undefined) vector.options.minZoom = minZoom;
             return vector.addTo(map);
           }
           const layer = this.rasterLayer(Lf, google !== undefined, t.urlTemplate, {
-            maxNativeZoom: t.maxNativeZoom, maxZoom, attribution: t.attribution, errorTileUrl: TRANSPARENT_PNG,
+            maxNativeZoom: t.maxNativeZoom, maxZoom, attribution: t.attribution, errorTileUrl: TRANSPARENT_TILE,
             ...(t.minZoom !== undefined || minZoom !== undefined ? { minZoom: Math.max(t.minZoom ?? 0, minZoom ?? 0) } : {}),
             ...(t.minNativeZoom !== undefined ? { minNativeZoom: t.minNativeZoom } : {}),
             ...(bounds ? { bounds } : {}),
@@ -506,23 +505,6 @@ export class RouteMap {
   }
 
   /**
-   * An OpenStreetMap vector layer with a transparent sea (design §6): the light flavour without its water polygons
-   * and without a background fill, so the satellite or background tiles below show through. The rules are filtered on
-   * the built layer because `paintRules(flavor)` needs the flavour object of `@protomaps/basemaps`, which is not a
-   * dependency of ours. A zero-byte `.mvt` (empty-tile marker, design §5) decodes as a tile without layers: it draws
-   * nothing and throws nothing (checked against protomaps-leaflet 5.1.0, `parseTile` on an empty buffer).
-   */
-  private vectorLayer(lib: typeof ProtomapsLeaflet, t: TileSource, bounds: L.LatLngBounds | undefined): L.TileLayer {
-    const layer = lib.leafletLayer({
-      url: t.urlTemplate, flavor: 'light', lang: 'de', maxDataZoom: t.maxNativeZoom, attribution: t.attribution,
-      ...(bounds ? { bounds } : {}),
-    }) as unknown as L.TileLayer & { paintRules: ProtomapsLeaflet.PaintRule[]; backgroundColor?: string };
-    layer.paintRules = layer.paintRules.filter((r) => !(r.dataLayer === 'water' && r.symbolizer instanceof lib.PolygonSymbolizer));
-    layer.backgroundColor = undefined;
-    return layer;
-  }
-
-  /**
    * The land of the bundled world outline in its own pane beneath the tiles, on the map's sea-coloured background: the
    * map is never empty — before the first tile arrives, offline without downloads, and at every zoom.
    */
@@ -614,8 +596,7 @@ export class RouteMap {
     if (this.vectorLib || this.vectorLoading || !this.leaflet) return;
     this.vectorLoading = true;
     try {
-      (globalThis as { L?: unknown }).L ??= this.leaflet;
-      this.vectorLib = await import('protomaps-leaflet');
+      this.vectorLib = await loadVectorTiles(this.leaflet);
       this.render(this.route(), this.pins(), this.selectedKey(), this.activeSources(), this.places());
     } finally {
       this.vectorLoading = false;

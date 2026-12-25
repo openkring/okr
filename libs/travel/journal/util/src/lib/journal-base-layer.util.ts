@@ -128,3 +128,23 @@ export function pickBaseLayer(options: BaseLayerOption[], stored: string | undef
   if (offered) return offered.id;
   return (options.find((o) => o.kind === 'google') ?? options.find((o) => o.kind === 'offline'))?.id ?? 'world';
 }
+
+/** One downloaded layer of an area on this device. */
+export interface DownloadedLayer { area: MapArea; kind: MapLayerKind; maxZoom: number }
+
+/**
+ * Everything downloaded on this device as one stack, for maps outside the journal (the tracker, the map section): the
+ * world background, then satellite, OpenStreetMap and swisstopo of every downloaded area. Two journals with the same
+ * area give its sources once. Empty when nothing is downloaded.
+ */
+export function downloadedTileSources(downloads: DownloadedLayer[], tilesBaseUrl: string): JournalTileSource[] {
+  if (downloads.length === 0 || tilesBaseUrl === '') return [];
+  const of = (kind: MapLayerKind): DownloadedLayer[] => downloads.filter((d) => d.kind === kind);
+  const all = [
+    localGibsSource(tilesBaseUrl, BACKGROUND_MAX_ZOOM),
+    ...of('satellite').flatMap(({ area, maxZoom }) => satelliteSources(area, maxZoom, tilesBaseUrl)),
+    ...of('osm').flatMap(({ area, maxZoom }) => localOsmSources(area, maxZoom, tilesBaseUrl)),
+    ...of('swisstopo').map(({ area, maxZoom }) => swisstopoSource(tilesBaseUrl, maxZoom, area.bbox)),
+  ];
+  return [...new Map(all.map((t) => [JSON.stringify(t), t])).values()];
+}

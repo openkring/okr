@@ -1,5 +1,6 @@
 
-import { AfterViewInit, CUSTOM_ELEMENTS_SCHEMA, Component, OnDestroy, PLATFORM_ID, computed, effect, inject, input, signal } from '@angular/core';
+import { AfterViewInit, afterNextRender, CUSTOM_ELEMENTS_SCHEMA, Component, Injector, OnDestroy, PLATFORM_ID, computed, effect, inject, input, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { IonButton, IonCard, IonCardContent, IonIcon } from '@ionic/angular';
 import { catchError, firstValueFrom, of } from 'rxjs';
 
@@ -13,7 +14,9 @@ import { debugMessage, die } from '@okr/shared-util-core';
 import { googleMapsKey } from '@okr/shared-config';
 import { ensureNativeMapTransparency, isBrowser, whenIonPageEntered } from '@okr/shared-util-angular';
 import { FirestoreService } from '@okr/shared-data-access';
-import { OptionalCardHeader } from '@okr/shared-ui';
+import { OptionalCardHeader, TileSource } from '@okr/shared-ui';
+
+import { MapSectionOffline } from './map-section-offline';
 
 // Type alias for Position from @capacitor/geolocation
 type CapacitorPosition = {
@@ -29,6 +32,10 @@ type CapacitorPosition = {
   };
 };
 
+/**
+ * A Google map with the pins of its locations. Without a network it shows the maps downloaded on the device instead
+ * (native app), with the same centre, zoom and pins, and goes back to Google when the connection returns.
+ */
 @Component({
   selector: 'okr-map-section',
   standalone: true,
@@ -49,7 +56,7 @@ type CapacitorPosition = {
     }
   `],
   imports: [
-    IonButton, IonCard, IonCardContent, IonIcon, OptionalCardHeader, SvgIconPipe
+    IonButton, IonCard, IonCardContent, IonIcon, MapSectionOffline, OptionalCardHeader, SvgIconPipe
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
@@ -67,7 +74,13 @@ type CapacitorPosition = {
           </ion-button>
         }
         <div class="map-container">
-          <capacitor-google-map [id]="mapId" />
+          @if (offline()) {
+            @defer (on immediate) {
+              <okr-map-section-offline [tiles]="offlineTiles()" [center]="offlineCenter()" [zoom]="zoom()" [pins]="offlinePins()" />
+            }
+          } @else {
+            <capacitor-google-map [id]="mapId" />
+          }
         </div>
       </ion-card-content>
     </ion-card>
@@ -77,6 +90,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
   private readonly appStore = inject(AppStore);
   private readonly firestoreService = inject(FirestoreService);
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly injector = inject(Injector);
   protected readonly i18n = inject(I18nService).translateAll(MAP_READER_I18N_KEYS) as MapReaderI18n;
 
   // inputs
@@ -89,7 +103,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
   private readonly mapConfig = computed(() => this.section()?.properties ?? MAP_CONFIG_SHAPE);
   private readonly centerLatitude = computed(() => this.mapConfig().centerLatitude);
   private readonly centerLongitude = computed(() => this.mapConfig().centerLongitude);
-  private readonly zoom = computed(() => mapEffectiveZoom(this.mapConfig()));
+  protected readonly zoom = computed(() => mapEffectiveZoom(this.mapConfig()));
   protected readonly title = computed(() => this.section()?.title);
   protected readonly subTitle = computed(() => this.section()?.subTitle);
   protected readonly useCurrentLocation = computed(() => this.mapConfig().useCurrentLocationAsCenter);
@@ -99,20 +113,29 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
   private readonly locationKeys = computed(() => mapLocationKeysOf(this.mapConfig()), { equal: (a, b) => a.join('|') === b.join('|') });
   private readonly pinFields = computed(() => this.mapConfig().pinFields?.join('|') ?? '');
   private readonly mapReady = signal(false);
+  /** the offline map is shown instead of Google's */
+  protected readonly offline = signal(false);
+  protected readonly offlineTiles = signal<TileSource[]>([]);
+  protected readonly offlineCenter = signal<[number, number] | undefined>(undefined);
+  protected readonly offlinePins = signal<MapPin[]>([]);
+  private readonly onOffline = (): void => void this.goOffline();
+  private readonly onOnline = (): void => this.goOnline();
   private markerIds: string[] = [];
   private pinRun = 0;
+  /** counts the switches between Google and the offline map; an older loadMap() still running stops */
+  private loadRun = 0;
 
   private map: any; // GoogleMap instance - using any to avoid type issues with the dynamic import
   private resizeObserver: ResizeObserver | undefined;
   /** Set on destroy: a map whose create() resolves afterwards must be torn down, not used. */
   private destroyed = false;
 
-  constructor() {
+  public constructor() {
     this.mapId = `okr-map-${Math.random().toString(36).substring(2)}`; // Unique per instance
 
     // pins: (re)drawn once the map is there and whenever the locations or their fields change
     effect(() => {
-      const ready = this.mapReady();
+      const ready = this.mapReady() || this.offline();
       const keys = this.locationKeys();
       this.pinFields();
       if (ready) void this.renderPins(keys);
@@ -142,16 +165,70 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
 
   async ngAfterViewInit(): Promise<void> {
     if (isBrowser(this.platformId)) {
-      await this.loadMap();
+      window.addEventListener('offline', this.onOffline);
+      window.addEventListener('online', this.onOnline);
+      const tiles = navigator.onLine ? undefined : await this.readTiles();
+      if (tiles && !navigator.onLine) await this.showOffline(tiles);
+      else await this.loadMap();
       await this.checkGeolocationStatus();
     }
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    if (isBrowser(this.platformId)) {
+      window.removeEventListener('offline', this.onOffline);
+      window.removeEventListener('online', this.onOnline);
+    }
     // the native map may already be gone ("Map not found for provided id.") — never an unhandled rejection
     this.map?.destroy().catch(() => undefined);
     this.resizeObserver?.disconnect();
+  }
+
+  /** The connection dropped: Google keeps only what it showed, so the downloaded maps take over — if there are any. */
+  private async goOffline(): Promise<void> {
+    if (this.offline()) return;
+    const tiles = await this.readTiles();
+    if (tiles.length > 0 && !navigator.onLine) await this.showOffline(tiles);
+  }
+
+  private goOnline(): void {
+    if (!this.offline() || this.destroyed) return;
+    this.offline.set(false);
+    // Google's element is rendered again first
+    afterNextRender(() => void this.loadMap().catch(() => undefined), { injector: this.injector }); // logged and handled in loadMap
+  }
+
+  private async showOffline(tiles: TileSource[]): Promise<void> {
+    if (this.destroyed) return;
+    const run = ++this.loadRun; // a Google map still being created is outdated
+    this.offlineTiles.set(tiles);
+    this.offline.set(true);
+    const map = this.map;
+    this.map = undefined;
+    this.markerIds = [];
+    this.mapReady.set(false);
+    await map?.destroy().catch(() => undefined);
+    // the map is on screen already: without a network the club's location may take seconds, or be missing on the device (0/0)
+    const { lat, lng } = await this.configuredCenter();
+    if (run === this.loadRun && (lat !== 0 || lng !== 0)) this.offlineCenter.set([lat, lng]);
+  }
+
+  private async readTiles(): Promise<TileSource[]> {
+    if (!Capacitor.isNativePlatform()) return [];
+    try {
+      const { readOfflineTiles } = await import('./map-offline-tiles');
+      return await readOfflineTiles(this.injector);
+    } catch (error) {
+      console.warn('MapSectionComponent.readTiles', error);
+      return [];
+    }
+  }
+
+  private async configuredCenter(): Promise<{ lat: number; lng: number }> {
+    if (!this.useCurrentLocation()) return { lat: this.centerLatitude(), lng: this.centerLongitude() };
+    const { coords } = await this.getDefaultPosition();
+    return { lat: coords.latitude, lng: coords.longitude };
   }
 
   private async checkGeolocationStatus(): Promise<void> {
@@ -182,6 +259,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
   }
 
   private async updateMapCenter(lat: number, lng: number, zoom: number = this.zoom()): Promise<void> {
+    if (this.offline()) this.offlineCenter.set([lat, lng]);
     if (!this.map) return;
     await this.map.setCamera({
       coordinate: { lat, lng },
@@ -194,6 +272,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
    */
   private async loadMap(): Promise<void> {
     console.log('MapSectionComponent.loadMap: loading map with id ' + this.mapId);
+    const run = ++this.loadRun;
     const mapRef = document.getElementById(this.mapId);
     if (!mapRef) die('MapSectionComponent.loadMap: Map element not found');
 
@@ -207,17 +286,10 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
     // Wait for valid map dimensions with retries
     await this.waitForMapDimensions(mapRef);
 
-    let centerLatitude = this.centerLatitude();
-    let centerLongitude = this.centerLongitude();
+    const center = await this.configuredCenter();
     const zoom = this.zoom();
 
-    if (this.useCurrentLocation()) {
-      const defaultPosition = await this.getDefaultPosition();
-      centerLatitude = defaultPosition.coords.latitude;
-      centerLongitude = defaultPosition.coords.longitude;
-    }
-
-    if (this.destroyed) return;
+    if (this.destroyed || run !== this.loadRun) return;
     try {
       ensureNativeMapTransparency(); // Android draws the map beneath the WebView
       const map = await GoogleMap.create({
@@ -225,12 +297,12 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
         element: mapRef,
         apiKey: googleMapsKey(this.appStore.env.services),
         config: {
-          center: { lat: centerLatitude, lng: centerLongitude },
+          center,
           zoom
         }
       });
-      if (this.destroyed) {
-        // the section was removed while create() was pending — do not leak the native map
+      if (this.destroyed || run !== this.loadRun) {
+        // the section was removed, or went offline, while create() was pending — do not leak the native map
         await map.destroy().catch(() => undefined);
         return;
       }
@@ -240,7 +312,10 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
       this.mapReady.set(true);
     } catch (error: any) {
       console.error(`MapSectionComponent.loadMap: failed to initialize map ${this.mapId}`, error);
-      throw error;
+      const tiles = await this.readTiles();
+      if (run !== this.loadRun) return;
+      if (tiles.length === 0) throw error;
+      await this.showOffline(tiles);
     }
   }
 
@@ -354,8 +429,10 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
     const locations = await Promise.all(keys.map((key) => firstValueFrom(
       this.firestoreService.readModel<LocationModel>(LocationCollection, key).pipe(catchError(() => of(undefined))),
     )));
-    if (run !== this.pinRun || !this.map) return;
+    if (run !== this.pinRun) return;
     const pins: MapPin[] = mapPinsOf(this.mapConfig(), locations.filter((l): l is LocationModel => !!l));
+    this.offlinePins.set(pins);
+    if (!this.map) return;
     try {
       if (this.markerIds.length > 0) await this.map.removeMarkers(this.markerIds);
       this.markerIds = pins.length > 0

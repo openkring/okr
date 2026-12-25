@@ -14,7 +14,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { confirm, downloadFile, okrPrompt } from '@okr/shared-util-angular';
 import { queryPedometerSteps, StoredTransitRoute, TerrainElevationService, TrackDb, TrackService, TransitRouteService } from '@okr/mobility-tracker-data-access';
 import {
-  TrackElevation, TrackMap, TrackMapPhoto, TrackMapPoint, TrackMapSection, TrackModeChange, TrackPhotoItem, TrackPhotos, TrackPhotoToggle, TrackPointBar, TrackSections,
+  TrackElevation, TrackMap, TrackMapPhoto, TrackMapPoint, TrackMapSection, TrackMapTileSource, TrackModeChange, TrackPhotoItem, TrackPhotos, TrackPhotoToggle, TrackPointBar, TrackSections,
 } from '@okr/mobility-tracker-ui';
 import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
 import {
@@ -78,7 +78,7 @@ import type { TrackSendInput, TrackSendSession } from './track-journal-send';
       @if (loading()) {
         <div class="center"><ion-spinner /></div>
       } @else if (track(); as t) {
-        <okr-track-map [sections]="mapSections()" [photos]="mapPhotos()" [live]="false" [highlight]="mapMark()"
+        <okr-track-map [sections]="mapSections()" [photos]="mapPhotos()" [live]="false" [highlight]="mapMark()" [underlay]="offlineTiles()"
           [pickable]="editable()" (pointPicked)="pick($event)" />
         @if (editable() && selected(); as sel) {
           <okr-track-point-bar [i18n]="i18n" [label]="sel.label" [hint]="splitHint() ? i18n.point_split_hint() : ''"
@@ -337,7 +337,11 @@ export class TrackDetailPage {
     return this.photos().map((p) => ({ takenAt: p.takenAt, hidden: p.hidden, src: srcs.get(p.assetId) }));
   });
 
+  /** the maps downloaded on this device, beneath the live map */
+  protected readonly offlineTiles = signal<TrackMapTileSource[]>([]);
+
   public constructor() {
+    void this.loadOfflineTiles();
     effect(() => {
       const key = this.key();
       untracked(() => void this.load(key));
@@ -377,6 +381,18 @@ export class TrackDetailPage {
         for (const p of photos) void this.resolvePhotoSrc(p, local);
       });
     });
+  }
+
+  /** The downloaded maps, read again whenever the page opens (a download may have finished meanwhile). */
+  private async loadOfflineTiles(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      const { readOfflineTiles } = await import('./track-offline-tiles');
+      const tiles = await readOfflineTiles(this.injector);
+      if (JSON.stringify(tiles) !== JSON.stringify(this.offlineTiles())) this.offlineTiles.set(tiles);
+    } catch (error) {
+      console.warn('TrackDetailPage.loadOfflineTiles', error); // the live map still works
+    }
   }
 
   /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BaseLayerInput, baseLayerOptions, pickBaseLayer } from './journal-base-layer.util';
+import { BaseLayerInput, baseLayerOptions, downloadedTileSources, pickBaseLayer } from './journal-base-layer.util';
 import { MapArea, SUBANTARCTIC_PRESET } from './journal-map-area.util';
 import { GIBS_BLUE_MARBLE } from './journal-map.util';
 import { Bbox, SUBANTARCTIC_ISLANDS } from './journal-tiles.util';
@@ -156,5 +156,30 @@ describe('pickBaseLayer', () => {
     expect(pickBaseLayer(inView, 'google-satellite')).toBe('offline-satellite');
     const outOfView = baseLayerOptions(input({ online: false, view: BERN_VIEW, areas: [OSLO], usable: new Set(['oslo:satellite']) }));
     expect(pickBaseLayer(outOfView, 'google-satellite')).toBe('world');
+  });
+});
+
+describe('downloadedTileSources', () => {
+  it('is empty without downloads or without a local tile folder', () => {
+    expect(downloadedTileSources([], BASE)).toEqual([]);
+    expect(downloadedTileSources([{ area: BERN, kind: 'swisstopo', maxZoom: 14 }], '')).toEqual([]);
+  });
+
+  it('stacks the world background, satellite, OpenStreetMap and swisstopo, all from local files', () => {
+    const sources = downloadedTileSources([
+      { area: BERN, kind: 'swisstopo', maxZoom: 14 },
+      { area: OSLO, kind: 'osm', maxZoom: 13 },
+      { area: OSLO, kind: 'satellite', maxZoom: 8 },
+    ], BASE);
+    expect(sources.map((t) => t.urlTemplate.replace(`${BASE}/`, '').split('/')[0])).toEqual(['gibs', 'gibs', 'osm', 'swisstopo']);
+    expect(sources.every((t) => t.urlTemplate.startsWith(BASE))).toBe(true);
+    expect(sources[0]).toMatchObject({ maxNativeZoom: 4 });
+    expect(sources[2]).toMatchObject({ kind: 'vector', bounds: OSLO.bbox });
+    expect(sources[3]).toMatchObject({ maxNativeZoom: 14, bounds: BERN.bbox });
+  });
+
+  it('draws an area two journals share only once', () => {
+    const layer = { area: BERN, kind: 'swisstopo' as const, maxZoom: 14 };
+    expect(downloadedTileSources([layer, { ...layer }], BASE)).toHaveLength(2);
   });
 });

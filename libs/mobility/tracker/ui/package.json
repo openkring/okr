@@ -13,6 +13,7 @@
     "@okr/shared-models": "*",
     "@okr/shared-pipes": "*",
     "@okr/shared-ui": "*",
-    "leaflet": "*"
+    "leaflet": "*",
+    "protomaps-leaflet": "*"
   }
 }

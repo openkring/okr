@@ -83,6 +83,7 @@
     "@okr/instruments-vectordraw-data-access": "*",
     "@okr/instruments-vectordraw-feature": "*",
     "@okr/instruments-vectordraw-util": "*",
-    "@okr/comment-feature": "*"
+    "@okr/comment-feature": "*",
+    "@okr/travel-journal-data-access": "*"
   }
 }

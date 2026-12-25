@@ -106,6 +106,7 @@
     { "path": "../../../subject/person/data-access/tsconfig.lib.json" },
     { "path": "../../../subject/person/feature/tsconfig.lib.json" },
     { "path": "../../../tenant/feature/tsconfig.lib.json" },
+    { "path": "../../../travel/journal/data-access/tsconfig.lib.json" },
     { "path": "../../../user/data-access/tsconfig.lib.json" }
   ]
 }
