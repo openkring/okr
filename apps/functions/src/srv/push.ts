@@ -196,10 +196,11 @@ export function buildTokenMessage(
 /**
  * The badge part an account gets: the count only with the role `registered` (spec 1.127 M5) —
  * the dashboard cards need it, and the badge must not count what they hide (same gate as
- * `AppStore.openTaskCount` / `openInvitationCount`).
+ * `AppStore.openTaskCount` / `openInvitationCount`), and only while in-app is on for its source
+ * (spec 1.241 §9): what the member switched off must not show on the icon.
  */
-export function badgePartFor(account: UserAccount, count: number): number {
-  return account.roles?.['registered'] === true ? count : 0;
+export function badgePartFor(account: UserAccount, count: number, source: NotificationSource): number {
+  return account.roles?.['registered'] === true && isInAppOn(account.settings ?? {}, source) ? count : 0;
 }
 
 /** A token doc's `platform`, `undefined` for a missing or unknown value (older builds). */

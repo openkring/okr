@@ -165,11 +165,16 @@ describe('buildTokenMessage / nativeChannelFor (1.127 B1)', () => {
 
 describe('badgePartFor (1.127 B1, M5)', () => {
   it('badgePartFor is 0 without registered', () => {
-    expect(badgePartFor({ uid: 'u' }, 3)).toBe(0);
-    expect(badgePartFor({ uid: 'u', roles: { registered: false, admin: true } }, 3)).toBe(0);
+    expect(badgePartFor({ uid: 'u' }, 3, 'task')).toBe(0);
+    expect(badgePartFor({ uid: 'u', roles: { registered: false, admin: true } }, 3, 'task')).toBe(0);
   });
   it('passes the count through for a registered account', () => {
-    expect(badgePartFor({ uid: 'u', roles: { registered: true } }, 3)).toBe(3);
+    expect(badgePartFor({ uid: 'u', roles: { registered: true } }, 3, 'task')).toBe(3);
+  });
+  it('is 0 when in-app is off for the source, and only for that one', () => {
+    const account = { uid: 'u', roles: { registered: true }, settings: { notifications: { task: [] } } };
+    expect(badgePartFor(account, 3, 'task')).toBe(0);
+    expect(badgePartFor(account, 3, 'invitation')).toBe(3);
   });
 });
 

@@ -21,8 +21,8 @@ export async function addChatBadge(uid: string, eventId: string): Promise<number
   });
 }
 
-/** Sets one absolute part (tasks or invitations) the server can compute itself. */
-export async function setBadgePart(uid: string, part: 'tasks' | 'invitations', n: number): Promise<void> {
+/** Sets one absolute part: tasks and invitations the server can compute itself, chat only to 0 when switched off. */
+export async function setBadgePart(uid: string, part: 'tasks' | 'invitations' | 'chat', n: number): Promise<void> {
   const db = getFirestore();
   const ref = db.doc(badgeCountsPath(uid));
   await db.runTransaction(async (tx) => {

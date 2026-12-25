@@ -53,8 +53,8 @@ export function addChatToLedger(prev: Partial<ServerBadgeLedger> | undefined, ev
   return { next, changed: true };
 }
 
-/** Sets one absolute part (tasks or invitations); keeps everything else. */
-export function setLedgerPart(prev: Partial<ServerBadgeLedger> | undefined, which: 'tasks' | 'invitations', n: number): ServerBadgeLedger {
+/** Sets one absolute part; keeps everything else. */
+export function setLedgerPart(prev: Partial<ServerBadgeLedger> | undefined, which: keyof BadgeParts, n: number): ServerBadgeLedger {
   const next = normalize(prev);
   next[which] = clampCount(n);
   return next;

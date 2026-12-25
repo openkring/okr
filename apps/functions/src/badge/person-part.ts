@@ -3,12 +3,16 @@
 // Writes one part the server can compute itself (tasks, invitations) into the badge ledger of
 // every account of ONE PERSON in ONE TENANT (spec 1.127 §3.7 B1). A person is not an account:
 // a member of two clubs has two `users/{uid}` docs and two ledgers, and only the one of the
-// tenant the change belongs to moves. Gated per account by `badgePartFor` (role `registered`).
+// tenant the change belongs to moves. Gated per account by `badgePartFor`
+// (role `registered`, and the account's in-app switch of the part's source).
 
 import { logger } from 'firebase-functions/v2';
 
 import { accountsInTenant, badgePartFor } from '../srv/push';
 import { setBadgePart } from './ledger';
+
+/** The notification source whose switch decides whether the part counts. */
+const PART_SOURCE = { tasks: 'task', invitations: 'invitation' } as const;
 
 /**
  * Recomputes `part` for the person's accounts in `tenantId`. `count` is called only when the
@@ -35,6 +39,6 @@ export async function setBadgePartForPerson(
   }
   // One account's failed write must not keep the person's other account stale.
   await Promise.all(accounts.map((account) =>
-    setBadgePart(account.uid, part, badgePartFor(account, n))
+    setBadgePart(account.uid, part, badgePartFor(account, n, PART_SOURCE[part]))
       .catch((err) => logger.warn(`${context}: badge ledger ${part} write failed:`, err))));
 }

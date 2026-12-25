@@ -5,14 +5,13 @@ import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 
 import { setBadgePartForPerson } from '../badge/person-part';
 import { pushToPersons } from '../srv/push';
-import { assigneesToRecompute, decideDiaryTransition, decideTaskPush, delegationPushText, isDelegation, openTaskCountFilters, TASK_LIST_URL, type TaskDocLike } from './task-decisions';
+import { countOpenTasks } from './open-task-count';
+import { assigneesToRecompute, decideDiaryTransition, decideTaskPush, delegationPushText, isDelegation, TASK_LIST_URL, type TaskDocLike } from './task-decisions';
 import { applyTaskToDiary } from './task-diary';
 import type { TaskWrittenEvent } from './task-written-event';
 
 export { runTaskDaily } from './task-daily';
 export { listGroupTasks } from './list-group-tasks';
-
-const TASK_COLLECTION = 'tasks';
 
 /** The delegator's display name from their person doc ('' when missing): the push never trusts client name fields. */
 async function personName(db: FirebaseFirestore.Firestore, personKey: string): Promise<string> {
@@ -78,11 +77,7 @@ export const handleTaskWritten = async (event: TaskWrittenEvent): Promise<void> 
       const cacheKey = `${tenantId}\u0000${assigneeKey}`;
       let count = counts.get(cacheKey);
       if (!count) {
-        let openQuery: FirebaseFirestore.Query = db.collection(TASK_COLLECTION);
-        for (const [field, op, value] of openTaskCountFilters(tenantId, assigneeKey)) {
-          openQuery = openQuery.where(field, op, value);
-        }
-        count = openQuery.count().get().then((snap) => snap.data().count);
+        count = countOpenTasks(tenantId, assigneeKey);
         counts.set(cacheKey, count);
       }
       return count;
@@ -104,7 +99,7 @@ export const handleTaskWritten = async (event: TaskWrittenEvent): Promise<void> 
     const tenantId = after?.tenants?.[0];
     if (!tenantId) return;
 
-    // Recipient-independent: the web data carries the plain count; the `registered` gate is
+    // Recipient-independent: the web data carries the plain count; the gate (role, in-app switch) is
     // applied per account in the ledger (`badgePartFor`), which is what native badges show.
     const badgeCount = await openTaskCount(tenantId, assigneeKey);
 

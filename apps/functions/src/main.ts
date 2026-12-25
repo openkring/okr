@@ -232,6 +232,7 @@ export const unsubscribeExternalCalendar = Calendar.unsubscribeExternalCalendar;
 
 // badge
 export { onBadgeCountsWritten } from './badge/on-badge-counts-written';
+export { onUserNotificationsWritten } from './user/on-user-notifications-written';   // users/{uid}: keep `notifications` and the old delivery fields in step, badge follows the switches (spec 1.241)
 export { syncPortalDevice } from './badge/sync-portal-device';
 export { deleteMyLogin } from './auth/delete-my-login';
 

@@ -33,6 +33,12 @@ describe('badge ledger', () => {
     expect(await addChatBadge('u2', 'e1')).toBeUndefined();
   });
 
+  it('setBadgePart empties the chat part and keeps the seen events', async () => {
+    store.docs.set('users/u1/badge/counts', { chat: 5, tasks: 2, invitations: 1, seen: ['e1'], fromApp: true });
+    await setBadgePart('u1', 'chat', 0);
+    expect(store.docs.get('users/u1/badge/counts')).toMatchObject({ chat: 0, tasks: 2, invitations: 1, seen: ['e1'], fromApp: true });
+  });
+
   it('readBadgeSums maps uid to sum, undefined when unknown', async () => {
     store.docs.set('users/u1/badge/counts', { chat: 0, tasks: 0, invitations: 0, seen: [], fromApp: true });
     await setBadgePart('u1', 'invitations', 1);
