@@ -3,6 +3,7 @@ import { IonContent } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
 import { Header } from '@okr/shared-ui';
+import { isIosApp } from '@okr/shared-util-angular';
 
 import { TRIP_I18N_KEYS, TripI18n } from '@okr/trip-util';
 
@@ -33,7 +34,9 @@ import { TRIP_I18N_KEYS, TripI18n } from '@okr/trip-util';
         <h2>{{ i18n.track_info_where_title() }}</h2>
         <ul>
           <li>{{ i18n.track_info_where_ios() }}</li>
-          <li>{{ i18n.track_info_where_android() }}</li>
+          @if (!isIos) {
+            <li>{{ i18n.track_info_where_android() }}</li>
+          }
           <li>{{ i18n.track_info_where_computer() }}</li>
         </ul>
 
@@ -44,5 +47,7 @@ import { TRIP_I18N_KEYS, TripI18n } from '@okr/trip-util';
   `,
 })
 export class GpxInfoModal {
+  /** the iOS app names no other platform (App Store 2.3.10) */
+  protected readonly isIos = isIosApp();
   protected readonly i18n = inject(I18nService).translateAll(TRIP_I18N_KEYS) as TripI18n;
 }

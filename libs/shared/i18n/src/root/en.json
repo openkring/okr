@@ -387,7 +387,7 @@
     "menuRetry": "The new version could not be loaded. Tap here to try again.",
     "nativeHeader": "Update required",
     "nativeMessage": "This version of the app ({current}) is no longer supported. Please install the latest version to continue.",
-    "nativeMessageNoLink": "This version of the app ({current}) is no longer supported. Please install the latest version to continue. You can find it in the App Store or on Google Play.",
+    "nativeMessageNoLink": "This version of the app ({current}) is no longer supported. Please install the latest version to continue. You can find it in the store you installed the app from.",
     "nativeButton": "Update",
     "forcedLoading": "This version of the app ({current}) is no longer supported. Loading the new version …"
   },

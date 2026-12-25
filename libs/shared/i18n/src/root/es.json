@@ -387,7 +387,7 @@
     "menuRetry": "No se pudo cargar la nueva versión. Toca aquí para intentarlo de nuevo.",
     "nativeHeader": "Actualización necesaria",
     "nativeMessage": "Esta versión de la aplicación ({current}) ya no es compatible. Instala la versión más reciente para continuar.",
-    "nativeMessageNoLink": "Esta versión de la aplicación ({current}) ya no es compatible. Instala la versión más reciente para continuar. La encontrarás en el App Store o en Google Play.",
+    "nativeMessageNoLink": "Esta versión de la aplicación ({current}) ya no es compatible. Instala la versión más reciente para continuar. La encontrarás en la tienda desde la que instalaste la aplicación.",
     "nativeButton": "Actualizar",
     "forcedLoading": "Esta versión de la aplicación ({current}) ya no es compatible. Cargando la nueva versión …"
   },
