@@ -1,14 +1,50 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultNotifications, DeliveryChannel, NOTIFICATION_SOURCES } from '@okr/shared-models';
+import { defaultNotifications, DeliveryChannel, NOTIFICATION_CHANNELS, NOTIFICATION_SOURCES } from '@okr/shared-models';
 
 import { toDeliveryChannels } from './delivery-channel.util';
 import {
-  isInAppOn, legacyNotifications, notificationChannels, notificationDiff, notificationSettingsOf, storedChannels, visibleNotificationSources,
+  isInAppOn, legacyNotifications, NOTIFICATION_SOURCE_BLOCKS, notificationChannels, notificationDiff, notificationSettingsOf, storedChannels, visibleNotificationSources,
 } from './notification-settings.util';
 
 const [C, E, P] = [DeliveryChannel.Chat, DeliveryChannel.Email, DeliveryChannel.Post];
 const sorted = (v: DeliveryChannel[]) => [...v].sort();
+
+// against the table of spec 1.241 §3, not against the constants themselves
+describe('the table of sources', () => {
+  it('offers exactly the channels of the spec', () => {
+    expect(NOTIFICATION_CHANNELS).toEqual({
+      invoice: ['post', 'email', 'chat'],
+      news: ['post', 'email', 'chat'],
+      invitation: ['email', 'chat'],
+      event: ['email', 'chat'],
+      journal: ['email', 'chat'],
+      chat: ['email', 'chat'],
+      fileTransfer: ['email', 'chat'],
+      task: ['chat'],
+      call: ['chat'],
+      membership: ['chat'],
+      trip: ['chat'],
+      marketplace: ['chat'],
+      uhu: ['chat'],
+      address: ['chat'],
+    });
+  });
+
+  it('hides a source with its feature block', () => {
+    expect(NOTIFICATION_SOURCE_BLOCKS).toEqual({
+      journal: 'journal',
+      chat: 'chat',
+      membership: 'chat',
+      fileTransfer: 'file-transfer',
+      task: 'task',
+      call: 'video',
+      trip: 'trip',
+      marketplace: 'marketplace',
+      uhu: 'uhu',
+    });
+  });
+});
 
 describe('notificationChannels', () => {
   it('an empty array means off', () => expect(notificationChannels({ notifications: { invitation: [] } }, 'invitation')).toEqual([]));

@@ -257,18 +257,24 @@ export async function accountsInTenant(personKeys: string[], tenantId: string): 
   const db = getFirestore();
   const unique = [...new Set(personKeys.filter((key) => key.length > 0))];
   const perPerson = await Promise.all(unique.map(async (personKey) => {
-    const usersSnap = await db.collection('users').where('personKey', '==', personKey).get();
-    return selectUserDocs(usersSnap.docs.map((doc) => ({
-      uid: doc.id,
-      tenants: doc.data()['tenants'] as string[] | undefined,
-      isArchived: doc.data()['isArchived'] as boolean | undefined,
-      roles: doc.data()['roles'] as Record<string, boolean> | undefined,
-      settings: {
-        notifications: doc.data()['notifications'],
-        newsDelivery: doc.data()['newsDelivery'],
-        invoiceDelivery: doc.data()['invoiceDelivery'],
-      },
-    })), tenantId);
+    try {
+      const usersSnap = await db.collection('users').where('personKey', '==', personKey).get();
+      return selectUserDocs(usersSnap.docs.map((doc) => ({
+        uid: doc.id,
+        tenants: doc.data()['tenants'] as string[] | undefined,
+        isArchived: doc.data()['isArchived'] as boolean | undefined,
+        roles: doc.data()['roles'] as Record<string, boolean> | undefined,
+        settings: {
+          notifications: doc.data()['notifications'],
+          newsDelivery: doc.data()['newsDelivery'],
+          invoiceDelivery: doc.data()['invoiceDelivery'],
+        },
+      })), tenantId);
+    } catch (err) {
+      // one unreadable query costs that person only, not every other recipient of the send
+      logger.warn(`accountsInTenant: could not read the accounts of ${personKey}:`, err);
+      return [];
+    }
   }));
   return perPerson.flat();
 }

@@ -15,9 +15,10 @@ vi.mock('firebase-admin/firestore', () => {
   const db = {
     collection: (name: string) => ({
       where: (_field: string, _op: string, personKey: string) => ({
-        get: async () => ({
-          docs: Object.entries(fx.users).filter(([, u]) => u['personKey'] === personKey).map(([id, u]) => ({ id, data: () => u })),
-        }),
+        get: async () => {
+          if (personKey === 'unreadable') throw new Error('unavailable');
+          return { docs: Object.entries(fx.users).filter(([, u]) => u['personKey'] === personKey).map(([id, u]) => ({ id, data: () => u })) };
+        },
       }),
       doc: (id: string) => ({
         get: async () => ({ data: () => (name === 'app-config' ? { appName: 'SCS' } : undefined) }),
@@ -58,6 +59,12 @@ describe('pushToPersons gate', () => {
     fx.users = { a: user('p1', { newsDelivery: ['email'] }) };
     expect(await collectTokens(['p1'], 'scs', 'event')).toEqual([]);
     expect(await collectTokens(['p1'], 'scs', 'security')).toHaveLength(1);
+  });
+
+  it('loses only the person whose accounts cannot be read, not the whole send', async () => {
+    fx.users = { a: user('p1') };
+    await pushToPersons(['unreadable', 'p1'], { source: 'task', type: 'task', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
+    expect(tokensOf()).toEqual(['tok-a']);
   });
 
   it('judges each account of one person by its own settings', async () => {
