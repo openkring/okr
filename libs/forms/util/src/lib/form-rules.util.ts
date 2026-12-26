@@ -1,7 +1,7 @@
 import {
   CategoryField, CategoryListModel, ConditionOp, DerivedValue, Field, FieldCondition, FormDefinitionModel, FormMapping, OTHER_OPTION_VALUE, VisibilityRule,
 } from '@okr/shared-models';
-import { computeDerivedValues, getVisibleFieldIds, isSsnField } from '@okr/shared-util-core';
+import { computeDerivedValues, escapeHtml, getVisibleFieldIds, isSsnField } from '@okr/shared-util-core';
 
 import { isInputField } from './field-kind';
 
@@ -157,6 +157,14 @@ export function fieldsReferencing(fields: Field[], fieldId: string): Field[] {
 export function derivedValuesReferencing(derived: DerivedValue[] | undefined, fieldId: string): DerivedValue[] {
   return (Array.isArray(derived) ? derived : [])
     .filter(d => (d?.cases ?? []).some(c => (c?.when?.conditions ?? []).some(cond => cond?.fieldId === fieldId)));
+}
+
+/** What refers to a deleted field, for the question before deleting: an alert renders its text as HTML, so the names are escaped. */
+export function dependentNamesHtml(fields: Field[], derived: DerivedValue[], derivedTitle: string): string {
+  return [
+    ...fields.map(f => escapeHtml(f.label || f.key)),
+    ...derived.map(d => `${derivedTitle} «${escapeHtml(d.key)}»`),
+  ].join(', ');
 }
 
 /**

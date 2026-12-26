@@ -18,7 +18,7 @@ import { SectionService } from '@okr/cms-section-data-access';
 
 import { FormDefinitionService } from '@okr/forms-data-access';
 import {
-  buildPrefillQuery, COURSE_FIELD_MAPPINGS, courseFieldIssues, conditionalBlockMembers, conditionOpLabels, DerivedRuleIssue, derivedValuesReferencing, describeRule, fieldsReferencing,
+  buildPrefillQuery, COURSE_FIELD_MAPPINGS, courseFieldIssues, conditionalBlockMembers, conditionOpLabels, dependentNamesHtml, DerivedRuleIssue, derivedValuesReferencing, describeRule, fieldsReferencing,
   fieldsBlockingOther, findDerivedRuleIssues, findDuplicateKeys, findRuleIssues, FORM_I18N_KEYS, FormI18n, getFormMapping, implicitSsnFields, typedListMismatches,
   misplacedSsnFields, otherKeyClashes, previewDerivedValues, removeDerivedReferencesTo,
   removeReferencesTo, ruleConnectors, RuleIssue,
@@ -451,10 +451,7 @@ export class FormBuilderEditor {
     const dependents = fieldsReferencing(this.fields(), id);
     const derivedDependents = derivedValuesReferencing(this.formData().derivedValues ?? [], id);
     if (dependents.length > 0 || derivedDependents.length > 0) {
-      const names = [
-        ...dependents.map(f => f.label || f.key),
-        ...derivedDependents.map(d => `${this.i18n.derived_title()} «${d.key}»`),
-      ].join(', ');
+      const names = dependentNamesHtml(dependents, derivedDependents, this.i18n.derived_title());
       const ok = await confirm(this.alertController, fill(this.i18n.field_remove_confirm(), { fields: names }),
         this.i18n.field_remove(), this.i18n.cancel(), true);
       if (!ok) return;

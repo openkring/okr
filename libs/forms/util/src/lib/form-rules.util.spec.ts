@@ -4,7 +4,7 @@ import { CategoryField, CategoryListModel, ConditionOp, DerivedValue, Field, Fie
 
 import {
   categoryChoices, conditionalBlockMembers, conditionChoices, conditionOpsFor, conditionValueKind, controllingFieldCandidates, describeRule,
-  derivedKeysSetByMapping, derivedValuesReferencing, errorsUnder, fieldsReferencing, findDerivedRuleIssues, findRuleIssues, hasVisibilityRules,
+  dependentNamesHtml, derivedKeysSetByMapping, derivedValuesReferencing, errorsUnder, fieldsReferencing, findDerivedRuleIssues, findRuleIssues, hasVisibilityRules,
   previewDerivedValues, removeDerivedReferencesTo, removeReferencesTo,
 } from './form-rules.util';
 
@@ -445,5 +445,19 @@ describe('category choices (spec 1.204)', () => {
     expect(conditionOpsFor(cat({ display: 'checkboxes' }))).toEqual(['contains', 'notContains', 'isEmpty', 'isFilled']);
     expect(conditionOpsFor(cat({ display: 'radio' }))).toEqual(['equals', 'notEquals', 'in', 'notIn']);
     expect(conditionOpsFor(cat())).toEqual(['equals', 'notEquals', 'in', 'notIn']);
+  });
+});
+
+describe('dependentNamesHtml', () => {
+  it('lists the fields, then the derived values', () => {
+    expect(dependentNamesHtml([f('a', 'text', 0), f('b', 'text', 1, { label: '' })], [{ key: 'price', cases: [] }], 'Abgeleiteter Wert'))
+      .toBe('Label a, keyb, Abgeleiteter Wert «price»');
+    expect(dependentNamesHtml([], [], 'x')).toBe('');
+  });
+
+  it('escapes labels and keys, once each', () => {
+    const fields = [f('a', 'text', 0, { label: '<img src=x onerror=alert(1)>' }), f('b', 'text', 1, { label: 'Kost & Logis' }), f('c', 'text', 2, { label: '', key: '<i>' })];
+    expect(dependentNamesHtml(fields, [{ key: '<b>k</b>', cases: [] }], 'Wert'))
+      .toBe('&lt;img src=x onerror=alert(1)&gt;, Kost &amp; Logis, &lt;i&gt;, Wert «&lt;b&gt;k&lt;/b&gt;»');
   });
 });
