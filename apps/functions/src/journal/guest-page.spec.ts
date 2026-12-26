@@ -6,7 +6,9 @@ const h = vi.hoisted(() => {
   const store = new Map<string, Doc>();
   const reads: string[] = [];
   const logs: unknown[][] = [];
-  const state: { failPages?: Error; author: boolean; footerKeys: unknown[] } = { author: true, footerKeys: [] };
+  /** one entry per getAll */
+  const batches: string[][] = [];
+  const state: { failPages?: Error; failLinks?: Error; author: boolean; footerKeys: unknown[]; cleaned: number } = { author: true, footerKeys: [], cleaned: 0 };
   const snap = (path: string) => {
     if (!/^[^/]+(\/[^/]+)*$/.test(path) || path.split('/').length % 2 !== 0) throw new Error(`invalid path ${path}`);
     reads.push(path);
@@ -27,11 +29,12 @@ const h = vi.hoisted(() => {
     getAll: async (...refs: { path: string }[]) => {
       if (refs.length === 0) throw new Error('getAll without a document');
       if (state.failPages && refs[0].path.startsWith('pages/')) throw state.failPages;
+      batches.push(refs.map((r) => r.path));
       return refs.map((r) => snap(r.path));
     },
   };
   const log = (...args: unknown[]) => { logs.push(args); };
-  return { store, reads, logs, state, db, logger: { debug: log, info: log, log, warn: log, error: log } };
+  return { store, reads, batches, logs, state, db, logger: { debug: log, info: log, log, warn: log, error: log } };
 });
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -52,11 +55,20 @@ vi.mock('./journal-auth', async () => {
     },
   };
 });
-vi.mock('../calendar/deliver', () => ({ tenantLinks: async () => ({ appUrl: 'https://app.example' }) }));
+vi.mock('../calendar/deliver', () => ({
+  tenantLinks: async (tenantId: string) => {
+    if (h.state.failLinks) throw h.state.failLinks;
+    return { appUrl: `https://${tenantId}.example` };
+  },
+}));
+vi.mock('sanitize-html', async (importOriginal) => {
+  const { default: sanitize } = await importOriginal<{ default: (...args: unknown[]) => string }>();
+  return { default: (...args: unknown[]) => { h.state.cleaned++; return sanitize(...args); } };
+});
 // renderFooter has its own tests; here: which key reaches it, and what an unusable footer does to the view
 vi.mock('../email/render-footer', () => ({
-  renderFooter: async (_tenantId: string, key: string | undefined) => {
-    h.state.footerKeys.push(key);
+  renderFooter: async (tenantId: string, key: string | undefined) => {
+    h.state.footerKeys.push([tenantId, key]);
     return key === 'good' ? { html: '<section>Fuss</section>', text: 'Fuss' } : undefined;
   },
 }));
@@ -79,8 +91,11 @@ const pageReads = () => h.reads.filter((p) => /^(pages|sections)\//.test(p));
 beforeEach(() => {
   h.store.clear();
   h.reads.length = 0;
+  h.batches.length = 0;
   h.logs.length = 0;
   h.state.failPages = undefined;
+  h.state.failLinks = undefined;
+  h.state.cleaned = 0;
   h.state.author = true;
   h.state.footerKeys.length = 0;
   h.store.set('journals/j1', { title: 'Antarktis', authorKeys: ['bruno'], tenants: ['t1'], authors: [], guests: [{ person: { key: 'anna', name1: 'Anna', name2: 'Muster' } }] });
@@ -128,6 +143,22 @@ describe('readGuestPageTitles', () => {
     ]);
   });
 
+  it('reads one section per page and round, only for pages without a visible one, and cleans nothing', async () => {
+    const hidden = { roleNeeded: 'admin' };
+    putPage('p1', { sections: ['a', 'b', 'c'] });
+    putPage('p2', { sections: ['x', 'y', 'shared', 'never'] });
+    putPage('p3', { sections: ['x', 'shared'] });
+    putPage('p4', { sections: ['x', 5, 'a/b', 'gone'] });
+    for (const key of ['a', 'b', 'c', 'shared', 'never']) putSection(key);
+    for (const key of ['x', 'y']) putSection(key, hidden);
+    expect((await readGuestPageTitles(db, 't1', ['p1', 'p2', 'p3', 'p4'].map((k) => `/private/${k}/m`))).map((p) => p.key)).toEqual(['p1', 'p2', 'p3']);
+    // p3 finds `shared` in the second round, so p2 needs no read for it in the third
+    expect(h.batches).toEqual([
+      ['pages/p1', 'pages/p2', 'pages/p3', 'pages/p4'], ['sections/a', 'sections/x'], ['sections/y', 'sections/shared', 'sections/gone'],
+    ]);
+    expect(h.state.cleaned).toBe(0);
+  });
+
   it('reads nothing without a page', async () => {
     expect(await readGuestPageTitles(db, 't1', [])).toEqual([]);
     expect(h.reads).toEqual([]);
@@ -152,6 +183,19 @@ describe('journalGuest page', () => {
   ])('refuses a page that is %s', async (_name, change) => {
     change();
     await expect(guest({ action: 'page', pageKey: 'abc' })).rejects.toMatchObject({ code: 'permission-denied', message: 'page' });
+  });
+
+  it('turns full addresses into the app into internal paths, or into text', async () => {
+    putSection('abc-s', { content: { htmlContent: '<a href="https://t1.example/person/p1">p</a><a href="https://t1.example/private/k/m">k</a><a href="http://example.org">e</a>' } });
+    expect(await guest({ action: 'page', pageKey: 'abc' })).toMatchObject({
+      page: { sections: [{ content: { htmlContent: '<a>p</a><a href="/private/k/m">k</a><a href="http://example.org">e</a>' } }] },
+    });
+  });
+
+  it('answers although the address of the app cannot be read', async () => {
+    h.state.failLinks = Object.assign(new Error('secret text'), { code: 14 });
+    expect(await guest({ action: 'page', pageKey: 'abc' })).toMatchObject({ page: { key: 'abc' } });
+    expect(h.logs).toEqual([[expect.any(String), { journalKey: 'j1', error: '14' }]]);
   });
 
   it('does not read a page that is not listed', async () => {
@@ -187,13 +231,19 @@ describe('journalGuest view', () => {
   it('works without an unusable footer', async () => {
     journal({ footerKey: 'faulty' });
     expect(await guest({ action: 'view' })).not.toHaveProperty('footer');
-    expect(h.state.footerKeys).toEqual(['faulty']);
+    expect(h.state.footerKeys).toEqual([['t1', 'faulty']]);
+  });
+
+  it('has the Sentry address, so that a broken footer is reported', () => {
+    const endpoint = (journalGuest as unknown as { __endpoint: { secretEnvironmentVariables: { key: string }[] } }).__endpoint;
+    expect(endpoint.secretEnvironmentVariables.map((s) => s.key)).toContain('SENTRY_FUNCTIONS_DSN');
   });
 
   it.each([5, 'a/b', '..', '__x__', 'x'.repeat(201), {}, ''])('does not look up the footer key %j', async (footerKey) => {
     journal({ footerKey });
     expect(await guest({ action: 'view' })).not.toHaveProperty('footer');
-    expect(h.state.footerKeys.filter(Boolean)).toEqual([]);
+    expect(h.state.footerKeys).toEqual([]);
+    expect(h.logs).toEqual(footerKey === '' ? [] : [[expect.any(String), { journalKey: 'j1' }]]);
   });
 
   it.each(['true', 1, false])('sends no album for %j', async (showAlbum) => {
@@ -228,6 +278,12 @@ describe('manageJournalGuest checkPages', () => {
     h.state.author = false;
     await expect(checkPages(['/private/abc/m'])).rejects.toMatchObject({ code: 'permission-denied' });
     expect(pageReads()).toEqual([]);
+  });
+
+  it('a failed read is unavailable, and only its code is logged', async () => {
+    h.state.failPages = Object.assign(new Error('secret text'), { code: 14 });
+    await expect(checkPages(['/private/abc/m'])).rejects.toMatchObject({ code: 'unavailable', message: 'page' });
+    expect(h.logs).toEqual([[expect.any(String), { journalKey: 'j1', error: '14' }]]);
   });
 
   it('cuts after 20 addresses', async () => {

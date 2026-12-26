@@ -70,7 +70,8 @@ export type GuestPlannedStopView = PlannedStop & { state: PlannedStopState };
 /**
  * A section of an internal page as a guest receives it (spec 1.243): only fields that the server lists per type. Html is
  * cleaned, stored images are full public addresses, buttons without an allowed target are gone. Links to internal
- * pages come as they are stored: the guest page turns them into guest links or plain text.
+ * pages come as paths, also when a full address into the app is stored: the guest page turns them into guest links or
+ * plain text.
  */
 export interface GuestPageSection {
   key: string; type: 'article' | 'hero' | 'album' | 'map'; title: string; subTitle: string; intro: string; introPosition: string;

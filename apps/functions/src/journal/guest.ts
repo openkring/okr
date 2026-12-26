@@ -273,7 +273,8 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
  * switch on (decision 5). App Check enforced.
  */
 export const journalGuest = onSecureCall('journalGuest',
-  { ...SMALL, enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken] },
+  // the Sentry address: a broken footer is reported from here (`reportFooterFault`)
+  { ...SMALL, enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken, 'SENTRY_FUNCTIONS_DSN'] },
   async (request: CallableRequest<unknown>): Promise<Data> => {
     checkAppCheckToken(request as never, 'journalGuest');
     let req: GuestRequest;
@@ -467,7 +468,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
         throw error;
       }
     }
-    if (action === 'checkPages') return { pages: await checkGuestPages(db, caller.tenantId, d['urls']) };
+    if (action === 'checkPages') return { pages: await checkGuestPages(db, caller.journalKey, caller.tenantId, d['urls']) };
     if (action === 'people') return { people: await journalPeople(db, caller.journalKey, caller.tenantId) };
     if (action === 'hasEmail') {
       // only whether one exists — the address itself never leaves (R6): for a person about to become a guest

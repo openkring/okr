@@ -73,9 +73,27 @@ async function filled(tenantId: string, footer: Resolved): Promise<RenderedFoote
   return { html: `<section style="overflow:hidden">${clean}</section>`, text };
 }
 
-/** A footer was left out: one log entry and one Sentry event. `reason` must be safe to log. Never throws. */
+export const FOOTER_REPORTS_MAX = 200;
+/** What this instance has sent to Sentry already, the oldest first. Exported for the tests, which clear it. */
+export const footerReports = new Set<string>();
+
+/** True for the first report of a footer with this reason. The set is bounded: the oldest entry makes room. */
+function isFirstReport(footerKey: string, reason: string): boolean {
+  const report = JSON.stringify([footerKey, reason]);
+  if (footerReports.has(report)) return false;
+  if (footerReports.size >= FOOTER_REPORTS_MAX) footerReports.delete(footerReports.values().next().value as string);
+  footerReports.add(report);
+  return true;
+}
+
+/**
+ * A footer was left out: a log entry for every call, one Sentry event per instance, footer and reason, because the
+ * guest view of a journal comes by here on every visit and must not wait for Sentry each time. `reason` must be safe
+ * to log. Never throws.
+ */
 export async function reportFooterFault(tenantId: string, footerKey: string, reason: string): Promise<void> {
   logger.error('Footer template failed', { tenantId, footerKey, reason });
+  if (!isFirstReport(footerKey, reason)) return;
   try {
     await reportToSentry({ message: 'Footer template failed', tags: { appId: tenantId, footerKey }, fingerprint: ['footer-template', footerKey] });
   } catch {
@@ -83,7 +101,7 @@ export async function reportFooterFault(tenantId: string, footerKey: string, rea
   }
 }
 
-/** Never throws. No key = undefined without a log; an unusable or faulty footer = undefined, logged and sent to Sentry. */
+/** Never throws. No key = undefined without a log; an unusable or faulty footer = undefined, logged and reported (`reportFooterFault`). */
 export async function renderFooter(tenantId: string, footerKey: string | undefined, read: TemplateReader = firestoreTemplateReader): Promise<RenderedFooter | undefined> {
   if (!footerKey) return undefined;
   let reason = 'not-usable';

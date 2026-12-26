@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { guestImageUrl, guestLink, guestPageSections, isGuestPage } from './guest-page.logic';
+import { guestImageUrl, guestLink, guestPageSections, hasGuestSection, isGuestPage } from './guest-page.logic';
 
 type Data = Record<string, unknown>;
 const page = (extra: Data = {}): Data => ({ state: 'published', tenants: ['t1'], type: 'content', sections: ['s1'], isPrivate: false, isArchived: false, ...extra });
@@ -54,6 +54,55 @@ describe('guestPageSections: which sections', () => {
     ['of a journal', { journalKey: 'j9' }],
   ])('holds back a section that is %s', (_name, extra) => {
     expect(one(extra)).toBeUndefined();
+  });
+});
+
+describe('hasGuestSection', () => {
+  it.each<[string, Data, boolean]>([
+    ['an article', {}, true], ['a draft', { state: 'draft' }, false], ['people', { type: 'people' }, false], ['role admin', { roleNeeded: 'admin' }, false],
+    ['an album without images', { type: 'album' }, false], ['a map without a position', { type: 'map' }, false], ['an article without text', { content: {} }, true],
+  ])('%s: the same answer as guestPageSections', (_name, extra, expected) => {
+    expect(hasGuestSection(section(extra), 't1')).toBe(expected);
+    expect(one(extra) !== undefined).toBe(expected);
+  });
+});
+
+describe('guestPageSections: links into the app', () => {
+  const button = (url: string) => ({ properties: { blocks: [{ id: '1', type: 'button', cta: { label: 'x', url, style: 'primary' } }] } });
+  const urlOf = (url: string, appUrl?: string) => {
+    const [sent] = guestPageSections(page(), [{ id: 's1', data: section(button(url)) }], 't1', clean, appUrl);
+    return (sent.properties['blocks'] as { cta: { url: string } }[])[0]?.cta.url;
+  };
+
+  it('full addresses count as internal paths once the app is known', () => {
+    expect(urlOf('https://app.example/private/abc/m', 'https://app.example')).toBe('/private/abc/m');
+    expect(urlOf('https://app.example/person/p1', 'https://app.example')).toBeUndefined();
+    expect(urlOf('https://app.example/person/p1')).toBe('https://app.example/person/p1');
+  });
+
+  it('in facts and on images too', () => {
+    const [sent] = guestPageSections(page(), [{ id: 's1', data: section({
+      type: 'hero', properties: { hero: image({ actionUrl: 'https://app.example/person/p1' }), facts: [{ label: 'a', value: '[Anna](https://app.example/person/p1), [Eis](https://app.example/private/abc/m)' }] },
+    }) }], 't1', clean, 'https://app.example');
+    expect(sent.properties).toMatchObject({ hero: { actionUrl: '' }, facts: [{ value: 'Anna, [Eis](/private/abc/m)' }] });
+  });
+});
+
+describe('guestPageSections: inline links', () => {
+  const value = (v: string) => (one({ type: 'hero', properties: { facts: [{ label: 'a', value: v }] } }).properties['facts'] as { value: string }[])[0].value;
+
+  it.each([
+    ['[[a](/person/p1)](/person/p2)', 'a'],
+    ['[[[a](/person/p1)](/person/p2)](/person/p3)', 'a'],
+    ['[[a](/person/p1)](https://example.org)', '[a](https://example.org)'],
+    ['[a](http://example.org)', '[a](http://example.org)'],
+    ['a [b] (c)', 'a [b] (c)'],
+  ])('%s', (stored, sent) => {
+    expect(value(stored)).toBe(sent);
+  });
+
+  it('leaves no link in a text that is nested without end', () => {
+    expect(value(`${'['.repeat(500)}a${'](/person/p1)'.repeat(500)}`)).not.toContain('](');
   });
 });
 
@@ -146,26 +195,51 @@ describe('guestImageUrl', () => {
     ['general/flags/aq.svg', 'https://bkaiser.imgix.net/general/flags/aq.svg?auto=format&fit=max&w=1600'],
     ['tenant/t1/x.gif', 'https://bkaiser.imgix.net/tenant/t1/x.gif?fit=max&w=1600'],
     ['https://example.org/a.jpg', 'https://example.org/a.jpg'],
+    ['http://example.org/a.jpg', 'https://example.org/a.jpg'],
+    ['http://bkaiser.imgix.net/tenant/t1/section/s1/eis.jpg', SHOWN],
+    ['https://BKAISER.imgix.net./tenant/t1/section/s1/eis.jpg', SHOWN],
+    ['https://notstorage.googleapis.com.example.org/a.jpg', 'https://notstorage.googleapis.com.example.org/a.jpg'],
   ])('%s', (url, expected) => {
     expect(guestImageUrl(url, ['t1'])).toBe(expected);
   });
 
   it.each([
-    '', 5, undefined, 'avatar:person.p1', 'icon:x', 'abc', 'assets/x.png', 'http://example.org/a.jpg', '//example.org/a.jpg', 'javascript:alert(1)', 'data:text/html,x', 'data:image/svg+xml;base64,AAAA',
+    '', 5, undefined, 'avatar:person.p1', 'icon:x', 'abc', 'assets/x.png', '//example.org/a.jpg', 'javascript:alert(1)', 'data:text/html,x', 'data:image/svg+xml;base64,AAAA',
     'tenant/t2/section/s1/a.jpg', 'tenant/t1/../t2/a.jpg', 'tenant/t1//a.jpg', 'tenant/t1/private/a.jpg', 'tenant/t1/person/p1/a.jpg', 'tenant/t1/x/avatar/a.jpg', 'tenant/t1/x/', 'tenant/t1\\a.jpg',
     'https://bkaiser.imgix.net/tenant/t2/a.jpg', 'https://bkaiser.imgix.net/tenant/t1/%2e%2e/t2/a.jpg', 'https://bkaiser.imgix.net/%E0%A4%A.jpg', 'https://bkaiser-private.imgix.net/tenant/t1/a.jpg?s=1',
-    'https://firebasestorage.googleapis.com/v0/b/x/o/a.jpg?token=1', 'https://storage.googleapis.com/x/a.jpg', 'https://user:pw@example.org/a.jpg',
+    'https://firebasestorage.googleapis.com/v0/b/x/o/a.jpg?token=1', 'https://storage.googleapis.com/x/a.jpg',
+    'http://bkaiser-private.imgix.net/a.jpg', 'https://bkaiser-private.imgix.net./a.jpg', 'https://BKAISER-private.imgix.net../a.jpg', 'https://bucket.storage.googleapis.com/a.jpg', 'https://Bucket.Storage.googleapis.com./a.jpg',
+    'https://bkaiser.imgix.net./tenant/t2/a.jpg', 'http://bkaiser.imgix.net/tenant/t2/a.jpg', 'https://user:pw@example.org/a.jpg',
   ])('refuses %s', (url) => {
     expect(guestImageUrl(url, ['t1'])).toBeUndefined();
   });
 });
 
 describe('guestLink', () => {
-  it.each(['https://example.org/a?b#c', 'mailto:a@example.org', 'tel:+41', '/private/abc/c-contentpage', '/public/abc/m', '/journal', '/journal/j1'])('keeps %s', (url) => {
+  it.each(['https://example.org/a?b#c', 'http://example.org', 'mailto:a@example.org', 'tel:+41', '/private/abc/c-contentpage', '/public/abc/m', '/journal', '/journal/j1'])('keeps %s', (url) => {
     expect(guestLink(url)).toBe(url);
   });
 
-  it.each(['', 5, undefined, '/person/p1', '/private', 'news', '#x', 'a.html', 'http://example.org', '//example.org', 'javascript:alert(1)', 'java\nscript:alert(1)', 'https:\\\\x', '/journal/j1/f1', 'https://u:p@example.org'])('drops %s', (url) => {
+  it.each(['', 5, undefined, '/person/p1', '/private', 'news', '#x', 'a.html', 'http://u:p@example.org', 'http:///x', '//example.org', 'javascript:alert(1)', 'java\nscript:alert(1)', 'https:\\\\x', '/journal/j1/f1', 'https://u:p@example.org'])('drops %s', (url) => {
     expect(guestLink(url)).toBeUndefined();
+  });
+
+  it.each([
+    ['https://app.example/private/abc/m?x=1#y', '/private/abc/m'], ['https://app.example/public/abc', '/public/abc/c-contentpage'], ['http://APP.example./private/abc/m', '/private/abc/m'],
+    ['https://app.example/journal/j1', '/journal/j1'], ['https://other.example/person/p1', 'https://other.example/person/p1'], ['https://sub.app.example/x', 'https://sub.app.example/x'],
+    ['/private/abc/m', '/private/abc/m'],
+  ])('with the app known: %s becomes %s', (url, expected) => {
+    expect(guestLink(url, 'https://app.example')).toBe(expected);
+  });
+
+  it.each([
+    'https://app.example/person/p1', 'http://app.example/person/p1', 'https://APP.example./person/p1', 'https://app.example:443/person/p1', 'https://app%2Eexample/person/p1',
+    'https://app.example', 'https://app.example/', 'https://app.example?/private/abc/m', 'https://app.example//evil.org/x', 'https://app.example/private/../person/p1', 'https://app.example/%70erson/p1',
+  ])('with the app known: drops %s', (url) => {
+    expect(guestLink(url, 'https://app.example')).toBeUndefined();
+  });
+
+  it.each(['', 'nonsense', 'https://'])('an unusable app address %j changes nothing', (appUrl) => {
+    expect(guestLink('https://example.org/x', appUrl)).toBe('https://example.org/x');
   });
 });

@@ -22,6 +22,7 @@ import { getAppEmailConfig } from '../auth/email-templates';
 import { reportToSentry } from '../srv/sentry';
 import { composeBody, EmailTemplateError, layoutMailWidth, renderEmail, renderPasswordResetEmail, TemplateReader } from './render-email';
 import type { StoredTemplate } from './render-email.logic';
+import { footerReports } from './render-footer';
 
 interface Entry {
   doc?: StoredTemplate;
@@ -51,7 +52,10 @@ const base: Record<string, Entry> = {
 };
 const url = 'https://app.example.org/auth/confirm?mode=resetPassword&oobCode=abc';
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  footerReports.clear();
+});
 
 describe('the layout width', () => {
   const SIZED = { html: '<div style="max-width:{{mail_width}}px">{{{content}}}</div><style>@media (min-width:{{mail_breakpoint}}px){}</style>', text: '{{{content}}}' };

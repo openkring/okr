@@ -47,14 +47,17 @@ export function isGuestPage(page: Data | undefined, tenantId: string): boolean {
 const IMGIX_HOST = 'bkaiser.imgix.net';
 /** Hosts that serve stored files by signature or token: such an address is a key to the file, not a picture on the web. */
 const FILE_HOSTS = ['bkaiser-private.imgix.net', 'firebasestorage.googleapis.com', 'storage.googleapis.com'];
+/** More links inside each other than this are no text anybody wrote. */
+const INLINE_DEPTH_MAX = 10;
 /** Directories of files that are no page pictures (the list of the document browser), and of persons' pictures. */
 const CLOSED_DIRECTORIES = ['ocr', 'rag', 'vault', 'private', 'finance', 'contracts', 'file-transfer', 'avatar', 'person'];
 const INLINE_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i;
 // eslint-disable-next-line no-control-regex -- browsers drop control characters and read a backslash as a slash
 const UNSAFE = /[\\\u0000-\u001f\u007f]/;
 
-function httpsUrl(value: string): URL | undefined {
-  if (!/^https:\/\/[^/]/i.test(value)) return undefined;
+/** An http or https address without a user name. */
+function webUrl(value: string): URL | undefined {
+  if (!/^https?:\/\/[^/]/i.test(value)) return undefined;
   try {
     const url = new URL(value);
     return url.username === '' && url.password === '' ? url : undefined;
@@ -62,6 +65,12 @@ function httpsUrl(value: string): URL | undefined {
     return undefined;
   }
 }
+
+/** The host in the one spelling to compare: the parser has made it lower case, a dot at its end changes nothing. */
+const hostOf = (url: URL): string => url.hostname.replace(/\.+$/, '');
+
+/** The host itself or one below it: a bucket can be addressed as `<bucket>.storage.googleapis.com`. */
+const isFileHost = (host: string): boolean => FILE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 
 /** The public address of a stored picture in the size that footprint photos have, or undefined for any other file. */
 function storedImageUrl(segments: string[], tenants: string[]): string | undefined {
@@ -76,16 +85,17 @@ function storedImageUrl(segments: string[], tenants: string[]): string | undefin
 
 /**
  * The full address of a page picture. A stored picture must belong to one of `tenants`; a live reference to a person's
- * portrait (`avatar:…`) is refused, as its owner decides who sees it.
+ * portrait (`avatar:…`) is refused, as its owner decides who sees it. `http:` becomes `https:`, as in the app.
  */
 export function guestImageUrl(value: unknown, tenants: string[]): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const address = value.trim();
+  const address = value.trim().replace(/^http:/i, 'https:');
   if (INLINE_IMAGE.test(address)) return address;
   if (UNSAFE.test(address)) return undefined;
-  const url = httpsUrl(address);
+  const url = webUrl(address);
   if (!url) return /^[a-z]+:/i.test(address) ? undefined : storedImageUrl(address.split('/'), tenants);
-  if (url.hostname !== IMGIX_HOST) return FILE_HOSTS.includes(url.hostname) ? undefined : address;
+  const host = hostOf(url);
+  if (host !== IMGIX_HOST) return isFileHost(host) ? undefined : address;
   try {
     // from the raw text: the parser would have resolved `..`
     return storedImageUrl(address.replace(/^https:\/\/[^/]+\//i, '').split(/[?#]/)[0].split('/').map(decodeURIComponent), tenants);
@@ -94,18 +104,29 @@ export function guestImageUrl(value: unknown, tenants: string[]): string | undef
   }
 }
 
+/** An internal page or a journal, as it is written; undefined for any other place in the app. */
+const internalPath = (path: string): string | undefined => (guestPagePath(path, []) || /^\/journal(?:\/[^/?#]+)?\/?$/.test(path) ? path : undefined);
+
 /**
  * A link target that may reach a guest: an outside address, an internal page or a journal. Any other place in the app
- * is dropped here already, because its address can name a person. Whether an internal page is listed, and whether a full
- * address leads into the app, is decided by the guest page.
+ * is dropped here already, because its address can name a person. A full address into the app (`appUrl`, '' = not known)
+ * counts as the internal path it holds. Whether an internal page is listed is decided by the guest page.
  */
-export function guestLink(value: unknown): string | undefined {
+export function guestLink(value: unknown, appUrl = ''): string | undefined {
   if (typeof value !== 'string') return undefined;
   const address = value.trim();
   if (UNSAFE.test(address)) return undefined;
-  if (httpsUrl(address) || /^(?:mailto|tel):./i.test(address)) return address;
-  return guestPagePath(address, []) || /^\/journal(?:\/[^/?#]+)?\/?$/.test(address) ? address : undefined;
+  const [url, app] = [webUrl(address), webUrl(appUrl)];
+  // the host decides, not the origin: http or a port lead to the same places
+  if (url && app && hostOf(url) === hostOf(app)) {
+    const path = address.replace(/^https?:\/\/[^/?#]+/i, '');
+    return guestPagePath(path, []) ?? internalPath(path);
+  }
+  return url || /^(?:mailto|tel):./i.test(address) ? address : internalPath(address);
 }
+
+/** What the readers of one section need: whose images it may show, the cleaner for its html and the check of its links. */
+interface Context { tenants: string[]; html: Reader; link: Reader }
 
 // ------------------------------------------------- readers ------------------------------------------------
 
@@ -116,8 +137,20 @@ const textOrNum: Reader = (v) => text(v) ?? num(v);
 const hex: Reader = (v) => (typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : undefined);
 /** A css colour: a name, a hex value or a function of numbers, never an address. */
 const color: Reader = (v) => (typeof v === 'string' && /^(?:#[0-9a-f]{3,8}|[a-z]{3,20}|(?:rgb|hsl)a?\([\d\s.,%/]+\)|var\(--[\w-]+\))$/i.test(v) ? v : undefined);
-/** Text in the inline format: a link that a guest may not get keeps its label only. */
-const inline: Reader = (v) => (typeof v === 'string' ? v.replace(/\[([^[\]]+)\]\(([^)\s]{1,2000})\)/g, (link, label, url) => (guestLink(url) ? link : label)) : undefined);
+/** Text in the inline format: a link that a guest may not get keeps its label only, which can complete the link around it. */
+const inline = (link: Reader): Reader => (v) => {
+  if (typeof v !== 'string') return undefined;
+  let result = v;
+  for (let depth = 0; depth < INLINE_DEPTH_MAX; depth++) {
+    const before = result;
+    result = before.replace(/\[([^[\]]+)\]\(([^)\s]{1,2000})\)/g, (_all, label, url) => {
+      const target = link(url);
+      return target ? `[${label}](${target})` : label;
+    });
+    if (result === before) return result;
+  }
+  return result.replace(/\]\(/g, '] ('); // still changing: no link at all
+};
 
 function fields(value: unknown, readers: Record<string, Reader>): Data {
   if (!isObject(value)) return {};
@@ -135,33 +168,30 @@ const imageStyle = object({
   captionPosition: text, captionSize: text, captionStyle: text, captionAlign: text,
 });
 const slideshow = object({ effect: text, autoplay: flag, interval: num, duration: num });
-const facts = list(object({ label: text, labelI18n: i18n(), value: inline, valueI18n: i18n(inline), emphasis: flag }));
+const facts = (link: Reader): Reader => list(object({ label: text, labelI18n: i18n(), value: inline(link), valueI18n: i18n(inline(link)), emphasis: flag }));
 
 /** A button; without a label or a target that a guest may get there is none. */
-const cta: Reader = (v) => {
-  const button = fields(v, { label: text, labelI18n: i18n(), url: guestLink, style: text });
+const cta = (link: Reader): Reader => (v) => {
+  const button = fields(v, { label: text, labelI18n: i18n(), url: link, style: text });
   return button['label'] && button['url'] ? button : undefined;
 };
 
 /** A picture (`ImageType.Image`) that can be shown; the key of its document and its credit stay on the server. */
-const image = (tenants: string[]): Reader => (v) => {
+const image = ({ tenants, link }: Context): Reader => (v) => {
   if (!isObject(v) || (v['type'] !== undefined && v['type'] !== 0)) return undefined;
   const url = guestImageUrl(v['url'], tenants);
   if (!url) return undefined;
-  return { label: text(v['label']) ?? '', type: 0, url, actionUrl: guestLink(v['actionUrl']) ?? '', altText: text(v['altText']) ?? '', overlay: text(v['overlay']) ?? '' };
+  return { label: text(v['label']) ?? '', type: 0, url, actionUrl: link(v['actionUrl']) ?? '', altText: text(v['altText']) ?? '', overlay: text(v['overlay']) ?? '' };
 };
 
 // ------------------------------------------------- section types ------------------------------------------------
-
-/** What the readers of one section need: whose images it may show, and the cleaner for its html. */
-interface Context { tenants: string[]; html: Reader }
 
 const COLUMN_BLOCKS = ['text', 'image', 'button'];
 
 /** One block of an article; undefined for an unknown type and for a block without its content. */
 function block(value: unknown, ctx: Context, allowed?: string[]): Data | undefined {
   if (!isObject(value) || typeof value['type'] !== 'string' || (allowed && !allowed.includes(value['type']))) return undefined;
-  const picture = image(ctx.tenants);
+  const picture = image(ctx);
   const read = (readers: Record<string, Reader>, ...needed: string[]) => {
     const result = fields(value, { id: text, type: text, ...readers });
     return needed.every((key) => result[key] !== undefined) ? result : undefined;
@@ -174,7 +204,7 @@ function block(value: unknown, ctx: Context, allowed?: string[]): Data | undefin
       const gallery = read({ images: list(picture), imageStyle, layout: text, slideshow }, 'images');
       return (gallery?.['images'] as unknown[] | undefined)?.length ? gallery : undefined;
     }
-    case 'button': return read({ cta, align: text }, 'cta');
+    case 'button': return read({ cta: cta(ctx.link), align: text }, 'cta');
     case 'columns': return read({ columns: list(object({ size: num, blocks: list((b) => block(b, ctx, COLUMN_BLOCKS)) })), stackReverse: flag }, 'columns');
     case 'divider': return read({});
     case 'space': return read({ size: text });
@@ -191,15 +221,15 @@ function articleProperties(properties: Data, ctx: Context): Data {
   if (Array.isArray(properties['blocks'])) return { ...look, blocks: list((b) => block(b, ctx))(properties['blocks']) };
   return {
     ...look, images: [],
-    ...fields(properties, { images: list(image(ctx.tenants)), imageStyle, imageLayout: text, slideshow, cta, contentI18n: i18n(ctx.html) }),
+    ...fields(properties, { images: list(image(ctx)), imageStyle, imageLayout: text, slideshow, cta: cta(ctx.link), contentI18n: i18n(ctx.html) }),
   };
 }
 
 function heroProperties(properties: Data, ctx: Context): Data {
-  const picture = image(ctx.tenants);
+  const picture = image(ctx);
   return fields(properties, {
-    ...TEXTS, logo: picture, hero: picture, sideImage: picture, imageStyle, chips: list(text), ctas: list(cta), height: textOrNum, focus: text, display: text, variant: text,
-    facts, factsLabel: text, factsLabelI18n: i18n(), gradient: object({ from: hex, to: hex }),
+    ...TEXTS, logo: picture, hero: picture, sideImage: picture, imageStyle, chips: list(text), ctas: list(cta(ctx.link)), height: textOrNum, focus: text, display: text, variant: text,
+    facts: facts(ctx.link), factsLabel: text, factsLabelI18n: i18n(), gradient: object({ from: hex, to: hex }),
     overlay: object({ title: flag, subtitle: flag, coords: flag, weather: flag, label: text, position: text, color, darkening: num, fontSize: text }),
     scene: object({ layers: list(picture), colors: object({ background: hex, text: hex, accent: hex, accentText: hex }) }),
     zoom: object({ latitude: num, longitude: num, label: text, zoom: num, pitch: num, bearing: num }), // without the key of the place
@@ -208,7 +238,7 @@ function heroProperties(properties: Data, ctx: Context): Data {
 
 /** Only an album with its own list: a folder holds whatever is put into it later. */
 function albumProperties(properties: Data, ctx: Context): Data | undefined {
-  const album = fields(properties, { ...TEXTS, albumStyle: text, effect: num, imageStyle, images: list(image(ctx.tenants)) });
+  const album = fields(properties, { ...TEXTS, albumStyle: text, effect: num, imageStyle, images: list(image(ctx)) });
   return (album['images'] as unknown[] | undefined)?.length ? album : undefined;
 }
 
@@ -229,12 +259,12 @@ function propertiesOf(type: GuestPageSectionType, properties: Data, ctx: Context
   }
 }
 
-function guestSection(key: string, data: Data, tenantId: string, clean: GuestHtmlCleaner): GuestPageSection | undefined {
+function guestSection(key: string, data: Data, tenantId: string, clean: GuestHtmlCleaner, appUrl: string): GuestPageSection | undefined {
   const type = GUEST_PAGE_SECTION_TYPES.find((t) => t === data['type']);
   // a section of a travel journal has its own gate, the publishing of its footprint
   if (!type || !isLive(data, tenantId) || !GUEST_ROLES.includes(data['roleNeeded']) || data['journalKey']) return undefined;
   const tenants = strings(data['tenants']);
-  const ctx: Context = { tenants, html: (v) => (typeof v === 'string' ? clean(v, tenants) : undefined) };
+  const ctx: Context = { tenants, html: (v) => (typeof v === 'string' ? clean(v, tenants) : undefined), link: (v) => guestLink(v, appUrl) };
   const stored = isObject(data['properties']) ? data['properties'] : {};
   const properties = propertiesOf(type, stored, ctx);
   if (!properties) return undefined;
@@ -250,12 +280,21 @@ function guestSection(key: string, data: Data, tenantId: string, clean: GuestHtm
   };
 }
 
-/** The sections of a page that a guest may see, in the page's order. `clean` runs on every html that is sent. */
-export function guestPageSections(page: Data, sections: { id: string; data: Data }[], tenantId: string, clean: GuestHtmlCleaner): GuestPageSection[] {
+/** Whether `guestPageSections` would send this section; no html is cleaned for the answer. */
+export const hasGuestSection = (data: Data, tenantId: string): boolean => guestSection('', data, tenantId, () => '', '') !== undefined;
+
+/** The keys of a page's sections, in order, each once. */
+export const sectionKeysOf = (page: Data): string[] => [...new Set(strings(page['sections']))];
+
+/**
+ * The sections of a page that a guest may see, in the page's order. `clean` runs on every html that is sent; `appUrl` is
+ * the address of the app (`guestLink`).
+ */
+export function guestPageSections(page: Data, sections: { id: string; data: Data }[], tenantId: string, clean: GuestHtmlCleaner, appUrl = ''): GuestPageSection[] {
   const byKey = new Map(sections.map((s) => [s.id, s.data]));
-  return [...new Set(strings(page['sections']))].flatMap((key) => {
+  return sectionKeysOf(page).flatMap((key) => {
     const data = byKey.get(key);
-    const section = data && guestSection(key, data, tenantId, clean);
+    const section = data && guestSection(key, data, tenantId, clean, appUrl);
     return section ? [section] : [];
   });
 }

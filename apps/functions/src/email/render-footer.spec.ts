@@ -13,7 +13,7 @@ import { getAppEmailConfig } from '../auth/email-templates';
 import { PAGE_CONTENT_SLOT } from '../calendar/mail';
 import { reportToSentry } from '../srv/sentry';
 import { ANSWER_URL_PLACEHOLDER, UNSUBSCRIBE_URL_PLACEHOLDER } from './personal-mail.logic';
-import { renderFooter, renderFooterVersion } from './render-footer';
+import { FOOTER_REPORTS_MAX, footerReports, renderFooter, renderFooterVersion, reportFooterFault } from './render-footer';
 import type { StoredTemplate } from './render-email.logic';
 import type { TemplateReader } from './template-reader';
 
@@ -41,6 +41,7 @@ const FAULT_BESIDE_ADDRESS = '<p>anna@example.org</p>{{#if a}}anna@example.org';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  footerReports.clear();
   vi.mocked(getAppEmailConfig).mockResolvedValue(config('a&b@example.org'));
   vi.mocked(reportToSentry).mockResolvedValue(undefined);
 });
@@ -101,6 +102,32 @@ describe('renderFooter', () => {
     await renderFooter('scs', 'f_scs', readerOf({}));
     await renderFooter('scs', 'f_scs', async () => { throw new Error('anna@example.org'); });
     expect(vi.mocked(logger.error).mock.calls.map((call) => (call[1] as { reason: string }).reason)).toEqual(['not-usable', 'render-failed']);
+  });
+
+  it('sends one Sentry event per footer and reason, but logs every call', async () => {
+    for (let i = 0; i < 3; i++) await renderFooter('scs', 'f_scs', readerOf({}));
+    expect(logger.error).toHaveBeenCalledTimes(3);
+    expect(reportToSentry).toHaveBeenCalledTimes(1);
+    await renderFooter('scs', 'other', readerOf({}));
+    await renderFooter('scs', 'f_scs', async () => { throw new Error('down'); });
+    expect(reportToSentry).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not wait for a report that is still on its way', async () => {
+    vi.mocked(reportToSentry).mockReturnValue(new Promise<void>(() => undefined));
+    void reportFooterFault('scs', 'f_scs', 'not-usable');
+    await reportFooterFault('scs', 'f_scs', 'not-usable');
+    expect(logger.error).toHaveBeenCalledTimes(2);
+  });
+
+  it('remembers a limited number of reports and forgets the oldest', async () => {
+    for (let i = 0; i <= FOOTER_REPORTS_MAX; i++) await reportFooterFault('scs', `f${i}`, 'not-usable');
+    expect(footerReports.size).toBe(FOOTER_REPORTS_MAX);
+    vi.mocked(reportToSentry).mockClear();
+    await reportFooterFault('scs', `f${FOOTER_REPORTS_MAX}`, 'not-usable');
+    expect(reportToSentry).not.toHaveBeenCalled();
+    await reportFooterFault('scs', 'f0', 'not-usable');
+    expect(reportToSentry).toHaveBeenCalledTimes(1);
   });
 
   it('reads the footer once, also a shared one', async () => {

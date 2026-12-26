@@ -6,8 +6,9 @@ import { PageCollection, SectionCollection } from '@okr/shared-models';
 import { GUEST_PAGES_MAX, guestPageKey, guestPagePaths } from '@okr/travel-journal-util';
 
 import { safeErrorCode } from '../_shared/error-code';
+import { tenantLinks } from '../calendar/deliver';
 import { renderFooter } from '../email/render-footer';
-import { GuestHtmlCleaner, guestImageUrl, guestLink, GuestPageSection, guestPageSections, isGuestPage } from './guest-page.logic';
+import { GuestHtmlCleaner, guestImageUrl, guestLink, GuestPageSection, guestPageSections, hasGuestSection, isGuestPage, sectionKeysOf } from './guest-page.logic';
 
 /*
  * Spec 1.243 — footer, internal pages and album setting of a travel journal for its guests, who have no account. The
@@ -25,7 +26,7 @@ const isDocId = (key: unknown): key is string => typeof key === 'string' && key.
  * The cleaner for page html. The guest page draws it with Angular's sanitiser, as it does the text of a footprint; this
  * one goes further (no styles, classes, ids or forms) and also sorts out links and images that a guest may not get.
  */
-async function htmlCleaner(): Promise<GuestHtmlCleaner> {
+async function htmlCleaner(appUrl: string): Promise<GuestHtmlCleaner> {
   const sanitize = (await import('sanitize-html')).default;
   const only = (name: string, value: string | undefined, attribs: Record<string, string>) => {
     const rest = Object.fromEntries(Object.entries(attribs).filter(([key]) => key !== name));
@@ -37,56 +38,81 @@ async function htmlCleaner(): Promise<GuestHtmlCleaner> {
       'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'a', 'img', 'figure', 'figcaption',
     ],
     allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title', 'width', 'height'], ol: ['start'], th: ['colspan', 'rowspan'], td: ['colspan', 'rowspan'] },
-    allowedSchemes: ['https', 'mailto', 'tel'],
+    allowedSchemes: ['https', 'http', 'mailto', 'tel'],
     allowedSchemesByTag: { img: ['https', 'data'] },
     allowProtocolRelative: false,
     nonTextTags: ['script', 'style', 'textarea', 'option', 'noscript', 'title', 'iframe'],
     transformTags: {
-      a: (tagName: string, attribs: Record<string, string>) => ({ tagName, attribs: only('href', guestLink(attribs['href']), attribs) }),
+      a: (tagName: string, attribs: Record<string, string>) => ({ tagName, attribs: only('href', guestLink(attribs['href'], appUrl), attribs) }),
       img: (tagName: string, attribs: Record<string, string>) => ({ tagName, attribs: only('src', guestImageUrl(attribs['src'], imageTenants), attribs) }),
     },
     exclusiveFilter: (frame: { tag: string; attribs: Record<string, string> }) => frame.tag === 'img' && !frame.attribs['src'],
   });
 }
 
-/** The pages of `keys` that can be shown to guests of the tenant: published, with at least one section for them. */
-async function readPages(db: Firestore, tenantId: string, keys: string[]): Promise<GuestPageView[]> {
+const read = (db: Firestore, collection: string, keys: string[]) => db.getAll(...keys.map((key) => db.collection(collection).doc(key)));
+
+/** The pages of `keys` that are open to guests of the tenant; whether they have a section for them is not checked yet. */
+async function readPages(db: Firestore, tenantId: string, keys: string[]): Promise<{ key: string; data: Data; sectionKeys: string[] }[]> {
   const wanted = keys.filter(isDocId);
   if (wanted.length === 0) return [];
-  const snaps = await db.getAll(...wanted.map((key) => db.collection(PageCollection).doc(key)));
-  const pages = snaps.map((snap) => ({ key: snap.id, data: snap.data() as Data | undefined })).filter((p): p is { key: string; data: Data } => isGuestPage(p.data, tenantId));
-  const sectionKeys = [...new Set(pages.flatMap(({ data }) => (Array.isArray(data['sections']) ? data['sections'] : [])).filter(isDocId))];
-  if (sectionKeys.length === 0) return [];
-  const [sectionSnaps, clean] = await Promise.all([db.getAll(...sectionKeys.map((key) => db.collection(SectionCollection).doc(key))), htmlCleaner()]);
-  const sections = sectionSnaps.filter((s) => s.exists).map((s) => ({ id: s.id, data: s.data() as Data }));
-  const word = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-  return pages
-    // the key as the last resort: an empty title means «cannot be shown» to the authors
-    .map(({ key, data }) => ({ key, title: word(data['title']) || word(data['name']) || key, subTitle: word(data['subTitle']), sections: guestPageSections(data, sections, tenantId, clean) }))
-    .filter((page) => page.sections.length > 0);
+  return (await read(db, PageCollection, wanted)).flatMap((snap) => {
+    const data = snap.data() as Data | undefined;
+    return data && isGuestPage(data, tenantId) ? [{ key: snap.id, data, sectionKeys: sectionKeysOf(data).filter(isDocId) }] : [];
+  });
 }
 
-/** Without the check whether the page is listed; the caller does that. undefined = cannot be shown. */
-export async function readGuestPage(db: Firestore, tenantId: string, pageKey: string): Promise<GuestPageView | undefined> {
-  return (await readPages(db, tenantId, [pageKey]))[0];
+const word = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+/** The key as the last resort: an empty title means «cannot be shown» to the authors. */
+const titleOf = (key: string, page: Data) => word(page['title']) || word(page['name']) || key;
+
+/**
+ * Without the check whether the page is listed; the caller does that. undefined = cannot be shown: not published, or
+ * without a section for guests. `appUrl` is the address of the app, '' = not known.
+ */
+export async function readGuestPage(db: Firestore, tenantId: string, pageKey: string, appUrl = ''): Promise<GuestPageView | undefined> {
+  const [page] = await readPages(db, tenantId, [pageKey]);
+  if (!page || page.sectionKeys.length === 0) return undefined;
+  const [snaps, clean] = await Promise.all([read(db, SectionCollection, page.sectionKeys), htmlCleaner(appUrl)]);
+  const stored = snaps.filter((s) => s.exists).map((s) => ({ id: s.id, data: s.data() as Data }));
+  const sections = guestPageSections(page.data, stored, tenantId, clean, appUrl);
+  return sections.length > 0 ? { key: page.key, title: titleOf(page.key, page.data), subTitle: word(page.data['subTitle']), sections } : undefined;
 }
 
-/** Key and title of the pages that can be shown, in the order of `paths`. */
+/**
+ * Key and title of the pages that can be shown, in the order of `paths`. One visible section is enough to know that, so
+ * the sections are read in rounds, one of each page that has none yet; mostly the first round is the only one.
+ */
 export async function readGuestPageTitles(db: Firestore, tenantId: string, paths: string[]): Promise<{ key: string; title: string }[]> {
-  const keys = guestPagePaths(paths).flatMap((path) => guestPageKey(path) ?? []);
-  return (await readPages(db, tenantId, keys)).map(({ key, title }) => ({ key, title }));
+  const pages = await readPages(db, tenantId, guestPagePaths(paths).flatMap((path) => guestPageKey(path) ?? []));
+  const visible = new Map<string, boolean>(); // section key → a guest sees it
+  const isShown = (page: { sectionKeys: string[] }) => page.sectionKeys.some((key) => visible.get(key));
+  for (let open = pages; open.length > 0; open = open.filter((page) => !isShown(page))) {
+    const next = [...new Set(open.flatMap((page) => page.sectionKeys.find((key) => !visible.has(key)) ?? []))];
+    if (next.length === 0) break;
+    for (const snap of await read(db, SectionCollection, next)) visible.set(snap.id, snap.exists && hasGuestSection(snap.data() as Data, tenantId));
+  }
+  return pages.filter(isShown).map(({ key, data }) => ({ key, title: titleOf(key, data) }));
+}
+
+/** A failed read: not a refusal, and only the code of the error is logged. */
+function notRead(message: string, journalKey: string, error: unknown): HttpsError {
+  logger.error(message, { journalKey, error: safeErrorCode(error) });
+  return new HttpsError('unavailable', 'page');
 }
 
 /** The answer to `page`: a page of the journal's list. Every reason to refuse gives the same answer. */
 export async function listedGuestPage(db: Firestore, journalKey: string, journal: Data, tenantId: string, pageKey: string): Promise<GuestPageView> {
   const listed = guestPagePaths(journal['guestPageUrls']).some((path) => guestPageKey(path) === pageKey);
-  let page: GuestPageView | undefined;
-  try {
-    page = listed ? await readGuestPage(db, tenantId, pageKey) : undefined;
-  } catch (error) {
-    logger.error('journalGuest: page not read', { journalKey, error: safeErrorCode(error) });
-    throw new HttpsError('unavailable', 'page');
-  }
+  if (!listed) throw new HttpsError('permission-denied', 'page');
+  // without it the page still opens; full addresses into the app then stay as they are stored
+  const appUrl = await tenantLinks(tenantId).then((links) => links.appUrl).catch((error: unknown) => {
+    logger.error('journalGuest: app address not read', { journalKey, error: safeErrorCode(error) });
+    return '';
+  });
+  const page = await readGuestPage(db, tenantId, pageKey, appUrl).catch((error: unknown) => {
+    throw notRead('journalGuest: page not read', journalKey, error);
+  });
   if (!page) throw new HttpsError('permission-denied', 'page');
   return page;
 }
@@ -94,6 +120,7 @@ export async function listedGuestPage(db: Firestore, journalKey: string, journal
 /** What the journal's settings add to `view`. Never rejects; what is not set or cannot be shown is left out. */
 export async function guestExtras(db: Firestore, journalKey: string, journal: Data, tenantId: string): Promise<{ footer?: string; pages?: { key: string; title: string }[]; album?: true }> {
   const footerKey = journal['footerKey'];
+  if (footerKey !== undefined && footerKey !== null && footerKey !== '' && !isDocId(footerKey)) logger.error('journalGuest: footer key not valid', { journalKey });
   const [footer, pages] = await Promise.all([
     isDocId(footerKey) ? renderFooter(tenantId, footerKey) : undefined,
     readGuestPageTitles(db, tenantId, guestPagePaths(journal['guestPageUrls'])).catch((error: unknown) => {
@@ -105,8 +132,11 @@ export async function guestExtras(db: Firestore, journalKey: string, journal: Da
 }
 
 /** The answer to `checkPages`: every address as it came, with the title guests see; '' = they do not see the page. */
-export async function checkGuestPages(db: Firestore, tenantId: string, urls: unknown): Promise<{ url: string; title: string }[]> {
+export async function checkGuestPages(db: Firestore, journalKey: string, tenantId: string, urls: unknown): Promise<{ url: string; title: string }[]> {
   const asked = (Array.isArray(urls) ? urls : []).filter((url): url is string => typeof url === 'string').slice(0, GUEST_PAGES_MAX);
-  const titles = new Map((await readGuestPageTitles(db, tenantId, asked)).map(({ key, title }) => [key, title]));
+  const shown = await readGuestPageTitles(db, tenantId, asked).catch((error: unknown) => {
+    throw notRead('manageJournalGuest: pages not read', journalKey, error);
+  });
+  const titles = new Map(shown.map(({ key, title }) => [key, title]));
   return asked.map((url) => ({ url, title: titles.get(guestPageKey(url) ?? '') ?? '' }));
 }
