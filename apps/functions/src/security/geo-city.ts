@@ -30,7 +30,7 @@ async function loadReader(): Promise<ReaderModel | undefined> {
   } catch (e) {
     failedAt = Date.now();
     logger.warn(`cityLookup: ${GEO_CITY_PATH} not available (${safeErrorCode(e)})`);
-    return undefined;
+    return reader; // it may have arrived meanwhile
   } finally {
     clearTimeout(timer);
   }

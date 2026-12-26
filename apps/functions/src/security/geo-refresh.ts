@@ -66,7 +66,7 @@ async function refreshOne(edition: string, path: string): Promise<void> {
   logger.info(`refreshGeoDatabases: ${edition} updated (${mmdb.length} bytes)`);
 }
 
-/** NIGHTLY job: re-downloads each database that is missing or older than 30 days; throws after trying both if one failed. */
+/** NIGHTLY job: re-downloads each database that is missing or older than 30 days; throws after trying all of them if one failed. */
 export async function refreshGeoDatabases(): Promise<void> {
   const failures: string[] = [];
   for (const { edition, path } of DATABASES) {

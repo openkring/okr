@@ -82,6 +82,20 @@ describe('cityLookup', () => {
     for (let i = 0; i < 5; i++) expect(await cityLookup(IP)).toBeUndefined();
     expect(h.download).toHaveBeenCalledTimes(1);
     h.download.mockResolvedValue([Buffer.from('mmdb')]);
+    await vi.advanceTimersByTimeAsync(CITY_RETRY_AFTER_MS - 1);
+    expect(await cityLookup(IP)).toBeUndefined();
+    expect(h.download).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await cityLookup(IP))?.country).toBe('CH');
+    expect(h.download).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries a timed-out load again after the pause', async () => {
+    vi.useFakeTimers();
+    h.download.mockReturnValueOnce(new Promise(() => undefined)); // never settles
+    const first = cityLookup(IP);
+    await vi.advanceTimersByTimeAsync(CITY_LOAD_TIMEOUT_MS);
+    expect(await first).toBeUndefined();
     await vi.advanceTimersByTimeAsync(CITY_RETRY_AFTER_MS);
     expect((await cityLookup(IP))?.country).toBe('CH');
     expect(h.download).toHaveBeenCalledTimes(2);
