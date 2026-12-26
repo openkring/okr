@@ -25,6 +25,7 @@
     "label": "Supprimer le modèle PDF",
     "confirm": "Voulez-vous vraiment supprimer le modèle PDF ?",
     "confirm_footer": "Les journaux de voyage qui utilisent ce pied de page s’afficheront ensuite sans lui. Veux-tu le supprimer ?",
+    "confirm_footer_layouts": "Ces mises en page d’e-mail l’utilisent : {names}.",
     "conf": "Le modèle PDF a été supprimé",
     "error": "Le modèle PDF n'a pas pu être supprimé"
   },
@@ -344,6 +345,9 @@
     "qr_slip": "Joindre le bulletin de versement QR",
     "qr_slip_amount": "Indiquer le montant sur le bulletin de versement",
     "mail_wide": "Large sur ordinateur (700 au lieu de 500 pixels ; sur un téléphone, l’e-mail garde la largeur de l’écran)",
+    "mail_footer": "Pied de page",
+    "mail_footer_none": "Aucun",
+    "mail_footer_hint": "Place {slot} là où le pied de page doit apparaître, dans le HTML et dans le texte.",
     "payee_org": "Organisation bénéficiaire (ID org, vide = org par défaut)",
     "address_window": "Fenêtre d’adresse de l’enveloppe",
     "address_window_none": "Pas de fenêtre",
@@ -359,6 +363,9 @@
     "publish_no_subject": "Indique un objet, s’il te plaît.",
     "publish_no_footer_content": "Le pied de page a besoin d’un contenu, en HTML et en texte.",
     "publish_footer_error": "Le pied de page contient une erreur et ne peut pas être publié. L’aperçu t’en dit plus.",
+    "publish_no_footer_html": "Il manque l’emplacement du pied de page dans le HTML.",
+    "publish_no_footer_text": "Il manque l’emplacement du pied de page dans le texte.",
+    "publish_no_footer_chosen": "L’emplacement du pied de page est là, mais aucun pied de page n’est choisi.",
     "preview_footer_fault": "Le pied de page contient une erreur.",
     "preview_footer_fault_line": "Le pied de page a une erreur à la ligne {n}."
   },

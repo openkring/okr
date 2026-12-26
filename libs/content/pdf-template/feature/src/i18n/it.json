@@ -25,6 +25,7 @@
     "label": "Eliminare modello PDF",
     "confirm": "Eliminare davvero il modello PDF?",
     "confirm_footer": "I diari di viaggio che usano questo piè di pagina appariranno poi senza. Vuoi eliminarlo?",
+    "confirm_footer_layouts": "Questi layout e-mail lo usano: {names}.",
     "conf": "Il modello PDF è stato eliminato",
     "error": "Non è stato possibile eliminare il modello PDF"
   },
@@ -344,6 +345,9 @@
     "qr_slip": "Allegare la polizza di versamento QR",
     "qr_slip_amount": "Indicare l’importo sulla polizza di versamento",
     "mail_wide": "Largo sul desktop (700 invece di 500 pixel; sul telefono l’e-mail resta larga quanto lo schermo)",
+    "mail_footer": "Piè di pagina",
+    "mail_footer_none": "Nessuno",
+    "mail_footer_hint": "Metti {slot} dove deve apparire il piè di pagina, nell’HTML e nel testo.",
     "payee_org": "Organizzazione beneficiaria (ID org, vuoto = org predefinita)",
     "address_window": "Finestra dell’indirizzo della busta",
     "address_window_none": "Nessuna finestra",
@@ -359,6 +363,9 @@
     "publish_no_subject": "Inserisci un oggetto, per favore.",
     "publish_no_footer_content": "Il piè di pagina ha bisogno di un contenuto, in HTML e come testo.",
     "publish_footer_error": "Il piè di pagina contiene un errore e non può essere pubblicato. L’anteprima ti mostra di più.",
+    "publish_no_footer_html": "Nell’HTML manca il segnaposto del piè di pagina.",
+    "publish_no_footer_text": "Nel testo manca il segnaposto del piè di pagina.",
+    "publish_no_footer_chosen": "Il segnaposto del piè di pagina c’è, ma non ne hai scelto nessuno.",
     "preview_footer_fault": "Il piè di pagina contiene un errore.",
     "preview_footer_fault_line": "Il piè di pagina ha un errore alla riga {n}."
   },

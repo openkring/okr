@@ -25,6 +25,7 @@
     "label": "Eliminar plantilla PDF",
     "confirm": "¿Desea realmente eliminar la plantilla PDF?",
     "confirm_footer": "Los diarios de viaje que usan este pie de página aparecerán después sin él. ¿Quieres eliminarlo?",
+    "confirm_footer_layouts": "Estos diseños de correo lo usan: {names}.",
     "conf": "La plantilla PDF se ha eliminado",
     "error": "No se ha podido eliminar la plantilla PDF"
   },
@@ -344,6 +345,9 @@
     "qr_slip": "Adjuntar boletín de pago QR",
     "qr_slip_amount": "Indicar el importe en el boletín de pago",
     "mail_wide": "Ancho en el escritorio (700 en lugar de 500 píxeles; en el móvil el correo sigue tan ancho como la pantalla)",
+    "mail_footer": "Pie de página",
+    "mail_footer_none": "Ninguno",
+    "mail_footer_hint": "Pon {slot} donde deba aparecer el pie de página, en el HTML y en el texto.",
     "payee_org": "Organización beneficiaria (ID de org, vacío = org predeterminada)",
     "address_window": "Ventana de dirección del sobre",
     "address_window_none": "Sin ventana",
@@ -359,6 +363,9 @@
     "publish_no_subject": "Por favor, indica un asunto.",
     "publish_no_footer_content": "El pie de página necesita contenido, en HTML y en texto.",
     "publish_footer_error": "El pie de página contiene un error y no se puede publicar. La vista previa te muestra más.",
+    "publish_no_footer_html": "En el HTML falta el marcador del pie de página.",
+    "publish_no_footer_text": "En el texto falta el marcador del pie de página.",
+    "publish_no_footer_chosen": "El marcador del pie de página está puesto, pero no hay ninguno elegido.",
     "preview_footer_fault": "El pie de página contiene un error.",
     "preview_footer_fault_line": "El pie de página tiene un error en la línea {n}."
   },

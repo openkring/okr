@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TemplateModel } from '@okr/shared-models';
 import { emailPublishProblem } from './email-template.util';
 import {
-  footerFaultLine, footerOptions, isTemplateFault, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
+  footerChoices, footerFaultLine, footerOptions, isTemplateFault, layoutsWithFooter, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
 } from './footer-template.util';
 
 const footer = (okey: string, tenants: string[], name: string, extra: Partial<TemplateModel> = {}) =>
@@ -32,6 +32,42 @@ describe('footerOptions', () => {
   });
 });
 
+describe('footerChoices', () => {
+  const list = [footer('own', ['scs'], 'Zeitung'), footer('shared', ['system'], 'Anlass'), footer('draft', ['scs'], 'Neu', { currentVersion: 0 })];
+
+  it('offers the usable footers when the stored one is among them or none is stored', () => {
+    const usable = [{ key: 'shared', name: 'Anlass' }, { key: 'own', name: 'Zeitung' }];
+    expect(footerChoices(list, 'scs', 'own')).toEqual(usable);
+    expect(footerChoices(list, 'scs', '')).toEqual(usable);
+    expect(footerChoices(list, 'scs', undefined)).toEqual(usable);
+  });
+
+  it('keeps a stored footer that can no longer be used, by its name or else its key', () => {
+    expect(footerChoices(list, 'scs', 'draft')).toContainEqual({ key: 'draft', name: 'Neu' });
+    expect(footerChoices(list, 'scs', 'gone')).toContainEqual({ key: 'gone', name: 'gone' });
+    expect(footerChoices([], 'scs', 'gone')).toEqual([{ key: 'gone', name: 'gone' }]);
+  });
+
+  it('offers only shared footers to a shared layout', () => {
+    expect(footerChoices(list, 'system', '')).toEqual([{ key: 'shared', name: 'Anlass' }]);
+  });
+});
+
+describe('layoutsWithFooter', () => {
+  const layout = (okey: string, name: string, extra: Partial<TemplateModel> = {}) =>
+    ({ okey, name, kind: 'emailLayout', footerKey: 'f', isArchived: false, ...extra }) as TemplateModel;
+
+  it('names the layouts that use the footer, sorted', () => {
+    const list = [layout('b', 'Zeitung'), layout('a', 'Anlass'), layout('c', 'Other', { footerKey: 'g' }), layout('d', '')];
+    expect(layoutsWithFooter(list, 'f')).toEqual(['Anlass', 'd', 'Zeitung']);
+  });
+
+  it('leaves out archived layouts and other kinds', () => {
+    const list = [layout('a', 'x', { isArchived: true }), layout('b', 'x', { kind: 'emailText' })];
+    expect(layoutsWithFooter(list, 'f')).toEqual([]);
+  });
+});
+
 describe('newFooterKey', () => {
   it('ends in the tenant', () => {
     expect(newFooterKey('bkg')).toMatch(/^footer-[a-z0-9]{8}_bkg$/i);
@@ -52,7 +88,7 @@ describe('starterFooterVersion', () => {
     expect(v.version).toBe(3);
     expect(v.html).toContain('{{#if contact_email}}');
     expect(v.text).toContain('{{#if contact_email}}');
-    expect(emailPublishProblem({ okey: 'footer-abc_scs', kind: 'footer' }, v)).toBeUndefined();
+    expect(emailPublishProblem({ okey: 'footer-abc_scs', kind: 'footer', footerKey: '' }, v)).toBeUndefined();
   });
 });
 

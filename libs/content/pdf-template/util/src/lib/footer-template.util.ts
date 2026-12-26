@@ -54,6 +54,25 @@ export function footerOptions(templates: TemplateModel[], tenantId: string): Foo
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
+/**
+ * The options of a footer select: the footers usable by `owner` (the tenant, or `system` for a shared
+ * template, which only shared footers fit). A stored footer that is none of them stays selectable, under its
+ * name or else its key, so that opening the editor never loses it.
+ */
+export function footerChoices(templates: TemplateModel[], owner: string, storedKey: string | undefined): FooterOption[] {
+  const options = footerOptions(templates, owner);
+  if (!storedKey || options.some((o) => o.key === storedKey)) return options;
+  return [...options, { key: storedKey, name: templates.find((t) => t.okey === storedKey)?.name || storedKey }];
+}
+
+/** The names of the email layouts that use a footer, sorted; archived ones are left out. */
+export function layoutsWithFooter(templates: TemplateModel[], footerKey: string): string[] {
+  return templates
+    .filter((t) => templateKindOf(t) === 'emailLayout' && !t.isArchived && t.footerKey === footerKey)
+    .map((t) => t.name || t.okey)
+    .sort((a, b) => a.localeCompare(b, 'de'));
+}
+
 /** The document a copy of a template starts as. A copy of a footer is the copying tenant's own, also of a shared one. */
 export function templateCopyFor(source: TemplateModel, nameSuffix: string, tenantId: string): TemplateModel {
   const copy = copyTemplate(source, nameSuffix);

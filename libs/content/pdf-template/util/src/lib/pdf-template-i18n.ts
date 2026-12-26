@@ -23,6 +23,8 @@ export const TEMPLATE_I18N_KEYS = {
   delete:           PFX + 'delete.label',
   delete_confirm:   PFX + 'delete.confirm',
   delete_confirm_footer: PFX + 'delete.confirm_footer',
+  /** single braces: `{names}`, filled with `fill()` */
+  delete_confirm_footer_layouts: PFX + 'delete.confirm_footer_layouts',
   delete_conf:      PFX + 'delete.conf',
   delete_error:     PFX + 'delete.error',
 
@@ -74,6 +76,9 @@ export const TEMPLATE_I18N_KEYS = {
   publish_no_subject:  PFX + 'edit.publish_no_subject',
   publish_no_footer_content: PFX + 'edit.publish_no_footer_content',
   publish_footer_error: PFX + 'edit.publish_footer_error',
+  publish_no_footer_html: PFX + 'edit.publish_no_footer_html',
+  publish_no_footer_text: PFX + 'edit.publish_no_footer_text',
+  publish_no_footer_chosen: PFX + 'edit.publish_no_footer_chosen',
   preview_footer_fault: PFX + 'edit.preview_footer_fault',
   /** single braces: `{n}`, filled with `fill()` */
   preview_footer_fault_line: PFX + 'edit.preview_footer_fault_line',
@@ -89,6 +94,10 @@ export const TEMPLATE_I18N_KEYS = {
   qr_slip:             PFX + 'edit.qr_slip',
   qr_slip_amount:      PFX + 'edit.qr_slip_amount',
   mail_wide:           PFX + 'edit.mail_wide',
+  mail_footer:         PFX + 'edit.mail_footer',
+  mail_footer_none:    PFX + 'edit.mail_footer_none',
+  /** single braces: `{slot}`, filled with `fill()`; `translateAll` would drop the placeholder's double braces */
+  mail_footer_hint:    PFX + 'edit.mail_footer_hint',
   payee_org:           PFX + 'edit.payee_org',
   address_window:      PFX + 'edit.address_window',
   address_window_none: PFX + 'edit.address_window_none',

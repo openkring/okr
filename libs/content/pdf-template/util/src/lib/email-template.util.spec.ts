@@ -43,7 +43,7 @@ describe('hasTextHalf', () => {
 });
 
 describe('emailPublishProblem of a footer', () => {
-  const footer = { okey: 'footer-abc_scs', kind: 'footer' } as const;
+  const footer = { okey: 'footer-abc_scs', kind: 'footer', footerKey: '' } as const;
 
   it('needs both halves', () => {
     expect(emailPublishProblem(footer, { html: '<p>x</p>', text: ' ', subject: '' })).toBe('no_footer_content');
@@ -57,30 +57,65 @@ describe('emailPublishProblem of a footer', () => {
 
 describe('emailPublishProblem', () => {
   it('needs the content slot in both layout halves', () => {
-    const kind = { okey: 'email-layout_scs', kind: 'emailLayout' } as const;
+    const kind = { okey: 'email-layout_scs', kind: 'emailLayout', footerKey: '' } as const;
     expect(emailPublishProblem(kind, { html: '{{{content}}}', text: 'x', subject: '' })).toBe('no_content');
     expect(emailPublishProblem(kind, { html: 'x', text: '{{{content}}}', subject: '' })).toBe('no_content');
     expect(emailPublishProblem(kind, { html: '{{{content}}}', text: '{{{content}}}', subject: '' })).toBeUndefined();
   });
 
   it('needs url in both halves and a subject for the reset text', () => {
-    const kind = { okey: 'email-text-password-reset_scs', kind: 'emailText' } as const;
+    const kind = { okey: 'email-text-password-reset_scs', kind: 'emailText', footerKey: '' } as const;
     expect(emailPublishProblem(kind, { html: '{{url}}', text: 'x', subject: 'S' })).toBe('no_link');
     expect(emailPublishProblem(kind, { html: '{{{url}}}', text: '{{url}}', subject: '' })).toBe('no_subject');
     expect(emailPublishProblem(kind, { html: '{{{url}}}', text: '{{url}}', subject: 'S' })).toBeUndefined();
   });
 
   it('checks the shared reset text as well as the tenant copy', () => {
-    const kind = { okey: 'email-text-password-reset', kind: 'emailText' } as const;
+    const kind = { okey: 'email-text-password-reset', kind: 'emailText', footerKey: '' } as const;
     expect(emailPublishProblem(kind, { html: 'x', text: 'x', subject: 'S' })).toBe('no_link');
   });
 
   it('asks nothing of other texts and of pdf templates', () => {
-    const other = { okey: 'email-text-welcome_scs', kind: 'emailText' } as const;
+    const other = { okey: 'email-text-welcome_scs', kind: 'emailText', footerKey: '' } as const;
     expect(emailPublishProblem(other, { html: 'x', text: 'x', subject: '' })).toBeUndefined();
-    const pdf = { okey: 'abc', kind: 'pdf' } as const;
+    const pdf = { okey: 'abc', kind: 'pdf', footerKey: '' } as const;
     expect(emailPublishProblem(pdf, { html: 'x', text: '', subject: '' })).toBeUndefined();
     expect(emailPublishProblem({ okey: 'abc' } as TemplateModel,{ html: 'x', text: '', subject: '' })).toBeUndefined();
+  });
+});
+
+describe('emailPublishProblem of the footer placeholder', () => {
+  const layout = { okey: 'email-layout_scs', kind: 'emailLayout', footerKey: 'footer-a_scs' } as const;
+  const bare = { okey: 'email-layout_scs', kind: 'emailLayout', footerKey: '' } as const;
+  const both = { html: '{{{content}}}{{{footer}}}', text: '{{{content}}}{{{footer}}}', subject: '' };
+  const none = { html: '{{{content}}}', text: '{{{content}}}', subject: '' };
+
+  it('needs the placeholder in both halves when a footer is chosen', () => {
+    expect(emailPublishProblem(layout, { ...both, html: none.html })).toBe('no_footer_html');
+    expect(emailPublishProblem(layout, { ...both, text: none.text })).toBe('no_footer_text');
+    expect(emailPublishProblem(layout, both)).toBeUndefined();
+  });
+
+  it('refuses a placeholder without a footer', () => {
+    expect(emailPublishProblem(bare, { ...none, html: both.html })).toBe('no_footer_chosen');
+    expect(emailPublishProblem(bare, { ...none, text: both.text })).toBe('no_footer_chosen');
+    expect(emailPublishProblem(bare, none)).toBeUndefined();
+  });
+
+  it('counts a spaced placeholder, but not the escaping one', () => {
+    expect(emailPublishProblem(layout, { ...none, html: '{{{content}}}{{{ footer }}}', text: '{{{content}}}{{{ footer }}}' })).toBeUndefined();
+    expect(emailPublishProblem(layout, { ...both, html: '{{{content}}}{{footer}}' })).toBe('no_footer_html');
+    expect(emailPublishProblem(bare, { ...none, html: '{{{content}}}{{footer}}' })).toBeUndefined();
+  });
+
+  it('reports a missing content slot first', () => {
+    expect(emailPublishProblem(layout, { html: 'x', text: 'x', subject: '' })).toBe('no_content');
+  });
+
+  it('takes a layout read without footerKey as having none', () => {
+    const legacy = { okey: 'email-layout_scs', kind: 'emailLayout' } as TemplateModel;
+    expect(emailPublishProblem(legacy, none)).toBeUndefined();
+    expect(emailPublishProblem(legacy, both)).toBe('no_footer_chosen');
   });
 });
 
@@ -202,7 +237,7 @@ describe('starterEmailLayoutVersion', () => {
   it('can be published as it is: the content slot is in both halves', () => {
     const v = starterEmailLayoutVersion(1);
     expect(v.version).toBe(1);
-    expect(emailPublishProblem({ okey: 'email-layout-x_scs', kind: 'emailLayout' }, v)).toBeUndefined();
+    expect(emailPublishProblem({ okey: 'email-layout-x_scs', kind: 'emailLayout', footerKey: '' }, v)).toBeUndefined();
   });
 });
 

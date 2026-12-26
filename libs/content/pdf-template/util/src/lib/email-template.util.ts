@@ -21,9 +21,11 @@ export function hasTextHalf(t: Pick<TemplateModel, 'kind'>): boolean {
 }
 
 /** What stops an email template or a footer from being published. */
-export type EmailPublishProblem = 'no_content' | 'no_link' | 'no_subject' | 'no_footer_content';
+export type EmailPublishProblem =
+  | 'no_content' | 'no_link' | 'no_subject' | 'no_footer_content' | 'no_footer_html' | 'no_footer_text' | 'no_footer_chosen';
 
 const CONTENT_SLOT = /\{\{\{\s*content\s*\}\}\}/;
+const FOOTER_SLOT = /\{\{\{\s*footer\s*\}\}\}/;
 const URL_SLOT = /\{\{\{?\s*url\s*\}\}\}?/;
 
 function isKeyOrTenantCopy(okey: string, baseKey: string): boolean {
@@ -32,12 +34,12 @@ function isKeyOrTenantCopy(okey: string, baseKey: string): boolean {
 
 /**
  * Why an email template or footer version cannot be published, or undefined if it can.
- * A layout needs the content slot in both halves. The password-reset text needs the
- * link in both halves and a subject. A footer needs both halves. PDF templates and
- * other texts are not checked.
+ * A layout needs the content slot in both halves, and the footer slot in both halves
+ * exactly when it names a footer. The password-reset text needs the link in both halves
+ * and a subject. A footer needs both halves. PDF templates and other texts are not checked.
  */
 export function emailPublishProblem(
-  template: Pick<TemplateModel, 'okey' | 'kind'>,
+  template: Pick<TemplateModel, 'okey' | 'kind' | 'footerKey'>,
   version: Pick<TemplateVersionModel, 'html' | 'text' | 'subject'>
 ): EmailPublishProblem | undefined {
   const html = version.html ?? '';
@@ -46,7 +48,11 @@ export function emailPublishProblem(
     return html.trim() && text.trim() ? undefined : 'no_footer_content';
   }
   if (templateKindOf(template) === 'emailLayout') {
-    return CONTENT_SLOT.test(html) && CONTENT_SLOT.test(text) ? undefined : 'no_content';
+    if (!CONTENT_SLOT.test(html) || !CONTENT_SLOT.test(text)) return 'no_content';
+    // a layout read from Firestore may lack `footerKey`
+    if (!template.footerKey) return FOOTER_SLOT.test(html) || FOOTER_SLOT.test(text) ? 'no_footer_chosen' : undefined;
+    if (!FOOTER_SLOT.test(html)) return 'no_footer_html';
+    if (!FOOTER_SLOT.test(text)) return 'no_footer_text';
   }
   if (templateKindOf(template) === 'emailText' && isKeyOrTenantCopy(template.okey, EmailTextPasswordResetKey)) {
     if (!URL_SLOT.test(html) || !URL_SLOT.test(text)) return 'no_link';

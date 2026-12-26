@@ -25,6 +25,7 @@
     "label": "Delete PDF template",
     "confirm": "Do you really want to delete the PDF template?",
     "confirm_footer": "Travel journals that use this footer will then appear without it. Do you want to delete it?",
+    "confirm_footer_layouts": "These email layouts use it: {names}.",
     "conf": "The PDF template was deleted",
     "error": "The PDF template could not be deleted"
   },
@@ -344,6 +345,9 @@
     "qr_slip": "Attach QR payment slip",
     "qr_slip_amount": "Fill the amount on the payment slip",
     "mail_wide": "Wide on desktop (700 instead of 500 pixels; on a phone the email stays as wide as the screen)",
+    "mail_footer": "Footer",
+    "mail_footer_none": "None",
+    "mail_footer_hint": "Put {slot} where the footer should appear, in the HTML and in the text.",
     "payee_org": "Payee organisation (org ID, empty = default org)",
     "address_window": "Envelope address window",
     "address_window_none": "No window",
@@ -359,6 +363,9 @@
     "publish_no_subject": "Please enter a subject.",
     "publish_no_footer_content": "The footer needs content, both as HTML and as text.",
     "publish_footer_error": "The footer contains an error and cannot be published. The preview shows you more.",
+    "publish_no_footer_html": "The placeholder for the footer is missing in the HTML.",
+    "publish_no_footer_text": "The placeholder for the footer is missing in the text.",
+    "publish_no_footer_chosen": "The placeholder for the footer is there, but no footer is chosen.",
     "preview_footer_fault": "The footer contains an error.",
     "preview_footer_fault_line": "The footer has an error in line {n}."
   },

@@ -2,6 +2,7 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
+import { firstValueFrom } from 'rxjs';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AppStore } from '@okr/shared-feature';
@@ -12,13 +13,13 @@ import {
 } from '@okr/content-pdf-template-data-access';
 import { EmailComposerModal } from '@okr/content-pdf-template-ui';
 import {
-  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerFaultLine, isTemplateFault, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
+  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerFaultLine, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
   newTemplateVersion, TEMPLATE_I18N_KEYS, TemplateI18n, templateKindOf,
 } from '@okr/content-pdf-template-util';
 export type { TemplateI18n };
 
 import { confirm } from '@okr/shared-util-angular';
-import { nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { fill, nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
 
 /** Which kind of template the list shows: PDF documents, email layouts and texts, or footers. */
 export type TemplateListKind = 'pdf' | 'email' | 'footer';
@@ -26,6 +27,8 @@ export type TemplateListKind = 'pdf' | 'email' | 'footer';
 interface TemplateState {
   searchTerm: string;
   listKind: TemplateListKind;
+  /** Set by the editor of an email layout, which offers the footers without the footer list showing. */
+  footersWanted: boolean;
   previewUrl: string;
   previewStoragePath: string;
   previewFilename: string;
@@ -39,6 +42,7 @@ interface TemplateState {
 const initialState: TemplateState = {
   searchTerm: '',
   listKind: 'pdf',
+  footersWanted: false,
   previewUrl: '',
   previewStoragePath: '',
   previewFilename: '',
@@ -72,7 +76,7 @@ export const TemplateStore = signalStore(
       stream: () => store.templateService.listEmailTemplates(),
     }),
     footersResource: rxResource({
-      params: () => store.listKind() === 'footer' ? { tenantId: store.appStore.tenantId() } : undefined,
+      params: () => store.listKind() === 'footer' || store.footersWanted() ? { tenantId: store.appStore.tenantId() } : undefined,
       stream: () => store.templateService.listFooters(),
     }),
   })),
@@ -84,6 +88,7 @@ export const TemplateStore = signalStore(
     })[store.listKind()].isLoading()),
     templates:  computed(() => (store.allTemplatesResource.value() ?? []) as TemplateModel[]),
     currentUser: computed(() => store.appStore.currentUser()),
+    footers: computed(() => (store.footersResource.value() ?? []) as TemplateModel[]),
     /**
      * The email templates of this tenant. A shared doc is left out when the tenant's copy of it
      * is in the list, so a tenant sees its own copy only. An archived copy is not in the list,
@@ -121,6 +126,10 @@ export const TemplateStore = signalStore(
 
     setListKind(kind: TemplateListKind): void {
       patchState(store, { listKind: kind });
+    },
+
+    loadFooters(): void {
+      patchState(store, { footersWanted: true });
     },
 
     /**
@@ -194,9 +203,13 @@ export const TemplateStore = signalStore(
 
     async deleteTemplate(template: TemplateModel): Promise<void> {
       // a footer can be in use elsewhere, so deleting it is confirmed first
-      if (templateKindOf(template) === 'footer' && !await confirm(
-        store.alertController, store.i18n.delete_confirm_footer(), store.i18n.ok(), store.i18n.cancel(), true
-      )) return;
+      if (templateKindOf(template) === 'footer') {
+        const layouts = layoutsWithFooter(await firstValueFrom(store.templateService.listEmailTemplates()), template.okey);
+        const used = layouts.length ? fill(store.i18n.delete_confirm_footer_layouts(), { names: layouts.join(', ') }) + ' ' : '';
+        if (!await confirm(
+          store.alertController, used + store.i18n.delete_confirm_footer(), store.i18n.ok(), store.i18n.cancel(), true
+        )) return;
+      }
       await store.templateService.delete(template, store.currentUser());
     },
 
@@ -358,6 +371,9 @@ export const TemplateStore = signalStore(
         no_link:    store.i18n.publish_no_link,
         no_subject: store.i18n.publish_no_subject,
         no_footer_content: store.i18n.publish_no_footer_content,
+        no_footer_html: store.i18n.publish_no_footer_html,
+        no_footer_text: store.i18n.publish_no_footer_text,
+        no_footer_chosen: store.i18n.publish_no_footer_chosen,
       }[problem]();
       const toast = await store.toastController.create({ message, duration: 4000, color: 'danger' });
       await toast.present();

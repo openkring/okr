@@ -25,6 +25,7 @@
     "label": "PDF Template löschen",
     "confirm": "Möchtest du das PDF Template wirklich löschen?",
     "confirm_footer": "Reisetagebücher, die diese Fusszeile verwenden, erscheinen danach ohne sie. Möchtest du sie löschen?",
+    "confirm_footer_layouts": "Diese E-Mail-Layouts verwenden sie: {names}.",
     "conf": "Das PDF Template wurde gelöscht",
     "error": "Das PDF Template konnte nicht gelöscht werden"
   },
@@ -344,6 +345,9 @@
     "qr_slip": "QR-Einzahlungsschein anhängen",
     "qr_slip_amount": "Betrag im Einzahlungsschein ausfüllen",
     "mail_wide": "Breit auf dem Desktop (700 statt 500 Pixel; auf dem Handy bleibt die E-Mail so breit wie der Bildschirm)",
+    "mail_footer": "Fusszeile",
+    "mail_footer_none": "Keine",
+    "mail_footer_hint": "Setze {slot} an die Stelle, an der die Fusszeile stehen soll, im HTML und im Text.",
     "payee_org": "Zahlungsempfänger-Organisation (Org-ID, leer = Standard-Org)",
     "address_window": "Adressfenster im Couvert",
     "address_window_none": "Kein Fenster",
@@ -359,6 +363,9 @@
     "publish_no_subject": "Bitte gib einen Betreff ein.",
     "publish_no_footer_content": "Die Fusszeile braucht einen Inhalt, als HTML und als Text.",
     "publish_footer_error": "Die Fusszeile enthält einen Fehler und kann nicht veröffentlicht werden. Die Vorschau zeigt dir mehr.",
+    "publish_no_footer_html": "Im HTML fehlt der Platzhalter für die Fusszeile.",
+    "publish_no_footer_text": "Im Text fehlt der Platzhalter für die Fusszeile.",
+    "publish_no_footer_chosen": "Der Platzhalter für die Fusszeile ist gesetzt, aber es ist keine gewählt.",
     "preview_footer_fault": "Die Fusszeile enthält einen Fehler.",
     "preview_footer_fault_line": "Die Fusszeile hat einen Fehler in Zeile {n}."
   },

@@ -17,9 +17,9 @@ import {
 import { TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
-import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, withFrameZoomGuard } from '@okr/shared-util-core';
+import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, SYSTEM_TENANT, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
-  emailPublishProblem, hasTextHalf, newTemplateVersion, prettifyJson, starterEmailLayoutVersion, starterFooterVersion,
+  emailPublishProblem, footerChoices, hasTextHalf, newTemplateVersion, prettifyJson, starterEmailLayoutVersion, starterFooterVersion,
 } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 
@@ -183,6 +183,19 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
                 [disabled]="readOnly()">
                 <span class="ion-text-wrap">{{ store.i18n.mail_wide() }}</span>
               </ion-checkbox>
+            </ion-item>
+            <ion-item>
+              <ion-label position="stacked">{{ store.i18n.mail_footer() }}</ion-label>
+              <ion-select [value]="tmpl.footerKey ?? ''" (ionChange)="onTemplateFieldChange('footerKey', $event.detail.value)" [disabled]="readOnly()">
+                <ion-select-option value="">{{ store.i18n.mail_footer_none() }}</ion-select-option>
+                <!-- tracked with the name: the select only repaints its text when an option is replaced -->
+                @for(footer of footers(); track footer.key + footer.name) {
+                  <ion-select-option [value]="footer.key">{{ footer.name }}</ion-select-option>
+                }
+              </ion-select>
+            </ion-item>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap"><p>{{ footerHint() }}</p></ion-label>
             </ion-item>
           }
           @if(!isTextTemplate()) {
@@ -394,6 +407,14 @@ export class TemplateEditPage implements OnDestroy {
   protected readonly isWide = computed(() => mailLayoutWidth(this.template()?.mailWidth) === MAIL_WIDE_LAYOUT_WIDTH);
   protected readonly wideWidth = MAIL_WIDE_LAYOUT_WIDTH;
   protected readonly normalWidth = MAIL_LAYOUT_WIDTH;
+  /** The footers a layout can choose, with a stored one that is no longer usable; a shared layout takes shared ones only. */
+  protected readonly footers = computed(() => {
+    const tmpl = this.template();
+    if (!tmpl) return [];
+    const owner = tmpl.tenants?.includes(SYSTEM_TENANT) ? SYSTEM_TENANT : this.store.appStore.tenantId();
+    return footerChoices(this.store.footers(), owner, tmpl.footerKey);
+  });
+  protected readonly footerHint = computed(() => fill(this.store.i18n.mail_footer_hint(), { slot: '{{{footer}}}' }));
   // a layout and a footer render the shared variables (and the content) only, so sample data would reach nothing
   protected readonly hasSampleData = computed(() => !this.isEmailLayout() && !this.isFooter());
 
@@ -424,6 +445,10 @@ export class TemplateEditPage implements OnDestroy {
       this.readOnly.set(this.route.snapshot.queryParamMap.get('mode') === 'view');
       this.isNew.set(this.route.snapshot.queryParamMap.get('new') === '1');
     }, { allowSignalWrites: true });
+
+    effect(() => {
+      if (this.isEmailLayout()) this.store.loadFooters();
+    });
 
     // Seed _localTemplate from resource once it loads
     effect(() => {
