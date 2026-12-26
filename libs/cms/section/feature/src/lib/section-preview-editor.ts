@@ -104,7 +104,7 @@ const TYPE_FIELDS = ['moreUrl', 'maxEvents', 'maxItems', 'folder', 'albumStyle',
           <!-- the section as readers see it, without its header (typed above); the cover keeps its links and buttons from leaving the editor -->
           @if (section().type === 'album') {
             <!-- the album stays live: folders open in place, and uploads go into the folder it shows -->
-            <okr-album-section [section]="albumPreview()" [editMode]="true" [showStyleSelect]="false" />
+            <okr-album-section [section]="albumPreview()" [editMode]="true" [browseInEditMode]="true" [showStyleSelect]="false" />
           } @else {
             <div class="preview">
               <div class="cover" aria-hidden="true"></div>

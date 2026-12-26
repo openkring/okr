@@ -89,12 +89,12 @@ import { AlbumStore } from './album-section.store';
               <ion-item lines="none">
                 @if(isTopFolder() === false) {
                   <!-- around the icon, not on it: ion-icon sets its own role -->
-                  <span class="up" slot="start" [okrTileControl]="store.i18n.album_folder_up()" [tileEnabled]="!editMode()" (click)="goUp()">
+                  <span class="up" slot="start" [okrTileControl]="store.i18n.album_folder_up()" [tileEnabled]="canBrowse()" (click)="goUp()">
                     <ion-icon src="{{ 'arrow-up-circle' | svgIcon}}" />
                   </span>
                 }
                 @if(currentFolderKey(); as folderKey) {
-                  <okr-folder-breadcrumb [folderKey]="folderKey" [enabled]="!editMode()" [takeFocus]="browsed()" (folderSelected)="openFolder($event)" />
+                  <okr-folder-breadcrumb [folderKey]="folderKey" [enabled]="canBrowse()" [takeFocus]="browsed()" (folderSelected)="openFolder($event)" />
                 } @else {
                   <ion-title>{{ title() }}</ion-title>
                 }
@@ -119,7 +119,7 @@ import { AlbumStore } from './album-section.store';
               <ion-row>
                 @for(folder of folders(); track folder.okey) {
                   <ion-col size="6" size-md="4" size-xl="3">
-                    <div class="folder-tile" [okrTileControl]="folderName(folder.label, folder.fileCount)" [tileEnabled]="!editMode()"
+                    <div class="folder-tile" [okrTileControl]="folderName(folder.label, folder.fileCount)" [tileEnabled]="canBrowse()"
                       (click)="openFolder(folder.okey)">
                       @if(folder.coverUrl) {
                         <img [src]="folder.coverUrl | thumbnailUrl" [alt]="folder.label" loading="lazy"
@@ -161,6 +161,8 @@ export class AlbumSectionComponent {
   // inputs
   public section = input<AlbumSection>();
   public editMode = input<boolean>(false);
+  /** The section editor shows the album in edit mode, but its uploads go into the folder browsed to: folders open there too. */
+  public browseInEditMode = input(false);
   /**
    * Deep link into a subfolder of the album. Empty (the default) starts at the configured root.
    * Kept in sync both ways: a change here browses there, and browsing emits folderChanged.
@@ -189,6 +191,7 @@ export class AlbumSectionComponent {
   public thumbUrls = input<Record<string, string>>({});
 
   // derived
+  protected canBrowse = computed(() => !this.editMode() || this.browseInEditMode());
   protected imgixBaseUrl = computed(() => this.store.imgixBaseUrl());
   protected imageStyle = computed(() => this.store.imageStyle());
   protected albumStyle = computed(() => this.store.albumStyle());
@@ -344,7 +347,7 @@ export class AlbumSectionComponent {
   }
 
   protected openFolder(folderKey: string): void {
-    if (this.editMode()) return;
+    if (!this.canBrowse()) return;
     this.handOverFocus();
     this.store.setFolder(folderKey);
     this.folderChanged.emit(this.currentFolderKey());
@@ -357,7 +360,7 @@ export class AlbumSectionComponent {
   }
 
   protected goUp(): void {
-    if (this.editMode()) return;
+    if (!this.canBrowse()) return;
     this.handOverFocus();
     this.store.goUp();
     this.folderChanged.emit(this.currentFolderKey());
