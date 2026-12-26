@@ -329,6 +329,44 @@ export class JournalGuestsSheet {
     await sheet.present();
   }
 
+  /** «Zugang sperren» on the page with the visits: asks first, the guest stays on the list. */
+  public async block(journalKey: string, guest: AvatarInfo, changed: () => void): Promise<void> {
+    await this.confirmRevoke(journalKey, guest, false, changed);
+  }
+
+  /** «Zugang freigeben»: the link that was blocked last works again. */
+  public async letIn(journalKey: string, guest: AvatarInfo, changed: () => void): Promise<void> {
+    try {
+      await this.guestService.restore(journalKey, guest.key);
+      changed();
+    } catch (error) {
+      await this.showGuestError(error);
+    }
+  }
+
+  /**
+   * «Neuen Link erstellen»: asks first, then the old link ends and the new one goes to the share sheet. `changed` runs
+   * as soon as the new link exists, also when the author does not share it.
+   */
+  public async newLink(journalKey: string, guest: AvatarInfo, changed: () => void): Promise<void> {
+    const i18n = this.store.i18n;
+    const sheet = await this.actionSheetController.create({
+      header: fill(i18n.access_new_link_confirm(), { name: this.nameOf(guest) }),
+      buttons: [
+        {
+          text: i18n.access_new_link(), role: 'destructive',
+          // `share` gets the pending link: the tap must still count for the clipboard
+          handler: () => void this.share(journalKey, guest, this.guestService.renew(journalKey, guest.key).then((link) => {
+            changed();
+            return link.url;
+          })),
+        },
+        { text: i18n.cancel(), role: 'cancel' },
+      ],
+    });
+    await sheet.present();
+  }
+
   /**
    * The personal link (created on first use) through the share sheet: Messages, Mail, Signal, AirDrop … A browser
    * without Web Share (desktop Firefox, some Chromium builds) gets the link on the clipboard instead. Runs from the

@@ -38,6 +38,7 @@ export * from './lib/journal-base-layer.util';
 export * from './lib/journal-guest.util';
 export * from './lib/journal-guest-device.util';
 export * from './lib/journal-guest-access.util';
+export * from './lib/journal-access-page.util';
 export * from './lib/journal-feedback.util';
 export * from './lib/journal-flyover.util';
 export * from './lib/journal-transport-icon.util';

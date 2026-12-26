@@ -10,7 +10,7 @@ export type JournalMenuAction =
   | 'newJournal' | 'photoSync'
   | 'flyover' | 'map3d' | 'plan' | 'newFootprint' | 'recordTrack' | 'offlineMaps' | 'photoBook'
   | 'toggleEditMode' | 'addSection' | 'sortSections' | 'editFootprint' | 'setPosition' | 'deleteFootprint'
-  | 'editJournal' | 'manageAuthors' | 'manageGuests' | 'notifyGuests';
+  | 'editJournal' | 'manageAuthors' | 'manageGuests' | 'guestAccess' | 'notifyGuests';
 
 export type JournalSectionAction = 'section.edit' | 'section.delete';
 
@@ -53,6 +53,7 @@ export function journalOverviewMenu(ctx: { native: boolean; canWrite: boolean; h
     { action: 'manageAuthors', label: 'list_manage', icon: 'person-add' },
     { action: 'group', label: 'list_group_guests' },
     { action: 'manageGuests', label: 'list_manage', icon: 'people' },
+    { action: 'guestAccess', label: 'access_menu', icon: 'eye-on' },
     { action: 'notifyGuests', label: 'list_notify', icon: 'send' },
   ] : [];
   // 3. looking at the trip: flyover, 3D, photo book (on a phone also the offline maps)

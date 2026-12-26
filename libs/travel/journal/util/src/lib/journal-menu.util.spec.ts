@@ -19,13 +19,13 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
 
   it('overview: native author order (1.234: write, journal, view)', () => {
     expect(actions(journalOverviewMenu({ native: true, canWrite: true, hasFlyover: true, hasMap3d: true })))
-      .toEqual(['newFootprint', 'recordTrack', 'photoSync', 'divider', 'editJournal', 'plan', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests',
+      .toEqual(['newFootprint', 'recordTrack', 'photoSync', 'divider', 'editJournal', 'plan', 'group', 'manageAuthors', 'group', 'manageGuests', 'guestAccess', 'notifyGuests',
         'divider', 'flyover', 'map3d', 'offlineMaps', 'photoBook']);
   });
 
   it('overview: browser author gets the same groups without native-only entries', () => {
     expect(actions(journalOverviewMenu({ native: false, canWrite: true, hasFlyover: true, hasMap3d: true })))
-      .toEqual(['newFootprint', 'divider', 'editJournal', 'plan', 'group', 'manageAuthors', 'group', 'manageGuests', 'notifyGuests',
+      .toEqual(['newFootprint', 'divider', 'editJournal', 'plan', 'group', 'manageAuthors', 'group', 'manageGuests', 'guestAccess', 'notifyGuests',
         'divider', 'flyover', 'map3d', 'photoBook']);
   });
 
@@ -41,6 +41,12 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
       { action: 'group', label: 'list_group_authors' }, { action: 'group', label: 'list_group_guests' },
     ]);
     expect(items.find((i) => i.action === 'editJournal')).toMatchObject({ label: 'menu_configure_journal' });
+  });
+
+  it('overview: «Zugriffe» follows «Gäste verwalten», for authors only', () => {
+    const items = journalOverviewMenu({ native: false, canWrite: true, hasFlyover: false, hasMap3d: false });
+    expect(items[actions(items).indexOf('manageGuests') + 1]).toEqual({ action: 'guestAccess', label: 'access_menu', icon: 'eye-on' });
+    expect(actions(journalOverviewMenu({ native: false, canWrite: false, hasFlyover: false, hasMap3d: false }))).not.toContain('guestAccess');
   });
 
   it('overview: no flyover entry without a flyover', () => {

@@ -391,6 +391,7 @@ export class JournalOverviewPage {
       case 'editJournal': return editJournal(this.modalController, this.toastController, this.store, this.journalKey(), this.injector);
       case 'manageAuthors': return openPeopleModal(this.modalController, this.guestsSheet, this.journalKey(), 'authors');
       case 'manageGuests': return openPeopleModal(this.modalController, this.guestsSheet, this.journalKey(), 'guests');
+      case 'guestAccess': return this.openGuestAccess();
       case 'notifyGuests': return this.guestsSheet.notify(this.journalKey());
     }
   }
@@ -401,6 +402,11 @@ export class JournalOverviewPage {
 
   protected openBook(): void {
     void this.router.navigate(['/journal', this.journalKey(), 'book']);
+  }
+
+  /** «Gästezugriffe»: online only, the visits live behind a callable. */
+  protected async openGuestAccess(): Promise<void> {
+    if (await this.guestsSheet.isOnline()) void this.router.navigate(['/journal', this.journalKey(), 'access']);
   }
 
   /** The tracker (spec 1.121) — a router link only: the journal does not depend on the tracker libs. */

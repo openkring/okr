@@ -13,6 +13,8 @@ export const JOURNAL_CHILD_ROUTES: Route[] = [
   { path: ':journalKey', loadComponent: () => import('./journal-overview.page').then((m) => m.JournalOverviewPage) },
   // the book (desktop browser, authors only) — before ':journalKey/:footprintKey', which would take 'book' as a footprint key
   { path: ':journalKey/book', loadComponent: () => import('./journal-book.page').then((m) => m.JournalBookPage) },
+  // the guests' visits (authors only: the callable refuses everybody else) — before ':footprintKey' for the same reason
+  { path: ':journalKey/access', loadComponent: () => import('./journal-access.page').then((m) => m.JournalAccessPage) },
   { path: ':journalKey/:footprintKey', loadComponent: () => import('./journal-story.page').then((m) => m.JournalStoryPage) },
 ];
 
