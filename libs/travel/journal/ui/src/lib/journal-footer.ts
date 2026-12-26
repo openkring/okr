@@ -33,8 +33,12 @@ export class JournalFooter {
     this.content ??= this.createContent();
     // Past Angular's sanitiser on purpose: it drops inline styles, and the server has cleaned the html (render-footer.ts).
     // On its own in the div, never joined with other html, so that it cannot close a tag of ours.
-    this.content.innerHTML = html;
-    for (const link of this.content.querySelectorAll<HTMLAnchorElement>('a[href], area[href]')) this.secure(link);
+    // Parsed in a template first: an image loads as soon as it is in the page, and must not send the page's address then.
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    for (const image of template.content.querySelectorAll('img')) image.setAttribute('referrerpolicy', 'no-referrer');
+    for (const link of template.content.querySelectorAll<HTMLAnchorElement>('a[href], area[href]')) this.secure(link);
+    this.content.replaceChildren(template.content);
   }
 
   private createContent(): HTMLElement {

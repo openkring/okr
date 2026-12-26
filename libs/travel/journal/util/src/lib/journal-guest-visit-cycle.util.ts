@@ -35,7 +35,7 @@ const REQUEST_MAX_MS = 60_000;
 export class GuestVisitCycle<V extends GuestVisitView> {
   private readonly begun$ = signal(false);
   private readonly changes$ = signal<GuestVisitChanges>({ new: [], changed: [] });
-  private lastAt = ''; // time of the last report; none before the first visit
+  private lastAt = ''; // time of the last report, or of the visit about to be reported; none before the first visit
   /** Counts the visits with marks: only the answer to the last one counts. */
   private markedVisits = 0;
   /** A visit was reported, or is about to be, whose marks have not been sent. */
@@ -70,6 +70,7 @@ export class GuestVisitCycle<V extends GuestVisitView> {
   public begin(fresh: boolean): void {
     if (this.begun$()) return;
     this.begun$.set(true);
+    this.lastAt = new Date().toISOString(); // as in `resume`
     this.marksOwed = true;
     if (fresh) void this.sendOwedMarks();
     else void this.visitAgain();
@@ -97,7 +98,7 @@ export class GuestVisitCycle<V extends GuestVisitView> {
   private async visitAgain(): Promise<void> {
     this.marksOwed = true;
     if (await this.reload()) await this.sendOwedMarks();
-    else await this.report('visit');
+    else if (this.marksOwed) await this.report('visit'); // else the visit went out with its marks while this one waited
   }
 
   /** Reports a visit with the marks of the shown view, a fresh one; nothing when another caller of the same reload did so. */

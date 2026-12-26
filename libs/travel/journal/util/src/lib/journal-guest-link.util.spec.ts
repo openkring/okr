@@ -217,6 +217,18 @@ describe('guestSectionLinks', () => {
     expect(guestSectionLinks(section, CTX)).toEqual({ properties: { ctas: [{ label: 'b', url: GUEST }] } });
   });
 
+  it.each([
+    ['[a](http://www.example.org)', 'a'],
+    ['[a](HTTPS://www.example.org)', 'a'],
+    ['[a](https://www.example.org)', '[a](https://www.example.org)'],
+    ['[a](mailto:a@example.org)', '[a](mailto:a@example.org)'],
+    ['[a](tel:+41441234567)', '[a](tel:+41441234567)'],
+    [`[a](${PAGE})`, `[a](${GUEST}?page=abc)`],
+  ])('keeps in a fact only the links that the hero draws: %s', (value, sent) => {
+    const facts = [{ icon: '', label: 'x', value }];
+    expect(guestSectionLinks({ properties: { facts } }, CTX)).toEqual({ properties: { facts: [{ icon: '', label: 'x', value: sent }] } });
+  });
+
   it('keeps only the text of a dead link in the facts of a hero', () => {
     const fact = (value: string) => ({ label: 'L', value });
     const section = { properties: { facts: [{ ...fact(`[Schiff](${PAGE}) und [Person](/person/x)`), valueI18n: { en: '[Ship](/person/x)' } }, fact('[[a](/person/x)](/person/y)')] } };

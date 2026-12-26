@@ -92,7 +92,7 @@ const PAGE_ADDRESS_MAX = 500;
           </ion-card-content>
         </ion-card>
 
-        <okr-strings [strings]="guestPageUrls()" (stringsChange)="onPagesChange($event)" [title]="i18n().edit_pages_label()"
+        <okr-strings [strings]="guestPageUrls()" (stringsChange)="onPagesChange($event)" (ionInput)="onPageTyping()" [title]="i18n().edit_pages_label()"
           [add]="i18n().edit_pages_add()" [description]="i18n().edit_pages_helper()" [labels]="pageLabels()" placeholder=""
           [mask]="anyCharMask" [maxLength]="pageAddressMax" [lowercase]="false" [readOnly]="isReadOnly()" />
         <okr-error-note [errors]="guestPageErrors()" />
@@ -172,7 +172,7 @@ export class JournalForm {
   protected readonly footerI18n = computed(() => ({ name: 'footerKey', label: this.i18n().edit_footer_label() } as StringSelectI18n));
   protected readonly albumI18n = computed(() => ({ name: 'showAlbum', label: this.i18n().edit_album_label(), helper: '' } as CheckboxI18n));
 
-  /** why the last entry was not added; cleared with a fresh form */
+  /** why the last entry was not added; cleared with the next entry and with a fresh form */
   private readonly pageProblem = linkedSignal<boolean, GuestPageProblem>({ source: this.showForm, computation: () => '' });
   protected readonly footerKeyErrors = computed(() => this.validationResult().getErrors('footerKey'));
   protected readonly showAlbumErrors = computed(() => this.validationResult().getErrors('showAlbum'));
@@ -192,6 +192,11 @@ export class JournalForm {
 
   protected coverName(n: number): string {
     return fill(this.i18n().edit_cover_n(), { n });
+  }
+
+  /** The next entry is being typed. The list control says nothing about an entry it holds already, so the message goes here. */
+  protected onPageTyping(): void {
+    this.pageProblem.set('');
   }
 
   protected onPagesChange(emitted: string[]): void {

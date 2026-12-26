@@ -70,6 +70,23 @@ describe('JournalFooter', () => {
     expect(root.textContent).toContain('xy');
   });
 
+  it('loads images without telling their server the address of the page', () => {
+    const images: (string | null)[] = [];
+    // an image starts to load as soon as it is in the document: the attribute must be there by then
+    const replaceChildren = HTMLElement.prototype.replaceChildren;
+    HTMLElement.prototype.replaceChildren = function (this: HTMLElement, ...nodes: (Node | string)[]) {
+      for (const node of nodes) if (node instanceof DocumentFragment) images.push(...[...node.querySelectorAll('img')].map((i) => i.getAttribute('referrerpolicy')));
+      replaceChildren.apply(this, nodes);
+    };
+    try {
+      const { root } = setup('<p><img src="https://img.example.org/a.png"></p><img src="https://img.example.org/b.png" referrerpolicy="unsafe-url">');
+      expect([...root.querySelectorAll('img')].map((i) => i.getAttribute('referrerpolicy'))).toEqual(['no-referrer', 'no-referrer']);
+      expect(images).toEqual(['no-referrer', 'no-referrer']);
+    } finally {
+      HTMLElement.prototype.replaceChildren = replaceChildren;
+    }
+  });
+
   it('follows a new html', () => {
     const { fixture, input, root } = setup(HTML);
     input.set('<p>neu</p>');

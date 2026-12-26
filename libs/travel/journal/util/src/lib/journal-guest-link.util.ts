@@ -132,6 +132,12 @@ export function rewriteGuestHtml(html: string, ctx: GuestLinkContext): string {
 /** `[label](address)` in a fact of a hero (the same pattern as `formatInline`). */
 const INLINE_LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 
+/**
+ * The addresses that the hero draws as a link (`safeAppUrl`, the same rule as on the website); of any other, such as a
+ * plain http one, it would show the brackets and the address.
+ */
+const DRAWN_LINK = /^(https:\/\/|mailto:|tel:|\/)/;
+
 /** Until nothing changes: a link reduced to its label can leave a new link around it. */
 function rewriteInline(text: string, ctx: GuestLinkContext): string {
   let before: string;
@@ -140,7 +146,7 @@ function rewriteInline(text: string, ctx: GuestLinkContext): string {
     before = after;
     after = before.replace(INLINE_LINK, (_link, label: string, address: string) => {
       const target = guestLinkTarget(address, ctx);
-      return target === undefined ? label : `[${label}](${target})`;
+      return target !== undefined && DRAWN_LINK.test(target) ? `[${label}](${target})` : label;
     });
   } while (after !== before);
   return after;

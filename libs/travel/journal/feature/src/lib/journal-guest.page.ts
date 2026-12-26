@@ -17,7 +17,7 @@ import { GuestChangesView, GuestCommentView, GuestFeedbackView, GuestFootprintVi
 import {
   baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyTimeline, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS, sameGuestLinks,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
-  GuestAlbumPhoto, guestAlbumPhotos, GuestBadge, guestBadgeOf, guestUrlsExpired, GuestVisitCycle, sameFlight, sameGuestPhotos,
+  GuestAlbumPhoto, guestAlbumPhotos, GuestBadge, guestBadgeOf, GuestFocus, guestUrlsExpired, GuestVisitCycle, sameFlight, sameGuestPhotos,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
@@ -223,10 +223,10 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
       <header class="site-header">
         @if (page() && view() && !error()) {
           <button type="button" (click)="history.toOverview(guestPath())">{{ i18n.guest_back() }}</button>
-          <h1>{{ pageTitle() }}</h1>
+          <h1 tabindex="-1" [style.outline]="'none'">{{ pageTitle() }}</h1>
         } @else if (albumOpen() && !error()) {
           <button type="button" (click)="history.toOverview(guestPath())">{{ i18n.guest_back() }}</button>
-          <h1>{{ albumTitle() }}</h1>
+          <h1 tabindex="-1" [style.outline]="'none'">{{ albumTitle() }}</h1>
         } @else if (selected(); as fp) {
           <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button>
           <button type="button" class="icon-button" [disabled]="!neighbours().prev" [attr.aria-label]="i18n.guest_prev()" [title]="i18n.guest_prev()"
@@ -513,6 +513,27 @@ export class JournalGuestPage {
         void this.content()?.scrollToTop(0);
       });
     });
+  }
+
+  /** A page or the album that opens takes the focus to its heading; closed, it gives it back to its button. */
+  private watchFocus(): void {
+    const focus = new GuestFocus();
+    effect(() => {
+      const album = this.albumOpen() ? 'album' : '';
+      const move = focus.moveTo(!this.view() || this.error() ? undefined : this.page() ? `page:${this.page()}` : album);
+      if (!move) return;
+      afterNextRender(() => {
+        const target = move === 'heading' ? this.host.nativeElement.querySelector<HTMLElement>('.site-header h1') : this.openerOf(move.opener);
+        target?.focus({ preventScroll: true });
+      }, { injector: this.injector });
+    });
+  }
+
+  /** The button of the overview for a page or the album; the overview draws them anew, so it is looked up. */
+  private openerOf(name: string): HTMLElement | undefined {
+    const buttons = (selector: string) => this.host.nativeElement.querySelectorAll<HTMLElement>(`${selector} button`);
+    if (name === 'album') return buttons('okr-journal-guest-album-button')[0];
+    return buttons('okr-journal-guest-pages')[(this.view()?.pages ?? []).findIndex((p) => name === `page:${p.key}`)];
   }
 
   /** «Neu» or «Geändert» since the guest's previous visit. */
@@ -802,6 +823,7 @@ export class JournalGuestPage {
     this.reportVisits();
     this.watchPage();
     this.watchAlbum();
+    this.watchFocus();
     this.watchReader();
     this.watchFlight();
     this.watchGoogle();

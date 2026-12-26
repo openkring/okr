@@ -6,13 +6,16 @@ import { TemplateService } from '@okr/content-pdf-template-data-access';
 import { footerOptions } from '@okr/content-pdf-template-util';
 import { JournalGuestService } from '@okr/travel-journal-data-access';
 import { JournalEditModal } from '@okr/travel-journal-ui';
-import { JournalFormModel, journalFormOf, journalPatch } from '@okr/travel-journal-util';
+import { JournalFormModel, journalFormOf, journalPatch, JournalView } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
 import { JournalStore } from './journal.store';
 
 /** how long the modal waits for the footers: it also opens offline */
 const FOOTER_TIMEOUT_MS = 3000;
+
+/** The modal is about to open: a second tap meanwhile must not open another one. */
+let opening = false;
 
 /**
  * «Reisetagebuch ändern»: title, subtitle, cover photo and labels in one modal (spec 1.154), and footer, pages and
@@ -24,8 +27,22 @@ export async function editJournal(
   injector: Injector,
 ): Promise<void> {
   const current = store.journals().find((j) => j.key === journalKey);
-  if (!current) return;
-  const covers = store.coverChoices(journalKey);
+  if (!current || opening) return;
+  opening = true;
+  const modal = await openModal(modalController, store, current, injector).finally(() => { opening = false; });
+  const { data, role } = await modal.onWillDismiss<JournalFormModel>();
+  if (role !== 'confirm' || !data) return;
+  try {
+    await store.updateJournal(journalKey, journalPatch(data, current));
+  } catch (error) {
+    await showJournalError(toastController, store.i18n, error);
+  }
+}
+
+async function openModal(
+  modalController: ModalController, store: InstanceType<typeof JournalStore>, current: JournalView, injector: Injector,
+): Promise<HTMLIonModalElement> {
+  const covers = store.coverChoices(current.key);
   const guestService = injector.get(JournalGuestService);
   const templates = await firstValueFrom(injector.get(TemplateService).listFooters().pipe(
     timeout({ first: FOOTER_TIMEOUT_MS }), catchError(() => of([])),
@@ -36,16 +53,10 @@ export async function editJournal(
       journal: journalFormOf(current),
       covers,
       footers: footerOptions(templates, store.appStore.tenantId()),
-      appOrigins: store.appStore.appLinkOrigins(), // appLinkOrigins(publicAppOrigin(…), location.origin)
-      checkPages: (urls: string[]) => guestService.checkPages(journalKey, urls),
+      appOrigins: store.appStore.appLinkOrigins(),
+      checkPages: (urls: string[]) => guestService.checkPages(current.key, urls),
     },
   });
   await modal.present();
-  const { data, role } = await modal.onWillDismiss<JournalFormModel>();
-  if (role !== 'confirm' || !data) return;
-  try {
-    await store.updateJournal(journalKey, journalPatch(data, current));
-  } catch (error) {
-    await showJournalError(toastController, store.i18n, error);
-  }
+  return modal;
 }

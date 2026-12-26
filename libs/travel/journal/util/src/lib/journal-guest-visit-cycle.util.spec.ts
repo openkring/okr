@@ -69,6 +69,19 @@ describe('GuestVisitCycle: the first visit', () => {
     expect(visits()).toEqual([{ f1: 'v2' }]);
   });
 
+  it.each([['begin', false], ['resume', false], ['begin', true], ['resume', true]] as const)(
+    'reports once when a tab opened in the background is seen (%s) and a second event follows; offline: %s', async (first, offline) => {
+      const { page, cycle, visits } = setup();
+      page.view = viewOf('v1');
+      if (offline) page.load.mockRejectedValue(new Error('offline'));
+      if (first === 'begin') cycle.begin(false);
+      else cycle.resume();
+      cycle.resume();
+      await settled();
+      expect(visits()).toEqual([offline ? undefined : { f1: 'v2' }]);
+    },
+  );
+
   it('happens once', async () => {
     const { page, cycle, visits } = setup();
     page.view = viewOf('v1');
@@ -243,6 +256,24 @@ describe('GuestVisitCycle: the page is visible again', () => {
     expect(page.load).toHaveBeenCalledTimes(2);
     expect(visits()).toEqual([{ f1: 'v2' }]);
     expect(page.view.footprints[0].mark).toBe('v2');
+  });
+});
+
+describe('GuestVisitCycle: a reload that ends late', () => {
+  it('reports no visit without marks when the marks went out meanwhile', async () => {
+    const { page, cycle, opened, away, visits } = setup();
+    await opened();
+    const old = deferred<GuestVisitView>();
+    page.load.mockReturnValueOnce(old.promise);
+    away(120);
+    cycle.resume();
+    away(120);
+    cycle.resume();
+    await settled();
+    expect(visits()).toEqual([{ f1: 'v2' }]);
+    old.reject(new Error('offline'));
+    await settled();
+    expect(visits()).toEqual([{ f1: 'v2' }]);
   });
 });
 
