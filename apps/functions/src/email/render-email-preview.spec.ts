@@ -6,7 +6,17 @@ const state = vi.hoisted(() => ({
   composed: [] as unknown[][],
   groups: {} as Record<string, Record<string, unknown>>,
   pageAsked: [] as unknown[][],
+  templates: {} as Record<string, unknown>,
 }));
+
+vi.mock('./template-reader', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./template-reader')>();
+  return { ...actual, firestoreTemplateReader: async (okey: string) => state.templates[okey] ?? {} };
+});
+vi.mock('../auth/email-templates', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../auth/email-templates')>();
+  return { ...actual, getAppEmailConfig: async () => ({ appName: 'Seeclub', appDomain: 'app.example.org', contactEmail: 'info@example.org' }) };
+});
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('firebase-admin/firestore')>();
@@ -23,7 +33,7 @@ vi.mock('./mailing', async (importOriginal) => {
 });
 vi.mock('@okr/shared-util-functions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@okr/shared-util-functions')>();
-  return { ...actual, checkAppCheckToken: () => undefined };
+  return { ...actual, checkAppCheckToken: () => undefined, checkRoles: async () => undefined };
 });
 vi.mock('./render-email', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./render-email')>();
@@ -104,6 +114,22 @@ describe('renderEmailPreview of a mail page', () => {
   it('leads nowhere', async () => {
     const { body } = await preview({ groupKey: 'nl', answerEvents: [{ name: 'GV', when: 'x' }] });
     expect([...body.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(['#', '#', '#']);
+  });
+});
+
+describe('renderEmailPreview of a footer', () => {
+  const footer = (tenant: string) => ({ doc: { kind: 'footer', tenants: [tenant], currentVersion: 0 }, version: { html: '<p>{{app_name}}</p>', text: '{{app_name}}', status: 'draft' } });
+  beforeEach(() => {
+    state.user = { tenants: ['scs'] };
+    state.templates = { f_scs: footer('scs'), f_p13: footer('p13') };
+  });
+
+  it('shows a draft footer alone, without a subject', async () => {
+    expect(await renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }))).toEqual({ subject: '', html: '<p>Seeclub</p>', text: 'Seeclub' });
+  });
+
+  it('refuses a foreign one', async () => {
+    await expect(renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_p13', version: 1 }))).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
 

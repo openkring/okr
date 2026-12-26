@@ -17,6 +17,7 @@ import { mailPageContent, parsePageKey } from './mailing';
 import { composeBody, EmailTemplateError, firestoreTemplateReader, RenderedEmail, renderEmail } from './render-email';
 import { answerBlockHtml, AnswerEventLine } from './personal-mail.logic';
 import { asLayoutChoice, StoredTemplate } from './render-email.logic';
+import { renderFooterVersion } from './render-footer';
 
 import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
@@ -120,6 +121,8 @@ async function previewTemplate(request: CallableRequest<RenderPreviewRequest>, t
     throw new HttpsError('permission-denied', 'Diese Vorlage gehört zu einer anderen App.');
   }
   if (!doc || !stored) throw new HttpsError('not-found', 'The version does not exist.');
+  // A footer is shown alone: it has no subject and no layout around it.
+  if (doc.kind === 'footer') return { subject: '', ...(await renderFooterVersion(tenantId, templateKey, version)) };
   const previewVersion = { okey: templateKey, version };
   if (doc.kind === 'emailLayout') {
     return renderEmail({ tenantId, layout: 'standard', body: SAMPLE_BODY, includeContact: true, previewVersion });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sanitizeEmailBody, sanitizeHtml, sanitizeResetMail } from './sanitize';
+import { sanitizeEmailBody, sanitizeFooter, sanitizeHtml, sanitizeResetMail } from './sanitize';
 
 describe('sanitizeEmailBody', () => {
   it('keeps http links and images, drops scripts and handlers', async () => {
@@ -111,5 +111,68 @@ describe('sanitizeResetMail', () => {
     for (const src of ['http://a.ch/x.png', 'data:image/png;base64,AA', '//evil/x.png']) {
       expect(await sanitizeResetMail(`<img src="${src}">`)).not.toContain('src=');
     }
+  });
+});
+
+describe('sanitizeFooter', () => {
+  const styled = (style: string): Promise<string> => sanitizeFooter(`<div style="${style}">x</div>`);
+  const BARE = '<div>x</div>';
+
+  it('leaves a simple table with inline styles unchanged', async () => {
+    const html = '<table style="width:100%;border-top:1px solid #eeeeee;font-family:\'Helvetica Neue\', Arial, sans-serif"><tr>'
+      + '<td style="padding:16px 0;color:rgb(85, 85, 85);text-align:center;font-size:14px;font-weight:bold;line-height:1.5;margin:0 auto;display:table-cell">x</td></tr></table>';
+    expect(await sanitizeFooter(html)).toBe(html);
+  });
+
+  it('keeps !important on an allowed property and drops it with a forbidden one', async () => {
+    expect(await styled('color:red !important;position:fixed !important')).toBe('<div style="color:red !important">x</div>');
+  });
+
+  it.each(['position:fixed', 'z-index:9', 'transform:scale(9)', 'float:left', 'inset:0', 'top:0', 'opacity:0', 'margin:-10px', 'margin-top:-1px',
+    'margin:0 0 0 -500px', 'margin-top:calc(0px - 500px)', 'display:flex', 'display:none', 'POSITION:fixed', 'Position:fixed', 'border-image:url(https://a.ch/a.png) 30'])('removes %s', async (style) => {
+    expect(await styled(style)).toBe(BARE);
+  });
+
+  it.each([
+    'background-color:url(https://a.ch/a.png)', 'width:expression(alert(1))', 'color:var(--x)', 'color:URL(x)', 'color:Var(--x)',
+    'color:ur\\6c(https://a.ch)', 'color:\\75rl(https://a.ch)', 'color:&#92;75rl(x)', 'po\\73ition:fixed', 'color:u/**/rl(x)', 'color:url/**/(x)',
+    "border-image-source:image-set('http://a.ch/a.png' 1x)", "border:image-set('http://a.ch/a.png' 1x)",
+  ])('removes %s', async (style) => {
+    expect(await styled(style)).toBe(BARE);
+  });
+
+  it('lets nothing smuggle a declaration past the parser', async () => {
+    // a css string ends at a line break for the browser, not for postcss
+    expect(await styled("font-family:'a&#10;;position:fixed;'")).toBe(BARE);
+    expect(await styled("font-family:'a&#12;;position:fixed;'")).toBe(BARE);
+    // an open comment in one value would swallow the start of the next
+    expect(await styled("width://**/*;font-family:'*/;position:fixed;'")).not.toMatch(/\/\*/);
+    expect(await styled("width:calc(1px/*);font-family:'*/);position:fixed;'")).not.toMatch(/\/\*/);
+    // postcss takes the comment out of `//**/*` and leaves a new opener behind, also inside a function
+    expect(await styled('width:calc(1px//**/*)')).toBe(BARE);
+    expect(await styled('color:red} div{position:fixed')).toBe('<div style="color:red">x</div>');
+    expect(await styled('color:red;{position:fixed}')).not.toContain('position');
+  });
+
+  it('removes active content, classes and ids', async () => {
+    const out = await sanitizeFooter('<style>p{position:fixed}</style><script>a()</script><iframe src="https://a.ch">i</iframe><form action="https://a.ch"><input></form>'
+      + '<p class="c" id="i" onclick="a()">x</p><!-- c -->');
+    expect(out).toBe('<p>x</p>');
+  });
+
+  it.each(['http://a.ch/x.png', 'data:image/png;base64,AAAA', '//a.ch/x.png', '/x.png', 'x.png', '\\\\a.ch\\x.png', 'https:x.png'])('removes the image source %s', async (src) => {
+    expect(await sanitizeFooter(`<img src="${src}">`)).not.toContain('src=');
+  });
+
+  it('keeps an https image', async () => {
+    expect(await sanitizeFooter('<img src="https://a.ch/x.png" alt="x">')).toContain('src="https://a.ch/x.png"');
+  });
+
+  it.each(['https://a.ch', 'mailto:a@b.ch', 'tel:+41441234567'])('keeps the link %s', async (href) => {
+    expect(await sanitizeFooter(`<a href="${href}">x</a>`)).toContain(`href="${href}"`);
+  });
+
+  it.each(['javascript:alert(1)', 'jav&#9;ascript:alert(1)', 'http://a.ch', '//a.ch', '/auth/login', 'data:text/html,x'])('removes the link %s', async (href) => {
+    expect(await sanitizeFooter(`<a href="${href}">x</a>`)).toBe('<a>x</a>');
   });
 });

@@ -110,3 +110,61 @@ const RESET_MAIL_SANITIZE_OPTIONS = {
 export function sanitizeResetMail(html: string): Promise<string> {
   return sanitizeWith(html, RESET_MAIL_SANITIZE_OPTIONS);
 }
+
+// A footer is tenant-editable and goes into a public page as well as into mail. It is built on the reset
+// mail's tags and adds what keeps it inside its own box: a list of style properties (nothing that places or
+// stacks), and a strict grammar for their values.
+
+// What a browser could read differently from the parser is refused, not interpreted: no backslash (css
+// escapes), no open comment, no string across a line break (it ends there for the browser, not for
+// postcss), and no function but colours and `calc` (so no `url`, `var`, `expression` or `image-set`).
+const STYLE_VALUE = /^(?![\s\S]*(?:url|expression|var)\()(?:"[^"\\\n\r\f]*"|'[^'\\\n\r\f]*'|(?:rgba?|hsla?|calc)\((?:[a-z0-9\s.,%+*-]|\/(?!\*))*\)|\/(?!\*)|[a-z0-9\s#%.,+-])*$/i;
+// A margin takes no minus at all, which also covers `calc(0px - 500px)`.
+const MARGIN_VALUE = new RegExp(`^(?![^-]*-)${STYLE_VALUE.source.slice(1)}`, 'i');
+const DISPLAY = /^(?:block|inline|inline-block|table(?:-[a-z]+)*)$/i;
+
+const BORDER_SIDES = ['', '-top', '-right', '-bottom', '-left'];
+
+const FOOTER_PROPERTIES = [
+  'color', 'background-color',
+  'font', 'font-family', 'font-size', 'font-style', 'font-variant', 'font-weight', 'font-stretch',
+  'line-height', 'letter-spacing', 'text-align', 'text-decoration', 'text-transform', 'vertical-align', 'white-space',
+  'width', 'max-width', 'height',
+  ...BORDER_SIDES.flatMap((side) => ['', '-width', '-style', '-color'].map((part) => `border${side}${part}`)),
+  'border-radius', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius',
+  'border-collapse', 'border-spacing',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+];
+
+const FOOTER_STYLES: Record<string, RegExp[]> = {
+  ...Object.fromEntries(FOOTER_PROPERTIES.map((property) => [property, [STYLE_VALUE]])),
+  ...Object.fromEntries(['margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'].map((property) => [property, [MARGIN_VALUE]])),
+  display: [DISPLAY],
+};
+
+// The schemes are checked on the whole address: the scheme lists alone would let a relative one through,
+// which has no meaning in a mail and would point into the app on a page.
+const FOOTER_LINK = /^(?:https:\/\/|mailto:|tel:)/i;
+const FOOTER_IMAGE = /^https:\/\//i;
+
+/** A `transformTags` entry that drops an address attribute unless it matches. */
+function onlyAddress(name: 'href' | 'src', allowed: RegExp) {
+  return (tagName: string, attribs: Record<string, string>) => {
+    const { [name]: address, ...rest } = attribs;
+    return { tagName, attribs: address !== undefined && allowed.test(address) ? attribs : rest };
+  };
+}
+
+const FOOTER_SANITIZE_OPTIONS = {
+  ...RESET_MAIL_SANITIZE_OPTIONS,
+  allowedSchemes: ['https', 'mailto', 'tel'],
+  allowedSchemesByTag: { a: ['https', 'mailto', 'tel'], img: ['https'] },
+  nonTextTags: [...RESET_MAIL_SANITIZE_OPTIONS.nonTextTags, 'iframe'],
+  allowedStyles: { '*': FOOTER_STYLES },
+  transformTags: { a: onlyAddress('href', FOOTER_LINK), img: onlyAddress('src', FOOTER_IMAGE) },
+};
+
+/** The filled html of a footer template, as it may be sent or put into a page. */
+export function sanitizeFooter(html: string): Promise<string> {
+  return sanitizeWith(html, FOOTER_SANITIZE_OPTIONS);
+}

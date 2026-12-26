@@ -2,41 +2,24 @@
 // The only place that composes a mail: a layout (standard, plain or a chosen layout key) around either a text template
 // or a composer body. Templates are found by fixed document id (design 7.2), never chosen per send.
 import { randomUUID } from 'node:crypto';
-import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import {
   EmailLayoutChoice,
   EmailLayoutKey,
   EmailPlainLayoutKey,
   EmailTextPasswordResetKey,
-  TemplateCollection,
   TemplateKind,
-  TemplateVersionModel,
-  TemplateVersionSubcollection,
 } from '@okr/shared-models';
 import { forkKeyFor, mailLayoutWidth } from '@okr/shared-util-core';
 import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeEmailBody, sanitizeResetMail } from '../pdf/sanitize';
-import { compileTemplate } from '../pdf/template-cache';
 import { reportToSentry } from '../srv/sentry';
 import { htmlToText } from './html-to-text';
-import { isUsableEmailTemplate, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, SHARED_TEMPLATE_OWNER, StoredTemplate } from './render-email.logic';
+import { layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, SHARED_TEMPLATE_OWNER } from './render-email.logic';
+import { compiled, firestoreTemplateReader, readOwned, Resolved, resolvedFrom, TemplateReader } from './template-reader';
 
-type StoredVersion = Pick<TemplateVersionModel, 'html' | 'text' | 'subject' | 'status'>;
-
-/** Reads `templates/<okey>` and its `versions/<version ?? currentVersion>`. No doc gives `{}`. */
-export type TemplateReader = (okey: string, version?: number) => Promise<{ doc?: StoredTemplate; version?: StoredVersion }>;
-
-export const firestoreTemplateReader: TemplateReader = async (okey, version) => {
-  const ref = getFirestore().collection(TemplateCollection).doc(okey);
-  const snap = await ref.get();
-  if (!snap.exists) return {};
-  const doc = snap.data() as StoredTemplate;
-  const wanted = version ?? doc.currentVersion ?? 0;
-  if (wanted < 1) return { doc };
-  const versionSnap = await ref.collection(TemplateVersionSubcollection).doc(String(wanted)).get();
-  return { doc, version: versionSnap.exists ? (versionSnap.data() as StoredVersion) : undefined };
-};
+export { firestoreTemplateReader };
+export type { TemplateReader };
 
 export type EmailTemplateErrorCode = 'no-standard-layout' | 'no-layout' | 'no-text' | 'layout-without-content' | 'bad-preview' | 'no-content';
 
@@ -73,30 +56,6 @@ export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
-}
-
-interface Resolved {
-  okey: string;
-  version: number;
-  html: string;
-  text: string;
-  subject: string;
-  /** the layout's width on a desktop (`mailLayoutWidth` of its doc); a text template carries it too, unused */
-  mailWidth: number;
-}
-
-function resolvedFrom(okey: string, version: number, v: Partial<StoredVersion>, doc?: StoredTemplate): Resolved {
-  return { okey, version, html: v.html ?? '', text: v.text ?? '', subject: v.subject ?? '', mailWidth: mailLayoutWidth(doc?.mailWidth) };
-}
-
-/**
- * The doc under a fixed key, if its owner is exactly the expected one and it is usable. `currentVersion`
- * alone does not prove a publish, because a client writes that pointer: the version must say so itself.
- */
-async function readOwned(read: TemplateReader, okey: string, owner: string, kind: TemplateKind): Promise<Resolved | undefined> {
-  const { doc, version } = await read(okey);
-  const usable = version?.status === 'published' && isUsableEmailTemplate(doc, owner, kind);
-  return usable ? resolvedFrom(okey, doc?.currentVersion ?? 0, version, doc) : undefined;
 }
 
 /** The tenant's own doc first, then the shared one; the first usable, published one wins. */
@@ -146,10 +105,6 @@ export async function layoutMailWidth(tenantId: string, layout: EmailLayoutChoic
     if (error instanceof EmailTemplateError) return mailLayoutWidth(undefined);
     throw error;
   }
-}
-
-function compiled(t: Resolved, part: 'html' | 'text' | 'subject'): Promise<(vars: Record<string, string>) => string> {
-  return compileTemplate(`email:${t.okey}@${t.version}:${part}`, t[part], undefined, { noEscape: part !== 'html', noLog: true });
 }
 
 function attachmentNote(name: string, escape: (s: string) => string): { html: string; text: string } {
