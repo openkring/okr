@@ -2,6 +2,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, i
 import { ActionSheetController, IonIcon } from '@ionic/angular';
 import type * as L from 'leaflet';
 import { loadLeaflet } from './leaflet-loader';
+import { circleDrawOrder, circleFitKey } from './route-map-circles.util';
 import type * as ProtomapsLeaflet from 'protomaps-leaflet';
 
 import { ENV, googleMapsHeaders, googleTileImage, usesIosMapsKey } from '@okr/shared-config';
@@ -34,6 +35,9 @@ import { landRings, loadWorldOutline } from './world-outline-loader';
  * same ActionSheet. The map only reports a toggle (`overlayToggled`); the caller owns the `on` state and the markers.
  * Overlay markers never refit the map and carry their source's attribution while shown.
  *
+ * Circles (`circles`): points sized by their `radius`, each with a popup. The map fits to them (up to CIRCLE_FIT_MAX_ZOOM)
+ * only when it has neither route, pins, `planBehind` nor `center`, and again only when their places change.
+ *
  * `keepCenter` (with `center`, spec 1.233 §9.3: the journal's map editor) holds the map at `center`: the end of a drag or
  * zoom sets it back there at the current zoom, and `zoomedByUser` reports a zoom the user made, never one of the map's own
  * (see `holdCenter`). It is read when the map is created. Off by default: then no listener is added and nothing is emitted.
@@ -61,6 +65,8 @@ export interface MapView { bounds: [number, number, number, number]; zoom: numbe
  * tile of `sources` that does not arrive (a zoom on a dropped connection) shows them instead of nothing.
  */
 export interface RouteBaseLayer { id: string; label: string; sources: TileSource[]; googleType?: 'roadmap' | 'satellite'; underlay?: TileSource[] }
+/** A point sized by a value of the caller's: `radius` in pixels; `label` and `detail` show in its popup. */
+export interface RouteCircle { lat: number; lng: number; radius: number; label: string; detail?: string }
 /**
  * A point of an overlay: `label` next to it (from MARKER_LABEL_ZOOM on; `showLabel: false` keeps it to the popup),
  * `detail` in its popup. With a `key` a tap emits `markerClicked` instead of opening the popup. `interactive: false`
@@ -79,6 +85,7 @@ const LAND_PANE_Z = 150;
 const LAND_COLOR = '#cfc8b8';
 const SINGLE_POINT_ZOOM = 10;
 const DEFAULT_CENTER_ZOOM = 13;
+const CIRCLE_FIT_MAX_ZOOM = 6; // circles stand for a region, not a street
 const PLACE_LABEL_ZOOM = 7; // below, the labels of a whole island group would overlap
 const MARKER_LABEL_ZOOM = 4; // overlay markers are sparse (icebergs around a continent): labels from the continent view on
 /** Raster and offline layers stop here (unchanged); Google layers follow their native levels up to GOOGLE_MAX_ZOOM. */
@@ -128,6 +135,8 @@ function escapeHtml(value: string): string {
       font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #1d4e89, 0 0 2px #000; }
     .leaflet-tooltip.okr-route-marker-label::before { display: none; }
     .okr-route-map-world .okr-route-marker-label:not(.okr-route-marker-label-always) { display: none; }
+    /* overrides the colours Leaflet sets as SVG attributes */
+    .okr-route-circle { fill: var(--ion-color-primary, #1d4e89); stroke: var(--ion-color-primary, #1d4e89); }
     .okr-route-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; border: 1px solid #1d4e89; box-sizing: border-box; }
     /* Google guidelines: 16–19 px high, clear space 10 px left/right/top and 5 px below, never covered */
     okr-route-map .okr-route-map-google-logo { position: absolute; left: 10px; bottom: 5px; z-index: 1000;
@@ -190,6 +199,8 @@ export class RouteMap {
   public readonly planStops = input<RoutePlanStop[]>([]);
   /** The transport of each leg, an icon halfway along it (drawn above the lines, below the pins). */
   public readonly legIcons = input<RouteLegIcon[]>([]);
+  /** Circles sized by their radius, above the base layer. */
+  public readonly circles = input<RouteCircle[]>([]);
   /** The user switched an overlay in the layer ActionSheet (its id); the caller flips `on`. */
   public readonly overlayToggled = output<string>();
   public readonly pinClicked = output<string>();
@@ -234,6 +245,9 @@ export class RouteMap {
   private tileLayers: L.TileLayer[] = [];
   private overlay?: L.LayerGroup;
   private markerLayer?: L.LayerGroup;
+  private circleLayer?: L.LayerGroup;
+  private lastCirclePoints: [number, number][] = [];
+  private lastCirclesKey = '';
   private overlayAttributions: string[] = [];
   private resizeObserver?: ResizeObserver;
   private lastPoints: L.LatLngExpression[] = [];
@@ -276,6 +290,10 @@ export class RouteMap {
       const overlays = this.overlays();
       if (this.map) this.renderOverlays(overlays);
     });
+    effect(() => {
+      const circles = this.circles();
+      if (this.map) this.renderCircles(circles);
+    });
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true; // an init still waiting for Leaflet must not create a map afterwards
       if (this.snapHandle !== undefined) cancelAnimationFrame(this.snapHandle);
@@ -308,11 +326,13 @@ export class RouteMap {
     void this.addLand(this.leaflet, this.map);
     this.overlay = this.leaflet.layerGroup().addTo(this.map);
     this.markerLayer = this.leaflet.layerGroup().addTo(this.map);
+    this.circleLayer = this.leaflet.layerGroup().addTo(this.map);
     const prefix = this.map.attributionControl?.options.prefix;
     this.defaultPrefix = typeof prefix === 'string' ? prefix : false;
     this.updateAttribution(this.selectedBase()?.googleType !== undefined, this.googleAttribution());
     this.render(this.route(), this.pins(), this.selectedKey(), this.activeSources(), this.places());
     this.renderOverlays(this.overlays());
+    this.renderCircles(this.circles()); // after render(): whether it fits depends on the route and pins
     if (this.center()) this.fit();
     this.settleSnap(container);
     // the container may still be animating or change with the layout (A/B): keep Leaflet's size in sync
@@ -519,6 +539,24 @@ export class RouteMap {
     for (const text of this.overlayAttributions) control.addAttribution(text);
   }
 
+  /** The circles; the view follows them only when nothing else sets it and their places changed. */
+  private renderCircles(circles: RouteCircle[]): void {
+    const Lf = this.leaflet;
+    if (!Lf || !this.map || !this.circleLayer) return;
+    this.circleLayer.clearLayers();
+    for (const c of circleDrawOrder(circles)) {
+      Lf.circleMarker([c.lat, c.lng], { radius: c.radius, weight: 2, fillOpacity: 0.45, className: 'okr-route-circle' })
+        .bindPopup(`<strong>${escapeHtml(c.label)}</strong>${c.detail ? `<br>${escapeHtml(c.detail)}` : ''}`)
+        .addTo(this.circleLayer);
+    }
+    const circlesKey = circleFitKey(circles);
+    if (circlesKey === this.lastCirclesKey) return;
+    this.lastCirclesKey = circlesKey;
+    this.lastCirclePoints = circles.map((c) => [c.lat, c.lng]);
+    // untracked: the effect above redraws for the circles only
+    untracked(() => { if (!this.center() && this.lastPoints.length === 0) this.fit(); });
+  }
+
   /**
    * The land of the bundled world outline in its own pane beneath the tiles, on the map's sea-coloured background: the
    * map is never empty — before the first tile arrives, offline without downloads, and at every zoom.
@@ -709,6 +747,9 @@ export class RouteMap {
     }
     if (points.length > 1) this.map.fitBounds(Lf.latLngBounds(points), { padding: FIT_PADDING });
     else if (points.length === 1) this.map.setView(points[0], SINGLE_POINT_ZOOM);
+    else if (this.lastCirclePoints.length > 0) {
+      this.map.fitBounds(Lf.latLngBounds(this.lastCirclePoints), { padding: FIT_PADDING, maxZoom: CIRCLE_FIT_MAX_ZOOM });
+    }
     else this.map.setView([-60, -62], 3); // nothing yet: the route area (spec §9.4)
   }
 }
