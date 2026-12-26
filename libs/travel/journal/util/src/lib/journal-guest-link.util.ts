@@ -61,11 +61,27 @@ export function guestPagePaths(value: unknown): string[] {
 /** What the links of a page are compared with. `guestPath` = '/g/<journal>/<code>', `pageKeys` = the pages the guest may open. */
 export interface GuestLinkContext { guestPath: string; pageKeys: string[]; appOrigins: string[] }
 
-/** `host[:port]` of an http(s) address, so that http and https of the app are the same app. */
-const hostOf = (address: string): string | undefined => {
-  const origin = originOf(address);
-  return origin && new URL(origin).host;
-};
+/** By value: a new object with the same content leaves a drawn page as it is. */
+export function sameGuestLinks(a: GuestLinkContext, b: GuestLinkContext): boolean {
+  return JSON.stringify([a.guestPath, a.pageKeys, a.appOrigins]) === JSON.stringify([b.guestPath, b.pageKeys, b.appOrigins]);
+}
+
+/** The host name without the dot that a full DNS name may end with. */
+const hostNameOf = (url: URL): string => url.hostname.replace(/\.+$/, '');
+
+/**
+ * Whether an address, given by its origin, is one of the app's own. For an own https origin the host name decides, with any
+ * scheme and port; an own http origin is a development server: several of them share `localhost`, so its port counts.
+ */
+function isOwnOrigin(origin: string, appOrigins: string[]): boolean {
+  const url = new URL(origin);
+  return appOrigins.some((o) => {
+    const own = originOf(o);
+    if (!own) return false;
+    const app = new URL(own);
+    return hostNameOf(url) === hostNameOf(app) && (app.protocol === 'https:' || url.port === app.port);
+  });
+}
 
 /**
  * The address a link gets for a guest; undefined = only its text remains. Into the app lead a listed page and the journal
@@ -79,9 +95,9 @@ export function guestLinkTarget(href: string, ctx: GuestLinkContext): string | u
   if (/^(mailto|tel):/i.test(address)) return address;
   let path = address;
   if (!path.startsWith('/')) {
-    const host = hostOf(address);
-    if (!host) return undefined;
-    if (!ctx.appOrigins.some((o) => hostOf(o) === host)) return address;
+    const origin = originOf(address);
+    if (!origin) return undefined;
+    if (!isOwnOrigin(origin, ctx.appOrigins)) return address;
     path = address.replace(/^https?:\/\/[^/?#]+/i, '');
   }
   const pageLink = (key: string) => `${ctx.guestPath}?page=${encodeURIComponent(key)}`;
@@ -168,6 +184,21 @@ function guestFacts(facts: unknown, ctx: GuestLinkContext): unknown {
 /** Applies both to a section: html in every language, buttons, `actionUrl` of images, facts of a hero. The section stays unchanged. */
 export function guestSectionLinks<T extends object>(section: T, ctx: GuestLinkContext): T {
   return guestLinksIn(section, ctx) as T;
+}
+
+// ---------------------------------------------------------------- the way back from a page
+
+/**
+ * How many steps back in the browser's history the overview lies once the guest view has moved from one address to another;
+ * undefined = unknown (a page called directly, a move from elsewhere) or not needed (the overview). `fromDepth` = the same
+ * for the address before. Addresses as the router writes them.
+ */
+export function guestPageDepth(from: string, fromDepth: number | undefined, to: string): number | undefined {
+  const [fromPath, fromQuery] = from.split('?');
+  const [toPath, toQuery] = to.split('?');
+  if (fromPath !== toPath || !toPath.startsWith('/g/') || !new URLSearchParams(toQuery).get('page')) return undefined;
+  if (!new URLSearchParams(fromQuery).get('page')) return 1;
+  return fromDepth === undefined ? undefined : fromDepth + 1;
 }
 
 // ---------------------------------------------------------------- why a page did not open

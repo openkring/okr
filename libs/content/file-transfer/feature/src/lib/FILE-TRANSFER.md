@@ -109,7 +109,7 @@ Gate walked 2026-10-22, full outcome in spec §7.1.
   tenant. The direct `/public/file-transfer/<token>` URL goes out in the notification only, and
   only to outside addresses: a member's mail links the private page
   `/private/file-transfer/<transferKey>` (signed in, no password). The client Sentry setup
-  replaces the token in page and API paths with `[token]` (`redactFileTransferTokens`).
+  replaces the token in page and API paths with `[token]` (`redactLinkTokens`).
 - **No IPs:** the rate limit keys its counters by a hash of the IP; events carry keys only.
 - **Retention:** files go at expiry or end; the log is permanent. Outside addresses stay in it.
 - **Erasure:** `SUBJECT_DATA_MAP` rows (`apps/functions/src/privacy/subject-data-map.ts`). The

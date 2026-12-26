@@ -6,7 +6,7 @@ import { I18nService } from '@okr/shared-i18n';
 import {
   ALBUM_SECTION_SHAPE, AlbumSection, ARTICLE_SECTION_SHAPE, ArticleSection, HERO_SECTION_SHAPE, HeroSection, ImageConfig, MAP_SECTION_SHAPE, MapConfig, SectionModel,
 } from '@okr/shared-models';
-import { RouteBaseLayer, RouteMap } from '@okr/shared-ui';
+import { IMAGE_LINK_HANDLER, ImageLinkHandler, RouteBaseLayer, RouteMap } from '@okr/shared-ui';
 import { GuestPageSection, GuestPageView } from '@okr/travel-journal-data-access';
 import { guestBaseLayerId, guestBaseLayers, GuestLinkContext, guestSectionLinks, JOURNAL_I18N_KEYS, JournalI18n } from '@okr/travel-journal-util';
 
@@ -26,6 +26,16 @@ function sectionModel(section: GuestPageSection): SectionModel {
   } as unknown as SectionModel;
 }
 
+/** An image leads into the guest view (after `guestSectionLinks` every `/…` does) in this tab, elsewhere as `okr-img` does it. */
+function guestImageLinks(): ImageLinkHandler {
+  const router = inject(Router);
+  return (url) => {
+    if (!url.startsWith('/')) return false;
+    void router.navigateByUrl(url);
+    return true;
+  };
+}
+
 interface GuestMap { center: [number, number]; zoom: number; baseLayers: RouteBaseLayer[]; selectedBaseId: string }
 
 /**
@@ -36,6 +46,7 @@ interface GuestMap { center: [number, number]; zoom: number; baseLayers: RouteBa
 @Component({
   selector: 'okr-journal-guest-content',
   imports: [HeroSectionComponent, ArticleSectionComponent, AlbumSectionComponent, RouteMap],
+  providers: [{ provide: IMAGE_LINK_HANDLER, useFactory: guestImageLinks }],
   host: { '(click)': 'followLink($event)' },
   styles: [`
     :host { display: block; max-width: 760px; margin: 0 auto; padding: 0 16px; }

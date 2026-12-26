@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GUEST_PAGES_MAX, GuestLinkContext, guestLinkRefused, guestLinkTarget, guestPageError, guestPageKey, guestPagePath, guestPagePaths, guestSectionLinks, rewriteGuestHtml,
+  GUEST_PAGES_MAX, GuestLinkContext, guestLinkRefused, guestLinkTarget, guestPageDepth, guestPageError, guestPageKey, guestPagePath, guestPagePaths,
+  guestSectionLinks, rewriteGuestHtml, sameGuestLinks,
 } from './journal-guest-link.util';
 
 const ORIGINS = ['https://app.example.ch'];
@@ -111,13 +112,27 @@ describe('guestLinkTarget', () => {
     'https://user@app.example.ch/private/abc', 'https://www.example.org\\@app.example.ch',
   ])('gives nothing for %j', (href) => expect(target(href)).toBeUndefined());
 
-  it.each(['https://www.example.org', 'http://www.example.org/a?b=1#c', 'https://app.example.ch:8443/private/abc', 'mailto:a@example.org', 'tel:+41441234567'])(
+  it.each(['https://www.example.org', 'http://www.example.org/a?b=1#c', 'https://app.example.ch.other.ch/private/abc', 'mailto:a@example.org', 'tel:+41441234567'])(
     'keeps the external address %j', (href) => expect(target(href)).toBe(href),
   );
 
   it.each(['javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'vbscript:x', 'ftp://example.org', 'file:///etc', 'https:example.org'])(
     'gives nothing for %j', (href) => expect(target(href)).toBeUndefined(),
   );
+
+  it.each(['https://app.example.ch.', 'http://app.example.ch:443', 'https://app.example.ch:8443', 'http://APP.example.ch.:80'])(
+    'takes %j for the app itself', (origin) => {
+      expect(target(`${origin}/person/p1`)).toBeUndefined();
+      expect(target(`${origin}${PAGE}`)).toBe(`${GUEST}?page=abc`);
+    },
+  );
+
+  it('compares the port of an own http address (development)', () => {
+    const local = { ...CTX, appOrigins: ['http://localhost:4200', ...ORIGINS] };
+    expect(guestLinkTarget(`http://localhost:4200${PAGE}`, local)).toBe(`${GUEST}?page=abc`);
+    expect(guestLinkTarget('http://localhost:4200/person/p1', local)).toBeUndefined();
+    expect(guestLinkTarget('http://localhost:8080/x', local)).toBe('http://localhost:8080/x');
+  });
 
   it('keeps an address it has already turned into a guest link', () => {
     expect(target(`${GUEST}?page=abc`)).toBe(`${GUEST}?page=abc`);
@@ -185,6 +200,18 @@ describe('guestSectionLinks', () => {
     ] } });
   });
 
+  it('gives the images of blocks, columns, galleries and albums a guest target or none', () => {
+    const image = (actionUrl: string) => ({ url: 'https://img.example.org/a.jpg', actionUrl });
+    const blocks = (page: string, dead: string, web: string) => [
+      { type: 'image', image: image(page), imageStyle: { action: 4 } }, { type: 'image', image: image(dead) },
+      { type: 'columns', columns: [{ size: 12, blocks: [{ type: 'image', image: image(dead) }, { type: 'images', images: [image(page), image(web)] }] }] },
+    ];
+    const WEB = 'https://www.example.org';
+    expect(guestSectionLinks({ properties: { blocks: blocks(PAGE, '/person/x', WEB) } }, CTX)).toEqual({ properties: { blocks: blocks(`${GUEST}?page=abc`, '', WEB) } });
+    expect(guestSectionLinks({ type: 'album', properties: { images: [image('/journal'), image('/person/x'), image('')] } }, CTX))
+      .toEqual({ type: 'album', properties: { images: [image(GUEST), image(''), image('')] } });
+  });
+
   it('removes the buttons of a hero and the button of an article that lead nowhere', () => {
     const section = { properties: { ctas: [{ label: 'a', url: '/person/x' }, { label: 'b', url: '/journal' }], cta: { label: 'c', url: 'news' } } };
     expect(guestSectionLinks(section, CTX)).toEqual({ properties: { ctas: [{ label: 'b', url: GUEST }] } });
@@ -221,5 +248,31 @@ describe('guestLinkRefused', () => {
     expect(guestLinkRefused({ code: 'functions/permission-denied', message: 'page' })).toBe(false);
     expect(guestLinkRefused({ code: 'functions/unavailable', message: 'page' })).toBe(false);
     expect(guestLinkRefused(undefined)).toBe(false);
+  });
+});
+
+describe('guestPageDepth', () => {
+  const page = (key: string) => `${GUEST}?page=${key}`;
+
+  it('counts the steps since the overview', () => {
+    expect(guestPageDepth(GUEST, undefined, page('a'))).toBe(1);
+    expect(guestPageDepth(`${GUEST}?mute=1`, undefined, page('a'))).toBe(1);
+    expect(guestPageDepth(page('a'), 1, page('b'))).toBe(2);
+  });
+  it('is unknown after a direct call of a page, from elsewhere and for the overview', () => {
+    expect(guestPageDepth(page('a'), undefined, page('b'))).toBeUndefined();
+    expect(guestPageDepth('/', undefined, page('a'))).toBeUndefined();
+    expect(guestPageDepth('/g/j2/CODE', undefined, page('a'))).toBeUndefined();
+    expect(guestPageDepth(page('a'), 1, GUEST)).toBeUndefined();
+    expect(guestPageDepth('/private/a', undefined, '/private/a?page=b')).toBeUndefined();
+  });
+});
+
+describe('sameGuestLinks', () => {
+  it('compares by value', () => {
+    expect(sameGuestLinks(CTX, structuredClone(CTX))).toBe(true);
+    expect(sameGuestLinks(CTX, { ...CTX, pageKeys: ['abc', 'def'] })).toBe(false);
+    expect(sameGuestLinks(CTX, { ...CTX, guestPath: '/g/j1/X' })).toBe(false);
+    expect(sameGuestLinks(CTX, { ...CTX, appOrigins: [] })).toBe(false);
   });
 });

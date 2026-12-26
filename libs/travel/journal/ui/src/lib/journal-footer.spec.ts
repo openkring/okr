@@ -48,6 +48,9 @@ describe('JournalFooter', () => {
     const styles = [...root.querySelectorAll('style')].map((s) => s.textContent).join('');
     expect(styles).toContain('all: initial');
     expect(styles).toContain('contain: paint');
+    // `all: initial` would bring back the phone's own text enlargement in landscape
+    expect(styles).toContain('-webkit-text-size-adjust: 100%');
+    expect(styles.indexOf('text-size-adjust')).toBeGreaterThan(styles.indexOf('all: initial'));
     expect(styles).not.toContain('display: none');
     outside.remove();
   });

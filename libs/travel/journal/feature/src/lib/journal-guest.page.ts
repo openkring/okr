@@ -15,7 +15,7 @@ import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, Journal
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS, sameGuestLinks,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
@@ -28,6 +28,7 @@ import {
 } from './journal-feedback';
 import { JOURNAL_ICONS } from './journal-icons';
 import { JournalGuestContent } from './journal-guest-content';
+import { JournalGuestHistory } from './journal-guest-history';
 import { JournalGuestNotice } from './journal-guest-notice';
 import { JournalGuestPages } from './journal-guest-pages';
 import { guestBrowserId, JournalGuestVisits } from './journal-guest-visits';
@@ -214,7 +215,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     <ion-header>
       <header class="site-header">
         @if (page() && view() && !error()) {
-          <button type="button" (click)="openPage()">{{ i18n.guest_back() }}</button>
+          <button type="button" (click)="history.toOverview(guestPath())">{{ i18n.guest_back() }}</button>
           <h1>{{ pageTitle() }}</h1>
         } @else if (selected(); as fp) {
           <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button>
@@ -475,17 +476,18 @@ export class JournalGuestPage {
   protected readonly pageTitle = computed(() => this.pageView()?.title ?? this.view()?.pages?.find((p) => p.key === this.page())?.title ?? '');
   protected readonly pageLinks = computed<GuestLinkContext>(() => ({
     guestPath: this.guestPath(), pageKeys: (this.view()?.pages ?? []).map((p) => p.key), appOrigins: this.appStore.appLinkOrigins(),
-  }));
-  private readonly guestPath = computed(() => `/g/${encodeURIComponent(this.journalKey())}/${encodeURIComponent(this.code())}`);
+  }), { equal: sameGuestLinks }); // by value: a reload of the view must not draw the open page again
+  protected readonly history = new JournalGuestHistory();
+  /** Counts the pages asked for: only the answer to the last request counts. */
+  private pageRequest = 0;
+  protected readonly guestPath = computed(() => `/g/${encodeURIComponent(this.journalKey())}/${encodeURIComponent(this.code())}`);
   private readonly ready = computed(() => !!this.view());
 
-  /** Opens a listed page; without a key back to the overview. */
-  protected openPage(pageKey?: string): void {
-    if (pageKey) { // as in `open`: a page opened during the flight ends it
-      this.flyover()?.interrupt();
-      this.flown.set(true);
-    }
-    void this.router.navigateByUrl(pageKey ? `${this.guestPath()}?page=${encodeURIComponent(pageKey)}` : this.guestPath());
+  /** Opens a listed page. */
+  protected openPage(pageKey: string): void {
+    this.flyover()?.interrupt(); // as in `open`: a page opened during the flight ends it
+    this.flown.set(true);
+    void this.router.navigateByUrl(`${this.guestPath()}?page=${encodeURIComponent(pageKey)}`);
   }
 
   /** The page of the address, once the journal is there. A page is not a footprint: an open one closes, no visit is reported. */
@@ -495,6 +497,7 @@ export class JournalGuestPage {
       if (!this.ready()) return;
       untracked(() => {
         this.pageView.set(undefined);
+        this.pageRequest++;
         if (pageKey) {
           this.selectedKey.set(undefined);
           void this.loadPage(pageKey);
@@ -505,7 +508,8 @@ export class JournalGuestPage {
 
   private async loadPage(pageKey: string): Promise<void> {
     const [journalKey, code] = [this.journalKey(), this.code()];
-    const isOpen = () => this.page() === pageKey && this.journalKey() === journalKey && this.code() === code;
+    const request = this.pageRequest;
+    const isOpen = () => this.pageRequest === request && this.journalKey() === journalKey && this.code() === code;
     try {
       const page = await this.guestService.page(journalKey, code, pageKey);
       if (!isOpen()) return;

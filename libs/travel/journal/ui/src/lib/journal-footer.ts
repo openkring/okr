@@ -3,7 +3,8 @@ import { Component, effect, ElementRef, inject, input } from '@angular/core';
 /** Nothing of the page reaches in, and nothing of the footer reaches out: its own inline styles may try to. */
 const STYLES = `
   :host { all: initial; display: block; max-width: 100%; margin: 24px 0; overflow: hidden; contain: paint;
-    color: var(--site-ink, #000); font-family: var(--site-font, sans-serif); }
+    color: var(--site-ink, #000); font-family: var(--site-font, sans-serif);
+    -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   div { max-width: 100%; overflow-wrap: anywhere; }
   img, table { max-width: 100% !important; }
   img { height: auto; }

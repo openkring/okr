@@ -20,30 +20,52 @@ export interface SentryConfig {
 /**
  * A quick file-transfer personal link carries its bearer token in the path — the app page, short
  * `/t/<token>` or long `/public/file-transfer/<token>`, and the public API
- * `/public/api/v1/file-transfer/<token>[/file|/view]` (spec 1.115). Replaces the token segment with
- * `[token]` wherever it appears in a string. `/t/` is matched only as a path's FIRST segment (after a
+ * `/public/api/v1/file-transfer/<token>[/file|/view]` (spec 1.115). `/t/` is matched only as a path's FIRST segment (after a
  * host, the string start, whitespace or a quote), so `/s/t/…` or `/assets/t/…` are left alone.
  */
 const FILE_TRANSFER_TOKEN_RE = /(\/public\/(?:api\/v1\/)?file-transfer\/|(?:^|[\s"'(]|\/\/[^/\s"'<>?#]+)\/t\/)[^/?#\s"'<>)]+/g;
 
-export function redactFileTransferTokens<T extends string | undefined>(text: T): T {
-  return (typeof text === 'string' ? text.replace(FILE_TRANSFER_TOKEN_RE, '$1[token]') : text) as T;
+/**
+ * The personal link of a journal guest, `/g/<journal>/<code>` (spec 1.243): the code is the guest's only credential. Like
+ * `/t/` only as a path's first segment, but also after a `=` (an address in a query) and without its first slash after a
+ * quote (the router's «Cannot match any routes. URL Segment: 'g/…'»). Journal and query stay.
+ */
+const GUEST_CODE_RE = /((?:(?:^|[\s"'(=]|\/\/[^/\s"'<>?#]+)\/|["'])g\/[^/?#\s"'<>)]+\/)[^/?#\s"'<>)]+/g;
+
+/** Replaces the secret of a personal link (file transfer, journal guest) with `[token]` wherever it appears in a string. */
+export function redactLinkTokens<T extends string | undefined>(text: T): T {
+  return (typeof text === 'string' ? text.replace(FILE_TRANSFER_TOKEN_RE, '$1[token]').replace(GUEST_CODE_RE, '$1[token]') : text) as T;
+}
+
+/** How deep `redactDeep` follows: Sentry has cut an event's data to three levels before `beforeSend`. */
+const REDACT_DEPTH = 6;
+
+/** A copy of an event's free-form data with every string redacted. Only for data Sentry has normalised (no cycles). */
+function redactDeep<T>(value: T, depth = REDACT_DEPTH): T {
+  if (typeof value === 'string') return redactLinkTokens(value) as T;
+  if (typeof value !== 'object' || value === null || depth === 0) return value;
+  if (Array.isArray(value)) return value.map((item) => redactDeep(item, depth - 1)) as T;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactDeep(item, depth - 1)])) as T;
 }
 
 /** Sentry's transaction event type (not re-exported by @sentry/angular). */
 type TransactionEvent = Parameters<NonNullable<BrowserOptions['beforeSendTransaction']>>[0];
 
 /**
- * Scrubs a breadcrumb's message and the URL-bearing data fields (navigation from/to, fetch/xhr url).
+ * Scrubs a breadcrumb's message and the URL-bearing data fields (navigation from/to, fetch/xhr url, the texts of a
+ * console call; objects in one are scrubbed in `beforeSend`, once Sentry has normalised them).
  * A fetch/xhr url also loses its query string and fragment: a request such as the geocoder's
  * `?address=<street, zip, city>` would otherwise carry a home address into Sentry (spec 1.162).
  */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
-  breadcrumb.message = redactFileTransferTokens(breadcrumb.message);
+  breadcrumb.message = redactLinkTokens(breadcrumb.message);
   const data = breadcrumb.data;
   if (data) {
     for (const key of ['url', 'from', 'to']) {
-      if (typeof data[key] === 'string') data[key] = redactFileTransferTokens(data[key] as string);
+      if (typeof data[key] === 'string') data[key] = redactLinkTokens(data[key] as string);
+    }
+    if (Array.isArray(data['arguments'])) {
+      data['arguments'] = data['arguments'].map((arg: unknown) => (typeof arg === 'string' ? redactLinkTokens(arg) : arg));
     }
     if ((breadcrumb.category === 'xhr' || breadcrumb.category === 'fetch') && typeof data['url'] === 'string') {
       data['url'] = stripUrlQuery(data['url'] as string);
@@ -52,13 +74,26 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
   return breadcrumb;
 }
 
-/** Token scrub of the parts of an event that carry the page or request URL. */
+/** Token scrub of the parts of an event that carry the page or request URL, the referrer and free-form data included. */
 function scrubEventUrls(event: ErrorEvent | TransactionEvent): void {
-  if (event.request?.url) event.request.url = redactFileTransferTokens(event.request.url);
-  if (event.transaction) event.transaction = redactFileTransferTokens(event.transaction);
-  if (event.message) event.message = redactFileTransferTokens(event.message);
-  event.exception?.values?.forEach((v) => { v.value = redactFileTransferTokens(v.value); });
-  event.breadcrumbs?.forEach(scrubBreadcrumb);
+  if (event.request?.url) event.request.url = redactLinkTokens(event.request.url);
+  if (event.request?.headers) event.request.headers = redactDeep(event.request.headers);
+  if (event.transaction) event.transaction = redactLinkTokens(event.transaction);
+  if (event.message) event.message = redactLinkTokens(event.message);
+  event.exception?.values?.forEach((v) => {
+    v.value = redactLinkTokens(v.value);
+    // a script inline in the page document has the page's address as its file
+    v.stacktrace?.frames?.forEach((f) => {
+      f.filename = redactLinkTokens(f.filename);
+      f.abs_path = redactLinkTokens(f.abs_path);
+    });
+  });
+  event.breadcrumbs?.forEach((b) => {
+    scrubBreadcrumb(b);
+    if (b.data) b.data = redactDeep(b.data);
+  });
+  if (event.extra) event.extra = redactDeep(event.extra);
+  if (event.contexts) event.contexts = redactDeep(event.contexts);
 }
 
 /** Span/trace data keys that hold nothing but a URL's query string or fragment. */
@@ -75,7 +110,7 @@ function scrubSpanData(data: Record<string, unknown> | undefined): void {
   for (const key of QUERY_DATA_KEYS) delete data[key];
   for (const [key, value] of Object.entries(data)) {
     if (typeof value !== 'string') continue;
-    const redacted = redactFileTransferTokens(value);
+    const redacted = redactLinkTokens(value);
     data[key] = URL_DATA_KEYS.includes(key) ? stripUrlQuery(redacted) : stripUrlQueriesInText(redacted);
   }
 }
@@ -85,7 +120,7 @@ function scrubSpanData(data: Record<string, unknown> | undefined): void {
  * URL, so nothing after the `?` survives whatever characters it holds; other spans get the text scrub.
  */
 function scrubSpanDescription(op: string | undefined, description: string | undefined): string | undefined {
-  const redacted = redactFileTransferTokens(description);
+  const redacted = redactLinkTokens(description);
   if (typeof redacted !== 'string') return redacted;
   const space = redacted.indexOf(' ');
   if (op?.startsWith('http') && space > 0) {
@@ -172,7 +207,7 @@ export function beforeSend(event: ErrorEvent, _hint: EventHint): ErrorEvent | nu
   describeObjectRejection(event);
   const failed = getRecentFailedRequests();
   if (failed.length > 0) {
-    event.extra = { ...event.extra, recentFailedRequests: failed.map((r) => redactFileTransferTokens(`${r.status} ${r.url}`)) };
+    event.extra = { ...event.extra, recentFailedRequests: failed.map((r) => redactLinkTokens(`${r.status} ${r.url}`)) };
   }
   scrubEventUrls(event);
 

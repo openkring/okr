@@ -9,6 +9,7 @@ import { appendImgixParams, buildImageCaption, getCaptionCss, getCaptionLuminanc
 import { downloadToBrowser } from '@okr/shared-util-angular';
 
 import { ImageBadge } from './image-badge';
+import { IMAGE_LINK_HANDLER } from './image-link';
 import { IMAGE_PRIORITY } from './image-priority';
 import { findImageIndex, showImageSlider, showZoomedImage } from './ui.util';
 
@@ -193,6 +194,7 @@ export class Img {
   private readonly toastController = inject(ToastController);
   protected readonly env = inject(ENV);
   private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
+  private readonly linkHandler = inject(IMAGE_LINK_HANDLER, { optional: true });
 
   // inputs
   public image = input.required<ImageConfig>();
@@ -412,8 +414,9 @@ export class Img {
         break;
       }
       case ImageActionType.FollowLink:
-        // the link is written by an editor: a javascript: one would run in the app
-        if (isSafeLinkTarget(this.actionUrl())) await Browser.open({ url: this.actionUrl() });
+        // without a target there is nothing to open; the link is written by an editor: a javascript: one would run in the app
+        if (!this.actionUrl().trim() || !isSafeLinkTarget(this.actionUrl())) break;
+        if (!this.linkHandler?.(this.actionUrl())) await Browser.open({ url: this.actionUrl() });
         break;
       case ImageActionType.Download:
         await downloadToBrowser(this.toastController, this.toAbsoluteUrl(this.url()));

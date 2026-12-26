@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ErrorEvent } from '@sentry/angular';
-import { beforeSend, beforeSendTransaction, buildSentryOptions, redactFileTransferTokens, scrubBreadcrumb, SentryConfig } from './sentry';
+import { beforeSend, beforeSendTransaction, buildSentryOptions, redactLinkTokens, scrubBreadcrumb, SentryConfig } from './sentry';
 import { clearRecentFailedRequests, installFailedRequestRecorder } from './failed-request-recorder';
 
 const cfg: SentryConfig = {
@@ -403,23 +403,23 @@ describe('file-transfer token scrubbing (spec 1.115)', () => {
   const TOKEN = 'AbC-123_xyzAbC-123_xyzAbC-123_xyzAbC-123_x';
 
   it('replaces the token in app page and public API paths', () => {
-    expect(redactFileTransferTokens(`https://app.seeclub.org/public/file-transfer/${TOKEN}`))
+    expect(redactLinkTokens(`https://app.seeclub.org/public/file-transfer/${TOKEN}`))
       .toBe('https://app.seeclub.org/public/file-transfer/[token]');
-    expect(redactFileTransferTokens(`POST https://europe-west6-x.cloudfunctions.net/publicApi/public/api/v1/file-transfer/${TOKEN}/view → 401`))
+    expect(redactLinkTokens(`POST https://europe-west6-x.cloudfunctions.net/publicApi/public/api/v1/file-transfer/${TOKEN}/view → 401`))
       .toBe('POST https://europe-west6-x.cloudfunctions.net/publicApi/public/api/v1/file-transfer/[token]/view → 401');
-    expect(redactFileTransferTokens(`/public/file-transfer/${TOKEN}?x=1#y`)).toBe('/public/file-transfer/[token]?x=1#y');
+    expect(redactLinkTokens(`/public/file-transfer/${TOKEN}?x=1#y`)).toBe('/public/file-transfer/[token]?x=1#y');
   });
 
   it('leaves other URLs and undefined alone', () => {
-    expect(redactFileTransferTokens('/private/file-transfer/T1')).toBe('/private/file-transfer/T1');
+    expect(redactLinkTokens('/private/file-transfer/T1')).toBe('/private/file-transfer/T1');
     // the short personal link /t/<token> — only as a path's first segment
-    expect(redactFileTransferTokens('https://app.seeclub.org/t/k7m2p9qrstuvwxyz')).toBe('https://app.seeclub.org/t/[token]');
-    expect(redactFileTransferTokens('http://localhost:4200/t/k7m2p9qrstuvwxyz?x=1')).toBe('http://localhost:4200/t/[token]?x=1');
-    expect(redactFileTransferTokens('/t/k7m2p9qrstuvwxyz')).toBe('/t/[token]');
-    expect(redactFileTransferTokens('navigate to /t/k7m2p9qrstuvwxyz')).toBe('navigate to /t/[token]');
-    expect(redactFileTransferTokens('https://app.seeclub.org/assets/t/icon.svg')).toBe('https://app.seeclub.org/assets/t/icon.svg');
-    expect(redactFileTransferTokens('/s/t/abc')).toBe('/s/t/abc');
-    expect(redactFileTransferTokens(undefined)).toBeUndefined();
+    expect(redactLinkTokens('https://app.seeclub.org/t/k7m2p9qrstuvwxyz')).toBe('https://app.seeclub.org/t/[token]');
+    expect(redactLinkTokens('http://localhost:4200/t/k7m2p9qrstuvwxyz?x=1')).toBe('http://localhost:4200/t/[token]?x=1');
+    expect(redactLinkTokens('/t/k7m2p9qrstuvwxyz')).toBe('/t/[token]');
+    expect(redactLinkTokens('navigate to /t/k7m2p9qrstuvwxyz')).toBe('navigate to /t/[token]');
+    expect(redactLinkTokens('https://app.seeclub.org/assets/t/icon.svg')).toBe('https://app.seeclub.org/assets/t/icon.svg');
+    expect(redactLinkTokens('/s/t/abc')).toBe('/s/t/abc');
+    expect(redactLinkTokens(undefined)).toBeUndefined();
   });
 
   it('scrubs breadcrumb message and navigation/fetch data', () => {
@@ -458,6 +458,68 @@ describe('file-transfer token scrubbing (spec 1.115)', () => {
     const o = buildSentryOptions(cfg, []);
     expect(o.beforeBreadcrumb).toBe(scrubBreadcrumb);
     expect(o.beforeSendTransaction).toBe(beforeSendTransaction);
+  });
+});
+
+describe('guest link code scrubbing (spec 1.243)', () => {
+  const CODE = 'Q7m2p9-qrstuv_wxyz23456789abcd';
+  const GUEST = `/g/journal-1/${CODE}`;
+
+  it('replaces the code of a guest link and keeps journal and query', () => {
+    expect(redactLinkTokens(GUEST)).toBe('/g/journal-1/[token]');
+    expect(redactLinkTokens(`${GUEST}?page=abc#top`)).toBe('/g/journal-1/[token]?page=abc#top');
+    expect(redactLinkTokens(`https://app.example.ch${GUEST}`)).toBe('https://app.example.ch/g/journal-1/[token]');
+    expect(redactLinkTokens(`http://localhost:4200${GUEST}?page=abc`)).toBe('http://localhost:4200/g/journal-1/[token]?page=abc');
+    expect(redactLinkTokens(`capacitor://localhost${GUEST}/x`)).toBe('capacitor://localhost/g/journal-1/[token]/x');
+  });
+
+  it('replaces it inside a text, also in the message of the router', () => {
+    expect(redactLinkTokens(`from ${GUEST} to ${GUEST}?page=b.`)).not.toContain(CODE);
+    expect(redactLinkTokens(`NG04002: Cannot match any routes. URL Segment: 'g/journal-1/${CODE}/x'`)).not.toContain(CODE);
+    expect(redactLinkTokens(`/auth/login?returnUrl=${GUEST}`)).not.toContain(CODE);
+  });
+
+  it('leaves other addresses alone', () => {
+    for (const url of ['/private/g/a/b', 'https://tiles.example.org/default/g/3/2/1.jpg', '/g/journal-1', '/group/a/b', '/journal/g']) {
+      expect(redactLinkTokens(url)).toBe(url);
+    }
+  });
+
+  it('scrubs navigation and console breadcrumbs', () => {
+    const navigation = scrubBreadcrumb({ category: 'navigation', data: { from: GUEST, to: `${GUEST}?page=abc` } });
+    expect(navigation.data).toEqual({ from: '/g/journal-1/[token]', to: '/g/journal-1/[token]?page=abc' });
+    const log = scrubBreadcrumb({ category: 'console', message: `x ${GUEST}`, data: { logger: 'console', arguments: ['x', GUEST, 7] } });
+    expect(log.data?.['arguments']).toEqual(['x', '/g/journal-1/[token]', 7]);
+    expect(JSON.stringify(log)).not.toContain(CODE);
+  });
+
+  it('beforeSend scrubs every part of an error that can carry the address', () => {
+    vi.stubGlobal('location', new URL('https://app.example.ch/'));
+    const url = `https://app.example.ch${GUEST}?page=abc`;
+    const event = {
+      environment: 'production', message: `at ${url}`, transaction: GUEST,
+      request: { url, headers: { Referer: url, 'User-Agent': 'x' } },
+      exception: { values: [{ value: `failed on ${url}`, stacktrace: { frames: [{ filename: url, abs_path: url, function: 'f' }] } }] },
+      breadcrumbs: [{ category: 'navigation', data: { from: GUEST, to: `${GUEST}?page=abc` } }, { category: 'console', data: { arguments: [{ url }] } }],
+      extra: { response: { url }, count: 2 },
+      contexts: { trace: { data: { 'url.full': url } } },
+    } as unknown as ErrorEvent;
+    const out = beforeSend(event, {});
+    vi.unstubAllGlobals();
+    expect(JSON.stringify(out)).not.toContain(CODE);
+    expect(out?.request?.url).toBe('https://app.example.ch/g/journal-1/[token]?page=abc');
+    expect(out?.request?.headers?.['User-Agent']).toBe('x');
+    expect(out?.extra?.['count']).toBe(2);
+  });
+
+  it('beforeSendTransaction scrubs the name, the referrer and the spans', () => {
+    const url = `https://app.example.ch${GUEST}?page=abc`;
+    const event = {
+      type: 'transaction', transaction: GUEST, request: { url, headers: { Referer: url } },
+      contexts: { trace: { data: { 'url.full': url } } },
+      spans: [{ op: 'navigation', description: GUEST, data: { url, from: GUEST } }],
+    } as unknown as Parameters<typeof beforeSendTransaction>[0];
+    expect(JSON.stringify(beforeSendTransaction(event))).not.toContain(CODE);
   });
 });
 
