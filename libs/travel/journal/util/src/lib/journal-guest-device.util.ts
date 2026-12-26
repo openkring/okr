@@ -19,6 +19,11 @@ export function asGuestBrowser(value: unknown): GuestBrowser {
   return GUEST_BROWSERS.find((browser) => browser === value) ?? 'other';
 }
 
+/** The shape `journalGuest` accepts as `deviceId`; a damaged stored value must be replaced, or no visit is recorded. */
+export function isGuestBrowserId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+}
+
 /** Activity up to 30 minutes after the last one still belongs to the same visit. */
 export function isSameVisit(lastAt: string, now: string): boolean {
   return Date.parse(now) - Date.parse(lastAt) <= VISIT_GAP_MS;

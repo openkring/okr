@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asGuestBrowser, asGuestOs, guestDeviceOf, isSameVisit, VISIT_GAP_MS } from './journal-guest-device.util';
+import { asGuestBrowser, asGuestOs, guestDeviceOf, isGuestBrowserId, isSameVisit, VISIT_GAP_MS } from './journal-guest-device.util';
 
 const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const IPHONE_CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1';
@@ -61,5 +61,17 @@ describe('isSameVisit', () => {
     expect(VISIT_GAP_MS).toBe(30 * 60 * 1000);
     expect(isSameVisit(last, '2026-12-26T10:30:00.000Z')).toBe(true);
     expect(isSameVisit(last, '2026-12-26T10:30:01.000Z')).toBe(false);
+  });
+});
+
+describe('isGuestBrowserId', () => {
+  it('accepts a UUID', () => {
+    expect(isGuestBrowserId('3f2504e0-4f89-41d3-9a0c-0305e82c3301')).toBe(true);
+  });
+
+  it('refuses anything else a browser storage may hold', () => {
+    for (const value of [null, undefined, '', 'guest', '3f2504e0-4f89-41d3-9a0c', ' 3f2504e0-4f89-41d3-9a0c-0305e82c3301']) {
+      expect(isGuestBrowserId(value)).toBe(false);
+    }
   });
 });

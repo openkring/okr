@@ -7,7 +7,7 @@ import { activeFirebaseApp } from '@okr/shared-config';
 /**
  * The guest callables of the travel journal (spec 1.113 §7, plan 7): `manageJournalGuest` for the authors
  * (links: list, create, expiry, revoke; notices; people, hasEmail; invite, release) and `journalGuest` for the guest page, where the link code is the
- * only credential (view, comment, deleteComment, react, unreact, settings, mute, unmute; like/unlike for old pages only).
+ * only credential (view, comment, deleteComment, react, unreact, settings, mute, unmute, visit, open; like/unlike for old pages only).
  */
 export interface GuestLinkView { personKey: string; url: string; expiresAt: string; revokedAt: string; mutedAt: string }
 
@@ -183,6 +183,14 @@ export class JournalGuestService {
   public act(journalKey: string, code: string, action: 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute',
     extra: { footprintKey?: string; parentKey?: string; emoji?: string; commentKey?: string; text?: string; channel?: GuestChannel } = {}): Promise<void> {
     return this.call<unknown>('journalGuest', { journalKey, code, action, ...extra }).then(() => undefined);
+  }
+
+  /** Tells the server that the guest opened the page (`visit`) or a footprint (`open`). */
+  public report(journalKey: string, code: string, action: 'visit' | 'open',
+    device: { deviceId: string; os: string; browser: string }, footprintKey?: string): Promise<void> {
+    const { deviceId, os, browser } = device;
+    const footprint = footprintKey === undefined ? {} : { footprintKey };
+    return this.call<unknown>('journalGuest', { journalKey, code, action, deviceId, os, browser, ...footprint }).then(() => undefined);
   }
 }
 

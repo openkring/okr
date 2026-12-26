@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { ActionSheetController, IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
@@ -15,7 +15,7 @@ import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, openJou
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestSectionItems, JOURNAL_I18N_KEYS,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, guestSectionItems, JOURNAL_I18N_KEYS,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
@@ -27,6 +27,8 @@ import {
   sectionImages, toggledReaction,
 } from './journal-feedback';
 import { JOURNAL_ICONS } from './journal-icons';
+import { JournalGuestNotice } from './journal-guest-notice';
+import { guestBrowserId, JournalGuestVisits } from './journal-guest-visits';
 import { openJournalMap3d } from './journal-map3d-open';
 import { GoogleTemplates, JournalGoogleSessions } from './journal-google-sessions';
 import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectionTrack } from './journal-section';
@@ -84,7 +86,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
-  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalSection, JournalFlyover, SvgIconPipe],
+  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalGuestNotice, JournalSection, JournalFlyover, SvgIconPipe],
   styles: [`
     :host {
       --site-font: var(--okr-site-font, var(--ion-font-family));
@@ -243,7 +245,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
       } @else if (!view()) {
         <div class="center"><ion-spinner /><p>{{ i18n.guest_loading() }}</p></div>
       } @else if (selected(); as fp) {
-        <div class="story">
+        <div class="story" [style.padding-bottom.px]="noticeRoom()">
           @if (!hasHero()) {
             <div class="facts">{{ facts(fp) }}</div>
           }
@@ -326,7 +328,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         }
       }
       <ng-template #footprintList>
-          <div class="wrap">
+          <div class="wrap" [style.padding-bottom.px]="noticeRoom()">
             @if (stats(); as stats) {
               <div class="stats">
                 <div class="stat"><b>{{ stats.days }}</b><span>{{ i18n.stats_days() }}</span></div>
@@ -378,8 +380,13 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
               <p class="center">{{ i18n.guest_empty() }}</p>
             }
             @if (nextPlanned(); as next) { <p class="next">{{ next }}</p> }
+            <p class="hello">{{ i18n.guest_visit_notice() }}</p>
           </div>
       </ng-template>
+      @if (visits.noticeOpen() && view() && !error() && i18n.guest_visit_notice()) {
+        <okr-journal-guest-notice slot="fixed" [text]="i18n.guest_visit_notice()" [closeLabel]="i18n.guest_visit_notice_ok()"
+          [overMap]="!selected() && !!timeline() && shownLayout() !== 'top'" (closed)="visits.closeNotice()" />
+      }
     </ion-content>
   `,
 })
@@ -393,6 +400,7 @@ export class JournalGuestPage {
   private readonly googleTiles = inject(GoogleTiles);
   private readonly i18nService = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly googleKey = inject(ENV).services.gmapKey;
   private readonly flyover = viewChild(JournalFlyover);
   private readonly content = viewChild(IonContent);
@@ -404,6 +412,13 @@ export class JournalGuestPage {
 
   public readonly journalKey = input.required<string>();
   public readonly code = input.required<string>();
+
+  protected readonly visits = new JournalGuestVisits((action, footprintKey) => this.report(action, footprintKey), guestStorage());
+  /** Room to scroll the end of the page out from under the notice; a binding, the styles are at the build's size limit. */
+  protected readonly noticeRoom = computed(() => (this.visits.noticeOpen() ? 260 : null));
+  private device?: { deviceId: string; os: string; browser: string };
+  /** The first visit is reported; footprints are reported from then on. */
+  private readonly visitReported = signal(false);
 
   // the base-layer switch: online options only (no downloads), the choice lasts while the page is open
   private readonly google = signal<GoogleTemplates>({});
@@ -650,7 +665,30 @@ export class JournalGuestPage {
       const code = this.code();
       untracked(() => void this.start(journalKey, code));
     });
+    this.reportVisits();
     this.watchGoogle();
+  }
+
+  /** The first visit once the journal and the text of the notice are on screen, then every opened footprint. */
+  private reportVisits(): void {
+    const first = effect(() => {
+      if (!this.view() || !this.i18n.guest_visit_notice()) return;
+      first.destroy();
+      afterNextRender(() => {
+        this.visits.visit();
+        this.visitReported.set(true);
+      }, { injector: this.injector });
+    });
+    effect(() => {
+      const footprintKey = this.selectedKey();
+      if (footprintKey && this.visitReported()) untracked(() => this.visits.open(footprintKey));
+    });
+  }
+
+  // async, so that a browser without `crypto.randomUUID` ends in a dropped report and not in an error of the page
+  private async report(action: 'visit' | 'open', footprintKey?: string): Promise<void> {
+    this.device ??= { deviceId: guestBrowserId(guestStorage()), ...guestDeviceOf(navigator.userAgent, navigator.maxTouchPoints) };
+    await this.guestService.report(this.journalKey(), this.code(), action, this.device, footprintKey);
   }
 
   /** The first Google proof, then: dropped offline, proven again when the browser is back online or the page visible. */
@@ -659,7 +697,11 @@ export class JournalGuestPage {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     const online = (): void => this.googleSessions.refresh(true);
     const offline = (): void => this.googleSessions.drop();
-    const visible = (): void => { if (document.visibilityState === 'visible') this.googleSessions.refresh(true); };
+    const visible = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      this.googleSessions.refresh(true);
+      this.visits.visible();
+    };
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
     document.addEventListener('visibilitychange', visible);
@@ -904,6 +946,7 @@ export class JournalGuestPage {
     const mark = (on: boolean) => (on ? '✓ ' : '');
     const sheet = await this.actionSheetController.create({
       header: this.i18n.guest_settings_title(),
+      subHeader: this.i18n.guest_visit_notice(),
       buttons: [
         { text: mark(me.channel === 'email') + this.i18n.guest_channel_email(), handler: () => void this.act('settings', { channel: 'email' }) },
         me.muted

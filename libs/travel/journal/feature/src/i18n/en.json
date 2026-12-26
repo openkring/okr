@@ -285,7 +285,9 @@
     "view_list": "List",
     "view_cards": "Cards",
     "map_expand": "Show the whole map",
-    "map_close": "Close the map"
+    "map_close": "Close the map",
+    "visit_notice": "The authors can see when and from where you open this travel journal. IP addresses are deleted after 90 days.",
+    "visit_notice_ok": "Got it"
   },
   "notice": {
     "menu": "Notify guests",

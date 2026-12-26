@@ -285,7 +285,9 @@
     "view_list": "Liste",
     "view_cards": "Karten",
     "map_expand": "Ganze Karte zeigen",
-    "map_close": "Karte schliessen"
+    "map_close": "Karte schliessen",
+    "visit_notice": "Die Autoren sehen, wann und von wo du dieses Reisetagebuch öffnest. IP-Adressen werden nach 90 Tagen gelöscht.",
+    "visit_notice_ok": "Verstanden"
   },
   "notice": {
     "menu": "Gäste benachrichtigen",
