@@ -12,3 +12,4 @@ export * from './lib/sending.util';
 export * from './lib/mail-page.util';
 export * from './lib/mail-start.util';
 export * from './lib/template-fields.util';
+export * from './lib/template-answers.util';
