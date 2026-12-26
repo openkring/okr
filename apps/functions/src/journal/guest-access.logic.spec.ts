@@ -13,6 +13,9 @@ const BERN: JournalVisitPlace = { city: 'Bern', country: 'CH', latitude: 46.948,
 const GENF: JournalVisitPlace = { city: 'Genf', country: 'CH', latitude: 46.2044, longitude: 6.1432 };
 const BERLIN: JournalVisitPlace = { city: 'Berlin', country: 'DE', latitude: 52.52, longitude: 13.405 };
 
+/** What the database gives when it knows only the country: its centre, without a city. */
+const GERMANY: JournalVisitPlace = { city: '', country: 'DE', latitude: 51.1657, longitude: 10.4515 };
+
 const visit = (extra: Partial<JournalGuestVisit> = {}): JournalGuestVisit => ({
   personKey: 'anna', startedAt: at(0), lastAt: at(0), ip: '203.0.113.5', deviceId: 'd1', os: 'iOS', browser: 'Safari', footprintKeys: [], place: ZURICH, ...extra,
 });
@@ -116,8 +119,23 @@ describe('accessHint', () => {
     }
   });
 
+  it('ignores a place without a city, which is only the centre of a country', () => {
+    expect(accessHint([from(0, { place: BERLIN }), from(0, { deviceId: 'd2', os: 'Android', place: GERMANY })])).toBeUndefined();
+    const threeKindsAtHome = [
+      from(0, { place: BERLIN }),
+      from(2 * DAY, { deviceId: 'd2', os: 'Windows', browser: 'Edge', place: BERLIN }),
+      from(4 * DAY, { deviceId: 'd3', os: 'Android', browser: 'Chrome', place: GERMANY }),
+    ];
+    expect(accessHint(threeKindsAtHome)).toBeUndefined();
+  });
+
+  it('does not count the country of a place without a city', () => {
+    const austria = { city: '', country: 'AT', latitude: 47.33, longitude: 13.33 };
+    expect(accessHint([...threeKinds(BERLIN), from(5 * DAY, { place: austria })])?.countries).toBe(2);
+  });
+
   it('takes 0 / 0 as a place', () => {
-    const nullIsland = { city: '', country: '', latitude: 0, longitude: 0 };
+    const nullIsland = { city: 'Null Island', country: '', latitude: 0, longitude: 0 };
     expect(accessHint([from(0), from(0, { deviceId: 'd2', place: nullIsland })])?.reason).toBe('sameTime');
   });
 
@@ -184,6 +202,32 @@ describe('buildGuestAccess', () => {
     expect(Object.fromEntries(view.rows.map((r) => [r.person.key, r.state]))).toEqual(
       { live: 'live', future: 'live', past: 'expired', blocked: 'blocked', renewed: 'live', none: 'none' },
     );
+  });
+
+  it('takes the best state of several links', () => {
+    const past = { expiresAt: at(-1) };
+    const revoked = { revokedAt: at(-5) };
+    const view = build({
+      guests: ['a', 'b', 'c'].map((key) => person(key)),
+      links: [link('a', past), link('a'), link('b', revoked), link('b', past), link('c', revoked), link('c', past), link('c')],
+    });
+    expect(Object.fromEntries(view.rows.map((r) => [r.person.key, r.state]))).toEqual({ a: 'live', b: 'expired', c: 'live' });
+  });
+
+  it('gives a person off the guest list whose only link is expired a row', () => {
+    const view = build({ links: [link('ben', { expiresAt: at(-1) })], unlisted: new Map([['ben', person('ben', 'Ben')]]) });
+    expect(view.rows.map((r) => [r.person.name1, r.state])).toEqual([['Ben', 'expired']]);
+  });
+
+  it('sorts old documents without names or a title', () => {
+    const bare = (key: string) => ({ key, modelType: 'person' }) as unknown as AvatarInfo;
+    const view = build({
+      guests: [person('anna'), bare('x'), bare('y')],
+      stats: [stats('anna', { footprints: { a: 1, b: 1 } })],
+      footprints: [{ key: 'a', title: 'A' }, { key: 'b' } as unknown as { key: string; title: string }],
+    });
+    expect(view.rows.map((r) => r.person.key)).toEqual(['anna', 'x', 'y']);
+    expect(view.footprints.map((f) => [f.key, f.title])).toEqual([['b', ''], ['a', 'A']]);
   });
 
   it('takes first visit, last visit and number of visits from the totals', () => {
@@ -290,6 +334,22 @@ describe('buildGuestAccess', () => {
       { city: 'Berlin', country: 'DE', latitude: 52.52, longitude: 13.405, visits: 1, guests: 1 },
     ]);
     expect(view.unknownPlaceVisits).toBe(3);
+  });
+
+  it('names a place by its newest record that has a name', () => {
+    const here = (city: string, country: string): JournalVisitPlace => ({ city, country, latitude: 47, longitude: 8 });
+    const view = build({ visits: [from(0, { place: here('Alt', 'CH') }), from(200, { place: here('', '') }), from(100, { place: here('Neu', 'CH') })] });
+    expect(view.places).toEqual([{ city: 'Neu', country: 'CH', latitude: 47, longitude: 8, visits: 3, guests: 1 }]);
+  });
+
+  it('keeps a place without a city on the map and in the address list', () => {
+    const view = build({
+      guests: [person('anna')],
+      visits: [from(0, { place: BERLIN }), from(10, { deviceId: 'd2', ip: '203.0.113.9', place: GERMANY })],
+    });
+    expect(view.rows[0]).not.toHaveProperty('hint');
+    expect(view.places.map((p) => [p.city, p.country])).toEqual([['', 'DE'], ['Berlin', 'DE']]);
+    expect(view.rows[0].addresses.map((a) => [a.city, a.country])).toEqual([['', 'DE'], ['Berlin', 'DE']]);
   });
 
   it('ranks the footprints by the summed totals, without archived and missing ones and without authors', () => {

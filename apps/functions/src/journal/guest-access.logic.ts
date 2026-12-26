@@ -19,6 +19,12 @@ function pointOf(visit: JournalGuestVisit): Point | undefined {
   return Number.isFinite(latitude) && Number.isFinite(longitude) ? { lat: latitude as number, lng: longitude as number } : undefined;
 }
 
+/**
+ * The hint needs a city: of a country alone the database gives the centre, which can lie far from the city that another
+ * device of the same home shows.
+ */
+const cityPointOf = (visit: JournalGuestVisit): Point | undefined => (visit.place?.city ? pointOf(visit) : undefined);
+
 const pointKey = (p: Point): string => `${p.lat},${p.lng}`;
 const isFar = (a: Point, b: Point): boolean => distanceKm(a, b) >= FAR_KM;
 
@@ -32,7 +38,7 @@ function hasFarPlaces(points: Point[]): boolean {
 function isUsedAtTwoPlaces(visits: JournalGuestVisit[]): boolean {
   const placed = visits
     .flatMap((v) => {
-      const point = pointOf(v);
+      const point = cityPointOf(v);
       return point ? [{ deviceId: v.deviceId, start: Date.parse(v.startedAt), end: Date.parse(v.lastAt), point }] : [];
     })
     .sort((a, b) => a.start - b.start);
@@ -57,12 +63,12 @@ function kindCount(visits: JournalGuestVisit[]): number {
 
 /** Whether the link of one guest was probably passed on. `visits` are those of this guest that are still kept. */
 export function accessHint(visits: JournalGuestVisit[]): GuestAccessHint | undefined {
-  const points = visits.flatMap((v) => pointOf(v) ?? []);
+  const points = visits.flatMap((v) => cityPointOf(v) ?? []);
   if (!hasFarPlaces(points)) return undefined;
   const kinds = kindCount(visits);
   const reason = isUsedAtTwoPlaces(visits) ? 'sameTime' : kinds >= SPREAD_KINDS ? 'spread' : undefined;
   if (!reason) return undefined;
-  const countries = new Set(visits.flatMap((v) => v.place?.country || [])).size;
+  const countries = new Set(visits.flatMap((v) => (v.place?.city && v.place.country) || [])).size;
   return { reason, kinds, countries };
 }
 
@@ -97,6 +103,12 @@ function stateOf(links: JournalGuestLink[], now: string): GuestAccessState {
   return links.length > 0 ? 'blocked' : 'none';
 }
 
+/** The place of the first of these visits that has a name. */
+const namedPlaceOf = (visits: JournalGuestVisit[]): JournalGuestVisit['place'] => visits.find((v) => v.place?.city || v.place?.country)?.place;
+
+/** Of a name or a title, which old documents can lack. */
+const compareText = (a: string | undefined, b: string | undefined): number => (a ?? '').localeCompare(b ?? '');
+
 /** One line per IP address and kind of device, newest first, with the place last seen there. */
 function addressesOf(visits: JournalGuestVisit[]): GuestAccessAddress[] {
   const groups = groupBy(visits, (v) => JSON.stringify([v.ip, v.os, v.browser]));
@@ -104,31 +116,34 @@ function addressesOf(visits: JournalGuestVisit[]): GuestAccessAddress[] {
     .map((group) => {
       group.sort(newestFirst);
       const { ip, os, browser, lastAt } = group[0];
-      const place = group.find((v) => v.place?.city || v.place?.country)?.place;
+      const place = namedPlaceOf(group);
       return { ip, city: place?.city ?? '', country: place?.country ?? '', os, browser, visits: group.length, lastAt };
     })
     .sort(newestFirst);
 }
 
-/** One entry per pair of coordinates, the busiest first. */
+/** One entry per pair of coordinates, the busiest first, with the name last seen there. */
 function placesOf(visits: JournalGuestVisit[]): GuestAccessPlace[] {
   const placed = visits.flatMap((visit) => {
     const point = pointOf(visit);
     return point ? [{ visit, point }] : [];
   });
   return [...groupBy(placed, (p) => pointKey(p.point)).values()]
-    .map((group) => ({
-      city: group[0].visit.place?.city ?? '', country: group[0].visit.place?.country ?? '',
-      latitude: group[0].point.lat, longitude: group[0].point.lng,
-      visits: group.length, guests: new Set(group.map((p) => p.visit.personKey)).size,
-    }))
-    .sort((a, b) => b.visits - a.visits || a.city.localeCompare(b.city));
+    .map((group) => {
+      const place = namedPlaceOf(group.map((p) => p.visit).sort(newestFirst));
+      return {
+        city: place?.city ?? '', country: place?.country ?? '',
+        latitude: group[0].point.lat, longitude: group[0].point.lng,
+        visits: group.length, guests: new Set(group.map((p) => p.visit.personKey)).size,
+      };
+    })
+    .sort((a, b) => b.visits - a.visits || compareText(a.city, b.city));
 }
 
 /** The most read footprints, from the totals, which outlive the visit records. */
 function rankingOf(stats: JournalGuestStats[], footprints: AccessInput['footprints']): GuestAccessFootprint[] {
   const byKey = new Map<string, GuestAccessFootprint>(
-    footprints.filter((f) => !f.isArchived).map((f) => [f.key, { key: f.key, title: f.title, visits: 0, guests: 0 }]),
+    footprints.filter((f) => !f.isArchived).map((f) => [f.key, { key: f.key, title: f.title ?? '', visits: 0, guests: 0 }]),
   );
   for (const guest of stats) {
     for (const [key, visits] of Object.entries(guest.footprints ?? {})) {
@@ -140,7 +155,7 @@ function rankingOf(stats: JournalGuestStats[], footprints: AccessInput['footprin
   }
   return [...byKey.values()]
     .filter((f) => f.visits > 0)
-    .sort((a, b) => b.visits - a.visits || b.guests - a.guests || a.title.localeCompare(b.title))
+    .sort((a, b) => b.visits - a.visits || b.guests - a.guests || compareText(a.title, b.title))
     .slice(0, TOP_FOOTPRINTS);
 }
 
@@ -186,7 +201,7 @@ export function buildGuestAccess(input: AccessInput): GuestAccessView {
   });
   rows.sort((a, b) =>
     Number(!!b.hint) - Number(!!a.hint) || newestFirst(a, b) ||
-    a.person.name2.localeCompare(b.person.name2) || a.person.name1.localeCompare(b.person.name1));
+    compareText(a.person.name2, b.person.name2) || compareText(a.person.name1, b.person.name1));
 
   return {
     rows,
