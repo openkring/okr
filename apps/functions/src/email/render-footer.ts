@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeFooter } from '../pdf/sanitize';
 import { reportToSentry } from '../srv/sentry';
-import { FooterFault, hasTooManyPlaceholders, holdsReserved, isPlainProgram, isTooLong } from './footer-check.logic';
+import { FooterFault, hasOnlySimpleTags, hasTooManyPlaceholders, holdsReserved, isPlainProgram, isTooLong } from './footer-check.logic';
 import { keepsItsNesting, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
 import { compiled, firestoreTemplateReader, readOwned, Resolved, resolvedFrom, TemplateReader } from './template-reader';
 
@@ -30,9 +30,10 @@ function faultOf(error: unknown): FooterFaultError {
   return new FooterFaultError('render-failed', /^(?:Parse|Lexical) error on line \d+/.exec(error instanceof Error ? error.message : '')?.[0]);
 }
 
-/** Refuses a source before anything of it is compiled or run. The size comes first: parsing costs too. */
+/** Refuses a source before anything of it is compiled or run. Size and parentheses come first: parsing costs too. */
 async function checkSource(source: string): Promise<void> {
   if (isTooLong(source) || hasTooManyPlaceholders(source)) throw new FooterFaultError('too-long');
+  if (!hasOnlySimpleTags(source)) throw new FooterFaultError('not-plain');
   const { default: Handlebars } = await import('handlebars');
   let program: hbs.AST.Program;
   try {

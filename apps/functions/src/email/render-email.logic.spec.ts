@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { sanitizeFooter, sanitizeResetMail } from '../pdf/sanitize';
 import { asLayoutChoice, isUsableEmailTemplate, keepsItsNesting, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink } from './render-email.logic';
 
 describe('isUsableEmailTemplate', () => {
@@ -104,15 +105,33 @@ describe('placeResetLink', () => {
 describe('keepsItsNesting', () => {
   it.each([
     '', 'text', '<div><p>a<br />b</p><hr /><img src="https://a.ch/i.png" /></div>',
-    '<table><caption>c</caption><colgroup><col></col></colgroup><thead><tr><th>a</th></tr></thead><tbody><tr><td><table><tr><td>b</td></tr></table></td></tr></tbody></table>',
+    '<table><caption>c</caption><colgroup><col /><col width="50%" /></colgroup><thead><tr><th>a</th></tr></thead><tbody><tr><td><table><tr><td>b</td></tr></table></td></tr></tbody></table>',
     '<ul><li><ol><li>a</li></ol></li></ul><h1>a</h1><h2>b</h2>',
   ])('accepts %j', (html) => expect(keepsItsNesting(html)).toBe(true));
 
   it.each([
     '<td>a</td>', '<div><tr></tr></div>', '<table><td>a</td></table>', '<table><div>a</div></table>', '<table><tr><p>a</p></tr></table>',
-    '<table><table></table></table>', '<col></col>', '<li>a</li>', '<ul><li><div><li>a</li></div></li></ul>',
+    '<table><table></table></table>', '<col />', '<div><col /></div>', '<colgroup><col /></colgroup>', '<li>a</li>', '<ul><li><div><li>a</li></div></li></ul>',
     '<h1><b><h2>a</h2></b></h1>', '<div>', '</div>', '<b><i></b></i>',
   ])('refuses %j', (html) => expect(keepsItsNesting(html)).toBe(false));
+});
+
+describe('keepsItsNesting on every tag the sanitisers allow', () => {
+  // The elements html defines as void; a browser drops their end tag.
+  const VOID = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
+  const PARENT: Record<string, [string, string]> = { col: ['<table><colgroup>', '</colgroup></table>'] };
+
+  it.each([['the reset mail', sanitizeResetMail], ['a footer', sanitizeFooter]])('knows every void tag of %s', async (_name, sanitize) => {
+    const allowed: string[] = [];
+    for (const tag of VOID) {
+      const [before, after] = PARENT[tag] ?? ['', ''];
+      const html = await sanitize(`${before}<${tag}>${after}`);
+      if (!html.includes(`<${tag}`)) continue;
+      allowed.push(tag);
+      expect(keepsItsNesting(html)).toBe(true);
+    }
+    expect(allowed).toEqual(['br', 'col', 'hr', 'img']);
+  });
 });
 
 describe('layoutHasContent', () => {

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import Handlebars from 'handlebars';
 import { JSDOM } from 'jsdom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -154,6 +155,49 @@ describe('what a footer template may hold', () => {
     expect(Date.now() - before).toBeLessThan(1000);
   });
 
+  // About 99 KB of what the parser is slow on: it took up to a minute, and blocked the process meanwhile.
+  const DEEP = Math.floor((99 * 1024) / 4);
+  it.each([
+    ['parameters', '{{a ' + '(a '.repeat(DEEP) + ')'.repeat(DEEP) + '}}'],
+    ['parameters, never closed', '{{a ' + '(a '.repeat(DEEP) + '}}'],
+    ['a condition', '{{#if ' + '(a '.repeat(DEEP) + ')'.repeat(DEEP) + '}}x{{/if}}'],
+    ['a condition, never closed', '{{#if ' + '(a '.repeat(DEEP)],
+    ['named parameters', '{{a ' + 'b=(a '.repeat(DEEP * 0.6) + ')'.repeat(DEEP * 0.6) + '}}'],
+    ['named parameters, never closed', '{{a ' + 'b=(a '.repeat(DEEP * 0.6) + '}}'],
+    ['a tag behind a string', '{{a "}}" (a)}}'],
+    ['a tag behind a literal name', '{{[}}] (a)}}'],
+    ['a tag behind an escaped comment', '\\{{!-- {{a (a)}} --}}'],
+    ['a tag behind an escaped backslash', '\\\\{{a (a)}}'],
+    ['a tag behind a comment', '{{! -- }}{{a (a)}}{{!-- --}}'],
+    ['a triple tag', '{{{a (a)}}}'],
+    ['a raw block', '{{{{(a)}}}}x{{{{/a}}}}'],
+    ['a tag that starts in an escaped one', '\\{{{{a (a)}}'],
+  ])('never parses parentheses in %s', async (_name, source) => {
+    const nothing = Handlebars.parse('');
+    const parse = vi.spyOn(Handlebars, 'parse').mockReturnValue(nothing);
+    try {
+      expect(await outcome({ html: source })).toBe('not-plain');
+      vi.mocked(logger.error).mockClear();
+      expect(await outcome({ text: source })).toBe('not-plain');
+      expect(parse).toHaveBeenCalledTimes(1); // the empty html half of the second footer
+      expect(parse).toHaveBeenCalledWith('');
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it.each([
+    ['text', '{{app_name}} (Schweiz), +41 (0)44 123 45 67', 'Seeclub (Schweiz), +41 (0)44 123 45 67'],
+    ['a comment', 'a{{! (b) "c" }}{{!-- (d {{e}} --}}{{~!-- [ --~}} f', 'af'],
+    ['an escaped tag', '\\{{a (b)}} {{app_name}}', '{{a (b)}} Seeclub'],
+  ])('keeps parentheses in %s', async (_name, source, expected) => {
+    expect(await outcome({ html: source, text: source })).toEqual({ html: wrapped(expected), text: expected });
+  });
+
+  it.each(['{{app_name} (Schweiz)', '{{app_name <b title="x">(Schweiz)</b>', '{{!-- (Schweiz)'])('still names the line of a broken tag: %s', async (source) => {
+    expect(await outcome({ html: `a\n${source}` })).toMatch(/^(?:Parse|Lexical) error on line 2$/);
+  });
+
   it.each([
     ['source', 'a'.repeat(100 * 1024 + 1)],
     ['number of placeholders', '{{gone}}'.repeat(201)],
@@ -226,6 +270,7 @@ describe('the clipping wrapper', () => {
     .replaceAll('%%JOURNAL_EMAIL%%', 'trip@example.org').replaceAll('%%JOURNAL_MASCOT_URL%%', 'https://a.ch/m.png');
   it.each([
     ['the seeded footer', seeded],
+    ['a table with columns', '<table><colgroup><col width="50%"><col></colgroup><tbody><tr><td>a</td><td>b</td></tr></tbody></table>'],
     ['tables, lists and headings', '<h2>a</h2><ul><li>b<ul><li>c</li></ul></li></ul><table><tr><td><div><table><tr><td>d</td></tr></table></div></td></tr></table>'],
   ])('holds %s in a div and in a table cell, joined into a larger page', async (_name, html) => {
     const footer = await outcome({ html: html + OUT });

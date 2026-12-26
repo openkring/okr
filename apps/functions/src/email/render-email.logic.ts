@@ -89,7 +89,8 @@ const TABLE_PARENTS: Record<string, string[]> = {
   col: ['table', 'colgroup'], tr: ['table', 'thead', 'tbody', 'tfoot'], td: ['tr'], th: ['tr'],
 };
 const TABLE_ONLY = new Set(Object.values(TABLE_PARENTS).flat());
-const VOID_TAG = /^(?:br|hr|img)$/;
+// Every void tag the two sanitisers allow; they write no end tag for it.
+const VOID_TAG = /^(?:br|col|hr|img)$/;
 const HEADING = /^h[1-6]$/;
 
 /**

@@ -21,6 +21,42 @@ export function hasTooManyPlaceholders(source: string): boolean {
   return source.split('{{').length - 1 > MAX_PLACEHOLDERS;
 }
 
+/**
+ * Whether no tag of a source holds a parenthesis, a string or a literal name (`[a]`). The parser takes a minute
+ * for 100 KB of nested parentheses, so this runs before it. Strings and literal names are never plain either, and
+ * without them the first `}}` really is the end of a tag, so that none can hide in one. A raw
+ * block (`{{{{`) is refused at once.
+ *
+ * It follows the tokens of Handlebars: `\{{` is text and `\\{{` is not, and a comment runs to its own end. Where the
+ * parser stops with an error anyway (an unclosed comment, a stray character in a tag) it looks no further there, so
+ * that the author still reads the line of the error. One pass; only the end of a comment is searched again, at most
+ * once per `{{`, which `hasTooManyPlaceholders` limits.
+ */
+export function hasOnlySimpleTags(source: string): boolean {
+  for (let open = source.indexOf('{{'); open >= 0;) {
+    let at = open + 2;
+    if (source[open - 1] !== '\\' || source[open - 2] === '\\') {
+      if (source.startsWith('{{', at)) return false;
+      if (source[at] === '~') at++;
+      if (source[at] === '!') {
+        const end = source.startsWith('--', at + 1) ? /--~?\}\}/g : /\}\}/g;
+        end.lastIndex = at + 1;
+        if (!end.test(source)) return true;
+        at = end.lastIndex;
+      } else {
+        const stop = /[(["'{}<]/g;
+        stop.lastIndex = source[at] === '{' ? at + 1 : at;
+        const found = stop.exec(source);
+        if (!found) return true;
+        if (!'{}<'.includes(found[0])) return false;
+        at = found.index;
+      }
+    }
+    open = source.indexOf('{{', at);
+  }
+  return true;
+}
+
 /** A variable by its bare name: no path, no data (`@root`), no `this`, and no name of a helper. */
 function isPlainName(node: hbs.AST.Node, helpers: ReadonlySet<string>): boolean {
   if (node.type !== 'PathExpression') return false;
