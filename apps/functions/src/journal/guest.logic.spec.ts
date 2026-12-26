@@ -146,6 +146,23 @@ describe('journal guest logic', () => {
       expect(result.links).toStrictEqual([ben]);
     });
 
+    it('create keeps the mute of a blocked link, not its end date', () => {
+      const old = { ...blocked, mutedAt: muted, expiresAt: '2027-03-01T00:00:00.000Z' };
+      for (const result of [applyManage([old], 'create', 'anna', NOW, newCode), applyInvite([old], 'anna', NOW, newCode)]) {
+        expect(result.link).toStrictEqual({ ...fresh, mutedAt: muted });
+        expect(result.links).toStrictEqual([old, result.link]);
+      }
+    });
+
+    it('create follows the most recently blocked link only', () => {
+      const older = { personKey: 'anna', linkCode: 'd'.repeat(32), revokedAt: '2027-01-01T00:00:00.000Z', mutedAt: muted };
+      expect(applyManage([older, blocked], 'create', 'anna', NOW, newCode).link).toStrictEqual(fresh);
+    });
+
+    it('create without any link makes a plain one', () => {
+      expect(applyManage([ben], 'create', 'anna', NOW, newCode).link).toStrictEqual(fresh);
+    });
+
     it.each([
       ['later', '2027-02-02T00:00:00.000Z'],
       ['at the same time', NOW],

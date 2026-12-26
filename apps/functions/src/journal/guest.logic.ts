@@ -198,10 +198,12 @@ function latestBlockedLink(links: JournalGuestLink[], personKey: string): Journa
 }
 
 /**
- * The guest links after an author's change: `create` reuses a live link of the person (or adds one),
- * `expiry` sets or clears the end date, `revoke` ends the link, `restore` lets the latest blocked link work again (a
- * past end date is cleared), `renew` ends the link for good and adds a new one with its mute and an end date still
- * ahead. Without any link `restore` and `renew` do nothing. Returns the person's link afterwards.
+ * The guest links after an author's change. Returns the person's link afterwards.
+ * - `create` reuses a live link of the person or adds one, muted if the latest blocked link was
+ * - `expiry` sets or clears the end date, `revoke` ends the link
+ * - `restore` lets the latest blocked link work again; a past end date is cleared
+ * - `renew` ends the link for good and adds a new one with its mute and an end date still ahead
+ * Without any link `restore` and `renew` do nothing.
  */
 export function applyManage(
   links: JournalGuestLink[], action: ManageAction, personKey: string, nowIso: string, newCode: () => string, expiresAt?: string | null,
@@ -212,6 +214,9 @@ export function applyManage(
     case 'create': {
       if (live) return { links, link: live };
       const link: JournalGuestLink = { personKey, linkCode: newCode() };
+      // the guest turned notices off; no end date is taken over, a new link is meant to let them in
+      const mutedAt = latestBlockedLink(links, personKey)?.mutedAt;
+      if (mutedAt) link.mutedAt = mutedAt;
       return { links: [...links, link], link };
     }
     case 'expiry': {
