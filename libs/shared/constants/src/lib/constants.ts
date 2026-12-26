@@ -86,7 +86,7 @@ export const DEFAULT_STATIC_BULLET_SIZE = 12;
 export const MIN_STATIC_BULLET_SIZE = 6;
 export const MAX_STATIC_BULLET_SIZE = 32;
 /** Indent of submenu rows and gap below a dropdown, in px, when `submenuOffset` is absent. */
-export const DEFAULT_SUBMENU_OFFSET = 5;
+export const DEFAULT_SUBMENU_OFFSET = 10;
 /** Upper bound of `submenuOffset`, in px. */
 export const MAX_SUBMENU_OFFSET = 40;
 /** Names of the main-menu rows that live in the account area of the bar and do not count against the limit. */

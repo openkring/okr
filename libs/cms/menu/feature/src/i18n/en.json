@@ -314,7 +314,7 @@
   },
   "submenu_offset": {
     "label": "Submenu indent",
-    "placeholder": "5",
+    "placeholder": "10",
     "helper": "Indent of the submenu entries in pixels (0 to 40). For a menu at the top, the gap below the dropdown."
   },
   "bar": {

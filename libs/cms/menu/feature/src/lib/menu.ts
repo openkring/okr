@@ -39,7 +39,7 @@ import { MenuStore } from './menu.store';
       --background: var(--ion-color-step-150, #d7d8da); }
     ion-progress-bar.update { height: 2px; }
     /* the rows of a sub-menu are indented by the root's submenuOffset; nested levels add up */
-    .children { padding-inline-start: var(--okr-submenu-offset, 5px); }
+    .children { padding-inline-start: var(--okr-submenu-offset, 10px); }
     `],
   providers: [MenuStore],
   template: `

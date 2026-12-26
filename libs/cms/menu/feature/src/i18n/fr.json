@@ -314,7 +314,7 @@
   },
   "submenu_offset": {
     "label": "Retrait des sous-menus",
-    "placeholder": "5",
+    "placeholder": "10",
     "helper": "Retrait des entrées de sous-menu en pixels (0 à 40). Pour un menu en haut, l'espace sous le menu déroulant."
   },
   "bar": {

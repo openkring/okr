@@ -314,7 +314,7 @@
   },
   "submenu_offset": {
     "label": "Einzug der Untermenüs",
-    "placeholder": "5",
+    "placeholder": "10",
     "helper": "Einzug der Untermenü-Einträge in Pixel (0 bis 40). Bei einem Menü oben der Abstand unter dem Aufklappmenü."
   },
   "bar": {

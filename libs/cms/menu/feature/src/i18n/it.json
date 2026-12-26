@@ -314,7 +314,7 @@
   },
   "submenu_offset": {
     "label": "Rientro dei sotto-menu",
-    "placeholder": "5",
+    "placeholder": "10",
     "helper": "Rientro delle voci dei sotto-menu in pixel (0 a 40). In un menu in alto, lo spazio sotto il menu a tendina."
   },
   "bar": {
