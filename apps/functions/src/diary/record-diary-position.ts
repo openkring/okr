@@ -14,7 +14,7 @@ import { checkAppCheckToken, isRegisterLocation } from '@okr/shared-util-functio
 import { isImpersonated } from '../_shared/impersonation';
 import { onSecureCall } from '../_shared/secure-call';
 import { checkRateLimit } from '../publicApi/rateLimit';
-import { automaticDiary, diaryDocument } from './diary-daily-entry';
+import { automaticDiary, diaryDocument, ownDiaryTenant } from './diary-daily-entry';
 
 export interface DiaryPositionRequest {
   readings: DiaryPositionReading[];
@@ -96,7 +96,7 @@ async function writePlace(db: Firestore, tenantId: string, uid: string, date: st
 
 /**
  * The place nearest to where the phone was, for the caller's own diary entry of that day (spec 1.245). The diary is the
- * one of the caller's settings doc (`diarySources/{uid}`), never a tenant from the request. The coordinates are used
+ * one of the caller's settings doc (`diarySources/{uid}`), checked against the caller's own tenants. The coordinates are used
  * for the search only: they are neither stored nor logged.
  */
 export const recordDiaryPosition = onSecureCall<DiaryPositionRequest, Promise<{ results: { date: string; status: DiaryPositionStatus }[] }>>('recordDiaryPosition',
@@ -111,8 +111,8 @@ export const recordDiaryPosition = onSecureCall<DiaryPositionRequest, Promise<{ 
 
     const db = getFirestore();
     const source = (await db.collection(DiarySourcesCollection).doc(uid).get()).data() as DiarySourceModel | undefined;
-    const tenantId = source?.tenants?.[0];
-    if (!tenantId || source?.authorKey !== uid || !diaryAutomationOf(source).addLocation) {
+    const tenantId = await ownDiaryTenant(db, uid, source);
+    if (!tenantId || !diaryAutomationOf(source).addLocation) {
       throw new HttpsError('failed-precondition', 'places are switched off');
     }
     const limit = await checkRateLimit('recordDiaryPosition', uid, POSITION_WINDOW);

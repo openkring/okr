@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { dueDiaryEntry, runDiaryDailyEntries } from './diary-daily-entry';
+import { dueDiaryEntry, ownDiaryTenant, runDiaryDailyEntries } from './diary-daily-entry';
 import { diaryPlaces, validateDiaryPositions } from './record-diary-position';
 
 const today = '20270106';
@@ -51,11 +51,26 @@ describe('dueDiaryEntry', () => {
   });
 });
 
+describe('ownDiaryTenant', () => {
+  const db = (user: unknown) => ({ collection: () => ({ doc: () => ({ get: async () => ({ data: () => user }) }) }) }) as unknown as Firestore;
+  it.each([
+    ['a member', { tenants: ['scs', 'bka'] }, source, 'bka'],
+    ['another tenant', { tenants: ['scs'] }, source, undefined],
+    ['an archived user', { tenants: ['bka'], isArchived: true }, source, undefined],
+    ['no user', undefined, source, undefined],
+    ['somebody else’s settings', { tenants: ['bka'] }, { ...source, authorKey: 'u2' }, undefined],
+    ['a tenant that is no text', { tenants: ['bka'] }, { ...source, tenants: [7] }, undefined],
+  ])('%s', async (_name, user, settings, expected) => {
+    expect(await ownDiaryTenant(db(user), 'u1', settings as never)).toBe(expected);
+  });
+});
+
 describe('runDiaryDailyEntries', () => {
-  function fakeDb(existing: string[], create = vi.fn(async () => undefined)) {
+  const owner = { id: 'u1', data: () => source as unknown };
+  function fakeDb(existing: string[], create = vi.fn(async () => undefined), docs = [owner], user: unknown = { tenants: ['bka'] }) {
     const db = {
-      collection: (name: string) => name === 'diarySources'
-        ? { where: () => ({ get: async () => ({ docs: [{ id: 'u1', data: () => source }] }) }) }
+      collection: (name: string) => name === 'diarySources' ? { where: () => ({ get: async () => ({ docs }) }) }
+        : name === 'users' ? { doc: () => ({ get: async () => ({ data: () => user }) }) }
         : { doc: (id: string) => ({ get: async () => ({ exists: existing.includes(id) }), create }) },
     } as unknown as Firestore;
     return { db, create };
@@ -72,6 +87,18 @@ describe('runDiaryDailyEntries', () => {
     const { db, create } = fakeDb(['bka__u1__20270106']);
     await runDiaryDailyEntries(now, db);
     expect(create).not.toHaveBeenCalled();
+  });
+  it('writes nothing for a tenant the owner does not belong to', async () => {
+    const { db, create } = fakeDb([], undefined, undefined, { tenants: ['scs'] });
+    await runDiaryDailyEntries(now, db);
+    expect(create).not.toHaveBeenCalled();
+  });
+  it('goes on after a malformed settings doc', async () => {
+    const broken = { id: 'u0', data: () => ({ ...source, authorKey: 'u0', tenants: [{}], automation: { ...source.automation, timezone: 7 } }) };
+    const unreadable = { id: 'u9', data: () => { throw new Error('broken'); } };
+    const { db, create } = fakeDb([], undefined, [broken, unreadable, owner]);
+    await runDiaryDailyEntries(now, db);
+    expect(create).toHaveBeenCalledTimes(1);
   });
   it('accepts that the author was faster', async () => {
     const { db } = fakeDb([], vi.fn(async () => { throw Object.assign(new Error('exists'), { code: 6 }); }));

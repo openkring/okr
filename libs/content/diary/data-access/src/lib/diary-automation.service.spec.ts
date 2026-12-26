@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PlaceIndexService } from '@okr/location-data-access';
 import { APP_STORE_MIN } from '@okr/shared-data-access';
+import { clearOfflineSnapshots } from '@okr/shared-util-core';
 
 import { DiaryAutomationService, deviceTimezone } from './diary-automation.service';
 import { DiaryPositionService } from './diary-position.service';
@@ -15,7 +16,7 @@ vi.mock('@okr/location-data-access', () => ({ PlaceIndexService: class {} }));
 vi.mock('./diary-position.service', () => ({ DiaryPositionService: class {} }));
 vi.mock('./diary-sources.service', () => ({ DiarySourcesService: class {} }));
 
-const KEY = 'okr.diary.automation.u1';
+const KEY = 'okr.offline.user.diary-automation.u1';
 const stored = () => JSON.parse(localStorage.getItem(KEY) ?? '{}');
 const source = (addLocation = true, timezone = deviceTimezone()) => ({
   okey: 'u1', tenants: ['bka'], authorKey: 'u1', from: '', to: '', pulls: [{ tenantId: 'scs', sources: ['tracker'] }],
@@ -27,6 +28,7 @@ describe('DiaryAutomationService', () => {
   const save = vi.fn();
   const record = vi.fn();
   const gps = vi.mocked(Geolocation.getCurrentPosition);
+  const fbUser = signal<{ uid: string } | undefined>(undefined);
   let service: DiaryAutomationService;
 
   beforeEach(() => {
@@ -34,13 +36,14 @@ describe('DiaryAutomationService', () => {
     vi.setSystemTime(new Date(2027, 0, 6, 7, 0));
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     localStorage.clear();
+    fbUser.set({ uid: 'u1' });
     read.mockReset().mockResolvedValue(source());
     save.mockReset().mockResolvedValue('u1');
     record.mockReset().mockResolvedValue(undefined);
     gps.mockReset().mockResolvedValue({ coords: { latitude: -51.7, longitude: -57.9, accuracy: 20 } } as never);
     TestBed.configureTestingModule({
       providers: [
-        { provide: APP_STORE_MIN, useValue: { fbUser: signal({ uid: 'u1' }) } },
+        { provide: APP_STORE_MIN, useValue: { fbUser } },
         { provide: DiarySourcesService, useValue: { read, save } },
         { provide: DiaryPositionService, useValue: { record } },
         { provide: PlaceIndexService, useValue: { nearestTown: async () => ({ k: 'gn-1' }) } },
@@ -71,6 +74,16 @@ describe('DiaryAutomationService', () => {
     expect(record).toHaveBeenCalledTimes(2);
     expect(gps).toHaveBeenCalledTimes(1);
     expect(stored().queue).toEqual([]);
+  });
+
+  it('leaves no position on the phone after logout, even from a running pass', async () => {
+    record.mockImplementationOnce(async () => {
+      fbUser.set(undefined);
+      clearOfflineSnapshots('user.');
+      throw Object.assign(new Error('x'), { code: 'functions/unauthenticated' });
+    });
+    await service.run();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it('drops readings the server will never accept', async () => {

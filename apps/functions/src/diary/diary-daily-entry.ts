@@ -3,7 +3,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 
 import { diaryAlbumKeys, diaryAutomationOf, dueDiaryEntryDate, getDiaryIndex, newDiary } from '@okr/content-diary-util';
-import { DiaryCollection, DiaryModel, DiarySourceModel, DiarySourcesCollection } from '@okr/shared-models';
+import { DiaryCollection, DiaryModel, DiarySourceModel, DiarySourcesCollection, UserCollection } from '@okr/shared-models';
 import { removeKeyFromOkrModel } from '@okr/shared-util-core';
 
 /**
@@ -22,6 +22,20 @@ export function diaryDocument(diary: DiaryModel): Record<string, unknown> {
   return JSON.parse(JSON.stringify(removeKeyFromOkrModel(complete)));
 }
 
+/**
+ * The tenant of the owner's diary, or undefined. The settings doc is written by its owner, so its `tenants` proves
+ * nothing: the user must be active and belong to that tenant. Without this check the functions, which bypass the
+ * rules, would write into (or read the places of) any tenant named there.
+ */
+export async function ownDiaryTenant(db: Firestore, uid: string, source: Partial<DiarySourceModel> | undefined): Promise<string | undefined> {
+  const tenantId: unknown = source?.tenants?.[0];
+  if (typeof tenantId !== 'string' || !tenantId || source?.authorKey !== uid) return undefined;
+  const user = (await db.collection(UserCollection).doc(uid).get()).data();
+  if (!user || user['isArchived'] === true) return undefined;
+  const tenants: unknown = user['tenants'];
+  return Array.isArray(tenants) && tenants.includes(tenantId) ? tenantId : undefined;
+}
+
 /** The entry that is due for one settings doc; undefined when off, too early, or the doc is not its owner's. Pure. */
 export function dueDiaryEntry(uid: string, source: Partial<DiarySourceModel>, now: Date): DiaryModel | undefined {
   const tenantId = source.tenants?.[0];
@@ -37,17 +51,20 @@ export function dueDiaryEntry(uid: string, source: Partial<DiarySourceModel>, no
 export async function runDiaryDailyEntries(now: Date = new Date(), db: Firestore = getFirestore()): Promise<void> {
   const sources = await db.collection(DiarySourcesCollection).where('automation.createEntry', '==', true).get();
   for (const doc of sources.docs) {
-    const diary = dueDiaryEntry(doc.id, doc.data() as Partial<DiarySourceModel>, now);
-    if (!diary) continue;
+    // everything about one owner stays inside the try: a malformed settings doc must not stop the others
     try {
+      const source = doc.data() as Partial<DiarySourceModel>;
+      const diary = dueDiaryEntry(doc.id, source, now);
+      if (!diary) continue;
       const ref = db.collection(DiaryCollection).doc(diary.okey);
       if ((await ref.get()).exists) continue;
+      if (!(await ownDiaryTenant(db, doc.id, source))) continue;
       await ref.create(diaryDocument(diary));
       logger.info(`runDiaryDailyEntries: opened ${diary.okey}`);
     } catch (error) {
       // 6 = ALREADY_EXISTS: the author was faster
       if ((error as { code?: number }).code === 6) continue;
-      logger.error(`runDiaryDailyEntries: ${diary.okey} not opened`, error as Error);
+      logger.error(`runDiaryDailyEntries: entry of ${doc.id} not opened`, error as Error);
     }
   }
 }

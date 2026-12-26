@@ -5,6 +5,7 @@ import { DEFAULT_DIARY_TIMEZONE, DiaryPositionReading, MAX_DIARY_READINGS, diary
 import { PlaceIndexService } from '@okr/location-data-access';
 import { APP_STORE_MIN } from '@okr/shared-data-access';
 import { DiaryAutomation, DiarySourceModel } from '@okr/shared-models';
+import { readOfflineSnapshot, writeOfflineSnapshot } from '@okr/shared-util-core';
 
 import { DiaryPositionService } from './diary-position.service';
 import { DiarySourcesService } from './diary-sources.service';
@@ -16,7 +17,8 @@ interface DiaryAutomationState {
   queue: DiaryPositionReading[];
 }
 
-const STORAGE_PREFIX = 'okr.diary.automation.';
+/** Below `user.`, the snapshots that AuthService removes at logout: the queue holds positions. */
+const STORAGE_PREFIX = 'user.diary-automation.';
 /** A cold GPS start without network assistance takes a while. */
 const GPS_TIMEOUT_MS = 60_000;
 /** A worse fix (an IP or cell estimate) could name the wrong place; the next opening tries again. */
@@ -162,16 +164,13 @@ export class DiaryAutomationService {
   }
 
   private readState(uid: string): DiaryAutomationState {
-    try {
-      const state = JSON.parse(localStorage.getItem(STORAGE_PREFIX + uid) ?? '{}') as Partial<DiaryAutomationState>;
-      return { ...state, queue: Array.isArray(state.queue) ? state.queue : [] };
-    } catch {
-      return { queue: [] };
-    }
+    const state = readOfflineSnapshot<Partial<DiaryAutomationState>>(STORAGE_PREFIX + uid);
+    return { ...state, queue: Array.isArray(state?.queue) ? state.queue : [] };
   }
 
+  /** A pass that was still running at logout must not bring back what the logout removed. */
   private writeState(uid: string, state: DiaryAutomationState): void {
-    try { localStorage.setItem(STORAGE_PREFIX + uid, JSON.stringify(state)); } catch { /* storage blocked: nothing is remembered */ }
+    if (this.signedInUid() === uid) writeOfflineSnapshot(STORAGE_PREFIX + uid, state);
   }
 }
 

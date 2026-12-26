@@ -84,7 +84,7 @@ sits in the trash is replaced by a fresh lookup.
   time zone. A draft, because `appendToDiary` never adds a line to a final entry. The Drive export waits until the
   author has written something, since the title is part of the file name.
 - **Place, morning and evening:** `DiaryAutomationService` runs when the app starts, comes to the front or is online again.
-  It queues the position on the phone (`localStorage`) and sends it with `recordDiaryPosition`. The app has to be opened
+  It queues the position on the phone (a `user.` offline snapshot, removed at logout) and sends it with `recordDiaryPosition`. The app has to be opened
   once after each time; a closed web app cannot read the position.
 - **Which place:** `nearestDiaryPlace` takes the nearest location within 30 km. A location with the property `radiusKm`
   stands for a wider area (a sea leg) and is used only when no plain place is near.
