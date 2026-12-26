@@ -71,6 +71,7 @@ export interface CostCenterSelectI18n {
           labelPlacement="floating"
           [value]="displayValue()"
           [readonly]="true"
+          [attr.tabindex]="isReadOnly() ? null : -1"
           [clearInput]="false"
         />
       }

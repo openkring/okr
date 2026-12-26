@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, viewChild } from '@angular/core';
 import { IonInput, IonInputPasswordToggle, IonItem, IonNote } from '@ionic/angular';
 
 import { MaskitoDirective } from '@maskito/angular';
@@ -7,7 +7,7 @@ import { MaskitoElementPredicate, MaskitoOptions } from '@maskito/core';
 import { AnyCharMask } from '@okr/shared-config';
 import { InputMode, PASSWORD_MAX_LENGTH } from '@okr/shared-constants';
 import { coerceBoolean } from '@okr/shared-util-core';
-import { HelperVisibility } from '@okr/shared-util-angular';
+import { autofocusOnOpen, HelperVisibility } from '@okr/shared-util-angular';
 
 import { ButtonCopy, ButtonCopyI18n } from './button-copy';
 import { SkipClearTab } from './skip-clear-tab.directive';
@@ -103,12 +103,6 @@ export class PasswordInput {
   readonly maskPredicate: MaskitoElementPredicate = async (el) => (el as unknown as HTMLIonInputElement).getInputElement();
 
   constructor() {
-    effect(() => {
-      if (this.autofocus()) {
-        setTimeout(() => {
-          if (this.passwordInput()) this.passwordInput()?.setFocus();
-        }, 500);
-      }
-    });
+    autofocusOnOpen(() => coerceBoolean(this.autofocus()), () => void this.passwordInput()?.setFocus());
   }
 }

@@ -77,7 +77,7 @@ import { DocumentI18n, documentValidations } from '@okr/content-document-util';
             <ion-row>
               @if (hasRole('admin')) {
                 <ion-col size="12">
-                  <okr-text-input [i18n]="urlI18n()" [value]="url()" (valueChange)="onFieldChange('url', $event)" [autofocus]="true" [maxLength]=300 [readOnly]="isReadOnly()" [copyable]="true" />
+                  <okr-text-input [i18n]="urlI18n()" [value]="url()" (valueChange)="onFieldChange('url', $event)" [maxLength]=300 [readOnly]="isReadOnly()" [copyable]="true" />
                 </ion-col>
               }
 
@@ -112,7 +112,7 @@ import { DocumentI18n, documentValidations } from '@okr/content-document-util';
             @if(hasRole('privileged') || !isReadOnly()) {
               <ion-row>
                 <ion-col size="12">
-                  <okr-text-input [i18n]="locationKeyI18n()" [value]="locationKey()" (valueChange)="onFieldChange('locationKey', $event)" [autofocus]="true" [readOnly]="isReadOnly()" [copyable]="true" />
+                  <okr-text-input [i18n]="locationKeyI18n()" [value]="locationKey()" (valueChange)="onFieldChange('locationKey', $event)" [readOnly]="isReadOnly()" [copyable]="true" />
                   <okr-error-note [errors]="locationKeyErrors()" />
                 </ion-col>
 

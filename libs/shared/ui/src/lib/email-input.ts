@@ -1,9 +1,9 @@
-import { Component, computed, effect, inject, input, model, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, viewChild } from '@angular/core';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { EMAIL_LENGTH } from '@okr/shared-constants';
 import { coerceBoolean, normalizeEmail } from '@okr/shared-util-core';
-import { HelperVisibility } from '@okr/shared-util-angular';
+import { autofocusOnOpen, HelperVisibility } from '@okr/shared-util-angular';
 
 import { ButtonCopy } from './button-copy';
 import { SkipClearTab } from './skip-clear-tab.directive';
@@ -82,13 +82,7 @@ export class EmailInput {
   protected buttonCopyI18n = computed(() => ({ copy_conf: this.i18n().copy_conf }));
 
   constructor() {
-    effect(() => {
-      if (this.autofocus()) {
-        setTimeout(() => {
-          if (this.emailInput()) this.emailInput()?.setFocus();
-        }, 500);
-      }
-    });
+    autofocusOnOpen(() => coerceBoolean(this.autofocus()), () => void this.emailInput()?.setFocus());
   }
 
   /**

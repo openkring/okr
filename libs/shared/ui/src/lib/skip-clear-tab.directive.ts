@@ -1,9 +1,9 @@
-import { afterNextRender, Directive, ElementRef, inject } from '@angular/core';
+import { afterNextRender, DestroyRef, Directive, ElementRef, inject } from '@angular/core';
 
 /**
- * Ionic renders the clearInput button inside ion-input's shadow DOM as a real
- * <button>, so Tab stops on it before reaching the next field. Ionic exposes
- * neither a prop nor a CSS part for it, so we take it out of the tab order by hand.
+ * Ionic renders the clearInput button inside ion-input as a real <button>, so Tab stops on it
+ * before reaching the next field. Ionic exposes neither a prop nor a CSS part for it, so we take
+ * it out of the tab order by hand. ion-input has no shadow DOM: the button is a plain descendant.
  *
  * Usage: just add the directive to a component's imports; it matches every
  * <ion-input clearInput> / <ion-input [clearInput]="..."> in that template.
@@ -13,18 +13,18 @@ import { afterNextRender, Directive, ElementRef, inject } from '@angular/core';
   standalone: true
 })
 export class SkipClearTab {
-  private readonly el = inject<ElementRef<HTMLIonInputElement>>(ElementRef);
-
   constructor() {
-    // Stencil renders the shadow DOM on its own schedule, so the button is usually
-    // not there yet when Angular is done rendering -> retry for a few frames.
-    // ponytail: set once; if clearInput/readonly is toggled at runtime the button is
-    // re-created and gets its tabindex back -> use a MutationObserver if that happens.
-    const patch = (tries: number) => {
-      const button = this.el.nativeElement.shadowRoot?.querySelector('.input-clear-icon');
-      if (button) button.setAttribute('tabindex', '-1');
-      else if (tries > 0) requestAnimationFrame(() => patch(tries - 1));
-    };
-    afterNextRender(() => patch(20));
+    const el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroyRef = inject(DestroyRef);
+
+    // Stencil renders on its own schedule and creates the button anew whenever clearInput,
+    // readonly or disabled changes, so watch for it instead of patching once.
+    afterNextRender(() => {
+      const patch = () => el.querySelector('.input-clear-icon:not([tabindex="-1"])')?.setAttribute('tabindex', '-1');
+      patch();
+      const observer = new MutationObserver(patch);
+      observer.observe(el, { childList: true, subtree: true });
+      destroyRef.onDestroy(() => observer.disconnect());
+    });
   }
 }

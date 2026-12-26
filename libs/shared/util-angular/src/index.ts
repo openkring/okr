@@ -25,6 +25,7 @@ export * from './lib/route.util';
 export * from './lib/version-check.service';
 export * from './lib/voice-search.service';
 export * from './lib/app-version.util';
+export * from './lib/autofocus.util';
 export * from './lib/vest-bridge';
 export * from './lib/sentry';
 export * from './lib/chunk-load-error-handler';

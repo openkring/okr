@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, viewChild } from '@angular/core';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { MaskitoDirective } from '@maskito/angular';
@@ -7,7 +7,7 @@ import { MaskitoElementPredicate } from '@maskito/core';
 import { AnyCharacterMask } from '@okr/shared-config';
 import { AutoComplete, InputMode, NAME_LENGTH } from '@okr/shared-constants';
 import { coerceBoolean } from '@okr/shared-util-core';
-import { HelperVisibility } from '@okr/shared-util-angular';
+import { autofocusOnOpen, HelperVisibility } from '@okr/shared-util-angular';
 
 import { ButtonCopy } from './button-copy';
 import { SkipClearTab } from './skip-clear-tab.directive';
@@ -94,39 +94,8 @@ export class TextInput {
   // passing constants to the template
   readonly maskPredicate: MaskitoElementPredicate = async (el) => (el as unknown as HTMLIonInputElement).getInputElement();
 
- /**
-   * sets focus into the search input field
-   * see https://stackoverflow.com/questions/45786205/how-to-focus-ion-searchbar-on-button-click#45786266
-   */
   constructor() {
-    effect(() => {
-      if (this.autofocus()) {
-        setTimeout(() => {
-          if (this.textInput()) this.textInput()?.setFocus();
-        }, 500);
-      }
-    });
-
-    // The Ionic clear button lives in the shadow DOM with tabindex="0", so Tab
-    // stops on it before moving to the next field. Observe the shadow root and
-    // set tabIndex=-1 on the button the moment Stencil renders it.
-    effect((onCleanup) => {
-      if (!this.shouldClearInput()) return;
-      const input = this.textInput();
-      if (!input) return;
-      let observer: MutationObserver | undefined;
-      input.getInputElement().then(nativeInput => {
-        const shadowRoot = nativeInput.getRootNode() as ShadowRoot;
-        const patch = () => {
-          const btn = shadowRoot.querySelector<HTMLElement>('[part~="clear-button"]');
-          if (btn) btn.tabIndex = -1;
-        };
-        patch();
-        observer = new MutationObserver(patch);
-        observer.observe(shadowRoot, { childList: true, subtree: true });
-      });
-      onCleanup(() => observer?.disconnect());
-    });
+    autofocusOnOpen(() => coerceBoolean(this.autofocus()), () => void this.textInput()?.setFocus());
   }
 
   /** set() on the model already emits `valueChange` — no manual emit, that would fire twice. */

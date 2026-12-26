@@ -1,8 +1,8 @@
 import { Component, input, output } from '@angular/core';
-import { IonButton, IonButtons, IonIcon, IonItem, IonLabel, IonList, IonNote, IonSearchbar, IonToolbar } from '@ionic/angular';
+import { IonButton, IonButtons, IonIcon, IonItem, IonLabel, IonList, IonNote, IonToolbar } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { EmptyList } from '@okr/shared-ui';
+import { EmptyList, Searchbar } from '@okr/shared-ui';
 import { VaultI18n, VaultItemType } from '@okr/security-vault-util';
 
 /** One row of the item list; built by the page from the decrypted items (no secrets beyond the title). */
@@ -30,15 +30,15 @@ export const VAULT_TYPE_ICONS: Record<VaultItemType, string> = {
 @Component({
   selector: 'okr-vault-item-list',
   standalone: true,
-  imports: [SvgIconPipe, EmptyList, IonToolbar, IonSearchbar, IonButtons, IonButton, IonIcon, IonList, IonItem, IonLabel, IonNote],
+  imports: [SvgIconPipe, EmptyList, Searchbar, IonToolbar, IonButtons, IonButton, IonIcon, IonList, IonItem, IonLabel, IonNote],
   styles: [`
     ion-item.selected { --background: var(--ion-color-light); }
     ion-item.broken ion-label { color: var(--ion-color-medium); }
   `],
   template: `
     <ion-toolbar color="light">
-      <ion-searchbar [value]="search()" [placeholder]="i18n().list_search()" [debounce]="150"
-        (ionInput)="searchChange.emit($event.detail.value ?? '')" />
+      <okr-searchbar [searchTerm]="search()" [placeholder]="i18n().list_search()" [debounce]="150"
+        (ionInput)="onSearch($event)" />
       @if (canAdd()) {
         <ion-buttons slot="end">
           <ion-button fill="solid" color="primary" (click)="add.emit()">
@@ -85,6 +85,10 @@ export class VaultItemList {
   public readonly searchChange = output<string>();
   public readonly selected = output<string>();
   public readonly add = output<void>();
+
+  protected onSearch(event: Event): void {
+    this.searchChange.emit((event as CustomEvent).detail.value ?? '');
+  }
 
   protected iconOf(e: VaultListEntry): string {
     if (e.state === 'broken') return 'warning';

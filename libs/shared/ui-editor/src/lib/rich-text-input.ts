@@ -9,7 +9,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ButtonCopy, ButtonCopyI18n, ErrorNote, TextareaInputI18n, TextareaVariant } from '@okr/shared-ui';
 import { coerceBoolean, htmlTextLength } from '@okr/shared-util-core';
-import { HelperVisibility } from '@okr/shared-util-angular';
+import { autofocusOnOpen, HelperVisibility } from '@okr/shared-util-angular';
 
 import type { RichTextEngine } from './engine/rich-text-engine';
 import type { RichTextFeature } from './rich-text-inline';
@@ -205,13 +205,12 @@ export class RichTextInput {
           ref.instance.valueChange.subscribe((html: string) => this.value.set(html));
           ref.changeDetectorRef.detectChanges();
           this.engine.set(ref);
-          // same delay as okr-text-input: a modal's enter animation would otherwise take the focus back
-          if (untracked(() => this.autofocus())) setTimeout(() => { if (!ref.hostView.destroyed) ref.instance.focus(); }, 500);
         } finally {
           this.creating = false;
         }
       })();
     });
+    autofocusOnOpen(() => coerceBoolean(this.autofocus()) && !!this.engine(), () => this.engine()?.instance.focus());
     // keep the engine's inputs current — read every signal before the early return
     effect(() => {
       const ref = this.engine();

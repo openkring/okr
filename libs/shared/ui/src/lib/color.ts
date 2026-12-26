@@ -4,6 +4,8 @@ import { IonChip, IonItem, IonLabel, ModalController } from '@ionic/angular';
 import { error } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 
+import { TileControl } from './tile-control.directive';
+
 
 /**
  * Color is in hex format e.g. #FF0000 for red.
@@ -13,7 +15,7 @@ import { coerceBoolean } from '@okr/shared-util-core';
   selector: 'okr-color',
   standalone: true,
   imports: [
-    
+    TileControl,
     IonItem, IonLabel, IonChip
   ],
   styles: [`
@@ -23,11 +25,12 @@ import { coerceBoolean } from '@okr/shared-util-core';
       border-style: solid;
       border-width: 1px;
     }
+    ion-chip:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }
   `],
   template: `
     <ion-item lines="none">
       <ion-label>{{ label() }}</ion-label>
-      <ion-chip (click)="selectColor()" style="background-color: {{ hexColor() }}" />
+      <ion-chip (click)="selectColor()" [okrTileControl]="label() + ' ' + hexColor()" [tileEnabled]="!isReadOnly()" style="background-color: {{ hexColor() }}" />
       <ion-label>{{ hexColor() }}</ion-label>
     </ion-item>
   `

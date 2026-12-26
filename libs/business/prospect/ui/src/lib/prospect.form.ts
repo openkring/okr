@@ -51,7 +51,7 @@ import { isSourceEditable, ProspectI18n, SourceOption, StageOption, prospectStag
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <!-- a picked person sets personKey + contactName; a typed name only contactName -->
-                  <div class="pick" (click)="selectPerson()">
+                  <div class="pick" (click)="selectPerson()" (keydown.enter)="selectPerson(); $event.preventDefault()" (keydown.space)="selectPerson(); $event.preventDefault()">
                     <okr-text-input [i18n]="contactNameI18n()" [value]="contactName()" [maxLength]="nameLength" [readOnly]="true" />
                   </div>
                   <okr-error-note [errors]="contactNameErrors()" />
@@ -101,7 +101,7 @@ import { isSourceEditable, ProspectI18n, SourceOption, StageOption, prospectStag
                 </ion-col>
                 <ion-col size="12" size-md="3">
                   <!-- a picked location sets locationKey + city; a typed place only city -->
-                  <div class="pick" (click)="selectLocation()">
+                  <div class="pick" (click)="selectLocation()" (keydown.enter)="selectLocation(); $event.preventDefault()" (keydown.space)="selectLocation(); $event.preventDefault()">
                     <okr-text-input [i18n]="cityI18n()" [value]="city()" [maxLength]="shortNameLength" [readOnly]="true" />
                   </div>
                   <okr-error-note [errors]="cityErrors()" />

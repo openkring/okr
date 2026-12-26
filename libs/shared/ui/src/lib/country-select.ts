@@ -64,6 +64,7 @@ export interface CountrySelectI18n {
         labelPlacement="floating"
         [value]="displayValue()"
         [readonly]="true"
+        [attr.tabindex]="isReadOnly() ? null : -1"
         [clearInput]="false"
       />
       @if (!isReadOnly()) {

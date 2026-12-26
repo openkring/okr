@@ -51,6 +51,7 @@ import { PROJECT_I18N_KEYS } from '@okr/project-project-util';
         labelPlacement="floating"
         [value]="displayValue()"
         [readonly]="true"
+        [attr.tabindex]="isReadOnly() ? null : -1"
         [clearInput]="false"
       />
       @if (!isReadOnly()) {

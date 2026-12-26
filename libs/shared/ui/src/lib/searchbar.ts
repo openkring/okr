@@ -1,8 +1,11 @@
-import { Component, ElementRef, OnInit, afterNextRender, computed, inject, input, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, afterNextRender, computed, inject, input, viewChild } from '@angular/core';
 import { IonSearchbar } from '@ionic/angular';
 
 import { coerceBoolean, toLettersOnly } from '@okr/shared-util-core';
 
+/** an overlay that is on screen; the inline ones stay in the DOM while hidden */
+const OPEN_OVERLAY = ['ion-modal', 'ion-popover', 'ion-action-sheet', 'ion-alert', 'ion-loading']
+  .map((tag) => `${tag}:not(.overlay-hidden)`).join(', ');
 
 @Component({
   selector: 'okr-searchbar',
@@ -36,6 +39,7 @@ import { coerceBoolean, toLettersOnly } from '@okr/shared-util-core';
 })
 export class Searchbar implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   // inputs
   public searchTerm = input('');
@@ -79,8 +83,31 @@ export class Searchbar implements OnInit {
     // (a long list) pushed that past the timer below and the caret was lost. Focus after it too.
     // afterNextRender: only then is the host inside the ion-modal.
     afterNextRender(() => {
-      this.host.nativeElement.closest('ion-modal')?.addEventListener('ionModalDidPresent', this.focus, { once: true });
+      const host = this.host.nativeElement;
+      const modal = host.closest('ion-modal');
+      if (modal) modal.addEventListener('ionModalDidPresent', this.focus, { once: true });
+      else this.focusOnReturn(host);
     });
+  }
+
+  /**
+   * Ionic keeps a page alive while others are on top of it, so ngOnInit does not run when the user
+   * comes back: focus again when the page is entered, and when a modal closed and left the focus nowhere.
+   */
+  private focusOnReturn(host: HTMLElement): void {
+    const abort = new AbortController();
+    this.destroyRef.onDestroy(() => abort.abort());
+    const refocus = () => {
+      // e.g. a search field further down on a dashboard: focusing it would scroll the page
+      const { top, bottom, height } = host.getBoundingClientRect();
+      if (height > 0 && top >= 0 && bottom <= window.innerHeight) this.focus();
+    };
+    host.closest('.ion-page')?.addEventListener('ionViewDidEnter', refocus, { signal: abort.signal });
+    document.addEventListener('ionModalDidDismiss', () => setTimeout(() => {
+      // Ionic gives the focus back itself when it can; another open overlay keeps it
+      const isFocusLost = !document.activeElement || document.activeElement === document.body;
+      if (isFocusLost && !document.querySelector(OPEN_OVERLAY)) refocus();
+    }, 100), { signal: abort.signal });
   }
 
   ngOnInit() {

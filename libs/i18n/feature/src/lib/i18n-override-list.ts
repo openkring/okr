@@ -4,10 +4,10 @@ import {
   ActionSheetController, ActionSheetOptions, ModalController,
   IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader,
   IonCardTitle, IonChip, IonContent, IonIcon, IonItem,
-  IonLabel, IonList, IonSearchbar, IonToolbar,
+  IonLabel, IonList, IonToolbar,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, Searchbar } from '@okr/shared-ui';
 import { I18nTenantOverrideModel } from '@okr/shared-models';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -20,8 +20,8 @@ import { I18nOverrideEditModal } from '@okr/i18n-ui';
   standalone: true,
   imports: [
     SlicePipe, SvgIconPipe,
-    Header,
-    IonContent, IonToolbar, IonSearchbar, IonButtons, IonButton, IonIcon,
+    Header, Searchbar,
+    IonContent, IonToolbar, IonButtons, IonButton, IonIcon,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent,
     IonList, IonItem, IonLabel, IonBadge, IonChip,
   ],
@@ -30,11 +30,11 @@ import { I18nOverrideEditModal } from '@okr/i18n-ui';
     <okr-header [i18n]="{ title: store.i18n.override_title() }" />
     <ion-content>
       <ion-toolbar>
-        <ion-searchbar
-          [value]="store.searchTerm()"
+        <okr-searchbar
+          [searchTerm]="store.searchTerm()"
           [placeholder]="store.i18n.search_placeholder()"
           (ionInput)="onSearch($event)"
-          debounce="300" />
+          [debounce]="300" />
         <ion-buttons slot="end">
           <ion-button (click)="store.createItem()">
             <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
