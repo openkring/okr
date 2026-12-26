@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, input, model, output, 
 import { IonButton, IonButtons, IonHeader, IonIcon, IonMenuButton, IonNote, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { AppNavigationService, dismissOverlay, VoiceSearchService } from '@okr/shared-util-angular';
+import { AppNavigationService, autofocusFirstField, dismissOverlay, VoiceSearchService } from '@okr/shared-util-angular';
 import { coerceBoolean, toLettersOnly, toSpokenTerm } from '@okr/shared-util-core';
 
 import { Searchbar } from './searchbar';
@@ -169,6 +169,8 @@ export class Header {
   public infoClicked = output();
 
   constructor() {
+    // a modal is a form container: its first field gets the caret (forms may override it with [autofocus])
+    autofocusFirstField(() => this.isModalDialog());
     effect(() => {
       if (!this.isVoiceSearch()) return;
       const spoken = toSpokenTerm(this.voiceSearch.text());

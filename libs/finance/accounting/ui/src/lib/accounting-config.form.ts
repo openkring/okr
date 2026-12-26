@@ -6,7 +6,7 @@ import { NumberInput, NumberInputI18n, ErrorNote, TextInput, TextInputI18n } fro
 
 import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { AccountingConfigModel, AccountModel, CostCenterModel, DEFAULT_INCOMING_PAYMENT_LABEL, DEFAULT_OUTGOING_PAYMENT_LABEL, AvatarInfo, OrgModel, PersonModel, TemplateModel } from '@okr/shared-models';
-import { MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
+import { autofocusFirstField, MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, newAvatarInfo } from '@okr/shared-util-core';
 
 import { AvatarSelect } from '@okr/avatar-ui';
@@ -461,6 +461,7 @@ export class AccountingConfigForm {
   protected outgoingPaymentLabelErrors = computed(() => this.validationResult().getErrors('outgoingPaymentLabel'));
 
   constructor() {
+    autofocusFirstField(); // this form opens on a page, no modal header does it
     effect(() => this.valid.emit(this.accountingConfigForm().valid()));
   }
 

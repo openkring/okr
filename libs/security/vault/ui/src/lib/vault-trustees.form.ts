@@ -3,7 +3,7 @@ import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonRow } from '@ionic/angular';
 
 import { Checkbox, CheckboxI18n, ErrorNote, StringSelect, StringSelectI18n } from '@okr/shared-ui';
-import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
+import { autofocusFirstField, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { VAULT_MAX_TRUSTEES, VAULT_MIN_THRESHOLD, VaultI18n, VaultTrusteesFormModel, vaultTrusteesValidations } from '@okr/security-vault-util';
 
 export interface VaultPersonOption {
@@ -80,6 +80,7 @@ export class VaultTrusteesForm {
   protected readonly thresholdErrors = computed(() => this.validationResult().getErrors('threshold'));
 
   constructor() {
+    autofocusFirstField(); // this form opens on a page, no modal header does it
     effect(() => this.valid.emit(this.trusteesForm().valid()));
   }
 
