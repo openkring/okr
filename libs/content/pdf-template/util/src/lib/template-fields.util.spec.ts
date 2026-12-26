@@ -125,6 +125,38 @@ describe('checkTemplateFields: partials', () => {
   });
 });
 
+describe('checkTemplateFields: missing partials', () => {
+  const check = (html: string, partials: Record<string, string> = {}) => checkTemplateFields({ html: html + sig, partials, fields }, parse);
+  const missing = (html: string, partials: Record<string, string> = {}) => check(html, partials).filter((f) => f.kind === 'compile');
+
+  it('reports a call to a partial that does not exist, and gives no warnings', () => {
+    const result = check('<p>\n{{> fuss}}');
+    expect(result).toEqual([{ kind: 'compile', message: expect.stringContaining('fuss'), line: 2 }]);
+    expect(isBlocking(result[0])).toBe(true);
+  });
+
+  it('reports it when another partial makes the call', () => {
+    expect(missing('{{> kopf}}', { kopf: '{{> fuss}}' })).toEqual([{ kind: 'compile', message: expect.stringContaining('fuss') }]);
+  });
+
+  it('accepts a partial block, which prints its fallback', () => {
+    expect(missing('{{#> fuss}}{{honorar}}{{/fuss}}')).toEqual([]);
+  });
+
+  it('accepts @partial-block', () => {
+    expect(missing('{{#> rahmen}}x{{/rahmen}}', { rahmen: '<b>{{> @partial-block}}</b>' })).toEqual([]);
+  });
+
+  it('accepts inline partials, also in the partial that is called', () => {
+    expect(missing('{{#*inline "z"}}x{{/inline}}{{> z}}')).toEqual([]);
+    expect(missing('{{#> rahmen}}{{#*inline "z"}}x{{/inline}}{{/rahmen}}', { rahmen: '{{> z}}' })).toEqual([]);
+  });
+
+  it('accepts a name that is only known when the document is made', () => {
+    expect(missing('{{> (lookup recipient "name")}}')).toEqual([]);
+  });
+});
+
 describe('checkTemplateFields: whole text', () => {
   it('reports text that does not compile, and nothing else', () => {
     const result = checkTemplateFields({ html: '<p>\n{{#if a}}', fields }, parse);

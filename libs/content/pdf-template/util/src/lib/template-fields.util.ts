@@ -98,8 +98,8 @@ export function checkTemplateFields(source: TemplateSource, parse: HbsParse): Te
   }).walkTemplate(html, partials);
 
   const result = [...compileFindings, ...findings.values()];
-  // What a broken partial uses is not known, so there is nothing to say about what is missing.
-  if (compileFindings.length > 0) return result;
+  // What a broken or missing partial uses is not known, so there is nothing to say about what is unused.
+  if (result.some((f) => f.kind === 'compile')) return result;
   for (const { key } of inputs) {
     if (!used.has(root.members.get(key) as Shape)) result.push({ kind: 'unused', name: key });
   }
@@ -393,6 +393,8 @@ class TemplateWalker {
     } else {
       const definition = inner.partials.get(String(node.name?.original));
       if (definition) this.walkPartial(definition, context, pairs.length > 0, inner);
+      // Handlebars throws on a missing partial, except for a partial block, which prints its own content.
+      else if (!node.program && !node.name?.data) this.reportMissingPartial(node, scope);
     }
     this.walkProgram(node.program, scope);
   }
@@ -476,6 +478,12 @@ class TemplateWalker {
     }
     if (!shape) this.report('unknown', path, scope);
     return shape;
+  }
+
+  private reportMissingPartial(node: HbsNode, scope: Scope): void {
+    const finding: TemplateFinding = { kind: 'compile', message: `The partial ${node.name?.original} could not be found` };
+    if (scope.inHtml) finding.line = node.loc.start.line;
+    this.events.onFinding?.(finding);
   }
 
   private report(kind: 'unknown' | 'raw', path: HbsPath, scope: Scope): void {
