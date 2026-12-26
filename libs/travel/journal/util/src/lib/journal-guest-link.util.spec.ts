@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { GUEST_PAGES_MAX, guestPageKey, guestPagePath, guestPagePaths } from './journal-guest-link.util';
+import {
+  GUEST_PAGES_MAX, GuestLinkContext, guestLinkRefused, guestLinkTarget, guestPageError, guestPageKey, guestPagePath, guestPagePaths, guestSectionLinks, rewriteGuestHtml,
+} from './journal-guest-link.util';
 
 const ORIGINS = ['https://app.example.ch'];
 const PAGE = '/private/abc/c-contentpage';
@@ -82,5 +84,142 @@ describe('guestPagePaths', () => {
     const many = Array.from({ length: 25 }, (_, i) => `/private/p${i}/c-contentpage`);
     expect(GUEST_PAGES_MAX).toBe(20);
     expect(guestPagePaths(many)).toEqual(many.slice(0, 20));
+  });
+});
+
+const GUEST = '/g/j1/CODE';
+const CTX: GuestLinkContext = { guestPath: GUEST, pageKeys: ['abc'], appOrigins: ORIGINS };
+const target = (href: string) => guestLinkTarget(href, CTX);
+
+describe('guestLinkTarget', () => {
+  it.each([
+    PAGE, '/private/abc', '/public/abc/c-contentpage', `${PAGE}?x=1#top`, ` ${PAGE} `,
+    `https://app.example.ch${PAGE}`, `http://app.example.ch${PAGE}`, `HTTPS://APP.example.ch${PAGE}`,
+  ])('leads from %j to the listed page', (href) => expect(target(href)).toBe(`${GUEST}?page=abc`));
+
+  it.each(['/private/def/c-contentpage', 'https://app.example.ch/private/def', 'http://app.example.ch/private/def'])(
+    'gives nothing for the unlisted page %j', (href) => expect(target(href)).toBeUndefined(),
+  );
+
+  it.each(['/journal', '/journal/', '/journal/j1', '/journal/j1?x=1', 'https://app.example.ch/journal/j1', 'http://app.example.ch/journal'])(
+    'leads from %j to the overview', (href) => expect(target(href)).toBe(GUEST),
+  );
+
+  it.each([
+    '/journal/j2', '/journals', '/person/x', 'https://app.example.ch/person/x', 'http://app.example.ch/person/x', 'https://app.example.ch', 'https://app.example.ch/', '/',
+    'news', '#top', '', '/g/j1/OTHER', '/g/j1/CODE?page=def', '//www.example.org/x', '/\\www.example.org',
+    'https://user@app.example.ch/private/abc', 'https://www.example.org\\@app.example.ch',
+  ])('gives nothing for %j', (href) => expect(target(href)).toBeUndefined());
+
+  it.each(['https://www.example.org', 'http://www.example.org/a?b=1#c', 'https://app.example.ch:8443/private/abc', 'mailto:a@example.org', 'tel:+41441234567'])(
+    'keeps the external address %j', (href) => expect(target(href)).toBe(href),
+  );
+
+  it.each(['javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'vbscript:x', 'ftp://example.org', 'file:///etc', 'https:example.org'])(
+    'gives nothing for %j', (href) => expect(target(href)).toBeUndefined(),
+  );
+
+  it('keeps an address it has already turned into a guest link', () => {
+    expect(target(`${GUEST}?page=abc`)).toBe(`${GUEST}?page=abc`);
+    expect(target(GUEST)).toBe(GUEST);
+  });
+});
+
+describe('rewriteGuestHtml', () => {
+  const rewrite = (html: string) => rewriteGuestHtml(html, CTX);
+
+  it('leads to the guest page of a listed page, in the same tab', () => {
+    expect(rewrite(`<p>Zum <a href="${PAGE}" target="_blank" rel="x">Schiff</a></p>`)).toBe(`<p>Zum <a href="${GUEST}?page=abc">Schiff</a></p>`);
+  });
+  it('keeps the text and the formatting of an unlisted link', () => {
+    expect(rewrite('<p>a <a href="/person/x">b <strong>c</strong></a> d</p>')).toBe('<p>a b <strong>c</strong> d</p>');
+  });
+  it('opens an external link in a new tab', () => {
+    for (const url of ['https://www.example.org', 'http://www.example.org']) {
+      expect(rewrite(`<a href="${url}">x</a>`)).toBe(`<a href="${url}" target="_blank" rel="noopener noreferrer">x</a>`);
+    }
+  });
+  it('keeps mail and phone links, and drops one without an address or with a script', () => {
+    expect(rewrite('<a href="mailto:a@example.org">x</a>')).toBe('<a href="mailto:a@example.org">x</a>');
+    expect(rewrite('<a>x</a><a href="javascript:alert(1)">y</a>')).toBe('xy');
+  });
+  it('keeps html without links as it is', () => {
+    expect(rewrite('')).toBe('');
+    expect(rewrite('<p>a &amp; b</p>')).toBe('<p>a &amp; b</p>');
+  });
+});
+
+describe('guestSectionLinks', () => {
+  const LINK = `<a href="${PAGE}">x</a>`;
+  const GUEST_LINK = `<a href="${GUEST}?page=abc">x</a>`;
+  const DEAD = '<a href="/person/x">y</a>';
+  const button = (url: string) => ({ type: 'button', cta: { label: 'Mehr', url } });
+
+  it('rewrites the text of an article in every language, its button and its images', () => {
+    const section = {
+      title: 'T', content: { htmlContent: LINK + DEAD },
+      properties: {
+        contentI18n: { en: LINK, fr: DEAD }, cta: { label: 'Mehr', url: PAGE },
+        images: [{ url: 'https://img.example.org/a.jpg', actionUrl: PAGE }, { url: 'https://img.example.org/b.jpg', actionUrl: '/person/x' }],
+      },
+    };
+    const before = structuredClone(section);
+    expect(guestSectionLinks(section, CTX)).toEqual({
+      title: 'T', content: { htmlContent: `${GUEST_LINK}y` },
+      properties: {
+        contentI18n: { en: GUEST_LINK, fr: 'y' }, cta: { label: 'Mehr', url: `${GUEST}?page=abc` },
+        images: [{ url: 'https://img.example.org/a.jpg', actionUrl: `${GUEST}?page=abc` }, { url: 'https://img.example.org/b.jpg', actionUrl: '' }],
+      },
+    });
+    expect(section).toEqual(before);
+  });
+
+  it('works in the blocks inside columns and removes a button without a target', () => {
+    const section = { properties: { blocks: [
+      { type: 'columns', columns: [{ size: 6, blocks: [{ type: 'text', html: LINK, htmlI18n: { en: DEAD } }, button('/person/x')] }, { size: 6, blocks: [button(PAGE)] }] },
+      button('https://www.example.org'), button('javascript:alert(1)'),
+    ] } };
+    expect(guestSectionLinks(section, CTX)).toEqual({ properties: { blocks: [
+      { type: 'columns', columns: [{ size: 6, blocks: [{ type: 'text', html: GUEST_LINK, htmlI18n: { en: 'y' } }] }, { size: 6, blocks: [button(`${GUEST}?page=abc`)] }] },
+      button('https://www.example.org'),
+    ] } });
+  });
+
+  it('removes the buttons of a hero and the button of an article that lead nowhere', () => {
+    const section = { properties: { ctas: [{ label: 'a', url: '/person/x' }, { label: 'b', url: '/journal' }], cta: { label: 'c', url: 'news' } } };
+    expect(guestSectionLinks(section, CTX)).toEqual({ properties: { ctas: [{ label: 'b', url: GUEST }] } });
+  });
+
+  it('keeps only the text of a dead link in the facts of a hero', () => {
+    const fact = (value: string) => ({ label: 'L', value });
+    const section = { properties: { facts: [{ ...fact(`[Schiff](${PAGE}) und [Person](/person/x)`), valueI18n: { en: '[Ship](/person/x)' } }, fact('[[a](/person/x)](/person/y)')] } };
+    expect(guestSectionLinks(section, CTX)).toEqual({ properties: { facts: [
+      { ...fact(`[Schiff](${GUEST}?page=abc) und Person`), valueI18n: { en: 'Ship' } }, fact('a'),
+    ] } });
+  });
+});
+
+describe('guestPageError', () => {
+  it.each([
+    [{ code: 'functions/permission-denied', message: 'page' }, 'gone'],
+    [{ code: 'permission-denied', message: 'page' }, 'gone'],
+    [{ code: 'functions/invalid-argument', message: 'pageKey' }, 'gone'],
+    [{ code: 'functions/unavailable', message: 'page' }, 'failed'],
+    [{ code: 'functions/internal', message: 'internal' }, 'failed'],
+    [{ code: 'functions/permission-denied', message: 'link-revoked' }, 'failed'],
+    [{ code: 'functions/deadline-exceeded', message: 'page' }, 'failed'],
+    [new Error('Failed to fetch'), 'failed'],
+    [undefined, 'failed'], [null, 'failed'], ['page', 'failed'],
+  ])('%j is %s', (error, expected) => expect(guestPageError(error)).toBe(expected));
+});
+
+describe('guestLinkRefused', () => {
+  it('is true for a refused link or journal only', () => {
+    expect(guestLinkRefused({ code: 'functions/permission-denied', message: 'link-revoked' })).toBe(true);
+    expect(guestLinkRefused({ code: 'functions/permission-denied', message: 'link-expired' })).toBe(true);
+    expect(guestLinkRefused({ code: 'functions/not-found', message: 'journal' })).toBe(true);
+    expect(guestLinkRefused({ code: 'functions/permission-denied', message: 'page' })).toBe(false);
+    expect(guestLinkRefused({ code: 'functions/unavailable', message: 'page' })).toBe(false);
+    expect(guestLinkRefused(undefined)).toBe(false);
   });
 });

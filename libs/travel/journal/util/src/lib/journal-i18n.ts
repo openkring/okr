@@ -193,6 +193,8 @@ export const JOURNAL_I18N_KEYS = {
   guest_prev: PFX + 'guest.prev',
   guest_page_open: PFX + 'guest.page_open',
   guest_page_offline: PFX + 'guest.page_offline',
+  guest_more_title: PFX + 'guest.more_title',
+  guest_page_gone: PFX + 'guest.page_gone',
   guest_next: PFX + 'guest.next',
   guest_now: PFX + 'guest.now',
   guest_now_place: PFX + 'guest.now_place',

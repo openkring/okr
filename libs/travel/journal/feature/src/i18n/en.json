@@ -286,6 +286,8 @@
     "next": "Next footprint",
     "page_open": "See it as your guests do",
     "page_offline": "The guest view comes from the server. Open it again when you are online.",
+    "more_title": "More about the trip",
+    "page_gone": "This page is no longer available.",
     "now": "now: {place} · day {day}",
     "now_place": "now: {place}",
     "whole_trip": "Whole trip · {count} footprints · {planned} planned",

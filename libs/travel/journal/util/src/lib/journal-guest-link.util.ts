@@ -55,3 +55,137 @@ export function guestPagePaths(value: unknown): string[] {
   }
   return [...byKey.values()].slice(0, GUEST_PAGES_MAX);
 }
+
+// ---------------------------------------------------------------- links in a page, as a guest gets them
+
+/** What the links of a page are compared with. `guestPath` = '/g/<journal>/<code>', `pageKeys` = the pages the guest may open. */
+export interface GuestLinkContext { guestPath: string; pageKeys: string[]; appOrigins: string[] }
+
+/** `host[:port]` of an http(s) address, so that http and https of the app are the same app. */
+const hostOf = (address: string): string | undefined => {
+  const origin = originOf(address);
+  return origin && new URL(origin).host;
+};
+
+/**
+ * The address a link gets for a guest; undefined = only its text remains. Into the app lead a listed page and the journal
+ * itself, everything else of the app needs an account. Web addresses, mail and phone stay; any other scheme is refused.
+ * An address that is already a guest link stays as it is.
+ */
+export function guestLinkTarget(href: string, ctx: GuestLinkContext): string | undefined {
+  const address = typeof href === 'string' ? href.trim() : '';
+  // a URL parser drops tabs and line breaks and reads a backslash as a slash: refuse instead of guessing
+  if (address === '' || /[\\\p{Cc}]/u.test(address)) return undefined;
+  if (/^(mailto|tel):/i.test(address)) return address;
+  let path = address;
+  if (!path.startsWith('/')) {
+    const host = hostOf(address);
+    if (!host) return undefined;
+    if (!ctx.appOrigins.some((o) => hostOf(o) === host)) return address;
+    path = address.replace(/^https?:\/\/[^/?#]+/i, '');
+  }
+  const pageLink = (key: string) => `${ctx.guestPath}?page=${encodeURIComponent(key)}`;
+  if (path === ctx.guestPath || ctx.pageKeys.some((key) => path === pageLink(key))) return path;
+  const pageKey = guestPageKey(path);
+  if (pageKey !== undefined) return ctx.pageKeys.includes(pageKey) ? pageLink(pageKey) : undefined;
+  const plain = path.split(/[?#]/)[0].replace(/\/+$/, '');
+  return plain === '/journal' || plain === `/journal/${ctx.guestPath.split('/')[2]}` ? ctx.guestPath : undefined;
+}
+
+/** The links of a page's html for a guest: a dead link keeps its text and formatting, an external one opens a new tab. Browser only. */
+export function rewriteGuestHtml(html: string, ctx: GuestLinkContext): string {
+  if (!/<a(rea)?[\s>/]/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const link of doc.querySelectorAll('a, area')) {
+    const target = guestLinkTarget(link.getAttribute('href') ?? '', ctx);
+    if (target === undefined) {
+      link.replaceWith(...link.childNodes);
+      continue;
+    }
+    link.setAttribute('href', target);
+    link.removeAttribute('target');
+    link.removeAttribute('rel');
+    if (/^https?:/i.test(target)) {
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener noreferrer');
+    }
+  }
+  return doc.body.innerHTML;
+}
+
+/** `[label](address)` in a fact of a hero (the same pattern as `formatInline`). */
+const INLINE_LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+
+/** Until nothing changes: a link reduced to its label can leave a new link around it. */
+function rewriteInline(text: string, ctx: GuestLinkContext): string {
+  let before: string;
+  let after = text;
+  do {
+    before = after;
+    after = before.replace(INLINE_LINK, (_link, label: string, address: string) => {
+      const target = guestLinkTarget(address, ctx);
+      return target === undefined ? label : `[${label}](${target})`;
+    });
+  } while (after !== before);
+  return after;
+}
+
+/** The fields of a section with html; `…I18n` hold one text per language. */
+const HTML_FIELDS = new Set(['htmlContent', 'html', 'htmlI18n', 'contentI18n']);
+
+type Rewrite = (text: string) => string;
+
+/** A copy of `value` with its links rewritten; undefined = a button that leads nowhere. `rewrite` applies to the texts below. */
+function guestLinksIn(value: unknown, ctx: GuestLinkContext, rewrite?: Rewrite): unknown {
+  if (typeof value === 'string') return rewrite ? rewrite(value) : value;
+  if (Array.isArray(value)) return value.map((item) => guestLinksIn(item, ctx, rewrite)).filter((item) => item !== undefined);
+  if (typeof value !== 'object' || value === null) return value;
+  const copy: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(value)) {
+    if (key === 'actionUrl') copy[key] = guestLinkTarget(field, ctx) ?? '';
+    else if (key === 'cta') { const cta = guestButton(field, ctx); if (cta) copy[key] = cta; }
+    else if (key === 'ctas') copy[key] = Array.isArray(field) ? field.flatMap((cta) => guestButton(cta, ctx) ?? []) : [];
+    else if (key === 'facts') copy[key] = guestFacts(field, ctx);
+    else copy[key] = guestLinksIn(field, ctx, HTML_FIELDS.has(key) ? (html) => rewriteGuestHtml(html, ctx) : rewrite);
+  }
+  return copy['type'] === 'button' && copy['cta'] === undefined ? undefined : copy;
+}
+
+function guestButton(cta: unknown, ctx: GuestLinkContext): object | undefined {
+  if (typeof cta !== 'object' || cta === null) return undefined;
+  const url = guestLinkTarget((cta as { url: string }).url, ctx);
+  return url === undefined ? undefined : { ...cta, url };
+}
+
+function guestFacts(facts: unknown, ctx: GuestLinkContext): unknown {
+  if (!Array.isArray(facts)) return [];
+  const inline = (text: unknown) => guestLinksIn(text, ctx, (value) => rewriteInline(value, ctx));
+  return facts.map((fact: Record<string, unknown>) => ({
+    ...fact, value: inline(fact['value']), ...(fact['valueI18n'] === undefined ? {} : { valueI18n: inline(fact['valueI18n']) }),
+  }));
+}
+
+/** Applies both to a section: html in every language, buttons, `actionUrl` of images, facts of a hero. The section stays unchanged. */
+export function guestSectionLinks<T extends object>(section: T, ctx: GuestLinkContext): T {
+  return guestLinksIn(section, ctx) as T;
+}
+
+// ---------------------------------------------------------------- why a page did not open
+
+/** Code (without 'functions/') and message of a callable's error. */
+function errorParts(error: unknown): { code: string; message: string } {
+  const e = (typeof error === 'object' && error !== null ? error : {}) as { code?: unknown; message?: unknown };
+  return { code: String(e.code ?? '').replace(/^functions\//, ''), message: String(e.message ?? '') };
+}
+
+/** Why a listed page did not open: the server refused it ('gone'), or anything that may work later ('failed'), offline too. */
+export function guestPageError(error: unknown): 'gone' | 'failed' {
+  const { code, message } = errorParts(error);
+  return (code === 'permission-denied' && message === 'page') || code === 'invalid-argument' ? 'gone' : 'failed';
+}
+
+/** The guest's link itself no longer opens the journal (revoked, expired, journal gone). */
+export function guestLinkRefused(error: unknown): boolean {
+  const { code, message } = errorParts(error);
+  return code === 'not-found' || (code === 'permission-denied' && message.startsWith('link-'));
+}

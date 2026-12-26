@@ -286,6 +286,8 @@
     "next": "Footprint siguiente",
     "page_open": "Verlo como tus invitados",
     "page_offline": "La vista de invitados viene del servidor. Ábrela de nuevo cuando tengas Internet.",
+    "more_title": "Más sobre el viaje",
+    "page_gone": "Esta página ya no está disponible.",
     "now": "ahora: {place} · día {day}",
     "now_place": "ahora: {place}",
     "whole_trip": "Todo el viaje · {count} footprints · {planned} previstos",

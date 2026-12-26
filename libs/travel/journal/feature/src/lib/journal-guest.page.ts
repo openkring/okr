@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ActionSheetController, IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
 import { COMMENT_LIST_I18N_KEYS, CommentListI18n } from '@okr/comment-util';
@@ -11,11 +11,11 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
 import { googleAttributionOf, ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
-import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, openJournalIceberg } from '@okr/travel-journal-ui';
+import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, JournalFooter, openJournalIceberg } from '@okr/travel-journal-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
-import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
+import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, guestSectionItems, JOURNAL_I18N_KEYS,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
@@ -27,7 +27,9 @@ import {
   sectionImages, toggledReaction,
 } from './journal-feedback';
 import { JOURNAL_ICONS } from './journal-icons';
+import { JournalGuestContent } from './journal-guest-content';
 import { JournalGuestNotice } from './journal-guest-notice';
+import { JournalGuestPages } from './journal-guest-pages';
 import { guestBrowserId, JournalGuestVisits } from './journal-guest-visits';
 import { openJournalMap3d } from './journal-map3d-open';
 import { GoogleTemplates, JournalGoogleSessions } from './journal-google-sessions';
@@ -86,7 +88,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
-  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalGuestNotice, JournalSection, JournalFlyover, SvgIconPipe],
+  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalFooter, JournalGuestContent, JournalGuestNotice, JournalGuestPages, JournalSection, JournalFlyover, SvgIconPipe],
   styles: [`
     :host {
       --site-font: var(--okr-site-font, var(--ion-font-family));
@@ -211,7 +213,10 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
   template: `
     <ion-header>
       <header class="site-header">
-        @if (selected(); as fp) {
+        @if (page() && view() && !error()) {
+          <button type="button" (click)="openPage()">{{ i18n.guest_back() }}</button>
+          <h1>{{ pageTitle() }}</h1>
+        } @else if (selected(); as fp) {
           <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button>
           <button type="button" class="icon-button" [disabled]="!neighbours().prev" [attr.aria-label]="i18n.guest_prev()" [title]="i18n.guest_prev()"
             (click)="step(neighbours().prev)"><ion-icon src="{{ 'arrow-back-circle' | svgIcon }}" aria-hidden="true" /></button>
@@ -222,12 +227,12 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
           <h1>{{ view()?.journal?.title || i18n.untitled() }}</h1>
         }
         @if (view()) {
-          @if (!selected() && timeline() && !expanded()) {
+          @if (overview() && timeline() && !expanded()) {
             <button type="button" class="icon-button" [attr.aria-label]="i18n.guest_layout()" [title]="i18n.guest_layout()" (click)="nextLayout()">
               <ion-icon src="{{ 'layout' | svgIcon }}" aria-hidden="true" />
             </button>
           }
-          @if (!selected() && expanded()) {
+          @if (overview() && expanded()) {
             <button type="button" class="icon-button" [attr.aria-label]="i18n.guest_map_close()" [title]="i18n.guest_map_close()" (click)="closeFull()">
               <ion-icon src="{{ 'cancel' | svgIcon }}" aria-hidden="true" />
             </button>
@@ -239,11 +244,17 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         }
       </header>
     </ion-header>
-    <ion-content [scrollY]="!timeline() || !!selected() || !view()">
+    <ion-content [scrollY]="!timeline() || !overview() || !view()">
       @if (error()) {
         <p class="center">{{ error() }}</p>
       } @else if (!view()) {
         <div class="center"><ion-spinner /><p>{{ i18n.guest_loading() }}</p></div>
+      } @else if (page()) {
+        @if (pageView(); as pageView) {
+          <okr-journal-guest-content [page]="pageView" [links]="pageLinks()" [style.padding-bottom.px]="noticeRoom()" />
+        } @else {
+          <div class="center"><ion-spinner /></div>
+        }
       } @else if (selected(); as fp) {
         <div class="story" [style.padding-bottom.px]="noticeRoom()">
           @if (!hasHero()) {
@@ -267,6 +278,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
               }
             </div>
           }
+          @if (view()?.footer; as footer) { <okr-journal-footer [html]="footer" /> }
         </div>
       } @else {
         @if (timeline(); as timeline) {
@@ -380,13 +392,16 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
               <p class="center">{{ i18n.guest_empty() }}</p>
             }
             @if (nextPlanned(); as next) { <p class="next">{{ next }}</p> }
+            @if (view()?.pages; as pages) {
+              @if (pages.length > 0) { <okr-journal-guest-pages [title]="i18n.guest_more_title()" [pages]="pages" (opened)="openPage($event)" /> }
+            }
             <!-- the room belongs inside the scrolled list: padding of .wrap would count towards its grid row and shrink the map -->
             <p class="hello" [style.padding-bottom.px]="noticeRoom()">{{ i18n.guest_visit_notice() }}</p>
           </div>
       </ng-template>
       @if (visits.noticeOpen() && view() && !error() && i18n.guest_visit_notice()) {
         <okr-journal-guest-notice slot="fixed" [text]="i18n.guest_visit_notice()" [closeLabel]="i18n.guest_visit_notice_ok()"
-          [overMap]="!selected() && !!timeline() && shownLayout() !== 'top'" (closed)="visits.closeNotice()" />
+          [overMap]="overview() && !!timeline() && shownLayout() !== 'top'" (closed)="visits.closeNotice()" />
       }
     </ion-content>
   `,
@@ -395,6 +410,7 @@ export class JournalGuestPage {
   private readonly guestService = inject(JournalGuestService);
   private readonly appStore = inject(AppStore);
   private readonly route$ = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly toastController = inject(ToastController);
   private readonly modalController = inject(ModalController);
@@ -413,6 +429,10 @@ export class JournalGuestPage {
 
   public readonly journalKey = input.required<string>();
   public readonly code = input.required<string>();
+  /** `?page=<key>`: an internal page of the journal's list (spec 1.243). A query parameter, so the browser's back button works. */
+  public readonly page = input<string>();
+  /** `?show=album`: the view above the overview. */
+  public readonly show = input<string>();
 
   protected readonly visits = new JournalGuestVisits((action, footprintKey) => this.report(action, footprintKey), guestStorage());
   /** Room to scroll the end of the page out from under the notice; a binding, the styles are at the build's size limit. */
@@ -447,6 +467,61 @@ export class JournalGuestPage {
   protected readonly error = signal('');
   protected readonly selectedKey = signal<string | undefined>(undefined);
   protected readonly selected = computed(() => this.view()?.footprints.find((f) => f.key === this.selectedKey()));
+  /** Neither a footprint nor a page is open: map and list. */
+  protected readonly overview = computed(() => !this.selected() && !this.page());
+
+  // ---------------------------------------------------------------- internal pages
+  protected readonly pageView = signal<GuestPageView | undefined>(undefined);
+  protected readonly pageTitle = computed(() => this.pageView()?.title ?? this.view()?.pages?.find((p) => p.key === this.page())?.title ?? '');
+  protected readonly pageLinks = computed<GuestLinkContext>(() => ({
+    guestPath: this.guestPath(), pageKeys: (this.view()?.pages ?? []).map((p) => p.key), appOrigins: this.appStore.appLinkOrigins(),
+  }));
+  private readonly guestPath = computed(() => `/g/${encodeURIComponent(this.journalKey())}/${encodeURIComponent(this.code())}`);
+  private readonly ready = computed(() => !!this.view());
+
+  /** Opens a listed page; without a key back to the overview. */
+  protected openPage(pageKey?: string): void {
+    if (pageKey) { // as in `open`: a page opened during the flight ends it
+      this.flyover()?.interrupt();
+      this.flown.set(true);
+    }
+    void this.router.navigateByUrl(pageKey ? `${this.guestPath()}?page=${encodeURIComponent(pageKey)}` : this.guestPath());
+  }
+
+  /** The page of the address, once the journal is there. A page is not a footprint: an open one closes, no visit is reported. */
+  private watchPage(): void {
+    effect(() => {
+      const pageKey = this.page();
+      if (!this.ready()) return;
+      untracked(() => {
+        this.pageView.set(undefined);
+        if (pageKey) {
+          this.selectedKey.set(undefined);
+          void this.loadPage(pageKey);
+        }
+      });
+    });
+  }
+
+  private async loadPage(pageKey: string): Promise<void> {
+    const [journalKey, code] = [this.journalKey(), this.code()];
+    const isOpen = () => this.page() === pageKey && this.journalKey() === journalKey && this.code() === code;
+    try {
+      const page = await this.guestService.page(journalKey, code, pageKey);
+      if (!isOpen()) return;
+      this.pageView.set(page);
+      void this.content()?.scrollToTop(0);
+    } catch (error) {
+      if (!isOpen()) return;
+      if (guestLinkRefused(error)) {
+        await this.load(); // shows what a revoked link always shows
+        if (this.error() || !isOpen()) return;
+      }
+      await this.router.navigateByUrl(this.guestPath(), { replaceUrl: true });
+      await this.toast(guestPageError(error) === 'gone' ? this.i18n.guest_page_gone() : this.i18n.error_generic());
+    }
+  }
+
   /** The footprints before and after the open one, in the order of the list (‹ › in the header). */
   protected readonly neighbours = computed(() => {
     const list = this.view()?.footprints ?? [];
@@ -669,6 +744,7 @@ export class JournalGuestPage {
       untracked(() => void this.start(journalKey, code));
     });
     this.reportVisits();
+    this.watchPage();
     this.watchGoogle();
   }
 
