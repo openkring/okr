@@ -30,7 +30,7 @@ Collection name: `menuItems`
 | `description` | string | Human-readable notes about the menu item |
 | `tags` | string | Comma-separated tags for filtering |
 | `menuType` | MenuType | Layout of the main menu: `left` (default), `right`, `top`, `segmented` or `static`. Read on the root document `main_<tenantId>` only |
-| `submenuOffset` | number | Indent of submenu rows and gap below a dropdown, in px (default `DEFAULT_SUBMENU_OFFSET`). Root document only |
+| `submenuOffset` | number | Indent of submenu rows and gap below a dropdown, in px (default `DEFAULT_SUBMENU_OFFSET`). In the sidebar: the space between the vertical submenu line and the rows (default 0). Root document only |
 | `staticMenu` | StaticMenuConfig | Look of the `static` layout (spec 1.163), root document only; every field optional, an invalid or missing value falls back to its default (`resolveStaticMenu`): `bulletColor` (Ionic colour name or `#rgb`/`#rrggbb`, default `primary`), `bulletShape` (`square` default, `round`, `none`), `bulletSize` (integer px 6–32, default 12), `activeStyle` (`bold` default, `color`, `underline`), `childrenVisibility` (`always` or `active` default), `childrenDirection` (`horizontal` default or `vertical`) |
 
 ## Action Types

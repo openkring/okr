@@ -38,8 +38,16 @@ import { MenuStore } from './menu.store';
     ion-item-divider.separator { min-height: 2px; --padding-start: 0; --inner-padding-end: 0;
       --background: var(--ion-color-step-150, #d7d8da); }
     ion-progress-bar.update { height: 2px; }
+    /* the sidebar draws a line beside the rows of a sub-menu, centred under the header's arrow
+       (16px item padding + half the 24px icon - half the line). The variables inherit, so every
+       nested level gets its own line; a dropdown sits outside the list and keeps the plain indent. */
+    ion-list.sidebar { --okr-submenu-line-inset: 27px; --okr-submenu-line-width: 2px; }
     /* the rows of a sub-menu are indented by the root's submenuOffset; nested levels add up */
-    .children { padding-inline-start: var(--okr-submenu-offset, 10px); }
+    .children {
+      margin-inline-start: var(--okr-submenu-line-inset, 0);
+      border-inline-start: var(--okr-submenu-line-width, 0) solid var(--ion-color-primary);
+      padding-inline-start: var(--okr-submenu-offset, 10px);
+    }
     `],
   providers: [MenuStore],
   template: `
@@ -113,7 +121,7 @@ import { MenuStore } from './menu.store';
               @if (showSearch()) {
                 <okr-menu-search [rootName]="menuName()" (searching)="searching.set($event)" />
               }
-              <ion-list [style.display]="searching() ? 'none' : null" [style.--okr-submenu-offset.px]="layout.submenuOffset()">
+              <ion-list class="sidebar" [style.display]="searching() ? 'none' : null" [style.--okr-submenu-offset.px]="layout.sidebarSubmenuOffset()">
                 @for(menuItemName of menuItem.menuItems; track menuItemName) {
                   @if(isBlocked(menuItemName)) {
                     @if(isAdmin()) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { MenuItemModel } from '@okr/shared-models';
+import { MenuItemModel, MenuType } from '@okr/shared-models';
 
-import { barAccountKeys, barRenderableRows, countBarItems, exceedsBarLimit, isBarActive, isBarMenuType, isHiddenOnNarrowScreen, menuItemLimit, splitBarRows, visibleBarRows } from './menu-bar.util';
+import { barAccountKeys, barRenderableRows, countBarItems, defaultSubmenuOffset, exceedsBarLimit, isBarActive, isBarMenuType, isHiddenOnNarrowScreen, menuItemLimit, splitBarRows, visibleBarRows } from './menu-bar.util';
 
 describe('isBarMenuType', () => {
   it('is true for top and segmented, false for the vertical types and for absent', () => {
@@ -197,6 +197,13 @@ describe('isHiddenOnNarrowScreen', () => {
     expect(isHiddenOnNarrowScreen({ action: 'call', url: 'exportRaw' }, false)).toBe(false);
     expect(isHiddenOnNarrowScreen({ action: 'navigate', url: 'commCenter' }, false)).toBe(false);
     expect(isHiddenOnNarrowScreen(undefined, false)).toBe(false);
+  });
+});
+
+describe('defaultSubmenuOffset', () => {
+  it('is 0 for the sidebar types, whose rows have a line, and 10 for the others', () => {
+    expect([undefined, 'left', 'right'].map(t => defaultSubmenuOffset(t as MenuType | undefined))).toEqual([0, 0, 0]);
+    expect((['top', 'segmented', 'static'] as MenuType[]).map(defaultSubmenuOffset)).toEqual([10, 10, 10]);
   });
 });
 

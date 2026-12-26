@@ -314,8 +314,8 @@
   },
   "submenu_offset": {
     "label": "Rientro dei sotto-menu",
-    "placeholder": "10",
-    "helper": "Rientro delle voci dei sotto-menu in pixel (0 a 40). In un menu in alto, lo spazio sotto il menu a tendina."
+    "placeholder": "0",
+    "helper": "Spazio tra le voci dei sotto-menu e la linea alla loro sinistra, in pixel (0 a 40). In un menu in alto, lo spazio sotto il menu a tendina."
   },
   "bar": {
     "segment_sub": "Un menu a segmenti non può mostrare sottomenu",

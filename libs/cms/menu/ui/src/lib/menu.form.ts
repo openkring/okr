@@ -2,13 +2,13 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonRow } from '@ionic/angular';
 
-import { DEFAULT_MENU_ACTION, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ROLE, DEFAULT_SUBMENU_OFFSET, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_STATIC_BULLET_SIZE, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_MENU_ACTION, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ROLE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_STATIC_BULLET_SIZE, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { BaseProperty, CategoryListModel, MenuItemModel, RoleName, StaticMenuConfig, UserModel } from '@okr/shared-models';
 import { CategorySelect, Chips, ErrorNote, Color, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, StringList, StringSelect, StringSelectI18n, TextInput, TextInputI18n, UrlInput, UrlInputI18n, IconInput } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 
-import { isStaticBulletColor, MenuI18n, menuItemValidations, normalizeMenuInfo, resolveStaticMenu, STATIC_MENU_COLORS, staticBulletColorCss } from '@okr/cms-menu-util';
+import { defaultSubmenuOffset, isStaticBulletColor, MenuI18n, menuItemValidations, normalizeMenuInfo, resolveStaticMenu, STATIC_MENU_COLORS, staticBulletColorCss } from '@okr/cms-menu-util';
 import { RichTextInput } from '@okr/shared-ui-editor';
 
 @Component({
@@ -355,7 +355,7 @@ export class MenuForm {
   protected menuItems = computed(() => this.formData().menuItems ?? []);
   // Firestore reads skip model defaults, so both are absent on every existing main menu
   protected menuType = computed(() => this.formData().menuType ?? 'left');
-  protected submenuOffset = computed(() => this.formData().submenuOffset ?? DEFAULT_SUBMENU_OFFSET);
+  protected submenuOffset = computed(() => this.formData().submenuOffset ?? defaultSubmenuOffset(this.menuType()));
 
   // static menu: the stored look with every field filled (an absent config shows the defaults)
   protected readonly staticMenu = computed(() => resolveStaticMenu(this.formData()));

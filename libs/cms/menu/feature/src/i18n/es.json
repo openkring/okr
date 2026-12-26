@@ -314,8 +314,8 @@
   },
   "submenu_offset": {
     "label": "Sangría de los submenús",
-    "placeholder": "10",
-    "helper": "Sangría de las entradas del submenú en píxeles (0 a 40). En un menú superior, el espacio bajo el desplegable."
+    "placeholder": "0",
+    "helper": "Espacio entre las entradas del submenú y la línea a su izquierda, en píxeles (0 a 40). En un menú superior, el espacio bajo el desplegable."
   },
   "bar": {
     "segment_sub": "Un menú por segmentos no puede mostrar submenús",

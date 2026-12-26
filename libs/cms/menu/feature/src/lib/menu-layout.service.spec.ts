@@ -212,6 +212,17 @@ describe('MenuLayout', () => {
     expect(storedHeight()).toBe(150);
   });
 
+  it('submenu offsets: 0 beside the sidebar line, 10 elsewhere; a stored value wins in both', () => {
+    const layout = createLayout();
+    layout.start();
+    menuItems.set([rootDoc('left')]);
+    expect([layout.sidebarSubmenuOffset(), layout.submenuOffset()]).toEqual([0, 10]);
+    const root = rootDoc('left');
+    root.submenuOffset = 7;
+    menuItems.set([root]);
+    expect([layout.sidebarSubmenuOffset(), layout.submenuOffset()]).toEqual([7, 7]);
+  });
+
   it('resolves the static config with defaults', () => {
     stubWidth(true); const layout = createLayout(); layout.start();
     menuItems.set([rootDoc('static', { bulletShape: 'round' })]); TestBed.tick();

@@ -85,7 +85,10 @@ export const MAX_STATIC_SUB_ITEMS = 2;
 export const DEFAULT_STATIC_BULLET_SIZE = 12;
 export const MIN_STATIC_BULLET_SIZE = 6;
 export const MAX_STATIC_BULLET_SIZE = 32;
-/** Indent of submenu rows and gap below a dropdown, in px, when `submenuOffset` is absent. */
+/**
+ * Indent of submenu rows and gap below a dropdown, in px, when `submenuOffset` is absent. The sidebar
+ * uses 0 instead: there the vertical line beside the rows already sets them apart.
+ */
 export const DEFAULT_SUBMENU_OFFSET = 10;
 /** Upper bound of `submenuOffset`, in px. */
 export const MAX_SUBMENU_OFFSET = 40;

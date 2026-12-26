@@ -1,4 +1,4 @@
-import { MAX_MENU_BAR_ITEMS, MAX_STATIC_MENU_ITEMS, MENU_BAR_ACCOUNT_KEYS } from '@okr/shared-constants';
+import { DEFAULT_SUBMENU_OFFSET, MAX_MENU_BAR_ITEMS, MAX_STATIC_MENU_ITEMS, MENU_BAR_ACCOUNT_KEYS } from '@okr/shared-constants';
 import { MenuItemModel, MenuType } from '@okr/shared-models';
 
 /** `top` and `segmented` lay the main menu out as a bar; `left`, `right` and absent as a sidebar. */
@@ -71,6 +71,14 @@ export function splitBarRows<T>(rows: T[]): { shown: T[]; more: T[] } {
 export function menuItemLimit(type: MenuType | undefined): number | undefined {
   if (type === 'static') return MAX_STATIC_MENU_ITEMS;
   return isBarMenuType(type) ? MAX_MENU_BAR_ITEMS : undefined;
+}
+
+/**
+ * The `submenuOffset` a root menu of this type uses when it stores none: 0 for the sidebar types, whose
+ * submenu rows are set apart by a vertical line, `DEFAULT_SUBMENU_OFFSET` for the others.
+ */
+export function defaultSubmenuOffset(type: MenuType | undefined): number {
+  return type === 'static' || isBarMenuType(type) ? DEFAULT_SUBMENU_OFFSET : 0;
 }
 
 /**

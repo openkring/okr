@@ -314,8 +314,8 @@
   },
   "submenu_offset": {
     "label": "Submenu indent",
-    "placeholder": "10",
-    "helper": "Indent of the submenu entries in pixels (0 to 40). For a menu at the top, the gap below the dropdown."
+    "placeholder": "0",
+    "helper": "Space between the submenu entries and the line to their left, in pixels (0 to 40). For a menu at the top, the gap below the dropdown."
   },
   "bar": {
     "segment_sub": "A segmented menu cannot show submenus",

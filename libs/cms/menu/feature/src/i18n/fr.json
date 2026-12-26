@@ -314,8 +314,8 @@
   },
   "submenu_offset": {
     "label": "Retrait des sous-menus",
-    "placeholder": "10",
-    "helper": "Retrait des entrées de sous-menu en pixels (0 à 40). Pour un menu en haut, l'espace sous le menu déroulant."
+    "placeholder": "0",
+    "helper": "Espace entre les entrées de sous-menu et la ligne à leur gauche, en pixels (0 à 40). Pour un menu en haut, l'espace sous le menu déroulant."
   },
   "bar": {
     "segment_sub": "Un menu à segments ne peut pas afficher de sous-menus",

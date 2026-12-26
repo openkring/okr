@@ -61,8 +61,10 @@ export class MenuLayout {
   public readonly side = computed<'start' | 'end'>(() => this.menuType() === 'right' ? 'end' : 'start');
   /** Whether the menu bar replaces the sidebar on the current width. */
   public readonly barActive = computed(() => isBarActive(this.menuType(), this.isWide()));
-  /** Indent of submenu rows and gap below a dropdown, in px. */
+  /** Indent of submenu rows and gap below a dropdown, in px (bar and static layouts). */
   public readonly submenuOffset = computed(() => this.root()?.submenuOffset ?? DEFAULT_SUBMENU_OFFSET);
+  /** Space between the sidebar's submenu line and its rows, in px; also on a phone, where every sidebar layout falls back to it. */
+  public readonly sidebarSubmenuOffset = computed(() => this.root()?.submenuOffset ?? 0);
   /** Whether the static layout (fixed top block, no sidebar) is shown on the current width. */
   public readonly staticActive = computed(() => isStaticActive(this.menuType(), this.isWide()));
   /** Whether the shell's sidebar is replaced by a bar or by the static block. */
