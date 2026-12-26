@@ -61,7 +61,7 @@ function kindCount(visits: JournalGuestVisit[]): number {
   return count;
 }
 
-/** Whether the link of one guest was probably passed on. `visits` are those of this guest that are still kept. */
+/** Whether the link of one guest was probably passed on. `visits` are the kept ones of this guest that count for the link. */
 export function accessHint(visits: JournalGuestVisit[]): GuestAccessHint | undefined {
   const points = visits.flatMap((v) => cityPointOf(v) ?? []);
   if (!hasFarPlaces(points)) return undefined;
@@ -101,6 +101,24 @@ function stateOf(links: JournalGuestLink[], now: string): GuestAccessState {
   if (states.includes('ok')) return 'live';
   if (states.includes('expired')) return 'expired';
   return links.length > 0 ? 'blocked' : 'none';
+}
+
+/** The person's link that counts now: the one not blocked, one that still works first; else the one blocked last. */
+function currentLink(links: JournalGuestLink[], now: string): JournalGuestLink | undefined {
+  const open = links.filter((l) => !l.revokedAt);
+  if (open.length > 0) return open.find((l) => guestLinkState(l, now) === 'ok') ?? open[open.length - 1];
+  return links.reduce<JournalGuestLink | undefined>((last, l) => ((l.revokedAt ?? '') >= (last?.revokedAt ?? '') ? l : last), undefined);
+}
+
+/**
+ * The visits that can tell whether the current link was passed on: those since the person's previous link ended. With a
+ * new link the author has dealt with the older ones.
+ */
+function visitsOfCurrentLink(visits: JournalGuestVisit[], links: JournalGuestLink[], now: string): JournalGuestVisit[] {
+  const current = currentLink(links, now);
+  const ends = links.filter((l) => l !== current && guestLinkState(l, now) !== 'ok').map((l) => Date.parse(l.revokedAt || l.expiresAt || ''));
+  const previousEnd = Math.max(...ends.filter((end) => !Number.isNaN(end)));
+  return visits.filter((v) => !(Date.parse(v.startedAt) <= previousEnd));
 }
 
 /** The place of the first of these visits that has a name. */
@@ -185,10 +203,11 @@ export function buildGuestAccess(input: AccessInput): GuestAccessView {
   const rows: GuestAccessRow[] = [...keys].filter((key) => !authors.has(key)).map((key) => {
     const totals = statsOf.get(key);
     const own = visitsOf.get(key) ?? [];
-    const hint = accessHint(own);
+    const ownLinks = linksOf.get(key) ?? [];
+    const hint = accessHint(visitsOfCurrentLink(own, ownLinks, now));
     return {
       person: listed.get(key) ?? unlisted.get(key) ?? namelessPerson(key),
-      state: stateOf(linksOf.get(key) ?? [], now),
+      state: stateOf(ownLinks, now),
       firstAt: totals?.firstAt ?? '',
       lastAt: totals?.lastAt ?? '',
       visits: totals?.visits ?? 0,

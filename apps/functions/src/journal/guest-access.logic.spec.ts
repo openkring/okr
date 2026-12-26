@@ -267,6 +267,62 @@ describe('buildGuestAccess', () => {
     expect(view.rows.map((r) => r.hint)).toEqual([undefined, undefined]);
   });
 
+  describe('the hint after a new link', () => {
+    /** Zürich and Berlin at the same time, `minutes` after BASE. */
+    const spreadAt = (minutes: number) => [from(minutes), from(minutes, { deviceId: 'd2', ip: '203.0.113.9', place: BERLIN })];
+    const rowOf = (links: AccessInput['links'], visits: JournalGuestVisit[]) => build({ now: at(20 * DAY), guests: [person('anna')], links, visits }).rows[0];
+    const ended = link('anna', { revokedAt: at(5 * DAY) });
+
+    it('ignores visits from before, but still lists them', () => {
+      const row = rowOf([ended, link('anna')], spreadAt(0));
+      expect(row).not.toHaveProperty('hint');
+      expect(row.ipCount).toBe(2);
+      expect(row.addresses).toHaveLength(2);
+    });
+
+    it('does not mix visits of the old link with visits of the new one', () => {
+      const [home, away] = spreadAt(5 * DAY + 5);
+      expect(rowOf([ended, link('anna')], [{ ...home, startedAt: at(5 * DAY - 5) }, away])).not.toHaveProperty('hint');
+    });
+
+    it('comes back when the new link is spread too', () => {
+      expect(rowOf([ended, link('anna')], [...spreadAt(0), ...spreadAt(6 * DAY)]).hint?.reason).toBe('sameTime');
+    });
+
+    it('stays when the new link is blocked, whatever the order of the links', () => {
+      const blocked = link('anna', { revokedAt: at(8 * DAY) });
+      expect(rowOf([ended, blocked], spreadAt(6 * DAY)).hint?.reason).toBe('sameTime');
+      expect(rowOf([blocked, ended], spreadAt(6 * DAY)).hint?.reason).toBe('sameTime');
+      expect(rowOf([ended, blocked], spreadAt(0))).not.toHaveProperty('hint');
+    });
+
+    it('stays when the guest is let in again', () => {
+      expect(rowOf([link('anna')], spreadAt(6 * DAY)).hint?.reason).toBe('sameTime');
+      expect(rowOf([ended, link('anna')], spreadAt(6 * DAY)).hint?.reason).toBe('sameTime');
+    });
+
+    it('starts anew after a link that ran out', () => {
+      const ranOut = link('anna', { expiresAt: at(5 * DAY) });
+      expect(rowOf([ranOut, link('anna')], spreadAt(0))).not.toHaveProperty('hint');
+      expect(rowOf([ranOut, link('anna')], spreadAt(6 * DAY)).hint?.reason).toBe('sameTime');
+    });
+
+    it('stays when the new link has run out', () => {
+      expect(rowOf([ended, link('anna', { expiresAt: at(9 * DAY) })], spreadAt(6 * DAY)).hint?.reason).toBe('sameTime');
+    });
+
+    it('counts all visits of a guest with one link, in any state', () => {
+      for (const extra of [{}, { revokedAt: at(5 * DAY) }, { expiresAt: at(5 * DAY) }, { expiresAt: at(30 * DAY) }]) {
+        expect(rowOf([link('anna', extra)], spreadAt(0)).hint?.reason).toBe('sameTime');
+      }
+    });
+
+    it('takes no end from another link that still works, nor from another guest', () => {
+      expect(rowOf([link('anna', { expiresAt: at(30 * DAY) }), link('anna')], spreadAt(0)).hint?.reason).toBe('sameTime');
+      expect(rowOf([link('ben', { revokedAt: at(5 * DAY) }), link('anna')], spreadAt(0)).hint?.reason).toBe('sameTime');
+    });
+  });
+
   it('counts the live comments and reactions of each guest', () => {
     const view = build({
       guests: [person('anna')],
