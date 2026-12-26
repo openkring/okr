@@ -329,9 +329,12 @@ export class JournalGuestsSheet {
     await sheet.present();
   }
 
-  /** «Zugang sperren» on the page with the visits: asks first, the guest stays on the list. */
+  // The three actions of the page with the visits. Each resolves once the author cancelled or the server has answered;
+  // `changed` runs after a failure too, as a co-author may have changed the link meanwhile.
+
+  /** «Zugang sperren»: asks first, the guest stays on the list. */
   public async block(journalKey: string, guest: AvatarInfo, changed: () => void): Promise<void> {
-    await this.confirmRevoke(journalKey, guest, false, changed);
+    await this.confirmRevoke(journalKey, guest, false, changed, changed);
   }
 
   /** «Zugang freigeben»: the link that was blocked last works again. */
@@ -340,31 +343,36 @@ export class JournalGuestsSheet {
       await this.guestService.restore(journalKey, guest.key);
       changed();
     } catch (error) {
+      changed();
       await this.showGuestError(error);
     }
   }
 
   /**
-   * «Neuen Link erstellen»: asks first, then the old link ends and the new one goes to the share sheet. `changed` runs
-   * as soon as the new link exists, also when the author does not share it.
+   * «Neuen Link erstellen»: asks first, then the old link ends and the new one goes to the share sheet. Does not wait
+   * for the sharing: `changed` runs as soon as the new link exists, also when the author does not share it.
    */
   public async newLink(journalKey: string, guest: AvatarInfo, changed: () => void): Promise<void> {
     const i18n = this.store.i18n;
+    let renewal: Promise<void> | undefined;
     const sheet = await this.actionSheetController.create({
       header: fill(i18n.access_new_link_confirm(), { name: this.nameOf(guest) }),
       buttons: [
         {
           text: i18n.access_new_link(), role: 'destructive',
           // `share` gets the pending link: the tap must still count for the clipboard
-          handler: () => void this.share(journalKey, guest, this.guestService.renew(journalKey, guest.key).then((link) => {
-            changed();
-            return link.url;
-          })),
+          handler: () => {
+            const url = this.guestService.renew(journalKey, guest.key).then((link) => link.url);
+            renewal = url.then(changed, changed); // `share` reports a failure
+            void this.share(journalKey, guest, url);
+          },
         },
         { text: i18n.cancel(), role: 'cancel' },
       ],
     });
     await sheet.present();
+    await sheet.onDidDismiss();
+    await renewal;
   }
 
   /**
@@ -442,16 +450,20 @@ export class JournalGuestsSheet {
   /**
    * Blocks the guest's link; `remove` also takes the guest off the list. `release` comes before that: the server deletes
    * the guest's recorded visits and archives a person `invite` created once nothing uses it (spec 1.232 §5.7). When it
-   * fails, the guest stays on the list with a blocked link, so the author can remove them again.
+   * fails, the guest stays on the list with a blocked link, so the author can remove them again. `unchanged` runs when
+   * even the blocking failed. Resolves once the author cancelled or the server has answered.
    */
-  private async confirmRevoke(journalKey: string, guest: AvatarInfo, remove: boolean, changed: () => void): Promise<void> {
+  private async confirmRevoke(
+    journalKey: string, guest: AvatarInfo, remove: boolean, changed: () => void, unchanged?: () => void,
+  ): Promise<void> {
     const i18n = this.store.i18n;
+    let revocation: Promise<void> | undefined;
     const sheet = await this.actionSheetController.create({
       header: fill(i18n.guest_revoke_confirm(), { name: this.nameOf(guest) }),
       buttons: [
         {
           text: remove ? i18n.guest_remove() : i18n.guest_revoke(), role: 'destructive',
-          handler: () => void (async () => {
+          handler: () => void (revocation = (async () => {
             let blocked = false;
             try {
               try {
@@ -468,14 +480,17 @@ export class JournalGuestsSheet {
               changed();
             } catch (error) {
               if (blocked) changed(); // the list shows that the link no longer works
+              else unchanged?.();
               await showJournalError(this.toastController, i18n, error);
             }
-          })(),
+          })()),
         },
         { text: i18n.cancel(), role: 'cancel' },
       ],
     });
     await sheet.present();
+    await sheet.onDidDismiss();
+    await revocation;
   }
 
   private async toast(message: string): Promise<void> {

@@ -42,9 +42,14 @@ export function accessHintKey(hint: GuestAccessHint): keyof typeof JOURNAL_I18N_
   return hint.countries > 1 ? 'access_hint_spread' : 'access_hint_spread_one';
 }
 
+/** The word for a count, by the plural rule of the language: French takes the singular for 0 as well. */
+export function accessWord(count: number, one: string, many: string, lang: string): string {
+  return new Intl.PluralRules(lang).select(count) === 'one' ? one : many;
+}
+
 /** «1 Zugriff», «3 Zugriffe». */
-export function accessCount(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+export function accessCount(count: number, one: string, many: string, lang: string): string {
+  return `${count} ${accessWord(count, one, many, lang)}`;
 }
 
 /** «26.12.2026, 14:05» in the language and in local time; '' without a valid date. */

@@ -10,7 +10,7 @@ import { RouteCircle, RouteMap } from '@okr/shared-ui';
 import { fill, registerBundledIcons } from '@okr/shared-util-core';
 import { guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  accessActions, accessBadges, accessCircleRadius, accessCount, accessDate, accessDevice, accessHintKey, accessPlace,
+  accessActions, accessBadges, accessCircleRadius, accessCount, accessDate, accessDevice, accessHintKey, accessPlace, accessWord,
   GIBS_BLUE_MARBLE, GuestAccessAction, GuestAccessBadge, GuestAccessRow, guestAccessTotals, GuestAccessView,
 } from '@okr/travel-journal-util';
 
@@ -41,8 +41,11 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
     .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px; }
     .stat { text-align: center; padding: 6px 2px; border-radius: 8px; background: var(--ion-color-light); }
     .stat b { display: block; font-size: 1.2rem; }
-    .stat span, .muted { font-size: 0.8rem; color: var(--ion-color-medium); }
+    /* a step of the text colour: the medium colour is too dark on the dark cards */
+    .stat span, .muted { font-size: 0.8rem; color: var(--ion-color-step-600, var(--ion-text-color-step-400, #666)); }
     .empty { margin: 16px; }
+    ion-segment-button ion-label { white-space: normal; line-height: 1.3; }
+    .guest, .ranking { color: var(--ion-text-color, #000); }
     .guest { border-top: 1px solid var(--ion-color-light); }
     .row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; background: none; border: none; color: inherit; font: inherit;
       text-align: left; cursor: pointer; }
@@ -50,6 +53,7 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
     .name { overflow-wrap: anywhere; font-size: 1rem; }
     .row ion-badge { margin-left: 6px; }
     .facts, .last { display: block; }
+    .main .last { display: none; }
     .end { text-align: right; }
     .details { padding: 0 0 12px 40px; }
     .details p { margin: 0 0 8px; }
@@ -62,7 +66,12 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
     .map { height: 320px; margin-bottom: 8px; }
     .map-card p { margin: 0 0 4px; }
     @media (max-width: 575.98px) {
-      .row .facts { display: none; }
+      ion-card { margin-inline: 5px; }
+      ion-segment-button { --padding-start: 4px; --padding-end: 4px; font-size: 0.75rem; letter-spacing: 0; text-transform: none; }
+      .row ion-badge { margin: 2px 6px 2px 0; }
+      .row .facts, .end .last { display: none; }
+      .main .last { display: block; }
+      .end { white-space: nowrap; }
       .details { padding-left: 0; }
       .details .facts { display: block; }
       .map { height: 260px; }
@@ -97,7 +106,7 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
                 @if (totals().opened > 0) {
                   <ion-segment [value]="filter()" (ionChange)="setFilter($event.detail.value)">
                     <ion-segment-button value="all"><ion-label>{{ i18n.access_filter_all() }}</ion-label></ion-segment-button>
-                    <ion-segment-button value="hint"><ion-label class="ion-text-wrap">{{ i18n.access_filter_hint() }}</ion-label></ion-segment-button>
+                    <ion-segment-button value="hint"><ion-label>{{ i18n.access_filter_hint() }}</ion-label></ion-segment-button>
                   </ion-segment>
                 }
                 @for (row of shownRows(); track row.key) {
@@ -107,6 +116,7 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
                       <span class="main">
                         <span class="name">{{ row.name }}</span>
                         @for (badge of row.badges; track badge.key) { <ion-badge [color]="badge.color">{{ badge.text }}</ion-badge> }
+                        <span class="muted last">{{ row.last }}</span>
                         <span class="muted facts">{{ row.facts }}</span>
                       </span>
                       <span class="end">
@@ -174,7 +184,7 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
             <ion-button (click)="retry()">{{ i18n.access_retry() }}</ion-button>
           </div>
         } @else {
-          <div class="state"><ion-spinner /></div>
+          <div class="state" role="status" [attr.aria-label]="i18n.guest_loading()"><ion-spinner aria-hidden="true" /></div>
         }
       </div>
     </ion-content>
@@ -210,12 +220,13 @@ export class JournalAccessPage {
   protected readonly totals = computed(() => guestAccessTotals(this.view()?.rows ?? []));
   protected readonly stats = computed(() => {
     const { i18n } = this;
+    const lang = this.lang();
     const { guests, opened, visits, comments, reactions } = this.totals();
     return [
-      { value: fill(i18n.access_opened_of(), { opened, guests }), label: guests === 1 ? i18n.access_opened_one() : i18n.access_opened() },
-      { value: visits, label: visits === 1 ? i18n.access_visits_one() : i18n.access_visits() },
-      { value: comments, label: comments === 1 ? i18n.access_comments_one() : i18n.access_comments() },
-      { value: reactions, label: reactions === 1 ? i18n.access_reactions_one() : i18n.access_reactions() },
+      { value: fill(i18n.access_opened_of(), { opened, guests }), label: accessWord(guests, i18n.access_opened_one(), i18n.access_opened(), lang) },
+      { value: visits, label: accessWord(visits, i18n.access_visits_one(), i18n.access_visits(), lang) },
+      { value: comments, label: accessWord(comments, i18n.access_comments_one(), i18n.access_comments(), lang) },
+      { value: reactions, label: accessWord(reactions, i18n.access_reactions_one(), i18n.access_reactions(), lang) },
     ];
   });
   private readonly rows = computed(() => (this.view()?.rows ?? []).map((row) => this.rowOf(row)));
@@ -232,7 +243,7 @@ export class JournalAccessPage {
   protected readonly unknownPlaces = computed(() => {
     const count = this.view()?.unknownPlaceVisits ?? 0;
     if (count === 0) return '';
-    return count === 1 ? this.i18n.access_unknown_places_one() : fill(this.i18n.access_unknown_places(), { count });
+    return fill(accessWord(count, this.i18n.access_unknown_places_one(), this.i18n.access_unknown_places(), this.lang()), { count });
   });
   protected readonly ranking = computed(() => (this.view()?.footprints ?? [])
     .map((f) => ({ key: f.key, title: f.title || this.i18n.untitled(), facts: this.visitsAndGuests(f) })));
@@ -337,9 +348,9 @@ export class JournalAccessPage {
       last: dated(i18n.access_last(), row.lastAt),
       facts: [
         dated(i18n.access_first(), row.firstAt),
-        accessCount(row.comments, i18n.access_comments_one(), i18n.access_comments()),
-        accessCount(row.reactions, i18n.access_reactions_one(), i18n.access_reactions()),
-        accessCount(row.ipCount, i18n.access_ips_one(), i18n.access_ips()),
+        accessCount(row.comments, i18n.access_comments_one(), i18n.access_comments(), lang),
+        accessCount(row.reactions, i18n.access_reactions_one(), i18n.access_reactions(), lang),
+        accessCount(row.ipCount, i18n.access_ips_one(), i18n.access_ips(), lang),
       ].join(' · '),
       addresses: row.addresses.map((a) => ({
         ip: a.ip || i18n.access_unknown_ip(),
@@ -350,10 +361,10 @@ export class JournalAccessPage {
   }
 
   private visits(count: number): string {
-    return accessCount(count, this.i18n.access_visits_one(), this.i18n.access_visits());
+    return accessCount(count, this.i18n.access_visits_one(), this.i18n.access_visits(), this.lang());
   }
 
   private visitsAndGuests({ visits, guests }: { visits: number; guests: number }): string {
-    return `${this.visits(visits)} · ${accessCount(guests, this.i18n.access_guests_one(), this.i18n.access_guests())}`;
+    return `${this.visits(visits)} · ${accessCount(guests, this.i18n.access_guests_one(), this.i18n.access_guests(), this.lang())}`;
   }
 }

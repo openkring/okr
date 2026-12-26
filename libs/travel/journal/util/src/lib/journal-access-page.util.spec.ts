@@ -53,10 +53,16 @@ describe('accessHintKey', () => {
 });
 
 describe('accessCount', () => {
-  it('uses the singular for one only', () => {
-    expect(accessCount(1, 'Zugriff', 'Zugriffe')).toBe('1 Zugriff');
-    expect(accessCount(0, 'Zugriff', 'Zugriffe')).toBe('0 Zugriffe');
-    expect(accessCount(12, 'Zugriff', 'Zugriffe')).toBe('12 Zugriffe');
+  it('uses the singular for one only in German', () => {
+    expect(accessCount(1, 'Zugriff', 'Zugriffe', 'de')).toBe('1 Zugriff');
+    expect(accessCount(0, 'Zugriff', 'Zugriffe', 'de')).toBe('0 Zugriffe');
+    expect(accessCount(12, 'Zugriff', 'Zugriffe', 'de')).toBe('12 Zugriffe');
+  });
+
+  it('uses the singular for zero too in French', () => {
+    expect(accessCount(0, 'visite', 'visites', 'fr')).toBe('0 visite');
+    expect(accessCount(1, 'visite', 'visites', 'fr')).toBe('1 visite');
+    expect(accessCount(2, 'visite', 'visites', 'fr')).toBe('2 visites');
   });
 });
 

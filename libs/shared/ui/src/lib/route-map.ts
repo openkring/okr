@@ -135,8 +135,9 @@ function escapeHtml(value: string): string {
       font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #1d4e89, 0 0 2px #000; }
     .leaflet-tooltip.okr-route-marker-label::before { display: none; }
     .okr-route-map-world .okr-route-marker-label:not(.okr-route-marker-label-always) { display: none; }
-    /* overrides the colours Leaflet sets as SVG attributes */
-    .okr-route-circle { fill: var(--ion-color-primary, #1d4e89); stroke: var(--ion-color-primary, #1d4e89); }
+    /* overrides the colours Leaflet sets as SVG attributes; the outline separates a small circle from the large one below
+       it, the shadow separates the outline from light tiles */
+    .okr-route-circle { fill: var(--ion-color-warning, #ffc409); stroke: #fff; filter: drop-shadow(0 0 1px rgba(0,0,0,.7)); }
     .okr-route-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; border: 1px solid #1d4e89; box-sizing: border-box; }
     /* Google guidelines: 16–19 px high, clear space 10 px left/right/top and 5 px below, never covered */
     okr-route-map .okr-route-map-google-logo { position: absolute; left: 10px; bottom: 5px; z-index: 1000;
@@ -545,7 +546,7 @@ export class RouteMap {
     if (!Lf || !this.map || !this.circleLayer) return;
     this.circleLayer.clearLayers();
     for (const c of circleDrawOrder(circles)) {
-      Lf.circleMarker([c.lat, c.lng], { radius: c.radius, weight: 2, fillOpacity: 0.45, className: 'okr-route-circle' })
+      Lf.circleMarker([c.lat, c.lng], { radius: c.radius, weight: 2, fillOpacity: 0.8, className: 'okr-route-circle' })
         .bindPopup(`<strong>${escapeHtml(c.label)}</strong>${c.detail ? `<br>${escapeHtml(c.detail)}` : ''}`)
         .addTo(this.circleLayer);
     }
