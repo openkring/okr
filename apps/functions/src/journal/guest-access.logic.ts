@@ -1,0 +1,197 @@
+import { AvatarInfo, JournalGuestLink, JournalGuestStats, JournalGuestVisit } from '@okr/shared-models';
+import { distanceKm } from '@okr/shared-util-core';
+import {
+  GuestAccessAddress, GuestAccessFootprint, GuestAccessHint, GuestAccessPlace, GuestAccessRow, GuestAccessState, GuestAccessView, guestLinkState,
+} from '@okr/travel-journal-util';
+
+/** Two devices this close in time cannot be one person travelling between far places. */
+const SAME_TIME_MS = 3 * 60 * 60 * 1000;
+/** Mobile networks often show Zurich for all of Switzerland. */
+const FAR_KM = 200;
+const SPREAD_KINDS = 3;
+const TOP_FOOTPRINTS = 10;
+
+interface Point { lat: number; lng: number }
+
+/** A place counts for distances and the map only with both coordinates; 0 is a coordinate. */
+function pointOf(visit: JournalGuestVisit): Point | undefined {
+  const { latitude, longitude } = visit.place ?? {};
+  return Number.isFinite(latitude) && Number.isFinite(longitude) ? { lat: latitude as number, lng: longitude as number } : undefined;
+}
+
+const pointKey = (p: Point): string => `${p.lat},${p.lng}`;
+const isFar = (a: Point, b: Point): boolean => distanceKm(a, b) >= FAR_KM;
+
+/** Whether any two of the places are far apart: what both reasons for a hint need. */
+function hasFarPlaces(points: Point[]): boolean {
+  const unique = [...new Map(points.map((p) => [pointKey(p), p])).values()];
+  return unique.some((a, i) => unique.some((b, j) => j > i && isFar(a, b)));
+}
+
+/** Two devices in far places within a short time. Overlapping visits are no time apart. */
+function isUsedAtTwoPlaces(visits: JournalGuestVisit[]): boolean {
+  const placed = visits
+    .flatMap((v) => {
+      const point = pointOf(v);
+      return point ? [{ deviceId: v.deviceId, start: Date.parse(v.startedAt), end: Date.parse(v.lastAt), point }] : [];
+    })
+    .sort((a, b) => a.start - b.start);
+  for (let i = 0; i < placed.length; i++) {
+    const a = placed[i];
+    // sorted by start: the first one that starts too late ends the search for `a`
+    for (let j = i + 1; j < placed.length && placed[j].start - a.end <= SAME_TIME_MS; j++) {
+      if (placed[j].deviceId !== a.deviceId && isFar(a.point, placed[j].point)) return true;
+    }
+  }
+  return false;
+}
+
+/** System and browser together. The unknown browser beside a known one (in a mail app, say) is no further kind. */
+function kindCount(visits: JournalGuestVisit[]): number {
+  const browsersByOs = new Map<string, Set<string>>();
+  for (const { os, browser } of visits) browsersByOs.set(os, (browsersByOs.get(os) ?? new Set<string>()).add(browser));
+  let count = 0;
+  for (const browsers of browsersByOs.values()) count += browsers.size > 1 && browsers.has('other') ? browsers.size - 1 : browsers.size;
+  return count;
+}
+
+/** Whether the link of one guest was probably passed on. `visits` are those of this guest that are still kept. */
+export function accessHint(visits: JournalGuestVisit[]): GuestAccessHint | undefined {
+  const points = visits.flatMap((v) => pointOf(v) ?? []);
+  if (!hasFarPlaces(points)) return undefined;
+  const kinds = kindCount(visits);
+  const reason = isUsedAtTwoPlaces(visits) ? 'sameTime' : kinds >= SPREAD_KINDS ? 'spread' : undefined;
+  if (!reason) return undefined;
+  const countries = new Set(visits.flatMap((v) => v.place?.country || [])).size;
+  return { reason, kinds, countries };
+}
+
+export interface AccessInput {
+  now: string; authorKeys: string[]; guests: AvatarInfo[]; links: JournalGuestLink[];
+  unlisted: Map<string, AvatarInfo>; // names of people who are not on the guest list
+  visits: JournalGuestVisit[]; stats: JournalGuestStats[];
+  comments: { authorKey?: string; isArchived?: boolean }[]; reactions: { personKey?: string; isArchived?: boolean }[];
+  footprints: { key: string; title: string; isArchived?: boolean }[];
+}
+
+function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}
+
+const newestFirst = (a: { lastAt: string }, b: { lastAt: string }): number => b.lastAt.localeCompare(a.lastAt);
+
+/** A person who is not known any more still gets a row, without a name. */
+const namelessPerson = (key: string): AvatarInfo => ({ key, name1: '', name2: '', modelType: 'person', type: '', subType: '', label: '' });
+
+function stateOf(links: JournalGuestLink[], now: string): GuestAccessState {
+  const states = links.map((l) => guestLinkState(l, now));
+  if (states.includes('ok')) return 'live';
+  if (states.includes('expired')) return 'expired';
+  return links.length > 0 ? 'blocked' : 'none';
+}
+
+/** One line per IP address and kind of device, newest first, with the place last seen there. */
+function addressesOf(visits: JournalGuestVisit[]): GuestAccessAddress[] {
+  const groups = groupBy(visits, (v) => JSON.stringify([v.ip, v.os, v.browser]));
+  return [...groups.values()]
+    .map((group) => {
+      group.sort(newestFirst);
+      const { ip, os, browser, lastAt } = group[0];
+      const place = group.find((v) => v.place?.city || v.place?.country)?.place;
+      return { ip, city: place?.city ?? '', country: place?.country ?? '', os, browser, visits: group.length, lastAt };
+    })
+    .sort(newestFirst);
+}
+
+/** One entry per pair of coordinates, the busiest first. */
+function placesOf(visits: JournalGuestVisit[]): GuestAccessPlace[] {
+  const placed = visits.flatMap((visit) => {
+    const point = pointOf(visit);
+    return point ? [{ visit, point }] : [];
+  });
+  return [...groupBy(placed, (p) => pointKey(p.point)).values()]
+    .map((group) => ({
+      city: group[0].visit.place?.city ?? '', country: group[0].visit.place?.country ?? '',
+      latitude: group[0].point.lat, longitude: group[0].point.lng,
+      visits: group.length, guests: new Set(group.map((p) => p.visit.personKey)).size,
+    }))
+    .sort((a, b) => b.visits - a.visits || a.city.localeCompare(b.city));
+}
+
+/** The most read footprints, from the totals, which outlive the visit records. */
+function rankingOf(stats: JournalGuestStats[], footprints: AccessInput['footprints']): GuestAccessFootprint[] {
+  const byKey = new Map<string, GuestAccessFootprint>(
+    footprints.filter((f) => !f.isArchived).map((f) => [f.key, { key: f.key, title: f.title, visits: 0, guests: 0 }]),
+  );
+  for (const guest of stats) {
+    for (const [key, visits] of Object.entries(guest.footprints ?? {})) {
+      const entry = byKey.get(key);
+      if (!entry || !(visits > 0)) continue;
+      entry.visits += visits;
+      entry.guests++;
+    }
+  }
+  return [...byKey.values()]
+    .filter((f) => f.visits > 0)
+    .sort((a, b) => b.visits - a.visits || b.guests - a.guests || a.title.localeCompare(b.title))
+    .slice(0, TOP_FOOTPRINTS);
+}
+
+/** Everything the authors' page shows. Authors are no guests: what they did counts nowhere. */
+export function buildGuestAccess(input: AccessInput): GuestAccessView {
+  const { now, guests, links, unlisted } = input;
+  const authors = new Set(input.authorKeys);
+  const nowMs = Date.parse(now);
+  // the TTL policy deletes late
+  const visits = input.visits.filter((v) => !authors.has(v.personKey) && (!v.expireAt || v.expireAt.toMillis() > nowMs));
+  const stats = input.stats.filter((s) => !authors.has(s.personKey));
+
+  const listed = new Map(guests.map((g) => [g.key, g]));
+  const linksOf = groupBy(links, (l) => l.personKey);
+  const statsOf = new Map(stats.map((s) => [s.personKey, s]));
+  const visitsOf = groupBy(visits, (v) => v.personKey);
+  const commentsOf = groupBy(input.comments.filter((c) => !c.isArchived), (c) => c.authorKey ?? '');
+  const reactionsOf = groupBy(input.reactions.filter((r) => !r.isArchived), (r) => r.personKey ?? '');
+
+  const keys = new Set([
+    ...listed.keys(),
+    ...links.filter((l) => !l.revokedAt).map((l) => l.personKey),
+    // totals keep a blocked person on the page; a document without any says nothing about a person without a link
+    ...stats.filter((s) => (s.visits ?? 0) > 0 || linksOf.has(s.personKey)).map((s) => s.personKey),
+  ]);
+
+  const rows: GuestAccessRow[] = [...keys].filter((key) => !authors.has(key)).map((key) => {
+    const totals = statsOf.get(key);
+    const own = visitsOf.get(key) ?? [];
+    const hint = accessHint(own);
+    return {
+      person: listed.get(key) ?? unlisted.get(key) ?? namelessPerson(key),
+      state: stateOf(linksOf.get(key) ?? [], now),
+      firstAt: totals?.firstAt ?? '',
+      lastAt: totals?.lastAt ?? '',
+      visits: totals?.visits ?? 0,
+      comments: commentsOf.get(key)?.length ?? 0,
+      reactions: reactionsOf.get(key)?.length ?? 0,
+      ipCount: new Set(own.map((v) => v.ip).filter(Boolean)).size,
+      addresses: addressesOf(own),
+      ...(hint ? { hint } : {}),
+    };
+  });
+  rows.sort((a, b) =>
+    Number(!!b.hint) - Number(!!a.hint) || newestFirst(a, b) ||
+    a.person.name2.localeCompare(b.person.name2) || a.person.name1.localeCompare(b.person.name1));
+
+  return {
+    rows,
+    places: placesOf(visits),
+    unknownPlaceVisits: visits.filter((v) => !pointOf(v)).length,
+    footprints: rankingOf(stats, input.footprints),
+  };
+}
