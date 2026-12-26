@@ -29,6 +29,9 @@ const VERSION = {
 };
 const config = (contactEmail: string) => ({ appName: 'Seeclub', appDomain: 'app.example.org', contactEmail }) as never;
 const year = new Date().getFullYear();
+const wrapped = (html: string): string => `<div style="overflow:hidden">${html}</div>`;
+// a parse error quotes the source around the fault, here the address
+const FAULT_BESIDE_ADDRESS = '<p>anna@example.org</p>{{#if a}}anna@example.org';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -46,7 +49,7 @@ describe('renderFooter', () => {
   it.each([['f_scs', 'scs'], ['f', 'system']])('fills the published footer %s of %s', async (key, owner) => {
     const footer = await renderFooter('scs', key, readerOf({ [key]: { doc: doc(owner), version: VERSION } }));
     expect(footer).toEqual({
-      html: `<p>Seeclub <a href="https://app.example.org">App</a> ${year} a&amp;b@example.org</p>`,
+      html: wrapped(`<p>Seeclub <a href="https://app.example.org">App</a> ${year} a&amp;b@example.org</p>`),
       text: `Seeclub https://app.example.org ${year} a&b@example.org`,
     });
   });
@@ -54,14 +57,14 @@ describe('renderFooter', () => {
   it('cleans the html after filling it, and leaves the text alone', async () => {
     vi.mocked(getAppEmailConfig).mockResolvedValue(config('javascript:alert(1)'));
     const version = { status: 'published', html: '<a href="{{contact_email}}">x</a>', text: '<{{contact_email}}>' };
-    expect(await renderFooter('scs', 'f_scs', readerOf({ f_scs: { doc: doc('scs'), version } }))).toEqual({ html: '<a>x</a>', text: '<javascript:alert(1)>' });
+    expect(await renderFooter('scs', 'f_scs', readerOf({ f_scs: { doc: doc('scs'), version } }))).toEqual({ html: wrapped('<a>x</a>'), text: '<javascript:alert(1)>' });
   });
 
   it('leaves the contact part out without a contact address', async () => {
     vi.mocked(getAppEmailConfig).mockResolvedValue(config(''));
     const footer = await renderFooter('scs', 'f_scs', readerOf({ f_scs: { doc: doc('scs'), version: VERSION } }));
     expect(footer?.text).toBe(`Seeclub https://app.example.org ${year}`);
-    expect(footer?.html).toContain(`${year}</p>`);
+    expect(footer?.html).toContain(`${year}</p></div>`);
   });
 
   const unusable: [string, Entry][] = [
@@ -81,6 +84,25 @@ describe('renderFooter', () => {
     expect(reportToSentry).toHaveBeenCalledWith(expect.objectContaining({ tags: { appId: 'scs', footerKey: 'f_scs' }, fingerprint: ['footer-template', 'f_scs'] }));
   });
 
+  it('keeps the source of a faulty footer, and so its addresses, out of the log and out of Sentry', async () => {
+    const version = { ...VERSION, html: FAULT_BESIDE_ADDRESS };
+    expect(await renderFooter('scs', 'f_scs', readerOf({ f_scs: { doc: doc('scs'), version } }))).toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith(expect.any(String), { tenantId: 'scs', footerKey: 'f_scs', reason: 'Parse error on line 1' });
+    expect(JSON.stringify([vi.mocked(logger.error).mock.calls, vi.mocked(reportToSentry).mock.calls])).not.toContain('anna@');
+  });
+
+  it('logs a fixed reason for an unusable footer and for any other failure', async () => {
+    await renderFooter('scs', 'f_scs', readerOf({}));
+    await renderFooter('scs', 'f_scs', async () => { throw new Error('anna@example.org'); });
+    expect(vi.mocked(logger.error).mock.calls.map((call) => (call[1] as { reason: string }).reason)).toEqual(['not-usable', 'render-failed']);
+  });
+
+  it('reads the footer once, also a shared one', async () => {
+    const read = vi.fn(readerOf({ f: { doc: doc('system'), version: VERSION } }));
+    expect(await renderFooter('scs', 'f', read)).toBeDefined();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('never throws: the read, the app config or the report may fail', async () => {
     expect(await renderFooter('scs', 'f_scs', async () => { throw new Error('down'); })).toBeUndefined();
     vi.mocked(getAppEmailConfig).mockRejectedValue(new Error('down'));
@@ -93,7 +115,7 @@ describe('renderFooter', () => {
 describe('renderFooterVersion', () => {
   it('renders a draft of an unpublished footer', async () => {
     const read = readerOf({ f_scs: { doc: doc('scs', { currentVersion: 0 }), version: { html: '<p>{{app_name}}</p>', text: 'x', status: 'draft' } } });
-    expect(await renderFooterVersion('scs', 'f_scs', 1, read)).toEqual({ html: '<p>Seeclub</p>', text: 'x' });
+    expect(await renderFooterVersion('scs', 'f_scs', 1, read)).toEqual({ html: wrapped('<p>Seeclub</p>'), text: 'x' });
   });
 
   it('rejects a fault, a missing version and another kind', async () => {

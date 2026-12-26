@@ -112,12 +112,14 @@ export function sanitizeResetMail(html: string): Promise<string> {
 }
 
 // A footer is tenant-editable and goes into a public page as well as into mail. It is built on the reset
-// mail's tags and adds what keeps it inside its own box: a list of style properties (nothing that places or
-// stacks), and a strict grammar for their values.
+// mail's tags and adds a list of style properties (nothing that places or stacks) and a strict grammar for
+// their values. That alone does not keep it inside its own box (a large padding or font still overflows):
+// the footer renderer puts the result into a clipping wrapper.
 
 // What a browser could read differently from the parser is refused, not interpreted: no backslash (css
 // escapes), no open comment, no string across a line break (it ends there for the browser, not for
 // postcss), and no function but colours and `calc` (so no `url`, `var`, `expression` or `image-set`).
+// The leading lookahead is a second guard for `url`, `expression` and `var`, inside strings too.
 const STYLE_VALUE = /^(?![\s\S]*(?:url|expression|var)\()(?:"[^"\\\n\r\f]*"|'[^'\\\n\r\f]*'|(?:rgba?|hsla?|calc)\((?:[a-z0-9\s.,%+*-]|\/(?!\*))*\)|\/(?!\*)|[a-z0-9\s#%.,+-])*$/i;
 // A margin takes no minus at all, which also covers `calc(0px - 500px)`.
 const MARGIN_VALUE = new RegExp(`^(?![^-]*-)${STYLE_VALUE.source.slice(1)}`, 'i');

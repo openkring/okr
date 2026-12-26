@@ -117,3 +117,13 @@ export function layoutWidthVariables(mailWidth: unknown): { mail_width: string; 
   const width = mailLayoutWidth(mailWidth);
   return { mail_width: String(width), mail_breakpoint: String(width + MAIL_BREAKPOINT_MARGIN) };
 }
+
+/** What layouts, mail texts and footers know about the app. `contact_email` only where it is asked for. */
+export function sharedMailVariables(app: { appName: string; appDomain: string; contactEmail: string }, includeContact?: boolean): Record<string, string> {
+  return {
+    app_name: app.appName,
+    app_url: `https://${app.appDomain}`,
+    year: String(new Date().getFullYear()),
+    ...(includeContact ? { contact_email: app.contactEmail } : {}),
+  };
+}

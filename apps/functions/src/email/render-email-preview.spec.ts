@@ -1,3 +1,4 @@
+import { logger } from 'firebase-functions/v2';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The callable is driven with `.run(req)`; only its edges are replaced.
@@ -125,7 +126,16 @@ describe('renderEmailPreview of a footer', () => {
   });
 
   it('shows a draft footer alone, without a subject', async () => {
-    expect(await renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }))).toEqual({ subject: '', html: '<p>Seeclub</p>', text: 'Seeclub' });
+    expect(await renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }))).toEqual({ subject: '', html: '<div style="overflow:hidden"><p>Seeclub</p></div>', text: 'Seeclub' });
+  });
+
+  it('logs no source of a faulty draft', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    state.templates['f_scs'] = { ...footer('scs'), version: { html: '<p>anna@example.org</p>{{#if a}}anna@example.org', text: '', status: 'draft' } };
+    await expect(renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }))).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(error).toHaveBeenCalled();
+    expect(JSON.stringify(error.mock.calls)).not.toContain('anna@');
+    error.mockRestore();
   });
 
   it('refuses a foreign one', async () => {

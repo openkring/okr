@@ -15,7 +15,7 @@ import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeEmailBody, sanitizeResetMail } from '../pdf/sanitize';
 import { reportToSentry } from '../srv/sentry';
 import { htmlToText } from './html-to-text';
-import { layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, SHARED_TEMPLATE_OWNER } from './render-email.logic';
+import { layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
 import { compiled, firestoreTemplateReader, readOwned, Resolved, resolvedFrom, TemplateReader } from './template-reader';
 
 export { firestoreTemplateReader };
@@ -118,12 +118,7 @@ export async function renderEmail(req: RenderEmailRequest, read: TemplateReader 
   const { default: Handlebars } = await import('handlebars');
   const cfg = await getAppEmailConfig(req.tenantId);
 
-  const shared: Record<string, string> = {
-    app_name: cfg.appName,
-    app_url: `https://${cfg.appDomain}`,
-    year: String(new Date().getFullYear()),
-    ...(req.includeContact ? { contact_email: cfg.contactEmail } : {}),
-  };
+  const shared = sharedMailVariables(cfg, req.includeContact);
   // Shared variables come last: a caller must not spoof the footer or the app link.
   const textVars = { ...req.variables, ...shared };
 
