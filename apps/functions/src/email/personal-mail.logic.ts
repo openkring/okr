@@ -158,37 +158,88 @@ export function ownAnswerLinks(body: string, standIn: string): string {
 
 /** What our blocks write into their links. Anything else (`ping`, say) could tell another host where the link leads. */
 const OWN_LINK_ATTRIBUTES = new Set(['href', 'target', 'style']);
-/** Markup that a browser ends earlier than the parser does; what follows it could stand in an address after all. */
-const ENDS_EARLY = /--!>|<\/(?:iframe|noembed|noframes|noscript)/i;
+/** Elements whose content a browser reads as plain text, but the parser maybe not. No mail needs them. */
+const UNREADABLE = new Set(['iframe', 'noembed', 'noframes', 'xmp', 'plaintext', 'frameset']);
+/** Elements whose content the parser reads as plain text; inside a drawing or a select a browser reads it as html. */
+const PLAIN_TEXT = new Set(['script', 'style', 'textarea', 'title']);
+const READS_PLAIN_TEXT_AS_HTML = new Set(['svg', 'math', 'select']);
+/** An end tag with an attribute: a browser reads the quotes, the parser ends the tag at the first `>`. */
+const END_TAG_WITH_ATTRIBUTE = /<\/[a-z][^\s>/]*[\s/][^>]*["'=]/i;
 /** What Outlook reads as html inside a comment. */
 const OUTLOOK_CONDITION = /^(\[if [^\]]*\]>)([\s\S]*)<!\[endif\]$/;
 
+/** Font services a layout may load a style sheet from. Any other style sheet could read the links, unseen by us. */
+const FONT_SHEET = /^https:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com|fonts\.bunny\.net|use\.typekit\.net)\//i;
+/** Selectors on a link address that tell nothing about it: that there is one, or its scheme (`tel`, `mailto`). */
+const HARMLESS_HREF_SELECTOR = /\[\s*href\s*(?:\^=\s*(["']?)[a-z]*:?\1\s*)?\]/gi;
+
 /**
- * The start of every `standIn` in the html, or undefined when one of them is anything but the complete `href` of a
- * link as our blocks write it: in another attribute, part of a longer address, visible text, a comment.
+ * Whether style rules could tell another host what a link holds: `a[href*="ab"]` can load an image, or show one, only
+ * when the address has these characters.
  */
-function linkPositions(html: string, standIn: string): number[] | undefined {
+function readsLinks(css: string): boolean {
+  const plain = css.replace(/\\(?:([0-9a-f]{1,6})(?:\r\n|\s)?|([^\r\n\f]))/gi, (_escape, hex?: string, char?: string) => {
+    const code = hex ? parseInt(hex, 16) : 0;
+    return char ?? (code <= 0x10ffff ? String.fromCodePoint(code) : '');
+  });
+  if (/href/i.test(plain.replace(HARMLESS_HREF_SELECTOR, ''))) return true;
+  return plain.split(/@import/i).slice(1).some((rule) => !FONT_SHEET.test(rule.replace(/^\s*(?:url\(\s*)?["']?/i, '')));
+}
+
+/**
+ * The start of every `standIn` that is the complete `href` of a link as our blocks write it. `unsafe` is set for markup
+ * that a browser may read differently from the parser, and for style rules that could pass the links on.
+ */
+function scanLinks(html: string, standIn: string): { found: number[]; unsafe: boolean } {
   const found: number[] = [];
-  let ambiguous = false;
+  const opened = new Set<string>();
+  let unsafe = END_TAG_WITH_ATTRIBUTE.test(html);
+  let textStart = 0;
+  // a program that runs scripts ends a noscript at the first `</noscript`, even inside an attribute or a comment
+  const endsNoscript = (part: string): boolean => opened.has('noscript') && /<\/noscript/i.test(part);
+
   const parser = new Parser({
     onopentag: (name, attributes) => {
       const tag = html.slice(parser.startIndex, parser.endIndex + 1);
-      if (ENDS_EARLY.test(tag)) ambiguous = true;
+      if (UNREADABLE.has(name) || endsNoscript(tag)) unsafe = true;
+      if (PLAIN_TEXT.has(name) && tag.endsWith('/>')) unsafe = true;
+      if (name === 'script' && attributes['type']?.toLowerCase() !== 'application/ld+json') unsafe = true;
+      if (name === 'link' && /stylesheet/i.test(attributes['rel'] ?? '') && !FONT_SHEET.test((attributes['href'] ?? '').trim())) unsafe = true;
+      opened.add(name);
+      textStart = parser.endIndex + 1;
       const at = tag.indexOf(standIn);
       if (at < 0 || name !== 'a' || attributes['href'] !== standIn) return;
       if (tag.indexOf(standIn, at + 1) >= 0 || Object.keys(attributes).some((key) => !OWN_LINK_ATTRIBUTES.has(key))) return;
       found.push(parser.startIndex + at);
     },
+    onclosetag: (name) => {
+      if (!PLAIN_TEXT.has(name)) return;
+      const text = html.slice(textStart, Math.max(textStart, parser.startIndex));
+      if (endsNoscript(text) || (name === 'script' && text.includes('<'))) unsafe = true;
+      if (/[<&]/.test(text) && [...READS_PLAIN_TEXT_AS_HTML].some((element) => opened.has(element))) unsafe = true;
+      if (name === 'style' && readsLinks(text)) unsafe = true;
+    },
     oncomment: (comment) => {
-      if (ENDS_EARLY.test(comment) || comment.startsWith('[CDATA[')) ambiguous = true;
+      if (/--!>|^-?>|^\[CDATA\[/.test(comment) || endsNoscript(comment)) unsafe = true;
       const condition = OUTLOOK_CONDITION.exec(comment);
       if (!condition) return;
       const start = parser.startIndex + '<!--'.length + condition[1].length;
-      found.push(...(linkPositions(condition[2], standIn) ?? []).map((at) => start + at));
+      const inner = scanLinks(condition[2], standIn);
+      if (inner.unsafe) unsafe = true;
+      found.push(...inner.found.map((at) => start + at));
     },
   });
   parser.end(html);
-  return !ambiguous && found.length > 0 && found.length === html.split(standIn).length - 1 ? found : undefined;
+  return { found, unsafe };
+}
+
+/**
+ * The start of every `standIn` in the html, or undefined when one of them stands anywhere else than in a link of ours
+ * (another attribute, a longer address, visible text, a comment), or when the html around them is not safe.
+ */
+function linkPositions(html: string, standIn: string): number[] | undefined {
+  const { found, unsafe } = scanLinks(html, standIn);
+  return !unsafe && found.length > 0 && found.length === html.split(standIn).length - 1 ? found : undefined;
 }
 
 /**

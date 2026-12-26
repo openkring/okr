@@ -214,7 +214,7 @@ export async function sendPersonal(
       throw new Error('The layout or the body holds an address that is reserved for the personal links.');
     }
     if (!fillUrl(composed, block, standIn[block], '#')) {
-      throw new Error(`The ${block} link is missing from the composed mail or stands in a wrong place.`);
+      throw new Error(`The ${block} link is missing from the composed mail, stands in a wrong place, or the layout could pass it on.`);
     }
   }
   let failed = 0;
