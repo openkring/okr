@@ -94,7 +94,7 @@ import { AlbumStore } from './album-section.store';
                   </span>
                 }
                 @if(currentFolderKey(); as folderKey) {
-                  <okr-folder-breadcrumb [folderKey]="folderKey" (folderSelected)="openFolder($event)" />
+                  <okr-folder-breadcrumb [folderKey]="folderKey" [enabled]="!editMode()" [takeFocus]="browsed()" (folderSelected)="openFolder($event)" />
                 } @else {
                   <ion-title>{{ title() }}</ion-title>
                 }
@@ -211,6 +211,8 @@ export class AlbumSectionComponent {
    * persisted, so a shared link always opens with the folders visible.
    */
   public readonly foldersVisible = signal(true);
+  /** the reader has changed the folder: the tile or arrow they used is gone, the breadcrumb takes the focus */
+  protected readonly browsed = signal(false);
 
   constructor() {
     // explicit images first: setConfig then knows the album is in explicit mode and never opens
@@ -343,12 +345,20 @@ export class AlbumSectionComponent {
 
   protected openFolder(folderKey: string): void {
     if (this.editMode()) return;
+    this.handOverFocus();
     this.store.setFolder(folderKey);
     this.folderChanged.emit(this.currentFolderKey());
   }
 
+  /** Released at once: the breadcrumb may be ready before the tile disappears, and it only takes a lost focus. */
+  private handOverFocus(): void {
+    this.browsed.set(true);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
   protected goUp(): void {
     if (this.editMode()) return;
+    this.handOverFocus();
     this.store.goUp();
     this.folderChanged.emit(this.currentFolderKey());
   }
