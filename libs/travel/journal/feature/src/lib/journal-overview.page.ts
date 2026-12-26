@@ -1,20 +1,23 @@
 import { Component, computed, DestroyRef, effect, inject, Injector, input, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
   IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar,
   ModalController, PopoverController, ToastController,
 } from '@ionic/angular';
 
+import { MenuService } from '@okr/cms-menu-data-access';
 import { TerrainElevationService } from '@okr/mobility-tracker-data-access';
 import { ENV } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
 import { googleAttributionOf, MapView, RouteLegIcon, RouteMap, RouteOverlay, RoutePin, RoutePlanStop } from '@okr/shared-ui';
 import { FootprintEditModal, JournalPlanEditModal, openJournalIceberg } from '@okr/travel-journal-ui';
 import { GeocodingService } from '@okr/subject-address-data-access';
 import type { PlannedStop } from '@okr/shared-models';
 import {
-  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf, legIconsOf, transportIconOf, FlyStop, iconImageSrc,
+  FootprintFormModel, flyoverBounds, flyoverInputOf, flyoverTimeline, footprintChips, journalMapData, journalOverviewMenu, map3dPath, JournalWriteSlow, newFootprintFormModel, plannedStopChoices, plannedStopStates, planRouteParts, planStopDetail, routeLengthKm, transportLabelsOf, legIconsOf, linkedPlaces, transportIconOf, FlyStop, iconImageSrc,
   isVideoImage, USNIC_ICEBERGS_ATTRIBUTION, sectionImageKeys, GuestLayout, guestLayoutOf, journalLayoutKey, nextGuestLayout,
 } from '@okr/travel-journal-util';
 import { Browser } from '@capacitor/browser';
@@ -115,7 +118,7 @@ function layoutStorage(): Storage | undefined {
             [layerSwitchLabel]="store.i18n.layer_switch()" [googleAttribution]="googleAttribution()"
             [overlays]="overlays()" (overlayToggled)="store.toggleIcebergs()" (markerClicked)="openIceberg($event)"
             [planBehind]="planMap().behind" [planAhead]="planMap().ahead" [planStops]="planMap().stops" [legIcons]="legIcons()"
-            (pinClicked)="openFootprint($event)" (viewChanged)="view.set($event)" (googleTileError)="store.renewGoogle($event)" />
+            (pinClicked)="openFootprint($event)" (placeClicked)="openPlace($event)" (viewChanged)="view.set($event)" (googleTileError)="store.renewGoogle($event)" />
         </div>
         <div class="side">
           @if (journalLine(); as line) {
@@ -159,6 +162,7 @@ export class JournalOverviewPage {
   private readonly injector = inject(Injector);
   private readonly fileUrl = inject(JournalFileUrlService);
   private readonly router = inject(Router);
+  private readonly appNavigationService = inject(AppNavigationService);
   private readonly modalController = inject(ModalController);
   private readonly geocodeService = inject(GeocodingService);
   private readonly toastController = inject(ToastController);
@@ -180,7 +184,10 @@ export class JournalOverviewPage {
   private readonly selectedGoogleType = computed(() => this.baseLayerOptions().find((o) => o.id === this.selectedBaseId())?.googleType);
   protected readonly googleAttribution = googleAttributionOf(this.selectedGoogleType, this.view,
     (bbox, zoom, type) => this.store.googleAttribution(bbox, zoom, type));
-  protected readonly places = computed(() => this.store.mapPlacesFor(this.journalKey()));
+  /** The menu's page urls by row name: a landing site with a page of its own opens it. The list is the main menu's, offline too. */
+  private readonly menuRows = toSignal(inject(MenuService).list(), { initialValue: [] });
+  private readonly menuUrls = computed(() => new Map(this.menuRows().filter((m) => m.action === 'navigate').map((m) => [m.name, m.url])));
+  protected readonly places = computed(() => linkedPlaces(this.store.mapPlacesFor(this.journalKey()), this.menuUrls()));
   /** «Eisberge» (spec 2.122): the tenant's iceberg resources at their latest position; a tap opens the iceberg. */
   protected readonly overlays = computed<RouteOverlay[]>(() => {
     const seen = this.store.i18n.iceberg_seen();
@@ -404,6 +411,13 @@ export class JournalOverviewPage {
   protected openFootprint(footprintKey: string): void {
     this.selectedKey.set(footprintKey);
     void this.router.navigate(['/journal', this.journalKey(), footprintKey]);
+  }
+
+  /** A landing site was tapped: its page, with this map behind its back button. */
+  protected async openPlace(url: string): Promise<void> {
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink(url);
+    await navigateByUrl(this.router, url);
   }
 
   /** «Reiseplan bearbeiten» (1.234): the whole plan is saved as one journal record. */

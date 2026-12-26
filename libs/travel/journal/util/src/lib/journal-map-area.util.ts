@@ -47,6 +47,23 @@ export function mapPlaces(areas: MapArea[]): MapPlace[] {
   return [...presets].flatMap((p) => PRESET_PLACES[p]);
 }
 
+/**
+ * The name of a landing site's page and menu row: «Neko Harbour» → `antarktis-ort-neko-harbour`. The pages are
+ * content of the tenant; one without them has no such menu row, and its landing sites stay plain points.
+ */
+export function placePageName(place: string): string {
+  const slug = place.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `antarktis-ort-${slug}`;
+}
+
+/** The places with the url of their page as `key`, where the menu has one (`urls`: menu row name → url). */
+export function linkedPlaces(places: MapPlace[], urls: ReadonlyMap<string, string>): (MapPlace & { key?: string })[] {
+  return places.map((place) => {
+    const url = urls.get(placePageName(place.name));
+    return url ? { ...place, key: url } : place;
+  });
+}
+
 /** At most this many tiles per area: the action sheet offers only levels below it. */
 export const TILE_CAP = 20_000;
 

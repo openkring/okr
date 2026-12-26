@@ -19,6 +19,7 @@ import { landRings, loadWorldOutline } from './world-outline-loader';
  * Layers can be raster tiles or OpenStreetMap vector tiles (`kind: 'vector'`, drawn by protomaps-leaflet,
  * which is loaded only when such a layer is on the map); `bounds` limits a layer to its area.
  * `places` are named points (e.g. landing sites): small dots, labelled from PLACE_LABEL_ZOOM on, never refitted to.
+ * A place with a `key` can be tapped, on the dot or its label (`placeClicked`); without one it is only drawn.
  *
  * Base layers (spec 1.126 phase 4, design §2): with `baseLayers`, the map draws only the selected option's sources
  * and offers a round layer button that opens an ActionSheet. While a Google option is selected it shows the official
@@ -40,7 +41,7 @@ import { landRings, loadWorldOutline } from './world-outline-loader';
 export interface RoutePin { key: string; lat: number; lng: number; thumbnailUrl?: string; label: string }
 /** A planned stop of a trip (1.234): a hollow dot with a popup; `skipped` (passed by, not visited) is drawn faint. */
 export interface RoutePlanStop { key: string; lat: number; lng: number; label: string; detail: string; skipped: boolean }
-export interface RoutePlace { name: string; lat: number; lng: number }
+export interface RoutePlace { name: string; lat: number; lng: number; key?: string }
 /** A transport icon halfway along a leg (journal 1.234): `iconUrl` is the icon's image, `planned` draws it faded. */
 export interface RouteLegIcon { lat: number; lng: number; iconUrl: string; label: string; planned?: boolean }
 export interface TileSource {
@@ -108,6 +109,9 @@ function escapeHtml(value: string): string {
     .okr-route-pin-icon { background: transparent; border: none; }
     .okr-route-place { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box;
       background: var(--ion-color-primary, #1d4e89); box-shadow: 0 0 2px rgba(0,0,0,.5); }
+    /* a tappable place: the small dot in the middle of a finger-sized target */
+    .okr-route-place-target { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .leaflet-tooltip.okr-route-place-label.leaflet-interactive { text-decoration: underline; text-underline-offset: 2px; }
     .leaflet-tooltip.okr-route-place-label { background: transparent; border: none; box-shadow: none; padding: 0 0 0 4px;
       font-size: 12px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
     .leaflet-tooltip.okr-route-place-label::before { display: none; }
@@ -189,6 +193,8 @@ export class RouteMap {
   /** The user switched an overlay in the layer ActionSheet (its id); the caller flips `on`. */
   public readonly overlayToggled = output<string>();
   public readonly pinClicked = output<string>();
+  /** A place with a `key` was tapped. */
+  public readonly placeClicked = output<string>();
   /** An overlay marker with a `key` was tapped (its key). */
   public readonly markerClicked = output<string>();
   /** After every pan or zoom: what the map shows (e.g. to save it as an offline area). */
@@ -438,10 +444,19 @@ export class RouteMap {
       Lf.marker([leg.lat, leg.lng], { icon, interactive: false, keyboard: false, zIndexOffset: -200 }).addTo(this.overlay);
     }
     const placeIcon = Lf.divIcon({ className: 'okr-route-pin-icon', html: '<div class="okr-route-place"></div>', iconSize: [10, 10], iconAnchor: [5, 5] });
+    const placeLinkIcon = Lf.divIcon({
+      className: 'okr-route-pin-icon', html: '<div class="okr-route-place-target"><div class="okr-route-place"></div></div>', iconSize: [32, 32], iconAnchor: [16, 16],
+    });
     for (const place of places) {
-      Lf.marker([place.lat, place.lng], { icon: placeIcon, interactive: false, keyboard: false, zIndexOffset: -1000 })
-        .bindTooltip(escapeHtml(place.name), { permanent: true, direction: 'right', offset: [4, 0], className: 'okr-route-place-label' })
-        .addTo(this.overlay);
+      const key = place.key;
+      const marker = Lf.marker([place.lat, place.lng], {
+        icon: key ? placeLinkIcon : placeIcon, interactive: !!key, keyboard: !!key, alt: place.name, zIndexOffset: -1000,
+      }).bindTooltip(escapeHtml(place.name), {
+        permanent: true, direction: 'right', offset: [4, 0], className: 'okr-route-place-label', interactive: !!key,
+      });
+      // the label hands its taps on to the marker
+      if (key) marker.on('click', () => this.placeClicked.emit(key));
+      marker.addTo(this.overlay);
     }
     this.markFar();
     for (const pin of pins) {

@@ -19,6 +19,7 @@
     "@okr/auth-feature": "*",
     "@okr/avatar-ui": "*",
     "@okr/chat-ui": "*",
+    "@okr/cms-menu-data-access": "*",
     "@okr/cms-section-feature": "*",
     "@okr/cms-section-util": "*",
     "@okr/comment-util": "*",

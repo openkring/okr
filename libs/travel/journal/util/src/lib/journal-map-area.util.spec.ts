@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANTARCTICA_PRESET, AreaLayer, areaForWrite, areaLayerTilePlan, areaTilePlan, detailLevels, estimateBytes, journalTilePlan, layerDetailLevels, layerKindsFor, MapArea,
-  mapLayers, mapPlaces, parseMapAreas, sourceFor, SUBANTARCTIC_PRESET, TILE_CAP, tilesToFree,
+  ANTARCTICA_PRESET, AreaLayer, areaForWrite, areaLayerTilePlan, areaTilePlan, detailLevels, estimateBytes, journalTilePlan, layerDetailLevels, layerKindsFor, linkedPlaces, MapArea,
+  mapLayers, mapPlaces, parseMapAreas, placePageName, sourceFor, SUBANTARCTIC_PRESET, TILE_CAP, tilesToFree,
 } from './journal-map-area.util';
 import { Bbox, LANDING_SITES, offlineTilePlan, SUBANTARCTIC_BBOX, SUBANTARCTIC_ISLANDS, SUBANTARCTIC_SITES, tileRange } from './journal-tiles.util';
 
@@ -159,6 +159,19 @@ describe('journal map areas', () => {
     expect(mapPlaces([BERN, OSLO])).toEqual([]);
     expect(mapPlaces([ANTARCTICA_PRESET, BERN, ANTARCTICA_PRESET])).toEqual(LANDING_SITES);
     expect(mapPlaces([SUBANTARCTIC_PRESET, ANTARCTICA_PRESET])).toEqual([...SUBANTARCTIC_SITES, ...LANDING_SITES]);
+  });
+
+  it('a landing site is linked to its page only where the menu has a row for it', () => {
+    expect(placePageName('Saunders Island (The Neck)')).toBe('antarktis-ort-saunders-island-the-neck');
+    expect(placePageName('Pléneau Island')).toBe('antarktis-ort-pleneau-island');
+    const [neko, danco] = [{ name: 'Neko Harbour', lat: -64.84, lng: -62.53 }, { name: 'Danco Island', lat: -64.73, lng: -62.6 }];
+    expect(linkedPlaces([neko, danco], new Map([['antarktis-ort-neko-harbour', '/private/x/c-contentpage']])))
+      .toEqual([{ ...neko, key: '/private/x/c-contentpage' }, danco]);
+  });
+
+  it('every landing site has its own page name', () => {
+    const names = [...LANDING_SITES, ...SUBANTARCTIC_SITES].map((s) => placePageName(s.name));
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('every subantarctic site lies inside the OpenStreetMap box of its island group', () => {
