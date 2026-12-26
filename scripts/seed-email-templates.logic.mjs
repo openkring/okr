@@ -20,6 +20,11 @@ export const LOGO_LAYOUT_KEY = 'email-layout-logo';
  * `email-layout-journal-<journalKey>_<tenant>`, seeded for each entry of the row's `journals` map.
  */
 export const JOURNAL_LAYOUT_KEY = 'email-layout-journal';
+/**
+ * The footer under a travel journal (the mascot and the trip's mail address), one per journal:
+ * `footer-journal-<journalKey>_<tenant>`, seeded beside the journal layout.
+ */
+export const JOURNAL_FOOTER_KEY = 'footer-journal';
 export const RESET_TEXT_KEY = 'email-text-password-reset';
 export const SYSTEM_TENANT = 'system';
 export const SEED_USER = 'seed';
@@ -117,7 +122,7 @@ function templateDoc({ okey, name, description, kind, tenants, sampleData, now }
     index: templateIndex(base),
     status: 'published',
     currentVersion: 1,
-    defaultOutputFormat: 'pdf',
+    defaultOutputFormat: kind === 'footer' ? 'html' : 'pdf',
     defaultFormat: 'A4',
     defaultOrientation: 'portrait',
     sampleData,
@@ -165,6 +170,7 @@ function seedDoc({ okey, tenants, name, description, kind, sampleData, html, tex
 const LAYOUT_DESCRIPTION = 'Kopf- und Fusszeile für E-Mails. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
 const LOGO_DESCRIPTION = 'E-Mail mit kleinem Logo oben rechts, ohne Farbband, mit der Fusszeile des Standards. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
 const JOURNAL_DESCRIPTION = 'E-Mail des Reisetagebuchs: Bild mit den Fotos der Schreibenden und dem Titel, Fusszeile mit Pinguin und Adresse. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
+const JOURNAL_FOOTER_DESCRIPTION = 'Fusszeile des Reisetagebuchs mit Pinguin und Adresse.';
 const PLAIN_DESCRIPTION = 'Schlichte E-Mail ohne Bild und Farben. Der Inhalt der Mail steht an der Stelle {{{content}}}.';
 const RESET_DESCRIPTION = 'Text der Mail, mit der ein Passwort zurückgesetzt wird.';
 
@@ -243,12 +249,17 @@ export function journalFields(journal) {
 /** A journal key as it may stand in a layout okey: no `_` (it separates the tenant), no path or query characters. */
 const JOURNAL_KEY = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 
-function journalLayout(row, journalKey, now) {
-  if (!row?.tenant) throw new Error('journalLayout: the row has no tenant');
-  if (!JOURNAL_KEY.test(journalKey ?? '')) throw new Error(`journalLayout: ${journalKey} is not a usable journal key`);
+/** The row with one of its journals' values as flat fields; `caller` names the builder in the errors. */
+function journalRow(row, journalKey, caller) {
+  if (!row?.tenant) throw new Error(`${caller}: the row has no tenant`);
+  if (!JOURNAL_KEY.test(journalKey ?? '')) throw new Error(`${caller}: ${journalKey} is not a usable journal key`);
   const journal = row.journals?.[journalKey];
-  if (!journal) throw new Error(`journalLayout: the row of ${row.tenant} has no journal ${journalKey}`);
-  const filled = { ...row, ...journalFields(journal) };
+  if (!journal) throw new Error(`${caller}: the row of ${row.tenant} has no journal ${journalKey}`);
+  return { ...row, ...journalFields(journal) };
+}
+
+function journalLayout(row, journalKey, now) {
+  const filled = journalRow(row, journalKey, 'journalLayout');
   return seedDoc({
     okey: `${JOURNAL_LAYOUT_KEY}-${journalKey}_${row.tenant}`,
     tenants: [row.tenant],
@@ -262,14 +273,39 @@ function journalLayout(row, journalKey, now) {
   });
 }
 
+export function journalFooter(row, journalKey, now) {
+  const filled = journalRow(row, journalKey, 'journalFooter');
+  return seedDoc({
+    okey: `${JOURNAL_FOOTER_KEY}-${journalKey}_${row.tenant}`,
+    tenants: [row.tenant],
+    name: fillLayout('%%JOURNAL_TITLE%%', filled),
+    description: JOURNAL_FOOTER_DESCRIPTION,
+    kind: 'footer',
+    sampleData: '{}',
+    html: fillLayout(source('footer-journal.html'), filled),
+    text: fillLayout(source('footer-journal.txt'), filled),
+    now,
+  });
+}
+
+/**
+ * True when a member changed or published the document in the app since it was seeded: `--update` must not
+ * overwrite it then. `version` is the published one (`versions/<currentVersion>`); a missing one counts as edited.
+ */
+export function editedInApp(doc, version) {
+  return !(doc?.updatedBy === SEED_USER && version?.publishedBy === SEED_USER);
+}
+
 /**
  * The docs to seed: without a row the shared (`system`) templates, with a tenant row that tenant's standard
- * layout (`email-layout_<tenant>`), its Logo-only layout (`email-layout-logo_<tenant>`) and one travel-journal layout per
- * entry of the row's `journals` map (`email-layout-journal-<journalKey>_<tenant>`). `now` is a StoreDate and defaults to today.
+ * layout (`email-layout_<tenant>`), its Logo-only layout (`email-layout-logo_<tenant>`) and, per entry of the row's
+ * `journals` map, one travel-journal layout (`email-layout-journal-<journalKey>_<tenant>`) and one footer
+ * (`footer-journal-<journalKey>_<tenant>`). `now` is a StoreDate and defaults to today.
  */
 export function templateDocs(row, { now = todayStoreDate() } = {}) {
   if (!row) return [plainLayout(undefined, now), resetText(undefined, now)];
-  return [standardLayout(row, now), logoLayout(row, now), ...Object.keys(row.journals ?? {}).map((key) => journalLayout(row, key, now))];
+  const journals = Object.keys(row.journals ?? {}).flatMap((key) => [journalLayout(row, key, now), journalFooter(row, key, now)]);
+  return [standardLayout(row, now), logoLayout(row, now), ...journals];
 }
 
 /**
@@ -278,11 +314,13 @@ export function templateDocs(row, { now = todayStoreDate() } = {}) {
  * (`<base>`) and an optional tenant copy (`<base>_<t>`) built from the same source.
  */
 export function docForOkey(okey, rows, { now = todayStoreDate(), version, changelog } = {}) {
-  const journal = /^email-layout-journal-([A-Za-z0-9-]+)_([^_]+)$/.exec(okey);
+  const journal = /^(email-layout|footer)-journal-([A-Za-z0-9-]+)_([^_]+)$/.exec(okey);
   if (journal) {
-    const row = rows?.[journal[2]];
-    if (!row) throw new Error(`docForOkey: no row for tenant ${journal[2]} in the seed table`);
-    return withVersion(journalLayout({ ...row, tenant: journal[2] }, journal[1], now), version, changelog, now);
+    const [, kind, journalKey, tenant] = journal;
+    const row = rows?.[tenant];
+    if (!row) throw new Error(`docForOkey: no row for tenant ${tenant} in the seed table`);
+    const build = kind === 'footer' ? journalFooter : journalLayout;
+    return withVersion(build({ ...row, tenant }, journalKey, now), version, changelog, now);
   }
   const base = BASE_KEYS.find((b) => okey === b || okey.startsWith(`${b}_`));
   if (!base) throw new Error(`docForOkey: ${okey} is not one of ${BASE_KEYS.join(', ')} (or <base>_<tenant>)`);

@@ -1,14 +1,15 @@
 /**
  * Seeds the email templates (spec 1.141, design §9) into `templates/{okey}` + `templates/{okey}/versions/1`
  * as PUBLISHED version 1: the standard and the Logo-only layout of one tenant (`email-layout_<tenantId>`,
- * `email-layout-logo_<tenantId>`), and the shared
+ * `email-layout-logo_<tenantId>`), per travel journal of the tenant its layout and its footer, and the shared
  * (`tenants: ['system']`) plain layout and password-reset text.
  *
  * Default mode SKIPS a doc that exists, so a re-run never overwrites a tenant's edit. `--update <okey>` is the
  * one deliberate exception: it publishes the CURRENT source of that one doc as the next version
  * (`versions/<currentVersion + 1>`, `currentVersion` moved) and prints old and new version. The previous
  * version stays in the history, so it can be rolled back. The layout row for `email-layout_<t>` is derived
- * from the okey.
+ * from the okey. A doc that somebody changed or published in the app since it was seeded is reported as KEPT and
+ * left as it is.
  *
  * The layout sources live in scripts/email-templates/. The per-tenant values (logo URL, alt text, header link,
  * footer name) come from planning/reference/email-layout-seed.json — the public repo names no tenant.
@@ -29,7 +30,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-import { docForOkey, nextVersion, parseArgs, templateDocs } from './seed-email-templates.logic.mjs';
+import { docForOkey, editedInApp, nextVersion, parseArgs, templateDocs } from './seed-email-templates.logic.mjs';
 
 const ROWS_FILE = new URL('../planning/reference/email-layout-seed.json', import.meta.url);
 const cli = parseArgs(process.argv.slice(2));
@@ -83,6 +84,11 @@ async function update(db, okey) {
   const snap = await ref.get();
   if (!snap.exists) throw new Error(`templates/${okey} does not exist. Seed it first (without --update).`);
   const current = snap.data();
+  const published = (await ref.collection('versions').doc(String(current.currentVersion)).get()).data();
+  if (editedInApp(current, published)) {
+    console.log(`KEPT    ${okey} — edited in the app on ${current.updatedAt || published?.publishedAt}`);
+    return;
+  }
   if (current.draftVersion) throw new Error(`templates/${okey} has an open draft (version ${current.draftVersion}); publish or discard it first.`);
   const next = nextVersion(current);
   const versionRef = ref.collection('versions').doc(String(next));

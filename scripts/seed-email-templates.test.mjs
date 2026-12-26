@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { docForOkey, fillLayout, nextVersion, parseArgs, templateDocs } from './seed-email-templates.logic.mjs';
+import { docForOkey, editedInApp, fillLayout, journalFooter, nextVersion, parseArgs, templateDocs } from './seed-email-templates.logic.mjs';
 
 // Made-up values: the public repo names no tenant.
 const ROW = {
@@ -120,7 +120,7 @@ const JOURNAL = {
 test('a journal layout is seeded per entry of journals, with banner, photos, title and mascot footer', () => {
   assert.equal(templateDocs(ROW, { now: NOW }).length, 2);
   const docs = templateDocs({ ...ROW, journals: { '2030polar': JOURNAL } }, { now: NOW });
-  assert.deepEqual(docs.map((x) => x.okey), ['email-layout_acme', 'email-layout-logo_acme', 'email-layout-journal-2030polar_acme']);
+  assert.deepEqual(docs.map((x) => x.okey), ['email-layout_acme', 'email-layout-logo_acme', 'email-layout-journal-2030polar_acme', 'footer-journal-2030polar_acme']);
   const journal = docs[2];
   assert.equal(journal.template.kind, 'emailLayout');
   assert.deepEqual(journal.template.tenants, ['acme']);
@@ -142,6 +142,65 @@ test('docForOkey builds the journal layout from the row', () => {
   assert.equal(doc.versionId, '2');
   assert.throws(() => docForOkey('email-layout-journal-2030polar_acme', { acme: ROW }, { now: NOW }), /no journal 2030polar/);
   assert.throws(() => templateDocs({ ...ROW, journals: { 'a_b': JOURNAL } }, { now: NOW }), /not a usable journal key/);
+});
+
+test('each journal gets one footer of its own: mascot and mail link, named like the journal', () => {
+  const rows = { ...ROW, journals: { '2030polar': JOURNAL, '2031tropic': { ...JOURNAL, title: 'Tropen 2031' } } };
+  const docs = templateDocs(rows, { now: NOW }).filter((d) => d.template.kind === 'footer');
+  assert.deepEqual(docs.map((d) => d.okey), ['footer-journal-2030polar_acme', 'footer-journal-2031tropic_acme']);
+  assert.deepEqual(docs[1].template.name, 'Tropen 2031');
+  const [footer] = docs;
+  assert.deepEqual(footer, journalFooter(rows, '2030polar', NOW));
+  assert.equal(footer.path, 'templates/footer-journal-2030polar_acme');
+  assert.equal(footer.template.name, 'Polarfahrt 2030');
+  assert.deepEqual(footer.template.tenants, ['acme']);
+  assert.equal(footer.template.status, 'published');
+  assert.equal(footer.template.currentVersion, 1);
+  assert.equal(footer.template.isArchived, false);
+  assert.equal(footer.template.defaultOutputFormat, 'html');
+  assert.equal(footer.version.publishedBy, 'seed');
+  assert.equal(footer.version.subject, '');
+  assert.equal(footer.version.css, '');
+  const { html, text } = footer.version;
+  assert.ok(html.includes(`src="${JOURNAL.mascotUrl}"`));
+  assert.ok(html.includes('href="mailto:reise@acme.example"'));
+  assert.ok(html.includes('>reise@acme.example</a>'));
+  assert.ok(text.includes('reise@acme.example'));
+  assert.ok(!html.includes('%%') && !text.includes('%%'));
+});
+
+test('the footer is the last row of the journal layout as a table of its own', () => {
+  const row = { ...ROW, journals: { j: JOURNAL } };
+  const [, , layout, footer] = templateDocs(row, { now: NOW });
+  const squeeze = (html) => html.replace(/\s*\n\s*/g, '');
+  const lastRow = /<!-- Footer:[^>]*-->(<tr>.*<\/tr>)<\/table><\/td><\/tr><\/table><\/body>/.exec(squeeze(layout.version.html))[1];
+  assert.ok(squeeze(footer.version.html).includes(lastRow));
+  assert.match(footer.version.html.trim(), /^<table role="presentation" width="100%"[\s\S]*<\/table>$/);
+  assert.ok(layout.version.text.endsWith(footer.version.text));
+});
+
+test('the footer refuses a mail address that is not one and a journal the row does not have', () => {
+  assert.throws(() => journalFooter({ ...ROW, journals: { j: { ...JOURNAL, email: 'x" onclick="y' } } }, 'j', NOW), /invalid value/);
+  assert.throws(() => journalFooter(ROW, 'j', NOW), /no journal j/);
+  assert.throws(() => journalFooter({ ...ROW, journals: { a_b: JOURNAL } }, 'a_b', NOW), /not a usable journal key/);
+  assert.throws(() => journalFooter({ ...ROW, journals: { j: { ...JOURNAL, title: '' } } }, 'j', NOW), /JOURNAL_TITLE/);
+});
+
+test('docForOkey builds the footer from the row', () => {
+  const rows = { acme: { ...ROW, journals: { '2030polar': JOURNAL } } };
+  const doc = docForOkey('footer-journal-2030polar_acme', rows, { now: NOW, version: 2 });
+  assert.equal(doc.okey, 'footer-journal-2030polar_acme');
+  assert.equal(doc.template.kind, 'footer');
+  assert.equal(doc.versionId, '2');
+  assert.throws(() => docForOkey('footer-journal-2030polar_nobody', rows, { now: NOW }), /nobody/);
+});
+
+test('editedInApp is false only when the seed wrote both the document and its published version', () => {
+  const { template, version } = journalFooter({ ...ROW, journals: { j: JOURNAL } }, 'j', NOW);
+  assert.equal(editedInApp(template, version), false);
+  assert.equal(editedInApp({ ...template, updatedBy: 'member1' }, version), true);
+  assert.equal(editedInApp(template, { ...version, publishedBy: 'member1' }), true);
+  assert.equal(editedInApp(template, undefined), true);
 });
 
 test('the plain layout carries only the content, no app name', () => {
