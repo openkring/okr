@@ -97,8 +97,17 @@ describe('guestPageSections: inline links', () => {
     ['[[a](/person/p1)](https://example.org)', '[a](https://example.org)'],
     ['[a](http://example.org)', '[a](http://example.org)'],
     ['a [b] (c)', 'a [b] (c)'],
+    // the app's own pattern (`formatInline`) takes these as links, too
+    ['[a[](/person/p1)', 'a['],
+    [`[a](/person/p1?${'x'.repeat(3000)})`, 'a'],
+    ['[a]\uE000(/person/p1)', 'a'],
+    ['[a](/person/p1 )', '[a](/person/p1 )'],
   ])('%s', (stored, sent) => {
     expect(value(stored)).toBe(sent);
+  });
+
+  it('leaves no link in a text that is far too long', () => {
+    expect(value(`${'['.repeat(300_000)}[a](/person/p1)`)).not.toContain('](');
   });
 
   it('leaves no link in a text that is nested without end', () => {

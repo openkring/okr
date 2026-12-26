@@ -49,6 +49,10 @@ const IMGIX_HOST = 'bkaiser.imgix.net';
 const FILE_HOSTS = ['bkaiser-private.imgix.net', 'firebasestorage.googleapis.com', 'storage.googleapis.com'];
 /** More links inside each other than this are no text anybody wrote. */
 const INLINE_DEPTH_MAX = 10;
+/** A longer text keeps no links: finding them takes time by the square of the length. */
+const INLINE_LENGTH_MAX = 5000;
+/** What `formatInline` draws as a link; a narrower pattern would let an address through unchecked. */
+const INLINE_LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 /** Directories of files that are no page pictures (the list of the document browser), and of persons' pictures. */
 const CLOSED_DIRECTORIES = ['ocr', 'rag', 'vault', 'private', 'finance', 'contracts', 'file-transfer', 'avatar', 'person'];
 const INLINE_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i;
@@ -140,16 +144,17 @@ const color: Reader = (v) => (typeof v === 'string' && /^(?:#[0-9a-f]{3,8}|[a-z]
 /** Text in the inline format: a link that a guest may not get keeps its label only, which can complete the link around it. */
 const inline = (link: Reader): Reader => (v) => {
   if (typeof v !== 'string') return undefined;
-  let result = v;
-  for (let depth = 0; depth < INLINE_DEPTH_MAX; depth++) {
+  // `formatInline` drops this character, which could join a link that was none here
+  let result = v.replace(/\uE000/g, '');
+  for (let depth = 0; depth < INLINE_DEPTH_MAX && result.length <= INLINE_LENGTH_MAX; depth++) {
     const before = result;
-    result = before.replace(/\[([^[\]]+)\]\(([^)\s]{1,2000})\)/g, (_all, label, url) => {
+    result = before.replace(INLINE_LINK, (_all, label, url) => {
       const target = link(url);
       return target ? `[${label}](${target})` : label;
     });
     if (result === before) return result;
   }
-  return result.replace(/\]\(/g, '] ('); // still changing: no link at all
+  return result.replace(/\]\(/g, '] ('); // too long or still changing: no link at all
 };
 
 function fields(value: unknown, readers: Record<string, Reader>): Data {
