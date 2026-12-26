@@ -27,6 +27,7 @@ import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, 
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { clientIpOf } from '../security/geo';
+import { checkGuestPages, guestExtras, listedGuestPage } from './guest-page';
 import { deleteGuestHistory, reportVisit } from './guest-visit';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
@@ -267,7 +268,8 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
  * Everything a guest does (spec 1.113 §7, plans 7, 8): no account, the link code is the credential. Actions:
  * view, comment (on a section or image; without `parentKey` an old footprint comment), deleteComment (own only), react and
  * unreact (an emoji on a section or image), like and unlike (old footprint likes, decision 10), settings (delivery channel),
- * mute, unmute, visit and open (who opened the journal and which footprint, for the authors; spec 1.242). A comment or reaction is refused unless its parent is in a published footprint of this journal with its
+ * mute, unmute, visit and open (who opened the journal and which footprint, for the authors; spec 1.242), page (an internal page of the
+ * journal's list `guestPageUrls`, spec 1.243; `view` also carries the footer, the titles of these pages and whether there is an album). A comment or reaction is refused unless its parent is in a published footprint of this journal with its
  * switch on (decision 5). App Check enforced.
  */
 export const journalGuest = onSecureCall('journalGuest',
@@ -285,8 +287,12 @@ export const journalGuest = onSecureCall('journalGuest',
     const ctx = await guestContext(db, req);
     const pk = ctx.link.personKey;
     switch (req.action) {
-      case 'view':
-        return guestView(db, req.journalKey, ctx);
+      case 'view': {
+        const [view, extras] = await Promise.all([guestView(db, req.journalKey, ctx), guestExtras(db, req.journalKey, ctx.journal, ctx.tenants[0] ?? '')]);
+        return { ...view, ...extras };
+      }
+      case 'page':
+        return { page: await listedGuestPage(db, req.journalKey, ctx.journal, ctx.tenants[0] ?? '', req.pageKey as string) };
       case 'icebergs':
         // the «Eisberge» layer of the guest map: the icebergs of the journal's tenant (spec 2.122)
         return icebergsOfTenant(db, ctx.tenants[0] ?? '') as unknown as Data;
@@ -424,7 +430,8 @@ async function noticeFrame(db: Firestore, journalKey: string, d: Data): Promise<
  * notices — `previewNotice` (what changed since the last notice, the proposed text, who would receive it), `renderNotice`
  * (the mail as a guest sees it, with an optional `bannerImageKey` and email template `layout`, placeholders filled, 1.234) and
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
- * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one);
+ * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one); `checkPages` (spec 1.243) — the
+ * title of each given internal page as guests see it, '' when they cannot;
  * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
  * names alone — creates a tagged person (a guest of this journal with that email, or for a vault reader a known person, is reused), links it, mails the link, answers `{ link }` — and `release` deletes a removed guest's visit history (spec 1.242) and archives such a person when nothing uses it. The link
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
@@ -460,6 +467,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
         throw error;
       }
     }
+    if (action === 'checkPages') return { pages: await checkGuestPages(db, caller.tenantId, d['urls']) };
     if (action === 'people') return { people: await journalPeople(db, caller.journalKey, caller.tenantId) };
     if (action === 'hasEmail') {
       // only whether one exists — the address itself never leaves (R6): for a person about to become a guest

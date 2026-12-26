@@ -6,8 +6,8 @@ import { activeFirebaseApp } from '@okr/shared-config';
 
 /**
  * The guest callables of the travel journal (spec 1.113 §7, plan 7): `manageJournalGuest` for the authors
- * (links: list, create, expiry, revoke; notices; people, hasEmail; invite, release) and `journalGuest` for the guest page, where the link code is the
- * only credential (view, comment, deleteComment, react, unreact, settings, mute, unmute, visit, open; like/unlike for old pages only).
+ * (links: list, create, expiry, revoke; notices; people, hasEmail; checkPages; invite, release) and `journalGuest` for the guest page, where the link code is the
+ * only credential (view, page, comment, deleteComment, react, unreact, settings, mute, unmute, visit, open; like/unlike for old pages only).
  */
 export interface GuestLinkView { personKey: string; url: string; expiresAt: string; revokedAt: string; mutedAt: string }
 
@@ -67,6 +67,23 @@ export interface GuestFootprintView {
 /** A planned stop as a guest sees it (1.234): visited / skipped / ahead count published footprints only. */
 export type GuestPlannedStopView = PlannedStop & { state: PlannedStopState };
 
+/**
+ * A section of an internal page as a guest receives it (spec 1.243): only fields that the server lists per type. Html is
+ * cleaned, stored images are full public addresses, buttons without an allowed target are gone. Links to internal
+ * pages come as they are stored: the guest page turns them into guest links or plain text.
+ */
+export interface GuestPageSection {
+  key: string; type: 'article' | 'hero' | 'album' | 'map'; title: string; subTitle: string; intro: string; introPosition: string;
+  /** a ColorIonic index, '' = none stored */
+  color: string | number;
+  colSize: string;
+  /** colSize and position place the image of an article without blocks; `htmlContent` is '' for one with blocks */
+  content: { htmlContent: string; colSize?: number; position?: number };
+  properties: Record<string, unknown>;
+}
+/** An internal page that the journal lists for its guests; it has at least one section. */
+export interface GuestPageView { key: string; title: string; subTitle: string; sections: GuestPageSection[] }
+
 export interface GuestJournalView {
   /** startDate: StoreDate or '' (absent from an older server) — the first day of the trip for «Tag N» */
   journal: { key: string; title: string; subTitle: string; startDate?: string };
@@ -79,6 +96,12 @@ export interface GuestJournalView {
   route?: [number, number][];
   /** The trip plan (1.234), sent whenever the journal has stops; absent without a plan or from an older server. */
   plan?: GuestPlannedStopView[];
+  /** The footer under each footprint page (1.243): html cleaned by the server, with inline styles. Absent without a usable one. */
+  footer?: string;
+  /** The listed pages that can be shown, in the authors' order (1.243); absent when there is none. */
+  pages?: { key: string; title: string }[];
+  /** Whether there is an album of all photos (1.243). */
+  album?: true;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -165,9 +188,19 @@ export class JournalGuestService {
     await this.call<unknown>('manageJournalGuest', { journalKey, action: 'release', personKey });
   }
 
+  /** The title of each page address (at most 20) as guests see it, '' when they do not see the page (spec 1.243). */
+  public async checkPages(journalKey: string, urls: string[]): Promise<{ url: string; title: string }[]> {
+    return (await this.call<{ pages: { url: string; title: string }[] }>('manageJournalGuest', { journalKey, action: 'checkPages', urls })).pages;
+  }
+
   // ---- guests (link code) ----
   public view(journalKey: string, code: string): Promise<GuestJournalView> {
     return this.call<GuestJournalView>('journalGuest', { journalKey, code, action: 'view' });
+  }
+
+  /** A page of the journal's list; `permission-denied` with the message `page` when it cannot be shown (any more), `unavailable` when reading failed. */
+  public async page(journalKey: string, code: string, pageKey: string): Promise<GuestPageView> {
+    return (await this.call<{ page: GuestPageView }>('journalGuest', { journalKey, code, action: 'page', pageKey })).page;
   }
 
   /** The «Eisberge» layer of the guest map: the icebergs of the journal's tenant (spec 2.122). */

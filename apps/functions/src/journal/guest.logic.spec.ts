@@ -34,6 +34,13 @@ describe('journal guest logic', () => {
     expect(() => parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'deleteComment', commentKey: '../x' })).toThrow(GuestRequestError);
   });
 
+  it('a page needs a key', () => {
+    expect(parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'page', pageKey: 'abc', x: 1 })).toEqual({ journalKey: 'j1', code: CODE, action: 'page', pageKey: 'abc' });
+    for (const pageKey of [undefined, '', 5, 'x'.repeat(201)]) {
+      expect(() => parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'page', pageKey })).toThrow(GuestRequestError);
+    }
+  });
+
   it('names come from the journal lists only', () => {
     const authors = [avatar('bruno', 'Bruno', 'Kaiser')];
     const guests = [{ person: avatar('anna', 'Anna', 'Muster') }];

@@ -17,7 +17,7 @@ import { isJournalKey } from './apply-journal-change.logic';
  */
 
 /** `like`/`unlike` and a `comment` without `parentKey` are the footprint-level actions of clients older than 1.154 phase 4 (decision 10). */
-export type GuestAction = 'view' | 'icebergs' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute' | 'visit' | 'open';
+export type GuestAction = 'view' | 'page' | 'icebergs' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute' | 'visit' | 'open';
 export type GuestChannel = 'email' | 'none';
 
 export interface GuestRequest {
@@ -28,12 +28,13 @@ export interface GuestRequest {
   parentKey?: string; // `section.<key>` / `image.<key>` of a comment or reaction (1.154 phase 4)
   emoji?: string;
   commentKey?: string;
+  pageKey?: string; // of `page` (1.243)
   text?: string;
   channel?: GuestChannel;
   device?: { deviceId: string; os: GuestOs; browser: GuestBrowser }; // of `visit` and `open`
 }
 
-const ACTIONS: GuestAction[] = ['view', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute', 'visit', 'open'];
+const ACTIONS: GuestAction[] = ['view', 'page', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute', 'visit', 'open'];
 /** Longer than any single emoji (the longest ZWJ sequences have ~14 UTF-16 units): the segmenter never sees a long string. */
 const EMOJI_MAX = 32;
 /** `Intl.Segmenter` (Node 16+, the functions run on Node 22); the shared tsconfig's `lib: es2020` does not declare it. */
@@ -85,6 +86,12 @@ export function parseGuestRequest(data: unknown): GuestRequest {
   if (action === 'deleteComment') {
     if (!isJournalKey(d['commentKey'])) throw new GuestRequestError('invalid comment');
     req.commentKey = d['commentKey'] as string;
+  }
+  if (action === 'page') {
+    // only compared with the journal's list, never used as a path itself
+    const pageKey = d['pageKey'];
+    if (typeof pageKey !== 'string' || pageKey === '' || pageKey.length > 200) throw new GuestRequestError('invalid page');
+    req.pageKey = pageKey;
   }
   if (action === 'comment') {
     const text = typeof d['text'] === 'string' ? d['text'].trim() : '';
