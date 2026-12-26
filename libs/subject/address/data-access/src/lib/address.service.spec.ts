@@ -20,7 +20,7 @@ describe('AddressService (shared rows)', () => {
     updateFields: vi.fn(async (_c: string, key: string) => key),
     createModel: vi.fn<(collection: string, model: AddressModel) => Promise<string>>(async () => 'copy'),
     deleteModel: vi.fn(async () => 'x'),
-    getDataOnce: vi.fn(async () => []),
+    getDataOnce: vi.fn<() => Promise<AddressModel[]>>(async () => []),
   };
   const activity = { log: vi.fn() };
   const alert = { error: vi.fn() };
@@ -32,6 +32,7 @@ describe('AddressService (shared rows)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    firestore.getDataOnce.mockImplementation(async () => []); // clearAllMocks keeps implementations
     TestBed.configureTestingModule({
       providers: [
         { provide: ENV, useValue: { tenantId: 'scs' } },
@@ -129,6 +130,35 @@ describe('AddressService (shared rows)', () => {
       expect(firestore.readModelOnce).not.toHaveBeenCalled();
       const archived = firestore.updateModel.mock.calls[0][1] as AddressModel;
       expect(archived).toMatchObject({ isArchived: true, isFavorite: false, tenants: ['scs', 'kring'] });
+    });
+  });
+
+  describe('previous favourite', () => {
+    const failed = undefined as never;
+    const demoted = () => firestore.updateModel.mock.calls.map(([, model]) => model).filter((model) => model.okey === 'old');
+
+    beforeEach(() => {
+      firestore.readModelOnce.mockResolvedValue(email());
+      firestore.getDataOnce.mockImplementation(async () => [email({ okey: 'old', isFavorite: true })]);
+    });
+
+    it('update() switches it off once the new favourite is saved, and keeps it when the save failed', async () => {
+      firestore.updateModel.mockResolvedValueOnce(failed);
+      await service.update(email({ isFavorite: true }));
+      expect(demoted()).toEqual([]);
+      await service.update(email({ isFavorite: true }));
+      expect(demoted()).toEqual([expect.objectContaining({ isFavorite: false })]);
+    });
+
+    it('toggleFavorite() switches it off once the new favourite is saved, and keeps it when the save failed', async () => {
+      const address = email({ isFavorite: false });
+      firestore.updateFields.mockResolvedValueOnce(failed);
+      await service.toggleFavorite(address);
+      expect(demoted()).toEqual([]);
+      expect(address.isFavorite).toBe(false);
+      await service.toggleFavorite(address);
+      expect(demoted()).toEqual([expect.objectContaining({ isFavorite: false })]);
+      expect(address.isFavorite).toBe(true);
     });
   });
 

@@ -136,7 +136,8 @@ export class AddressService {
     const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, write, false, 
       this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = this.activityPayload(address, address.okey, `${address.addressChannel} = ${getAddressValueByChannel(address)}`);
-    if (key) void this.activityService.log('address', 'update', currentUser, payload);
+    if (!key) return undefined; // not saved: the previous favorite stays
+    void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
     return key;
   }
@@ -218,7 +219,11 @@ export class AddressService {
     address.isFavorite = !address.isFavorite; // toggle
     // only the flag: a full-model write of a stale copy could drop a tenant the merge trigger added
     const key = await this.firestoreService.updateFields(AddressCollection, address.okey, { isFavorite: address.isFavorite }, error, conf);
-    if (key) void this.activityService.log('address', 'update', currentUser, payload);
+    if (!key) {
+      address.isFavorite = !address.isFavorite; // not saved: back to the stored flag, the previous favorite stays
+      return undefined;
+    }
+    void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
     return key;
   }
