@@ -20,7 +20,7 @@ describe('journal view', () => {
       rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'Antarktis 2027', startDate: '20270108' } }),
     ]);
     expect(journalsOf(state).map((j) => j.key)).toEqual(['j1', 'j2']);
-    expect(journalsOf(state)[0]).toEqual({ key: 'j1', title: 'Antarktis 2027', subTitle: '', startDate: '20270108', endDate: '', coverImageKey: '', coverLabel: '', lastPageLabel: '', plan: [] });
+    expect(journalsOf(state)[0]).toEqual({ key: 'j1', title: 'Antarktis 2027', subTitle: '', startDate: '20270108', endDate: '', coverImageKey: '', coverLabel: '', lastPageLabel: '', footerKey: '', guestPageUrls: [], showAlbum: false, plan: [] });
   });
 
   it('journalsOf reads the plan, a legacy journal as no plan (1.234)', () => {

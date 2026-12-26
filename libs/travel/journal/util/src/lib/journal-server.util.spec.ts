@@ -41,6 +41,19 @@ describe('journal server util', () => {
     expect(doc && 'lastPageLabel' in doc).toBe(false);
   });
 
+  it('journalDocOf copies footer, guest pages and album', () => {
+    const page = '/private/abc/c-contentpage';
+    const docOf = (fields: Record<string, unknown>) =>
+      journalDocOf(materialize([rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'A', ...fields } })]), 'j1', ['bkg']) ?? {};
+    expect(docOf({ footerKey: 'f1', guestPageUrls: [page], showAlbum: true })).toMatchObject({ footerKey: 'f1', guestPageUrls: [page], showAlbum: true });
+    expect(docOf({ footerKey: '', guestPageUrls: [], showAlbum: false })).toMatchObject({ footerKey: '', guestPageUrls: [], showAlbum: false });
+    expect(docOf({ guestPageUrls: [page, 7, null, 'https://other.ch/private/x', '/private/a%2Fb'] }).guestPageUrls).toEqual([page]);
+    for (const fields of [{}, { footerKey: 7, guestPageUrls: page, showAlbum: 'true' }, { footerKey: null, guestPageUrls: null, showAlbum: null }]) {
+      const doc = docOf(fields);
+      expect(['footerKey', 'guestPageUrls', 'showAlbum'].filter((key) => key in doc)).toEqual([]);
+    }
+  });
+
   it('journalDocOf writes a sanitised plan only when the journal has one (1.234)', () => {
     const stop = { key: 's1', placeName: 'Neko Harbour', latitude: -64.8, longitude: -62.5, startDate: '20270110' };
     const planned = materialize([rec({ entity: 'journal', entityKey: 'j1', op: 'create', fields: { title: 'A', plan: [stop, { key: 's2' }] } })]);

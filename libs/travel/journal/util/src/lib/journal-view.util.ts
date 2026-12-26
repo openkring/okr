@@ -2,6 +2,7 @@ import { DiaryWeather, JournalEntity, PlannedStop, SectionFeedback, TRANSPORT_MO
 import { planOf } from './journal-plan.util';
 import { conflictCopyKey, dismissedField, isConflictCopyKey, lostValues, winningHlcs } from './journal-conflict.util';
 import { CONFLICT_FIELDS, EntityState, entityStateKey, JournalState, viewOf } from './journal-merge.util';
+import { guestPagePaths } from './journal-guest-link.util';
 import { sortByOrder } from './journal-order.util';
 import {
   isJournalSectionType, JournalSectionType, SECTION_CONTENT_FIELDS, SECTION_FEEDBACK_FIELD, SECTION_PROPERTY_PREFIX, sectionHasContent, storedFeedback,
@@ -9,7 +10,8 @@ import {
 
 /**
  * The journal as the UI reads it, built from the merged change log (spec 1.113 §5.2). Field names in
- * the change records are the contract: journal { title, subTitle, startDate, endDate, coverImageKey, coverLabel, lastPageLabel }; footprint
+ * the change records are the contract: journal { title, subTitle, startDate, endDate, coverImageKey, coverLabel, lastPageLabel, footerKey, guestPageUrls,
+ * showAlbum }; footprint
  * { journalKey, title, placeName, date, time, latitude, longitude, publishState }; section
  * { footprintKey, type, title, htmlContent, order, feedback, p_<property key> … } (journal-section.util); image { journalKey, takenAt, latitude, longitude,
  * width, height, path2048, path400, localIdentifier }.
@@ -17,6 +19,7 @@ import {
 export interface JournalView {
   key: string; title: string; subTitle: string; startDate: string; endDate: string;
   coverImageKey: string; coverLabel: string; lastPageLabel: string; // '' when absent
+  footerKey: string; guestPageUrls: string[]; showAlbum: boolean; // '', [] and false when absent
   plan: PlannedStop[]; // the trip plan in travel order (1.234); [] on a legacy journal
 }
 
@@ -120,6 +123,9 @@ export function journalsOf(state: JournalState): JournalView[] {
       coverImageKey: str(view['coverImageKey']),
       coverLabel: str(view['coverLabel']),
       lastPageLabel: str(view['lastPageLabel']),
+      footerKey: str(view['footerKey']),
+      guestPageUrls: guestPagePaths(view['guestPageUrls']),
+      showAlbum: view['showAlbum'] === true,
       plan: planOf(view['plan']),
     }))
     .sort((a, b) => cmp(a.startDate, b.startDate) || cmp(a.title, b.title));

@@ -2,6 +2,7 @@ import {
   FOOTPRINT_PAGE_TYPE, JournalChange, JournalEntity, JournalImageModel, JournalModel, PageModel, SectionModel,
 } from '@okr/shared-models';
 import { parseParentKey, reactionKey as emojiReactionKey } from './journal-feedback.util';
+import { guestPagePaths } from './journal-guest-link.util';
 import { isValidHlc, parseHlc } from './journal-hlc.util';
 import { entityStateKey, JournalState, viewOf } from './journal-merge.util';
 import { sectionModelOf } from './journal-section.util';
@@ -52,6 +53,9 @@ export function journalDocOf(state: JournalState, journalKey: string, tenants: s
     title: str(v['title']), subTitle: str(v['subTitle']), startDate: str(v['startDate']), endDate: str(v['endDate']),
     // absent stays absent (dropped by `defined`); only a stored string is written
     coverImageKey: optStr(v['coverImageKey']), coverLabel: optStr(v['coverLabel']), lastPageLabel: optStr(v['lastPageLabel']),
+    footerKey: optStr(v['footerKey']),
+    guestPageUrls: Array.isArray(v['guestPageUrls']) ? guestPagePaths(v['guestPageUrls']) : undefined,
+    showAlbum: typeof v['showAlbum'] === 'boolean' ? v['showAlbum'] : undefined,
     authors: Array.isArray(v['authors']) ? (v['authors'] as JournalModel['authors']) : undefined,
     guests: Array.isArray(v['guests'])
       ? (v['guests'] as unknown[]).filter((g): g is JournalModel['guests'][number] =>

@@ -9,23 +9,32 @@ export interface JournalFormModel {
   coverImageKey: string;
   coverLabel: string;
   lastPageLabel: string;
+  footerKey: string; // '' = no footer
+  guestPageUrls: string[]; // internal pages for guests, in display order
+  showAlbum: boolean;
 }
 
-const FIELDS: (keyof JournalFormModel)[] = ['title', 'subTitle', 'coverImageKey', 'coverLabel', 'lastPageLabel'];
+const TEXT_FIELDS = ['title', 'subTitle', 'coverImageKey', 'coverLabel', 'lastPageLabel', 'footerKey'] as const;
 
 export function journalFormOf(view: JournalView): JournalFormModel {
   return {
     title: view.title, subTitle: view.subTitle, coverImageKey: view.coverImageKey, coverLabel: view.coverLabel, lastPageLabel: view.lastPageLabel,
+    footerKey: view.footerKey, guestPageUrls: [...view.guestPageUrls], showAlbum: view.showAlbum,
   };
 }
 
-/** Only the fields whose trimmed value differs from the journal's current one, trimmed. `{}` when nothing changed. */
+/** Only the fields that differ from the journal's current ones, texts trimmed. `{}` when nothing changed. */
 export function journalPatch(model: JournalFormModel, current: JournalView): Partial<JournalFormModel> {
   const patch: Partial<JournalFormModel> = {};
-  for (const field of FIELDS) {
+  for (const field of TEXT_FIELDS) {
     const value = (model[field] ?? '').trim();
     if (value !== current[field]) patch[field] = value;
   }
+  const pages = model.guestPageUrls;
+  if (pages.length !== current.guestPageUrls.length || pages.some((page, i) => page !== current.guestPageUrls[i])) {
+    patch.guestPageUrls = [...pages];
+  }
+  if (model.showAlbum !== current.showAlbum) patch.showAlbum = model.showAlbum;
   return patch;
 }
 

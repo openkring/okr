@@ -9,7 +9,7 @@ import { JOURNAL_I18N_KEYS, JournalFormModel, JournalI18n } from '@okr/travel-jo
 import { BookCoverChoice } from './journal-book-settings.form';
 import { JournalForm } from './journal.form';
 
-const EMPTY: JournalFormModel = { title: '', subTitle: '', coverImageKey: '', coverLabel: '', lastPageLabel: '' };
+const EMPTY: JournalFormModel = { title: '', subTitle: '', coverImageKey: '', coverLabel: '', lastPageLabel: '', footerKey: '', guestPageUrls: [], showAlbum: false };
 
 /** «Reisetagebuch ändern»: dismisses with the edited JournalFormModel and role 'confirm'. */
 @Component({
