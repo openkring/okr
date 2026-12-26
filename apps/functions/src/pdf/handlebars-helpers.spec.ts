@@ -1,7 +1,9 @@
 // apps/functions/src/pdf/handlebars-helpers.spec.ts
 import Handlebars from 'handlebars';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkTemplateFields, RESERVED_FIELD_KEYS } from '@okr/content-pdf-template-util';
+import {
+  checkTemplateFields, isBlocking, placeholderOptions, previewPayload, RESERVED_FIELD_KEYS, TEMPLATE_FIELD_TYPES,
+} from '@okr/content-pdf-template-util';
 import { FIELD_KEY_PATTERN } from '@okr/forms-util';
 import type { Field } from '@okr/shared-models';
 import { registerHelpers } from './handlebars-helpers';
@@ -37,7 +39,7 @@ describe('checkTemplateFields against Handlebars', () => {
   const fields = [field('honorar', 'number'), field('mitSpesen', 'checkbox'), field('kunde', 'person')];
   const partials = { kopf: '<{{kunde}}>', name: '<{{name}}>' };
   const data = {
-    honorar: 1200, mitSpesen: true, kunde: 'K&M', recipient: { name: 'Rita', isOrg: false }, contract: { startDate: '2026-12-31' },
+    honorar: 1200, mitSpesen: true, kunde: 'K&M', recipient: { name: 'Rita', isOrg: false }, contract: { startDate: '01.02.2027' },
     signatures: [{ name: 'A', side: 'ours' }, { name: 'B', side: 'theirs' }],
   };
   let env: typeof Handlebars;
@@ -71,8 +73,6 @@ describe('checkTemplateFields against Handlebars', () => {
     ['{{#unless mitSpesen}}a{{else}}b{{/unless}}{{^if mitSpesen}}c{{/if}}', 'b'],
     ['{{#ifEquals honorar 1200}}a{{else}}b{{/ifEquals}}{{#ifEquals kunde "x"}}a{{else ifEquals honorar 1200}}c{{/ifEquals}}', 'ac'],
     ['{{#if honorar includeZero=true}}a{{/if}}', 'a'],
-    ['{{formatMoney honorar "CHF"}}', 'CHF 12.00'],
-    ['{{formatDate contract.startDate "de-CH"}}', '31.12.2026'],
     ['{{formatIban "CH9300762011623852957"}} {{formatReference "1234567"}}', 'CH93 0076 2011 6238 5295 7 12345 67'],
     ['{{multiply honorar 2}} {{add honorar 1}} {{subtract honorar 1}} {{multiply (add honorar 1) 2}}', '2400.00 1201 1199 2402.00'],
     ['{{{assetUrl "logo"}}}', 'https://x/logo?a&b'],
@@ -101,6 +101,15 @@ describe('checkTemplateFields against Handlebars', () => {
     expect(check(html)).toMatchObject([{ kind: 'compile' }]);
   });
 
+  // The values are ready to print, which these two do not expect.
+  it.each([
+    ['{{formatDate contract.startDate "de-CH"}}', '02.01.2027', 'already formatted'],
+    ['{{formatMoney honorar "CHF"}}', 'CHF 12.00', 'formatAmount'],
+  ])('blocks %s, which prints the wrong value %s', (html, printed, hint) => {
+    expect(render(html).replace(/\u00a0/g, ' ')).toBe(printed);
+    expect(check(html)).toEqual([{ kind: 'compile', message: expect.stringContaining(hint), line: 1 }]);
+  });
+
   // The wrong number of arguments does not throw here, but prints nonsense or ignores a value.
   it.each([
     ['{{formatMoney}}', 'CHF NaN'], ['{{formatDate}}', '[object Object]'], ['{{formatIban}}', '[obj ectO bjec t]'],
@@ -110,5 +119,35 @@ describe('checkTemplateFields against Handlebars', () => {
   ])('blocks %s, which prints %s', (html, printed) => {
     expect(render(html).replace(/\u00a0/g, ' ')).toBe(printed);
     expect(check(html)).toMatchObject([{ kind: 'compile' }]);
+  });
+});
+
+// Everything the editor offers must pass the check and print something sensible.
+describe('the insert list of the template editor', () => {
+  const fields = TEMPLATE_FIELD_TYPES.map((type, order) => ({
+    id: `f${order}`, key: `${type}Feld`, type, label: `Feld ${order}`, required: false, width: 'full', order,
+    ...(type === 'category' ? { categoryName: 'art', display: 'select' } : {}),
+  }) as Field);
+  const options = placeholderOptions(fields).map((option) => option.text);
+  const payload = previewPayload(fields, '{}', 'de');
+  const render = (html: string) => Handlebars.compile(html)(payload);
+
+  it('covers every field that holds a value', () => {
+    const inputs = fields.filter((field) => !['label', 'paragraph', 'divider'].includes(field.type));
+    expect(inputs.filter((field) => !options.some((text) => text.includes(field.key)))).toEqual([]);
+  });
+
+  it.each(options)('offers %s, which passes the check and renders', (text) => {
+    expect(checkTemplateFields({ html: text, fields }, Handlebars.parse).filter(isBlocking)).toEqual([]);
+    const printed = render(text);
+    expect(printed).not.toMatch(/\[object Object\]|undefined|NaN|true|false/);
+    if (!text.startsWith('{{#if')) expect(printed).not.toBe('');
+  });
+
+  it('prints dates as dd.mm.yyyy', () => {
+    const dates = options.filter((text) => /date/i.test(text));
+    expect(dates).toEqual(['{{dateFeld}}', '{{contract.startDate}}', '{{contract.endDate}}', '{{document.date}}']);
+    for (const text of dates) expect(render(text)).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
+    expect(render('{{dateFeld}}')).toBe('01.02.2027');
   });
 });

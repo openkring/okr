@@ -114,7 +114,8 @@ describe('placeholderOptions', () => {
       { label: 'L honorar', text: '{{honorar}}' }, { label: 'L honorar', text: '{{formatAmount honorar}}' },
       { label: 'L mitSpesen', text: '{{#if mitSpesen}}{{/if}}' }, { label: 'L beginn', text: '{{beginn}}' },
     ]);
-    expect(options.slice(4).map((o) => o.text)).toEqual(standardPlaceholders().map((name) => `{{${name}}}`));
+    expect(options.slice(4).map((o) => o.text)).toEqual(standardPlaceholders().map((name) =>
+      name === 'recipient.isOrg' ? '{{#if recipient.isOrg}}{{/if}}' : `{{${name}}}`));
   });
 
   it('offers only what the check accepts', () => {
@@ -141,7 +142,7 @@ describe('previewPayload', () => {
 
   it('fills fields and standard values with printed examples', () => {
     const payload = previewPayload(fields, '{}', 'de');
-    expect(payload).toMatchObject({ honorar: 1000, beginn: '31.12.2026', land: 'Schweiz', art: 'L art' });
+    expect(payload).toMatchObject({ honorar: 1000, beginn: '01.02.2027', land: 'Schweiz', art: 'L art' });
     expect(checkAnswers(fields, { honorar: 1000 }, '20261226').invalidKeys).toEqual([]);
   });
 
@@ -152,6 +153,17 @@ describe('previewPayload', () => {
       expect(payload[object][part], name).toBeDefined();
     }
     expect(payload['signatures']).toMatchObject([{ side: 'ours', pattern: '' }, { side: 'theirs', pattern: '' }]);
+  });
+
+  it('shows dates in which a swap of day and month would be seen', () => {
+    const { contract, document } = previewPayload(fields, '{}', 'de') as Record<string, Record<string, string>>;
+    const dates = [document['date'], contract['startDate'], contract['endDate']].map((d) => d.split('.').map(Number));
+    for (const [day, month] of dates) {
+      expect(Math.max(day, month)).toBeLessThanOrEqual(12);
+      expect(day).not.toBe(month);
+    }
+    const [, start, end] = dates.map(([day, month, year]) => new Date(year, month - 1, day).getTime());
+    expect(end).toBeGreaterThan(start);
   });
 
   it('lets the sample data win, value by value', () => {

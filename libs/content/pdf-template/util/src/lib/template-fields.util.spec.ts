@@ -77,7 +77,7 @@ describe('checkTemplateFields: blocks', () => {
 
   it('checks the arguments of helpers', () => {
     expect(kinds('{{formatAmount honorar}}{{formatAmount honrar}}')).toEqual([['unknown', 'honrar']]);
-    expect(kinds('{{formatAmount (add honorar foo)}}{{formatMoney honorar bar}}')).toEqual([['unknown', 'foo'], ['unknown', 'bar']]);
+    expect(kinds('{{formatAmount (add honorar foo)}}{{multiply honorar bar}}')).toEqual([['unknown', 'foo'], ['unknown', 'bar']]);
   });
 });
 
@@ -176,8 +176,6 @@ describe('checkTemplateFields: what a template must not use', () => {
     ['{{#with}}{{name}}{{/with}}', 'with'],
     ['{{#each}}{{name}}{{/each}}', 'each'],
     ['{{#ifEquals honorar}}x{{/ifEquals}}', 'ifEquals'],
-    ['{{formatMoney honorar}}', 'formatMoney'],
-    ['{{formatDate contract.startDate}}', 'formatDate'],
     ['{{add honorar}}', 'add'],
     ['{{formatIban}}', 'formatIban'],
     ['{{#if honorar as |x|}}{{x}}{{/if}}', 'if'],
@@ -197,6 +195,24 @@ describe('checkTemplateFields: what a template must not use', () => {
     expect(messages[0].split(' ')).toContain(name);
     // nothing else is said about the blocked construct
     expect(kinds(html, partials)).toHaveLength(1);
+  });
+
+  // The values are already printed: formatDate would swap day and month, formatMoney divide by 100.
+  it.each([
+    ['{{formatDate contract.startDate "de-CH"}}', 'formatDate', 'already formatted'],
+    ['{{formatDate contract.startDate}}', 'formatDate', 'already formatted'],
+    ['{{#if (formatDate kunde "de-CH")}}x{{/if}}', 'formatDate', 'already formatted'],
+    ['{{#formatDate kunde "de-CH"}}{{/formatDate}}', 'formatDate', 'already formatted'],
+    ['{{{formatDate kunde "de-CH"}}}', 'formatDate', 'already formatted'],
+    ['{{formatMoney honorar "CHF"}}', 'formatMoney', 'formatAmount'],
+    ['{{formatMoney honorar}}', 'formatMoney', 'formatAmount'],
+    ['{{multiply (formatMoney honorar "CHF") 2}}', 'formatMoney', 'formatAmount'],
+  ])('blocks %s and says what to do instead', (html, name, hint) => {
+    expect(blocked(html)).toEqual([expect.stringContaining(name)]);
+    expect(blocked(html)).toEqual([expect.stringContaining(hint)]);
+    expect(kinds(html)).toHaveLength(1);
+    expect(RESERVED_FIELD_KEYS).toContain(name);
+    expect(checkTemplateFields({ html, fields: [] }, parse)).toEqual([]);
   });
 
   it('gives the line, and no warnings', () => {

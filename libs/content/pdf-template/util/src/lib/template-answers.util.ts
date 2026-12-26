@@ -185,7 +185,8 @@ function exampleValue(field: Field): unknown {
   switch (field.type) {
     case 'text': return name.padEnd(field.minLength ?? 0, ` ${name}`).slice(0, field.maxLength || undefined);
     case 'number': return exampleNumber(field.min, field.max, field.integer);
-    case 'date': return clamp('20261231', field.min || undefined, field.max || undefined);
+    // day and month differ and are both 12 or below, so that a preview shows when they are swapped
+    case 'date': return clamp('20270201', field.min || undefined, field.max || undefined);
     case 'time': return '14:30';
     case 'checkbox': return true;
     case 'category': return field.display === 'checkboxes' ? [name] : name;

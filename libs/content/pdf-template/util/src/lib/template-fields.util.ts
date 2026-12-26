@@ -31,7 +31,7 @@ export const RESERVED_FIELD_KEYS: readonly string[] = [
 ];
 
 /**
- * The standard values that can be printed as they are, e.g. 'recipient.name'. Without `signatures`, which needs
+ * The standard values that are a single value, e.g. 'recipient.name'. Without `signatures`, which needs
  * an `{{#each}}`, and without `payee`, whose parts are not described here.
  */
 export function standardPlaceholders(): string[] {

@@ -133,11 +133,19 @@ export interface PlaceholderOption {
 export function placeholderOptions(fields: Field[]): PlaceholderOption[] {
   const own = fields.filter((field) => isInputField(field)).flatMap((field) => {
     const label = field.label || field.key;
-    if (field.type === 'checkbox') return [{ label, text: `{{#if ${field.key}}}{{/if}}` }];
+    if (field.type === 'checkbox') return [{ label, text: condition(field.key) }];
     const plain = { label, text: `{{${field.key}}}` };
     return field.type === 'number' ? [plain, { label, text: `{{formatAmount ${field.key}}}` }] : [plain];
   });
-  return [...own, ...standardPlaceholders().map((name) => ({ label: '', text: `{{${name}}}` }))];
+  const standard = standardPlaceholders().map((name) => ({ label: '', text: STANDARD_FLAGS.includes(name) ? condition(name) : `{{${name}}}` }));
+  return [...own, ...standard];
+}
+
+/** The standard values that are yes or no, and would print `true`. */
+const STANDARD_FLAGS: readonly string[] = ['recipient.isOrg'];
+
+function condition(name: string): string {
+  return `{{#if ${name}}}{{/if}}`;
 }
 
 /** Renames a placeholder in the text and in the partials. `undefined` when none of them uses it. */
@@ -155,13 +163,13 @@ export function renameInTexts(
 // Preview
 // ──────────────────────────────────────────
 
-/** Example standard values, so that a preview shows a complete contract. */
+/** Example standard values, so that a preview shows a complete contract. The dates would show a swap of day and month. */
 const EXAMPLE_STANDARD_VALUES = {
   recipient: { name: 'Muster AG', street: 'Musterstrasse 1', zipCity: '8000 Zürich', isOrg: true },
   contact: { name: 'Anna Muster', firstName: 'Anna', lastName: 'Muster' },
   sender: { name: 'Beispiel GmbH', street: 'Beispielweg 2', zipCity: '8712 Stäfa' },
-  contract: { name: 'Mustervertrag', number: '2026-001', startDate: '01.01.2027', endDate: '31.12.2027' },
-  document: { date: '31.12.2026', version: '1' },
+  contract: { name: 'Mustervertrag', number: '2026-001', startDate: '01.02.2027', endDate: '03.04.2028' },
+  document: { date: '05.01.2027', version: '1' },
   signatures: [
     { name: 'Beat Beispiel', side: 'ours', pattern: '' },
     { name: 'Anna Muster', side: 'theirs', pattern: '' },

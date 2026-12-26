@@ -210,6 +210,10 @@ describe('exampleAnswers', () => {
     expect(check(fields, example)).toEqual({ answers: example, invalidKeys: [] });
   });
 
+  it('shows a date whose day and month cannot be mistaken for each other', () => {
+    expect(exampleAnswers([date('beginn')])).toEqual({ beginn: '20270201' });
+  });
+
   it('is the same every time', () => {
     const fields = VALUE_TYPES.map((type) => field(type, type));
     expect(exampleAnswers(fields)).toEqual(exampleAnswers(fields));

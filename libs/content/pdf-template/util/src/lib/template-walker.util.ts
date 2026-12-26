@@ -27,7 +27,7 @@ export const PAYEE = 'payee';
 
 interface HelperUse {
   use: 'inline' | 'block';
-  /** The exact number of arguments: no helper has optional ones, see `formatMoney` and `formatDate`. */
+  /** The exact number of arguments: no helper has optional ones. */
   args: number;
   /** how many names `as |…|` can give */
   blockParams?: number;
@@ -35,9 +35,6 @@ interface HelperUse {
 
 /** The helpers a template can use. A spec in apps/functions compares them with the registered ones. */
 const HELPERS = new Map<string, HelperUse>([
-  // Handlebars always adds its options as the last argument. Without currency or locale they would be taken for it.
-  ['formatMoney',     { use: 'inline', args: 2 }],
-  ['formatDate',      { use: 'inline', args: 2 }],
   ['formatIban',      { use: 'inline', args: 1 }],
   ['formatReference', { use: 'inline', args: 1 }],
   ['formatAmount',    { use: 'inline', args: 1 }],
@@ -52,8 +49,18 @@ const HELPERS = new Map<string, HelperUse>([
   ['with',            { use: 'block',  args: 1, blockParams: 1 }],
 ]);
 
+/** Helpers for templates without fields. Here the values are ready to print, and these would print them wrong. */
+const MISLEADING_HELPERS = new Map<string, string>([
+  // reads 01.02.2027 as the 2nd of January
+  ['formatDate',  'The helper formatDate is not needed: the date is already formatted'],
+  // expects cents
+  ['formatMoney', 'The helper formatMoney would divide the amount by 100: use formatAmount instead'],
+]);
+
 /** Every registered helper, including those a template must not use. */
-export const HELPER_NAMES: readonly string[] = [...HELPERS.keys(), 'lookup', 'log', 'helperMissing', 'blockHelperMissing'];
+export const HELPER_NAMES: readonly string[] = [
+  ...HELPERS.keys(), ...MISLEADING_HELPERS.keys(), 'lookup', 'log', 'helperMissing', 'blockHelperMissing',
+];
 
 const DATA_VARIABLES = ['index', 'key', 'first', 'last'];
 
@@ -343,7 +350,7 @@ export class TemplateWalker {
     const name = path.original;
     if (!this.isHelper(path, scope)) return `The name ${name} is not a helper`;
     const helper = HELPERS.get(name);
-    if (!helper) return `The helper ${name} is not supported`;
+    if (!helper) return MISLEADING_HELPERS.get(name) ?? `The helper ${name} is not supported`;
     if (helper.use !== use) return use === 'inline' ? `The helper ${name} needs a block` : `The helper ${name} cannot open a block`;
     if ((node.params?.length ?? 0) !== helper.args) return `The helper ${name} takes ${helper.args === 1 ? 'one argument' : 'two arguments'}`;
     // The `else` part never gets the names, whatever the helper is.
