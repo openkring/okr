@@ -552,7 +552,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     const email = action === 'create' && d['email'] !== undefined ? parseGuestEmail({ personKey, email: d['email'] }).email : undefined;
     // these three hand out a link that works
     const opens = action === 'create' || action === 'restore' || action === 'renew';
-    if ((action === 'create' || action === 'renew') && !(await personInTenant(db, personKey, [caller.tenantId]))) throw new HttpsError('failed-precondition', 'person not in tenant');
+    if (opens && !(await personInTenant(db, personKey, [caller.tenantId]))) throw new HttpsError('failed-precondition', 'person not in tenant');
     if (email) await storeEmailIfMissing(db, caller.tenantId, personKey, email);
     const expiresAt = typeof d['expiresAt'] === 'string' && !Number.isNaN(Date.parse(d['expiresAt'])) ? new Date(d['expiresAt']).toISOString() : null;
     const link = await db.runTransaction(async (tx) => {

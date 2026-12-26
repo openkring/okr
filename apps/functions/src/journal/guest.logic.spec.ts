@@ -117,6 +117,35 @@ describe('journal guest logic', () => {
       expect(result.link?.linkCode).toBe(CODE_B);
     });
 
+    const muted = '2027-01-05T00:00:00.000Z';
+    const fresh = { personKey: 'anna', linkCode: CODE_B };
+
+    it('renew keeps the mute of the live link', () => {
+      expect(applyManage([{ ...anna, mutedAt: muted }], 'renew', 'anna', NOW, newCode).link).toStrictEqual({ ...fresh, mutedAt: muted });
+    });
+
+    it('renew keeps the mute of the most recently blocked link', () => {
+      const older = { personKey: 'anna', linkCode: 'd'.repeat(32), revokedAt: '2027-01-01T00:00:00.000Z', expiresAt: '2027-04-01T00:00:00.000Z' };
+      const result = applyManage([older, { ...blocked, mutedAt: muted }], 'renew', 'anna', NOW, newCode);
+      expect(result.link).toStrictEqual({ ...fresh, mutedAt: muted });
+    });
+
+    it('renew keeps an end date that is still ahead', () => {
+      const expiresAt = '2027-03-01T00:00:00.000Z';
+      expect(applyManage([{ ...anna, expiresAt }], 'renew', 'anna', NOW, newCode).link).toStrictEqual({ ...fresh, expiresAt });
+    });
+
+    it('renew drops a past end date', () => {
+      const result = applyManage([{ ...anna, expiresAt: '2027-01-15T00:00:00.000Z' }], 'renew', 'anna', NOW, newCode);
+      expect(result.link).toStrictEqual(fresh);
+    });
+
+    it('renew without any link makes none', () => {
+      const result = applyManage([ben], 'renew', 'anna', NOW, newCode);
+      expect(result.link).toBeUndefined();
+      expect(result.links).toStrictEqual([ben]);
+    });
+
     it.each([
       ['later', '2027-02-02T00:00:00.000Z'],
       ['at the same time', NOW],
