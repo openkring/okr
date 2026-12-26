@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { docForOkey, editedInApp, fillLayout, journalFooter, nextVersion, parseArgs, templateDocs } from './seed-email-templates.logic.mjs';
+import { docForOkey, editedInApp, fillLayout, footerProblem, journalFooter, nextVersion, parseArgs, templateDocs, updateFields } from './seed-email-templates.logic.mjs';
 
 // Made-up values: the public repo names no tenant.
 const ROW = {
@@ -124,12 +124,25 @@ test('a journal layout is seeded per entry of journals, with banner, photos, tit
   const journal = docs[2];
   assert.equal(journal.template.kind, 'emailLayout');
   assert.deepEqual(journal.template.tenants, ['acme']);
-  const html = journal.version.html;
-  for (const value of Object.values(JOURNAL)) assert.ok(html.includes(value), value);
+  const { html, text } = journal.version;
+  const inLayout = Object.entries(JOURNAL).filter(([key]) => !['mascotUrl', 'email'].includes(key)).map(([, value]) => value);
+  for (const value of inLayout) assert.ok(html.includes(value), value);
   assert.ok(html.includes('{{{content}}}'));
-  assert.ok(!html.includes('%%'));
-  assert.ok(journal.version.text.includes('{{{content}}}'));
-  assert.ok(journal.version.text.includes('reise@acme.example'));
+  assert.ok(!html.includes('%%') && !text.includes('%%'));
+  assert.ok(text.includes('{{{content}}}'));
+});
+
+test('the journal layout takes its last row from the footer template, which is seeded with it', () => {
+  const docs = templateDocs({ ...ROW, journals: { '2030polar': JOURNAL } }, { now: NOW });
+  const layout = docs.find((d) => d.okey === 'email-layout-journal-2030polar_acme');
+  assert.equal(layout.template.footerKey, 'footer-journal-2030polar_acme');
+  // one call of the seed script writes all of these in one batch, so the footer is there when its layout is
+  assert.ok(docs.some((d) => d.okey === layout.template.footerKey));
+  for (const half of [layout.version.html, layout.version.text]) {
+    assert.equal(half.split('{{{footer}}}').length, 2);
+    for (const gone of [JOURNAL.email, JOURNAL.mascotUrl, 'mailto:']) assert.ok(!half.includes(gone), gone);
+  }
+  for (const other of docs.filter((d) => d !== layout)) assert.equal('footerKey' in other.template, false, other.okey);
 });
 
 test('the journal layout refuses a footer address that is not one', () => {
@@ -169,14 +182,49 @@ test('each journal gets one footer of its own: mascot and mail link, named like 
   assert.ok(!html.includes('%%') && !text.includes('%%'));
 });
 
-test('the footer is the last row of the journal layout as a table of its own', () => {
-  const row = { ...ROW, journals: { j: JOURNAL } };
-  const [, , layout, footer] = templateDocs(row, { now: NOW });
-  const squeeze = (html) => html.replace(/\s*\n\s*/g, '');
-  const lastRow = /<!-- Footer:[^>]*-->(<tr>.*<\/tr>)<\/table><\/td><\/tr><\/table><\/body>/.exec(squeeze(layout.version.html))[1];
-  assert.ok(squeeze(footer.version.html).includes(lastRow));
-  assert.match(footer.version.html.trim(), /^<table role="presentation" width="100%"[\s\S]*<\/table>$/);
-  assert.ok(layout.version.text.endsWith(footer.version.text));
+test('the footer holds the last row the journal layout had: rule, mascot and mail link', () => {
+  const { html, text } = journalFooter({ ...ROW, journals: { j: JOURNAL } }, 'j', NOW).version;
+  assert.equal(html.replace(/\s*\n\s*/g, ''), [
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>',
+    '<td style="padding:0 30px 20px 20px;border-top:1px solid #e3eaf1;">',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>',
+    '<td width="40" valign="bottom" style="padding-top:12px;vertical-align:bottom;">',
+    `<img src="${JOURNAL.mascotUrl}" alt="" width="34" height="53" style="display:block;width:34px;height:auto;border:0;">`,
+    '</td>',
+    '<td valign="bottom" style="vertical-align:bottom;padding:0 0 6px 10px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#5b6b7c;">',
+    '<a href="mailto:reise@acme.example" style="color:#0b2d5b;text-decoration:none;">reise@acme.example</a>',
+    '</td></tr></table></td></tr></table>',
+  ].join(''));
+  assert.equal(text, '--\nreise@acme.example\n');
+});
+
+test('--update writes the footer of a journal layout, and none for a layout without one', () => {
+  const rows = { acme: { ...ROW, journals: { '2030polar': JOURNAL } } };
+  const journal = docForOkey('email-layout-journal-2030polar_acme', rows, { now: NOW, version: 2 });
+  assert.deepEqual(updateFields(journal, 2), { currentVersion: 2, status: 'published', updatedAt: NOW, updatedBy: 'seed', footerKey: 'footer-journal-2030polar_acme' });
+  // a footer somebody chose in the app for another layout must survive
+  const standard = docForOkey('email-layout_acme', rows, { now: NOW, version: 2 });
+  assert.equal('footerKey' in updateFields(standard, 2), false);
+});
+
+test('--update refuses a layout whose footer is missing or not published', () => {
+  const rows = { ...ROW, journals: { j: JOURNAL } };
+  const layout = templateDocs(rows, { now: NOW }).find((d) => d.okey === 'email-layout-journal-j_acme');
+  const { template, version } = journalFooter(rows, 'j', NOW);
+  assert.equal(footerProblem(layout, template, version), undefined);
+  assert.equal(footerProblem(layout, { ...template, tenants: ['system'] }, version), undefined);
+  assert.match(footerProblem(layout, undefined, undefined), /footer-journal-j_acme does not exist/);
+  for (const [doc, published] of [
+    [{ ...template, currentVersion: 0 }, undefined],
+    [template, undefined],
+    [template, { ...version, status: 'draft' }],
+    [{ ...template, isArchived: true }, version],
+    [{ ...template, kind: 'emailText' }, version],
+    [{ ...template, tenants: ['other'] }, version],
+    [{ ...template, tenants: ['acme', 'other'] }, version],
+  ]) assert.match(footerProblem(layout, doc, published), /footer-journal-j_acme is not a published footer/);
+  const [standard] = templateDocs(rows, { now: NOW });
+  assert.equal(footerProblem(standard, undefined, undefined), undefined);
 });
 
 test('the footer refuses a mail address that is not one and a journal the row does not have', () => {

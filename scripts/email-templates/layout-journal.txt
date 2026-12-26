@@ -2,5 +2,4 @@
 
 {{{content}}}
 
---
-%%JOURNAL_EMAIL%%
+{{{footer}}}

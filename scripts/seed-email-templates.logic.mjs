@@ -111,7 +111,7 @@ const SAMPLE_RESET = JSON.stringify({
 });
 
 /** The `templates/<okey>` document, with every field TemplateModel has; no `draftVersion`. */
-function templateDoc({ okey, name, description, kind, tenants, sampleData, now }) {
+function templateDoc({ okey, name, description, kind, tenants, sampleData, footerKey, now }) {
   const base = { name, category: 'other', language: 'de' };
   return {
     kind,
@@ -131,6 +131,7 @@ function templateDoc({ okey, name, description, kind, tenants, sampleData, now }
     qrSlipWithAmount: false,
     payeeOrgId: '',
     addressWindow: 'none',
+    ...(footerKey ? { footerKey } : {}),
     createdAt: now,
     createdBy: SEED_USER,
     updatedAt: now,
@@ -157,11 +158,11 @@ function versionDoc({ version, html, text, subject, changelog, now }) {
   };
 }
 
-function seedDoc({ okey, tenants, name, description, kind, sampleData, html, text, subject = '', now, version = 1, changelog = 'Initial seed' }) {
+function seedDoc({ okey, tenants, name, description, kind, sampleData, html, text, subject = '', footerKey, now, version = 1, changelog = 'Initial seed' }) {
   return {
     okey,
     path: `templates/${okey}`,
-    template: templateDoc({ okey, name, description, kind, tenants, sampleData, now }),
+    template: templateDoc({ okey, name, description, kind, tenants, sampleData, footerKey, now }),
     versionId: String(version),
     version: versionDoc({ version, html, text, subject, changelog, now }),
   };
@@ -249,6 +250,8 @@ export function journalFields(journal) {
 /** A journal key as it may stand in a layout okey: no `_` (it separates the tenant), no path or query characters. */
 const JOURNAL_KEY = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 
+const journalFooterKey = (journalKey, tenant) => `${JOURNAL_FOOTER_KEY}-${journalKey}_${tenant}`;
+
 /** The row with one of its journals' values as flat fields; `caller` names the builder in the errors. */
 function journalRow(row, journalKey, caller) {
   if (!row?.tenant) throw new Error(`${caller}: the row has no tenant`);
@@ -267,6 +270,7 @@ function journalLayout(row, journalKey, now) {
     description: JOURNAL_DESCRIPTION,
     kind: 'emailLayout',
     sampleData: SAMPLE_LAYOUT,
+    footerKey: journalFooterKey(journalKey, row.tenant),
     html: fillLayout(source('layout-journal.html'), filled),
     text: fillLayout(source('layout-journal.txt'), filled),
     now,
@@ -276,7 +280,7 @@ function journalLayout(row, journalKey, now) {
 export function journalFooter(row, journalKey, now) {
   const filled = journalRow(row, journalKey, 'journalFooter');
   return seedDoc({
-    okey: `${JOURNAL_FOOTER_KEY}-${journalKey}_${row.tenant}`,
+    okey: journalFooterKey(journalKey, row.tenant),
     tenants: [row.tenant],
     name: fillLayout('%%JOURNAL_TITLE%%', filled),
     description: JOURNAL_FOOTER_DESCRIPTION,
@@ -294,6 +298,25 @@ export function journalFooter(row, journalKey, now) {
  */
 export function editedInApp(doc, version) {
   return !(doc?.updatedBy === SEED_USER && version?.publishedBy === SEED_USER);
+}
+
+/** The fields `--update` writes on the `templates/<okey>` document. Only a seeded footer is written, never its absence. */
+export function updateFields(doc, version) {
+  const { footerKey } = doc.template;
+  return { currentVersion: version, status: 'published', updatedAt: doc.version.publishedAt, updatedBy: SEED_USER, ...(footerKey ? { footerKey } : {}) };
+}
+
+/**
+ * Why `--update` must not write this layout: the footer it names would be missing in its mails (same rule as the
+ * renderer). `footer` and `version` are the stored footer document and its published version. Undefined = fine.
+ */
+export function footerProblem(doc, footer, version) {
+  const { footerKey, tenants } = doc.template;
+  if (!footerKey) return undefined;
+  if (!footer) return `templates/${footerKey} does not exist. Seed it first (without --update).`;
+  const usable = footer.kind === 'footer' && footer.isArchived !== true && footer.currentVersion >= 1 && version?.status === 'published'
+    && footer.tenants?.length === 1 && [tenants[0], SYSTEM_TENANT].includes(footer.tenants[0]);
+  return usable ? undefined : `templates/${footerKey} is not a published footer of this tenant; publish it first.`;
 }
 
 /**

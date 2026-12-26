@@ -69,19 +69,10 @@
             </td>
           </tr>
 
-          <!-- Footer: the mascot bottom left, the trip's mail address -->
+          <!-- Footer: the journal's footer template (footerKey of this layout), which brings its own table -->
           <tr>
-            <td style="padding:0 30px 20px 20px;border-top:1px solid #e3eaf1;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td width="40" valign="bottom" style="padding-top:12px;vertical-align:bottom;">
-                    <img src="%%JOURNAL_MASCOT_URL%%" alt="" width="34" height="53" style="display:block;width:34px;height:auto;border:0;">
-                  </td>
-                  <td valign="bottom" style="vertical-align:bottom;padding:0 0 6px 10px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#5b6b7c;">
-                    <a href="mailto:%%JOURNAL_EMAIL%%" style="color:#0b2d5b;text-decoration:none;">%%JOURNAL_EMAIL%%</a>
-                  </td>
-                </tr>
-              </table>
+            <td style="padding:0;">
+              {{{footer}}}
             </td>
           </tr>
 

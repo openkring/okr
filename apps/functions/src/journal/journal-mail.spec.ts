@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 
 // render-email is only called through the injected render; keep its send-side imports out of the test
@@ -104,5 +108,207 @@ describe('journal mail layout', () => {
       expect(frame('<p>Hallo</p>')).toContain('<div><p>Hallo</p></div>');
       expect(frame('<p>Hallo</p>')).not.toContain(OLD);
     });
+  });
+});
+
+/** The journal layout as it was seeded before its last row became a footer template. */
+const OLD_HTML = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <!--[if gte mso 9]>
+  <xml>
+    <o:OfficeDocumentSettings>
+      <o:AllowPNG/>
+      <o:PixelsPerInch>96</o:PixelsPerInch>
+    </o:OfficeDocumentSettings>
+  </xml>
+  <![endif]-->
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>%%JOURNAL_TITLE%%</title>
+
+  <style type="text/css">
+    body { margin:0; padding:0; -webkit-text-size-adjust:100%; background-color:#eef3f8; }
+    table, td, tr { border-collapse:collapse; vertical-align:top; }
+    p { margin:0 0 12px 0; }
+    a[x-apple-data-detectors=true] { color:inherit !important; text-decoration:none !important; }
+    @media only screen and (max-width: {{mail_breakpoint}}px) {
+      .journal-banner { height:150px !important; }
+      .journal-title { font-size:24px !important; }
+      .journal-avatar { width:44px !important; height:44px !important; }
+    }
+  </style>
+</head>
+
+<body style="margin:0;padding:0;background-color:#eef3f8;">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eef3f8;">
+    <tr>
+      <td align="center" style="padding:24px 0;">
+        <table role="presentation" width="{{mail_width}}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:{{mail_width}}px;background:#ffffff;">
+
+          <!-- Banner: the trip photo, the two writers' round photos and the title top left -->
+          <tr>
+            <td class="journal-banner" background="%%JOURNAL_BANNER_URL%%" bgcolor="#dbe6ef" height="203" valign="top"
+                style="background-image:url('%%JOURNAL_BANNER_URL%%');background-size:cover;background-position:center;background-color:#dbe6ef;height:203px;">
+              <!--[if gte mso 9]>
+              <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:{{mail_width}}px;height:203px;">
+                <v:fill type="frame" src="%%JOURNAL_BANNER_URL%%" color="#dbe6ef" />
+                <v:textbox inset="0,0,0,0">
+              <![endif]-->
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="padding:18px 0 0 20px;">
+                    <img class="journal-avatar" src="%%JOURNAL_AVATAR1_URL%%" alt="%%JOURNAL_AVATAR1_ALT%%" width="56" height="56"
+                         style="display:block;width:56px;height:56px;border-radius:50%;border:2px solid #ffffff;">
+                  </td>
+                  <td style="padding:18px 0 0 8px;">
+                    <img class="journal-avatar" src="%%JOURNAL_AVATAR2_URL%%" alt="%%JOURNAL_AVATAR2_ALT%%" width="56" height="56"
+                         style="display:block;width:56px;height:56px;border-radius:50%;border:2px solid #ffffff;">
+                  </td>
+                  <td class="journal-title" style="padding:30px 0 0 14px;font-family:Helvetica,Arial,sans-serif;font-size:30px;line-height:34px;font-weight:bold;color:#0b2d5b;white-space:nowrap;">
+                    %%JOURNAL_TITLE%%
+                  </td>
+                </tr>
+              </table>
+              <!--[if gte mso 9]></v:textbox></v:rect><![endif]-->
+            </td>
+          </tr>
+
+          <!-- Content -->
+          <tr>
+            <td style="padding:30px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;">
+              {{{content}}}
+            </td>
+          </tr>
+
+          <!-- Footer: the mascot bottom left, the trip's mail address -->
+          <tr>
+            <td style="padding:0 30px 20px 20px;border-top:1px solid #e3eaf1;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="40" valign="bottom" style="padding-top:12px;vertical-align:bottom;">
+                    <img src="%%JOURNAL_MASCOT_URL%%" alt="" width="34" height="53" style="display:block;width:34px;height:auto;border:0;">
+                  </td>
+                  <td valign="bottom" style="vertical-align:bottom;padding:0 0 6px 10px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#5b6b7c;">
+                    <a href="mailto:%%JOURNAL_EMAIL%%" style="color:#0b2d5b;text-decoration:none;">%%JOURNAL_EMAIL%%</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+`;
+const OLD_TEXT = `%%JOURNAL_TITLE%%
+
+{{{content}}}
+
+--
+%%JOURNAL_EMAIL%%
+`;
+
+describe('the seeded journal layout with its footer template', () => {
+  const VALUES: Record<string, string> = {
+    JOURNAL_TITLE: 'Polarfahrt 2030',
+    JOURNAL_BANNER_URL: 'https://img.example.test/banner.jpg?w=1200&h=406',
+    JOURNAL_AVATAR1_URL: 'https://img.example.test/a1.jpeg',
+    JOURNAL_AVATAR1_ALT: 'Anna',
+    JOURNAL_AVATAR2_URL: 'https://img.example.test/a2.jpeg',
+    JOURNAL_AVATAR2_ALT: 'Ben',
+    JOURNAL_MASCOT_URL: 'https://img.example.test/mascot.png?w=68&auto=format',
+    JOURNAL_EMAIL: 'reise@acme.example',
+  };
+  const fill = (source: string) => source.replace(/%%([A-Z0-9_]+)%%/g, (_match, name: string) => VALUES[name]);
+  const seed = (name: string) => readFileSync(join(__dirname, '../../../../scripts/email-templates', name), 'utf8');
+
+  async function send(html: string, text: string, footer?: { html: string; text: string }) {
+    vi.mocked(getAppEmailConfig).mockResolvedValue({ appName: 'App', appDomain: 'a.ch', contactEmail: '' } as never);
+    const docs: Record<string, [string, string, string]> = { 'email-layout-journal_bkg': ['emailLayout', fill(html), fill(text)] };
+    if (footer) docs['footer-journal-j1_bkg'] = ['footer', fill(footer.html), fill(footer.text)];
+    return renderEmail({ tenantId: 'bkg', layout: 'email-layout-journal_bkg', body: '<p>Hallo <b>du</b></p>' }, async (okey) => {
+      const [kind, h, t] = docs[okey] ?? [];
+      if (!h) return {};
+      return {
+        doc: { kind: kind as never, tenants: ['bkg'], currentVersion: 1, footerKey: footer ? 'footer-journal-j1_bkg' : '' },
+        version: { html: h, text: t, subject: '', status: 'published' },
+      };
+    });
+  }
+
+  /**
+   * Takes away what the footer template adds around the old last row: its own table, the clipping section and the
+   * bare cell that holds them. Anything that is not exactly that stays, so the comparison fails.
+   */
+  function unwrapFooter(document: Document): void {
+    const section = document.querySelector('section');
+    const cell = section?.parentElement;
+    const row = cell?.parentElement;
+    const table = section?.firstElementChild;
+    const attributes = (el: Element) => [...el.attributes].map((a) => `${a.name}=${a.value}`).sort().join(' ');
+    if (!section || !cell || !row || !table) return;
+    if (section.children.length !== 1 || cell.children.length !== 1 || row.children.length !== 1) return;
+    if (attributes(section) !== 'style=overflow:hidden' || !['style=padding:0', 'style=padding:0;'].includes(attributes(cell))) return;
+    if (attributes(table) !== 'border=0 cellpadding=0 cellspacing=0 role=presentation width=100%') return;
+    row.replaceWith(...[...table.children].flatMap((body) => [...body.children])); // not `:scope`, which jsdom reads too widely
+  }
+
+  /** What a mail program shows: elements, attributes, style declarations, text and Outlook's conditional comments. */
+  function visible(html: string): string[] {
+    const { document, Node } = new JSDOM(html).window;
+    unwrapFooter(document);
+    const out: string[] = [String(document.doctype?.publicId)];
+    const squeeze = (value: string) => value.replace(/\s+/g, ' ').trim();
+    const walk = (node: ChildNode): void => {
+      if (node.nodeType === Node.COMMENT_NODE) {
+        if (/^\s*\[if|<!\[endif\]/.test(node.textContent ?? '')) out.push(`<!--${squeeze(node.textContent ?? '')}-->`);
+        return;
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (squeeze(node.textContent ?? '')) out.push(squeeze(node.textContent ?? ''));
+        return;
+      }
+      const el = node as Element;
+      const attributes = [...el.attributes].map((a) => {
+        const value = a.name === 'style' ? a.value.split(';').map((d) => d.trim().replace(/\s*:\s*/, ':')).filter(Boolean).join(';') : a.value;
+        return `${a.name}="${value}"`;
+      });
+      out.push(`<${el.localName} ${attributes.sort().join(' ')}>`);
+      el.childNodes.forEach(walk);
+      out.push(`</${el.localName}>`);
+    };
+    walk(document.documentElement);
+    return out;
+  }
+
+  const newMail = (footerHtml = seed('footer-journal.html')) =>
+    send(seed('layout-journal.html'), seed('layout-journal.txt'), { html: footerHtml, text: seed('footer-journal.txt') });
+
+  it('sends the same text and shows the same as the layout with its own last row', async () => {
+    const before = await send(OLD_HTML, OLD_TEXT);
+    const after = await newMail();
+    expect(after.html).toContain('<section style="overflow:hidden">');
+    expect(after.text).toBe(before.text);
+    expect(visible(after.html)).toEqual(visible(before.html));
+  });
+
+  it.each([
+    ['text', '>%%JOURNAL_EMAIL%%</a>', '>Post</a>'],
+    ['link', 'mailto:%%JOURNAL_EMAIL%%', 'mailto:other@acme.example'],
+    ['image', '%%JOURNAL_MASCOT_URL%%', 'https://img.example.test/other.png'],
+    ['colour', '#5b6b7c', '#000000'],
+    ['size', 'width="34"', 'width="35"'],
+    ['footer table', 'width="100%"', 'width="90%"'],
+  ])('notices a changed %s in the footer', async (_what, from, to) => {
+    const before = await send(OLD_HTML, OLD_TEXT);
+    const source = seed('footer-journal.html');
+    expect(source).toContain(from);
+    expect(visible((await newMail(source.replace(from, to))).html)).not.toEqual(visible(before.html));
   });
 });
