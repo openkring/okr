@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EsignCollection } from '@okr/shared-models';
+import { EsignCollection, MeetingCollection } from '@okr/shared-models';
 import { FakeFirestore } from '../security/testing/firestore-fake';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
@@ -14,6 +14,7 @@ vi.mock('../auth/email-transport', () => ({ sendEmailViaProvider: mail.send }));
 import { clientRunOptions, esignSendDocument } from './esign-send-document';
 import { esignScanPredefined } from './esign-scan-predefined';
 import { assertStoragePathAccess } from './shared';
+import { approveSignedMeeting } from './esign-archive-signed';
 import { esignSendByEmail } from './esign-send-by-email';
 
 type Handler = (req: unknown) => Promise<unknown>;
@@ -112,5 +113,34 @@ describe('the callables that read a stored file', () => {
       await expect((callable as unknown as Handler)({ auth: { uid: 'stranger', token: {} }, data }))
         .rejects.toMatchObject({ code: 'permission-denied' });
     }
+  });
+});
+
+describe('approveSignedMeeting', () => {
+  const stateOf = async (key: string): Promise<unknown> =>
+    (await (dbRef.current as FakeFirestore).collection(MeetingCollection).doc(key).get()).data()?.['state'];
+
+  beforeEach(() => {
+    (dbRef.current as FakeFirestore).seed(`${MeetingCollection}/m1`, { tenants: ['scs'], state: 'draft' });
+  });
+
+  it('approves the meeting of the same tenant', async () => {
+    await approveSignedMeeting('e1', { sourceRef: 'meeting.m1', tenantId: 'scs' });
+    expect(await stateOf('m1')).toBe('approved');
+  });
+
+  it('leaves a meeting alone when the run has another tenant or none', async () => {
+    for (const tenantId of ['p13', '', undefined]) {
+      await approveSignedMeeting('e1', { sourceRef: 'meeting.m1', tenantId });
+      expect(await stateOf('m1')).toBe('draft');
+    }
+  });
+
+  it('ignores a missing meeting and other sources', async () => {
+    for (const sourceRef of ['meeting.gone', 'meeting.', 'approval.m1', undefined]) {
+      await expect(approveSignedMeeting('e1', { sourceRef, tenantId: 'scs' })).resolves.toBeUndefined();
+    }
+    expect(await stateOf('m1')).toBe('draft');
+    expect(await stateOf('gone')).toBeUndefined();
   });
 });

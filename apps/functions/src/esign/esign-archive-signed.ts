@@ -10,6 +10,32 @@ import {
 } from './shared';
 import { EsignCollection, MeetingCollection, MeetingModelName } from '@okr/shared-models';
 
+/**
+ * A fully signed minutes PDF approves its meeting (3.20). `sourceRef` is 'meeting.<okey>', set by
+ * MeetingStore. The meeting must belong to the tenant of the run; otherwise it is left as it is.
+ * Never throws: a failure is logged and must not stop the archiving.
+ */
+export async function approveSignedMeeting(
+  esignId: string,
+  record: { sourceRef?: string; tenantId?: string },
+): Promise<void> {
+  if (!record.sourceRef?.startsWith(`${MeetingModelName}.`)) return;
+  const meetingKey = record.sourceRef.slice(MeetingModelName.length + 1);
+  if (!meetingKey) return;
+  try {
+    const meetingRef = getFirestore().collection(MeetingCollection).doc(meetingKey);
+    const tenants: unknown = (await meetingRef.get()).data()?.['tenants'];
+    if (!record.tenantId || !Array.isArray(tenants) || !tenants.includes(record.tenantId)) {
+      logger.warn('esignArchiveSigned: no such meeting in the tenant of the run', { esignId, meetingKey });
+      return;
+    }
+    await meetingRef.update({ state: 'approved' });
+    logger.info('esignArchiveSigned: meeting approved', { esignId, meetingKey });
+  } catch (err) {
+    logger.error('esignArchiveSigned: failed to approve meeting', { esignId, meetingKey, err });
+  }
+}
+
 export const esignArchiveSigned = onDocumentUpdated(
   { document: `${EsignCollection}/{esignId}`, region: REGION, secrets: ALL_ESIGN_SECRETS },
   async (event) => {
@@ -28,18 +54,9 @@ export const esignArchiveSigned = onDocumentUpdated(
 
     const { esignId } = event.params;
 
-    // A fully signed minutes PDF approves its meeting (3.20). Done before (and independently
-    // of) the archiving below: the state of the meeting must not depend on DeepSign still
-    // serving the signed file. `sourceRef` is 'meeting.<okey>', set by MeetingStore.
-    if (after.sourceRef?.startsWith(`${MeetingModelName}.`)) {
-      const meetingKey = after.sourceRef.slice(MeetingModelName.length + 1);
-      try {
-        await getFirestore().collection(MeetingCollection).doc(meetingKey).update({ state: 'approved' });
-        logger.info('esignArchiveSigned: meeting approved', { esignId, meetingKey });
-      } catch (err) {
-        logger.error('esignArchiveSigned: failed to approve meeting', { esignId, meetingKey, err });
-      }
-    }
+    // Done before (and independently of) the archiving below: the state of the meeting must not
+    // depend on DeepSign still serving the signed file.
+    await approveSignedMeeting(esignId, after);
 
     if (after.signedPdfPath) return; // already archived
 
