@@ -9,8 +9,8 @@ import { guestPageDepth } from '@okr/travel-journal-util';
 const DEPTH = 'guestPageDepth';
 
 /**
- * The way from a page back to the overview (spec 1.243). Each page entry in the browser's history carries how many steps
- * back the overview lies, however the page was opened (list, link, button, image). Create it in an injection context.
+ * The way from a page or the album back to the overview (spec 1.243). Each such entry in the browser's history carries how many steps
+ * back the overview lies, however it was opened (list, link, button, image). Create it in an injection context.
  */
 export class JournalGuestHistory {
   private readonly router = inject(Router);
@@ -30,7 +30,7 @@ export class JournalGuestHistory {
     });
   }
 
-  /** Back to the overview where it lies in the history; after a direct call of the page it takes the page's place. */
+  /** Back to the overview where it lies in the history; after a direct call it takes the place of the page or album. */
   public toOverview(guestPath: string): void {
     const depth = this.depth();
     if (depth) this.location.historyGo(-depth);

@@ -7,6 +7,8 @@ export * from './lib/journal-view.util';
 export * from './lib/journal-plan.util';
 export * from './lib/journal-guest-page.util';
 export * from './lib/journal-guest-link.util';
+export * from './lib/journal-guest-album.util';
+export * from './lib/journal-guest-badge.util';
 export * from './lib/journal-guest-edit.util';
 export * from './lib/journal-section.util';
 export * from './lib/journal-track.util';

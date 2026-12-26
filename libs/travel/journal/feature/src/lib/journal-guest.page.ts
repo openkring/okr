@@ -13,10 +13,11 @@ import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionMode
 import { googleAttributionOf, ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
 import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, JournalFooter, openJournalIceberg } from '@okr/travel-journal-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
-import { GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
+import { GuestChangesView, GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
   baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS, sameGuestLinks,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
+  GuestAlbumPhoto, guestAlbumPhotos, GuestBadge, guestBadgeOf, guestMarksOf, guestUrlsExpired, sameGuestPhotos,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
@@ -27,6 +28,9 @@ import {
   sectionImages, toggledReaction,
 } from './journal-feedback';
 import { JOURNAL_ICONS } from './journal-icons';
+import { JournalGuestAlbum } from './journal-guest-album';
+import { JournalGuestAlbumButton } from './journal-guest-album-button';
+import { JournalGuestBadge } from './journal-guest-badge';
 import { JournalGuestContent } from './journal-guest-content';
 import { JournalGuestHistory } from './journal-guest-history';
 import { JournalGuestNotice } from './journal-guest-notice';
@@ -51,6 +55,9 @@ function guestStorage(): Storage | undefined {
     return undefined;
   }
 }
+
+/** For computed values a reload of the view makes anew: map and album stay as they are while the content is the same. */
+const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 const dayMonth = (date: string): string => (/^\d{8}$/.test(date) ? `${date.slice(6, 8)}.${date.slice(4, 6)}.` : '');
 
@@ -89,7 +96,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
-  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalFooter, JournalGuestContent, JournalGuestNotice, JournalGuestPages, JournalSection, JournalFlyover, SvgIconPipe],
+  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalFooter, JournalGuestAlbum, JournalGuestAlbumButton, JournalGuestBadge, JournalGuestContent, JournalGuestNotice, JournalGuestPages, JournalSection, JournalFlyover, SvgIconPipe],
   styles: [`
     :host {
       --site-font: var(--okr-site-font, var(--ion-font-family));
@@ -217,6 +224,9 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         @if (page() && view() && !error()) {
           <button type="button" (click)="history.toOverview(guestPath())">{{ i18n.guest_back() }}</button>
           <h1>{{ pageTitle() }}</h1>
+        } @else if (albumOpen() && !error()) {
+          <button type="button" (click)="history.toOverview(guestPath())">{{ i18n.guest_back() }}</button>
+          <h1>{{ albumTitle() }}</h1>
         } @else if (selected(); as fp) {
           <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button>
           <button type="button" class="icon-button" [disabled]="!neighbours().prev" [attr.aria-label]="i18n.guest_prev()" [title]="i18n.guest_prev()"
@@ -256,6 +266,8 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         } @else {
           <div class="center"><ion-spinner /></div>
         }
+      } @else if (albumOpen()) {
+        <okr-journal-guest-album [photos]="photos()" [style.padding-bottom.px]="noticeRoom()" />
       } @else if (selected(); as fp) {
         <div class="story" [style.padding-bottom.px]="noticeRoom()">
           @if (!hasHero()) {
@@ -352,6 +364,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
             }
             <div class="list-head">
               <p class="hello">{{ hello() }}</p>
+              @if (photos().length > 0) { <okr-journal-guest-album-button [text]="albumTitle()" (opened)="openAlbum()" /> }
               @if ((view()?.footprints ?? []).length > 0) {
                 <div class="toggle" role="radiogroup" [attr.aria-label]="i18n.guest_view_label()" (keydown)="toggleKey($event)">
                   <button type="button" role="radio" [attr.aria-checked]="listView() === 'list'" [attr.tabindex]="listView() === 'list' ? 0 : -1"
@@ -368,9 +381,10 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
                     <div class="photo">
                       @if (thumbOf(fp); as thumb) { <img [src]="thumb" alt="" loading="lazy" /> }
                       @if (dayChip(fp); as chip) { <span class="day">{{ chip }}</span> }
+                      @if (badgeOf(fp); as badge) { <okr-journal-guest-badge [kind]="badge" [text]="badgeText(badge)" [onPhoto]="true" /> }
                     </div>
                     <div class="body">
-                      <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
+                      <div class="titled" [style.overflow-wrap]="'anywhere'"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
                       <p>@if (transportIcon(fp); as icon) {<ion-icon class="transport" src="{{ icon | svgIcon }}" aria-hidden="true" />}{{ cardFacts(fp) }}</p>
                       <p>{{ counts(fp) }}</p>
                     </div>
@@ -382,7 +396,8 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
                 <div class="card" role="button" tabindex="0" (click)="open(fp.key)" (keydown.enter)="open(fp.key)">
                   @if (thumbOf(fp); as thumb) { <img class="thumb" [src]="thumb" alt="" /> } @else { <div class="thumb"></div> }
                   <div>
-                    <div class="titled"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3></div>
+                    <div class="titled" [style.overflow-wrap]="'anywhere'"><img okrImg class="avatar" [src]="avatar(fp.authorAvatar)" alt="" /><h3>{{ fp.title || i18n.untitled() }}</h3>
+                      @if (badgeOf(fp); as badge) { <okr-journal-guest-badge [kind]="badge" [text]="badgeText(badge)" /> }</div>
                     <p>{{ facts(fp) }}</p>
                     <p>{{ counts(fp) }}</p>
                   </div>
@@ -421,6 +436,7 @@ export class JournalGuestPage {
   private readonly injector = inject(Injector);
   private readonly googleKey = inject(ENV).services.gmapKey;
   private readonly flyover = viewChild(JournalFlyover);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly content = viewChild(IonContent);
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
   protected readonly i18n = inject(I18nService).translateAll(JOURNAL_I18N_KEYS) as JournalI18n;
@@ -432,10 +448,10 @@ export class JournalGuestPage {
   public readonly code = input.required<string>();
   /** `?page=<key>`: an internal page of the journal's list (spec 1.243). A query parameter, so the browser's back button works. */
   public readonly page = input<string>();
-  /** `?show=album`: the view above the overview. */
+  /** `?show=album`: all photos of the journey. `?page=` wins, and without photos the overview is shown. */
   public readonly show = input<string>();
 
-  protected readonly visits = new JournalGuestVisits((action, footprintKey) => this.report(action, footprintKey), guestStorage());
+  protected readonly visits = new JournalGuestVisits((action, footprintKey, marks) => this.report(action, footprintKey, marks), guestStorage());
   /** Room to scroll the end of the page out from under the notice; a binding, the styles are at the build's size limit. */
   protected readonly noticeRoom = computed(() => (this.visits.noticeOpen() ? 260 : null));
   private device?: { deviceId: string; os: string; browser: string };
@@ -443,6 +459,8 @@ export class JournalGuestPage {
   private noticeShown = false;
   /** The first visit is reported; footprints are reported from then on. */
   private readonly visitReported = signal(false);
+  /** A visit was reported without marks, as the view could not be loaded again then: made up for by `catchUp`. */
+  private marksOwed = false;
 
   // the base-layer switch: online options only (no downloads), the choice lasts while the page is open
   private readonly google = signal<GoogleTemplates>({});
@@ -468,8 +486,47 @@ export class JournalGuestPage {
   protected readonly error = signal('');
   protected readonly selectedKey = signal<string | undefined>(undefined);
   protected readonly selected = computed(() => this.view()?.footprints.find((f) => f.key === this.selectedKey()));
-  /** Neither a footprint nor a page is open: map and list. */
-  protected readonly overview = computed(() => !this.selected() && !this.page());
+  /** Neither a footprint nor a page nor the album is open: map and list. */
+  protected readonly overview = computed(() => !this.selected() && !this.page() && !this.albumOpen());
+
+  // ---------------------------------------------------------------- album and badges
+  /** All photos, none when the authors switched the album off. By value: a reload must not draw the grid again. */
+  protected readonly photos = computed(() => this.photosOf(this.view()), { equal: sameValue });
+  protected readonly albumOpen = computed(() => this.show() === 'album' && !this.page() && this.photos().length > 0);
+  protected readonly albumTitle = computed(() => fill(this.i18n.guest_album_open(), { n: this.photos().length }));
+
+  private photosOf(view: GuestJournalView | undefined): GuestAlbumPhoto[] {
+    return view?.album ? this.allPhotos(view) : [];
+  }
+
+  private allPhotos(view: GuestJournalView | undefined): GuestAlbumPhoto[] {
+    return guestAlbumPhotos((view?.footprints ?? []).map((f) => ({ title: f.title || this.i18n.untitled(), sections: f.sections })));
+  }
+
+  protected openAlbum(): void {
+    this.endFlight();
+    void this.router.navigateByUrl(`${this.guestPath()}?show=album`);
+  }
+
+  /** The album is not a footprint: an open one closes, no visit is reported. */
+  private watchAlbum(): void {
+    effect(() => {
+      if (!this.albumOpen()) return;
+      untracked(() => {
+        this.selectedKey.set(undefined);
+        void this.content()?.scrollToTop(0);
+      });
+    });
+  }
+
+  /** «Neu» or «Geändert» since the guest's previous visit. */
+  protected badgeOf(fp: GuestFootprintView): GuestBadge | undefined {
+    return guestBadgeOf(this.visits.changes(), fp.key);
+  }
+
+  protected badgeText(badge: GuestBadge): string {
+    return badge === 'new' ? this.i18n.guest_badge_new() : this.i18n.guest_badge_changed();
+  }
 
   // ---------------------------------------------------------------- internal pages
   protected readonly pageView = signal<GuestPageView | undefined>(undefined);
@@ -485,8 +542,7 @@ export class JournalGuestPage {
 
   /** Opens a listed page. */
   protected openPage(pageKey: string): void {
-    this.flyover()?.interrupt(); // as in `open`: a page opened during the flight ends it
-    this.flown.set(true);
+    this.endFlight();
     void this.router.navigateByUrl(`${this.guestPath()}?page=${encodeURIComponent(pageKey)}`);
   }
 
@@ -657,12 +713,12 @@ export class JournalGuestPage {
 
   protected readonly pins = computed<RoutePin[]>(() => (this.view()?.footprints ?? [])
     .filter((f) => typeof f.latitude === 'number' && typeof f.longitude === 'number')
-    .map((f) => ({ key: f.key, lat: f.latitude as number, lng: f.longitude as number, label: f.title, thumbnailUrl: this.thumbOf(f) })));
+    .map((f) => ({ key: f.key, lat: f.latitude as number, lng: f.longitude as number, label: f.title, thumbnailUrl: this.thumbOf(f) })), { equal: sameValue });
   protected readonly route = computed<[number, number][]>(() => (this.view()?.footprints ?? [])
     .flatMap((f) => (f.sections ?? []).flatMap((b) => b.photos))
     .filter((p) => typeof p.latitude === 'number' && typeof p.longitude === 'number')
     .sort((a, b) => ((a.takenAt ?? '') < (b.takenAt ?? '') ? -1 : 1))
-    .map((p) => [p.latitude as number, p.longitude as number] as [number, number]));
+    .map((p) => [p.latitude as number, p.longitude as number] as [number, number]), { equal: sameValue });
   /** The flyover and the plan (1.234): published footprints only (a hidden draft merges into the next stretch). */
   protected readonly model = computed(() => {
     const view = this.view();
@@ -713,7 +769,7 @@ export class JournalGuestPage {
   protected readonly focus = computed<[number, number] | undefined>(() => {
     const current = this.model()?.current;
     return current ? [current.lng, current.lat] : undefined;
-  });
+  }, { equal: sameValue }); // the map moves to a new focus
   private readonly startDate = computed(() => travelStartDate({ startDate: this.view()?.journal.startDate }, this.view()?.footprints ?? []));
   /** «jetzt: <Ort> · Tag N» on the banner. */
   protected readonly nowLabel = computed(() => {
@@ -749,6 +805,8 @@ export class JournalGuestPage {
     });
     this.reportVisits();
     this.watchPage();
+    this.watchAlbum();
+    this.watchReader();
     this.watchGoogle();
   }
 
@@ -759,7 +817,7 @@ export class JournalGuestPage {
       first.destroy();
       afterNextRender(() => {
         this.noticeShown = true;
-        this.reportFirstVisit();
+        this.reportFirstVisit(true);
       }, { injector: this.injector });
     });
     effect(() => {
@@ -768,17 +826,47 @@ export class JournalGuestPage {
     });
   }
 
-  /** Once, and only while the page is visible: in a background tab nobody has seen the notice yet. */
-  private reportFirstVisit(): void {
+  /**
+   * Once, and only while the page is visible: in a background tab nobody has seen the notice yet. Such a tab may show an
+   * old view when it is looked at for the first time: only a view loaded just now (`fresh`) is reported as it is.
+   */
+  private reportFirstVisit(fresh: boolean): void {
     if (!this.noticeShown || this.visitReported() || document.visibilityState !== 'visible') return;
-    this.visits.visit();
+    if (fresh) void this.visits.visit(guestMarksOf(this.view()?.footprints ?? []));
+    else void this.revisit();
     this.visitReported.set(true);
   }
 
   // async, so that a browser without `crypto.randomUUID` ends in a dropped report and not in an error of the page
-  private async report(action: 'visit' | 'open', footprintKey?: string): Promise<void> {
+  private async report(action: 'visit' | 'open', footprintKey?: string, marks?: Record<string, string>): Promise<GuestChangesView> {
     this.device ??= { deviceId: guestBrowserId(guestStorage()), ...guestDeviceOf(navigator.userAgent, navigator.maxTouchPoints) };
-    await this.guestService.report(this.journalKey(), this.code(), action, this.device, footprintKey);
+    return this.guestService.report(this.journalKey(), this.code(), action, this.device, footprintKey, marks);
+  }
+
+  /** A visit on a page that was open before: loads the view first, as old marks would overwrite newer ones of the guest's other device. */
+  private async revisit(): Promise<void> {
+    const fresh = await this.reload();
+    this.marksOwed = !fresh;
+    await this.visits.visit(fresh ? guestMarksOf(this.view()?.footprints ?? []) : undefined);
+  }
+
+  /** The view of a page that was left open: loaded again when marks are owed or the signed addresses of the photos have run out. */
+  private async catchUp(): Promise<void> {
+    const owed = this.marksOwed;
+    if (!owed && !guestUrlsExpired(this.allPhotos(this.view()), Date.now())) return;
+    this.marksOwed = false;
+    const fresh = await this.reload();
+    if (!owed) return;
+    if (fresh) await this.visits.visit(guestMarksOf(this.view()?.footprints ?? []));
+    else this.marksOwed = true;
+  }
+
+  /** The guest closed a footprint, or opened or closed the album or a page: a reload that had to wait can take place. */
+  private watchReader(): void {
+    effect(() => {
+      void [this.selectedKey(), this.albumOpen(), this.page()];
+      untracked(() => void this.catchUp());
+    });
   }
 
   /** The first Google proof, then: dropped offline, proven again when the browser is back online or the page visible. */
@@ -790,8 +878,9 @@ export class JournalGuestPage {
     const visible = (): void => {
       if (document.visibilityState !== 'visible') return;
       this.googleSessions.refresh(true);
-      this.reportFirstVisit();
-      this.visits.visible();
+      if (!this.visitReported()) this.reportFirstVisit(false);
+      else if (this.visits.startsAgain()) void this.revisit();
+      else void this.catchUp();
     };
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
@@ -815,23 +904,90 @@ export class JournalGuestPage {
     await this.load();
   }
 
+  /** Counts the requests for the view; an answer older than the shown view is dropped. */
+  private viewRequest = 0;
+  private shownRequest = 0;
+
   private async load(): Promise<void> {
+    const request = ++this.viewRequest;
     try {
       const view = await this.guestService.view(this.journalKey(), this.code());
+      if (request < this.shownRequest) return;
       this.readLayout(view.me.personKey);
       this.visits.guest(view.me.personKey);
-      this.view.set(view);
-      this.error.set('');
+      this.showView(view, request);
     } catch (error) {
+      if (request < this.shownRequest) return;
       const { code } = guestErrorOf(error);
       this.error.set(code === 'permission-denied' || code === 'not-found' || code === 'invalid-argument' ? this.i18n.guest_link_invalid() : this.i18n.error_generic());
     }
   }
 
+  private showView(view: GuestJournalView, request: number): void {
+    this.shownRequest = request;
+    this.view.set(view);
+    this.error.set('');
+  }
+
+  /**
+   * Loads the view again without the guest noticing; false when that failed or would disturb (`disturbs`), and the old
+   * view stays. Never an error on the page.
+   */
+  private async reload(): Promise<boolean> {
+    if (!this.view() || this.selected()) return false;
+    const [journalKey, code] = [this.journalKey(), this.code()];
+    const request = ++this.viewRequest;
+    try {
+      const view = await this.guestService.view(journalKey, code);
+      const list = this.stage()?.nativeElement.querySelector<HTMLElement>('.wrap') ?? await this.content()?.getScrollElement();
+      if (this.journalKey() !== journalKey || this.code() !== code) return false;
+      if (request < this.shownRequest) return true; // the guest wrote something meanwhile: that view is newer
+      if (this.disturbs(view)) return false;
+      this.keepPlace(list);
+      this.showView(view, request);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether a new view would take something from under the reader's eyes: an open footprint (a comment being typed, a
+   * clip playing), photos that move in the open album, the map of the overview coming or going. Photos without a valid
+   * address are worse than photos that move.
+   */
+  private disturbs(view: GuestJournalView): boolean {
+    if (this.selected()) return true;
+    if (this.albumOpen()) return !sameGuestPhotos(this.photos(), this.photosOf(view)) && !guestUrlsExpired(this.photos(), Date.now());
+    if (!this.overview()) return false;
+    const model = guestPageModel(view, () => undefined, transportLabelsOf(this.i18n));
+    return !!flyoverTimeline(model.stops, [], model.planAhead) !== !!this.timeline();
+  }
+
+  /** The footprint at the top of the scrolled list stays where it is when others come in above it. */
+  private keepPlace(scroller: HTMLElement | undefined): void {
+    if (!scroller || !this.overview() || scroller.scrollTop === 0) return;
+    const top = scroller.getBoundingClientRect().top;
+    const cards = [...this.host.nativeElement.querySelectorAll<HTMLElement>('.card, .photo-card')];
+    const card = cards.find((c) => c.getBoundingClientRect().bottom > top) ?? cards.at(-1);
+    if (!card) return;
+    const before = card.getBoundingClientRect().top;
+    scroller.style.overflowAnchor = 'none'; // or the browser would correct it a second time
+    afterNextRender(() => {
+      if (card.isConnected) scroller.scrollTop += card.getBoundingClientRect().top - before;
+      scroller.style.overflowAnchor = '';
+    }, { injector: this.injector });
+  }
+
   protected open(footprintKey: string): void {
-    this.flyover()?.interrupt(); // a card opened during the flight ends it
-    this.flown.set(true); // back from the footprint, the new flyover shows the whole trip instead of flying again
+    this.endFlight();
     this.selectedKey.set(footprintKey);
+  }
+
+  /** Something opened during the flight ends it; back on the overview the new flyover shows the whole trip instead of flying again. */
+  private endFlight(): void {
+    this.flyover()?.interrupt();
+    this.flown.set(true);
   }
 
   protected flightEnded(): void {

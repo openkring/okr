@@ -266,6 +266,15 @@ describe('guestPageDepth', () => {
     expect(guestPageDepth(page('a'), 1, GUEST)).toBeUndefined();
     expect(guestPageDepth('/private/a', undefined, '/private/a?page=b')).toBeUndefined();
   });
+  it('counts the album like a page', () => {
+    const album = `${GUEST}?show=album`;
+    expect(guestPageDepth(GUEST, undefined, album)).toBe(1);
+    expect(guestPageDepth(album, 1, page('a'))).toBe(2);
+    expect(guestPageDepth(page('a'), 1, album)).toBe(2);
+    expect(guestPageDepth(album, undefined, page('a'))).toBeUndefined();
+    expect(guestPageDepth(album, 1, GUEST)).toBeUndefined();
+    expect(guestPageDepth(GUEST, undefined, `${GUEST}?show=other`)).toBeUndefined();
+  });
 });
 
 describe('sameGuestLinks', () => {

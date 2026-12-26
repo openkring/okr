@@ -186,18 +186,24 @@ export function guestSectionLinks<T extends object>(section: T, ctx: GuestLinkCo
   return guestLinksIn(section, ctx) as T;
 }
 
-// ---------------------------------------------------------------- the way back from a page
+// ---------------------------------------------------------------- the way back from a page or the album
+
+/** Whether a query opens something above the overview: `?page=<key>` or `?show=album`. */
+function isGuestSubView(query: string | undefined): boolean {
+  const params = new URLSearchParams(query);
+  return !!params.get('page') || params.get('show') === 'album';
+}
 
 /**
  * How many steps back in the browser's history the overview lies once the guest view has moved from one address to another;
- * undefined = unknown (a page called directly, a move from elsewhere) or not needed (the overview). `fromDepth` = the same
+ * undefined = unknown (a page or the album called directly, a move from elsewhere) or not needed (the overview). `fromDepth` = the same
  * for the address before. Addresses as the router writes them.
  */
 export function guestPageDepth(from: string, fromDepth: number | undefined, to: string): number | undefined {
   const [fromPath, fromQuery] = from.split('?');
   const [toPath, toQuery] = to.split('?');
-  if (fromPath !== toPath || !toPath.startsWith('/g/') || !new URLSearchParams(toQuery).get('page')) return undefined;
-  if (!new URLSearchParams(fromQuery).get('page')) return 1;
+  if (fromPath !== toPath || !toPath.startsWith('/g/') || !isGuestSubView(toQuery)) return undefined;
+  if (!isGuestSubView(fromQuery)) return 1;
   return fromDepth === undefined ? undefined : fromDepth + 1;
 }
 
