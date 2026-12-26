@@ -129,7 +129,7 @@ import { AlbumStore } from './album-section.store';
             <okr-named-image-grid [images]="images()" [imgixBaseUrl]="imgixBaseUrl()" (imageClicked)="onImageClicked($event)" />
           } @else if(images().length > 0) {
             <okr-image-grid [images]="images()" [imageStyle]="imageStyle()" [imgixBaseUrl]="imgixBaseUrl()"
-              [albumStyle]="albumStyle()" [imageBadges]="imageBadges()" [thumbUrls]="thumbUrls()" [pendingLabel]="''" [unavailableLabel]="store.i18n.album_video_unavailable()" (imageClicked)="onImageClicked($event)" />
+              [albumStyle]="albumStyle()" [interactive]="!editMode()" [imageBadges]="imageBadges()" [thumbUrls]="thumbUrls()" [pendingLabel]="''" [unavailableLabel]="store.i18n.album_video_unavailable()" (imageClicked)="onImageClicked($event)" />
           } @else if(folders().length === 0 || !foldersVisible()) {
             <okr-label>{{ store.i18n.album_empty() }}</okr-label>
           }

@@ -186,6 +186,11 @@
     "reason_cancelled": "Cancelled",
     "reason_unknown": "That did not work"
   },
+  "imageGrid": {
+    "image": "Image {n} of {total}",
+    "video": "Video {n} of {total}",
+    "file": "File {n} of {total}"
+  },
   "viewer": {
     "previous": "Previous",
     "next": "Next",

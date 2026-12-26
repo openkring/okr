@@ -5,9 +5,12 @@ import { IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonRow, IonThumbn
 import { BackgroundStyle, ImageConfig, ImageStyle, ImageType } from '@okr/shared-models';
 import { JpgUrlPipe, PdfUrlPipe, SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
-import { collageTiles, getBackgroundStyle, getPosterStyle, isDirectImageUrl, normalizeAlbumStyle } from '@okr/shared-util-core';
+import { I18nService } from '@okr/shared-i18n';
+import { collageTiles, fill, getBackgroundStyle, getPosterStyle, isDirectImageUrl, normalizeAlbumStyle } from '@okr/shared-util-core';
 
 import { badgeFor, ImageBadge } from './image-badge';
+import { IMAGE_GRID_I18N_KEYS } from './image-grid-i18n';
+import { TileControl } from './tile-control.directive';
 import { Video } from './video';
 
 /**
@@ -20,7 +23,7 @@ import { Video } from './video';
   selector: 'okr-image-grid',
   standalone: true,
   imports: [
-    NgStyle, JpgUrlPipe, PdfUrlPipe, ThumbnailUrlPipe, SvgIconPipe, Video, ImageBadge,
+    NgStyle, JpgUrlPipe, PdfUrlPipe, ThumbnailUrlPipe, SvgIconPipe, Video, ImageBadge, TileControl,
     IonGrid, IonRow, IonCol, IonList, IonItem, IonLabel, IonThumbnail, IonIcon
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -48,6 +51,8 @@ import { Video } from './video';
     /* as high as the background tile's min-height, so the space is reserved before a lazy image has loaded */
     .thumb-image { display: block; width: 100%; height: 200px; object-fit: cover; }
     .collage-album img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; cursor: pointer; display: block; }
+    /* above the neighbours, which would cover the ring */
+    [role='button']:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--ion-color-primary); outline-offset: 1px; }
   `],
   template: `
     @switch (shownStyle()) {
@@ -59,7 +64,7 @@ import { Video } from './video';
                 <img
                   [src]="isDirectImageUrl(urlOf(image)) ? urlOf(image) : (urlOf(image) | jpgUrl)"
                   [alt]="image.altText ?? ''"
-                  (click)="imageClicked.emit(image)"
+                  [okrTileControl]="nameOf(image, tile.index)" [tileEnabled]="interactive()" (click)="open(image)"
                 />
                 @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
               </div>
@@ -78,19 +83,19 @@ import { Video } from './video';
                   @if (isPending(image)) {
                     <div class="video-tile pending">{{ pendingLabel() }}</div>
                   } @else if (isSignedPoster(image)) {
-                    <div class="video-tile" [ngStyle]="posterStyle(image)" (click)="imageClicked.emit(image)">
+                    <div class="video-tile" [ngStyle]="posterStyle(image)" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)">
                       <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                     </div>
                   } @else if (urlOf(image)) {
-                    <div class="video-tile" [ngStyle]="backgroundStyle(image)" (click)="imageClicked.emit(image)">
+                    <div class="video-tile" [ngStyle]="backgroundStyle(image)" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)">
                       <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                     </div>
                   } @else {
                     <div class="video-tile pending">{{ unavailableLabel() }}</div>
                   }
                 }
-                @case(IT.Pdf) { <img [src]="urlOf(image) | pdfUrl" [alt]="image.altText" (click)="imageClicked.emit(image)" /> }
-                @default { <img [src]="urlOf(image) | jpgUrl" [alt]="image.altText" (click)="imageClicked.emit(image)" /> }
+                @case(IT.Pdf) { <img [src]="urlOf(image) | pdfUrl" [alt]="image.altText" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)" /> }
+                @default { <img [src]="urlOf(image) | jpgUrl" [alt]="image.altText" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)" /> }
               }
               @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
             </div>
@@ -100,7 +105,7 @@ import { Video } from './video';
       @case('avatar') {
         <ion-list>
           @for(image of images(); track $index) {
-            <ion-item button (click)="imageClicked.emit(image)">
+            <ion-item [button]="interactive()" (click)="open(image)">
               <ion-thumbnail slot="start">
                 @if (image.type === IT.Video && isSignedPoster(image)) {
                   <!-- signed private poster: a complete URL, never re-prefixed (spec 1.82) -->
@@ -127,11 +132,11 @@ import { Video } from './video';
                     @if (isPending(image)) {
                       <div class="video-tile pending">{{ pendingLabel() }}</div>
                     } @else if (isSignedPoster(image)) {
-                      <div class="video-tile" [ngStyle]="posterStyle(image)" (click)="imageClicked.emit(image)">
+                      <div class="video-tile" [ngStyle]="posterStyle(image)" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)">
                         <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                       </div>
                     } @else if (urlOf(image)) {
-                      <div class="video-tile" [ngStyle]="backgroundStyle(image)" (click)="imageClicked.emit(image)">
+                      <div class="video-tile" [ngStyle]="backgroundStyle(image)" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)">
                         <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                       </div>
                     } @else {
@@ -140,12 +145,12 @@ import { Video } from './video';
                   }
                   @default {
                     @if (thumbOf(image); as thumb) {
-                      <div class="image-container" (click)="imageClicked.emit(image)">
+                      <div class="image-container" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)">
                         <img class="thumb-image" loading="lazy" [src]="thumb" [alt]="image.altText ?? ''" />
                         @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
                       </div>
                     } @else {
-                      <div class="image-container" [ngStyle]="backgroundStyle(image)" (click)="imageClicked.emit(image)">
+                      <div class="image-container" [ngStyle]="backgroundStyle(image)" [okrTileControl]="nameOf(image, $index)" [tileEnabled]="interactive()" (click)="open(image)">
                         @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
                       </div>
                     }
@@ -174,8 +179,14 @@ export class ImageGrid {
   /** small version per image for the grid; the tile is then an <img loading="lazy"> instead of a background */
   public thumbUrls = input<Record<string, string>>({});
 
+  /** false where a tap opens nothing (edit mode of the host): the tiles are then no controls */
+  public interactive = input(true);
+
   // outputs
   public imageClicked = output<ImageConfig>();
+
+  // derived
+  private readonly i18n = inject(I18nService).translateAll(IMAGE_GRID_I18N_KEYS);
   protected readonly shownStyle = computed(() => normalizeAlbumStyle(this.albumStyle()));
   protected readonly collage = computed(() => collageTiles(this.images().length));
   protected readonly isDirectImageUrl = isDirectImageUrl;
@@ -192,6 +203,21 @@ export class ImageGrid {
   /** A private video's poster is a complete signed URL (spec 1.82) — never re-prefixed. */
   protected isSignedPoster(image: ImageConfig): boolean {
     return this.urlOf(image).startsWith('https://');
+  }
+
+  protected open(image: ImageConfig): void {
+    if (this.interactive()) this.imageClicked.emit(image);
+  }
+
+  /**
+   * The accessible name of a tile: «Bild 3 von 24, Hafen von Bergen, ❤ 2». The position tells pictures with the same
+   * alt text apart. Never the label: in the travel journal it is the photo's key.
+   */
+  protected nameOf(image: ImageConfig, index: number): string {
+    const kind = image.type === ImageType.Video ? this.i18n.video()
+      : image.type > ImageType.StreamingVideo ? this.i18n.file() : this.i18n.image();
+    return [fill(kind, { n: index + 1, total: this.images().length }), image.altText?.trim(), this.badgeOf(image)]
+      .filter(Boolean).join(', ');
   }
 
   protected badgeOf(image: ImageConfig): string | undefined {

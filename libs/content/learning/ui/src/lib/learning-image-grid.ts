@@ -45,7 +45,8 @@ export class LearningImageGrid {
   public i18n = input.required<LearningI18n>();
 
   protected readonly imageStyle = LEARNING_IMAGE_STYLE;
-  protected readonly images = computed(() => this.docs().map(toGalleryImage));
+  /** without an alt text the title names the picture, as in the album */
+  protected readonly images = computed(() => this.docs().map(toGalleryImage).map((image) => ({ ...image, altText: image.altText || image.label })));
   protected readonly albumStyle = computed(() => this.style() === 'list' ? 'avatar' : this.style());
 
   protected async onImageClicked(image: ImageConfig): Promise<void> {
