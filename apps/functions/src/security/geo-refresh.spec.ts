@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { randomBytes } from 'crypto';
 import { gzipSync } from 'zlib';
 
 const h = vi.hoisted(() => ({
@@ -19,7 +20,7 @@ vi.mock('firebase-functions/params', () => ({
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import { GEO_CITY_PATH } from './geo-city';
-import { extractMmdb, refreshGeoDatabases } from './geo-refresh';
+import { extractMmdb, refreshGeoDatabases, unpackChunkSize } from './geo-refresh';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -62,6 +63,42 @@ describe('extractMmdb', () => {
   });
   it('returns undefined without an mmdb entry', () => {
     expect(extractMmdb(gzipSync(Buffer.concat([tar('a.txt', Buffer.from('x')), Buffer.alloc(1024)])))).toBeUndefined();
+  });
+});
+
+describe('unpackChunkSize', () => {
+  const MB = 1024 * 1024;
+  /** An archive whose last four bytes name `size`. */
+  const naming = (size: number): Buffer => {
+    const gz = Buffer.alloc(40);
+    gz.writeUInt32LE(size, 36);
+    return gz;
+  };
+
+  it('is one byte more than the unpacked size', () => {
+    expect(unpackChunkSize(naming(60 * MB))).toBe(60 * MB + 1);
+    expect(unpackChunkSize(gzipSync(Buffer.alloc(100_000)))).toBe(100_001);
+  });
+
+  it('is left to zlib for a short file and an implausible size', () => {
+    for (const gz of [Buffer.alloc(0), Buffer.alloc(17), naming(0), naming(100), naming(201 * MB), naming(0xffffffff)]) {
+      expect(unpackChunkSize(gz)).toBeUndefined();
+    }
+  });
+
+  it('unpacks a large archive into one buffer of its size', () => {
+    const content = randomBytes(300_000);
+    const archive = Buffer.concat([tar('d/a.mmdb', content), Buffer.alloc(1024)]);
+    const mmdb = extractMmdb(gzipSync(archive));
+    expect(mmdb?.equals(content)).toBe(true);
+    expect(mmdb?.buffer.byteLength).toBe(archive.length + 1);
+  });
+
+  it('a wrong size at the end of the file is an error, as before', () => {
+    const gz = gzipSync(tar('d/a.mmdb', Buffer.from('DATA')));
+    gz.writeUInt32LE(50_000, gz.length - 4);
+    expect(() => extractMmdb(gz)).toThrow();
+    expect(() => extractMmdb(Buffer.from('short'))).toThrow();
   });
 });
 

@@ -22,12 +22,28 @@ const DATABASES = [
   { edition: 'GeoLite2-City', path: GEO_CITY_PATH },
 ];
 
+/** What zlib takes by itself; a smaller archive gains nothing. */
+const DEFAULT_CHUNK = 16 * 1024;
+/** Well above the City archive, the largest one; a size beyond it is not believed. */
+const MAX_CHUNK = 200 * 1024 * 1024;
+
+/**
+ * The buffer size that unpacks a gzip file in one piece; zlib's own small pieces are joined at the end, which takes the
+ * unpacked size twice. The last four bytes name that size; one byte more, or zlib asks for a second piece.
+ * Undefined (zlib's default) for a file too short to be gzip or an implausible size.
+ */
+export function unpackChunkSize(gz: Buffer): number | undefined {
+  if (gz.length < 18) return undefined; // header and trailer alone
+  const size = gz.readUInt32LE(gz.length - 4) + 1;
+  return size > DEFAULT_CHUNK && size <= MAX_CHUNK ? size : undefined;
+}
+
 /**
  * The first `.mmdb` entry of a gzipped ustar archive (512-byte headers: name 0..100, size octal 124..136),
  * as a view of the unpacked archive: a copy of the City database would cost about 60 MB more.
  */
 export function extractMmdb(gz: Buffer): Buffer | undefined {
-  const tar = gunzipSync(gz);
+  const tar = gunzipSync(gz, { chunkSize: unpackChunkSize(gz) });
   let offset = 0;
   while (offset + 512 <= tar.length) {
     const header = tar.subarray(offset, offset + 512);

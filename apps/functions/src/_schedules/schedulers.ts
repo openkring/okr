@@ -96,8 +96,6 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'vaultWindows', run: (now) => runVaultNightly(zurichStoreDate(now), now) },
   // spec 1.198 §6.1: monthly Google Cloud cost from the BigQuery billing export into cost-entries
   { name: 'gcpCostSync', run: async () => { await runGcpCostSync(gcpBillingAccounts.value()); } },
-  // spec 1.228: GeoLite2 databases for the security event rules; downloads only when a file is older than 30 days
-  { name: 'refreshGeoDatabases', run: refreshGeoDatabases },
   // spec 1.228 §7: ip/userAgent cleared after 90 days, activities and events deleted after 1 year, known-networks > 90 days dropped; holds exempt
   { name: 'securityRetention', run: (now) => runSecurityRetention(now.toISOString()) },
   // spec 1.231 §4.4: documents waiting for the assistant's index, at most 50 a night, none while Gemini is blocked
@@ -109,6 +107,9 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   // spec 1.240 E1/E8: subscribed ICS calendars, one after the other with a 1 s pause; after the reconcile so it
   // can never cut it off. Starts no new calendar after NIGHTLY_SYNC_BUDGET_MS (120 s); order per tenant: healthy and failing interleaved, at most 5, tenants round-robin.
   { name: 'externalCalendarSync', run: (now) => runExternalCalendarSync(now) },
+  // spec 1.228: GeoLite2 databases for the security event rules; downloads only when a file is older than 30 days.
+  // Late on purpose: it needs the most memory, and running out of it would end every job behind it
+  { name: 'refreshGeoDatabases', run: refreshGeoDatabases },
   // spec 1.239 §10, after everything else (Sundays only): housekeeping must never delay the reconcile or the security
   // jobs above. Thins the version chains of at most 500 drawings saved in the last 60 days within a 60 s budget
   // (DRAWING_CLEANUP_BUDGET_MS); the relink is written before any delete, so a slot timeout mid-drawing leaves at most
