@@ -158,13 +158,51 @@ export function ownAnswerLinks(body: string, standIn: string): string {
 
 /** What our blocks write into their links. Anything else (`ping`, say) could tell another host where the link leads. */
 const OWN_LINK_ATTRIBUTES = new Set(['href', 'target', 'style']);
-/** Elements whose content a browser reads as plain text, but the parser maybe not. No mail needs them. */
-const UNREADABLE = new Set(['iframe', 'noembed', 'noframes', 'xmp', 'plaintext', 'frameset']);
+/** Elements that hold content no check sees or change others. No mail needs them. */
+const REFUSED_ELEMENTS = new Set([
+  'iframe', 'noembed', 'noframes', 'xmp', 'plaintext', 'frameset', 'object', 'embed',
+  'set', 'animate', 'animatetransform', 'animatemotion',
+]);
+/** An address that runs as a program. */
+const ACTIVE_ADDRESS = /^(?:javascript|vbscript|data:text\/html)/i;
 /** Elements whose content the parser reads as plain text; inside a drawing or a select a browser reads it as html. */
 const PLAIN_TEXT = new Set(['script', 'style', 'textarea', 'title']);
 const READS_PLAIN_TEXT_AS_HTML = new Set(['svg', 'math', 'select']);
-/** An end tag with an attribute: a browser reads the quotes, the parser ends the tag at the first `>`. */
-const END_TAG_WITH_ATTRIBUTE = /<\/[a-z][^\s>/]*[\s/][^>]*["'=]/i;
+
+/** Attributes as every parser reads them: a name, then a quoted value, a value without quotes, or none. */
+const ATTRIBUTES = String.raw`(?:(?:[ \t\r\n\f]+|(?<=["']))[^\s"'<>/=]+(?:[ \t\r\n\f]*=[ \t\r\n\f]*(?:"[^"]*"|'[^']*'|[^\s"'<>=\x60]+))?)*[ \t\r\n\f]*`;
+/**
+ * One piece of html that every parser reads alike. Only html made of nothing but these is safe to place a link in: a
+ * list of what parsers read differently would never be complete.
+ */
+const WELL_FORMED = new RegExp([
+  String.raw`[^<]+`,
+  String.raw`<(?![a-z/!?])`,
+  // an element with plain text in it, which holds no end tag but its own
+  String.raw`<(script|style|textarea|title)(?=[ \t\r\n\f>])${ATTRIBUTES}>(?:(?!</)[^])*</\1[ \t\r\n\f]*>`,
+  String.raw`<(?!(?:script|style|textarea|title)[\s/>])[a-z][a-z0-9:_-]*(?=[\s/>])${ATTRIBUTES}/?>`,
+  String.raw`</[a-z][a-z0-9:_-]*[ \t\r\n\f]*>`,
+  String.raw`<!--(?!-?>)(?:(?!--!?>)[^])*-->`,
+  String.raw`<!doctype[ \t\r\n\f][^<>]*>`,
+  String.raw`<!\[(?:if [^\]<>]*|endif)\]>`,
+  String.raw`<\?xml[^<>]*>`,
+].join('|'), 'iy');
+/** Characters that have no place in html; the parser takes some of them for a `<`. */
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTER = /[\x00-\x08\x0b\x0e-\x1f]/;
+
+/** Whether the html, from start to end, is made of well-formed pieces only. */
+function isWellFormed(html: string): boolean {
+  if (CONTROL_CHARACTER.test(html)) return false;
+  WELL_FORMED.lastIndex = 0;
+  let at = 0;
+  while (at < html.length) {
+    if (!WELL_FORMED.test(html)) return false;
+    at = WELL_FORMED.lastIndex;
+  }
+  return true;
+}
+
 /** What Outlook reads as html inside a comment. */
 const OUTLOOK_CONDITION = /^(\[if [^\]]*\]>)([\s\S]*)<!\[endif\]$/;
 
@@ -193,7 +231,7 @@ function readsLinks(css: string): boolean {
 function scanLinks(html: string, standIn: string): { found: number[]; unsafe: boolean } {
   const found: number[] = [];
   const opened = new Set<string>();
-  let unsafe = END_TAG_WITH_ATTRIBUTE.test(html);
+  let unsafe = !isWellFormed(html);
   let textStart = 0;
   // a program that runs scripts ends a noscript at the first `</noscript`, even inside an attribute or a comment
   const endsNoscript = (part: string): boolean => opened.has('noscript') && /<\/noscript/i.test(part);
@@ -201,9 +239,10 @@ function scanLinks(html: string, standIn: string): { found: number[]; unsafe: bo
   const parser = new Parser({
     onopentag: (name, attributes) => {
       const tag = html.slice(parser.startIndex, parser.endIndex + 1);
-      if (UNREADABLE.has(name) || endsNoscript(tag)) unsafe = true;
+      if (REFUSED_ELEMENTS.has(name) || endsNoscript(tag)) unsafe = true;
       if (PLAIN_TEXT.has(name) && tag.endsWith('/>')) unsafe = true;
       if (name === 'script' && attributes['type']?.toLowerCase() !== 'application/ld+json') unsafe = true;
+      if (Object.entries(attributes).some(([key, value]) => /^on/i.test(key) || ACTIVE_ADDRESS.test(value.replace(/\s/g, '')))) unsafe = true;
       if (name === 'link' && /stylesheet/i.test(attributes['rel'] ?? '') && !FONT_SHEET.test((attributes['href'] ?? '').trim())) unsafe = true;
       opened.add(name);
       textStart = parser.endIndex + 1;
@@ -220,7 +259,7 @@ function scanLinks(html: string, standIn: string): { found: number[]; unsafe: bo
       if (name === 'style' && readsLinks(text)) unsafe = true;
     },
     oncomment: (comment) => {
-      if (/--!>|^-?>|^\[CDATA\[/.test(comment) || endsNoscript(comment)) unsafe = true;
+      if (endsNoscript(comment)) unsafe = true;
       const condition = OUTLOOK_CONDITION.exec(comment);
       if (!condition) return;
       const start = parser.startIndex + '<!--'.length + condition[1].length;
