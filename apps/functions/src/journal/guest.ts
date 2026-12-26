@@ -26,6 +26,8 @@ import { createGuestPerson, discardGuestPerson, findGuestPerson, findLinkedGuest
 import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, normalizeEmail } from './guest-invite.logic';
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
+import { clientIpOf } from '../security/geo';
+import { reportVisit } from './guest-visit';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
 import { NOTICE_BANNER_PARAMS } from './journal-mail';
@@ -265,7 +267,7 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
  * Everything a guest does (spec 1.113 §7, plans 7, 8): no account, the link code is the credential. Actions:
  * view, comment (on a section or image; without `parentKey` an old footprint comment), deleteComment (own only), react and
  * unreact (an emoji on a section or image), like and unlike (old footprint likes, decision 10), settings (delivery channel),
- * mute, unmute. A comment or reaction is refused unless its parent is in a published footprint of this journal with its
+ * mute, unmute, visit and open (who opened the journal and which footprint, for the authors; spec 1.242). A comment or reaction is refused unless its parent is in a published footprint of this journal with its
  * switch on (decision 5). App Check enforced.
  */
 export const journalGuest = onSecureCall('journalGuest',
@@ -338,6 +340,16 @@ export const journalGuest = onSecureCall('journalGuest',
           tx.set(ref, { links }, { merge: true });
         });
         logger.info(`journalGuest: ${req.action} in ${req.journalKey}`);
+        return { ok: true };
+      }
+      case 'visit':
+      case 'open': {
+        if (req.action === 'open') await requirePublished(db, req.journalKey, req.footprintKey as string);
+        const ip = clientIpOf(request.rawRequest);
+        await reportVisit(db, req.journalKey, req.code, ctx.journal['authorKeys'], {
+          now: new Date().toISOString(), personKey: pk, ip: ip === 'unknown' ? '' : ip, ...(req.device as NonNullable<GuestRequest['device']>),
+          ...(req.footprintKey ? { footprintKey: req.footprintKey } : {}),
+        });
         return { ok: true };
       }
     }

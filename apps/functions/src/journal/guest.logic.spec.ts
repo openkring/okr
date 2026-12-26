@@ -57,6 +57,35 @@ describe('journal guest logic', () => {
     expect(applyManage(revoked.links, 'create', 'anna', '2027-01-03T00:00:00Z', code).links).toHaveLength(2);
   });
 
+  describe('visit and open', () => {
+    const DEVICE_ID = '3f2b8c1e-5d4a-4c6b-9e7f-0a1b2c3d4e5f';
+    const visit = { journalKey: 'j1', code: CODE, action: 'visit', deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari' };
+
+    it('visit carries the device and nothing else', () => {
+      expect(parseGuestRequest({ ...visit, footprintKey: 'f1', ip: '203.0.113.5' }))
+        .toEqual({ journalKey: 'j1', code: CODE, action: 'visit', device: { deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari' } });
+    });
+
+    it('open also needs a valid footprint', () => {
+      const open = { ...visit, action: 'open' };
+      expect(parseGuestRequest({ ...open, footprintKey: 'f1' }))
+        .toEqual({ journalKey: 'j1', code: CODE, action: 'open', footprintKey: 'f1', device: { deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari' } });
+      expect(() => parseGuestRequest(open)).toThrow(GuestRequestError);
+      expect(() => parseGuestRequest({ ...open, footprintKey: '../x' })).toThrow(GuestRequestError);
+    });
+
+    it('a device id that is no uuid is refused', () => {
+      for (const deviceId of [undefined, 7, '', 'iphone', `${DEVICE_ID}0`, `${DEVICE_ID}\n`]) {
+        expect(() => parseGuestRequest({ ...visit, deviceId })).toThrow(GuestRequestError);
+        expect(() => parseGuestRequest({ ...visit, action: 'open', footprintKey: 'f1', deviceId })).toThrow(GuestRequestError);
+      }
+    });
+
+    it('an unknown system or browser becomes other', () => {
+      expect(parseGuestRequest({ ...visit, os: 'BeOS', browser: { x: 1 } }).device).toEqual({ deviceId: DEVICE_ID, os: 'other', browser: 'other' });
+    });
+  });
+
   it('a settings request from an older client asking for signal gets email', () => {
     expect(parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'settings', channel: 'signal' }).channel).toBe('email');
     expect(() => parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'settings', channel: 'sms' })).toThrow(GuestRequestError);

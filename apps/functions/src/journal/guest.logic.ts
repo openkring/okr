@@ -2,7 +2,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 
 import { AvatarInfo, JournalChange, PlannedStop, PrivacyUsage, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
 import {
-  COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, isEmoji, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
+  asGuestBrowser, asGuestOs, COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, GuestBrowser, GuestOs, isEmoji, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
   reactionKey, ReactionSummary, reactionWrite, ReactionWrite, routePoints, sectionClipKeys, sectionImageKeys, sectionTrackKey, simplifyTrack,
   summarizeReactions, TRACK_MAX_POINTS, TRACK_TOLERANCE_M, TrackCopy, trackCopyFrom, TrackCopyPhoto, viewOf,
 } from '@okr/travel-journal-util';
@@ -17,7 +17,7 @@ import { isJournalKey } from './apply-journal-change.logic';
  */
 
 /** `like`/`unlike` and a `comment` without `parentKey` are the footprint-level actions of clients older than 1.154 phase 4 (decision 10). */
-export type GuestAction = 'view' | 'icebergs' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute';
+export type GuestAction = 'view' | 'icebergs' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute' | 'visit' | 'open';
 export type GuestChannel = 'email' | 'none';
 
 export interface GuestRequest {
@@ -30,9 +30,10 @@ export interface GuestRequest {
   commentKey?: string;
   text?: string;
   channel?: GuestChannel;
+  device?: { deviceId: string; os: GuestOs; browser: GuestBrowser }; // of `visit` and `open`
 }
 
-const ACTIONS: GuestAction[] = ['view', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute'];
+const ACTIONS: GuestAction[] = ['view', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute', 'visit', 'open'];
 /** Longer than any single emoji (the longest ZWJ sequences have ~14 UTF-16 units): the segmenter never sees a long string. */
 const EMOJI_MAX = 32;
 /** `Intl.Segmenter` (Node 16+, the functions run on Node 22); the shared tsconfig's `lib: es2020` does not declare it. */
@@ -54,6 +55,7 @@ export function isOneEmoji(value: unknown): value is string {
     && [...graphemes.segment(value)].length === 1 && isEmoji(value);
 }
 const CODE = /^[a-f0-9]{32}$/;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export class GuestRequestError extends Error {}
 
@@ -73,7 +75,7 @@ export function parseGuestRequest(data: unknown): GuestRequest {
     // the footprint is never taken from the guest: the server finds it from the parent (feedbackTarget)
     if (!parseParentKey(d['parentKey'])) throw new GuestRequestError('invalid parent');
     req.parentKey = d['parentKey'] as string;
-  } else if (action === 'comment' || action === 'like' || action === 'unlike') {
+  } else if (action === 'comment' || action === 'like' || action === 'unlike' || action === 'open') {
     if (!isJournalKey(d['footprintKey'])) throw new GuestRequestError('invalid footprint');
     req.footprintKey = d['footprintKey'] as string;
   }
@@ -95,6 +97,11 @@ export function parseGuestRequest(data: unknown): GuestRequest {
     const channel = d['channel'] === 'signal' ? 'email' : d['channel'];
     if (channel !== 'email' && channel !== 'none') throw new GuestRequestError('invalid channel');
     req.channel = channel;
+  }
+  if (action === 'visit' || action === 'open') {
+    const deviceId = d['deviceId'];
+    if (typeof deviceId !== 'string' || !UUID.test(deviceId)) throw new GuestRequestError('invalid device');
+    req.device = { deviceId, os: asGuestOs(d['os']), browser: asGuestBrowser(d['browser']) };
   }
   return req;
 }

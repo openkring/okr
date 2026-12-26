@@ -1,0 +1,186 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Firestore, Timestamp } from 'firebase-admin/firestore';
+
+const h = vi.hoisted(() => {
+  type Doc = Record<string, unknown>;
+  type Filter = { field: string; op: string; value: unknown };
+  const store = new Map<string, Doc>();
+  const writes: { op: string; path: string; data: Doc }[] = [];
+  const queries: { path: string; filters: Filter[] }[] = [];
+  const logs: unknown[][] = [];
+  const state: { fail?: Error } = {};
+  const passes = (doc: Doc, { field, op, value }: Filter) => (op === '==' ? doc[field] === value : op === '>' && String(doc[field]) > String(value));
+  const snap = (path: string) => ({ id: path.split('/').pop() as string, exists: store.has(path), data: () => store.get(path) });
+  const ref = (path: string) => ({ path, get: async () => snap(path) });
+  const collection = (path: string, filters: Filter[] = []): unknown => ({
+    doc: (id: string) => ref(`${path}/${id}`),
+    where: (field: string, op: string, value: unknown) => collection(path, [...filters, { field, op, value }]),
+    get: async () => {
+      queries.push({ path, filters });
+      const docs = [...store.keys()].filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/'));
+      return { docs: docs.filter((p) => filters.every((f) => passes(store.get(p) as Doc, f))).map(snap) };
+    },
+  });
+  const db = {
+    collection: (path: string) => collection(path),
+    doc: ref,
+    getAll: async (...refs: { path: string }[]) => refs.map((r) => snap(r.path)),
+    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      if (state.fail) throw state.fail;
+      const pending: typeof writes = [];
+      const write = (op: string) => (r: { path: string }, data: Doc) => { pending.push({ op, path: r.path, data }); };
+      const result = await fn({
+        get: async (r: { get: () => Promise<unknown> }) => {
+          if (pending.length > 0) throw new Error('read after write');
+          return r.get();
+        },
+        create: write('create'), set: write('set'), update: write('update'),
+      });
+      for (const w of pending) {
+        writes.push(w);
+        store.set(w.path, w.op === 'update' ? { ...store.get(w.path), ...w.data } : w.data);
+      }
+      return result;
+    },
+  };
+  const log = (...args: unknown[]) => { logs.push(args); };
+  return { store, writes, queries, logs, state, db, logger: { debug: log, info: log, log, warn: log, error: log } };
+});
+
+vi.mock('firebase-admin/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
+  getFirestore: () => h.db,
+}));
+vi.mock('firebase-functions/v2', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase-functions/v2')>()),
+  logger: h.logger,
+}));
+
+import { journalGuest } from './guest';
+import { recordVisit, reportVisit } from './guest-visit';
+import { VisitInput } from './guest-visit.logic';
+
+const NOW = '2027-01-10T10:00:00.000Z';
+const IP = '203.0.113.5';
+const CODE = '0123456789abcdef0123456789abcdef';
+const OTHER_CODE = 'fedcba9876543210fedcba9876543210';
+const DEVICE_ID = '3f2b8c1e-5d4a-4c6b-9e7f-0a1b2c3d4e5f';
+const LINKS = 'journals/j1/private/guestLinks';
+const VISITS = 'journals/j1/guest-visits';
+const STATS = 'journals/j1/guest-stats/anna';
+const db = h.db as unknown as Firestore;
+const input = (extra: Partial<VisitInput> = {}): VisitInput => ({ now: NOW, personKey: 'anna', ip: IP, deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari', ...extra });
+const link = (extra: Record<string, unknown> = {}) => ({ personKey: 'anna', linkCode: CODE, createdAt: '2026-12-01T00:00:00.000Z', ...extra });
+const visitDoc = (extra: Record<string, unknown> = {}) =>
+  ({ personKey: 'anna', startedAt: '2027-01-10T09:50:00.000Z', lastAt: '2027-01-10T09:50:00.000Z', ip: IP, deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari', footprintKeys: [], ...extra });
+const visitPaths = () => [...h.store.keys()].filter((p) => p.startsWith(`${VISITS}/`));
+
+beforeEach(() => {
+  h.store.clear();
+  h.writes.length = 0;
+  h.queries.length = 0;
+  h.logs.length = 0;
+  h.state.fail = undefined;
+  h.store.set('journals/j1', { title: 'Antarktis', authorKeys: ['bruno'], tenants: ['t1'], authors: [], guests: [{ person: { key: 'anna', name1: 'Anna', name2: 'Muster' } }] });
+  h.store.set(LINKS, { links: [link()] });
+  h.store.set('journals/j1/footprints/f1', { publishState: 'published', title: 'Eis' });
+  h.store.set('journals/j1/footprints/f2', { publishState: 'draft', title: 'Entwurf' });
+});
+
+describe('recordVisit', () => {
+  it('creates the visit with its expiry and the totals', async () => {
+    await recordVisit(db, 'j1', CODE, input({ footprintKey: 'f1' }));
+    expect(visitPaths()).toHaveLength(1);
+    expect(h.store.get(visitPaths()[0])).toEqual({
+      ...visitDoc({ startedAt: NOW, lastAt: NOW, footprintKeys: ['f1'] }), expireAt: Timestamp.fromDate(new Date('2027-04-10T10:00:00.000Z')),
+    });
+    expect(h.store.get(STATS)).toEqual({ personKey: 'anna', firstAt: NOW, lastAt: NOW, visits: 1, footprints: { f1: 1 } });
+  });
+
+  it('continues a visit with lastAt and footprintKeys only, so a place stored meanwhile stays', async () => {
+    const place = { city: 'Zürich', country: 'CH' };
+    h.store.set(`${VISITS}/v1`, visitDoc({ place }));
+    h.store.set(STATS, { personKey: 'anna', firstAt: '2027-01-01T00:00:00.000Z', lastAt: '2027-01-10T09:50:00.000Z', visits: 4, footprints: { f1: 2 } });
+    await recordVisit(db, 'j1', CODE, input({ footprintKey: 'f1' }));
+    expect(h.writes.filter((w) => w.path.startsWith(VISITS))).toEqual([{ op: 'update', path: `${VISITS}/v1`, data: { lastAt: NOW, footprintKeys: ['f1'] } }]);
+    expect(h.store.get(`${VISITS}/v1`)).toMatchObject({ place });
+    expect(h.store.get(STATS)).toEqual({ personKey: 'anna', firstAt: '2027-01-01T00:00:00.000Z', lastAt: NOW, visits: 4, footprints: { f1: 3 } });
+  });
+
+  it('reads the visits with one range on lastAt, which needs no composite index', async () => {
+    await recordVisit(db, 'j1', CODE, input());
+    expect(h.queries).toEqual([{ path: VISITS, filters: [{ field: 'lastAt', op: '>', value: '2027-01-10T09:00:00.000Z' }] }]);
+  });
+
+  it.each([
+    ['revoked', [link({ revokedAt: '2027-01-10T09:59:00.000Z' })]],
+    ['expired', [link({ expiresAt: '2027-01-10T09:59:00.000Z' })]],
+    ['gone', [link({ linkCode: OTHER_CODE })]],
+  ])('writes nothing when the link is %s', async (_state, links) => {
+    h.store.set(LINKS, { links });
+    await recordVisit(db, 'j1', CODE, input());
+    expect(h.writes).toEqual([]);
+  });
+
+  it('writes nothing beyond the hourly limit', async () => {
+    for (let i = 0; i < 30; i++) h.store.set(`${VISITS}/v${i}`, visitDoc({ deviceId: `x${i}` }));
+    await recordVisit(db, 'j1', CODE, input());
+    expect(h.writes).toEqual([]);
+  });
+});
+
+describe('reportVisit', () => {
+  it('records a guest, but not an author with a link of their own', async () => {
+    await reportVisit(db, 'j1', CODE, ['bruno', 'anna'], input());
+    expect(h.writes).toEqual([]);
+    await reportVisit(db, 'j1', CODE, ['bruno'], input());
+    expect(visitPaths()).toHaveLength(1);
+  });
+
+  it('swallows a failure and logs its code only', async () => {
+    h.state.fail = Object.assign(new Error(`7 PERMISSION_DENIED: ${IP}`), { code: 7 });
+    await expect(reportVisit(db, 'j1', CODE, ['bruno'], input())).resolves.toBeUndefined();
+    expect(h.logs).toHaveLength(1);
+    expect(JSON.stringify(h.logs)).toContain('7');
+    expect(JSON.stringify(h.logs)).not.toContain(IP);
+    expect(JSON.stringify(h.logs)).not.toContain('PERMISSION_DENIED');
+  });
+});
+
+describe('journalGuest', () => {
+  const call = (data: Record<string, unknown>, rawRequest: unknown = { headers: { 'x-forwarded-for': `198.51.100.99, ${IP}` } }) =>
+    journalGuest.run({ app: {}, rawRequest, data: { journalKey: 'j1', code: CODE, deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari', ...data } } as never);
+
+  it('visit and open record the guest with the address the caller cannot forge', async () => {
+    expect(await call({ action: 'visit' })).toEqual({ ok: true });
+    expect(await call({ action: 'open', footprintKey: 'f1' })).toEqual({ ok: true });
+    expect(visitPaths()).toHaveLength(1);
+    expect(h.store.get(visitPaths()[0])).toMatchObject({ personKey: 'anna', ip: IP, deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari', footprintKeys: ['f1'] });
+    expect(h.store.get(STATS)).toMatchObject({ visits: 1, footprints: { f1: 1 } });
+    expect(JSON.stringify(h.logs)).not.toContain(IP);
+  });
+
+  it('an unknown address is stored empty', async () => {
+    await call({ action: 'visit' }, { headers: {} });
+    expect(h.store.get(visitPaths()[0])).toMatchObject({ ip: '' });
+  });
+
+  it('open is refused for a footprint that is not published', async () => {
+    await expect(call({ action: 'open', footprintKey: 'f2' })).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(h.writes).toEqual([]);
+  });
+
+  it('answers ok when recording fails, and for an author without recording', async () => {
+    h.state.fail = new Error(IP);
+    expect(await call({ action: 'visit' })).toEqual({ ok: true });
+    h.state.fail = undefined;
+    h.store.set('journals/j1', { ...h.store.get('journals/j1'), authorKeys: ['bruno', 'anna'] });
+    expect(await call({ action: 'visit' })).toEqual({ ok: true });
+    expect(h.writes).toEqual([]);
+  });
+
+  it('view records neither a visit nor totals', async () => {
+    expect(await call({ action: 'view' })).toMatchObject({ footprints: [{ key: 'f1' }] });
+    expect(h.writes).toEqual([]);
+  });
+});
