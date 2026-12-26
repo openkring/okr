@@ -358,7 +358,9 @@
     "publish_no_link": "Dem Text fehlt der Link zum Zurücksetzen, im HTML oder im Text.",
     "publish_no_subject": "Bitte gib einen Betreff ein.",
     "publish_no_footer_content": "Die Fusszeile braucht einen Inhalt, als HTML und als Text.",
-    "publish_footer_error": "Die Fusszeile enthält einen Fehler und kann nicht veröffentlicht werden. Die Vorschau zeigt dir mehr."
+    "publish_footer_error": "Die Fusszeile enthält einen Fehler und kann nicht veröffentlicht werden. Die Vorschau zeigt dir mehr.",
+    "preview_footer_fault": "Die Fusszeile enthält einen Fehler.",
+    "preview_footer_fault_line": "Die Fusszeile hat einen Fehler in Zeile {n}."
   },
   "validation": {
     "to_required": "Mindestens eine Empfängeradresse ist erforderlich.",

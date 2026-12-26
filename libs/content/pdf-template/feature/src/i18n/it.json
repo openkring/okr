@@ -358,7 +358,9 @@
     "publish_no_link": "Al testo manca il link per reimpostare la password, nell’HTML o nel testo.",
     "publish_no_subject": "Inserisci un oggetto, per favore.",
     "publish_no_footer_content": "Il piè di pagina ha bisogno di un contenuto, in HTML e come testo.",
-    "publish_footer_error": "Il piè di pagina contiene un errore e non può essere pubblicato. L’anteprima ti mostra di più."
+    "publish_footer_error": "Il piè di pagina contiene un errore e non può essere pubblicato. L’anteprima ti mostra di più.",
+    "preview_footer_fault": "Il piè di pagina contiene un errore.",
+    "preview_footer_fault_line": "Il piè di pagina ha un errore alla riga {n}."
   },
   "validation": {
     "to_required": "È richiesto almeno un indirizzo destinatario.",

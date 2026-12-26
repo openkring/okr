@@ -358,7 +358,9 @@
     "publish_no_link": "The text is missing the link to reset the password, in the HTML or in the text.",
     "publish_no_subject": "Please enter a subject.",
     "publish_no_footer_content": "The footer needs content, both as HTML and as text.",
-    "publish_footer_error": "The footer contains an error and cannot be published. The preview shows you more."
+    "publish_footer_error": "The footer contains an error and cannot be published. The preview shows you more.",
+    "preview_footer_fault": "The footer contains an error.",
+    "preview_footer_fault_line": "The footer has an error in line {n}."
   },
   "validation": {
     "to_required": "At least one recipient address is required.",

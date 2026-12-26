@@ -12,7 +12,7 @@ import {
 } from '@okr/content-pdf-template-data-access';
 import { EmailComposerModal } from '@okr/content-pdf-template-ui';
 import {
-  emailCopyKey, emailPublishProblem, EmailPublishProblem, isTemplateFault, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
+  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerFaultLine, isTemplateFault, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
   newTemplateVersion, TEMPLATE_I18N_KEYS, TemplateI18n, templateKindOf,
 } from '@okr/content-pdf-template-util';
 export type { TemplateI18n };
@@ -32,6 +32,8 @@ interface TemplateState {
   previewLoading: boolean;
   /** The email template as the server renders it; undefined until a preview ran. */
   emailPreview: RenderedPreview | undefined;
+  /** Why the server could not render a footer, shown in place of its preview. */
+  footerFault: { templateKey: string; line: number | undefined } | undefined;
 }
 
 const initialState: TemplateState = {
@@ -42,6 +44,7 @@ const initialState: TemplateState = {
   previewFilename: '',
   previewLoading: false,
   emailPreview: undefined,
+  footerFault: undefined,
 };
 
 export const TemplateStore = signalStore(
@@ -303,9 +306,9 @@ export const TemplateStore = signalStore(
      * The server error is technical English, so the user gets the plain preview label and the
      * detail goes to the console.
      */
-    async generateEmailPreview(templateKey: string, version: number): Promise<RenderedPreview | undefined> {
+    async generateEmailPreview(templateKey: string, version: number, isFooter = false): Promise<RenderedPreview | undefined> {
       const id = ++emailPreviewSeq;
-      patchState(store, { previewLoading: true, emailPreview: undefined });
+      patchState(store, { previewLoading: true, emailPreview: undefined, footerFault: undefined });
       try {
         const rendered = await store.docEmailService.renderTemplatePreview(templateKey, version);
         if (id !== emailPreviewSeq) return undefined;
@@ -314,6 +317,7 @@ export const TemplateStore = signalStore(
       } catch (err) {
         if (id !== emailPreviewSeq) return undefined;
         console.error('TemplateStore.generateEmailPreview: renderEmailPreview failed', err);
+        if (isFooter && isTemplateFault(err)) patchState(store, { footerFault: { templateKey, line: footerFaultLine(err) } });
         const toast = await store.toastController.create({
           message:  store.i18n.preview_error(),
           duration: 4000,
@@ -327,8 +331,8 @@ export const TemplateStore = signalStore(
     },
 
     /**
-     * Render a saved footer version before it is published. Only the server's refusal of the template
-     * counts as a fault of the footer; a lost connection gets the plain preview message.
+     * Render a saved footer version before it is published. Only `failed-precondition` means the footer is
+     * at fault; a config or database failure (`internal`) and a lost connection get the plain preview message.
      * @return true when the footer renders; false after the error toast
      */
     async checkFooter(templateKey: string, version: number): Promise<boolean> {

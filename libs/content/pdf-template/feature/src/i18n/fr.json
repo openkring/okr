@@ -358,7 +358,9 @@
     "publish_no_link": "Il manque au texte le lien de réinitialisation, dans le HTML ou dans le texte.",
     "publish_no_subject": "Indique un objet, s’il te plaît.",
     "publish_no_footer_content": "Le pied de page a besoin d’un contenu, en HTML et en texte.",
-    "publish_footer_error": "Le pied de page contient une erreur et ne peut pas être publié. L’aperçu t’en dit plus."
+    "publish_footer_error": "Le pied de page contient une erreur et ne peut pas être publié. L’aperçu t’en dit plus.",
+    "preview_footer_fault": "Le pied de page contient une erreur.",
+    "preview_footer_fault_line": "Le pied de page a une erreur à la ligne {n}."
   },
   "validation": {
     "to_required": "Au moins une adresse de destinataire est requise.",

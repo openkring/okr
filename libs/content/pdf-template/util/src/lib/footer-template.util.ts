@@ -1,6 +1,6 @@
 import { TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { isUsableTemplate, randomTemplateId, templateKindOf } from './email-template.util';
-import { newTemplateVersion } from './pdf-template.util';
+import { copyTemplate, newTemplateVersion } from './pdf-template.util';
 
 /** A footer a layout or a journal can choose: its template key and its name. */
 export interface FooterOption {
@@ -54,10 +54,27 @@ export function footerOptions(templates: TemplateModel[], tenantId: string): Foo
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
+/** The document a copy of a template starts as. A copy of a footer is the copying tenant's own, also of a shared one. */
+export function templateCopyFor(source: TemplateModel, nameSuffix: string, tenantId: string): TemplateModel {
+  const copy = copyTemplate(source, nameSuffix);
+  if (templateKindOf(source) === 'footer') {
+    copy.okey = newFooterKey(tenantId);
+    copy.tenants = [tenantId];
+  }
+  return copy;
+}
+
 /**
  * True when the server refused a preview because of the template itself. A lost connection or
  * another failure has a different code and says nothing about the template.
  */
 export function isTemplateFault(error: unknown): boolean {
   return (error as { code?: unknown } | undefined)?.code === 'functions/failed-precondition';
+}
+
+/** The line the server names in the fault of a footer, or undefined when it names none. */
+export function footerFaultLine(error: unknown): number | undefined {
+  const message = (error as { message?: unknown } | undefined)?.message;
+  const line = typeof message === 'string' ? /^(?:Parse|Lexical) error on line (\d+)/.exec(message)?.[1] : undefined;
+  return line ? Number(line) : undefined;
 }

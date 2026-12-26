@@ -358,7 +358,9 @@
     "publish_no_link": "Al texto le falta el enlace para restablecer la contraseña, en el HTML o en el texto.",
     "publish_no_subject": "Por favor, indica un asunto.",
     "publish_no_footer_content": "El pie de página necesita contenido, en HTML y en texto.",
-    "publish_footer_error": "El pie de página contiene un error y no se puede publicar. La vista previa te muestra más."
+    "publish_footer_error": "El pie de página contiene un error y no se puede publicar. La vista previa te muestra más.",
+    "preview_footer_fault": "El pie de página contiene un error.",
+    "preview_footer_fault_line": "El pie de página tiene un error en la línea {n}."
   },
   "validation": {
     "to_required": "Se requiere al menos una dirección de destinatario.",

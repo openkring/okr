@@ -74,6 +74,9 @@ export const TEMPLATE_I18N_KEYS = {
   publish_no_subject:  PFX + 'edit.publish_no_subject',
   publish_no_footer_content: PFX + 'edit.publish_no_footer_content',
   publish_footer_error: PFX + 'edit.publish_footer_error',
+  preview_footer_fault: PFX + 'edit.preview_footer_fault',
+  /** single braces: `{n}`, filled with `fill()` */
+  preview_footer_fault_line: PFX + 'edit.preview_footer_fault_line',
   cat_invoice:         PFX + 'edit.category.invoice',
   cat_expense:         PFX + 'edit.category.expense',
   cat_report:          PFX + 'edit.category.report',

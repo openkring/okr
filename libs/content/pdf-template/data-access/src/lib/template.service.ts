@@ -11,7 +11,7 @@ import {
   TemplateCollection, TemplateVersionSubcollection,
   TemplateModel, TemplateVersionModel, UserModel,
 } from '@okr/shared-models';
-import { copyTemplate, copyTemplateVersion, emailCopyKey, emailCopyPlan, getTemplateIndex, isEmailTemplate, newFooterKey, rollbackTarget, templateKindOf } from '@okr/content-pdf-template-util';
+import { copyTemplate, copyTemplateVersion, emailCopyKey, emailCopyPlan, getTemplateIndex, isEmailTemplate, rollbackTarget, templateCopyFor, templateKindOf } from '@okr/content-pdf-template-util';
 import { getTodayStr, DateFormat, getSystemQuery } from '@okr/shared-util-core';
 import { PFX } from './scope';
 
@@ -116,11 +116,7 @@ export class TemplateService {
     nameSuffix: string,
     currentUser?: UserModel
   ): Promise<string | undefined> {
-    const copy = copyTemplate(template, nameSuffix);
-    if (templateKindOf(template) === 'footer') {
-      copy.okey = newFooterKey(this.env.tenantId);
-      copy.tenants = [this.env.tenantId];
-    }
+    const copy = templateCopyFor(template, nameSuffix, this.env.tenantId);
     const newKey = await this.firestoreService.createModel<TemplateModel>(
       TemplateCollection, copy,
       undefined, undefined,

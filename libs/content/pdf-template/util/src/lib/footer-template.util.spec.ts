@@ -2,7 +2,9 @@ import '@angular/compiler';
 import { describe, it, expect } from 'vitest';
 import { TemplateModel } from '@okr/shared-models';
 import { emailPublishProblem } from './email-template.util';
-import { footerOptions, isTemplateFault, newFooter, newFooterKey, starterFooterVersion } from './footer-template.util';
+import {
+  footerFaultLine, footerOptions, isTemplateFault, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
+} from './footer-template.util';
 
 const footer = (okey: string, tenants: string[], name: string, extra: Partial<TemplateModel> = {}) =>
   ({ okey, tenants, name, kind: 'footer', isArchived: false, currentVersion: 1, ...extra }) as TemplateModel;
@@ -63,5 +65,32 @@ describe('isTemplateFault', () => {
     expect(isTemplateFault({ code: 'functions/unavailable' })).toBe(false);
     expect(isTemplateFault({ code: 'functions/internal' })).toBe(false);
     expect(isTemplateFault(undefined)).toBe(false);
+  });
+});
+
+describe('footerFaultLine', () => {
+  it('reads the line of a parse or lexical error', () => {
+    expect(footerFaultLine({ message: 'Parse error on line 3' })).toBe(3);
+    expect(footerFaultLine({ message: 'Lexical error on line 12' })).toBe(12);
+  });
+
+  it('has no line for any other message', () => {
+    expect(footerFaultLine({ message: 'Die Fusszeile enthält einen Fehler.' })).toBeUndefined();
+    expect(footerFaultLine(undefined)).toBeUndefined();
+  });
+});
+
+describe('templateCopyFor', () => {
+  it('gives a copy of a shared footer a new key and the copying tenant', () => {
+    const copy = templateCopyFor(footer('footer-abc_system', ['system'], 'Fuss'), '(Kopie)', 'scs');
+    expect(copy.okey).toMatch(/^footer-[a-z0-9]{8}_scs$/);
+    expect(copy.tenants).toEqual(['scs']);
+    expect(copy).toMatchObject({ kind: 'footer', name: 'Fuss (Kopie)', status: 'draft', currentVersion: 0 });
+  });
+
+  it('leaves key and owners of any other kind to copyTemplate', () => {
+    const copy = templateCopyFor(footer('pdf1', ['scs', 'bkg'], 'Brief', { kind: 'pdf' }), '(Kopie)', 'scs');
+    expect(copy.okey).toBe('');
+    expect(copy.tenants).toEqual(['scs', 'bkg']);
   });
 });

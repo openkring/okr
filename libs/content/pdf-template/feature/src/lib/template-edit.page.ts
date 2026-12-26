@@ -17,7 +17,7 @@ import {
 import { TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
-import { MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, withFrameZoomGuard } from '@okr/shared-util-core';
+import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
   emailPublishProblem, hasTextHalf, newTemplateVersion, prettifyJson, starterEmailLayoutVersion, starterFooterVersion,
 } from '@okr/content-pdf-template-util';
@@ -253,7 +253,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
             <pre class="email-preview-text">{{ mail.text }}</pre>
           } @else {
             <div class="preview-placeholder">
-              <p>{{ store.i18n.preview_none() }}</p>
+              <p>{{ footerFaultText() || store.i18n.preview_none() }}</p>
             </div>
           }
         } @else if(safePreviewUrl(); as url) {
@@ -401,6 +401,15 @@ export class TemplateEditPage implements OnDestroy {
   protected readonly emailPreviewHtml = computed((): SafeHtml | string => {
     const mail = this.store.emailPreview();
     return mail ? this.sanitizer.bypassSecurityTrustHtml(withFrameZoomGuard(mail.html)) : '';
+  });
+
+  /** Why this footer has no preview; empty without a fault, and for a fault of another template. */
+  protected readonly footerFaultText = computed(() => {
+    const fault = this.store.footerFault();
+    if (!fault || fault.templateKey !== this.templateKey()) return '';
+    return fault.line === undefined
+      ? this.store.i18n.preview_footer_fault()
+      : fill(this.store.i18n.preview_footer_fault_line(), { n: fault.line });
   });
 
   protected readonly safePreviewUrl = computed((): SafeResourceUrl | null => {
@@ -554,7 +563,7 @@ export class TemplateEditPage implements OnDestroy {
       if (!await this.save()) return;
     }
     if (this.isTextTemplate()) {
-      await this.store.generateEmailPreview(this.templateKey(), this.editorVersion().version);
+      await this.store.generateEmailPreview(this.templateKey(), this.editorVersion().version, this.isFooter());
       return;
     }
     await this.store.generatePreview(
