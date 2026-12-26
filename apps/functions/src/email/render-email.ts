@@ -15,7 +15,8 @@ import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeEmailBody, sanitizeResetMail } from '../pdf/sanitize';
 import { reportToSentry } from '../srv/sentry';
 import { htmlToText } from './html-to-text';
-import { layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
+import { keepsItsNesting, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
+import { RenderedFooter, renderFooter, reportFooterFault } from './render-footer';
 import { compiled, firestoreTemplateReader, readOwned, Resolved, resolvedFrom, TemplateReader } from './template-reader';
 
 export { firestoreTemplateReader };
@@ -114,13 +115,26 @@ function attachmentNote(name: string, escape: (s: string) => string): { html: st
   };
 }
 
+/** A mail before its layout is filled: `framed` gives it with a footer or without one. */
+interface UnframedEmail {
+  footerKey: string;
+  footer: RenderedFooter | undefined;
+  framed: (footer: RenderedFooter | undefined) => Promise<RenderedEmail>;
+}
+
 export async function renderEmail(req: RenderEmailRequest, read: TemplateReader = firestoreTemplateReader): Promise<RenderedEmail> {
+  const { footer, framed } = await prepareEmail(req, read);
+  return framed(footer);
+}
+
+async function prepareEmail(req: RenderEmailRequest, read: TemplateReader): Promise<UnframedEmail> {
   const { default: Handlebars } = await import('handlebars');
   const cfg = await getAppEmailConfig(req.tenantId);
 
   const shared = sharedMailVariables(cfg, req.includeContact);
   // Shared variables come last: a caller must not spoof the footer or the app link.
-  const textVars = { ...req.variables, ...shared };
+  // The footer belongs to the layout alone: neither a caller nor an email text gets one.
+  const textVars = { ...req.variables, ...shared, footer: '' };
 
   const preview = req.previewVersion ? await resolvePreview(read, req.previewVersion) : undefined;
   const layout = await resolveLayout(read, req, preview?.kind === 'emailLayout' ? preview.template : undefined);
@@ -151,9 +165,16 @@ export async function renderEmail(req: RenderEmailRequest, read: TemplateReader 
     throw new EmailTemplateError('The email layout has no content slot', 'layout-without-content');
   }
   const widths = layoutWidthVariables(layout.mailWidth);
-  const html = (await compiled(layout, 'html'))({ ...shared, ...widths, content: contentHtml });
-  const text = (await compiled(layout, 'text'))({ ...shared, ...widths, content: contentText });
-  return { subject, html, text };
+  return {
+    footerKey: layout.footerKey,
+    // never sees the content or a caller's variable: `renderFooter` fills it with the shared ones only
+    footer: await renderFooter(req.tenantId, layout.footerKey, read),
+    framed: async (footer) => ({
+      subject,
+      html: (await compiled(layout, 'html'))({ ...shared, ...widths, content: contentHtml, footer: footer?.html ?? '' }),
+      text: (await compiled(layout, 'text'))({ ...shared, ...widths, content: contentText, footer: footer?.text ?? '' }),
+    }),
+  };
 }
 
 /**
@@ -185,6 +206,9 @@ export async function composeBody(
  * Templates are tenant-editable and the link opens any account, so they render a random token as `url`.
  * The html is then sanitised to a strict allowlist, and only that output is sent. The link replaces the
  * token last, and only where `placeResetLink` allows (design 7.5).
+ *
+ * The layout's footer is cleaned and checked with the rest. A footer that spoils the check, or that a browser
+ * would not keep inside its box (it could then cover the link), is left out: the mail goes out without it.
  */
 export async function renderPasswordResetEmail(
   tenantId: string,
@@ -206,16 +230,25 @@ export async function renderPasswordResetEmail(
     const link = variables['url'] ?? '';
     // No scheme and no colon: the sanitiser has to keep it as an href.
     const token = `okr-reset-${randomUUID()}`;
-    const mail = await renderEmail(
+    const { footerKey, footer, framed } = await prepareEmail(
       { tenantId, layout: 'standard', textKey: EmailTextPasswordResetKey, noPlainFallback: true, variables: { ...variables, url: token } },
       read
     );
-    const placed = link ? placeResetLink({ ...mail, html: await sanitizeResetMail(mail.html) }, token, link) : undefined;
+    const place = async (used: RenderedFooter | undefined): Promise<RenderedEmail | undefined> => {
+      const mail = await framed(used);
+      const html = await sanitizeResetMail(mail.html, !!used);
+      if (!link || (used && !keepsItsNesting(html))) return undefined;
+      const halves = placeResetLink({ ...mail, html }, token, link);
+      return halves && { ...halves, subject: mail.subject };
+    };
+    const complete = footer && (await place(footer).catch(() => undefined));
+    const placed = complete ?? (await place(undefined));
     if (!placed) return await fail('The rendered mail has no valid place for the link', 'link-refused');
     // The caller needs a subject: an empty one would make the send throw with no fallback.
     // A template's line breaks or doubled spaces have no place in a header.
-    const subject = mail.subject.replace(/\s+/g, ' ').trim();
+    const subject = placed.subject.replace(/\s+/g, ' ').trim();
     if (!subject) return await fail('The rendered mail has no subject', 'subject-missing');
+    if (footer && !complete) await reportFooterFault(tenantId, footerKey, 'not-safe-in-reset-mail');
     return { ...placed, subject };
   } catch (error) {
     if (error instanceof EmailTemplateError && error.code === 'no-standard-layout') {

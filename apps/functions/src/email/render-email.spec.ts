@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { JSDOM } from 'jsdom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../auth/email-templates', () => ({
@@ -17,6 +18,7 @@ vi.mock('../srv/sentry', () => ({ reportToSentry: vi.fn(async () => undefined) }
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 import { logger } from 'firebase-functions/v2';
+import { getAppEmailConfig } from '../auth/email-templates';
 import { reportToSentry } from '../srv/sentry';
 import { composeBody, EmailTemplateError, layoutMailWidth, renderEmail, renderPasswordResetEmail, TemplateReader } from './render-email';
 import type { StoredTemplate } from './render-email.logic';
@@ -489,6 +491,174 @@ describe('renderPasswordResetEmail', () => {
     const logged = JSON.stringify([(logger.error as ReturnType<typeof vi.fn>).mock.calls, (reportToSentry as ReturnType<typeof vi.fn>).mock.calls]);
     expect(logged).not.toContain('oobCode');
     expect(logged).not.toContain('x@example.org');
+  });
+});
+
+describe('the footer of a layout', () => {
+  const FOOT = { html: '<p>{{app_name}} · {{contact_email}}</p>', text: 'Fuss {{app_name}} & <mehr>' };
+  const SLOTS = { html: '<div class="std">{{{content}}}|{{{footer}}}|</div>', text: '{{{content}}}\n--\n{{{footer}}}' };
+  const footerDoc = (tenant: string, extra: Partial<StoredTemplate> = {}): StoredTemplate => ({ kind: 'footer', tenants: [tenant], currentVersion: 1, ...extra });
+  const withFooter = (footer: Entry | undefined, layout: Entry['version'] = SLOTS, more: Record<string, Entry> = {}): Record<string, Entry> => ({
+    ...base,
+    'email-layout_scs': { doc: { ...layoutDoc('scs'), footerKey: 'f_scs' }, version: layout },
+    ...(footer ? { f_scs: footer } : {}),
+    ...more,
+  });
+  const body = (entries: Record<string, Entry>, more = {}) => renderEmail({ tenantId: 'scs', layout: 'standard', body: '<p>x</p>', ...more }, readerOf(entries));
+
+  it('fills the html half into the html and the text half into the text', async () => {
+    const mail = await body(withFooter({ doc: footerDoc('scs'), version: FOOT }));
+    expect(mail.html).toBe('<div class="std"><p>x</p>|<section style="overflow:hidden"><p>Seeclub · info@example.org</p></section>|</div>');
+    expect(mail.text).toBe('x\n--\nFuss Seeclub & <mehr>');
+  });
+
+  it('reads nothing more for a layout without a footerKey, and leaves the slot empty', async () => {
+    for (const footerKey of [undefined, '']) {
+      const entries = { ...base, 'email-layout_scs': { doc: { ...layoutDoc('scs'), footerKey }, version: SLOTS } };
+      const read = vi.fn(readerOf(entries));
+      const mail = await renderEmail({ tenantId: 'scs', layout: 'standard', body: '<p>x</p>' }, read);
+      expect(mail).toEqual({ subject: '', html: '<div class="std"><p>x</p>||</div>', text: 'x\n--\n' });
+      expect(read.mock.calls).toEqual([['email-layout_scs']]);
+    }
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  const unusable: [string, Entry | undefined][] = [
+    ['archived', { doc: footerDoc('scs', { isArchived: true }), version: FOOT }],
+    ['faulty', { doc: footerDoc('scs'), version: { ...FOOT, html: '{{#if a}}anna@example.org' } }],
+    ['of another tenant', { doc: footerDoc('p13'), version: FOOT }],
+    ['missing', undefined],
+  ];
+
+  it.each(unusable)('sends the whole mail without a footer that is %s, and logs once', async (_name, footer) => {
+    const mail = await body(withFooter(footer));
+    expect(mail).toEqual({ subject: '', html: '<div class="std"><p>x</p>||</div>', text: 'x\n--\n' });
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain('anna@');
+  });
+
+  it('takes a footerKey that is no document id as no footer', async () => {
+    const read = vi.fn(readerOf(base));
+    const wrong = { ...layoutDoc('scs'), footerKey: 7 as never };
+    await renderEmail({ tenantId: 'scs', layout: 'standard', body: 'x' }, async (okey) => (okey === 'email-layout_scs' ? { doc: wrong, version: { ...SLOTS, status: 'published' } as never } : read(okey)));
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('never fills a caller\'s footer, nor the footer into an email text', async () => {
+    const version = { subject: '[{{footer}}]', html: '<i>[{{footer}}{{{footer}}}]</i>', text: '[{{footer}}]' };
+    const text = { 'email-text-x': { doc: textDoc('system'), version } };
+    const req = { body: undefined, textKey: 'email-text-x', variables: { footer: 'SPOOF' } };
+    const filled = await body(withFooter({ doc: footerDoc('scs'), version: FOOT }, SLOTS, text), req);
+    expect(filled.subject).toBe('[]');
+    expect(filled.html).toContain('<i>[]</i>|<section');
+    expect(filled.text).toBe('[]\n--\nFuss Seeclub & <mehr>');
+    const none = await body({ ...withFooter(undefined, SLOTS, text), 'email-layout_scs': { doc: layoutDoc('scs'), version: SLOTS } }, req);
+    expect(none.html).toBe('<div class="std"><i>[]</i>||</div>');
+  });
+
+  it('uses the shared footer of a shared layout, filled for the tenant that sends', async () => {
+    const entries = { ...base, 'email-layout-plain': { doc: { ...layoutDoc('system'), footerKey: 'f' }, version: SLOTS }, f: { doc: footerDoc('system'), version: FOOT } };
+    expect((await renderEmail({ tenantId: 'p13', layout: 'plain', body: 'x' }, readerOf(entries))).html).toContain('<p>Seeclub · info@example.org</p>');
+    expect(getAppEmailConfig).toHaveBeenLastCalledWith('p13');
+  });
+
+  it('shows a previewed layout draft with its chosen footer', async () => {
+    const draft = { html: '<b>new</b>{{{content}}}{{{footer}}}', text: '{{{content}}}{{{footer}}}', status: 'draft' };
+    const entries = { ...withFooter({ doc: footerDoc('scs'), version: FOOT }), 'l_scs@2': { doc: { ...layoutDoc('scs'), currentVersion: 0, footerKey: 'f_scs' }, version: draft } };
+    expect((await body(entries, { previewVersion: { okey: 'l_scs', version: 2 } })).html).toMatch(/^<b>new<\/b><p>x<\/p><section .*Seeclub/);
+  });
+
+  describe('in the reset mail', () => {
+    const LAYOUT = {
+      html: '<table><tr><td><div class="std">{{{content}}}</div></td></tr><tr><td><div>{{{footer}}}</div></td></tr></table>',
+      text: '{{{content}}}\n\n{{{footer}}}',
+    };
+    const vars = { url, email: 'x@example.org', app_name: 'Seeclub', login_id: 'anna' };
+    const LINK = '<a href="https://app.example.org/auth/confirm?mode=resetPassword&amp;oobCode=abc">shared</a>';
+    const reset = (footer: Partial<typeof FOOT>, layout = LAYOUT) =>
+      renderPasswordResetEmail('scs', vars, readerOf(withFooter({ doc: footerDoc('scs'), version: { html: '', text: '', ...footer } }, layout)));
+
+    it('is sent with a footer that has a link and an image, the link in its place', async () => {
+      const mail = await reset({ html: '<table><tr><td><a href="https://a.ch">Web</a><img src="https://a.ch/i.png"></td></tr></table>', text: 'Web https://a.ch' });
+      expect(mail?.html).toContain(LINK);
+      expect(mail?.html).toContain('<div style="overflow:hidden"><table><tr><td><a href="https://a.ch">Web</a><img src="https://a.ch/i.png" /></td></tr></table></div>');
+      expect(mail?.text).toBe(`shared\n${url}\n\nWeb https://a.ch`);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('gives the footer neither the link, nor its stand-in, nor the address', async () => {
+      const nosy = '[{{url}}{{{url}}}{{email}}{{login_id}}{{content}}{{lookup url 0}}{{@root.url}}]{{#each this}}{{@key}},{{/each}}';
+      const mail = await reset({ html: `<p>${nosy}</p>`, text: nosy });
+      expect(mail?.html).toContain('>[]app_name,app_url,year,contact_email,</p>');
+      expect(mail?.text).toContain('[]app_name,app_url,year,contact_email,');
+      expect(mail?.html.split('oobCode').length).toBe(2);
+      expect(mail?.text.split('oobCode').length).toBe(2);
+      expect(`${mail?.html}${mail?.text}`).not.toContain('okr-reset-');
+    });
+
+    it.each(unusable)('is sent without a footer that is %s', async (_name, footer) => {
+      const mail = await renderPasswordResetEmail('scs', vars, readerOf(withFooter(footer, LAYOUT)));
+      expect(mail?.html).toContain(LINK);
+      expect(mail?.html).not.toContain('overflow');
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    // well-formed for the sanitiser, but a browser ends the clipping box early: what follows could cover the link
+    const OUT = '<a href="https://e.x" style="font-size:900px;line-height:1px">OUT</a>';
+    it.each([
+      ['a stray cell', `<td>${OUT}</td>`],
+      ['a stray column', `<col>${OUT}`],
+      ['a table straight in a table', `<table><table></table></table><td>${OUT}</td>`],
+      ['a div around a table in a table', `<table><div><table></table></div></table>${OUT}`],
+      ['a list item in a list item', `<li><div><li>a</li></div></li>${OUT}`],
+      ['a heading in a heading', `<h3><div><h1><h2>a</h2></h1>${OUT}</div></h3>`],
+      ['a heading in a heading, over a paragraph', `<h3><div><h1><p><b><h2>a</h2></b></p></h1>${OUT}</div></h3>`],
+    ])('leaves out a footer that can leave its box: %s', async (_name, html) => {
+      const mail = await reset({ html, text: 'Fuss' });
+      expect(mail?.html).toContain(LINK);
+      expect(mail?.html).not.toContain('OUT');
+      expect(mail?.text).not.toContain('Fuss');
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith('Footer template failed', { tenantId: 'scs', footerKey: 'f_scs', reason: 'not-safe-in-reset-mail' });
+      expect(reportToSentry).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps everything of a well-formed footer inside its box in a parsed mail', async () => {
+      const html = `<h2>a</h2><ul><li>b<ul><li>c</li></ul></li></ul><table><tbody><tr><td><div><table><tr><td>d</td></tr></table></div></td></tr></tbody></table>${OUT}`;
+      const document = new JSDOM((await reset({ html }))?.html).window.document;
+      const box = document.querySelector('[style="overflow:hidden"]');
+      expect(box?.contains(document.querySelector('a[href="https://e.x"]'))).toBe(true);
+      expect(box?.contains(document.querySelector('a[href*="oobCode"]'))).toBe(false);
+    });
+
+    it('is sent without a footer whose text would share the line of the link', async () => {
+      const mail = await reset({ html: '<p>Fuss</p>', text: '.evil.example' }, { ...LAYOUT, text: '{{{content}}}{{{footer}}}' });
+      expect(mail?.text).toBe(`shared\n${url}`);
+      expect(mail?.html).not.toContain('Fuss');
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('is sent although the report about the footer fails', async () => {
+      vi.mocked(reportToSentry).mockRejectedValueOnce(new Error('down'));
+      expect((await reset({ html: `<td>${OUT}</td>` }))?.html).toContain(LINK);
+    });
+
+    it('passes with the seeded layout and the seeded footer', async () => {
+      const source = (name: string) => readFileSync(resolve(__dirname, '../../../../scripts/email-templates', name), 'utf8')
+        .replaceAll(/%%\w*(?:URL|LINK)%%/g, 'https://a.ch/x').replaceAll(/%%\w+%%/g, 'x');
+      const cell = /© \{\{year\}\}[\s\S]*?\{\{\/if\}\}/;
+      const layout = { html: source('layout-standard.html').replace(cell, '{{{footer}}}'), text: '{{{content}}}\n\n{{{footer}}}' };
+      const mail = await reset({ html: source('footer-journal.html'), text: source('footer-journal.txt') }, layout);
+      expect(mail?.html).toContain('<div style="overflow:hidden"><table');
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('still falls to the next source, with one log, when the link itself has no place', async () => {
+      const entries = withFooter({ doc: footerDoc('scs'), version: FOOT }, LAYOUT, { 'email-text-password-reset': { doc: textDoc('system'), version: { subject: 's', html: 'x', text: 'x' } } });
+      await expect(renderPasswordResetEmail('scs', vars, readerOf(entries))).resolves.toBeUndefined();
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith('Password-reset email template failed', expect.objectContaining({ code: 'link-refused' }));
+    });
   });
 });
 

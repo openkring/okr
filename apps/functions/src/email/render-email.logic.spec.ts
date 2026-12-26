@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asLayoutChoice, isUsableEmailTemplate, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink } from './render-email.logic';
+import { asLayoutChoice, isUsableEmailTemplate, keepsItsNesting, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink } from './render-email.logic';
 
 describe('isUsableEmailTemplate', () => {
   const ok = { kind: 'emailText', tenants: ['system'], currentVersion: 1 } as const;
@@ -99,6 +99,20 @@ describe('placeResetLink', () => {
   ])('refuses a token in the text: %s', (_, text) => {
     expect(placeResetLink(mail(button, text), token, link)).toBeUndefined();
   });
+});
+
+describe('keepsItsNesting', () => {
+  it.each([
+    '', 'text', '<div><p>a<br />b</p><hr /><img src="https://a.ch/i.png" /></div>',
+    '<table><caption>c</caption><colgroup><col></col></colgroup><thead><tr><th>a</th></tr></thead><tbody><tr><td><table><tr><td>b</td></tr></table></td></tr></tbody></table>',
+    '<ul><li><ol><li>a</li></ol></li></ul><h1>a</h1><h2>b</h2>',
+  ])('accepts %j', (html) => expect(keepsItsNesting(html)).toBe(true));
+
+  it.each([
+    '<td>a</td>', '<div><tr></tr></div>', '<table><td>a</td></table>', '<table><div>a</div></table>', '<table><tr><p>a</p></tr></table>',
+    '<table><table></table></table>', '<col></col>', '<li>a</li>', '<ul><li><div><li>a</li></div></li></ul>',
+    '<h1><b><h2>a</h2></b></h1>', '<div>', '</div>', '<b><i></b></i>',
+  ])('refuses %j', (html) => expect(keepsItsNesting(html)).toBe(false));
 });
 
 describe('layoutHasContent', () => {

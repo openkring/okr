@@ -43,9 +43,21 @@ async function filled(tenantId: string, footer: Resolved): Promise<RenderedFoote
   // could otherwise paint, and catch clicks, over what stands around it. It is a <section>, not a <div>,
   // because a footer can close a <div> it never opened: the browser re-nests misplaced table markup, and a
   // `</div>` of the footer's then ends ours. <section> is not an allowed footer tag and must never become one.
-  // Limits: Outlook on the desktop ignores overflow, and stray table parts (`<td>`, `<col>`) end any box
-  // that stands straight inside a table cell, so in a mail this is no hard boundary.
+  // Limits: the section only holds when the footer alone is the innerHTML of an element such as a <div>. Joined
+  // into a larger html string or inside a table cell, stray table parts (`<td>`, `<col>`) can leave it, and Outlook
+  // on the desktop ignores overflow. So in a mail this is no hard boundary (the reset mail checks more, see
+  // `keepsItsNesting`).
   return { html: `<section style="overflow:hidden">${await sanitizeFooter(html)}</section>`, text };
+}
+
+/** A footer was left out: one log entry and one Sentry event. `reason` must be safe to log. Never throws. */
+export async function reportFooterFault(tenantId: string, footerKey: string, reason: string): Promise<void> {
+  logger.error('Footer template failed', { tenantId, footerKey, reason });
+  try {
+    await reportToSentry({ message: 'Footer template failed', tags: { appId: tenantId, footerKey }, fingerprint: ['footer-template', footerKey] });
+  } catch {
+    // reporting must never break a mail or a page
+  }
 }
 
 /** Never throws. No key = undefined without a log; an unusable or faulty footer = undefined, logged and sent to Sentry. */
@@ -61,12 +73,7 @@ export async function renderFooter(tenantId: string, footerKey: string | undefin
     // Only a `FooterFaultError` has a message that may be logged.
     reason = error instanceof FooterFaultError ? error.message : 'render-failed';
   }
-  logger.error('Footer template failed', { tenantId, footerKey, reason });
-  try {
-    await reportToSentry({ message: 'Footer template failed', tags: { appId: tenantId, footerKey }, fingerprint: ['footer-template', footerKey] });
-  } catch {
-    // reporting must never break a mail or a page
-  }
+  await reportFooterFault(tenantId, footerKey, reason);
   return undefined;
 }
 

@@ -12,6 +12,8 @@ export interface StoredTemplate {
   sampleData?: string;
   /** emailLayout only: 700 for a wide layout; anything else (a legacy doc lacks it) is the normal width (`mailLayoutWidth`) */
   mailWidth?: unknown;
+  /** emailLayout only: the footer that fills `{{{footer}}}`; '' or absent (a legacy doc) = none */
+  footerKey?: string;
 }
 
 /** The `tenants` entry of a shared email template: the operator's, used by every tenant. */
@@ -78,6 +80,37 @@ export function placeResetLink(mail: { html: string; text: string; subject: stri
     html: inResetShell(mail.html).split(token).join(link.replace(/&/g, '&amp;').replace(/"/g, '&quot;')),
     text: mail.text.split(token).join(link),
   };
+}
+
+// Table parts stand only where a browser keeps them. Anything else it re-nests, and a later end tag then closes
+// an element further out than the one it was written for.
+const TABLE_PARENTS: Record<string, string[]> = {
+  caption: ['table'], colgroup: ['table'], thead: ['table'], tbody: ['table'], tfoot: ['table'],
+  col: ['table', 'colgroup'], tr: ['table', 'thead', 'tbody', 'tfoot'], td: ['tr'], th: ['tr'],
+};
+const TABLE_ONLY = new Set(Object.values(TABLE_PARENTS).flat());
+const VOID_TAG = /^(?:br|hr|img)$/;
+const HEADING = /^h[1-6]$/;
+
+/**
+ * Whether a browser builds the elements of `html` as they are written, so that no element ends before its own
+ * end tag. Only sound on `sanitizeResetMail` output (its tags, `<` and `>` escaped everywhere else). Table
+ * parts, list items and headings are the tags whose start or end can close a box around them.
+ */
+export function keepsItsNesting(html: string): boolean {
+  const open: string[] = [];
+  for (const [, slash, name] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)[^<>]*>/g)) {
+    if (slash) {
+      if (open.pop() !== name) return false;
+      continue;
+    }
+    const parent = open[open.length - 1] ?? '';
+    if (TABLE_PARENTS[name] ? !TABLE_PARENTS[name].includes(parent) : TABLE_ONLY.has(parent)) return false;
+    if (name === 'li' && parent !== 'ul' && parent !== 'ol') return false;
+    if (HEADING.test(name) && open.some((tag) => HEADING.test(tag))) return false;
+    if (!VOID_TAG.test(name)) open.push(name);
+  }
+  return open.length === 0;
 }
 
 /** A document id a client may name as a layout: no path separator, no dots, nothing that reads as a query. */

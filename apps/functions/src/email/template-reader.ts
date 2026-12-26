@@ -30,10 +30,15 @@ export interface Resolved {
   subject: string;
   /** the layout's width on a desktop (`mailLayoutWidth` of its doc); a text template carries it too, unused */
   mailWidth: number;
+  /** the layout's footer (`templates/{id}` of kind `footer`), '' = none; other kinds carry it too, unused */
+  footerKey: string;
 }
 
 export function resolvedFrom(okey: string, version: number, v: Partial<StoredVersion>, doc?: StoredTemplate): Resolved {
-  return { okey, version, html: v.html ?? '', text: v.text ?? '', subject: v.subject ?? '', mailWidth: mailLayoutWidth(doc?.mailWidth) };
+  return {
+    okey, version, html: v.html ?? '', text: v.text ?? '', subject: v.subject ?? '',
+    mailWidth: mailLayoutWidth(doc?.mailWidth), footerKey: typeof doc?.footerKey === 'string' ? doc.footerKey : '',
+  };
 }
 
 /**

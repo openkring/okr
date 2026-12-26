@@ -106,9 +106,15 @@ const RESET_MAIL_SANITIZE_OPTIONS = {
   transformTags: { p: withMargin('0') },
 };
 
+// The clipping box of a footer is a <section>, which is no allowed tag: it stays as a <div>.
+const RESET_MAIL_WITH_FOOTER_OPTIONS = {
+  ...RESET_MAIL_SANITIZE_OPTIONS,
+  transformTags: { ...RESET_MAIL_SANITIZE_OPTIONS.transformTags, section: 'div' },
+};
+
 /** The rendered html of a password-reset mail, as it may be sent. Never used for other mail. */
-export function sanitizeResetMail(html: string): Promise<string> {
-  return sanitizeWith(html, RESET_MAIL_SANITIZE_OPTIONS);
+export function sanitizeResetMail(html: string, hasFooter = false): Promise<string> {
+  return sanitizeWith(html, hasFooter ? RESET_MAIL_WITH_FOOTER_OPTIONS : RESET_MAIL_SANITIZE_OPTIONS);
 }
 
 // A footer is tenant-editable and goes into a public page as well as into mail. It is built on the reset

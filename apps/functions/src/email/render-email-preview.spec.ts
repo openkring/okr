@@ -9,13 +9,15 @@ const state = vi.hoisted(() => ({
   pageAsked: [] as unknown[][],
   templates: {} as Record<string, unknown>,
   configDown: false,
+  /** The first read of a call works, every later one fails. */
   versionReadDown: false,
+  reads: 0,
 }));
 
 vi.mock('./template-reader', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./template-reader')>();
   return { ...actual, firestoreTemplateReader: async (okey: string) => {
-    if (state.versionReadDown) throw new Error('firestore down');
+    if (++state.reads > 1 && state.versionReadDown) throw new Error('firestore down');
     return state.templates[okey] ?? {};
   } };
 });
@@ -132,6 +134,8 @@ describe('renderEmailPreview of a footer', () => {
     state.user = { tenants: ['scs'] };
     state.templates = { f_scs: footer('scs'), f_p13: footer('p13') };
     state.configDown = false;
+    state.versionReadDown = false;
+    state.reads = 0;
   });
   const draft = (html: string) => ({ ...footer('scs'), version: { html, text: '', status: 'draft' } });
   const previewOf = () => renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }));
@@ -148,6 +152,24 @@ describe('renderEmailPreview of a footer', () => {
   it('answers anything that is not the footer\'s fault with internal', async () => {
     state.configDown = true;
     await expect(previewOf()).rejects.toMatchObject({ code: 'internal', message: 'Die Vorschau konnte nicht aufgebaut werden.' });
+  });
+
+  it('answers a failed read of the version with internal', async () => {
+    state.versionReadDown = true;
+    await expect(previewOf()).rejects.toMatchObject({ code: 'internal', message: 'Die Vorschau konnte nicht aufgebaut werden.' });
+    expect(state.reads).toBe(2);
+  });
+
+  it('shows a layout draft with its chosen footer, and only with one the tenant may use', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const layout = (footerKey: string) => ({ doc: { kind: 'emailLayout', tenants: ['scs'], currentVersion: 0, footerKey }, version: { html: '{{{content}}}[{{{footer}}}]', text: '{{{content}}}[{{{footer}}}]', status: 'draft' } });
+    const published = (tenant: string) => ({ doc: { kind: 'footer', tenants: [tenant], currentVersion: 1 }, version: { html: '<p>{{app_name}}</p>', text: '{{app_name}}', status: 'published' } });
+    state.templates = { l_scs: layout('f_scs'), l2_scs: layout('f_p13'), f_scs: published('scs'), f_p13: published('p13') };
+    const shown = async (templateKey: string) => (await renderEmailPreview.run(req({ appId: 'scs', templateKey, version: 1 }))) as { html: string; text: string };
+    expect((await shown('l_scs')).html).toContain('[<section style="overflow:hidden"><p>Seeclub</p></section>]');
+    expect((await shown('l_scs')).text).toContain('[Seeclub]');
+    expect((await shown('l2_scs')).html).toContain('[]');
+    error.mockRestore();
   });
 
   it('keeps the generic failed-precondition for a faulty email text', async () => {

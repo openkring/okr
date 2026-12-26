@@ -5,7 +5,8 @@ vi.mock('../auth/email-templates', () => ({ getAppEmailConfig: vi.fn() }));
 vi.mock('../srv/sentry', () => ({ reportToSentry: vi.fn(async () => undefined) }));
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-import { EmailTemplateError, RenderEmailRequest } from '../email/render-email';
+import { getAppEmailConfig } from '../auth/email-templates';
+import { EmailTemplateError, renderEmail, RenderEmailRequest } from '../email/render-email';
 import { bannerUrlOf, frameWith, journalLayoutKeys, journalMailFrame, withBanner } from './journal-mail';
 
 const layoutHtml = (req: RenderEmailRequest) => `<html><td>${req.body}</td><footer>${req.layout}</footer></html>`;
@@ -40,6 +41,19 @@ describe('journal mail layout', () => {
 
     const broken = vi.fn(async () => { throw new Error('firestore down'); });
     expect((await journalMailFrame('bkg', 'j1', broken))('<p>C</p>')).toBe('<p>C</p>');
+  });
+
+  it('ends with the footer of its layout, filled for the tenant that sends', async () => {
+    vi.mocked(getAppEmailConfig).mockImplementation(async (tenantId) => ({ appName: `App ${tenantId}`, appDomain: 'a.ch', contactEmail: '' }) as never);
+    const docs: Record<string, [string, string]> = {
+      'email-layout-journal_bkg': ['emailLayout', '<i>{{{content}}}</i>{{{footer}}}'],
+      'footer-trip_bkg': ['footer', '<p>{{app_name}}</p>'],
+    };
+    const render = (req: RenderEmailRequest) => renderEmail(req, async (okey) => {
+      const [kind, source] = docs[okey] ?? [];
+      return source ? { doc: { kind: kind as never, tenants: ['bkg'], currentVersion: 1, footerKey: 'footer-trip_bkg' }, version: { html: source, text: source, subject: '', status: 'published' } } : {};
+    });
+    expect((await journalMailFrame('bkg', 'j1', render))('C')).toBe('<i>C</i><section style="overflow:hidden"><p>App bkg</p></section>');
   });
 
   it('frames in the email template the author chose (1.234)', async () => {
