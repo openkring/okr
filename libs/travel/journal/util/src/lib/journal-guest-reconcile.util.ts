@@ -4,6 +4,17 @@ import type { AvatarInfo } from '@okr/shared-models';
 /** A name as the guests sheet knows it: typed in the name modal, or read from a person the client can see. */
 export interface GuestName { firstName: string; lastName: string }
 
+/** Whether a person has no link, only blocked ones, or one that is not blocked (it may have run out). */
+export type HeldLinkState = 'none' | 'blocked' | 'open';
+
+/** The state of a person's links for «Gäste verwalten», with the `link` that is not blocked. */
+export function heldGuestLink<T extends { personKey: string; revokedAt?: string }>(links: T[], personKey: string): { state: HeldLinkState; link?: T } {
+  const own = links.filter((l) => l.personKey === personKey);
+  const link = own.filter((l) => !l.revokedAt).pop();
+  if (link) return { state: 'open', link };
+  return { state: own.length > 0 ? 'blocked' : 'none' };
+}
+
 /**
  * The person keys of live (unrevoked) guest links that have no entry in `journal.guests` (spec 1.232 §5.7). An
  * email invite whose guest record was never written (the link list could not be read back) would otherwise leave

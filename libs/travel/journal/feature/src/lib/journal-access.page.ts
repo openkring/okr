@@ -11,7 +11,7 @@ import { fill, registerBundledIcons } from '@okr/shared-util-core';
 import { guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
   accessActions, accessBadges, accessCircleRadius, accessCount, accessDate, accessDevice, accessHintKey, accessPlace, accessWord,
-  GIBS_BLUE_MARBLE, GuestAccessAction, GuestAccessBadge, GuestAccessRow, guestAccessTotals, GuestAccessView,
+  GIBS_BLUE_MARBLE, GuestAccessAction, GuestAccessBadge, GuestAccessRow, guestAccessTotals, GuestAccessView, newestAddresses,
 } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
@@ -51,7 +51,8 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
       text-align: left; cursor: pointer; }
     .main { flex: 1; min-width: 0; }
     .name { overflow-wrap: anywhere; font-size: 1rem; }
-    .row ion-badge { margin-left: 6px; }
+    /* a badge has no baseline of its own (contain: content): on the baseline it would sit too high */
+    .row ion-badge { margin: 2px 6px 2px 0; vertical-align: middle; }
     .facts, .last { display: block; }
     .main .last { display: none; }
     .end { text-align: right; }
@@ -68,7 +69,6 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
     @media (max-width: 575.98px) {
       ion-card { margin-inline: 5px; }
       ion-segment-button { --padding-start: 4px; --padding-end: 4px; font-size: 0.75rem; letter-spacing: 0; text-transform: none; }
-      .row ion-badge { margin: 2px 6px 2px 0; }
       .row .facts, .end .last { display: none; }
       .main .last { display: block; }
       .end { white-space: nowrap; }
@@ -114,7 +114,7 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
                     <button type="button" class="row" [attr.aria-expanded]="row.key === expandedKey()" (click)="toggle(row.key)">
                       <span aria-hidden="true"><okr-avatar-display [avatars]="[row.person]" [showName]="false" /></span>
                       <span class="main">
-                        <span class="name">{{ row.name }}</span>
+                        <span class="name">{{ row.name }}</span>&ngsp;
                         @for (badge of row.badges; track badge.key) { <ion-badge [color]="badge.color">{{ badge.text }}</ion-badge> }
                         <span class="muted last">{{ row.last }}</span>
                         <span class="muted facts">{{ row.facts }}</span>
@@ -135,6 +135,7 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
                           } @empty {
                             <li class="muted">{{ i18n.access_no_addresses() }}</li>
                           }
+                          @if (row.moreAddresses) { <li class="muted">{{ row.moreAddresses }}</li> }
                         </ul>
                         @for (action of row.actions; track action) {
                           <ion-button size="small" fill="outline" [color]="action === 'block' ? 'danger' : 'primary'" [attr.data-action]="action"
@@ -338,6 +339,7 @@ export class JournalAccessPage {
       hint: i18n.access_badge_hint(), blocked: i18n.access_badge_blocked(), expired: i18n.access_badge_expired(),
     };
     const dated = (template: string, iso: string) => fill(template, { date: accessDate(iso, lang) || i18n.access_never() });
+    const { shown, more } = newestAddresses(row.addresses);
     return {
       key: row.person.key, name,
       person: this.sheet.nameOf(row.person) ? row.person : { ...row.person, name1: name }, // the confirmations name the guest
@@ -352,7 +354,8 @@ export class JournalAccessPage {
         accessCount(row.reactions, i18n.access_reactions_one(), i18n.access_reactions(), lang),
         accessCount(row.ipCount, i18n.access_ips_one(), i18n.access_ips(), lang),
       ].join(' · '),
-      addresses: row.addresses.map((a) => ({
+      moreAddresses: more > 0 ? fill(accessWord(more, i18n.access_more_addresses_one(), i18n.access_more_addresses(), lang), { count: more }) : '',
+      addresses: shown.map((a) => ({
         ip: a.ip || i18n.access_unknown_ip(),
         place: accessPlace(a.city, a.country, lang) || i18n.access_unknown_place(),
         facts: [accessDevice(a.os, a.browser, i18n.access_unknown()), this.visits(a.visits), dated(i18n.access_last(), a.lastAt)].join(' · '),

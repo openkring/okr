@@ -10,6 +10,9 @@ const MAX_RADIUS = 22;
 /** From this many visits on, the busiest place gets the largest circle; below, a single visit stays the smallest one. */
 const FULL_SIZE_VISITS = (MAX_RADIUS / MIN_RADIUS) ** 2;
 
+/** Phones change their IPv6 address often: a guest can have dozens. */
+const SHOWN_ADDRESSES = 10;
+
 /** Everyday names of the systems that belong to one maker's devices. */
 const DEVICE_OF_OS: Record<string, string> = { iOS: 'iPhone', iPadOS: 'iPad', macOS: 'Mac' };
 
@@ -17,6 +20,11 @@ const DEVICE_OF_OS: Record<string, string> = { iOS: 'iPhone', iPadOS: 'iPad', ma
 export function accessCircleRadius(visits: number, busiest: number): number {
   const radius = MAX_RADIUS * Math.sqrt(visits / Math.max(busiest, FULL_SIZE_VISITS));
   return Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, radius));
+}
+
+/** The first ten lines of a guest's addresses, which come newest first, and how many more there are. */
+export function newestAddresses<T>(addresses: T[]): { shown: T[]; more: number } {
+  return { shown: addresses.slice(0, SHOWN_ADDRESSES), more: Math.max(0, addresses.length - SHOWN_ADDRESSES) };
 }
 
 /** The buttons of a guest, by the state of their link. */

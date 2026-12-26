@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_LABEL } from '@okr/shared-constants';
 
-import { guestLinksWithoutRow, reconciledGuest, splitGuestLinksWithoutRow } from './journal-guest-reconcile.util';
+import { guestLinksWithoutRow, heldGuestLink, reconciledGuest, splitGuestLinksWithoutRow } from './journal-guest-reconcile.util';
 
 describe('guestLinksWithoutRow', () => {
   it('lists the live links whose person is not on the guest list', () => {
@@ -18,6 +18,26 @@ describe('guestLinksWithoutRow', () => {
     expect(guestLinksWithoutRow([{ personKey: 'anna', revokedAt: '' }], ['anna'])).toEqual([]);
     expect(guestLinksWithoutRow([{ personKey: 'anna', revokedAt: '' }, { personKey: 'anna', revokedAt: '' }], [])).toEqual(['anna']);
     expect(guestLinksWithoutRow([{ personKey: '', revokedAt: '' }], [])).toEqual([]);
+  });
+});
+
+describe('heldGuestLink', () => {
+  const blocked = { personKey: 'anna', revokedAt: '2027-01-01T00:00:00.000Z' };
+  const open = { personKey: 'anna', revokedAt: '' };
+
+  it('no link at all', () => {
+    expect(heldGuestLink([], 'anna')).toEqual({ state: 'none' });
+    expect(heldGuestLink([{ personKey: 'ben', revokedAt: '' }], 'anna')).toEqual({ state: 'none' });
+  });
+
+  it('blocked when every link of the person is blocked', () => {
+    expect(heldGuestLink([blocked, { ...blocked }, { personKey: 'ben' }], 'anna')).toEqual({ state: 'blocked' });
+  });
+
+  it('the link that is not blocked, wherever it stands', () => {
+    expect(heldGuestLink([blocked, open], 'anna')).toEqual({ state: 'open', link: open });
+    expect(heldGuestLink([open, blocked], 'anna').link).toBe(open);
+    expect(heldGuestLink([{ personKey: 'anna' }], 'anna').state).toBe('open');
   });
 });
 

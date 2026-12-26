@@ -14,7 +14,7 @@ import { copyToClipboardDeferred, okrPrompt } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { GuestLinkView, guestErrorOf, InviteUnlistedError, JournalGuestService } from '@okr/travel-journal-data-access';
 import { JournalGuestName, JournalGuestNameModal, NoticeBannerChoice, NoticeLayoutChoice, NoticeModal } from '@okr/travel-journal-ui';
-import { GuestName, isEmailShape, journalPersonRows, JournalPersonRow, NoticeToSend, reconciledGuest, splitGuestLinksWithoutRow } from '@okr/travel-journal-util';
+import { GuestName, HeldLinkState, heldGuestLink, isEmailShape, journalPersonRows, JournalPersonRow, NoticeToSend, reconciledGuest, splitGuestLinksWithoutRow } from '@okr/travel-journal-util';
 
 import { showJournalError } from './journal-errors';
 import { JournalSectionPicker } from './journal-section-picker';
@@ -25,8 +25,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Which list the «Autoren verwalten» / «Gäste verwalten» modal shows (spec 1.154 §9). */
 export type JournalPeopleMode = 'authors' | 'guests';
 
-/** A modal row: the person, their email (authors only see it), and for a guest the link state. */
-export interface JournalPeopleRow extends JournalPersonRow { state: string }
+/** A modal row: the person, their email (authors only see it), and for a guest the link state, as text and as `linkState`. */
+export interface JournalPeopleRow extends JournalPersonRow { state: string; linkState: HeldLinkState }
 
 /**
  * Web Share is missing («Share API not available in this browser», from Capacitor's web Share) or refused
@@ -157,12 +157,14 @@ export class JournalGuestsSheet {
       const authors = listed.length > 0 || !me ? listed
         : [{ key: me.personKey, name1: me.name, name2: '', modelType: 'person', type: '', subType: '', label: me.name } as AvatarInfo];
       const emails = await this.guestService.people(journalKey);
-      return journalPersonRows(authors, emails, this.store.removableAuthorKeys(journalKey), false).map((row) => ({ ...row, state: '' }));
+      return journalPersonRows(authors, emails, this.store.removableAuthorKeys(journalKey), false).map((row) => ({ ...row, state: '', linkState: 'none' }));
     }
     const [linkList, emails] = await Promise.all([this.guestService.links(journalKey), this.guestService.people(journalKey)]);
-    const links = new Map(linkList.filter((l) => !l.revokedAt).map((l) => [l.personKey, l]));
     const guests = [...this.store.guests(journalKey), ...(await this.reconcileGuests(journalKey, linkList))];
-    return journalPersonRows(guests, emails, guests.map((g) => g.key), true).map((row) => ({ ...row, state: this.stateOf(links.get(row.person.key)) }));
+    return journalPersonRows(guests, emails, guests.map((g) => g.key), true).map((row) => {
+      const { state: linkState, link } = heldGuestLink(linkList, row.person.key);
+      return { ...row, linkState, state: linkState === 'blocked' ? this.store.i18n.guest_state_revoked() : this.stateOf(link) };
+    });
   }
 
   /**
@@ -314,14 +316,17 @@ export class JournalGuestsSheet {
     await sheet.present();
   }
 
-  /** The per-guest sheet (removing is the row's red icon); `changed` runs after an action that alters a link. */
-  public async guestActions(journalKey: string, guest: AvatarInfo, changed: () => void): Promise<void> {
+  /**
+   * The per-guest sheet (removing is the row's red icon); `changed` runs after an action that alters a link. A blocked
+   * guest has no link that could get an end date.
+   */
+  public async guestActions(journalKey: string, guest: AvatarInfo, linkState: HeldLinkState, changed: () => void): Promise<void> {
     const i18n = this.store.i18n;
     const sheet = await this.actionSheetController.create({
       header: this.nameOf(guest),
       buttons: [
         { text: i18n.guest_share(), handler: () => void this.share(journalKey, guest).then(changed) }, // may create or reopen the link
-        { text: i18n.guest_expiry(), handler: () => void this.expiry(journalKey, guest, changed) },
+        ...(linkState === 'blocked' ? [] : [{ text: i18n.guest_expiry(), handler: () => void this.expiry(journalKey, guest, changed) }]),
         { text: i18n.guest_revoke(), role: 'destructive', handler: () => void this.confirmRevoke(journalKey, guest, false, changed) },
         { text: i18n.cancel(), role: 'cancel' },
       ],
@@ -364,7 +369,7 @@ export class JournalGuestsSheet {
           handler: () => {
             const url = this.guestService.renew(journalKey, guest.key).then((link) => link.url);
             renewal = url.then(changed, changed); // `share` reports a failure
-            void this.share(journalKey, guest, url);
+            void this.share(journalKey, guest, url, true);
           },
         },
         { text: i18n.cancel(), role: 'cancel' },
@@ -379,25 +384,35 @@ export class JournalGuestsSheet {
    * The personal link (created on first use) through the share sheet: Messages, Mail, Signal, AirDrop … A browser
    * without Web Share (desktop Firefox, some Chromium builds) gets the link on the clipboard instead. Runs from the
    * sheet button's handler: nothing is awaited before the clipboard write starts (the tap must still count).
-   * `link`: a link created already (a new guest, ruling R14); otherwise it is created (or reused) here.
+   * `link`: a link created already (a new guest, ruling R14); otherwise it is created (or reused) here. `renewed`: it
+   * replaces one that has stopped working, so the author is told in every case that it exists.
    */
-  private async share(journalKey: string, guest: AvatarInfo, link?: Promise<string>): Promise<void> {
+  private async share(journalKey: string, guest: AvatarInfo, link?: Promise<string>, renewed = false): Promise<void> {
     const url = link ?? this.guestService.createLink(journalKey, guest.key).then((l) => l.url);
     const web = !Capacitor.isNativePlatform();
-    if (web && typeof navigator.share !== 'function') return this.copyLink(url);
+    if (web && typeof navigator.share !== 'function') return this.copyLink(url, renewed);
+    let exists = false;
     try {
       const link = await url;
+      exists = true;
       await Share.share({ title: this.nameOf(guest), text: fill(this.store.i18n.guest_share_text(), { url: link }), url: link });
     } catch (error) {
-      if (String((error as Error)?.message ?? '').toLowerCase().includes('cancel')) return; // share sheet closed
-      if (web && isShareUnavailable(error)) return this.copyLink(url);
-      await this.showLinkError(url, error);
+      const closed = String((error as Error)?.message ?? '').toLowerCase().includes('cancel'); // the share sheet
+      if (!closed) {
+        if (web && isShareUnavailable(error)) return this.copyLink(url, renewed);
+        return this.showLinkError(url, error, renewed);
+      }
     }
+    if (renewed && exists) await this.toast(this.store.i18n.access_new_link_done(), 4000); // the share sheet itself says nothing
   }
 
-  /** Why no link was handed out: a guest removed meanwhile (on another device) has to be invited again, else the usual error. */
-  private async showLinkError(url: Promise<string>, error: unknown): Promise<void> {
+  /**
+   * Why no link was handed out: a guest removed meanwhile (on another device) has to be invited again,
+   * else the usual error. A `renewed` link that was created exists all the same.
+   */
+  private async showLinkError(url: Promise<string>, error: unknown, renewed: boolean): Promise<void> {
     const refused = await url.then(() => undefined, (e: unknown) => e);
+    if (renewed && refused === undefined) return this.toast(this.store.i18n.access_new_link_unshared(), 6000);
     await this.showGuestError(refused ?? error);
   }
 
@@ -407,11 +422,11 @@ export class JournalGuestsSheet {
   }
 
   /** Browser fallback of `share`: the link on the clipboard, then a short toast. */
-  private async copyLink(url: Promise<string>): Promise<void> {
+  private async copyLink(url: Promise<string>, renewed: boolean): Promise<void> {
     try {
       await copyToClipboardDeferred(url);
     } catch (error) {
-      await this.showLinkError(url, error);
+      await this.showLinkError(url, error, renewed);
       return;
     }
     await this.toast(this.store.i18n.guests_link_copied());
@@ -426,6 +441,10 @@ export class JournalGuestsSheet {
           await this.guestService.setExpiry(journalKey, guest.key, end);
         } catch (error) {
           if (guestErrorOf(error).code !== 'not-found') throw error;
+          if (heldGuestLink(await this.guestService.links(journalKey), guest.key).state === 'blocked') {
+            changed(); // a co-author blocked the guest meanwhile: a new link would let them in again
+            throw error;
+          }
           await this.guestService.createLink(journalKey, guest.key); // no link yet: it must exist before it can expire
           await this.guestService.setExpiry(journalKey, guest.key, end);
         }
@@ -493,8 +512,8 @@ export class JournalGuestsSheet {
     await revocation;
   }
 
-  private async toast(message: string): Promise<void> {
-    const toast = await this.toastController.create({ message, duration: 2500, position: 'bottom' });
+  private async toast(message: string, duration = 2500): Promise<void> {
+    const toast = await this.toastController.create({ message, duration, position: 'bottom' });
     await toast.present();
   }
 }

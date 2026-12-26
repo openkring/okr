@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { accessActions, accessBadges, accessCircleRadius, accessCount, accessDate, accessDevice, accessHintKey, accessPlace, countryName } from './journal-access-page.util';
+import { accessActions, accessBadges, accessCircleRadius, accessCount, accessDate, accessDevice, accessHintKey, accessPlace, countryName, newestAddresses } from './journal-access-page.util';
 
 describe('accessCircleRadius', () => {
   it('stays between 6 and 22 pixels', () => {
@@ -13,6 +13,20 @@ describe('accessCircleRadius', () => {
   it('grows with the square root of the visits', () => {
     expect(accessCircleRadius(4, 4)).toBeCloseTo(12);
     expect(accessCircleRadius(25, 100)).toBeCloseTo(11);
+  });
+});
+
+describe('newestAddresses', () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => i);
+
+  it('shows ten lines and counts the rest', () => {
+    expect(newestAddresses(lines(13))).toEqual({ shown: lines(10), more: 3 });
+    expect(newestAddresses(lines(11)).more).toBe(1);
+  });
+
+  it('shows everything up to ten lines', () => {
+    expect(newestAddresses(lines(10))).toEqual({ shown: lines(10), more: 0 });
+    expect(newestAddresses([])).toEqual({ shown: [], more: 0 });
   });
 });
 

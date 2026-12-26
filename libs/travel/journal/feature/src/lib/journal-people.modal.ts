@@ -84,7 +84,7 @@ export class JournalPeopleModal implements OnInit {
   }
 
   protected tap(row: JournalPeopleRow): void {
-    if (this.isGuests()) void this.sheet.guestActions(this.journalKey(), row.person, () => void this.reload());
+    if (this.isGuests()) void this.sheet.guestActions(this.journalKey(), row.person, row.linkState, () => void this.reload());
   }
 
   protected remove(event: Event, row: JournalPeopleRow): void {
