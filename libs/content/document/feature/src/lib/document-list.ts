@@ -1,4 +1,4 @@
-import { Component, DestroyRef, PLATFORM_ID, computed, inject, input, linkedSignal, effect, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, PLATFORM_ID, afterNextRender, computed, inject, input, linkedSignal, effect, output, signal, untracked, viewChild } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,7 +10,7 @@ import { DEFAULT_DOCUMENT_ROOT_ROLE, DocumentModel, FolderModel, IMAGE_STYLE_SHA
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { EmptyList, GalleryVideo, ListFilter, openImageGallery, showPdfView, Spinner } from '@okr/shared-ui';
+import { EmptyList, GalleryVideo, ListFilter, openImageGallery, showPdfView, Spinner, TileControl } from '@okr/shared-ui';
 import { AppNavigationService, confirm, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, navigateByUrl, persistedSignal, notify, showToast } from '@okr/shared-util-angular';
 import { TranslatePipe } from '@okr/shared-i18n';
 import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
@@ -46,7 +46,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
   imports: [
     SvgIconPipe, FileNamePipe, FileLogoPipe, FileSizePipe, PrettyDatePipe, ThumbnailUrlPipe,
     AsyncPipe, TranslatePipe,
-    Spinner, ListFilter, EmptyList, Menu, FolderBreadcrumb, FolderTree,
+    Spinner, ListFilter, EmptyList, Menu, FolderBreadcrumb, FolderTree, TileControl,
     IonToolbar, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonHeader, IonButtons,
     IonTitle, IonMenuButton, IonContent, IonItem, IonPopover, IonThumbnail
   ],
@@ -63,6 +63,10 @@ const NO_KEYS: ReadonlySet<string> = new Set();
     .browser.split { height: 100%; }
     .browser.split > .sidebar, .browser.split > .main { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
     .folder-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .folder:focus { outline: none; }
+    .folder:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: -2px; border-radius: 4px; }
+    .root-title:focus { outline: none; }
+    .root-title:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; border-radius: 4px; }
     .secondary { font-size: 0.8rem; }
     .offline-marker { font-size: 14px; vertical-align: middle; margin-inline-end: 4px; color: var(--ion-color-success); }
     .offline-marker.pending, .offline-marker.online-only { color: var(--ion-color-medium); }
@@ -94,10 +98,10 @@ const NO_KEYS: ReadonlySet<string> = new Set();
       <ion-title>
         @if(folderKey(); as fkey) {
           @if(currentUser()) {
-            <okr-folder-breadcrumb [folderKey]="fkey" [rootLabel]="startedAtRoot() && rootAllowed() ? store.i18n.root() : ''" [lockFolderKey]="store.lockFolderKey()" (folderSelected)="onFolderSelected($event)" />
+            <okr-folder-breadcrumb [folderKey]="fkey" [rootLabel]="startedAtRoot() && rootAllowed() ? store.i18n.root() : ''" [lockFolderKey]="store.lockFolderKey()" [takeFocus]="browsed()" (folderSelected)="onFolderSelected($event)" />
           }
         } @else if (isRoot()) {
-          {{ store.i18n.root() }}
+          <span #rootTitle class="root-title" tabindex="-1">{{ store.i18n.root() }}</span>
         } @else {
           {{ filteredDocumentsCount() }}/{{ documentsCount() }} {{ store.i18n.documents() }}
         }
@@ -232,7 +236,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
         <ion-grid>
           <!-- subfolders -->
           @for(folder of subFolders(); track folder.okey) {
-            <ion-row (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
+            <ion-row class="folder" [okrTileControl]="folderLabel(folder)" (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
               (pointerdown)="onPressStart($event, folder)" (pointermove)="onPressMove($event)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
               [class.droptarget]="dropFolderKey() === folder.okey"
               (dragover)="onFolderDragOver($event, folder)" (dragleave)="dropFolderKey.set(undefined)"
@@ -303,7 +307,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
           <ion-row>
             <!-- subfolders -->
             @for(folder of subFolders(); track folder.okey) {
-              <ion-col size="6" size-md="4" size-xl="3" (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
+              <ion-col class="folder" [okrTileControl]="folderLabel(folder)" size="6" size-md="4" size-xl="3" (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
                 (pointerdown)="onPressStart($event, folder)" (pointermove)="onPressMove($event)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
                 [class.droptarget]="dropFolderKey() === folder.okey"
                 (dragover)="onFolderDragOver($event, folder)" (dragleave)="dropFolderKey.set(undefined)"
@@ -463,6 +467,10 @@ export class DocumentList {
   });
   protected readonly emptyToggleLabel = computed(() => this.hideEmptyFolders() ? this.store.i18n.folders_show_empty() : this.store.i18n.folders_hide_empty());
   protected folderDocumentCounts = computed(() => this.store.folderDocumentCounts());
+  /** a folder row has been opened: the breadcrumb takes the focus */
+  protected readonly browsed = signal(false);
+  private readonly rootTitle = viewChild<ElementRef<HTMLElement>>('rootTitle');
+  private readonly injector = inject(Injector);
   protected isLoading = computed(() => this.store.isLoading());
   protected isEmpty = computed(() => this.filteredDocumentsCount() === 0 && this.subFolders().length === 0);
   protected tags = computed(() => this.store.getTags());
@@ -643,11 +651,21 @@ export class DocumentList {
   }
 
   /******************************** setters (filter) ******************************************* */
+  /** the accessible name of a folder row or tile */
+  protected folderLabel(folder: FolderModel): string {
+    return `${folder.title || folder.name}, ${this.folderDocumentCounts().get(folder.okey) ?? 0} ${this.store.i18n.file_count()}`;
+  }
+
   protected onFolderSelected(key: string): void {
     this.store.setListId(key === ROOT_CRUMB_KEY ? ROOT_LIST_ID : `f:${key}`);
+    // the root shows no breadcrumb that could take the focus from the chosen crumb: its title does
+    if (key === ROOT_CRUMB_KEY) afterNextRender(() => this.rootTitle()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
   }
 
   protected onSubfolderClick(key: string): void {
+    // the row disappears with its folder. Released at once: the breadcrumb only takes over a lost focus.
+    this.browsed.set(true);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.store.setListId(`f:${key}`);
   }
 
