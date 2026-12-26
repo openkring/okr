@@ -1,3 +1,4 @@
+import type { Timestamp } from 'firebase/firestore';
 import { DEFAULT_DATE, DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NOTES, DEFAULT_TAGS, DEFAULT_TENANTS, DEFAULT_TITLE } from '@okr/shared-constants';
 import { OkrModel, SearchableModel, TaggedModel } from './base.model';
 import { AvatarInfo } from './avatar-info';
@@ -117,6 +118,40 @@ export const JournalPeerDoc = 'peer';
 export const JournalNotifyDoc = 'notify'; // private: { lastNotifiedAt } — the digest cursor (plan 7)
 export const JournalGuestSeqDoc = 'guestSeq'; // private: per guest the last seq of their change records
 export const JournalModelName = 'journal';
+
+// Who opened the journal with a guest link: subcollections of journals/{okey}, no client access.
+export const JournalGuestVisitCollection = 'guest-visits';
+export const JournalGuestStatsCollection = 'guest-stats';
+
+export interface JournalVisitPlace {
+  city: string;
+  country: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+/** One visit of a guest from one IP address, at `journals/{jk}/guest-visits/{visitKey}`. */
+export interface JournalGuestVisit {
+  personKey: string;
+  startedAt: string; // ISO timestamp
+  lastAt: string; // ISO timestamp
+  ip: string; // '' when unknown
+  deviceId: string; // random, kept by the guest's browser
+  os: string;
+  browser: string;
+  footprintKeys: string[]; // footprints opened in this visit
+  place?: JournalVisitPlace; // absent = not looked up yet; empty strings = unknown
+  expireAt?: Timestamp; // Firestore TTL: startedAt + 90 days
+}
+
+/** A guest's totals, at `journals/{jk}/guest-stats/{personKey}`; they outlive the visit records. */
+export interface JournalGuestStats {
+  personKey: string;
+  firstAt: string; // ISO timestamp
+  lastAt: string; // ISO timestamp
+  visits: number;
+  footprints: Record<string, number>; // per footprint key, the number of visits that opened it
+}
 
 /**
  * The travel book of a journal (spec 1.113 phase 2 §6): one document per journal at `journal-books/{journalKey}`,

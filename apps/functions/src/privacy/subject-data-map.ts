@@ -2879,6 +2879,11 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   track doc and in the never-deleted change log — until an erasure removes it (plan 6).
 // gap: private — journals/{jk}/private/{peer,guestLinks}: the P2P secret and the guests' link codes
 //   (personKey per link). Function-only access; erasure of a guest's link with plan 6.
+// gap: guest-visits — journals/{jk}/guest-visits: per visit of a guest the personKey, IP address, device id,
+//   system and browser, approximate place and the footprints opened; deleted after 90 days (`expireAt`) and when
+//   the guest is removed. Function-only access; export/erasure with plan 6.
+// gap: guest-stats — journals/{jk}/guest-stats/{personKey}: visit totals of a guest (first/last visit, count,
+//   visits per footprint); no IP address or place. Deleted when the guest is removed; export/erasure with plan 6.
 // gap: reactions — likes on a travel-journal footprint (spec 1.113 §3.4, plan 7), at
 //   journals/{jk}/reactions: personKey in the doc id and field, materialised from journal-changes. The
 //   journal's comments live at journals/{jk}/comments (CommentModel shape, authorKey + authorName + text of
