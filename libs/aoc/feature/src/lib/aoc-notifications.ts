@@ -35,8 +35,11 @@ import { AocNotificationsStore } from './aoc-notifications.store';
       />
       <ion-toolbar>
         <ion-item lines="none">
-          <ion-toggle [checked]="store.onlyDeviating()" (ionChange)="store.setOnlyDeviating($event.detail.checked)"
-            labelPlacement="end" justify="start">{{ store.i18n.only_deviating() }}</ion-toggle>
+          <!-- ion-toggle hides its label for good when the text is still empty at its first render -->
+          @if (store.i18n.only_deviating(); as label) {
+            <ion-toggle [checked]="store.onlyDeviating()" (ionChange)="store.setOnlyDeviating($event.detail.checked)"
+              labelPlacement="end" justify="start">{{ label }}</ion-toggle>
+          }
         </ion-item>
       </ion-toolbar>
     </ion-header>

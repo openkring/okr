@@ -36,7 +36,8 @@ const COLUMNS: readonly DeliveryChannel[] = [DeliveryChannel.Chat, DeliveryChann
     }
     .channel { width: 60px; text-align: center; font-size: 0.8rem; overflow-wrap: break-word; }
     .source { text-align: start; font-weight: normal; color: var(--ion-text-color, #000); padding-inline: 16px 8px; overflow-wrap: break-word; }
-    .explanation { display: block; font-size: 0.8rem; color: var(--ion-color-medium); }
+    /* the grey of Ionic's own secondary text; the medium colour of an app does not change in dark mode */
+    .explanation { display: block; font-size: 0.8rem; color: var(--ion-color-step-600, var(--ion-text-color-step-400, #666)); }
     .cell { position: relative; text-align: center; }
     ion-checkbox { padding: 10px; }
     ion-icon { font-size: 1.4rem; vertical-align: middle; }
