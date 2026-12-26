@@ -52,7 +52,8 @@
     "folder": {
       "label": "Ordner",
       "placeholder": "sssssssss",
-      "helper": "Der Schlüssel (okey) des Ordners, mit dem das Album startet. Leer = Name der Sektion."
+      "helper": "Der Schlüssel (okey) des Ordners, mit dem das Album startet. Leer = Name der Sektion.",
+      "up": "Eine Ebene höher"
     },
     "style": {
       "label": "Album-Stil",

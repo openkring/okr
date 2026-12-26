@@ -52,7 +52,8 @@
     "folder": {
       "label": "Folder",
       "placeholder": "sssssssss",
-      "helper": "The key (okey) of the folder the album starts at. Empty = name of the section."
+      "helper": "The key (okey) of the folder the album starts at. Empty = name of the section.",
+      "up": "One level up"
     },
     "style": {
       "label": "Album style",

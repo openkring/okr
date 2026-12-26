@@ -89,6 +89,7 @@ export const SECTION_I18N_KEYS = {
   album_folder_label:                       PFX + 'album.folder.label',
   album_folder_placeholder:                 PFX + 'album.folder.placeholder',
   album_folder_helper:                      PFX + 'album.folder.helper',
+  album_folder_up:                          PFX + 'album.folder.up',
   album_style_label:                        PFX + 'album.style.label',
   album_effect_label:                       PFX + 'album.effect.label',
   album_show_videos_label:                  PFX + 'album.show.videos.label',

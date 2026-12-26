@@ -52,7 +52,8 @@
     "folder": {
       "label": "Cartella",
       "placeholder": "sssssssss",
-      "helper": "La chiave (okey) della cartella da cui parte l'album. Vuoto = nome della sezione."
+      "helper": "La chiave (okey) della cartella da cui parte l'album. Vuoto = nome della sezione.",
+      "up": "Un livello più su"
     },
     "style": {
       "label": "Stile dell'album",

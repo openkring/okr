@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { ActionSheetController, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { AlbumSection, DocumentModel, ImageConfig, ImageType } from '@okr/shared-models';
 import { SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { browse, CategorySelect, ImageGrid, Label, GalleryVideo, ImageDetailAction, NamedImageGrid, openImageGallery, Spinner } from '@okr/shared-ui';
+import { browse, CategorySelect, ImageGrid, Label, GalleryVideo, ImageDetailAction, NamedImageGrid, openImageGallery, Spinner, TileControl } from '@okr/shared-ui';
 import { hasRole, isSafeLinkTarget, warn } from '@okr/shared-util-core';
 import { AppNavigationService, createActionSheetButton, createActionSheetOptions, downloadToBrowser, navigateByUrl } from '@okr/shared-util-angular';
 
@@ -32,7 +32,7 @@ import { AlbumStore } from './album-section.store';
   standalone: true,
   imports: [
     SvgIconPipe, ThumbnailUrlPipe,
-    Spinner, Label, CategorySelect, ImageGrid, NamedImageGrid, FolderBreadcrumb,
+    Spinner, Label, CategorySelect, ImageGrid, NamedImageGrid, FolderBreadcrumb, TileControl,
     IonCard, IonCardContent,
     IonGrid, IonRow, IonCol, IonItem, IonToolbar, IonTitle, IonIcon
   ],
@@ -67,6 +67,13 @@ import { AlbumStore } from './album-section.store';
     }
     .folder-overlay ion-icon { font-size: 2rem; }
     .folder-overlay span { font-size: 0.85rem; font-weight: 600; overflow-wrap: anywhere; }
+    /* the size and margins ion-item gives an icon in its start slot */
+    .up { display: inline-flex; margin-top: 7px; margin-bottom: 7px; }
+    .up ion-icon { font-size: 1.6em; }
+    :host-context(.md) .up { margin-top: 12px; margin-bottom: 12px; margin-inline-end: 32px; color: rgba(var(--ion-text-color-rgb, 0, 0, 0), 0.54); }
+    :host-context(.md) .up ion-icon { font-size: 1.5em; }
+    [role='button']:focus-visible { outline: 3px solid var(--ion-color-primary); outline-offset: 1px; }
+    .up:focus-visible { border-radius: 50%; }
   `],
   providers: [AlbumStore],
   template: `
@@ -81,7 +88,10 @@ import { AlbumStore } from './album-section.store';
             <ion-col size="12" size-lg="8">
               <ion-item lines="none">
                 @if(isTopFolder() === false) {
-                  <ion-icon src="{{ 'arrow-up-circle' | svgIcon}}" (click)="goUp()" slot="start" />
+                  <!-- around the icon, not on it: ion-icon sets its own role -->
+                  <span class="up" slot="start" [okrTileControl]="store.i18n.album_folder_up()" [tileEnabled]="!editMode()" (click)="goUp()">
+                    <ion-icon src="{{ 'arrow-up-circle' | svgIcon}}" />
+                  </span>
                 }
                 @if(currentFolderKey(); as folderKey) {
                   <okr-folder-breadcrumb [folderKey]="folderKey" (folderSelected)="openFolder($event)" />
@@ -109,7 +119,8 @@ import { AlbumStore } from './album-section.store';
               <ion-row>
                 @for(folder of folders(); track folder.okey) {
                   <ion-col size="6" size-md="4" size-xl="3">
-                    <div class="folder-tile" (click)="openFolder(folder.okey)">
+                    <div class="folder-tile" [okrTileControl]="folderName(folder.label, folder.fileCount)" [tileEnabled]="!editMode()"
+                      (click)="openFolder(folder.okey)">
                       @if(folder.coverUrl) {
                         <img [src]="folder.coverUrl | thumbnailUrl" [alt]="folder.label" loading="lazy"
                           [class.folder-logo]="folder.isLogo" />
@@ -323,6 +334,11 @@ export class AlbumSectionComponent {
 
   protected onAlbumStyleChange(albumStyle: string): void {
     this.store.setAlbumStyle(albumStyle);
+  }
+
+  /** The accessible name of a folder tile, e.g. «Ordner Regatten (12)». */
+  protected folderName(label: string, fileCount: number): string {
+    return `${this.store.i18n.album_folder_label()} ${label} (${fileCount})`;
   }
 
   protected openFolder(folderKey: string): void {

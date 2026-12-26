@@ -52,7 +52,8 @@
     "folder": {
       "label": "Dossier",
       "placeholder": "sssssssss",
-      "helper": "La clé (okey) du dossier où commence l'album. Vide = nom de la section."
+      "helper": "La clé (okey) du dossier où commence l'album. Vide = nom de la section.",
+      "up": "Un niveau plus haut"
     },
     "style": {
       "label": "Style de l'album",
