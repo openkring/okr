@@ -26,7 +26,17 @@
     "cover_label_label": "Beschriftung des Titelbilds",
     "cover_label_helper": "Wird auf den Umschlag gedruckt, falls du einen Umschlag bestellst.",
     "last_page_label": "Text auf der letzten Seite",
-    "last_page_helper": "z. B. © 2027 Barbara und Bruno Kaiser"
+    "last_page_helper": "z. B. © 2027 Barbara und Bruno Kaiser",
+    "footer_label": "Fusszeile",
+    "footer_none": "Keine",
+    "footer_unknown": "Gewählte Fusszeile (gerade nicht abrufbar)",
+    "pages_label": "Seiten für Gäste",
+    "pages_add": "Adresse einer Seite einfügen",
+    "pages_helper": "Wer einen Gästelink hat, kann diese Seiten lesen, auch ohne Konto.",
+    "pages_invalid": "Das ist keine Seite dieser App. Kopiere die Adresse aus der Adresszeile.",
+    "pages_max": "Du kannst höchstens 20 Seiten angeben.",
+    "pages_hidden": "Gäste sehen diese Seite nicht. Prüfe, ob sie veröffentlicht ist.",
+    "album_label": "Album mit allen Fotos zeigen"
   },
   "native_only": "Das Reisetagebuch ist vorerst nur in der iPad-App verfügbar.",
   "untitled": "Ohne Titel",

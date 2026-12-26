@@ -11,6 +11,7 @@
     "@angular/forms": "*",
     "@angular/platform-browser": "*",
     "@ionic/angular": "*",
+    "@okr/shared-config": "*",
     "@okr/shared-constants": "*",
     "@okr/shared-i18n": "*",
     "@okr/shared-ui": "*",

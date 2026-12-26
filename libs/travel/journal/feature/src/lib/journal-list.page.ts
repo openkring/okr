@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   ActionSheetController, AlertController, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton,
@@ -67,6 +67,7 @@ import { JournalStore } from './journal.store';
 })
 export class JournalListPage {
   protected readonly store = inject(JournalStore);
+  private readonly injector = inject(Injector);
   private readonly router = inject(Router);
   private readonly alertController = inject(AlertController);
   private readonly toastController = inject(ToastController);
@@ -131,7 +132,7 @@ export class JournalListPage {
     const { data } = await sheet.onDidDismiss<{ action: string }>();
     switch (data?.action) {
       case 'journal.open': return this.open(journalKey);
-      case 'journal.edit': return editJournal(this.modalController, this.toastController, this.store, journalKey);
+      case 'journal.edit': return editJournal(this.modalController, this.toastController, this.store, journalKey, this.injector);
       case 'journal.authors': return openPeopleModal(this.modalController, this.guestsSheet, journalKey, 'authors');
       case 'journal.guests': return openPeopleModal(this.modalController, this.guestsSheet, journalKey, 'guests');
       case 'journal.notice': return this.guestsSheet.notify(journalKey);

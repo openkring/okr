@@ -26,7 +26,17 @@
     "cover_label_label": "Didascalia della foto di copertina",
     "cover_label_helper": "Viene stampata sulla copertina se ordini una copertina stampata.",
     "last_page_label": "Testo dell'ultima pagina",
-    "last_page_helper": "ad es. © 2027 Barbara e Bruno Kaiser"
+    "last_page_helper": "ad es. © 2027 Barbara e Bruno Kaiser",
+    "footer_label": "Piè di pagina",
+    "footer_none": "Nessuno",
+    "footer_unknown": "Piè di pagina scelto (al momento non disponibile)",
+    "pages_label": "Pagine per gli ospiti",
+    "pages_add": "Incolla l’indirizzo di una pagina",
+    "pages_helper": "Chi ha un link per ospiti può leggere queste pagine, anche senza account.",
+    "pages_invalid": "Questa non è una pagina di questa app. Copia l’indirizzo dalla barra degli indirizzi.",
+    "pages_max": "Puoi indicare al massimo 20 pagine.",
+    "pages_hidden": "Gli ospiti non vedono questa pagina. Controlla che sia pubblicata.",
+    "album_label": "Mostra un album con tutte le foto"
   },
   "native_only": "Per ora il diario di viaggio è disponibile solo nell'app per iPad.",
   "untitled": "Senza titolo",

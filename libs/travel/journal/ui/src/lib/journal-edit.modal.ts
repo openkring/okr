@@ -4,7 +4,7 @@ import { IonContent, ModalController } from '@ionic/angular';
 import { I18nService } from '@okr/shared-i18n';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { JOURNAL_I18N_KEYS, JournalFormModel, JournalI18n } from '@okr/travel-journal-util';
+import { FooterChoice, JOURNAL_I18N_KEYS, JournalFormModel, JournalI18n } from '@okr/travel-journal-util';
 
 import { BookCoverChoice } from './journal-book-settings.form';
 import { JournalForm } from './journal.form';
@@ -28,6 +28,9 @@ const EMPTY: JournalFormModel = { title: '', subTitle: '', coverImageKey: '', co
           (formDataChange)="formData$.set($event)"
           [i18n]="i18n"
           [covers]="covers()"
+          [footers]="footers()"
+          [appOrigins]="appOrigins()"
+          [checkPages]="checkPages()"
           [showForm]="showForm()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -44,6 +47,9 @@ export class JournalEditModal {
 
   public readonly journal = input<JournalFormModel>(EMPTY);
   public readonly covers = input<BookCoverChoice[]>([]);
+  public readonly footers = input<FooterChoice[]>([]);
+  public readonly appOrigins = input<string[]>([]);
+  public readonly checkPages = input<(urls: string[]) => Promise<{ url: string; title: string }[]>>();
 
   protected formDirty = signal(false);
   protected formValid = signal(false);

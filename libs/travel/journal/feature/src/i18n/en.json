@@ -26,7 +26,17 @@
     "cover_label_label": "Cover photo caption",
     "cover_label_helper": "Printed on the cover if you order a printed cover.",
     "last_page_label": "Text on the last page",
-    "last_page_helper": "e.g. © 2027 Barbara and Bruno Kaiser"
+    "last_page_helper": "e.g. © 2027 Barbara and Bruno Kaiser",
+    "footer_label": "Footer",
+    "footer_none": "None",
+    "footer_unknown": "Selected footer (not available right now)",
+    "pages_label": "Pages for guests",
+    "pages_add": "Paste the address of a page",
+    "pages_helper": "Anyone with a guest link can read these pages, even without an account.",
+    "pages_invalid": "This is not a page of this app. Copy the address from the address bar.",
+    "pages_max": "You can list 20 pages at most.",
+    "pages_hidden": "Guests do not see this page. Check that it is published.",
+    "album_label": "Show an album with all photos"
   },
   "native_only": "For now the travel journal is only available in the iPad app.",
   "untitled": "Untitled",

@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, Injector, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar,
@@ -156,6 +156,7 @@ function layoutStorage(): Storage | undefined {
 })
 export class JournalOverviewPage {
   protected readonly store = inject(JournalStore);
+  private readonly injector = inject(Injector);
   private readonly fileUrl = inject(JournalFileUrlService);
   private readonly router = inject(Router);
   private readonly modalController = inject(ModalController);
@@ -380,7 +381,7 @@ export class JournalOverviewPage {
       case 'photoBook':
         if (await openPhotoBookModal(this.modalController, this.journalKey())) this.openBook();
         return;
-      case 'editJournal': return editJournal(this.modalController, this.toastController, this.store, this.journalKey());
+      case 'editJournal': return editJournal(this.modalController, this.toastController, this.store, this.journalKey(), this.injector);
       case 'manageAuthors': return openPeopleModal(this.modalController, this.guestsSheet, this.journalKey(), 'authors');
       case 'manageGuests': return openPeopleModal(this.modalController, this.guestsSheet, this.journalKey(), 'guests');
       case 'notifyGuests': return this.guestsSheet.notify(this.journalKey());

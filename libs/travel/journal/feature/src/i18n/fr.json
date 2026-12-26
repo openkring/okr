@@ -26,7 +26,17 @@
     "cover_label_label": "Légende de la photo de couverture",
     "cover_label_helper": "Imprimé sur la couverture si tu commandes une couverture imprimée.",
     "last_page_label": "Texte de la dernière page",
-    "last_page_helper": "p. ex. © 2027 Barbara et Bruno Kaiser"
+    "last_page_helper": "p. ex. © 2027 Barbara et Bruno Kaiser",
+    "footer_label": "Pied de page",
+    "footer_none": "Aucun",
+    "footer_unknown": "Pied de page choisi (indisponible pour le moment)",
+    "pages_label": "Pages pour les invités",
+    "pages_add": "Colle l’adresse d’une page",
+    "pages_helper": "Toute personne avec un lien d’invité peut lire ces pages, même sans compte.",
+    "pages_invalid": "Ce n’est pas une page de cette application. Copie l’adresse depuis la barre d’adresse.",
+    "pages_max": "Tu peux indiquer 20 pages au maximum.",
+    "pages_hidden": "Les invités ne voient pas cette page. Vérifie qu’elle est publiée.",
+    "album_label": "Afficher un album avec toutes les photos"
   },
   "native_only": "Pour l'instant, le carnet de voyage n'est disponible que dans l'app iPad.",
   "untitled": "Sans titre",

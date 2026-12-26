@@ -1,19 +1,29 @@
-import { Component, computed, effect, input, model, output } from '@angular/core';
+import { Component, computed, effect, input, linkedSignal, model, output, resource } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
-import { ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
+import { AnyCharacterMask } from '@okr/shared-config';
+import { Checkbox, CheckboxI18n, ErrorNote, StringList, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, fill } from '@okr/shared-util-core';
-import { JOURNAL_LABEL_MAX, JOURNAL_SUBTITLE_MAX, JOURNAL_TITLE_MAX, JournalFormModel, JournalI18n, journalValidations } from '@okr/travel-journal-util';
+import {
+  editGuestPages, FooterChoice, footerSelectOptions, guestPageLabels, GuestPageProblem, JOURNAL_I18N_KEYS, JOURNAL_LABEL_MAX, JOURNAL_SUBTITLE_MAX,
+  JOURNAL_TITLE_MAX, JournalFormModel, JournalI18n, journalValidations,
+} from '@okr/travel-journal-util';
 
 import { BookCoverChoice } from './journal-book-settings.form';
 
-/** «Reisetagebuch ändern» (spec 1.154): title, subtitle, cover photo with its caption and the last-page text. The parent modal saves. */
+/** the cap of a pasted page address; only its path is stored */
+const PAGE_ADDRESS_MAX = 500;
+
+/**
+ * «Reisetagebuch ändern» (spec 1.154): title, subtitle, cover photo with its caption, the last-page text and, for the
+ * guests (spec 1.243), footer, pages and album. The parent modal saves.
+ */
 @Component({
   selector: 'okr-journal-form',
   standalone: true,
-  imports: [TextInput, ErrorNote, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonGrid, IonRow, IonCol],
+  imports: [TextInput, ErrorNote, StringSelect, StringList, Checkbox, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonGrid, IonRow, IonCol],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
     .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; padding: 8px 16px 16px; }
@@ -73,6 +83,27 @@ import { BookCoverChoice } from './journal-book-settings.form';
             </ion-grid>
           </ion-card-content>
         </ion-card>
+
+        <ion-card>
+          <ion-card-content class="ion-no-padding">
+            <okr-string-select [i18n]="footerI18n()" [selectedString]="footerKey()" (selectedStringChange)="onFieldChange('footerKey', $event)"
+              [stringList]="footerOptions().keys" [labels]="footerOptions().labels" [readOnly]="isReadOnly()" />
+            <okr-error-note [errors]="footerKeyErrors()" />
+          </ion-card-content>
+        </ion-card>
+
+        <okr-strings [strings]="guestPageUrls()" (stringsChange)="onPagesChange($event)" [title]="i18n().edit_pages_label()"
+          [add]="i18n().edit_pages_add()" [description]="i18n().edit_pages_helper()" [labels]="pageLabels()" placeholder=""
+          [mask]="anyCharMask" [maxLength]="pageAddressMax" [lowercase]="false" [readOnly]="isReadOnly()" />
+        <okr-error-note [errors]="guestPageErrors()" />
+
+        <ion-card>
+          <ion-card-content class="ion-no-padding">
+            <okr-checkbox [toggle]="true" [i18n]="albumI18n()" [checked]="showAlbum()" (checkedChange)="onFieldChange('showAlbum', $event)"
+              [readOnly]="isReadOnly()" />
+            <okr-error-note [errors]="showAlbumErrors()" />
+          </ion-card-content>
+        </ion-card>
       </form>
     }
   `,
@@ -82,6 +113,9 @@ export class JournalForm {
   public readonly i18n = input.required<JournalI18n>();
   public formData = model.required<JournalFormModel>();
   public readonly covers = input<BookCoverChoice[]>([]);
+  public readonly footers = input<FooterChoice[]>([]);
+  public readonly appOrigins = input<string[]>([]);
+  public readonly checkPages = input<(urls: string[]) => Promise<{ url: string; title: string }[]>>();
   public readonly readOnly = input(false);
   public readonly showForm = input(true);
 
@@ -97,6 +131,8 @@ export class JournalForm {
   protected readonly titleMax = JOURNAL_TITLE_MAX;
   protected readonly subTitleMax = JOURNAL_SUBTITLE_MAX;
   protected readonly labelMax = JOURNAL_LABEL_MAX;
+  protected readonly pageAddressMax = PAGE_ADDRESS_MAX;
+  protected readonly anyCharMask = AnyCharacterMask;
 
   public constructor() {
     effect(() => this.valid.emit(this.journalForm().valid()));
@@ -127,11 +163,46 @@ export class JournalForm {
     name: 'lastPageLabel', label: this.i18n().edit_last_page_label(), placeholder: '', helper: this.i18n().edit_last_page_helper(),
   } as TextInputI18n));
 
+  protected readonly footerKey = computed(() => this.formData()?.footerKey ?? '');
+  protected readonly guestPageUrls = computed(() => this.formData()?.guestPageUrls ?? []);
+  protected readonly showAlbum = computed(() => this.formData()?.showAlbum ?? false);
+
+  protected readonly footerOptions = computed(() =>
+    footerSelectOptions(this.footers(), this.footerKey(), this.i18n().edit_footer_none(), this.i18n().edit_footer_unknown()));
+  protected readonly footerI18n = computed(() => ({ name: 'footerKey', label: this.i18n().edit_footer_label() } as StringSelectI18n));
+  protected readonly albumI18n = computed(() => ({ name: 'showAlbum', label: this.i18n().edit_album_label(), helper: '' } as CheckboxI18n));
+
+  /** why the last entry was not added; cleared with a fresh form */
+  private readonly pageProblem = linkedSignal<boolean, GuestPageProblem>({ source: this.showForm, computation: () => '' });
+  protected readonly footerKeyErrors = computed(() => this.validationResult().getErrors('footerKey'));
+  protected readonly showAlbumErrors = computed(() => this.validationResult().getErrors('showAlbum'));
+  protected readonly guestPageErrors = computed(() => {
+    const problem = this.pageProblem();
+    if (problem) return [problem === 'max' ? JOURNAL_I18N_KEYS.edit_pages_max : JOURNAL_I18N_KEYS.edit_pages_invalid];
+    return this.validationResult().getErrors('guestPageUrls');
+  });
+
+  /** the titles guests see; offline or on failure there are none and the paths show */
+  private readonly checkedPages = resource({
+    // a string, sorted: a new order asks nothing again
+    params: () => [...this.guestPageUrls()].sort().join('\n') || undefined,
+    loader: async ({ params }) => (await this.checkPages()?.(params.split('\n')).catch(() => [])) ?? [],
+  });
+  protected readonly pageLabels = computed(() => guestPageLabels(this.checkedPages.value() ?? [], this.i18n().edit_pages_hidden()));
+
   protected coverName(n: number): string {
     return fill(this.i18n().edit_cover_n(), { n });
   }
 
-  protected onFieldChange(fieldName: keyof JournalFormModel, fieldValue: string): void {
+  protected onPagesChange(emitted: string[]): void {
+    const current = this.guestPageUrls();
+    const { paths, problem } = editGuestPages(current, emitted, this.appOrigins());
+    this.pageProblem.set(problem);
+    if (paths.join('\n') !== current.join('\n')) this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, guestPageUrls: paths }));
+  }
+
+  protected onFieldChange(fieldName: keyof JournalFormModel, fieldValue: string | boolean): void {
     this.dirty.emit(true);
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
   }
