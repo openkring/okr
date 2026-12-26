@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Firestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions/v2';
 
 import { JournalGuestVisit, JournalVisitPlace } from '@okr/shared-models';
 
@@ -38,12 +39,23 @@ describe('resolvePlaces', () => {
     expect(records[0].ref.update).not.toHaveBeenCalled();
   });
 
-  it('answers with all places when a write fails', async () => {
+  it('stores an unknown place, so the address is not looked up again', async () => {
+    const unknown = { city: '', country: '' };
+    const records = [record('203.0.113.7'), record('203.0.113.7')];
+    await resolvePlaces(records, async () => unknown);
+    for (const r of records) expect(r.ref.update).toHaveBeenCalledExactlyOnceWith({ place: unknown });
+  });
+
+  it('answers with all places when a write fails, and warns without the address', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const failing = vi.fn(async () => { throw Object.assign(new Error('no entity 203.0.113.7'), { code: 5 }); });
     const records = [record('203.0.113.7', undefined, failing), record('203.0.113.7')];
     const visits = await resolvePlaces(records, async () => BERN);
     expect(visits.map((v) => v.place)).toEqual([BERN, BERN]);
     expect(records[1].ref.update).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('203.0.113.7');
+    warn.mockRestore();
   });
 });
 

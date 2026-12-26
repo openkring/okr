@@ -4,7 +4,7 @@ import { Firestore, getFirestore } from 'firebase-admin/firestore';
 
 import {
   AvatarInfo, JournalCollection, JournalCommentCollection, JournalFootprintCollection, JournalGuestLinksDoc, JournalGuestStats,
-  JournalGuestStatsCollection, JournalGuestVisit, JournalGuestVisitCollection, JournalPrivateCollection, JournalReactionCollection,
+  JournalGuestStatsCollection, JournalGuestVisit, JournalGuestVisitCollection, JournalReactionCollection,
   JournalVisitPlace, PersonCollection,
 } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
