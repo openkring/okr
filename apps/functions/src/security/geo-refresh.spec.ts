@@ -5,18 +5,20 @@ const h = vi.hoisted(() => ({
   openBuffer: vi.fn(),
   getMetadata: vi.fn(),
   save: vi.fn(),
+  file: vi.fn(),
   fetch: vi.fn(),
 }));
 
 vi.mock('@maxmind/geoip2-node', () => ({ Reader: { openBuffer: h.openBuffer } }));
 // the GeoLite2 files live in the private bucket only (EULA: no redistribution; the default bucket is public via imgix)
 vi.mock('firebase-admin/storage', () => ({ getStorage: () => { throw new Error('default bucket must not be used'); } }));
-vi.mock('../_storage/private-bucket', () => ({ privateBucket: () => ({ file: () => ({ getMetadata: h.getMetadata, save: h.save }) }) }));
+vi.mock('../_storage/private-bucket', () => ({ privateBucket: () => ({ file: (path: string) => { h.file(path); return { getMetadata: h.getMetadata, save: h.save }; } }) }));
 vi.mock('firebase-functions/params', () => ({
   defineSecret: (name: string) => ({ name, value: () => `${name}-value` }),
 }));
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
+import { GEO_CITY_PATH } from './geo-city';
 import { extractMmdb, refreshGeoDatabases } from './geo-refresh';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,6 +48,12 @@ describe('extractMmdb', () => {
     ]));
     expect(extractMmdb(archive)?.toString()).toBe('DATA-1234');
   });
+  it('returns a view of the unpacked archive, not a copy', () => {
+    const archive = gzipSync(Buffer.concat([tar('d/a.mmdb', Buffer.from('DATA')), Buffer.alloc(1024)]));
+    const mmdb = extractMmdb(archive);
+    expect(mmdb?.byteOffset).toBe(512); // right behind the header
+    expect(mmdb?.toString()).toBe('DATA');
+  });
   it('skips a pax header entry before the real mmdb', () => {
     const pax = tar('PaxHeaders.1/GeoLite2-Country.mmdb', Buffer.from('PAX'));
     pax.write('x', 156, 'ascii'); // typeflag x = extended header
@@ -70,11 +78,13 @@ describe('refreshGeoDatabases', () => {
     const archive = gzipSync(Buffer.concat([tar('x/GeoLite2.mmdb', Buffer.from('DB')), Buffer.alloc(1024)]));
     h.fetch.mockResolvedValue({ ok: true, status: 200, arrayBuffer: async () => archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength) });
     await refreshGeoDatabases();
-    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.fetch).toHaveBeenCalledTimes(3);
+    expect(String(h.fetch.mock.calls[2][0])).toContain('GeoLite2-City/download?suffix=tar.gz');
+    expect(h.file).toHaveBeenCalledWith(GEO_CITY_PATH);
     const [url, init] = h.fetch.mock.calls[0];
     expect(String(url)).toContain('GeoLite2-Country/download?suffix=tar.gz');
     expect(init.headers.Authorization).toBe('Basic ' + Buffer.from('MAXMIND_ACCOUNT_ID-value:MAXMIND_LICENSE_KEY-value').toString('base64'));
-    expect(h.save).toHaveBeenCalledTimes(2);
+    expect(h.save).toHaveBeenCalledTimes(3);
     expect(h.save.mock.calls[0][0].toString()).toBe('DB');
   });
 
@@ -91,6 +101,6 @@ describe('refreshGeoDatabases', () => {
     h.getMetadata.mockRejectedValue(Object.assign(new Error('not found'), { code: 404 }));
     h.fetch.mockResolvedValue({ ok: false, status: 401 });
     await expect(refreshGeoDatabases()).rejects.toThrow();
-    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(h.fetch).toHaveBeenCalledTimes(3);
   });
 });

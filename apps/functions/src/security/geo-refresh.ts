@@ -1,4 +1,4 @@
-// Nightly job (spec 1.228): keeps the MaxMind GeoLite2 Country and ASN databases in the PRIVATE bucket
+// Nightly job (spec 1.228): keeps the MaxMind GeoLite2 Country, ASN and City databases in the PRIVATE bucket
 // fresh (never the default bucket: imgix serves it publicly, and the GeoLite2 EULA forbids
 // redistribution). It acts only when a file is older than 30 days (MaxMind publishes twice a week; the
 // licence asks for regular refreshes, not daily downloads).
@@ -8,6 +8,7 @@ import { Reader } from '@maxmind/geoip2-node';
 import { gunzipSync } from 'zlib';
 import { privateBucket } from '../_storage/private-bucket';
 import { GEO_ASN_PATH, GEO_COUNTRY_PATH } from './geo';
+import { GEO_CITY_PATH } from './geo-city';
 
 export const maxmindAccountId = defineSecret('MAXMIND_ACCOUNT_ID');
 export const maxmindLicenseKey = defineSecret('MAXMIND_LICENSE_KEY');
@@ -18,9 +19,13 @@ const DOWNLOAD_TIMEOUT_MS = 60_000;
 const DATABASES = [
   { edition: 'GeoLite2-Country', path: GEO_COUNTRY_PATH },
   { edition: 'GeoLite2-ASN', path: GEO_ASN_PATH },
+  { edition: 'GeoLite2-City', path: GEO_CITY_PATH },
 ];
 
-/** the first `.mmdb` entry of a gzipped ustar archive (512-byte headers: name 0..100, size octal 124..136) */
+/**
+ * The first `.mmdb` entry of a gzipped ustar archive (512-byte headers: name 0..100, size octal 124..136),
+ * as a view of the unpacked archive: a copy of the City database would cost about 60 MB more.
+ */
 export function extractMmdb(gz: Buffer): Buffer | undefined {
   const tar = gunzipSync(gz);
   let offset = 0;
@@ -31,7 +36,7 @@ export function extractMmdb(gz: Buffer): Buffer | undefined {
     const size = parseInt(header.toString('ascii', 124, 136).replace(/\0.*$/s, '').trim(), 8) || 0;
     const start = offset + 512;
     const typeflag = header[156]; // only regular files: a pax header entry may carry the same name
-    if ((typeflag === 0x30 || typeflag === 0) && name.endsWith('.mmdb')) return Buffer.from(tar.subarray(start, start + size));
+    if ((typeflag === 0x30 || typeflag === 0) && name.endsWith('.mmdb')) return tar.subarray(start, start + size);
     offset = start + Math.ceil(size / 512) * 512;
   }
   return undefined;
