@@ -12,8 +12,11 @@ import { Component, input, output } from '@angular/core';
       display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; padding: 12px 14px;
       background: var(--site-surface); color: var(--site-ink); border: 1px solid var(--site-line); border-radius: var(--site-radius);
       box-shadow: 0 4px 16px rgba(0, 0, 0, .3); font-family: var(--site-font); font-size: .9rem; line-height: 1.4; }
-    /* above the map's caption and expand button, which end 50px above the edge */
-    :host(.over-map) { bottom: calc(58px + var(--ion-safe-area-bottom, 0px)); }
+    /*
+     * above the map's controls: the expand button ends 50px above the map's lower edge, the caption about 44px, and in the
+     * full layout the padding of the hidden list keeps the map 40px above the page's edge (caption then about 84px)
+     */
+    :host(.over-map) { bottom: calc(96px + var(--ion-safe-area-bottom, 0px)); }
     p { flex: 1 1 260px; margin: 0; }
     button { min-height: 40px; padding: 6px 16px; border: 0; border-radius: 999px; background: var(--site-accent); color: #fff;
       font: inherit; font-weight: 500; cursor: pointer; }

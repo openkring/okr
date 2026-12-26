@@ -2,7 +2,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 
 import { AvatarInfo, JournalChange, PlannedStop, PrivacyUsage, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
 import {
-  asGuestBrowser, asGuestOs, COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, GuestBrowser, GuestOs, isEmoji, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
+  asGuestBrowser, asGuestOs, COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, GuestBrowser, GuestOs, isEmoji, isGuestBrowserId, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
   reactionKey, ReactionSummary, reactionWrite, ReactionWrite, routePoints, sectionClipKeys, sectionImageKeys, sectionTrackKey, simplifyTrack,
   summarizeReactions, TRACK_MAX_POINTS, TRACK_TOLERANCE_M, TrackCopy, trackCopyFrom, TrackCopyPhoto, viewOf,
 } from '@okr/travel-journal-util';
@@ -55,7 +55,6 @@ export function isOneEmoji(value: unknown): value is string {
     && [...graphemes.segment(value)].length === 1 && isEmoji(value);
 }
 const CODE = /^[a-f0-9]{32}$/;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export class GuestRequestError extends Error {}
 
@@ -100,7 +99,7 @@ export function parseGuestRequest(data: unknown): GuestRequest {
   }
   if (action === 'visit' || action === 'open') {
     const deviceId = d['deviceId'];
-    if (typeof deviceId !== 'string' || !UUID.test(deviceId)) throw new GuestRequestError('invalid device');
+    if (!isGuestBrowserId(deviceId)) throw new GuestRequestError('invalid device');
     req.device = { deviceId, os: asGuestOs(d['os']), browser: asGuestBrowser(d['browser']) };
   }
   return req;

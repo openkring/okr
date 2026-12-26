@@ -328,7 +328,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         }
       }
       <ng-template #footprintList>
-          <div class="wrap" [style.padding-bottom.px]="noticeRoom()">
+          <div class="wrap">
             @if (stats(); as stats) {
               <div class="stats">
                 <div class="stat"><b>{{ stats.days }}</b><span>{{ i18n.stats_days() }}</span></div>
@@ -380,7 +380,8 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
               <p class="center">{{ i18n.guest_empty() }}</p>
             }
             @if (nextPlanned(); as next) { <p class="next">{{ next }}</p> }
-            <p class="hello">{{ i18n.guest_visit_notice() }}</p>
+            <!-- the room belongs inside the scrolled list: padding of .wrap would count towards its grid row and shrink the map -->
+            <p class="hello" [style.padding-bottom.px]="noticeRoom()">{{ i18n.guest_visit_notice() }}</p>
           </div>
       </ng-template>
       @if (visits.noticeOpen() && view() && !error() && i18n.guest_visit_notice()) {
@@ -417,6 +418,8 @@ export class JournalGuestPage {
   /** Room to scroll the end of the page out from under the notice; a binding, the styles are at the build's size limit. */
   protected readonly noticeRoom = computed(() => (this.visits.noticeOpen() ? 260 : null));
   private device?: { deviceId: string; os: string; browser: string };
+  /** The notice is drawn, maybe in a tab nobody looks at yet. */
+  private noticeShown = false;
   /** The first visit is reported; footprints are reported from then on. */
   private readonly visitReported = signal(false);
 
@@ -669,20 +672,27 @@ export class JournalGuestPage {
     this.watchGoogle();
   }
 
-  /** The first visit once the journal and the text of the notice are on screen, then every opened footprint. */
+  /** The first visit once the journal and the text of the notice are on a visible screen, then every opened footprint. */
   private reportVisits(): void {
     const first = effect(() => {
       if (!this.view() || !this.i18n.guest_visit_notice()) return;
       first.destroy();
       afterNextRender(() => {
-        this.visits.visit();
-        this.visitReported.set(true);
+        this.noticeShown = true;
+        this.reportFirstVisit();
       }, { injector: this.injector });
     });
     effect(() => {
       const footprintKey = this.selectedKey();
       if (footprintKey && this.visitReported()) untracked(() => this.visits.open(footprintKey));
     });
+  }
+
+  /** Once, and only while the page is visible: in a background tab nobody has seen the notice yet. */
+  private reportFirstVisit(): void {
+    if (!this.noticeShown || this.visitReported() || document.visibilityState !== 'visible') return;
+    this.visits.visit();
+    this.visitReported.set(true);
   }
 
   // async, so that a browser without `crypto.randomUUID` ends in a dropped report and not in an error of the page
@@ -700,6 +710,7 @@ export class JournalGuestPage {
     const visible = (): void => {
       if (document.visibilityState !== 'visible') return;
       this.googleSessions.refresh(true);
+      this.reportFirstVisit();
       this.visits.visible();
     };
     window.addEventListener('online', online);
