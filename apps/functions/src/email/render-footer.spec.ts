@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../auth/email-templates', () => ({ getAppEmailConfig: vi.fn() }));
@@ -29,7 +30,7 @@ const VERSION = {
 };
 const config = (contactEmail: string) => ({ appName: 'Seeclub', appDomain: 'app.example.org', contactEmail }) as never;
 const year = new Date().getFullYear();
-const wrapped = (html: string): string => `<div style="overflow:hidden">${html}</div>`;
+const wrapped = (html: string): string => `<section style="overflow:hidden">${html}</section>`;
 // a parse error quotes the source around the fault, here the address
 const FAULT_BESIDE_ADDRESS = '<p>anna@example.org</p>{{#if a}}anna@example.org';
 
@@ -64,7 +65,7 @@ describe('renderFooter', () => {
     vi.mocked(getAppEmailConfig).mockResolvedValue(config(''));
     const footer = await renderFooter('scs', 'f_scs', readerOf({ f_scs: { doc: doc('scs'), version: VERSION } }));
     expect(footer?.text).toBe(`Seeclub https://app.example.org ${year}`);
-    expect(footer?.html).toContain(`${year}</p></div>`);
+    expect(footer?.html).toContain(`${year}</p></section>`);
   });
 
   const unusable: [string, Entry][] = [
@@ -109,6 +110,26 @@ describe('renderFooter', () => {
     vi.mocked(reportToSentry).mockRejectedValue(new Error('down'));
     expect(await renderFooter('scs', 'f_scs', readerOf({ f_scs: { doc: doc('scs'), version: VERSION } }))).toBeUndefined();
     expect(logger.error).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the clipping wrapper', () => {
+  const OUT = '<a href="https://e.x">OUT</a>';
+  // Each is well-formed for the sanitiser, and each closes a wrapping <div> in a browser (foster parenting).
+  it.each([
+    `<table><div><table><tr><td>a</td></tr></table></div></table>${OUT}`,
+    `<table><div><table></table></div></table>${OUT}`,
+    `<table><tr><div><table></table></div></tr></table>${OUT}`,
+  ])('keeps everything inside itself in a parsed page: %s', async (html) => {
+    const read = readerOf({ f_scs: { doc: doc('scs'), version: { status: 'published', html, text: '' } } });
+    const host = new JSDOM('<!DOCTYPE html>').window.document.createElement('div');
+    host.innerHTML = `${(await renderFooter('scs', 'f_scs', read))?.html}<span id="after">t</span>`;
+    const wrapper = host.firstElementChild;
+    const link = host.querySelector('a[href="https://e.x"]');
+    expect(wrapper?.tagName).toBe('SECTION');
+    expect(link).not.toBeNull();
+    expect(wrapper?.contains(link)).toBe(true);
+    expect(host.querySelector('#after')?.parentElement).toBe(host);
   });
 });
 

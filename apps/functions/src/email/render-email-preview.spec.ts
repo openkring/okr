@@ -8,15 +8,23 @@ const state = vi.hoisted(() => ({
   groups: {} as Record<string, Record<string, unknown>>,
   pageAsked: [] as unknown[][],
   templates: {} as Record<string, unknown>,
+  configDown: false,
+  versionReadDown: false,
 }));
 
 vi.mock('./template-reader', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./template-reader')>();
-  return { ...actual, firestoreTemplateReader: async (okey: string) => state.templates[okey] ?? {} };
+  return { ...actual, firestoreTemplateReader: async (okey: string) => {
+    if (state.versionReadDown) throw new Error('firestore down');
+    return state.templates[okey] ?? {};
+  } };
 });
 vi.mock('../auth/email-templates', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../auth/email-templates')>();
-  return { ...actual, getAppEmailConfig: async () => ({ appName: 'Seeclub', appDomain: 'app.example.org', contactEmail: 'info@example.org' }) };
+  return { ...actual, getAppEmailConfig: async () => {
+    if (state.configDown) throw new Error('config down');
+    return { appName: 'Seeclub', appDomain: 'app.example.org', contactEmail: 'info@example.org' };
+  } };
 });
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => {
@@ -123,10 +131,34 @@ describe('renderEmailPreview of a footer', () => {
   beforeEach(() => {
     state.user = { tenants: ['scs'] };
     state.templates = { f_scs: footer('scs'), f_p13: footer('p13') };
+    state.configDown = false;
+  });
+  const draft = (html: string) => ({ ...footer('scs'), version: { html, text: '', status: 'draft' } });
+  const previewOf = () => renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }));
+
+  it.each([
+    ['a parse error', '<p>anna@example.org</p>\n\n{{#if a}}anna@example.org', 'Parse error on line 3'],
+    ['a lexical error', '{{anna@example.org', expect.stringMatching(/^(Parse|Lexical) error on line 1$/)],
+    ['a fault without a line', '{{> anna}}', 'Die Fusszeile enthält einen Fehler.'],
+  ])('answers %s with failed-precondition and no source', async (_name, html, message) => {
+    state.templates['f_scs'] = draft(html);
+    await expect(previewOf()).rejects.toMatchObject({ code: 'failed-precondition', message });
+  });
+
+  it('answers anything that is not the footer\'s fault with internal', async () => {
+    state.configDown = true;
+    await expect(previewOf()).rejects.toMatchObject({ code: 'internal', message: 'Die Vorschau konnte nicht aufgebaut werden.' });
+  });
+
+  it('keeps the generic failed-precondition for a faulty email text', async () => {
+    state.templates['t_scs'] = { doc: { kind: 'emailText', tenants: ['scs'], currentVersion: 0 }, version: { html: '{{#if a}}', text: '', subject: '', status: 'draft' } };
+    state.templates['email-layout_scs'] = { doc: { kind: 'emailLayout', tenants: ['scs'], currentVersion: 1 }, version: { html: '{{{content}}}', text: '{{{content}}}', status: 'published' } };
+    await expect(renderEmailPreview.run(req({ appId: 'scs', templateKey: 't_scs', version: 1 }))).rejects
+      .toMatchObject({ code: 'failed-precondition', message: 'Die Vorschau konnte nicht aufgebaut werden.' });
   });
 
   it('shows a draft footer alone, without a subject', async () => {
-    expect(await renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }))).toEqual({ subject: '', html: '<div style="overflow:hidden"><p>Seeclub</p></div>', text: 'Seeclub' });
+    expect(await renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }))).toEqual({ subject: '', html: '<section style="overflow:hidden"><p>Seeclub</p></section>', text: 'Seeclub' });
   });
 
   it('logs no source of a faulty draft', async () => {

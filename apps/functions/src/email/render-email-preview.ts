@@ -17,7 +17,7 @@ import { mailPageContent, parsePageKey } from './mailing';
 import { composeBody, EmailTemplateError, firestoreTemplateReader, RenderedEmail, renderEmail } from './render-email';
 import { answerBlockHtml, AnswerEventLine } from './personal-mail.logic';
 import { asLayoutChoice, StoredTemplate } from './render-email.logic';
-import { renderFooterVersion } from './render-footer';
+import { FooterFaultError, RenderedFooter, renderFooterVersion } from './render-footer';
 
 import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
@@ -74,6 +74,8 @@ export function mayPreviewTemplate(doc: Pick<StoredTemplate, 'tenants'> | undefi
 /** Template problems carry a safe message; anything else is not shown to the caller. */
 function previewError(error: unknown): HttpsError {
   if (error instanceof HttpsError) return error;
+  // `failed-precondition` tells the editor that the footer is at fault; the line is all of the fault it may carry.
+  if (error instanceof FooterFaultError) return new HttpsError('failed-precondition', error.line ?? 'Die Fusszeile enthält einen Fehler.');
   if (error instanceof EmailTemplateError) return new HttpsError('failed-precondition', error.message);
   return new HttpsError('failed-precondition', 'Die Vorschau konnte nicht aufgebaut werden.');
 }
@@ -108,6 +110,17 @@ async function previewPage(data: RenderPreviewRequest, tenantId: string, pageKey
   });
 }
 
+/** A footer draft. A failure that is not the template's is `internal`, so the editor does not blame the footer. */
+async function previewFooter(tenantId: string, okey: string, version: number): Promise<RenderedFooter> {
+  try {
+    return await renderFooterVersion(tenantId, okey, version);
+  } catch (error) {
+    if (error instanceof FooterFaultError) throw error;
+    logger.error(`${CF_NAME}: the footer preview failed (tenant ${tenantId})`, { error: error instanceof Error ? error.message : String(error) });
+    throw new HttpsError('internal', 'Die Vorschau konnte nicht aufgebaut werden.');
+  }
+}
+
 async function previewTemplate(request: CallableRequest<RenderPreviewRequest>, tenantId: string): Promise<RenderedEmail> {
   await checkRoles(request as never, CF_NAME, ['privileged', 'contentAdmin']);
   const { templateKey, version } = request.data;
@@ -122,7 +135,7 @@ async function previewTemplate(request: CallableRequest<RenderPreviewRequest>, t
   }
   if (!doc || !stored) throw new HttpsError('not-found', 'The version does not exist.');
   // A footer is shown alone: it has no subject and no layout around it.
-  if (doc.kind === 'footer') return { subject: '', ...(await renderFooterVersion(tenantId, templateKey, version)) };
+  if (doc.kind === 'footer') return { subject: '', ...(await previewFooter(tenantId, templateKey, version)) };
   const previewVersion = { okey: templateKey, version };
   if (doc.kind === 'emailLayout') {
     return renderEmail({ tenantId, layout: 'standard', body: SAMPLE_BODY, includeContact: true, previewVersion });

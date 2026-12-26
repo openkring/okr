@@ -13,21 +13,39 @@ export interface RenderedFooter {
 }
 
 /**
- * Why a footer failed, safe to log: a Handlebars fault quotes the template source around it, which can hold
- * a mail address, so only the line of a parse error is kept of any message.
+ * A fault in the footer template itself (it does not parse or does not run). A Handlebars message quotes the
+ * template source around the fault, which can hold a mail address, so only the line of a parse error is
+ * kept: the message of this error is safe to log and to hand out.
  */
-function faultReason(error: unknown): string {
-  const message = error instanceof Error ? error.message : '';
-  return /^(?:Parse|Lexical) error on line \d+/.exec(message)?.[0] ?? 'render-failed';
+export class FooterFaultError extends Error {
+  public readonly line: string | undefined;
+
+  constructor(error: unknown) {
+    const line = /^(?:Parse|Lexical) error on line \d+/.exec(error instanceof Error ? error.message : '')?.[0];
+    super(line ?? 'render-failed');
+    this.name = 'FooterFaultError';
+    this.line = line;
+  }
+}
+
+/** The two halves with the variables in. Every failure in here is the template's (`FooterFaultError`). */
+async function fill(footer: Resolved, variables: Record<string, string>): Promise<RenderedFooter> {
+  try {
+    return { html: (await compiled(footer, 'html'))(variables), text: (await compiled(footer, 'text'))(variables) };
+  } catch (error) {
+    throw new FooterFaultError(error);
+  }
 }
 
 async function filled(tenantId: string, footer: Resolved): Promise<RenderedFooter> {
-  const variables = sharedMailVariables(await getAppEmailConfig(tenantId), true);
-  const html = (await compiled(footer, 'html'))(variables);
-  const text = (await compiled(footer, 'text'))(variables);
-  // The clipping box is what keeps the footer to itself in page and mail: allowed styles (a huge padding
-  // or font on a link) could otherwise paint, and catch clicks, over what stands around it.
-  return { html: `<div style="overflow:hidden">${await sanitizeFooter(html)}</div>`, text };
+  const { html, text } = await fill(footer, sharedMailVariables(await getAppEmailConfig(tenantId), true));
+  // The clipping box is what keeps the footer to itself: allowed styles (a huge padding or font on a link)
+  // could otherwise paint, and catch clicks, over what stands around it. It is a <section>, not a <div>,
+  // because a footer can close a <div> it never opened: the browser re-nests misplaced table markup, and a
+  // `</div>` of the footer's then ends ours. <section> is not an allowed footer tag and must never become one.
+  // Limits: Outlook on the desktop ignores overflow, and stray table parts (`<td>`, `<col>`) end any box
+  // that stands straight inside a table cell, so in a mail this is no hard boundary.
+  return { html: `<section style="overflow:hidden">${await sanitizeFooter(html)}</section>`, text };
 }
 
 /** Never throws. No key = undefined without a log; an unusable or faulty footer = undefined, logged and sent to Sentry. */
@@ -40,7 +58,8 @@ export async function renderFooter(tenantId: string, footerKey: string | undefin
     const footer = (await readOwned(once, footerKey, tenantId, 'footer')) ?? (await readOwned(once, footerKey, SHARED_TEMPLATE_OWNER, 'footer'));
     if (footer) return await filled(tenantId, footer);
   } catch (error) {
-    reason = faultReason(error);
+    // Only a `FooterFaultError` has a message that may be logged.
+    reason = error instanceof FooterFaultError ? error.message : 'render-failed';
   }
   logger.error('Footer template failed', { tenantId, footerKey, reason });
   try {
@@ -52,15 +71,11 @@ export async function renderFooter(tenantId: string, footerKey: string | undefin
 }
 
 /**
- * One version, also a draft. Throws, so that the editor shows the fault, with a message that is safe to log
- * (`faultReason`). The caller has checked who may see it.
+ * One version, also a draft. Throws, so that the editor shows the fault: `FooterFaultError` for the
+ * template's own, anything else as it came. The caller has checked who may see it.
  */
 export async function renderFooterVersion(tenantId: string, okey: string, version: number, read: TemplateReader = firestoreTemplateReader): Promise<RenderedFooter> {
   const { doc, version: stored } = await read(okey, version);
   if (doc?.kind !== 'footer' || !stored) throw new Error('The version is not a footer template');
-  try {
-    return await filled(tenantId, resolvedFrom(okey, version, stored, doc));
-  } catch (error) {
-    throw new Error(faultReason(error));
-  }
+  return filled(tenantId, resolvedFrom(okey, version, stored, doc));
 }

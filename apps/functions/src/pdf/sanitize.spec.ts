@@ -160,6 +160,11 @@ describe('sanitizeFooter', () => {
     expect(out).toBe('<p>x</p>');
   });
 
+  // the footer renderer wraps the result in a <section>, which a footer must not be able to close
+  it('removes <section> and </section>', async () => {
+    expect(await sanitizeFooter('</section><section style="color:red"><p>x</p></section></section>')).toBe('<p>x</p>');
+  });
+
   it.each(['http://a.ch/x.png', 'data:image/png;base64,AAAA', '//a.ch/x.png', '/x.png', 'x.png', '\\\\a.ch\\x.png', 'https:x.png'])('removes the image source %s', async (src) => {
     expect(await sanitizeFooter(`<img src="${src}">`)).not.toContain('src=');
   });
