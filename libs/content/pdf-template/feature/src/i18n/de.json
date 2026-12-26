@@ -347,6 +347,7 @@
     "mail_wide": "Breit auf dem Desktop (700 statt 500 Pixel; auf dem Handy bleibt die E-Mail so breit wie der Bildschirm)",
     "mail_footer": "Fusszeile",
     "mail_footer_none": "Keine",
+    "mail_footer_unavailable": "(nicht verfügbar)",
     "mail_footer_hint": "Setze {slot} an die Stelle, an der die Fusszeile stehen soll, im HTML und im Text.",
     "payee_org": "Zahlungsempfänger-Organisation (Org-ID, leer = Standard-Org)",
     "address_window": "Adressfenster im Couvert",

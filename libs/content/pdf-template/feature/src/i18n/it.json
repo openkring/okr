@@ -347,6 +347,7 @@
     "mail_wide": "Largo sul desktop (700 invece di 500 pixel; sul telefono l’e-mail resta larga quanto lo schermo)",
     "mail_footer": "Piè di pagina",
     "mail_footer_none": "Nessuno",
+    "mail_footer_unavailable": "(non disponibile)",
     "mail_footer_hint": "Metti {slot} dove deve apparire il piè di pagina, nell’HTML e nel testo.",
     "payee_org": "Organizzazione beneficiaria (ID org, vuoto = org predefinita)",
     "address_window": "Finestra dell’indirizzo della busta",

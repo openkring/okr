@@ -96,6 +96,7 @@ export const TEMPLATE_I18N_KEYS = {
   mail_wide:           PFX + 'edit.mail_wide',
   mail_footer:         PFX + 'edit.mail_footer',
   mail_footer_none:    PFX + 'edit.mail_footer_none',
+  mail_footer_unavailable: PFX + 'edit.mail_footer_unavailable',
   /** single braces: `{slot}`, filled with `fill()`; `translateAll` would drop the placeholder's double braces */
   mail_footer_hint:    PFX + 'edit.mail_footer_hint',
   payee_org:           PFX + 'edit.payee_org',

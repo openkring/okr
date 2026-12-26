@@ -1,4 +1,6 @@
+import { escapeHtml } from '@okr/calendar-course-util';
 import { TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { fill } from '@okr/shared-util-core';
 import { isUsableTemplate, randomTemplateId, templateKindOf } from './email-template.util';
 import { copyTemplate, newTemplateVersion } from './pdf-template.util';
 
@@ -57,20 +59,32 @@ export function footerOptions(templates: TemplateModel[], tenantId: string): Foo
 /**
  * The options of a footer select: the footers usable by `owner` (the tenant, or `system` for a shared
  * template, which only shared footers fit). A stored footer that is none of them stays selectable, under its
- * name or else its key, so that opening the editor never loses it.
+ * name or else its key, so that opening the editor never loses it; `unavailableLabel` marks it, '' does not.
  */
-export function footerChoices(templates: TemplateModel[], owner: string, storedKey: string | undefined): FooterOption[] {
+export function footerChoices(
+  templates: TemplateModel[], owner: string, storedKey: string | undefined, unavailableLabel: string
+): FooterOption[] {
   const options = footerOptions(templates, owner);
   if (!storedKey || options.some((o) => o.key === storedKey)) return options;
-  return [...options, { key: storedKey, name: templates.find((t) => t.okey === storedKey)?.name || storedKey }];
+  const name = templates.find((t) => t.okey === storedKey)?.name || storedKey;
+  return [...options, { key: storedKey, name: unavailableLabel ? `${name} ${unavailableLabel}` : name }];
 }
 
-/** The names of the email layouts that use a footer, sorted; archived ones are left out. */
+/** The names of the email layouts that use a footer, sorted, each once; archived ones are left out. */
 export function layoutsWithFooter(templates: TemplateModel[], footerKey: string): string[] {
-  return templates
+  const names = templates
     .filter((t) => templateKindOf(t) === 'emailLayout' && !t.isArchived && t.footerKey === footerKey)
-    .map((t) => t.name || t.okey)
-    .sort((a, b) => a.localeCompare(b, 'de'));
+    .map((t) => t.name || t.okey);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+/**
+ * The question before a footer is deleted, naming the layouts that use it (`usedBy` holds `{names}`). The
+ * alert renders its message as html, so the stored names are escaped.
+ */
+export function footerDeleteQuestion(layoutNames: string[], usedBy: string, question: string): string {
+  if (layoutNames.length === 0) return question;
+  return `${fill(usedBy, { names: layoutNames.map(escapeHtml).join(', ') })} ${question}`;
 }
 
 /** The document a copy of a template starts as. A copy of a footer is the copying tenant's own, also of a shared one. */

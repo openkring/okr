@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TemplateModel } from '@okr/shared-models';
 import { emailPublishProblem } from './email-template.util';
 import {
-  footerChoices, footerFaultLine, footerOptions, isTemplateFault, layoutsWithFooter, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
+  footerChoices, footerDeleteQuestion, footerFaultLine, footerOptions, isTemplateFault, layoutsWithFooter, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
 } from './footer-template.util';
 
 const footer = (okey: string, tenants: string[], name: string, extra: Partial<TemplateModel> = {}) =>
@@ -37,19 +37,23 @@ describe('footerChoices', () => {
 
   it('offers the usable footers when the stored one is among them or none is stored', () => {
     const usable = [{ key: 'shared', name: 'Anlass' }, { key: 'own', name: 'Zeitung' }];
-    expect(footerChoices(list, 'scs', 'own')).toEqual(usable);
-    expect(footerChoices(list, 'scs', '')).toEqual(usable);
-    expect(footerChoices(list, 'scs', undefined)).toEqual(usable);
+    expect(footerChoices(list, 'scs', 'own', 'n/a')).toEqual(usable);
+    expect(footerChoices(list, 'scs', '', 'n/a')).toEqual(usable);
+    expect(footerChoices(list, 'scs', undefined, 'n/a')).toEqual(usable);
   });
 
-  it('keeps a stored footer that can no longer be used, by its name or else its key', () => {
-    expect(footerChoices(list, 'scs', 'draft')).toContainEqual({ key: 'draft', name: 'Neu' });
-    expect(footerChoices(list, 'scs', 'gone')).toContainEqual({ key: 'gone', name: 'gone' });
-    expect(footerChoices([], 'scs', 'gone')).toEqual([{ key: 'gone', name: 'gone' }]);
+  it('marks a stored footer that can no longer be used, under its name or else its key', () => {
+    expect(footerChoices(list, 'scs', 'draft', '(n/a)')).toContainEqual({ key: 'draft', name: 'Neu (n/a)' });
+    expect(footerChoices(list, 'scs', 'gone', '(n/a)')).toContainEqual({ key: 'gone', name: 'gone (n/a)' });
+    expect(footerChoices([], 'scs', 'gone', '(n/a)')).toEqual([{ key: 'gone', name: 'gone (n/a)' }]);
+  });
+
+  it('adds no mark without a label, as while the list is still loading', () => {
+    expect(footerChoices([], 'scs', 'gone', '')).toEqual([{ key: 'gone', name: 'gone' }]);
   });
 
   it('offers only shared footers to a shared layout', () => {
-    expect(footerChoices(list, 'system', '')).toEqual([{ key: 'shared', name: 'Anlass' }]);
+    expect(footerChoices(list, 'system', '', 'n/a')).toEqual([{ key: 'shared', name: 'Anlass' }]);
   });
 });
 
@@ -62,9 +66,31 @@ describe('layoutsWithFooter', () => {
     expect(layoutsWithFooter(list, 'f')).toEqual(['Anlass', 'd', 'Zeitung']);
   });
 
+  it('names a layout once, as for a shared one and its copy', () => {
+    expect(layoutsWithFooter([layout('a', 'Anlass'), layout('a_scs', 'Anlass')], 'f')).toEqual(['Anlass']);
+  });
+
   it('leaves out archived layouts and other kinds', () => {
     const list = [layout('a', 'x', { isArchived: true }), layout('b', 'x', { kind: 'emailText' })];
     expect(layoutsWithFooter(list, 'f')).toEqual([]);
+  });
+});
+
+describe('footerDeleteQuestion', () => {
+  const usedBy = 'Used by: {names}.';
+
+  it('asks only the question when no layout uses the footer', () => {
+    expect(footerDeleteQuestion([], usedBy, 'Delete?')).toBe('Delete?');
+  });
+
+  it('names the layouts before the question', () => {
+    expect(footerDeleteQuestion(['A', 'B'], usedBy, 'Delete?')).toBe('Used by: A, B. Delete?');
+  });
+
+  it('escapes the names, since the alert renders its message as html', () => {
+    const message = footerDeleteQuestion(['<img src=x onerror=alert(1)>', '<a href="https://example.org">A & B</a>'], usedBy, 'Delete?');
+    expect(message).not.toMatch(/<img|<a /);
+    expect(message).toBe('Used by: &lt;img src=x onerror=alert(1)&gt;, &lt;a href=&quot;https://example.org&quot;&gt;A &amp; B&lt;/a&gt;. Delete?');
   });
 });
 

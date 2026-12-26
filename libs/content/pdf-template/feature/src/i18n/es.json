@@ -347,6 +347,7 @@
     "mail_wide": "Ancho en el escritorio (700 en lugar de 500 píxeles; en el móvil el correo sigue tan ancho como la pantalla)",
     "mail_footer": "Pie de página",
     "mail_footer_none": "Ninguno",
+    "mail_footer_unavailable": "(no disponible)",
     "mail_footer_hint": "Pon {slot} donde deba aparecer el pie de página, en el HTML y en el texto.",
     "payee_org": "Organización beneficiaria (ID de org, vacío = org predeterminada)",
     "address_window": "Ventana de dirección del sobre",

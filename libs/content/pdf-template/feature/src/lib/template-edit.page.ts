@@ -412,7 +412,9 @@ export class TemplateEditPage implements OnDestroy {
     const tmpl = this.template();
     if (!tmpl) return [];
     const owner = tmpl.tenants?.includes(SYSTEM_TENANT) ? SYSTEM_TENANT : this.store.appStore.tenantId();
-    return footerChoices(this.store.footers(), owner, tmpl.footerKey);
+    // while the list loads, nothing is known to be unavailable
+    const unavailable = this.store.footersLoading() ? '' : this.store.i18n.mail_footer_unavailable();
+    return footerChoices(this.store.footers(), owner, tmpl.footerKey, unavailable);
   });
   protected readonly footerHint = computed(() => fill(this.store.i18n.mail_footer_hint(), { slot: '{{{footer}}}' }));
   // a layout and a footer render the shared variables (and the content) only, so sample data would reach nothing

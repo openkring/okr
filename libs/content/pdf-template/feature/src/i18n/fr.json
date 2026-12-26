@@ -347,6 +347,7 @@
     "mail_wide": "Large sur ordinateur (700 au lieu de 500 pixels ; sur un téléphone, l’e-mail garde la largeur de l’écran)",
     "mail_footer": "Pied de page",
     "mail_footer_none": "Aucun",
+    "mail_footer_unavailable": "(non disponible)",
     "mail_footer_hint": "Place {slot} là où le pied de page doit apparaître, dans le HTML et dans le texte.",
     "payee_org": "Organisation bénéficiaire (ID org, vide = org par défaut)",
     "address_window": "Fenêtre d’adresse de l’enveloppe",

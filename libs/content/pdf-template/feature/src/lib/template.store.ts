@@ -13,13 +13,13 @@ import {
 } from '@okr/content-pdf-template-data-access';
 import { EmailComposerModal } from '@okr/content-pdf-template-ui';
 import {
-  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerFaultLine, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
+  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerDeleteQuestion, footerFaultLine, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
   newTemplateVersion, TEMPLATE_I18N_KEYS, TemplateI18n, templateKindOf,
 } from '@okr/content-pdf-template-util';
 export type { TemplateI18n };
 
 import { confirm } from '@okr/shared-util-angular';
-import { fill, nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
 
 /** Which kind of template the list shows: PDF documents, email layouts and texts, or footers. */
 export type TemplateListKind = 'pdf' | 'email' | 'footer';
@@ -89,6 +89,7 @@ export const TemplateStore = signalStore(
     templates:  computed(() => (store.allTemplatesResource.value() ?? []) as TemplateModel[]),
     currentUser: computed(() => store.appStore.currentUser()),
     footers: computed(() => (store.footersResource.value() ?? []) as TemplateModel[]),
+    footersLoading: computed(() => store.footersResource.isLoading()),
     /**
      * The email templates of this tenant. A shared doc is left out when the tenant's copy of it
      * is in the list, so a tenant sees its own copy only. An archived copy is not in the list,
@@ -205,10 +206,8 @@ export const TemplateStore = signalStore(
       // a footer can be in use elsewhere, so deleting it is confirmed first
       if (templateKindOf(template) === 'footer') {
         const layouts = layoutsWithFooter(await firstValueFrom(store.templateService.listEmailTemplates()), template.okey);
-        const used = layouts.length ? fill(store.i18n.delete_confirm_footer_layouts(), { names: layouts.join(', ') }) + ' ' : '';
-        if (!await confirm(
-          store.alertController, used + store.i18n.delete_confirm_footer(), store.i18n.ok(), store.i18n.cancel(), true
-        )) return;
+        const question = footerDeleteQuestion(layouts, store.i18n.delete_confirm_footer_layouts(), store.i18n.delete_confirm_footer());
+        if (!await confirm(store.alertController, question, store.i18n.ok(), store.i18n.cancel(), true)) return;
       }
       await store.templateService.delete(template, store.currentUser());
     },
