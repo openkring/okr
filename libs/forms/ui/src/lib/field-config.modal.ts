@@ -29,6 +29,8 @@ import { FieldConfigForm } from './field-config.form';
         [candidates]="candidates()"
         [mapping]="mapping()"
         [derivedKeys]="derivedKeys()"
+        [reservedKeys]="reservedKeys()"
+        [simple]="simple()"
         [readOnly]="false"
         [showForm]="showForm()"
         (dirty)="formDirty.set($event)"
@@ -51,6 +53,10 @@ export class FieldConfigModal {
   public readonly mapping = input<FormMapping | undefined>();
   /** keys of the form's derived values — what a course field may take its audience from */
   public readonly derivedKeys = input<string[]>([]);
+  /** names the field may not use as its key */
+  public readonly reservedKeys = input<readonly string[]>([]);
+  /** offers only the basic settings (label, key, category list, help text, required, width, condition); the others keep their values */
+  public readonly simple = input(false);
 
   // signals
   protected formDirty = signal(false);

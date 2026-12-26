@@ -36,6 +36,7 @@
     "apply": "Apply",
     "key_helper": "The answer is stored under this name, in camelCase: start lower-case, capitalise each further word (e.g. firstName).",
     "key_invalid": "Write the field name in camelCase: letters and digits only, starting lower-case (e.g. firstName).",
+    "key_reserved": "This name is reserved for a standard value. Choose another one.",
     "category": "Category *",
     "category_helper": "The person filling in the form picks one entry from this list.",
     "is_indented": "Indented",

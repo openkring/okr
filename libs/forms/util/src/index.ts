@@ -10,4 +10,5 @@ export * from './lib/form-definition.validations';
 export * from './lib/form-rules.util';
 export * from './lib/form-rules.validations';
 export * from './lib/form-prefill-link.util';
+export * from './lib/form-initial.util';
 export * from './lib/choice-price.util';

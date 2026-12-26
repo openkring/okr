@@ -37,6 +37,25 @@ export function defaultFromText(valueType: PropertyType, text: string, current: 
 }
 
 /**
+ * The settings the simple field editor leaves out (template fields, spec 1.246): it offers label, key, help text, required,
+ * width, the condition and, for a category field, its list, without which the field could not be saved.
+ */
+const HIDDEN_IN_SIMPLE: ReadonlySet<string> = new Set([
+  'placeholder', 'display', 'showPrice', 'allowOther', 'filter', 'allowCustom', 'autoGrow', 'isIndented', 'isSmall',
+  'audienceFrom', 'valueType', 'defaultValue', 'fromLink', 'lockWhenPrefilled', 'asProperty',
+]);
+
+/** The settings that have an error now or had one before: they stay in view, so none vanishes while it is being corrected. */
+export function failedSettings(errors: Record<string, unknown>, before: ReadonlySet<string>): ReadonlySet<string> {
+  return new Set([...before, ...Object.keys(errors)]);
+}
+
+/** Whether the field editor shows a setting. One that blocks saving (`failed`) is shown in the simple editor too. */
+export function isSettingShown(setting: string, simple: boolean, failed: ReadonlySet<string>): boolean {
+  return !simple || !HIDDEN_IN_SIMPLE.has(setting) || failed.has(setting);
+}
+
+/**
  * Validates one form-builder field as configured in the field-config modal.
  * Display elements (label, divider) carry no key; a divider carries no label either.
  * A «Nur anzeigen, wenn …» rule, when set, is validated under `visibleIf.conditions.<i>.…`.
@@ -46,8 +65,9 @@ export function defaultFromText(valueType: PropertyType, text: string, current: 
  * (`gender`); `formDefinitionValidations` checks the same against the whole form. `categories` (optional) are the
  * category lists the builder has loaded: «Andere …» is refused on a category field whose list has an item `other`.
  * A category field on a typed choice key of the mapping must use the template's own list (`typed_list_mismatch`).
+ * `reservedKeys` (optional) are names the field may not use as its key, compared exactly (the standard values of a template).
  */
-export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: string, categories?: CategoryListModel[]) => {
+export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: string, categories?: CategoryListModel[], reservedKeys: readonly string[] = []) => {
   omitWhen(model.type === 'divider', () => {
     stringValidations('label', model.label, fieldLabelLength(model), 0, true);
   });
@@ -57,6 +77,9 @@ export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: st
     omitWhen(!model.key, () => {
       test('key', '@forms/feature.field.key_invalid', () => {
         enforce(model.key).matches(FIELD_KEY_PATTERN);
+      });
+      test('key', '@forms/feature.field.key_reserved', () => {
+        enforce(reservedKeys.includes(model.key)).isFalsy();
       });
     });
     // an unsichtbares Feld shows neither (the builder hides both), so a pasted value cannot block saving unseen

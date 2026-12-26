@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Field } from '@okr/shared-models';
-import { categoryNamesOf, findDuplicateKeys, isDisplayField, misplacedSsnFields } from './field-kind';
+import { categoryNamesOf, findDuplicateKeys, isAllowedType, isDisplayField, misplacedSsnFields } from './field-kind';
 import { getFormMapping } from './form-mappings';
 
 const f = (type: string, extra: object = {}) => ({ id: type, key: type, label: type, required: false, width: 'full', order: 0, type, ...extra }) as Field;
@@ -58,5 +58,14 @@ describe('misplacedSsnFields', () => {
   it('ignores a legacy text field keyed ssnId and a definition without fields', () => {
     expect(misplacedSsnFields([f('text', { key: 'ssnId' })], undefined)).toEqual([]);
     expect(misplacedSsnFields(undefined, undefined)).toEqual([]);
+  });
+});
+
+describe('isAllowedType', () => {
+  it('allows every type without a list, and only the listed ones with one', () => {
+    expect(isAllowedType('signature', undefined)).toBe(true);
+    expect(isAllowedType('text', ['text', 'date'])).toBe(true);
+    expect(isAllowedType('signature', ['text', 'date'])).toBe(false);
+    expect(isAllowedType('text', [])).toBe(false);
   });
 });

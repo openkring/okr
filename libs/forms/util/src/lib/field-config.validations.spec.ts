@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { CategoryListModel, Field } from '@okr/shared-models';
-import { defaultFromText, fieldConfigValidations, fieldLabelLength } from './field-config.validations';
+import { defaultFromText, failedSettings, fieldConfigValidations, fieldLabelLength, isSettingShown } from './field-config.validations';
 
 // Until the contact templates become category fields (Task 6) no template is one: inject a gender category template
 vi.mock('./form-field-templates', async (importOriginal) => {
@@ -50,6 +50,29 @@ describe('defaultFromText', () => {
 describe('fieldConfigValidations', () => {
   it('accepts a complete text field', () => {
     expect(fieldConfigValidations({ ...base, type: 'text' } as Field).isValid()).toBe(true);
+  });
+
+  describe('reserved keys', () => {
+    const MSG = '@forms/feature.field.key_reserved';
+    const field = { ...base, key: 'recipient', type: 'text' } as Field;
+
+    it('refuses a reserved key', () => {
+      expect(fieldConfigValidations(field, undefined, undefined, ['recipient']).getErrors('key')).toEqual([MSG]);
+    });
+
+    it('accepts it without the list, and any other key with it', () => {
+      expect(fieldConfigValidations(field).hasErrors('key')).toBe(false);
+      expect(fieldConfigValidations(field, undefined, undefined, []).hasErrors('key')).toBe(false);
+      expect(fieldConfigValidations({ ...field, key: 'recipientName' } as Field, undefined, undefined, ['recipient']).hasErrors('key')).toBe(false);
+    });
+
+    it('compares case-sensitively', () => {
+      expect(fieldConfigValidations({ ...field, key: 'zipCity' } as Field, undefined, undefined, ['zipcity']).hasErrors('key')).toBe(false);
+    });
+
+    it('leaves a display element alone: its key is never used', () => {
+      expect(fieldConfigValidations({ ...field, type: 'label' } as Field, undefined, undefined, ['recipient']).isValid()).toBe(true);
+    });
   });
 
   it('requires label and key on an input field', () => {
@@ -225,5 +248,45 @@ describe('fieldConfigValidations', () => {
     it('refuses «Andere …» on a course field', () => {
       expect(fieldConfigValidations({ ...course, allowOther: true } as unknown as Field).hasErrors('allowOther')).toBe(true);
     });
+  });
+});
+
+describe('isSettingShown', () => {
+  const none: ReadonlySet<string> = new Set();
+  const SHOWN = ['label', 'key', 'helpText', 'required', 'width', 'visibleIf', 'categoryName'];
+  const HIDDEN = [
+    'placeholder', 'display', 'showPrice', 'allowOther', 'filter', 'allowCustom', 'autoGrow', 'isIndented', 'isSmall',
+    'audienceFrom', 'valueType', 'defaultValue', 'fromLink', 'lockWhenPrefilled', 'asProperty',
+  ];
+
+  it('shows everything in the full editor', () => {
+    for (const setting of [...SHOWN, ...HIDDEN]) expect(isSettingShown(setting, false, none)).toBe(true);
+  });
+
+  it('shows only the basic settings in the simple editor', () => {
+    for (const setting of SHOWN) expect(isSettingShown(setting, true, none)).toBe(true);
+    for (const setting of HIDDEN) expect(isSettingShown(setting, true, none)).toBe(false);
+  });
+
+  it('shows every hidden setting that blocks saving', () => {
+    const blocked: [Record<string, unknown>, string][] = [
+      [{ type: 'category', categoryName: 'gender', key: 'ssnId', allowOther: true }, 'allowOther'],
+      [{ type: 'text', allowOther: true }, 'allowOther'],
+      [{ type: 'text', placeholder: 7 }, 'placeholder'],
+      [{ type: 'org', filter: 7 }, 'filter'],
+      [{ type: 'course' }, 'audienceFrom'],
+      [{ type: 'implicit' }, 'valueType'],
+      [{ type: 'implicit', valueType: 'number', defaultValue: 'abc' }, 'defaultValue'],
+    ];
+    for (const [extra, setting] of blocked) {
+      const failed = failedSettings(fieldConfigValidations({ ...base, ...extra } as unknown as Field).getErrors(), none);
+      expect([...failed]).toContain(setting);
+      expect(isSettingShown(setting, true, failed)).toBe(true);
+    }
+  });
+
+  it('keeps a setting in view once its error is fixed', () => {
+    const failed = failedSettings({ placeholder: ['tooLong'] }, none);
+    expect(isSettingShown('placeholder', true, failedSettings({}, failed))).toBe(true);
   });
 });

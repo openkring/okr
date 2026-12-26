@@ -9,6 +9,11 @@ export const FIELD_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
 /** Element types that only display content — they hold no value and are never submitted. */
 export const DISPLAY_FIELD_TYPES: readonly FieldType[] = ['label', 'paragraph', 'divider'];
 
+/** Whether a field type is offered; without a list every type is. */
+export function isAllowedType(type: FieldType, allowedTypes: readonly FieldType[] | undefined): boolean {
+  return allowedTypes === undefined || allowedTypes.includes(type);
+}
+
 /** True for display-only elements (label, paragraph, divider). */
 export function isDisplayField(type: FieldType): boolean {
   return DISPLAY_FIELD_TYPES.includes(type);

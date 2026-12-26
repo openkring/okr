@@ -2,7 +2,8 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import { IonSearchbar } from '@ionic/angular';
 
-import { FormI18n, PROPERTY_FIELD_TEMPLATES } from '@okr/forms-util';
+import { FieldType } from '@okr/shared-models';
+import { FormI18n, isAllowedType, PROPERTY_FIELD_TEMPLATES } from '@okr/forms-util';
 
 import { FieldTypeCard, FieldTypeDef, FIELD_TYPE_DEFS } from './field-type-card';
 
@@ -48,6 +49,8 @@ export class FieldTypeLibrary {
   public readonly showProperties = input(false);
   /** true on the membership mappings: only there is the «Kurswahl» card offered (1.152, A8) */
   public readonly showCourse = input(false);
+  /** the only types offered; undefined = all */
+  public readonly allowedTypes = input<readonly FieldType[] | undefined>();
   public readonly fieldAdded = output<FieldTypeDef>();
 
   // the palette never accepts drops — items only copy out of it
@@ -75,7 +78,8 @@ export class FieldTypeLibrary {
 
   private filter(defs: FieldTypeDef[]): FieldTypeDef[] {
     const term = this.searchTerm().toLowerCase();
-    if (!term) return defs;
-    return defs.filter(d => d.label.toLowerCase().includes(term) || d.description.toLowerCase().includes(term));
+    const allowed = defs.filter(d => isAllowedType(d.type, this.allowedTypes()));
+    if (!term) return allowed;
+    return allowed.filter(d => d.label.toLowerCase().includes(term) || d.description.toLowerCase().includes(term));
   }
 }

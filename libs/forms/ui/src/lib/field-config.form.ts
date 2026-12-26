@@ -12,7 +12,8 @@ import { coerceBoolean, fill, isPrefillable, isSsnField, propertyTypeOf } from '
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 
 import {
-  canAllowOther, defaultFromText, errorsUnder, fieldConfigValidations, fieldLabelLength, FormI18n, isDisplayField, isModelSelectField, isTypedChoiceKey, propertyTypeLabel,
+  canAllowOther, defaultFromText, errorsUnder, failedSettings, fieldConfigValidations, fieldLabelLength, FormI18n, isDisplayField, isModelSelectField,
+  isSettingShown, isTypedChoiceKey, propertyTypeLabel,
   templateFieldFor, typedListRequired,
 } from '@okr/forms-util';
 
@@ -30,7 +31,8 @@ const CATEGORIES_URL = '/category/all/c-category';
  * Configures one form-builder field: label/text, key, width, required, category, paragraph style, help and placeholder,
  * «Andere … erlauben» (choice fields), «Gesperrt, wenn per Link vorausgefüllt» (pre-fillable fields), the value type,
  * default and «darf per Link gesetzt werden» of an unsichtbares Feld, «Als eigene Angabe speichern» (on mappings with
- * properties) and the «Nur anzeigen, wenn …» rule. An AHV field (R1) is never pre-fillable and never a property.
+ * properties) and the «Nur anzeigen, wenn …» rule. With `simple` only the
+ * basic settings show. An AHV field (R1) is never pre-fillable and never a property.
  */
 @Component({
   selector: 'okr-field-config-form',
@@ -59,14 +61,18 @@ const CATEGORIES_URL = '/category/all/c-category';
               }
               @if (formData().type === 'paragraph') {
                 <ion-row>
-                  <ion-col size="12" size-md="6">
-                    <okr-checkbox [i18n]="isIndentedI18n()" [checked]="isIndented()" (checkedChange)="onFieldChange('isIndented', $event)"
-                      [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly()" />
-                  </ion-col>
-                  <ion-col size="12" size-md="6">
-                    <okr-checkbox [i18n]="isSmallI18n()" [checked]="isSmall()" (checkedChange)="onFieldChange('isSmall', $event)"
-                      [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly()" />
-                  </ion-col>
+                  @if (isShown('isIndented')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-checkbox [i18n]="isIndentedI18n()" [checked]="isIndented()" (checkedChange)="onFieldChange('isIndented', $event)"
+                        [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly()" />
+                    </ion-col>
+                  }
+                  @if (isShown('isSmall')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-checkbox [i18n]="isSmallI18n()" [checked]="isSmall()" (checkedChange)="onFieldChange('isSmall', $event)"
+                        [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly()" />
+                    </ion-col>
+                  }
                 </ion-row>
               }
               @if (!isDisplay()) {
@@ -86,67 +92,79 @@ const CATEGORIES_URL = '/category/all/c-category';
               @if (isImplicit()) {
                 <!-- unsichtbares Feld (spec §8.1): never shown to the filler; its value comes from the page, the link or this default -->
                 <ion-row>
-                  <ion-col size="12" size-md="6">
-                    <okr-string-select [i18n]="valueTypeI18n()" [stringList]="valueTypes" [labels]="valueTypeLabels()"
-                      [selectedString]="valueType()" (selectedStringChange)="onValueTypeChange($event)"
-                      [showHelper]="false" [readOnly]="isReadOnly()" />
-                    <okr-error-note [errors]="valueTypeErrors()" />
-                  </ion-col>
-                  <ion-col size="12" size-md="6">
-                    @if (valueType() === 'boolean') {
-                      <okr-checkbox [i18n]="defaultBooleanI18n()" [checked]="defaultValue() === true" (checkedChange)="onDefaultChange($event)"
-                        [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly()" />
-                    } @else {
-                      <!-- the cap is the one the suite enforces on a text default (LONG_NAME_LENGTH) -->
-                      <okr-text-input [i18n]="defaultValueI18n()" [value]="defaultText()" (valueChange)="onDefaultChange($event)"
-                        [inputMode]="valueType() === 'number' ? 'decimal' : 'text'" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
-                    }
-                    <okr-error-note [errors]="defaultValueErrors()" />
-                  </ion-col>
+                  @if (isShown('valueType')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-string-select [i18n]="valueTypeI18n()" [stringList]="valueTypes" [labels]="valueTypeLabels()"
+                        [selectedString]="valueType()" (selectedStringChange)="onValueTypeChange($event)"
+                        [showHelper]="false" [readOnly]="isReadOnly()" />
+                      <okr-error-note [errors]="valueTypeErrors()" />
+                    </ion-col>
+                  }
+                  @if (isShown('defaultValue')) {
+                    <ion-col size="12" size-md="6">
+                      @if (valueType() === 'boolean') {
+                        <okr-checkbox [i18n]="defaultBooleanI18n()" [checked]="defaultValue() === true" (checkedChange)="onDefaultChange($event)"
+                          [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly()" />
+                      } @else {
+                        <!-- the cap is the one the suite enforces on a text default (LONG_NAME_LENGTH) -->
+                        <okr-text-input [i18n]="defaultValueI18n()" [value]="defaultText()" (valueChange)="onDefaultChange($event)"
+                          [inputMode]="valueType() === 'number' ? 'decimal' : 'text'" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
+                      }
+                      <okr-error-note [errors]="defaultValueErrors()" />
+                    </ion-col>
+                  }
                 </ion-row>
                 <ion-row>
-                  <ion-col size="12">
-                    <okr-checkbox [i18n]="fromLinkI18n()" [checked]="fromLink()" (checkedChange)="onFieldChange('fromLink', $event)"
-                      [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
-                  </ion-col>
+                  @if (isShown('fromLink')) {
+                    <ion-col size="12">
+                      <okr-checkbox [i18n]="fromLinkI18n()" [checked]="fromLink()" (checkedChange)="onFieldChange('fromLink', $event)"
+                        [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
+                    </ion-col>
+                  }
                 </ion-row>
               }
               @if (isCourse()) {
                 <!-- the course choice (1.152): which derived value holds the applicant type, i.e. who sees which courses -->
                 <ion-row>
-                  <ion-col size="12" size-md="6">
-                    <okr-string-select [i18n]="audienceFromI18n()" [stringList]="derivedKeys()"
-                      [selectedString]="audienceFrom()" (selectedStringChange)="onFieldChange('audienceFrom', $event)"
-                      [showHelper]="true" [readOnly]="isReadOnly()" />
-                    <okr-error-note [errors]="audienceFromErrors()" />
-                    @if (derivedKeys().length === 0) {
-                      <ion-item lines="none" class="hint"><ion-note>{{ i18n().field_audience_from_none() }}</ion-note></ion-item>
-                    }
-                  </ion-col>
+                  @if (isShown('audienceFrom')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-string-select [i18n]="audienceFromI18n()" [stringList]="derivedKeys()"
+                        [selectedString]="audienceFrom()" (selectedStringChange)="onFieldChange('audienceFrom', $event)"
+                        [showHelper]="true" [readOnly]="isReadOnly()" />
+                      <okr-error-note [errors]="audienceFromErrors()" />
+                      @if (derivedKeys().length === 0) {
+                        <ion-item lines="none" class="hint"><ion-note>{{ i18n().field_audience_from_none() }}</ion-note></ion-item>
+                      }
+                    </ion-col>
+                  }
                 </ion-row>
               }
               @if (isModelSelect()) {
                 <!-- a person/org/resource picker: the kind its list is limited to, and «Freie Eingabe erlauben» -->
                 <ion-row>
-                  @if (formData().type !== 'person') {
+                  @if (formData().type !== 'person' && isShown('filter')) {
                     <ion-col size="12" size-md="6">
                       <okr-text-input [i18n]="filterI18n()" [value]="filter()" (valueChange)="onFieldChange('filter', $event)"
                         [maxLength]="nameLength" [showHelper]="true" [readOnly]="isReadOnly()" />
                       <okr-error-note [errors]="filterErrors()" />
                     </ion-col>
                   }
-                  <ion-col size="12" size-md="6">
-                    <okr-checkbox [i18n]="allowCustomI18n()" [checked]="allowCustom()" (checkedChange)="onFieldChange('allowCustom', $event)"
-                      [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
-                  </ion-col>
+                  @if (isShown('allowCustom')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-checkbox [i18n]="allowCustomI18n()" [checked]="allowCustom()" (checkedChange)="onFieldChange('allowCustom', $event)"
+                        [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
+                    </ion-col>
+                  }
                 </ion-row>
               }
               @if (formData().type === 'text') {
                 <ion-row>
-                  <ion-col size="12" size-md="6">
-                    <okr-checkbox [i18n]="autoGrowI18n()" [checked]="autoGrow()" (checkedChange)="onFieldChange('autoGrow', $event)"
-                      [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
-                  </ion-col>
+                  @if (isShown('autoGrow')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-checkbox [i18n]="autoGrowI18n()" [checked]="autoGrow()" (checkedChange)="onFieldChange('autoGrow', $event)"
+                        [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
+                    </ion-col>
+                  }
                 </ion-row>
               }
               @if (formData().type === 'category') {
@@ -164,12 +182,14 @@ const CATEGORIES_URL = '/category/all/c-category';
                   </ion-col>
                 </ion-row>
                 <ion-row>
-                  <ion-col size="12" size-md="6">
-                    <okr-string-select [i18n]="displayI18n()" [stringList]="displays" [labels]="displayLabels()"
-                      [selectedString]="display()" (selectedStringChange)="onFieldChange('display', $event)"
-                      [showHelper]="false" [readOnly]="isReadOnly()" />
-                  </ion-col>
-                  @if (offersPrice()) {
+                  @if (isShown('display')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-string-select [i18n]="displayI18n()" [stringList]="displays" [labels]="displayLabels()"
+                        [selectedString]="display()" (selectedStringChange)="onFieldChange('display', $event)"
+                        [showHelper]="false" [readOnly]="isReadOnly()" />
+                    </ion-col>
+                  }
+                  @if (offersPrice() && isShown('showPrice')) {
                     <ion-col size="12" size-md="6">
                       <okr-checkbox [i18n]="showPriceI18n()" [checked]="showPrice()" (checkedChange)="onFieldChange('showPrice', $event)"
                         [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
@@ -200,16 +220,18 @@ const CATEGORIES_URL = '/category/all/c-category';
                       [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="helpTextErrors()" />
                   </ion-col>
-                  <ion-col size="12" size-md="6">
-                    <okr-text-input [i18n]="placeholderI18n()" [value]="placeholder()" (valueChange)="onFieldChange('placeholder', $event)"
-                      [maxLength]="nameLength" [readOnly]="isReadOnly()" />
-                    <okr-error-note [errors]="placeholderErrors()" />
-                  </ion-col>
+                  @if (isShown('placeholder')) {
+                    <ion-col size="12" size-md="6">
+                      <okr-text-input [i18n]="placeholderI18n()" [value]="placeholder()" (valueChange)="onFieldChange('placeholder', $event)"
+                        [maxLength]="nameLength" [readOnly]="isReadOnly()" />
+                      <okr-error-note [errors]="placeholderErrors()" />
+                    </ion-col>
+                  }
                 </ion-row>
               }
-              @if (offersOther() || offersLock()) {
+              @if (showsOther() || showsLock()) {
                 <ion-row>
-                  @if (offersOther()) {
+                  @if (showsOther()) {
                     <ion-col size="12" size-md="6">
                       <!-- blocked on a typed choice key (gender): «other» is not one of its values; switching off stays possible -->
                       <okr-checkbox [i18n]="allowOtherI18n()" [checked]="allowOther()" (checkedChange)="onFieldChange('allowOther', $event)"
@@ -220,7 +242,7 @@ const CATEGORIES_URL = '/category/all/c-category';
                       }
                     </ion-col>
                   }
-                  @if (offersLock()) {
+                  @if (showsLock()) {
                     <ion-col size="12" size-md="6">
                       <okr-checkbox [i18n]="lockI18n()" [checked]="lockWhenPrefilled()" (checkedChange)="onFieldChange('lockWhenPrefilled', $event)"
                         [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly()" />
@@ -228,7 +250,7 @@ const CATEGORIES_URL = '/category/all/c-category';
                   }
                 </ion-row>
               }
-              @if (propertyType()) {
+              @if (propertyType() && isShown('asProperty')) {
                 <ion-row>
                   <ion-col size="12">
                     <okr-checkbox [i18n]="asPropertyI18n()" [checked]="asProperty()" (checkedChange)="onFieldChange('asProperty', $event)"
@@ -276,6 +298,10 @@ export class FieldConfigForm {
   public readonly mapping = input<FormMapping | undefined>();
   /** keys of the form's derived values: what a `course` field may take its audience from */
   public readonly derivedKeys = input<string[]>([]);
+  /** names the field may not use as its key */
+  public readonly reservedKeys = input<readonly string[]>([]);
+  /** shows only the basic settings; a hidden one keeps its value, and one with an error is shown (`isShown`) */
+  public readonly simple = input(false);
   public readonly readOnly = input(false);
   public readonly showForm = input(true);
 
@@ -285,7 +311,8 @@ export class FieldConfigForm {
 
   // signal form — wraps formData with Vest validation. The suite needs the form's mapping key («Andere …» is
   // refused on a typed choice key such as `gender`), which validateVestTree does not pass: a closure adds it.
-  private readonly suiteWithContext = (model: Field) => fieldConfigValidations(model, this.mapping()?.mappingKey, this.categories());
+  private readonly suiteWithContext = (model: Field) =>
+    fieldConfigValidations(model, this.mapping()?.mappingKey, this.categories(), this.reservedKeys());
   protected readonly fieldConfigForm = form(this.formData, (path) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     validateVestTree(path, this.suiteWithContext as any),
@@ -306,8 +333,19 @@ export class FieldConfigForm {
   /** the rule's errors, keyed relative to it — the rule editor shows them under each of its controls */
   protected ruleErrors = computed(() => errorsUnder(this.validationResult().getErrors(), 'visibleIf.'));
 
+  /** the settings that have or had an error, so that a hidden one never blocks saving unseen */
+  private readonly failed = linkedSignal<Record<string, string[]>, ReadonlySet<string>>({
+    source: () => this.validationResult().getErrors(),
+    computation: (errors, previous) => failedSettings(errors, previous?.value ?? new Set()),
+  });
+
   constructor() {
     effect(() => this.valid.emit(this.fieldConfigForm().valid()));
+  }
+
+  /** whether a setting is shown: all of them, or in the simple editor the basic ones and those with an error */
+  protected isShown(setting: string): boolean {
+    return isSettingShown(setting, this.simple(), this.failed());
   }
 
   // computed field accessors
@@ -364,6 +402,7 @@ export class FieldConfigForm {
    * already on (pasted JSON) is shown anyway, so its error is visible and it can be switched off.
    */
   protected readonly offersOther = computed(() => this.allowOther() || (!isSsnField(this.formData()) && this.formData().type === 'category'));
+  protected readonly showsOther = computed(() => this.offersOther() && this.isShown('allowOther'));
   protected readonly canOther = computed(() => canAllowOther(this.formData(), this.mapping()?.mappingKey, this.selectedList()));
   /** the hint under a blocked «Andere …»: the list's own item `other` (a list problem) or a typed key (a model problem) */
   protected readonly blockedOtherText = computed(() => {
@@ -375,6 +414,7 @@ export class FieldConfigForm {
   protected readonly allowOther = computed(() => (this.formData() as { allowOther?: boolean }).allowOther === true);
   /** a field a link can fill (never an AHV field, R1); an unsichtbares Feld is never shown, so it has nothing to lock */
   protected readonly offersLock = computed(() => !this.isImplicit() && !this.isCourse() && isPrefillable(this.formData()));
+  protected readonly showsLock = computed(() => this.offersLock() && this.isShown('lockWhenPrefilled'));
   protected readonly lockWhenPrefilled = computed(() => this.formData().lockWhenPrefilled === true);
   // unsichtbares Feld
   protected readonly valueType = computed(() => {

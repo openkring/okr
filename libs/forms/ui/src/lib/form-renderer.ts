@@ -1,15 +1,12 @@
 import { Component, computed, effect, input, OnInit, output, signal, untracked } from '@angular/core';
 import { applyEach, disabled, FieldTree, form, validate, ValidationError } from '@angular/forms/signals';
 import { IonButton } from '@ionic/angular';
-import { BaseType, CategoryListModel, DerivedValue, Field, FormDefinitionModel, OTHER_OPTION_VALUE, isKnownFieldType } from '@okr/shared-models';
+import { BaseType, CategoryListModel, DerivedValue, Field, FormDefinitionModel, isKnownFieldType } from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, computeDerivedValues, coursesForAudience, getTodayStr, isModelSelect, resolveCoursePreselect, modelSelectKeyOf, shouldClearCourseChoice, getVisibleFieldIds, pickCategoryList, resolveFixedValues, resolveImplicitValues } from '@okr/shared-util-core';
-import { FieldErrors, FieldValidator, fieldErrors, validatorsFor, defaultFor, isInputField } from '@okr/forms-util';
+import {
+  allowsOther, defaultFor, FieldErrors, fieldErrors, FieldValidator, initialAnswers, inputKeysOf, isInputField, isOtherValue, otherKeyOf, startValues, validatorsFor,
+} from '@okr/forms-util';
 import { DEFAULT_FIELD_COURSE_I18N, DEFAULT_FIELD_OTHER_I18N, DEFAULT_FIELD_PICK_I18N, FieldCourseI18n, FieldOtherI18n, FieldPickI18n, FieldRenderer } from './field-renderer';
-
-/** The key of the «Andere» text of a field (spec §9). */
-function otherKeyOf(field: Field): string {
-  return field.key + 'Other';
-}
 
 /** Required, and blank (spaces only) counts as empty — the server drops a blank «Andere» text. */
 function requiredText(value: unknown): FieldErrors | null {
@@ -40,11 +37,6 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 
 /** the answers by key: every field's value (hidden ones included), the «Andere» texts, picker keys, honeypot and token */
 type Answers = Record<string, unknown>;
-
-/** «Andere …» picked: the reserved value, or a list holding it (checkbox group). */
-function isOtherValue(value: unknown): boolean {
-  return Array.isArray(value) ? value.includes(OTHER_OPTION_VALUE) : value === OTHER_OPTION_VALUE;
-}
 
 @Component({
   selector: 'okr-form-renderer',
@@ -115,7 +107,7 @@ export class FormRenderer implements OnInit {
   public readonly jsToken = input('');
   /** the tenant's category lists — a 'category' field looks its list up here by name */
   public readonly categories = input<CategoryListModel[]>([]);
-  /** answers from the page link (`parsePrefillParams`), over the defaults; read once, when the controls are built */
+  /** answers from the page link (`parsePrefillParams`) or saved ones (with `<key>Key` and `<key>Other`), over the defaults; read once, when the controls are built */
   public readonly prefill = input<Record<string, unknown>>({});
   /** the pre-filled keys; a field with `lockWhenPrefilled` among them is shown read-only (spec §8) */
   public readonly lockedKeys = input<string[]>([]);
@@ -137,6 +129,9 @@ export class FormRenderer implements OnInit {
   public readonly submitted = output<Record<string, unknown>>();
   /** every answer, hidden ones included, after each change — for the builder preview */
   public readonly valueChange = output<Record<string, unknown>>();
+
+  /** whether every answer that counts is valid: once when the form is built, then whenever it changes */
+  public readonly validChange = output<boolean>();
 
   /** a course another section asked to tick (spec 1.166 §8); '' = none */
   public readonly preselectCourse = input<string>('');
@@ -207,7 +202,9 @@ export class FormRenderer implements OnInit {
   /** keys the page fixed (`fixedValues`): held, never shown — read once, when the answers are built */
   private fixedKeySet: ReadonlySet<string> = new Set();
   /** the answers as built in ngOnInit — not reported as a change */
-  private initialAnswers: Answers | undefined;
+  private builtAnswers: Answers | undefined;
+  /** true once ngOnInit built the answers: only then does validity mean anything */
+  private readonly isBuilt = signal(false);
 
   public constructor() {
     // Every change of the answers: work out which fields show, empty and disable what does not count
@@ -216,11 +213,18 @@ export class FormRenderer implements OnInit {
       const answers = this.answers();
       const fields = this.definition().fields;
       untracked(() => {
-        if (!this.initialAnswers) return; // not built yet
+        if (!this.builtAnswers) return; // not built yet
         // a write here changes the answers again: the effect runs once more and reports the settled state
         if (this.reconcile(fields)) return;
-        if (answers !== this.initialAnswers) this.valueChange.emit(answers);
+        if (answers !== this.builtAnswers) this.valueChange.emit(answers);
       });
+    });
+    // After the effect above, so it sees the settled answers. An effect, never the template or a computed:
+    // the owner may set a signal in its handler without changing a value that was already checked.
+    effect(() => {
+      if (!this.isBuilt()) return;
+      const valid = this.answerForm().valid();
+      untracked(() => this.validChange.emit(valid));
     });
   }
 
@@ -256,45 +260,34 @@ export class FormRenderer implements OnInit {
     const prefilled = new Set(this.lockedKeys());
     // the section's / link's values over the fields' own defaults (an AHV field never resolves — R1)
     const implicit = { ...resolveImplicitValues(fields, undefined, {}), ...this.implicitValues() };
-    const inputKeys = new Set(fields.filter(f => isInputField(f)).map(f => f.key));
+    const inputKeys = inputKeysOf(fields);
     // the page's fixed answers win over the link's: the topic of a contact form on «Junioren» is 'junior'
     const fixed = resolveFixedValues(fields, this.fixedValues());
-    const answers: Answers = {};
+    const answers: Answers = initialAnswers(fields, startValues(fields, prefill, implicit, fixed));
     const validators: Record<string, FieldValidator[]> = {};
     const disabledKeys = new Set<string>();
     const locked = new Set<string>();
-    this.initialValues = {};
+    this.initialValues = { ...answers };
     this.otherKeys = {};
     this.keyKeys = {};
     this.fixedKeySet = new Set(Object.keys(fixed));
     for (const field of fields) {
       // Display-only elements (label, divider) hold no value — no answer, not submitted.
       if (!isInputField(field)) continue;
-      if (field.type === 'implicit') {
-        // never rendered, never required: a plain holder of the resolved value
-        const value = Object.prototype.hasOwnProperty.call(implicit, field.key) ? implicit[field.key] : defaultFor(field);
-        this.initialValues[field.key] = value;
-        answers[field.key] = value;
-        continue;
-      }
-      const value = Object.prototype.hasOwnProperty.call(fixed, field.key) ? fixed[field.key]
-        : Object.prototype.hasOwnProperty.call(prefill, field.key) ? prefill[field.key] : defaultFor(field);
-      this.initialValues[field.key] = value;
+      // an implicit field is never rendered, never required: a plain holder of the resolved value
+      if (field.type === 'implicit') continue;
       if (field.lockWhenPrefilled === true && prefilled.has(field.key) && Object.prototype.hasOwnProperty.call(prefill, field.key)) {
         locked.add(field.key);
       }
-      answers[field.key] = value;
       validators[field.key] = [...validatorsFor(field), ...this.pickerValidators(field)];
       // a picker: the okey of the picked record travels as `<key>Key`; never over a real field's key
       if (isModelSelect(field) && !inputKeys.has(modelSelectKeyOf(field))) {
         this.keyKeys[field.key] = modelSelectKeyOf(field);
-        answers[modelSelectKeyOf(field)] = '';
       }
       // «Andere …»: its text, counted only while «Andere» is picked; never over a real field's key
-      if (this.allowsOther(field) && !inputKeys.has(otherKeyOf(field))) {
+      if (allowsOther(field) && !inputKeys.has(otherKeyOf(field))) {
         const otherKey = otherKeyOf(field);
         this.otherKeys[field.key] = otherKey;
-        answers[otherKey] = '';
         validators[otherKey] = [requiredText, otherTextMax];
         disabledKeys.add(otherKey);
       }
@@ -308,8 +301,9 @@ export class FormRenderer implements OnInit {
     this.reconcileAnswers(fields, answers, disabledKeys);
     this.validators.set(validators);
     this.disabledKeys.set(disabledKeys);
-    this.initialAnswers = answers;
+    this.builtAnswers = answers;
     this.answers.set(answers);
+    this.isBuilt.set(true);
   }
 
   /** writes one answer (a new record: the signal form and the effects see the change) */
@@ -355,6 +349,10 @@ export class FormRenderer implements OnInit {
             // a shown field starts from its initial value again: the link's, the implicit one, or the default
             const initial = this.initialValues[field.key] ?? defaultFor(field);
             answers[field.key] = Array.isArray(initial) ? [...initial] : initial;
+            // its picked record and «Andere» text belong to that value ('' unless saved answers had them)
+            for (const companion of [this.keyKeys[field.key], this.otherKeys[field.key]]) {
+              if (companion) answers[companion] = this.initialValues[companion];
+            }
             disabledKeys.delete(field.key);
             changed = restored = true;
           }
@@ -382,10 +380,6 @@ export class FormRenderer implements OnInit {
     return changed;
   }
 
-  private allowsOther(field: Field): boolean {
-    return field.type === 'category' && field.allowOther === true;
-  }
-
   /**
    * A picker without free text takes only a listed name (the server checks the same). The list is read when the
    * control validates, so a list that arrives later counts; without a list any name is taken (an anonymous person).
@@ -410,7 +404,7 @@ export class FormRenderer implements OnInit {
 
   public updateJsToken(token: string): void {
     // not a change of the answers the builder preview cares about: no valueChange
-    if (this.initialAnswers) this.initialAnswers = { ...this.initialAnswers, _jsToken: token };
+    if (this.builtAnswers) this.builtAnswers = { ...this.builtAnswers, _jsToken: token };
     this.answers.update(answers => ({ ...answers, _jsToken: token }));
   }
 
