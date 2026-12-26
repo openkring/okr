@@ -1,6 +1,7 @@
 import { DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DEFAULT_TENANTS } from '@okr/shared-constants';
 import { NamedModel, OkrModel, SearchableModel, TaggedModel } from './base.model';
 import { AvatarInfo } from './avatar-info';
+import type { DocumentModel } from './document.model';
 import { MoneyModel } from './money.model';
 
 /**
@@ -84,6 +85,34 @@ export interface ContractDocumentRef {
   docState: ContractDocState;
   /** Every member of the contract's tenant may open this file (spec 1.97); carried to the next version. Legacy refs: undefined = false. */
   sharedWithMembers?: boolean;
+}
+
+/** What a generated contract file was built from (spec 1.246); makes «Neue Version erstellen» possible. */
+export interface GeneratedInfo {
+  templateKey: string;
+  templateVersion: number;
+  answers: Record<string, unknown>;   // as entered, by field key; pickers also `<key>Key`
+  recipient: AvatarInfo;
+  contact?: AvatarInfo;
+  sender: AvatarInfo;
+  signers: { side: 'ours' | 'theirs'; person: AvatarInfo }[];
+}
+
+/** State of the DeepSign run of a contract file (spec 1.246); written by the server only. */
+export interface SigningInfo {
+  esignId: string;
+  state: 'running' | 'signed' | 'filed' | 'rejected' | 'withdrawn' | 'failed';
+  startedAt: string;                  // StoreDateTime
+  startedBy: string;                  // user key
+}
+
+export type SigningState = SigningInfo['state'];
+
+/** A document of the collection `contract-documents`. */
+export interface ContractDocumentModel extends DocumentModel {
+  contractKey: string;
+  generated?: GeneratedInfo;
+  signing?: SigningInfo;
 }
 
 export class ContractModel implements OkrModel, NamedModel, SearchableModel, TaggedModel {

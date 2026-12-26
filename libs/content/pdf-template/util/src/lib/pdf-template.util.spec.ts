@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect } from 'vitest';
-import type { TemplateStatus } from '@okr/shared-models';
+import { TemplateVersionModel, type TemplateStatus } from '@okr/shared-models';
 import {
   copyTemplate, copyTemplateVersion, newTemplate, newTemplateVersion, getTemplateIndex, prettifyJson, rollbackTarget,
 } from './pdf-template.util';
@@ -197,6 +197,16 @@ describe('copyTemplateVersion subject and text', () => {
     delete legacy.text;
     const copy = copyTemplateVersion(legacy as ReturnType<typeof newTemplateVersion>);
     expect([copy.subject, copy.text]).toEqual(['', '']);
+  });
+});
+
+describe('copyTemplateVersion fields', () => {
+  it('copyTemplateVersion keeps the fields', () => {
+    const source = Object.assign(new TemplateVersionModel(), { fields: [{ id: 'f1', key: 'honorar', type: 'number', label: 'Honorar' }] });
+    const copy = copyTemplateVersion(source, 3);
+    expect(copy.fields).toEqual(source.fields);
+    expect(copy.fields).not.toBe(source.fields);
+    expect('fields' in copyTemplateVersion(new TemplateVersionModel(), 3)).toBe(false);
   });
 });
 

@@ -1,6 +1,8 @@
 import { DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TENANTS } from '@okr/shared-constants';
 
 import { OkrModel } from './base.model';
+import type { ContractType } from './contract.model';
+import type { Field } from './form-definition.model';
 
 export const TemplateCollection = 'templates';
 export const TemplateVersionSubcollection = 'versions';
@@ -65,6 +67,7 @@ export class TemplateModel implements OkrModel {
   /** emailLayout only: the layout's width on a desktop in px, 500 (normal) or 700 (wide); legacy docs lack it: read via `mailLayoutWidth` */
   public mailWidth = 500;
   public footerKey = '';             // FK -> templates (kind 'footer'); emailLayout only, '' = none
+  public contractType?: ContractType; // preset of the contract type in the document wizard (spec 1.246)
 
   public createdAt = '';
   public createdBy = '';
@@ -87,6 +90,7 @@ export class TemplateVersionModel {
   public text = '';     // email kinds only: plain-text half; legacy versions lack it
   public partials: Record<string, string> = {};
   public assets: TemplateAssetRef[] = [];
+  public fields?: Field[];  // form fields of the document wizard (spec 1.246); no default: Firestore refuses undefined
   public status: TemplateStatus = 'draft';
   public changelog = '';
   public publishedAt = '';

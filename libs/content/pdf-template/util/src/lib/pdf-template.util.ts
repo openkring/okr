@@ -48,6 +48,7 @@ export function copyTemplateVersion(source: TemplateVersionModel, version = 1): 
   copy.text     = source.text ?? '';
   copy.partials = { ...(source.partials ?? {}) };
   copy.assets   = [...(source.assets ?? [])];
+  if (source.fields) copy.fields = [...source.fields];
   return copy;
 }
 
