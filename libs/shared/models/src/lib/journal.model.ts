@@ -72,6 +72,9 @@ export class JournalModel implements OkrModel, SearchableModel, TaggedModel {
   public guests: JournalGuest[] = []; // persons who may read, comment and like
   public state: JournalState = 'draft';
   public plan: PlannedStop[] = []; // the trip plan in travel order (1.234); absent on legacy journals: read as []
+  public footerKey?: string; // FK -> templates (kind 'footer'); absent or '' = none
+  public guestPageUrls?: string[]; // paths of internal pages for guests, in display order
+  public showAlbum?: boolean; // album of all photos in the guest view; absent = off
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

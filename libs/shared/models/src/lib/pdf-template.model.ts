@@ -12,10 +12,11 @@ export type TemplateCategory = 'invoice' | 'expense' | 'report' | 'dunning' | 'c
 export type TemplateLanguage = 'de' | 'fr' | 'it' | 'en';
 /**
  * What a template document is for. 'pdf' is the original kind (invoices, reports, ...);
- * 'emailLayout' wraps a mail body (header/footer); 'emailText' is the text of one mail.
+ * 'emailLayout' wraps a mail body (header/footer); 'emailText' is the text of one mail;
+ * 'footer' is a footer shared by email layouts and the travel journal's guest view (spec 1.243).
  * Legacy docs have no `kind`: every reader coalesces with `kind ?? 'pdf'`.
  */
-export type TemplateKind = 'pdf' | 'emailLayout' | 'emailText';
+export type TemplateKind = 'pdf' | 'emailLayout' | 'emailText' | 'footer';
 /**
  * Which email layout a send uses: `standard`, `plain`, or the document id of an emailLayout template
  * (spec 1.145 §9). The server reads a malformed value as `standard` and refuses a key it cannot use.
@@ -63,6 +64,7 @@ export class TemplateModel implements OkrModel {
   public addressWindow: TemplateAddressWindow = 'none'; // envelope window; the editor preview outlines it on page 1
   /** emailLayout only: the layout's width on a desktop in px, 500 (normal) or 700 (wide); legacy docs lack it: read via `mailLayoutWidth` */
   public mailWidth = 500;
+  public footerKey = '';             // FK -> templates (kind 'footer'); emailLayout only, '' = none
 
   public createdAt = '';
   public createdBy = '';
