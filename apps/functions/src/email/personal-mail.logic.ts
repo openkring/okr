@@ -204,7 +204,11 @@ function isWellFormed(html: string): boolean {
 }
 
 /** What Outlook reads as html inside a comment. */
-const OUTLOOK_CONDITION = /^(\[if [^\]]*\]>)([\s\S]*)<!\[endif\]$/;
+const OUTLOOK_CONDITION = /^(\[if [^\]<>]*\]>)([\s\S]*)<!\[endif\]\s*$/i;
+/** The comments around html that Outlook skips: `<!--[if !mso]><!-->` and `<!--<![endif]-->`. */
+const OUTLOOK_SKIP = /^(?:\[if [^\]<>]*\]>\s*(?:<!(?:--)?\s*)?|\s*<!\[endif\]\s*)$/i;
+/** Any trace of a condition. Outlook looks for the end of one everywhere, even inside a tag or another comment. */
+const CONDITION_MARK = /\[\s*(?:if|endif)\b/i;
 
 /** Font services a layout may load a style sheet from. Any other style sheet could read the links, unseen by us. */
 const FONT_SHEET = /^https:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com|fonts\.bunny\.net|use\.typekit\.net)\//i;
@@ -239,10 +243,10 @@ function scanLinks(html: string, standIn: string): { found: number[]; unsafe: bo
   const parser = new Parser({
     onopentag: (name, attributes) => {
       const tag = html.slice(parser.startIndex, parser.endIndex + 1);
-      if (REFUSED_ELEMENTS.has(name) || endsNoscript(tag)) unsafe = true;
+      if (REFUSED_ELEMENTS.has(name) || endsNoscript(tag) || tag.includes('<![')) unsafe = true;
       if (PLAIN_TEXT.has(name) && tag.endsWith('/>')) unsafe = true;
       if (name === 'script' && attributes['type']?.toLowerCase() !== 'application/ld+json') unsafe = true;
-      if (Object.entries(attributes).some(([key, value]) => /^on/i.test(key) || ACTIVE_ADDRESS.test(value.replace(/\s/g, '')))) unsafe = true;
+      if (Object.entries(attributes).some(([key, value]) => /^on/i.test(key) || ACTIVE_ADDRESS.test(value.replace(/[\p{Cc}\s]/gu, '')))) unsafe = true;
       if (name === 'link' && /stylesheet/i.test(attributes['rel'] ?? '') && !FONT_SHEET.test((attributes['href'] ?? '').trim())) unsafe = true;
       opened.add(name);
       textStart = parser.endIndex + 1;
@@ -254,14 +258,17 @@ function scanLinks(html: string, standIn: string): { found: number[]; unsafe: bo
     onclosetag: (name) => {
       if (!PLAIN_TEXT.has(name)) return;
       const text = html.slice(textStart, Math.max(textStart, parser.startIndex));
-      if (endsNoscript(text) || (name === 'script' && text.includes('<'))) unsafe = true;
+      if (endsNoscript(text) || text.includes('<![') || (name === 'script' && text.includes('<'))) unsafe = true;
       if (/[<&]/.test(text) && [...READS_PLAIN_TEXT_AS_HTML].some((element) => opened.has(element))) unsafe = true;
       if (name === 'style' && readsLinks(text)) unsafe = true;
     },
     oncomment: (comment) => {
       if (endsNoscript(comment)) unsafe = true;
       const condition = OUTLOOK_CONDITION.exec(comment);
-      if (!condition) return;
+      if (!condition) {
+        if (CONDITION_MARK.test(comment) && !OUTLOOK_SKIP.test(comment)) unsafe = true;
+        return;
+      }
       const start = parser.startIndex + '<!--'.length + condition[1].length;
       const inner = scanLinks(condition[2], standIn);
       if (inner.unsafe) unsafe = true;
