@@ -659,6 +659,7 @@ export const signJournalPhotos = Journal.signJournalPhotos;
 export const ensureJournalPeerSecret = Journal.ensureJournalPeerSecret;
 export const journalGuest = Journal.journalGuest;
 export const manageJournalGuest = Journal.manageJournalGuest;
+export const journalGuestAccess = Journal.journalGuestAccess;
 export const notifyJournalGuests = Journal.notifyJournalGuests;
 // browser video upload: signed source URL, ffmpeg conversion to the web version + posters, daily sweep of abandoned originals (phase 5)
 export const prepareJournalVideoUpload = Journal.prepareJournalVideoUpload;

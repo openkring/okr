@@ -207,5 +207,6 @@ export const ensureJournalPeerSecret = onSecureCall('ensureJournalPeerSecret',
 
 export { exportJournalBook } from './book';
 export { journalGuest, manageJournalGuest } from './guest';
+export { journalGuestAccess } from './guest-access';
 export { notifyJournalGuests } from './notify';
 export { convertJournalVideo, prepareJournalVideoUpload, sweepJournalVideoSources } from './journal-video';

@@ -42,9 +42,9 @@ const REGION = 'europe-west6';
 const SMALL = { region: REGION, cpu: 'gcf_gen1' as const, memory: '256MiB' as const, maxInstances: 2 };
 
 type Data = Record<string, unknown>;
-const privateDoc = (db: Firestore, jk: string, doc: string) => db.doc(`${JournalCollection}/${jk}/${JournalPrivateCollection}/${doc}`);
-const sub = (db: Firestore, jk: string, collection: string) => db.collection(`${JournalCollection}/${jk}/${collection}`);
-const linksOf = (data: Data | undefined): JournalGuestLink[] => (Array.isArray(data?.['links']) ? (data['links'] as JournalGuestLink[]) : []);
+export const privateDoc = (db: Firestore, jk: string, doc: string) => db.doc(`${JournalCollection}/${jk}/${JournalPrivateCollection}/${doc}`);
+export const sub = (db: Firestore, jk: string, collection: string) => db.collection(`${JournalCollection}/${jk}/${collection}`);
+export const linksOf = (data: Data | undefined): JournalGuestLink[] => (Array.isArray(data?.['links']) ? (data['links'] as JournalGuestLink[]) : []);
 
 /** The person document, only when the person belongs to the tenant (a link never reaches other tenants' persons). */
 async function personInTenant(db: Firestore, personKey: string, tenants: string[]): Promise<Data | undefined> {
