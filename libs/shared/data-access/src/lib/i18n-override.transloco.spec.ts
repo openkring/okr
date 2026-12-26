@@ -83,6 +83,21 @@ describe('I18nOverrideService with the real Transloco', () => {
     expect(await read('address_channel.email.label')).toBe('Mail');
   });
 
+  it('replaces a key of a path scope that loads after the rows, without another language change', async () => {
+    const { service, transloco, read } = setup([{ module: SCOPE, key: 'address_channel.email.label', de: 'Mail' }]);
+    service.applyOverrides('de');
+    const emitted: string[] = [];
+    transloco.langChanges$.subscribe(lang => emitted.push(lang));
+    expect(await read('address_channel.email.label')).toBe('Mail');
+    expect(emitted).toEqual(['de']); // the initial value only
+  });
+
+  it('replaces a key of the main bundle that loads after the rows', async () => {
+    const { service, transloco } = setup([{ module: 'save', key: 'label', de: 'Speichern' }]);
+    service.applyOverrides('de');
+    expect(await firstValueFrom(transloco.selectTranslate('save.label'))).toBe('Speichern');
+  });
+
   it('shows a root key', async () => {
     const { service, transloco } = setup([{ module: 'tag', key: 'club', de: 'Anlass' }]);
     service.applyOverrides('de');

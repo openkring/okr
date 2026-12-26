@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
-import { Subject, of } from 'rxjs';
+import { EMPTY, Subject, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockSetTranslation = vi.fn();
@@ -31,6 +31,7 @@ function makeService(overrides: unknown[] = []) {
     setActiveLang: mockSetActiveLang,
     langChanges$: mockLangChanges$,
     load: mockLoad,
+    events$: EMPTY,
   };
   const firestoreService = {
     searchData: vi.fn(

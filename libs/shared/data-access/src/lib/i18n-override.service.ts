@@ -41,6 +41,19 @@ export class I18nOverrideService {
   private readonly firestoreService = inject(FirestoreService);
   private readonly appStore = inject(APP_STORE_MIN);
   private readonly injector = inject(Injector);
+  /** The rows applied last, kept for the bundles that load after them. */
+  private current?: { lang: string; rows: I18nTenantOverrideModel[] };
+
+  constructor() {
+    // A bundle that loads after the rows (every lazy scope) is merged over them: put its rows back on top.
+    // Transloco sends the event before it hands the bundle to its readers, so no language change is needed.
+    this.translocoService.events$.subscribe(event => {
+      if (event.type !== 'translationLoadSuccess' || event.payload.langName !== this.current?.lang) return;
+      const { lang, rows } = this.current;
+      const scope = event.payload.scope;
+      this.patch(rows.filter(row => scope ? row.module === scope : row.module && !row.module.includes('/')), lang);
+    });
+  }
 
   public init(): void {
     const signedIn$ = toObservable(this.appStore.currentUser, { injector: this.injector });
@@ -93,6 +106,7 @@ export class I18nOverrideService {
   }
 
   private apply(overrides: I18nTenantOverrideModel[], lang: string): void {
+    this.current = { lang, rows: overrides };
     // PERFORMANCE — measured 2026-09-09 (perf-baselines.md, »Der Firestore-Snapshot-Task war
     // Transloco«): `setTranslation` with the default `emitChange: true` calls `setActiveLang`,
     // which re-emits `langChanges$`, and EVERY `selectTranslate` subscription in the app
@@ -100,13 +114,18 @@ export class I18nOverrideService {
     // With seven override documents that was seven app-wide re-translations per snapshot,
     // ~150 ms observed / ~600 ms simulated TBT on the dashboard. So: apply all overrides
     // silently, then emit exactly once.
+    // What Transloco would have done after each call — once, and only if something changed.
+    if (this.patch(overrides, lang) > 0) this.translocoService.setActiveLang(this.translocoService.getActiveLang());
+  }
+
+  /** Writes the rows into Transloco's map without a language change; returns how many were written. */
+  private patch(overrides: I18nTenantOverrideModel[], lang: string): number {
     let applied = 0;
     for (const override of overrides) {
       const value = (override as unknown as Record<string, unknown>)[lang] as string | undefined;
       if (!value) continue;
 
       // A path scope is addressed through the language ('subject/address/feature/de').
-      // Limit: a row for a key of a bundle that loads later loses against that bundle; keys the bundle lacks stay.
       try {
         const [row, path] = override.module.includes('/')
           ? [{ [override.key]: value }, `${override.module}/${lang}`]
@@ -117,7 +136,6 @@ export class I18nOverrideService {
         console.error(`I18nOverrideService: row ${override.okey} skipped`, error);
       }
     }
-    // What Transloco would have done after each call — once, and only if something changed.
-    if (applied > 0) this.translocoService.setActiveLang(this.translocoService.getActiveLang());
+    return applied;
   }
 }
