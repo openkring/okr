@@ -7,7 +7,7 @@ import { randomBytes } from 'crypto';
 import {
   ALL_ESIGN_SECRETS, REGION,
   getDeepSignAccessToken, getEsignApiBase, downloadFromStorage, newDocumentWebhookToken, getCallerTenants,
-  mapDeepSignSignees,
+  mapDeepSignSignees, assertStoragePathAccess,
 } from './shared';
 import { EsignCollection, MeetingModelName } from '@okr/shared-models';
 
@@ -225,6 +225,7 @@ export const esignSendDocument = onSecureCall<EsignSendDocumentRequest>('esignSe
     const tenantId = (await getCallerTenants(userId))[0] ?? '';
     const options = clientRunOptions(request.data);
     if (!options.initiatorAliasName) throw new HttpsError('invalid-argument', 'initiatorAliasName required');
+    await assertStoragePathAccess(userId, options.storagePath);
 
     return startSignatureRun({ ...options, tenantId, ownerUserId: userId });
   },

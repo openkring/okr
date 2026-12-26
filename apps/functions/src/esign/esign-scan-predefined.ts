@@ -3,7 +3,7 @@ import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
 import {
   ALL_ESIGN_SECRETS, REGION,
-  getDeepSignAccessToken, getEsignApiBase, downloadFromStorage, getCallerTenants,
+  getDeepSignAccessToken, getEsignApiBase, downloadFromStorage, assertStoragePathAccess,
 } from './shared';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -14,16 +14,9 @@ export const esignScanPredefined = onSecureCall<ScanPredefinedRequest>('esignSca
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Authentication required');
     const { storagePath } = request.data;
-    if (!storagePath) throw new HttpsError('invalid-argument', 'storagePath required');
+    if (!storagePath || typeof storagePath !== 'string') throw new HttpsError('invalid-argument', 'storagePath required');
 
-    // The function downloads storagePath via the Admin SDK (bypassing Storage
-    // rules), so restrict it to the caller's own tenant prefix — otherwise any
-    // authenticated user could read any object by naming its path (H-5).
-    const tenants = await getCallerTenants(request.auth.uid);
-    const inTenant = tenants.some(
-      (t) => storagePath.startsWith(`tenant/${t}/`) || storagePath.startsWith(`tenants/${t}/`),
-    );
-    if (!inTenant) throw new HttpsError('permission-denied', 'storagePath is outside your tenant.');
+    await assertStoragePathAccess(request.auth.uid, storagePath);
 
     const token = await getDeepSignAccessToken();
 

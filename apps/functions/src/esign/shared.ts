@@ -211,3 +211,25 @@ export async function assertEsignAccess(
   if (record.tenantId && (await getCallerTenants(uid)).includes(record.tenantId)) return;
   throw new HttpsError('permission-denied', 'You do not have access to this signing process.');
 }
+
+/**
+ * Authorize the caller to use a stored file. The functions read it with the Admin SDK, which
+ * bypasses the Storage rules, so the path must be one the caller may use:
+ *   tenant/<t>/…  (without private/) and tenants/<t>/…   every member of the tenant
+ *   generated-docs/<t>/<uid>/…                           the owner, or a privileged user or admin of the tenant
+ * Everything else is refused.
+ */
+export async function assertStoragePathAccess(uid: string, storagePath: string): Promise<void> {
+  const [root, tenantId, sub, ...rest] = storagePath.split('/');
+  const user = (await getFirestore().collection('users').doc(uid).get()).data();
+  const tenants: unknown = user?.['tenants'];
+  if (tenantId && Array.isArray(tenants) && tenants.includes(tenantId)) {
+    if (root === 'tenants') return;
+    if (root === 'tenant' && sub !== 'private') return;
+    if (root === 'generated-docs' && rest.length > 0) {
+      const roles = user?.['roles'] as Record<string, unknown> | undefined;
+      if (sub === uid || roles?.['privileged'] === true || roles?.['admin'] === true) return;
+    }
+  }
+  throw new HttpsError('permission-denied', 'You do not have access to this file.');
+}
