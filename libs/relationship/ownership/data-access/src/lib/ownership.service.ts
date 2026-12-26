@@ -44,7 +44,7 @@ export class OwnershipService {
     ownership.index = getOwnershipIndex(ownership);
     const key = await this.firestoreService.createModel<OwnershipModel>(OwnershipCollection, ownership, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${getFullName(ownership.ownerName1, ownership.ownerName2)} of ${ownership.resourceName}`;
-    void this.activityService.log('ownership', 'create', currentUser, payload);
+    if (key) void this.activityService.log('ownership', 'create', currentUser, payload);
     return key;
   }
 
@@ -67,14 +67,14 @@ export class OwnershipService {
     ownership.index = getOwnershipIndex(ownership);
     const key = await this.firestoreService.updateModel<OwnershipModel>(OwnershipCollection, ownership, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${getFullName(ownership.ownerName1, ownership.ownerName2)} of ${ownership.resourceName}`;
-    void this.activityService.log('ownership', 'update', currentUser, payload);
+    if (key) void this.activityService.log('ownership', 'update', currentUser, payload);
     return key;
   }
 
   public async delete(ownership: OwnershipModel, currentUser?: UserModel): Promise<void> {
     const payload = `${ownership.okey}: ${getFullName(ownership.ownerName1, ownership.ownerName2)} of ${ownership.resourceName}`;
-    await this.firestoreService.deleteModel<OwnershipModel>(OwnershipCollection, ownership, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('ownership', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<OwnershipModel>(OwnershipCollection, ownership, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('ownership', 'delete', currentUser, payload);
   }
 
   /**
@@ -84,8 +84,8 @@ export class OwnershipService {
    */
   public async archive(ownership: OwnershipModel, currentUser?: UserModel): Promise<void> {
     const payload = `${ownership.okey}: ${getFullName(ownership.ownerName1, ownership.ownerName2)} of ${ownership.resourceName}`;
-    await this.firestoreService.deleteModel<OwnershipModel>(OwnershipCollection, ownership, this.i18n.archive_conf(), this.i18n.archive_error(), currentUser);
-    void this.activityService.log('ownership', 'archive', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<OwnershipModel>(OwnershipCollection, ownership, this.i18n.archive_conf(), this.i18n.archive_error(), currentUser);
+    if (key) void this.activityService.log('ownership', 'archive', currentUser, payload);
   }
 
   /**

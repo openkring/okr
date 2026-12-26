@@ -52,7 +52,7 @@ export class ResponsibilityService {
       ResponsibilityCollection, responsibility, this.i18n.create_conf(), this.i18n.create_error(), currentUser
     );
     const payload = `${key}: ${getFullName(responsibility.responsibleAvatar?.name1, responsibility.responsibleAvatar?.name2)} = ${responsibility.name}`;
-    void this.activityService.log('responsibility', 'create', currentUser, payload);
+    if (key) void this.activityService.log('responsibility', 'create', currentUser, payload);
     return key;
   }
 
@@ -66,14 +66,14 @@ export class ResponsibilityService {
       ResponsibilityCollection, responsibility, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser
     );
     const payload = `${key}: ${getFullName(responsibility.responsibleAvatar?.name1, responsibility.responsibleAvatar?.name2)} = ${responsibility.name}`;
-    void this.activityService.log('responsibility', 'update', currentUser, payload);
+    if (key) void this.activityService.log('responsibility', 'update', currentUser, payload);
     return key;
   }
 
   public async delete(responsibility: ResponsibilityModel, currentUser?: UserModel): Promise<void> {
     const payload = `${responsibility.okey}: ${getFullName(responsibility.responsibleAvatar?.name1, responsibility.responsibleAvatar?.name2)} = ${responsibility.name}`;
-    await this.firestoreService.deleteModel<ResponsibilityModel>(ResponsibilityCollection, responsibility, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('responsibility', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<ResponsibilityModel>(ResponsibilityCollection, responsibility, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('responsibility', 'delete', currentUser, payload);
   }
 
   public list(orderBy = 'validFrom', sortOrder = 'asc'): Observable<ResponsibilityModel[]> {

@@ -1,7 +1,7 @@
 import { AttendanceEntry, Attendee, AvatarInfo, CalEventModel, CategoryItemModel, CategoryListModel, InvitationState } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyAttendanceFor, ATTENDANCE_FIELDS, grantorAttendOptions, newCalEvent, stampActedBy, isTripCalevent, confirmedOccurrences, resetAttendance, withoutAttendance, withoutCourseFields, addInvitedAttendee, removeInvitedAttendee, bestScheduleColumn, buildCalEventLink, canAttendCalevent, isCaleventAttendee, buildSchedulePollLink, convertCalEventToFullCalendar, formatDurationLabel, formatScheduleCloseMessage, formatSchedulePollInviteMessage, getCalEventCssClass, getCaleventGroupKey, getCaleventIndex, getPublicCaleventIndex, getSeriesUpdateFields, isCaleventInView, isCalEvent, isFullDayEvent, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, isCaleventFull, groupAttendeesForEmail, isSchedulePoll, resolveCalendars, mayJoinOpenCalevent, mergeAttendee, nextInvitationState, planSeriesReconcile, splitAttendees, toInvitationState, resetExternalOrigin } from './calevent.util';
+import { applyAttendanceFor, ATTENDANCE_FIELDS, grantorAttendOptions, newCalEvent, stampActedBy, isTripCalevent, confirmedOccurrences, resetAttendance, withoutAttendance, withoutCourseFields, addInvitedAttendee, removeInvitedAttendee, bestScheduleColumn, buildCalEventLink, canAttendCalevent, isCaleventAttendee, buildSchedulePollLink, convertCalEventToFullCalendar, formatDurationLabel, formatScheduleCloseMessage, formatSchedulePollInviteMessage, getCalEventCssClass, getCaleventGroupKey, getCaleventIndex, getPublicCaleventIndex, getSeriesUpdateFields, isCaleventInView, isCalEvent, isFullDayEvent, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, isCaleventFull, groupAttendeesForEmail, isSchedulePoll, resolveCalendars, mayJoinOpenCalevent, mergeAttendee, nextInvitationState, planSeriesReconcile, splitAttendees, toInvitationState, resetExternalOrigin, getWrittenCountLabel } from './calevent.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -1005,5 +1005,15 @@ describe('groupAttendeesForEmail', () => {
   it('copes with a legacy document without attendees', () => {
     expect(keys(groupAttendeesForEmail({ attendees: undefined as unknown as Attendee[], maxAttendees: 0 })))
       .toEqual({ confirmed: [], waiting: [], invited: [], declined: [] });
+  });
+});
+
+describe('getWrittenCountLabel', () => {
+  it('names only the total when every occurrence was written', () => {
+    expect(getWrittenCountLabel(12, 12)).toBe('12');
+  });
+
+  it('names both numbers when some occurrences could not be stored', () => {
+    expect(getWrittenCountLabel(9, 12)).toBe('9 von 12');
   });
 });

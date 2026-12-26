@@ -42,7 +42,7 @@ export class ProjectService {
   public async create(project: ProjectModel, currentUser?: UserModel): Promise<string | undefined> {
     project.index = getProjectIndex(project);
     const key = await this.firestoreService.createModel<ProjectModel>(ProjectCollection, project, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('project', 'create', currentUser, `${key}: ${project.name}`);
+    if (key) void this.activityService.log('project', 'create', currentUser, `${key}: ${project.name}`);
     return key;
   }
 
@@ -58,7 +58,7 @@ export class ProjectService {
   public async update(project: ProjectModel, currentUser?: UserModel): Promise<string | undefined> {
     project.index = getProjectIndex(project);
     const key = await this.firestoreService.updateModel<ProjectModel>(ProjectCollection, project, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('project', 'update', currentUser, `${key}: ${project.name}`);
+    if (key) void this.activityService.log('project', 'update', currentUser, `${key}: ${project.name}`);
     return key;
   }
 
@@ -75,8 +75,8 @@ export class ProjectService {
     const payload = `${project.okey}: ${project.name}`;
     const detached = await this.taskService.detachParent(getProjectParentKey(project.okey), this.env.tenantId);
     if (detached > 0) void this.alertService.showToast(this.i18n.delete_detached().replace('{count}', String(detached)));
-    await this.firestoreService.deleteModel<ProjectModel>(ProjectCollection, project, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('project', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<ProjectModel>(ProjectCollection, project, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('project', 'delete', currentUser, payload);
   }
 
   /*-------------------------- LIST / QUERY  --------------------------------*/

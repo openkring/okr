@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const createModel = vi.fn();
+const updateModel = vi.fn();
 const deleteModel = vi.fn();
+const log = vi.fn();
 const detachParent = vi.fn();
 const showToast = vi.fn();
 
@@ -25,11 +28,11 @@ import { ProjectService } from './project.service';
 function makeService(): ProjectService {
   const svc = new ProjectService() as unknown as Record<string, unknown>;
   svc['env'] = { tenantId: 'scs' };
-  svc['firestoreService'] = { deleteModel };
-  svc['activityService'] = { log: vi.fn() };
+  svc['firestoreService'] = { createModel, updateModel, deleteModel };
+  svc['activityService'] = { log };
   svc['taskService'] = { detachParent };
   svc['alertService'] = { showToast };
-  svc['i18n'] = { delete_conf: () => 'ok', delete_error: () => 'err', delete_detached: () => 'detached {count}' };
+  svc['i18n'] = { create_conf: () => 'ok', create_error: () => 'err', update_conf: () => 'ok', update_error: () => 'err', delete_conf: () => 'ok', delete_error: () => 'err', delete_detached: () => 'detached {count}' };
   return svc as unknown as ProjectService;
 }
 
@@ -60,4 +63,17 @@ describe('ProjectService.delete', () => {
     await expect(makeService().delete(project)).rejects.toThrow('could not be detached');
     expect(deleteModel).not.toHaveBeenCalled();
   });
+});
+
+describe('ProjectService activity log', () => {
+  beforeEach(() => { vi.clearAllMocks(); detachParent.mockReset().mockResolvedValue(0); });
+
+  it.each([['create', createModel], ['update', updateModel], ['delete', deleteModel]] as const)(
+    'logs a %s only when it was written', async (action, write) => {
+      write.mockReset().mockResolvedValueOnce(undefined).mockResolvedValueOnce('p1');
+      await makeService()[action](project);
+      expect(log).not.toHaveBeenCalled();
+      await makeService()[action](project);
+      expect(log).toHaveBeenCalledExactlyOnceWith('project', action, undefined, 'p1: P');
+    });
 });

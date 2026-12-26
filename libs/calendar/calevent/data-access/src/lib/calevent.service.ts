@@ -44,7 +44,7 @@ export class CalEventService {
     const error = messages?.error || this.i18n.create_error();
     const key = await this.firestoreService.createModel<CalEventModel>(CalEventCollection, calEvent, conf, error, currentUser);
     const payload = `${calEvent.startDate} ${calEvent.startTime}: ${calEvent.name}`;
-    void this.activityService.log('calevent', 'create', currentUser, payload);
+    if (key) void this.activityService.log('calevent', 'create', currentUser, payload);
     return key;
   }
 
@@ -73,7 +73,7 @@ export class CalEventService {
     const { attendees: _attendees, ...fields } = withoutCourseFields(calEvent);
     const key = await this.firestoreService.updateModel<CalEventModel>(CalEventCollection, fields as CalEventModel, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${calEvent.startDate} ${calEvent.startTime}: ${calEvent.name}`;
-    void this.activityService.log('calevent', 'update', currentUser, payload);
+    if (key) void this.activityService.log('calevent', 'update', currentUser, payload);
     return key;
   }
 
@@ -90,7 +90,7 @@ export class CalEventService {
     const patch = getDeletePatch(calEvent.tenants, this.env.tenantId);
     const key = await this.firestoreService.updateFields(CalEventCollection, calEvent.okey, patch, this.i18n.delete_error(), this.i18n.delete_conf());
     if (key) Object.assign(calEvent, patch);
-    void this.activityService.log('calevent', 'delete', currentUser, payload);
+    if (key) void this.activityService.log('calevent', 'delete', currentUser, payload);
   }
 
   /**

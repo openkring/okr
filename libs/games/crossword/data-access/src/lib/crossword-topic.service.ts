@@ -40,14 +40,14 @@ export class CrosswordTopicService {
   public async create(topic: CrosswordTopicModel, currentUser?: UserModel): Promise<string | undefined> {
     const key = await this.firestoreService.createModel<CrosswordTopicModel>(
       CrosswordTopicCollection, topic, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('crossword', 'create', currentUser, `${key}:${topic.title}`);
+    if (key) void this.activityService.log('crossword', 'create', currentUser, `${key}:${topic.title}`);
     return key;
   }
 
   public async update(topic: CrosswordTopicModel, currentUser?: UserModel): Promise<string | undefined> {
     const key = await this.firestoreService.updateModel<CrosswordTopicModel>(
       CrosswordTopicCollection, topic, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('crossword', 'update', currentUser, `${topic.okey}:${topic.title}`);
+    if (key) void this.activityService.log('crossword', 'update', currentUser, `${topic.okey}:${topic.title}`);
     return key;
   }
 
@@ -60,7 +60,7 @@ export class CrosswordTopicService {
   public async delete(topic: CrosswordTopicModel, currentUser?: UserModel): Promise<string | undefined> {
     const key = await this.firestoreService.deleteModel<CrosswordTopicModel>(
       CrosswordTopicCollection, topic, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('crossword', 'delete', currentUser, `${topic.okey}:${topic.title}`);
+    if (key) void this.activityService.log('crossword', 'delete', currentUser, `${topic.okey}:${topic.title}`);
     return key;
   }
 }

@@ -735,3 +735,11 @@ export function isCaleventInView(
   }
   return calevent.calendars?.includes(view) === true;   // explicit calendar okey
 }
+
+/**
+ * How many occurrences of a series were really written, for the activity log: «12», or «9 von 12»
+ * when some of them could not be stored.
+ */
+export function getWrittenCountLabel(written: number, planned: number): string {
+  return written === planned ? `${planned}` : `${written} von ${planned}`;
+}

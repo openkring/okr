@@ -61,7 +61,7 @@ export class MembershipService {
     membership.index = getMembershipIndex(membership);
     const key = await this.firestoreService.createModel<MembershipModel>(MembershipCollection, membership, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${getFullName(membership.memberName1, membership.memberName2)} in ${membership.orgName}`;
-    void this.activityService.log('membership', 'create', currentUser, payload);
+    if (key) void this.activityService.log('membership', 'create', currentUser, payload);
     return key;
   }
 
@@ -78,14 +78,14 @@ export class MembershipService {
     membership.index = getMembershipIndex(membership);
     const key = await this.firestoreService.updateModel<MembershipModel>(MembershipCollection, membership, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${getFullName(membership.memberName1, membership.memberName2)} in ${membership.orgName}`;
-    void this.activityService.log('membership', 'update', currentUser, payload);
+    if (key) void this.activityService.log('membership', 'update', currentUser, payload);
     return key;
   }
 
   public async delete(membership: MembershipModel, currentUser?: UserModel): Promise<string | undefined> {
     const payload = `${membership.okey}: ${getFullName(membership.memberName1, membership.memberName2)} in ${membership.orgName}`;
     const key = await this.firestoreService.deleteModel<MembershipModel>(MembershipCollection, membership, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('membership', 'delete', currentUser, payload);
+    if (key) void this.activityService.log('membership', 'delete', currentUser, payload);
     return key;
   }
 

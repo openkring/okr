@@ -337,10 +337,11 @@ export const _MemberFeesStore = signalStore(
           const fee = deriveFee(m, schedule, categoryLists, categoryKey, lockerKeys, tenantId, booksId, rebateReasons);
           return store.memberFeeService.save(fee, currentUser, false);
       });
-      const msg = 'generated ' + members.length + ' member fees for books ' + booksId + '.';
-      store.activityService.log('membership', 'create', currentUser, msg);
-
-      await Promise.all(saves);
+      // save() answers undefined for a row that was not written: log the rows that really exist
+      const written = (await Promise.all(saves)).filter(key => !!key).length;
+      if (written > 0) {
+        void store.activityService.log('membership', 'create', currentUser, 'generated ' + written + ' member fees for books ' + booksId + '.');
+      }
       patchState(store, { version: store.version() + 1 });
       await showToast(store.toastController, store.i18n.memberFee_generate_conf());
     },

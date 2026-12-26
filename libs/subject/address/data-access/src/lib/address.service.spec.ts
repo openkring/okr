@@ -22,6 +22,7 @@ describe('AddressService (shared rows)', () => {
     deleteModel: vi.fn(async () => 'x'),
     getDataOnce: vi.fn(async () => []),
   };
+  const activity = { log: vi.fn() };
   const alert = { error: vi.fn() };
   const i18n = { translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])) };
 
@@ -35,7 +36,7 @@ describe('AddressService (shared rows)', () => {
       providers: [
         { provide: ENV, useValue: { tenantId: 'scs' } },
         { provide: FirestoreService, useValue: firestore },
-        { provide: ActivityService, useValue: { log: vi.fn() } },
+        { provide: ActivityService, useValue: activity },
         { provide: I18nService, useValue: i18n },
         { provide: AlertService, useValue: alert },
       ],
@@ -128,6 +129,45 @@ describe('AddressService (shared rows)', () => {
       expect(firestore.readModelOnce).not.toHaveBeenCalled();
       const archived = firestore.updateModel.mock.calls[0][1] as AddressModel;
       expect(archived).toMatchObject({ isArchived: true, isFavorite: false, tenants: ['scs', 'kring'] });
+    });
+  });
+
+  describe('activity log', () => {
+    const failed = undefined as never;
+
+    it('logs a new address only when it was written', async () => {
+      firestore.createModel.mockResolvedValueOnce(failed);
+      await service.create(email({ okey: '' }));
+      expect(activity.log).not.toHaveBeenCalled();
+      await service.create(email({ okey: '' }));
+      expect(activity.log).toHaveBeenCalledExactlyOnceWith('address', 'create', undefined, expect.any(String));
+    });
+
+    it('logs an update only when it was written', async () => {
+      firestore.readModelOnce.mockResolvedValue(email());
+      firestore.updateModel.mockResolvedValueOnce(failed);
+      await service.update(email());
+      expect(activity.log).not.toHaveBeenCalled();
+      await service.update(email());
+      expect(activity.log).toHaveBeenCalledExactlyOnceWith('address', 'update', undefined, expect.any(String));
+    });
+
+    it('logs a changed favourite only when it was written', async () => {
+      firestore.updateFields.mockResolvedValueOnce(failed);
+      await service.toggleFavorite(email());
+      expect(activity.log).not.toHaveBeenCalled();
+      await service.toggleFavorite(email());
+      expect(activity.log).toHaveBeenCalledExactlyOnceWith('address', 'update', undefined, expect.any(String));
+    });
+
+    it.each(['email', 'postal'])('logs a deleted %s address only when it was written', async (addressChannel) => {
+      firestore.readModelOnce.mockResolvedValue(email());
+      const write = addressChannel === 'postal' ? firestore.updateModel : firestore.updateFields;
+      write.mockResolvedValueOnce(failed);
+      await service.delete(email({ addressChannel }));
+      expect(activity.log).not.toHaveBeenCalled();
+      await service.delete(email({ addressChannel }));
+      expect(activity.log).toHaveBeenCalledExactlyOnceWith('address', 'delete', undefined, expect.any(String));
     });
   });
 });

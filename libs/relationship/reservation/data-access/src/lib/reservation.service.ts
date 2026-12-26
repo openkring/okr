@@ -44,7 +44,7 @@ export class ReservationService {
     reservation.index = getReservationIndex(reservation);
     const key = await this.firestoreService.createModel<ReservationModel>(ReservationCollection, reservation, silent ? undefined : this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${getFullName(reservation.reserver?.name1, reservation.reserver?.name2)} of ${reservation.resource?.key}/${reservation.resource?.name2} on ${reservation.startDate}`;
-    void this.activityService.log('reservation', 'create', currentUser, payload);
+    if (key) void this.activityService.log('reservation', 'create', currentUser, payload);
     return key;
   }
 
@@ -67,7 +67,7 @@ export class ReservationService {
     reservation.index = getReservationIndex(reservation);
     const key = await this.firestoreService.updateModel<ReservationModel>(ReservationCollection, reservation, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${getFullName(reservation.reserver?.name1, reservation.reserver?.name2)} of ${reservation.resource?.key}/${reservation.resource?.name2} on ${reservation.startDate}`;
-    void this.activityService.log('reservation', 'update', currentUser, payload);
+    if (key) void this.activityService.log('reservation', 'update', currentUser, payload);
     return key;
   }
 
@@ -79,8 +79,8 @@ export class ReservationService {
    */
   public async delete(reservation: ReservationModel, currentUser?: UserModel): Promise<void> {
     const payload = `${reservation.okey}: ${getFullName(reservation.reserver?.name1, reservation.reserver?.name2)} of ${reservation.resource?.key}/${reservation.resource?.name2} on ${reservation.startDate}`;
-    await this.firestoreService.deleteModel<ReservationModel>(ReservationCollection, reservation, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('reservation', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<ReservationModel>(ReservationCollection, reservation, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('reservation', 'delete', currentUser, payload);
   }
 
   /**

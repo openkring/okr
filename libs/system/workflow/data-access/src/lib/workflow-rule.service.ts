@@ -36,7 +36,7 @@ export class WorkflowRuleService {
   public async create(rule: WorkflowRuleModel, currentUser?: UserModel): Promise<string | undefined> {
     rule.index = getWorkflowRuleIndex(rule);
     const key = await this.firestoreService.createModel<WorkflowRuleModel>(WorkflowRuleCollection, rule, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('workflowRule', 'create', currentUser, `${key}:${rule.name}`);
+    if (key) void this.activityService.log('workflowRule', 'create', currentUser, `${key}:${rule.name}`);
     return key;
   }
 
@@ -47,14 +47,14 @@ export class WorkflowRuleService {
   public async update(rule: WorkflowRuleModel, currentUser?: UserModel): Promise<string | undefined> {
     rule.index = getWorkflowRuleIndex(rule);
     const key = await this.firestoreService.updateModel<WorkflowRuleModel>(WorkflowRuleCollection, rule, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('workflowRule', 'update', currentUser, `${key}:${rule.name}`);
+    if (key) void this.activityService.log('workflowRule', 'update', currentUser, `${key}:${rule.name}`);
     return key;
   }
 
   public async delete(rule: WorkflowRuleModel, currentUser?: UserModel): Promise<void> {
     const payload = `${rule.okey}:${rule.name}`;
-    await this.firestoreService.deleteModel<WorkflowRuleModel>(WorkflowRuleCollection, rule, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('workflowRule', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<WorkflowRuleModel>(WorkflowRuleCollection, rule, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('workflowRule', 'delete', currentUser, payload);
   }
 
   /*-------------------------- LIST / QUERY --------------------------------*/

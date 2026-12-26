@@ -48,7 +48,7 @@ export class TaskService {
       ? await this.firestoreService.createModel<TaskModel>(TaskCollection, task, undefined, this.i18n.create_error(), undefined, true)
       : await this.firestoreService.createModel<TaskModel>(TaskCollection, task, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${task.name}/${task.state}`;
-    void this.activityService.log('task', 'create', currentUser, payload);
+    if (key) void this.activityService.log('task', 'create', currentUser, payload);
     return key;
   }
 
@@ -73,7 +73,7 @@ export class TaskService {
     task.shareKey = getTaskShareKey(task);
     const key = await this.firestoreService.updateModel<TaskModel>(TaskCollection, task, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${task.name}/${task.state}`;
-    void this.activityService.log('task', 'update', currentUser, payload);
+    if (key) void this.activityService.log('task', 'update', currentUser, payload);
     return key;
   }
 
@@ -85,8 +85,8 @@ export class TaskService {
    */
   public async delete(task: TaskModel, currentUser?: UserModel): Promise<void> {
     const payload = `${task.okey}: ${task.name}/${task.state}`;
-    await this.firestoreService.deleteModel<TaskModel>(TaskCollection, task, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('task', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<TaskModel>(TaskCollection, task, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('task', 'delete', currentUser, payload);
   }
 
   /*-------------------------- board (Kanban) --------------------------------*/
@@ -100,12 +100,12 @@ export class TaskService {
    * one entry, so the move is traceable.
    */
   public async saveBoardPosition(task: TaskModel, currentUser?: UserModel): Promise<void> {
-    await this.firestoreService.updateObject(TaskCollection, task.okey, {
+    const key = await this.firestoreService.updateObject(TaskCollection, task.okey, {
       state: task.state,
       rank: task.rank,
       completionDate: task.completionDate,
     }, false);
-    void this.activityService.log('task', 'update', currentUser, `${task.okey}: ${task.name}/${task.state}`);
+    if (key) void this.activityService.log('task', 'update', currentUser, `${task.okey}: ${task.name}/${task.state}`);
   }
 
   /**
@@ -114,8 +114,8 @@ export class TaskService {
    * save — no toast, no audit comment, one activity entry.
    */
   public async saveCompletion(task: TaskModel, patch: Pick<TaskModel, 'state' | 'completionDate'>, currentUser?: UserModel): Promise<void> {
-    await this.firestoreService.updateObject(TaskCollection, task.okey, patch, false);
-    void this.activityService.log('task', 'update', currentUser, `${task.okey}: ${task.name}/${patch.state}`);
+    const key = await this.firestoreService.updateObject(TaskCollection, task.okey, patch, false);
+    if (key) void this.activityService.log('task', 'update', currentUser, `${task.okey}: ${task.name}/${patch.state}`);
   }
 
   /**
@@ -137,8 +137,8 @@ export class TaskService {
    * `canDeleteTask` is done by the caller (TaskStore.restore), not here.
    */
   public async restore(task: TaskModel, currentUser?: UserModel): Promise<void> {
-    await this.firestoreService.updateObject(TaskCollection, task.okey, getRestorePatch(task), false);
-    void this.activityService.log('task', 'update', currentUser, `${task.okey}: ${task.name}/restore`);
+    const key = await this.firestoreService.updateObject(TaskCollection, task.okey, getRestorePatch(task), false);
+    if (key) void this.activityService.log('task', 'update', currentUser, `${task.okey}: ${task.name}/restore`);
   }
 
   /**

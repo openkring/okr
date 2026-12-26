@@ -55,7 +55,7 @@ export class ResourceService {
     const key = await this.firestoreService.createModel<ResourceModel>(ResourceCollection, resource,
       this.getI18n('create', 'conf', resource.type), this.getI18n('create', 'error', resource.type), currentUser);
     const payload = `${key}: ${resource.name}/${resource.type}/${resource.subType}`;
-    void this.activityService.log('resource', 'create', currentUser, payload);
+    if (key) void this.activityService.log('resource', 'create', currentUser, payload);
     return key;
   }
 
@@ -79,7 +79,7 @@ export class ResourceService {
     const key = await this.firestoreService.updateModel<ResourceModel>(ResourceCollection, resource, false,
       this.getI18n('update', 'conf', resource.type), this.getI18n('update', 'error', resource.type), currentUser);
     const payload = `${key}: ${resource.name}/${resource.type}/${resource.subType}`;
-    void this.activityService.log('resource', 'update', currentUser, payload);
+    if (key) void this.activityService.log('resource', 'update', currentUser, payload);
     return key;
   }
 
@@ -90,9 +90,9 @@ export class ResourceService {
    */
   public async delete(resource: ResourceModel, currentUser?: UserModel): Promise<void> {
     const payload = `${resource.okey}: ${resource.name}/${resource.type}/${resource.subType}`;
-    await this.firestoreService.deleteModel<ResourceModel>(ResourceCollection, resource,
+    const key = await this.firestoreService.deleteModel<ResourceModel>(ResourceCollection, resource,
       this.getI18n('delete', 'conf', resource.type), this.getI18n('delete', 'error', resource.type), currentUser);
-    void this.activityService.log('resource', 'delete', currentUser, payload);
+    if (key) void this.activityService.log('resource', 'delete', currentUser, payload);
   }
 
   /**
@@ -102,9 +102,9 @@ export class ResourceService {
    */
   public async archive(resource: ResourceModel, currentUser?: UserModel): Promise<void> {
     const payload = `${resource.okey}: ${resource.name}/${resource.type}/${resource.subType}`;
-    await this.firestoreService.deleteModel<ResourceModel>(ResourceCollection, resource,
+    const key = await this.firestoreService.deleteModel<ResourceModel>(ResourceCollection, resource,
       this.archiveI18n.conf(), this.archiveI18n.error(), currentUser);
-    void this.activityService.log('resource', 'archive', currentUser, payload);
+    if (key) void this.activityService.log('resource', 'archive', currentUser, payload);
   }
 
   /**

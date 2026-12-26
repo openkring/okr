@@ -26,7 +26,7 @@ import { mergeLocationLists, missingLocationKeys } from '@okr/location-util';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { AliasMintService } from '@okr/system-alias-data-access';
 import { SeenService } from '@okr/user-data-access';
-import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, EXTERNAL_CALENDAR_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals, isOrganiserOnlyEdit, newOrganiserKeys, organiserChanged, organiserMessageDraft, withOrganiserReminder, ORGANISER_MESSAGE_MAX } from '@okr/calendar-calevent-util';
+import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, EXTERNAL_CALENDAR_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals, isOrganiserOnlyEdit, newOrganiserKeys, organiserChanged, organiserMessageDraft, withOrganiserReminder, ORGANISER_MESSAGE_MAX, getWrittenCountLabel } from '@okr/calendar-calevent-util';
 import { RegressionSelectionModal, showCalEventInfo } from '@okr/calendar-calevent-ui';
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
@@ -1278,16 +1278,17 @@ export const CalEventStore = signalStore(
         if (await this.refuseLockedCourse(courseKeysOf([calevent]), 'add')) return target;
         calevent.seriesId = generateRandomString(18); // all members of the series will get this seriesId plus an index as their okey
         let index = 0;
+        let written = 0;
         for (const date of dates) {
           const okey = calevent.seriesId + pad(index, 2);
           const inst = withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() });
-          await store.calEventService.create(inst, store.currentUser());
+          if (await store.calEventService.create(inst, store.currentUser())) written++;
           target.keys.push(okey);
           target.dates.push(date);
           index++;
         }
-        store.calEventService.logSeriesActivity('series-create',
-          `${calevent.seriesId}: ${calevent.name}, ${dates.length}x ${calevent.periodicity} ${dates[0]}..${dates[dates.length - 1]}`,
+        if (written > 0) store.calEventService.logSeriesActivity('series-create',
+          `${calevent.seriesId}: ${calevent.name}, ${getWrittenCountLabel(written, dates.length)}x ${calevent.periodicity} ${dates[0]}..${dates[dates.length - 1]}`,
           store.currentUser());
         return target;
       },
@@ -1303,19 +1304,19 @@ export const CalEventStore = signalStore(
         if (!dates) return target;
         if (await this.refuseLockedCourse(courseKeysOf([calevent]), 'add')) return target;
         calevent.seriesId = generateRandomString(18);
-        await store.calEventService.update(calevent, store.currentUser());
+        let written = await store.calEventService.update(calevent, store.currentUser()) ? 1 : 0;
         target.keys.push(calevent.okey);
         target.dates.push(calevent.startDate);
         let index = 1;
         for (const date of dates.slice(1)) { // dates[0] is the original event's own date
           const okey = calevent.seriesId + pad(index, 2);
-          await store.calEventService.create(withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() }), store.currentUser());
+          if (await store.calEventService.create(withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() }), store.currentUser())) written++;
           target.keys.push(okey);
           target.dates.push(date);
           index++;
         }
-        store.calEventService.logSeriesActivity('series-create',
-          `${calevent.seriesId}: ${calevent.name}, aus Einzeltermin ${calevent.okey}, ${dates.length}x ${calevent.periodicity} ${dates[0]}..${dates[dates.length - 1]}`,
+        if (written > 0) store.calEventService.logSeriesActivity('series-create',
+          `${calevent.seriesId}: ${calevent.name}, aus Einzeltermin ${calevent.okey}, ${getWrittenCountLabel(written, dates.length)}x ${calevent.periodicity} ${dates[0]}..${dates[dates.length - 1]}`,
           store.currentUser());
         return target;
       },
@@ -1386,23 +1387,24 @@ export const CalEventStore = signalStore(
           await this.archiveInvitationsOf(plan.archives.map(e => e.okey), batch);
         });
 
-        // The reconcile itself leaves no trace otherwise — every write above is a batch update.
-        // This is the entry that was missing when the '4X-Dienstag' series was silently rewritten.
-        store.calEventService.logSeriesActivity('series-update',
-          `${calevent.seriesId}: ${calevent.name}, scope=${scope}, ${plan.updates.length} geaendert, ${plan.archives.length} archiviert, ${plan.creates.length} neu, bis ${calevent.repeatUntilDate}`,
-          store.currentUser());
-
         // new occurrences are brand-new documents: no attendees and no invitations are inherited
         const taken = new Set(series.map(e => e.okey));
         let index = series.length;
+        let written = 0;
         for (const date of plan.creates) {
           while (taken.has(calevent.seriesId + pad(index, 2))) index++;
           const okey = calevent.seriesId + pad(index, 2);
           taken.add(okey);
-          await store.calEventService.create(withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance(), isArchived: false }), store.currentUser());
+          if (await store.calEventService.create(withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance(), isArchived: false }), store.currentUser())) written++;
           target.keys.push(okey);
           target.dates.push(date);
         }
+
+        // The reconcile itself leaves no trace otherwise — the updates above are one batch.
+        // This is the entry that was missing when the '4X-Dienstag' series was silently rewritten.
+        store.calEventService.logSeriesActivity('series-update',
+          `${calevent.seriesId}: ${calevent.name}, scope=${scope}, ${plan.updates.length} geaendert, ${plan.archives.length} archiviert, ${getWrittenCountLabel(written, plan.creates.length)} neu, bis ${calevent.repeatUntilDate}`,
+          store.currentUser());
         return target;
       },
 

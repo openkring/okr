@@ -38,7 +38,7 @@ export class WhiteboardService {
   public async create(whiteboard: WhiteboardModel, currentUser?: UserModel): Promise<string | undefined> {
     whiteboard.index = getWhiteboardIndex(whiteboard);
     const key = await this.firestoreService.createModel<WhiteboardModel>(WhiteboardCollection, whiteboard, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('whiteboard', 'create', currentUser, `${key}:${whiteboard.name}`);
+    if (key) void this.activityService.log('whiteboard', 'create', currentUser, `${key}:${whiteboard.name}`);
     return key;
   }
 
@@ -49,14 +49,14 @@ export class WhiteboardService {
   public async update(whiteboard: WhiteboardModel, currentUser?: UserModel): Promise<string | undefined> {
     whiteboard.index = getWhiteboardIndex(whiteboard);
     const key = await this.firestoreService.updateModel<WhiteboardModel>(WhiteboardCollection, whiteboard, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('whiteboard', 'update', currentUser, `${key}:${whiteboard.name}`);
+    if (key) void this.activityService.log('whiteboard', 'update', currentUser, `${key}:${whiteboard.name}`);
     return key;
   }
 
   public async delete(whiteboard: WhiteboardModel, currentUser?: UserModel): Promise<void> {
     const payload = `${whiteboard.okey}:${whiteboard.name}`;
-    await this.firestoreService.deleteModel<WhiteboardModel>(WhiteboardCollection, whiteboard, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('whiteboard', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<WhiteboardModel>(WhiteboardCollection, whiteboard, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('whiteboard', 'delete', currentUser, payload);
   }
 
   /*-------------------------- LIST / QUERY --------------------------------*/

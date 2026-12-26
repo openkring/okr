@@ -41,7 +41,7 @@ export class WorkrelService {
     workrel.index = getWorkrelIndex(workrel);
     const key = await this.firestoreService.createModel<WorkrelModel>(WorkrelCollection, workrel, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${getFullName(workrel.subjectName1, workrel.subjectName2)}/${workrel.name} in ${workrel.objectName}`;
-    void this.activityService.log('workrel', 'create', currentUser, payload);
+    if (key) void this.activityService.log('workrel', 'create', currentUser, payload);
     return key;
   }
 
@@ -64,7 +64,7 @@ export class WorkrelService {
     workrel.index = getWorkrelIndex(workrel);
     const key = await this.firestoreService.updateModel<WorkrelModel>(WorkrelCollection, workrel, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${getFullName(workrel.subjectName1, workrel.subjectName2)}/${workrel.name} in ${workrel.objectName}`;
-    void this.activityService.log('workrel', 'update', currentUser, payload);
+    if (key) void this.activityService.log('workrel', 'update', currentUser, payload);
     return key;
   }
 
@@ -76,8 +76,8 @@ export class WorkrelService {
    */
   public async delete(workrel: WorkrelModel, currentUser?: UserModel): Promise<void> {
     const payload = `${workrel.okey}: ${getFullName(workrel.subjectName1, workrel.subjectName2)}/${workrel.name} in ${workrel.objectName}`;
-    await this.firestoreService.deleteModel<WorkrelModel>(WorkrelCollection, workrel, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('workrel', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<WorkrelModel>(WorkrelCollection, workrel, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('workrel', 'delete', currentUser, payload);
   }
 
   /**

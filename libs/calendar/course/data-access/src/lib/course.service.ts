@@ -91,7 +91,7 @@ export class CourseService {
     const payload = withoutServerKeys(course);
     payload.index = getCourseIndex(course);
     const key = await this.firestoreService.createModel<CourseModel>(CourseCollection, payload, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('course', 'create', currentUser, this.activityPayload(course));
+    if (key) void this.activityService.log('course', 'create', currentUser, this.activityPayload(course));
     return key;
   }
 
@@ -112,7 +112,7 @@ export class CourseService {
     const payload = courseUpdatePayload(course);
     payload.index = getCourseIndex(course);
     const key = await this.firestoreService.updateModel<CourseModel>(CourseCollection, payload, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('course', 'update', currentUser, this.activityPayload(course));
+    if (key) void this.activityService.log('course', 'update', currentUser, this.activityPayload(course));
     return key;
   }
 
@@ -142,7 +142,7 @@ export class CourseService {
     const patch = getDeletePatch(course.tenants, this.env.tenantId);
     const key = await this.firestoreService.updateFields(CourseCollection, course.okey, patch, this.i18n.delete_error(), this.i18n.delete_conf());
     if (key) Object.assign(course, patch);
-    void this.activityService.log('course', 'delete', currentUser, this.activityPayload(course));
+    if (key) void this.activityService.log('course', 'delete', currentUser, this.activityPayload(course));
   }
 
   /*-------------------------- LIST / QUERY --------------------------------*/

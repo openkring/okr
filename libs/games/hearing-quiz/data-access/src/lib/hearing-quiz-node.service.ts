@@ -44,7 +44,7 @@ export class HearingQuizNodeService {
     node.index = getHearingQuizNodeIndex(node);
     const key = await this.firestoreService.createModel<HearingQuizNodeModel>(
       HearingQuizNodeCollection, node, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('hearingQuiz', 'create', currentUser, `${key}:${node.title}`);
+    if (key) void this.activityService.log('hearingQuiz', 'create', currentUser, `${key}:${node.title}`);
     return key;
   }
 
@@ -52,7 +52,7 @@ export class HearingQuizNodeService {
     node.index = getHearingQuizNodeIndex(node);
     const key = await this.firestoreService.updateModel<HearingQuizNodeModel>(
       HearingQuizNodeCollection, node, false, confirm ? this.i18n.update_conf() : undefined, this.i18n.update_error(), currentUser);
-    if (confirm) void this.activityService.log('hearingQuiz', 'update', currentUser, `${key}:${node.title}`);
+    if (key && confirm) void this.activityService.log('hearingQuiz', 'update', currentUser, `${key}:${node.title}`);
     return key;
   }
 
@@ -68,8 +68,8 @@ export class HearingQuizNodeService {
     for (const node of rest) {
       await this.firestoreService.deleteModel<HearingQuizNodeModel>(HearingQuizNodeCollection, node, undefined, this.i18n.delete_error(), currentUser);
     }
-    await this.firestoreService.deleteModel<HearingQuizNodeModel>(HearingQuizNodeCollection, root, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('hearingQuiz', 'delete', currentUser, `${root.okey}:${root.title}`);
+    const key = await this.firestoreService.deleteModel<HearingQuizNodeModel>(HearingQuizNodeCollection, root, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('hearingQuiz', 'delete', currentUser, `${root.okey}:${root.title}`);
   }
 
   /** Apply a move: one silent update per node whose parent or order changed. */

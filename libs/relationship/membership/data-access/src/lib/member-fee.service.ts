@@ -70,20 +70,18 @@ export class MemberFeeService {
 
     if (fee.okey && fee.okey.length > 0) {
       const key = await this.firestoreService.updateModel<MemberFeeModel>(MemberFeeCollection, fee, false, this.i18n.fee_update_conf(), this.i18n.fee_update_error(), currentUser);
-      void this.activityService.log('member-fee', 'update', currentUser, fee.index);
+      if (key) void this.activityService.log('member-fee', 'update', currentUser, fee.index);
       return key;
     } else {
       const key = await this.firestoreService.createModel<MemberFeeModel>(MemberFeeCollection, fee, this.i18n.fee_create_conf(), this.i18n.fee_create_error(), currentUser);
-      if (addActivity) {
-        void this.activityService.log('member-fee', 'create', currentUser, fee.index);
-      }
+      if (key && addActivity) void this.activityService.log('member-fee', 'create', currentUser, fee.index);
       return key;
     }
   }
 
   public async delete(fee: MemberFeeModel, currentUser?: UserModel): Promise<void> {
-    await this.firestoreService.deleteModel<MemberFeeModel>(MemberFeeCollection, fee, this.i18n.fee_delete_conf(), this.i18n.fee_delete_error(), currentUser);
-    void this.activityService.log('member-fee', 'delete', currentUser, fee.index);
+    const key = await this.firestoreService.deleteModel<MemberFeeModel>(MemberFeeCollection, fee, this.i18n.fee_delete_conf(), this.i18n.fee_delete_error(), currentUser);
+    if (key) void this.activityService.log('member-fee', 'delete', currentUser, fee.index);
   }
 }
 

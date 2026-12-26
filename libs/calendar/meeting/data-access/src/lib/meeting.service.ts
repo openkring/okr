@@ -34,7 +34,7 @@ export class MeetingService {
   public async create(meeting: MeetingModel, currentUser?: UserModel): Promise<string | undefined> {
     meeting.index = getMeetingIndex(meeting);
     const key = await this.firestoreService.createModel<MeetingModel>(MeetingCollection, meeting, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('meeting', 'create', currentUser, `${key}:${meeting.name}`);
+    if (key) void this.activityService.log('meeting', 'create', currentUser, `${key}:${meeting.name}`);
     return key;
   }
 
@@ -45,14 +45,14 @@ export class MeetingService {
   public async update(meeting: MeetingModel, currentUser?: UserModel): Promise<string | undefined> {
     meeting.index = getMeetingIndex(meeting);
     const key = await this.firestoreService.updateModel<MeetingModel>(MeetingCollection, meeting, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('meeting', 'update', currentUser, `${key}:${meeting.name}`);
+    if (key) void this.activityService.log('meeting', 'update', currentUser, `${key}:${meeting.name}`);
     return key;
   }
 
   public async delete(meeting: MeetingModel, currentUser?: UserModel): Promise<void> {
     const payload = `${meeting.okey}:${meeting.name}`;
-    await this.firestoreService.deleteModel<MeetingModel>(MeetingCollection, meeting, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('meeting', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<MeetingModel>(MeetingCollection, meeting, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('meeting', 'delete', currentUser, payload);
   }
 
   /*-------------------------- LIST / QUERY --------------------------------*/

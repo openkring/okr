@@ -41,7 +41,7 @@ export class OrgService  {
     org.index = getOrgIndex(org);
     const key = await this.firestoreService.createModel<OrgModel>(OrgCollection, org, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${org.name}/${org.type}`;
-    void this.activityService.log('org', 'create', currentUser, payload);
+    if (key) void this.activityService.log('org', 'create', currentUser, payload);
     return key;
   }
   
@@ -78,7 +78,7 @@ export class OrgService  {
     org.index = getOrgIndex(org);
     const key = await this.firestoreService.updateModel<OrgModel>(OrgCollection, org, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${org.name}/${org.type}`;
-    void this.activityService.log('org', 'update', currentUser, payload);
+    if (key) void this.activityService.log('org', 'update', currentUser, payload);
     return key;
   }
 
@@ -90,8 +90,8 @@ export class OrgService  {
    */
   public async delete(org: OrgModel, currentUser?: UserModel): Promise<void> {
     const payload = `${org.okey}: ${org.name}/${org.type}`;
-    await this.firestoreService.deleteModel<OrgModel>(OrgCollection, org, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('org', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<OrgModel>(OrgCollection, org, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('org', 'delete', currentUser, payload);
   }
 
   /*-------------------------- LIST / QUERY  --------------------------------*/

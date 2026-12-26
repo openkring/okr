@@ -138,17 +138,17 @@ export class ApplicationService {
     const key = await this.firestoreService.updateModel<ApplicationModel>(
       ApplicationCollection, application, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser
     );
-    void this.activityService.log('application', 'update', currentUser,
+    if (key) void this.activityService.log('application', 'update', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName} (${application.applicationAs}) → ${application.state}`);
     return key;
   }
 
   public async delete(application: ApplicationModel, currentUser?: UserModel): Promise<void> {
     Object.assign(application, getDeletePatch(application.tenants, this.env.tenantId));
-    await this.firestoreService.updateModel<ApplicationModel>(
+    const key = await this.firestoreService.updateModel<ApplicationModel>(
       ApplicationCollection, application, false, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser
     );
-    void this.activityService.log('application', 'delete', currentUser,
+    if (key) void this.activityService.log('application', 'delete', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName}`);
   }
 
@@ -173,9 +173,9 @@ export class ApplicationService {
   public async setWaitlist(application: ApplicationModel, currentUser?: UserModel): Promise<void> {
     if (!isOpenApplication(application) || application.state === 'waitlist') return;
     application.state = 'waitlist';
-    if (await this.writeSilently(application, currentUser)) {
-      await showToast(this.toastController, this.i18n.waitlist_conf());
-    }
+    const key = await this.writeSilently(application, currentUser);
+    if (!key) return;
+    await showToast(this.toastController, this.i18n.waitlist_conf());
     void this.activityService.log('application', 'waitlist', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName} → waitlist`);
   }
@@ -330,18 +330,18 @@ export class ApplicationService {
 
   /** «Beenden: abgebrochen» — the club ends it (or the applicant dropped out of the course); the applicant is told. */
   public async abort(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
-    await this.closeApplication(application, 'closed.aborted', reason, currentUser);
+    const key = await this.closeApplication(application, 'closed.aborted', reason, currentUser);
     await showToast(this.toastController, this.i18n.abort_conf());
     void this.sendDecisionMail('application.denied', application, currentUser);
-    void this.activityService.log('application', 'abort', currentUser,
+    if (key) void this.activityService.log('application', 'abort', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName} → closed.aborted`);
   }
 
   /** «Beenden: abgesagt» — the applicant withdrew; no mail (they told us). */
   public async decline(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
-    await this.closeApplication(application, 'closed.declined', reason, currentUser);
+    const key = await this.closeApplication(application, 'closed.declined', reason, currentUser);
     await showToast(this.toastController, this.i18n.decline_conf());
-    void this.activityService.log('application', 'decline', currentUser,
+    if (key) void this.activityService.log('application', 'decline', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName} → closed.declined`);
   }
 
@@ -485,12 +485,13 @@ export class ApplicationService {
     state: ApplicationState,
     reason: string,
     currentUser?: UserModel
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     application.state       = state;
     application.closedAt    = new Date().toISOString();
     application.closeReason = reason;
-    await this.update(application, currentUser);
+    const key = await this.update(application, currentUser);
     await this.closeLinkedTask(application, currentUser);
+    return key;
   }
 
   private async closeLinkedTask(application: ApplicationModel, currentUser?: UserModel, reason = application.closeReason): Promise<void> {

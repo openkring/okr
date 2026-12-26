@@ -39,7 +39,7 @@ export class TransferService  {
     transfer.index = getTransferIndex(transfer);
     const key = await this.firestoreService.createModel<TransferModel>(TransferCollection, transfer, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${transfer.name}/${transfer.type} on ${transfer.dateOfTransfer}`;
-    void this.activityService.log('transfer', 'create', currentUser, payload);
+    if (key) void this.activityService.log('transfer', 'create', currentUser, payload);
     return key;
   }
   
@@ -63,7 +63,7 @@ export class TransferService  {
     transfer.index = getTransferIndex(transfer);
     const key = await this.firestoreService.updateModel<TransferModel>(TransferCollection, transfer, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${transfer.name}/${transfer.type} on ${transfer.dateOfTransfer}`;
-    void this.activityService.log('transfer', 'update', currentUser, payload);
+    if (key) void this.activityService.log('transfer', 'update', currentUser, payload);
     return key;
   }
 
@@ -75,8 +75,8 @@ export class TransferService  {
    */
   public async delete(transfer: TransferModel, currentUser?: UserModel): Promise<void> {
     const payload = `${transfer.okey}: ${transfer.name}/${transfer.type} on ${transfer.dateOfTransfer}`;
-    await this.firestoreService.deleteModel<TransferModel>(TransferCollection, transfer, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('transfer', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<TransferModel>(TransferCollection, transfer, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('transfer', 'delete', currentUser, payload);
   }
 
   /*-------------------------- LIST  --------------------------------*/

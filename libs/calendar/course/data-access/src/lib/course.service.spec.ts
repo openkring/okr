@@ -365,3 +365,19 @@ describe('CourseService', () => {
     });
   });
 });
+
+describe('CourseService activity log', () => {
+  it.each([
+    ['create', 'create', firestore.createModel],
+    ['update', 'update', firestore.updateModel],
+    ['archive', 'delete', firestore.updateFields],
+  ] as const)('%s() is logged only when it was written', async (method, action, write) => {
+    const service = makeService();
+    activity.log.mockClear();
+    write.mockResolvedValueOnce(undefined as never);
+    await service[method](serverMaintained());
+    expect(activity.log).not.toHaveBeenCalled();
+    await service[method](serverMaintained());
+    expect(activity.log).toHaveBeenCalledExactlyOnceWith('course', action, undefined, expect.any(String));
+  });
+});

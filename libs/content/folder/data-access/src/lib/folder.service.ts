@@ -40,7 +40,7 @@ export class FolderService {
     if (await this.refuseAlbumName(folder)) return undefined;
     folder.index = getFolderIndex(folder);
     const key = await this.firestoreService.createModel<FolderModel>(FolderCollection, folder, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('folder', 'create', currentUser, `${key}:${folder.name}`);
+    if (key) void this.activityService.log('folder', 'create', currentUser, `${key}:${folder.name}`);
     return key;
   }
 
@@ -58,7 +58,7 @@ export class FolderService {
     if (key && cleared.length > 0) {
       await this.firestoreService.updateFields(FolderCollection, key, Object.fromEntries(cleared.map((f) => [f, deleteField()])));
     }
-    void this.activityService.log('folder', 'update', currentUser, `${key}:${folder.name}`);
+    if (key) void this.activityService.log('folder', 'update', currentUser, `${key}:${folder.name}`);
     return key;
   }
 
@@ -74,8 +74,8 @@ export class FolderService {
 
   public async delete(folder: FolderModel, currentUser?: UserModel): Promise<void> {
     const payload = `${folder.okey}:${folder.name}`
-    await this.firestoreService.deleteModel<FolderModel>(FolderCollection, folder, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('folder', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<FolderModel>(FolderCollection, folder, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('folder', 'delete', currentUser, payload);
   }
 
   /**

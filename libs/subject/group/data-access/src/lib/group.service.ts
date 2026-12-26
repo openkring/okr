@@ -43,7 +43,7 @@ export class GroupService  {
     group.index = getGroupIndex(group);
     const key = await this.firestoreService.createModel<GroupModel>(GroupCollection, stripServerKeys(group), this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${group.name}`;
-    void this.activityService.log('group', 'create', currentUser, payload);
+    if (key) void this.activityService.log('group', 'create', currentUser, payload);
     return key;
   }
   
@@ -66,7 +66,7 @@ export class GroupService  {
     group.index = getGroupIndex(group);
     const key = await this.firestoreService.updateModel<GroupModel>(GroupCollection, stripServerKeys(group), false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${group.name}`;
-    void this.activityService.log('group', 'update', currentUser, payload);
+    if (key) void this.activityService.log('group', 'update', currentUser, payload);
     return key;
   }
 
@@ -96,8 +96,8 @@ export class GroupService  {
    */
   public async delete(group: GroupModel, currentUser?: UserModel): Promise<void> {
     const payload = `${group.okey}: ${group.name}`;
-    await this.firestoreService.deleteModel<GroupModel>(GroupCollection, stripServerKeys(group), this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('group', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<GroupModel>(GroupCollection, stripServerKeys(group), this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('group', 'delete', currentUser, payload);
   }
 
   /*-------------------------- LIST / QUERY  --------------------------------*/

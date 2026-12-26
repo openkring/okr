@@ -37,7 +37,7 @@ export class InstrumentService {
   public async create(instrument: InstrumentModel, currentUser: UserModel | undefined): Promise<string | undefined> {
     instrument.index = getInstrumentIndex(instrument);
     const key = await this.firestoreService.createModel<InstrumentModel>(InstrumentCollection, instrument, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    void this.activityService.log('instrument', 'create', currentUser, `${key}: ${instrument.name}/${instrument.type}`);
+    if (key) void this.activityService.log('instrument', 'create', currentUser, `${key}: ${instrument.name}/${instrument.type}`);
     return key;
   }
 
@@ -48,14 +48,14 @@ export class InstrumentService {
   public async update(instrument: InstrumentModel, currentUser?: UserModel): Promise<string | undefined> {
     instrument.index = getInstrumentIndex(instrument);
     const key = await this.firestoreService.updateModel<InstrumentModel>(InstrumentCollection, instrument, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    void this.activityService.log('instrument', 'update', currentUser, `${key}: ${instrument.name}/${instrument.type}`);
+    if (key) void this.activityService.log('instrument', 'update', currentUser, `${key}: ${instrument.name}/${instrument.type}`);
     return key;
   }
 
   public async delete(instrument: InstrumentModel, currentUser?: UserModel): Promise<void> {
     const payload = `${instrument.okey}: ${instrument.name}/${instrument.type}`;
-    await this.firestoreService.deleteModel<InstrumentModel>(InstrumentCollection, instrument, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('instrument', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<InstrumentModel>(InstrumentCollection, instrument, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('instrument', 'delete', currentUser, payload);
   }
 
   /*-------------------------- board (topics) --------------------------------*/
@@ -67,11 +67,11 @@ export class InstrumentService {
    * array is written — Firestore cannot patch a single array element. The activity log keeps a trail.
    */
   public async saveTopics(instrument: InstrumentModel, currentUser?: UserModel): Promise<void> {
-    await this.firestoreService.updateObject(InstrumentCollection, instrument.okey, {
+    const key = await this.firestoreService.updateObject(InstrumentCollection, instrument.okey, {
       topics: instrument.topics,
       index: getInstrumentIndex(instrument),
     }, false);
-    void this.activityService.log('instrument', 'update', currentUser, `${instrument.okey}: topics`);
+    if (key) void this.activityService.log('instrument', 'update', currentUser, `${instrument.okey}: topics`);
   }
 
   /*-------------------------- list / query --------------------------------*/

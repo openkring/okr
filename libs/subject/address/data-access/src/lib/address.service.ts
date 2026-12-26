@@ -85,7 +85,7 @@ export class AddressService {
     const key = await this.firestoreService.createModel<AddressModel>(AddressCollection, address,
       this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = this.activityPayload(address, key ?? '', `${address.addressChannel}/${getAddressValueByChannel(address)}`);
-    void this.activityService.log('address', 'create', currentUser, payload);
+    if (key) void this.activityService.log('address', 'create', currentUser, payload);
     return key;
   }
 
@@ -136,7 +136,7 @@ export class AddressService {
     const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, write, false, 
       this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = this.activityPayload(address, address.okey, `${address.addressChannel} = ${getAddressValueByChannel(address)}`);
-    void this.activityService.log('address', 'update', currentUser, payload);
+    if (key) void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
     return key;
   }
@@ -171,11 +171,12 @@ export class AddressService {
    * @returns a Promise that resolves when the operation is complete
    */
   public async delete(address: AddressModel, currentUser?: UserModel): Promise<void> {
+    let key: string | undefined;
     if (address.addressChannel === 'postal') {
       // A postal row is archived for every tenant, never detached from one (spec 1.164): it carries
       // all clubs of its person, and a detach would leave the address live in the other clubs.
       const archived = { ...address, isArchived: true, isFavorite: false };
-      await this.firestoreService.updateModel<AddressModel>(AddressCollection, archived, false,
+      key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, archived, false,
         this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
     } else if (address.okey) {
       // Detach or archive on the STORED tenants (spec 1.193): the client copy may predate a merge
@@ -186,15 +187,14 @@ export class AddressService {
       // a system row is never deleted from a tenant (empty patch)
       if (Object.keys(patch).length === 0) return;
       const fields = 'tenants' in patch ? { tenants: arrayRemove(this.env.tenantId) } : patch;
-      const key = await this.firestoreService.updateFields(AddressCollection, address.okey, fields,
+      key = await this.firestoreService.updateFields(AddressCollection, address.okey, fields,
         this.i18n.delete_error(), this.i18n.delete_conf());
-      if (!key) return;
     } else {
-      await this.firestoreService.deleteModel<AddressModel>(AddressCollection, address,
+      key = await this.firestoreService.deleteModel<AddressModel>(AddressCollection, address,
         this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
     }
     const payload = this.activityPayload(address, address.okey, `${address.addressChannel}/${getAddressValueByChannel(address)}`);
-    void this.activityService.log('address', 'delete', currentUser, payload);
+    if (key) void this.activityService.log('address', 'delete', currentUser, payload);
   }
 
   /**
@@ -218,7 +218,7 @@ export class AddressService {
     address.isFavorite = !address.isFavorite; // toggle
     // only the flag: a full-model write of a stale copy could drop a tenant the merge trigger added
     const key = await this.firestoreService.updateFields(AddressCollection, address.okey, { isFavorite: address.isFavorite }, error, conf);
-    void this.activityService.log('address', 'update', currentUser, payload);
+    if (key) void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
     return key;
   }
@@ -259,8 +259,8 @@ export class AddressService {
     const favorites = await this.firestoreService.getDataOnce<AddressModel>(AddressCollection, query, 'none');
     for (const other of favorites.filter((favorite) => favorite.okey !== address.okey)) {
       other.isFavorite = false;
-      await this.firestoreService.updateModel<AddressModel>(AddressCollection, other, false, undefined, undefined, currentUser);
-      void this.activityService.log('address', 'update', currentUser,
+      const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, other, false, undefined, undefined, currentUser);
+      if (key) void this.activityService.log('address', 'update', currentUser,
         `${other.okey}: ${other.addressChannel} = fav disabled (superseded by ${address.okey})`);
     }
   }

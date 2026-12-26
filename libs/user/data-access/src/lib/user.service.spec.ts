@@ -19,6 +19,8 @@ import { UserService } from './user.service';
 const [C, E] = [DeliveryChannel.Chat, DeliveryChannel.Email];
 const firestore = {
   updateFieldPaths: vi.fn<FirestoreService['updateFieldPaths']>(),
+  createModel: vi.fn<(...args: unknown[]) => Promise<string | undefined>>(),
+  updateModel: vi.fn<(...args: unknown[]) => Promise<string | undefined>>(),
   deleteModel: vi.fn<(collection: string, model: UserModel, ...rest: unknown[]) => Promise<string | undefined>>(),
 };
 const activity = { log: vi.fn(async () => undefined) };
@@ -89,5 +91,21 @@ describe('UserService.delete', () => {
     for (const field of ['notifications', 'newsDelivery', 'invoiceDelivery']) expect(model).not.toHaveProperty(field);
     expect(rest).toEqual(['delete_conf', 'delete_error', currentUser]);
     expect(activity.log).toHaveBeenCalledWith('user', 'delete', currentUser, 'u1: a@b.ch: Anna Alder');
+  });
+});
+
+describe('UserService activity log', () => {
+  it.each([
+    ['create', firestore.createModel],
+    ['update', firestore.updateModel],
+    ['delete', firestore.deleteModel],
+  ] as const)('logs a %s only when it was written', async (action, write) => {
+    const user = Object.assign(new UserModel('scs'), { okey: 'u1', loginEmail: 'a@b.ch' });
+    activity.log.mockClear();
+    write.mockReset().mockResolvedValueOnce(undefined).mockResolvedValueOnce('u1');
+    await makeService()[action](user);
+    expect(activity.log).not.toHaveBeenCalled();
+    await makeService()[action](user);
+    expect(activity.log).toHaveBeenCalledExactlyOnceWith('user', action, undefined, expect.any(String));
   });
 });

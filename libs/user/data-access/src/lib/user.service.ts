@@ -43,7 +43,7 @@ export class UserService  {
     user.index = this.getIndex(user);
     const key = await this.firestoreService.createModel<UserModel>(UserCollection, user, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${user.loginEmail}: ${getFullName(user.firstName, user.lastName)}`;
-    void this.activityService.log('user', 'create', currentUser, payload);
+    if (key) void this.activityService.log('user', 'create', currentUser, payload);
     return key;
   }
 
@@ -90,7 +90,7 @@ export class UserService  {
     user.index = this.getIndex(user);
     const key = await this.firestoreService.updateModel<UserModel>(UserCollection, withoutServerFields(user), false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${user.loginEmail}: ${getFullName(user.firstName, user.lastName)}`;
-    void this.activityService.log('user', 'update', currentUser, payload);
+    if (key) void this.activityService.log('user', 'update', currentUser, payload);
     return key;
   }
 
@@ -121,8 +121,8 @@ export class UserService  {
    */
   public async delete(user: UserModel, currentUser?: UserModel): Promise<void> {
     const payload = `${user.okey}: ${user.loginEmail}: ${getFullName(user.firstName, user.lastName)}`;
-    await this.firestoreService.deleteModel<UserModel>(UserCollection, withoutServerFields(user), this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('user', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<UserModel>(UserCollection, withoutServerFields(user), this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('user', 'delete', currentUser, payload);
   }
 
   /**

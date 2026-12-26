@@ -43,7 +43,7 @@ export class PersonalRelService {
     personalRel.index = getPersonalRelIndex(personalRel);
     const key = await this.firestoreService.createModel<PersonalRelModel>(PersonalRelCollection, personalRel, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${getFullName(personalRel.subjectFirstName, personalRel.subjectLastName)} ${personalRel.type} ${getFullName(personalRel.objectFirstName, personalRel.objectLastName)}`;
-    void this.activityService.log('personalrel', 'create', currentUser, payload);
+    if (key) void this.activityService.log('personalrel', 'create', currentUser, payload);
     return key;
   }
 
@@ -66,14 +66,14 @@ export class PersonalRelService {
     personalRel.index = getPersonalRelIndex(personalRel);
     const key = await this.firestoreService.updateModel<PersonalRelModel>(PersonalRelCollection, personalRel, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${getFullName(personalRel.subjectFirstName, personalRel.subjectLastName)} ${personalRel.type} ${getFullName(personalRel.objectFirstName, personalRel.objectLastName)}`;
-    void this.activityService.log('personalrel', 'update', currentUser, payload);
+    if (key) void this.activityService.log('personalrel', 'update', currentUser, payload);
     return key;
   }
 
   public async delete(personalRel: PersonalRelModel, currentUser?: UserModel): Promise<void> {
     const payload = `${personalRel.okey}: ${getFullName(personalRel.subjectFirstName, personalRel.subjectLastName)} ${personalRel.type} ${getFullName(personalRel.objectFirstName, personalRel.objectLastName)}`;
-    await this.firestoreService.deleteModel<PersonalRelModel>(PersonalRelCollection, personalRel, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('personalrel', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<PersonalRelModel>(PersonalRelCollection, personalRel, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('personalrel', 'delete', currentUser, payload);
   }
 
   /**
