@@ -11,6 +11,8 @@ import { safeErrorCode } from '../_shared/error-code';
 import { planVisit, RECENT_VISITS_MS, VISIT_RETENTION_DAYS, VisitInput } from './guest-visit.logic';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Under Firestore's limit of 500 writes per batch. */
+const DELETE_BATCH = 400;
 
 /**
  * Records one call of the guest page: the visit and the guest's totals, in one transaction so two tabs do not count twice.
@@ -49,4 +51,23 @@ export async function reportVisit(db: Firestore, journalKey: string, code: strin
     // the code only: a message can contain the IP address
     logger.warn('journalGuest: visit not recorded', { journalKey, error: safeErrorCode(error) });
   }
+}
+
+/**
+ * Deletes what was recorded about a removed guest: the visits and the totals. Does nothing and returns false while the
+ * guest has a live link. Safe to call again: a failed run leaves the rest for the next one.
+ */
+export async function deleteGuestHistory(db: Firestore, journalKey: string, personKey: string): Promise<boolean> {
+  const journalRef = `${JournalCollection}/${journalKey}`;
+  const links = ((await db.doc(`${journalRef}/${JournalPrivateCollection}/${JournalGuestLinksDoc}`).get()).data()?.['links'] ?? []) as JournalGuestLink[];
+  // live as for `release`: not revoked, an expired link can be reopened
+  if (links.some((l) => l.personKey === personKey && !l.revokedAt)) return false;
+  const visits = (await db.collection(`${journalRef}/${JournalGuestVisitCollection}`).where('personKey', '==', personKey).get()).docs;
+  const refs = [...visits.map((d) => d.ref), db.doc(`${journalRef}/${JournalGuestStatsCollection}/${personKey}`)];
+  for (let i = 0; i < refs.length; i += DELETE_BATCH) {
+    const batch = db.batch();
+    for (const ref of refs.slice(i, i + DELETE_BATCH)) batch.delete(ref);
+    await batch.commit();
+  }
+  return true;
 }

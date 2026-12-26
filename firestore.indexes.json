@@ -6838,6 +6838,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "guest-visits",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "webhook-events",
       "fieldPath": "expiresAt",
       "ttl": true,

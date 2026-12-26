@@ -27,7 +27,7 @@ import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, 
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { clientIpOf } from '../security/geo';
-import { reportVisit } from './guest-visit';
+import { deleteGuestHistory, reportVisit } from './guest-visit';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
 import { NOTICE_BANNER_PARAMS } from './journal-mail';
@@ -426,7 +426,7 @@ async function noticeFrame(db: Firestore, journalKey: string, d: Data): Promise<
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
  * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one);
  * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
- * names alone — creates a tagged person (a guest of this journal with that email, or for a vault reader a known person, is reused), links it, mails the link, answers `{ link }` — and `release` archives such a person when nothing uses it. The link
+ * names alone — creates a tagged person (a guest of this journal with that email, or for a vault reader a known person, is reused), links it, mails the link, answers `{ link }` — and `release` deletes a removed guest's visit history (spec 1.242) and archives such a person when nothing uses it. The link
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
  */
 export const manageJournalGuest = onSecureCall('manageJournalGuest',
@@ -519,6 +519,8 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     if (action === 'release') {
       const personKey = d['personKey'];
       if (!isJournalKey(personKey)) throw new HttpsError('invalid-argument', 'personKey');
+      // every removed guest, whether the person is archived or not; a failure fails the call, so it can be repeated
+      await deleteGuestHistory(db, caller.journalKey, personKey);
       const released = await releaseGuestPerson(db, caller.journalKey, personKey, caller.tenantId);
       logger.info(`manageJournalGuest: release in ${caller.journalKey}: ${released ? 'archived' : 'kept'}`);
       return {};

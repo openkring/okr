@@ -8,22 +8,36 @@ const h = vi.hoisted(() => {
   const writes: { op: string; path: string; data: Doc }[] = [];
   const queries: { path: string; filters: Filter[] }[] = [];
   const logs: unknown[][] = [];
-  const state: { fail?: Error } = {};
+  const state: { fail?: Error; failBatch?: Error; released: string[] } = { released: [] };
+  const batches: number[] = [];
   const passes = (doc: Doc, { field, op, value }: Filter) => (op === '==' ? doc[field] === value : op === '>' && String(doc[field]) > String(value));
   const snap = (path: string) => ({ id: path.split('/').pop() as string, exists: store.has(path), data: () => store.get(path) });
   const ref = (path: string) => ({ path, get: async () => snap(path) });
+  const batch = () => {
+    const paths: string[] = [];
+    return {
+      delete: (r: { path: string }) => { paths.push(r.path); },
+      commit: async () => {
+        if (state.failBatch) throw state.failBatch;
+        if (paths.length > 500) throw new Error('batch too large');
+        batches.push(paths.length);
+        for (const p of paths) store.delete(p);
+      },
+    };
+  };
   const collection = (path: string, filters: Filter[] = []): unknown => ({
     doc: (id: string) => ref(`${path}/${id}`),
     where: (field: string, op: string, value: unknown) => collection(path, [...filters, { field, op, value }]),
     get: async () => {
       queries.push({ path, filters });
       const docs = [...store.keys()].filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/'));
-      return { docs: docs.filter((p) => filters.every((f) => passes(store.get(p) as Doc, f))).map(snap) };
+      return { docs: docs.filter((p) => filters.every((f) => passes(store.get(p) as Doc, f))).map((p) => ({ ...snap(p), ref: ref(p) })) };
     },
   });
   const db = {
     collection: (path: string) => collection(path),
     doc: ref,
+    batch,
     getAll: async (...refs: { path: string }[]) => refs.map((r) => snap(r.path)),
     runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
       if (state.fail) throw state.fail;
@@ -44,7 +58,7 @@ const h = vi.hoisted(() => {
     },
   };
   const log = (...args: unknown[]) => { logs.push(args); };
-  return { store, writes, queries, logs, state, db, logger: { debug: log, info: log, log, warn: log, error: log } };
+  return { store, writes, queries, logs, batches, state, db, logger: { debug: log, info: log, log, warn: log, error: log } };
 });
 
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
@@ -55,9 +69,16 @@ vi.mock('firebase-functions/v2', async (importOriginal) => ({
   ...(await importOriginal<typeof import('firebase-functions/v2')>()),
   logger: h.logger,
 }));
+// the callers of `manageJournalGuest` around the history deletion
+vi.mock('./journal-auth', () => ({ requireJournalAuthor: async () => ({ uid: 'u1', personKey: 'bruno', tenantId: 't1', journalKey: 'j1' }) }));
+vi.mock('../calendar/deliver', () => ({ tenantLinks: async () => ({ appUrl: 'https://app.example' }) }));
+vi.mock('./guest-invite', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./guest-invite')>()),
+  releaseGuestPerson: async (_db: unknown, _journalKey: string, personKey: string) => { h.state.released.push(personKey); return true; },
+}));
 
-import { journalGuest } from './guest';
-import { recordVisit, reportVisit } from './guest-visit';
+import { journalGuest, manageJournalGuest } from './guest';
+import { deleteGuestHistory, recordVisit, reportVisit } from './guest-visit';
 import { VisitInput } from './guest-visit.logic';
 
 const NOW = '2027-01-10T10:00:00.000Z';
@@ -81,6 +102,9 @@ beforeEach(() => {
   h.queries.length = 0;
   h.logs.length = 0;
   h.state.fail = undefined;
+  h.state.failBatch = undefined;
+  h.state.released.length = 0;
+  h.batches.length = 0;
   h.store.set('journals/j1', { title: 'Antarktis', authorKeys: ['bruno'], tenants: ['t1'], authors: [], guests: [{ person: { key: 'anna', name1: 'Anna', name2: 'Muster' } }] });
   h.store.set(LINKS, { links: [link()] });
   h.store.set('journals/j1/footprints/f1', { publishState: 'published', title: 'Eis' });
@@ -182,5 +206,60 @@ describe('journalGuest', () => {
   it('view records neither a visit nor totals', async () => {
     expect(await call({ action: 'view' })).toMatchObject({ footprints: [{ key: 'f1' }] });
     expect(h.writes).toEqual([]);
+  });
+});
+
+describe('deleteGuestHistory', () => {
+  const revoked = link({ revokedAt: '2027-01-10T09:59:00.000Z' });
+  beforeEach(() => {
+    h.store.set(LINKS, { links: [revoked, link({ personKey: 'ben', linkCode: OTHER_CODE })] });
+    h.store.set(`${VISITS}/v1`, visitDoc());
+    h.store.set(`${VISITS}/v2`, visitDoc({ personKey: 'ben' }));
+    h.store.set(STATS, { personKey: 'anna', visits: 1 });
+    h.store.set('journals/j1/guest-stats/ben', { personKey: 'ben', visits: 1 });
+  });
+
+  it('deletes the visits and totals of the guest only', async () => {
+    expect(await deleteGuestHistory(db, 'j1', 'anna')).toBe(true);
+    expect(visitPaths()).toEqual([`${VISITS}/v2`]);
+    expect(h.store.has(STATS)).toBe(false);
+    expect(h.store.has('journals/j1/guest-stats/ben')).toBe(true);
+    expect(h.queries).toEqual([{ path: VISITS, filters: [{ field: 'personKey', op: '==', value: 'anna' }] }]);
+  });
+
+  it('deletes nothing while the guest has a live link', async () => {
+    h.store.set(LINKS, { links: [revoked, link({ linkCode: OTHER_CODE })] });
+    expect(await deleteGuestHistory(db, 'j1', 'anna')).toBe(false);
+    expect(visitPaths()).toHaveLength(2);
+    expect(h.store.has(STATS)).toBe(true);
+  });
+
+  it('deletes 450 visits in batches of at most 400, and may run again', async () => {
+    for (let i = 0; i < 450; i++) h.store.set(`${VISITS}/x${i}`, visitDoc());
+    expect(await deleteGuestHistory(db, 'j1', 'anna')).toBe(true);
+    expect(visitPaths()).toEqual([`${VISITS}/v2`]);
+    expect(h.batches.every((size) => size <= 400)).toBe(true);
+    expect(await deleteGuestHistory(db, 'j1', 'anna')).toBe(true);
+  });
+});
+
+describe('manageJournalGuest release', () => {
+  const release = () => manageJournalGuest.run({ app: {}, auth: { uid: 'u1' }, data: { journalKey: 'j1', personKey: 'anna', action: 'release' } } as never);
+  beforeEach(() => {
+    h.store.set(LINKS, { links: [link({ revokedAt: '2027-01-10T09:59:00.000Z' })] });
+    h.store.set(`${VISITS}/v1`, visitDoc());
+  });
+
+  it('deletes the history and then releases the person', async () => {
+    expect(await release()).toEqual({});
+    expect(visitPaths()).toEqual([]);
+    expect(h.state.released).toEqual(['anna']);
+  });
+
+  it('fails when the history cannot be deleted, so the app can call it again', async () => {
+    h.state.failBatch = new Error('unavailable');
+    await expect(release()).rejects.toThrow();
+    expect(h.state.released).toEqual([]);
+    expect(visitPaths()).toHaveLength(1);
   });
 });
