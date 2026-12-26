@@ -19,7 +19,7 @@ import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { windowExpiry } from '../video/video-sign.util';
 import {
   applyInvite, applyManage, avatarPathOf, clipReadUrl, guestPortraitAllowed, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, guestPlanOf, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
-  footprintContent, GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
+  footprintContent, GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
 import { createGuestPerson, discardGuestPerson, findGuestPerson, findLinkedGuest, queueInviteMail, releaseGuestPerson } from './guest-invite';
@@ -434,7 +434,8 @@ async function noticeFrame(db: Firestore, journalKey: string, d: Data): Promise<
 }
 
 /**
- * Guests of a journal for its authors (plans 7, 8): links — list, create (or reuse a live one), expiry, revoke;
+ * Guests of a journal for its authors (plans 7, 8): links — list, create (or reuse a live one), expiry, revoke, restore
+ * (the latest blocked link works again), renew (the old link is blocked for good, a new one made);
  * notices — `previewNotice` (what changed since the last notice, the proposed text, who would receive it), `renderNotice`
  * (the mail as a guest sees it, with an optional `bannerImageKey` and email template `layout`, placeholders filled, 1.234) and
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
@@ -541,24 +542,28 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       logger.info(`manageJournalGuest: release in ${caller.journalKey}: ${released ? 'archived' : 'kept'}`);
       return {};
     }
-    if (action !== 'create' && action !== 'expiry' && action !== 'revoke') throw new HttpsError('invalid-argument', 'action');
+    if (action !== 'create' && action !== 'expiry' && action !== 'revoke' && action !== 'restore' && action !== 'renew') {
+      throw new HttpsError('invalid-argument', 'action');
+    }
     const personKey = d['personKey'];
     if (!isJournalKey(personKey)) throw new HttpsError('invalid-argument', 'personKey');
     // a guest is a person of the journal's tenant — never a link to another tenant's person
     // an optional email for a guest who has none yet (spec 1.154 §9): checked before anything is read or written
     const email = action === 'create' && d['email'] !== undefined ? parseGuestEmail({ personKey, email: d['email'] }).email : undefined;
-    if (action === 'create' && !(await personInTenant(db, personKey, [caller.tenantId]))) throw new HttpsError('failed-precondition', 'person not in tenant');
+    // these three hand out a link that works
+    const opens = action === 'create' || action === 'restore' || action === 'renew';
+    if ((action === 'create' || action === 'renew') && !(await personInTenant(db, personKey, [caller.tenantId]))) throw new HttpsError('failed-precondition', 'person not in tenant');
     if (email) await storeEmailIfMissing(db, caller.tenantId, personKey, email);
     const expiresAt = typeof d['expiresAt'] === 'string' && !Number.isNaN(Date.parse(d['expiresAt'])) ? new Date(d['expiresAt']).toISOString() : null;
     const link = await db.runTransaction(async (tx) => {
       const [linksSnap, personSnap] = await tx.getAll(ref, db.collection(PersonCollection).doc(personKey));
       // picked again while a `release` archived this guest person: no link to a person that is gone
-      if (action === 'create' && isReleasedGuest(personSnap.data(), caller.tenantId)) throw new HttpsError('failed-precondition', 'person archived');
+      if (opens && isReleasedGuest(personSnap.data(), caller.tenantId)) throw new HttpsError('failed-precondition', 'person archived');
       const links = linksOf(linksSnap.data());
       const now = new Date().toISOString();
       const newCode = () => newLinkCode(() => randomBytes(16).toString('hex'));
       // handing out the link means the guest should get in: an expired one is reopened, as for an invite
-      const result = action === 'create' ? applyInvite(links, personKey, now, newCode) : applyManage(links, action as ManageAction, personKey, now, newCode, expiresAt);
+      const result = action === 'create' ? applyInvite(links, personKey, now, newCode) : applyManage(links, action, personKey, now, newCode, expiresAt);
       tx.set(ref, { links: result.links, tenants: [caller.tenantId] }, { merge: true });
       return result.link;
     });

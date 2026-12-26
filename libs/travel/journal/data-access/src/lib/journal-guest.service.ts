@@ -6,7 +6,7 @@ import { activeFirebaseApp } from '@okr/shared-config';
 
 /**
  * The guest callables of the travel journal (spec 1.113 §7, plan 7): `manageJournalGuest` for the authors
- * (links: list, create, expiry, revoke; notices; people, hasEmail; checkPages; invite, release) and `journalGuest` for the guest page, where the link code is the
+ * (links: list, create, expiry, revoke, restore, renew; notices; people, hasEmail; checkPages; invite, release) and `journalGuest` for the guest page, where the link code is the
  * only credential (view, page, comment, deleteComment, react, unreact, settings, mute, unmute, visit, open; like/unlike for old pages only).
  */
 export interface GuestLinkView { personKey: string; url: string; expiresAt: string; revokedAt: string; mutedAt: string }
@@ -136,6 +136,16 @@ export class JournalGuestService {
 
   public async revoke(journalKey: string, personKey: string): Promise<GuestLinkView> {
     return (await this.call<{ link: GuestLinkView }>('manageJournalGuest', { journalKey, action: 'revoke', personKey })).link;
+  }
+
+  /** Lets a blocked guest in again with their latest link; a past end date is cleared. */
+  public async restore(journalKey: string, personKey: string): Promise<GuestLinkView> {
+    return (await this.call<{ link: GuestLinkView }>('manageJournalGuest', { journalKey, action: 'restore', personKey })).link;
+  }
+
+  /** Blocks the guest's link for good and makes a new one. */
+  public async renew(journalKey: string, personKey: string): Promise<GuestLinkView> {
+    return (await this.call<{ link: GuestLinkView }>('manageJournalGuest', { journalKey, action: 'renew', personKey })).link;
   }
 
   /** What changed since the last notice, the proposed text and who would receive it (plan 8). */

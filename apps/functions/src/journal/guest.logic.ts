@@ -188,11 +188,12 @@ export function newLinkCode(randomHex: () => string): string {
   return code;
 }
 
-export type ManageAction = 'create' | 'expiry' | 'revoke';
+export type ManageAction = 'create' | 'expiry' | 'revoke' | 'restore' | 'renew';
 
 /**
  * The guest links after an author's change: `create` reuses a live link of the person (or adds one),
- * `expiry` sets or clears the end date, `revoke` ends the link. Returns the person's link afterwards.
+ * `expiry` sets or clears the end date, `revoke` ends the link, `restore` lets the latest blocked link work again (a
+ * past end date is cleared), `renew` ends the link for good and adds a new one. Returns the person's link afterwards.
  */
 export function applyManage(
   links: JournalGuestLink[], action: ManageAction, personKey: string, nowIso: string, newCode: () => string, expiresAt?: string | null,
@@ -216,6 +217,19 @@ export function applyManage(
       const link: JournalGuestLink = { ...live, revokedAt: nowIso };
       return { links: links.map((l) => (l === live ? link : l)), link };
     }
+    case 'restore': {
+      if (live) return { links, link: live };
+      // a link that `renew` replaced is never the latest: the new one is blocked later and stands behind it (`>=`)
+      let latest: JournalGuestLink | undefined;
+      for (const l of links) if (l.personKey === personKey && (l.revokedAt ?? '') >= (latest?.revokedAt ?? '')) latest = l;
+      if (!latest) return { links, link: undefined };
+      const link: JournalGuestLink = { ...latest };
+      delete link.revokedAt;
+      if (link.expiresAt && Date.parse(link.expiresAt) <= Date.parse(nowIso)) delete link.expiresAt;
+      return { links: links.map((l) => (l === latest ? link : l)), link };
+    }
+    case 'renew':
+      return applyManage(applyManage(links, 'revoke', personKey, nowIso, newCode).links, 'create', personKey, nowIso, newCode);
   }
 }
 

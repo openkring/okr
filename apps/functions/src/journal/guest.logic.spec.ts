@@ -64,6 +64,71 @@ describe('journal guest logic', () => {
     expect(applyManage(revoked.links, 'create', 'anna', '2027-01-03T00:00:00Z', code).links).toHaveLength(2);
   });
 
+  describe('restore and renew', () => {
+    const NOW = '2027-02-01T00:00:00.000Z';
+    const CODE_B = 'b'.repeat(32);
+    const newCode = () => CODE_B;
+    const anna = { personKey: 'anna', linkCode: CODE };
+    const blocked = { ...anna, revokedAt: '2027-01-02T00:00:00.000Z' };
+    const ben = { personKey: 'ben', linkCode: 'c'.repeat(32), revokedAt: '2027-01-30T00:00:00.000Z' };
+
+    it('restore brings a blocked link back and clears a past end date', () => {
+      const result = applyManage([ben, { ...blocked, expiresAt: '2027-01-15T00:00:00.000Z' }], 'restore', 'anna', NOW, newCode);
+      expect(result.link).toStrictEqual(anna);
+      expect(result.links).toStrictEqual([ben, anna]);
+    });
+
+    it('restore keeps an end date that is still ahead', () => {
+      const ahead = { ...blocked, expiresAt: '2027-03-01T00:00:00.000Z' };
+      expect(applyManage([ahead], 'restore', 'anna', NOW, newCode).link).toStrictEqual({ ...anna, expiresAt: ahead.expiresAt });
+    });
+
+    it('restore takes the most recently blocked link, the other stays blocked', () => {
+      const older = { personKey: 'anna', linkCode: 'd'.repeat(32), revokedAt: '2027-01-01T00:00:00.000Z' };
+      for (const links of [[older, blocked], [blocked, older]]) {
+        const result = applyManage(links, 'restore', 'anna', NOW, newCode);
+        expect(result.link).toStrictEqual(anna);
+        expect(result.links).toContainEqual(older);
+      }
+    });
+
+    it('restore leaves a live link as it is', () => {
+      const links = [{ ...blocked, linkCode: 'd'.repeat(32) }, anna];
+      const result = applyManage(links, 'restore', 'anna', NOW, newCode);
+      expect(result.links).toStrictEqual(links);
+      expect(result.link).toStrictEqual(anna);
+    });
+
+    it('restore without any link returns none', () => {
+      const result = applyManage([ben], 'restore', 'anna', NOW, newCode);
+      expect(result.link).toBeUndefined();
+      expect(result.links).toStrictEqual([ben]);
+    });
+
+    it('renew blocks the live link and adds a new one', () => {
+      const result = applyManage([anna], 'renew', 'anna', NOW, newCode);
+      expect(result.link).toStrictEqual({ personKey: 'anna', linkCode: CODE_B });
+      expect(result.links).toStrictEqual([{ ...anna, revokedAt: NOW }, result.link]);
+    });
+
+    it('renew leaves a blocked link as it is and adds a new one', () => {
+      const result = applyManage([blocked], 'renew', 'anna', NOW, newCode);
+      expect(result.links).toStrictEqual([blocked, { personKey: 'anna', linkCode: CODE_B }]);
+      expect(result.link?.linkCode).toBe(CODE_B);
+    });
+
+    it.each([
+      ['later', '2027-02-02T00:00:00.000Z'],
+      ['at the same time', NOW],
+    ])('restore never revives a replaced link: new link blocked %s', (_, revokedAt) => {
+      const renewed = applyManage([anna], 'renew', 'anna', NOW, newCode);
+      const revoked = applyManage(renewed.links, 'revoke', 'anna', revokedAt, newCode);
+      const result = applyManage(revoked.links, 'restore', 'anna', '2027-02-03T00:00:00.000Z', newCode);
+      expect(result.link).toStrictEqual({ personKey: 'anna', linkCode: CODE_B });
+      expect(result.links).toStrictEqual([{ ...anna, revokedAt: NOW }, result.link]);
+    });
+  });
+
   describe('visit and open', () => {
     const DEVICE_ID = '3f2b8c1e-5d4a-4c6b-9e7f-0a1b2c3d4e5f';
     const visit = { journalKey: 'j1', code: CODE, action: 'visit', deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari' };
