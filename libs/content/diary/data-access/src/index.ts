@@ -5,3 +5,6 @@ export * from './lib/diary-sources.service';
 export * from './lib/diary-media.service';
 export * from './lib/diary-album.service';
 export * from './lib/diary-archive.service';
+export * from './lib/diary-position.service';
+export * from './lib/diary-automation.service';
+export * from './lib/diary-automation.provider';

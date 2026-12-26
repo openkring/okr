@@ -52,12 +52,22 @@ export function tripSlugOf(tripKey: string): string {
   return tripKey ? tripKey.slice(tripKey.lastIndexOf('__') + 2) : '';
 }
 
+/**
+ * An entry that only the automation wrote so far (spec 1.245): a draft without a word from its author. Exporting it
+ * would fix the file name before the entry has a title; the first real edit exports the whole entry.
+ */
+function isUntouchedDraft(diary: DiaryModel): boolean {
+  return diary.status === 'draft' && !diary.driveFolderId && !diary.title?.trim() && !diary.text?.trim()
+    && !diary.done?.length && !diary.events?.length && !diary.people?.length;
+}
+
 function skipReason(before: DiaryModel | undefined, after: DiaryModel | undefined, ownerUid: string): string {
   if (!after) return 'deleted';
   if (after.isArchived) return 'archived';
   if (!isArchiveOwner(after.authorKey, ownerUid)) return 'not-owner';
   if (after.scope !== 'day' || !isDiaryCalendarDay(after.date)) return 'not-a-day';
   if (changedExportParts(before, after).length === 0) return 'no-change';
+  if (isUntouchedDraft(after)) return 'untouched-draft';
   return '';
 }
 

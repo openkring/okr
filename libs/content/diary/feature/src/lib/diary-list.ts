@@ -258,6 +258,7 @@ export class DiaryList {
     switch ($event.detail.data) {
       case 'add': await this.store.add(); break;
       case 'albums': await this.store.openAlbums(); break;
+      case 'automation': await this.store.editAutomation(); break;
       case 'toggleMonthGroups': this.store.toggleGroupByMonth(); break;
       case 'exportArchive': await this.store.exportArchive(); break;
       case undefined: case null: break;

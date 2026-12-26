@@ -166,7 +166,9 @@
     "refMissing": "Primero elige una persona o un lugar.",
     "dateRequired": "Elige una fecha.",
     "titleRequired": "Escribe un título.",
-    "nameRequired": "Escribe un nombre."
+    "nameRequired": "Escribe un nombre.",
+    "timeInvalid": "Introduce una hora, por ejemplo 06:00.",
+    "eveningTooEarly": "La hora de la noche debe ser posterior a la de la mañana."
   },
   "jass": {
     "draw": "Empate – la revancha está prácticamente acordada.",
@@ -333,5 +335,23 @@
     "doneHeader": "Exportación terminada",
     "done": "{year}: {written} notas del día escritas, {created} de ellas nuevas. {unchanged} ya estaban al día, {skipped} se omitieron.",
     "failed": "La exportación no ha funcionado. Vuelve a intentarlo más tarde."
+  },
+  "automation": {
+    "title": "Entradas automáticas",
+    "entry": {
+      "label": "Abrir una entrada cada día",
+      "helper": "Así la entrada del día ya está lista. Una entrada existente no se modifica.",
+      "time": "Hora"
+    },
+    "location": {
+      "label": "Añadir el lugar por la mañana y por la noche",
+      "helper": "La primera vez que abres la app después de estas horas, el lugar más cercano se añade a la entrada si aún no está. También funciona sin internet; el lugar se añade entonces más tarde.",
+      "morning": "Por la mañana desde",
+      "evening": "Por la noche desde"
+    },
+    "timezone": "Las horas se aplican en la zona horaria de tu dispositivo:",
+    "saved": "Los ajustes se han guardado.",
+    "saveFailed": "Los ajustes no se han podido guardar.",
+    "loadFailed": "No ha funcionado. Inténtalo de nuevo con conexión a internet."
   }
 }

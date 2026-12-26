@@ -3799,6 +3799,8 @@ const diary: FeatureBlock = {
       // spec 1.106 §1.1 — month accordions on/off; `DiaryList` passes the state via `toggleStates`
       // and flips it in `onPopoverDismiss` case 'toggleMonthGroups'.
       { key: 'diary-month-groups', name: 'diary-month-groups', url: 'toggleMonthGroups', action: 'toggle', roleNeeded: 'registered', icon: 'calendar', iconAlt: 'list', label: '@item.diary-month-groups', labelAlt: '@item.diary-month-groups-off' },
+      // spec 1.245: the entry of the day and the nearest place by themselves; opens a dialog
+      { key: 'diary-automation', name: 'diary-automation', url: 'automation', action: 'call', roleNeeded: 'registered', icon: 'time', label: '@item.diary-automation' },
       { key: 'maint-divider', name: 'maint-divider', url: '', action: 'divider', roleNeeded: 'admin', icon: 'help-circle', label: '@item.maint-divider' },
       { key: 'diary-import', name: 'diary-import', url: '/diary/import', action: 'navigate', roleNeeded: 'admin', icon: 'download', label: '@item.diary-import' },
       // spec 1.34 «Drive-Export»: the year-by-year backlog run (`exportDiaryBacklog`, owner-only on the server)

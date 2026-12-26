@@ -68,6 +68,12 @@ describe('exportDiaryEntry — skips', () => {
     expect(d.getToken).not.toHaveBeenCalled();
   });
 
+  it('waits with an entry nobody has written in yet, and exports it with the first word', async () => {
+    const blank = entry({ status: 'draft', title: '', text: '' });
+    expect(await exportDiaryEntry(deps(), undefined, blank, 'k')).toEqual({ status: 'skipped', reason: 'untouched-draft' });
+    expect((await exportDiaryEntry(deps(), blank, { ...blank, text: 'Ein Tag.' } as DiaryModel, 'k')).status).toBe('written');
+  });
+
   it('skips an albumKeys-only write', async () => {
     const d = deps();
     const before = entry();

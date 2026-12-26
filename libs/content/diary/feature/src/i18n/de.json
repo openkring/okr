@@ -166,7 +166,9 @@
     "refMissing": "Wähle zuerst eine Person oder einen Ort aus.",
     "dateRequired": "Wähle ein Datum aus.",
     "titleRequired": "Gib einen Titel ein.",
-    "nameRequired": "Gib einen Namen ein."
+    "nameRequired": "Gib einen Namen ein.",
+    "timeInvalid": "Gib eine Uhrzeit wie 06:00 ein.",
+    "eveningTooEarly": "Die Zeit am Abend muss nach der Zeit am Morgen liegen."
   },
   "jass": {
     "draw": "Unentschieden – eine Revanche ist so gut wie abgemacht.",
@@ -333,5 +335,23 @@
     "doneHeader": "Export fertig",
     "done": "{year}: {written} Tagesnotizen geschrieben, davon {created} neu. {unchanged} waren schon aktuell, {skipped} wurden übersprungen.",
     "failed": "Der Export hat nicht geklappt. Versuch es später noch einmal."
+  },
+  "automation": {
+    "title": "Automatische Einträge",
+    "entry": {
+      "label": "Jeden Tag einen Eintrag eröffnen",
+      "helper": "Der Eintrag für den Tag liegt dann schon bereit. Einen bestehenden Eintrag ändert das nicht.",
+      "time": "Uhrzeit"
+    },
+    "location": {
+      "label": "Ort am Morgen und am Abend ergänzen",
+      "helper": "Sobald du die App nach diesen Zeiten zum ersten Mal öffnest, kommt der nächstgelegene Ort in den Eintrag, falls er dort noch fehlt. Das klappt auch ohne Internet; der Ort wird dann später ergänzt.",
+      "morning": "Morgens ab",
+      "evening": "Abends ab"
+    },
+    "timezone": "Die Zeiten gelten in der Zeitzone deines Geräts:",
+    "saved": "Die Einstellungen wurden gespeichert.",
+    "saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
+    "loadFailed": "Das hat nicht geklappt. Versuch es mit einer Internetverbindung noch einmal."
   }
 }

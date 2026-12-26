@@ -1,7 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 
-import { matchPlaces, PlaceIndexEntry, placeKeyMap } from '@okr/location-util';
+import { matchPlaces, nearestTown, PlaceIndexEntry, placeKeyMap } from '@okr/location-util';
 
 /** Client-side search over the static index of the shared places (`/assets/places/places-index.json`). */
 @Injectable({ providedIn: 'root' })
@@ -26,6 +26,12 @@ export class PlaceIndexService {
     if (entries.length === 0) return [];
     this.byKeyMap ??= placeKeyMap(entries);
     return keys.map((k) => this.byKeyMap?.get(k)).filter((e): e is PlaceIndexEntry => !!e);
+  }
+
+  /** The shared town nearest to a coordinate within `maxKm`; undefined when there is none or the index cannot be loaded. */
+  public async nearestTown(latitude: number, longitude: number, maxKm = 30): Promise<PlaceIndexEntry | undefined> {
+    if (!isPlatformBrowser(this.platformId)) return undefined;
+    return nearestTown(await this.load(), latitude, longitude, maxKm);
   }
 
   private load(): Promise<PlaceIndexEntry[]> {

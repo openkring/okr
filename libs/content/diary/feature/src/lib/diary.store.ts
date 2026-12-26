@@ -7,9 +7,9 @@ import { catchError, firstValueFrom, map, of, switchMap, take, timeout } from 'r
 import type { DiaryLocationPick, DiaryNeighbours } from '@okr/content-diary-ui';
 import { TrackService } from '@okr/mobility-tracker-data-access';
 import { TrackPoint } from '@okr/mobility-tracker-util';
-import { DiaryAlbumService, DiaryArchiveService, DiaryMediaService, DiaryService, DiaryWeatherService } from '@okr/content-diary-data-access';
+import { DiaryAlbumService, DiaryArchiveService, DiaryAutomationService, DiaryMediaService, DiaryService, DiarySourcesService, DiaryWeatherService, deviceTimezone } from '@okr/content-diary-data-access';
 import {
-  addDiaryBacklogResults, diaryBacklogParams, DiaryBacklogResult, EMPTY_DIARY_BACKLOG_RESULT, parseDiaryExportYear,
+  addDiaryBacklogResults, diaryAutomationOf, diaryBacklogParams, DiaryBacklogResult, EMPTY_DIARY_BACKLOG_RESULT, parseDiaryExportYear,
   DIARY_FIRST_YEAR, DIARY_I18N_KEYS, DiarySectionRoute, DiaryTrackCard, DiaryTrackChange, toDiaryTrackCards, customLocationAvatar, locationAvatar, mainLocation, DiaryFilter, DiaryMediaResult, DiaryRange, DiaryStateFilter, albumKey, albumRefOf,
   buildDiaryRangeTree, decodeDiaryFilter, diaryFilterLabel, diaryListUrl, diaryRangeOfYear, diaryStateMatches, encodeDiaryFilter,
   diaryTrackModeLabel, formatDiaryDate, getDiaryIndex, groupDiariesByMonth, hasDiaryWeather, inDiaryDateRange, newDiary, trackFilterDates, trackFilterTitle,
@@ -17,7 +17,7 @@ import {
 } from '@okr/content-diary-util';
 import { LocationService, PlaceIndexService, PlaceSearchService } from '@okr/location-data-access';
 import { PlaceHit, PlaceIndexEntry, placeHitToLocation } from '@okr/location-util';
-import { AvatarInfo, DiaryAlbumKind, DiaryAlbumModel, DiaryModel, LocationModel, PersonModelName, TransportMode, TripModel, DiaryModelName } from '@okr/shared-models';
+import { AvatarInfo, DiaryAlbumKind, DiaryAlbumModel, DiaryAutomation, DiaryModel, DiarySourceModel, LocationModel, PersonModelName, TransportMode, TripModel, DiaryModelName } from '@okr/shared-models';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { AlertService, resourceParams } from '@okr/shared-util-angular';
@@ -92,6 +92,8 @@ export const DiaryStore = signalStore(
     navController: inject(NavController),
     weatherService: inject(DiaryWeatherService),
     archiveService: inject(DiaryArchiveService),
+    automationService: inject(DiaryAutomationService),
+    sourcesService: inject(DiarySourcesService),
     mediaService: inject(DiaryMediaService),
     locationService: inject(LocationService),
     placeSearchService: inject(PlaceSearchService),
@@ -830,6 +832,35 @@ export const DiaryStore = signalStore(
         } catch (ex) {
           console.error('DiaryStore.exportArchive', ex);
           void store.alertService.showToast(store.i18n.archive_failed());
+        }
+      },
+
+      /**
+       * «Automatische Einträge» (spec 1.245). The settings doc is read from the server right before the dialog and again
+       * before saving: the pulls of the profile page live in the same doc and are written as a whole.
+       */
+      async editAutomation(): Promise<void> {
+        const uid = store.authorKey();
+        const tenantId = store.tenantId();
+        if (!uid || !tenantId) return;
+        try {
+          const automation = { ...diaryAutomationOf(await store.sourcesService.read(uid)), timezone: deviceTimezone() };
+          const { DiaryAutomationEditModal } = await import('@okr/content-diary-ui');
+          const modal = await store.modalController.create({
+            component: DiaryAutomationEditModal,
+            componentProps: { automation, i18n: store.i18n, locale: store.appStore.appConfig().locale },
+          });
+          await modal.present();
+          const { data, role } = await modal.onWillDismiss<DiaryAutomation>();
+          if (role !== 'confirm' || !data) return;
+          const current: DiarySourceModel = (await store.sourcesService.read(uid))
+            ?? { okey: uid, tenants: [tenantId], authorKey: uid, from: '', to: '', pulls: [] };
+          if (!(await store.sourcesService.save({ ...current, automation: data }, store.i18n.automation_save_failed()))) return;
+          store.automationService.applySettings(uid, data);
+          void store.alertService.showToast(store.i18n.automation_saved());
+        } catch (ex) {
+          console.error('DiaryStore.editAutomation', ex);
+          void store.alertService.showToast(store.i18n.automation_load_failed());
         }
       },
 

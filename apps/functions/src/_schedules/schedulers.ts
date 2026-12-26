@@ -58,6 +58,7 @@ import { runExternalCalendarSync } from '../calendar/external-feed.sync';
 import { refreshGeoDatabases, maxmindAccountId, maxmindLicenseKey } from '../security/geo-refresh';
 import { runSecurityRetention } from '../security/retention';
 import { runSecurityWatchdog } from '../security/watchdog';
+import { runDiaryDailyEntries } from '../diary/diary-daily-entry';
 
 const REGION = 'europe-west6';
 const TIME_ZONE = 'Europe/Zurich';
@@ -149,6 +150,8 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
   { name: 'orphanSessions', run: runOrphanSessionCleanup },
   { name: 'fileTransferReap', run: runFileTransferReap, when: onTheHour },
   { name: 'weatherFetch', run: runWeatherFetch, when: onTheHour },
+  // spec 1.245: every slot, because each diary has its own time and time zone; before externalDocSync, the long one
+  { name: 'diaryDailyEntries', run: (now) => runDiaryDailyEntries(now) },
   // every slot: renew Drive watch channels, import a linked file once its change has been quiet for 10 minutes
   { name: 'externalDocSync', run: (now) => runExternalDocSync(now.getTime(), realSyncDeps) },
 ];

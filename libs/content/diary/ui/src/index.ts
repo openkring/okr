@@ -11,3 +11,5 @@ export * from './lib/diary-date-range.form';
 export * from './lib/diary-albums.modal';
 export * from './lib/diary-track-card';
 export * from './lib/diary-track.modal';
+export * from './lib/diary-automation.form';
+export * from './lib/diary-automation-edit.modal';

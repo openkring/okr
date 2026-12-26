@@ -74,6 +74,13 @@ describe('FEATURE_BLOCKS Wartung rows (1.101 phase 2)', () => {
     ]);
   });
 
+  it('c-diary offers the automatic entries to every member of the diary, before the admin rows', () => {
+    const children = findContext('c-diary')?.children ?? [];
+    const row = children.findIndex(c => c.name === 'diary-automation');
+    expect(children[row]).toMatchObject({ url: 'automation', action: 'call', roleNeeded: 'registered' });
+    expect(children[row + 1].name).toBe('maint-divider');
+  });
+
   it('c-persons ends with the divider, the favourite-address check and the Bexio contacts page, all admin', () => {
     const tail = (findContext('c-persons')?.children ?? []).slice(-3);
     expect(tail.map(c => c.name)).toEqual(['maint-divider', 'person-check-favaddress', 'person-bexio-contacts']);

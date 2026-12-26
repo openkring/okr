@@ -48,11 +48,12 @@ describe('time-slot schedulers', () => {
     expect(names(EVENING_JOBS)).toEqual(['billApproverDaily', 'tripEndOfDayClose']);
   });
 
-  it('half-hourly: the watchdog first, orphanSessions and externalDocSync every run, the hourly jobs only in the :00 run', () => {
-    expect(names(HALF_HOURLY_JOBS)).toEqual(['securityWatchdog', 'orphanSessions', 'fileTransferReap', 'weatherFetch', 'externalDocSync']);
-    const [watchdog, orphans, reap, weather, extdoc] = HALF_HOURLY_JOBS;
+  it('half-hourly: the watchdog first, orphanSessions, diaryDailyEntries and externalDocSync every run, the hourly jobs only in the :00 run', () => {
+    expect(names(HALF_HOURLY_JOBS)).toEqual(['securityWatchdog', 'orphanSessions', 'fileTransferReap', 'weatherFetch', 'diaryDailyEntries', 'externalDocSync']);
+    const [watchdog, orphans, reap, weather, diary, extdoc] = HALF_HOURLY_JOBS;
     expect(watchdog.when).toBeUndefined();
     expect(orphans.when).toBeUndefined();
+    expect(diary.when).toBeUndefined();
     expect(extdoc.when).toBeUndefined();
     const at = (minute: number) => new Date(2026, 9, 24, 10, minute);
     for (const job of [reap, weather]) {

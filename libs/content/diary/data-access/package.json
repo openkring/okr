@@ -13,6 +13,7 @@
     "@okr/shared-models": "*",
     "@okr/shared-util-core": "*",
     "@okr/content-diary-util": "*",
+    "@okr/location-data-access": "*",
     "@okr/shared-util-angular": "*"
   }
 }

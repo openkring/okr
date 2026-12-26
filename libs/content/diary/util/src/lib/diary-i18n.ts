@@ -214,6 +214,20 @@ export const DIARY_I18N_KEYS = {
   albums_trip_update_conf:  PFX + 'albums.trip.update.conf',
   albums_trip_update_error: PFX + 'albums.trip.update.error',
 
+  // «Automatische Einträge» (spec 1.245)
+  automation_title:             PFX + 'automation.title',
+  automation_entry_label:       PFX + 'automation.entry.label',
+  automation_entry_helper:      PFX + 'automation.entry.helper',
+  automation_entry_time:        PFX + 'automation.entry.time',
+  automation_location_label:    PFX + 'automation.location.label',
+  automation_location_helper:   PFX + 'automation.location.helper',
+  automation_location_morning:  PFX + 'automation.location.morning',
+  automation_location_evening:  PFX + 'automation.location.evening',
+  automation_timezone:          PFX + 'automation.timezone',
+  automation_saved:             PFX + 'automation.saved',
+  automation_save_failed:       PFX + 'automation.saveFailed',
+  automation_load_failed:       PFX + 'automation.loadFailed',
+
   // the trip page (spec 1.114 §6)
   trip_day:               PFX + 'trip.day',
   trip_days:              PFX + 'trip.days',

@@ -76,6 +76,21 @@ about 8 minutes and returns `nextDate`; call again with `fromDate: nextDate` to 
 CRLF line endings or without frontmatter is skipped (`unparsed`), and an empty stored day folder that
 sits in the trash is replaced by a fresh lookup.
 
+## Automatische Einträge (spec 1.245)
+
+`diarySources/{uid}.automation` holds the settings; the context menu opens `diary-automation-edit.modal.ts`. Missing = off.
+
+- **Entry of the day:** the job `diaryDailyEntries` (`halfHourlyJobs`) creates a **draft** at the diary's time in its own
+  time zone. A draft, because `appendToDiary` never adds a line to a final entry. The Drive export waits until the
+  author has written something, since the title is part of the file name.
+- **Place, morning and evening:** `DiaryAutomationService` runs when the app starts, comes to the front or is online again.
+  It queues the position on the phone (`localStorage`) and sends it with `recordDiaryPosition`. The app has to be opened
+  once after each time; a closed web app cannot read the position.
+- **Which place:** `nearestDiaryPlace` takes the nearest location within 30 km. A location with the property `radiusKm`
+  stands for a wider area (a sea leg) and is used only when no plain place is near.
+
+`provideDiaryAutomation()` belongs in the `app.config.ts` of an app that holds a diary, today only bka.
+
 ## Alben
 
 Albums (spec 1.114) give a quick way into the diary by person, location, event, trip, tag and date.

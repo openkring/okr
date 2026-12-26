@@ -1,4 +1,4 @@
-import { chipMatches } from '@okr/shared-util-core';
+import { chipMatches, distanceKm } from '@okr/shared-util-core';
 import { SharedPlaceType } from '@okr/shared-constants';
 
 /** One row of the static place index (`/assets/places/places-index.json`); short keys keep the file small. */
@@ -139,4 +139,18 @@ export function placeKeyMap(entries: PlaceIndexEntry[]): Map<string, PlaceIndexE
   for (const e of entries) if (e.o && !map.has(e.o)) map.set(e.o, e);
   for (const e of entries) map.set(e.k, e);
   return map;
+}
+
+/** The town (city or locality) nearest to a coordinate, or undefined when none is within `maxKm`. */
+export function nearestTown(entries: PlaceIndexEntry[], latitude: number, longitude: number, maxKm: number): PlaceIndexEntry | undefined {
+  // one degree of latitude is about 111 km: skips nearly all entries before the trigonometry
+  const maxDegrees = maxKm / 110;
+  let best: PlaceIndexEntry | undefined;
+  let bestKm = maxKm;
+  for (const entry of entries) {
+    if ((entry.t !== 'city' && entry.t !== 'locality') || Math.abs(entry.lat - latitude) > maxDegrees) continue;
+    const km = distanceKm({ lat: latitude, lng: longitude }, { lat: entry.lat, lng: entry.lng });
+    if (km <= bestKm) { best = entry; bestKm = km; }
+  }
+  return best;
 }

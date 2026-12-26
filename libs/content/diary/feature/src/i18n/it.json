@@ -166,7 +166,9 @@
     "refMissing": "Scegli prima una persona o un luogo.",
     "dateRequired": "Scegli una data.",
     "titleRequired": "Inserisci un titolo.",
-    "nameRequired": "Inserisci un nome."
+    "nameRequired": "Inserisci un nome.",
+    "timeInvalid": "Inserisci un orario, ad esempio 06:00.",
+    "eveningTooEarly": "L’orario della sera deve essere successivo a quello del mattino."
   },
   "jass": {
     "draw": "Pareggio – la rivincita è praticamente già fissata.",
@@ -333,5 +335,23 @@
     "doneHeader": "Esportazione completata",
     "done": "{year}: {written} note del giorno scritte, di cui {created} nuove. {unchanged} erano già aggiornate, {skipped} sono state saltate.",
     "failed": "L’esportazione non è riuscita. Riprova più tardi."
+  },
+  "automation": {
+    "title": "Voci automatiche",
+    "entry": {
+      "label": "Aprire una voce ogni giorno",
+      "helper": "Così la voce del giorno è già pronta. Una voce esistente non viene modificata.",
+      "time": "Ora"
+    },
+    "location": {
+      "label": "Aggiungere il luogo al mattino e alla sera",
+      "helper": "La prima volta che apri l’app dopo questi orari, il luogo più vicino viene aggiunto alla voce se non c’è ancora. Funziona anche senza internet; il luogo viene aggiunto più tardi.",
+      "morning": "Al mattino dalle",
+      "evening": "Alla sera dalle"
+    },
+    "timezone": "Gli orari valgono nel fuso orario del tuo dispositivo:",
+    "saved": "Le impostazioni sono state salvate.",
+    "saveFailed": "Non è stato possibile salvare le impostazioni.",
+    "loadFailed": "Non ha funzionato. Riprova con una connessione internet."
   }
 }

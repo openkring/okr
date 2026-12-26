@@ -166,7 +166,9 @@
     "refMissing": "Choose a person or a place first.",
     "dateRequired": "Choose a date.",
     "titleRequired": "Enter a title.",
-    "nameRequired": "Enter a name."
+    "nameRequired": "Enter a name.",
+    "timeInvalid": "Enter a time such as 06:00.",
+    "eveningTooEarly": "The evening time must be later than the morning time."
   },
   "jass": {
     "draw": "A draw – a rematch is as good as settled.",
@@ -333,5 +335,23 @@
     "doneHeader": "Export finished",
     "done": "{year}: {written} day notes written, {created} of them new. {unchanged} were already up to date, {skipped} were skipped.",
     "failed": "The export did not work. Please try again later."
+  },
+  "automation": {
+    "title": "Automatic entries",
+    "entry": {
+      "label": "Open an entry every day",
+      "helper": "The entry for the day is then ready for you. An existing entry is not changed.",
+      "time": "Time"
+    },
+    "location": {
+      "label": "Add the place in the morning and in the evening",
+      "helper": "The first time you open the app after these times, the nearest place is added to the entry if it is not there yet. This also works without internet; the place is then added later.",
+      "morning": "Morning from",
+      "evening": "Evening from"
+    },
+    "timezone": "The times apply in the time zone of your device:",
+    "saved": "The settings have been saved.",
+    "saveFailed": "The settings could not be saved.",
+    "loadFailed": "That did not work. Please try again with an internet connection."
   }
 }

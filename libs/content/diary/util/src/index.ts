@@ -32,3 +32,5 @@ export * from './lib/diary-track-view.util';
 export * from './lib/diary-track-photo.util';
 export * from './lib/diary-shared-place.util';
 export * from './lib/diary-archive-export.util';
+export * from './lib/diary-automation.util';
+export * from './lib/diary-automation.validations';

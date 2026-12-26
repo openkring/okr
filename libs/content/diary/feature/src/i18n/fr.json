@@ -166,7 +166,9 @@
     "refMissing": "Choisis d'abord une personne ou un lieu.",
     "dateRequired": "Choisis une date.",
     "titleRequired": "Saisis un titre.",
-    "nameRequired": "Saisis un nom."
+    "nameRequired": "Saisis un nom.",
+    "timeInvalid": "Saisis une heure, par exemple 06:00.",
+    "eveningTooEarly": "L’heure du soir doit être après celle du matin."
   },
   "jass": {
     "draw": "Match nul – la revanche est pour ainsi dire déjà fixée.",
@@ -333,5 +335,23 @@
     "doneHeader": "Export terminé",
     "done": "{year} : {written} notes du jour écrites, dont {created} nouvelles. {unchanged} étaient déjà à jour, {skipped} ont été ignorées.",
     "failed": "L’export n’a pas fonctionné. Réessaie plus tard."
+  },
+  "automation": {
+    "title": "Entrées automatiques",
+    "entry": {
+      "label": "Ouvrir une entrée chaque jour",
+      "helper": "L’entrée du jour est alors déjà prête. Une entrée existante n’est pas modifiée.",
+      "time": "Heure"
+    },
+    "location": {
+      "label": "Ajouter le lieu le matin et le soir",
+      "helper": "La première fois que tu ouvres l’app après ces heures, le lieu le plus proche est ajouté à l’entrée s’il n’y figure pas encore. Cela marche aussi sans internet ; le lieu est alors ajouté plus tard.",
+      "morning": "Le matin dès",
+      "evening": "Le soir dès"
+    },
+    "timezone": "Les heures valent dans le fuseau horaire de ton appareil :",
+    "saved": "Les réglages ont été enregistrés.",
+    "saveFailed": "Les réglages n’ont pas pu être enregistrés.",
+    "loadFailed": "Cela n’a pas marché. Réessaie avec une connexion internet."
   }
 }

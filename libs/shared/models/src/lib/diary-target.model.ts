@@ -27,6 +27,21 @@ export interface DiaryPull {
 }
 
 /**
+ * What the diary fills in by itself (spec 1.245). Clock times are 'HH:mm' in `timezone`, the IANA zone of the owner's
+ * phone, which the app keeps up to date when it is opened.
+ */
+export interface DiaryAutomation {
+  /** open an entry for the day at `entryTime` (server job) */
+  createEntry: boolean;
+  entryTime: string;
+  /** add the place nearest to the phone's position, once from `morningTime` and once from `eveningTime` */
+  addLocation: boolean;
+  morningTime: string;
+  eveningTime: string;
+  timezone: string;
+}
+
+/**
  * The pull settings of one diary owner, in the Tagebuch-App. Document id = the owner's uid. Owner-only by the rules:
  * never a field on the `users` doc, which a tenant admin may edit (spec 1.77 §12.2, D-R1). `from`/`to` are StoreDates,
  * inclusive; '' is an open bound.
@@ -38,6 +53,8 @@ export interface DiarySourceModel {
   from: string;
   to: string;
   pulls: DiaryPull[];
+  /** missing on docs from before spec 1.245 and until the owner opens «Automatische Einträge» */
+  automation?: DiaryAutomation;
 }
 
 /**

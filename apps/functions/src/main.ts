@@ -489,6 +489,8 @@ export { getDiaryMediaImage, listDiaryMedia } from './diary/list-diary-media';
 export { exportDiaryBacklog, onDiaryDocWritten } from './diary/export-diary';
 // Jasstafel (spec 1.67): a finished game's result into every diary that collects it (spec 1.77 §12.5)
 export { recordDiaryLine } from './diary/record-diary-line';
+// spec 1.245: the place nearest to the phone's position, morning and evening
+export { recordDiaryPosition } from './diary/record-diary-position';
 export { getLogbuchTrack } from './trip/get-logbuch-track';
 // tracker Höhenprofil (spec 1.128): terrain heights for Strecken without GPS altitude
 export { getTerrainElevations } from './elevation';
