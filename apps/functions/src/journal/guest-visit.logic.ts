@@ -1,6 +1,8 @@
 import { JournalGuestStats, JournalGuestVisit } from '@okr/shared-models';
 import { isSameVisit } from '@okr/travel-journal-util';
 
+import { GuestMarks } from './guest-mark.logic';
+
 /** Every new record counts, also one for a changed IP address. */
 export const MAX_NEW_VISITS_PER_HOUR = 30;
 export const VISIT_RETENTION_DAYS = 90;
@@ -15,6 +17,7 @@ export interface VisitInput {
   os: string;
   browser: string;
   footprintKey?: string;
+  marks?: GuestMarks; // of `visit`: for the badges (guest-mark.logic), no part of the visit
 }
 
 export interface StoredVisit {

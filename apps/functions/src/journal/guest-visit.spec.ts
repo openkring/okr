@@ -163,11 +163,70 @@ describe('reportVisit', () => {
 
   it('swallows a failure and logs its code only', async () => {
     h.state.fail = Object.assign(new Error(`7 PERMISSION_DENIED: ${IP}`), { code: 7 });
-    await expect(reportVisit(db, 'j1', CODE, ['bruno'], input())).resolves.toBeUndefined();
+    await expect(reportVisit(db, 'j1', CODE, ['bruno'], input())).resolves.toEqual({ new: [], changed: [] });
     expect(h.logs).toHaveLength(1);
     expect(JSON.stringify(h.logs)).toContain('7');
     expect(JSON.stringify(h.logs)).not.toContain(IP);
     expect(JSON.stringify(h.logs)).not.toContain('PERMISSION_DENIED');
+  });
+});
+
+describe('badges', () => {
+  const A = 'a'.repeat(16);
+  const B = 'b'.repeat(16);
+  const NONE = { new: [], changed: [] };
+  const badges = { seen: { f1: A }, baseline: { f1: B }, seenAt: '2027-01-10T09:50:00.000Z' };
+  const totals = { personKey: 'anna', firstAt: '2027-01-01T00:00:00.000Z', lastAt: '2027-01-10T09:50:00.000Z', visits: 4, footprints: {} };
+
+  it('an open keeps seen and baseline and renews the running visit', async () => {
+    h.store.set(STATS, { ...totals, ...badges });
+    expect(await recordVisit(db, 'j1', CODE, input({ footprintKey: 'f1' }))).toEqual(NONE);
+    expect(h.store.get(STATS)).toMatchObject({ seen: { f1: A }, baseline: { f1: B }, seenAt: NOW, footprints: { f1: 1 } });
+  });
+
+  it('stores the marks with the visit and answers what is new or changed', async () => {
+    h.store.set(STATS, { ...totals, seen: { f1: A }, seenAt: '2027-01-09T10:00:00.000Z' });
+    expect(await recordVisit(db, 'j1', CODE, input({ marks: { f1: B, f3: A } }))).toEqual({ new: ['f3'], changed: ['f1'] });
+    expect(h.store.get(STATS)).toMatchObject({ visits: 5, seen: { f1: B, f3: A }, baseline: { f1: A }, seenAt: NOW });
+    expect(visitPaths()).toHaveLength(1);
+    expect(h.store.get(visitPaths()[0])).not.toHaveProperty('marks');
+  });
+
+  it('writes and answers the badges beyond the hourly limit, and nothing else', async () => {
+    for (let i = 0; i < 30; i++) h.store.set(`${VISITS}/v${i}`, visitDoc({ deviceId: `x${i}` }));
+    h.store.set(STATS, { ...totals, ...badges });
+    expect(await recordVisit(db, 'j1', CODE, input({ marks: { f1: A } }))).toEqual({ new: [], changed: ['f1'] });
+    expect(h.writes.map((w) => w.path)).toEqual([STATS]);
+    expect(h.store.get(STATS)).toEqual({ ...totals, ...badges, seenAt: NOW });
+  });
+
+  it('writes the badges beyond the hourly limit also without totals', async () => {
+    for (let i = 0; i < 30; i++) h.store.set(`${VISITS}/v${i}`, visitDoc({ deviceId: `x${i}` }));
+    await recordVisit(db, 'j1', CODE, input({ marks: { f1: A } }));
+    expect(h.store.get(STATS)).toEqual({ personKey: 'anna', seen: { f1: A }, seenAt: NOW });
+  });
+
+  it('answers empty lists for a revoked link and for an author', async () => {
+    h.store.set(STATS, { ...totals, ...badges });
+    h.store.set(LINKS, { links: [link({ revokedAt: '2027-01-10T09:59:00.000Z' })] });
+    expect(await recordVisit(db, 'j1', CODE, input({ marks: { f1: A } }))).toEqual(NONE);
+    h.store.set(LINKS, { links: [link()] });
+    expect(await reportVisit(db, 'j1', CODE, ['anna'], input({ marks: { f1: A } }))).toEqual(NONE);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('gives a second device within 30 minutes the same badges', async () => {
+    h.store.set(STATS, { ...totals, seen: { f1: A }, seenAt: '2027-01-09T10:00:00.000Z' });
+    const phone = await recordVisit(db, 'j1', CODE, input({ marks: { f1: B, f3: A } }));
+    const tablet = await recordVisit(db, 'j1', CODE, input({ now: '2027-01-10T10:20:00.000Z', deviceId: 'tablet', marks: { f1: B, f3: A } }));
+    expect(tablet).toEqual(phone);
+  });
+
+  it('leaves nothing behind when the history is deleted', async () => {
+    await recordVisit(db, 'j1', CODE, input({ marks: { f1: A } }));
+    h.store.set(LINKS, { links: [link({ revokedAt: NOW })] });
+    await deleteGuestHistory(db, 'j1', 'anna');
+    expect(h.store.has(STATS)).toBe(false);
   });
 });
 
@@ -176,7 +235,7 @@ describe('journalGuest', () => {
     journalGuest.run({ app: {}, rawRequest, data: { journalKey: 'j1', code: CODE, deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari', ...data } } as never);
 
   it('visit and open record the guest with the address the caller cannot forge', async () => {
-    expect(await call({ action: 'visit' })).toEqual({ ok: true });
+    expect(await call({ action: 'visit' })).toEqual({ ok: true, changes: { new: [], changed: [] } });
     expect(await call({ action: 'open', footprintKey: 'f1' })).toEqual({ ok: true });
     expect(visitPaths()).toHaveLength(1);
     expect(h.store.get(visitPaths()[0])).toMatchObject({ personKey: 'anna', ip: IP, deviceId: DEVICE_ID, os: 'iOS', browser: 'Safari', footprintKeys: ['f1'] });
@@ -196,11 +255,22 @@ describe('journalGuest', () => {
 
   it('answers ok when recording fails, and for an author without recording', async () => {
     h.state.fail = new Error(IP);
-    expect(await call({ action: 'visit' })).toEqual({ ok: true });
+    expect(await call({ action: 'visit' })).toEqual({ ok: true, changes: { new: [], changed: [] } });
     h.state.fail = undefined;
     h.store.set('journals/j1', { ...h.store.get('journals/j1'), authorKeys: ['bruno', 'anna'] });
-    expect(await call({ action: 'visit' })).toEqual({ ok: true });
+    expect(await call({ action: 'visit' })).toEqual({ ok: true, changes: { new: [], changed: [] } });
     expect(h.writes).toEqual([]);
+  });
+
+  it('view gives each footprint a mark, and visit answers from the marks sent back', async () => {
+    const view = async () => (await call({ action: 'view' }) as { footprints: { key: string; mark: string }[] }).footprints;
+    const [first] = await view();
+    expect(first.mark).toMatch(/^[a-f0-9]{16}$/);
+    await call({ action: 'visit', marks: { f1: first.mark } });
+    h.store.set(STATS, { ...h.store.get(STATS), seenAt: '2026-01-01T00:00:00.000Z' });
+    h.store.set('journals/j1/footprints/f1', { publishState: 'published', title: 'Mehr Eis' });
+    const [changed] = await view();
+    expect(await call({ action: 'visit', marks: { f1: changed.mark } })).toEqual({ ok: true, changes: { new: [], changed: ['f1'] } });
   });
 
   it('view records neither a visit nor totals', async () => {

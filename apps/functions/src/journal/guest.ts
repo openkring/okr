@@ -19,7 +19,7 @@ import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { windowExpiry } from '../video/video-sign.util';
 import {
   applyInvite, applyManage, avatarPathOf, clipReadUrl, guestPortraitAllowed, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, guestPlanOf, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
-  GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
+  footprintContent, GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, ManageAction, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
 import { createGuestPerson, discardGuestPerson, findGuestPerson, findLinkedGuest, queueInviteMail, releaseGuestPerson } from './guest-invite';
@@ -28,6 +28,7 @@ import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { clientIpOf } from '../security/geo';
 import { checkGuestPages, guestExtras, listedGuestPage } from './guest-page';
+import { contentMark } from './guest-mark.logic';
 import { deleteGuestHistory, reportVisit } from './guest-visit';
 import { requireJournalAuthor } from './journal-auth';
 import { checkNotice } from './notify.logic';
@@ -240,6 +241,8 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
       }))
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     return {
+      // for the guest's «new» and «changed» badges (1.243): the page sends it back with `visit`
+      mark: contentMark(footprintContent(fp, guestSections, imageById, ctx.tenants[0] ?? '', jk, tracks)),
       key: f.id, title: fp['title'] ?? '', placeName: fp['placeName'] ?? '', date: fp['date'] ?? '', time: fp['time'] ?? '',
       latitude: fp['latitude'], longitude: fp['longitude'], weather: fp['weather'], transport: fp['transport'], plannedStopKey: typeof fp['plannedStopKey'] === 'string' && fp['plannedStopKey'] ? fp['plannedStopKey'] : undefined, authorAvatar: avatarOf(firstAuthor(guestSections)), sections, likes: likes.length, liked: likes.includes(pk), comments: footprintComments,
       // backward compatibility for this release: a guest page cached from before 1.154 reads `fp.blocks.flatMap(…)`
@@ -268,7 +271,8 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
  * Everything a guest does (spec 1.113 §7, plans 7, 8): no account, the link code is the credential. Actions:
  * view, comment (on a section or image; without `parentKey` an old footprint comment), deleteComment (own only), react and
  * unreact (an emoji on a section or image), like and unlike (old footprint likes, decision 10), settings (delivery channel),
- * mute, unmute, visit and open (who opened the journal and which footprint, for the authors; spec 1.242), page (an internal page of the
+ * mute, unmute, visit and open (who opened the journal and which footprint, for the authors; spec 1.242; `visit` takes the
+ * content marks of `view` and answers which footprints are new or changed, spec 1.243), page (an internal page of the
  * journal's list `guestPageUrls`, spec 1.243; `view` also carries the footer, the titles of these pages and whether there is an album). A comment or reaction is refused unless its parent is in a published footprint of this journal with its
  * switch on (decision 5). App Check enforced.
  */
@@ -353,11 +357,11 @@ export const journalGuest = onSecureCall('journalGuest',
       case 'open': {
         if (req.action === 'open') await requirePublished(db, req.journalKey, req.footprintKey as string);
         const ip = clientIpOf(request.rawRequest);
-        await reportVisit(db, req.journalKey, req.code, ctx.journal['authorKeys'], {
+        const changes = await reportVisit(db, req.journalKey, req.code, ctx.journal['authorKeys'], {
           now: new Date().toISOString(), personKey: pk, ip: ip === 'unknown' ? '' : ip, ...(req.device as NonNullable<GuestRequest['device']>),
-          ...(req.footprintKey ? { footprintKey: req.footprintKey } : {}),
+          ...(req.footprintKey ? { footprintKey: req.footprintKey } : {}), ...(req.marks ? { marks: req.marks } : {}),
         });
-        return { ok: true };
+        return req.action === 'visit' ? { ok: true, changes } : { ok: true };
       }
     }
   },

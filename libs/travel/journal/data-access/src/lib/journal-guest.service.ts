@@ -53,7 +53,12 @@ export interface GuestSectionView extends Partial<GuestFeedbackView> {
   /** a track section whose track is there and live (phase 5); absent otherwise and from an older server */
   track?: GuestTrackView;
 }
+/** The footprints that are new or changed since the guest's previous visit (spec 1.243), by key. */
+export interface GuestChangesView { new: string[]; changed: string[] }
+
 export interface GuestFootprintView {
+  /** content mark, sent back with `report('visit')`; absent from an older server */
+  mark?: string;
   key: string; title: string; placeName: string; date: string; time: string; latitude?: number; longitude?: number;
   weather?: { code: number; min: number; max: number; precip: number; sunrise?: string; sunset?: string };
   transport?: TransportMode;
@@ -219,12 +224,17 @@ export class JournalGuestService {
     return this.call<unknown>('journalGuest', { journalKey, code, action, ...extra }).then(() => undefined);
   }
 
-  /** Tells the server that the guest opened the page (`visit`) or a footprint (`open`). */
-  public report(journalKey: string, code: string, action: 'visit' | 'open',
-    device: { deviceId: string; os: string; browser: string }, footprintKey?: string): Promise<void> {
+  /**
+   * Tells the server that the guest opened the page (`visit`) or a footprint (`open`). `visit` takes `marks`, footprint
+   * key → `mark` of `view` (at most 500, more is refused), and answers what is new or changed; else both lists are empty.
+   */
+  public async report(journalKey: string, code: string, action: 'visit' | 'open',
+    device: { deviceId: string; os: string; browser: string }, footprintKey?: string, marks?: Record<string, string>): Promise<GuestChangesView> {
     const { deviceId, os, browser } = device;
     const footprint = footprintKey === undefined ? {} : { footprintKey };
-    return this.call<unknown>('journalGuest', { journalKey, code, action, deviceId, os, browser, ...footprint }).then(() => undefined);
+    const seen = marks === undefined ? {} : { marks };
+    const answer = await this.call<{ changes?: GuestChangesView }>('journalGuest', { journalKey, code, action, deviceId, os, browser, ...footprint, ...seen });
+    return answer.changes ?? { new: [], changed: [] };
   }
 }
 

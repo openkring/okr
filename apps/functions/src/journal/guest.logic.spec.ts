@@ -93,6 +93,19 @@ describe('journal guest logic', () => {
     });
   });
 
+  it('visit takes the content marks, checked', () => {
+    const visit = { journalKey: 'j1', code: CODE, action: 'visit', deviceId: '3f2b8c1e-5d4a-4c6b-9e7f-0a1b2c3d4e5f' };
+    const mark = 'a'.repeat(16);
+    expect(parseGuestRequest({ ...visit, marks: { f1: mark } }).marks).toEqual({ f1: mark });
+    // a page from before this version; the callable client sends `undefined` as null
+    for (const marks of [undefined, null]) expect(parseGuestRequest({ ...visit, marks })).not.toHaveProperty('marks');
+    const tooMany = Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`f${i}`, mark]));
+    for (const marks of [tooMany, { f1: 'abc' }, { '../x': mark }, 'x']) {
+      expect(() => parseGuestRequest({ ...visit, marks })).toThrow('invalid marks');
+    }
+    expect(parseGuestRequest({ ...visit, action: 'open', footprintKey: 'f1', marks: 'x' })).not.toHaveProperty('marks');
+  });
+
   it('a settings request from an older client asking for signal gets email', () => {
     expect(parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'settings', channel: 'signal' }).channel).toBe('email');
     expect(() => parseGuestRequest({ journalKey: 'j1', code: CODE, action: 'settings', channel: 'sms' })).toThrow(GuestRequestError);

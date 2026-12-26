@@ -154,6 +154,10 @@ export interface JournalGuestStats {
   lastAt: string; // ISO timestamp
   visits: number;
   footprints: Record<string, number>; // per footprint key, the number of visits that opened it
+  // for the guest's «new» and «changed» badges (1.243), per guest over all devices
+  seen?: Record<string, string>; // footprint key → content mark, as last sent by the guest page
+  baseline?: Record<string, string>; // `seen` of the previous visit; absent during the first one
+  seenAt?: string; // ISO timestamp of the last activity, decides when a new visit starts
 }
 
 /**

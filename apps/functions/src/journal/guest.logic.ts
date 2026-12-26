@@ -9,6 +9,7 @@ import {
 
 import { mayOfferPortrait } from '@okr/shared-util-core';
 import { isJournalKey } from './apply-journal-change.logic';
+import { GuestMarks, isGuestMarks } from './guest-mark.logic';
 
 /*
  * Spec 1.113 §7, plan 7 — the guest side, decided server-side. A guest has no account: the 128-bit link
@@ -32,6 +33,7 @@ export interface GuestRequest {
   text?: string;
   channel?: GuestChannel;
   device?: { deviceId: string; os: GuestOs; browser: GuestBrowser }; // of `visit` and `open`
+  marks?: GuestMarks; // of `visit`: the content marks of `view`, sent back (1.243)
 }
 
 const ACTIONS: GuestAction[] = ['view', 'page', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute', 'visit', 'open'];
@@ -108,6 +110,11 @@ export function parseGuestRequest(data: unknown): GuestRequest {
     const deviceId = d['deviceId'];
     if (!isGuestBrowserId(deviceId)) throw new GuestRequestError('invalid device');
     req.device = { deviceId, os: asGuestOs(d['os']), browser: asGuestBrowser(d['browser']) };
+  }
+  // the callable client sends `undefined` as null
+  if (action === 'visit' && d['marks'] !== undefined && d['marks'] !== null) {
+    if (!isGuestMarks(d['marks'])) throw new GuestRequestError('invalid marks');
+    req.marks = d['marks'];
   }
   return req;
 }
@@ -387,6 +394,34 @@ export async function clipReadUrl(file: ClipObject, expiresMs: number): Promise<
   if (!exists) return '';
   const [url] = await file.getSignedUrl({ version: 'v4', action: 'read', expires: expiresMs });
   return url;
+}
+
+/**
+ * What a guest's content mark covers (spec 1.243, «New and changed»): title, place, date, time and the guest-visible
+ * sections in their order with texts, photos, clips and tracks — from the stored data, never a signed URL. Comments,
+ * reactions, weather and the feedback switches do not count.
+ */
+export function footprintContent(
+  footprint: Record<string, unknown>, sections: GuestSection[], imageById: Map<string, Record<string, unknown>>,
+  tenant: string, journalKey: string, tracks: Map<string, GuestTrack>,
+): Record<string, unknown> {
+  const { title, placeName, date, time, latitude, longitude } = footprint;
+  return {
+    title, placeName, date, time, latitude, longitude,
+    sections: sections.map((section) => {
+      const track = section.trackKey ? tracks.get(section.trackKey) : undefined;
+      return {
+        key: section.key, type: section.type, title: section.title, html: section.html, properties: section.properties,
+        // only uploaded photos, as the guest sees them: one that arrives later is a change
+        photos: section.imageKeys.flatMap((key) => {
+          const path = imageById.get(key)?.['path2048'];
+          return path ? [{ key, path }] : [];
+        }),
+        clips: guestVideoClips(section.clipKeys, imageById, tenant, journalKey).map(({ key, objectPath, posterPath }) => ({ key, objectPath, posterPath })),
+        track: track && { ...track, photos: track.photos.map((photo) => ({ ...photo, url: undefined, thumb: undefined })) },
+      };
+    }),
+  };
 }
 
 // ---- comments and emoji reactions on sections and images (spec 1.154 §7, phase-4 plan decision 5) ----

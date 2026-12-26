@@ -8,29 +8,44 @@ import {
 import { findGuestLink, guestLinkState } from '@okr/travel-journal-util';
 
 import { safeErrorCode } from '../_shared/error-code';
+import { GuestChanges, guestChanges, planSeen } from './guest-mark.logic';
 import { planVisit, RECENT_VISITS_MS, VISIT_RETENTION_DAYS, VisitInput } from './guest-visit.logic';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Under Firestore's limit of 500 writes per batch. */
 const DELETE_BATCH = 400;
 
+const noChanges = (): GuestChanges => ({ new: [], changed: [] });
+
 /**
- * Records one call of the guest page: the visit and the guest's totals, in one transaction so two tabs do not count twice.
+ * Records one call of the guest page: the visit, the guest's totals and what the guest has seen, in one transaction so
+ * two tabs do not count twice. Answers what is new or changed since the guest's previous visit.
  * Writes nothing when the link does not work any more: it may have been revoked since the caller checked it.
+ * At the hourly limit no visit is recorded, but what was seen still is.
  */
-export async function recordVisit(db: Firestore, journalKey: string, code: string, input: VisitInput): Promise<void> {
+export async function recordVisit(db: Firestore, journalKey: string, code: string, input: VisitInput): Promise<GuestChanges> {
   const journalRef = `${JournalCollection}/${journalKey}`;
   const linksRef = db.doc(`${journalRef}/${JournalPrivateCollection}/${JournalGuestLinksDoc}`);
   const statsRef = db.doc(`${journalRef}/${JournalGuestStatsCollection}/${input.personKey}`);
   const visits = db.collection(`${journalRef}/${JournalGuestVisitCollection}`);
   // a range on one field only: guest and device are filtered in planVisit, so no composite index is needed
   const recent = visits.where('lastAt', '>', new Date(Date.parse(input.now) - RECENT_VISITS_MS).toISOString());
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const [linksSnap, statsSnap, recentSnap] = await Promise.all([tx.get(linksRef), tx.get(statsRef), tx.get(recent)]);
     const links = (linksSnap.data()?.['links'] ?? []) as JournalGuestLink[];
-    if (guestLinkState(findGuestLink(links, code), input.now) !== 'ok') return;
-    const write = planVisit(input, recentSnap.docs.map((d) => ({ key: d.id, visit: d.data() as JournalGuestVisit })), statsSnap.data() as JournalGuestStats | undefined);
-    if (!write) return;
+    if (guestLinkState(findGuestLink(links, code), input.now) !== 'ok') return noChanges();
+    const stored = statsSnap.data() as JournalGuestStats | undefined;
+    const seen = planSeen(stored ?? {}, input.marks, input.now);
+    const changes = guestChanges(seen.baseline, input.marks ?? {});
+    const write = planVisit(input, recentSnap.docs.map((d) => ({ key: d.id, visit: d.data() as JournalGuestVisit })), stored);
+    if (!write) {
+      // only the three fields, each as a whole: a merge would keep the old marks inside `seen`
+      if (Object.keys(seen).length > 0) {
+        if (stored) tx.update(statsRef, { ...seen });
+        else tx.set(statsRef, { personKey: input.personKey, ...seen });
+      }
+      return changes;
+    }
     const { key, visit, stats } = write;
     if (key) {
       tx.update(visits.doc(key), { lastAt: visit.lastAt, footprintKeys: visit.footprintKeys });
@@ -38,18 +53,20 @@ export async function recordVisit(db: Firestore, journalKey: string, code: strin
       tx.create(visits.doc(randomUUID()), { ...visit, expireAt: Timestamp.fromMillis(Date.parse(visit.startedAt) + VISIT_RETENTION_DAYS * DAY_MS) });
     }
     // the whole document, not a field path per footprint: a key may hold characters a path does not allow
-    tx.set(statsRef, stats);
+    tx.set(statsRef, { ...stats, ...seen });
+    return changes;
   });
 }
 
 /** `recordVisit` for the callable: skips the journal's authors, and never fails the guest's request. */
-export async function reportVisit(db: Firestore, journalKey: string, code: string, authorKeys: unknown, input: VisitInput): Promise<void> {
-  if (Array.isArray(authorKeys) && authorKeys.includes(input.personKey)) return;
+export async function reportVisit(db: Firestore, journalKey: string, code: string, authorKeys: unknown, input: VisitInput): Promise<GuestChanges> {
+  if (Array.isArray(authorKeys) && authorKeys.includes(input.personKey)) return noChanges();
   try {
-    await recordVisit(db, journalKey, code, input);
+    return await recordVisit(db, journalKey, code, input);
   } catch (error) {
     // the code only: a message can contain the IP address
     logger.warn('journalGuest: visit not recorded', { journalKey, error: safeErrorCode(error) });
+    return noChanges();
   }
 }
 
