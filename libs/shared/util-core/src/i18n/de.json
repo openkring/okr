@@ -98,6 +98,7 @@
     "validTenant": "Der Mandant muss einen gültigen Wert aufweisen.",
     "required": "Dieses Feld ist obligatorisch.",
     "tooLong": "Der Wert ist zu lang.",
+    "tooMany": "Es sind zu viele Einträge. Entferne einige davon.",
     "mandatory": "Dieser Wert ist obligatorisch.",
     "tooSmall": "Der Wert ist zu klein.",
     "invalidValue": "Der Wert ist ungültig.",

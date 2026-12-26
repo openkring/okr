@@ -98,6 +98,7 @@
     "validTenant": "The tenant must have a valid value.",
     "required": "This field is mandatory.",
     "tooLong": "The value is too long.",
+    "tooMany": "There are too many entries. Remove some of them.",
     "mandatory": "This value is mandatory.",
     "tooSmall": "The value is too small.",
     "invalidValue": "The value is invalid.",

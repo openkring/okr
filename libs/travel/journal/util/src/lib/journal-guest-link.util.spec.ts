@@ -40,6 +40,17 @@ describe('guestPagePath', () => {
     'https://app.example.ch/public/x/../../private/abc',
   ])('refuses the ambiguous address %j', (address) => expect(pathOf(address)).toBeUndefined());
 
+  it.each(['/private/a;b=1/c-contentpage', '/private/a(b)/c-contentpage', '/private/(x)', '/private/abc/c;x', '/private/abc)'])(
+    'refuses router syntax in %j', (address) => expect(pathOf(address)).toBeUndefined(),
+  );
+
+  it('takes a segment of at most 200 characters', () => {
+    const long = 'a'.repeat(200);
+    expect(pathOf(`/private/${long}/${long}`)).toBe(`/private/${long}/${long}`);
+    expect(pathOf(`/private/${long}a`)).toBeUndefined();
+    expect(pathOf(`/private/abc/${long}a`)).toBeUndefined();
+  });
+
   it('knows no full address without origins, and survives a broken origin', () => {
     expect(guestPagePath(`https://app.example.ch${PAGE}`, [])).toBeUndefined();
     expect(guestPagePath(`https://app.example.ch${PAGE}`, ['nonsense', 'https://app.example.ch/'])).toBe(PAGE);

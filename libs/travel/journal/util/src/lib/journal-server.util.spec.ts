@@ -48,7 +48,9 @@ describe('journal server util', () => {
     expect(docOf({ footerKey: 'f1', guestPageUrls: [page], showAlbum: true })).toMatchObject({ footerKey: 'f1', guestPageUrls: [page], showAlbum: true });
     expect(docOf({ footerKey: '', guestPageUrls: [], showAlbum: false })).toMatchObject({ footerKey: '', guestPageUrls: [], showAlbum: false });
     expect(docOf({ guestPageUrls: [page, 7, null, 'https://other.ch/private/x', '/private/a%2Fb'] }).guestPageUrls).toEqual([page]);
-    for (const fields of [{}, { footerKey: 7, guestPageUrls: page, showAlbum: 'true' }, { footerKey: null, guestPageUrls: null, showAlbum: null }]) {
+    // the server write merges: a dropped field would keep the old pages for guests
+    for (const guestPageUrls of [page, null, 7, {}]) expect(docOf({ guestPageUrls }).guestPageUrls).toEqual([]);
+    for (const fields of [{}, { footerKey: 7, showAlbum: 'true' }, { footerKey: null, showAlbum: null }]) {
       const doc = docOf(fields);
       expect(['footerKey', 'guestPageUrls', 'showAlbum'].filter((key) => key in doc)).toEqual([]);
     }

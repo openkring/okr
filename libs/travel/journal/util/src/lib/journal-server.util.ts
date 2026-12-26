@@ -54,7 +54,8 @@ export function journalDocOf(state: JournalState, journalKey: string, tenants: s
     // absent stays absent (dropped by `defined`); only a stored string is written
     coverImageKey: optStr(v['coverImageKey']), coverLabel: optStr(v['coverLabel']), lastPageLabel: optStr(v['lastPageLabel']),
     footerKey: optStr(v['footerKey']),
-    guestPageUrls: Array.isArray(v['guestPageUrls']) ? guestPagePaths(v['guestPageUrls']) : undefined,
+    // `[]` for a present non-list too: the server write merges, a dropped field would keep the old pages for guests
+    guestPageUrls: v['guestPageUrls'] === undefined ? undefined : guestPagePaths(v['guestPageUrls']),
     showAlbum: typeof v['showAlbum'] === 'boolean' ? v['showAlbum'] : undefined,
     authors: Array.isArray(v['authors']) ? (v['authors'] as JournalModel['authors']) : undefined,
     guests: Array.isArray(v['guests'])

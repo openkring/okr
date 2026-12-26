@@ -98,6 +98,7 @@
     "validTenant": "El inquilino debe tener un valor válido.",
     "required": "Este campo es obligatorio.",
     "tooLong": "El valor es demasiado largo.",
+    "tooMany": "Hay demasiados elementos. Quita algunos.",
     "mandatory": "Este valor es obligatorio.",
     "tooSmall": "El valor es demasiado pequeño.",
     "invalidValue": "El valor no es válido.",

@@ -5,8 +5,9 @@ export const GUEST_PAGES_MAX = 20;
 const DEFAULT_MENU = 'c-contentpage';
 
 // One plain path segment that is also a Firestore document id: no slash, backslash, percent sign, query or hash,
-// no whitespace or control character, not dots only, not the reserved `__…__`.
-const SEGMENT = /^(?!\.+$)(?!__.*__$)[^/\\%?#\p{C}\p{Z}]+$/u;
+// no whitespace or control character, not dots only, not the reserved `__…__`, at most 200 characters. No `;`, `(`
+// or `)` either: the Angular router reads them as its own syntax.
+const SEGMENT = /^(?!\.+$)(?!__.*__$)[^/\\%?#;()\p{C}\p{Z}]{1,200}$/u;
 
 /** The origin of an http(s) address without userinfo, else undefined. */
 function originOf(address: string): string | undefined {
