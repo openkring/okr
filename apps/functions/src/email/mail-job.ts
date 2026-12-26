@@ -23,7 +23,7 @@ import { sendEmailViaProvider } from '../auth/email-transport';
 import { AttachmentRef, resolveAttachments } from '../auth';
 import { composeBody } from './render-email';
 import {
-  appendedAnswerHtml, AnswerEventLine, BLOCK_PLACEHOLDER, deadlineOutcome, deadlineReached, fillUrl, hasPlaceholder,
+  appendedAnswerHtml, AnswerEventLine, BLOCK_PLACEHOLDER, deadlineOutcome, deadlineReached, fillUrl, newStandIn, ownAnswerLinks,
   PER_MAIL_PAUSE_MS, PersonalBlock, personalOutcome, PersonalEntry, sendErrorCode, unsubscribeBlockHtml,
 } from './personal-mail.logic';
 import { asLayoutChoice } from './render-email.logic';
@@ -197,18 +197,24 @@ export async function sendPersonal(
   if (typeof job.body !== 'string' || !job.body.trim()) throw new Error('The mail job has an empty body.');
   const blocks = personalBlocks(job);
   await snap.ref.update({ state: 'sending', blocksTotal: personal.length, blocksSent: 0 });
+  const standIn: Record<PersonalBlock, string> = { answer: newStandIn('answer'), unsubscribe: newStandIn('unsubscribe') };
   // a body with Anmeldung blocks holds the answer link itself; else it goes in a block below the body
   const blockHtml = (block: PersonalBlock): string => block === 'answer'
-    ? appendedAnswerHtml(job.body as string, BLOCK_PLACEHOLDER.answer, events)
-    : unsubscribeBlockHtml(BLOCK_PLACEHOLDER.unsubscribe);
+    ? appendedAnswerHtml(job.body as string, standIn.answer, events)
+    : unsubscribeBlockHtml(standIn.unsubscribe);
   // composed once for everybody (sanitise, layout, template reads); each mail only swaps in its own links
   const composed = await (deps.compose ?? composeBody)(tenantId, {
-    body: job.body + blocks.map(blockHtml).join(''), layout: asLayoutChoice(job.layout), attachmentName: job.attachmentName,
+    body: (blocks.includes('answer') ? ownAnswerLinks(job.body, standIn.answer) : job.body) + blocks.map(blockHtml).join(''),
+    layout: asLayoutChoice(job.layout), attachmentName: job.attachmentName,
   });
-  // fail closed: a layout or sanitiser that rewrote a placeholder would send everybody a dummy link
+  // fail closed, before the first mail: a link that is missing would send everybody a dummy, one in a wrong place
+  // could hand the signed links to another host
   for (const block of blocks) {
-    if (!hasPlaceholder(composed, BLOCK_PLACEHOLDER[block])) {
-      throw new Error(block === 'answer' ? 'The answer link is missing from the composed mail.' : 'The unsubscribe link is missing from the composed mail.');
+    if ([composed.html, composed.text].some((half) => half?.includes(BLOCK_PLACEHOLDER[block]))) {
+      throw new Error('The layout or the body holds an address that is reserved for the personal links.');
+    }
+    if (!fillUrl(composed, block, standIn[block], '#')) {
+      throw new Error(`The ${block} link is missing from the composed mail or stands in a wrong place.`);
     }
   }
   let failed = 0;
@@ -225,10 +231,11 @@ export async function sendPersonal(
       for (const block of blocks) {
         const url = entryUrl(entry, block);
         if (!url) throw new Error(`no ${block} url`);
-        mail = fillUrl(mail, BLOCK_PLACEHOLDER[block], url);
+        const filled = fillUrl(mail, block, standIn[block], url);
+        if (!filled) throw new Error(`no place for the ${block} url`);
+        mail = filled;
       }
       const { html, text } = mail;
-      if (blocks.some((b) => html.includes(BLOCK_PLACEHOLDER[b]) || text?.includes(BLOCK_PLACEHOLDER[b]))) throw new Error('placeholder left');
       await send(provider, {
         from, to: [entry.to], ...(job.to[0] ? { replyTo: job.to[0] } : {}), subject: job.subject, html, ...(text !== undefined ? { text } : {}), attachments,
         ...(job.category ? { category: job.category } : {}),

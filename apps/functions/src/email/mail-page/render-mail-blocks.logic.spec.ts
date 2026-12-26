@@ -6,7 +6,7 @@ import { mailTargetUrl, type MailEventLine } from '@okr/shared-util-core';
 import { tintOf } from '../../_shared/brand-color';
 import { sanitizeEmailBody } from '../../pdf/sanitize';
 import { htmlToText } from '../html-to-text';
-import { withoutAnswerButtons } from '../personal-mail.logic';
+import { ownAnswerLinks, withoutAnswerButtons } from '../personal-mail.logic';
 import { MAIL_BLOCK_TEMPLATES } from './mail-block-templates';
 import { noticeBlocks, renderMailBlocks, type MailBlockContext } from './render-mail-blocks.logic';
 import { mailButtonUrl, MailPageError, P_MARGIN_REPEAT } from './render-mail-page.logic';
@@ -646,6 +646,13 @@ describe('renderMailBlocks: Anmeldung', () => {
       expect(out).toContain('Chlaushöck');
       expect(out).toContain('Hallo');
     }
+  });
+
+  it('every button takes the stand-in of a mail job', async () => {
+    const html = await render([registration('r'), registration('s', { caleventKey: 'ev2', text: '' })], { registrations: REGISTRATIONS });
+    const out = ownAnswerLinks(html, 'https://answer.invalid/x');
+    expect(out).toBe(html.split(ANSWER).join('https://answer.invalid/x'));
+    expect(out.split('"https://answer.invalid/x"')).toHaveLength(3);
   });
 
   it('a letter shows text and event, but no link', async () => {

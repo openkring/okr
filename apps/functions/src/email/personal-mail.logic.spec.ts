@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANSWER_URL_PLACEHOLDER, answerBlockHtml, appendedAnswerHtml, hasInlineAnswer, withoutAnswerButtons, chunkPersonal, deadlineOutcome, deadlineReached, fillAnswerUrl, fillUrl, hasPlaceholder, MAX_PERSONAL_RECIPIENTS,
-  parseCaleventKeys, PERSONAL_DEADLINE_MS, personalEntries, personalOutcome, refusedEventMessage, sendableEventRefusal, sendErrorCode,
-  UNSUBSCRIBE_URL_PLACEHOLDER, unsubscribeBlockHtml, unsubscribeHeaders,
+  ANSWER_URL_PLACEHOLDER, answerBlockHtml, appendedAnswerHtml, hasInlineAnswer, withoutAnswerButtons, chunkPersonal, deadlineOutcome, deadlineReached, fillUrl, MAX_PERSONAL_RECIPIENTS,
+  ownAnswerLinks, parseCaleventKeys, PERSONAL_DEADLINE_MS, personalEntries, personalOutcome, refusedEventMessage, sendableEventRefusal, sendErrorCode,
+  unsubscribeBlockHtml, unsubscribeHeaders,
 } from './personal-mail.logic';
 
 describe('personalEntries', () => {
@@ -50,19 +50,6 @@ describe('parseCaleventKeys', () => {
     expect(() => parseCaleventKeys(Array.from({ length: 21 }, (_, i) => `k${i}`))).toThrow();
     expect(() => parseCaleventKeys(5)).toThrow();
     expect(() => parseCaleventKeys([1])).toThrow();
-  });
-});
-
-describe('fillAnswerUrl', () => {
-  it('replaces every occurrence in both halves and escapes the url in html only', () => {
-    const rendered = { html: `<a href="${ANSWER_URL_PLACEHOLDER}">x</a><a href="${ANSWER_URL_PLACEHOLDER}">y</a>`, text: `x (${ANSWER_URL_PLACEHOLDER}) y ${ANSWER_URL_PLACEHOLDER}` };
-    const out = fillAnswerUrl(rendered, 'https://x/?m=1&p=2');
-    expect(out.html).toBe('<a href="https://x/?m=1&amp;p=2">x</a><a href="https://x/?m=1&amp;p=2">y</a>');
-    expect(out.text).toBe('x (https://x/?m=1&p=2) y https://x/?m=1&p=2');
-  });
-
-  it('leaves a missing text alone', () => {
-    expect(fillAnswerUrl({ html: ANSWER_URL_PLACEHOLDER }, 'u')).toEqual({ html: 'u' });
   });
 });
 
@@ -176,15 +163,45 @@ describe('unsubscribeHeaders', () => {
   });
 });
 
-describe('fillUrl and hasPlaceholder', () => {
-  it('fill only their own placeholder', () => {
-    const rendered = { html: `${ANSWER_URL_PLACEHOLDER} ${UNSUBSCRIBE_URL_PLACEHOLDER}`, text: `${ANSWER_URL_PLACEHOLDER} ${UNSUBSCRIBE_URL_PLACEHOLDER}` };
-    const out = fillUrl(rendered, UNSUBSCRIBE_URL_PLACEHOLDER, 'https://u/?a=1&b=2');
-    expect(out.html).toBe(`${ANSWER_URL_PLACEHOLDER} https://u/?a=1&amp;b=2`);
-    expect(out.text).toBe(`${ANSWER_URL_PLACEHOLDER} https://u/?a=1&b=2`);
-    expect(hasPlaceholder(out, UNSUBSCRIBE_URL_PLACEHOLDER)).toBe(false);
-    expect(hasPlaceholder(out, ANSWER_URL_PLACEHOLDER)).toBe(true);
+describe('fillUrl', () => {
+  const T = 'https://answer.invalid/0f8fad5b';
+  const LABEL = 'An- oder abmelden';
+  const url = "https://x/?m=1&p=$&'";
+  const link = `<a href="${T}" target="_blank" style="color:#fff;">${LABEL}</a>`;
+  const text = `${LABEL} (${T})`;
+  const fill = (html: string, half?: string) => fillUrl({ html, ...(half === undefined ? {} : { text: half }) }, 'answer', T, url);
+
+  it('fills every link of ours, escaped in html and raw in text', () => {
+    expect(fill(`<p>${link}</p>${link}`, `${text}\n${text}`)).toEqual({
+      html: `<p>${link}</p>${link}`.split(T).join('https://x/?m=1&amp;p=$&amp;&#39;'),
+      text: `${LABEL} (${url})\n${LABEL} (${url})`,
+    });
   });
+
+  it('leaves a missing text alone', () => {
+    expect(fill(link)).not.toHaveProperty('text');
+  });
+
+  it.each([
+    ['none', '<p>x</p>'],
+    ['an image', `${link}<img src="${T}">`],
+    ['a longer address', `${link}<a href="https://evil/?u=${T}">x</a>`],
+    ['an address that goes on', `<a href="${T}x">x</a>`],
+    ['another attribute of the link', `<a title="${T}" href="${T}">x</a>`],
+    ['a link with an attribute we never write', `<a href="${T}" ping="https://evil/">x</a>`],
+    ['another tag', `<area href="${T}">`],
+    ['visible text', `${link}${T}`],
+    ['a comment', `${link}<!-- ${link} -->`],
+    ['a title', `${link}<title>${link}</title>`],
+  ])('refuses in html: %s', (_name, html) => expect(fill(html, text)).toBeUndefined());
+
+  it.each([
+    ['none', 'x'],
+    ['bare', T],
+    ['a longer address', `${text} https://evil/?u=${T}`],
+    ['another label', `x (${T})`],
+    ['the label of the other block', `Newsletter abbestellen (${T})`],
+  ])('refuses in text: %s', (_name, half) => expect(fill(link, half)).toBeUndefined());
 });
 
 describe('the answer link of Anmeldung blocks', () => {
@@ -201,6 +218,11 @@ describe('the answer link of Anmeldung blocks', () => {
   it('is taken out for the copies that are nobody\'s own, the rest stays', () => {
     expect(withoutAnswerButtons(`<p>a</p>${button}<p>b</p>${button}`)).toBe('<p>a</p><p>b</p>');
     expect(withoutAnswerButtons('<p>a</p>')).toBe('<p>a</p>');
+  });
+
+  it('ownAnswerLinks swaps the address of the drawn buttons only', () => {
+    const other = `<p><a href="${ANSWER_URL_PLACEHOLDER}">x</a></p><img src="https://evil/?u=${ANSWER_URL_PLACEHOLDER}">`;
+    expect(ownAnswerLinks(`${button}${other}${button}`, 'T')).toBe(button.replace(ANSWER_URL_PLACEHOLDER, 'T') + other + button.replace(ANSWER_URL_PLACEHOLDER, 'T'));
   });
 
   it('fails closed on a placeholder it cannot take out', () => {

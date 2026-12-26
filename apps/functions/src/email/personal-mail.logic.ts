@@ -3,7 +3,10 @@
 // A Versand that asks about events sends one mail per recipient, each with that person's signed answer link
 // (design §5). Pure helpers for the personal path of `onMailing` / `onMailJob`; no Firestore, no provider.
 
+import { randomUUID } from 'node:crypto';
+
 import { HttpsError } from 'firebase-functions/v2/https';
+import { Parser } from 'htmlparser2';
 
 import { MAX_MAIL_REGISTRATIONS } from '@okr/shared-util-core';
 
@@ -92,7 +95,7 @@ export function chunkPersonal<T>(entries: T[], size = MAX_PERSONAL_RECIPIENTS): 
   return out;
 }
 
-/** The links of the two blocks; `composeSample` finds them in the text half by these. */
+/** The links of the two blocks; `composeSample` and `fillUrl` find them in the text half by these. */
 export const ANSWER_LINK_LABEL = 'An- oder abmelden';
 export const UNSUBSCRIBE_LINK_LABEL = 'Newsletter abbestellen';
 
@@ -122,26 +125,92 @@ export function personalOutcome(sent: number, failed: number): { state: 'sent' |
   return failed > 0 ? { state, error: `${failed} von ${sent + failed} Mails konnten nicht gesendet werden.` } : { state };
 }
 
-/** The answer block's url while the mail is composed once for everybody; cannot occur in user text. */
+/**
+ * Where the button of an Anmeldung block leads while the mail is stored. It is no secret: only `ownAnswerLinks` acts on it,
+ * and a mail that carries it anywhere else is refused.
+ */
 export const ANSWER_URL_PLACEHOLDER = 'https://answer.invalid/__OKR_ANSWER_URL__';
 
-/** The unsubscribe block's url while the mail is composed once for everybody; cannot occur in user text. */
+/** Reserved like `ANSWER_URL_PLACEHOLDER`: mail jobs used it for the unsubscribe link, so nothing may hold it. */
 export const UNSUBSCRIBE_URL_PLACEHOLDER = 'https://unsubscribe.invalid/__OKR_UNSUBSCRIBE_URL__';
 
-/** The placeholder each block's url takes while the mail is composed once. */
+/** The reserved address of each block. */
 export const BLOCK_PLACEHOLDER: Record<PersonalBlock, string> = { answer: ANSWER_URL_PLACEHOLDER, unsubscribe: UNSUBSCRIBE_URL_PLACEHOLDER };
 
-/** One person's mail out of the shared composition: `placeholder` becomes the url (escaped in html, raw in text). */
-export function fillUrl(rendered: { html: string; text?: string }, placeholder: string, url: string): { html: string; text?: string } {
-  return {
-    html: rendered.html.split(placeholder).join(escapeHtml(url)),
-    ...(rendered.text !== undefined ? { text: rendered.text.split(placeholder).join(url) } : {}),
-  };
+const BLOCK_LABEL: Record<PersonalBlock, string> = { answer: ANSWER_LINK_LABEL, unsubscribe: UNSUBSCRIBE_LINK_LABEL };
+
+/**
+ * The address the links of our own blocks take while one mail job is composed: new for each job, so that no layout and
+ * no body can name it. `fillUrl` puts each person's signed link in its place.
+ */
+export function newStandIn(block: PersonalBlock): string {
+  return `https://${block}.invalid/${randomUUID()}`;
 }
 
-/** One person's mail out of the shared composition: the answer placeholder becomes the url. */
-export function fillAnswerUrl(rendered: { html: string; text?: string }, url: string): { html: string; text?: string } {
-  return fillUrl(rendered, ANSWER_URL_PLACEHOLDER, url);
+/** The drawn button of an Anmeldung block (mail-block-templates.ts), up to its address and from there on. */
+const OWN_ANSWER_BUTTON = new RegExp(
+  `(<div\\b[^<>]*>\\s*<a\\b[^<>]*\\bhref=")${ANSWER_URL_PLACEHOLDER.replace(/\./g, '\\.')}("[^<>]*>${ANSWER_LINK_LABEL}</a>\\s*</div>)`, 'g');
+
+/** The body with the buttons of its Anmeldung blocks leading to `standIn`. The placeholder in any other place stays. */
+export function ownAnswerLinks(body: string, standIn: string): string {
+  return body.replace(OWN_ANSWER_BUTTON, (_button, before: string, after: string) => before + standIn + after);
+}
+
+/** What our blocks write into their links. Anything else (`ping`, say) could tell another host where the link leads. */
+const OWN_LINK_ATTRIBUTES = new Set(['href', 'target', 'style']);
+/** Markup that a browser ends earlier than the parser does; what follows it could stand in an address after all. */
+const ENDS_EARLY = /--!>|<\/(?:iframe|noembed|noframes|noscript)/i;
+/** What Outlook reads as html inside a comment. */
+const OUTLOOK_CONDITION = /^(\[if [^\]]*\]>)([\s\S]*)<!\[endif\]$/;
+
+/**
+ * The start of every `standIn` in the html, or undefined when one of them is anything but the complete `href` of a
+ * link as our blocks write it: in another attribute, part of a longer address, visible text, a comment.
+ */
+function linkPositions(html: string, standIn: string): number[] | undefined {
+  const found: number[] = [];
+  let ambiguous = false;
+  const parser = new Parser({
+    onopentag: (name, attributes) => {
+      const tag = html.slice(parser.startIndex, parser.endIndex + 1);
+      if (ENDS_EARLY.test(tag)) ambiguous = true;
+      const at = tag.indexOf(standIn);
+      if (at < 0 || name !== 'a' || attributes['href'] !== standIn) return;
+      if (tag.indexOf(standIn, at + 1) >= 0 || Object.keys(attributes).some((key) => !OWN_LINK_ATTRIBUTES.has(key))) return;
+      found.push(parser.startIndex + at);
+    },
+    oncomment: (comment) => {
+      if (ENDS_EARLY.test(comment) || comment.startsWith('[CDATA[')) ambiguous = true;
+      const condition = OUTLOOK_CONDITION.exec(comment);
+      if (!condition) return;
+      const start = parser.startIndex + '<!--'.length + condition[1].length;
+      found.push(...(linkPositions(condition[2], standIn) ?? []).map((at) => start + at));
+    },
+  });
+  parser.end(html);
+  return !ambiguous && found.length > 0 && found.length === html.split(standIn).length - 1 ? found : undefined;
+}
+
+/**
+ * One person's mail out of the shared composition: the links of `block`, which lead to `standIn`, get the person's `url`
+ * (escaped in html, raw in text). A layout is tenant-editable and the url is signed, so it goes nowhere else:
+ * undefined when a half has no such link, or has `standIn` in any other place. In the text a link is
+ * `<label> (<address>)`; the blank in the label keeps it apart from an address that stands before it.
+ */
+export function fillUrl(rendered: { html: string; text?: string }, block: PersonalBlock, standIn: string, url: string): { html: string; text?: string } | undefined {
+  const positions = linkPositions(rendered.html, standIn);
+  if (!positions) return undefined;
+  let html = '';
+  let from = 0;
+  for (const at of positions) {
+    html += rendered.html.slice(from, at) + escapeHtml(url);
+    from = at + standIn.length;
+  }
+  html += rendered.html.slice(from);
+  if (rendered.text === undefined) return { html };
+  const parts = rendered.text.split(`${BLOCK_LABEL[block]} (${standIn})`);
+  if (parts.length < 2 || parts.some((part) => part.includes(standIn))) return undefined;
+  return { html, text: parts.join(`${BLOCK_LABEL[block]} (${url})`) };
 }
 
 /**
@@ -171,11 +240,6 @@ export function sendErrorCode(error: unknown): string {
   return [name, detail ?? mailtrap].filter((v) => v !== undefined).join(' ').slice(0, 60);
 }
 
-/** Whether the composed mail still carries `placeholder` in every half it has: without it no personal link can be set. */
-export function hasPlaceholder(rendered: { html: string; text?: string }, placeholder: string): boolean {
-  return rendered.html.includes(placeholder) && (rendered.text === undefined || rendered.text.includes(placeholder));
-}
-
 /** Whether a body already holds the answer link itself (the Anmeldung blocks of a mail page): then no answer block is appended. */
 export function hasInlineAnswer(body: string): boolean {
   return body.includes(ANSWER_URL_PLACEHOLDER);
@@ -198,9 +262,4 @@ export function withoutAnswerButtons(body: string): string {
   const out = body.replace(ANSWER_BUTTON, '');
   if (hasInlineAnswer(out)) throw new Error('An answer link of an Anmeldung could not be taken out of the mail.');
   return out;
-}
-
-/** Whether the composed mail still carries the answer placeholder in every half it has. */
-export function hasAnswerPlaceholder(rendered: { html: string; text?: string }): boolean {
-  return hasPlaceholder(rendered, ANSWER_URL_PLACEHOLDER);
 }

@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { mailJobBlocks, MailJobDoc, mailJobTenant, personalBlocks, prospectScrubPatch, resolveJobContent, sendPersonal, trustedCategory } from './mail-job';
-import { ANSWER_URL_PLACEHOLDER, answerBlockHtml, UNSUBSCRIBE_URL_PLACEHOLDER, unsubscribeBlockHtml } from './personal-mail.logic';
+import { answerBlockHtml, unsubscribeBlockHtml } from './personal-mail.logic';
+
+const STAND_IN = /https:\/\/(?:answer|unsubscribe)\.invalid\/[\w-]+/;
+/** The composition as a layout would keep it: the whole body in html, its links by their label in text. */
+const echoCompose = async (_t: string, req: { body: string }) => ({ subject: '', html: req.body, text: req.body.replace(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g, '$2 ($1)') });
 
 const job = (bcc: string[]): MailJobDoc => ({
   tenants: ['scs'],
@@ -109,7 +113,7 @@ describe('sendPersonal', () => {
     personal: Array.from({ length: n }, (_, i) => ({ to: `m${i}@scs.ch`, answerUrl: `https://x/?p=${i}` })),
     answerEvents: [{ name: 'GV', when: '01.12.2026, 19:30' }],
   });
-  const compose = vi.fn(async () => ({ subject: '', html: `<a href="${ANSWER_URL_PLACEHOLDER}">x</a>`, text: ANSWER_URL_PLACEHOLDER }));
+  const compose = vi.fn(echoCompose);
 
   it('stops at the deadline and fails the job with the count sent so far', async () => {
     const updates: object[] = [];
@@ -189,8 +193,7 @@ describe('trustedCategory', () => {
 describe('sendPersonal blocks (newsletter, spec 1.169 §5.4)', () => {
   const snap = { ref: { update: async () => undefined } };
   const deps = (compose: ReturnType<typeof vi.fn>, send: ReturnType<typeof vi.fn>) => ({ now: () => 0, send, compose, pauseMs: 0 } as never);
-  // the composition as a layout would keep it: the whole body in html and text
-  const echo = () => vi.fn(async (_t: string, req: { body: string }) => ({ subject: '', html: req.body, text: req.body }));
+  const echo = () => vi.fn(echoCompose);
   const sent = () => vi.fn(async (_p: string, _o: { html: string; text?: string; headers?: Record<string, string> }) => undefined);
   const newsletterJob = (over: Partial<MailJobDoc> = {}): MailJobDoc => ({
     tenants: ['scs'], to: ['info@scs.ch'], subject: 's', body: '<p>Hallo</p>', blocks: ['unsubscribe'],
@@ -202,29 +205,31 @@ describe('sendPersonal blocks (newsletter, spec 1.169 §5.4)', () => {
   });
 
   it('keeps an event-only job as it was: the answer block alone, composed with the same body', async () => {
-    const compose = vi.fn(async () => ({ subject: '', html: `<a href="${ANSWER_URL_PLACEHOLDER}">x</a>`, text: ANSWER_URL_PLACEHOLDER }));
+    const compose = vi.fn(echoCompose);
     const job: MailJobDoc = {
       tenants: ['scs'], to: ['info@scs.ch'], subject: 's', body: '<p>Hallo</p>',
       personal: [{ to: 'a@scs.ch', answerUrl: 'https://x/?p=a' }], answerEvents: [{ name: 'GV', when: '01.12.2026, 19:30' }],
     };
     const send = sent();
     await sendPersonal(snap, job, 'scs', 'app@scs.ch', 'mailtrap_api', [], { sent: 0 }, deps(compose, send));
-    expect((compose.mock.calls[0] as unknown[])[1]).toMatchObject({ body: '<p>Hallo</p>' + answerBlockHtml(ANSWER_URL_PLACEHOLDER, job.answerEvents ?? []) });
-    expect(send.mock.calls[0][1].html).toBe('<a href="https://x/?p=a">x</a>');
+    const { body } = compose.mock.calls[0][1];
+    expect(body).toBe('<p>Hallo</p>' + answerBlockHtml(STAND_IN.exec(body)?.[0] ?? '', job.answerEvents ?? []));
+    expect(send.mock.calls[0][1].html).toBe('<p>Hallo</p>' + answerBlockHtml('https://x/?p=a', job.answerEvents ?? []));
   });
 
   it('puts each person\'s own unsubscribe link and headers into their mail', async () => {
     const compose = echo();
     const send = sent();
     await sendPersonal(snap, newsletterJob(), 'scs', 'app@scs.ch', 'mailtrap_api', [], { sent: 0 }, deps(compose, send));
-    expect((compose.mock.calls[0] as unknown[])[1]).toMatchObject({ body: '<p>Hallo</p>' + unsubscribeBlockHtml(UNSUBSCRIBE_URL_PLACEHOLDER) });
+    const { body } = compose.mock.calls[0][1];
+    expect(body).toBe('<p>Hallo</p>' + unsubscribeBlockHtml(STAND_IN.exec(body)?.[0] ?? ''));
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0][1].html).toContain('href="https://u/?p=a&amp;g=nl"');
     expect(send.mock.calls[0][1].text).toContain('https://u/?p=a&g=nl');
     expect(send.mock.calls[1][1].html).toContain('href="https://u/?p=b&amp;g=nl"');
     expect(send.mock.calls[1][1].html).not.toContain('p=a');
     expect(send.mock.calls[0][1].headers).toEqual({ 'List-Unsubscribe': '<https://u/?p=a&g=nl>' });
-    expect(send.mock.calls.every((c) => !c[1].html.includes(UNSUBSCRIBE_URL_PLACEHOLDER))).toBe(true);
+    expect(send.mock.calls.every((c) => !STAND_IN.test(c[1].html))).toBe(true);
   });
 
   it('appends both blocks, answer first, and fills both links', async () => {
@@ -237,15 +242,14 @@ describe('sendPersonal blocks (newsletter, spec 1.169 §5.4)', () => {
     const html = send.mock.calls[0][1].html;
     expect(html.indexOf('https://x/?p=a')).toBeGreaterThan(-1);
     expect(html.indexOf('https://u/?p=a')).toBeGreaterThan(html.indexOf('https://x/?p=a'));
-    expect(html).not.toContain(ANSWER_URL_PLACEHOLDER);
-    expect(html).not.toContain(UNSUBSCRIBE_URL_PLACEHOLDER);
+    expect(html).not.toMatch(STAND_IN);
   });
 
-  it('fails closed when the composition lost the unsubscribe placeholder', async () => {
+  it('fails closed when the composition lost the unsubscribe link', async () => {
     const compose = vi.fn(async () => ({ subject: '', html: '<p>Hallo</p>', text: 'Hallo' }));
     const send = sent();
     await expect(sendPersonal(snap, newsletterJob(), 'scs', 'app@scs.ch', 'mailtrap_api', [], { sent: 0 }, deps(compose, send)))
-      .rejects.toThrow('The unsubscribe link is missing from the composed mail.');
+      .rejects.toThrow('The unsubscribe link is missing from the composed mail');
     expect(send).not.toHaveBeenCalled();
   });
 
