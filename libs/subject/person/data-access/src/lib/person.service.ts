@@ -66,7 +66,7 @@ export class PersonService {
     person.index = getPersonIndex(person);
     const key = await this.firestoreService.createModel<PersonModel>(PersonCollection, person, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${getFullName(person.firstName, person.lastName)}`;
-    void this.activityService.log('person', 'create', currentUser, payload);
+    if (key) void this.activityService.log('person', 'create', currentUser, payload);
     if (key) await this.syncSensitiveChannels(key, sens, currentUser);
     return key;
   }
@@ -269,7 +269,7 @@ export class PersonService {
     const isVaultSaved = !person.okey || await this.syncSensitiveChannels(person.okey, sens, currentUser);
     const key = await this.firestoreService.updateModel<PersonModel>(PersonCollection, person, false, isVaultSaved ? this.i18n.update_conf() : undefined, this.i18n.update_error(), currentUser);
     const payload = `${key}: ${getFullName(person.firstName, person.lastName)}`;
-    void this.activityService.log('person', 'update', currentUser, payload);
+    if (key) void this.activityService.log('person', 'update', currentUser, payload);
     return key;
   }
 
@@ -281,8 +281,8 @@ export class PersonService {
    */
   public async delete(person: PersonModel, currentUser?: UserModel): Promise<void> {
     const payload = `${person.okey}: ${getFullName(person.firstName, person.lastName)}`;
-    await this.firestoreService.deleteModel<PersonModel>(PersonCollection, person, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    void this.activityService.log('person', 'delete', currentUser, payload);
+    const key = await this.firestoreService.deleteModel<PersonModel>(PersonCollection, person, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    if (key) void this.activityService.log('person', 'delete', currentUser, payload);
   }
 
   /**

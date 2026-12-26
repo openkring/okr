@@ -24,7 +24,7 @@ import { PersonService } from './person.service';
 const [A, B] = ['7569217076985', '7561234567897'];
 
 const firestore = {
-  getDataOnce: vi.fn(), getDataFromServerStrict: vi.fn(), createModel: vi.fn(), updateModel: vi.fn(), deleteObject: vi.fn(),
+  getDataOnce: vi.fn(), getDataFromServerStrict: vi.fn(), createModel: vi.fn(), updateModel: vi.fn(), deleteModel: vi.fn(), deleteObject: vi.fn(),
 };
 const activity = { log: vi.fn(async (..._args: unknown[]) => undefined) };
 const alert = { showToast: vi.fn(async () => undefined) };
@@ -163,5 +163,26 @@ describe('PersonService.update', () => {
     await expect(makeService().update(person())).resolves.toBe('p1');
     expect(personWrite()?.[1]).not.toHaveProperty('ssnId');
     expect(personWrite()?.[3]).toBeUndefined();
+  });
+});
+
+describe('PersonService activity log', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(firestore)) mock.mockReset();
+    activity.log.mockClear();
+  });
+  const person = () => Object.assign(new PersonModel('scs'), { okey: 'p1', firstName: 'Anna', lastName: 'Muster' });
+
+  it.each([
+    ['create', firestore.createModel],
+    ['update', firestore.updateModel],
+    ['delete', firestore.deleteModel],
+  ] as const)('logs a %s only when it was written', async (action, write) => {
+    const service = makeService();
+    write.mockResolvedValueOnce(undefined).mockResolvedValueOnce('p1');
+    await service[action](person());
+    expect(activity.log).not.toHaveBeenCalled();
+    await service[action](person());
+    expect(activity.log.mock.calls).toEqual([['person', action, undefined, 'p1: Anna Muster']]);
   });
 });
