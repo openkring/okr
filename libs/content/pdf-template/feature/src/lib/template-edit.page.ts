@@ -430,6 +430,14 @@ export class TemplateEditPage implements OnDestroy {
   protected readonly footerFaultText = computed(() => {
     const fault = this.store.footerFault();
     if (!fault || fault.templateKey !== this.templateKey()) return '';
+    if (fault.reason) {
+      return {
+        'too-long':         this.store.i18n.preview_footer_too_long,
+        'not-plain':        this.store.i18n.preview_footer_not_plain,
+        'reserved-address': this.store.i18n.preview_footer_reserved_address,
+        'misnested':        this.store.i18n.preview_footer_misnested,
+      }[fault.reason]();
+    }
     return fault.line === undefined
       ? this.store.i18n.preview_footer_fault()
       : fill(this.store.i18n.preview_footer_fault_line(), { n: fault.line });

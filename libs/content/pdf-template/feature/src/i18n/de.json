@@ -368,6 +368,10 @@
     "publish_no_footer_text": "Im Text fehlt der Platzhalter für die Fusszeile.",
     "publish_no_footer_chosen": "Der Platzhalter für die Fusszeile ist gesetzt, aber es ist keine gewählt.",
     "preview_footer_fault": "Die Fusszeile enthält einen Fehler.",
+    "preview_footer_too_long": "Die Fusszeile ist zu lang.",
+    "preview_footer_not_plain": "In der Fusszeile sind nur einfache Platzhalter und Bedingungen erlaubt.",
+    "preview_footer_reserved_address": "Die Fusszeile enthält eine Adresse, die dem Versand vorbehalten ist.",
+    "preview_footer_misnested": "In der Fusszeile sind Tabellen, Listen oder Titel falsch verschachtelt.",
     "preview_footer_fault_line": "Die Fusszeile hat einen Fehler in Zeile {n}."
   },
   "validation": {

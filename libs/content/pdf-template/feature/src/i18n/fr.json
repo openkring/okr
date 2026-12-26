@@ -368,6 +368,10 @@
     "publish_no_footer_text": "Il manque l’emplacement du pied de page dans le texte.",
     "publish_no_footer_chosen": "L’emplacement du pied de page est là, mais aucun pied de page n’est choisi.",
     "preview_footer_fault": "Le pied de page contient une erreur.",
+    "preview_footer_too_long": "Le pied de page est trop long.",
+    "preview_footer_not_plain": "Le pied de page n’accepte que des emplacements et des conditions simples.",
+    "preview_footer_reserved_address": "Le pied de page contient une adresse réservée à l’envoi.",
+    "preview_footer_misnested": "Dans le pied de page, des tableaux, des listes ou des titres sont mal imbriqués.",
     "preview_footer_fault_line": "Le pied de page a une erreur à la ligne {n}."
   },
   "validation": {

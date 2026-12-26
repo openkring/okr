@@ -13,7 +13,7 @@ import {
 } from '@okr/content-pdf-template-data-access';
 import { EmailComposerModal } from '@okr/content-pdf-template-ui';
 import {
-  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerDeleteQuestion, footerFaultLine, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
+  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerDeleteQuestion, footerFaultLine, FooterFaultReason, footerFaultReason, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
   newTemplateVersion, TEMPLATE_I18N_KEYS, TemplateI18n, templateKindOf,
 } from '@okr/content-pdf-template-util';
 export type { TemplateI18n };
@@ -36,7 +36,7 @@ interface TemplateState {
   /** The email template as the server renders it; undefined until a preview ran. */
   emailPreview: RenderedPreview | undefined;
   /** Why the server could not render a footer, shown in place of its preview. */
-  footerFault: { templateKey: string; line: number | undefined } | undefined;
+  footerFault: { templateKey: string; reason: FooterFaultReason | undefined; line: number | undefined } | undefined;
 }
 
 const initialState: TemplateState = {
@@ -329,7 +329,7 @@ export const TemplateStore = signalStore(
       } catch (err) {
         if (id !== emailPreviewSeq) return undefined;
         console.error('TemplateStore.generateEmailPreview: renderEmailPreview failed', err);
-        if (isFooter && isTemplateFault(err)) patchState(store, { footerFault: { templateKey, line: footerFaultLine(err) } });
+        if (isFooter && isTemplateFault(err)) patchState(store, { footerFault: { templateKey, reason: footerFaultReason(err), line: footerFaultLine(err) } });
         const toast = await store.toastController.create({
           message:  store.i18n.preview_error(),
           duration: 4000,

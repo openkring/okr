@@ -368,6 +368,10 @@
     "publish_no_footer_text": "En el texto falta el marcador del pie de página.",
     "publish_no_footer_chosen": "El marcador del pie de página está puesto, pero no hay ninguno elegido.",
     "preview_footer_fault": "El pie de página contiene un error.",
+    "preview_footer_too_long": "El pie de página es demasiado largo.",
+    "preview_footer_not_plain": "En el pie de página solo se permiten marcadores y condiciones sencillas.",
+    "preview_footer_reserved_address": "El pie de página contiene una dirección reservada para el envío.",
+    "preview_footer_misnested": "En el pie de página hay tablas, listas o títulos mal anidados.",
     "preview_footer_fault_line": "El pie de página tiene un error en la línea {n}."
   },
   "validation": {

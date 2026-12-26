@@ -368,6 +368,10 @@
     "publish_no_footer_text": "Nel testo manca il segnaposto del piè di pagina.",
     "publish_no_footer_chosen": "Il segnaposto del piè di pagina c’è, ma non ne hai scelto nessuno.",
     "preview_footer_fault": "Il piè di pagina contiene un errore.",
+    "preview_footer_too_long": "Il piè di pagina è troppo lungo.",
+    "preview_footer_not_plain": "Nel piè di pagina sono ammessi solo segnaposto e condizioni semplici.",
+    "preview_footer_reserved_address": "Il piè di pagina contiene un indirizzo riservato all’invio.",
+    "preview_footer_misnested": "Nel piè di pagina tabelle, elenchi o titoli sono annidati in modo errato.",
     "preview_footer_fault_line": "Il piè di pagina ha un errore alla riga {n}."
   },
   "validation": {

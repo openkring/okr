@@ -368,6 +368,10 @@
     "publish_no_footer_text": "The placeholder for the footer is missing in the text.",
     "publish_no_footer_chosen": "The placeholder for the footer is there, but no footer is chosen.",
     "preview_footer_fault": "The footer contains an error.",
+    "preview_footer_too_long": "The footer is too long.",
+    "preview_footer_not_plain": "The footer may only contain simple placeholders and conditions.",
+    "preview_footer_reserved_address": "The footer contains an address that is reserved for sending.",
+    "preview_footer_misnested": "Tables, lists or headings are nested wrongly in the footer.",
     "preview_footer_fault_line": "The footer has an error in line {n}."
   },
   "validation": {

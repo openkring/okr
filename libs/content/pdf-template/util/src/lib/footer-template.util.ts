@@ -105,8 +105,33 @@ export function isTemplateFault(error: unknown): boolean {
   return (error as { code?: unknown } | undefined)?.code === 'functions/failed-precondition';
 }
 
-/** The line the server names in the fault of a footer, or undefined when it names none. */
+/** The causes of a footer fault that have a sentence of their own; `render-failed` gets the general one. */
+const FOOTER_FAULT_REASONS = ['too-long', 'not-plain', 'reserved-address', 'misnested'] as const;
+export type FooterFaultReason = (typeof FOOTER_FAULT_REASONS)[number];
+
+/** `details` of the preview error, `{ reason, line? }`; undefined from a server that sends none. */
+function faultDetails(error: unknown): { reason?: unknown; line?: unknown } | undefined {
+  const details = (error as { details?: unknown } | undefined)?.details;
+  if (details === undefined || details === null) return undefined;
+  return typeof details === 'object' ? details : {};
+}
+
+/** The cause the server names in the fault of a footer, or undefined for the general text. */
+export function footerFaultReason(error: unknown): FooterFaultReason | undefined {
+  const reason = faultDetails(error)?.reason;
+  return FOOTER_FAULT_REASONS.find((known) => known === reason);
+}
+
+/**
+ * The line the server names in the fault of a footer, or undefined when it names none. A server without
+ * `details` names it in the message only.
+ */
 export function footerFaultLine(error: unknown): number | undefined {
+  const details = faultDetails(error);
+  if (details) {
+    const { reason, line } = details;
+    return reason === 'render-failed' && typeof line === 'number' && Number.isInteger(line) && line > 0 ? line : undefined;
+  }
   const message = (error as { message?: unknown } | undefined)?.message;
   const line = typeof message === 'string' ? /^(?:Parse|Lexical) error on line (\d+)/.exec(message)?.[1] : undefined;
   return line ? Number(line) : undefined;

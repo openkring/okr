@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TemplateModel } from '@okr/shared-models';
 import { emailPublishProblem } from './email-template.util';
 import {
-  footerChoices, footerDeleteQuestion, footerFaultLine, footerOptions, isTemplateFault, layoutsWithFooter, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
+  footerChoices, footerDeleteQuestion, footerFaultLine, footerFaultReason, footerOptions, isTemplateFault, layoutsWithFooter, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
 } from './footer-template.util';
 
 const footer = (okey: string, tenants: string[], name: string, extra: Partial<TemplateModel> = {}) =>
@@ -154,5 +154,38 @@ describe('templateCopyFor', () => {
     const copy = templateCopyFor(footer('pdf1', ['scs', 'bkg'], 'Brief', { kind: 'pdf' }), '(Kopie)', 'scs');
     expect(copy.okey).toBe('');
     expect(copy.tenants).toEqual(['scs', 'bkg']);
+  });
+});
+
+describe('footer fault details', () => {
+  const fault = (details: unknown) => ({ code: 'functions/failed-precondition', message: 'Parse error on line 9', details });
+
+  it('names each cause that has a sentence of its own', () => {
+    for (const reason of ['too-long', 'not-plain', 'reserved-address', 'misnested']) {
+      expect(footerFaultReason(fault({ reason }))).toBe(reason);
+      expect(footerFaultLine(fault({ reason }))).toBeUndefined();
+    }
+  });
+
+  it('takes the line of a render fault from the details', () => {
+    expect(footerFaultReason(fault({ reason: 'render-failed', line: 3 }))).toBeUndefined();
+    expect(footerFaultLine(fault({ reason: 'render-failed', line: 3 }))).toBe(3);
+    expect(footerFaultLine(fault({ reason: 'render-failed' }))).toBeUndefined();
+  });
+
+  it('falls back to the general text for unknown or malformed details', () => {
+    for (const details of ['too-long', 7, [], {}, { reason: 'new-cause', line: 3 }, { reason: 'toString' },
+      { reason: 'render-failed', line: '3' }, { reason: 'render-failed', line: 0 }, { reason: 'render-failed', line: 1.5 }]) {
+      expect(footerFaultReason(fault(details))).toBeUndefined();
+      expect(footerFaultLine(fault(details))).toBeUndefined();
+    }
+  });
+
+  it('reads the line from the message when there are no details, as before', () => {
+    for (const details of [undefined, null]) {
+      expect(footerFaultReason(fault(details))).toBeUndefined();
+      expect(footerFaultLine(fault(details))).toBe(9);
+    }
+    expect(footerFaultReason(undefined)).toBeUndefined();
   });
 });

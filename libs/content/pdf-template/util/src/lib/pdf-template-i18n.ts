@@ -80,6 +80,10 @@ export const TEMPLATE_I18N_KEYS = {
   publish_no_footer_text: PFX + 'edit.publish_no_footer_text',
   publish_no_footer_chosen: PFX + 'edit.publish_no_footer_chosen',
   preview_footer_fault: PFX + 'edit.preview_footer_fault',
+  preview_footer_too_long: PFX + 'edit.preview_footer_too_long',
+  preview_footer_not_plain: PFX + 'edit.preview_footer_not_plain',
+  preview_footer_reserved_address: PFX + 'edit.preview_footer_reserved_address',
+  preview_footer_misnested: PFX + 'edit.preview_footer_misnested',
   /** single braces: `{n}`, filled with `fill()` */
   preview_footer_fault_line: PFX + 'edit.preview_footer_fault_line',
   cat_invoice:         PFX + 'edit.category.invoice',
