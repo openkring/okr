@@ -35,6 +35,9 @@ const HELPER_NAMES: readonly string[] = [
   'if', 'unless', 'each', 'with', 'lookup', 'log', 'helperMissing', 'blockHelperMissing',
 ];
 
+/** Helpers that never print their arguments: as a block they print its content, `assetUrl` prints a link of the server. */
+const SAFE_HELPERS: readonly string[] = ['if', 'unless', 'ifEquals', 'each', 'with', 'assetUrl'];
+
 /** Names that cannot be the key of a field: a standard value or a helper would win over the field. */
 export const RESERVED_FIELD_KEYS: readonly string[] = [
   ...Object.keys(STANDARD_OBJECTS), SIGNATURES, PAYEE,
@@ -287,6 +290,14 @@ interface PartialDefinition {
   scope?: Scope;
 }
 
+/** A partial with the place to check it in when nobody calls it. */
+interface UncalledPartial {
+  name: string;
+  definition: PartialDefinition;
+  context: Shape;
+  caller: Scope;
+}
+
 interface WalkerEvents {
   /** `path.parts[index]` was found as a member with this shape; `block` when the path names a block. */
   onMember: (path: HbsPath, index: number, shape: Shape, block?: HbsNode) => void;
@@ -299,6 +310,7 @@ const DATA_VARIABLES = ['index', 'key', 'first', 'last', 'level'];
 class TemplateWalker {
   private readonly visited = new Map<HbsNode, Set<Shape>>();
   private readonly active = new Set<HbsNode>();
+  private readonly inlinePartials: UncalledPartial[] = [];
 
   constructor(private readonly root: Shape, private readonly events: WalkerEvents) {}
 
@@ -307,12 +319,16 @@ class TemplateWalker {
     const scope: Scope = { stack: [this.root], blockParams: new Map(), partials: definitions, inHtml: true };
     this.walkProgram(html, scope);
 
-    // Partials nobody calls are checked at the top level; first those no other partial calls, then what is left
-    // (partials that only call each other).
-    const called = calledPartials([...partials.values()]);
-    const uncalled = [...definitions].filter(([name]) => !called.has(name));
-    for (const [, definition] of [...uncalled, ...definitions]) {
-      if (!this.visited.has(definition.program)) this.walkPartial(definition, this.root, false, scope);
+    // Partials nobody calls are checked too: those of the version at the top level, inline ones where they are
+    // written. First those that no call names at all, as they may call others; then what is left.
+    const called = calledPartials([html, ...partials.values()]);
+    const ofVersion = [...definitions].map(([name, definition]): UncalledPartial => ({ name, definition, context: this.root, caller: scope }));
+    const next = () => {
+      const left = [...ofVersion, ...this.inlinePartials].filter(({ definition }) => !this.visited.has(definition.program));
+      return left.find(({ name }) => !called.has(name)) ?? left[0];
+    };
+    for (let partial = next(); partial; partial = next()) {
+      this.walkPartial(partial.definition, partial.context, false, partial.caller);
     }
   }
 
@@ -337,11 +353,8 @@ class TemplateWalker {
     if (this.isCall(node, path, scope)) printed = this.walkCall(node, path, scope);
     else printed = this.lookUp(path, scope) ? [path] : [];
 
-    // `assetUrl` prints a link of the server, never its argument.
-    if (node.escaped !== false || path.original === 'assetUrl') return;
-    for (const value of printed) {
-      if (!value.data || value.parts[0] === 'root') this.report('raw', value, scope);
-    }
+    const isAssetUrl = this.isHelper(path, scope) && path.parts[0] === 'assetUrl';
+    if (node.escaped === false && !isAssetUrl) this.reportRaw(printed, scope);
   }
 
   private walkBlock(node: HbsNode, scope: Scope): void {
@@ -363,7 +376,9 @@ class TemplateWalker {
       // Handlebars adds no level for `{{#with this}}`.
       changesPlace = isList || !(argument?.type === 'PathExpression' && isThis(toPath(argument)));
     } else {
-      this.walkCall(node, path, scope);
+      const values = this.walkCall(node, path, scope);
+      // Handlebars does not escape what a block helper returns.
+      if (this.isHelper(path, scope) && !SAFE_HELPERS.includes(path.parts[0])) this.reportRaw(values, scope);
     }
 
     const place = isList ? itemOf(shape ?? ANY) : shape ?? ANY;
@@ -389,12 +404,16 @@ class TemplateWalker {
 
     const inner = node.program ? this.withInlinePartials(node.program, scope) : scope;
     if (node.name?.type === 'SubExpression') {
-      this.shapeOf(node.name, scope);   // the name is only known when the document is made
+      this.shapeOf(node.name, scope);
+      // The name is only known when the document is made, so what would be printed cannot be checked.
+      this.reportPartial('The name of a partial must be written out, it cannot come from a helper', node, scope);
     } else {
       const definition = inner.partials.get(String(node.name?.original));
       if (definition) this.walkPartial(definition, context, pairs.length > 0, inner);
       // Handlebars throws on a missing partial, except for a partial block, which prints its own content.
-      else if (!node.program && !node.name?.data) this.reportMissingPartial(node, scope);
+      else if (!node.program && !node.name?.data) {
+        this.reportPartial(`The partial ${node.name?.original} could not be found`, node, scope);
+      }
     }
     this.walkProgram(node.program, scope);
   }
@@ -423,8 +442,14 @@ class TemplateWalker {
     const inline = (program.body ?? []).filter((n) => n.type === 'DecoratorBlock' && n.path?.original === 'inline' && n.program);
     if (inline.length === 0) return scope;
     const partials = new Map(scope.partials);
-    for (const node of inline) partials.set(String(node.params?.[0]?.original), { program: node.program as HbsNode, scope });
-    return { ...scope, partials };
+    const inner = { ...scope, partials };
+    for (const node of inline) {
+      const name = String(node.params?.[0]?.original);
+      const definition = { program: node.program as HbsNode, scope };
+      partials.set(name, definition);
+      this.inlinePartials.push({ name, definition, context: currentPlace(scope), caller: inner });
+    }
+    return inner;
   }
 
   /** Checks the arguments of a helper and returns the values among them. */
@@ -480,8 +505,15 @@ class TemplateWalker {
     return shape;
   }
 
-  private reportMissingPartial(node: HbsNode, scope: Scope): void {
-    const finding: TemplateFinding = { kind: 'compile', message: `The partial ${node.name?.original} could not be found` };
+  /** Loop variables such as `@index` are never a value of the data. */
+  private reportRaw(values: HbsPath[], scope: Scope): void {
+    for (const value of values) {
+      if (!value.data || value.parts[0] === 'root') this.report('raw', value, scope);
+    }
+  }
+
+  private reportPartial(message: string, node: HbsNode, scope: Scope): void {
+    const finding: TemplateFinding = { kind: 'compile', message };
     if (scope.inHtml) finding.line = node.loc.start.line;
     this.events.onFinding?.(finding);
   }

@@ -99,6 +99,43 @@ describe('checkTemplateFields: raw', () => {
   });
 });
 
+describe('checkTemplateFields: raw output of blocks', () => {
+  const env = Handlebars.create();
+  env.registerHelper('formatIban', (value: unknown) => String(value));
+  const print = (html: string) => env.compile(html)({ kunde: '<b>' });
+
+  it.each([
+    ['{{#formatIban kunde}}{{/formatIban}}', 'kunde'],
+    ['{{^formatIban kunde}}{{/formatIban}}', 'kunde'],
+    ['{{#if x}}{{else formatIban kunde}}{{/if}}', 'kunde'],
+    ['{{#formatIban (lookup this "kunde")}}{{/formatIban}}', 'this'],
+    ['{{#formatIban @root.kunde}}{{/formatIban}}', '@root.kunde'],
+    ['{{#lookup this "kunde"}}{{/lookup}}', 'this'],
+  ])('reports %s, which Handlebars prints raw', (html, name) => {
+    expect(print(html)).toBe('<b>');
+    expect(kinds(html).filter(([kind]) => kind === 'raw')).toEqual([['raw', name]]);
+  });
+
+  it.each([
+    '{{#kunde}}{{/kunde}}', '{{^kunde}}{{/kunde}}', '{{#kunde}}{{this}}{{/kunde}}', '{{#if kunde}}{{kunde}}{{/if}}', '{{#unless kunde}}{{/unless}}',
+    '{{#with kunde}}{{this}}{{/with}}', '{{#each signatures}}{{name}}{{/each}}',
+  ])('accepts %s, which prints nothing raw', (html) => {
+    expect(print(html)).not.toContain('<b>');
+    expect(kinds(html)).toEqual([]);
+  });
+
+  it('accepts ifEquals, assetUrl and @data in a block', () => {
+    expect(kinds('{{#ifEquals kunde "x"}}y{{/ifEquals}}{{#assetUrl kunde}}{{/assetUrl}}')).toEqual([]);
+    expect(kinds('{{#each signatures}}{{#add @index 1}}{{/add}}{{/each}}')).toEqual([]);
+  });
+
+  it('exempts the helper assetUrl, not a block parameter of that name', () => {
+    expect(env.compile('{{#with kunde as |assetUrl|}}{{{assetUrl}}}{{/with}}')({ kunde: '<b>' })).toBe('<b>');
+    expect(kinds('{{#with kunde as |assetUrl|}}{{{assetUrl}}}{{/with}}')).toEqual([['raw', 'assetUrl']]);
+    expect(kinds('{{{assetUrl "logo"}}}')).toEqual([]);
+  });
+});
+
 describe('checkTemplateFields: partials', () => {
   it('checks a partial where it is called', () => {
     expect(kinds('{{> kopf}}', { kopf: '{{foo}}' })).toEqual([['unknown', 'foo']]);
@@ -117,6 +154,18 @@ describe('checkTemplateFields: partials', () => {
     expect(kinds('{{> a}}', { a: '{{> b}}{{foo}}', b: '{{> a}}' })).toEqual([['unknown', 'foo']]);
     expect(kinds('{{> a}}', { a: '{{> a x=this}}{{foo}}' })).toEqual([['unknown', 'foo']]);
     expect(kinds('', { a: '{{> a}}{{foo}}' })).toEqual([['unknown', 'foo']]);
+  });
+
+  it('checks inline partials that nobody calls, where they are written', () => {
+    expect(kinds('{{#*inline "z"}}{{foo}}{{{kunde}}}{{/inline}}')).toEqual([['unknown', 'foo'], ['raw', 'kunde']]);
+    expect(kinds('{{#each signatures}}{{#*inline "z"}}{{pattern}}{{../honorar}}{{/inline}}{{/each}}')).toEqual([]);
+    expect(kinds('', { k: '{{#*inline "z"}}{{foo}}{{/inline}}' })).toEqual([['unknown', 'foo']]);
+  });
+
+  it('checks a partial that only an uncalled inline partial calls in the place of that call', () => {
+    const list = '{{#*inline "liste"}}{{#each signatures}}{{> zeile}}{{/each}}{{/inline}}';
+    expect(kinds('{{#*inline "zeile"}}{{pattern}}{{/inline}}' + list)).toEqual([]);
+    expect(kinds(list, { zeile: '{{pattern}}' })).toEqual([]);
   });
 
   it('understands inline partials', () => {
@@ -152,8 +201,11 @@ describe('checkTemplateFields: missing partials', () => {
     expect(missing('{{#> rahmen}}{{#*inline "z"}}x{{/inline}}{{/rahmen}}', { rahmen: '{{> z}}' })).toEqual([]);
   });
 
-  it('accepts a name that is only known when the document is made', () => {
-    expect(missing('{{> (lookup recipient "name")}}')).toEqual([]);
+  it('reports a name that is only known when the document is made', () => {
+    const result = check('\n{{> (lookup recipient "name")}}');
+    expect(result).toEqual([{ kind: 'compile', message: expect.stringContaining('partial'), line: 2 }]);
+    expect(missing('{{#> (lookup recipient "name")}}x{{/undefined}}')).toHaveLength(1);
+    expect(missing('{{> kopf}}', { kopf: '{{> (lookup recipient "name")}}' })).toHaveLength(1);
   });
 });
 
