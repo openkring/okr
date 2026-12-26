@@ -8,7 +8,7 @@ import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, getTodayStr, hasRole } from '@okr/shared-util-core';
 
 import { Avatars } from '@okr/avatar-ui';
-import { transferValidations, TransferI18n } from '@okr/relationship-transfer-util';
+import { getTransferResourceName, transferValidations, TransferI18n } from '@okr/relationship-transfer-util';
 
 @Component({
   selector: 'okr-transfer-form',
@@ -52,7 +52,7 @@ import { transferValidations, TransferI18n } from '@okr/relationship-transfer-ut
             <ion-card-content>
               <ion-item lines="none">
                 <!-- we deliberately use ion-input here, because we do not want to interfere with the vest form update  -->
-                <ion-input [value]="resourceName()" (ionChange)="onResourceNameChange($event)" [label]="i18n().resourceNameLabel()" labelPlacement="floating" inputMode="text" type="text" [counter]="true" [maxlength]="nameLength" placeholder="ssssss" />
+                <ion-input [value]="resourceName()" (ionChange)="onResourceNameChange($event)" [label]="i18n().resourceNameLabel()" labelPlacement="floating" inputMode="text" type="text" [counter]="true" [maxlength]="nameLength" />
                 <ion-button slot="end" fill="clear" (click)="selectResource.emit(true)">{{ i18n().selectResource() }}</ion-button>
               </ion-item>
             </ion-card-content>
@@ -188,7 +188,7 @@ export class TransferForm {
   protected objects = computed(() => this.formData().objects ?? []);
 
   protected dateOfTransfer = computed(() => this.formData().dateOfTransfer ?? getTodayStr());
-  protected resourceName = computed(() => this.formData().resource?.name2 ?? DEFAULT_NAME);
+  protected resourceName = computed(() => getTransferResourceName(this.formData().resource));
   protected type = computed(() => this.formData().type ?? DEFAULT_TRANSFER_TYPE);
   protected state = computed(() => this.formData().state ?? DEFAULT_TRANSFER_STATE);
   protected label = computed(() => this.formData().label ?? DEFAULT_LABEL);
@@ -247,7 +247,7 @@ export class TransferForm {
   protected onResourceNameChange($event: Event): void {
     const resourceName = ($event.target as HTMLInputElement).value ?? '';
     this.dirty.emit(true);
-    this.formData.update(vm => ({ ...vm, resource: { ...vm.resource, name2: resourceName } }));
+    this.formData.update(vm => ({ ...vm, resource: { ...vm.resource, name1: '', name2: resourceName } }));
   }
 
   /******************************* actions *************************************** */

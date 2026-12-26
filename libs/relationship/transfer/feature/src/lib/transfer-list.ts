@@ -1,13 +1,14 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, InfiniteScrollCustomEvent, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
 import { RoleName, TransferModel } from '@okr/shared-models';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
-import { EmptyList, ListFilter } from '@okr/shared-ui';
+import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, error } from '@okr/shared-util-angular';
 import { getAvatarName, getYearList, hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
+import { getTransferResourceName } from '@okr/relationship-transfer-util';
 
 import { TransferStore } from './transfer.store';
 
@@ -18,9 +19,9 @@ type TransferSortField = 'date' | 'from' | 'to' | 'resource' | 'status';
   standalone: true,
   imports: [
     SvgIconPipe, PrettyDatePipe,
-    EmptyList, ListFilter, AvatarDisplay, Menu,
+    EmptyList, ListFilter, Spinner, AvatarDisplay, Menu,
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon,
-    IonLabel, IonContent, IonItem, IonList, IonPopover
+    IonLabel, IonContent, IonItem, IonList, IonPopover, IonInfiniteScroll, IonInfiniteScrollContent
   ],
   providers: [TransferStore],
   styles: [`.clickable { cursor: pointer; user-select: none; }`],
@@ -73,21 +74,29 @@ type TransferSortField = 'date' | 'from' | 'to' | 'resource' | 'status';
 
   <!-- list data -->
   <ion-content #content>
-    @if(selectedTransfersCount() === 0) {
+    @if(isLoading() && transfersCount() === 0) {
+      <okr-spinner />
+    } @else if(selectedTransfersCount() === 0) {
       <okr-empty-list [message]="store.i18n.empty()" />
     } @else {
+      <!-- rows are rendered in steps, as in person-list: about 1000 rows with avatars at once block the page -->
       <ion-list lines="inset">
-        @for(transfer of filteredTransfers(); track $index) {
+        @for(transfer of visibleTransfers(); track transfer.okey) {
           <ion-item (click)="showActions(transfer)" detail="false">
             <ion-label class="ion-hide-md-down">{{transfer.dateOfTransfer | prettyDate}}</ion-label>
             <ion-label><okr-avatar-display [avatars]="transfer.subjects" /></ion-label>
             <ion-label><okr-avatar-display [avatars]="transfer.objects" /></ion-label>
-            <ion-label>{{transfer.resource.name1}}</ion-label>
+            <ion-label>{{ resourceName(transfer) }}</ion-label>
             <ion-label class="ion-hide-lg-down">{{transfer.name}}</ion-label>
             <ion-label class="ion-hide-lg-down">{{transfer.state }}</ion-label>
           </ion-item>
         }
       </ion-list>
+      @if(hasMore()) {
+        <ion-infinite-scroll (ionInfinite)="loadMore($event)">
+          <ion-infinite-scroll-content />
+        </ion-infinite-scroll>
+      }
     }
   </ion-content>
     `
@@ -111,7 +120,7 @@ export class TransferList {
   
   // sort state
   private sortField = signal<TransferSortField>('date');
-  private sortAsc   = signal(true);
+  private sortAsc   = signal(false); // newest first: a new entry is visible without scrolling
 
   // data
   protected filteredTransfers = computed(() => {
@@ -121,11 +130,19 @@ export class TransferList {
     return [...list].sort((a, b) => dir * (
       field === 'from'     ? getAvatarName(a.subjects?.[0]).localeCompare(getAvatarName(b.subjects?.[0])) :
       field === 'to'       ? getAvatarName(a.objects?.[0]).localeCompare(getAvatarName(b.objects?.[0])) :
-      field === 'resource' ? (a.resource?.name1 ?? '').localeCompare(b.resource?.name1 ?? '') :
+      field === 'resource' ? getTransferResourceName(a.resource).localeCompare(getTransferResourceName(b.resource)) :
       field === 'status'   ? (a.state ?? '').localeCompare(b.state ?? '') :
                              (a.dateOfTransfer ?? '').localeCompare(b.dateOfTransfer ?? '')
     ));
   });
+  // incremental rendering (ion-infinite-scroll); a new filter or sort order starts at the top again
+  private readonly pageSize = 50;
+  protected readonly visibleCount = linkedSignal({
+    source: () => [this.searchTerm(), this.selectedTag(), this.selectedType(), this.selectedState(), this.selectedYear(), this.sortField(), this.sortAsc()],
+    computation: () => this.pageSize,
+  });
+  protected readonly visibleTransfers = computed(() => this.filteredTransfers().slice(0, this.visibleCount()));
+  protected readonly hasMore = computed(() => this.visibleCount() < this.filteredTransfers().length);
   protected transfersCount = computed(() => this.store.transfersCount());
   protected selectedTransfersCount = computed(() => this.filteredTransfers().length);
   protected isLoading = computed(() => this.store.isLoading());
@@ -147,6 +164,11 @@ export class TransferList {
   protected setSort(field: TransferSortField): void {
     this.sortAsc.set(this.sortField() === field ? !this.sortAsc() : true);
     this.sortField.set(field);
+  }
+
+  protected loadMore(event: InfiniteScrollCustomEvent): void {
+    this.visibleCount.update(count => count + this.pageSize);
+    void event.target.complete();
   }
 
   protected onSearchtermChange(searchTerm: string): void {
@@ -235,6 +257,10 @@ export class TransferList {
   }
 
   /******************************* helpers *************************************** */
+  protected resourceName(transfer: TransferModel): string {
+    return getTransferResourceName(transfer.resource);
+  }
+
   protected hasRole(role?: RoleName): boolean {
     return hasRole(role, this.store.currentUser());
   } 

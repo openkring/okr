@@ -1,8 +1,27 @@
-import { TransferModel } from '@okr/shared-models';
-import { addIndexElement, getAvatarKeys, getAvatarNames, isType } from '@okr/shared-util-core';
+import { AvatarInfo, PersonModel, ResourceModel, TransferModel } from '@okr/shared-models';
+import { addIndexElement, DateFormat, getAvatarInfo, getAvatarInfoArray, getAvatarKeys, getAvatarNames, getTodayStr, isType } from '@okr/shared-util-core';
 
 export function isTransfer(transfer: unknown, tenantId: string): transfer is TransferModel {
   return isType(transfer, new TransferModel(tenantId));
+}
+
+/**
+ * A transfer prefilled for a new entry: the person as subject and object, today as the date.
+ * @param resource the tenant's default resource; a tenant without resources (e.g. a gift list) has none,
+ *                 then the resource stays empty and its name is typed as free text
+ */
+export function newTransfer(tenantId: string, person: PersonModel, resource?: ResourceModel): TransferModel {
+  const transfer = new TransferModel(tenantId);
+  transfer.subjects = getAvatarInfoArray(person, 'person');
+  transfer.objects = getAvatarInfoArray(person, 'person');
+  transfer.resource = getAvatarInfo(resource, 'resource') ?? transfer.resource;
+  transfer.dateOfTransfer = getTodayStr(DateFormat.StoreDate);
+  return transfer;
+}
+
+/** The name of the transferred resource: a selected resource carries it in name2, imported free text in name1. */
+export function getTransferResourceName(resource?: AvatarInfo): string {
+  return resource?.name2 || resource?.name1 || '';
 }
 
 export function getName(modelType: 'person' | 'org', name1: string, name2: string): string {
@@ -26,7 +45,7 @@ export function getTransferIndex(transfer: TransferModel): string {
   _index = addIndexElement(_index, 'sk', getAvatarKeys(transfer.subjects));
   _index = addIndexElement(_index, 'on', getAvatarNames(transfer.objects));
   _index = addIndexElement(_index, 'ok', getAvatarKeys(transfer.objects));
-  _index = addIndexElement(_index, 'rn', transfer.resource.name2);
+  _index = addIndexElement(_index, 'rn', getTransferResourceName(transfer.resource));
   _index = addIndexElement(_index, 'rk', transfer.resource.key);
   return _index;
 }

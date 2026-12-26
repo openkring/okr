@@ -4,7 +4,7 @@ import * as coreUtils from '@okr/shared-util-core';
 
 import { DEFAULT_GENDER, DEFAULT_ORG_TYPE, DEFAULT_RESOURCE_TYPE } from '@okr/shared-constants';
 
-import { isTransfer, getName, getTransferIndexInfo, getTransferIndex } from './transfer.util';
+import { isTransfer, getName, getTransferIndexInfo, getTransferIndex, getTransferResourceName, newTransfer } from './transfer.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -90,6 +90,30 @@ describe('Transfer Utils', () => {
 
     it('getTransferSearchIndexInfo should return the info string', () => {
       expect(getTransferIndexInfo()).toBe('sn:subjectName sk:subjectKey ok:objectKey on:objectName rk:resourceKey rn:resourceName');
+    });
+  });
+
+  describe('newTransfer', () => {
+    beforeEach(() => vi.mocked(coreUtils.getAvatarInfoArray).mockReturnValue(subjectAvatar));
+
+    it('works for a tenant without a default resource', () => {
+      const result = newTransfer(tenantId, person);
+      expect(result.subjects).toEqual(subjectAvatar);
+      expect(result.objects).toEqual(subjectAvatar);
+      expect(result.resource).toEqual(new TransferModel(tenantId).resource);
+      expect(result.dateOfTransfer).toBe('20250904');
+    });
+
+    it('takes the default resource', () => {
+      expect(newTransfer(tenantId, person, resource).resource).toMatchObject({ key: 'res-1', name2: 'Test Resource', modelType: 'resource' });
+    });
+  });
+
+  describe('getTransferResourceName', () => {
+    it('reads a selected resource and imported free text', () => {
+      expect(getTransferResourceName(resourceInfo)).toBe('Test Resource');
+      expect(getTransferResourceName({ ...resourceInfo, key: '', name1: 'Buch', name2: '' })).toBe('Buch');
+      expect(getTransferResourceName(undefined)).toBe('');
     });
   });
 });

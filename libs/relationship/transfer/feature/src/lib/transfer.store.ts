@@ -7,11 +7,11 @@ import { yearMatches } from '@okr/shared-categories';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AvatarInfo, CategoryListModel, TransferCollection, TransferModel } from '@okr/shared-models';
-import { chipMatches, DateFormat, getAvatarInfo, getAvatarInfoArray, getSystemQuery, getTodayStr, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, getSystemQuery, nameMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { TransferService } from '@okr/relationship-transfer-data-access';
-import { isTransfer, TRANSFER_I18N_KEYS, TransferI18n } from '@okr/relationship-transfer-util';
+import { isTransfer, newTransfer, TRANSFER_I18N_KEYS, TransferI18n } from '@okr/relationship-transfer-util';
 
 
 export type TransferState = {
@@ -115,15 +115,8 @@ export const TransferStore = signalStore(
       async add(readOnly = true): Promise<void> {
         if (readOnly) return;
         const currentPerson = store.currentPerson();
-        const defaultResource = store.defaultResource();
-        if (!currentPerson || !defaultResource) return;
-        const newTransfer = new TransferModel(store.tenantId());
-        newTransfer.subjects = getAvatarInfoArray(currentPerson, 'person');
-        newTransfer.objects = getAvatarInfoArray(currentPerson, 'person');
-        const resourceAvatar = getAvatarInfo(defaultResource);
-        if (resourceAvatar) newTransfer.resource = resourceAvatar;
-        newTransfer.dateOfTransfer = getTodayStr(DateFormat.StoreDate);
-        await this.edit(newTransfer, readOnly);
+        if (!currentPerson) return;
+        await this.edit(newTransfer(store.tenantId(), currentPerson, store.defaultResource()), readOnly);
         store.transfersResource.reload();
       },
 
