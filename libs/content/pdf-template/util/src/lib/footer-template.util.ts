@@ -1,6 +1,5 @@
-import { escapeHtml } from '@okr/calendar-course-util';
 import { TemplateModel, TemplateVersionModel } from '@okr/shared-models';
-import { fill } from '@okr/shared-util-core';
+import { escapeHtml, fill } from '@okr/shared-util-core';
 import { isUsableTemplate, randomTemplateId, templateKindOf } from './email-template.util';
 import { copyTemplate, newTemplateVersion } from './pdf-template.util';
 

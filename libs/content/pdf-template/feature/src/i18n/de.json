@@ -348,7 +348,7 @@
     "mail_footer": "Fusszeile",
     "mail_footer_none": "Keine",
     "mail_footer_unavailable": "(nicht verfügbar)",
-    "mail_footer_hint": "Setze {slot} an die Stelle, an der die Fusszeile stehen soll, im HTML und im Text.",
+    "mail_footer_hint": "Setze {slot} an die Stelle, an der die Fusszeile stehen soll, im HTML und im Text. Eine andere Fusszeile gilt, sobald du speicherst, auch ohne Veröffentlichung.",
     "payee_org": "Zahlungsempfänger-Organisation (Org-ID, leer = Standard-Org)",
     "address_window": "Adressfenster im Couvert",
     "address_window_none": "Kein Fenster",

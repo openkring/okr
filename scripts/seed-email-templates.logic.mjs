@@ -1,7 +1,7 @@
 /**
- * Pure logic of seed-email-templates.mjs (no Firestore, no env): fills the layout sources, builds the
- * template and version documents, parses the command line. The tenant table is NOT here — it is passed in
- * (the public repo names no tenant).
+ * The logic of seed-email-templates.mjs (no env; `runUpdate` gets the database handed in): fills the layout sources,
+ * builds the template and version documents, parses the command line. The tenant table is NOT here — it is
+ * passed in (the public repo names no tenant).
  */
 import { readFileSync } from 'node:fs';
 
@@ -52,12 +52,16 @@ const PLACEHOLDERS = {
   JOURNAL_EMAIL: 'journalEmail',
 };
 
-/** Values that land inside a `style` attribute: anything but the expected shape could close the attribute. */
+/** Values that land inside an attribute: anything but the expected shape could close it. */
 const PATTERNS = {
   BAND_COLOR: /^#[0-9a-fA-F]{6}$/,
   MARK_WIDTH: /^\d{2,3}$/,
+  JOURNAL_MASCOT_URL: /^https:\/\/[^\s"'<>]+$/,
   JOURNAL_EMAIL: /^[^\s"'<>@]+@[^\s"'<>@]+\.[a-z]{2,}$/i,
 };
+
+/** What a refused value should have been, for the error message. */
+const HINTS = { JOURNAL_MASCOT_URL: ': it must be an https address' };
 
 /**
  * Fills the `%%X%%` placeholders of a layout source from a tenant row. A placeholder whose value is missing,
@@ -74,7 +78,7 @@ export function fillLayout(sourceText, row) {
     }
     const text = String(value);
     if (text.includes('{{')) throw new Error(`fillLayout: ${field} (%%${name}%%) must not contain Handlebars`);
-    if (PATTERNS[name] && !PATTERNS[name].test(text)) throw new Error(`fillLayout: ${field} (%%${name}%%) has an invalid value`);
+    if (PATTERNS[name] && !PATTERNS[name].test(text)) throw new Error(`fillLayout: ${field} (%%${name}%%) has an invalid value${HINTS[name] ?? ''}`);
     return text;
   });
 }
@@ -298,6 +302,49 @@ export function journalFooter(row, journalKey, now) {
  */
 export function editedInApp(doc, version) {
   return !(doc?.updatedBy === SEED_USER && version?.publishedBy === SEED_USER);
+}
+
+/**
+ * Why `--update` leaves the document alone, or undefined. A footer chosen in the app counts by itself: saving the
+ * settings writes `footerKey` but not `updatedBy`, and discarding the draft leaves the new choice in place.
+ */
+export function keptReason(doc, version, seededFooterKey) {
+  if (editedInApp(doc, version)) return `edited in the app, ${doc?.updatedAt || version?.publishedAt || 'date unknown'}`;
+  if (doc.footerKey && doc.footerKey !== seededFooterKey) return `another footer was chosen in the app (${doc.footerKey})`;
+  return undefined;
+}
+
+/** `--update <okey>`: publishes the current source of one doc as its next version; `db` is a Firestore. Writes only with `apply`. */
+export async function runUpdate(db, okey, rows, { apply = false, log = console.log } = {}) {
+  const ref = db.doc(`templates/${okey}`);
+  const snap = await ref.get();
+  if (!snap.exists) throw new Error(`templates/${okey} does not exist. Seed it first (without --update).`);
+  const current = snap.data();
+  const published = (await ref.collection('versions').doc(String(current.currentVersion)).get()).data();
+  const next = nextVersion(current);
+  const doc = docForOkey(okey, rows, { version: next, changelog: 'Update from the seed source' });
+  const { footerKey } = doc.template;
+  const kept = keptReason(current, published, footerKey);
+  if (kept) return log(`KEPT    ${okey} — ${kept}`);
+  if (current.draftVersion) throw new Error(`templates/${okey} has an open draft (version ${current.draftVersion}); publish or discard it first.`);
+  const versionRef = ref.collection('versions').doc(String(next));
+  if ((await versionRef.get()).exists) throw new Error(`templates/${okey}/versions/${next} already exists.`);
+
+  if (footerKey) {
+    const footerRef = db.doc(`templates/${footerKey}`);
+    const footer = (await footerRef.get()).data();
+    const footerVersion = footer?.currentVersion ? (await footerRef.collection('versions').doc(String(footer.currentVersion)).get()).data() : undefined;
+    const problem = footerProblem(doc, footer, footerVersion);
+    if (problem) throw new Error(problem);
+  }
+  log(`UPDATE  templates/${okey} — version ${current.currentVersion ?? 0} -> ${next} · html ${doc.version.html.length} chars, text ${doc.version.text.length} chars`);
+  if (apply) {
+    const batch = db.batch();
+    batch.create(versionRef, doc.version);
+    batch.update(ref, updateFields(doc, next));
+    await batch.commit();
+    log(`\npublished version ${next}.`);
+  }
 }
 
 /** The fields `--update` writes on the `templates/<okey>` document. Only a seeded footer is written, never its absence. */

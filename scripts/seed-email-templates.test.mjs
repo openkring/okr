@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { docForOkey, editedInApp, fillLayout, footerProblem, journalFooter, nextVersion, parseArgs, templateDocs, updateFields } from './seed-email-templates.logic.mjs';
+import { docForOkey, editedInApp, fillLayout, footerProblem, journalFooter, nextVersion, parseArgs, runUpdate, templateDocs, updateFields } from './seed-email-templates.logic.mjs';
 
 // Made-up values: the public repo names no tenant.
 const ROW = {
@@ -249,6 +249,80 @@ test('editedInApp is false only when the seed wrote both the document and its pu
   assert.equal(editedInApp({ ...template, updatedBy: 'member1' }, version), true);
   assert.equal(editedInApp(template, { ...version, publishedBy: 'member1' }), true);
   assert.equal(editedInApp(template, undefined), true);
+});
+
+/** Just enough of a Firestore: documents by path, and a batch whose writes land on commit. */
+function fakeDb(docs) {
+  const store = new Map(Object.entries(docs));
+  const ref = (path) => ({
+    path,
+    get: async () => ({ exists: store.has(path), data: () => store.get(path) }),
+    collection: (name) => ({ doc: (id) => ref(`${path}/${name}/${id}`) }),
+  });
+  const batch = () => {
+    const writes = [];
+    return {
+      create: (r, data) => writes.push([r.path, data]),
+      update: (r, data) => writes.push([r.path, { ...store.get(r.path), ...data }]),
+      commit: async () => writes.forEach(([path, data]) => store.set(path, data)),
+    };
+  };
+  return { store, doc: ref, batch };
+}
+
+const JOURNAL_ROWS = { acme: { ...ROW, journals: { j: JOURNAL } } };
+const LAYOUT = 'email-layout-journal-j_acme';
+
+/** Runs `--update --apply` on a freshly seeded tenant after `change`; what it logged and whether it wrote. */
+async function runAfter(okey, change) {
+  const docs = {};
+  for (const d of templateDocs(JOURNAL_ROWS.acme, { now: NOW })) {
+    docs[d.path] = { ...d.template };
+    docs[`${d.path}/versions/1`] = { ...d.version };
+  }
+  change(docs[`templates/${okey}`], docs[`templates/${okey}/versions/1`]);
+  const db = fakeDb(docs);
+  const lines = [];
+  await runUpdate(db, okey, JOURNAL_ROWS, { apply: true, log: (line) => lines.push(line) });
+  return { lines, wrote: db.store.has(`templates/${okey}/versions/2`), doc: db.store.get(`templates/${okey}`) };
+}
+
+test('--update publishes the next version of a doc nobody touched', async () => {
+  const { lines, wrote, doc } = await runAfter(LAYOUT, () => undefined);
+  assert.ok(lines[0].startsWith('UPDATE'));
+  assert.equal(wrote, true);
+  assert.equal(doc.currentVersion, 2);
+});
+
+test('--update keeps a doc that was published in the app, and says when', async () => {
+  const { lines, wrote } = await runAfter(LAYOUT, (doc) => Object.assign(doc, { updatedBy: 'member1', updatedAt: '20261201' }));
+  assert.deepEqual(lines, [`KEPT    ${LAYOUT} — edited in the app, 20261201`]);
+  assert.equal(wrote, false);
+  const version = await runAfter(LAYOUT, (doc, v) => { Object.assign(doc, { updatedBy: 'member1', updatedAt: '' }); v.publishedAt = '20261202'; });
+  assert.match(version.lines[0], /20261202$/);
+  const unknown = await runAfter(LAYOUT, (doc, v) => { Object.assign(doc, { updatedBy: 'member1', updatedAt: '' }); delete v.publishedAt; });
+  assert.deepEqual(unknown.lines, [`KEPT    ${LAYOUT} — edited in the app, date unknown`]);
+});
+
+test('--update keeps a footer chosen in the app, also after the draft was discarded', async () => {
+  for (const okey of [LAYOUT, 'email-layout_acme']) {
+    const { lines, wrote, doc } = await runAfter(okey, (d) => Object.assign(d, { footerKey: 'footer-x_acme', draftVersion: null }));
+    assert.deepEqual(lines, [`KEPT    ${okey} — another footer was chosen in the app (footer-x_acme)`]);
+    assert.equal(wrote, false);
+    assert.equal(doc.footerKey, 'footer-x_acme');
+  }
+  const none = await runAfter(LAYOUT, (d) => { d.footerKey = ''; });
+  assert.equal(none.doc.footerKey, 'footer-journal-j_acme');
+});
+
+test('--update refuses a doc with an open draft', async () => {
+  await assert.rejects(runAfter(LAYOUT, (d) => { d.draftVersion = 2; }), /open draft/);
+});
+
+test('the mascot must have an https address, and the error says so', () => {
+  for (const mascotUrl of ['http://img.example.test/a.png', '/a.png', 'javascript:x', 'https://x.test/a" onerror="y']) {
+    assert.throws(() => journalFooter({ ...ROW, journals: { j: { ...JOURNAL, mascotUrl } } }, 'j', NOW), /journalMascotUrl.*must be an https address/);
+  }
 });
 
 test('the plain layout carries only the content, no app name', () => {

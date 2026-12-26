@@ -348,7 +348,7 @@
     "mail_footer": "Piè di pagina",
     "mail_footer_none": "Nessuno",
     "mail_footer_unavailable": "(non disponibile)",
-    "mail_footer_hint": "Metti {slot} dove deve apparire il piè di pagina, nell’HTML e nel testo.",
+    "mail_footer_hint": "Metti {slot} dove deve apparire il piè di pagina, nell’HTML e nel testo. Un altro piè di pagina vale appena salvi, anche senza pubblicare.",
     "payee_org": "Organizzazione beneficiaria (ID org, vuoto = org predefinita)",
     "address_window": "Finestra dell’indirizzo della busta",
     "address_window_none": "Nessuna finestra",

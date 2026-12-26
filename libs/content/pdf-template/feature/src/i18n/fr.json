@@ -348,7 +348,7 @@
     "mail_footer": "Pied de page",
     "mail_footer_none": "Aucun",
     "mail_footer_unavailable": "(non disponible)",
-    "mail_footer_hint": "Place {slot} là où le pied de page doit apparaître, dans le HTML et dans le texte.",
+    "mail_footer_hint": "Place {slot} là où le pied de page doit apparaître, dans le HTML et dans le texte. Un autre pied de page s’applique dès que tu enregistres, même sans publier.",
     "payee_org": "Organisation bénéficiaire (ID org, vide = org par défaut)",
     "address_window": "Fenêtre d’adresse de l’enveloppe",
     "address_window_none": "Pas de fenêtre",

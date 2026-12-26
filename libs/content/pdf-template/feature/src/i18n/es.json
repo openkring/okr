@@ -348,7 +348,7 @@
     "mail_footer": "Pie de página",
     "mail_footer_none": "Ninguno",
     "mail_footer_unavailable": "(no disponible)",
-    "mail_footer_hint": "Pon {slot} donde deba aparecer el pie de página, en el HTML y en el texto.",
+    "mail_footer_hint": "Pon {slot} donde deba aparecer el pie de página, en el HTML y en el texto. Otro pie de página se aplica en cuanto guardas, también sin publicar.",
     "payee_org": "Organización beneficiaria (ID de org, vacío = org predeterminada)",
     "address_window": "Ventana de dirección del sobre",
     "address_window_none": "Sin ventana",

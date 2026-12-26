@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { htmlTextLength, htmlToVisibleText } from './html-text.util';
+import { escapeHtml, htmlTextLength, htmlToVisibleText } from './html-text.util';
 
 describe('htmlToVisibleText', () => {
   it('returns an empty string for empty input', () => {
@@ -43,5 +43,11 @@ describe('htmlTextLength', () => {
 
   it('is 0 for an empty editor', () => {
     expect(htmlTextLength('<p></p>')).toBe(0);
+  });
+});
+
+describe('escapeHtml', () => {
+  it('escapes markup and double quotes, the ampersand first', () => {
+    expect(escapeHtml('<a href="x">A & B</a> &amp;')).toBe('&lt;a href=&quot;x&quot;&gt;A &amp; B&lt;/a&gt; &amp;amp;');
   });
 });

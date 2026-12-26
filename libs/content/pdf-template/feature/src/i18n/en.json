@@ -348,7 +348,7 @@
     "mail_footer": "Footer",
     "mail_footer_none": "None",
     "mail_footer_unavailable": "(not available)",
-    "mail_footer_hint": "Put {slot} where the footer should appear, in the HTML and in the text.",
+    "mail_footer_hint": "Put {slot} where the footer should appear, in the HTML and in the text. A different footer applies as soon as you save, even without publishing.",
     "payee_org": "Payee organisation (org ID, empty = default org)",
     "address_window": "Envelope address window",
     "address_window_none": "No window",

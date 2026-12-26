@@ -37,3 +37,8 @@ export function htmlToVisibleText(html: string | undefined | null): string {
 export function htmlTextLength(html: string | undefined | null): number {
   return [...htmlToVisibleText(html)].length;
 }
+
+/** Escapes plain text for HTML content and double-quoted attributes. */
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
