@@ -1,10 +1,11 @@
 import { IMAGE_CONFIG_SHAPE, ImageConfig } from '@okr/shared-models';
 
-/** What the album reads of a guest's footprint; the clips of a section are not part of it. */
+/** What the album reads of a guest's footprint; the clips of a section are only read for their addresses. */
 export interface GuestAlbumFootprint {
   title: string;
   sections?: {
     photos: { key: string; url: string; thumb: string }[];
+    videos?: { url: string; poster: string }[];
     track?: { photos: { imageKey: string; url: string; thumb: string }[] };
   }[];
 }
@@ -42,10 +43,36 @@ export function sameGuestPhotos(a: GuestAlbumPhoto[], b: GuestAlbumPhoto[]): boo
   return a.length === b.length && a.every((photo, i) => photo.key === b[i].key);
 }
 
-/** Whether the signed addresses (`expires`, unix seconds) have run out, or do so within minutes. */
-export function guestUrlsExpired(photos: GuestAlbumPhoto[], now: number): boolean {
-  return photos.some(({ thumb }) => {
-    const expires = Number(/[?&]expires=(\d+)/.exec(thumb)?.[1] ?? Infinity);
-    return expires * 1000 < now + EXPIRY_MARGIN_MS;
-  });
+/**
+ * Gives the images of an open slider the addresses the photos have now. It changes the entries themselves: a modal keeps
+ * the list it was opened with, and the slider reads an address when it gets to the image.
+ */
+export function renewGuestImages(images: ImageConfig[], photos: GuestAlbumPhoto[]): void {
+  const urls = new Map(photos.map(({ key, url }) => [key, url]));
+  for (const image of images) image.url = urls.get(image.label) ?? image.url;
+}
+
+/** All signed addresses of the footprints: photos, track photos, clips and their posters. */
+export function guestSignedUrls(footprints: GuestAlbumFootprint[]): string[] {
+  return footprints.flatMap(({ sections }) => (sections ?? []).flatMap((section) => [
+    ...section.photos.flatMap(({ url, thumb }) => [url, thumb]),
+    ...(section.videos ?? []).flatMap(({ url, poster }) => [url, poster]),
+    ...(section.track?.photos ?? []).flatMap(({ url, thumb }) => [url, thumb]),
+  ])).filter((url) => url !== '');
+}
+
+/** Whether one of the signed addresses has run out, or does so within minutes. */
+export function guestUrlsExpired(urls: string[], now: number): boolean {
+  return urls.some((url) => urlEnd(url) < now + EXPIRY_MARGIN_MS);
+}
+
+/** When a signed address ends: imgix names the time (`expires`, unix seconds), the storage of the clips its start and duration. */
+function urlEnd(url: string): number {
+  const expires = /[?&]expires=(\d+)/.exec(url);
+  if (expires) return Number(expires[1]) * 1000;
+  const start = /[?&]X-Goog-Date=(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/.exec(url);
+  const seconds = /[?&]X-Goog-Expires=(\d+)/.exec(url);
+  if (!start || !seconds) return Infinity;
+  const [year, month, day, hour, minute, second] = start.slice(1).map(Number);
+  return Date.UTC(year, month - 1, day, hour, minute, second) + Number(seconds[1]) * 1000;
 }

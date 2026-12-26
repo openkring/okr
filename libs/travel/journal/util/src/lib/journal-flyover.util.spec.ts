@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLOSING_MS, FlyStop, flyoverInputOf, flyoverTimeline, greatCircle, OPENING_MS, stopTime } from './journal-flyover.util';
+import { CLOSING_MS, FlyStop, flyoverInputOf, flyoverTimeline, greatCircle, OPENING_MS, sameFlight, stopTime } from './journal-flyover.util';
 import { FootprintView, ImageView } from './journal-view.util';
 
 const stop = (key: string, lng: number, lat: number, at: string, transport?: FlyStop['transport']): FlyStop => ({ key, lat, lng, at, title: key, transport });
@@ -110,5 +110,44 @@ describe('journal flyover timeline with the plan ahead (1.234)', () => {
     const t = flyoverTimeline(real, [], plan(200));
     expect(t?.totalMs).toBeLessThanOrEqual(125_000);
     expect(OPENING_MS + CLOSING_MS + (t?.legs ?? []).reduce((sum, l) => sum + l.durationMs, 0)).toBeLessThanOrEqual(125_000);
+  });
+});
+
+describe('sameFlight', () => {
+  const planStop = { key: 'p', lat: -54, lng: -36, label: 'Grytviken', detail: '12. Januar', skipped: false };
+  const plan = { behind: [] as [number, number][], ahead: [[-60, -63], [-36, -54]] as [number, number][], stops: [planStop] };
+  const flight = (stops: FlyStop[], points: { lng: number; lat: number; at: string }[] = []) => ({ timeline: flyoverTimeline(stops, points), plan });
+  const a = { ...stop('a', -68, -54, '2027-01-08T10:00'), thumb: 'https://img.test/a.jpg?expires=1&s=x' };
+  const b = stop('b', -60, -63, '2027-01-10T09:00', 'ship');
+  const c = stop('c', -58, -62, '2027-01-11T09:00', 'ship');
+
+  it('is the same after a reload with the same content', () => {
+    expect(sameFlight(flight([a, b]), structuredClone(flight([a, b])))).toBe(true);
+  });
+
+  it('is the same with new signatures, and another one with another photo', () => {
+    expect(sameFlight(flight([a, b]), flight([{ ...a, thumb: 'https://img.test/a.jpg?expires=2&s=y' }, b]))).toBe(true);
+    expect(sameFlight(flight([a, b]), flight([{ ...a, thumb: 'https://img.test/other.jpg?expires=1&s=x' }, b]))).toBe(false);
+  });
+
+  it('is another one when a footprint is added, removed, moved or renamed', () => {
+    const old = flight([a, b]);
+    expect(sameFlight(old, flight([a, b, c]))).toBe(false);
+    expect(sameFlight(flight([a, b, c]), old)).toBe(false);
+    expect(sameFlight(old, flight([a, { ...b, lat: -64 }]))).toBe(false);
+    expect(sameFlight(old, flight([a, { ...b, title: 'Neko Harbour' }]))).toBe(false);
+  });
+
+  it('is another one when the route between two footprints changes', () => {
+    expect(sameFlight(flight([a, b]), flight([a, b], [{ lng: -64, lat: -58, at: '2027-01-09T08:00' }]))).toBe(false);
+  });
+
+  it('compares what the map draws of the plan, not the text of the card', () => {
+    const old = flight([a, b]);
+    const withStop = (change: object) => ({ ...old, plan: { ...plan, stops: [{ ...planStop, ...change }] } });
+    expect(sameFlight(old, withStop({ detail: '13. Januar' }))).toBe(true);
+    expect(sameFlight(old, withStop({ skipped: true }))).toBe(false);
+    expect(sameFlight(old, withStop({ label: 'Leith Harbour' }))).toBe(false);
+    expect(sameFlight(old, { ...old, plan: { ...plan, ahead: [] } })).toBe(false);
   });
 });

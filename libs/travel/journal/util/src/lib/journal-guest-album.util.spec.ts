@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ImageType } from '@okr/shared-models';
 
-import { GuestAlbumFootprint, guestAlbumImages, guestAlbumPhotos, guestUrlsExpired, sameGuestPhotos } from './journal-guest-album.util';
+import { GuestAlbumFootprint, guestAlbumImages, guestAlbumPhotos, guestSignedUrls, guestUrlsExpired, renewGuestImages, sameGuestPhotos } from './journal-guest-album.util';
 
 const photo = (key: string) => ({ key, url: `https://img.test/${key}-2048.jpg`, thumb: `https://img.test/${key}-400.jpg` });
 const trackPhoto = (key: string) => ({ imageKey: key, url: `https://img.test/${key}-2048.jpg`, thumb: `https://img.test/${key}-400.jpg` });
@@ -68,21 +68,62 @@ describe('sameGuestPhotos', () => {
   });
 });
 
-describe('guestUrlsExpired', () => {
-  const at = Date.parse('2027-01-10T12:00:00Z');
-  const photos = (expires: number | undefined) => {
-    const url = `https://img.test/a.jpg?w=400${expires === undefined ? '' : `&expires=${expires / 1000}&s=x`}`;
-    return guestAlbumPhotos([{ title: '', sections: [{ photos: [{ key: 'a', url, thumb: url }] }] }]);
-  };
+describe('renewGuestImages', () => {
+  const album = (keys: string[], signature: string) => guestAlbumPhotos([
+    { title: 'x', sections: [{ photos: keys.map((key) => ({ ...photo(key), url: `https://img.test/${key}.jpg?s=${signature}` })) }] },
+  ]);
 
-  it('tells when the signed addresses have run out, or do so within minutes', () => {
-    expect(guestUrlsExpired(photos(at - 1000), at)).toBe(true);
-    expect(guestUrlsExpired(photos(at + 60_000), at)).toBe(true);
-    expect(guestUrlsExpired(photos(at + 3_600_000), at)).toBe(false);
+  it('gives an open slider the new addresses, in the list and the entries it holds', () => {
+    const { images } = guestAlbumImages(album(['a', 'b'], 'old'));
+    const [first] = images;
+    renewGuestImages(images, album(['b', 'a', 'c'], 'new'));
+    expect(images.map((i) => i.url)).toEqual(['https://img.test/a.jpg?s=new', 'https://img.test/b.jpg?s=new']);
+    expect(images[0]).toBe(first);
   });
 
-  it('is false for addresses without an end and without photos', () => {
-    expect(guestUrlsExpired(photos(undefined), at)).toBe(false);
+  it('leaves a photo that is gone as it was', () => {
+    const { images } = guestAlbumImages(album(['a', 'b'], 'old'));
+    renewGuestImages(images, album(['b'], 'new'));
+    expect(images.map((i) => i.url)).toEqual(['https://img.test/a.jpg?s=old', 'https://img.test/b.jpg?s=new']);
+  });
+});
+
+describe('guestSignedUrls', () => {
+  it('lists the addresses of photos, track photos, clips and their posters', () => {
+    const video = { url: 'https://clip.test/v.mp4', poster: 'https://img.test/v.jpg' };
+    expect(guestSignedUrls([
+      { title: '', sections: [{ photos: [photo('a')], videos: [video] }, { photos: [], track: { photos: [trackPhoto('t')] } }] }, { title: 'old server' },
+    ])).toEqual([photo('a').url, photo('a').thumb, video.url, video.poster, photo('t').url, photo('t').thumb]);
+  });
+
+  it('leaves out a clip that is not uploaded yet', () => {
+    expect(guestSignedUrls([{ title: '', sections: [{ photos: [], videos: [{ url: '', poster: '' }] }] }])).toEqual([]);
+  });
+});
+
+describe('guestUrlsExpired', () => {
+  const at = Date.parse('2027-01-10T12:00:00Z');
+  const imgix = (expires: number) => `https://img.test/a.jpg?w=400&expires=${expires / 1000}&s=x`;
+  const clip = (date: string, seconds: number) => `https://storage.test/v.mp4?X-Goog-Algorithm=x&X-Goog-Date=${date}&X-Goog-Expires=${seconds}&X-Goog-Signature=x`;
+
+  it('tells when the signed addresses have run out, or do so within minutes', () => {
+    expect(guestUrlsExpired([imgix(at - 1000)], at)).toBe(true);
+    expect(guestUrlsExpired([imgix(at + 60_000)], at)).toBe(true);
+    expect(guestUrlsExpired([imgix(at + 3_600_000)], at)).toBe(false);
+  });
+
+  it('reads the end of a clip from its start and duration', () => {
+    expect(guestUrlsExpired([clip('20270110T100000Z', 7200)], at)).toBe(true);
+    expect(guestUrlsExpired([clip('20270110T100000Z', 7260)], at)).toBe(true);
+    expect(guestUrlsExpired([clip('20270110T100000Z', 14_400)], at)).toBe(false);
+  });
+
+  it('is true as soon as one of them has run out', () => {
+    expect(guestUrlsExpired([imgix(at + 3_600_000), clip('20270110T100000Z', 60)], at)).toBe(true);
+  });
+
+  it('is false for addresses without an end and without any', () => {
+    expect(guestUrlsExpired(['https://img.test/a.jpg?w=400', 'https://storage.test/v.mp4?X-Goog-Expires=60'], at)).toBe(false);
     expect(guestUrlsExpired([], at)).toBe(false);
   });
 });

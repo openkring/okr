@@ -11,13 +11,13 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
 import { googleAttributionOf, ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
-import { FlyoverMarker, FlyoverMode, JournalCommentItem, JournalFlyover, JournalFooter, openJournalIceberg } from '@okr/travel-journal-ui';
+import { FlyoverMarker, FlyoverMode, FlyoverPlan, JournalCommentItem, JournalFlyover, JournalFooter, openJournalIceberg } from '@okr/travel-journal-ui';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestChangesView, GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS, sameGuestLinks,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyTimeline, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS, sameGuestLinks,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
-  GuestAlbumPhoto, guestAlbumPhotos, GuestBadge, guestBadgeOf, guestMarksOf, guestUrlsExpired, sameGuestPhotos,
+  GuestAlbumPhoto, guestAlbumPhotos, GuestBadge, guestBadgeOf, guestUrlsExpired, GuestVisitCycle, sameFlight, sameGuestPhotos,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
@@ -28,6 +28,7 @@ import {
   sectionImages, toggledReaction,
 } from './journal-feedback';
 import { JOURNAL_ICONS } from './journal-icons';
+import { guestBrowserId, JournalGuestNoticeChoice } from './journal-guest-browser';
 import { JournalGuestAlbum } from './journal-guest-album';
 import { JournalGuestAlbumButton } from './journal-guest-album-button';
 import { JournalGuestBadge } from './journal-guest-badge';
@@ -35,7 +36,6 @@ import { JournalGuestContent } from './journal-guest-content';
 import { JournalGuestHistory } from './journal-guest-history';
 import { JournalGuestNotice } from './journal-guest-notice';
 import { JournalGuestPages } from './journal-guest-pages';
-import { guestBrowserId, JournalGuestVisits } from './journal-guest-visits';
 import { openJournalMap3d } from './journal-map3d-open';
 import { GoogleTemplates, JournalGoogleSessions } from './journal-google-sessions';
 import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectionTrack } from './journal-section';
@@ -415,9 +415,9 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
             <p class="hello" [style.padding-bottom.px]="noticeRoom()">{{ i18n.guest_visit_notice() }}</p>
           </div>
       </ng-template>
-      @if (visits.noticeOpen() && view() && !error() && i18n.guest_visit_notice()) {
+      @if (notice.open() && view() && !error() && i18n.guest_visit_notice()) {
         <okr-journal-guest-notice slot="fixed" [text]="i18n.guest_visit_notice()" [closeLabel]="i18n.guest_visit_notice_ok()"
-          [overMap]="overview() && !!timeline() && shownLayout() !== 'top'" (closed)="visits.closeNotice()" />
+          [overMap]="overview() && !!timeline() && shownLayout() !== 'top'" (closed)="notice.close()" />
       }
     </ion-content>
   `,
@@ -451,16 +451,16 @@ export class JournalGuestPage {
   /** `?show=album`: all photos of the journey. `?page=` wins, and without photos the overview is shown. */
   public readonly show = input<string>();
 
-  protected readonly visits = new JournalGuestVisits((action, footprintKey, marks) => this.report(action, footprintKey, marks), guestStorage());
+  protected readonly notice = new JournalGuestNoticeChoice(guestStorage());
+  private readonly visits = new GuestVisitCycle<GuestJournalView>({
+    load: () => this.fetchView(), shown: () => this.view(), show: (view) => this.showView(view), disturbs: (view) => this.disturbs(view),
+    send: (action, footprintKey, marks) => this.report(action, footprintKey, marks),
+  });
   /** Room to scroll the end of the page out from under the notice; a binding, the styles are at the build's size limit. */
-  protected readonly noticeRoom = computed(() => (this.visits.noticeOpen() ? 260 : null));
+  protected readonly noticeRoom = computed(() => (this.notice.open() ? 260 : null));
   private device?: { deviceId: string; os: string; browser: string };
   /** The notice is drawn, maybe in a tab nobody looks at yet. */
   private noticeShown = false;
-  /** The first visit is reported; footprints are reported from then on. */
-  private readonly visitReported = signal(false);
-  /** A visit was reported without marks, as the view could not be loaded again then: made up for by `catchUp`. */
-  private marksOwed = false;
 
   // the base-layer switch: online options only (no downloads), the choice lasts while the page is open
   private readonly google = signal<GoogleTemplates>({});
@@ -496,11 +496,7 @@ export class JournalGuestPage {
   protected readonly albumTitle = computed(() => fill(this.i18n.guest_album_open(), { n: this.photos().length }));
 
   private photosOf(view: GuestJournalView | undefined): GuestAlbumPhoto[] {
-    return view?.album ? this.allPhotos(view) : [];
-  }
-
-  private allPhotos(view: GuestJournalView | undefined): GuestAlbumPhoto[] {
-    return guestAlbumPhotos((view?.footprints ?? []).map((f) => ({ title: f.title || this.i18n.untitled(), sections: f.sections })));
+    return view?.album ? guestAlbumPhotos(view.footprints.map((f) => ({ title: f.title || this.i18n.untitled(), sections: f.sections }))) : [];
   }
 
   protected openAlbum(): void {
@@ -807,6 +803,7 @@ export class JournalGuestPage {
     this.watchPage();
     this.watchAlbum();
     this.watchReader();
+    this.watchFlight();
     this.watchGoogle();
   }
 
@@ -817,24 +814,13 @@ export class JournalGuestPage {
       first.destroy();
       afterNextRender(() => {
         this.noticeShown = true;
-        this.reportFirstVisit(true);
+        if (document.visibilityState === 'visible') this.visits.begin(true); // in a background tab nobody has seen the notice yet
       }, { injector: this.injector });
     });
     effect(() => {
       const footprintKey = this.selectedKey();
-      if (footprintKey && this.visitReported()) untracked(() => this.visits.open(footprintKey));
+      if (footprintKey && this.visits.begun()) untracked(() => this.visits.open(footprintKey));
     });
-  }
-
-  /**
-   * Once, and only while the page is visible: in a background tab nobody has seen the notice yet. Such a tab may show an
-   * old view when it is looked at for the first time: only a view loaded just now (`fresh`) is reported as it is.
-   */
-  private reportFirstVisit(fresh: boolean): void {
-    if (!this.noticeShown || this.visitReported() || document.visibilityState !== 'visible') return;
-    if (fresh) void this.visits.visit(guestMarksOf(this.view()?.footprints ?? []));
-    else void this.revisit();
-    this.visitReported.set(true);
   }
 
   // async, so that a browser without `crypto.randomUUID` ends in a dropped report and not in an error of the page
@@ -843,29 +829,33 @@ export class JournalGuestPage {
     return this.guestService.report(this.journalKey(), this.code(), action, this.device, footprintKey, marks);
   }
 
-  /** A visit on a page that was open before: loads the view first, as old marks would overwrite newer ones of the guest's other device. */
-  private async revisit(): Promise<void> {
-    const fresh = await this.reload();
-    this.marksOwed = !fresh;
-    await this.visits.visit(fresh ? guestMarksOf(this.view()?.footprints ?? []) : undefined);
-  }
-
-  /** The view of a page that was left open: loaded again when marks are owed or the signed addresses of the photos have run out. */
-  private async catchUp(): Promise<void> {
-    const owed = this.marksOwed;
-    if (!owed && !guestUrlsExpired(this.allPhotos(this.view()), Date.now())) return;
-    this.marksOwed = false;
-    const fresh = await this.reload();
-    if (!owed) return;
-    if (fresh) await this.visits.visit(guestMarksOf(this.view()?.footprints ?? []));
-    else this.marksOwed = true;
-  }
-
   /** The guest closed a footprint, or opened or closed the album or a page: a reload that had to wait can take place. */
   private watchReader(): void {
     effect(() => {
       void [this.selectedKey(), this.albumOpen(), this.page()];
-      untracked(() => void this.catchUp());
+      untracked(() => this.visits.catchUp());
+    });
+  }
+
+  /**
+   * The flyover draws stops, route and plan once: when a reload changed them, a new one shows the whole trip, without
+   * flying again. A flight that is on plays to its end first.
+   */
+  private watchFlight(): void {
+    let flyover: JournalFlyover | undefined;
+    let drawn: { timeline?: FlyTimeline; plan?: FlyoverPlan } = {};
+    effect(() => {
+      const current = this.flyover();
+      const flight = { timeline: this.timeline(), plan: this.model()?.plan };
+      const flown = this.flown();
+      if (!current) return;
+      if (current !== flyover) {
+        flyover = current;
+        drawn = flight;
+      } else if (flown && !sameFlight(drawn, flight)) {
+        drawn = flight;
+        untracked(() => this.replayRun.update((n) => n + 1));
+      }
     });
   }
 
@@ -878,9 +868,7 @@ export class JournalGuestPage {
     const visible = (): void => {
       if (document.visibilityState !== 'visible') return;
       this.googleSessions.refresh(true);
-      if (!this.visitReported()) this.reportFirstVisit(false);
-      else if (this.visits.startsAgain()) void this.revisit();
-      else void this.catchUp();
+      if (this.noticeShown) this.visits.resume();
     };
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
@@ -904,51 +892,35 @@ export class JournalGuestPage {
     await this.load();
   }
 
-  /** Counts the requests for the view; an answer older than the shown view is dropped. */
-  private viewRequest = 0;
-  private shownRequest = 0;
-
+  /** Loads the view; when that fails, the page says so. */
   private async load(): Promise<void> {
-    const request = ++this.viewRequest;
+    const address = this.guestPath();
     try {
-      const view = await this.guestService.view(this.journalKey(), this.code());
-      if (request < this.shownRequest) return;
-      this.readLayout(view.me.personKey);
-      this.visits.guest(view.me.personKey);
-      this.showView(view, request);
+      await this.visits.load();
     } catch (error) {
-      if (request < this.shownRequest) return;
+      if (this.guestPath() !== address) return;
       const { code } = guestErrorOf(error);
       this.error.set(code === 'permission-denied' || code === 'not-found' || code === 'invalid-argument' ? this.i18n.guest_link_invalid() : this.i18n.error_generic());
     }
   }
 
-  private showView(view: GuestJournalView, request: number): void {
-    this.shownRequest = request;
-    this.view.set(view);
-    this.error.set('');
+  /** The scrolled element of the page, read before a new view is drawn. */
+  private scroller?: HTMLElement;
+
+  private async fetchView(): Promise<GuestJournalView> {
+    const address = this.guestPath();
+    const view = await this.guestService.view(this.journalKey(), this.code());
+    if (this.view()) this.scroller = this.stage()?.nativeElement.querySelector<HTMLElement>('.wrap') ?? await this.content()?.getScrollElement();
+    if (this.guestPath() !== address) throw new Error('the page shows another journal by now');
+    return view;
   }
 
-  /**
-   * Loads the view again without the guest noticing; false when that failed or would disturb (`disturbs`), and the old
-   * view stays. Never an error on the page.
-   */
-  private async reload(): Promise<boolean> {
-    if (!this.view() || this.selected()) return false;
-    const [journalKey, code] = [this.journalKey(), this.code()];
-    const request = ++this.viewRequest;
-    try {
-      const view = await this.guestService.view(journalKey, code);
-      const list = this.stage()?.nativeElement.querySelector<HTMLElement>('.wrap') ?? await this.content()?.getScrollElement();
-      if (this.journalKey() !== journalKey || this.code() !== code) return false;
-      if (request < this.shownRequest) return true; // the guest wrote something meanwhile: that view is newer
-      if (this.disturbs(view)) return false;
-      this.keepPlace(list);
-      this.showView(view, request);
-      return true;
-    } catch {
-      return false;
-    }
+  private showView(view: GuestJournalView): void {
+    this.readLayout(view.me.personKey);
+    this.notice.guest(view.me.personKey);
+    this.keepPlace(this.scroller);
+    this.view.set(view);
+    this.error.set('');
   }
 
   /**
@@ -958,7 +930,7 @@ export class JournalGuestPage {
    */
   private disturbs(view: GuestJournalView): boolean {
     if (this.selected()) return true;
-    if (this.albumOpen()) return !sameGuestPhotos(this.photos(), this.photosOf(view)) && !guestUrlsExpired(this.photos(), Date.now());
+    if (this.albumOpen()) return !sameGuestPhotos(this.photos(), this.photosOf(view)) && !guestUrlsExpired(this.photos().map((p) => p.thumb), Date.now());
     if (!this.overview()) return false;
     const model = guestPageModel(view, () => undefined, transportLabelsOf(this.i18n));
     return !!flyoverTimeline(model.stops, [], model.planAhead) !== !!this.timeline();
@@ -981,7 +953,8 @@ export class JournalGuestPage {
 
   protected open(footprintKey: string): void {
     this.endFlight();
-    this.selectedKey.set(footprintKey);
+    // the pin of a footprint that was removed while the flight was on
+    if (this.view()?.footprints.some((f) => f.key === footprintKey)) this.selectedKey.set(footprintKey);
   }
 
   /** Something opened during the flight ends it; back on the overview the new flyover shows the whole trip instead of flying again. */

@@ -1,10 +1,10 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, effect, inject, input } from '@angular/core';
 import { ModalController } from '@ionic/angular';
 
 import { AlbumSectionComponent } from '@okr/cms-section-feature';
 import { ALBUM_SECTION_SHAPE, AlbumSection, IMAGE_STYLE_SHAPE, ImageConfig } from '@okr/shared-models';
 import { showImageSlider } from '@okr/shared-ui';
-import { GuestAlbumPhoto, guestAlbumImages } from '@okr/travel-journal-util';
+import { GuestAlbumPhoto, guestAlbumImages, renewGuestImages } from '@okr/travel-journal-util';
 
 /** A grid without a name: the album section takes a name for the key of a folder and would read it. */
 const GRID: AlbumSection = { ...ALBUM_SECTION_SHAPE, name: '' };
@@ -27,8 +27,16 @@ export class JournalGuestAlbum {
   protected readonly grid = GRID;
   protected readonly album = computed(() => guestAlbumImages(this.photos()));
 
-  protected show(image: ImageConfig): Promise<void> {
-    const { images } = this.album();
-    return showImageSlider(this.modalController, images, { ...IMAGE_STYLE_SHAPE }, Math.max(0, images.findIndex((i) => i.label === image.label)));
+  /** The images of the open slider: a list of its own, given new addresses when the view was loaded again. */
+  private inSlider: ImageConfig[] = [];
+
+  public constructor() {
+    effect(() => renewGuestImages(this.inSlider, this.photos()));
+  }
+
+  protected async show(image: ImageConfig): Promise<void> {
+    const images = this.album().images.map((i) => ({ ...i }));
+    this.inSlider = images;
+    await showImageSlider(this.modalController, images, { ...IMAGE_STYLE_SHAPE }, Math.max(0, images.findIndex((i) => i.label === image.label)));
   }
 }

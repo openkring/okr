@@ -125,3 +125,15 @@ export function flyoverTimeline(stops: FlyStop[], points: FlyPoint[], planAhead:
   }
   return { start: stops[0] ?? planAhead[0], ...(stops.length === 0 ? { startPlanned: true as const } : {}), legs, totalMs: OPENING_MS + CLOSING_MS + perLeg * count + planLeg * planCount };
 }
+
+/**
+ * Whether a flyover would draw the same map: stops, route and plan by value. A photo counts by its path, as its signature
+ * changes every few hours; what the map does not draw (times, the text of a plan stop's card) does not count.
+ */
+export function sameFlight(a: { timeline?: FlyTimeline; plan?: object }, b: { timeline?: FlyTimeline; plan?: object }): boolean {
+  const drawn = (flight: object) => JSON.stringify(flight, (key, value: unknown) => {
+    if (key === 'at' || key === 'detail') return undefined;
+    return key === 'thumb' && typeof value === 'string' ? value.split('?')[0] : value;
+  });
+  return drawn(a) === drawn(b);
+}
