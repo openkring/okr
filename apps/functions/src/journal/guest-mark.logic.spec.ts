@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { HERO_SECTION_SHAPE } from '@okr/shared-models';
+
 import { contentMark, guestChanges, isGuestMarks, MAX_MARKS, planSeen } from './guest-mark.logic';
 import { footprintContent, guestSectionsOf, guestTrackOf, GuestTrack } from './guest.logic';
 
@@ -9,11 +11,12 @@ type Data = Record<string, unknown>;
 function stored() {
   return {
     footprint: { title: 'Eis', placeName: 'Paradise Bay', date: '20270110', time: '1400', latitude: -64.8, longitude: -62.9, publishState: 'published' } as Data,
-    order: ['s1', 's2', 's3', 's4'],
+    order: ['s0', 's1', 's2', 's3', 's4'],
     sections: {
+      s0: { footprintKey: 'f1', type: 'hero', title: '', properties: { hero: { label: 'p2' } } },
       s1: { footprintKey: 'f1', type: 'article', title: 'Am Morgen', content: { htmlContent: '<p>Kalt</p>' }, properties: { images: [{ label: 'p1' }, { label: 'p2' }] } },
       s2: { footprintKey: 'f1', type: 'article', title: 'Am Abend', content: { htmlContent: '<p>Still</p>' }, properties: { images: [] } },
-      s3: { footprintKey: 'f1', type: 'video', title: 'Film', properties: { images: [{ label: 'v1' }] } },
+      s3: { footprintKey: 'f1', type: 'video', title: 'Film', properties: { clips: [{ label: 'v1' }] } },
       s4: { footprintKey: 'f1', type: 'track', title: 'Spur', properties: { track: { trackKey: 't1' } } },
     } as Record<string, Data>,
     images: {
@@ -26,7 +29,7 @@ function stored() {
   };
 }
 
-function markOf(change?: (s: ReturnType<typeof stored>) => void, sign = 'sig-1'): string {
+function markOf(change?: (s: ReturnType<typeof stored>) => void, sign = 'sig-1', missingClips: string[] = []): string {
   const s = stored();
   change?.(s);
   const sections = guestSectionsOf(Object.entries(s.sections).map(([id, data]) => ({ id, data })), 'f1', s.order);
@@ -34,7 +37,7 @@ function markOf(change?: (s: ReturnType<typeof stored>) => void, sign = 'sig-1')
   const tracks = new Map<string, GuestTrack>();
   const track = guestTrackOf(s.track, imageById, (path) => `${path}?${sign}`);
   if (track) tracks.set('t1', track);
-  return contentMark(footprintContent(s.footprint, sections, imageById, 't1', 'j1', tracks));
+  return contentMark(footprintContent(s.footprint, sections, imageById, 't1', 'j1', tracks, new Set(missingClips)));
 }
 
 const images = (s: ReturnType<typeof stored>, keys: string[]) => { s.sections['s1']['properties'] = { images: keys.map((label) => ({ label })) }; };
@@ -50,18 +53,43 @@ describe('contentMark of a footprint', () => {
     ['time', (s) => { s.footprint['time'] = '1500'; }],
     ['section title', (s) => { s.sections['s1']['title'] = 'Früh'; }],
     ['text', (s) => { s.sections['s1']['content'] = { htmlContent: '<p>Warm</p>' }; }],
-    ['order of sections', (s) => { s.order = ['s2', 's1', 's3', 's4']; }],
+    ['order of sections', (s) => { s.order = ['s0', 's2', 's1', 's3', 's4']; }],
     ['photo added', (s) => { s.images['p3'] = { path2048: 'x-2048.jpg' }; images(s, ['p1', 'p2', 'p3']); }],
     ['photo removed', (s) => { images(s, ['p1']); }],
     ['photo replaced', (s) => { s.images['p1'] = { path2048: 'other-2048.jpg' }; }],
-    ['clip', (s) => { s.sections['s3']['properties'] = { images: [] }; }],
+    ['clip removed', (s) => { s.sections['s3']['properties'] = { clips: [] }; }],
+    ['clip replaced', (s) => { s.images['v1'] = { ...s.images['v1'], videoPath: 'tenant/t1/journal/j1/v1b-video.mp4' }; }],
+    ['title image', (s) => { s.sections['s0']['properties'] = { hero: { label: 'p1' } }; }],
     ['track', (s) => { s.track['distanceM'] = 5000; }],
   ])('changes with the %s', (_name, change) => expect(markOf(change)).not.toBe(markOf()));
 
-  it('changes when a photo has only now been uploaded', () => {
-    const before = markOf((s) => { images(s, ['p1', 'p2', 'p3']); });
-    const after = markOf((s) => { images(s, ['p1', 'p2', 'p3']); s.images['p3'] = { path2048: 'p3-2048.jpg' }; });
+  // the record carries `path2048` and reaches the server before the file does: the mark cannot tell whether a photo is there
+  it('changes when the record of a photo arrives', () => {
+    const before = markOf((s) => { images(s, ['p1', 'p2', 'p4']); });
+    const after = markOf((s) => { images(s, ['p1', 'p2', 'p4']); s.images['p4'] = { path2048: 'p4-2048.jpg' }; });
     expect(after).not.toBe(before);
+  });
+
+  it('changes when the file of a clip arrives', () => {
+    expect(markOf(undefined, 'sig-1', ['v1'])).not.toBe(markOf());
+  });
+
+  it.each<[string, (s: ReturnType<typeof stored>) => void]>([
+    ['a photo key', (s) => { images(s, ['p1', 'p2', 'gone']); }],
+    ['a photo key with a record without file', (s) => { images(s, ['p1', 'p2', 'p3']); }],
+    ['a clip key', (s) => { s.sections['s3']['properties'] = { clips: [{ label: 'v1' }, { label: 'gone' }] }; }],
+  ])('ignores %s the guest sees nothing of', (_name, change) => expect(markOf(change)).toBe(markOf()));
+
+  it('ignores a title image the guest sees nothing of', () => {
+    const none = markOf((s) => { s.sections['s0']['properties'] = {}; });
+    expect(markOf((s) => { s.sections['s0']['properties'] = { hero: { label: 'gone' } }; })).toBe(none);
+  });
+
+  it('stays when a save writes out the defaults of the section type', () => {
+    expect(markOf((s) => {
+      s.sections['s0']['properties'] = { ...structuredClone(HERO_SECTION_SHAPE.properties), ...s.sections['s0']['properties'] as Data };
+      s.sections['s1']['feedback'] = { comments: true, reactions: true, imageComments: true, imageReactions: true };
+    })).toBe(markOf());
   });
 
   it.each<[string, (s: ReturnType<typeof stored>) => void]>([

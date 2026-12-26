@@ -147,7 +147,10 @@ export interface JournalGuestVisit {
   expireAt?: Timestamp; // Firestore TTL: startedAt + 90 days
 }
 
-/** A guest's totals, at `journals/{jk}/guest-stats/{personKey}`; they outlive the visit records. */
+/**
+ * A guest's totals, at `journals/{jk}/guest-stats/{personKey}`; they outlive the visit records. A document first written
+ * at the hourly visit limit holds only `personKey`, `seen` and `seenAt`: a reader must not count on the totals.
+ */
 export interface JournalGuestStats {
   personKey: string;
   firstAt: string; // ISO timestamp

@@ -2883,7 +2883,9 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   system and browser, approximate place and the footprints opened; deleted after 90 days (`expireAt`) and when
 //   the guest is removed. Function-only access; export/erasure with plan 6.
 // gap: guest-stats — journals/{jk}/guest-stats/{personKey}: visit totals of a guest (first/last visit, count,
-//   visits per footprint); no IP address or place. Deleted when the guest is removed; export/erasure with plan 6.
+//   visits per footprint), and for the new/changed badges (1.243) a content mark per footprint as last shown and at
+//   the previous visit (`seen`, `baseline`) with the time of the last activity (`seenAt`); no IP address or place.
+//   Deleted when the guest is removed; export/erasure with plan 6.
 // gap: reactions — likes on a travel-journal footprint (spec 1.113 §3.4, plan 7), at
 //   journals/{jk}/reactions: personKey in the doc id and field, materialised from journal-changes. The
 //   journal's comments live at journals/{jk}/comments (CommentModel shape, authorKey + authorName + text of

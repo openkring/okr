@@ -6844,6 +6844,16 @@
       "indexes": []
     },
     {
+      "collectionGroup": "guest-stats",
+      "fieldPath": "seen",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "guest-stats",
+      "fieldPath": "baseline",
+      "indexes": []
+    },
+    {
       "collectionGroup": "webhook-events",
       "fieldPath": "expiresAt",
       "ttl": true,

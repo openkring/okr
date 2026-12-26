@@ -1,6 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Firestore, Timestamp } from 'firebase-admin/firestore';
 
+// the file of a clip, as `view` asks the private bucket for it
+const clip = vi.hoisted(() => ({ file: 'there' as 'there' | 'missing' | 'unreachable' }));
+vi.mock('../_storage/private-bucket', () => ({
+  privateBucket: () => ({
+    file: () => ({
+      exists: async () => {
+        if (clip.file === 'unreachable') throw new Error('unavailable');
+        return [clip.file === 'there'];
+      },
+      getSignedUrl: async () => ['https://signed.example/clip'],
+    }),
+  }),
+}));
+
 const h = vi.hoisted(() => {
   type Doc = Record<string, unknown>;
   type Filter = { field: string; op: string; value: unknown };
@@ -271,6 +285,19 @@ describe('journalGuest', () => {
     h.store.set('journals/j1/footprints/f1', { publishState: 'published', title: 'Mehr Eis' });
     const [changed] = await view();
     expect(await call({ action: 'visit', marks: { f1: changed.mark } })).toEqual({ ok: true, changes: { new: [], changed: ['f1'] } });
+  });
+
+  it('the mark of a clip changes when its file arrives, not when the check for it fails', async () => {
+    h.store.set('journals/j1/footprints/f1', { publishState: 'published', title: 'Eis', sections: ['s1'] });
+    h.store.set('journals/j1/sections/s1', { footprintKey: 'f1', type: 'video', title: 'Film', properties: { clips: [{ label: 'v1' }] } });
+    h.store.set('journals/j1/images/v1', { videoPath: 'tenant/t1/journal/j1/v1-video.mp4' });
+    const mark = async (file: typeof clip.file) => {
+      clip.file = file;
+      return (await call({ action: 'view' }) as { footprints: { mark: string }[] }).footprints[0].mark;
+    };
+    const there = await mark('there');
+    expect(await mark('missing')).not.toBe(there);
+    expect(await mark('unreachable')).toBe(there);
   });
 
   it('view records neither a visit nor totals', async () => {

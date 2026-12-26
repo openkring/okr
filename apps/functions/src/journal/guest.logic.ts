@@ -3,7 +3,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { AvatarInfo, JournalChange, PlannedStop, PrivacyUsage, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
 import {
   asGuestBrowser, asGuestOs, COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, GuestBrowser, GuestOs, isEmoji, isGuestBrowserId, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
-  reactionKey, ReactionSummary, reactionWrite, ReactionWrite, routePoints, sectionClipKeys, sectionImageKeys, sectionTrackKey, simplifyTrack,
+  reactionKey, ReactionSummary, reactionWrite, ReactionWrite, routePoints, sectionClipKeys, sectionModelOf, SectionView, sectionImageKeys, sectionTrackKey, simplifyTrack,
   summarizeReactions, TRACK_MAX_POINTS, TRACK_TOLERANCE_M, TrackCopy, trackCopyFrom, TrackCopyPhoto, viewOf,
 } from '@okr/travel-journal-util';
 
@@ -397,27 +397,50 @@ export async function clipReadUrl(file: ClipObject, expiresMs: number): Promise<
 }
 
 /**
+ * A section's properties as the mark reads them: the type's defaults applied, as the guest page applies them
+ * (`sectionModelOf`), so that a save which writes a default out is no change; and no reference to a photo or clip the
+ * guest is not shown.
+ */
+function markedProperties(section: GuestSection, photoKeys: Set<string>, clipKeys: Set<string>): Record<string, unknown> {
+  const { key, type, title, html, properties } = section;
+  const view: SectionView = { key, type, title, htmlContent: html, properties, authorKey: '', order: '', hlcs: {}, conflict: false };
+  const marked = { ...(sectionModelOf(view, '').properties as Record<string, unknown>) };
+  const shownOf = (list: unknown, keys: Set<string>) => (Array.isArray(list) ? list.filter((ref) => isRecord(ref) && keys.has(String(ref['label']))) : list);
+  marked['images'] = shownOf(marked['images'], photoKeys);
+  marked['clips'] = shownOf(marked['clips'], clipKeys);
+  const cover = marked['hero'];
+  if (!isRecord(cover) || !photoKeys.has(String(cover['label']))) delete marked['hero'];
+  return marked;
+}
+
+/**
  * What a guest's content mark covers (spec 1.243, «New and changed»): title, place, date, time and the guest-visible
  * sections in their order with texts, photos, clips and tracks — from the stored data, never a signed URL. Comments,
  * reactions, weather and the feedback switches do not count.
+ * A photo counts from the moment its record is there. The record, `path2048` included, is uploaded before the file, and
+ * a view does not list the bucket: a file that arrives later does not change the mark. For clips the view does ask, and
+ * `missingClips` are those without a file.
  */
 export function footprintContent(
   footprint: Record<string, unknown>, sections: GuestSection[], imageById: Map<string, Record<string, unknown>>,
-  tenant: string, journalKey: string, tracks: Map<string, GuestTrack>,
+  tenant: string, journalKey: string, tracks: Map<string, GuestTrack>, missingClips: Set<string> = new Set(),
 ): Record<string, unknown> {
   const { title, placeName, date, time, latitude, longitude } = footprint;
   return {
     title, placeName, date, time, latitude, longitude,
     sections: sections.map((section) => {
       const track = section.trackKey ? tracks.get(section.trackKey) : undefined;
+      const photos = section.imageKeys.flatMap((key) => {
+        const path = imageById.get(key)?.['path2048'];
+        return path ? [{ key, path }] : [];
+      });
+      const clips = guestVideoClips(section.clipKeys, imageById, tenant, journalKey)
+        .map(({ key, objectPath, posterPath }) => ({ key, objectPath, posterPath, uploaded: !missingClips.has(key) }));
       return {
-        key: section.key, type: section.type, title: section.title, html: section.html, properties: section.properties,
-        // only uploaded photos, as the guest sees them: one that arrives later is a change
-        photos: section.imageKeys.flatMap((key) => {
-          const path = imageById.get(key)?.['path2048'];
-          return path ? [{ key, path }] : [];
-        }),
-        clips: guestVideoClips(section.clipKeys, imageById, tenant, journalKey).map(({ key, objectPath, posterPath }) => ({ key, objectPath, posterPath })),
+        key: section.key, type: section.type, title: section.title, html: section.html,
+        properties: markedProperties(section, new Set(photos.map((p) => p.key)), new Set(clips.map((c) => c.key))),
+        photos,
+        clips,
         track: track && { ...track, photos: track.photos.map((photo) => ({ ...photo, url: undefined, thumb: undefined })) },
       };
     }),

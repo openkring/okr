@@ -203,6 +203,8 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
   const unsorted = await Promise.all(published.map(async ({ footprint: f, sections: guestSections }) => {
     const fp = f.data;
     const parentKey = `page.${f.id}`;
+    // clips known to have no file yet, for the content mark; a failed check says nothing about the file
+    const missingClips = new Set<string>();
     const signing = guestSections.map(async (section) => {
       const photos = section.imageKeys.map((key) => ({ key, image: imageById.get(key) })).filter((x) => x.image && x.image['path2048'])
         .map(({ key, image }) => ({
@@ -214,6 +216,7 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
       const signed = await Promise.all(clips.map(async (clip) => {
         try {
           const url = await clipReadUrl(privateBucket().file(clip.objectPath), expires * 1000);
+          if (url === '') missingClips.add(clip.key);
           return {
             key: clip.key, width: clip.width, height: clip.height, durationSec: clip.durationSec,
             poster: clip.posterPath ? sign(clip.posterPath, 1600) : '',
@@ -242,7 +245,7 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     return {
       // for the guest's «new» and «changed» badges (1.243): the page sends it back with `visit`
-      mark: contentMark(footprintContent(fp, guestSections, imageById, ctx.tenants[0] ?? '', jk, tracks)),
+      mark: contentMark(footprintContent(fp, guestSections, imageById, ctx.tenants[0] ?? '', jk, tracks, missingClips)),
       key: f.id, title: fp['title'] ?? '', placeName: fp['placeName'] ?? '', date: fp['date'] ?? '', time: fp['time'] ?? '',
       latitude: fp['latitude'], longitude: fp['longitude'], weather: fp['weather'], transport: fp['transport'], plannedStopKey: typeof fp['plannedStopKey'] === 'string' && fp['plannedStopKey'] ? fp['plannedStopKey'] : undefined, authorAvatar: avatarOf(firstAuthor(guestSections)), sections, likes: likes.length, liked: likes.includes(pk), comments: footprintComments,
       // backward compatibility for this release: a guest page cached from before 1.154 reads `fp.blocks.flatMap(…)`
