@@ -4,11 +4,13 @@
   "list": {
     "title": "Document templates",
     "kind_pdf": "PDF",
-    "kind_email": "Email"
+    "kind_email": "Email",
+    "kind_footer": "Footers"
   },
   "kind": {
     "email_layout": "Layout",
-    "email_text": "Text"
+    "email_text": "Text",
+    "footer": "Footer"
   },
   "empty": "No templates found.",
   "archive": {
@@ -22,6 +24,7 @@
   "delete": {
     "label": "Delete PDF template",
     "confirm": "Do you really want to delete the PDF template?",
+    "confirm_footer": "Travel journals that use this footer will then appear without it. Do you want to delete it?",
     "conf": "The PDF template was deleted",
     "error": "The PDF template could not be deleted"
   },
@@ -353,7 +356,9 @@
     "subject_label": "Subject",
     "publish_no_content": "The layout is missing the placeholder for the content, in the HTML or in the text.",
     "publish_no_link": "The text is missing the link to reset the password, in the HTML or in the text.",
-    "publish_no_subject": "Please enter a subject."
+    "publish_no_subject": "Please enter a subject.",
+    "publish_no_footer_content": "The footer needs content, both as HTML and as text.",
+    "publish_footer_error": "The footer contains an error and cannot be published. The preview shows you more."
   },
   "validation": {
     "to_required": "At least one recipient address is required.",

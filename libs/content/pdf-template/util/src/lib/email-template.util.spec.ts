@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TemplateModel } from '@okr/shared-models';
 import {
   canDeleteEmailTemplate, emailCopyKey, emailCopyPlan, emailLayoutOptions, emailPublishProblem, isEmailTemplate, newEmailLayout, newEmailLayoutKey,
-  layoutMailWidthOf, starterEmailLayoutVersion, templateKindOf, withLinksInNewTab,
+  hasTextHalf, layoutMailWidthOf, starterEmailLayoutVersion, templateKindOf, withLinksInNewTab,
 } from './email-template.util';
 
 describe('templateKindOf', () => {
@@ -22,9 +22,36 @@ describe('isEmailTemplate', () => {
     expect(isEmailTemplate({ kind: 'emailLayout' } as TemplateModel)).toBe(true);
   });
 
-  it('is false for pdf and for a legacy doc without kind', () => {
+  it('is false for pdf, footer and a legacy doc without kind', () => {
     expect(isEmailTemplate({ kind: 'pdf' } as TemplateModel)).toBe(false);
+    expect(isEmailTemplate({ kind: 'footer' } as TemplateModel)).toBe(false);
     expect(isEmailTemplate({} as TemplateModel)).toBe(false);
+  });
+});
+
+describe('hasTextHalf', () => {
+  it('is true for both email kinds and the footer', () => {
+    expect(hasTextHalf({ kind: 'emailText' } as TemplateModel)).toBe(true);
+    expect(hasTextHalf({ kind: 'emailLayout' } as TemplateModel)).toBe(true);
+    expect(hasTextHalf({ kind: 'footer' } as TemplateModel)).toBe(true);
+  });
+
+  it('is false for pdf and for a legacy doc without kind', () => {
+    expect(hasTextHalf({ kind: 'pdf' } as TemplateModel)).toBe(false);
+    expect(hasTextHalf({} as TemplateModel)).toBe(false);
+  });
+});
+
+describe('emailPublishProblem of a footer', () => {
+  const footer = { okey: 'footer-abc_scs', kind: 'footer' } as const;
+
+  it('needs both halves', () => {
+    expect(emailPublishProblem(footer, { html: '<p>x</p>', text: ' ', subject: '' })).toBe('no_footer_content');
+    expect(emailPublishProblem(footer, { html: '', text: 'x', subject: '' })).toBe('no_footer_content');
+  });
+
+  it('accepts two filled halves without a subject', () => {
+    expect(emailPublishProblem(footer, { html: '<p>x</p>', text: 'x', subject: '' })).toBeUndefined();
   });
 });
 
@@ -108,6 +135,10 @@ describe('emailLayoutOptions', () => {
   it('leaves out standard and plain, which the select offers first', () => {
     const list = [layout('email-layout_scs', ['scs'], 'Std'), layout('email-layout-plain', ['system'], 'Plain'), layout('email-layout-plain_scs', ['scs'], 'Plain')];
     expect(emailLayoutOptions(list, 'scs')).toEqual([]);
+  });
+
+  it('never offers a footer', () => {
+    expect(emailLayoutOptions([layout('footer-a_scs', ['scs'], 'Fuss', { kind: 'footer' })], 'scs')).toEqual([]);
   });
 
   it('offers shared and own layouts by name', () => {

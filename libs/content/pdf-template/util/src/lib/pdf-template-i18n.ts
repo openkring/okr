@@ -9,8 +9,10 @@ export const TEMPLATE_I18N_KEYS = {
   empty:            PFX + 'empty',
   list_kind_pdf:    PFX + 'list.kind_pdf',
   list_kind_email:  PFX + 'list.kind_email',
+  list_kind_footer: PFX + 'list.kind_footer',
   kind_email_layout: PFX + 'kind.email_layout',
   kind_email_text:  PFX + 'kind.email_text',
+  kind_footer:      PFX + 'kind.footer',
 
   archive:          PFX + 'archive.label',
 
@@ -20,6 +22,7 @@ export const TEMPLATE_I18N_KEYS = {
 
   delete:           PFX + 'delete.label',
   delete_confirm:   PFX + 'delete.confirm',
+  delete_confirm_footer: PFX + 'delete.confirm_footer',
   delete_conf:      PFX + 'delete.conf',
   delete_error:     PFX + 'delete.error',
 
@@ -69,6 +72,8 @@ export const TEMPLATE_I18N_KEYS = {
   publish_no_content:  PFX + 'edit.publish_no_content',
   publish_no_link:     PFX + 'edit.publish_no_link',
   publish_no_subject:  PFX + 'edit.publish_no_subject',
+  publish_no_footer_content: PFX + 'edit.publish_no_footer_content',
+  publish_footer_error: PFX + 'edit.publish_footer_error',
   cat_invoice:         PFX + 'edit.category.invoice',
   cat_expense:         PFX + 'edit.category.expense',
   cat_report:          PFX + 'edit.category.report',

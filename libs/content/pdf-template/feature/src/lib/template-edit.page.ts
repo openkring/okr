@@ -18,7 +18,9 @@ import { TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
 import { MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, withFrameZoomGuard } from '@okr/shared-util-core';
-import { emailPublishProblem, isEmailTemplate, newTemplateVersion, prettifyJson, starterEmailLayoutVersion } from '@okr/content-pdf-template-util';
+import {
+  emailPublishProblem, hasTextHalf, newTemplateVersion, prettifyJson, starterEmailLayoutVersion, starterFooterVersion,
+} from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 
 import { TemplateStore } from './template.store';
@@ -102,7 +104,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
       <ion-segment [value]="activeTab()" (ionChange)="onTabChange($any($event.detail.value))">
         <ion-segment-button value="metadata"><ion-label>{{ store.i18n.tab_metadata() }}</ion-label></ion-segment-button>
         <ion-segment-button value="html"><ion-label>{{ store.i18n.tab_html() }}</ion-label></ion-segment-button>
-        @if(isEmail()) {
+        @if(isTextTemplate()) {
           <ion-segment-button value="text"><ion-label>{{ store.i18n.tab_text() }}</ion-label></ion-segment-button>
         }
         <ion-segment-button value="preview"><ion-label>{{ store.i18n.tab_preview() }}</ion-label></ion-segment-button>
@@ -120,7 +122,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
             <ion-label position="stacked">{{ store.i18n.description() }}</ion-label>
             <ion-input [value]="tmpl.description" (ionInput)="onTemplateFieldChange('description', $event.detail.value ?? '')" [disabled]="readOnly()" />
           </ion-item>
-          @if(!isEmail()) {
+          @if(!isTextTemplate()) {
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.category() }}</ion-label>
               <ion-select [value]="tmpl.category" (ionChange)="onTemplateFieldChange('category', $event.detail.value)" [disabled]="readOnly()">
@@ -149,7 +151,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
               <ion-select-option value="en">English</ion-select-option>
             </ion-select>
           </ion-item>
-          @if(!isEmail()) {
+          @if(!isTextTemplate()) {
             <ion-item>
               <ion-label position="stacked">{{ store.i18n.output_format() }}</ion-label>
               <ion-select [value]="tmpl.defaultOutputFormat" (ionChange)="onTemplateFieldChange('defaultOutputFormat', $event.detail.value)" [disabled]="readOnly()">
@@ -183,7 +185,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
               </ion-checkbox>
             </ion-item>
           }
-          @if(!isEmail()) {
+          @if(!isTextTemplate()) {
             <ion-item>
               <ion-checkbox
                 [checked]="tmpl.attachQrSlip"
@@ -242,7 +244,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
           <div class="preview-placeholder">
             <ion-spinner name="crescent" />
           </div>
-        } @else if(isEmail()) {
+        } @else if(isTextTemplate()) {
           @if(store.emailPreview(); as mail) {
             @if(mail.subject) {
               <p class="email-preview-subject">{{ store.i18n.subject_label() }}: {{ mail.subject }}</p>
@@ -338,8 +340,11 @@ export class TemplateEditPage implements OnDestroy {
       (max: number, v: TemplateVersionModel) => Math.max(max, v.version),
       tmpl.currentVersion ?? 0
     );
-    // a layout without any version yet starts from a frame that already holds the content slot
-    if (!tmpl.currentVersion && versions.length === 0 && tmpl.kind === 'emailLayout') return starterEmailLayoutVersion(maxVersion + 1);
+    // without any version yet: a layout starts from a frame that already holds the content slot, a footer from an example
+    if (!tmpl.currentVersion && versions.length === 0) {
+      if (tmpl.kind === 'emailLayout') return starterEmailLayoutVersion(maxVersion + 1);
+      if (tmpl.kind === 'footer') return starterFooterVersion(maxVersion + 1);
+    }
     const next = newTemplateVersion(maxVersion + 1);
     const current = versions.find((v: TemplateVersionModel) => v.version === tmpl.currentVersion);
     if (current) {
@@ -376,11 +381,12 @@ export class TemplateEditPage implements OnDestroy {
   // legacy templates (read raw from Firestore) lack the field
   protected readonly addressWindow = computed<TemplateAddressWindow>(() => this.template()?.addressWindow ?? 'none');
 
-  /** True for the email kinds (layout, text); false for a PDF template and while nothing is loaded. */
-  protected readonly isEmail = computed(() => {
+  /** True for email layouts, email texts and footers; false for a PDF template and while nothing is loaded. */
+  protected readonly isTextTemplate = computed(() => {
     const tmpl = this.template();
-    return tmpl !== undefined && isEmailTemplate(tmpl);
+    return tmpl !== undefined && hasTextHalf(tmpl);
   });
+  private readonly isFooter = computed(() => this.template()?.kind === 'footer');
   // only the mail texts have a subject; a layout wraps whatever mail it is given
   protected readonly isEmailText = computed(() => this.template()?.kind === 'emailText');
   protected readonly isEmailLayout = computed(() => this.template()?.kind === 'emailLayout');
@@ -388,8 +394,8 @@ export class TemplateEditPage implements OnDestroy {
   protected readonly isWide = computed(() => mailLayoutWidth(this.template()?.mailWidth) === MAIL_WIDE_LAYOUT_WIDTH);
   protected readonly wideWidth = MAIL_WIDE_LAYOUT_WIDTH;
   protected readonly normalWidth = MAIL_LAYOUT_WIDTH;
-  // a layout renders the shared variables and the content only, so sample data would reach nothing
-  protected readonly hasSampleData = computed(() => this.template()?.kind !== 'emailLayout');
+  // a layout and a footer render the shared variables (and the content) only, so sample data would reach nothing
+  protected readonly hasSampleData = computed(() => !this.isEmailLayout() && !this.isFooter());
 
   // the server-rendered mail goes into a sandboxed iframe (no scripts, no same-origin)
   protected readonly emailPreviewHtml = computed((): SafeHtml | string => {
@@ -506,11 +512,20 @@ export class TemplateEditPage implements OnDestroy {
     if (!await this.save()) return;
     const draft = this.draftVersion();
     const current = this.template();
-    if (current && this.isEmail()) {
+    if (current && this.isTextTemplate()) {
       const problem = emailPublishProblem(current, draft);
       if (problem) {
         await this.store.showPublishProblem(problem);
         return;
+      }
+    }
+    // a faulty footer would be left out of every mail and page, so the server renders it first
+    if (this.isFooter()) {
+      this.saving.set(true); // keeps the publish button off while the server answers
+      try {
+        if (!await this.store.checkFooter(this.templateKey(), draft.version)) return;
+      } finally {
+        this.saving.set(false);
       }
     }
     const versionNum = draft.version;
@@ -538,7 +553,7 @@ export class TemplateEditPage implements OnDestroy {
     if (!this.readOnly() && (this.dirty() || !this.hasSavedDraft())) {
       if (!await this.save()) return;
     }
-    if (this.isEmail()) {
+    if (this.isTextTemplate()) {
       await this.store.generateEmailPreview(this.templateKey(), this.editorVersion().version);
       return;
     }

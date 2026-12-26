@@ -1,0 +1,63 @@
+import { TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { isUsableTemplate, randomTemplateId, templateKindOf } from './email-template.util';
+import { newTemplateVersion } from './pdf-template.util';
+
+/** A footer a layout or a journal can choose: its template key and its name. */
+export interface FooterOption {
+  key: string;
+  name: string;
+}
+
+/** The document id of a footer a tenant adds. The `_<tenant>` suffix is what the rules require of a non-pdf kind. */
+export function newFooterKey(tenantId: string): string {
+  return `footer-${randomTemplateId()}_${tenantId}`;
+}
+
+/** A new footer of one tenant under the given key. */
+export function newFooter(tenantId: string, key: string, name: string): TemplateModel {
+  const t = new TemplateModel(tenantId);
+  t.okey = key;
+  t.name = name;
+  t.kind = 'footer';
+  t.defaultOutputFormat = 'html';
+  return t;
+}
+
+/** The first draft of a new footer: a simple table with inline styles, so that mail programs show it. */
+export function starterFooterVersion(version: number): TemplateVersionModel {
+  const v = newTemplateVersion(version);
+  v.html = [
+    '<table width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#666666">',
+    '  <tr>',
+    '    <td style="padding:16px 0;border-top:1px solid #dddddd;text-align:center">',
+    '      <a href="{{app_url}}" style="color:#666666">{{app_name}}</a><br>',
+    '      {{#if contact_email}}<a href="mailto:{{contact_email}}" style="color:#666666">{{contact_email}}</a><br>{{/if}}',
+    '      © {{year}}',
+    '    </td>',
+    '  </tr>',
+    '</table>',
+  ].join('\n');
+  v.text = [
+    '{{app_name}}',
+    '{{app_url}}',
+    '{{#if contact_email}}{{contact_email}}{{/if}}',
+    '© {{year}}',
+  ].join('\n');
+  return v;
+}
+
+/** The footers of this tenant that can be chosen, sorted by name. */
+export function footerOptions(templates: TemplateModel[], tenantId: string): FooterOption[] {
+  return templates
+    .filter((t) => templateKindOf(t) === 'footer' && isUsableTemplate(t, tenantId))
+    .map((t) => ({ key: t.okey, name: t.name || t.okey }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+/**
+ * True when the server refused a preview because of the template itself. A lost connection or
+ * another failure has a different code and says nothing about the template.
+ */
+export function isTemplateFault(error: unknown): boolean {
+  return (error as { code?: unknown } | undefined)?.code === 'functions/failed-precondition';
+}

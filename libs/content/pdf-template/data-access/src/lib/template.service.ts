@@ -11,7 +11,7 @@ import {
   TemplateCollection, TemplateVersionSubcollection,
   TemplateModel, TemplateVersionModel, UserModel,
 } from '@okr/shared-models';
-import { copyTemplate, copyTemplateVersion, emailCopyKey, emailCopyPlan, getTemplateIndex, isEmailTemplate, rollbackTarget, templateKindOf } from '@okr/content-pdf-template-util';
+import { copyTemplate, copyTemplateVersion, emailCopyKey, emailCopyPlan, getTemplateIndex, isEmailTemplate, newFooterKey, rollbackTarget, templateKindOf } from '@okr/content-pdf-template-util';
 import { getTodayStr, DateFormat, getSystemQuery } from '@okr/shared-util-core';
 import { PFX } from './scope';
 
@@ -39,6 +39,11 @@ export class TemplateService {
   /** The email templates (layouts and texts), the counterpart of {@link list}. */
   public listEmailTemplates(): Observable<TemplateModel[]> {
     return this.listAll().pipe(map(list => list.filter(t => isEmailTemplate(t))));
+  }
+
+  /** The footers, own and shared; which of them can be chosen is up to `footerOptions`. */
+  public listFooters(): Observable<TemplateModel[]> {
+    return this.listAll().pipe(map(list => list.filter(t => templateKindOf(t) === 'footer')));
   }
 
   private listAll(): Observable<TemplateModel[]> {
@@ -99,7 +104,8 @@ export class TemplateService {
    * Copy a template: create a new template document from the source's settings and
    * copy the content of its effective version (the draft if there is one, otherwise the
    * published one) into the copy's first draft version. The copy therefore starts as an
-   * unpublished draft (v1*) and the source is left untouched.
+   * unpublished draft (v1*) and the source is left untouched. A copy of a footer is the
+   * tenant's own, also when the source is a shared one.
    *
    * @param template the template to copy
    * @param nameSuffix appended to the source name, e.g. '(Kopie)'
@@ -111,6 +117,10 @@ export class TemplateService {
     currentUser?: UserModel
   ): Promise<string | undefined> {
     const copy = copyTemplate(template, nameSuffix);
+    if (templateKindOf(template) === 'footer') {
+      copy.okey = newFooterKey(this.env.tenantId);
+      copy.tenants = [this.env.tenantId];
+    }
     const newKey = await this.firestoreService.createModel<TemplateModel>(
       TemplateCollection, copy,
       undefined, undefined,

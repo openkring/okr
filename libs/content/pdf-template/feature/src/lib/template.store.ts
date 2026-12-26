@@ -1,7 +1,7 @@
 // libs/content/pdf-template/feature/src/lib/template.store.ts
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { ModalController, ToastController } from '@ionic/angular';
+import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AppStore } from '@okr/shared-feature';
@@ -12,14 +12,16 @@ import {
 } from '@okr/content-pdf-template-data-access';
 import { EmailComposerModal } from '@okr/content-pdf-template-ui';
 import {
-  emailCopyKey, emailPublishProblem, EmailPublishProblem, newEmailLayout, newEmailLayoutKey, newTemplate, newTemplateVersion, TEMPLATE_I18N_KEYS, TemplateI18n,
+  emailCopyKey, emailPublishProblem, EmailPublishProblem, isTemplateFault, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
+  newTemplateVersion, TEMPLATE_I18N_KEYS, TemplateI18n, templateKindOf,
 } from '@okr/content-pdf-template-util';
 export type { TemplateI18n };
 
+import { confirm } from '@okr/shared-util-angular';
 import { nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
 
-/** Which kind of template the list shows: PDF documents or email layouts and texts. */
-export type TemplateListKind = 'pdf' | 'email';
+/** Which kind of template the list shows: PDF documents, email layouts and texts, or footers. */
+export type TemplateListKind = 'pdf' | 'email' | 'footer';
 
 interface TemplateState {
   searchTerm: string;
@@ -51,6 +53,7 @@ export const TemplateStore = signalStore(
     docEmailService: inject(DocEmailService),
     appStore:        inject(AppStore),
     modalController: inject(ModalController),
+    alertController: inject(AlertController),
     toastController: inject(ToastController),
   })),
   withProps(store => ({
@@ -65,11 +68,17 @@ export const TemplateStore = signalStore(
       params: () => store.listKind() === 'email' ? { tenantId: store.appStore.tenantId() } : undefined,
       stream: () => store.templateService.listEmailTemplates(),
     }),
+    footersResource: rxResource({
+      params: () => store.listKind() === 'footer' ? { tenantId: store.appStore.tenantId() } : undefined,
+      stream: () => store.templateService.listFooters(),
+    }),
   })),
   withComputed(store => ({
-    isLoading: computed(() =>
-      store.listKind() === 'email' ? store.emailTemplatesResource.isLoading() : store.allTemplatesResource.isLoading()
-    ),
+    isLoading: computed(() => ({
+      pdf:    store.allTemplatesResource,
+      email:  store.emailTemplatesResource,
+      footer: store.footersResource,
+    })[store.listKind()].isLoading()),
     templates:  computed(() => (store.allTemplatesResource.value() ?? []) as TemplateModel[]),
     currentUser: computed(() => store.appStore.currentUser()),
     /**
@@ -87,8 +96,10 @@ export const TemplateStore = signalStore(
   withComputed(store => ({
     filteredTemplates: computed(() => {
       const searchTerm = store.searchTerm();
+      const kind = store.listKind();
       let templates = (
-        store.listKind() === 'email' ? store.emailTemplates() : store.allTemplatesResource.value() ?? []
+        kind === 'email' ? store.emailTemplates()
+          : (kind === 'footer' ? store.footersResource.value() : store.allTemplatesResource.value()) ?? []
       ) as TemplateModel[];
       // filter by search term
       if (searchTerm) {
@@ -127,6 +138,13 @@ export const TemplateStore = signalStore(
     async createEmailLayout(): Promise<string | undefined> {
       const tenantId = store.appStore.tenantId();
       return store.templateService.create(newEmailLayout(tenantId, newEmailLayoutKey(tenantId)), store.currentUser(), true);
+    },
+
+    /** Create the provisional document behind 'add template' on the footer tab. */
+    async createFooter(): Promise<string | undefined> {
+      const tenantId = store.appStore.tenantId();
+      const footer = newFooter(tenantId, newFooterKey(tenantId), store.i18n.kind_footer());
+      return store.templateService.create(footer, store.currentUser(), true);
     },
 
     /** Discard a provisional template the user left without saving. */
@@ -172,6 +190,10 @@ export const TemplateStore = signalStore(
     },
 
     async deleteTemplate(template: TemplateModel): Promise<void> {
+      // a footer can be in use elsewhere, so deleting it is confirmed first
+      if (templateKindOf(template) === 'footer' && !await confirm(
+        store.alertController, store.i18n.delete_confirm_footer(), store.i18n.ok(), store.i18n.cancel(), true
+      )) return;
       await store.templateService.delete(template, store.currentUser());
     },
 
@@ -304,12 +326,34 @@ export const TemplateStore = signalStore(
       }
     },
 
-    /** Tell the user why an email template cannot be published (nothing is published). */
+    /**
+     * Render a saved footer version before it is published. Only the server's refusal of the template
+     * counts as a fault of the footer; a lost connection gets the plain preview message.
+     * @return true when the footer renders; false after the error toast
+     */
+    async checkFooter(templateKey: string, version: number): Promise<boolean> {
+      try {
+        await store.docEmailService.renderTemplatePreview(templateKey, version);
+        return true;
+      } catch (err) {
+        console.error('TemplateStore.checkFooter: renderEmailPreview failed', err);
+        const toast = await store.toastController.create({
+          message:  isTemplateFault(err) ? store.i18n.publish_footer_error() : store.i18n.preview_error(),
+          duration: 4000,
+          color:    'danger',
+        });
+        await toast.present();
+        return false;
+      }
+    },
+
+    /** Tell the user why an email template or footer cannot be published (nothing is published). */
     async showPublishProblem(problem: EmailPublishProblem): Promise<void> {
       const message = {
         no_content: store.i18n.publish_no_content,
         no_link:    store.i18n.publish_no_link,
         no_subject: store.i18n.publish_no_subject,
+        no_footer_content: store.i18n.publish_no_footer_content,
       }[problem]();
       const toast = await store.toastController.create({ message, duration: 4000, color: 'danger' });
       await toast.present();

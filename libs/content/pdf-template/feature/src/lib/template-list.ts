@@ -7,7 +7,7 @@ import {
   IonContent, IonLabel, IonGrid, IonRow, IonCol, IonChip, IonMenuButton, IonSegment, IonSegmentButton,
 } from '@ionic/angular';
 
-import { canDeleteEmailTemplate, isEmailTemplate } from '@okr/content-pdf-template-util';
+import { canDeleteEmailTemplate, hasTextHalf, isEmailTemplate, templateKindOf } from '@okr/content-pdf-template-util';
 import { TemplateModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
@@ -52,6 +52,9 @@ import { TemplateListKind, TemplateStore } from './template.store';
           <ion-segment-button value="email">
             <ion-label>{{ store.i18n.list_kind_email() }}</ion-label>
           </ion-segment-button>
+          <ion-segment-button value="footer">
+            <ion-label>{{ store.i18n.list_kind_footer() }}</ion-label>
+          </ion-segment-button>
         </ion-segment>
       </ion-toolbar>
       <okr-list-filter (searchTermChanged)="store.setSearchTerm($event)" />
@@ -76,7 +79,7 @@ import { TemplateListKind, TemplateStore } from './template.store';
               </ion-col>
               <ion-col size="2" class="ion-align-self-center">
                 <ion-chip [outline]="true" size="small">
-                  {{ store.listKind() === 'email' ? kindLabel(tmpl) : tmpl.defaultOutputFormat.toUpperCase() }}
+                  {{ store.listKind() === 'pdf' ? tmpl.defaultOutputFormat.toUpperCase() : kindLabel(tmpl) }}
                 </ion-chip>
               </ion-col>
               <ion-col size="2" class="ion-align-self-center">
@@ -107,16 +110,20 @@ export class TemplateList {
     this.store.setListKind(event.detail.value as TemplateListKind);
   }
 
-  /** The label of an email template's kind, shown where a PDF template shows its output format. */
+  /** The label of an email template's or footer's kind, shown where a PDF template shows its output format. */
   protected kindLabel(tmpl: TemplateModel): string {
+    if (templateKindOf(tmpl) === 'footer') return this.store.i18n.kind_footer();
     return tmpl.kind === 'emailLayout' ? this.store.i18n.kind_email_layout() : this.store.i18n.kind_email_text();
   }
 
   protected async create(): Promise<void> {
     // the email tab adds a layout; a new email text would never be sent (see createEmailLayout)
-    const key = this.store.listKind() === 'email'
-      ? await this.store.createEmailLayout()
-      : await this.store.createTemplate();
+    const create = {
+      pdf:    () => this.store.createTemplate(),
+      email:  () => this.store.createEmailLayout(),
+      footer: () => this.store.createFooter(),
+    };
+    const key = await create[this.store.listKind()]();
     if (key) {
       // `new=1` marks the document as provisional: leaving the editor without saving
       // discards it again (TemplateEditPage.ngOnDestroy).
@@ -127,8 +134,8 @@ export class TemplateList {
   protected async showActions(tmpl: TemplateModel): Promise<void> {
     const actionSheetOptions: ActionSheetOptions = createActionSheetOptions(this.store.i18n.as_title());
     const email = isEmailTemplate(tmpl);
-    // a shared email template is read-only for a tenant; only the operator writes it
-    const writable = !email || canWriteTenant(
+    // a shared email template or footer is read-only for a tenant; only the operator writes it
+    const writable = !hasTextHalf(tmpl) || canWriteTenant(
       tmpl, this.appStore.tenantId(), this.appStore.tenantId() === OPERATOR_TENANT_ID
     );
     if (tmpl.currentVersion > 0) {
@@ -141,7 +148,7 @@ export class TemplateList {
         createActionSheetButton('template.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit')
       );
     }
-    // PDF templates can always be copied; an email template only when it is not the tenant's own
+    // PDF templates and footers can always be copied; an email template only when it is not the tenant's own
     if (!email || !writable) {
       actionSheetOptions.buttons.push(
         createActionSheetButton('template.copy', this.store.i18n.copy(), this.imgixBaseUrl, 'copy')

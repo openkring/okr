@@ -9,13 +9,19 @@ export function templateKindOf(t: Pick<TemplateModel, 'kind'>): TemplateKind {
   return t.kind ?? 'pdf';
 }
 
-/** True for the email kinds (layout and text), false for PDF templates. */
+/** True for the email kinds (layout and text), false for PDF templates and footers. */
 export function isEmailTemplate(t: Pick<TemplateModel, 'kind'>): boolean {
-  return templateKindOf(t) !== 'pdf';
+  const kind = templateKindOf(t);
+  return kind === 'emailLayout' || kind === 'emailText';
 }
 
-/** What stops an email template from being published. */
-export type EmailPublishProblem = 'no_content' | 'no_link' | 'no_subject';
+/** True for the kinds written as html and text and previewed by the server: both email kinds and the footer. */
+export function hasTextHalf(t: Pick<TemplateModel, 'kind'>): boolean {
+  return isEmailTemplate(t) || templateKindOf(t) === 'footer';
+}
+
+/** What stops an email template or a footer from being published. */
+export type EmailPublishProblem = 'no_content' | 'no_link' | 'no_subject' | 'no_footer_content';
 
 const CONTENT_SLOT = /\{\{\{\s*content\s*\}\}\}/;
 const URL_SLOT = /\{\{\{?\s*url\s*\}\}\}?/;
@@ -25,9 +31,10 @@ function isKeyOrTenantCopy(okey: string, baseKey: string): boolean {
 }
 
 /**
- * Why an email template version cannot be published, or undefined if it can.
+ * Why an email template or footer version cannot be published, or undefined if it can.
  * A layout needs the content slot in both halves. The password-reset text needs the
- * link in both halves and a subject. PDF templates and other texts are not checked.
+ * link in both halves and a subject. A footer needs both halves. PDF templates and
+ * other texts are not checked.
  */
 export function emailPublishProblem(
   template: Pick<TemplateModel, 'okey' | 'kind'>,
@@ -35,6 +42,9 @@ export function emailPublishProblem(
 ): EmailPublishProblem | undefined {
   const html = version.html ?? '';
   const text = version.text ?? '';
+  if (templateKindOf(template) === 'footer') {
+    return html.trim() && text.trim() ? undefined : 'no_footer_content';
+  }
   if (templateKindOf(template) === 'emailLayout') {
     return CONTENT_SLOT.test(html) && CONTENT_SLOT.test(text) ? undefined : 'no_content';
   }
@@ -83,6 +93,12 @@ export interface EmailLayoutOption {
   name: string;
 }
 
+/** What a sender or a select may use, as on the server: published, live, and owned by exactly the tenant or by `system`. */
+export function isUsableTemplate(t: Pick<TemplateModel, 'tenants' | 'isArchived' | 'currentVersion'>, tenantId: string): boolean {
+  return !t.isArchived && (t.currentVersion ?? 0) > 0
+    && t.tenants?.length === 1 && (t.tenants[0] === tenantId || t.tenants[0] === 'system');
+}
+
 /**
  * The tenant's further email layouts for the Vorlage select (spec 1.145), sorted by name. Only published, live
  * layouts owned exactly by the tenant or by `system` count, as on the server. Standard and plain stay out: the
@@ -94,8 +110,7 @@ export function emailLayoutOptions(
   tenantId: string
 ): EmailLayoutOption[] {
   const usable = templates.filter((t) =>
-    templateKindOf(t) === 'emailLayout' && !t.isArchived && (t.currentVersion ?? 0) > 0
-    && t.tenants?.length === 1 && (t.tenants[0] === tenantId || t.tenants[0] === 'system')
+    templateKindOf(t) === 'emailLayout' && isUsableTemplate(t, tenantId)
     && !isKeyOrTenantCopy(t.okey, EmailLayoutKey) && !isKeyOrTenantCopy(t.okey, EmailPlainLayoutKey));
   const shared = new Set(usable.filter((t) => t.tenants[0] === 'system').map((t) => t.okey));
   const suffix = '_' + tenantId;
@@ -127,9 +142,14 @@ export function withLinksInNewTab(html: string): string {
  * reads as the tenant's own doc. `email-layout-…` keeps it out of the standard (`email-layout_…`) family.
  */
 export function newEmailLayoutKey(tenantId: string): string {
+  return `email-layout-${randomTemplateId()}_${tenantId}`;
+}
+
+/** Eight random characters for the id of a template a tenant adds itself. */
+export function randomTemplateId(): string {
   let id = '';
   while (id.length < 8) id += Math.random().toString(36).slice(2).replace(/[^a-z0-9]/g, '');
-  return `email-layout-${id.slice(0, 8)}_${tenantId}`;
+  return id.slice(0, 8);
 }
 
 /** A new email layout of one tenant under the given key. */

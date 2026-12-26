@@ -4,11 +4,13 @@
   "list": {
     "title": "Modèles de document",
     "kind_pdf": "PDF",
-    "kind_email": "E-mail"
+    "kind_email": "E-mail",
+    "kind_footer": "Pieds de page"
   },
   "kind": {
     "email_layout": "Mise en page",
-    "email_text": "Texte"
+    "email_text": "Texte",
+    "footer": "Pied de page"
   },
   "empty": "Aucun modèle trouvé.",
   "archive": {
@@ -22,6 +24,7 @@
   "delete": {
     "label": "Supprimer le modèle PDF",
     "confirm": "Voulez-vous vraiment supprimer le modèle PDF ?",
+    "confirm_footer": "Les journaux de voyage qui utilisent ce pied de page s’afficheront ensuite sans lui. Veux-tu le supprimer ?",
     "conf": "Le modèle PDF a été supprimé",
     "error": "Le modèle PDF n'a pas pu être supprimé"
   },
@@ -353,7 +356,9 @@
     "subject_label": "Objet",
     "publish_no_content": "Il manque au modèle l’espace réservé au contenu, dans le HTML ou dans le texte.",
     "publish_no_link": "Il manque au texte le lien de réinitialisation, dans le HTML ou dans le texte.",
-    "publish_no_subject": "Indique un objet, s’il te plaît."
+    "publish_no_subject": "Indique un objet, s’il te plaît.",
+    "publish_no_footer_content": "Le pied de page a besoin d’un contenu, en HTML et en texte.",
+    "publish_footer_error": "Le pied de page contient une erreur et ne peut pas être publié. L’aperçu t’en dit plus."
   },
   "validation": {
     "to_required": "Au moins une adresse de destinataire est requise.",

@@ -4,11 +4,13 @@
   "list": {
     "title": "Dokumentvorlagen",
     "kind_pdf": "PDF",
-    "kind_email": "E-Mail"
+    "kind_email": "E-Mail",
+    "kind_footer": "Fusszeilen"
   },
   "kind": {
     "email_layout": "Layout",
-    "email_text": "Text"
+    "email_text": "Text",
+    "footer": "Fusszeile"
   },
   "empty": "Keine Vorlagen gefunden.",
   "archive": {
@@ -22,6 +24,7 @@
   "delete": {
     "label": "PDF Template löschen",
     "confirm": "Möchtest du das PDF Template wirklich löschen?",
+    "confirm_footer": "Reisetagebücher, die diese Fusszeile verwenden, erscheinen danach ohne sie. Möchtest du sie löschen?",
     "conf": "Das PDF Template wurde gelöscht",
     "error": "Das PDF Template konnte nicht gelöscht werden"
   },
@@ -353,7 +356,9 @@
     "subject_label": "Betreff",
     "publish_no_content": "Dem Layout fehlt der Platzhalter für den Inhalt, im HTML oder im Text.",
     "publish_no_link": "Dem Text fehlt der Link zum Zurücksetzen, im HTML oder im Text.",
-    "publish_no_subject": "Bitte gib einen Betreff ein."
+    "publish_no_subject": "Bitte gib einen Betreff ein.",
+    "publish_no_footer_content": "Die Fusszeile braucht einen Inhalt, als HTML und als Text.",
+    "publish_footer_error": "Die Fusszeile enthält einen Fehler und kann nicht veröffentlicht werden. Die Vorschau zeigt dir mehr."
   },
   "validation": {
     "to_required": "Mindestens eine Empfängeradresse ist erforderlich.",

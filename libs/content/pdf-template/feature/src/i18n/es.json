@@ -4,11 +4,13 @@
   "list": {
     "title": "Plantillas de documento",
     "kind_pdf": "PDF",
-    "kind_email": "Correo electrónico"
+    "kind_email": "Correo electrónico",
+    "kind_footer": "Pies de página"
   },
   "kind": {
     "email_layout": "Diseño",
-    "email_text": "Texto"
+    "email_text": "Texto",
+    "footer": "Pie de página"
   },
   "empty": "No se han encontrado plantillas.",
   "archive": {
@@ -22,6 +24,7 @@
   "delete": {
     "label": "Eliminar plantilla PDF",
     "confirm": "¿Desea realmente eliminar la plantilla PDF?",
+    "confirm_footer": "Los diarios de viaje que usan este pie de página aparecerán después sin él. ¿Quieres eliminarlo?",
     "conf": "La plantilla PDF se ha eliminado",
     "error": "No se ha podido eliminar la plantilla PDF"
   },
@@ -353,7 +356,9 @@
     "subject_label": "Asunto",
     "publish_no_content": "A la plantilla le falta el marcador del contenido, en el HTML o en el texto.",
     "publish_no_link": "Al texto le falta el enlace para restablecer la contraseña, en el HTML o en el texto.",
-    "publish_no_subject": "Por favor, indica un asunto."
+    "publish_no_subject": "Por favor, indica un asunto.",
+    "publish_no_footer_content": "El pie de página necesita contenido, en HTML y en texto.",
+    "publish_footer_error": "El pie de página contiene un error y no se puede publicar. La vista previa te muestra más."
   },
   "validation": {
     "to_required": "Se requiere al menos una dirección de destinatario.",
