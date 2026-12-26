@@ -9,7 +9,7 @@ import {
   getDeepSignAccessToken, getEsignApiBase, downloadFromStorage, newDocumentWebhookToken, getCallerTenants,
   mapDeepSignSignees,
 } from './shared';
-import { EsignCollection } from '@okr/shared-models';
+import { EsignCollection, MeetingModelName } from '@okr/shared-models';
 
 import { onSecureCall } from '../_shared/secure-call';
 export interface EsignSendDocumentRequest {
@@ -187,6 +187,33 @@ export async function startSignatureRun(
   }
 }
 
+/** The options a caller of `esignSendDocument` may choose; everything else is set by the server. */
+const CLIENT_RUN_KEYS = [
+  'storagePath', 'documentName', 'initiatorAliasName', 'comment', 'signatureMode', 'jurisdiction',
+  'sendMail', 'source', 'sourceRef',
+] as const satisfies readonly (keyof StartSignatureRunOptions)[];
+
+/**
+ * Picks the run options out of a client request: unknown keys are dropped, empty (null) ones too.
+ * The minutes of a meeting are the only documents the app sends with a `sourceRef`; every other
+ * source is started by the server, so any other `sourceRef` is refused.
+ */
+export function clientRunOptions(data: unknown): Omit<StartSignatureRunOptions, 'tenantId' | 'ownerUserId'> {
+  const request = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
+  const options: Partial<Record<(typeof CLIENT_RUN_KEYS)[number], string>> = {};
+  for (const key of CLIENT_RUN_KEYS) {
+    const value = request[key];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== 'string') throw new HttpsError('invalid-argument', `${key} must be a string`);
+    options[key] = value;
+  }
+  if (!options.storagePath) throw new HttpsError('invalid-argument', 'storagePath required');
+  if (options.sourceRef !== undefined && !options.sourceRef.startsWith(`${MeetingModelName}.`)) {
+    throw new HttpsError('invalid-argument', 'sourceRef not allowed');
+  }
+  return options as Omit<StartSignatureRunOptions, 'tenantId' | 'ownerUserId'>;
+}
+
 export const esignSendDocument = onSecureCall<EsignSendDocumentRequest>('esignSendDocument',
   { region: REGION, enforceAppCheck: true, secrets: ALL_ESIGN_SECRETS },
   async (request) => {
@@ -196,8 +223,9 @@ export const esignSendDocument = onSecureCall<EsignSendDocumentRequest>('esignSe
     // Derive the tenant from the caller's user doc — token.tenantId is never
     // minted in this project, so reading it yielded an empty tenant (H-5).
     const tenantId = (await getCallerTenants(userId))[0] ?? '';
-    if (!request.data.initiatorAliasName) throw new HttpsError('invalid-argument', 'initiatorAliasName required');
+    const options = clientRunOptions(request.data);
+    if (!options.initiatorAliasName) throw new HttpsError('invalid-argument', 'initiatorAliasName required');
 
-    return startSignatureRun({ ...request.data, tenantId, ownerUserId: userId });
+    return startSignatureRun({ ...options, tenantId, ownerUserId: userId });
   },
 );
