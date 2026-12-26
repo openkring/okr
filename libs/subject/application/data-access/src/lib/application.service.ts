@@ -330,18 +330,18 @@ export class ApplicationService {
 
   /** «Beenden: abgebrochen» — the club ends it (or the applicant dropped out of the course); the applicant is told. */
   public async abort(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
-    const key = await this.closeApplication(application, 'closed.aborted', reason, currentUser);
+    if (!await this.closeApplication(application, 'closed.aborted', reason, currentUser)) return;
     await showToast(this.toastController, this.i18n.abort_conf());
     void this.sendDecisionMail('application.denied', application, currentUser);
-    if (key) void this.activityService.log('application', 'abort', currentUser,
+    void this.activityService.log('application', 'abort', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName} → closed.aborted`);
   }
 
   /** «Beenden: abgesagt» — the applicant withdrew; no mail (they told us). */
   public async decline(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
-    const key = await this.closeApplication(application, 'closed.declined', reason, currentUser);
+    if (!await this.closeApplication(application, 'closed.declined', reason, currentUser)) return;
     await showToast(this.toastController, this.i18n.decline_conf());
-    if (key) void this.activityService.log('application', 'decline', currentUser,
+    void this.activityService.log('application', 'decline', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName} → closed.declined`);
   }
 
@@ -480,16 +480,25 @@ export class ApplicationService {
     await this.addressService.create(a, currentUser);
   }
 
+  /**
+   * Ends the application and closes its linked task. Returns undefined when the write failed (update()
+   * told the user): the application is then still open, and the caller must neither confirm nor send a mail.
+   */
   private async closeApplication(
     application: ApplicationModel,
     state: ApplicationState,
     reason: string,
     currentUser?: UserModel
   ): Promise<string | undefined> {
+    const { state: stateBefore, closedAt, closeReason, index } = application;
     application.state       = state;
     application.closedAt    = new Date().toISOString();
     application.closeReason = reason;
     const key = await this.update(application, currentUser);
+    if (!key) {
+      Object.assign(application, { state: stateBefore, closedAt, closeReason, index });
+      return undefined;
+    }
     await this.closeLinkedTask(application, currentUser);
     return key;
   }
