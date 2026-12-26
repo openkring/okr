@@ -329,7 +329,8 @@
       "metadata": "Metadatos",
       "html": "HTML",
       "text": "Texto",
-      "preview": "Vista previa"
+      "preview": "Vista previa",
+      "fields": "Campos"
     },
     "category": {
       "invoice": "Factura",
@@ -372,7 +373,23 @@
     "preview_footer_not_plain": "En el pie de página solo se permiten marcadores y condiciones sencillas.",
     "preview_footer_reserved_address": "El pie de página contiene una dirección reservada para el envío.",
     "preview_footer_misnested": "En el pie de página hay tablas, listas o títulos mal anidados.",
-    "preview_footer_fault_line": "El pie de página tiene un error en la línea {n}."
+    "preview_footer_fault_line": "El pie de página tiene un error en la línea {n}.",
+    "insert_field": "Insertar campo",
+    "rename_placeholders": "El campo se llama ahora «{to}» en lugar de «{from}». ¿Cambiar también los marcadores en el texto?",
+    "finding": {
+      "unknown": "«{name}» no es ni un campo ni un dato fijo.",
+      "raw": "«{name}» debe estar entre exactamente dos llaves, sin otro carácter delante.",
+      "compile": "El texto contiene un error o algo que no está permitido aquí.",
+      "unused": "El campo «{name}» no aparece en el texto.",
+      "no_signatures": "El texto no tiene espacio para las firmas.",
+      "line": "línea {n}",
+      "lines": "líneas {n}",
+      "create_field": "Crear campo"
+    },
+    "publish_findings": "El texto y los campos todavía no coinciden. La lista encima del texto te muestra qué hay que hacer.",
+    "publish_unchecked": "No se pudo comprobar el texto. Inténtalo de nuevo, por favor.",
+    "publish_unused": "Estos campos no aparecen en el texto: {names}.",
+    "publish_anyway": "¿Quieres publicar la plantilla de todos modos?"
   },
   "validation": {
     "to_required": "Se requiere al menos una dirección de destinatario.",

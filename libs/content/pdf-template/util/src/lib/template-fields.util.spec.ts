@@ -2,7 +2,7 @@ import Handlebars from 'handlebars';
 import { describe, expect, it } from 'vitest';
 import type { Field, FieldType } from '@okr/shared-models';
 import {
-  checkTemplateFields, isBlocking, RESERVED_FIELD_KEYS, renamePlaceholder, standardPlaceholders, TEMPLATE_FIELD_TYPES, type TemplateFinding,
+  checkTemplateFields, insertAt, isBlocking, RESERVED_FIELD_KEYS, renamePlaceholder, standardPlaceholders, TEMPLATE_FIELD_TYPES, type TemplateFinding,
 } from './template-fields.util';
 
 const parse = Handlebars.parse;
@@ -322,5 +322,19 @@ describe('names and types', () => {
       expect(TEMPLATE_FIELD_TYPES).not.toContain(type);
     }
     expect(TEMPLATE_FIELD_TYPES).toHaveLength(16);
+  });
+});
+
+describe('insertAt', () => {
+  it('inserts at the cursor and gives the place after it', () => {
+    expect(insertAt('ab', 1, 1, '{{x}}')).toEqual({ text: 'a{{x}}b', caret: 6 });
+  });
+
+  it('replaces a selection', () => {
+    expect(insertAt('abcd', 1, 3, 'X')).toEqual({ text: 'aXd', caret: 2 });
+  });
+
+  it('inserts at the end when the text has become shorter than the stored place', () => {
+    expect(insertAt('ab', 9, 12, 'X')).toEqual({ text: 'abX', caret: 3 });
   });
 });

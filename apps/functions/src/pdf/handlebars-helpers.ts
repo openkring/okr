@@ -10,6 +10,16 @@ export async function registerHelpers(): Promise<void> {
     return new Intl.NumberFormat('de-CH', { style: 'currency', currency: String(currency) }).format(num);
   });
 
+  // the amount in francs, without currency: 12'000.00. `_options` is what Handlebars passes to every helper.
+  Handlebars.registerHelper('formatAmount', (value: unknown, _options: HelperOptions) => {
+    if (value === undefined || value === null || String(value).trim() === '') return '';
+    const amount = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+    if (!Number.isFinite(amount)) return String(value);
+    const [whole, cents] = Math.abs(amount).toFixed(2).split('.');
+    const printed = `${whole.replace(/\B(?=(\d{3})+$)/g, "'")}.${cents}`;
+    return amount < 0 && Number(`${whole}.${cents}`) !== 0 ? `-${printed}` : printed;
+  });
+
   Handlebars.registerHelper('formatDate', (dateStr: unknown, locale = 'de-CH') => {
     if (!dateStr) return '';
     const date = new Date(String(dateStr));

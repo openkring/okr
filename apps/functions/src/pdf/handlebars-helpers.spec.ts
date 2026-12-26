@@ -18,6 +18,19 @@ describe('registerHelpers', () => {
   });
 });
 
+describe('formatAmount', () => {
+  // without escaping, else the apostrophe is written as &#x27;
+  const render = (html: string, data: unknown) => Handlebars.compile(html, { noEscape: true })(data);
+
+  it.each([
+    [12000, "12'000.00"], ['1234.5', "1'234.50"], [-950, '-950.00'], [1234567.891, "1'234'567.89"], [-1234567, "-1'234'567.00"],
+    [0, '0.00'], [999.999, "1'000.00"], [-0.001, '0.00'],
+    ['', ''], [undefined, ''], [null, ''], ['abc', 'abc'], [Infinity, 'Infinity'],
+  ])('prints %s as %s', (v, expected) => {
+    expect(render('{{formatAmount v}}', { v })).toBe(expected);
+  });
+});
+
 // The check allows a small part of Handlebars. These specs hold it against the real thing.
 describe('checkTemplateFields against Handlebars', () => {
   const field = (key: string, type: Field['type']) => ({ id: key, key, type, label: key, required: false, width: 'full', order: 0 }) as Field;
@@ -33,8 +46,6 @@ describe('checkTemplateFields against Handlebars', () => {
     env = Handlebars.create();
     env.registerHelper(Handlebars.helpers);
     env.registerHelper('assetUrl', (key: string) => `https://x/${key}?a&b`);
-    // registered by a later step of spec 1.246; until then a stand-in, so that the form is covered
-    if (!env.helpers['formatAmount']) env.registerHelper('formatAmount', (value: unknown) => Number(value).toFixed(2));
     env.registerPartial(partials);
   });
 
@@ -74,7 +85,7 @@ describe('checkTemplateFields against Handlebars', () => {
 
   it('allows formatAmount, and it renders', () => {
     expect(check('{{formatAmount honorar}}')).toEqual([]);
-    expect(render('{{formatAmount honorar}}')).toMatch(/200\.00$/);
+    expect(render('{{formatAmount honorar}}')).toBe('1&#x27;200.00');
   });
 
   it.each([

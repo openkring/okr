@@ -1,28 +1,31 @@
 // libs/content/pdf-template/feature/src/lib/template.store.ts
-import { computed, inject } from '@angular/core';
+import { computed, inject, Signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { AlertController, ModalController, ToastController } from '@ionic/angular';
+import { ActionSheetController, AlertController, ModalController, ToastController } from '@ionic/angular';
 import { firstValueFrom } from 'rxjs';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { CONTRACT_TYPES, ContractType, Field, TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import {
   DocEmailService, DocGenerationService, GenerateDocumentResponse, RenderedPreview, TemplateService,
 } from '@okr/content-pdf-template-data-access';
 import { EmailComposerModal } from '@okr/content-pdf-template-ui';
 import {
-  emailCopyKey, emailPublishProblem, EmailPublishProblem, footerDeleteQuestion, footerFaultLine, FooterFaultReason, footerFaultReason, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
-  newTemplateVersion, TEMPLATE_I18N_KEYS, TemplateI18n, templateKindOf,
+  CONTRACT_TYPE_I18N_KEYS, emailCopyKey, emailPublishProblem, EmailPublishProblem, footerDeleteQuestion, footerFaultLine, FooterFaultReason, footerFaultReason, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
+  newTemplateVersion, placeholderOptions, publishWarnings, TEMPLATE_I18N_KEYS, TemplateFinding, TemplateI18n, templateKindOf,
 } from '@okr/content-pdf-template-util';
 export type { TemplateI18n };
 
-import { confirm } from '@okr/shared-util-angular';
-import { nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { confirm, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
+import { fill, nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
 
 /** Which kind of template the list shows: PDF documents, email layouts and texts, or footers. */
 export type TemplateListKind = 'pdf' | 'email' | 'footer';
+
+/** Why a template cannot be published: `findings` and `unchecked` come from the check of its form fields. */
+export type TemplatePublishProblem = EmailPublishProblem | 'findings' | 'unchecked';
 
 interface TemplateState {
   searchTerm: string;
@@ -55,6 +58,7 @@ export const TemplateStore = signalStore(
   withState(initialState),
   withProps(() => ({
     i18n:     inject(I18nService).translateAll(TEMPLATE_I18N_KEYS) as TemplateI18n,
+    contractTypeI18n: inject(I18nService).translateAll(CONTRACT_TYPE_I18N_KEYS) as Record<ContractType, Signal<string>>,
     templateService: inject(TemplateService),
     docGenService:   inject(DocGenerationService),
     docEmailService: inject(DocEmailService),
@@ -62,6 +66,7 @@ export const TemplateStore = signalStore(
     modalController: inject(ModalController),
     alertController: inject(AlertController),
     toastController: inject(ToastController),
+    actionSheetController: inject(ActionSheetController),
   })),
   withProps(store => ({
     allTemplatesResource: rxResource({
@@ -88,6 +93,7 @@ export const TemplateStore = signalStore(
     })[store.listKind()].isLoading()),
     templates:  computed(() => (store.allTemplatesResource.value() ?? []) as TemplateModel[]),
     currentUser: computed(() => store.appStore.currentUser()),
+    contractTypes: computed(() => CONTRACT_TYPES.map(type => ({ type, label: store.contractTypeI18n[type]() }))),
     footers: computed(() => (store.footersResource.value() ?? []) as TemplateModel[]),
     footersLoading: computed(() => store.footersResource.isLoading()),
     /**
@@ -364,7 +370,7 @@ export const TemplateStore = signalStore(
     },
 
     /** Tell the user why an email template or footer cannot be published (nothing is published). */
-    async showPublishProblem(problem: EmailPublishProblem): Promise<void> {
+    async showPublishProblem(problem: TemplatePublishProblem): Promise<void> {
       const message = {
         no_content: store.i18n.publish_no_content,
         no_link:    store.i18n.publish_no_link,
@@ -373,23 +379,52 @@ export const TemplateStore = signalStore(
         no_footer_html: store.i18n.publish_no_footer_html,
         no_footer_text: store.i18n.publish_no_footer_text,
         no_footer_chosen: store.i18n.publish_no_footer_chosen,
+        findings:   store.i18n.publish_findings,
+        unchecked:  store.i18n.publish_unchecked,
       }[problem]();
       const toast = await store.toastController.create({ message, duration: 4000, color: 'danger' });
       await toast.present();
     },
 
+    /** Asks once about everything that does not block publishing; true without such findings. */
+    async confirmPublishWarnings(findings: TemplateFinding[], fields: Field[]): Promise<boolean> {
+      const warnings = publishWarnings(findings, fields, {
+        unused: store.i18n.publish_unused(),
+        noSignatures: store.i18n.finding_no_signatures(),
+      });
+      if (!warnings) return true;
+      return confirm(store.alertController, `${warnings} ${store.i18n.publish_anyway()}`, store.i18n.edit_publish(), store.i18n.cancel(), true);
+    },
+
+    async confirmRenamePlaceholders(from: string, to: string): Promise<boolean> {
+      return confirm(store.alertController, fill(store.i18n.rename_placeholders(), { from, to }), store.i18n.ok(), store.i18n.cancel(), true);
+    },
+
+    /** Offers the fields and the standard values; returns the text to insert, undefined when cancelled. */
+    async pickPlaceholder(fields: Field[]): Promise<string | undefined> {
+      const options = placeholderOptions(fields);
+      const imgixBaseUrl = store.appStore.env.services.imgixBaseUrl;
+      const sheetOptions = createActionSheetOptions(store.i18n.insert_field());
+      sheetOptions.buttons = [
+        ...options.map(({ label, text }, i) =>
+          createActionSheetButton(String(i), label ? `${label}: ${text}` : text, imgixBaseUrl)),
+        createActionSheetButton('cancel', store.i18n.cancel(), imgixBaseUrl, 'cancel'),
+      ];
+      const sheet = await store.actionSheetController.create(sheetOptions);
+      await sheet.present();
+      const { data } = await sheet.onDidDismiss();
+      return options[Number(data?.action)]?.text;
+    },
+
     async generatePreview(
       templateKey: string,
       version: TemplateVersionModel,
-      sampleData: string,
+      payload: Record<string, unknown>,
       persist = true,
       addressWindow: TemplateAddressWindow = 'none'
     ): Promise<GenerateDocumentResponse | undefined> {
       patchState(store, { previewLoading: true, previewUrl: '', previewStoragePath: '', previewFilename: '' });
       try {
-        let payload: Record<string, unknown> = {};
-        try { payload = JSON.parse(sampleData || '{}'); } catch { /* ignore parse error */ }
-
         // In read-only view the version already exists in Firestore, so don't write a draft.
         if (persist) {
           await store.templateService.saveDraftVersion(templateKey, version, store.currentUser());

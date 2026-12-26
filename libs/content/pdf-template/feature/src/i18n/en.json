@@ -329,7 +329,8 @@
       "metadata": "Metadata",
       "html": "HTML",
       "text": "Text",
-      "preview": "Preview"
+      "preview": "Preview",
+      "fields": "Fields"
     },
     "category": {
       "invoice": "Invoice",
@@ -372,7 +373,23 @@
     "preview_footer_not_plain": "The footer may only contain simple placeholders and conditions.",
     "preview_footer_reserved_address": "The footer contains an address that is reserved for sending.",
     "preview_footer_misnested": "Tables, lists or headings are nested wrongly in the footer.",
-    "preview_footer_fault_line": "The footer has an error in line {n}."
+    "preview_footer_fault_line": "The footer has an error in line {n}.",
+    "insert_field": "Insert field",
+    "rename_placeholders": "The field is now called “{to}” instead of “{from}”. Change the placeholders in the text too?",
+    "finding": {
+      "unknown": "“{name}” is neither a field nor a standard value.",
+      "raw": "“{name}” must be in exactly two curly brackets, with no other character before it.",
+      "compile": "The text contains an error or something that is not allowed here.",
+      "unused": "The field “{name}” is not used in the text.",
+      "no_signatures": "The text has no place for the signatures.",
+      "line": "line {n}",
+      "lines": "lines {n}",
+      "create_field": "Add field"
+    },
+    "publish_findings": "The text and the fields do not match yet. The list above the text shows you what to do.",
+    "publish_unchecked": "The text could not be checked. Please try again.",
+    "publish_unused": "These fields are not used in the text: {names}.",
+    "publish_anyway": "Do you want to publish the template anyway?"
   },
   "validation": {
     "to_required": "At least one recipient address is required.",

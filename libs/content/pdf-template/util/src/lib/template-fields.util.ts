@@ -129,6 +129,13 @@ export function renamePlaceholder(source: string, from: string, to: string, pars
     .reduce((text, offset) => text.slice(0, offset) + to + text.slice(offset + from.length), source);
 }
 
+/** Inserts a text at the cursor, in place of a selection. A place behind the end of the text is its end. */
+export function insertAt(text: string, start: number, end: number, insert: string): { text: string; caret: number } {
+  const from = Math.min(Math.max(start, 0), text.length);
+  const to = Math.min(Math.max(end, from), text.length);
+  return { text: text.slice(0, from) + insert + text.slice(to), caret: from + insert.length };
+}
+
 function tryParse(source: string, parse: HbsParse, findings: TemplateFinding[], partial?: string): HbsNode | undefined {
   try {
     return parse(source) as HbsNode;

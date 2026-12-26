@@ -1,4 +1,5 @@
 import { Signal } from '@angular/core';
+import { CONTRACT_TYPES, ContractType } from '@okr/shared-models';
 
 const PFX = '@content/pdf-template/feature.';
 
@@ -70,6 +71,24 @@ export const TEMPLATE_I18N_KEYS = {
   tab_html:            PFX + 'edit.tab.html',
   tab_text:            PFX + 'edit.tab.text',
   tab_preview:         PFX + 'edit.tab.preview',
+  tab_fields:          PFX + 'edit.tab.fields',
+  contract_type:       '@business/contract/util.contractType.label',
+  insert_field:        PFX + 'edit.insert_field',
+  /** single braces: `{from}` and `{to}`, filled with `fill()` */
+  rename_placeholders: PFX + 'edit.rename_placeholders',
+  /** single braces: `{name}` (a list: `{names}`, line numbers: `{n}`), filled with `fill()` */
+  finding_unknown:     PFX + 'edit.finding.unknown',
+  finding_raw:         PFX + 'edit.finding.raw',
+  finding_compile:     PFX + 'edit.finding.compile',
+  finding_unused:      PFX + 'edit.finding.unused',
+  finding_no_signatures: PFX + 'edit.finding.no_signatures',
+  finding_line:        PFX + 'edit.finding.line',
+  finding_lines:       PFX + 'edit.finding.lines',
+  finding_create_field: PFX + 'edit.finding.create_field',
+  publish_findings:    PFX + 'edit.publish_findings',
+  publish_unchecked:   PFX + 'edit.publish_unchecked',
+  publish_unused:      PFX + 'edit.publish_unused',
+  publish_anyway:      PFX + 'edit.publish_anyway',
   subject_label:       PFX + 'edit.subject_label',
   publish_no_content:  PFX + 'edit.publish_no_content',
   publish_no_link:     PFX + 'edit.publish_no_link',
@@ -126,6 +145,11 @@ export const TEMPLATE_I18N_KEYS = {
 } satisfies Record<string, string>;
 
 export type TemplateI18n = { [K in keyof typeof TEMPLATE_I18N_KEYS]: Signal<string> };
+
+/** The names of the contract types, as the contracts show them. */
+export const CONTRACT_TYPE_I18N_KEYS = Object.fromEntries(
+  CONTRACT_TYPES.map((type) => [type, `@business/contract/util.type.${type}`]),
+) as Record<ContractType, string>;
 
 /** Keys for DocButton (generate a document from a template). */
 export const DOC_BUTTON_I18N_KEYS = {

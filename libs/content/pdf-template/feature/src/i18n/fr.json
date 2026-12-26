@@ -329,7 +329,8 @@
       "metadata": "Métadonnées",
       "html": "HTML",
       "text": "Texte",
-      "preview": "Aperçu"
+      "preview": "Aperçu",
+      "fields": "Champs"
     },
     "category": {
       "invoice": "Facture",
@@ -372,7 +373,23 @@
     "preview_footer_not_plain": "Le pied de page n’accepte que des emplacements et des conditions simples.",
     "preview_footer_reserved_address": "Le pied de page contient une adresse réservée à l’envoi.",
     "preview_footer_misnested": "Dans le pied de page, des tableaux, des listes ou des titres sont mal imbriqués.",
-    "preview_footer_fault_line": "Le pied de page a une erreur à la ligne {n}."
+    "preview_footer_fault_line": "Le pied de page a une erreur à la ligne {n}.",
+    "insert_field": "Insérer un champ",
+    "rename_placeholders": "Le champ s’appelle maintenant «{to}» au lieu de «{from}». Modifier aussi les espaces réservés dans le texte ?",
+    "finding": {
+      "unknown": "«{name}» n’est ni un champ ni une donnée fixe.",
+      "raw": "«{name}» doit être entre exactement deux accolades, sans autre caractère devant.",
+      "compile": "Le texte contient une erreur ou un élément qui n’est pas autorisé ici.",
+      "unused": "Le champ «{name}» n’apparaît pas dans le texte.",
+      "no_signatures": "Le texte ne prévoit pas de place pour les signatures.",
+      "line": "ligne {n}",
+      "lines": "lignes {n}",
+      "create_field": "Créer le champ"
+    },
+    "publish_findings": "Le texte et les champs ne correspondent pas encore. La liste au-dessus du texte te montre ce qu’il faut faire.",
+    "publish_unchecked": "Le texte n’a pas pu être vérifié. Réessaie, s’il te plaît.",
+    "publish_unused": "Ces champs n’apparaissent pas dans le texte : {names}.",
+    "publish_anyway": "Veux-tu quand même publier le modèle ?"
   },
   "validation": {
     "to_required": "Au moins une adresse de destinataire est requise.",

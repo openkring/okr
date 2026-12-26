@@ -329,7 +329,8 @@
       "metadata": "Metadati",
       "html": "HTML",
       "text": "Testo",
-      "preview": "Anteprima"
+      "preview": "Anteprima",
+      "fields": "Campi"
     },
     "category": {
       "invoice": "Fattura",
@@ -372,7 +373,23 @@
     "preview_footer_not_plain": "Nel piè di pagina sono ammessi solo segnaposto e condizioni semplici.",
     "preview_footer_reserved_address": "Il piè di pagina contiene un indirizzo riservato all’invio.",
     "preview_footer_misnested": "Nel piè di pagina tabelle, elenchi o titoli sono annidati in modo errato.",
-    "preview_footer_fault_line": "Il piè di pagina ha un errore alla riga {n}."
+    "preview_footer_fault_line": "Il piè di pagina ha un errore alla riga {n}.",
+    "insert_field": "Inserisci campo",
+    "rename_placeholders": "Il campo ora si chiama «{to}» invece di «{from}». Cambiare anche i segnaposto nel testo?",
+    "finding": {
+      "unknown": "«{name}» non è né un campo né un dato fisso.",
+      "raw": "«{name}» deve stare tra esattamente due parentesi graffe, senza altri caratteri davanti.",
+      "compile": "Il testo contiene un errore o qualcosa che qui non è consentito.",
+      "unused": "Il campo «{name}» non compare nel testo.",
+      "no_signatures": "Il testo non ha spazio per le firme.",
+      "line": "riga {n}",
+      "lines": "righe {n}",
+      "create_field": "Crea campo"
+    },
+    "publish_findings": "Il testo e i campi non corrispondono ancora. L’elenco sopra il testo ti mostra cosa fare.",
+    "publish_unchecked": "Non è stato possibile controllare il testo. Riprova, per favore.",
+    "publish_unused": "Questi campi non compaiono nel testo: {names}.",
+    "publish_anyway": "Vuoi pubblicare comunque il modello?"
   },
   "validation": {
     "to_required": "È richiesto almeno un indirizzo destinatario.",

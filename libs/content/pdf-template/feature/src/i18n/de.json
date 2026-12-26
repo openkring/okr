@@ -329,7 +329,8 @@
       "metadata": "Metadaten",
       "html": "HTML",
       "text": "Text",
-      "preview": "Vorschau"
+      "preview": "Vorschau",
+      "fields": "Felder"
     },
     "category": {
       "invoice": "Rechnung",
@@ -372,7 +373,23 @@
     "preview_footer_not_plain": "In der Fusszeile sind nur einfache Platzhalter und Bedingungen erlaubt.",
     "preview_footer_reserved_address": "Die Fusszeile enthält eine Adresse, die dem Versand vorbehalten ist.",
     "preview_footer_misnested": "In der Fusszeile sind Tabellen, Listen oder Titel falsch verschachtelt.",
-    "preview_footer_fault_line": "Die Fusszeile hat einen Fehler in Zeile {n}."
+    "preview_footer_fault_line": "Die Fusszeile hat einen Fehler in Zeile {n}.",
+    "insert_field": "Feld einfügen",
+    "rename_placeholders": "Das Feld heisst jetzt «{to}» statt «{from}». Platzhalter im Text auch ändern?",
+    "finding": {
+      "unknown": "«{name}» ist weder ein Feld noch eine feste Angabe.",
+      "raw": "«{name}» muss in genau zwei geschweiften Klammern stehen, ohne weitere Zeichen davor.",
+      "compile": "Der Text enthält einen Fehler oder etwas, das hier nicht erlaubt ist.",
+      "unused": "Das Feld «{name}» kommt im Text nicht vor.",
+      "no_signatures": "Der Text hat keinen Platz für die Unterschriften.",
+      "line": "Zeile {n}",
+      "lines": "Zeilen {n}",
+      "create_field": "Feld anlegen"
+    },
+    "publish_findings": "Text und Felder passen noch nicht zusammen. Die Liste über dem Text zeigt dir, was zu tun ist.",
+    "publish_unchecked": "Der Text konnte nicht geprüft werden. Versuche es bitte noch einmal.",
+    "publish_unused": "Diese Felder kommen im Text nicht vor: {names}.",
+    "publish_anyway": "Möchtest du die Vorlage trotzdem veröffentlichen?"
   },
   "validation": {
     "to_required": "Mindestens eine Empfängeradresse ist erforderlich.",

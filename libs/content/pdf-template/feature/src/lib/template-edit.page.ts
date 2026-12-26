@@ -19,13 +19,16 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
 import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, SYSTEM_TENANT, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
-  emailPublishProblem, footerChoices, hasTextHalf, newTemplateVersion, prettifyJson, starterEmailLayoutVersion, starterFooterVersion,
+  checkTemplateFields, emailPublishProblem, footerChoices, hasTextHalf, HbsParse, insertAt, isBlocking, newTemplateField, newTemplateVersion, prettifyJson, previewPayload, renameInTexts,
+  starterEmailLayoutVersion, starterFooterVersion, TemplateFinding, withFieldOrder,
 } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 
+import { TemplateFields } from './template-fields';
+import { TemplateFindings } from './template-findings';
 import { TemplateStore } from './template.store';
 
-type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
+type EditorTab = 'metadata' | 'fields' | 'html' | 'css' | 'text' | 'preview';
 
 @Component({
   selector: 'okr-template-edit-page',
@@ -33,7 +36,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [TemplateStore],
   imports: [
-    SvgIconPipe, ChangeConfirmation,
+    SvgIconPipe, ChangeConfirmation, TemplateFields, TemplateFindings,
     IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon,
     IonContent, IonSegment, IonSegmentButton, IonLabel, IonItem,
     IonInput, IonSelect, IonSelectOption, IonTextarea, IonSpinner,
@@ -41,6 +44,7 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
   ],
   styles: [`
     .editor-area { width: 100%; font-family: monospace; font-size: 0.9rem; }
+    .insert-field { flex: 0 0 auto; align-self: flex-start; }
     /* The HTML tab makes ion-content's scroll area a flex column so the editor
        grows to fill the remaining height (no magic offsets). The min-height is a
        fallback for the case ::part(scroll) is not honoured. */
@@ -103,6 +107,9 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
 
       <ion-segment [value]="activeTab()" (ionChange)="onTabChange($any($event.detail.value))">
         <ion-segment-button value="metadata"><ion-label>{{ store.i18n.tab_metadata() }}</ion-label></ion-segment-button>
+        @if(isContract()) {
+          <ion-segment-button value="fields"><ion-label>{{ store.i18n.tab_fields() }}</ion-label></ion-segment-button>
+        }
         <ion-segment-button value="html"><ion-label>{{ store.i18n.tab_html() }}</ion-label></ion-segment-button>
         @if(isTextTemplate()) {
           <ion-segment-button value="text"><ion-label>{{ store.i18n.tab_text() }}</ion-label></ion-segment-button>
@@ -111,7 +118,8 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
       </ion-segment>
     </ion-header>
 
-    <ion-content class="ion-padding" [class.fill-content]="activeTab() === 'html' || activeTab() === 'text'">
+    <ion-content class="ion-padding" [scrollY]="activeTab() !== 'fields'"
+      [class.fill-content]="activeTab() === 'html' || activeTab() === 'text' || activeTab() === 'fields'">
       @if(activeTab() === 'metadata') {
         @if(template(); as tmpl) {
           <ion-item>
@@ -133,6 +141,17 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
                 <ion-select-option value="contract">{{ store.i18n.cat_contract() }}</ion-select-option>
                 <ion-select-option value="confirmation">{{ store.i18n.cat_confirmation() }}</ion-select-option>
                 <ion-select-option value="other">{{ store.i18n.cat_other() }}</ion-select-option>
+              </ion-select>
+            </ion-item>
+          }
+          @if(isContract()) {
+            <ion-item>
+              <ion-label position="stacked">{{ store.i18n.contract_type() }}</ion-label>
+              <ion-select [value]="tmpl.contractType" (ionChange)="onTemplateFieldChange('contractType', $event.detail.value)" [disabled]="readOnly()">
+                <!-- tracked with the label: the select only repaints its text when an option is replaced -->
+                @for(option of store.contractTypes(); track option.type + option.label) {
+                  <ion-select-option [value]="option.type">{{ option.label }}</ion-select-option>
+                }
               </ion-select>
             </ion-item>
           }
@@ -231,9 +250,28 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
         }
       }
 
+      @if(activeTab() === 'fields' || activeTab() === 'html') {
+        <okr-template-findings [findings]="findings()" [fields]="fields()" [i18n]="store.i18n" [readOnly]="readOnly()"
+          (createField)="createField($event)" />
+      }
+
+      @if(activeTab() === 'fields') {
+        <okr-template-fields [fields]="fields()" [readOnly]="readOnly()"
+          (fieldsChange)="onVersionChange('fields', $event)" (keyRenamed)="onKeyRenamed($event)" />
+      }
+
       @if(activeTab() === 'html') {
+        @if(!readOnly() && (isContract() || fields().length > 0)) {
+          <ion-button class="insert-field" fill="outline" size="small" (click)="insertField(htmlEditor)">
+            <ion-icon src="{{ 'add' | svgIcon }}" slot="start" />
+            {{ store.i18n.insert_field() }}
+          </ion-button>
+        }
         <textarea
+          #htmlEditor
           class="code-editor"
+          (blur)="onHtmlSelect(htmlEditor)"
+          (select)="onHtmlSelect(htmlEditor)"
           [value]="editorVersion().html"
           (input)="onVersionChange('html', $any($event.target).value)"
           [readOnly]="readOnly()"
@@ -367,6 +405,7 @@ export class TemplateEditPage implements OnDestroy {
       next.subject = current.subject;
       next.partials = current.partials;
       next.assets = current.assets;
+      if (current.fields) next.fields = [...current.fields];
     }
     return next;
   }
@@ -399,6 +438,13 @@ export class TemplateEditPage implements OnDestroy {
     const tmpl = this.template();
     return tmpl !== undefined && hasTextHalf(tmpl);
   });
+  /** Only a contract has form fields to edit. Fields kept from before a change of category are still checked. */
+  protected readonly isContract = computed(() => !this.isTextTemplate() && this.template()?.category === 'contract');
+  protected readonly fields = computed(() => this.editorVersion().fields ?? []);
+  protected readonly findings = signal<TemplateFinding[]>([]);
+  /** the last cursor position in the HTML; the end of the text until there is one */
+  private htmlSelection = { start: Infinity, end: Infinity };
+  private hbsParse?: Promise<HbsParse>;
   private readonly isFooter = computed(() => this.template()?.kind === 'footer');
   // only the mail texts have a subject; a layout wraps whatever mail it is given
   protected readonly isEmailText = computed(() => this.template()?.kind === 'emailText');
@@ -460,6 +506,17 @@ export class TemplateEditPage implements OnDestroy {
       if (this.isEmailLayout()) this.store.loadFooters();
     });
 
+    // compare text and fields, 300 ms after the last change of either
+    effect((onCleanup) => {
+      const version = this.editorVersion();
+      if (!version.fields?.length) {
+        this.findings.set([]);
+        return;
+      }
+      const timer = setTimeout(() => void this.updateFindings(version), 300);
+      onCleanup(() => clearTimeout(timer));
+    });
+
     // Seed _localTemplate from resource once it loads
     effect(() => {
       const loaded = this._templateResource.value();
@@ -484,12 +541,78 @@ export class TemplateEditPage implements OnDestroy {
     this.dirty.set(true);
   }
 
-  protected onVersionChange(field: 'html' | 'css' | 'text' | 'subject', value: string): void {
+  protected onVersionChange<K extends 'html' | 'css' | 'text' | 'subject' | 'partials' | 'fields'>(field: K, value: TemplateVersionModel[K]): void {
     const v = safeStructuredClone(this.draftVersion());
     if (!v) return;
     v[field] = value;
     this.draftVersion.set(v);
     this.dirty.set(true);
+  }
+
+  // ──────────────────────────────────────────
+  // Form fields (spec 1.246)
+  // ──────────────────────────────────────────
+
+  /** The only place where Handlebars reaches the browser, and only to parse. A failed download is tried again. */
+  private loadParse(): Promise<HbsParse> {
+    this.hbsParse ??= import('handlebars').then((m) => m.default.parse).catch((ex) => {
+      this.hbsParse = undefined;
+      throw ex;
+    });
+    return this.hbsParse;
+  }
+
+  /** Checks a version. `undefined` when that is not possible, because Handlebars could not be loaded. */
+  private async updateFindings(version: TemplateVersionModel): Promise<TemplateFinding[] | undefined> {
+    try {
+      const findings = checkTemplateFields(version, await this.loadParse());
+      if (version === this.editorVersion()) this.findings.set(findings);   // else a newer check is on its way
+      return findings;
+    } catch (ex) {
+      console.warn('TemplateEditPage.updateFindings: the text could not be checked', ex);
+      return undefined;
+    }
+  }
+
+  protected createField(key: string): void {
+    this.onVersionChange('fields', withFieldOrder([...this.fields(), newTemplateField('text', this.fields(), { key, label: key })]));
+  }
+
+  /** Asks only when the text uses the old name. Without the parser the text stays, and the check shows the old name. */
+  protected async onKeyRenamed({ from, to }: { from: string; to: string }): Promise<void> {
+    const parse = await this.loadParse().catch(() => undefined);
+    if (!parse || !renameInTexts(this.draftVersion(), from, to, parse)) return;
+    if (!await this.store.confirmRenamePlaceholders(from, to)) return;
+    const renamed = renameInTexts(this.draftVersion(), from, to, parse);
+    if (!renamed) return;
+    this.onVersionChange('html', renamed.html);
+    this.onVersionChange('partials', renamed.partials);
+  }
+
+  protected onHtmlSelect(editor: HTMLTextAreaElement): void {
+    this.htmlSelection = { start: editor.selectionStart, end: editor.selectionEnd };
+  }
+
+  /** Works on the text of the element: the browser may have changed the line breaks, which shifts the positions. */
+  protected async insertField(editor: HTMLTextAreaElement): Promise<void> {
+    const placeholder = await this.store.pickPlaceholder(this.fields());
+    if (!placeholder) return;
+    const { text, caret } = insertAt(editor.value, this.htmlSelection.start, this.htmlSelection.end, placeholder);
+    this.onVersionChange('html', text);
+    editor.value = text;
+    editor.focus();
+    editor.setSelectionRange(caret, caret);
+    this.onHtmlSelect(editor);
+  }
+
+  /** Whether text and fields of the version match, or the user accepts what is only a warning. */
+  private async passesFieldCheck(version: TemplateVersionModel): Promise<boolean> {
+    if (!version.fields?.length) return true;
+    const findings = await this.updateFindings(version);
+    if (findings && !findings.some(isBlocking)) return this.store.confirmPublishWarnings(findings, version.fields);
+    if (findings) this.activeTab.set('html');   // the list is above the text
+    await this.store.showPublishProblem(findings ? 'findings' : 'unchecked');
+    return false;
   }
 
   /**
@@ -563,6 +686,7 @@ export class TemplateEditPage implements OnDestroy {
         return;
       }
     }
+    if (!await this.passesFieldCheck(draft)) return;
     // a faulty footer would be left out of every mail and page, so the server renders it first
     if (this.isFooter()) {
       this.saving.set(true); // keeps the publish button off while the server answers
@@ -604,7 +728,7 @@ export class TemplateEditPage implements OnDestroy {
     await this.store.generatePreview(
       this.templateKey(),
       this.editorVersion(),
-      this.template()?.sampleData ?? '{}',
+      previewPayload(this.fields(), this.template()?.sampleData ?? '', this.template()?.language ?? 'de'),
       false,
       this.addressWindow(),
     );

@@ -23,6 +23,12 @@
       "path": "../../../shared/config/tsconfig.lib.json"
     },
     {
+      "path": "../../../forms/ui/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../forms/util/tsconfig.lib.json"
+    },
+    {
       "path": "../../../cms/section/util/tsconfig.lib.json"
     },
     {
